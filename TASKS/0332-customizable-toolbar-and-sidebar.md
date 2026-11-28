@@ -1,6 +1,6 @@
 # 0332 Customizable toolbar and sidebar with arbitrary commands
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: frontend, settings
 Depends on: 0049, 0094, 0319
@@ -71,3 +71,7 @@ The action registry (0049) already backs menus, the palette and shortcuts, so ev
   siblings leave and moves what does not fit into the overflow menu (verified in a browser pane at
   300px: five actions inline, the rest in the menu). Tags are not a feature in the app, so no tag
   entries.
+- 2026-11-28 claude (closing): acceptance met in code and tests. Not exercised: a Tauri window
+  (both adapters are wired and compile; the browser pane was checked on the mock runtime). Deliberate
+  scope notes: the compact-toolbar setting does not apply while a custom layout is saved; the sidebar
+  entry point is the settings editor only (no context menu); tags do not exist in the app.
