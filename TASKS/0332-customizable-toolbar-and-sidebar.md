@@ -37,3 +37,10 @@ The action registry (0049) already backs menus, the palette and shortcuts, so ev
   `client.basketAdd`, `client.basketToggle`, `client.syncBrowsing`, which are frontend-only toolbar
   controls not in the backend registry; they need registering or mapping before rendering.
   `core.*` ids and `client.searchKnowledge` / `client.exploreThemes` are existing ids.
+- 2026-11-28 claude: persistence store added — `crates/fm-application/src/toolbar_layout.rs`, a
+  `VersionedDocument` sidecar (`toolbar-layout/toolbar-layout.json`) mirroring `image_prompts`.
+  Stores only user-changed layouts (missing file = shipped default, owned by the frontend); strict
+  validation (no duplicate actions, id charset/length, ≤96 items); newer schema is never overwritten
+  (read-only). 7 Rust tests pass; clippy `-D warnings` clean. `#![allow(dead_code)]` stays until the
+  routes call it. Still not done: transport DTO + routes/Tauri commands, OpenAPI/Orval regeneration,
+  client adapters, app-shell rendering from the layout, settings UI, sidebar, parity.
