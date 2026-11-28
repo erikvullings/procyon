@@ -15,4 +15,6 @@ export type ToolbarLayoutItemDto = {
   labels: ToolbarLabelModeDto;
 } | {
   kind: 'separator';
+} | {
+  kind: 'overflow';
 };

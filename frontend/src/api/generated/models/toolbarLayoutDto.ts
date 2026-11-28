@@ -10,4 +10,6 @@ import type { ToolbarLayoutItemDto } from './toolbarLayoutItemDto.ts';
 export interface ToolbarLayoutDto {
   /** Entries in display order. */
   items: ToolbarLayoutItemDto[];
+  /** Action ids listed in the sidebar, in display order. */
+  sidebar: string[];
 }

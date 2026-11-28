@@ -28,6 +28,8 @@ pub enum ToolbarLayoutItemDto {
     },
     /// A visual divider between groups.
     Separator,
+    /// Entries after this marker move into the overflow menu.
+    Overflow,
 }
 
 /// A complete user-chosen toolbar layout.
@@ -36,4 +38,8 @@ pub enum ToolbarLayoutItemDto {
 pub struct ToolbarLayoutDto {
     /// Entries in display order.
     pub items: Vec<ToolbarLayoutItemDto>,
+    /// Action ids listed in the sidebar, in display order.
+    #[schema(required = true)]
+    #[serde(default)]
+    pub sidebar: Vec<String>,
 }

@@ -9,6 +9,7 @@ describe('mock toolbar layout', () => {
     const layout: ToolbarLayout = {
       version: 1,
       items: [{ kind: 'action', actionId: 'core.palette', labels: 'icon-text' }],
+      sidebar: ['core.copy'],
     };
     expect(await client.saveToolbarLayout(layout)).toEqual(layout);
     expect(await client.getToolbarLayout()).toEqual(layout);

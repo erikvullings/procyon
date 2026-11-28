@@ -603,6 +603,7 @@ export class MockFileManagerClient implements FileManagerClient {
     this.toolbarLayout = readToolbarLayout({
       version: TOOLBAR_LAYOUT_VERSION,
       items: layout.items,
+      sidebar: layout.sidebar,
     }).layout;
     return Promise.resolve(this.toolbarLayout);
   }

@@ -31767,7 +31767,8 @@
         "type": "object",
         "description": "A complete user-chosen toolbar layout.",
         "required": [
-          "items"
+          "items",
+          "sidebar"
         ],
         "properties": {
           "items": {
@@ -31776,6 +31777,13 @@
               "$ref": "#/components/schemas/ToolbarLayoutItemDto"
             },
             "description": "Entries in display order."
+          },
+          "sidebar": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Action ids listed in the sidebar, in display order."
           }
         }
       },
@@ -31817,6 +31825,21 @@
                 "type": "string",
                 "enum": [
                   "separator"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Entries after this marker move into the overflow menu.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "overflow"
                 ]
               }
             }

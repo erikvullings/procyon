@@ -50,7 +50,9 @@ async fn saved_toolbar_layout_round_trips_and_resets_to_the_default() {
             { "kind": "action", "actionId": "core.copy", "labels": "icon-text" },
             { "kind": "separator" },
             { "kind": "action", "actionId": "core.palette", "labels": "icon" },
-        ]
+            { "kind": "overflow" },
+        ],
+        "sidebar": ["core.copyPath"]
     });
     let saved = client.put(&url).json(&layout).send().await.unwrap();
     assert_eq!(saved.status(), StatusCode::OK);

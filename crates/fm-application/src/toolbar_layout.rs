@@ -20,6 +20,8 @@ const DOCUMENT_SCHEMA_VERSION: u32 = 1;
 const STORE_DIRECTORY: &str = "toolbar-layout";
 /// Most entries a toolbar can hold; far above what fits, so only corrupt input reaches it.
 const MAX_ITEMS: usize = 96;
+/// Most sidebar entries a layout can hold.
+const MAX_SIDEBAR_ENTRIES: usize = 64;
 const MAX_ACTION_ID_CHARS: usize = 128;
 
 /// Failure of a toolbar-layout operation.
@@ -60,6 +62,8 @@ pub(crate) enum ToolbarLayoutItem {
         labels: ToolbarLabelMode,
     },
     Separator,
+    /// Everything after this marker moves into the toolbar's overflow menu.
+    Overflow,
 }
 
 impl From<ToolbarLabelMode> for ToolbarLabelModeDto {
@@ -88,6 +92,7 @@ impl From<ToolbarLayoutItem> for ToolbarLayoutItemDto {
                 labels: labels.into(),
             },
             ToolbarLayoutItem::Separator => Self::Separator,
+            ToolbarLayoutItem::Overflow => Self::Overflow,
         }
     }
 }
@@ -100,6 +105,7 @@ impl From<ToolbarLayoutItemDto> for ToolbarLayoutItem {
                 labels: labels.into(),
             },
             ToolbarLayoutItemDto::Separator => Self::Separator,
+            ToolbarLayoutItemDto::Overflow => Self::Overflow,
         }
     }
 }
@@ -110,6 +116,9 @@ impl From<ToolbarLayoutItemDto> for ToolbarLayoutItem {
 pub(crate) struct ToolbarLayoutDocument {
     pub schema_version: u32,
     pub items: Vec<ToolbarLayoutItem>,
+    /// Action ids listed in the sidebar, in display order.
+    #[serde(default)]
+    pub sidebar: Vec<String>,
 }
 
 impl ToolbarLayoutDocument {
@@ -118,24 +127,47 @@ impl ToolbarLayoutDocument {
             return Err(ToolbarLayoutError::Invalid("too many toolbar items"));
         }
         let mut seen = HashSet::new();
+        let mut overflow_markers = 0;
         for item in &self.items {
-            let ToolbarLayoutItem::Action { action_id, .. } = item else {
-                continue;
-            };
-            if action_id.is_empty()
-                || action_id.chars().count() > MAX_ACTION_ID_CHARS
-                || !action_id
-                    .chars()
-                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
-            {
-                return Err(ToolbarLayoutError::Invalid("malformed action id"));
+            match item {
+                ToolbarLayoutItem::Overflow => overflow_markers += 1,
+                ToolbarLayoutItem::Separator => {}
+                ToolbarLayoutItem::Action { action_id, .. } => {
+                    check_action_id(action_id)?;
+                    if !seen.insert(action_id.as_str()) {
+                        return Err(ToolbarLayoutError::Invalid("action placed twice"));
+                    }
+                }
             }
-            if !seen.insert(action_id.as_str()) {
-                return Err(ToolbarLayoutError::Invalid("action placed twice"));
+        }
+        if overflow_markers > 1 {
+            return Err(ToolbarLayoutError::Invalid("more than one overflow marker"));
+        }
+        if self.sidebar.len() > MAX_SIDEBAR_ENTRIES {
+            return Err(ToolbarLayoutError::Invalid("too many sidebar entries"));
+        }
+        let mut sidebar_seen = HashSet::new();
+        for action_id in &self.sidebar {
+            check_action_id(action_id)?;
+            if !sidebar_seen.insert(action_id.as_str()) {
+                return Err(ToolbarLayoutError::Invalid("sidebar entry listed twice"));
             }
         }
         Ok(())
     }
+}
+
+/// Action ids are registry ids: bounded, and limited to letters, digits, dots, underscores and dashes.
+fn check_action_id(action_id: &str) -> Result<(), ToolbarLayoutError> {
+    if action_id.is_empty()
+        || action_id.chars().count() > MAX_ACTION_ID_CHARS
+        || !action_id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    {
+        return Err(ToolbarLayoutError::Invalid("malformed action id"));
+    }
+    Ok(())
 }
 
 impl VersionedDocument for ToolbarLayoutDocument {
@@ -199,11 +231,13 @@ impl ToolbarLayoutService {
     pub(crate) fn save(
         &self,
         items: Vec<ToolbarLayoutItem>,
+        sidebar: Vec<String>,
     ) -> Result<ToolbarLayoutDocument, ToolbarLayoutError> {
         self.require_writable()?;
         let document = ToolbarLayoutDocument {
             schema_version: DOCUMENT_SCHEMA_VERSION,
             items,
+            sidebar,
         };
         document.check()?;
         let mut current = self.lock()?;
@@ -256,6 +290,13 @@ mod tests {
         }
     }
 
+    fn save(
+        service: &ToolbarLayoutService,
+        items: Vec<ToolbarLayoutItem>,
+    ) -> Result<ToolbarLayoutDocument, ToolbarLayoutError> {
+        service.save(items, Vec::new())
+    }
+
     fn service(root: &std::path::Path) -> ToolbarLayoutService {
         ToolbarLayoutService::new(&SettingsStore::new(root.to_path_buf())).unwrap()
     }
@@ -288,7 +329,7 @@ mod tests {
             ToolbarLayoutItem::Separator,
             action("core.palette", ToolbarLabelMode::IconText),
         ];
-        service(root.path()).save(items.clone()).unwrap();
+        save(&service(root.path()), items.clone()).unwrap();
         let reloaded = service(root.path()).get().unwrap().unwrap();
         assert_eq!(reloaded.items, items);
         assert_eq!(reloaded.schema_version, DOCUMENT_SCHEMA_VERSION);
@@ -303,15 +344,15 @@ mod tests {
             action("core.copy", ToolbarLabelMode::IconText),
         ];
         assert_eq!(
-            svc.save(duplicate),
+            save(&svc, duplicate),
             Err(ToolbarLayoutError::Invalid("action placed twice"))
         );
         assert_eq!(
-            svc.save(vec![action("bad id", ToolbarLabelMode::Icon)]),
+            save(&svc, vec![action("bad id", ToolbarLabelMode::Icon)]),
             Err(ToolbarLayoutError::Invalid("malformed action id"))
         );
         assert_eq!(
-            svc.save(vec![action("", ToolbarLabelMode::Icon)]),
+            save(&svc, vec![action("", ToolbarLabelMode::Icon)]),
             Err(ToolbarLayoutError::Invalid("malformed action id"))
         );
         assert_eq!(svc.get().unwrap(), None);
@@ -324,7 +365,7 @@ mod tests {
             .map(|index| action(&format!("core.a{index}"), ToolbarLabelMode::Icon))
             .collect();
         assert_eq!(
-            service(root.path()).save(items),
+            save(&service(root.path()), items),
             Err(ToolbarLayoutError::Invalid("too many toolbar items"))
         );
     }
@@ -333,8 +374,7 @@ mod tests {
     fn reset_removes_the_saved_layout() {
         let root = tempdir().unwrap();
         let svc = service(root.path());
-        svc.save(vec![action("core.copy", ToolbarLabelMode::Icon)])
-            .unwrap();
+        save(&svc, vec![action("core.copy", ToolbarLabelMode::Icon)]).unwrap();
         svc.reset().unwrap();
         assert_eq!(svc.get().unwrap(), None);
         assert_eq!(service(root.path()).get().unwrap(), None);
@@ -351,12 +391,67 @@ mod tests {
         let read_only =
             ToolbarLayoutService::unavailable(&SettingsStore::new(root.path().to_path_buf()));
         assert_eq!(
-            read_only.save(vec![ToolbarLayoutItem::Separator]),
+            save(&read_only, vec![ToolbarLayoutItem::Separator]),
             Err(ToolbarLayoutError::Persistence)
         );
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
             r#"{"schemaVersion": 2, "items": []}"#
         );
+    }
+
+    #[test]
+    fn overflow_marker_and_sidebar_round_trip() {
+        let root = tempdir().unwrap();
+        let items = vec![
+            action("core.parent", ToolbarLabelMode::Icon),
+            ToolbarLayoutItem::Overflow,
+            action("core.copy", ToolbarLabelMode::Icon),
+        ];
+        let sidebar = vec!["core.copyPath".to_owned(), "core.copy".to_owned()];
+        service(root.path())
+            .save(items.clone(), sidebar.clone())
+            .unwrap();
+        let reloaded = service(root.path()).get().unwrap().unwrap();
+        assert_eq!(reloaded.items, items);
+        assert_eq!(reloaded.sidebar, sidebar);
+        assert_eq!(
+            serde_json::to_value(ToolbarLayoutItem::Overflow).unwrap(),
+            serde_json::json!({"kind": "overflow"})
+        );
+    }
+
+    #[test]
+    fn rejects_a_second_overflow_marker_and_bad_sidebar_entries() {
+        let root = tempdir().unwrap();
+        let svc = service(root.path());
+        assert_eq!(
+            svc.save(
+                vec![ToolbarLayoutItem::Overflow, ToolbarLayoutItem::Overflow],
+                Vec::new()
+            ),
+            Err(ToolbarLayoutError::Invalid("more than one overflow marker"))
+        );
+        assert_eq!(
+            svc.save(
+                Vec::new(),
+                vec!["core.copy".to_owned(), "core.copy".to_owned()]
+            ),
+            Err(ToolbarLayoutError::Invalid("sidebar entry listed twice"))
+        );
+        assert_eq!(
+            svc.save(Vec::new(), vec!["not valid".to_owned()]),
+            Err(ToolbarLayoutError::Invalid("malformed action id"))
+        );
+        assert_eq!(
+            svc.save(
+                Vec::new(),
+                (0..=MAX_SIDEBAR_ENTRIES)
+                    .map(|i| format!("core.s{i}"))
+                    .collect()
+            ),
+            Err(ToolbarLayoutError::Invalid("too many sidebar entries"))
+        );
+        assert_eq!(svc.get().unwrap(), None);
     }
 }

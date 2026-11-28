@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  addSidebarEntry,
   addToolbarAction,
   DEFAULT_TOOLBAR_LAYOUT,
+  moveSidebarEntry,
   moveToolbarItem,
+  overflowSplit,
   readToolbarLayout,
+  removeSidebarEntry,
   removeToolbarItem,
   resetToolbarLayout,
   setToolbarLabelMode,
@@ -19,6 +23,7 @@ const sample: ToolbarLayout = {
     { kind: 'separator' },
     { kind: 'action', actionId: 'core.palette', labels: 'icon-text' },
   ],
+  sidebar: [],
 };
 
 describe('default toolbar layout', () => {
@@ -141,5 +146,65 @@ describe('reset and equality', () => {
     const reset = resetToolbarLayout();
     expect(toolbarLayoutsEqual(reset, DEFAULT_TOOLBAR_LAYOUT)).toBe(true);
     expect(toolbarLayoutsEqual(sample, DEFAULT_TOOLBAR_LAYOUT)).toBe(false);
+  });
+});
+
+describe('overflow marker and sidebar entries', () => {
+  it('keeps only the first overflow marker when reading', () => {
+    const read = readToolbarLayout({
+      version: 1,
+      items: [{ kind: 'overflow' }, { kind: 'overflow' }],
+    });
+    expect(read.layout.items).toEqual([{ kind: 'overflow' }]);
+  });
+
+  it('splits toolbar items at the overflow marker and reports the actions behind it', () => {
+    const layout: ToolbarLayout = {
+      version: 1,
+      items: [
+        { kind: 'action', actionId: 'core.parent', labels: 'icon' },
+        { kind: 'overflow' },
+        { kind: 'action', actionId: 'core.copy', labels: 'icon' },
+        { kind: 'separator' },
+        { kind: 'action', actionId: 'core.palette', labels: 'icon' },
+      ],
+      sidebar: [],
+    };
+    expect(overflowSplit(layout)).toEqual({
+      inline: [{ kind: 'action', actionId: 'core.parent', labels: 'icon' }],
+      overflow: ['core.copy', 'core.palette'],
+    });
+  });
+
+  it('reports no overflow when the layout has no marker', () => {
+    expect(overflowSplit(DEFAULT_TOOLBAR_LAYOUT).overflow).toEqual([]);
+  });
+
+  it('reads sidebar entries, dropping malformed and repeated ids', () => {
+    const read = readToolbarLayout({
+      version: 1,
+      items: [],
+      sidebar: ['core.copy', 'core.copy', '', 7, 'core.palette'],
+    });
+    expect(read.layout.sidebar).toEqual(['core.copy', 'core.palette']);
+  });
+
+  it('adds, moves and removes sidebar entries without changing toolbar items', () => {
+    const base: ToolbarLayout = { ...DEFAULT_TOOLBAR_LAYOUT, sidebar: ['core.copy'] };
+    const added = addSidebarEntry(base, 'core.palette');
+    expect(added.sidebar).toEqual(['core.copy', 'core.palette']);
+    expect(added.items).toEqual(base.items);
+    expect(addSidebarEntry(added, 'core.copy')).toBe(added);
+    expect(moveSidebarEntry(added, 1, 0).sidebar).toEqual(['core.palette', 'core.copy']);
+    expect(removeSidebarEntry(added, 0).sidebar).toEqual(['core.palette']);
+  });
+
+  it('counts sidebar entries in equality', () => {
+    expect(
+      toolbarLayoutsEqual(
+        { ...DEFAULT_TOOLBAR_LAYOUT, sidebar: ['core.copy'] },
+        DEFAULT_TOOLBAR_LAYOUT,
+      ),
+    ).toBe(false);
   });
 });
