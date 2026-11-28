@@ -2,7 +2,7 @@ import m, { type Children } from 'mithril';
 import './toolbar-layout-editor.css';
 import type { ToolbarLayoutClient } from '../../api/client/toolbar-layout-client';
 import { t } from '../../i18n';
-import type { ActionDescriptor } from '../../models';
+import type { ActionDescriptor, FavouriteLocation } from '../../models';
 import {
   addSidebarEntry,
   addToolbarAction,
@@ -13,6 +13,7 @@ import {
   removeSidebarEntry,
   removeToolbarItem,
   setToolbarLabelMode,
+  sidebarEntryKey,
   type ToolbarLabelMode,
   type ToolbarLayout,
 } from '../../models/toolbar-layout';
@@ -21,6 +22,8 @@ export interface ToolbarLayoutEditorAttrs {
   readonly client: ToolbarLayoutClient;
   /** Registered actions, which any toolbar or sidebar entry may name. */
   readonly actions: readonly ActionDescriptor[];
+  /** Saved favourite locations, which the sidebar may list. */
+  readonly favourites: readonly FavouriteLocation[];
   /** Told after each save, with `undefined` once the shipped default applies again. */
   readonly onChanged: (layout: ToolbarLayout | undefined) => void;
 }
@@ -196,27 +199,44 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
   };
 
   const sidebarSection = (attrs: ToolbarLayoutEditorAttrs): Children => {
-    const options: Listed[] = attrs.actions
-      .filter((action) => !layout.sidebar.includes(action.id))
-      .map((action) => ({ value: action.id, label: action.title }));
+    const listed = new Set(layout.sidebar.map(sidebarEntryKey));
+    const options: Listed[] = [
+      ...attrs.actions
+        .filter((action) => !listed.has(sidebarEntryKey({ kind: 'action', actionId: action.id })))
+        .map((action) => ({ value: `action:${action.id}`, label: action.title })),
+      ...attrs.favourites
+        .filter(
+          (favourite) =>
+            !listed.has(
+              sidebarEntryKey({ kind: 'favourite', locationUri: favourite.location.uri }),
+            ),
+        )
+        .map((favourite) => ({
+          value: `favourite:${favourite.location.uri}`,
+          label: favourite.label,
+        })),
+    ];
     return m('.toolbar-editor-sidebar', [
       m('h4', t('settings', 'toolbarEditorSidebarTitle')),
       m('p.toolbar-editor-help', t('settings', 'toolbarEditorSidebarHelp')),
       layout.sidebar.length === 0
         ? m('p.toolbar-editor-empty', t('settings', 'toolbarEditorEmpty'))
-        : layout.sidebar.map((actionId, index) =>
+        : layout.sidebar.map((entry, index) =>
             m('.toolbar-editor-row', [
-              m('span.toolbar-editor-name', toolbarActionLabel(actionId, attrs.actions)),
+              m(
+                'span.toolbar-editor-name',
+                entry.kind === 'action'
+                  ? toolbarActionLabel(entry.actionId, attrs.actions)
+                  : (attrs.favourites.find(
+                      (favourite) => favourite.location.uri === entry.locationUri,
+                    )?.label ?? entry.locationUri),
+              ),
               m(
                 'button.btn-small',
                 {
                   type: 'button',
                   disabled: index === 0,
-                  onclick: () =>
-                    saveLayout(attrs)({
-                      ...layout,
-                      sidebar: [...moveSidebarEntry(layout, index, index - 1).sidebar],
-                    }),
+                  onclick: () => saveLayout(attrs)(moveSidebarEntry(layout, index, index - 1)),
                 },
                 t('settings', 'toolbarEditorMoveUp'),
               ),
@@ -247,7 +267,21 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
             const select = event.target as HTMLSelectElement;
             const value = select.value;
             select.value = '';
-            if (value !== '') saveLayout(attrs)(addSidebarEntry(layout, value));
+            if (value.startsWith('action:')) {
+              saveLayout(attrs)(
+                addSidebarEntry(layout, {
+                  kind: 'action',
+                  actionId: value.slice('action:'.length),
+                }),
+              );
+            } else if (value.startsWith('favourite:')) {
+              saveLayout(attrs)(
+                addSidebarEntry(layout, {
+                  kind: 'favourite',
+                  locationUri: value.slice('favourite:'.length),
+                }),
+              );
+            }
           },
         },
         optionsWithPlaceholder(t('settings', 'toolbarEditorAddPlaceholder'), options),

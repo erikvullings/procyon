@@ -15,12 +15,21 @@ export type ToolbarLayoutItem =
   /** Everything after this marker moves into the toolbar's overflow menu. */
   | { readonly kind: 'overflow' };
 
+/** One sidebar entry: a registered command, or a favourite location (named by its URI). */
+export type SidebarEntry =
+  | { readonly kind: 'action'; readonly actionId: string }
+  | { readonly kind: 'favourite'; readonly locationUri: string };
+
 export interface ToolbarLayout {
   readonly version: typeof TOOLBAR_LAYOUT_VERSION;
   readonly items: readonly ToolbarLayoutItem[];
-  /** Action ids listed in the sidebar, in display order. */
-  readonly sidebar: readonly string[];
+  /** Sidebar entries, in display order. */
+  readonly sidebar: readonly SidebarEntry[];
 }
+
+/** Identity of a sidebar entry, so the same command or favourite is listed once. */
+export const sidebarEntryKey = (entry: SidebarEntry): string =>
+  entry.kind === 'action' ? `action:${entry.actionId}` : `favourite:${entry.locationUri}`;
 
 export interface ToolbarLayoutRead {
   readonly layout: ToolbarLayout;
@@ -73,14 +82,34 @@ const parseItem = (value: unknown): ToolbarLayoutItem | undefined => {
   return action(actionId, labels);
 };
 
-const parseSidebar = (value: unknown): string[] => {
+const parseSidebarEntry = (value: unknown): SidebarEntry | undefined => {
+  if (!isRecord(value)) return undefined;
+  if (value['kind'] === 'action') {
+    const actionId = value['actionId'];
+    return typeof actionId === 'string' && actionId.length > 0
+      ? { kind: 'action', actionId }
+      : undefined;
+  }
+  if (value['kind'] === 'favourite') {
+    const locationUri = value['locationUri'];
+    return typeof locationUri === 'string' && locationUri.length > 0
+      ? { kind: 'favourite', locationUri }
+      : undefined;
+  }
+  return undefined;
+};
+
+const parseSidebar = (value: unknown): SidebarEntry[] => {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
-  const entries: string[] = [];
+  const entries: SidebarEntry[] = [];
   for (const raw of value) {
-    if (typeof raw !== 'string' || raw.length === 0 || seen.has(raw)) continue;
-    seen.add(raw);
-    entries.push(raw);
+    const entry = parseSidebarEntry(raw);
+    if (entry === undefined) continue;
+    const key = sidebarEntryKey(entry);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    entries.push(entry);
     if (entries.length === MAX_SIDEBAR_ENTRIES) break;
   }
   return entries;
@@ -177,11 +206,15 @@ export const setToolbarLabelMode = (
 };
 
 /** Appends a sidebar entry. One already listed is left where it is. */
-export const addSidebarEntry = (layout: ToolbarLayout, actionId: string): ToolbarLayout => {
-  if (layout.sidebar.includes(actionId) || layout.sidebar.length >= MAX_SIDEBAR_ENTRIES) {
+export const addSidebarEntry = (layout: ToolbarLayout, entry: SidebarEntry): ToolbarLayout => {
+  const key = sidebarEntryKey(entry);
+  if (
+    layout.sidebar.some((listed) => sidebarEntryKey(listed) === key) ||
+    layout.sidebar.length >= MAX_SIDEBAR_ENTRIES
+  ) {
     return layout;
   }
-  return { ...layout, sidebar: [...layout.sidebar, actionId] };
+  return { ...layout, sidebar: [...layout.sidebar, entry] };
 };
 
 export const removeSidebarEntry = (layout: ToolbarLayout, index: number): ToolbarLayout => ({
@@ -223,7 +256,11 @@ export const resetToolbarLayout = (): ToolbarLayout => DEFAULT_TOOLBAR_LAYOUT;
 export const toolbarLayoutsEqual = (left: ToolbarLayout, right: ToolbarLayout): boolean =>
   left.items.length === right.items.length &&
   left.sidebar.length === right.sidebar.length &&
-  left.sidebar.every((entry, index) => entry === right.sidebar[index]) &&
+  left.sidebar.every(
+    (entry, index) =>
+      right.sidebar[index] !== undefined &&
+      sidebarEntryKey(entry) === sidebarEntryKey(right.sidebar[index]),
+  ) &&
   left.items.every((item, index) => {
     const other = right.items[index];
     if (other === undefined || other.kind !== item.kind) return false;

@@ -685,6 +685,7 @@ export * from './thinkingSupportDto.ts';
 export * from './toolbarLabelModeDto.ts';
 export * from './toolbarLayoutDto.ts';
 export * from './toolbarLayoutItemDto.ts';
+export * from './toolbarSidebarEntryDto.ts';
 export * from './toolCallingProbeDto.ts';
 export * from './transferConflictsDto.ts';
 export * from './transferConflictsRequestDto.ts';

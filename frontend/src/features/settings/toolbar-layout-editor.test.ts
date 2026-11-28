@@ -15,6 +15,11 @@ const copyAction = {
   contextRequirements: {},
 } as unknown as ActionDescriptor;
 
+const favouriteProjects = {
+  label: 'Projects',
+  location: { providerId: 'local', uri: 'file:///home/a/projects' },
+} as const;
+
 let root: HTMLDivElement;
 
 beforeEach(() => {
@@ -33,7 +38,13 @@ function mountEditor(
   onChanged = vi.fn(),
 ): { onChanged: typeof onChanged } {
   m.mount(root, {
-    view: () => m(ToolbarLayoutEditor, { client, actions: [copyAction], onChanged }),
+    view: () =>
+      m(ToolbarLayoutEditor, {
+        client,
+        actions: [copyAction],
+        favourites: [favouriteProjects],
+        onChanged,
+      }),
   });
   return { onChanged };
 }
@@ -76,10 +87,12 @@ describe('ToolbarLayoutEditor', () => {
     );
     expect(sidebarSelect).not.toBeNull();
     if (sidebarSelect === null) return;
-    sidebarSelect.value = 'core.copy';
+    sidebarSelect.value = 'action:core.copy';
     sidebarSelect.dispatchEvent(new Event('change'));
     await vi.waitFor(async () =>
-      expect((await client.getToolbarLayout())?.sidebar).toEqual(['core.copy']),
+      expect((await client.getToolbarLayout())?.sidebar).toEqual([
+        { kind: 'action', actionId: 'core.copy' },
+      ]),
     );
   });
 
@@ -96,6 +109,26 @@ describe('ToolbarLayoutEditor', () => {
     reset?.click();
     await vi.waitFor(() => expect(onChanged).toHaveBeenCalledWith(undefined));
     expect(await client.getToolbarLayout()).toBeUndefined();
+  });
+
+  it('adds a saved favourite location to the sidebar', async () => {
+    const client = new MockFileManagerClient();
+    mountEditor(client);
+    await vi.waitFor(() => expect(rows().length).toBeGreaterThan(0));
+    const sidebarSelect = root.querySelector<HTMLSelectElement>(
+      'select[aria-label="Add a command to the sidebar"]',
+    );
+    expect([...(sidebarSelect?.options ?? [])].map((option) => option.textContent)).toContain(
+      'Projects',
+    );
+    if (sidebarSelect === null) return;
+    sidebarSelect.value = 'favourite:file:///home/a/projects';
+    sidebarSelect.dispatchEvent(new Event('change'));
+    await vi.waitFor(async () =>
+      expect((await client.getToolbarLayout())?.sidebar).toEqual([
+        { kind: 'favourite', locationUri: 'file:///home/a/projects' },
+      ]),
+    );
   });
 
   it('names built-in controls and registered actions, and falls back to the id', () => {

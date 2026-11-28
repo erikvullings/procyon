@@ -5029,11 +5029,32 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             (() => {
               const entries = shellState.toolbarLayout?.sidebar ?? [];
               if (entries.length === 0) return undefined;
+              const favourites = shellState.currentSettings?.favouriteLocations ?? [];
               return m(
                 'nav.fm-command-sidebar',
                 { 'aria-label': t('settings', 'toolbarEditorSidebarTitle') },
-                entries.map((actionId) => {
-                  const control = toolbarControlFor(actionId) ?? missingToolbarControl(actionId);
+                entries.map((entry) => {
+                  if (entry.kind === 'favourite') {
+                    const favourite = favourites.find(
+                      (listed) => listed.location.uri === entry.locationUri,
+                    );
+                    return m(
+                      'button.fm-command-sidebar-item',
+                      {
+                        type: 'button',
+                        title: favourite?.location.uri ?? entry.locationUri,
+                        disabled: favourite === undefined,
+                        onclick: () => {
+                          const paneId = shellState.workspace?.activePaneId;
+                          if (favourite === undefined || paneId === undefined) return;
+                          void shellState.navigation.navigate(paneId, favourite.location);
+                        },
+                      },
+                      [m('span', favourite?.label ?? entry.locationUri)],
+                    );
+                  }
+                  const control =
+                    toolbarControlFor(entry.actionId) ?? missingToolbarControl(entry.actionId);
                   return m(
                     'button.fm-command-sidebar-item',
                     {

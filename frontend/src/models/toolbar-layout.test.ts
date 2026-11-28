@@ -180,29 +180,44 @@ describe('overflow marker and sidebar entries', () => {
     expect(overflowSplit(DEFAULT_TOOLBAR_LAYOUT).overflow).toEqual([]);
   });
 
-  it('reads sidebar entries, dropping malformed and repeated ids', () => {
+  it('reads sidebar entries of both kinds, dropping malformed and repeated ones', () => {
     const read = readToolbarLayout({
       version: 1,
       items: [],
-      sidebar: ['core.copy', 'core.copy', '', 7, 'core.palette'],
+      sidebar: [
+        { kind: 'action', actionId: 'core.copy' },
+        { kind: 'action', actionId: 'core.copy' },
+        { kind: 'favourite', locationUri: 'file:///home/a' },
+        { kind: 'favourite', locationUri: '' },
+        { kind: 'action', actionId: '' },
+        'core.palette',
+        { kind: 'mystery' },
+      ],
     });
-    expect(read.layout.sidebar).toEqual(['core.copy', 'core.palette']);
+    expect(read.layout.sidebar).toEqual([
+      { kind: 'action', actionId: 'core.copy' },
+      { kind: 'favourite', locationUri: 'file:///home/a' },
+    ]);
   });
 
   it('adds, moves and removes sidebar entries without changing toolbar items', () => {
-    const base: ToolbarLayout = { ...DEFAULT_TOOLBAR_LAYOUT, sidebar: ['core.copy'] };
-    const added = addSidebarEntry(base, 'core.palette');
-    expect(added.sidebar).toEqual(['core.copy', 'core.palette']);
+    const copy = { kind: 'action', actionId: 'core.copy' } as const;
+    const palette = { kind: 'action', actionId: 'core.palette' } as const;
+    const favourite = { kind: 'favourite', locationUri: 'file:///home/a' } as const;
+    const base: ToolbarLayout = { ...DEFAULT_TOOLBAR_LAYOUT, sidebar: [copy] };
+    const added = addSidebarEntry(base, palette);
+    expect(added.sidebar).toEqual([copy, palette]);
     expect(added.items).toEqual(base.items);
-    expect(addSidebarEntry(added, 'core.copy')).toBe(added);
-    expect(moveSidebarEntry(added, 1, 0).sidebar).toEqual(['core.palette', 'core.copy']);
-    expect(removeSidebarEntry(added, 0).sidebar).toEqual(['core.palette']);
+    expect(addSidebarEntry(added, copy)).toBe(added);
+    expect(addSidebarEntry(added, favourite).sidebar).toEqual([copy, palette, favourite]);
+    expect(moveSidebarEntry(added, 1, 0).sidebar).toEqual([palette, copy]);
+    expect(removeSidebarEntry(added, 0).sidebar).toEqual([palette]);
   });
 
   it('counts sidebar entries in equality', () => {
     expect(
       toolbarLayoutsEqual(
-        { ...DEFAULT_TOOLBAR_LAYOUT, sidebar: ['core.copy'] },
+        { ...DEFAULT_TOOLBAR_LAYOUT, sidebar: [{ kind: 'action', actionId: 'core.copy' }] },
         DEFAULT_TOOLBAR_LAYOUT,
       ),
     ).toBe(false);

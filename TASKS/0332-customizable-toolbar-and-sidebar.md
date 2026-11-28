@@ -65,3 +65,9 @@ The action registry (0049) already backs menus, the palette and shortcuts, so ev
   browser to verify, not done here); tags are not in the app, so the sidebar carries only command
   entries, not tags; sidebar context-menu entry point not added (settings editor covers add/remove/reorder).
   Not verified in a real Tauri window or a browser pane; only jsdom integration tests.
+- 2026-11-28 claude (sidebar entries + fit): sidebar entries are typed (`action` | `favourite` keyed by
+  location URI), in model, store, DTO and OpenAPI. Favourites come from the saved favourite locations
+  and open in the active pane. The custom toolbar measures its natural width against the room its
+  siblings leave and moves what does not fit into the overflow menu (verified in a browser pane at
+  300px: five actions inline, the rest in the menu). Tags are not a feature in the app, so no tag
+  entries.

@@ -1,6 +1,7 @@
 import m from 'mithril';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockFileManagerClient } from '../api/client/mock-file-manager-client';
+import type { Settings } from '../models';
 import { DEFAULT_TOOLBAR_LAYOUT, type ToolbarLayout } from '../models/toolbar-layout';
 import { AppShell } from './app-shell';
 
@@ -95,5 +96,29 @@ describe('toolbar driven by the saved layout', () => {
     await client.resetToolbarLayout();
     expect(await client.getToolbarLayout()).toBeUndefined();
     expect(DEFAULT_TOOLBAR_LAYOUT.items.length).toBeGreaterThan(0);
+  });
+
+  it('lists a saved favourite in the sidebar, enabled while the favourite exists', async () => {
+    const client = new MockFileManagerClient();
+    const settings = await client.getSettings();
+    const favourite = {
+      label: 'Projects',
+      location: { providerId: 'local', uri: 'file:///home/a/projects' },
+    } as unknown as Settings['favouriteLocations'][number];
+    vi.spyOn(client, 'getSettings').mockResolvedValue({
+      ...settings,
+      favouriteLocations: [favourite],
+    });
+    await client.saveToolbarLayout({
+      version: 1,
+      items: [{ kind: 'action', actionId: 'core.palette', labels: 'icon' }],
+      sidebar: [{ kind: 'favourite', locationUri: 'file:///home/a/projects' }],
+    });
+    m.mount(root, { view: () => m(AppShell, { runtime: 'mock', client }) });
+    await vi.waitFor(() =>
+      expect(root.querySelector('.fm-command-sidebar-item')?.textContent).toContain('Projects'),
+    );
+    const item = root.querySelector<HTMLButtonElement>('.fm-command-sidebar-item');
+    expect(item?.disabled).toBe(false);
   });
 });

@@ -12,7 +12,7 @@ describe('toolbar layout wire mapping', () => {
     const layout: ToolbarLayout = {
       version: 1,
       items: [{ kind: 'overflow' }, { kind: 'action', actionId: 'core.copy', labels: 'icon' }],
-      sidebar: ['core.copyPath'],
+      sidebar: [{ kind: 'action', actionId: 'core.copyPath' }],
     };
     expect(toolbarLayoutFromDto(toolbarLayoutToDto(layout))).toEqual(layout);
   });

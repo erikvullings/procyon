@@ -3,6 +3,7 @@
  * Run `pnpm api:generate` (or `pnpm api:check`) to regenerate.
  */
 import type { ToolbarLayoutItemDto } from './toolbarLayoutItemDto.ts';
+import type { ToolbarSidebarEntryDto } from './toolbarSidebarEntryDto.ts';
 
 /**
  * A complete user-chosen toolbar layout.
@@ -10,6 +11,6 @@ import type { ToolbarLayoutItemDto } from './toolbarLayoutItemDto.ts';
 export interface ToolbarLayoutDto {
   /** Entries in display order. */
   items: ToolbarLayoutItemDto[];
-  /** Action ids listed in the sidebar, in display order. */
-  sidebar: string[];
+  /** Sidebar entries, in display order. */
+  sidebar: ToolbarSidebarEntryDto[];
 }

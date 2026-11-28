@@ -479,6 +479,7 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                       m(ToolbarLayoutEditor, {
                         client: current.client,
                         actions: current.actions,
+                        favourites: current.settings.favouriteLocations,
                         onChanged: current.onToolbarLayoutChange ?? (() => undefined),
                       }),
                     ]),

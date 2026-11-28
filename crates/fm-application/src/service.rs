@@ -3980,7 +3980,7 @@ impl FileManagerService {
     pub fn get_toolbar_layout(&self) -> Result<Option<ToolbarLayoutDto>, ApplicationError> {
         Ok(self.toolbar_layout.get()?.map(|document| ToolbarLayoutDto {
             items: document.items.into_iter().map(Into::into).collect(),
-            sidebar: document.sidebar,
+            sidebar: document.sidebar.into_iter().map(Into::into).collect(),
         }))
     }
 
@@ -3995,11 +3995,11 @@ impl FileManagerService {
     ) -> Result<ToolbarLayoutDto, ApplicationError> {
         let saved = self.toolbar_layout.save(
             layout.items.into_iter().map(Into::into).collect(),
-            layout.sidebar,
+            layout.sidebar.into_iter().map(Into::into).collect(),
         )?;
         Ok(ToolbarLayoutDto {
             items: saved.items.into_iter().map(Into::into).collect(),
-            sidebar: saved.sidebar,
+            sidebar: saved.sidebar.into_iter().map(Into::into).collect(),
         })
     }
 

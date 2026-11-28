@@ -23,6 +23,7 @@ const MAX_ITEMS: usize = 96;
 /// Most sidebar entries a layout can hold.
 const MAX_SIDEBAR_ENTRIES: usize = 64;
 const MAX_ACTION_ID_CHARS: usize = 128;
+const MAX_LOCATION_URI_CHARS: usize = 2_048;
 
 /// Failure of a toolbar-layout operation.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -110,15 +111,51 @@ impl From<ToolbarLayoutItemDto> for ToolbarLayoutItem {
     }
 }
 
+/// One sidebar entry: a registered command, or a favourite location named by its URI.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum ToolbarSidebarEntry {
+    Action {
+        #[serde(rename = "actionId")]
+        action_id: String,
+    },
+    Favourite {
+        #[serde(rename = "locationUri")]
+        location_uri: String,
+    },
+}
+
+impl From<ToolbarSidebarEntry> for fm_transport_dto::ToolbarSidebarEntryDto {
+    fn from(entry: ToolbarSidebarEntry) -> Self {
+        match entry {
+            ToolbarSidebarEntry::Action { action_id } => Self::Action { action_id },
+            ToolbarSidebarEntry::Favourite { location_uri } => Self::Favourite { location_uri },
+        }
+    }
+}
+
+impl From<fm_transport_dto::ToolbarSidebarEntryDto> for ToolbarSidebarEntry {
+    fn from(entry: fm_transport_dto::ToolbarSidebarEntryDto) -> Self {
+        match entry {
+            fm_transport_dto::ToolbarSidebarEntryDto::Action { action_id } => {
+                Self::Action { action_id }
+            }
+            fm_transport_dto::ToolbarSidebarEntryDto::Favourite { location_uri } => {
+                Self::Favourite { location_uri }
+            }
+        }
+    }
+}
+
 /// The versioned file that holds one user layout.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ToolbarLayoutDocument {
     pub schema_version: u32,
     pub items: Vec<ToolbarLayoutItem>,
-    /// Action ids listed in the sidebar, in display order.
+    /// Sidebar entries, in display order.
     #[serde(default)]
-    pub sidebar: Vec<String>,
+    pub sidebar: Vec<ToolbarSidebarEntry>,
 }
 
 impl ToolbarLayoutDocument {
@@ -147,14 +184,27 @@ impl ToolbarLayoutDocument {
             return Err(ToolbarLayoutError::Invalid("too many sidebar entries"));
         }
         let mut sidebar_seen = HashSet::new();
-        for action_id in &self.sidebar {
-            check_action_id(action_id)?;
-            if !sidebar_seen.insert(action_id.as_str()) {
+        for entry in &self.sidebar {
+            match entry {
+                ToolbarSidebarEntry::Action { action_id } => check_action_id(action_id)?,
+                ToolbarSidebarEntry::Favourite { location_uri } => {
+                    check_location_uri(location_uri)?
+                }
+            }
+            if !sidebar_seen.insert(entry.clone()) {
                 return Err(ToolbarLayoutError::Invalid("sidebar entry listed twice"));
             }
         }
         Ok(())
     }
+}
+
+/// A favourite location's URI: non-empty and bounded. The URI is provider-neutral text.
+fn check_location_uri(location_uri: &str) -> Result<(), ToolbarLayoutError> {
+    if location_uri.is_empty() || location_uri.chars().count() > MAX_LOCATION_URI_CHARS {
+        return Err(ToolbarLayoutError::Invalid("malformed favourite location"));
+    }
+    Ok(())
 }
 
 /// Action ids are registry ids: bounded, and limited to letters, digits, dots, underscores and dashes.
@@ -231,7 +281,7 @@ impl ToolbarLayoutService {
     pub(crate) fn save(
         &self,
         items: Vec<ToolbarLayoutItem>,
-        sidebar: Vec<String>,
+        sidebar: Vec<ToolbarSidebarEntry>,
     ) -> Result<ToolbarLayoutDocument, ToolbarLayoutError> {
         self.require_writable()?;
         let document = ToolbarLayoutDocument {
@@ -408,7 +458,14 @@ mod tests {
             ToolbarLayoutItem::Overflow,
             action("core.copy", ToolbarLabelMode::Icon),
         ];
-        let sidebar = vec!["core.copyPath".to_owned(), "core.copy".to_owned()];
+        let sidebar = vec![
+            ToolbarSidebarEntry::Action {
+                action_id: "core.copyPath".to_owned(),
+            },
+            ToolbarSidebarEntry::Favourite {
+                location_uri: "file:///home/a".to_owned(),
+            },
+        ];
         service(root.path())
             .save(items.clone(), sidebar.clone())
             .unwrap();
@@ -435,23 +492,59 @@ mod tests {
         assert_eq!(
             svc.save(
                 Vec::new(),
-                vec!["core.copy".to_owned(), "core.copy".to_owned()]
+                vec![
+                    ToolbarSidebarEntry::Action {
+                        action_id: "core.copy".to_owned(),
+                    },
+                    ToolbarSidebarEntry::Action {
+                        action_id: "core.copy".to_owned(),
+                    },
+                ],
             ),
             Err(ToolbarLayoutError::Invalid("sidebar entry listed twice"))
         );
         assert_eq!(
-            svc.save(Vec::new(), vec!["not valid".to_owned()]),
+            svc.save(
+                Vec::new(),
+                vec![ToolbarSidebarEntry::Action {
+                    action_id: "not valid".to_owned(),
+                }],
+            ),
             Err(ToolbarLayoutError::Invalid("malformed action id"))
         );
         assert_eq!(
             svc.save(
                 Vec::new(),
                 (0..=MAX_SIDEBAR_ENTRIES)
-                    .map(|i| format!("core.s{i}"))
+                    .map(|i| ToolbarSidebarEntry::Action {
+                        action_id: format!("core.s{i}"),
+                    })
                     .collect()
             ),
             Err(ToolbarLayoutError::Invalid("too many sidebar entries"))
         );
         assert_eq!(svc.get().unwrap(), None);
+    }
+
+    #[test]
+    fn rejects_an_empty_favourite_location() {
+        let root = tempdir().unwrap();
+        assert_eq!(
+            save(&service(root.path()), Vec::new()),
+            Ok(ToolbarLayoutDocument {
+                schema_version: DOCUMENT_SCHEMA_VERSION,
+                items: Vec::new(),
+                sidebar: Vec::new(),
+            })
+        );
+        assert_eq!(
+            service(root.path()).save(
+                Vec::new(),
+                vec![ToolbarSidebarEntry::Favourite {
+                    location_uri: String::new(),
+                }],
+            ),
+            Err(ToolbarLayoutError::Invalid("malformed favourite location"))
+        );
     }
 }

@@ -31781,9 +31781,9 @@
           "sidebar": {
             "type": "array",
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/ToolbarSidebarEntryDto"
             },
-            "description": "Action ids listed in the sidebar, in display order."
+            "description": "Sidebar entries, in display order."
           }
         }
       },
@@ -31846,6 +31846,51 @@
           }
         ],
         "description": "One toolbar entry."
+      },
+      "ToolbarSidebarEntryDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A registered action, run from the sidebar.",
+            "required": [
+              "actionId",
+              "kind"
+            ],
+            "properties": {
+              "actionId": {
+                "type": "string",
+                "description": "Id of the action in the action registry."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "action"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A favourite location, opened in the active pane.",
+            "required": [
+              "locationUri",
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "favourite"
+                ]
+              },
+              "locationUri": {
+                "type": "string",
+                "description": "URI of the favourite location."
+              }
+            }
+          }
+        ],
+        "description": "One sidebar entry: a registered command, or a favourite location named by its URI."
       },
       "TransferConflictsDto": {
         "type": "object",

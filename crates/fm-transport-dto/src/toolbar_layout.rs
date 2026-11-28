@@ -32,14 +32,32 @@ pub enum ToolbarLayoutItemDto {
     Overflow,
 }
 
+/// One sidebar entry: a registered command, or a favourite location named by its URI.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum ToolbarSidebarEntryDto {
+    /// A registered action, run from the sidebar.
+    Action {
+        /// Id of the action in the action registry.
+        #[serde(rename = "actionId")]
+        action_id: String,
+    },
+    /// A favourite location, opened in the active pane.
+    Favourite {
+        /// URI of the favourite location.
+        #[serde(rename = "locationUri")]
+        location_uri: String,
+    },
+}
+
 /// A complete user-chosen toolbar layout.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct ToolbarLayoutDto {
     /// Entries in display order.
     pub items: Vec<ToolbarLayoutItemDto>,
-    /// Action ids listed in the sidebar, in display order.
+    /// Sidebar entries, in display order.
     #[schema(required = true)]
     #[serde(default)]
-    pub sidebar: Vec<String>,
+    pub sidebar: Vec<ToolbarSidebarEntryDto>,
 }

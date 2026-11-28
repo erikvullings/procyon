@@ -294,7 +294,9 @@ pub use terminal_assist::{
     TerminalContextDto, TerminalEditRequestDto, TerminalSavedSessionDto, TerminalScriptDto,
     TerminalToolResultDto, TerminalWriteDecisionDto, TerminalWriteRequestDto,
 };
-pub use toolbar_layout::{ToolbarLabelModeDto, ToolbarLayoutDto, ToolbarLayoutItemDto};
+pub use toolbar_layout::{
+    ToolbarLabelModeDto, ToolbarLayoutDto, ToolbarLayoutItemDto, ToolbarSidebarEntryDto,
+};
 pub use transfer_recovery::{
     InterruptedTransferDto, InterruptedTransfersDto, TransferRecoveryClassDto,
     TransferRecoveryReasonDto,
