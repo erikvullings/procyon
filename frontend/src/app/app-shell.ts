@@ -1,6 +1,6 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import m, { type FactoryComponent, type Vnode } from 'mithril';
+import m, { type FactoryComponent, type Vnode, type VnodeDOM } from 'mithril';
 import { IconButton, ModalPanel, ThemeManager, toast } from 'mithril-materialized';
 
 import packageJson from '../../package.json' with { type: 'json' };
@@ -186,10 +186,15 @@ import { absolutePathOf, fileUriOfPath, shellQuote } from '../features/terminal/
 import { focusOpenedTerminal, isTerminalVisible } from '../features/terminal/terminal-state';
 import '../features/toolbar/command-sidebar.css';
 import {
+  limitInlineActions,
   missingToolbarControl,
+  nextVisibleCount,
   overflowItemFor,
+  overflowsToolbar,
   renderToolbarItems,
   type ToolbarControl,
+  unwatchToolbarResize,
+  watchToolbarResize,
 } from '../features/toolbar/toolbar-controls';
 import { ToolbarOverflow, type ToolbarOverflowItem } from '../features/toolbar/toolbar-overflow.ts';
 import { WalkthroughPanel } from '../features/walkthroughs/walkthrough-panel';
@@ -4013,29 +4018,64 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         };
       };
       const customSplit = customLayout === undefined ? undefined : overflowSplit(customLayout);
-      // Unkeyed, like the shipped toolbar: Mithril rejects keyed entries mixed with unkeyed siblings.
-      const customToolbarEntries: Vnode[] =
+      // The custom entries sit in one group. Items that do not fit are dropped from the bar into the
+      // overflow menu: the group measures itself after each render and sheds one action per pass.
+      const customFit =
         customSplit === undefined
+          ? undefined
+          : limitInlineActions(customSplit.inline, shellState.toolbarVisibleCount);
+      const customOverflowIds =
+        customFit === undefined || customSplit === undefined
+          ? []
+          : [...customFit.overflowed, ...customSplit.overflow];
+      const customHasOverflow =
+        customLayout?.items.some((item) => item.kind === 'overflow') === true ||
+        customOverflowIds.length > 0;
+      const customToolbarEntries: Vnode[] =
+        customSplit === undefined || customFit === undefined
           ? []
           : [
-              ...renderToolbarItems(customSplit.inline, toolbarControlFor),
-              ...(customLayout?.items.some((item) => item.kind === 'overflow')
-                ? [
-                    tooltip(
-                      t('shell', 'moreActions'),
-                      m(ToolbarOverflow, {
-                        label: t('shell', 'moreActions'),
-                        open: shellState.toolbarOverflowOpen,
-                        items: customSplit.overflow.map((id) =>
-                          overflowItemFor(id, toolbarControlFor(id) ?? missingToolbarControl(id)),
-                        ),
-                        onToggle: (open: boolean) => {
-                          shellState.toolbarOverflowOpen = open;
-                        },
-                      }),
-                    ),
-                  ]
-                : []),
+              m(
+                '.fm-toolbar-custom-group',
+                {
+                  oncreate: ({ dom }: VnodeDOM) =>
+                    watchToolbarResize(dom as HTMLElement, () => {
+                      // Every resize re-renders the bar, which re-measures it from the full set.
+                      shellState.toolbarVisibleCount = undefined;
+                      m.redraw();
+                    }),
+                  onremove: ({ dom }: VnodeDOM) => unwatchToolbarResize(dom as HTMLElement),
+                  onupdate: ({ dom }: VnodeDOM) => {
+                    const group = dom as HTMLElement;
+                    const next = nextVisibleCount(
+                      shellState.toolbarVisibleCount,
+                      customSplit.inline.filter((item) => item.kind === 'action').length,
+                      overflowsToolbar(group),
+                    );
+                    if (next === shellState.toolbarVisibleCount) return;
+                    shellState.toolbarVisibleCount = next;
+                    m.redraw();
+                  },
+                },
+                [
+                  ...renderToolbarItems(customFit.inline, toolbarControlFor),
+                  customHasOverflow
+                    ? tooltip(
+                        t('shell', 'moreActions'),
+                        m(ToolbarOverflow, {
+                          label: t('shell', 'moreActions'),
+                          open: shellState.toolbarOverflowOpen,
+                          items: customOverflowIds.map((id) =>
+                            overflowItemFor(id, toolbarControlFor(id) ?? missingToolbarControl(id)),
+                          ),
+                          onToggle: (open: boolean) => {
+                            shellState.toolbarOverflowOpen = open;
+                          },
+                        }),
+                      )
+                    : undefined,
+                ],
+              ),
             ];
       const overflowItems: ToolbarOverflowItem[] = [];
       if (shellState.knowledgeSearchAvailable || !shellState.knowledgeSearchChecked) {

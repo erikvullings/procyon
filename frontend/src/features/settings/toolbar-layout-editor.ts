@@ -1,4 +1,5 @@
 import m, { type Children } from 'mithril';
+import './toolbar-layout-editor.css';
 import type { ToolbarLayoutClient } from '../../api/client/toolbar-layout-client';
 import { t } from '../../i18n';
 import type { ActionDescriptor } from '../../models';

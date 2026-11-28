@@ -1,0 +1,42 @@
+/* The toolbar and sidebar editor in Settings > Appearance (task 0332): one wrapped row per entry. */
+.toolbar-layout-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.toolbar-layout-editor h4 {
+  margin: 0.5rem 0 0;
+}
+
+.toolbar-editor-help,
+.toolbar-editor-empty {
+  margin: 0;
+  opacity: 0.8;
+}
+
+.toolbar-editor-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid var(--fm-border, rgba(127, 127, 127, 0.2));
+}
+
+.toolbar-editor-name {
+  flex: 1 1 10rem;
+  min-width: 0;
+}
+
+.toolbar-editor-row select,
+.toolbar-layout-editor > select.toolbar-editor-add,
+.toolbar-editor-sidebar select.toolbar-editor-add {
+  max-width: 100%;
+}
+
+.toolbar-editor-error {
+  color: var(--fm-error);
+  margin: 0;
+}

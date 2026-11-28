@@ -81,3 +81,89 @@ export const overflowItemFor = (id: string, control: ToolbarControl): ToolbarOve
   pressed: control.pressed === true,
   onclick: control.onclick,
 });
+
+/**
+ * Splits the bar's entries so that at most `limit` actions stay inline. Actions past the limit are
+ * returned as overflowed, and separators after the cut are dropped. No limit keeps everything.
+ */
+export function limitInlineActions(
+  items: readonly ToolbarLayoutItem[],
+  limit: number | undefined,
+): { inline: ToolbarLayoutItem[]; overflowed: string[] } {
+  if (limit === undefined) return { inline: [...items], overflowed: [] };
+  const inline: ToolbarLayoutItem[] = [];
+  const overflowed: string[] = [];
+  let shown = 0;
+  for (const item of items) {
+    if (item.kind === 'action') {
+      if (shown < limit) {
+        inline.push(item);
+        shown += 1;
+      } else {
+        overflowed.push(item.actionId);
+      }
+    } else if (overflowed.length === 0) {
+      inline.push(item);
+    }
+  }
+  // A divider with nothing visible after it would dangle at the end of the bar.
+  while (inline.at(-1)?.kind === 'separator') inline.pop();
+  return { inline, overflowed };
+}
+
+/**
+ * The inline action count after one measuring pass. An overflowing bar drops one action per pass,
+ * starting from the full count; a bar that fits keeps its count. Zero is the floor.
+ */
+export function nextVisibleCount(
+  current: number | undefined,
+  total: number,
+  overflowing: boolean,
+): number | undefined {
+  if (!overflowing) return current;
+  const base = current ?? total;
+  return Math.max(0, base - 1);
+}
+
+const resizeObservers = new WeakMap<HTMLElement, ResizeObserver>();
+
+/**
+ * Calls `onResize` when the toolbar that holds `group` changes width, so the bar can show every
+ * action again and shed whatever no longer fits. Absent in non-DOM environments, where nothing
+ * is measured anyway.
+ */
+export function watchToolbarResize(group: HTMLElement, onResize: () => void): void {
+  if (typeof ResizeObserver === 'undefined') return;
+  const toolbar = group.closest<HTMLElement>('.fm-workspace-toolbar') ?? group;
+  const observer = new ResizeObserver(() => onResize());
+  observer.observe(toolbar);
+  resizeObservers.set(group, observer);
+}
+
+export function unwatchToolbarResize(group: HTMLElement): void {
+  resizeObservers.get(group)?.disconnect();
+  resizeObservers.delete(group);
+}
+
+/**
+ * Whether the group's natural width exceeds the room the toolbar leaves for it. The group keeps its
+ * natural width (it does not shrink itself), so this compares what it needs with what its siblings
+ * leave, not with its own clipped width.
+ */
+export function overflowsToolbar(group: HTMLElement): boolean {
+  const toolbar = group.parentElement;
+  if (toolbar === null) return false;
+  const style = getComputedStyle(toolbar);
+  const gap = Number.parseFloat(style.columnGap) || 0;
+  const padding =
+    (Number.parseFloat(style.paddingLeft) || 0) + (Number.parseFloat(style.paddingRight) || 0);
+  const siblings = [...toolbar.children].filter(
+    (child) =>
+      child !== group &&
+      !child.classList.contains('fm-toolbar-spacer') &&
+      child.getBoundingClientRect().width > 0,
+  );
+  const used = siblings.reduce((sum, child) => sum + child.getBoundingClientRect().width, 0);
+  const available = toolbar.clientWidth - padding - used - gap * siblings.length;
+  return group.getBoundingClientRect().width > available;
+}

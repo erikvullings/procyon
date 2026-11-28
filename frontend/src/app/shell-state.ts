@@ -187,6 +187,8 @@ export function createShellState(client: FileManagerClient) {
     toolbarOverflowOpen: false,
     /** The user's saved toolbar layout; `undefined` while the shipped default applies. */
     toolbarLayout: undefined as ToolbarLayout | undefined,
+    /** Inline action count while the custom toolbar fits; `undefined` shows every action. */
+    toolbarVisibleCount: undefined as number | undefined,
     semanticInstallation: undefined as unknown as
       | { state: 'installing' | 'succeeded' | 'failed'; message: string }
       | undefined,

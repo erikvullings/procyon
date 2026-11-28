@@ -2,7 +2,13 @@
 import m, { type Vnode } from 'mithril';
 import { describe, expect, it, vi } from 'vitest';
 import type { ToolbarLayoutItem } from '../../models/toolbar-layout';
-import { overflowItemFor, renderToolbarItems, type ToolbarControl } from './toolbar-controls';
+import {
+  limitInlineActions,
+  nextVisibleCount,
+  overflowItemFor,
+  renderToolbarItems,
+  type ToolbarControl,
+} from './toolbar-controls';
 
 const control = (label: string, overrides: Partial<ToolbarControl> = {}): ToolbarControl => ({
   label,
@@ -88,5 +94,46 @@ describe('overflowItemFor', () => {
     expect(item).toMatchObject({ id: 'core.copy', label: 'Copy', disabled: true });
     item.onclick();
     expect(onclick).toHaveBeenCalledOnce();
+  });
+});
+
+describe('limitInlineActions', () => {
+  it('keeps every entry when no limit is set', () => {
+    const items: ToolbarLayoutItem[] = [
+      { kind: 'action', actionId: 'a', labels: 'icon' },
+      { kind: 'separator' },
+      { kind: 'action', actionId: 'b', labels: 'icon' },
+    ];
+    expect(limitInlineActions(items, undefined)).toEqual({ inline: items, overflowed: [] });
+  });
+
+  it('moves the actions past the limit into the overflowed list, and drops separators after the cut', () => {
+    const items: ToolbarLayoutItem[] = [
+      { kind: 'action', actionId: 'a', labels: 'icon' },
+      { kind: 'separator' },
+      { kind: 'action', actionId: 'b', labels: 'icon' },
+      { kind: 'separator' },
+      { kind: 'action', actionId: 'c', labels: 'icon' },
+    ];
+    expect(limitInlineActions(items, 2)).toEqual({
+      inline: items.slice(0, 3),
+      overflowed: ['c'],
+    });
+  });
+});
+
+describe('nextVisibleCount', () => {
+  it('leaves the count alone when the group fits', () => {
+    expect(nextVisibleCount(3, 5, false)).toBe(3);
+    expect(nextVisibleCount(undefined, 5, false)).toBeUndefined();
+  });
+
+  it('drops one action per overflowing pass, from the full count first', () => {
+    expect(nextVisibleCount(undefined, 5, true)).toBe(4);
+    expect(nextVisibleCount(4, 5, true)).toBe(3);
+  });
+
+  it('stops at zero', () => {
+    expect(nextVisibleCount(0, 5, true)).toBe(0);
   });
 });

@@ -40,3 +40,12 @@
   margin-left: 0.35rem;
   white-space: nowrap;
 }
+
+/* The custom toolbar group keeps its natural width; app-shell measures it against the room the bar
+   leaves and moves whatever does not fit into the overflow menu. */
+.fm-toolbar-custom-group {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-width: 0;
+}
