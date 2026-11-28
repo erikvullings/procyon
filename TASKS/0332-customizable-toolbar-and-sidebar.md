@@ -52,3 +52,16 @@ The action registry (0049) already backs menus, the palette and shortcuts, so ev
   citations_resolve_only_inside_the_current_accessible_roots` stack-overflows in the default 2 MiB test
   stack; it also fails on clean HEAD, so not caused here. Still not done: app-shell rendering from the
   layout, overflow reflecting it, settings UI, sidebar, browser/Tauri parity check.
+- 2026-11-28 claude (rendering + settings + sidebar): app-shell renders the toolbar from the saved
+  layout when one exists (`features/toolbar/toolbar-controls.ts`; built-in controls keep their
+  existing class hooks; any other registered action is a generic button, disabled when
+  `evaluateActionAvailability` says its context is not met; unknown ids render as disabled
+  placeholders). No saved layout = the unchanged shipped toolbar. Overflow: items after the
+  `overflow` marker move into the overflow menu. Settings → Appearance has a toolbar and sidebar
+  editor (`features/settings/toolbar-layout-editor.ts`) that saves at once; reset restores the shipped
+  bar. Sidebar commands render as a column beside the workspace (`.fm-command-sidebar`).
+  Tests: model, renderer, editor, app-shell layout integration; frontend suite 4316/4316.
+  Deliberate deviations: overflow is driven by the explicit marker, not measured fit (needs a real
+  browser to verify, not done here); tags are not in the app, so the sidebar carries only command
+  entries, not tags; sidebar context-menu entry point not added (settings editor covers add/remove/reorder).
+  Not verified in a real Tauri window or a browser pane; only jsdom integration tests.

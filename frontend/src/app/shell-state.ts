@@ -11,8 +11,8 @@
  * Field semantics are unchanged: a field annotated `X | undefined` is the shell's "not set yet",
  * mutations stay local to the feature that owns them, and nothing here touches the network.
  */
-import type { Theme } from 'mithril-materialized';
 
+import type { Theme } from 'mithril-materialized';
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import type { ActionCommandController } from '../features/actions/action-command-controller';
 import type { AssistantTabEntry } from '../features/assistant/assistant-tab-state';
@@ -126,6 +126,7 @@ import type {
   WorkspaceProjection,
   WorkspaceSummary,
 } from '../models';
+import type { ToolbarLayout } from '../models/toolbar-layout';
 import type { AppState } from '../state';
 import type { RuntimeKind } from '../utilities/runtime';
 import { dedupeWindowTitleSink } from '../utilities/window-title-sink';
@@ -184,6 +185,8 @@ export function createShellState(client: FileManagerClient) {
     settingsDialogOpen: false,
     /** Whether the compact toolbar's overflow menu is open. */
     toolbarOverflowOpen: false,
+    /** The user's saved toolbar layout; `undefined` while the shipped default applies. */
+    toolbarLayout: undefined as ToolbarLayout | undefined,
     semanticInstallation: undefined as unknown as
       | { state: 'installing' | 'succeeded' | 'failed'; message: string }
       | undefined,

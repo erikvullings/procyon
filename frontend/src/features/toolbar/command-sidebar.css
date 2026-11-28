@@ -1,0 +1,42 @@
+/* The sidebar's command entries (task 0332): a column of labelled buttons beside the workspace. */
+.fm-command-sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.5rem;
+  min-width: 9rem;
+  max-width: 14rem;
+  overflow-y: auto;
+  border-right: 1px solid var(--fm-border, rgba(127, 127, 127, 0.25));
+}
+
+.fm-command-sidebar-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.35rem 0.5rem;
+  border: 0;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fm-command-sidebar-item:hover:not(:disabled),
+.fm-command-sidebar-item:focus-visible {
+  background: var(--fm-hover, rgba(127, 127, 127, 0.15));
+}
+
+.fm-command-sidebar-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Icon-and-text toolbar buttons show their label beside the icon. */
+.fm-toolbar-label {
+  margin-left: 0.35rem;
+  white-space: nowrap;
+}

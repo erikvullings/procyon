@@ -1,6 +1,6 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import m, { type FactoryComponent } from 'mithril';
+import m, { type FactoryComponent, type Vnode } from 'mithril';
 import { IconButton, ModalPanel, ThemeManager, toast } from 'mithril-materialized';
 
 import packageJson from '../../package.json' with { type: 'json' };
@@ -184,6 +184,13 @@ import {
 } from '../features/terminal/terminal-drawer';
 import { absolutePathOf, fileUriOfPath, shellQuote } from '../features/terminal/terminal-paths';
 import { focusOpenedTerminal, isTerminalVisible } from '../features/terminal/terminal-state';
+import '../features/toolbar/command-sidebar.css';
+import {
+  missingToolbarControl,
+  overflowItemFor,
+  renderToolbarItems,
+  type ToolbarControl,
+} from '../features/toolbar/toolbar-controls';
 import { ToolbarOverflow, type ToolbarOverflowItem } from '../features/toolbar/toolbar-overflow.ts';
 import { WalkthroughPanel } from '../features/walkthroughs/walkthrough-panel';
 import { formatWindowTitle } from '../features/window-title/window-title';
@@ -223,6 +230,7 @@ import type {
 } from '../models';
 import { CHECKSUM_ALGORITHMS } from '../models';
 import { DEFAULT_DOCUMENT_HUB_SETTINGS } from '../models/settings';
+import { overflowSplit } from '../models/toolbar-layout';
 import {
   applyAppPatches,
   cacheContentMatchesPatch,
@@ -2529,8 +2537,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   };
 
-  /** Folders of the first two panes, offered as roots when editing a synchronization profile. */
-  function syncProfilePaneLocations(): { left?: Location; right?: Location } {
+  /** Folders shown by the selected tabs in the first two panes. */
+  function paneFolderLocations(): { left?: Location; right?: Location } {
     const current = shellState.workspace;
     if (current === undefined) return {};
     const locationOf = (index: number): Location | undefined => {
@@ -3594,6 +3602,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       ThemeManager.setUseLocalStorage(false);
       ThemeManager.initialize(shellState.theme);
       void settingsWiring.loadSettings(attrs.client);
+      // A layout that cannot be read leaves the shipped toolbar in place rather than an empty bar.
+      void attrs.client
+        .getToolbarLayout()
+        .then((layout) => {
+          shellState.toolbarLayout = layout;
+          m.redraw();
+        })
+        .catch(() => undefined);
       void attrs.client
         .listActions()
         .then((actions) => {
@@ -3838,6 +3854,189 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       const syncBrowsingDisabled =
         shellState.syncedBrowsing === undefined ||
         (shellState.workspace?.paneOrder.length ?? 0) < 2;
+      // The saved layout replaces the middle of the bar; `undefined` keeps the shipped toolbar.
+      const customLayout = shellState.toolbarLayout;
+      const toolbarControlFor = (actionId: string): ToolbarControl | undefined => {
+        const paneId = shellState.workspace?.activePaneId ?? '';
+        const activePane = shellState.workspace?.panesById[paneId];
+        const activeTab = activePane?.tabsById[activePane.activeTabId ?? ''];
+        const noDirectory = activeDirectory() === undefined;
+        switch (actionId) {
+          case 'client.back':
+            return {
+              label: t('shell', 'back'),
+              tooltip: t('shell', 'back'),
+              icon: arrowLeftIcon(),
+              disabled: noDirectory || activeTab?.canNavigateBack !== true,
+              onclick: () => void shellState.navigation.back(paneId),
+            };
+          case 'client.forward':
+            return {
+              label: t('shell', 'forward'),
+              tooltip: t('shell', 'forward'),
+              icon: arrowRightIcon(),
+              disabled: noDirectory || activeTab?.canNavigateForward !== true,
+              onclick: () => void shellState.navigation.forward(paneId),
+            };
+          case 'core.parent':
+            return {
+              label: t('shell', 'parentDirectory'),
+              tooltip: miscWiring.labelWithShortcut(
+                t('shell', 'parentDirectory'),
+                shortcutFor('core.parent'),
+              ),
+              icon: cornerLeftUpIcon(),
+              disabled: noDirectory,
+              onclick: () => void shellState.navigation.parent(paneId),
+            };
+          case 'core.findFiles':
+            return {
+              label: t('shell', 'findFiles'),
+              tooltip: miscWiring.labelWithShortcut(
+                t('shell', 'findFiles'),
+                shortcutFor('core.findFiles'),
+              ),
+              icon: searchIcon(),
+              disabled: noDirectory,
+              onclick: () => shellState.findFilesController.openFindFiles(),
+            };
+          case 'client.searchKnowledge':
+            return {
+              label: !shellState.knowledgeSearchChecked
+                ? t('knowledgeSearch', 'checkingAvailability')
+                : t(
+                    'knowledgeSearch',
+                    shellState.semanticAssistantAvailable ? 'openWithAskTitle' : 'openTitle',
+                  ),
+              tooltip: miscWiring.labelWithShortcut(
+                !shellState.knowledgeSearchChecked
+                  ? t('knowledgeSearch', 'checkingAvailability')
+                  : t(
+                      'knowledgeSearch',
+                      shellState.semanticAssistantAvailable ? 'openWithAskTitle' : 'openTitle',
+                    ),
+                shortcutFor('client.searchKnowledge'),
+              ),
+              icon: contentSearchIcon(),
+              className: 'fm-knowledge-search-trigger',
+              disabled: !shellState.knowledgeSearchAvailable,
+              onclick: knowledgeWiring.openKnowledgeSearch,
+            };
+          case 'client.exploreThemes':
+            return {
+              label: t('themes', 'openTitle'),
+              tooltip: miscWiring.labelWithShortcut(
+                t('themes', 'openTitle'),
+                shortcutFor('client.exploreThemes'),
+              ),
+              icon: themeMapIcon(),
+              className: 'fm-themes-trigger',
+              onclick: knowledgeWiring.openThemes,
+            };
+          case 'client.basketAdd':
+            return {
+              label: t('basket', 'add'),
+              tooltip: t('basket', 'add'),
+              icon: plusIcon(),
+              className: 'fm-basket-add-button',
+              disabled: basketWiring.basketSourcePaneId() === undefined,
+              onclick: basketWiring.collectSelection,
+            };
+          case 'client.basketToggle': {
+            const open = basketWiring.basketTabLocation() !== undefined;
+            return {
+              label: t('basket', open ? 'close' : 'open'),
+              tooltip: t('basket', open ? 'close' : 'open'),
+              icon: open ? basketOpenIcon() : basketIcon(),
+              className: 'fm-basket-open-button',
+              disabled: shellState.workspace === undefined,
+              pressed: open,
+              onclick: basketWiring.toggleBasket,
+            };
+          }
+          case 'core.compareDirectories':
+            return {
+              label: t('shell', 'comparePanes'),
+              tooltip: miscWiring.labelWithShortcut(
+                t('shell', 'comparePanes'),
+                shortcutFor('core.compareDirectories'),
+              ),
+              icon: compareIcon(),
+              disabled: noDirectory || (shellState.workspace?.paneOrder.length ?? 0) < 2,
+              onclick: () => shellState.comparisonController.startComparison('sizeAndTimestamp'),
+            };
+          case 'client.syncBrowsing':
+            return {
+              label: syncBrowsingLabel,
+              tooltip: syncBrowsingLabel,
+              icon: syncBrowsingState === 'off' ? linkOffIcon() : linkIcon(),
+              className: `fm-toolbar-sync-browsing fm-toolbar-sync-${syncBrowsingState}`,
+              disabled: syncBrowsingDisabled,
+              pressed: syncBrowsingState !== 'off',
+              onclick: () => shellState.syncedBrowsing?.toggle(),
+            };
+          case 'core.palette':
+            return {
+              label: t('shell', 'commandPalette'),
+              tooltip: miscWiring.labelWithShortcut(
+                t('shell', 'commandPalette'),
+                shortcutFor('core.palette') ?? 'CTRL+P',
+              ),
+              icon: commandIcon(),
+              className: 'fm-command-palette-trigger',
+              disabled: shellState.registeredActions.length === 0,
+              onclick: () => {
+                shellState.commandPaletteOpen = true;
+              },
+            };
+          default:
+            break;
+        }
+        // Any other registered action: disabled, not hidden, when its context is not met.
+        const action = shellState.registeredActions.find((entry) => entry.id === actionId);
+        if (action === undefined) return undefined;
+        const available = evaluateActionAvailability(
+          action,
+          shellState.actionCommandController.commandAvailabilityContext(),
+        ).available;
+        return {
+          label: action.title,
+          tooltip: miscWiring.labelWithShortcut(action.title, menuShortcut(shortcutFor(action.id))),
+          icon: commandIcon(),
+          disabled: !available,
+          onclick: () =>
+            shellState.actionCommandController.invokePaletteAction(
+              action,
+              undefined,
+              shellState.actionCommandController.actionContext(),
+            ),
+        };
+      };
+      const customSplit = customLayout === undefined ? undefined : overflowSplit(customLayout);
+      // Unkeyed, like the shipped toolbar: Mithril rejects keyed entries mixed with unkeyed siblings.
+      const customToolbarEntries: Vnode[] =
+        customSplit === undefined
+          ? []
+          : [
+              ...renderToolbarItems(customSplit.inline, toolbarControlFor),
+              ...(customLayout?.items.some((item) => item.kind === 'overflow')
+                ? [
+                    tooltip(
+                      t('shell', 'moreActions'),
+                      m(ToolbarOverflow, {
+                        label: t('shell', 'moreActions'),
+                        open: shellState.toolbarOverflowOpen,
+                        items: customSplit.overflow.map((id) =>
+                          overflowItemFor(id, toolbarControlFor(id) ?? missingToolbarControl(id)),
+                        ),
+                        onToggle: (open: boolean) => {
+                          shellState.toolbarOverflowOpen = open;
+                        },
+                      }),
+                    ),
+                  ]
+                : []),
+            ];
       const overflowItems: ToolbarOverflowItem[] = [];
       if (shellState.knowledgeSearchAvailable || !shellState.knowledgeSearchChecked) {
         overflowItems.push({
@@ -4020,225 +4219,245 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                   m('span', t('shell', 'title')),
                 ])
               : undefined,
-            m('.fm-navigation-controls', { 'aria-label': t('shell', 'activePaneNavigation') }, [
-              tooltip(
-                t('shell', 'back'),
-                m(
-                  IconButton,
-                  {
-                    disabled:
-                      activeDirectory() === undefined ||
-                      shellState.workspace?.panesById[shellState.workspace.activePaneId]?.tabsById[
-                        shellState.workspace.panesById[shellState.workspace.activePaneId]
-                          ?.activeTabId ?? ''
-                      ]?.canNavigateBack !== true,
-                    'aria-label': t('shell', 'back'),
-                    onclick: () =>
-                      void shellState.navigation.back(shellState.workspace?.activePaneId ?? ''),
-                  },
-                  arrowLeftIcon(),
-                ),
-              ),
-              tooltip(
-                t('shell', 'forward'),
-                m(
-                  IconButton,
-                  {
-                    disabled:
-                      activeDirectory() === undefined ||
-                      shellState.workspace?.panesById[shellState.workspace.activePaneId]?.tabsById[
-                        shellState.workspace.panesById[shellState.workspace.activePaneId]
-                          ?.activeTabId ?? ''
-                      ]?.canNavigateForward !== true,
-                    'aria-label': t('shell', 'forward'),
-                    onclick: () =>
-                      void shellState.navigation.forward(shellState.workspace?.activePaneId ?? ''),
-                  },
-                  arrowRightIcon(),
-                ),
-              ),
-              tooltip(
-                miscWiring.labelWithShortcut(
-                  t('shell', 'parentDirectory'),
-                  shortcutFor('core.parent'),
-                ),
-                m(
-                  IconButton,
-                  {
-                    disabled: activeDirectory() === undefined,
-                    'aria-label': t('shell', 'parentDirectory'),
-                    onclick: () =>
-                      void shellState.navigation.parent(shellState.workspace?.activePaneId ?? ''),
-                  },
-                  cornerLeftUpIcon(),
-                ),
-              ),
-            ]),
-            m('.fm-toolbar-separator', {
-              role: 'separator',
-              'aria-orientation': 'vertical',
-            }),
-            m('.fm-search-controls', [
-              tooltip(
-                miscWiring.labelWithShortcut(
-                  t('shell', 'findFiles'),
-                  shortcutFor('core.findFiles'),
-                ),
-                m(
-                  IconButton,
-                  {
-                    disabled: activeDirectory() === undefined,
-                    'aria-label': t('shell', 'findFiles'),
-                    onclick: () => {
-                      shellState.findFilesController.openFindFiles();
-                    },
-                  },
-                  searchIcon(),
-                ),
-              ),
-              !compactToolbar &&
-              (shellState.knowledgeSearchAvailable || !shellState.knowledgeSearchChecked)
-                ? tooltip(
-                    miscWiring.labelWithShortcut(
-                      !shellState.knowledgeSearchChecked
-                        ? t('knowledgeSearch', 'checkingAvailability')
-                        : t(
-                            'knowledgeSearch',
-                            shellState.semanticAssistantAvailable
-                              ? 'openWithAskTitle'
-                              : 'openTitle',
-                          ),
-                      shortcutFor('client.searchKnowledge'),
-                    ),
-                    m(
-                      IconButton,
-                      {
-                        className: 'fm-knowledge-search-trigger',
-                        disabled: !shellState.knowledgeSearchAvailable,
-                        'aria-label': !shellState.knowledgeSearchChecked
-                          ? t('knowledgeSearch', 'checkingAvailability')
-                          : t(
-                              'knowledgeSearch',
-                              shellState.semanticAssistantAvailable
-                                ? 'openWithAskTitle'
-                                : 'openTitle',
-                            ),
-                        onclick: knowledgeWiring.openKnowledgeSearch,
-                      },
-                      contentSearchIcon(),
-                    ),
-                  )
-                : undefined,
-              !compactToolbar && shellState.themesAvailable && shellState.themesWorkspaceIndexed
-                ? tooltip(
-                    miscWiring.labelWithShortcut(
-                      t('themes', 'openTitle'),
-                      shortcutFor('client.exploreThemes'),
-                    ),
-                    m(
-                      IconButton,
-                      {
-                        className: 'fm-themes-trigger',
-                        'aria-label': t('themes', 'openTitle'),
-                        onclick: knowledgeWiring.openThemes,
-                      },
-                      themeMapIcon(),
-                    ),
-                  )
-                : undefined,
-              compactToolbar
-                ? tooltip(
-                    t('shell', 'moreActions'),
-                    m(ToolbarOverflow, {
-                      label: t('shell', 'moreActions'),
-                      open: shellState.toolbarOverflowOpen,
-                      items: overflowItems,
-                      onToggle: (open) => {
-                        shellState.toolbarOverflowOpen = open;
-                      },
-                    }),
-                  )
-                : undefined,
-            ]),
-            ...(compactToolbar
-              ? []
-              : [
+            ...(customLayout === undefined
+              ? [
+                  m(
+                    '.fm-navigation-controls',
+                    { 'aria-label': t('shell', 'activePaneNavigation') },
+                    [
+                      tooltip(
+                        t('shell', 'back'),
+                        m(
+                          IconButton,
+                          {
+                            disabled:
+                              activeDirectory() === undefined ||
+                              shellState.workspace?.panesById[shellState.workspace.activePaneId]
+                                ?.tabsById[
+                                shellState.workspace.panesById[shellState.workspace.activePaneId]
+                                  ?.activeTabId ?? ''
+                              ]?.canNavigateBack !== true,
+                            'aria-label': t('shell', 'back'),
+                            onclick: () =>
+                              void shellState.navigation.back(
+                                shellState.workspace?.activePaneId ?? '',
+                              ),
+                          },
+                          arrowLeftIcon(),
+                        ),
+                      ),
+                      tooltip(
+                        t('shell', 'forward'),
+                        m(
+                          IconButton,
+                          {
+                            disabled:
+                              activeDirectory() === undefined ||
+                              shellState.workspace?.panesById[shellState.workspace.activePaneId]
+                                ?.tabsById[
+                                shellState.workspace.panesById[shellState.workspace.activePaneId]
+                                  ?.activeTabId ?? ''
+                              ]?.canNavigateForward !== true,
+                            'aria-label': t('shell', 'forward'),
+                            onclick: () =>
+                              void shellState.navigation.forward(
+                                shellState.workspace?.activePaneId ?? '',
+                              ),
+                          },
+                          arrowRightIcon(),
+                        ),
+                      ),
+                      tooltip(
+                        miscWiring.labelWithShortcut(
+                          t('shell', 'parentDirectory'),
+                          shortcutFor('core.parent'),
+                        ),
+                        m(
+                          IconButton,
+                          {
+                            disabled: activeDirectory() === undefined,
+                            'aria-label': t('shell', 'parentDirectory'),
+                            onclick: () =>
+                              void shellState.navigation.parent(
+                                shellState.workspace?.activePaneId ?? '',
+                              ),
+                          },
+                          cornerLeftUpIcon(),
+                        ),
+                      ),
+                    ],
+                  ),
                   m('.fm-toolbar-separator', {
                     role: 'separator',
                     'aria-orientation': 'vertical',
                   }),
-                  tooltip(
-                    t('basket', 'add'),
-                    m(
-                      IconButton,
-                      {
-                        className: 'fm-basket-add-button',
-                        disabled: basketWiring.basketSourcePaneId() === undefined,
-                        'aria-label': t('basket', 'add'),
-                        onclick: basketWiring.collectSelection,
-                      },
-                      plusIcon(),
+                  m('.fm-search-controls', [
+                    tooltip(
+                      miscWiring.labelWithShortcut(
+                        t('shell', 'findFiles'),
+                        shortcutFor('core.findFiles'),
+                      ),
+                      m(
+                        IconButton,
+                        {
+                          disabled: activeDirectory() === undefined,
+                          'aria-label': t('shell', 'findFiles'),
+                          onclick: () => {
+                            shellState.findFilesController.openFindFiles();
+                          },
+                        },
+                        searchIcon(),
+                      ),
                     ),
-                  ),
-                  tooltip(
-                    basketWiring.basketTabLocation() === undefined
-                      ? t('basket', 'open')
-                      : t('basket', 'close'),
-                    m(
-                      IconButton,
-                      {
-                        className: 'fm-basket-open-button',
-                        disabled: shellState.workspace === undefined,
-                        'aria-label':
+                    !compactToolbar &&
+                    (shellState.knowledgeSearchAvailable || !shellState.knowledgeSearchChecked)
+                      ? tooltip(
+                          miscWiring.labelWithShortcut(
+                            !shellState.knowledgeSearchChecked
+                              ? t('knowledgeSearch', 'checkingAvailability')
+                              : t(
+                                  'knowledgeSearch',
+                                  shellState.semanticAssistantAvailable
+                                    ? 'openWithAskTitle'
+                                    : 'openTitle',
+                                ),
+                            shortcutFor('client.searchKnowledge'),
+                          ),
+                          m(
+                            IconButton,
+                            {
+                              className: 'fm-knowledge-search-trigger',
+                              disabled: !shellState.knowledgeSearchAvailable,
+                              'aria-label': !shellState.knowledgeSearchChecked
+                                ? t('knowledgeSearch', 'checkingAvailability')
+                                : t(
+                                    'knowledgeSearch',
+                                    shellState.semanticAssistantAvailable
+                                      ? 'openWithAskTitle'
+                                      : 'openTitle',
+                                  ),
+                              onclick: knowledgeWiring.openKnowledgeSearch,
+                            },
+                            contentSearchIcon(),
+                          ),
+                        )
+                      : undefined,
+                    !compactToolbar &&
+                    shellState.themesAvailable &&
+                    shellState.themesWorkspaceIndexed
+                      ? tooltip(
+                          miscWiring.labelWithShortcut(
+                            t('themes', 'openTitle'),
+                            shortcutFor('client.exploreThemes'),
+                          ),
+                          m(
+                            IconButton,
+                            {
+                              className: 'fm-themes-trigger',
+                              'aria-label': t('themes', 'openTitle'),
+                              onclick: knowledgeWiring.openThemes,
+                            },
+                            themeMapIcon(),
+                          ),
+                        )
+                      : undefined,
+                    compactToolbar
+                      ? tooltip(
+                          t('shell', 'moreActions'),
+                          m(ToolbarOverflow, {
+                            label: t('shell', 'moreActions'),
+                            open: shellState.toolbarOverflowOpen,
+                            items: overflowItems,
+                            onToggle: (open) => {
+                              shellState.toolbarOverflowOpen = open;
+                            },
+                          }),
+                        )
+                      : undefined,
+                  ]),
+                  ...(compactToolbar
+                    ? []
+                    : [
+                        m('.fm-toolbar-separator', {
+                          role: 'separator',
+                          'aria-orientation': 'vertical',
+                        }),
+                        tooltip(
+                          t('basket', 'add'),
+                          m(
+                            IconButton,
+                            {
+                              className: 'fm-basket-add-button',
+                              disabled: basketWiring.basketSourcePaneId() === undefined,
+                              'aria-label': t('basket', 'add'),
+                              onclick: basketWiring.collectSelection,
+                            },
+                            plusIcon(),
+                          ),
+                        ),
+                        tooltip(
                           basketWiring.basketTabLocation() === undefined
                             ? t('basket', 'open')
                             : t('basket', 'close'),
-                        'aria-pressed': String(basketWiring.basketTabLocation() !== undefined),
-                        onclick: basketWiring.toggleBasket,
-                      },
-                      basketWiring.basketTabLocation() === undefined
-                        ? basketIcon()
-                        : basketOpenIcon(),
-                    ),
-                  ),
-                  m('.fm-toolbar-separator', {
-                    role: 'separator',
-                    'aria-orientation': 'vertical',
-                  }),
-                  tooltip(
-                    miscWiring.labelWithShortcut(
-                      t('shell', 'comparePanes'),
-                      shortcutFor('core.compareDirectories'),
-                    ),
-                    m(
-                      IconButton,
-                      {
-                        disabled:
-                          activeDirectory() === undefined ||
-                          (shellState.workspace?.paneOrder.length ?? 0) < 2,
-                        'aria-label': t('shell', 'comparePanes'),
-                        onclick: () =>
-                          shellState.comparisonController.startComparison('sizeAndTimestamp'),
-                      },
-                      compareIcon(),
-                    ),
-                  ),
-                  tooltip(
-                    syncBrowsingLabel,
-                    m(
-                      IconButton,
-                      {
-                        className: `fm-toolbar-sync-browsing fm-toolbar-sync-${syncBrowsingState}`,
-                        disabled: syncBrowsingDisabled,
-                        'aria-label': syncBrowsingLabel,
-                        'aria-pressed': String(syncBrowsingState !== 'off'),
-                        onclick: () => shellState.syncedBrowsing?.toggle(),
-                      },
-                      syncBrowsingState === 'off' ? linkOffIcon() : linkIcon(),
-                    ),
-                  ),
-                ]),
-            compactToolbar ? undefined : commandPaletteButton,
+                          m(
+                            IconButton,
+                            {
+                              className: 'fm-basket-open-button',
+                              disabled: shellState.workspace === undefined,
+                              'aria-label':
+                                basketWiring.basketTabLocation() === undefined
+                                  ? t('basket', 'open')
+                                  : t('basket', 'close'),
+                              'aria-pressed': String(
+                                basketWiring.basketTabLocation() !== undefined,
+                              ),
+                              onclick: basketWiring.toggleBasket,
+                            },
+                            basketWiring.basketTabLocation() === undefined
+                              ? basketIcon()
+                              : basketOpenIcon(),
+                          ),
+                        ),
+                        m('.fm-toolbar-separator', {
+                          role: 'separator',
+                          'aria-orientation': 'vertical',
+                        }),
+                        tooltip(
+                          miscWiring.labelWithShortcut(
+                            t('shell', 'comparePanes'),
+                            shortcutFor('core.compareDirectories'),
+                          ),
+                          m(
+                            IconButton,
+                            {
+                              disabled:
+                                activeDirectory() === undefined ||
+                                (shellState.workspace?.paneOrder.length ?? 0) < 2,
+                              'aria-label': t('shell', 'comparePanes'),
+                              onclick: () =>
+                                shellState.comparisonController.startComparison('sizeAndTimestamp'),
+                            },
+                            compareIcon(),
+                          ),
+                        ),
+                        tooltip(
+                          syncBrowsingLabel,
+                          m(
+                            IconButton,
+                            {
+                              className: `fm-toolbar-sync-browsing fm-toolbar-sync-${syncBrowsingState}`,
+                              disabled: syncBrowsingDisabled,
+                              'aria-label': syncBrowsingLabel,
+                              'aria-pressed': String(syncBrowsingState !== 'off'),
+                              onclick: () => shellState.syncedBrowsing?.toggle(),
+                            },
+                            syncBrowsingState === 'off' ? linkOffIcon() : linkIcon(),
+                          ),
+                        ),
+                      ]),
+                  compactToolbar ? undefined : commandPaletteButton,
+                ]
+              : customToolbarEntries),
             m('.fm-toolbar-spacer', {
               'aria-hidden': 'true',
               'data-tauri-drag-region': isMacOverlay ? '' : undefined,
@@ -4405,7 +4624,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 layoutGridIcon(),
               ),
             ),
-            compactToolbar ? commandPaletteButton : undefined,
+            customLayout === undefined && compactToolbar ? commandPaletteButton : undefined,
             m(
               'details.fm-workspace-disclosure',
               {
@@ -4604,6 +4823,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                               ...(activeDirectory()?.location === undefined
                                 ? {}
                                 : { activeLocation: activeDirectory()?.location }),
+                              paneFolderLocations: paneFolderLocations(),
                               actions: actionsWiring.localisedRegisteredActions(),
                               platform: shellState.platform,
                               runtime: shellState.keybindingRuntime,
@@ -4611,6 +4831,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                               onOpenNotesSetup: () => {
                                 settingsWiring.closeSettingsDialog();
                                 void shellState.notesController?.openSetup();
+                              },
+                              onToolbarLayoutChange: (layout) => {
+                                shellState.toolbarLayout = layout;
+                                m.redraw();
                               },
                               ...(shellState.workspace === undefined
                                 ? {}
@@ -4762,6 +4986,27 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               )
             : undefined,
           m('main.fm-workspace', [
+            (() => {
+              const entries = shellState.toolbarLayout?.sidebar ?? [];
+              if (entries.length === 0) return undefined;
+              return m(
+                'nav.fm-command-sidebar',
+                { 'aria-label': t('settings', 'toolbarEditorSidebarTitle') },
+                entries.map((actionId) => {
+                  const control = toolbarControlFor(actionId) ?? missingToolbarControl(actionId);
+                  return m(
+                    'button.fm-command-sidebar-item',
+                    {
+                      type: 'button',
+                      title: control.tooltip,
+                      disabled: control.disabled === true,
+                      onclick: control.onclick,
+                    },
+                    [control.icon, m('span', control.label)],
+                  );
+                }),
+              );
+            })(),
             (() => {
               if (!shellState.treeSidebarOpen || shellState.treeRootLocation === undefined)
                 return undefined;
@@ -5426,7 +5671,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           m(SyncProfilesDialog, {
             open: shellState.syncProfilesDialogOpen,
             controller: shellState.syncProfileController,
-            paneLocations: syncProfilePaneLocations,
+            paneLocations: paneFolderLocations,
             onClose: () => {
               shellState.syncProfilesDialogOpen = false;
               m.redraw();

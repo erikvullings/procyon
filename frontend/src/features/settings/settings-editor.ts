@@ -30,6 +30,7 @@ import type {
   WorkspaceId,
 } from '../../models';
 import { DEFAULT_DOCUMENT_HUB_SETTINGS } from '../../models/settings';
+import type { ToolbarLayout } from '../../models/toolbar-layout';
 import { perfEndAfterRender, perfStart } from '../../utilities/perf';
 import { DiagnosticsViewComponent } from '../diagnostics/diagnostics-view';
 import {
@@ -39,6 +40,7 @@ import {
 } from '../directory-table/image-caption';
 import { MapSettingsSection } from '../map/map-settings-section';
 import { NotesSettingsSection } from '../notes/notes-settings';
+import { ToolbarLayoutEditor } from './toolbar-layout-editor';
 import './settings-files.css';
 import { PluginManagement } from '../plugin-management/plugin-management';
 import type { SelectionPlatform } from '../selection/keybindings';
@@ -138,10 +140,13 @@ export interface SettingsEditorAttrs {
   readonly plugins: readonly PluginDescriptor[];
   readonly activeWorkspaceId?: WorkspaceId;
   readonly activeLocation?: Location | undefined;
+  readonly paneFolderLocations?: { left?: Location; right?: Location };
   /** Opens a folder in the active pane and closes settings. */
   readonly onOpenLocation?: (location: Location) => void;
   /** Called on every draft change so appearance fields can preview live without persisting. */
   readonly onPreview: (draft: Settings) => void;
+  /** Told when the toolbar layout is saved from this editor, so the bar updates at once (task 0332). */
+  readonly onToolbarLayoutChange?: (layout: ToolbarLayout | undefined) => void;
   readonly onSave: (draft: Settings) => Promise<void>;
   readonly onCancel: () => void;
   readonly onTogglePlugin: (pluginId: PluginId, enabled: boolean) => Promise<void>;
@@ -358,7 +363,7 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
       const filesParts: ReadonlyArray<{ id: FilesPart; label: string }> = [
         { id: 'behavior', label: t('settings', 'fileBehavior') },
         { id: 'pictures', label: t('settings', 'pictureInfoSection') },
-        { id: 'watchedFolders', label: 'Watched folders' },
+        { id: 'watchedFolders', label: 'Automatic filing' },
         { id: 'documentHub', label: t('settings', 'documentHubSection') },
         { id: 'operations', label: t('settings', 'operations') },
         { id: 'workspaceDefaults', label: t('settings', 'newWorkspaceDefaults') },
@@ -468,6 +473,13 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                         right: t('settings', 'toolbarCompact'),
                         onchange: (checked: boolean) =>
                           update(current, { compactToolbar: checked }),
+                      }),
+                    ]),
+                    m('.row', [
+                      m(ToolbarLayoutEditor, {
+                        client: current.client,
+                        actions: current.actions,
+                        onChanged: current.onToolbarLayoutChange ?? (() => undefined),
                       }),
                     ]),
                     m('.row', [
@@ -643,7 +655,7 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                     activeFilesPart === 'watchedFolders'
                       ? m(WatchedFoldersSettings, {
                           client: current.client,
-                          activeLocation: current.activeLocation,
+                          paneFolders: current.paneFolderLocations ?? {},
                         })
                       : undefined,
                     activeFilesPart === 'documentHub'
