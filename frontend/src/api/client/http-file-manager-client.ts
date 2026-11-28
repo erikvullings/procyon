@@ -270,6 +270,7 @@ import { syncPlanItemToDto } from '../../models/comparison';
 import { entryMetadataFromDto, entrySummaryFromDto } from '../../models/entry';
 import { comparisonPageFromDto, syncPlanFromDto } from '../../models/requests';
 import { directorySnapshotFromDto } from '../../models/snapshot';
+import type { ToolbarLayout } from '../../models/toolbar-layout';
 import type { OrganizerRequest, OrganizerResponse } from '../../models/watched-folders';
 import { workspaceProjectionFromDto } from '../../models/workspace';
 import { SseEventStream } from '../events/sse-event-stream';
@@ -502,6 +503,9 @@ import {
   generateSyncPlan as requestSyncPlanGenerate,
   getSystemLocations as requestSystemLocations,
   getThumbnail as requestThumbnail,
+  getToolbarLayout as requestToolbarLayout,
+  resetToolbarLayout as requestToolbarLayoutReset,
+  saveToolbarLayout as requestToolbarLayoutSave,
   getVolumes as requestVolumes,
   manageWatchedFolders as requestWatchedFolders,
   getWorkspace as requestWorkspace,
@@ -521,6 +525,7 @@ import { buildMediaUrl } from './media-url';
 import { trustedOneDriveAuthorizationUrl } from './onedrive-authorization-url';
 import { operationFromDto } from './operation-mapping';
 import { searchScopeToDto, settingsFromDto, settingsToDto } from './settings-mapping';
+import { toolbarLayoutFromDto, toolbarLayoutToDto } from './toolbar-layout-mapping';
 
 /**
  * HTTP transport adapter, wrapping the Orval-generated client behind
@@ -3042,6 +3047,29 @@ export class HttpFileManagerClient implements FileManagerClient {
 
   async deleteImagePrompt(promptId: string, signal?: AbortSignal): Promise<void> {
     await requestImagePromptDelete(promptId, signal === undefined ? undefined : { signal });
+  }
+
+  async getToolbarLayout(signal?: AbortSignal): Promise<ToolbarLayout | undefined> {
+    const response = await requestToolbarLayout(signal === undefined ? undefined : { signal });
+    if (response.status !== 200) {
+      throw unexpectedResponseError('getToolbarLayout', response.status);
+    }
+    return response.data === null ? undefined : toolbarLayoutFromDto(response.data);
+  }
+
+  async saveToolbarLayout(layout: ToolbarLayout, signal?: AbortSignal): Promise<ToolbarLayout> {
+    const response = await requestToolbarLayoutSave(
+      toolbarLayoutToDto(layout),
+      signal === undefined ? undefined : { signal },
+    );
+    if (response.status !== 200) {
+      throw unexpectedResponseError('saveToolbarLayout', response.status);
+    }
+    return toolbarLayoutFromDto(response.data);
+  }
+
+  async resetToolbarLayout(signal?: AbortSignal): Promise<void> {
+    await requestToolbarLayoutReset(signal === undefined ? undefined : { signal });
   }
 
   async cancelImageGeneration(requestId: string): Promise<void> {

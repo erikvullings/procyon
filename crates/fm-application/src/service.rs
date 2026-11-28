@@ -47,8 +47,9 @@ use fm_transport_dto::{
     SpotlightCommentDto, StartChecksumRequestDto, StartChecksumResponseDto,
     StartComparisonRequestDto, StartComparisonResponseDto, StartDuplicateScanRequestDto,
     StartDuplicateScanResponseDto, StartOperationRequestDto, StartSearchRequestDto,
-    StartSearchResponseDto, SyncPlanDto, UpdateConnectionRequestDto, VerificationReportDto,
-    VerifyChecksumFileRequestDto, WorkspaceCommandDto, WorkspaceDto, WorkspaceSummaryDto,
+    StartSearchResponseDto, SyncPlanDto, ToolbarLayoutDto, UpdateConnectionRequestDto,
+    VerificationReportDto, VerifyChecksumFileRequestDto, WorkspaceCommandDto, WorkspaceDto,
+    WorkspaceSummaryDto,
 };
 use fm_vfs::ProviderRegistry;
 use fm_vfs_local::LocalFileSystemProvider;
@@ -239,6 +240,7 @@ pub struct FileManagerService {
     notes: crate::notes::NotesService,
     chat_conversations: crate::chat_conversations::ChatConversationService,
     image_prompts: crate::image_prompts::ImagePromptService,
+    toolbar_layout: crate::toolbar_layout::ToolbarLayoutService,
     image_generation: crate::image_generation::ImageGenerationService,
     onedrive: crate::onedrive::OneDriveAuthorizationService<JsonFileConnectionRepository>,
     remote_terminals: RemoteTerminalService,
@@ -490,6 +492,10 @@ impl FileManagerService {
             .unwrap_or_else(|_| {
                 crate::image_prompts::ImagePromptService::unavailable(&settings_store)
             });
+        let toolbar_layout = crate::toolbar_layout::ToolbarLayoutService::new(&settings_store)
+            .unwrap_or_else(|_| {
+                crate::toolbar_layout::ToolbarLayoutService::unavailable(&settings_store)
+            });
         let loaded = match settings_store.load() {
             Ok(loaded) => loaded,
             Err(error @ SettingsError::NewerSchema { .. }) => fm_settings::LoadOutcome {
@@ -669,7 +675,7 @@ impl FileManagerService {
                 workspace_directory,
             )),
             connections: ConnectionFacade::new(connection_service, ssh_connections),
-            llm_profiles,
+            llm_profiles: llm_profiles.clone(),
             file_assistant: crate::file_assistant::FileAssistantService::default(),
             chat: crate::chat::ChatService::default(),
             terminal_sessions: crate::terminal_assist::Sessions::persistent(
@@ -680,6 +686,7 @@ impl FileManagerService {
             skill_index: Arc::new(fm_agent::SkillIndex::new()),
             chat_conversations,
             image_prompts,
+            toolbar_layout,
             image_generation: crate::image_generation::ImageGenerationService::new(),
             onedrive,
             remote_terminals,
@@ -730,6 +737,7 @@ impl FileManagerService {
                 filing_directories,
                 operations,
                 events.clone(),
+                llm_profiles.clone(),
             )),
             action_invoker,
             search_comparison,
@@ -3962,6 +3970,43 @@ impl FileManagerService {
     /// [`ApplicationError::NotFound`] when no such prompt is stored.
     pub fn delete_image_prompt(&self, id: Uuid) -> Result<(), ApplicationError> {
         Ok(self.image_prompts.delete(id)?)
+    }
+
+    /// The user's saved toolbar layout, or `None` while the shipped default applies.
+    ///
+    /// # Errors
+    ///
+    /// [`ApplicationError`] when the stored layout could not be read.
+    pub fn get_toolbar_layout(&self) -> Result<Option<ToolbarLayoutDto>, ApplicationError> {
+        Ok(self.toolbar_layout.get()?.map(|document| ToolbarLayoutDto {
+            items: document.items.into_iter().map(Into::into).collect(),
+        }))
+    }
+
+    /// Replaces the saved toolbar layout after validating it.
+    ///
+    /// # Errors
+    ///
+    /// [`ApplicationError`] for a layout outside the bounds or one that cannot be written.
+    pub fn save_toolbar_layout(
+        &self,
+        layout: ToolbarLayoutDto,
+    ) -> Result<ToolbarLayoutDto, ApplicationError> {
+        let saved = self
+            .toolbar_layout
+            .save(layout.items.into_iter().map(Into::into).collect())?;
+        Ok(ToolbarLayoutDto {
+            items: saved.items.into_iter().map(Into::into).collect(),
+        })
+    }
+
+    /// Forgets the saved toolbar layout so the shipped default applies again.
+    ///
+    /// # Errors
+    ///
+    /// [`ApplicationError`] when the stored layout could not be removed.
+    pub fn reset_toolbar_layout(&self) -> Result<(), ApplicationError> {
+        Ok(self.toolbar_layout.reset()?)
     }
 
     /// Stops one running generation. Returns whether it was still running.

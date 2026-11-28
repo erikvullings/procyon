@@ -258,6 +258,11 @@ import type {
   WorkspaceProjection,
   WorkspaceSummary,
 } from '../../models';
+import {
+  readToolbarLayout,
+  TOOLBAR_LAYOUT_VERSION,
+  type ToolbarLayout,
+} from '../../models/toolbar-layout';
 import type {
   OrganizerRequest,
   OrganizerResponse,
@@ -288,6 +293,7 @@ export class MockFileManagerClient implements FileManagerClient {
   private readonly semanticClient: MockSemanticClient;
   private readonly pluginClient: MockPluginClient;
   private readonly notesClient: MockNotesClient;
+  private toolbarLayout: ToolbarLayout | undefined;
   constructor(options?: MockFileManagerClientOptions) {
     this.ctx = new MockContext(options);
     this.connectionClient = new MockConnectionClient(this.ctx);
@@ -589,6 +595,23 @@ export class MockFileManagerClient implements FileManagerClient {
   subscribeNativeFileDrops(_listener: (drop: NativeFileDrop) => void): Promise<Unsubscribe> {
     return this.connectionClient.subscribeNativeFileDrops(_listener);
   }
+  getToolbarLayout(_signal?: AbortSignal): Promise<ToolbarLayout | undefined> {
+    return Promise.resolve(this.toolbarLayout);
+  }
+
+  saveToolbarLayout(layout: ToolbarLayout, _signal?: AbortSignal): Promise<ToolbarLayout> {
+    this.toolbarLayout = readToolbarLayout({
+      version: TOOLBAR_LAYOUT_VERSION,
+      items: layout.items,
+    }).layout;
+    return Promise.resolve(this.toolbarLayout);
+  }
+
+  resetToolbarLayout(_signal?: AbortSignal): Promise<void> {
+    this.toolbarLayout = undefined;
+    return Promise.resolve();
+  }
+
   getSettings(signal?: AbortSignal): Promise<Settings> {
     return this.connectionClient.getSettings(signal);
   }
@@ -608,6 +631,16 @@ export class MockFileManagerClient implements FileManagerClient {
         delayHours: request.delayHours,
         paused: request.paused,
         rules: request.rules,
+        classification: request.classification ??
+          existing?.classification ?? {
+            destinations: [],
+            useEmbeddings: false,
+            allowCloud: false,
+          },
+        needsReview: [],
+        existingFolders: (directories[request.root.uri] ?? [])
+          .filter((entry) => entry.kind === 'directory')
+          .map((entry) => entry.name),
         pending: [
           ...(existing?.pending ?? []),
           ...request.approved.map((assignment) => ({
@@ -630,7 +663,18 @@ export class MockFileManagerClient implements FileManagerClient {
             uri: `${request.root.uri.replace(/\/$/, '')}/${encodeURIComponent(entry.name)}`,
           },
         }));
-      this.filingPreviews.set(jobId, { moves, unmatched: [], unprocessed: [] });
+      this.filingPreviews.set(jobId, {
+        moves,
+        destinations: [...new Set(moves.map((move) => move.folder))].map((folder) => ({
+          folder,
+          description: folder === 'PDFs' ? 'PDF documents' : 'Other documents',
+        })),
+        existingFolders: (directories[request.root.uri] ?? [])
+          .filter((entry) => entry.kind === 'directory')
+          .map((entry) => entry.name),
+        unmatched: [],
+        unprocessed: [],
+      });
       return { folders, jobId };
     }
     if (request.action === 'collect') {

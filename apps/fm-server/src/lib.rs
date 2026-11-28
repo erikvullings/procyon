@@ -460,6 +460,11 @@ fn api_router() -> OpenApiRouter<AppState> {
             routes::image_prompts::delete_image_prompt
         ))
         .routes(utoipa_axum::routes!(
+            routes::toolbar_layout::get_toolbar_layout,
+            routes::toolbar_layout::save_toolbar_layout,
+            routes::toolbar_layout::reset_toolbar_layout
+        ))
+        .routes(utoipa_axum::routes!(
             routes::image_generation::generate_images
         ))
         .routes(utoipa_axum::routes!(

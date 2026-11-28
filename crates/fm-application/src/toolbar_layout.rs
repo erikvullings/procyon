@@ -4,14 +4,12 @@
 //! a missing file means the shipped toolbar. A document written by a newer build is never
 //! overwritten: the service then opens read-only.
 
-// Routes that expose this service land in the next step; remove the allowance once they call it.
-#![allow(dead_code)]
-
 use std::collections::HashSet;
 use std::fs;
 use std::sync::Mutex;
 
 use fm_settings::{SettingsStore, VersionedDocument};
+use fm_transport_dto::{ToolbarLabelModeDto, ToolbarLayoutItemDto};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
@@ -62,6 +60,48 @@ pub(crate) enum ToolbarLayoutItem {
         labels: ToolbarLabelMode,
     },
     Separator,
+}
+
+impl From<ToolbarLabelMode> for ToolbarLabelModeDto {
+    fn from(mode: ToolbarLabelMode) -> Self {
+        match mode {
+            ToolbarLabelMode::Icon => Self::Icon,
+            ToolbarLabelMode::IconText => Self::IconText,
+        }
+    }
+}
+
+impl From<ToolbarLabelModeDto> for ToolbarLabelMode {
+    fn from(mode: ToolbarLabelModeDto) -> Self {
+        match mode {
+            ToolbarLabelModeDto::Icon => Self::Icon,
+            ToolbarLabelModeDto::IconText => Self::IconText,
+        }
+    }
+}
+
+impl From<ToolbarLayoutItem> for ToolbarLayoutItemDto {
+    fn from(item: ToolbarLayoutItem) -> Self {
+        match item {
+            ToolbarLayoutItem::Action { action_id, labels } => Self::Action {
+                action_id,
+                labels: labels.into(),
+            },
+            ToolbarLayoutItem::Separator => Self::Separator,
+        }
+    }
+}
+
+impl From<ToolbarLayoutItemDto> for ToolbarLayoutItem {
+    fn from(item: ToolbarLayoutItemDto) -> Self {
+        match item {
+            ToolbarLayoutItemDto::Action { action_id, labels } => Self::Action {
+                action_id,
+                labels: labels.into(),
+            },
+            ToolbarLayoutItemDto::Separator => Self::Separator,
+        }
+    }
 }
 
 /// The versioned file that holds one user layout.

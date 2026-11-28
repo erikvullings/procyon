@@ -272,6 +272,7 @@ import type {
 import { syncPlanItemToDto } from '../../models/comparison';
 import { entryMetadataFromDto, entrySummaryFromDto } from '../../models/entry';
 import { directorySnapshotFromDto } from '../../models/snapshot';
+import type { ToolbarLayout } from '../../models/toolbar-layout';
 import type { OrganizerRequest, OrganizerResponse } from '../../models/watched-folders';
 import { workspaceProjectionFromDto } from '../../models/workspace';
 import { perfEnd, perfStart, setPerfSink } from '../../utilities/perf';
@@ -281,12 +282,14 @@ import type { EntryMetadataDto } from '../generated/models/entryMetadataDto';
 import type { EntrySummaryDto } from '../generated/models/entrySummaryDto';
 import type { OperationDto } from '../generated/models/operationDto';
 import type { SettingsDto } from '../generated/models/settingsDto';
+import type { ToolbarLayoutDto } from '../generated/models/toolbarLayoutDto';
 import type { WorkspaceDto } from '../generated/models/workspaceDto';
 import type { FileManagerClient, NativeFileDrop, WindowChrome } from './file-manager-client';
 import { trustedOneDriveAuthorizationUrl } from './onedrive-authorization-url';
 import { operationFromDto } from './operation-mapping';
 import { settingsFromDto, settingsToDto } from './settings-mapping';
 import { toCommandError } from './tauri-command-error';
+import { toolbarLayoutFromDto, toolbarLayoutToDto } from './toolbar-layout-mapping';
 
 /** Measures at or above this are written to the desktop log; `settings*` measures always are. */
 const SLOW_MEASURE_MS = 150;
@@ -1886,6 +1889,22 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   generateImages(request: GenerateImagesRequest, _signal?: AbortSignal): Promise<ImageBatch> {
     return invoke<ImageBatch>('generate_images', { request });
+  }
+
+  getToolbarLayout(_signal?: AbortSignal): Promise<ToolbarLayout | undefined> {
+    return invoke<ToolbarLayoutDto | null>('get_toolbar_layout').then((dto) =>
+      dto === null ? undefined : toolbarLayoutFromDto(dto),
+    );
+  }
+
+  saveToolbarLayout(layout: ToolbarLayout, _signal?: AbortSignal): Promise<ToolbarLayout> {
+    return invoke<ToolbarLayoutDto>('save_toolbar_layout', {
+      layout: toolbarLayoutToDto(layout),
+    }).then(toolbarLayoutFromDto);
+  }
+
+  resetToolbarLayout(_signal?: AbortSignal): Promise<void> {
+    return invoke<void>('reset_toolbar_layout');
   }
 
   listImagePrompts(_signal?: AbortSignal): Promise<ImagePrompt[]> {

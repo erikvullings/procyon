@@ -52,6 +52,7 @@ pub mod split;
 pub mod sqlite;
 pub mod system_location;
 pub mod terminal_assist;
+pub mod toolbar_layout;
 pub mod transfer_recovery;
 pub mod watched_folders;
 pub mod workspace;
@@ -293,6 +294,7 @@ pub use terminal_assist::{
     TerminalContextDto, TerminalEditRequestDto, TerminalSavedSessionDto, TerminalScriptDto,
     TerminalToolResultDto, TerminalWriteDecisionDto, TerminalWriteRequestDto,
 };
+pub use toolbar_layout::{ToolbarLabelModeDto, ToolbarLayoutDto, ToolbarLayoutItemDto};
 pub use transfer_recovery::{
     InterruptedTransferDto, InterruptedTransfersDto, TransferRecoveryClassDto,
     TransferRecoveryReasonDto,

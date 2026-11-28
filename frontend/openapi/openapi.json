@@ -9849,6 +9849,86 @@
         }
       }
     },
+    "/api/v1/toolbar-layout": {
+      "get": {
+        "summary": "The saved toolbar layout, or `null` while the shipped default applies.",
+        "operationId": "getToolbarLayout",
+        "responses": {
+          "200": {
+            "description": "The saved layout, or null for the default",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/ToolbarLayoutDto"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Replaces the saved toolbar layout.",
+        "operationId": "saveToolbarLayout",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ToolbarLayoutDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The stored layout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ToolbarLayoutDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The layout was outside the bounds",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Forgets the saved toolbar layout so the shipped default applies again.",
+        "operationId": "resetToolbarLayout",
+        "responses": {
+          "204": {
+            "description": "The saved layout was forgotten"
+          },
+          "500": {
+            "description": "The layout could not be removed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/volumes": {
       "get": {
         "summary": "Lists currently mounted local/removable/disk-image volumes.",
@@ -15521,6 +15601,68 @@
           }
         }
       },
+      "FilingClassification": {
+        "type": "object",
+        "description": "Content classification settings for a single watched folder.",
+        "required": [
+          "destinations",
+          "useEmbeddings",
+          "allowCloud"
+        ],
+        "properties": {
+          "allowCloud": {
+            "type": "boolean",
+            "description": "Allow automatic excerpts to be sent to a cloud endpoint."
+          },
+          "destinations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilingDestination"
+            },
+            "description": "Destinations eligible for content classification."
+          },
+          "useEmbeddings": {
+            "type": "boolean",
+            "description": "Prefer the configured embeddings role over chat."
+          }
+        }
+      },
+      "FilingDestination": {
+        "type": "object",
+        "description": "A destination and the content it should receive.",
+        "required": [
+          "folder",
+          "description"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "Editable description of the content that belongs there."
+          },
+          "folder": {
+            "type": "string",
+            "description": "Immediate destination folder name."
+          }
+        }
+      },
+      "FilingReview": {
+        "type": "object",
+        "description": "An arrival left in its source folder for review.",
+        "required": [
+          "source",
+          "reason"
+        ],
+        "properties": {
+          "reason": {
+            "type": "string",
+            "description": "Why Procyon left the file in place."
+          },
+          "source": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "File that could not safely be routed."
+          }
+        }
+      },
       "FilingRule": {
         "type": "object",
         "description": "One ordered rule. Every supplied criterion must match.",
@@ -15588,6 +15730,13 @@
             ],
             "format": "uuid",
             "description": "Operation identifier while the assignment is being filed."
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "How this assignment was chosen."
           }
         }
       },
@@ -22537,11 +22686,27 @@
         "type": "object",
         "description": "The result of a read-only model scan.",
         "required": [
+          "destinations",
+          "existingFolders",
           "moves",
           "unmatched",
           "unprocessed"
         ],
         "properties": {
+          "destinations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilingDestination"
+            },
+            "description": "Destinations and editable descriptions suggested by the model."
+          },
+          "existingFolders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Immediate directories already present when the preview was scanned."
+          },
           "moves": {
             "type": "array",
             "items": {
@@ -22659,6 +22824,16 @@
                 "items": {
                   "$ref": "#/components/schemas/ApprovedMove"
                 }
+              },
+              "classification": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/FilingClassification"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
               },
               "delayHours": {
                 "type": "integer",
@@ -31580,6 +31755,75 @@
           }
         }
       },
+      "ToolbarLabelModeDto": {
+        "type": "string",
+        "description": "How a toolbar button shows its action.",
+        "enum": [
+          "icon",
+          "icon-text"
+        ]
+      },
+      "ToolbarLayoutDto": {
+        "type": "object",
+        "description": "A complete user-chosen toolbar layout.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ToolbarLayoutItemDto"
+            },
+            "description": "Entries in display order."
+          }
+        }
+      },
+      "ToolbarLayoutItemDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A registered action, placed on the bar.",
+            "required": [
+              "actionId",
+              "labels",
+              "kind"
+            ],
+            "properties": {
+              "actionId": {
+                "type": "string",
+                "description": "Id of the action in the action registry."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "action"
+                ]
+              },
+              "labels": {
+                "$ref": "#/components/schemas/ToolbarLabelModeDto",
+                "description": "Label mode of the button."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A visual divider between groups.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "separator"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "One toolbar entry."
+      },
       "TransferConflictsDto": {
         "type": "object",
         "description": "Top-level names of a planned transfer that already exist in its destination.",
@@ -31990,9 +32234,15 @@
           "delayHours",
           "paused",
           "rules",
+          "classification",
+          "needsReview",
           "pending"
         ],
         "properties": {
+          "classification": {
+            "$ref": "#/components/schemas/FilingClassification",
+            "description": "Content classification settings."
+          },
           "delayHours": {
             "type": "integer",
             "format": "int32",
@@ -32005,6 +32255,23 @@
               "null"
             ],
             "description": "Current source or listing error, if any."
+          },
+          "existingFolders": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Immediate directories from the last source scan."
+          },
+          "needsReview": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FilingReview"
+            },
+            "description": "Arrivals that could not be safely classified."
           },
           "paused": {
             "type": "boolean",

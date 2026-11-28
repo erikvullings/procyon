@@ -3271,6 +3271,38 @@ pub(crate) fn delete_image_prompt(
         .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 
+/// The saved window toolbar layout, or `None` while the shipped default applies.
+#[tauri::command]
+pub(crate) fn get_toolbar_layout(
+    state: State<'_, AppState>,
+) -> Result<Option<fm_transport_dto::ToolbarLayoutDto>, ApplicationErrorDto> {
+    state
+        .service
+        .get_toolbar_layout()
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Replaces the saved window toolbar layout.
+#[tauri::command]
+pub(crate) fn save_toolbar_layout(
+    state: State<'_, AppState>,
+    layout: fm_transport_dto::ToolbarLayoutDto,
+) -> Result<fm_transport_dto::ToolbarLayoutDto, ApplicationErrorDto> {
+    state
+        .service
+        .save_toolbar_layout(layout)
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Forgets the saved window toolbar layout.
+#[tauri::command]
+pub(crate) fn reset_toolbar_layout(state: State<'_, AppState>) -> Result<(), ApplicationErrorDto> {
+    state
+        .service
+        .reset_toolbar_layout()
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
 /// Stops one running generation.
 #[tauri::command]
 pub(crate) fn cancel_image_generation(

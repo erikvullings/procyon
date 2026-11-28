@@ -41,5 +41,6 @@ export * from './settings';
 export * from './snapshot';
 export * from './snapshots';
 export * from './split';
+export * from './toolbar-layout';
 export * from './transfer-recovery';
 export * from './workspace';

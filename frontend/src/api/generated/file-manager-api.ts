@@ -289,6 +289,7 @@ import type {
   StructuredViewStatusDto,
   SyncPlanDto,
   SystemLocationDto,
+  ToolbarLayoutDto,
   TransferConflictsDto,
   TransferConflictsRequestDto,
   UninstallSemanticComponentsRequestDto,
@@ -10494,6 +10495,128 @@ export const getThumbnail = async (params: GetThumbnailParams, options?: Paramet
   {
     ...options,
     method: 'GET'
+
+
+  }
+);}
+
+
+
+export type getToolbarLayoutResponse200 = {
+  data: ToolbarLayoutDto | null
+  status: 200
+}
+
+export type getToolbarLayoutResponseSuccess = (getToolbarLayoutResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getToolbarLayoutResponse = (getToolbarLayoutResponseSuccess)
+
+export const getGetToolbarLayoutUrl = () => {
+
+
+
+
+  return `/api/v1/toolbar-layout`
+}
+
+/**
+ * @summary The saved toolbar layout, or `null` while the shipped default applies.
+ */
+export const getToolbarLayout = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<getToolbarLayoutResponse> => {
+
+  return fetchMutator<getToolbarLayoutResponse>(getGetToolbarLayoutUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type saveToolbarLayoutResponse200 = {
+  data: ToolbarLayoutDto
+  status: 200
+}
+
+export type saveToolbarLayoutResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type saveToolbarLayoutResponseSuccess = (saveToolbarLayoutResponse200) & {
+  headers: Headers;
+};
+export type saveToolbarLayoutResponseError = (saveToolbarLayoutResponse400) & {
+  headers: Headers;
+};
+
+export type saveToolbarLayoutResponse = (saveToolbarLayoutResponseSuccess | saveToolbarLayoutResponseError)
+
+export const getSaveToolbarLayoutUrl = () => {
+
+
+
+
+  return `/api/v1/toolbar-layout`
+}
+
+/**
+ * @summary Replaces the saved toolbar layout.
+ */
+export const saveToolbarLayout = async (toolbarLayoutDto: ToolbarLayoutDto, options?: Parameters<typeof fetchMutator>[1]): Promise<saveToolbarLayoutResponse> => {
+
+  return fetchMutator<saveToolbarLayoutResponse>(getSaveToolbarLayoutUrl(),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(toolbarLayoutDto)
+  }
+);}
+
+
+
+export type resetToolbarLayoutResponse204 = {
+  data: void
+  status: 204
+}
+
+export type resetToolbarLayoutResponse500 = {
+  data: ApplicationErrorDto
+  status: 500
+}
+
+export type resetToolbarLayoutResponseSuccess = (resetToolbarLayoutResponse204) & {
+  headers: Headers;
+};
+export type resetToolbarLayoutResponseError = (resetToolbarLayoutResponse500) & {
+  headers: Headers;
+};
+
+export type resetToolbarLayoutResponse = (resetToolbarLayoutResponseSuccess | resetToolbarLayoutResponseError)
+
+export const getResetToolbarLayoutUrl = () => {
+
+
+
+
+  return `/api/v1/toolbar-layout`
+}
+
+/**
+ * @summary Forgets the saved toolbar layout so the shipped default applies again.
+ */
+export const resetToolbarLayout = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<resetToolbarLayoutResponse> => {
+
+  return fetchMutator<resetToolbarLayoutResponse>(getResetToolbarLayoutUrl(),
+  {
+    ...options,
+    method: 'DELETE'
 
 
   }
