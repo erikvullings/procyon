@@ -7,6 +7,17 @@ export interface FilingRule {
   folder: string;
 }
 
+export interface FilingDestination {
+  folder: string;
+  description: string;
+}
+
+export interface FilingClassification {
+  destinations: FilingDestination[];
+  useEmbeddings: boolean;
+  allowCloud: boolean;
+}
+
 export interface ApprovedMove {
   source: Location;
   folder: string;
@@ -21,6 +32,7 @@ export interface FilingStatus {
   assignment: ApprovedMove;
   dueAt: string;
   operationId?: string | null;
+  reason?: string | null;
   error?: string | null;
 }
 
@@ -30,11 +42,16 @@ export interface WatchedFolder {
   paused: boolean;
   rules: FilingRule[];
   pending: FilingStatus[];
+  classification: FilingClassification;
+  existingFolders?: string[] | null;
+  needsReview: { source: Location; reason: string }[];
   error?: string | null;
 }
 
 export interface OrganizerPreview {
   moves: ApprovedMove[];
+  destinations: FilingDestination[];
+  existingFolders: string[];
   unmatched: Location[];
   unprocessed: Location[];
 }
@@ -50,6 +67,7 @@ export type OrganizerRequest =
       paused: boolean;
       rules: FilingRule[];
       approved: ApprovedMove[];
+      classification?: FilingClassification;
     }
   | { action: 'remove'; root: Location };
 

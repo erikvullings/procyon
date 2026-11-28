@@ -3,6 +3,30 @@
  * Keep this after the package stylesheet: mm still supplies component structure,
  * accessibility states, the grid, and animations; this file owns application look.
  */
+#toast-container {
+  min-width: 0;
+  max-width: min(36rem, 86%);
+}
+
+#toast-container > .toast {
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* The toast's content wrapper and message are nested flex items. */
+#toast-container > .toast > div,
+#toast-container > .toast > div > div {
+  min-width: 0;
+}
+
+@media (max-width: 600px) {
+  #toast-container {
+    inset-inline: 1rem;
+    max-width: none;
+  }
+}
+
 .fm-app-shell .btn,
 .fm-app-shell .btn-flat,
 .fm-app-shell button.btn,

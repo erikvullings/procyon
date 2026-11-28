@@ -842,7 +842,23 @@ impl ReqwestLlmProbeTransport {
     #[must_use]
     pub fn new() -> Self {
         Self {
-            client: reqwest::Client::new(),
+            client: reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                    // Host consent applies to the configured origin, including after redirects.
+                    if attempt.previous().len() >= 10 {
+                        attempt.error("too many model endpoint redirects")
+                    } else if attempt
+                        .previous()
+                        .first()
+                        .is_some_and(|origin| origin.origin() == attempt.url().origin())
+                    {
+                        attempt.follow()
+                    } else {
+                        attempt.stop()
+                    }
+                }))
+                .build()
+                .expect("initialize model endpoint client"),
         }
     }
 
@@ -2395,6 +2411,51 @@ impl LlmProfileService {
         }
         stored.reasoning_switch = Some(switch);
         let _ = self.persist(&document);
+    }
+
+    pub(crate) fn filing_chat_role(
+        &self,
+        allow_cloud: bool,
+    ) -> Result<LlmResolvedRole, LlmProfileError> {
+        let resolved = self.resolve_role(LlmRole::Chat)?;
+        if !allow_cloud
+            && normalize_endpoint(&resolved.profile.base_url)?.locality == EndpointLocality::Cloud
+        {
+            return Err(LlmProfileError::PolicyDenied);
+        }
+        Ok(resolved)
+    }
+
+    pub(crate) async fn chat_for_filing(
+        &self,
+        resolved: &LlmResolvedRole,
+        system_prompt: String,
+        user_prompt: String,
+        cancellation: &CancellationToken,
+    ) -> Result<String, LlmProfileError> {
+        let profile = LlmProfile {
+            model: resolved.model.clone(),
+            ..resolved.profile.clone()
+        };
+        self.generate_profile_streamed(
+            profile,
+            LlmChatGeneration {
+                tools: Vec::new(),
+                system_prompt,
+                user_prompt,
+                followups: Vec::new(),
+                images: Vec::new(),
+                maximum_tokens: None,
+                context_window: None,
+                temperature: Some(0.0),
+                reply: ReplyFormat::Json,
+                thinking: ThinkingRequest::Background,
+            },
+            ThinkingEffort::Auto,
+            cancellation,
+            &mut |_| {},
+        )
+        .await
     }
 
     /// Whether the profile assigned to the role has vision enabled in Settings.

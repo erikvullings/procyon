@@ -389,6 +389,26 @@ enum Capability {
   CAPABILITY_KNOWLEDGE_SEARCH = 6;
   // Corpus themes over indexed chunk embeddings are available.
   CAPABILITY_CORPUS_THEMES = 7;
+  // Bounded text embeddings without accessing the search index.
+  CAPABILITY_TEXT_EMBEDDINGS = 8;
+}
+
+// An authenticated batch for the active local model. An empty batch reports its identity.
+message TextEmbeddingRequest {
+  SessionContext session = 1;
+  string request_id = 2;
+  repeated string inputs = 3;
+  bool query = 4;
+  string expected_model = 5;
+}
+
+message TextEmbeddingVector {
+  repeated float values = 1;
+}
+
+message TextEmbeddingResponse {
+  string model = 1;
+  repeated TextEmbeddingVector vectors = 2;
 }
 
 // One planned knowledge source query and why it exists.
@@ -630,6 +650,7 @@ message ClientFrame {
     KnowledgeSearchRequest knowledge_search = 11;
     KnowledgeCapabilitiesRequest knowledge_capabilities = 12;
     CorpusThemesRequest corpus_themes = 13;
+    TextEmbeddingRequest text_embeddings = 14;
   }
 }
 
@@ -672,6 +693,7 @@ message ServerFrame {
     KnowledgeSearchResponse knowledge_result = 13;
     KnowledgeCapabilities knowledge_capabilities = 14;
     CorpusThemesResponse corpus_themes = 15;
+    TextEmbeddingResponse text_embeddings = 16;
   }
 }
 
@@ -701,4 +723,6 @@ service SemanticWorker {
   rpc GetKnowledgeCapabilities(KnowledgeCapabilitiesRequest) returns (KnowledgeCapabilities);
   // Computes or reads corpus themes over indexed chunk embeddings.
   rpc CorpusThemes(CorpusThemesRequest) returns (CorpusThemesResponse);
+  // Embeds a bounded batch without ingesting or searching any documents.
+  rpc TextEmbeddings(TextEmbeddingRequest) returns (TextEmbeddingResponse);
 }

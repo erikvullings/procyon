@@ -2190,6 +2190,28 @@ main.fm-workspace {
   overflow-y: auto;
 }
 
+.fm-filing-preview-folder {
+  border-block-end: 1px solid var(--fm-border);
+}
+
+.fm-filing-preview-folder > summary {
+  padding-block: 0.5rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.fm-filing-preview-file {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 0.75rem;
+  margin-block: 0.25rem;
+}
+
+.fm-filing-preview-file label {
+  overflow-wrap: anywhere;
+}
+
 .fm-document-hub-list-field + .fm-document-hub-list-field {
   margin-block-start: 0.75rem;
 }

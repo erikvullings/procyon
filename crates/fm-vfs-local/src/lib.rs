@@ -16,7 +16,7 @@ mod filing;
 mod junction;
 mod remove_tree;
 #[cfg(any(target_os = "linux", target_vendor = "apple", windows))]
-pub use filing::rename_for_filing;
+pub use filing::{open_for_filing, rename_for_filing};
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod settle;
 
@@ -1310,8 +1310,8 @@ fn windows_file_identity(path: &Path) -> Option<(u32, u64)> {
 
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::Storage::FileSystem::{
-        BY_HANDLE_FILE_INFORMATION, CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_SHARE_DELETE,
-        FILE_SHARE_READ, FILE_SHARE_WRITE, GetFileInformationByHandle, OPEN_EXISTING,
+        CreateFileW, FILE_FLAG_BACKUP_SEMANTICS, FILE_SHARE_DELETE, FILE_SHARE_READ,
+        FILE_SHARE_WRITE, OPEN_EXISTING,
     };
 
     let wide: Vec<u16> = path
@@ -1332,15 +1332,25 @@ fn windows_file_identity(path: &Path) -> Option<(u32, u64)> {
         if handle == INVALID_HANDLE_VALUE {
             return None;
         }
-        let mut info: BY_HANDLE_FILE_INFORMATION = std::mem::zeroed();
-        let succeeded = GetFileInformationByHandle(handle, &mut info) != 0;
+        let identity = windows_handle_identity(handle);
         CloseHandle(handle);
-        if !succeeded {
-            return None;
-        }
-        let file_index = (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow);
-        Some((info.dwVolumeSerialNumber, file_index))
+        identity
     }
+}
+
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn windows_handle_identity(handle: std::os::windows::io::RawHandle) -> Option<(u32, u64)> {
+    use windows_sys::Win32::Storage::FileSystem::{
+        BY_HANDLE_FILE_INFORMATION, GetFileInformationByHandle,
+    };
+    let mut info = BY_HANDLE_FILE_INFORMATION::default();
+    // The caller holds a live file handle for the duration of this call.
+    if unsafe { GetFileInformationByHandle(handle, &mut info) } == 0 {
+        return None;
+    }
+    let file_index = (u64::from(info.nFileIndexHigh) << 32) | u64::from(info.nFileIndexLow);
+    Some((info.dwVolumeSerialNumber, file_index))
 }
 
 fn watch_error(error: notify::Error, location: &Location) -> VfsError {

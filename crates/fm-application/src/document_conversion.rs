@@ -28,7 +28,7 @@ use crate::error::ApplicationError;
 use crate::file_editor::read_stream_error;
 
 /// Adapts the host's cancellation token to the engine's runtime-free signal.
-struct TokenSignal(CancellationToken);
+pub(crate) struct TokenSignal(pub(crate) CancellationToken);
 
 impl CancellationSignal for TokenSignal {
     fn is_cancelled(&self) -> bool {

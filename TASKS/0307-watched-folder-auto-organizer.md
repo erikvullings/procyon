@@ -44,11 +44,13 @@ new arrivals automatically.
   chat model. The preview uses filenames and MIME types, and reports files outside the model
   input budget. Host exposure, approval, durable scheduling, and Settings are still open.
 
-- The agreed Downloads workflow is implemented in **Settings → Files & operations → Watched
-  folders**. Navigate to a source folder first, select **Use active folder**, preview the proposed
-  structure, edit or exclude moves, then approve and save. Where the preview shows an unambiguous
-  extension-to-folder mapping, it can also seed an ordered standing rule. Filenames and MIME
-  types are the model inputs. Reviewed moves and future rule matches keep the original file in
+- The agreed Downloads workflow is implemented in **Settings → Files & operations → Automatic
+  filing**. Open the source in either pane, select its named folder, preview the proposed
+  structure, edit or exclude moves, then approve and save. Expand a proposed destination to
+  review and reassign files and edit its description. The preview labels existing and new folders.
+  The model receives filenames, MIME types, and bounded opening excerpts from supported local
+  documents, including the first page of PDFs.
+  Reviewed moves and future rule matches keep the original file in
   place for the configured grace period (default 48 hours). Filing is paused per watched folder,
   survives restarts, and appears in ordinary operation history with undo when available.
 - The queue uses a versioned settings sidecar and the shared directory watch. It verifies the
@@ -56,3 +58,10 @@ new arrivals automatically.
   immediate child folders on the same filesystem. Local, SFTP, WebDAV, and OneDrive are eligible
   for standing rules. Other providers, additional actions, additional rule predicates, and a
   separate dry run of deterministic rules remain open under the original ticket scope.
+- Described destinations route future arrivals from bounded opening text. The active local
+  Semantic model takes priority when enabled. The worker embeds excerpts as queries and destination
+  descriptions as passages, without reading or writing the search index. Folder vectors are cached
+  across restarts by model identity, folder name and description. The chat role handles routing
+  when the Semantic embedding capability is disabled or unavailable.
+  Unclear matches stay in the source folder for review. Cloud processing of automatic excerpts is
+  opt-in per source. Legacy metadata rules apply when no destination has a description.

@@ -2412,6 +2412,59 @@ impl WorkerClient {
         }
     }
 
+    /// Requests the active text embedding identity or embeds a bounded, path-free batch.
+    ///
+    /// # Errors
+    ///
+    /// Returns a typed failure if the worker lacks this capability, its model changed, or the
+    /// authenticated request failed.
+    pub async fn text_embeddings(
+        &self,
+        inputs: &[String],
+        query: bool,
+        expected_model: &str,
+    ) -> Result<(String, Vec<Vec<f32>>), ClientError> {
+        let capability = v1::Capability::TextEmbeddings;
+        if !self.supports(capability) {
+            return Err(ClientError::CapabilityUnavailable { capability });
+        }
+        let payload = self
+            .unary(v1::client_frame::Payload::TextEmbeddings(
+                v1::TextEmbeddingRequest {
+                    session: Some(self.session.clone()),
+                    request_id: format!(
+                        "text-embedding-{}",
+                        self.inner.next_id.fetch_add(1, Ordering::Relaxed)
+                    ),
+                    inputs: inputs.to_vec(),
+                    query,
+                    expected_model: expected_model.to_owned(),
+                },
+            ))
+            .await?;
+        match payload {
+            v1::server_frame::Payload::TextEmbeddings(response)
+                if !response.model.is_empty()
+                    && (expected_model.is_empty() || response.model == expected_model)
+                    && response.vectors.len() == inputs.len()
+                    && response.vectors.iter().all(|vector| {
+                        !vector.values.is_empty()
+                            && vector.values.iter().all(|value| value.is_finite())
+                    }) =>
+            {
+                Ok((
+                    response.model,
+                    response
+                        .vectors
+                        .into_iter()
+                        .map(|vector| vector.values)
+                        .collect(),
+                ))
+            }
+            _ => Err(ClientError::UnexpectedResponse),
+        }
+    }
+
     /// Executes one corpus-theme operation over the authenticated channel.
     ///
     /// The caller owns authorization: the scope already lists the exact
@@ -3027,6 +3080,10 @@ impl WorkerClient {
                 session: self.session.clone(),
                 request_id: request.request_id.clone(),
             }),
+            v1::client_frame::Payload::TextEmbeddings(request) => Some(PendingCancellation {
+                session: self.session.clone(),
+                request_id: request.request_id.clone(),
+            }),
             _ => None,
         };
         let (mut receiver, mut pending_request) = self.register(correlation_id, cancellation);
@@ -3256,13 +3313,73 @@ fn all_capabilities() -> Vec<i32> {
         v1::Capability::GracefulShutdown,
         v1::Capability::KnowledgeSearch,
         v1::Capability::CorpusThemes,
+        v1::Capability::TextEmbeddings,
     ]
     .into_iter()
     .map(i32::from)
     .collect()
 }
 
+struct TextEmbeddingBackend {
+    model: String,
+    queries: Arc<dyn ingestion::EmbeddingProvider>,
+    passages: Arc<dyn ingestion::EmbeddingProvider>,
+}
+
+impl TextEmbeddingBackend {
+    fn embed(
+        &self,
+        request: v1::TextEmbeddingRequest,
+        cancellation: &CancellationToken,
+    ) -> Result<v1::TextEmbeddingResponse, v1::ProtocolError> {
+        if request.inputs.len() > 32
+            || request
+                .inputs
+                .iter()
+                .any(|text| text.is_empty() || text.len() > 8192)
+        {
+            return Err(protocol_error(
+                v1::ErrorCode::LimitExceeded,
+                "text embedding batch exceeds its limits",
+            ));
+        }
+        if !request.inputs.is_empty() && request.expected_model != self.model {
+            return Err(protocol_error(
+                v1::ErrorCode::InvalidRequest,
+                "the active embedding model changed",
+            ));
+        }
+        let provider = if request.query {
+            &self.queries
+        } else {
+            &self.passages
+        };
+        let vectors = if request.inputs.is_empty() {
+            Vec::new()
+        } else {
+            provider.embed(&request.inputs, cancellation).map_err(|_| {
+                if cancellation.is_cancelled() {
+                    protocol_error(v1::ErrorCode::Cancelled, "text embedding cancelled")
+                } else {
+                    protocol_error(
+                        v1::ErrorCode::Internal,
+                        "the local model could not embed the text",
+                    )
+                }
+            })?
+        };
+        Ok(v1::TextEmbeddingResponse {
+            model: self.model.clone(),
+            vectors: vectors
+                .into_iter()
+                .map(|values| v1::TextEmbeddingVector { values })
+                .collect(),
+        })
+    }
+}
+
 struct RuntimeState {
+    text_embedding_backend: Option<Arc<TextEmbeddingBackend>>,
     config: WorkerConfig,
     draining: AtomicBool,
     shutdown: CancellationToken,
@@ -3530,6 +3647,7 @@ impl WorkerServer {
         let (connections, _) = watch::channel(0);
         Self {
             state: Arc::new(RuntimeState {
+                text_embedding_backend: None,
                 config,
                 draining: AtomicBool::new(false),
                 shutdown: CancellationToken::new(),
@@ -3550,6 +3668,31 @@ impl WorkerServer {
                 pdf_spool_concurrency: Arc::new(Semaphore::new(1)),
             }),
         }
+    }
+
+    #[cfg(any(test, feature = "semantic-runtime"))]
+    fn with_text_embeddings(
+        mut self,
+        preprocessing: &str,
+        queries: Arc<dyn ingestion::EmbeddingProvider>,
+        passages: Arc<dyn ingestion::EmbeddingProvider>,
+    ) -> Self {
+        let fingerprint = format!(
+            "text-embeddings/1
+{preprocessing}
+{:?}
+{:?}",
+            queries.identity(),
+            passages.identity()
+        );
+        Arc::get_mut(&mut self.state)
+            .expect("unshared worker during construction")
+            .text_embedding_backend = Some(Arc::new(TextEmbeddingBackend {
+            model: blake3::hash(fingerprint.as_bytes()).to_hex().to_string(),
+            queries,
+            passages,
+        }));
+        self
     }
 
     /// Binds the local endpoint and serves until graceful or idle shutdown.
@@ -3731,6 +3874,17 @@ async fn serve_connection(stream: BoxedIo, state: Arc<RuntimeState>) -> Result<(
                         None => RequestRegistration::Duplicate,
                     }
                 }
+                Some(v1::client_frame::Payload::TextEmbeddings(request))
+                    if session_matches(&connection, request.session.as_ref())
+                        && !connection.disconnected.is_cancelled()
+                        && !request.request_id.is_empty()
+                        && request.request_id.len() <= 128 =>
+                {
+                    match register_cancellation(&connection, &request.request_id) {
+                        Some(cancellation) => RequestRegistration::Registered(cancellation),
+                        None => RequestRegistration::Duplicate,
+                    }
+                }
                 _ => RequestRegistration::Unregistered,
             };
             let handshake = matches!(
@@ -3761,6 +3915,57 @@ async fn serve_connection(stream: BoxedIo, state: Arc<RuntimeState>) -> Result<(
     }
 }
 
+async fn run_text_embeddings(
+    request: v1::TextEmbeddingRequest,
+    state: &RuntimeState,
+    connection: &Arc<ConnectionState>,
+    registration: RequestRegistration,
+) -> Result<v1::TextEmbeddingResponse, v1::ProtocolError> {
+    if !session_matches(connection, request.session.as_ref()) {
+        return Err(protocol_error(
+            v1::ErrorCode::Unauthenticated,
+            "session rejected",
+        ));
+    }
+    let RequestRegistration::Registered(cancellation) = registration else {
+        return Err(protocol_error(
+            v1::ErrorCode::InvalidRequest,
+            "request identifier is missing or already active",
+        ));
+    };
+    let _registration = RequestRegistrationGuard {
+        connection: Arc::clone(connection),
+        request_id: request.request_id.clone(),
+    };
+    if state.draining.load(Ordering::Acquire) {
+        return Err(protocol_error(
+            v1::ErrorCode::Unavailable,
+            "semantic worker is draining",
+        ));
+    }
+    let backend = state.text_embedding_backend.clone().ok_or_else(|| {
+        protocol_error(
+            v1::ErrorCode::Unavailable,
+            "text embeddings are unavailable",
+        )
+    })?;
+    if request.inputs.is_empty() {
+        return backend.embed(request, &cancellation);
+    }
+    let _cancel_on_exit = cancellation.clone().drop_guard();
+    let task_cancellation = cancellation.clone();
+    let task = tokio::task::spawn_blocking(move || backend.embed(request, &task_cancellation));
+    tokio::select! {
+        () = connection.disconnected.cancelled() => Err(protocol_error(v1::ErrorCode::Cancelled, "text embedding cancelled")),
+        () = cancellation.cancelled() => Err(protocol_error(v1::ErrorCode::Cancelled, "text embedding cancelled")),
+        result = tokio::time::timeout(state.config.limits.deadline(DeadlineKind::Request), task) => match result {
+            Ok(Ok(result)) => result,
+            Ok(Err(_)) => Err(protocol_error(v1::ErrorCode::Internal, "text embedding failed")),
+            Err(_) => Err(protocol_error(v1::ErrorCode::DeadlineExceeded, "text embedding deadline exceeded")),
+        },
+    }
+}
+
 async fn handle_frame(
     frame: v1::ClientFrame,
     state: Arc<RuntimeState>,
@@ -3785,6 +3990,9 @@ async fn handle_frame(
             ];
             if state.knowledge_backend.is_some() {
                 capabilities.push(v1::Capability::KnowledgeSearch);
+            }
+            if state.text_embedding_backend.is_some() {
+                capabilities.push(v1::Capability::TextEmbeddings);
             }
             if state.corpus_theme_backend.is_some() {
                 capabilities.push(v1::Capability::CorpusThemes);
@@ -4759,6 +4967,17 @@ async fn handle_frame(
             )
             .await;
             return;
+        }
+        Some(v1::client_frame::Payload::TextEmbeddings(request)) => {
+            let result =
+                run_text_embeddings(request, &state, &connection, request_registration).await;
+            match result {
+                Ok(response) => v1::server_frame::Payload::TextEmbeddings(response),
+                Err(error) => {
+                    send_error(&writer, correlation_id, error, state.config.limits).await;
+                    return;
+                }
+            }
         }
         Some(v1::client_frame::Payload::KnowledgeCapabilities(request)) => {
             if !session_matches(&connection, request.session.as_ref()) {
@@ -6486,6 +6705,104 @@ mod tests {
         assert!(
             !runtime.join("launch.lock").exists(),
             "attaching must not take the desktop launch lock"
+        );
+        client.shutdown(Duration::from_millis(100)).await.unwrap();
+        server.await.unwrap().unwrap();
+    }
+
+    struct TestTextEmbedder {
+        identity: super::embedding::EmbeddingModelIdentity,
+        vector: Vec<f32>,
+    }
+
+    impl super::ingestion::EmbeddingProvider for TestTextEmbedder {
+        fn identity(&self) -> &super::embedding::EmbeddingModelIdentity {
+            &self.identity
+        }
+
+        fn embed(
+            &self,
+            inputs: &[String],
+            _cancellation: &super::CancellationToken,
+        ) -> Result<Vec<Vec<f32>>, super::embedding::EmbeddingError> {
+            Ok(inputs.iter().map(|_| self.vector.clone()).collect())
+        }
+    }
+
+    #[tokio::test]
+    async fn local_text_embeddings_use_the_active_model_and_role_without_an_index() {
+        let root = tempfile::tempdir().expect("temporary root");
+        let runtime = root.path().join("runtime");
+        super::ensure_runtime_directory(&runtime).expect("owner-only runtime directory");
+        let endpoint = Endpoint::for_runtime_directory(&runtime);
+        let secret = LaunchSecret::generate();
+        let identity = super::embedding::EmbeddingModelIdentity {
+            model_id: "example".into(),
+            model_revision: "revision".into(),
+            tokenizer: "tokenizer".into(),
+            dimensions: 2,
+            max_input_tokens: 512,
+        };
+        let server = tokio::spawn(
+            super::WorkerServer::new(WorkerConfig::new(endpoint.clone(), secret.clone()))
+                .with_text_embeddings(
+                    "fixture/1",
+                    std::sync::Arc::new(TestTextEmbedder {
+                        identity: identity.clone(),
+                        vector: vec![1.0, 0.0],
+                    }),
+                    std::sync::Arc::new(TestTextEmbedder {
+                        identity,
+                        vector: vec![0.0, 1.0],
+                    }),
+                )
+                .run(),
+        );
+        for _ in 0..200 {
+            if endpoint.exists() {
+                break;
+            }
+            if server.is_finished() {
+                panic!("worker stopped before connecting: {:?}", server.await);
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let client = super::WorkerClient::connect(&endpoint, secret)
+            .await
+            .expect("connect worker");
+        let (model, vectors) = client
+            .text_embeddings(&[], false, "")
+            .await
+            .expect("active model identity");
+        assert!(vectors.is_empty());
+        let inputs = ["receipt".to_owned()];
+        assert_eq!(
+            client
+                .text_embeddings(&inputs, true, &model)
+                .await
+                .unwrap()
+                .1,
+            vec![vec![1.0, 0.0]]
+        );
+        assert_eq!(
+            client
+                .text_embeddings(&inputs, false, &model)
+                .await
+                .unwrap()
+                .1,
+            vec![vec![0.0, 1.0]]
+        );
+        assert!(
+            client
+                .text_embeddings(&inputs, true, "old-model")
+                .await
+                .is_err()
+        );
+        assert!(
+            client
+                .text_embeddings(&vec!["receipt".to_owned(); 33], true, &model)
+                .await
+                .is_err()
         );
         client.shutdown(Duration::from_millis(100)).await.unwrap();
         server.await.unwrap().unwrap();

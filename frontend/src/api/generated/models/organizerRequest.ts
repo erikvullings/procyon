@@ -3,6 +3,7 @@
  * Run `pnpm api:generate` (or `pnpm api:check`) to regenerate.
  */
 import type { ApprovedMove } from './approvedMove.ts';
+import type { FilingClassification } from './filingClassification.ts';
 import type { FilingRule } from './filingRule.ts';
 import type { LocationDto } from './locationDto.ts';
 
@@ -23,6 +24,7 @@ export type OrganizerRequest = {
 } | {
   action: 'save';
   approved: ApprovedMove[];
+  classification?: FilingClassification | null;
   /** @minimum 0 */
   delayHours: number;
   paused: boolean;

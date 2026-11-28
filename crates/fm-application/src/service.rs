@@ -1914,6 +1914,7 @@ impl FileManagerService {
         let semantic = SemanticService::new(capability);
         self.search_comparison.set_semantic(semantic.clone());
         self.semantic_indexing.set_semantic(semantic.clone());
+        self.folder_filing.set_semantic(semantic.clone());
         self.rag = RagCoordinator::new(Arc::new(SemanticRagRetrievalCapability::new(
             semantic.clone(),
         )));

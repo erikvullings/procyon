@@ -3,12 +3,17 @@
  * Run `pnpm api:generate` (or `pnpm api:check`) to regenerate.
  */
 import type { ApprovedMove } from './approvedMove.ts';
+import type { FilingDestination } from './filingDestination.ts';
 import type { LocationDto } from './locationDto.ts';
 
 /**
  * The result of a read-only model scan.
  */
 export interface OrganizerPreview {
+  /** Destinations and editable descriptions suggested by the model. */
+  destinations: FilingDestination[];
+  /** Immediate directories already present when the preview was scanned. */
+  existingFolders: string[];
   /** Proposed assignments. */
   moves: ApprovedMove[];
   /** Files that received no assignment. */

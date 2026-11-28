@@ -1191,6 +1191,11 @@ impl DeveloperWorker {
             ));
         let (ingestion, query) = self.backends();
         WorkerServer::with_all_backends_and_themes(config, ingestion, query, knowledge, themes)
+            .with_text_embeddings(
+                &self.manifest.embedding_preprocessing,
+                self.queries,
+                self.passages,
+            )
     }
 }
 
@@ -2433,6 +2438,71 @@ mod tests {
             prepared_embedding_input("passage: ", "Triz STRASSE"),
             "passage: triz strasse"
         );
+    }
+
+    #[tokio::test]
+    #[ignore = "requires PROCYON_SEMANTIC_MODEL_PACK from a built developer bundle"]
+    async fn real_e5_worker_serves_filing_embeddings_without_enrolment() {
+        let pack = required_model_pack();
+        let directory = TestDirectory::new("filing");
+        let runtime_root = tempfile::tempdir().expect("temporary runtime root");
+        let runtime = runtime_root.path().join("runtime");
+        crate::ensure_runtime_directory(&runtime).expect("owner-only runtime directory");
+        let endpoint = crate::Endpoint::for_runtime_directory(&runtime);
+        let secret = crate::LaunchSecret::generate();
+        let worker = DeveloperWorker::open(&directory.0.join("data"), Some(&pack))
+            .expect("load local E5 model");
+        let server = tokio::spawn(
+            worker
+                .into_server(WorkerConfig::new(endpoint.clone(), secret.clone()))
+                .run(),
+        );
+        for _ in 0..200 {
+            if endpoint.exists() {
+                break;
+            }
+            if server.is_finished() {
+                panic!("worker stopped before connecting: {:?}", server.await);
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let client = crate::WorkerClient::connect(&endpoint, secret)
+            .await
+            .expect("connect");
+        let (model, _) = client
+            .text_embeddings(&[], false, "")
+            .await
+            .expect("active model");
+        let (_, destinations) = client
+            .text_embeddings(
+                &[
+                    "Receipts: purchase receipts and payment confirmations.".into(),
+                    "Schoolwork: geometry lessons and maths worksheets.".into(),
+                ],
+                false,
+                &model,
+            )
+            .await
+            .expect("destination embeddings");
+        let (_, content) = client
+            .text_embeddings(
+                &["Payment received. This receipt confirms your order was paid in full.".into()],
+                true,
+                &model,
+            )
+            .await
+            .expect("content embedding");
+        assert_eq!(content[0].len(), 384);
+        let score = |destination: &[f32]| {
+            content[0]
+                .iter()
+                .zip(destination)
+                .map(|(a, b)| a * b)
+                .sum::<f32>()
+        };
+        assert!(score(&destinations[0]) > score(&destinations[1]));
+        client.shutdown(Duration::from_millis(100)).await.unwrap();
+        server.await.unwrap().unwrap();
     }
 
     /// Runs the real pinned multilingual model. Ignored by default so no

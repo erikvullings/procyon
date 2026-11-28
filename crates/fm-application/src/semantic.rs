@@ -334,6 +334,16 @@ pub struct SemanticProgressEvent {
 /// Provider-neutral semantic operations available to application hosts.
 #[async_trait]
 pub trait SemanticCapability: Send + Sync {
+    /// Queries the local model identity or embeds a bounded batch without using the index.
+    async fn text_embeddings(
+        &self,
+        _inputs: &[String],
+        _query: bool,
+        _expected_model: &str,
+    ) -> Result<(String, Vec<Vec<f32>>), SemanticError> {
+        Err(SemanticError::Unavailable)
+    }
+
     /// Reports current capability health.
     async fn health(&self) -> Result<SemanticHealth, SemanticError>;
 
@@ -796,6 +806,17 @@ impl IpcSemanticCapability {
 
 #[async_trait]
 impl SemanticCapability for IpcSemanticCapability {
+    async fn text_embeddings(
+        &self,
+        inputs: &[String],
+        query: bool,
+        expected_model: &str,
+    ) -> Result<(String, Vec<Vec<f32>>), SemanticError> {
+        let client = self.worker_client().await?;
+        self.adapt_result(client.text_embeddings(inputs, query, expected_model).await)
+            .await
+    }
+
     async fn health(&self) -> Result<SemanticHealth, SemanticError> {
         let client = self.worker_client().await?;
         match self.adapt_result(client.health().await).await? {
@@ -1099,6 +1120,23 @@ impl SemanticService {
 
     pub(crate) fn unavailable() -> Self {
         Self::new(Arc::new(UnavailableSemanticCapability))
+    }
+
+    pub(crate) async fn text_embedding_model(&self) -> Result<String, SemanticError> {
+        Ok(self.capability.text_embeddings(&[], false, "").await?.0)
+    }
+
+    pub(crate) async fn embed_text(
+        &self,
+        inputs: &[String],
+        query: bool,
+        expected_model: &str,
+    ) -> Result<Vec<Vec<f32>>, SemanticError> {
+        Ok(self
+            .capability
+            .text_embeddings(inputs, query, expected_model)
+            .await?
+            .1)
     }
 
     pub(crate) async fn health(&self) -> Result<SemanticHealth, SemanticError> {

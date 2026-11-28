@@ -22,4 +22,9 @@ export interface FilingStatus {
      * @nullable
      */
   operationId?: string | null;
+  /**
+     * How this assignment was chosen.
+     * @nullable
+     */
+  reason?: string | null;
 }

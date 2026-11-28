@@ -1,5 +1,7 @@
 //! Persistent filing queue. All filesystem mutations use ordinary operation jobs.
 
+mod classification;
+
 use std::{
     collections::HashMap,
     sync::{
@@ -19,8 +21,8 @@ use fm_transport_dto::LocationDto;
 use fm_transport_dto::{
     OperationConflictPolicyDto, OperationKindDto, OperationStateDto, StartOperationRequestDto,
     watched_folders::{
-        ApprovedMove, FileVersion, FilingRule, FilingStatus, OrganizerPreview, OrganizerRequest,
-        OrganizerResponse, WatchedFolder,
+        ApprovedMove, FileVersion, FilingClassification, FilingReview, FilingRule, FilingStatus,
+        OrganizerPreview, OrganizerRequest, OrganizerResponse, WatchedFolder,
     },
 };
 use fm_vfs::ProviderRegistry;
@@ -35,6 +37,7 @@ use crate::{
     directory::list_all,
     llm_profiles::LlmProfileService,
     operations_coordinator::OperationsCoordinator,
+    semantic::SemanticService,
     watched_folders::{CleanupJobs, check_local_root, file_version, is_candidate},
 };
 
@@ -78,6 +81,10 @@ struct Folder {
     delay_hours: u16,
     paused: bool,
     rules: Vec<FilingRule>,
+    #[serde(default)]
+    classification: FilingClassification,
+    #[serde(default)]
+    existing_folders: Option<Vec<String>>,
     error: Option<String>,
     seen: HashMap<String, SeenFile>,
     queue: Vec<Pending>,
@@ -88,6 +95,10 @@ struct SeenFile {
     version: FileVersion,
     new_arrival: bool,
     filed: bool,
+    #[serde(default)]
+    classify_after: Option<DateTime<Utc>>,
+    #[serde(default)]
+    needs_review: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -128,6 +139,7 @@ impl Pending {
                 due_at: filing_time(arrival, delay_hours),
                 operation_id: None,
                 error: None,
+                reason: approved.then(|| "Approved in the cleanup preview.".into()),
             },
         }
     }
@@ -144,6 +156,9 @@ pub(crate) struct FolderFiling {
     directories: crate::DirectoryService,
     operations: Arc<OperationsCoordinator>,
     events: EventBus,
+    profiles: LlmProfileService,
+    semantic: std::sync::RwLock<SemanticService>,
+    classifying: AtomicBool,
     gate: Mutex<()>,
     started: AtomicBool,
     access: std::sync::RwLock<Box<AccessCheck>>,
@@ -156,6 +171,7 @@ impl FolderFiling {
         directories: crate::DirectoryService,
         operations: Arc<OperationsCoordinator>,
         events: EventBus,
+        profiles: LlmProfileService,
     ) -> Self {
         Self {
             store,
@@ -163,10 +179,20 @@ impl FolderFiling {
             directories,
             operations,
             events,
+            profiles,
+            semantic: std::sync::RwLock::new(SemanticService::unavailable()),
+            classifying: AtomicBool::new(false),
             gate: Mutex::new(()),
             started: AtomicBool::new(false),
             access: std::sync::RwLock::new(Box::new(|_| true)),
         }
+    }
+
+    pub(crate) fn set_semantic(&self, semantic: SemanticService) {
+        *self
+            .semantic
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = semantic;
     }
 
     pub(crate) fn set_access(&self, access: impl Fn(&LocationDto) -> bool + Send + Sync + 'static) {
@@ -211,6 +237,13 @@ impl FolderFiling {
                 }
                 if let Err(error) = filing.tick(&mut watches, safety_scan).await {
                     tracing::warn!(%error, "watched-folder reconciliation failed");
+                } else if !filing.classifying.swap(true, Ordering::AcqRel) {
+                    tokio::spawn(async move {
+                        if let Err(error) = filing.classify_next().await {
+                            tracing::warn!(%error, "automatic filing classification failed");
+                        }
+                        filing.classifying.store(false, Ordering::Release);
+                    });
                 }
             }
         });
@@ -231,6 +264,8 @@ impl FolderFiling {
             }
             OrganizerRequest::Collect { job_id } => {
                 response.preview = jobs.take(job_id)?.map(|preview| OrganizerPreview {
+                    destinations: preview.destinations,
+                    existing_folders: preview.existing_folders,
                     moves: preview
                         .moves
                         .into_iter()
@@ -253,9 +288,17 @@ impl FolderFiling {
                 paused,
                 rules,
                 approved,
+                classification,
             } => {
                 response.folders = self
-                    .save(root.into(), delay_hours, paused, rules, approved)
+                    .save(
+                        root.into(),
+                        delay_hours,
+                        paused,
+                        rules,
+                        approved,
+                        classification,
+                    )
                     .await?;
                 self.start();
             }
@@ -278,6 +321,7 @@ impl FolderFiling {
         paused: bool,
         rules: Vec<FilingRule>,
         approved: Vec<ApprovedMove>,
+        classification: Option<FilingClassification>,
     ) -> Result<Vec<WatchedFolder>, ApplicationError> {
         if !matches!(
             root.provider_id.as_str(),
@@ -303,6 +347,25 @@ impl FolderFiling {
                 ));
             }
         }
+        if let Some(classification) = &classification {
+            if classification.destinations.len() > 32 {
+                return Err(invalid(
+                    "Automatic filing supports up to 32 described destinations.",
+                ));
+            }
+            let mut destination_names = std::collections::HashSet::new();
+            for destination in &classification.destinations {
+                target(&root, &destination.folder)?;
+                if destination.description.trim().is_empty()
+                    || destination.description.chars().count() > 400
+                    || !destination_names.insert(destination.folder.to_lowercase())
+                {
+                    return Err(invalid(
+                        "Provide a distinct folder and a description of up to 400 characters for each destination.",
+                    ));
+                }
+            }
+        }
         let _guard = self.gate.lock().await;
         let _file_lock = self.try_lock("watched-folders.lock")?;
         let mut document = self.load()?;
@@ -311,7 +374,9 @@ impl FolderFiling {
             .iter()
             .position(|folder| folder.root == root);
         if index.is_none() && document.folders.len() >= 16 {
-            return Err(invalid("At most 16 folders can be watched at once."));
+            return Err(invalid(
+                "You can configure automatic filing for up to 16 folders.",
+            ));
         }
         let entries = if index.is_none() || !approved.is_empty() {
             self.entries(&root).await?
@@ -326,6 +391,8 @@ impl FolderFiling {
                     delay_hours,
                     paused,
                     rules: Vec::new(),
+                    classification: FilingClassification::default(),
+                    existing_folders: Some(existing_folders(&entries)),
                     error: None,
                     seen: entries
                         .iter()
@@ -337,6 +404,8 @@ impl FolderFiling {
                                     version: file_version(entry),
                                     new_arrival: false,
                                     filed: false,
+                                    classify_after: None,
+                                    needs_review: None,
                                 },
                             )
                         })
@@ -350,6 +419,9 @@ impl FolderFiling {
             }
         };
         let now = Utc::now();
+        if !approved.is_empty() {
+            folder.existing_folders = Some(existing_folders(&entries));
+        }
         for assignment in approved {
             target(&root, &assignment.folder)?;
             let source: Location = assignment.source.into();
@@ -392,12 +464,33 @@ impl FolderFiling {
                     version: file_version(entry),
                     new_arrival: false,
                     filed: false,
+                    classify_after: None,
+                    needs_review: None,
                 },
             );
         }
         folder.delay_hours = delay_hours;
         folder.paused = paused;
         folder.rules = rules;
+        let classification = classification.unwrap_or_else(|| folder.classification.clone());
+        if folder.classification != classification
+            && (!folder.classification.destinations.is_empty()
+                || !classification.destinations.is_empty())
+        {
+            folder.queue.retain(|pending| {
+                pending.approved || pending.attempted || pending.status.error.is_some()
+            });
+            for seen in folder
+                .seen
+                .values_mut()
+                .filter(|seen| seen.new_arrival && !seen.filed)
+            {
+                seen.classify_after = (!classification.destinations.is_empty())
+                    .then_some(now + TimeDelta::seconds(10));
+                seen.needs_review = None;
+            }
+        }
+        folder.classification = classification;
         for pending in &mut folder.queue {
             if !pending.attempted {
                 pending.status.due_at = filing_time(pending.arrival, delay_hours);
@@ -466,6 +559,114 @@ impl FolderFiling {
         .await
         .map_err(|_| invalid("The watched folder did not respond."))?
         .map_err(Into::into)
+    }
+
+    async fn classify_next(&self) -> Result<(), ApplicationError> {
+        let candidate = {
+            let _guard = self.gate.lock().await;
+            let _file_lock = self.try_lock("watched-folders.lock")?;
+            self.load()?
+                .folders
+                .into_iter()
+                .filter(|folder| {
+                    !folder.paused
+                        && !folder.classification.destinations.is_empty()
+                        && self.allows(&folder.root)
+                })
+                .find_map(|folder| {
+                    let (uri, seen) = folder
+                        .seen
+                        .into_iter()
+                        .filter(|(_, seen)| {
+                            seen.classify_after.is_some_and(|due| due <= Utc::now())
+                        })
+                        .min_by_key(|(_, seen)| seen.classify_after)?;
+                    Some((folder.root, uri, seen, folder.classification))
+                })
+        };
+        let Some((root, uri, seen, settings)) = candidate else {
+            return Ok(());
+        };
+        let mut cache_document = self
+            .store
+            .load_document::<classification::CacheDocument>()
+            .unwrap_or_else(|error| {
+                tracing::warn!(%error, "could not read the automatic filing embedding cache");
+                None
+            })
+            .unwrap_or_default();
+        let cache_key = format!("{}:{}", root.provider_id.as_str(), root.uri);
+        let mut cache = cache_document.roots.remove(&cache_key).unwrap_or_default();
+        let previous_cache = cache.clone();
+        let source = Location::new(root.provider_id.clone(), uri.clone());
+        let entry = self.entries(&root).await?.into_iter().find(|entry| {
+            entry.location == source && is_candidate(entry) && file_version(entry) == seen.version
+        });
+        let semantic = self
+            .semantic
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        let decision = if let Some(entry) = entry.as_ref().filter(|_| self.allows(&source)) {
+            tokio::time::timeout(
+                Duration::from_secs(60),
+                classification::classify(&self.profiles, &semantic, &settings, &mut cache, entry),
+            )
+            .await
+            .unwrap_or_else(|_| Err(crate::llm_profiles::LlmProfileError::Timeout.into()))
+        } else {
+            Ok(None)
+        };
+        let _guard = self.gate.lock().await;
+        let _file_lock = self.try_lock("watched-folders.lock")?;
+        let mut document = self.load()?;
+        if cache != previous_cache {
+            cache_document.roots.insert(cache_key, cache);
+            let active: std::collections::HashSet<_> = document
+                .folders
+                .iter()
+                .filter(|folder| !folder.classification.destinations.is_empty())
+                .map(|folder| format!("{}:{}", folder.root.provider_id.as_str(), folder.root.uri))
+                .collect();
+            cache_document.roots.retain(|key, _| active.contains(key));
+            if let Err(error) = self.store.save_document(&cache_document) {
+                tracing::warn!(%error, "could not save the automatic filing embedding cache");
+            }
+        }
+        let Some(folder) = document.folders.iter_mut().find(|folder| {
+            folder.root == root
+                && !folder.paused
+                && folder.classification == settings
+                && self.allows(&root)
+        }) else {
+            return Ok(());
+        };
+        let Some(current) = folder.seen.get_mut(&uri).filter(|current| {
+            current.version == seen.version && current.classify_after == seen.classify_after
+        }) else {
+            return Ok(());
+        };
+        current.classify_after = None;
+        current.needs_review = Some(match &decision {
+            Err(error) => format!("Content classification could not run: {error}."),
+            Ok(_) => "No reliable match from the available text.".into(),
+        });
+
+        if let (Some(entry), Some((destination, reason))) = (entry, decision.ok().flatten())
+            && self.allows(&source)
+            && self.allows(&target(&root, &destination)?)
+            && !folder.queue.iter().any(|pending| {
+                pending.status.assignment.source == source.clone().into()
+                    && pending.status.error.is_none()
+            })
+        {
+            let arrival = seen.classify_after.unwrap_or_else(Utc::now) - TimeDelta::seconds(10);
+            let mut pending = Pending::new(&entry, destination, arrival, folder.delay_hours, false);
+            pending.status.reason = Some(reason);
+            folder.queue.push(pending);
+            current.needs_review = None;
+        }
+        self.persist(&document)
     }
 
     async fn tick(
@@ -537,6 +738,11 @@ impl FolderFiling {
                 }
             };
             changed |= folder.error.take().is_some();
+            let listed = Some(existing_folders(&entries));
+            if listed != folder.existing_folders {
+                folder.existing_folders = listed;
+                changed = true;
+            }
             changed |= register_arrivals(folder, &entries, now);
             let Some(pending_index) = folder.queue.iter().position(|pending| {
                 !pending.attempted && pending.status.error.is_none() && pending.status.due_at <= now
@@ -656,7 +862,7 @@ impl FolderFiling {
         if failure_count(&document) > prior_failure_count {
             self.events.publish(EventAudience::Global, BackendEventPayload::NotificationCreated {
                 notification: NotificationPayload::new(NotificationLevelPayload::Warning,
-                    "A watched folder needs attention. See Settings → Watched folders for details."),
+                    "Automatic filing needs attention. See Settings → Files & operations → Automatic filing for details."),
             });
         }
         Ok(())
@@ -727,6 +933,18 @@ fn views(document: &Document) -> Vec<WatchedFolder> {
             delay_hours: folder.delay_hours,
             paused: folder.paused,
             rules: folder.rules.clone(),
+            classification: folder.classification.clone(),
+            existing_folders: folder.existing_folders.clone(),
+            needs_review: folder
+                .seen
+                .iter()
+                .filter_map(|(uri, seen)| {
+                    Some(FilingReview {
+                        source: Location::new(folder.root.provider_id.clone(), uri.clone()).into(),
+                        reason: seen.needs_review.clone()?,
+                    })
+                })
+                .collect(),
             pending: folder
                 .queue
                 .iter()
@@ -735,6 +953,16 @@ fn views(document: &Document) -> Vec<WatchedFolder> {
             error: folder.error.clone(),
         })
         .collect()
+}
+
+fn existing_folders(entries: &[EntrySummary]) -> Vec<String> {
+    let mut folders: Vec<_> = entries
+        .iter()
+        .filter(|entry| entry.kind == EntryKind::Directory && !entry.hidden)
+        .map(|entry| entry.name.clone())
+        .collect();
+    folders.sort_unstable();
+    folders
 }
 
 fn register_arrivals(folder: &mut Folder, entries: &[EntrySummary], now: DateTime<Utc>) -> bool {
@@ -764,6 +992,8 @@ fn register_arrivals(folder: &mut Folder, entries: &[EntrySummary], now: DateTim
                 version,
                 new_arrival,
                 filed: false,
+                classify_after: None,
+                needs_review: None,
             },
         );
         changed = true;
@@ -784,14 +1014,15 @@ fn register_arrivals(folder: &mut Folder, entries: &[EntrySummary], now: DateTim
                 || pending.attempted
                 || pending.status.error.is_some()
         });
-        if let Some(rule) = folder.rules.iter().find(|rule| matches_rule(rule, entry)) {
-            folder.queue.push(Pending::new(
-                entry,
-                rule.folder.clone(),
-                now,
-                folder.delay_hours,
-                false,
-            ));
+        if !folder.classification.destinations.is_empty() {
+            if let Some(seen) = folder.seen.get_mut(uri) {
+                seen.classify_after = Some(now + TimeDelta::seconds(10));
+            }
+        } else if let Some(rule) = folder.rules.iter().find(|rule| matches_rule(rule, entry)) {
+            let mut pending =
+                Pending::new(entry, rule.folder.clone(), now, folder.delay_hours, false);
+            pending.status.reason = Some("Matched a metadata filing rule.".into());
+            folder.queue.push(pending);
         }
     }
     changed
