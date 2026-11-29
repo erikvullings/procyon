@@ -1000,3 +1000,178 @@ async fn file_changes_reach_the_host_but_not_the_model() {
     assert!(!everything.contains("secret diff"), "{everything}");
     assert_eq!(host.results(), ["Saved."]);
 }
+
+#[derive(Debug, PartialEq, Deserialize, JsonSchema)]
+struct Plan {
+    /// What to search for.
+    query: String,
+    /// At most this many results.
+    limit: Option<u32>,
+}
+
+async fn structured(
+    replies: &[&str],
+    options: &TurnOptions,
+) -> (StructuredEnd<Plan, Approval>, ScriptedModel) {
+    let mut harness = harness();
+    let output = harness.registry.register_output::<Plan>().unwrap();
+    let skills = SkillCatalogue::default();
+    let ctx = ToolContext::new(&skills);
+    let mut host = ScriptedModel::new(replies);
+    let end = run_structured_turn::<Plan, _, _>(
+        &mut host,
+        &harness.registry,
+        &output,
+        &ctx,
+        options,
+        &mut |_| {},
+    )
+    .await
+    .unwrap();
+    (end, host)
+}
+
+const FINISH: &str = r#"TOOL {"tool":"final_answer","query":"invoices","limit":3}"#;
+
+fn plan() -> Plan {
+    Plan {
+        query: "invoices".into(),
+        limit: Some(3),
+    }
+}
+
+#[tokio::test]
+async fn a_final_answer_call_ends_the_turn_with_the_typed_value() {
+    let (end, host) = structured(&[FINISH], &TurnOptions::default()).await;
+    assert_eq!(end, StructuredEnd::Structured(plan()));
+    assert_eq!(host.results(), ["Final answer received."]);
+}
+
+#[tokio::test]
+async fn a_native_call_with_an_id_ends_the_turn_too() {
+    let line = crate::tool_call_line(
+        Some("call_9"),
+        "final_answer",
+        &serde_json::json!({"query": "invoices", "limit": 3}),
+    );
+    let (end, _) = structured(&[line.as_str()], &TurnOptions::default()).await;
+    assert_eq!(end, StructuredEnd::Structured(plan()));
+}
+
+#[tokio::test]
+async fn a_json_answer_in_text_is_read_bare_or_fenced() {
+    let (bare, _) = structured(
+        &[r#"{"query": "invoices", "limit": 3}"#],
+        &TurnOptions::default(),
+    )
+    .await;
+    assert_eq!(bare, StructuredEnd::Structured(plan()));
+    let (fenced, _) = structured(
+        &["Here:\n```json\n{\"query\": \"invoices\", \"limit\": 3}\n```"],
+        &TurnOptions::default(),
+    )
+    .await;
+    assert_eq!(fenced, StructuredEnd::Structured(plan()));
+}
+
+#[tokio::test]
+async fn a_text_answer_is_sent_back_and_the_next_call_is_accepted() {
+    let (end, host) =
+        structured(&["The query is invoices.", FINISH], &TurnOptions::default()).await;
+    assert_eq!(end, StructuredEnd::Structured(plan()));
+    let notes = host.notes();
+    assert_eq!(notes.len(), 1);
+    assert!(notes[0].contains("calling final_answer"), "{notes:?}");
+}
+
+#[tokio::test]
+async fn a_missing_field_is_named_in_the_reprompt() {
+    let (end, host) = structured(
+        &[r#"TOOL {"tool":"final_answer","limit":3}"#, FINISH],
+        &TurnOptions::default(),
+    )
+    .await;
+    assert_eq!(end, StructuredEnd::Structured(plan()));
+    let result = host.results()[0];
+    assert!(result.contains("invalid final answer"), "{result}");
+    assert!(result.contains("query"), "{result}");
+}
+
+#[tokio::test]
+async fn a_wrong_type_names_the_path_and_the_expected_type() {
+    let (_, host) = structured(
+        &[r#"TOOL {"tool":"final_answer","query":5}"#, FINISH],
+        &TurnOptions::default(),
+    )
+    .await;
+    assert!(host.results()[0].contains("query: expected string, got number"));
+}
+
+#[tokio::test]
+async fn unknown_extra_fields_are_rejected() {
+    let (end, host) = structured(
+        &[
+            r#"TOOL {"tool":"final_answer","query":"a","bogus":1}"#,
+            FINISH,
+        ],
+        &TurnOptions::default(),
+    )
+    .await;
+    assert_eq!(end, StructuredEnd::Structured(plan()));
+    assert!(
+        host.results()[0].contains("unknown field"),
+        "{:?}",
+        host.results()
+    );
+}
+
+#[tokio::test]
+async fn after_the_reprompt_budget_the_turn_fails_with_the_last_problem() {
+    let bad = r#"TOOL {"tool":"final_answer","limit":3}"#;
+    let (end, host) = structured(&[bad, bad, bad, FINISH], &TurnOptions::default()).await;
+    let StructuredEnd::Invalid { problem } = end else {
+        panic!("{end:?}");
+    };
+    assert!(problem.contains("query"), "{problem}");
+    // Two reprompts, then the third bad answer ends it: the good one is never asked for.
+    assert_eq!(host.results().len(), 3);
+}
+
+#[tokio::test]
+async fn the_budget_applies_to_text_answers_too() {
+    let (end, _) = structured(&["no", "still no", "never"], &TurnOptions::default()).await;
+    assert!(matches!(end, StructuredEnd::Invalid { .. }), "{end:?}");
+}
+
+#[tokio::test]
+async fn tools_before_the_final_answer_run_and_reprompts_do_not_count_as_steps() {
+    // Reply 1 is text (a reprompt, not a step), reply 2 calls a tool, reply 3 finishes: two
+    // counted steps fit `max_steps: 2`.
+    let options = TurnOptions {
+        max_steps: 2,
+        ..TurnOptions::default()
+    };
+    let (end, host) = structured(
+        &["thinking", r#"TOOL {"tool":"shout","word":"a"}"#, FINISH],
+        &options,
+    )
+    .await;
+    assert_eq!(end, StructuredEnd::Structured(plan()));
+    assert_eq!(host.results(), ["A", "Final answer received."]);
+}
+
+#[tokio::test]
+async fn calls_before_the_answer_in_one_reply_run_and_calls_after_it_do_not() {
+    let reply = format!(
+        "TOOL {{\"tool\":\"shout\",\"word\":\"a\"}}\n{FINISH}\nTOOL {{\"tool\":\"shout\",\"word\":\"b\"}}"
+    );
+    let (end, host) = structured(&[reply.as_str()], &TurnOptions::default()).await;
+    assert_eq!(end, StructuredEnd::Structured(plan()));
+    let results = host.results();
+    assert_eq!(results[0], "A");
+    assert_eq!(results[1], "Final answer received.");
+    assert!(
+        results[2].starts_with("This call was not run"),
+        "{results:?}"
+    );
+}

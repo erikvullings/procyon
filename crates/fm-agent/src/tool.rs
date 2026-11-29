@@ -377,10 +377,14 @@ where
     }
 
     async fn run(&self, ctx: &ToolContext<'_>, args: Value) -> ToolOutcome<I> {
-        let decoded = self.normalize_arguments(args).and_then(|args| {
+        let decoded = self.normalize_arguments(args).and_then(|mut args| {
             let schema = self.0.input_schema();
             crate::registry::check_argument_names(&schema, &args)
                 .map_err(ArgumentError::FieldNames)?;
+            // The arguments as the tool will get them: aliases are resolved, so a value that
+            // breaks the schema is refused before it reaches the tool.
+            crate::schema_check::validate(&schema, &args).map_err(ArgumentError::FieldNames)?;
+            crate::schema_check::whole_floats_to_integers(&schema, &mut args);
             serde_json::from_value::<T::Args>(args).map_err(ArgumentError::from)
         });
         match decoded {

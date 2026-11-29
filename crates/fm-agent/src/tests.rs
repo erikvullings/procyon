@@ -176,6 +176,31 @@ async fn invalid_arguments_become_an_error_for_the_model() {
     assert!(text.contains("text (string)"));
 }
 
+#[tokio::test]
+async fn the_schema_is_checked_after_aliases_are_resolved() {
+    // `file_path` is an alias of `path`; the value that arrives under it is still checked.
+    let text = call(
+        &read_only_registry::<Interrupt>(),
+        r#"TOOL {"tool":"read_file","file_path":5}"#,
+    )
+    .await
+    .expect_text();
+    assert!(
+        text.starts_with(
+            "Error: invalid arguments for read_file: path: expected string, got number"
+        ),
+        "{text}"
+    );
+    // A whole float is an integer for `offset`, as serde reads it.
+    let text = call(
+        &read_only_registry::<Interrupt>(),
+        r#"TOOL {"tool":"read_file","path":"a.txt","offset":0.0}"#,
+    )
+    .await
+    .expect_text();
+    assert!(!text.contains("invalid arguments"), "{text}");
+}
+
 async fn core(reply: &str) -> ToolOutcome<Interrupt> {
     call(&command_registry(), reply).await
 }

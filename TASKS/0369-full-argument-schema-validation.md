@@ -1,6 +1,6 @@
 # 0369 Full JSON Schema validation of tool arguments
 
-Status: open
+Status: done
 Priority: low
 Subsystem: backend, agent
 Depends on: 0360
@@ -40,3 +40,5 @@ should stay that way.
 - 2026-11-29 claude: planned from the rig-core comparison (item 5). Low priority: the serde and
   name checks already catch most cases.
 - 2026-11-29 claude: Related: 0360 (aliases and repair run before this check), 0368 (structured answers may reuse the validator), 0367 (argument checks unaffected).
+- 2026-11-29 claude: done. Hand-written checker in `fm-agent/src/schema_check.rs` (about 130 lines, no new crate): type, required, enum, const, minimum/maximum, items, properties, additionalProperties; `UNSUPPORTED_KEYWORDS` lists what is ignored (tested). It runs in `Typed::run` after alias normalisation. Optional fields may be null (serde reads them as absent).
+- 2026-11-29 claude: correction to the task text: serde does not accept `3.0` for an integer field (it fails with "invalid type: floating point"). The check accepts whole floats, and `whole_floats_to_integers` converts them per the schema before decoding, so a call with `0.0` for `offset` now works where it failed before.

@@ -1,6 +1,6 @@
 # 0368 Structured final answers from agent turns
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, agent
 Depends on: 0341
@@ -44,3 +44,5 @@ specific message; a JSON-from-prose fallback covers text-protocol endpoints. Ado
 ## Agent Notes
 - 2026-11-29 claude: planned from the rig-core comparison (item 1). Overlaps 0326 (open).
 - 2026-11-29 claude: Related: 0341 (message model used), 0326 (updated to depend on this), 0369 (validation shared once it lands).
+- 2026-11-29 claude: done. `ToolRegistry::register_output::<T>()` registers the synthetic tool (`final_answer`, then `_2`..`_4` on collision) and returns an `OutputHandle` (name, schema, `prompt()` for text endpoints). `run_structured_turn::<T>` shares one driver with `run_turn` and returns `StructuredEnd::{Structured(T), Invalid{problem}, Other(TurnEnd)}` (a sibling type rather than a variant of `TurnEnd`, which would have forced a type parameter on every existing host). Reprompts: `TurnOptions::structured_reprompts` (default 2) for a text answer, a missing field, a wrong type or an unknown field; they and the final answer do not count toward `max_steps`. Calls before the answer in the same reply run; calls after it get "not run". Validation is the 0369 checker plus serde decode into `T`. The JSON extractor accepts a bare object or a fenced block.
+- 2026-11-29 claude: 0326 already lists 0368 as a dependency; it is not implemented, so nothing else to change there.

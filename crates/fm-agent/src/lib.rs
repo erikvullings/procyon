@@ -53,10 +53,12 @@ mod frontmatter;
 mod instructions;
 mod message;
 mod notes;
+mod output;
 mod paths;
 mod protocol;
 mod redact;
 mod registry;
+mod schema_check;
 mod skill_tools;
 mod skills;
 mod store;
@@ -89,10 +91,12 @@ pub use self::message::{
     Message, NOT_RUN_RESULT, OMITTED_NOTE, ToolCallRecord, fit_messages, render_text,
 };
 pub use self::notes::{NoteKind, NoteProposal, NoteToolCall, NotesAccess};
+pub use self::output::{OutputHandle, OutputNameTaken, extract_json_object};
 pub use self::paths::{is_credential_folder, is_secret_name};
 pub use self::protocol::{repair_tool_arguments, tool_call_line};
 pub use self::redact::redact_secrets;
 pub use self::registry::{ParsedCall, ToolCalling, ToolRegistry, ToolSpec, compose_system_prompt};
+pub use self::schema_check::UNSUPPORTED_KEYWORDS;
 pub use self::skills::{
     NoteSkill, Skill, SkillCatalogue, SkillFileError, SkillIndex, SkillLocation, SkillRoots,
     SkillSource,
@@ -109,8 +113,8 @@ pub use self::tool::{
 };
 pub use self::tools::CommandRequest;
 pub use self::turn::{
-    ContinueNudge, ModelProfile, TurnEnd, TurnEvent, TurnHost, TurnOptions, announces_more_work,
-    run_turn,
+    ContinueNudge, ModelProfile, StructuredEnd, TurnEnd, TurnEvent, TurnHost, TurnOptions,
+    announces_more_work, run_structured_turn, run_turn,
 };
 pub use self::web::{MAX_PAGE_TEXT_BYTES, WebAccess, WebError, WebFetch, WebPage, url_problem};
 

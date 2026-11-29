@@ -9,6 +9,8 @@ use std::borrow::Cow;
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 
 use async_trait::async_trait;
+use serde::de::DeserializeOwned;
+use serde_json::Value;
 use std::pin::pin;
 
 use futures::StreamExt;
@@ -19,6 +21,7 @@ use futures::stream;
 use crate::change::FileChange;
 use crate::footprint::{Footprint, Scope};
 use crate::message::ToolCallRecord;
+use crate::output::OutputHandle;
 use crate::registry::{ParsedCall, ToolRegistry};
 use crate::stream::LineStreamer;
 use crate::text::truncate_to_bytes;
@@ -182,6 +185,9 @@ pub struct TurnOptions {
     /// The result of the calls of a reply that did not run because an earlier call stopped the
     /// turn.
     pub skipped_calls_message: Cow<'static, str>,
+    /// Most times a structured turn sends an answer that does not fit back to the model
+    /// ([`run_structured_turn`]).
+    pub structured_reprompts: usize,
 }
 
 impl Default for TurnOptions {
@@ -198,6 +204,7 @@ impl Default for TurnOptions {
                 "Not run: an earlier call of this reply stopped for the person. Call it again if it \
                  is still needed.",
             ),
+            structured_reprompts: 2,
         }
     }
 }
@@ -238,6 +245,102 @@ where
     H: TurnHost,
     I: Send + 'static,
 {
+    Ok(
+        match drive(host, registry, ctx, options, on_event, None).await? {
+            Finish::Turn(end) => end,
+            // Only a turn with an output spec produces these.
+            Finish::Output(_) | Finish::Rejected(_) => TurnEnd::StepLimit,
+        },
+    )
+}
+
+/// How a turn that must end with a value of type `T` ended (task 0368).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StructuredEnd<T, I> {
+    /// The model gave a final answer that fits `T`.
+    Structured(T),
+    /// The model kept giving answers that do not fit, past the reprompt budget; `problem` is the
+    /// last one. The host decides what to show: nothing unvalidated reaches the person.
+    Invalid {
+        /// What was wrong with the last attempt.
+        problem: String,
+    },
+    /// The turn ended some other way (cancelled, interrupted, step limit, ...).
+    Other(TurnEnd<I>),
+}
+
+/// [`run_turn`] for a turn that must end with a `T`: the model finishes by calling the tool
+/// `output` names (see [`ToolRegistry::register_output`]), or, on an endpoint that does not call
+/// tools, by answering with a JSON object. An answer that does not fit `T`'s schema, or is plain
+/// text, is sent back with the problem named, at most [`TurnOptions::structured_reprompts`] times.
+/// The final answer is never run as a tool and does not count toward `max_steps`.
+pub async fn run_structured_turn<T, H, I>(
+    host: &mut H,
+    registry: &ToolRegistry<I>,
+    output: &OutputHandle,
+    ctx: &ToolContext<'_>,
+    options: &TurnOptions,
+    on_event: &mut (dyn FnMut(TurnEvent) + Send),
+) -> Result<StructuredEnd<T, I>, H::Error>
+where
+    T: DeserializeOwned,
+    H: TurnHost,
+    I: Send + 'static,
+{
+    let check = |value: &Value| -> Result<Value, String> {
+        let mut value = value.clone();
+        crate::registry::check_argument_names(&output.schema, &value)?;
+        crate::schema_check::validate(&output.schema, &value)?;
+        crate::schema_check::whole_floats_to_integers(&output.schema, &mut value);
+        serde_json::from_value::<T>(value.clone()).map_err(|error| error.to_string())?;
+        Ok(value)
+    };
+    let spec = OutputSpec {
+        name: output.name,
+        hint: crate::registry::arguments_hint(&output.schema),
+        check: &check,
+    };
+    Ok(
+        match drive(host, registry, ctx, options, on_event, Some(&spec)).await? {
+            Finish::Turn(end) => StructuredEnd::Other(end),
+            Finish::Rejected(problem) => StructuredEnd::Invalid { problem },
+            Finish::Output(value) => match serde_json::from_value::<T>(value) {
+                Ok(answer) => StructuredEnd::Structured(answer),
+                Err(error) => StructuredEnd::Invalid {
+                    problem: error.to_string(),
+                },
+            },
+        },
+    )
+}
+
+/// What the loop needs to read a structured answer.
+struct OutputSpec<'a> {
+    name: &'static str,
+    hint: String,
+    /// Validates a candidate answer; the problem is worded for the model.
+    check: &'a (dyn Fn(&Value) -> Result<Value, String> + Sync),
+}
+
+/// How [`drive`] ended.
+enum Finish<I> {
+    Turn(TurnEnd<I>),
+    Output(Value),
+    Rejected(String),
+}
+
+async fn drive<H, I>(
+    host: &mut H,
+    registry: &ToolRegistry<I>,
+    ctx: &ToolContext<'_>,
+    options: &TurnOptions,
+    on_event: &mut (dyn FnMut(TurnEvent) + Send),
+    output: Option<&OutputSpec<'_>>,
+) -> Result<Finish<I>, H::Error>
+where
+    H: TurnHost,
+    I: Send + 'static,
+{
     let mut limits = options.clone();
     if options.profile.parallel_calls == Some(false) {
         limits.max_concurrent_calls = 1;
@@ -253,9 +356,16 @@ where
     let mut repeats = RepeatedCalls::default();
     let mut worked = false;
     let mut nudges = 0;
-    for step in 0..options.max_steps {
+    let mut reprompts = 0;
+    // Replies asked for so far, for call ids; `step` counts only those that count toward the limit.
+    let mut round = 0;
+    let mut step = 0;
+    while step < options.max_steps {
+        let this_round = round;
+        round += 1;
+        step += 1;
         if host.is_cancelled() {
-            return Ok(TurnEnd::Cancelled);
+            return Ok(Finish::Turn(TurnEnd::Cancelled));
         }
         let mut streamer = LineStreamer::new();
         let raw = host
@@ -275,7 +385,7 @@ where
             streamer.discard_held();
         }
         if reply.is_empty() {
-            return Ok(TurnEnd::EmptyReply);
+            return Ok(Finish::Turn(TurnEnd::EmptyReply));
         }
         let records: Vec<ToolCallRecord> = calls
             .iter()
@@ -284,13 +394,34 @@ where
                 id: call
                     .id
                     .clone()
-                    .unwrap_or_else(|| format!("call_{step}_{index}")),
+                    .unwrap_or_else(|| format!("call_{this_round}_{index}")),
                 name: call.name.clone(),
                 arguments: call.args.clone(),
             })
             .collect();
         host.push_assistant(reply, &records);
         if calls.is_empty() {
+            if let Some(output) = output {
+                // A plain-text answer: a JSON object that fits is the answer, anything else is
+                // sent back. Neither counts toward the step limit.
+                let problem = match crate::output::extract_json_object(reply) {
+                    Some(value) => match (output.check)(&value) {
+                        Ok(value) => return Ok(Finish::Output(value)),
+                        Err(problem) => problem,
+                    },
+                    None => format!("the answer was text, not a call of {}", output.name),
+                };
+                reprompts += 1;
+                if reprompts > options.structured_reprompts {
+                    return Ok(Finish::Rejected(problem));
+                }
+                host.push_note(&format!(
+                    "Give the final answer by calling {} with {}. Problem: {problem}.",
+                    output.name, output.hint
+                ));
+                step -= 1;
+                continue;
+            }
             if let Some(nudge) = &options.nudge
                 && worked
                 && nudges < nudge.max
@@ -304,17 +435,83 @@ where
             if deliver_steering(host, on_event) {
                 continue;
             }
-            return Ok(TurnEnd::Answer(reply.to_owned()));
+            return Ok(Finish::Turn(TurnEnd::Answer(reply.to_owned())));
         }
         worked = true;
+        let mut calls = calls;
+        let mut records = records;
+        // The call of the output tool splits the reply: what comes before runs, the call itself
+        // is validated by the loop, what comes after waits for the next reply.
+        let answer = output.and_then(|output| {
+            let position = calls.iter().position(|call| call.name == output.name)?;
+            let after_calls = calls.split_off(position + 1);
+            let after_records = records.split_off(position + 1);
+            let call = calls.pop()?;
+            let record = records.pop()?;
+            Some((output, call, record, after_calls, after_records))
+        });
+        if let Some((output, call, record, after_calls, after_records)) = answer {
+            if let Some(end) = run_calls(
+                host,
+                ctx,
+                options,
+                calls,
+                records,
+                (&mut *on_event, &mut repeats),
+            )
+            .await
+            {
+                for skipped in std::iter::once(&record).chain(&after_records) {
+                    host.push_result(skipped, &options.skipped_calls_message);
+                }
+                return Ok(Finish::Turn(end));
+            }
+            match (output.check)(&call.args) {
+                Ok(value) => {
+                    host.push_result(&record, "Final answer received.");
+                    for skipped in &after_records {
+                        host.push_result(skipped, crate::message::NOT_RUN_RESULT);
+                    }
+                    return Ok(Finish::Output(value));
+                }
+                Err(problem) => {
+                    host.push_result(
+                        &record,
+                        &format!(
+                            "Error: invalid final answer: {problem}. Call {} again with the \
+                             problem fixed ({}).",
+                            output.name, output.hint
+                        ),
+                    );
+                    reprompts += 1;
+                    if let Some(end) = run_calls(
+                        host,
+                        ctx,
+                        options,
+                        after_calls,
+                        after_records,
+                        (&mut *on_event, &mut repeats),
+                    )
+                    .await
+                    {
+                        return Ok(Finish::Turn(end));
+                    }
+                    if reprompts > options.structured_reprompts {
+                        return Ok(Finish::Rejected(problem));
+                    }
+                    step -= 1;
+                    continue;
+                }
+            }
+        }
         if let Some(end) =
             run_calls(host, ctx, options, calls, records, (on_event, &mut repeats)).await
         {
-            return Ok(end);
+            return Ok(Finish::Turn(end));
         }
         deliver_steering(host, on_event);
     }
-    Ok(TurnEnd::StepLimit)
+    Ok(Finish::Turn(TurnEnd::StepLimit))
 }
 
 /// Gives the model what the person sent meanwhile; whether there was anything.
