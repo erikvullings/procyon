@@ -20,6 +20,15 @@ import {
   type ToolbarLists,
 } from '../../models/toolbar-layout';
 
+/**
+ * A staged toolbar edit. `reset` means the shipped default applies again; otherwise `layout` is the
+ * whole saved layout the settings Save button should write.
+ */
+export interface ToolbarLayoutDraft {
+  readonly layout: ToolbarLayout;
+  readonly reset: boolean;
+}
+
 export interface ToolbarLayoutEditorAttrs {
   readonly client: ToolbarLayoutClient;
   /** Registered actions, which any toolbar or sidebar entry may name. */
@@ -30,8 +39,8 @@ export interface ToolbarLayoutEditorAttrs {
   readonly compact: boolean;
   /** Actions the bar shows inline at the last measured width; undefined until measured. */
   readonly visibleCount: number | undefined;
-  /** Told after each save, with `undefined` once the shipped default applies again. */
-  readonly onChanged: (layout: ToolbarLayout | undefined) => void;
+  /** Told after each edit. Nothing is saved until the settings Save button persists the draft. */
+  readonly onDraftChange: (draft: ToolbarLayoutDraft) => void;
 }
 
 /** Display names of the built-in toolbar controls, which the shell renders itself. */
@@ -276,32 +285,18 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
   let loaded = false;
   let error: string | undefined;
 
-  const apply = (
-    attrs: ToolbarLayoutEditorAttrs,
-    next: ToolbarLayout,
-    persist: () => Promise<ToolbarLayout | undefined>,
-  ): void => {
-    layout = next;
-    customised = true;
-    error = undefined;
-    void persist()
-      .then((stored) => {
-        customised = stored !== undefined;
-        attrs.onChanged(stored);
-      })
-      .catch(() => {
-        error = t('settings', 'toolbarEditorSaveFailed');
-      })
-      .finally(() => m.redraw());
-  };
-
-  const saveLayout =
+  /** Shows the edit at once and hands it to the settings editor, which saves it on Save. */
+  const stageLayout =
     (attrs: ToolbarLayoutEditorAttrs) =>
-    (next: ToolbarLayout): void =>
-      apply(attrs, next, () => attrs.client.saveToolbarLayout(next));
+    (next: ToolbarLayout): void => {
+      layout = next;
+      customised = true;
+      error = undefined;
+      attrs.onDraftChange({ layout: next, reset: false });
+    };
 
-  const saveLists = (attrs: ToolbarLayoutEditorAttrs, lists: ToolbarLists): void =>
-    saveLayout(attrs)(buildToolbarLayout(layout, lists));
+  const stageLists = (attrs: ToolbarLayoutEditorAttrs, lists: ToolbarLists): void =>
+    stageLayout(attrs)(buildToolbarLayout(layout, lists));
 
   const selectToolbar = (list: 'bar' | 'more', index: number): void => {
     focus = list;
@@ -339,12 +334,12 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
     const setLabels = (labels: ToolbarLabelMode): void => {
       const changed: ToolbarActionItem = { ...item, labels };
       if (focus === 'bar') {
-        saveLists(attrs, {
+        stageLists(attrs, {
           bar: lists.bar.map((entry, i) => (i === index ? changed : entry)),
           more: lists.more,
         });
       } else {
-        saveLists(attrs, {
+        stageLists(attrs, {
           bar: lists.bar,
           more: lists.more.map((entry, i) => (i === index ? changed : entry)),
         });
@@ -395,7 +390,7 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
           const to = from + delta;
           bar = { selected: to, last: to };
           focus = 'bar';
-          saveLists(attrs, { bar: moveItem(barItems, from, to), more: moreItems });
+          stageLists(attrs, { bar: moveItem(barItems, from, to), more: moreItems });
         },
       }),
       listColumn({
@@ -410,7 +405,7 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
           const to = from + delta;
           more = { selected: to, last: to };
           focus = 'more';
-          saveLists(attrs, { bar: barItems, more: moveItem(moreItems, from, to) });
+          stageLists(attrs, { bar: barItems, more: moveItem(moreItems, from, to) });
         },
         footer: labelControl(attrs, lists),
       }),
@@ -425,7 +420,7 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
         // Separators belong to the bar; actions go into whichever toolbar list has the focus.
         if (value === SEPARATOR_VALUE) {
           const at = insertionIndex(bar.last, barItems.length);
-          saveLists(attrs, {
+          stageLists(attrs, {
             bar: withItem<ToolbarLayoutItem>(barItems, at, { kind: 'separator' }),
             more: moreItems,
           });
@@ -437,14 +432,14 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
         toolbarRight = undefined;
         if (focus === 'bar') {
           const at = insertionIndex(bar.last, barItems.length);
-          saveLists(attrs, {
+          stageLists(attrs, {
             bar: withItem<ToolbarLayoutItem>(barItems, at, item),
             more: moreItems,
           });
           selectToolbar('bar', at);
         } else {
           const at = insertionIndex(more.last, moreItems.length);
-          saveLists(attrs, { bar: barItems, more: withItem(moreItems, at, item) });
+          stageLists(attrs, { bar: barItems, more: withItem(moreItems, at, item) });
           selectToolbar('more', at);
         }
       },
@@ -453,10 +448,10 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
         if (index === undefined) return;
         if (focus === 'bar') {
           bar = { selected: selectionAfterRemove(index, barItems.length - 1), last: bar.last };
-          saveLists(attrs, { bar: withoutItem(barItems, index), more: moreItems });
+          stageLists(attrs, { bar: withoutItem(barItems, index), more: moreItems });
         } else {
           more = { selected: selectionAfterRemove(index, moreItems.length - 1), last: more.last };
-          saveLists(attrs, { bar: barItems, more: withoutItem(moreItems, index) });
+          stageLists(attrs, { bar: barItems, more: withoutItem(moreItems, index) });
         }
       },
       extra: [
@@ -472,7 +467,7 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
               if (index === undefined || item?.kind !== 'action') return;
               const at = insertionIndex(more.last, moreItems.length);
               bar = { selected: selectionAfterRemove(index, barItems.length - 1), last: bar.last };
-              saveLists(attrs, {
+              stageLists(attrs, {
                 bar: withoutItem(barItems, index),
                 more: withItem(moreItems, at, item),
               });
@@ -496,7 +491,7 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
                 selected: selectionAfterRemove(index, moreItems.length - 1),
                 last: more.last,
               };
-              saveLists(attrs, {
+              stageLists(attrs, {
                 bar: withItem<ToolbarLayoutItem>(barItems, at, item),
                 more: withoutItem(moreItems, index),
               });
@@ -575,7 +570,7 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
         if (from === undefined) return;
         const to = from + delta;
         sidebar = { selected: to, last: to };
-        saveLayout(attrs)(moveSidebarEntry(layout, from, to));
+        stageLayout(attrs)(moveSidebarEntry(layout, from, to));
       },
     });
     const middle = transferButtons({
@@ -590,7 +585,7 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
           : { kind: 'favourite' as const, locationUri: value.slice(FAVOURITE_PREFIX.length) };
         sidebar = { selected: at, last: at };
         sidebarRight = undefined;
-        saveLayout(attrs)(insertSidebarEntry(layout, entry, at));
+        stageLayout(attrs)(insertSidebarEntry(layout, entry, at));
       },
       onRemove: () => {
         const index = sidebar.selected;
@@ -600,7 +595,7 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
           selected: selectionAfterRemove(index, next.sidebar.length),
           last: sidebar.last,
         };
-        saveLayout(attrs)(next);
+        stageLayout(attrs)(next);
       },
     });
     const right = availableColumn(
@@ -648,24 +643,17 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
                 {
                   type: 'button',
                   disabled: !customised,
-                  onclick: () =>
-                    void attrs.client
-                      .resetToolbarLayout()
-                      .then(() => {
-                        layout = DEFAULT_TOOLBAR_LAYOUT;
-                        customised = false;
-                        error = undefined;
-                        bar = {};
-                        more = {};
-                        sidebar = {};
-                        toolbarRight = undefined;
-                        sidebarRight = undefined;
-                        attrs.onChanged(undefined);
-                      })
-                      .catch(() => {
-                        error = t('settings', 'toolbarEditorSaveFailed');
-                      })
-                      .finally(() => m.redraw()),
+                  onclick: () => {
+                    layout = DEFAULT_TOOLBAR_LAYOUT;
+                    customised = false;
+                    error = undefined;
+                    bar = {};
+                    more = {};
+                    sidebar = {};
+                    toolbarRight = undefined;
+                    sidebarRight = undefined;
+                    attrs.onDraftChange({ layout: DEFAULT_TOOLBAR_LAYOUT, reset: true });
+                  },
                 },
                 t('settings', 'toolbarEditorReset'),
               ),

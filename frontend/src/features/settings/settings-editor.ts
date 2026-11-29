@@ -40,7 +40,7 @@ import {
 } from '../directory-table/image-caption';
 import { MapSettingsSection } from '../map/map-settings-section';
 import { NotesSettingsSection } from '../notes/notes-settings';
-import { ToolbarLayoutEditor } from './toolbar-layout-editor';
+import { type ToolbarLayoutDraft, ToolbarLayoutEditor } from './toolbar-layout-editor';
 import './settings-files.css';
 import { PluginManagement } from '../plugin-management/plugin-management';
 import type { SelectionPlatform } from '../selection/keybindings';
@@ -176,6 +176,8 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
   // Seeded lazily from the first real `view()` call rather than the factory's
   // own vnode argument, since only the former is guaranteed to carry attrs.
   let draft: Settings | undefined;
+  /** Toolbar layout edits waiting for Save; they reach the bar only once the settings are saved. */
+  let toolbarDraft: ToolbarLayoutDraft | undefined;
   let startLocationsText = '';
   let terminalAppsText = '';
   let hubExtensionsText = '';
@@ -277,7 +279,20 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
 
   function handleCancel(current: SettingsEditorAttrs): void {
     resetDraft(current);
+    toolbarDraft = undefined;
     current.onCancel();
+  }
+
+  /** Persists the staged toolbar layout, or resets it, and tells the shell which layout applies. */
+  async function saveToolbarDraft(
+    current: SettingsEditorAttrs,
+    pending: ToolbarLayoutDraft,
+  ): Promise<void> {
+    const stored = pending.reset
+      ? await current.client.resetToolbarLayout().then(() => undefined)
+      : await current.client.saveToolbarLayout(pending.layout);
+    toolbarDraft = undefined;
+    current.onToolbarLayoutChange?.(stored);
   }
 
   /**
@@ -313,6 +328,7 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
         return;
       }
       await current.onSave(draft);
+      if (toolbarDraft !== undefined) await saveToolbarDraft(current, toolbarDraft);
     } catch (error: unknown) {
       saveError = errorMessage(error, t('settings', 'saveFailed'));
     } finally {
@@ -484,7 +500,9 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                         favourites: current.settings.favouriteLocations,
                         compact: current.settings.compactToolbar,
                         visibleCount: current.toolbarVisibleCount,
-                        onChanged: current.onToolbarLayoutChange ?? (() => undefined),
+                        onDraftChange: (next: ToolbarLayoutDraft) => {
+                          toolbarDraft = next;
+                        },
                       }),
                     ]),
                     m('.row', [

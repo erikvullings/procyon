@@ -483,6 +483,58 @@ describe('SettingsEditor', () => {
     );
   });
 
+  it('persists a staged toolbar layout only when the settings are saved', async () => {
+    const client = new MockFileManagerClient();
+    const { onSave } = mountEditor({ client });
+    openSection('Appearance');
+    await vi.waitFor(() =>
+      expect(root.querySelectorAll('.toolbar-transfer-item').length).toBeGreaterThan(0),
+    );
+    root.querySelector<HTMLButtonElement>('.toolbar-transfer-item')?.click();
+    m.redraw.sync();
+    await vi.waitFor(() =>
+      expect(root.querySelector<HTMLButtonElement>('.toolbar-transfer-remove')?.disabled).toBe(
+        false,
+      ),
+    );
+    root.querySelector<HTMLButtonElement>('.toolbar-transfer-remove')?.click();
+    m.redraw.sync();
+    // Editing stages the change: nothing is saved while the dialog is still open.
+    expect(await client.getToolbarLayout()).toBeUndefined();
+    root.querySelector<HTMLButtonElement>('.fm-settings-save')?.click();
+    m.redraw.sync();
+    await vi.waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+    await vi.waitFor(async () =>
+      expect((await client.getToolbarLayout())?.items[0]).toEqual({
+        kind: 'action',
+        actionId: 'client.forward',
+        labels: 'icon',
+      }),
+    );
+  });
+
+  it('discards a staged toolbar layout on cancel', async () => {
+    const client = new MockFileManagerClient();
+    const { onCancel } = mountEditor({ client });
+    openSection('Appearance');
+    await vi.waitFor(() =>
+      expect(root.querySelectorAll('.toolbar-transfer-item').length).toBeGreaterThan(0),
+    );
+    root.querySelector<HTMLButtonElement>('.toolbar-transfer-item')?.click();
+    m.redraw.sync();
+    await vi.waitFor(() =>
+      expect(root.querySelector<HTMLButtonElement>('.toolbar-transfer-remove')?.disabled).toBe(
+        false,
+      ),
+    );
+    root.querySelector<HTMLButtonElement>('.toolbar-transfer-remove')?.click();
+    m.redraw.sync();
+    root.querySelector<HTMLButtonElement>('.fm-settings-cancel')?.click();
+    m.redraw.sync();
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(await client.getToolbarLayout()).toBeUndefined();
+  });
+
   it('saves a plugin enabled via Plugin Management instead of reverting it (regression)', async () => {
     // Plugin Management's toggle persists directly to the backend, bypassing the draft entirely
     // (see handleTogglePlugin's doc comment) - so this must not send the dialog's stale opening

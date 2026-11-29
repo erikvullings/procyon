@@ -4,7 +4,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockFileManagerClient } from '../../api/client/mock-file-manager-client';
 import type { ActionDescriptor } from '../../models';
 import { DEFAULT_TOOLBAR_LAYOUT, type ToolbarLayout } from '../../models/toolbar-layout';
-import { ToolbarLayoutEditor, toolbarActionLabel } from './toolbar-layout-editor';
+import {
+  type ToolbarLayoutDraft,
+  ToolbarLayoutEditor,
+  toolbarActionLabel,
+} from './toolbar-layout-editor';
 
 const copyAction = {
   id: 'core.copy',
@@ -35,9 +39,9 @@ afterEach(() => {
 
 function mountEditor(
   client: MockFileManagerClient,
-  onChanged = vi.fn(),
+  onDraft = vi.fn(),
   shown: { compact?: boolean; visibleCount?: number } = {},
-): { onChanged: typeof onChanged } {
+): { onDraft: typeof onDraft } {
   m.mount(root, {
     view: () =>
       m(ToolbarLayoutEditor, {
@@ -46,16 +50,20 @@ function mountEditor(
         favourites: [favouriteProjects],
         compact: shown.compact ?? false,
         visibleCount: shown.visibleCount,
-        onChanged,
+        onDraftChange: onDraft,
       }),
   });
-  return { onChanged };
+  return { onDraft };
 }
 
 /** The lists in order: bar, More actions, toolbar available, sidebar current, sidebar available. */
 const lists = (): HTMLElement[] => [
   ...root.querySelectorAll<HTMLElement>('.toolbar-transfer-list'),
 ];
+/** The last staged toolbar edit, which the settings Save button would persist. */
+const draftOf = (onDraft: {
+  readonly mock: { readonly lastCall: readonly unknown[] | undefined };
+}): ToolbarLayoutDraft | undefined => onDraft.mock.lastCall?.[0] as ToolbarLayoutDraft | undefined;
 const itemsOf = (list: number): HTMLButtonElement[] => [
   ...(lists()[list]?.querySelectorAll<HTMLButtonElement>('.toolbar-transfer-item') ?? []),
 ];
@@ -73,49 +81,51 @@ describe('ToolbarLayoutEditor', () => {
     expect(itemNamed(0, 'Copy')).toBeUndefined();
   });
 
-  it('removing the selected entry from the left saves the layout and tells the shell', async () => {
+  it('removing the selected entry from the left stages the layout until settings Save', async () => {
     const client = new MockFileManagerClient();
-    const { onChanged } = mountEditor(client);
+    const { onDraft } = mountEditor(client);
     await vi.waitFor(() => expect(itemsOf(0).length).toBeGreaterThan(0));
     itemsOf(0)[0]?.click();
     await vi.waitFor(() => expect(button('.toolbar-transfer-remove')?.disabled).toBe(false));
     button('.toolbar-transfer-remove')?.click();
-    await vi.waitFor(() => expect(onChanged).toHaveBeenCalledOnce());
-    expect((await client.getToolbarLayout())?.items).toEqual(DEFAULT_TOOLBAR_LAYOUT.items.slice(1));
+    await vi.waitFor(() =>
+      expect(draftOf(onDraft)?.layout.items).toEqual(DEFAULT_TOOLBAR_LAYOUT.items.slice(1)),
+    );
+    expect(draftOf(onDraft)?.reset).toBe(false);
+    // Nothing is persisted until the settings Save button runs.
+    expect(await client.getToolbarLayout()).toBeUndefined();
   });
 
   it('moves the selected entry down with the down arrow', async () => {
     const client = new MockFileManagerClient();
-    mountEditor(client);
+    const { onDraft } = mountEditor(client);
     await vi.waitFor(() => expect(itemsOf(0).length).toBeGreaterThan(1));
     itemsOf(0)[0]?.click();
     await vi.waitFor(() => expect(button('.toolbar-transfer-down')?.disabled).toBe(false));
     button('.toolbar-transfer-down')?.click();
-    await vi.waitFor(async () =>
-      expect((await client.getToolbarLayout())?.items[0]).toEqual(DEFAULT_TOOLBAR_LAYOUT.items[1]),
+    await vi.waitFor(() =>
+      expect(draftOf(onDraft)?.layout.items[0]).toEqual(DEFAULT_TOOLBAR_LAYOUT.items[1]),
     );
   });
 
   it('adds a separator from the right any number of times', async () => {
     const client = new MockFileManagerClient();
-    mountEditor(client);
+    const { onDraft } = mountEditor(client);
     await vi.waitFor(() => expect(itemsOf(2).length).toBeGreaterThan(0));
     itemNamed(2, 'Separator')?.click();
     await vi.waitFor(() => expect(button('.toolbar-transfer-add')?.disabled).toBe(false));
     button('.toolbar-transfer-add')?.click();
-    await vi.waitFor(async () =>
-      expect((await client.getToolbarLayout())?.items.at(-1)).toEqual({ kind: 'separator' }),
+    await vi.waitFor(() =>
+      expect(draftOf(onDraft)?.layout.items.at(-1)).toEqual({ kind: 'separator' }),
     );
-    await vi.waitFor(async () =>
-      expect((await client.getToolbarLayout())?.items.length).toBe(
-        DEFAULT_TOOLBAR_LAYOUT.items.length + 1,
-      ),
+    await vi.waitFor(() =>
+      expect(draftOf(onDraft)?.layout.items.length).toBe(DEFAULT_TOOLBAR_LAYOUT.items.length + 1),
     );
     // Let the redraw after the first save land before the second click.
     await new Promise((resolve) => setTimeout(resolve, 50));
     button('.toolbar-transfer-add')?.click();
-    await vi.waitFor(async () =>
-      expect((await client.getToolbarLayout())?.items.slice(-2)).toEqual([
+    await vi.waitFor(() =>
+      expect(draftOf(onDraft)?.layout.items.slice(-2)).toEqual([
         { kind: 'separator' },
         { kind: 'separator' },
       ]),
@@ -124,15 +134,15 @@ describe('ToolbarLayoutEditor', () => {
 
   it('moves a bar entry to More actions, which keeps the marker and the order', async () => {
     const client = new MockFileManagerClient();
-    mountEditor(client);
+    const { onDraft } = mountEditor(client);
     await vi.waitFor(() => expect(itemsOf(0).length).toBeGreaterThan(0));
     itemsOf(0)[0]?.click();
     await vi.waitFor(() => expect(button('.toolbar-transfer-to-more')?.disabled).toBe(false));
     button('.toolbar-transfer-to-more')?.click();
-    await vi.waitFor(async () =>
-      expect((await client.getToolbarLayout())?.items.at(-2)).toEqual({ kind: 'overflow' }),
+    await vi.waitFor(() =>
+      expect(draftOf(onDraft)?.layout.items.at(-2)).toEqual({ kind: 'overflow' }),
     );
-    expect((await client.getToolbarLayout())?.items.at(-1)).toEqual({
+    expect(draftOf(onDraft)?.layout.items.at(-1)).toEqual({
       kind: 'action',
       actionId: 'client.back',
       labels: 'icon',
@@ -141,40 +151,36 @@ describe('ToolbarLayoutEditor', () => {
 
   it('inserts below the selected entry, or at the bottom when none is selected', async () => {
     const client = new MockFileManagerClient();
-    mountEditor(client);
+    const { onDraft } = mountEditor(client);
     await vi.waitFor(() => expect(itemsOf(0).length).toBeGreaterThan(2));
     itemNamed(2, 'Separator')?.click();
     await vi.waitFor(() => expect(button('.toolbar-transfer-add')?.disabled).toBe(false));
     itemsOf(0)[1]?.click();
     await vi.waitFor(() => expect(button('.toolbar-transfer-add')?.disabled).toBe(false));
     button('.toolbar-transfer-add')?.click();
-    await vi.waitFor(async () =>
-      expect((await client.getToolbarLayout())?.items[2]).toEqual({ kind: 'separator' }),
+    await vi.waitFor(() =>
+      expect(draftOf(onDraft)?.layout.items[2]).toEqual({ kind: 'separator' }),
     );
-    expect((await client.getToolbarLayout())?.items.length).toBe(
-      DEFAULT_TOOLBAR_LAYOUT.items.length + 1,
-    );
+    expect(draftOf(onDraft)?.layout.items.length).toBe(DEFAULT_TOOLBAR_LAYOUT.items.length + 1);
   });
 
   it('adds a registered action to the sidebar and saves it', async () => {
     const client = new MockFileManagerClient();
-    mountEditor(client);
+    const { onDraft } = mountEditor(client);
     await vi.waitFor(() => expect(itemNamed(4, 'Copy')).toBeDefined());
     itemNamed(4, 'Copy')?.click();
     await vi.waitFor(() => expect(button('.toolbar-transfer-add:not(:disabled)')).not.toBeNull());
     expect(lists().length).toBe(5);
     const addSidebar = root.querySelectorAll<HTMLButtonElement>('.toolbar-transfer-add')[1];
     addSidebar?.click();
-    await vi.waitFor(async () =>
-      expect((await client.getToolbarLayout())?.sidebar).toEqual([
-        { kind: 'action', actionId: 'core.copy' },
-      ]),
+    await vi.waitFor(() =>
+      expect(draftOf(onDraft)?.layout.sidebar).toEqual([{ kind: 'action', actionId: 'core.copy' }]),
     );
   });
 
   it('adds a saved favourite location to the sidebar', async () => {
     const client = new MockFileManagerClient();
-    mountEditor(client);
+    const { onDraft } = mountEditor(client);
     await vi.waitFor(() => expect(itemNamed(4, 'Projects')).toBeDefined());
     itemNamed(4, 'Projects')?.click();
     await vi.waitFor(() => expect(root.querySelectorAll('.toolbar-transfer-add')[1]).toBeDefined());
@@ -184,25 +190,26 @@ describe('ToolbarLayoutEditor', () => {
       ),
     );
     root.querySelectorAll<HTMLButtonElement>('.toolbar-transfer-add')[1]?.click();
-    await vi.waitFor(async () =>
-      expect((await client.getToolbarLayout())?.sidebar).toEqual([
+    await vi.waitFor(() =>
+      expect(draftOf(onDraft)?.layout.sidebar).toEqual([
         { kind: 'favourite', locationUri: 'file:///home/a/projects' },
       ]),
     );
   });
 
-  it('reset clears the saved layout and tells the shell the default applies again', async () => {
+  it('reset stages the default layout until settings Save', async () => {
     const client = new MockFileManagerClient();
     await client.saveToolbarLayout({ version: 1, items: [], sidebar: [] } as ToolbarLayout);
-    const { onChanged } = mountEditor(client);
+    const { onDraft } = mountEditor(client);
     const findReset = (): HTMLButtonElement | undefined =>
       [...root.querySelectorAll<HTMLButtonElement>('button')].find(
         (candidate) => candidate.textContent === 'Reset to default' && !candidate.disabled,
       );
     await vi.waitFor(() => expect(findReset()).toBeDefined());
     findReset()?.click();
-    await vi.waitFor(() => expect(onChanged).toHaveBeenCalledWith(undefined));
-    expect(await client.getToolbarLayout()).toBeUndefined();
+    await vi.waitFor(() => expect(draftOf(onDraft)?.reset).toBe(true));
+    // The saved layout is still there until the settings Save button runs.
+    expect(await client.getToolbarLayout()).toBeDefined();
   });
 
   it('shows the compact bar and moves the rest to More actions while nothing is saved', async () => {

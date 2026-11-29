@@ -289,6 +289,9 @@ export {
 /** Toggles the operation centre; handled by the global keydown handler, not the action registry. */
 const OPERATION_CENTRE_SHORTCUT = 'ALT+Z';
 
+/** Whether the settings backdrop was pressed, so a stray click inside the dialog does not close it. */
+let settingsBackdropPressed = false;
+
 /** Attributes of the application shell. */
 export interface AppShellAttrs {
   /** Transport this build talks to, resolved from `VITE_RUNTIME`. */
@@ -4824,8 +4827,15 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                   {
                     role: 'dialog',
                     'aria-label': t('shell', 'settings'),
+                    // Close only when the press and the release both land on the backdrop: a click
+                    // whose target a redraw removed would otherwise dismiss the dialog.
+                    onmousedown: (event: MouseEvent) => {
+                      settingsBackdropPressed = event.target === event.currentTarget;
+                    },
                     onclick: (event: MouseEvent) => {
-                      if (event.target === event.currentTarget) {
+                      const pressedOnBackdrop = settingsBackdropPressed;
+                      settingsBackdropPressed = false;
+                      if (pressedOnBackdrop && event.target === event.currentTarget) {
                         settingsWiring.closeSettingsDialog();
                       }
                     },
