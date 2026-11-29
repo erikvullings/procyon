@@ -1,0 +1,292 @@
+//! The streamable HTTP transport: each message is a POST to the server's one endpoint, answered
+//! either with JSON or with an event stream that carries the answer. A session id the server hands
+//! out on `initialize` goes with every later request. A background GET stream, where the server
+//! supports it, delivers notifications such as `tools/list_changed`.
+
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use serde_json::Value;
+use tokio::sync::mpsc;
+
+use crate::PROTOCOL_VERSION;
+use crate::error::McpError;
+use crate::jsonrpc::{self, Incoming};
+use crate::sse::SseParser;
+use crate::transport::Transport;
+
+const SESSION_HEADER: &str = "mcp-session-id";
+/// Times the notification stream is reopened after it ends.
+const MAX_LISTENER_RECONNECTS: u32 = 5;
+
+/// Where a server is and how to reach it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HttpConfig {
+    /// The server's endpoint.
+    pub url: String,
+    /// Headers sent with every request (credentials); values are resolved by the host.
+    pub headers: Vec<(String, String)>,
+}
+
+struct Inner {
+    client: reqwest::Client,
+    config: HttpConfig,
+    session: Mutex<Option<String>>,
+    next_id: AtomicU64,
+    alive: AtomicBool,
+    notify: mpsc::UnboundedSender<String>,
+}
+
+/// A server reached over HTTP.
+pub struct HttpTransport {
+    inner: Arc<Inner>,
+    notifications: Mutex<Option<mpsc::UnboundedReceiver<String>>>,
+    listener: Mutex<Option<tokio::task::JoinHandle<()>>>,
+}
+
+impl HttpTransport {
+    /// A transport for the server at `config.url`; nothing is sent until the first request.
+    pub fn new(config: HttpConfig) -> Self {
+        let (notify, notifications) = mpsc::unbounded_channel();
+        Self {
+            inner: Arc::new(Inner {
+                client: reqwest::Client::new(),
+                config,
+                session: Mutex::new(None),
+                next_id: AtomicU64::new(1),
+                alive: AtomicBool::new(true),
+                notify,
+            }),
+            notifications: Mutex::new(Some(notifications)),
+            listener: Mutex::new(None),
+        }
+    }
+}
+
+impl Inner {
+    fn builder(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        let mut request = request.header("MCP-Protocol-Version", PROTOCOL_VERSION);
+        for (name, value) in &self.config.headers {
+            request = request.header(name, value);
+        }
+        if let Some(session) = self
+            .session
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .as_ref()
+        {
+            request = request.header(SESSION_HEADER, session);
+        }
+        request
+    }
+
+    fn remember_session(&self, response: &reqwest::Response) {
+        if let Some(session) = response
+            .headers()
+            .get(SESSION_HEADER)
+            .and_then(|value| value.to_str().ok())
+        {
+            *self
+                .session
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(session.to_owned());
+        }
+    }
+
+    fn check_status(&self, response: &reqwest::Response) -> Result<(), McpError> {
+        let status = response.status();
+        if status == reqwest::StatusCode::NOT_FOUND
+            && self
+                .session
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .is_some()
+        {
+            // The server forgot the session: this connection is over.
+            self.alive.store(false, Ordering::SeqCst);
+            return Err(McpError::Closed);
+        }
+        if status.is_success() {
+            Ok(())
+        } else {
+            Err(McpError::Protocol(format!(
+                "the server answered HTTP {status}"
+            )))
+        }
+    }
+
+    /// Reads one message of a response body (JSON or an event) into `wanted`'s answer, passing
+    /// notifications on.
+    fn take_message(&self, message: &Value, wanted: u64) -> Option<Result<Value, McpError>> {
+        match jsonrpc::classify(message)? {
+            Incoming::Response(id, result) if id == wanted => Some(result),
+            Incoming::Notification(method) => {
+                let _ = self.notify.send(method);
+                None
+            }
+            Incoming::Response(..) | Incoming::ServerRequest(..) => None,
+        }
+    }
+}
+
+#[async_trait]
+impl Transport for HttpTransport {
+    async fn request(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+    ) -> Result<Value, McpError> {
+        let inner = &self.inner;
+        if !self.is_alive() {
+            return Err(McpError::Closed);
+        }
+        let id = inner.next_id.fetch_add(1, Ordering::SeqCst);
+        let request = inner
+            .builder(inner.client.post(&inner.config.url))
+            .header("Accept", "application/json, text/event-stream")
+            .timeout(timeout)
+            .json(&jsonrpc::request(id, method, params));
+        let mut response = request.send().await.map_err(map_error)?;
+        inner.check_status(&response)?;
+        inner.remember_session(&response);
+        let streamed = response
+            .headers()
+            .get("content-type")
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|kind| kind.starts_with("text/event-stream"));
+        if streamed {
+            let mut parser = SseParser::default();
+            while let Some(chunk) = response.chunk().await.map_err(map_error)? {
+                for data in parser.push(&String::from_utf8_lossy(&chunk)) {
+                    let Ok(message) = serde_json::from_str::<Value>(&data) else {
+                        continue;
+                    };
+                    if let Some(result) = inner.take_message(&message, id) {
+                        return result;
+                    }
+                }
+            }
+            return Err(McpError::Protocol(
+                "the event stream ended without an answer".to_owned(),
+            ));
+        }
+        let body: Value = response.json().await.map_err(map_error)?;
+        let messages = match body {
+            Value::Array(messages) => messages,
+            single => vec![single],
+        };
+        messages
+            .iter()
+            .find_map(|message| inner.take_message(message, id))
+            .unwrap_or_else(|| Err(McpError::Protocol("the answer has no result".to_owned())))
+    }
+
+    async fn notify(&self, method: &str, params: Value) -> Result<(), McpError> {
+        let inner = &self.inner;
+        let response = inner
+            .builder(inner.client.post(&inner.config.url))
+            .header("Accept", "application/json, text/event-stream")
+            .timeout(Duration::from_secs(15))
+            .json(&jsonrpc::notification(method, params))
+            .send()
+            .await
+            .map_err(map_error)?;
+        inner.check_status(&response)?;
+        if method == "notifications/initialized" {
+            self.start_listener();
+        }
+        Ok(())
+    }
+
+    fn take_notifications(&self) -> Option<mpsc::UnboundedReceiver<String>> {
+        self.notifications
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+    }
+
+    fn is_alive(&self) -> bool {
+        self.inner.alive.load(Ordering::SeqCst)
+    }
+
+    async fn close(&self) {
+        self.inner.alive.store(false, Ordering::SeqCst);
+        if let Some(listener) = self
+            .listener
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .take()
+        {
+            listener.abort();
+        }
+        let session = self
+            .inner
+            .session
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        if session.is_some() {
+            // Best effort: tells the server the session is over.
+            let _ = self
+                .inner
+                .builder(self.inner.client.delete(&self.inner.config.url))
+                .timeout(Duration::from_secs(2))
+                .send()
+                .await;
+        }
+    }
+}
+
+impl HttpTransport {
+    /// Opens the stream the server may use to send notifications on its own.
+    fn start_listener(&self) {
+        let inner = Arc::clone(&self.inner);
+        let task = tokio::spawn(async move {
+            for _ in 0..=MAX_LISTENER_RECONNECTS {
+                if !inner.alive.load(Ordering::SeqCst) {
+                    return;
+                }
+                let request = inner
+                    .builder(inner.client.get(&inner.config.url))
+                    .header("Accept", "text/event-stream");
+                let Ok(mut response) = request.send().await else {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    continue;
+                };
+                // A server without a notification stream answers 405: nothing to listen to.
+                if !response.status().is_success() {
+                    return;
+                }
+                let mut parser = SseParser::default();
+                while let Ok(Some(chunk)) = response.chunk().await {
+                    for data in parser.push(&String::from_utf8_lossy(&chunk)) {
+                        if let Ok(message) = serde_json::from_str::<Value>(&data)
+                            && let Some(Incoming::Notification(method)) =
+                                jsonrpc::classify(&message)
+                        {
+                            let _ = inner.notify.send(method);
+                        }
+                    }
+                }
+                tokio::time::sleep(Duration::from_secs(1)).await;
+            }
+        });
+        *self
+            .listener
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(task);
+    }
+}
+
+fn map_error(error: reqwest::Error) -> McpError {
+    if error.is_timeout() {
+        McpError::Timeout
+    } else if error.is_connect() {
+        McpError::Connect(error.without_url().to_string())
+    } else {
+        McpError::Protocol(error.without_url().to_string())
+    }
+}

@@ -61,6 +61,7 @@ mod registry;
 mod schema_check;
 mod skill_tools;
 mod skills;
+mod source;
 mod store;
 mod stream;
 mod summarize;
@@ -100,6 +101,10 @@ pub use self::schema_check::UNSUPPORTED_KEYWORDS;
 pub use self::skills::{
     NoteSkill, Skill, SkillCatalogue, SkillFileError, SkillIndex, SkillLocation, SkillRoots,
     SkillSource,
+};
+pub use self::source::{
+    Generation, Installed, MAX_SOURCE_RESULT_BYTES, Refresh, SourceCall, SourceError, SourceGate,
+    SourceRegistry, SourceRegistryError, SourceTool, ToolSource, UNTRUSTED_RESULTS_NOTE,
 };
 pub use self::store::{
     LOCAL_STORE_ID, LocalStore, SkillStore, StoreEntry, StoreEntryKind, StoreHandle, StoreMetadata,

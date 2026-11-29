@@ -3178,6 +3178,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "fm-mcp"
+version = "0.8.0-3"
+dependencies = [
+ "async-trait",
+ "fm-agent",
+ "futures",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "fm-metadata"
 version = "0.8.0-3"
 dependencies = [
@@ -11660,6 +11675,7 @@ dependencies = [
  "libc",
  "mio",
  "pin-project-lite",
+ "signal-hook-registry",
  "socket2",
  "tokio-macros",
  "windows-sys 0.61.2",

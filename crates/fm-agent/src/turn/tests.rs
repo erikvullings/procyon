@@ -225,6 +225,7 @@ async fn turn_with(host: &mut ScriptedModel, harness: &Harness, options: &TurnOp
             | TurnEvent::Steered(_)
             | TurnEvent::FileChanged(_)
             | TurnEvent::Approval(_)
+            | TurnEvent::SourceNote(_)
             | TurnEvent::LoopStopped(_) => None,
         })
         .collect();

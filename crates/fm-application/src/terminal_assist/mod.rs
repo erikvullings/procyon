@@ -495,7 +495,7 @@ async fn ask_turn(
     let end = run_turn(&mut turn, &registry, &ctx, &options, &mut |event| {
         on_event(match event {
             TurnEvent::Line(text) => TerminalAssistEventDto::Line { text },
-            TurnEvent::Step(text) | TurnEvent::LoopStopped(text) => {
+            TurnEvent::Step(text) | TurnEvent::LoopStopped(text) | TurnEvent::SourceNote(text) => {
                 steps.push(text.clone());
                 TerminalAssistEventDto::Step { text }
             }

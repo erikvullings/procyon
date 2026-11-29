@@ -1,0 +1,28 @@
+use std::time::Duration;
+
+use async_trait::async_trait;
+use serde_json::Value;
+use tokio::sync::mpsc;
+
+use crate::error::McpError;
+
+/// How messages reach a server and its answers come back.
+#[async_trait]
+pub trait Transport: Send + Sync {
+    /// Sends a request and waits for its result.
+    async fn request(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+    ) -> Result<Value, McpError>;
+    /// Sends a notification.
+    async fn notify(&self, method: &str, params: Value) -> Result<(), McpError>;
+    /// The methods of the notifications the server sends (`notifications/tools/list_changed`),
+    /// once; `None` after the first call.
+    fn take_notifications(&self) -> Option<mpsc::UnboundedReceiver<String>>;
+    /// Whether the connection is still up.
+    fn is_alive(&self) -> bool;
+    /// Ends the connection; a child process is killed.
+    async fn close(&self);
+}

@@ -42,6 +42,8 @@ const CRATE_LAYERS: &[(&str, u8)] = &[
     ("fm-auth-oauth", 1),
     ("fm-credentials", 1),
     ("fm-events", 1),
+    // `fm-mcp` is the MCP client: it offers a server's tools to the agent harness (`fm-agent`).
+    ("fm-mcp", 1),
     ("fm-platform", 1),
     ("fm-plugin-api", 1),
     ("fm-search-acceleration", 1),

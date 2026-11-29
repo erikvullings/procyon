@@ -77,6 +77,9 @@ pub enum TurnEvent {
     /// A call waits for the person to approve a change (task 0371). The host shows it and the call
     /// goes on once they answer through the host's own channel.
     Approval(crate::FileApproval),
+    /// Something about the tool sources the person may want to know (task 0370): an out-of-date
+    /// tool list ignored, a source that went away.
+    SourceNote(String),
 }
 
 /// How a turn ended.

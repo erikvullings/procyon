@@ -173,6 +173,8 @@ pub struct ToolContext<'a> {
     pub side_model: Option<&'a dyn SideModel>,
     /// Changing files (`edit_file`, `write_file`, task 0371), when the host allows it.
     pub changes: Option<&'a dyn crate::file_changes::FileChanges>,
+    /// Asks the person before a source tool runs (task 0370); without it such tools do not run.
+    pub source_gate: Option<&'a dyn crate::source::SourceGate>,
     /// Reading web pages (`web_fetch`, task 0363), when the host allows it.
     pub web: Option<&'a dyn crate::web::WebAccess>,
     /// Where a long-running tool reports what it is doing, as one short line such as
@@ -197,6 +199,7 @@ impl<'a> ToolContext<'a> {
             documents: None,
             side_model: None,
             changes: None,
+            source_gate: None,
             web: None,
             progress: None,
             approvals: None,

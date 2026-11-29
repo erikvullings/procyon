@@ -1,0 +1,354 @@
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use serde_json::json;
+
+use super::*;
+use crate::skills::SkillCatalogue;
+
+/// A source that answers from memory and records what it was asked.
+struct Fake {
+    name: &'static str,
+    trusted: bool,
+    alive: AtomicBool,
+    reply: String,
+    calls: Mutex<Vec<(String, Value)>>,
+}
+
+impl Fake {
+    fn new(name: &'static str, trusted: bool) -> Arc<Self> {
+        Arc::new(Self {
+            name,
+            trusted,
+            alive: AtomicBool::new(true),
+            reply: "ok".to_owned(),
+            calls: Mutex::default(),
+        })
+    }
+
+    fn replying(name: &'static str, reply: &str) -> Arc<Self> {
+        Arc::new(Self {
+            name,
+            trusted: true,
+            alive: AtomicBool::new(true),
+            reply: reply.to_owned(),
+            calls: Mutex::default(),
+        })
+    }
+
+    fn calls(&self) -> Vec<String> {
+        self.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(tool, _)| tool.clone())
+            .collect()
+    }
+}
+
+#[async_trait]
+impl ToolSource for Fake {
+    fn name(&self) -> &str {
+        self.name
+    }
+
+    fn trusted(&self) -> bool {
+        self.trusted
+    }
+
+    fn is_alive(&self) -> bool {
+        self.alive.load(Ordering::SeqCst)
+    }
+
+    async fn call(&self, tool: &str, arguments: Value) -> Result<String, SourceError> {
+        if !self.is_alive() {
+            return Err(SourceError::Gone);
+        }
+        self.calls
+            .lock()
+            .unwrap()
+            .push((tool.to_owned(), arguments));
+        Ok(self.reply.clone())
+    }
+}
+
+/// Answers every question the same way and records the questions.
+struct Gate {
+    allow: bool,
+    asked: Mutex<Vec<String>>,
+}
+
+#[async_trait]
+impl SourceGate for Gate {
+    async fn allow(&self, _ctx: &ToolContext<'_>, call: SourceCall<'_>) -> bool {
+        self.asked
+            .lock()
+            .unwrap()
+            .push(format!("{}.{}", call.source, call.tool));
+        self.allow
+    }
+}
+
+fn tool(name: &str, read_only: bool) -> SourceTool {
+    SourceTool {
+        name: name.to_owned(),
+        description: format!("Does {name}."),
+        schema: json!({
+            "type": "object",
+            "properties": {"count": {"type": "integer", "minimum": 1}},
+            "required": []
+        }),
+        read_only_hint: read_only,
+    }
+}
+
+fn installed(sources: &SourceRegistry) -> (ToolRegistry<()>, Installed) {
+    let mut registry = ToolRegistry::<()>::new();
+    let installed = sources.install(&mut registry);
+    (registry, installed)
+}
+
+async fn run(
+    registry: &ToolRegistry<()>,
+    gate: Option<&dyn SourceGate>,
+    reply: &str,
+) -> crate::ToolOutput {
+    let skills = SkillCatalogue::default();
+    let ctx = ToolContext {
+        source_gate: gate,
+        ..ToolContext::new(&skills)
+    };
+    let call = registry.parse(reply, 1).remove(0);
+    match call.tool.run(&ctx, call.args).await {
+        ToolOutcome::Output(output) => output,
+        ToolOutcome::Interrupt(()) => panic!("source tools do not interrupt"),
+    }
+}
+
+#[test]
+fn the_tools_of_a_source_are_listed_under_its_name() {
+    let sources = SourceRegistry::new();
+    sources
+        .register(
+            Fake::new("files", true),
+            vec![tool("read", true), tool("write", false)],
+        )
+        .unwrap();
+    let (registry, installed) = installed(&sources);
+    assert_eq!(
+        registry.names().collect::<Vec<_>>(),
+        ["files.read", "files.write"]
+    );
+    assert_eq!(installed.tools, 2);
+    assert!(
+        registry
+            .prompt_section()
+            .contains("- files.read: Does read.")
+    );
+}
+
+#[test]
+fn a_refresh_replaces_the_tools_only_for_the_current_generation() {
+    let sources = SourceRegistry::new();
+    let first = sources
+        .register(Fake::new("s", true), vec![tool("a", true)])
+        .unwrap();
+    assert_eq!(
+        sources.refresh("s", first, vec![tool("b", true)]),
+        Refresh::Applied
+    );
+    assert_eq!(installed(&sources).0.names().collect::<Vec<_>>(), ["s.b"]);
+
+    // The source reconnects: the old connection's late refresh is stale and says so once.
+    let second = sources
+        .replace(Fake::new("s", true), vec![tool("c", true)])
+        .unwrap();
+    assert_ne!(first, second);
+    assert_eq!(
+        sources.refresh("s", first, vec![tool("old", true)]),
+        Refresh::Stale
+    );
+    let (registry, installed_once) = installed(&sources);
+    assert_eq!(registry.names().collect::<Vec<_>>(), ["s.c"]);
+    assert_eq!(installed_once.notes.len(), 1, "{:?}", installed_once.notes);
+    assert!(installed_once.notes[0].contains("out-of-date"));
+    assert!(
+        installed(&sources).1.notes.is_empty(),
+        "the note is given once"
+    );
+    assert_eq!(sources.refresh("nobody", second, vec![]), Refresh::Unknown);
+}
+
+#[tokio::test]
+async fn a_source_that_went_away_is_retired_and_a_late_call_gets_an_error() {
+    let sources = SourceRegistry::new();
+    let fake = Fake::new("s", true);
+    sources
+        .register(fake.clone(), vec![tool("a", true)])
+        .unwrap();
+    let (registry, _) = installed(&sources);
+
+    // It dies after the request's registry was built: the call is answered, nothing crashes.
+    fake.alive.store(false, Ordering::SeqCst);
+    let output = run(&registry, None, r#"TOOL {"tool":"s.a"}"#).await;
+    assert!(output.text.starts_with("Error: s.a:"), "{}", output.text);
+    assert!(output.text.contains("no longer available"));
+
+    // The next request no longer has its tools, and hears about it.
+    let (registry, installed) = installed(&sources);
+    assert!(registry.is_empty());
+    assert!(installed.notes[0].contains("no longer available"));
+    assert!(sources.names().is_empty());
+}
+
+#[test]
+fn names_that_clash_or_are_unusable_are_refused() {
+    let sources = SourceRegistry::new();
+    sources
+        .register(Fake::new("s", true), vec![tool("a", true)])
+        .unwrap();
+    assert_eq!(
+        sources.register(Fake::new("s", true), vec![]),
+        Err(SourceRegistryError::NameTaken("s".to_owned()))
+    );
+    assert!(matches!(
+        sources.register(Fake::new("bad.name", true), vec![]),
+        Err(SourceRegistryError::BadName(_))
+    ));
+    assert_eq!(
+        sources.register(Fake::new("t", true), vec![tool("x", true), tool("x", true)]),
+        Err(SourceRegistryError::DuplicateTool("x".to_owned()))
+    );
+
+    // A tool whose full name another tool already has is left out of the request.
+    let mut crowded = ToolRegistry::<()>::new();
+    struct Squatter;
+    #[async_trait]
+    impl AgentTool<()> for Squatter {
+        fn name(&self) -> &'static str {
+            "s.a"
+        }
+        fn description(&self) -> &'static str {
+            "squats"
+        }
+        fn input_schema(&self) -> Value {
+            json!({"type": "object", "properties": {}})
+        }
+        async fn run(&self, _: &ToolContext<'_>, _: Value) -> ToolOutcome<()> {
+            ToolOutcome::output("x", "x")
+        }
+    }
+    crowded.register(Squatter);
+    let installed = sources.install(&mut crowded);
+    assert_eq!(installed.tools, 0);
+    assert!(installed.notes[0].contains("Left out s.a"));
+}
+
+#[tokio::test]
+async fn an_untrusted_or_writing_tool_asks_and_a_no_means_no_call() {
+    let sources = SourceRegistry::new();
+    let fake = Fake::new("s", false);
+    sources
+        .register(fake.clone(), vec![tool("peek", true)])
+        .unwrap();
+    let (registry, _) = installed(&sources);
+
+    let denied = Gate {
+        allow: false,
+        asked: Mutex::default(),
+    };
+    let output = run(&registry, Some(&denied), r#"TOOL {"tool":"s.peek"}"#).await;
+    assert!(
+        output.text.contains("did not allow s.peek"),
+        "{}",
+        output.text
+    );
+    assert!(fake.calls().is_empty());
+    assert_eq!(*denied.asked.lock().unwrap(), ["s.peek"]);
+
+    // With no gate at all nothing runs either.
+    let output = run(&registry, None, r#"TOOL {"tool":"s.peek"}"#).await;
+    assert!(output.text.contains("did not allow"));
+    assert!(fake.calls().is_empty());
+
+    let allowed = Gate {
+        allow: true,
+        asked: Mutex::default(),
+    };
+    let output = run(&registry, Some(&allowed), r#"TOOL {"tool":"s.peek"}"#).await;
+    assert!(output.text.contains("ok"), "{}", output.text);
+    assert_eq!(fake.calls(), ["peek"]);
+}
+
+#[tokio::test]
+async fn only_a_trusted_source_and_a_read_only_hint_skip_the_question() {
+    let effect = |trusted: bool, hint: bool| {
+        let sources = SourceRegistry::new();
+        sources
+            .register(Fake::new("s", trusted), vec![tool("t", hint)])
+            .unwrap();
+        let (registry, _) = installed(&sources);
+        let call = registry.parse(r#"TOOL {"tool":"s.t"}"#, 1).remove(0);
+        call.tool.effect()
+    };
+    assert_eq!(effect(true, true), ToolEffect::ReadOnly);
+    assert_eq!(effect(true, false), ToolEffect::Exclusive);
+    assert_eq!(effect(false, true), ToolEffect::Exclusive);
+    assert_eq!(effect(false, false), ToolEffect::Exclusive);
+
+    // The trusted read-only tool runs without any gate.
+    let sources = SourceRegistry::new();
+    let fake = Fake::new("s", true);
+    sources
+        .register(fake.clone(), vec![tool("t", true)])
+        .unwrap();
+    let (registry, _) = installed(&sources);
+    let output = run(&registry, None, r#"TOOL {"tool":"s.t"}"#).await;
+    assert!(output.text.contains("ok"));
+    assert_eq!(fake.calls(), ["t"]);
+}
+
+#[tokio::test]
+async fn results_are_redacted_capped_and_marked_as_data() {
+    let sources = SourceRegistry::new();
+    let long = format!(
+        "API_KEY=sk-secret123456789\n{}",
+        "x".repeat(MAX_SOURCE_RESULT_BYTES * 2)
+    );
+    sources
+        .register(Fake::replying("s", &long), vec![tool("t", true)])
+        .unwrap();
+    let (registry, _) = installed(&sources);
+    let output = run(&registry, None, r#"TOOL {"tool":"s.t"}"#).await;
+    assert!(
+        output
+            .text
+            .starts_with("[Result of s.t: data from outside the app")
+    );
+    assert!(
+        !output.text.contains("sk-secret123456789"),
+        "{}",
+        &output.text[..200]
+    );
+    assert!(output.text.contains("[The result was cut at"));
+    assert!(output.text.len() < MAX_SOURCE_RESULT_BYTES + 400);
+}
+
+#[tokio::test]
+async fn arguments_are_checked_against_the_tools_schema_before_the_call() {
+    let sources = SourceRegistry::new();
+    let fake = Fake::new("s", true);
+    sources
+        .register(fake.clone(), vec![tool("t", true)])
+        .unwrap();
+    let (registry, _) = installed(&sources);
+    let output = run(&registry, None, r#"TOOL {"tool":"s.t","count":0}"#).await;
+    assert!(
+        output.text.contains("count: must be at least 1"),
+        "{}",
+        output.text
+    );
+    assert!(fake.calls().is_empty());
+    // A whole float is an integer; the source gets 2.
+    run(&registry, None, r#"TOOL {"tool":"s.t","count":2.0}"#).await;
+    assert_eq!(fake.calls.lock().unwrap()[0].1, json!({"count": 2}));
+}
