@@ -255,6 +255,20 @@ pub enum TerminalAssistEventDto {
         /// The message as sent.
         text: String,
     },
+    /// A file the assistant changed or created after the person approved it (task 0367). Shown
+    /// as a diff beside the step line; the model is told only the short result.
+    FileChanged {
+        /// The file, relative to the working folder.
+        path: String,
+        /// The change as a unified diff.
+        diff: String,
+        /// Lines added.
+        added: u32,
+        /// Lines removed.
+        removed: u32,
+        /// Whether the file is new.
+        created: bool,
+    },
 }
 
 /// A saved assistant session, for `/resume` (task 0354).

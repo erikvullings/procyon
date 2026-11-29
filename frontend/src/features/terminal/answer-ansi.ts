@@ -227,6 +227,25 @@ export function stepsAnsi(steps: readonly string[]): string {
     .join('');
 }
 
+/** A unified diff, added lines green and removed lines red, indented under its step line. */
+export function diffAnsi(diff: string): string {
+  return diff
+    .split('\n')
+    .filter((line, index, lines) => line !== '' || index < lines.length - 1)
+    .map((line, index) => {
+      const text = clean(line);
+      // Only the first two lines are the file header; later `---` lines are removed content.
+      if (index < 2 && (line.startsWith('+++') || line.startsWith('---'))) {
+        return `\x1b[2m${INDENT}${text}\x1b[22m${NEWLINE}`;
+      }
+      if (line.startsWith('+')) return `\x1b[32m${INDENT}${text}\x1b[39m${NEWLINE}`;
+      if (line.startsWith('-')) return `\x1b[31m${INDENT}${text}\x1b[39m${NEWLINE}`;
+      if (line.startsWith('@@')) return `\x1b[36m${INDENT}${text}\x1b[39m${NEWLINE}`;
+      return `\x1b[2m${INDENT}${text}\x1b[22m${NEWLINE}`;
+    })
+    .join('');
+}
+
 /** A failure or note in red, on its own line. */
 /** Plain information lines (a command's output, a list to pick from), one per line. */
 export function infoAnsi(lines: readonly string[]): string {

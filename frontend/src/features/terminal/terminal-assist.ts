@@ -131,7 +131,16 @@ export type TerminalAssistEvent =
   | { readonly kind: 'step'; readonly text: string }
   | { readonly kind: 'progress'; readonly text: string }
   /** A message sent while the assistant worked reached the model (task 0355). */
-  | { readonly kind: 'steered'; readonly text: string };
+  | { readonly kind: 'steered'; readonly text: string }
+  /** A file the assistant changed or created after approval (task 0367), with its diff. */
+  | {
+      readonly kind: 'fileChanged';
+      readonly path: string;
+      readonly diff: string;
+      readonly added: number;
+      readonly removed: number;
+      readonly created: boolean;
+    };
 
 /** A saved assistant session, for `/resume` (task 0354). */
 export interface TerminalSavedSession {

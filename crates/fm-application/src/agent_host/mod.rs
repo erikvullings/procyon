@@ -99,6 +99,13 @@ impl FileTools for FolderTools {
         .await
     }
 
+    async fn footprint_path(&self, path: &str) -> Result<String, String> {
+        match &self.host {
+            Some(host) => host.footprint_path(path),
+            None => fm_agent::normalize_footprint_path(path),
+        }
+    }
+
     async fn read_whole(&self, path: &str, max: usize) -> Result<WholeText, String> {
         // `read_file` page by page, each continued at the offset its cut-off note names.
         let mut text = String::new();

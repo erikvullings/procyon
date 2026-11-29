@@ -7,7 +7,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::*;
-use crate::{Message, SkillCatalogue, Typed, TypedTool};
+use crate::{FileChange, Footprint, Message, SkillCatalogue, ToolEffect, Typed, TypedTool};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Failure;
@@ -223,6 +223,7 @@ async fn turn_with(host: &mut ScriptedModel, harness: &Harness, options: &TurnOp
             TurnEvent::Line(_)
             | TurnEvent::Progress(_)
             | TurnEvent::Steered(_)
+            | TurnEvent::FileChanged(_)
             | TurnEvent::LoopStopped(_) => None,
         })
         .collect();
@@ -701,4 +702,217 @@ async fn scripted_edit_with_indentation_difference_preserves_the_file_indent() {
         crate::match_edit("  one\n  two\n", &interrupt),
         Ok(("  three\n".to_owned(), crate::EditMatch::Indentation))
     );
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct Target {
+    /// The path.
+    path: String,
+}
+
+/// What the footprint tools did, in the order their runs started and ended.
+#[derive(Clone, Default)]
+struct Trace {
+    log: Arc<std::sync::Mutex<Vec<String>>>,
+    running: Arc<AtomicUsize>,
+    most: Arc<AtomicUsize>,
+}
+
+impl Trace {
+    async fn work(&self, what: &str) {
+        let now = self.running.fetch_add(1, Ordering::SeqCst) + 1;
+        self.most.fetch_max(now, Ordering::SeqCst);
+        self.log.lock().unwrap().push(format!("start {what}"));
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        self.log.lock().unwrap().push(format!("end {what}"));
+        self.running.fetch_sub(1, Ordering::SeqCst);
+    }
+
+    fn log(&self) -> Vec<String> {
+        self.log.lock().unwrap().clone()
+    }
+}
+
+/// Changes one file and publishes the change.
+struct Save(Trace);
+
+#[async_trait]
+impl TypedTool<Approval> for Save {
+    type Args = Target;
+
+    fn name(&self) -> &'static str {
+        "save"
+    }
+
+    fn description(&self) -> &'static str {
+        "Saves a file."
+    }
+
+    fn footprint(&self, args: &Target) -> Footprint {
+        Footprint::writing(&args.path)
+    }
+
+    async fn run_typed(&self, _ctx: &ToolContext<'_>, args: Target) -> ToolOutcome<Approval> {
+        self.0.work(&format!("save {}", args.path)).await;
+        ToolOutcome::Output(
+            ToolOutput::new("Saved", "Saved.").with_change(FileChange::between(
+                &args.path,
+                Some("old\n"),
+                "new secret diff\n",
+            )),
+        )
+    }
+}
+
+/// Looks at one file or folder.
+struct Peek(Trace);
+
+#[async_trait]
+impl TypedTool<Approval> for Peek {
+    type Args = Target;
+
+    fn name(&self) -> &'static str {
+        "peek"
+    }
+
+    fn description(&self) -> &'static str {
+        "Looks at a path."
+    }
+
+    fn effect(&self) -> ToolEffect {
+        ToolEffect::ReadOnly
+    }
+
+    fn footprint(&self, args: &Target) -> Footprint {
+        Footprint::reading(&args.path)
+    }
+
+    async fn run_typed(&self, _ctx: &ToolContext<'_>, args: Target) -> ToolOutcome<Approval> {
+        self.0.work(&format!("peek {}", args.path)).await;
+        ToolOutcome::output("Peeked", "Seen.")
+    }
+}
+
+async fn footprint_turn(calls: &str) -> (Run, ScriptedModel, Trace) {
+    let trace = Trace::default();
+    let mut registry = ToolRegistry::new();
+    registry
+        .register(Typed(Save(trace.clone())))
+        .register(Typed(Peek(trace.clone())));
+    let harness = Harness {
+        registry,
+        most_concurrent: Arc::clone(&trace.most),
+    };
+    let mut host = ScriptedModel::new(&[calls, "Done."]);
+    let run = turn_with(&mut host, &harness, &TurnOptions::default()).await;
+    (run, host, trace)
+}
+
+fn call(tool: &str, path: &str) -> String {
+    format!("TOOL {{\"tool\":\"{tool}\",\"path\":\"{path}\"}}")
+}
+
+#[tokio::test]
+async fn writes_to_different_files_run_together() {
+    let calls = format!("{}\n{}", call("save", "a.md"), call("save", "dir/b.md"));
+    let (run, host, trace) = footprint_turn(&calls).await;
+    assert_eq!(run.end, Ok(TurnEnd::Answer("Done.".into())));
+    assert_eq!(trace.most.load(Ordering::SeqCst), 2);
+    assert_eq!(host.results(), ["Saved.", "Saved."]);
+}
+
+#[tokio::test]
+async fn writes_to_one_file_run_in_reply_order() {
+    // `./a.md` and `a.md` are the same file once normalised.
+    let calls = format!("{}\n{}", call("save", "a.md"), call("save", "./a.md"));
+    let (_, _, trace) = footprint_turn(&calls).await;
+    assert_eq!(trace.most.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        trace.log(),
+        [
+            "start save a.md",
+            "end save a.md",
+            "start save ./a.md",
+            "end save ./a.md"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_write_under_a_folder_being_read_waits_for_the_read() {
+    let calls = format!("{}\n{}", call("peek", "docs"), call("save", "docs/a.md"));
+    let (_, _, trace) = footprint_turn(&calls).await;
+    assert_eq!(trace.most.load(Ordering::SeqCst), 1);
+    assert_eq!(trace.log()[1], "end peek docs");
+}
+
+#[tokio::test]
+async fn reads_of_unrelated_paths_and_a_write_run_together() {
+    let calls = format!(
+        "{}\n{}\n{}",
+        call("peek", "docs"),
+        call("peek", "src"),
+        call("save", "notes.md")
+    );
+    let (_, _, trace) = footprint_turn(&calls).await;
+    assert_eq!(trace.most.load(Ordering::SeqCst), 3);
+}
+
+#[tokio::test]
+async fn a_conflict_ends_the_batch_so_later_calls_do_not_jump_ahead() {
+    let calls = format!(
+        "{}\n{}\n{}",
+        call("save", "a.md"),
+        call("peek", "a.md"),
+        call("save", "b.md")
+    );
+    let (_, _, trace) = footprint_turn(&calls).await;
+    let log = trace.log();
+    let end_a = log
+        .iter()
+        .position(|entry| entry == "end save a.md")
+        .unwrap();
+    let start_peek = log
+        .iter()
+        .position(|entry| entry == "start peek a.md")
+        .unwrap();
+    assert!(end_a < start_peek, "{log:?}");
+}
+
+#[tokio::test]
+async fn a_footprint_outside_the_sandbox_is_refused_without_running() {
+    let calls = format!(
+        "{}\n{}",
+        call("save", "../escape.md"),
+        call("save", "ok.md")
+    );
+    let (run, host, trace) = footprint_turn(&calls).await;
+    assert_eq!(run.end, Ok(TurnEnd::Answer("Done.".into())));
+    let results = host.results();
+    assert!(
+        results[0].starts_with("Error: ../escape.md is outside"),
+        "{results:?}"
+    );
+    assert_eq!(results[1], "Saved.");
+    assert_eq!(trace.log(), ["start save ok.md", "end save ok.md"]);
+    assert_eq!(run.steps[0], "Could not run save");
+}
+
+#[tokio::test]
+async fn file_changes_reach_the_host_but_not_the_model() {
+    let (run, host, _) = footprint_turn(&call("save", "a.md")).await;
+    let changes: Vec<&FileChange> = run
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            TurnEvent::FileChanged(change) => Some(change),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(changes.len(), 1);
+    assert_eq!(changes[0].path, "a.md");
+    assert!(changes[0].diff.contains("+new secret diff"));
+    let everything = format!("{:?}", host.messages);
+    assert!(!everything.contains("secret diff"), "{everything}");
+    assert_eq!(host.results(), ["Saved."]);
 }

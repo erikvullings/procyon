@@ -16,11 +16,13 @@ use futures::channel::mpsc;
 use futures::future::{Either, select};
 use futures::stream;
 
+use crate::change::FileChange;
+use crate::footprint::{Footprint, Scope};
 use crate::message::ToolCallRecord;
 use crate::registry::{ParsedCall, ToolRegistry};
 use crate::stream::LineStreamer;
 use crate::text::truncate_to_bytes;
-use crate::tool::{ToolContext, ToolEffect, ToolOutcome, ToolOutput};
+use crate::tool::{ToolContext, ToolOutcome, ToolOutput};
 
 /// The model and the conversation of one agent.
 #[async_trait]
@@ -66,6 +68,9 @@ pub enum TurnEvent {
     LoopStopped(String),
     /// A message the person sent during the turn reached the model ([`TurnHost::take_steering`]).
     Steered(String),
+    /// A call changed a file (task 0367). Host-only: the model's result for the call is its text,
+    /// not this diff.
+    FileChanged(FileChange),
 }
 
 /// How a turn ended.
@@ -161,7 +166,8 @@ pub struct TurnOptions {
     pub max_steps: usize,
     /// Most calls run from one reply; later ones are ignored.
     pub max_calls_per_reply: usize,
-    /// Most read-only calls of one reply running at the same time.
+    /// Most calls of one reply running at the same time (calls whose footprints conflict never
+    /// do).
     pub max_concurrent_calls: usize,
     /// Longest tool result the model sees, in bytes; a longer one is cut with a note. `None`
     /// leaves the bound to the tools and the host.
@@ -357,10 +363,40 @@ impl RepeatedCalls {
     }
 }
 
-/// Runs the calls of one reply: consecutive read-only calls together (bounded), the others alone,
-/// results recorded in call order. A call that interrupts ends the turn once its batch is done:
-/// the calls of the batch that ran keep their results, later calls get the skipped message.
-/// `Some` when the turn ends.
+/// A call with what it touches. A refused footprint means the call does not run: the model gets
+/// the message as the call's result.
+type Scheduled<I> = (ParsedCall<I>, ToolCallRecord, Result<Footprint, String>);
+
+/// The footprint of `call` with its paths checked by the host's sandbox rules.
+async fn checked_footprint<I>(
+    ctx: &ToolContext<'_>,
+    call: &ParsedCall<I>,
+) -> Result<Footprint, String> {
+    let footprint = call.tool.footprint(&call.args);
+    Ok(Footprint {
+        reads: checked_scope(ctx, footprint.reads).await?,
+        writes: checked_scope(ctx, footprint.writes).await?,
+    })
+}
+
+async fn checked_scope(ctx: &ToolContext<'_>, scope: Scope) -> Result<Scope, String> {
+    let Scope::Paths(paths) = scope else {
+        return Ok(scope);
+    };
+    let mut checked = Vec::with_capacity(paths.len());
+    for path in paths {
+        checked.push(match ctx.files {
+            Some(files) => files.footprint_path(&path).await?,
+            None => crate::footprint::normalize_footprint_path(&path)?,
+        });
+    }
+    Ok(Scope::Paths(checked))
+}
+
+/// Runs the calls of one reply: consecutive calls whose footprints do not conflict together
+/// (bounded), the others in reply order, results recorded in call order. A call that interrupts
+/// ends the turn once its batch is done: the calls of the batch that ran keep their results,
+/// later calls get the skipped message. `Some` when the turn ends.
 async fn run_calls<H, I>(
     host: &mut H,
     ctx: &ToolContext<'_>,
@@ -373,12 +409,17 @@ where
     H: TurnHost,
     I: Send + 'static,
 {
-    let mut pending = calls.into_iter().zip(records).peekable();
+    let mut scheduled: Vec<Scheduled<I>> = Vec::with_capacity(calls.len());
+    for (call, record) in calls.into_iter().zip(records) {
+        let footprint = checked_footprint(ctx, &call).await;
+        scheduled.push((call, record, footprint));
+    }
+    let mut pending = scheduled.into_iter().peekable();
     let mut stop: Option<(ToolCallRecord, I)> = None;
     while let Some(first) = pending.next() {
         if host.is_cancelled() {
             // The calls that never ran still need their results.
-            for (_, record) in std::iter::once(first).chain(pending) {
+            for (_, record, _) in std::iter::once(first).chain(pending) {
                 host.push_result(&record, crate::message::NOT_RUN_RESULT);
             }
             return Some(TurnEnd::Cancelled);
@@ -389,7 +430,7 @@ where
                 "Stopped after repeated calls to {} returned the same result.",
                 first.1.name
             );
-            for (_, record) in std::iter::once(first).chain(pending) {
+            for (_, record, _) in std::iter::once(first).chain(pending) {
                 host.push_result(&record, crate::message::NOT_RUN_RESULT);
             }
             host.push_note(&note);
@@ -397,10 +438,15 @@ where
             return Some(TurnEnd::LoopStopped(note));
         }
         let mut keys = vec![key];
+        let mut prints: Vec<Footprint> = first.2.iter().cloned().collect();
         let mut batch = vec![first];
-        if batch[0].0.tool.effect() == ToolEffect::ReadOnly {
-            while let Some(next) = pending.next_if(|(call, _)| {
-                if call.tool.effect() != ToolEffect::ReadOnly {
+        // A refused call runs alone; so does one that may touch anything.
+        if !prints.is_empty() {
+            while let Some(next) = pending.next_if(|(call, _, footprint)| {
+                let Ok(footprint) = footprint else {
+                    return false;
+                };
+                if prints.iter().any(|taken| taken.conflicts_with(footprint)) {
                     return false;
                 }
                 let key = RepeatedCalls::key(call);
@@ -408,6 +454,7 @@ where
                     return false;
                 }
                 keys.push(key);
+                prints.push(footprint.clone());
                 true
             }) {
                 batch.push(next);
@@ -416,8 +463,15 @@ where
         let outcomes = run_batch(ctx, options, batch, on_event).await;
         for ((outcome, record), key) in outcomes.into_iter().zip(keys) {
             match outcome {
-                ToolOutcome::Output(ToolOutput { step, text }) => {
+                ToolOutcome::Output(ToolOutput {
+                    step,
+                    text,
+                    changes,
+                }) => {
                     on_event(TurnEvent::Step(step));
+                    for change in changes {
+                        on_event(TurnEvent::FileChanged(change));
+                    }
                     let mut result = result_for_model(options, &text);
                     if repeats.observe(key, &text) {
                         result.push('\n');
@@ -435,7 +489,7 @@ where
             }
         }
         if let Some((call, interrupt)) = stop {
-            for (_, record) in pending {
+            for (_, record, _) in pending {
                 host.push_result(&record, &options.skipped_calls_message);
             }
             return Some(TurnEnd::Interrupted { call, interrupt });
@@ -449,7 +503,7 @@ where
 async fn run_batch<I: Send + 'static>(
     ctx: &ToolContext<'_>,
     options: &TurnOptions,
-    batch: Vec<(ParsedCall<I>, ToolCallRecord)>,
+    batch: Vec<Scheduled<I>>,
     on_event: &mut (dyn FnMut(TurnEvent) + Send),
 ) -> Vec<(ToolOutcome<I>, ToolCallRecord)> {
     let (sender, mut reports) = mpsc::unbounded::<String>();
@@ -464,7 +518,15 @@ async fn run_batch<I: Send + 'static>(
     let call_ctx = &call_ctx;
     let mut work = pin!(
         stream::iter(batch)
-            .map(|(call, record)| async move { (call.tool.run(call_ctx, call.args).await, record) })
+            .map(|(call, record, footprint)| async move {
+                match footprint {
+                    Ok(_) => (call.tool.run(call_ctx, call.args).await, record),
+                    Err(refusal) => (
+                        ToolOutcome::error(format!("Could not run {}", record.name), refusal),
+                        record,
+                    ),
+                }
+            })
             .buffered(options.max_concurrent_calls.max(1))
             .collect::<Vec<_>>()
     );

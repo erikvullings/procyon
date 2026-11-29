@@ -12,6 +12,8 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use thiserror::Error;
 
+use crate::change::FileChange;
+use crate::footprint::{Footprint, normalize_footprint_path};
 use crate::notes::NotesAccess;
 use crate::skills::SkillCatalogue;
 use crate::store::StoreHandle;
@@ -24,6 +26,10 @@ pub struct ToolOutput {
     pub step: String,
     /// The result for the model.
     pub text: String,
+    /// Files this call changed. Host-only: the loop reports them as
+    /// [`TurnEvent::FileChanged`](crate::TurnEvent::FileChanged) and never shows them to the
+    /// model, whose view of the change is `text`.
+    pub changes: Vec<FileChange>,
 }
 
 impl ToolOutput {
@@ -32,7 +38,15 @@ impl ToolOutput {
         Self {
             step: step.into(),
             text: text.into(),
+            changes: Vec::new(),
         }
+    }
+
+    /// The same output reporting that it changed `change`.
+    #[must_use]
+    pub fn with_change(mut self, change: FileChange) -> Self {
+        self.changes.push(change);
+        self
     }
 
     /// An error for the model, prefixed so it reads as one.
@@ -107,6 +121,13 @@ pub trait FileTools: Send + Sync {
     async fn read_file(&self, path: &str, offset: usize) -> ToolOutput;
     /// Finds lines containing `pattern`.
     async fn grep(&self, pattern: &str, path: Option<&str>) -> ToolOutput;
+    /// `path` as the sandbox reads it, for the footprint of a call (task 0367): relative to the
+    /// working folder, inside it, symlinks resolved. `Err` holds the message for the model. The
+    /// default checks the path without touching the disk; hosts that can resolve symlinks
+    /// override it.
+    async fn footprint_path(&self, path: &str) -> Result<String, String> {
+        normalize_footprint_path(path)
+    }
     /// The whole text of a file (a document converted), up to about `max` bytes, for a tool that
     /// hands it to a model call of its own instead of the conversation. `Err` holds the message
     /// for the model. Hosts that cannot do this keep the default.
@@ -212,6 +233,13 @@ pub trait AgentTool<I>: Send + Sync {
     fn effect(&self) -> ToolEffect {
         ToolEffect::Exclusive
     }
+    /// What a call with these (raw) arguments reads and changes, so calls on different files can
+    /// run together (task 0367). Paths are checked by the loop before any conflict check. The
+    /// default follows [`effect`](Self::effect): read-only tools read anything and change
+    /// nothing, all others may touch anything and run alone.
+    fn footprint(&self, _args: &Value) -> Footprint {
+        Footprint::for_effect(self.effect())
+    }
     /// Canonical arguments used for validation and repeat detection.
     fn normalize_arguments(&self, args: Value) -> Result<Value, ArgumentError> {
         Ok(args)
@@ -236,6 +264,11 @@ pub trait TypedTool<I>: Send + Sync {
     /// Whether the tool may run alongside other read-only calls.
     fn effect(&self) -> ToolEffect {
         ToolEffect::Exclusive
+    }
+    /// What a call reads and changes (see [`AgentTool::footprint`]); the default follows
+    /// [`effect`](Self::effect).
+    fn footprint(&self, _args: &Self::Args) -> Footprint {
+        Footprint::for_effect(self.effect())
     }
     /// JSON Schema of the arguments; derived from `Args` unless overridden.
     fn input_schema(&self) -> Value {
@@ -272,6 +305,17 @@ where
 
     fn effect(&self) -> ToolEffect {
         self.0.effect()
+    }
+
+    fn footprint(&self, args: &Value) -> Footprint {
+        match self
+            .normalize_arguments(args.clone())
+            .and_then(|args| serde_json::from_value::<T::Args>(args).map_err(ArgumentError::from))
+        {
+            Ok(args) => self.0.footprint(&args),
+            // Arguments that do not decode never run the tool; the safe footprint costs nothing.
+            Err(_) => Footprint::anything(),
+        }
     }
 
     fn normalize_arguments(&self, args: Value) -> Result<Value, ArgumentError> {

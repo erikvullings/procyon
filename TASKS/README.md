@@ -605,7 +605,7 @@ subtask block (0299–0303) and the earlier corpus-themes follow-ups.
 - [x] 0364 Command approvals that explain what the command does *(frontend, backend, agent — model's explanation plus Procyon's own effects summary of shell lines and scripts; read-only scripts run without asking)*
 - [x] 0365 "Look things up" toggle, and local pages the person names *(frontend, backend, agent — tooltip; local hosts read only when named in the person's own words, metadata never; needs 0363)*
 - [ ] 0366 Recorded model exchanges for offline agent tests *(backend, agent, medium — cassette recorder and replay through `ScriptedModel`, redacted, opt-in via the eval runner; needs 0360)*
-- [ ] 0367 Tool footprints and structured file results *(backend, agent, frontend, medium — reads/writes footprints so disjoint calls run together; `FileChange` as host-only metadata for diffs; needs 0340, 0352)*
+- [x] 0367 Tool footprints and structured file results *(backend, agent, frontend, medium — reads/writes footprints so disjoint calls run together; `FileChange` as host-only metadata for diffs; needs 0340, 0352)*
 - [ ] 0368 Structured final answers from agent turns *(backend, agent, medium — output schema with reprompts and no unvalidated answers; 0326 adopts it; needs 0341)*
 - [ ] 0369 Full JSON Schema validation of tool arguments *(backend, agent, low — validate after alias and repair, before the tool runs; needs 0360)*
 - [ ] 0370 Refreshable tool sources for the agent, including MCP *(backend, agent, settings, medium — generation tokens and liveness; MCP client with per-server trust and approval; needs 0339)*

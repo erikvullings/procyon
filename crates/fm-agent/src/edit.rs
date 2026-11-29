@@ -8,6 +8,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use thiserror::Error;
 
+use crate::footprint::Footprint;
 use crate::paths::is_secret_name;
 use crate::tool::{ToolContext, ToolEffect, ToolOutcome, TypedTool};
 
@@ -314,6 +315,10 @@ impl<I: From<EditRequest> + Send + 'static> TypedTool<I> for EditFile {
 
     fn effect(&self) -> ToolEffect {
         ToolEffect::Exclusive
+    }
+
+    fn footprint(&self, args: &EditFileArgs) -> Footprint {
+        Footprint::writing(args.path.trim())
     }
 
     async fn run_typed(&self, _ctx: &ToolContext<'_>, args: EditFileArgs) -> ToolOutcome<I> {

@@ -45,10 +45,7 @@ impl RemoteSandbox {
                 Err(ToolError::RemoteGrep),
             ),
         };
-        ToolOutput {
-            step,
-            text: result.unwrap_or_else(|error| error_text(&error)),
-        }
+        ToolOutput::new(step, result.unwrap_or_else(|error| error_text(&error)))
     }
 
     /// The text of a file inside the folder, for `@path` mentions.

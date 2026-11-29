@@ -102,10 +102,7 @@ impl Documents {
             .read(host, path, offset.unwrap_or(0))
             .await
             .unwrap_or_else(|error| error_text(&error));
-        Some(ToolOutput {
-            step: format!("Read {path}"),
-            text,
-        })
+        Some(ToolOutput::new(format!("Read {path}"), text))
     }
 
     /// The text of a document from byte `offset` of its converted text, bounded and redacted.

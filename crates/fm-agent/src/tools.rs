@@ -6,6 +6,7 @@ use async_trait::async_trait;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
+use crate::footprint::Footprint;
 use crate::notes::{NoteProposal, NoteToolCall};
 use crate::tool::{ToolContext, ToolEffect, ToolOutcome, TypedTool};
 
@@ -43,6 +44,10 @@ impl<I: Send + 'static> TypedTool<I> for ListDir {
 
     fn effect(&self) -> ToolEffect {
         ToolEffect::ReadOnly
+    }
+
+    fn footprint(&self, args: &ListDirArgs) -> Footprint {
+        Footprint::reading(&args.path)
     }
 
     async fn run_typed(&self, ctx: &ToolContext<'_>, args: ListDirArgs) -> ToolOutcome<I> {
@@ -88,6 +93,10 @@ impl<I: Send + 'static> TypedTool<I> for ReadFile {
         ToolEffect::ReadOnly
     }
 
+    fn footprint(&self, args: &ReadFileArgs) -> Footprint {
+        Footprint::reading(&args.path)
+    }
+
     async fn run_typed(&self, ctx: &ToolContext<'_>, args: ReadFileArgs) -> ToolOutcome<I> {
         const STEP: &str = "Read a file";
         if args.path.trim().is_empty() {
@@ -131,6 +140,10 @@ impl<I: Send + 'static> TypedTool<I> for Grep {
 
     fn effect(&self) -> ToolEffect {
         ToolEffect::ReadOnly
+    }
+
+    fn footprint(&self, args: &GrepArgs) -> Footprint {
+        Footprint::reading(args.path.as_deref().unwrap_or("."))
     }
 
     async fn run_typed(&self, ctx: &ToolContext<'_>, args: GrepArgs) -> ToolOutcome<I> {

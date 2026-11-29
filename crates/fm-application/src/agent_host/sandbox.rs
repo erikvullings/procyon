@@ -101,10 +101,7 @@ impl Sandbox {
                 self.grep(pattern, path.as_deref().unwrap_or(".")),
             ),
         };
-        ToolOutput {
-            step,
-            text: result.unwrap_or_else(|error| error_text(&error)),
-        }
+        ToolOutput::new(step, result.unwrap_or_else(|error| error_text(&error)))
     }
 
     /// The text of a file inside the folder, for `@path` mentions. `None` when it cannot be read.
@@ -129,6 +126,54 @@ impl Sandbox {
         url::Url::from_file_path(&path)
             .map(String::from)
             .map_err(|()| ToolError::Unreadable(name))
+    }
+
+    /// `relative` for the footprint of a call (task 0367): checked like [`resolve`](Self::resolve)
+    /// but the path may not exist yet (a file about to be written). The longest existing part is
+    /// resolved through symlinks and must stay inside the folder; the rest is kept as written.
+    pub(crate) fn footprint_path(&self, relative: &str) -> Result<String, String> {
+        // The lexical check refuses names and escapes; the disk decides what `..` after a symlink
+        // means, exactly as it does for the tool's own `resolve`.
+        fm_agent::normalize_footprint_path(relative)?;
+        let outside = || format!("{relative} is outside the working folder.");
+        let mut existing = self.root.join(relative.trim());
+        let mut missing = Vec::new();
+        let real = loop {
+            match existing.canonicalize() {
+                Ok(real) => break real,
+                Err(_) => {
+                    // A missing part cannot be resolved, so it may not hide a `..`.
+                    let name = existing.file_name().ok_or_else(outside)?.to_owned();
+                    if name == ".." {
+                        return Err(outside());
+                    }
+                    missing.push(name);
+                    if !existing.pop() {
+                        return Err(outside());
+                    }
+                }
+            }
+        };
+        let inside = real.strip_prefix(&self.root).map_err(|_| outside())?;
+        let mut parts: Vec<String> = inside
+            .components()
+            .map(|part| part.as_os_str().to_string_lossy().into_owned())
+            .collect();
+        parts.extend(
+            missing
+                .iter()
+                .rev()
+                .map(|part| part.to_string_lossy().into_owned()),
+        );
+        if parts.iter().any(|part| is_credential_folder(part)) {
+            return Err(format!("{relative} is not available."));
+        }
+        if let Some(name) = parts.last()
+            && is_secret_name(name)
+        {
+            return Err(format!("{relative} may hold secrets."));
+        }
+        Ok(parts.join("/"))
     }
 
     /// The canonical path of `relative`, which must stay inside the folder and avoid credential
@@ -368,6 +413,15 @@ impl ToolHost {
         }
     }
 
+    /// `relative` as the footprint of a call: inside the folder, symlinks resolved for a local
+    /// folder (remote folders are checked by name only).
+    pub(crate) fn footprint_path(&self, relative: &str) -> Result<String, String> {
+        match self {
+            Self::Local(sandbox) => sandbox.footprint_path(relative),
+            Self::Remote(_) => fm_agent::normalize_footprint_path(relative),
+        }
+    }
+
     /// Runs one read-only tool.
     pub(crate) async fn run(&self, call: FileCall) -> ToolOutput {
         match self {
@@ -375,10 +429,7 @@ impl ToolHost {
                 let sandbox = sandbox.clone();
                 tokio::task::spawn_blocking(move || sandbox.run(&call))
                     .await
-                    .unwrap_or_else(|_| ToolOutput {
-                        step: "Tool".to_owned(),
-                        text: "Error: the tool failed.".to_owned(),
-                    })
+                    .unwrap_or_else(|_| ToolOutput::error("Tool", "the tool failed."))
             }
             Self::Remote(remote) => remote.run(&call).await,
         }

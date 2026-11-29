@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   createAnswerStream,
+  diffAnsi,
   noticeAnsi,
   questionAnsi,
   renderAnswerAnsi,
@@ -122,5 +123,25 @@ describe('createAnswerStream', () => {
 
   it('collapses repeated blank lines and strips control characters', () => {
     expect(feed(['a', '', '', 'b\x1b[2J'])).toBe('  a\r\n\r\n  b[2J\r\n');
+  });
+});
+
+describe('diffAnsi', () => {
+  it('colours added and removed lines and dims the file header', () => {
+    const text = diffAnsi('--- a.md\n+++ a.md\n@@ -1 +1 @@\n-old\n+new\n ctx\n');
+    expect(text).toContain('\x1b[2m  --- a.md\x1b[22m\r\n');
+    expect(text).toContain('\x1b[31m  -old\x1b[39m\r\n');
+    expect(text).toContain('\x1b[32m  +new\x1b[39m\r\n');
+    expect(text.endsWith('\r\n')).toBe(true);
+  });
+
+  it('keeps removed lines that start with dashes red', () => {
+    const text = diffAnsi('--- a.md\n+++ a.md\n@@ -1 +1 @@\n----\n+++x\n');
+    expect(text).toContain('\x1b[31m  ----\x1b[39m\r\n');
+    expect(text).toContain('\x1b[32m  +++x\x1b[39m\r\n');
+  });
+
+  it('writes nothing for an empty diff', () => {
+    expect(diffAnsi('')).toBe('');
   });
 });

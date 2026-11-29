@@ -26,6 +26,7 @@ import { handleTextareaLineKey } from '../../utilities/textarea-line-key';
 import { thinkingLabel } from '../settings/llm-role-management';
 import {
   createAnswerStream,
+  diffAnsi,
   infoAnsi,
   noticeAnsi,
   questionAnsi,
@@ -890,6 +891,10 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
         return;
       }
       streamed = true;
+      if (event.kind === 'fileChanged') {
+        writeOutput(diffAnsi(event.diff));
+        return;
+      }
       writeOutput(event.kind === 'step' ? stepsAnsi([event.text]) : answer.line(event.text));
     };
     attrs.client

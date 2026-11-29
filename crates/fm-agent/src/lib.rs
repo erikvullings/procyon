@@ -44,8 +44,10 @@
 //! must act (approve a command, review a draft). Interrupts are the registry's type parameter `I`;
 //! the built-in tools that interrupt need `I: From<CommandRequest>` or `I: From<NoteProposal>`.
 
+mod change;
 mod compact;
 mod edit;
+mod footprint;
 mod frontmatter;
 mod instructions;
 mod message;
@@ -65,6 +67,7 @@ mod tools;
 mod turn;
 mod web;
 
+pub use self::change::{FileChange, fingerprint};
 pub use self::compact::{
     COMPACT_AT_PERCENT, COMPACTED_INTRO, Compaction, KEEP_AFTER_COMPACTING_PERCENT, compact,
     compaction_cut, needs_compaction, summarize_conversation,
@@ -73,6 +76,7 @@ pub use self::edit::{
     EditError, EditFile, EditMatch, EditRequest, MAX_EDIT_TEXT_BYTES, MAX_EDITED_FILE_BYTES,
     apply_edit, match_edit,
 };
+pub use self::footprint::{Footprint, Scope, normalize_footprint_path};
 pub use self::instructions::{
     INSTRUCTION_FILE_NAMES, InstructionFile, InstructionSource, MAX_INSTRUCTION_BYTES,
     instruction_candidates, instructions_section, read_instructions,

@@ -17,7 +17,7 @@ fn sandbox() -> (tempfile::TempDir, Sandbox) {
 #[test]
 fn list_dir_names_entries_sorted_with_folders_marked() {
     let (_dir, sandbox) = sandbox();
-    let ToolOutput { step, text } = sandbox.run(&FileCall::ListDir { path: ".".into() });
+    let ToolOutput { step, text, .. } = sandbox.run(&FileCall::ListDir { path: ".".into() });
     assert_eq!(step, "Listed .");
     assert_eq!(text, "a.txt\nb.txt\nnode_modules/\nsrc/");
 }
@@ -51,10 +51,50 @@ fn a_symlink_leading_out_is_refused() {
 }
 
 #[test]
+fn a_footprint_path_may_name_a_file_that_does_not_exist_yet() {
+    let (dir, sandbox) = sandbox();
+    fs::create_dir(dir.path().join("docs")).unwrap();
+    assert_eq!(
+        sandbox.footprint_path("./docs/new.md").as_deref(),
+        Ok("docs/new.md")
+    );
+    assert_eq!(
+        sandbox.footprint_path("docs/x/y.md").as_deref(),
+        Ok("docs/x/y.md")
+    );
+    assert_eq!(sandbox.footprint_path(".").as_deref(), Ok(""));
+    assert!(sandbox.footprint_path("../x.md").is_err());
+    assert!(sandbox.footprint_path(".env").is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_footprint_path_follows_symlinks_and_refuses_a_way_out() {
+    let (dir, sandbox) = sandbox();
+    fs::create_dir(dir.path().join("real")).unwrap();
+    std::os::unix::fs::symlink(dir.path().join("real"), dir.path().join("alias")).unwrap();
+    // The alias and the real folder are one place, so writes through both conflict.
+    assert_eq!(
+        sandbox.footprint_path("alias/a.md").as_deref(),
+        Ok("real/a.md")
+    );
+    let outside = tempfile::tempdir().unwrap();
+    std::os::unix::fs::symlink(outside.path(), dir.path().join("link")).unwrap();
+    assert!(sandbox.footprint_path("link/o.txt").is_err());
+    // `..` after a symlink means the link target's parent, as it does for the tools.
+    fs::create_dir_all(dir.path().join("real/deep")).unwrap();
+    std::os::unix::fs::symlink(dir.path().join("real/deep"), dir.path().join("down")).unwrap();
+    assert_eq!(
+        sandbox.footprint_path("down/../a.md").as_deref(),
+        Ok("real/a.md")
+    );
+}
+
+#[test]
 fn read_file_returns_redacted_bounded_text() {
     let (dir, sandbox) = sandbox();
     fs::write(dir.path().join("conf.txt"), "TOKEN=abc\nname=x\n").unwrap();
-    let ToolOutput { step, text } = sandbox.run(&FileCall::ReadFile {
+    let ToolOutput { step, text, .. } = sandbox.run(&FileCall::ReadFile {
         path: "conf.txt".into(),
         offset: None,
     });
@@ -108,7 +148,7 @@ fn secret_looking_and_binary_files_are_not_read() {
 #[test]
 fn grep_finds_lines_and_skips_build_folders() {
     let (_dir, sandbox) = sandbox();
-    let ToolOutput { step, text } = sandbox.run(&FileCall::Grep {
+    let ToolOutput { step, text, .. } = sandbox.run(&FileCall::Grep {
         pattern: "NEEDLE".into(),
         path: None,
     });

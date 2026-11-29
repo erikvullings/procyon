@@ -18,8 +18,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 
 use fm_agent::{
-    Message, SkillIndex, ToolCallRecord, ToolCalling, ToolContext, ToolRegistry, ToolSpec, TurnEnd,
-    TurnEvent, TurnHost, TurnOptions, compose_system_prompt, run_turn,
+    FileChange, Message, SkillIndex, ToolCallRecord, ToolCalling, ToolContext, ToolRegistry,
+    ToolSpec, TurnEnd, TurnEvent, TurnHost, TurnOptions, compose_system_prompt, run_turn,
 };
 
 pub(crate) use fm_agent::{NotesAccess, redact_secrets};
@@ -540,6 +540,7 @@ async fn ask_turn(
                 }
                 TurnEvent::Progress(text) => TerminalAssistEventDto::Progress { text },
                 TurnEvent::Steered(text) => TerminalAssistEventDto::Steered { text },
+                TurnEvent::FileChanged(change) => file_changed_event(&change, false),
             });
         })
         .await?;
@@ -592,9 +593,9 @@ async fn ask_turn(
                     Ok(pending) => {
                         let asked = TerminalEditRequestDto {
                             path: pending.path.clone(),
-                            diff: pending.diff.clone(),
-                            added: u32::try_from(pending.added).unwrap_or(u32::MAX),
-                            removed: u32::try_from(pending.removed).unwrap_or(u32::MAX),
+                            diff: pending.change.diff.clone(),
+                            added: u32::try_from(pending.change.added).unwrap_or(u32::MAX),
+                            removed: u32::try_from(pending.change.removed).unwrap_or(u32::MAX),
                         };
                         sessions.hold_edit(&id, pending);
                         return Ok(TerminalAssistReplyDto {
@@ -723,7 +724,13 @@ async fn create_file(
         }
     };
     let (step, text) = match result {
-        Ok(created) => (created.step(), created.result()),
+        Ok(created) => {
+            // The file holds the redacted text, so the diff shown does too.
+            let change =
+                FileChange::between(&created.tool_path, None, &redact_secrets(&pending.content));
+            on_event(file_changed_event(&change, true));
+            (created.step(), created.result())
+        }
         Err(error) => (
             format!("Could not create {}", pending.name),
             format!("Error: {error}"),
@@ -780,7 +787,10 @@ async fn write_edit(
     steps: &mut Vec<String>,
 ) {
     let (step, text) = match edit::apply(providers, pending).await {
-        Ok(()) => (pending.step(), pending.result()),
+        Ok(()) => {
+            on_event(file_changed_event(&pending.change, false));
+            (pending.step(), pending.result())
+        }
         Err(error) => (
             format!("Could not edit {}", pending.path),
             format!("Error: {error}"),
@@ -789,6 +799,17 @@ async fn write_edit(
     on_event(TerminalAssistEventDto::Step { text: step.clone() });
     steps.push(step);
     sessions.push_tool(id, &text);
+}
+
+/// What the person is shown for a file that was written (task 0367).
+fn file_changed_event(change: &FileChange, created: bool) -> TerminalAssistEventDto {
+    TerminalAssistEventDto::FileChanged {
+        path: change.path.clone(),
+        diff: change.diff.clone(),
+        added: u32::try_from(change.added).unwrap_or(u32::MAX),
+        removed: u32::try_from(change.removed).unwrap_or(u32::MAX),
+        created,
+    }
 }
 
 fn stopped(text: String, steps: Vec<String>) -> TerminalAssistReplyDto {
@@ -2056,6 +2077,7 @@ mod tests {
                 | TerminalAssistEventDto::Step { text }
                 | TerminalAssistEventDto::Progress { text }
                 | TerminalAssistEventDto::Steered { text } => text,
+                TerminalAssistEventDto::FileChanged { path, .. } => path,
             })
             .collect();
         assert_eq!(texts, ["Config:", "{\"name\": \"x\"}", "that is all"]);
@@ -2535,6 +2557,43 @@ mod tests {
             std::fs::read_to_string(&file).unwrap(),
             "# Notes\nNew line.\nEnd.\n"
         );
+    }
+
+    #[tokio::test]
+    async fn an_approved_edit_reports_its_diff_to_the_person_not_the_model() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("notes.md"), "# Notes\nOld line.\nEnd.\n").unwrap();
+        let fake = scripted(&[EDIT_NOTES, "Done."]);
+        let sessions = Sessions::default();
+        ask_local(&fake, &sessions, writing_request("t", "fix it", dir.path())).await;
+        let mut events = Vec::new();
+        reply_streaming_in(
+            &fake,
+            &local_providers(),
+            &sessions,
+            None,
+            edit_decision("t", dir.path(), TerminalWriteDecisionDto::Question),
+            &mut |event| events.push(event),
+        )
+        .await
+        .unwrap();
+        let changed: Vec<_> = events
+            .iter()
+            .filter_map(|event| match event {
+                TerminalAssistEventDto::FileChanged {
+                    path,
+                    diff,
+                    created,
+                    ..
+                } => Some((path.as_str(), diff.as_str(), *created)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(changed.len(), 1, "{events:?}");
+        assert_eq!((changed[0].0, changed[0].2), ("notes.md", false));
+        assert!(changed[0].1.contains("-Old line.\n+New line.\n"));
+        let conversation = format!("{:?}", sessions.messages("t"));
+        assert!(!conversation.contains("+New line."), "{conversation}");
     }
 
     #[tokio::test]
