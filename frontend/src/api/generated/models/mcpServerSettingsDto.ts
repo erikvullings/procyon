@@ -8,6 +8,12 @@ import type { McpTransportSettingsDto } from './mcpTransportSettingsDto.ts';
  * One configured MCP server (task 0370).
  */
 export interface McpServerSettingsDto {
+  /**
+     * How long a call may stay silent before it is given up, in seconds (5 to 1800); progress the
+     * server reports starts the wait over.
+     * @minimum 0
+     */
+  callTimeoutSeconds?: number;
   /** Whether the app connects to it. Off for a new server. */
   enabled?: boolean;
   /** Names its tools: letters, digits, `_` and `-`. */

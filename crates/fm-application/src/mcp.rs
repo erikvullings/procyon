@@ -5,14 +5,15 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use fm_agent::SourceRegistry;
 use fm_credentials::{
     CredentialError, CredentialRef, CredentialStore, SecretMaterial, StoreCredentialRequest,
 };
 use fm_mcp::{
-    HttpConfig, HttpTransport, McpError, McpHandle, Policy, SourceStatus, StdioConfig,
-    StdioTransport, Transport, TransportFactory, spawn_source,
+    ClientOptions, HttpConfig, HttpTransport, McpError, McpHandle, Policy, SourceStatus,
+    StdioConfig, StdioTransport, Transport, TransportFactory, spawn_source,
 };
 use fm_settings::{McpSecretSetting, McpServerSettings, McpTransportSettings};
 use fm_transport_dto::{McpServerStateDto, McpServerStatusDto};
@@ -119,7 +120,13 @@ impl McpManager {
                 server.trusted,
                 self.factory(server.clone()),
                 Arc::clone(&self.sources),
-                Policy::default(),
+                Policy {
+                    client: ClientOptions {
+                        call_timeout: Duration::from_secs(u64::from(server.call_timeout_secs)),
+                        ..ClientOptions::default()
+                    },
+                    ..Policy::default()
+                },
             );
             self.lock().insert(
                 server.name.clone(),
@@ -193,6 +200,39 @@ impl McpManager {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .insert(secret);
         Ok(secret)
+    }
+
+    /// Deletes a secret that was stored for a server that is not saved: one this manager stored
+    /// and no saved server refers to (`referenced`, asked again after the secret stopped counting
+    /// as ours, so a save that raced with this call keeps it). Anything else is left alone, so this
+    /// can never remove another credential or one a server still uses. `true` when it was deleted.
+    pub(crate) async fn discard_secret(
+        &self,
+        secret: Uuid,
+        referenced: impl Fn() -> HashSet<Uuid>,
+    ) -> bool {
+        if referenced().contains(&secret) {
+            return false;
+        }
+        let was_issued = self
+            .issued
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&secret);
+        if !was_issued {
+            return false;
+        }
+        // From here a save that names the secret is refused (it is no longer ours). One that landed
+        // just before is seen now, and the secret stays.
+        if referenced().contains(&secret) {
+            self.issued
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .insert(secret);
+            return false;
+        }
+        self.delete_secrets([secret]).await;
+        true
     }
 
     /// Whether `secret` is one this manager stored. A saved server may refer only to such a
@@ -295,6 +335,7 @@ mod tests {
             },
             enabled,
             trusted: false,
+            call_timeout_secs: 60,
         }
     }
 
@@ -328,6 +369,43 @@ mod tests {
         .unwrap_err();
         assert!(error.to_string().contains("API_KEY"), "{error}");
         assert!(!error.to_string().contains("hunter2"));
+    }
+
+    #[tokio::test]
+    async fn only_an_unreferenced_secret_this_manager_stored_can_be_discarded() {
+        let (manager, store) = manager();
+        let secret = manager.store_secret("MCP x: K", "v").await.unwrap();
+        let foreign = store
+            .store(StoreCredentialRequest::new(
+                "an SFTP password",
+                SecretMaterial::password("p"),
+            ))
+            .await
+            .unwrap()
+            .into_inner();
+        let in_use: HashSet<Uuid> = [secret].into();
+        // A saved server still uses it, and a credential that is not ours is never touched.
+        assert!(!manager.discard_secret(secret, || in_use.clone()).await);
+        assert!(!manager.discard_secret(foreign, HashSet::new).await);
+        assert!(store.resolve(&CredentialRef::from(foreign)).await.is_ok());
+        // Unsaved, it goes, once.
+        assert!(manager.discard_secret(secret, HashSet::new).await);
+        assert!(store.resolve(&CredentialRef::from(secret)).await.is_err());
+        assert!(!manager.discard_secret(secret, HashSet::new).await);
+        // A save that lands while the secret is being discarded keeps it.
+        let racing = manager.store_secret("MCP y: K", "w").await.unwrap();
+        let calls = std::cell::Cell::new(0);
+        let saved_meanwhile = || {
+            calls.set(calls.get() + 1);
+            if calls.get() == 1 {
+                HashSet::new()
+            } else {
+                [racing].into()
+            }
+        };
+        assert!(!manager.discard_secret(racing, saved_meanwhile).await);
+        assert!(manager.issued(racing));
+        assert!(store.resolve(&CredentialRef::from(racing)).await.is_ok());
     }
 
     #[tokio::test]

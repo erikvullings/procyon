@@ -149,6 +149,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(routes::semantic_vocabulary::delete))
         .routes(utoipa_axum::routes!(routes::mcp::mcp_server_status))
         .routes(utoipa_axum::routes!(routes::mcp::store_mcp_secret))
+        .routes(utoipa_axum::routes!(routes::mcp::discard_mcp_secret))
         .routes(utoipa_axum::routes!(routes::settings::get_settings))
         .routes(utoipa_axum::routes!(
             routes::system_location::get_system_locations
@@ -547,6 +548,13 @@ pub fn openapi_document() -> utoipa::openapi::OpenApi {
 /// request into a [`FileManagerService`] call and back into a DTO; no
 /// filesystem logic lives in this crate (spec §3 rule 2).
 pub fn build_router(config: &ServerConfig) -> Router {
+    build_router_with_service(config, build_service(config))
+}
+
+/// Builds the application service the server runs on. A host that wants to stop the service's
+/// background work (the MCP tool servers) when it shuts down keeps the handle and builds the router
+/// with [`build_router_with_service`].
+pub fn build_service(config: &ServerConfig) -> Arc<FileManagerService> {
     // Browser clients browse the server process's filesystem, so discovery and
     // platform actions describe that machine rather than the browser device.
     let service = FileManagerService::from_config(
@@ -572,7 +580,7 @@ pub fn build_router(config: &ServerConfig) -> Router {
             service
         }
     };
-    build_router_with_service(config, Arc::new(service))
+    Arc::new(service)
 }
 
 /// Builds the Axum router around an existing application service.

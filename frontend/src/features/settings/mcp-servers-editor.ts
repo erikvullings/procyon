@@ -1,6 +1,7 @@
 import m, { type FactoryComponent } from 'mithril';
 import { FlatButton, Switch } from 'mithril-materialized';
 import type { FileManagerClient } from '../../api/client/file-manager-client';
+import { DEFAULT_MCP_CALL_TIMEOUT_SECONDS } from '../../api/client/settings-mapping';
 import { t } from '../../i18n';
 import type { McpSecretSetting, McpServerSettings, McpServerStatus } from '../../models';
 
@@ -8,6 +9,11 @@ export interface McpServersEditorAttrs {
   readonly client: FileManagerClient;
   readonly servers: readonly McpServerSettings[];
   readonly onChange: (servers: readonly McpServerSettings[]) => void;
+  /**
+   * Told of each secret stored for a server that is not saved yet. The settings dialog discards
+   * what is still unused when it is cancelled or closed.
+   */
+  readonly onSecretStored?: ((secret: string) => void) | undefined;
 }
 
 /** A server name is the start of its tools' names (task 0370). */
@@ -27,6 +33,7 @@ interface Draft {
   command: string;
   args: string;
   url: string;
+  timeout: string;
   secrets: SecretRow[];
 }
 
@@ -36,8 +43,27 @@ const emptyDraft = (): Draft => ({
   command: '',
   args: '',
   url: '',
+  timeout: String(DEFAULT_MCP_CALL_TIMEOUT_SECONDS),
   secrets: [],
 });
+
+/** Shortest and longest timeout the backend accepts, in seconds. */
+const MIN_TIMEOUT = 5;
+const MAX_TIMEOUT = 1800;
+
+/** What the person typed as seconds, brought into the accepted range. */
+function timeoutSeconds(text: string): number {
+  const seconds = Math.round(Number(text));
+  if (!Number.isFinite(seconds)) return DEFAULT_MCP_CALL_TIMEOUT_SECONDS;
+  return Math.min(MAX_TIMEOUT, Math.max(MIN_TIMEOUT, seconds));
+}
+
+/** The credential references a server holds. */
+function secretsOf(server: McpServerSettings): string[] {
+  const entries =
+    server.transport.kind === 'stdio' ? server.transport.env : server.transport.headers;
+  return entries.map((entry) => entry.secret);
+}
 
 /** What the person sees of how a server is reached: never a secret, only names. */
 export function transportSummary(server: McpServerSettings): string {
@@ -103,14 +129,15 @@ export const McpServersEditor: FactoryComponent<McpServersEditorAttrs> = () => {
     adding = true;
     error = undefined;
     m.redraw();
+    const secrets: McpSecretSetting[] = [];
     try {
-      const secrets: McpSecretSetting[] = [];
       for (const row of draft.secrets.filter((row) => row.name.trim() !== '' && row.value !== '')) {
         const secret = await attrs.client.storeMcpSecret(
           `MCP ${name}: ${row.name.trim()}`,
           row.value,
         );
         secrets.push({ name: row.name.trim(), secret });
+        attrs.onSecretStored?.(secret);
       }
       const server: McpServerSettings =
         draft.kind === 'stdio'
@@ -124,16 +151,22 @@ export const McpServersEditor: FactoryComponent<McpServersEditorAttrs> = () => {
               },
               enabled: false,
               trusted: false,
+              callTimeoutSeconds: timeoutSeconds(draft.timeout),
             }
           : {
               name,
               transport: { kind: 'http', url: target, headers: secrets },
               enabled: false,
               trusted: false,
+              callTimeoutSeconds: timeoutSeconds(draft.timeout),
             };
       attrs.onChange([...attrs.servers, server]);
       draft = emptyDraft();
     } catch {
+      // A server that could not be added leaves none of its secrets behind.
+      await Promise.all(
+        secrets.map((stored) => attrs.client.discardMcpSecret(stored.secret).catch(() => false)),
+      );
       error = t('mcpServers', 'storeFailed');
     } finally {
       adding = false;
@@ -234,10 +267,30 @@ export const McpServersEditor: FactoryComponent<McpServersEditorAttrs> = () => {
                         onchange: (trusted: boolean) => replace(server.name, { trusted }),
                       }),
                     ),
+                    m('label.fm-mcp-timeout', { title: t('mcpServers', 'callTimeoutHint') }, [
+                      m('span', t('mcpServers', 'callTimeout')),
+                      m('input[type=number]', {
+                        min: MIN_TIMEOUT,
+                        max: MAX_TIMEOUT,
+                        value: server.callTimeoutSeconds,
+                        onchange: (event: Event) =>
+                          replace(server.name, {
+                            callTimeoutSeconds: timeoutSeconds(
+                              (event.currentTarget as HTMLInputElement).value,
+                            ),
+                          }),
+                      }),
+                    ]),
                     m(FlatButton, {
                       label: t('mcpServers', 'remove'),
-                      onclick: () =>
-                        attrs.onChange(attrs.servers.filter((other) => other.name !== server.name)),
+                      onclick: () => {
+                        attrs.onChange(attrs.servers.filter((other) => other.name !== server.name));
+                        // A server added in this dialog and removed again leaves no secret behind.
+                        // One that is saved keeps its secrets until the removal is saved.
+                        for (const reference of secretsOf(server)) {
+                          void attrs.client.discardMcpSecret(reference).catch(() => false);
+                        }
+                      },
                     }),
                   ]),
                 ]),
@@ -287,6 +340,14 @@ export const McpServersEditor: FactoryComponent<McpServersEditorAttrs> = () => {
                 }),
                 secretRows(draft.secrets, t('mcpServers', 'addHeader')),
               ],
+          field(
+            `${t('mcpServers', 'callTimeout')}`,
+            draft.timeout,
+            (value) => {
+              draft.timeout = value;
+            },
+            'number',
+          ),
           error === undefined ? undefined : m('p.fm-mcp-error', { role: 'alert' }, error),
           m(FlatButton, {
             label: t('mcpServers', 'add'),

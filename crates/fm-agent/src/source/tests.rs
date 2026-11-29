@@ -80,10 +80,7 @@ struct Gate {
 #[async_trait]
 impl SourceGate for Gate {
     async fn allow(&self, _ctx: &ToolContext<'_>, call: SourceCall<'_>) -> bool {
-        self.asked
-            .lock()
-            .unwrap()
-            .push(format!("{}.{}", call.source, call.tool));
+        self.asked.lock().unwrap().push(call.name.to_owned());
         self.allow
     }
 }
@@ -136,7 +133,7 @@ fn the_tools_of_a_source_are_listed_under_its_name() {
     let (registry, installed) = installed(&sources);
     assert_eq!(
         registry.names().collect::<Vec<_>>(),
-        ["files.read", "files.write"]
+        ["files__read", "files__write"]
     );
     assert_eq!(installed.tools, 2);
     assert!(
@@ -156,7 +153,7 @@ fn a_refresh_replaces_the_tools_only_for_the_current_generation() {
         sources.refresh("s", first, vec![tool("b", true)]),
         Refresh::Applied
     );
-    assert_eq!(installed(&sources).0.names().collect::<Vec<_>>(), ["s.b"]);
+    assert_eq!(installed(&sources).0.names().collect::<Vec<_>>(), ["s__b"]);
 
     // The source reconnects: the old connection's late refresh is stale and says so once.
     let second = sources
@@ -168,7 +165,7 @@ fn a_refresh_replaces_the_tools_only_for_the_current_generation() {
         Refresh::Stale
     );
     let (registry, installed_once) = installed(&sources);
-    assert_eq!(registry.names().collect::<Vec<_>>(), ["s.c"]);
+    assert_eq!(registry.names().collect::<Vec<_>>(), ["s__c"]);
     assert_eq!(installed_once.notes.len(), 1, "{:?}", installed_once.notes);
     assert!(installed_once.notes[0].contains("out-of-date"));
     assert!(
@@ -189,8 +186,8 @@ async fn a_source_that_went_away_is_retired_and_a_late_call_gets_an_error() {
 
     // It dies after the request's registry was built: the call is answered, nothing crashes.
     fake.alive.store(false, Ordering::SeqCst);
-    let output = run(&registry, None, r#"TOOL {"tool":"s.a"}"#).await;
-    assert!(output.text.starts_with("Error: s.a:"), "{}", output.text);
+    let output = run(&registry, None, r#"TOOL {"tool":"s__a"}"#).await;
+    assert!(output.text.starts_with("Error: s__a:"), "{}", output.text);
     assert!(output.text.contains("no longer available"));
 
     // The next request no longer has its tools, and hears about it.
@@ -218,6 +215,10 @@ fn names_that_clash_or_are_unusable_are_refused() {
         sources.register(Fake::new("t", true), vec![tool("x", true), tool("x", true)]),
         Err(SourceRegistryError::DuplicateTool("x".to_owned()))
     );
+    assert_eq!(
+        sources.register(Fake::new("u", true), vec![tool(" ", true)]),
+        Err(SourceRegistryError::EmptyToolName)
+    );
 
     // A tool whose full name another tool already has is left out of the request.
     let mut crowded = ToolRegistry::<()>::new();
@@ -225,7 +226,7 @@ fn names_that_clash_or_are_unusable_are_refused() {
     #[async_trait]
     impl AgentTool<()> for Squatter {
         fn name(&self) -> &'static str {
-            "s.a"
+            "s__a"
         }
         fn description(&self) -> &'static str {
             "squats"
@@ -240,7 +241,7 @@ fn names_that_clash_or_are_unusable_are_refused() {
     crowded.register(Squatter);
     let installed = sources.install(&mut crowded);
     assert_eq!(installed.tools, 0);
-    assert!(installed.notes[0].contains("Left out s.a"));
+    assert!(installed.notes[0].contains("Left out s__a"));
 }
 
 #[tokio::test]
@@ -256,17 +257,17 @@ async fn an_untrusted_or_writing_tool_asks_and_a_no_means_no_call() {
         allow: false,
         asked: Mutex::default(),
     };
-    let output = run(&registry, Some(&denied), r#"TOOL {"tool":"s.peek"}"#).await;
+    let output = run(&registry, Some(&denied), r#"TOOL {"tool":"s__peek"}"#).await;
     assert!(
-        output.text.contains("did not allow s.peek"),
+        output.text.contains("did not allow s__peek"),
         "{}",
         output.text
     );
     assert!(fake.calls().is_empty());
-    assert_eq!(*denied.asked.lock().unwrap(), ["s.peek"]);
+    assert_eq!(*denied.asked.lock().unwrap(), ["s__peek"]);
 
     // With no gate at all nothing runs either.
-    let output = run(&registry, None, r#"TOOL {"tool":"s.peek"}"#).await;
+    let output = run(&registry, None, r#"TOOL {"tool":"s__peek"}"#).await;
     assert!(output.text.contains("did not allow"));
     assert!(fake.calls().is_empty());
 
@@ -274,7 +275,7 @@ async fn an_untrusted_or_writing_tool_asks_and_a_no_means_no_call() {
         allow: true,
         asked: Mutex::default(),
     };
-    let output = run(&registry, Some(&allowed), r#"TOOL {"tool":"s.peek"}"#).await;
+    let output = run(&registry, Some(&allowed), r#"TOOL {"tool":"s__peek"}"#).await;
     assert!(output.text.contains("ok"), "{}", output.text);
     assert_eq!(fake.calls(), ["peek"]);
 }
@@ -287,7 +288,7 @@ async fn only_a_trusted_source_and_a_read_only_hint_skip_the_question() {
             .register(Fake::new("s", trusted), vec![tool("t", hint)])
             .unwrap();
         let (registry, _) = installed(&sources);
-        let call = registry.parse(r#"TOOL {"tool":"s.t"}"#, 1).remove(0);
+        let call = registry.parse(r#"TOOL {"tool":"s__t"}"#, 1).remove(0);
         call.tool.effect()
     };
     assert_eq!(effect(true, true), ToolEffect::ReadOnly);
@@ -302,7 +303,7 @@ async fn only_a_trusted_source_and_a_read_only_hint_skip_the_question() {
         .register(fake.clone(), vec![tool("t", true)])
         .unwrap();
     let (registry, _) = installed(&sources);
-    let output = run(&registry, None, r#"TOOL {"tool":"s.t"}"#).await;
+    let output = run(&registry, None, r#"TOOL {"tool":"s__t"}"#).await;
     assert!(output.text.contains("ok"));
     assert_eq!(fake.calls(), ["t"]);
 }
@@ -318,7 +319,7 @@ async fn results_are_redacted_capped_and_marked_as_data() {
         .register(Fake::replying("s", &long), vec![tool("t", true)])
         .unwrap();
     let (registry, _) = installed(&sources);
-    let output = run(&registry, None, r#"TOOL {"tool":"s.t"}"#).await;
+    let output = run(&registry, None, r#"TOOL {"tool":"s__t"}"#).await;
     assert!(
         output
             .text
@@ -341,7 +342,7 @@ async fn arguments_are_checked_against_the_tools_schema_before_the_call() {
         .register(fake.clone(), vec![tool("t", true)])
         .unwrap();
     let (registry, _) = installed(&sources);
-    let output = run(&registry, None, r#"TOOL {"tool":"s.t","count":0}"#).await;
+    let output = run(&registry, None, r#"TOOL {"tool":"s__t","count":0}"#).await;
     assert!(
         output.text.contains("count: must be at least 1"),
         "{}",
@@ -349,6 +350,46 @@ async fn arguments_are_checked_against_the_tools_schema_before_the_call() {
     );
     assert!(fake.calls().is_empty());
     // A whole float is an integer; the source gets 2.
-    run(&registry, None, r#"TOOL {"tool":"s.t","count":2.0}"#).await;
+    run(&registry, None, r#"TOOL {"tool":"s__t","count":2.0}"#).await;
     assert_eq!(fake.calls.lock().unwrap()[0].1, json!({"count": 2}));
+}
+
+#[test]
+fn a_tool_has_one_name_that_every_endpoint_accepts() {
+    assert_eq!(tool_name("files", "read"), "files__read");
+    // Characters an endpoint would refuse become underscores; nothing else changes.
+    assert_eq!(tool_name("srv", "list.files v2/x"), "srv__list_files_v2_x");
+    assert_eq!(tool_name("srv", "Get-Item_2"), "srv__Get-Item_2");
+    // A long name keeps its start and a hash of the whole, the same each time, and differs per tool.
+    let long = "t".repeat(100);
+    let one = tool_name("srv", &long);
+    assert_eq!(one.len(), MAX_TOOL_NAME_CHARS);
+    assert_eq!(one, tool_name("srv", &long));
+    assert_ne!(one, tool_name("srv", &format!("{long}x")));
+    for name in [&one, &tool_name("srv", "é.ü")] {
+        assert!(
+            name.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn two_tools_that_end_up_with_one_name_are_not_both_offered() {
+    // `a__b` + `c` and `a` + `b__c` both read `a__b__c`: the second is left out and the person hears.
+    let sources = SourceRegistry::new();
+    sources
+        .register(Fake::new("a__b", true), vec![tool("c", true)])
+        .unwrap();
+    sources
+        .register(Fake::new("a", true), vec![tool("b__c", true)])
+        .unwrap();
+    let (registry, installed) = installed(&sources);
+    assert_eq!(registry.names().count(), 1);
+    assert!(
+        installed.notes[0].contains("another tool has that name"),
+        "{:?}",
+        installed.notes
+    );
 }

@@ -224,7 +224,8 @@ async fn main() {
         })
     });
     let (config, tls) = resolve_config(&cli, file_config.as_ref());
-    let router = fm_server::build_router(&config);
+    let service = fm_server::build_service(&config);
+    let router = fm_server::build_router_with_service(&config, std::sync::Arc::clone(&service));
 
     let is_loopback = matches!(
         config.bind_address,
@@ -271,25 +272,61 @@ async fn main() {
         "starting fm-server"
     );
 
-    match tls {
-        Some(TlsPaths { cert, key }) => {
-            let tls_config = axum_server::tls_rustls::RustlsConfig::from_pem_file(&cert, &key)
-                .await
-                .unwrap_or_else(|err| panic!("failed to load TLS material: {err}"));
-            let addr = std::net::SocketAddr::from((config.bind_address, config.port));
-            axum_server::bind_rustls(addr, tls_config)
-                .serve(router.into_make_service())
-                .await
-                .expect("fm-server exited unexpectedly");
+    let serve = async {
+        match tls {
+            Some(TlsPaths { cert, key }) => {
+                let tls_config = axum_server::tls_rustls::RustlsConfig::from_pem_file(&cert, &key)
+                    .await
+                    .unwrap_or_else(|err| panic!("failed to load TLS material: {err}"));
+                let addr = std::net::SocketAddr::from((config.bind_address, config.port));
+                axum_server::bind_rustls(addr, tls_config)
+                    .serve(router.into_make_service())
+                    .await
+                    .expect("fm-server exited unexpectedly");
+            }
+            None => {
+                let listener = TcpListener::bind((config.bind_address, config.port))
+                    .await
+                    .expect("failed to bind fm-server listener");
+                axum::serve(listener, router)
+                    .await
+                    .expect("fm-server exited unexpectedly");
+            }
         }
-        None => {
-            let listener = TcpListener::bind((config.bind_address, config.port))
-                .await
-                .expect("failed to bind fm-server listener");
-            axum::serve(listener, router)
-                .await
-                .expect("fm-server exited unexpectedly");
+    };
+    // Ctrl-C and SIGTERM end the server. The tool servers it started (MCP children) are stopped
+    // first, so none is left running after it.
+    tokio::select! {
+        () = serve => {}
+        () = shutdown_signal() => tracing::info!("shutting down"),
+    }
+    // Bounded, and a second Ctrl-C ends it at once: a server that will not stop must not keep the
+    // process from exiting.
+    tokio::select! {
+        _ = tokio::time::timeout(std::time::Duration::from_secs(10), service.shutdown_mcp()) => {}
+        () = shutdown_signal() => tracing::warn!("stopping without waiting for the tool servers"),
+    }
+}
+
+/// Resolves on Ctrl-C or, on Unix, SIGTERM.
+async fn shutdown_signal() {
+    let ctrl_c = async {
+        let _ = tokio::signal::ctrl_c().await;
+    };
+    #[cfg(unix)]
+    let terminate = async {
+        match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+            Ok(mut signal) => {
+                signal.recv().await;
+            }
+            Err(_) => std::future::pending::<()>().await,
         }
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+    tokio::select! {
+        () = ctrl_c => {}
+        () = terminate => {}
     }
 }
 

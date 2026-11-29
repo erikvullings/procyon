@@ -264,6 +264,7 @@ fn mcp_server_to_dto(server: fm_settings::McpServerSettings) -> McpServerSetting
         },
         enabled: server.enabled,
         trusted: server.trusted,
+        call_timeout_seconds: server.call_timeout_secs,
     }
 }
 
@@ -287,6 +288,7 @@ fn mcp_server_from_dto(server: McpServerSettingsDto) -> fm_settings::McpServerSe
         },
         enabled: server.enabled,
         trusted: server.trusted,
+        call_timeout_secs: server.call_timeout_seconds,
     }
 }
 

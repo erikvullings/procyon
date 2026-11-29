@@ -592,6 +592,14 @@ pub struct McpServerSettingsDto {
     /// Whether its read-only tools may run without asking.
     #[serde(default)]
     pub trusted: bool,
+    /// How long a call may stay silent before it is given up, in seconds (5 to 1800); progress the
+    /// server reports starts the wait over.
+    #[serde(default = "mcp_call_timeout_default")]
+    pub call_timeout_seconds: u32,
+}
+
+const fn mcp_call_timeout_default() -> u32 {
+    60
 }
 
 /// What the document hub virtual folder collects (task 0357).

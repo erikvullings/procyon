@@ -273,7 +273,7 @@ async fn a_source_lists_its_tools_and_refreshes_when_the_server_says_they_change
         matches!(status, SourceStatus::Connected { tools: 1 })
     })
     .await;
-    assert_eq!(tool_names(&registry), ["srv.a"]);
+    assert_eq!(tool_names(&registry), ["srv__a"]);
 
     *fake.tools.lock().unwrap() = vec![tool("a", true), tool("b", true)];
     fake.notify
@@ -283,7 +283,7 @@ async fn a_source_lists_its_tools_and_refreshes_when_the_server_says_they_change
         matches!(status, SourceStatus::Connected { tools: 2 })
     })
     .await;
-    assert_eq!(tool_names(&registry), ["srv.a", "srv.b"]);
+    assert_eq!(tool_names(&registry), ["srv__a", "srv__b"]);
     handle.shutdown().await;
 }
 
@@ -303,7 +303,7 @@ async fn a_dropped_connection_is_replaced_and_the_tools_follow_the_new_one() {
         matches!(status, SourceStatus::Connected { .. })
     })
     .await;
-    assert_eq!(tool_names(&registry), ["srv.old"]);
+    assert_eq!(tool_names(&registry), ["srv__old"]);
 
     first.alive.store(false, Ordering::SeqCst);
     wait_for(handle.watch(), |status| {
@@ -314,7 +314,7 @@ async fn a_dropped_connection_is_replaced_and_the_tools_follow_the_new_one() {
         matches!(status, SourceStatus::Connected { .. })
     })
     .await;
-    assert_eq!(tool_names(&registry), ["srv.new"]);
+    assert_eq!(tool_names(&registry), ["srv__new"]);
     handle.shutdown().await;
 }
 
@@ -437,6 +437,91 @@ exec sleep 60
         assert!(gone, "the child was not killed");
     }
 
+    /// A server whose `echo` call takes 0.9 s, in steps of 0.3 s. With `progress` it says so
+    /// after each step; the call is request 3 (initialize, tools/list, tools/call).
+    fn slow_server(progress: bool, cancelled: &std::path::Path) -> String {
+        let note = if progress {
+            r#"echo '{"jsonrpc":"2.0","method":"notifications/progress","params":{"progressToken":3,"progress":1}}'"#
+        } else {
+            ":"
+        };
+        format!(
+            r#"
+read line; echo '{{"jsonrpc":"2.0","id":1,"result":{{"protocolVersion":"2025-06-18","capabilities":{{"tools":{{}}}}}}}}'
+read line
+read line; echo '{{"jsonrpc":"2.0","id":2,"result":{{"tools":[{{"name":"echo","inputSchema":{{"type":"object"}}}}]}}}}'
+read line
+sleep 0.3; {note}
+sleep 0.3; {note}
+sleep 0.3; echo '{{"jsonrpc":"2.0","id":3,"result":{{"content":[{{"type":"text","text":"done"}}]}}}}'
+read line; echo "$line" > '{}'
+exec sleep 60
+"#,
+            cancelled.display()
+        )
+    }
+
+    fn transport(script: String) -> Arc<StdioTransport> {
+        Arc::new(
+            StdioTransport::spawn(&StdioConfig {
+                command: "sh".to_owned(),
+                args: vec!["-c".to_owned(), script],
+                env: vec![],
+                cwd: None,
+            })
+            .unwrap(),
+        )
+    }
+
+    fn short_calls() -> ClientOptions {
+        ClientOptions {
+            request_timeout: Duration::from_secs(5),
+            call_timeout: Duration::from_millis(500),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_call_that_reports_progress_is_not_cut_off_however_long_it_takes() {
+        let dir = tempfile::tempdir().unwrap();
+        let transport = transport(slow_server(true, &dir.path().join("cancelled")));
+        let client = McpClient::connect(transport as Arc<dyn Transport>, short_calls())
+            .await
+            .unwrap();
+        client.list_tools().await.unwrap();
+        // 0.9 s in total against a 0.5 s limit: each silent stretch is only 0.3 s.
+        let outcome = client.call_tool("echo", json!({})).await.unwrap();
+        assert_eq!(outcome.text, "done");
+        client.close().await;
+    }
+
+    #[tokio::test]
+    async fn a_silent_call_times_out_and_the_server_is_told_to_stop() {
+        let dir = tempfile::tempdir().unwrap();
+        let cancelled = dir.path().join("cancelled");
+        let transport = transport(slow_server(false, &cancelled));
+        let client = McpClient::connect(transport as Arc<dyn Transport>, short_calls())
+            .await
+            .unwrap();
+        client.list_tools().await.unwrap();
+        // Silent for 0.9 s against a 0.5 s limit.
+        assert_eq!(
+            client.call_tool("echo", json!({})).await,
+            Err(McpError::Timeout)
+        );
+        // The server read the cancel notification after it finished its steps.
+        let mut told = String::new();
+        for _ in 0..50 {
+            told = std::fs::read_to_string(&cancelled).unwrap_or_default();
+            if !told.is_empty() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(40)).await;
+        }
+        assert!(told.contains("notifications/cancelled"), "{told}");
+        assert!(told.contains("\"requestId\":3"), "{told}");
+        client.close().await;
+    }
+
     #[tokio::test]
     async fn a_server_that_cannot_start_is_a_connect_error() {
         let error = StdioTransport::spawn(&StdioConfig {
@@ -514,6 +599,44 @@ mod http {
                         let event = format!("event: message\ndata: {json}\n\n");
                         format!("HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{event}", event.len())
                     }
+                    ("POST", "tools/call") if rpc["params"]["name"] == "slow" => {
+                        // An event stream that reports progress every 0.3 s, then answers.
+                        let progress = format!(
+                            "data: {}\n\n",
+                            json!({"jsonrpc": "2.0", "method": "notifications/progress", "params": {"progressToken": id, "progress": 1}})
+                        );
+                        let answer = format!(
+                            "data: {}\n\n",
+                            json!({"jsonrpc": "2.0", "id": id, "result": {"content": [{"type": "text", "text": "done"}]}})
+                        );
+                        let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
+                        let _ = stream.write_all(head.as_bytes()).await;
+                        for chunk in [&progress, &progress, &answer] {
+                            tokio::time::sleep(Duration::from_millis(300)).await;
+                            let _ = stream.write_all(chunk.as_bytes()).await;
+                            let _ = stream.flush().await;
+                        }
+                        let _ = stream.shutdown().await;
+                        return;
+                    }
+                    ("POST", "tools/call") if rpc["params"]["name"] == "pings" => {
+                        // Keep-alive comments every 0.3 s and nothing else: no sign of work.
+                        let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
+                        let _ = stream.write_all(head.as_bytes()).await;
+                        for _ in 0..4 {
+                            tokio::time::sleep(Duration::from_millis(300)).await;
+                            let _ = stream.write_all(b": keep-alive\n\n").await;
+                            let _ = stream.flush().await;
+                        }
+                        let _ = stream.shutdown().await;
+                        return;
+                    }
+                    ("POST", "tools/call") if rpc["params"]["name"] == "silent" => {
+                        // Says nothing for 0.9 s, then answers.
+                        tokio::time::sleep(Duration::from_millis(900)).await;
+                        let json = json!({"jsonrpc": "2.0", "id": id, "result": {"content": [{"type": "text", "text": "late"}]}}).to_string();
+                        format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{json}", json.len())
+                    }
                     ("POST", "tools/call") => {
                         let json = json!({"jsonrpc": "2.0", "id": id, "result": {"content": [{"type": "text", "text": "pong"}]}}).to_string();
                         format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{json}", json.len())
@@ -565,5 +688,34 @@ mod http {
             seen.iter().any(|(verb, ..)| verb == "DELETE"),
             "the session is ended on close"
         );
+    }
+
+    #[tokio::test]
+    async fn over_http_progress_keeps_a_slow_call_alive_and_silence_times_out() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/mcp", listener.local_addr().unwrap());
+        tokio::spawn(serve(listener, Arc::default()));
+        let transport = Arc::new(HttpTransport::new(HttpConfig {
+            url,
+            headers: vec![],
+        }));
+        let options = ClientOptions {
+            request_timeout: Duration::from_secs(5),
+            call_timeout: Duration::from_millis(500),
+        };
+        let client = McpClient::connect(transport as Arc<dyn Transport>, options)
+            .await
+            .unwrap();
+        // 0.9 s of work against a 0.5 s limit, with a sign of life every 0.3 s.
+        assert_eq!(
+            client.call_tool("slow", json!({})).await.unwrap().text,
+            "done"
+        );
+        // The same time with nothing said in between is too long.
+        assert_eq!(
+            client.call_tool("silent", json!({})).await,
+            Err(McpError::Timeout)
+        );
+        client.close().await;
     }
 }

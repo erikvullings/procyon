@@ -166,10 +166,37 @@ async fn spawn_attached(
     (base_url, token.as_str().to_owned(), handle)
 }
 
+/// Runs `test` on a thread with a stack large enough for the semantic stack in a debug build. The
+/// default 2 MiB of a test thread is not: reconciling, querying and resolving through the nested
+/// async functions of the worker and the library service overflows it (the process aborts with
+/// SIGSEGV/SIGABRT) although nothing recurses.
+fn on_large_stack<F>(test: impl FnOnce() -> F + Send + 'static)
+where
+    F: std::future::Future<Output = ()>,
+{
+    std::thread::Builder::new()
+        .name("large-stack-test".to_owned())
+        .stack_size(16 * 1024 * 1024)
+        .spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap()
+                .block_on(test());
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
 /// Citation and evidence resolution never returns a target outside the
 /// server's current accessible roots, including after the root is replaced.
-#[tokio::test]
-async fn citations_resolve_only_inside_the_current_accessible_roots() {
+#[test]
+fn citations_resolve_only_inside_the_current_accessible_roots() {
+    on_large_stack(citations_resolve_only_inside_the_current_accessible_roots_test);
+}
+
+async fn citations_resolve_only_inside_the_current_accessible_roots_test() {
     // Outside the repository, whose `.gitignore` excludes `target/` from
     // indexing.
     let directory = tempfile::tempdir().unwrap();

@@ -10,6 +10,18 @@ use uuid::Uuid;
 pub const MAX_MCP_SERVERS: usize = 32;
 /// Longest server name, in characters.
 pub const MAX_MCP_NAME_CHARS: usize = 32;
+/// How long a call of a server may stay silent before it is given up, by default, in seconds. A
+/// server that reports progress can work longer.
+pub const DEFAULT_MCP_CALL_TIMEOUT_SECS: u32 = 60;
+/// Shortest and longest accepted timeout, in seconds.
+pub const MIN_MCP_CALL_TIMEOUT_SECS: u32 = 5;
+/// See [`MIN_MCP_CALL_TIMEOUT_SECS`].
+pub const MAX_MCP_CALL_TIMEOUT_SECS: u32 = 1800;
+
+const fn default_call_timeout_secs() -> u32 {
+    DEFAULT_MCP_CALL_TIMEOUT_SECS
+}
+
 /// Longest command, URL, argument or variable name, in characters.
 const MAX_MCP_TEXT_CHARS: usize = 2048;
 /// Most arguments, environment values or headers per server.
@@ -64,6 +76,10 @@ pub struct McpServerSettings {
     /// Whether its read-only tools may run without asking. Off until the person says so.
     #[serde(default)]
     pub trusted: bool,
+    /// How long a call may stay silent before it is given up, in seconds: progress the server
+    /// reports starts the wait over.
+    #[serde(default = "default_call_timeout_secs")]
+    pub call_timeout_secs: u32,
 }
 
 impl McpServerSettings {
@@ -100,6 +116,9 @@ pub(crate) fn sanitize_mcp_servers(servers: &mut Vec<McpServerSettings>) {
     let mut seen: Vec<String> = Vec::new();
     servers.retain_mut(|server| {
         server.name = server.name.trim().to_owned();
+        server.call_timeout_secs = server
+            .call_timeout_secs
+            .clamp(MIN_MCP_CALL_TIMEOUT_SECS, MAX_MCP_CALL_TIMEOUT_SECS);
         let usable = match &mut server.transport {
             McpTransportSettings::Stdio { command, args, env } => {
                 *command = clean(command);
@@ -140,6 +159,7 @@ mod tests {
             },
             enabled: true,
             trusted: false,
+            call_timeout_secs: DEFAULT_MCP_CALL_TIMEOUT_SECS,
         }
     }
 
@@ -168,7 +188,36 @@ mod tests {
         )
         .unwrap();
         assert!(!server.enabled && !server.trusted);
+        assert_eq!(server.call_timeout_secs, DEFAULT_MCP_CALL_TIMEOUT_SECS);
         assert_eq!(server.secrets().count(), 0);
+    }
+
+    #[test]
+    fn a_timeout_outside_the_range_is_brought_into_it() {
+        let mut servers = vec![
+            McpServerSettings {
+                call_timeout_secs: 0,
+                ..stdio("quick", "x")
+            },
+            McpServerSettings {
+                call_timeout_secs: 999_999,
+                ..stdio("slow", "x")
+            },
+            stdio("normal", "x"),
+        ];
+        sanitize_mcp_servers(&mut servers);
+        let seconds: Vec<u32> = servers
+            .iter()
+            .map(|server| server.call_timeout_secs)
+            .collect();
+        assert_eq!(
+            seconds,
+            [
+                MIN_MCP_CALL_TIMEOUT_SECS,
+                MAX_MCP_CALL_TIMEOUT_SECS,
+                DEFAULT_MCP_CALL_TIMEOUT_SECS
+            ]
+        );
     }
 
     #[test]

@@ -1900,6 +1900,10 @@ export class TauriFileManagerClient implements FileManagerClient {
     return invoke<McpServerStatus[]>('mcp_server_status');
   }
 
+  discardMcpSecret(secret: string): Promise<boolean> {
+    return invoke<boolean>('discard_mcp_secret', { secret });
+  }
+
   storeMcpSecret(label: string, value: string): Promise<string> {
     return invoke<{ secret: string }>('store_mcp_secret', { request: { label, value } }).then(
       (reference) => reference.secret,

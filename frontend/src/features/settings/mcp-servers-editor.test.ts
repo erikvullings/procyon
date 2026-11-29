@@ -9,6 +9,7 @@ const stdioServer: McpServerSettings = {
   transport: { kind: 'stdio', command: 'npx', args: ['-y', 'files-server'], env: [] },
   enabled: false,
   trusted: false,
+  callTimeoutSeconds: 60,
 };
 
 let root: HTMLDivElement;
@@ -101,6 +102,7 @@ describe('McpServersEditor', () => {
         },
         enabled: false,
         trusted: false,
+        callTimeoutSeconds: 60,
       },
     ]);
     // The secret value is in no setting.
@@ -124,5 +126,81 @@ describe('McpServersEditor', () => {
     render(new MockFileManagerClient(), [stdioServer], onChange);
     button('Remove').click();
     expect(onChange).toHaveBeenCalledWith([]);
+  });
+
+  it('keeps the timeout of a new server in the accepted range', async () => {
+    const client = new MockFileManagerClient();
+    const changes: (readonly McpServerSettings[])[] = [];
+    render(client, [], (servers) => changes.push(servers));
+    type('input[type=text]', 'slow');
+    type('input[type=text]', 'my-server', 1);
+    type('input[type=number]', '99999');
+    button('Add server').click();
+    await vi.waitFor(() => expect(changes).toHaveLength(1));
+    expect(changes[0]?.[0]?.callTimeoutSeconds).toBe(1800);
+  });
+
+  it('changes the timeout of a listed server', () => {
+    const onChange = vi.fn();
+    render(new MockFileManagerClient(), [stdioServer], onChange);
+    const input = root.querySelector<HTMLInputElement>('.fm-mcp-timeout input');
+    if (input === null) throw new Error('no timeout field');
+    input.value = '120';
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(onChange).toHaveBeenCalledWith([{ ...stdioServer, callTimeoutSeconds: 120 }]);
+    input.value = '1';
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(onChange).toHaveBeenLastCalledWith([{ ...stdioServer, callTimeoutSeconds: 5 }]);
+  });
+
+  it('leaves nothing behind when a later secret cannot be stored', async () => {
+    const client = new MockFileManagerClient();
+    vi.spyOn(client, 'storeMcpSecret')
+      .mockResolvedValueOnce('ref-1')
+      .mockRejectedValueOnce(new Error('keychain locked'));
+    const discard = vi.spyOn(client, 'discardMcpSecret').mockResolvedValue(true);
+    const stored: string[] = [];
+    const onChange = vi.fn();
+    m.mount(root, {
+      view: () =>
+        m(McpServersEditor, {
+          client,
+          servers: [],
+          onChange,
+          onSecretStored: (secret) => stored.push(secret),
+        }),
+    });
+    m.redraw.sync();
+    type('input[type=text]', 'notes');
+    type('input[type=text]', 'my-server', 1);
+    for (let row = 0; row < 2; row += 1) {
+      button('Add environment value').click();
+      m.redraw.sync();
+      type('.fm-mcp-secret input', `KEY_${row}`, row * 2);
+      type('.fm-mcp-secret input', 'value', row * 2 + 1);
+    }
+    button('Add server').click();
+    await vi.waitFor(() => expect(root.querySelector('.fm-mcp-error')).not.toBeNull());
+    expect(onChange).not.toHaveBeenCalled();
+    expect(stored).toEqual(['ref-1']);
+    expect(discard).toHaveBeenCalledWith('ref-1');
+  });
+
+  it('discards the secrets of a server when it is removed', () => {
+    const client = new MockFileManagerClient();
+    const discard = vi.spyOn(client, 'discardMcpSecret').mockResolvedValue(false);
+    const server: McpServerSettings = {
+      ...stdioServer,
+      transport: {
+        kind: 'stdio',
+        command: 'npx',
+        args: [],
+        env: [{ name: 'API_KEY', secret: 'ref-3' }],
+      },
+    };
+    render(client, [server], vi.fn());
+    button('Remove').click();
+    // The backend decides: a secret a saved server uses is kept until the removal is saved.
+    expect(discard).toHaveBeenCalledWith('ref-3');
   });
 });

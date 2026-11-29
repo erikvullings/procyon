@@ -187,6 +187,11 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
   let hubListText = { basePaths: '', excludedFileNames: '', excludedDirectoryNames: '' };
   let saving = false;
   let saveError: string | undefined;
+  /**
+   * Secrets stored for MCP servers during this dialog (task 0370). When the dialog is cancelled or
+   * closed, the ones no saved server uses are deleted, so nothing is left in the credential store.
+   */
+  const storedMcpSecrets = new Set<string>();
   let activeSection: SettingsSection = 'appearance';
   /** The part of "Files & operations" shown alone, chosen from its inline submenu. */
   let activeFilesPart: FilesPart = 'behavior';
@@ -280,7 +285,16 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
     m.redraw();
   }
 
+  /** Deletes the MCP secrets stored here that no saved server uses; the backend keeps the rest. */
+  function discardStoredMcpSecrets(client: FileManagerClient): void {
+    for (const secret of storedMcpSecrets) {
+      void client.discardMcpSecret(secret).catch(() => false);
+    }
+    storedMcpSecrets.clear();
+  }
+
   function handleCancel(current: SettingsEditorAttrs): void {
+    discardStoredMcpSecrets(current.client);
     resetDraft(current);
     toolbarDraft = undefined;
     current.onCancel();
@@ -341,6 +355,8 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
   }
 
   return {
+    // Closing the dialog, saved or not: what no saved server uses is not kept.
+    onremove: ({ attrs: current }) => discardStoredMcpSecrets(current.client),
     view: ({ attrs: current }) => {
       if (current.openCloudEndpoint?.()) openLlmPreset('openAiCompatible', true);
       if (draft === undefined) {
@@ -988,6 +1004,7 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                             servers: activeDraft.mcpServers,
                             onChange: (mcpServers: Settings['mcpServers']) =>
                               update(current, { mcpServers }),
+                            onSecretStored: (secret: string) => storedMcpSecrets.add(secret),
                           }),
 
                           m('.row', [

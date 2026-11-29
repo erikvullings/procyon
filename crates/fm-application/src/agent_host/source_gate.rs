@@ -25,7 +25,8 @@ pub(crate) struct SourceApprovals<'a> {
 #[async_trait]
 impl SourceGate for SourceApprovals<'_> {
     async fn allow(&self, ctx: &ToolContext<'_>, call: SourceCall<'_>) -> bool {
-        let tool = format!("{}.{}", call.source, call.tool);
+        // The name the model knows, so the card and the grant say what the model called.
+        let tool = call.name.to_owned();
         let shown = serde_json::to_string_pretty(call.arguments).unwrap_or_default();
         let shown = redact_secrets(truncate_to_bytes(&shown, MAX_SHOWN_ARGUMENT_BYTES));
         let approval = FileApproval {

@@ -31,7 +31,7 @@ pub struct ClientOptions {
 impl Default for ClientOptions {
     fn default() -> Self {
         Self {
-            request_timeout: Duration::from_secs(20),
+            request_timeout: Duration::from_secs(60),
             call_timeout: Duration::from_secs(60),
         }
     }
@@ -186,7 +186,12 @@ impl McpClient {
 }
 
 fn tool_def(tool: &Value) -> Option<ToolDef> {
-    let name = tool.get("name").and_then(Value::as_str)?.to_owned();
+    // A tool without a name cannot be called, and its name would be a bare `source__`.
+    let name = tool
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|name| !name.trim().is_empty())?
+        .to_owned();
     let description = tool
         .get("description")
         .and_then(Value::as_str)

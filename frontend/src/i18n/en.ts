@@ -1719,6 +1719,9 @@ export const en = {
     addHeader: 'Add header',
     enabled: 'On',
     trusted: 'Trusted',
+    callTimeout: 'Timeout per call (seconds)',
+    callTimeoutHint:
+      'How long a call may stay silent before it is given up. A server that reports progress can take longer.',
     trustedHint:
       'Read-only tools of a trusted server run without asking. Everything else still asks.',
     remove: 'Remove',
@@ -3655,6 +3658,14 @@ export const en = {
     run: 'Run',
   },
   checksums: {
+    duplicateInFolder: 'in {folder}',
+    duplicateKeepNewest: 'Keep newest',
+    duplicateKeepOldest: 'Keep oldest',
+    duplicateClearSelection: 'Clear selection',
+    duplicateStageListing: 'Finding files…',
+    duplicateStageGroupBySize: 'Grouping files by size…',
+    duplicateStagePartialHash: 'Comparing the start of {processed} of {total} files…',
+    duplicateStageFullHash: 'Comparing full contents: {processed} of {total} files…',
     duplicatesReady: 'Duplicate scan finished',
     duplicatesActivity: 'Duplicates',
     notChecksumFile:

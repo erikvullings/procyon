@@ -422,6 +422,12 @@ export interface SemanticClient {
   storeMcpSecret(label: string, value: string): Promise<string>;
 
   /**
+   * Deletes a secret stored for an MCP server that was never saved (task 0370), so abandoning the
+   * settings leaves nothing behind. A secret a saved server uses is left alone; `false` then.
+   */
+  discardMcpSecret(secret: string): Promise<boolean>;
+
+  /**
    * Asks the image role's endpoint for a bounded batch (task 0325). Nothing is written to disk: the
    * backend holds the bytes until each image is saved or the batch is discarded.
    */

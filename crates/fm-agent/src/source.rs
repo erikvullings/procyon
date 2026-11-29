@@ -80,6 +80,8 @@ pub trait ToolSource: Send + Sync {
 /// A call waiting for the person's yes.
 #[derive(Debug, Clone, Copy)]
 pub struct SourceCall<'a> {
+    /// The tool's name as the model knows it (`<source>__<tool>`), the same on the approval card.
+    pub name: &'a str,
     /// The source that owns the tool.
     pub source: &'a str,
     /// The tool within it.
@@ -107,6 +109,9 @@ pub enum SourceRegistryError {
     /// Two tools of the source have the same name.
     #[error("the source lists {0:?} twice")]
     DuplicateTool(String),
+    /// A tool has no name.
+    #[error("the source lists a tool without a name")]
+    EmptyToolName,
 }
 
 /// What a refresh did.
@@ -255,18 +260,15 @@ impl SourceRegistry {
         }
         for (name, entry) in &state.sources {
             for tool in &entry.tools {
-                let full = format!("{name}.{}", tool.name);
+                let full = tool_name(name, &tool.name);
                 if registry.contains(&full) {
                     installed
                         .notes
                         .push(format!("Left out {full}: another tool has that name."));
                     continue;
                 }
-                let name = intern(&full);
                 registry.register(SourceToolAdapter {
-                    name,
-                    // What the model is told, so a result is labelled with the name it knows.
-                    wire: registry.free_wire_name(name),
+                    name: intern(&full),
                     description: intern(&tool.description),
                     tool: tool.name.clone(),
                     schema: tool.schema.clone(),
@@ -278,6 +280,36 @@ impl SourceRegistry {
         }
         installed
     }
+}
+
+/// Most characters of a tool name that every native endpoint accepts.
+const MAX_TOOL_NAME_CHARS: usize = 64;
+
+/// The name the model knows a source tool by, everywhere: `<source>__<tool>`, with every
+/// character other than letters, digits, `_` and `-` in the tool's name replaced by `_`, and a
+/// name over 64 characters cut and ended with a hash of the whole. Every OpenAI-style endpoint
+/// accepts it; there is no second spelling to keep in step.
+fn tool_name(source: &str, tool: &str) -> String {
+    let mut name = format!("{source}__");
+    name.extend(tool.chars().map(|character| {
+        if character.is_ascii_alphanumeric() || character == '_' || character == '-' {
+            character
+        } else {
+            '_'
+        }
+    }));
+    if name.chars().count() > MAX_TOOL_NAME_CHARS {
+        let start: String = name.chars().take(MAX_TOOL_NAME_CHARS - 9).collect();
+        name = format!("{start}_{:08x}", fnv(&format!("{source}/{tool}")));
+    }
+    name
+}
+
+/// A small stable hash, so a shortened name is the same every time.
+fn fnv(text: &str) -> u32 {
+    text.bytes().fold(0x811c_9dc5_u32, |hash, byte| {
+        (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
+    })
 }
 
 fn insert(
@@ -309,6 +341,9 @@ fn valid_name(name: &str) -> bool {
 fn check_tools(tools: &[SourceTool]) -> Result<(), SourceRegistryError> {
     let mut seen = BTreeSet::new();
     for tool in tools {
+        if tool.name.trim().is_empty() {
+            return Err(SourceRegistryError::EmptyToolName);
+        }
         if !seen.insert(tool.name.as_str()) {
             return Err(SourceRegistryError::DuplicateTool(tool.name.clone()));
         }
@@ -319,7 +354,6 @@ fn check_tools(tools: &[SourceTool]) -> Result<(), SourceRegistryError> {
 /// One source tool as a tool of the harness.
 struct SourceToolAdapter {
     name: &'static str,
-    wire: &'static str,
     description: &'static str,
     tool: String,
     schema: Value,
@@ -371,6 +405,7 @@ impl<I: Send + 'static> AgentTool<I> for SourceToolAdapter {
         crate::schema_check::whole_floats_to_integers(&self.schema, &mut args);
         if !self.is_read_only() {
             let call = SourceCall {
+                name: self.name,
                 source: self.source.name(),
                 tool: &self.tool,
                 arguments: &args,
@@ -391,7 +426,7 @@ impl<I: Send + 'static> AgentTool<I> for SourceToolAdapter {
             }
         }
         match self.source.call(&self.tool, args).await {
-            Ok(text) => ToolOutcome::output(step, untrusted(self.wire, &text)),
+            Ok(text) => ToolOutcome::output(step, untrusted(self.name, &text)),
             Err(error) => ToolOutcome::error(step, format!("{}: {error}", self.name)),
         }
     }

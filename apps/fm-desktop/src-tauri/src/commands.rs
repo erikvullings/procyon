@@ -1891,6 +1891,16 @@ pub(crate) async fn store_mcp_secret(
         .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 
+/// Deletes a secret stored for an MCP server that was never saved (task 0370); a secret a saved
+/// server uses is left alone. Returns whether it was deleted.
+#[tauri::command]
+pub(crate) async fn discard_mcp_secret(
+    state: State<'_, AppState>,
+    secret: Uuid,
+) -> Result<bool, ApplicationErrorDto> {
+    Ok(state.service.discard_mcp_secret(secret).await)
+}
+
 /// Atomically persists the same settings document as `PUT /api/v1/settings`.
 #[tauri::command]
 pub(crate) async fn update_settings(

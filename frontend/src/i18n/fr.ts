@@ -1343,6 +1343,9 @@ export const fr = {
     addHeader: 'Ajouter un en-tête',
     enabled: 'Activé',
     trusted: 'Approuvé',
+    callTimeout: 'Délai par appel (secondes)',
+    callTimeoutHint:
+      'Combien de temps un appel peut rester silencieux avant d’être abandonné. Un serveur qui signale sa progression peut durer plus longtemps.',
     trustedHint:
       'Les outils en lecture seule d’un serveur approuvé s’exécutent sans demander. Tout le reste demande encore.',
     remove: 'Retirer',
@@ -3791,6 +3794,14 @@ export const fr = {
     run: 'Exécuter',
   },
   checksums: {
+    duplicateInFolder: 'dans {folder}',
+    duplicateKeepNewest: 'Garder le plus récent',
+    duplicateKeepOldest: 'Garder le plus ancien',
+    duplicateClearSelection: 'Effacer la sélection',
+    duplicateStageListing: 'Recherche des fichiers…',
+    duplicateStageGroupBySize: 'Regroupement des fichiers par taille…',
+    duplicateStagePartialHash: 'Comparaison du début de {processed} fichiers sur {total}…',
+    duplicateStageFullHash: 'Comparaison du contenu complet : {processed} fichiers sur {total}…',
     duplicatesReady: 'Recherche de doublons terminée',
     duplicatesActivity: 'Doublons',
     notChecksumFile:

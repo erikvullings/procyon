@@ -1336,6 +1336,9 @@ export const it = {
     addHeader: 'Aggiungi intestazione',
     enabled: 'Attivo',
     trusted: 'Fidato',
+    callTimeout: 'Tempo massimo per chiamata (secondi)',
+    callTimeoutHint:
+      'Per quanto una chiamata può restare silenziosa prima di essere abbandonata. Un server che segnala i progressi può impiegare di più.',
     trustedHint:
       'Gli strumenti di sola lettura di un server fidato vengono eseguiti senza chiedere. Tutto il resto chiede ancora.',
     remove: 'Rimuovi',
@@ -3759,6 +3762,14 @@ export const it = {
     run: 'Esegui',
   },
   checksums: {
+    duplicateInFolder: 'cartella: {folder}',
+    duplicateKeepNewest: 'Conserva il più recente',
+    duplicateKeepOldest: 'Conserva il più vecchio',
+    duplicateClearSelection: 'Deseleziona',
+    duplicateStageListing: 'Ricerca dei file…',
+    duplicateStageGroupBySize: 'Raggruppamento dei file per dimensione…',
+    duplicateStagePartialHash: "Confronto dell'inizio di {processed} file su {total}…",
+    duplicateStageFullHash: 'Confronto del contenuto completo: {processed} file su {total}…',
     duplicatesReady: 'Ricerca dei duplicati terminata',
     duplicatesActivity: 'Duplicati',
     notChecksumFile:

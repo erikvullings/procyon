@@ -18,6 +18,7 @@ tokio = { workspace = true, features = ["process", "rt"] }
 tracing.workspace = true
 
 [dev-dependencies]
+tempfile.workspace = true
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "time"] }
 
 [lints]

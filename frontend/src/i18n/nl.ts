@@ -1747,6 +1747,9 @@ export const nl = {
     addHeader: 'Header toevoegen',
     enabled: 'Aan',
     trusted: 'Vertrouwd',
+    callTimeout: 'Time-out per aanroep (seconden)',
+    callTimeoutHint:
+      'Hoe lang een aanroep stil mag blijven voordat hij wordt opgegeven. Een server die voortgang meldt mag langer duren.',
     trustedHint:
       'Alleen-lezen tools van een vertrouwde server draaien zonder te vragen. Al het andere vraagt nog steeds.',
     remove: 'Verwijderen',
@@ -3758,6 +3761,14 @@ export const nl = {
     run: 'Uitvoeren',
   },
   checksums: {
+    duplicateInFolder: 'map: {folder}',
+    duplicateKeepNewest: 'Nieuwste behouden',
+    duplicateKeepOldest: 'Oudste behouden',
+    duplicateClearSelection: 'Selectie wissen',
+    duplicateStageListing: 'Bestanden zoeken…',
+    duplicateStageGroupBySize: 'Bestanden groeperen op grootte…',
+    duplicateStagePartialHash: 'Begin van {processed} van {total} bestanden vergelijken…',
+    duplicateStageFullHash: 'Volledige inhoud vergelijken: {processed} van {total} bestanden…',
     duplicatesReady: 'Duplicatenzoeken voltooid',
     duplicatesActivity: 'Duplicaten',
     notChecksumFile:

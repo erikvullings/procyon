@@ -19,7 +19,17 @@ use crate::error::McpError;
 use crate::jsonrpc::{self, Incoming};
 use crate::transport::Transport;
 
-type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, McpError>>>>>;
+/// A request waiting for its answer.
+struct Waiting {
+    answer: oneshot::Sender<Result<Value, McpError>>,
+    /// Told when the server reports progress for the request, so its timeout starts over.
+    activity: mpsc::UnboundedSender<()>,
+}
+
+/// Longest the notice that a call was given up on may take to write.
+const CANCEL_WRITE_TIMEOUT: Duration = Duration::from_secs(2);
+
+type Pending = Arc<Mutex<HashMap<u64, Waiting>>>;
 
 /// How to start a server.
 #[derive(Clone, PartialEq, Eq)]
@@ -62,6 +72,13 @@ pub struct StdioTransport {
 }
 
 impl StdioTransport {
+    fn forget(&self, id: u64) {
+        self.pending
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&id);
+    }
+
     /// Starts the server.
     ///
     /// # Errors
@@ -140,7 +157,15 @@ async fn read_loop(
                     .unwrap_or_else(std::sync::PoisonError::into_inner)
                     .remove(&id);
                 if let Some(waiting) = waiting {
-                    let _ = waiting.send(result);
+                    let _ = waiting.answer.send(result);
+                }
+            }
+            Some(Incoming::Progress(token)) => {
+                let pending = pending
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if let Some(waiting) = pending.get(&token) {
+                    let _ = waiting.activity.send(());
                 }
             }
             Some(Incoming::Notification(method)) => {
@@ -157,7 +182,7 @@ async fn read_loop(
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .drain()
     {
-        let _ = waiting.send(Err(McpError::Closed));
+        let _ = waiting.answer.send(Err(McpError::Closed));
     }
 }
 
@@ -173,27 +198,39 @@ impl Transport for StdioTransport {
             return Err(McpError::Closed);
         }
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        let (answer, receiver) = oneshot::channel();
+        let (answer, mut receiver) = oneshot::channel();
+        let (activity, mut progress) = mpsc::unbounded_channel();
         self.pending
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(id, answer);
+            .insert(id, Waiting { answer, activity });
+        let params = jsonrpc::with_progress_token(method, params, id);
         if let Err(error) = self.send(&jsonrpc::request(id, method, params)).await {
-            self.pending
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .remove(&id);
+            self.forget(id);
             return Err(error);
         }
-        match tokio::time::timeout(timeout, receiver).await {
-            Ok(Ok(result)) => result,
-            Ok(Err(_)) => Err(McpError::Closed),
-            Err(_) => {
-                self.pending
-                    .lock()
-                    .unwrap_or_else(std::sync::PoisonError::into_inner)
-                    .remove(&id);
-                Err(McpError::Timeout)
+        // `timeout` is how long the server may stay silent: progress for this request starts it
+        // over, so a tool that keeps reporting is never cut off however long it works.
+        loop {
+            tokio::select! {
+                result = &mut receiver => {
+                    return match result {
+                        Ok(result) => result,
+                        Err(_) => Err(McpError::Closed),
+                    };
+                }
+                Some(()) = progress.recv() => {}
+                () = tokio::time::sleep(timeout) => {
+                    self.forget(id);
+                    // Best effort and bounded: a server that stopped reading must not keep the caller
+                    // from learning that the call timed out.
+                    let _ = tokio::time::timeout(
+                        CANCEL_WRITE_TIMEOUT,
+                        self.send(&jsonrpc::cancelled(id)),
+                    )
+                    .await;
+                    return Err(McpError::Timeout);
+                }
             }
         }
     }

@@ -29,4 +29,6 @@ export interface McpServerSettings {
   readonly transport: McpTransportSettings;
   readonly enabled: boolean;
   readonly trusted: boolean;
+  /** Seconds a call may stay silent before it is given up; progress starts the wait over. */
+  readonly callTimeoutSeconds: number;
 }

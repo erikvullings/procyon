@@ -4430,6 +4430,19 @@ impl FileManagerService {
             .map_err(|_| ApplicationError::Internal)
     }
 
+    /// Deletes a secret stored for an MCP server that was never saved, so abandoning the settings
+    /// leaves nothing behind (task 0370). A secret a saved server uses, or any other credential, is
+    /// left alone. Returns whether it was deleted.
+    pub async fn discard_mcp_secret(&self, secret: uuid::Uuid) -> bool {
+        let referenced = || -> std::collections::HashSet<uuid::Uuid> {
+            self.mcp_servers()
+                .iter()
+                .flat_map(fm_settings::McpServerSettings::secrets)
+                .collect()
+        };
+        self.mcp.discard_secret(secret, referenced).await
+    }
+
     /// Stops the MCP servers; a stdio server does not outlive the app (task 0370).
     pub async fn shutdown_mcp(&self) {
         self.mcp.shutdown().await;
@@ -6174,6 +6187,7 @@ mod tests {
             },
             enabled: false,
             trusted: false,
+            call_timeout_seconds: 60,
         }
     }
 

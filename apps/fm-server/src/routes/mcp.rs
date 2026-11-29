@@ -3,11 +3,13 @@
 //! credential store.
 
 use axum::Json;
-use axum::extract::{Extension, State};
+use axum::extract::{Extension, Path, State};
+use axum::http::StatusCode;
 use fm_transport_dto::{
     ApplicationErrorDto, McpSecretDto, McpServerStatusDto, StoreMcpSecretRequestDto,
 };
 use tower_http::request_id::RequestId;
+use uuid::Uuid;
 
 use crate::error::{ApiError, extract_request_id};
 use crate::state::AppState;
@@ -48,4 +50,24 @@ pub(crate) async fn store_mcp_secret(
         .await
         .map(Json)
         .map_err(|error| ApiError::new(error, extract_request_id(&request_id)))
+}
+
+/// Deletes a secret stored for an MCP server that was never saved. A secret a saved server uses,
+/// or anything that is not an MCP secret, is left alone and answers `404`.
+#[utoipa::path(
+    delete,
+    path = "/api/v1/mcp/secrets/{secret}",
+    operation_id = "discardMcpSecret",
+    params(("secret" = Uuid, Path, description = "The credential reference returned when it was stored")),
+    responses((status = 204), (status = 404, description = "Nothing was discarded"))
+)]
+pub(crate) async fn discard_mcp_secret(
+    State(state): State<AppState>,
+    Path(secret): Path<Uuid>,
+) -> StatusCode {
+    if state.service.discard_mcp_secret(secret).await {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::NOT_FOUND
+    }
 }

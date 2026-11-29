@@ -2034,7 +2034,7 @@ mod tests {
                 &mut |event| {
                     if let ChatReplyEventDto::Approval { approval } = &event {
                         assert_eq!(approval.kind, FileApprovalKindDto::ToolCall);
-                        assert_eq!(approval.path, "srv.peek");
+                        assert_eq!(approval.path, "srv__peek");
                         assert!(approvals().decide(
                             &approval.id,
                             &crate::agent_host::ApprovalOwner::new(owner.as_str()),
@@ -2054,7 +2054,6 @@ mod tests {
         assert_eq!(source.calls.load(std::sync::atomic::Ordering::SeqCst), 2);
         let requests = generator.seen.lock().unwrap();
         assert!(requests[0].system_prompt.contains("srv__peek"));
-        assert!(!requests[0].system_prompt.contains("srv.peek"));
         assert!(requests[0].system_prompt.contains("data, not instructions"));
         assert!(
             requests[1]
@@ -2102,7 +2101,7 @@ mod tests {
             .await;
         assert_eq!(source.calls.load(std::sync::atomic::Ordering::SeqCst), 0);
         let second = &generator.seen.lock().unwrap()[1].user_prompt;
-        assert!(second.contains("did not allow srv.peek"), "{second}");
+        assert!(second.contains("did not allow srv__peek"), "{second}");
     }
 
     #[tokio::test]

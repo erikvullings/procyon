@@ -5286,6 +5286,32 @@
         }
       }
     },
+    "/api/v1/mcp/secrets/{secret}": {
+      "delete": {
+        "summary": "Deletes a secret stored for an MCP server that was never saved. A secret a saved server uses,\nor anything that is not an MCP secret, is left alone and answers `404`.",
+        "operationId": "discardMcpSecret",
+        "parameters": [
+          {
+            "name": "secret",
+            "in": "path",
+            "description": "The credential reference returned when it was stored",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Nothing was discarded"
+          }
+        }
+      }
+    },
     "/api/v1/mcp/servers/status": {
       "get": {
         "summary": "Where each configured MCP server stands.",
@@ -14859,6 +14885,27 @@
           }
         }
       },
+      "DuplicateFileDto": {
+        "type": "object",
+        "description": "One distinct copy within a duplicate group.",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "Where the copy lives."
+          },
+          "modifiedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Last-modified time, when the provider reported one."
+          }
+        }
+      },
       "DuplicateGroupDto": {
         "type": "object",
         "description": "A set of byte-identical files.",
@@ -14867,9 +14914,17 @@
           "size",
           "hardlinkClusters",
           "distinctLocations",
-          "reclaimableBytes"
+          "reclaimableBytes",
+          "distinctFiles"
         ],
         "properties": {
+          "distinctFiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DuplicateFileDto"
+            },
+            "description": "The same distinct files as `distinct_locations`, with their modification\ntimes, so a reviewer can choose which copy to keep."
+          },
           "distinctLocations": {
             "type": "array",
             "items": {
@@ -14950,6 +15005,17 @@
             "description": "Requested zero-based offset.",
             "minimum": 0
           },
+          "progress": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/DuplicateProgressDto",
+                "description": "What a running scan is doing; absent once it has finished."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "roots": {
             "type": "array",
             "items": {
@@ -14979,6 +15045,43 @@
             "minimum": 0
           }
         }
+      },
+      "DuplicateProgressDto": {
+        "type": "object",
+        "description": "A running duplicate scan's position.",
+        "required": [
+          "stage",
+          "filesProcessed",
+          "filesTotal"
+        ],
+        "properties": {
+          "filesProcessed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Files completed in `stage` so far.",
+            "minimum": 0
+          },
+          "filesTotal": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Files `stage` will process in total; zero while the total is unknown.",
+            "minimum": 0
+          },
+          "stage": {
+            "$ref": "#/components/schemas/DuplicateScanStageDto",
+            "description": "The stage in progress."
+          }
+        }
+      },
+      "DuplicateScanStageDto": {
+        "type": "string",
+        "description": "The stage a running duplicate scan is in.",
+        "enum": [
+          "listing",
+          "groupBySize",
+          "partialHash",
+          "fullHash"
+        ]
       },
       "DuplicateStatsDto": {
         "type": "object",
@@ -21303,6 +21406,12 @@
           "transport"
         ],
         "properties": {
+          "callTimeoutSeconds": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How long a call may stay silent before it is given up, in seconds (5 to 1800); progress the\nserver reports starts the wait over.",
+            "minimum": 0
+          },
           "enabled": {
             "type": "boolean",
             "description": "Whether the app connects to it. Off for a new server."

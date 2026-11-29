@@ -6,7 +6,6 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 
-use crate::intern::intern;
 use crate::protocol::{RawCall, parse_calls};
 use crate::skills::SkillCatalogue;
 use crate::tool::AgentTool;
@@ -33,8 +32,7 @@ pub struct ToolSpec {
 
 struct Entry<I> {
     tool: Arc<dyn AgentTool<I>>,
-    /// Built once at registration: the schema is needed for every prompt and request. Its name is
-    /// the wire name, which is what the model is told.
+    /// Built once at registration: the schema is needed for every prompt and request.
     spec: ToolSpec,
 }
 
@@ -50,8 +48,6 @@ impl<I> Clone for Entry<I> {
 /// The tools one agent offers, by name.
 pub struct ToolRegistry<I> {
     tools: BTreeMap<&'static str, Entry<I>>,
-    /// Wire name to tool name, for the tools whose wire name differs from their name.
-    by_wire: BTreeMap<&'static str, &'static str>,
     /// Tools the model is not told about; a call to one is still understood and run.
     hidden: BTreeSet<&'static str>,
 }
@@ -60,7 +56,6 @@ impl<I> Default for ToolRegistry<I> {
     fn default() -> Self {
         Self {
             tools: BTreeMap::new(),
-            by_wire: BTreeMap::new(),
             hidden: BTreeSet::new(),
         }
     }
@@ -70,39 +65,9 @@ impl<I> Clone for ToolRegistry<I> {
     fn clone(&self) -> Self {
         Self {
             tools: self.tools.clone(),
-            by_wire: self.by_wire.clone(),
             hidden: self.hidden.clone(),
         }
     }
-}
-
-/// Most characters of a tool name that every native endpoint accepts.
-const MAX_WIRE_NAME_CHARS: usize = 64;
-
-/// A tool name as native endpoints accept it: letters, digits, `_` and `-`, at most 64 characters.
-/// A dot becomes `__`, any other character `_`, and a name that is too long keeps its start and a
-/// hash of the whole. A name that already fits is unchanged.
-pub(crate) fn wire_name(name: &str) -> String {
-    let mut wire = String::with_capacity(name.len());
-    for character in name.chars() {
-        match character {
-            'a'..='z' | 'A'..='Z' | '0'..='9' | '_' | '-' => wire.push(character),
-            '.' => wire.push_str("__"),
-            _ => wire.push('_'),
-        }
-    }
-    if wire.chars().count() > MAX_WIRE_NAME_CHARS {
-        let start: String = wire.chars().take(MAX_WIRE_NAME_CHARS - 9).collect();
-        wire = format!("{start}_{:08x}", fnv(name));
-    }
-    wire
-}
-
-/// A small stable hash, so a shortened name is the same every time.
-fn fnv(text: &str) -> u32 {
-    text.bytes().fold(0x811c_9dc5_u32, |hash, byte| {
-        (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193)
-    })
 }
 
 /// A call the model wrote to a registered tool.
@@ -129,53 +94,19 @@ impl<I> ToolRegistry<I> {
 
     /// Adds a tool, replacing one of the same name.
     pub fn register(&mut self, tool: impl AgentTool<I> + 'static) -> &mut Self {
-        let name = tool.name();
-        self.remove(name);
-        let wire = self.free_wire_name(name);
-        if wire != name {
-            self.by_wire.insert(wire, name);
-        }
         let spec = ToolSpec {
-            name: wire,
+            name: tool.name(),
             description: tool.description(),
             schema: tool.input_schema(),
         };
         self.tools.insert(
-            name,
+            spec.name,
             Entry {
                 tool: Arc::new(tool),
                 spec,
             },
         );
         self
-    }
-
-    /// The wire name for a tool called `name`: `name` when every endpoint accepts it, else a
-    /// sanitised form no other tool uses.
-    pub(crate) fn free_wire_name(&self, name: &'static str) -> &'static str {
-        let wire = wire_name(name);
-        let taken = |wire: &str| {
-            (wire != name && self.tools.contains_key(wire))
-                || self.by_wire.get(wire).is_some_and(|owner| *owner != name)
-        };
-        if !taken(&wire) {
-            return intern(&wire);
-        }
-        let hash = format!("{:08x}", fnv(name));
-        let base: String = wire.chars().take(MAX_WIRE_NAME_CHARS - 9).collect();
-        intern(&format!("{base}_{hash}"))
-    }
-
-    /// The registered name a model's name stands for. The wire name wins: it is what the model was
-    /// told, so it must mean the tool it was given for, even when another tool is really called
-    /// that. A tool's own name works too, for a model that uses it.
-    fn resolve(&self, name: &str) -> Option<&'static str> {
-        if let Some(registered) = self.by_wire.get(name) {
-            return Some(registered);
-        }
-        self.tools
-            .get_key_value(name)
-            .map(|(registered, _)| *registered)
     }
 
     /// Replaces what the model is told a tool does, for a host that knows more (say, which
@@ -215,11 +146,7 @@ impl<I> ToolRegistry<I> {
 
     /// Removes a tool; `true` when there was one.
     pub fn remove(&mut self, name: &str) -> bool {
-        let Some(entry) = self.tools.remove(name) else {
-            return false;
-        };
-        self.by_wire.remove(entry.spec.name);
-        true
+        self.tools.remove(name).is_some()
     }
 
     /// Whether a tool of that name is registered.
@@ -248,14 +175,11 @@ impl<I> ToolRegistry<I> {
     }
 
     fn parse_calls(&self, reply: &str, max: usize, report_unknown: bool) -> Vec<ParsedCall<I>> {
-        let known = |name: &str| self.resolve(name).is_some();
+        let known = |name: &str| self.tools.contains_key(name);
         parse_calls(reply, &known, max, report_unknown)
             .into_iter()
             .filter_map(|RawCall { id, name, args }| {
-                let tool = if let Some(entry) = self
-                    .resolve(&name)
-                    .and_then(|registered| self.tools.get(registered))
-                {
+                let tool = if let Some(entry) = self.tools.get(name.as_str()) {
                     Arc::clone(&entry.tool)
                 } else if report_unknown {
                     let suggestion = closest_name(&name, self.names())

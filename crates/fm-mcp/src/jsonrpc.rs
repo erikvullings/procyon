@@ -9,6 +9,26 @@ pub(crate) fn request(id: u64, method: &str, params: Value) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params})
 }
 
+/// Adds the progress token to a `tools/call`, so the server can report progress for it. The token
+/// is the request id, which is how a progress notification finds its request again.
+pub(crate) fn with_progress_token(method: &str, params: Value, id: u64) -> Value {
+    let mut params = params;
+    if method == "tools/call"
+        && let Some(object) = params.as_object_mut()
+    {
+        object.insert("_meta".to_owned(), json!({"progressToken": id}));
+    }
+    params
+}
+
+/// Tells the server that the client stopped waiting for request `id`.
+pub(crate) fn cancelled(id: u64) -> Value {
+    notification(
+        "notifications/cancelled",
+        json!({"requestId": id, "reason": "the client stopped waiting"}),
+    )
+}
+
 /// A notification (no id, no answer).
 pub(crate) fn notification(method: &str, params: Value) -> Value {
     json!({"jsonrpc": "2.0", "method": method, "params": params})
@@ -19,6 +39,9 @@ pub(crate) fn notification(method: &str, params: Value) -> Value {
 pub(crate) enum Incoming {
     /// The answer to request `id`: the result, or the server's error.
     Response(u64, Result<Value, McpError>),
+    /// Progress of the request whose progress token is this (`notifications/progress`): the server
+    /// is still working, so the request's timeout starts over.
+    Progress(u64),
     /// A notification from the server (`notifications/tools/list_changed`, ...).
     Notification(String),
     /// A request from the server, which this client cannot answer except `ping`.
@@ -30,6 +53,10 @@ pub(crate) fn classify(message: &Value) -> Option<Incoming> {
     let method = message.get("method").and_then(Value::as_str);
     match (id, method) {
         (Some(id), Some(method)) => Some(Incoming::ServerRequest(id.clone(), method.to_owned())),
+        (None, Some("notifications/progress")) => message
+            .pointer("/params/progressToken")
+            .and_then(Value::as_u64)
+            .map(Incoming::Progress),
         (None, Some(method)) => Some(Incoming::Notification(method.to_owned())),
         (Some(id), None) => {
             let id = id.as_u64()?;
@@ -83,5 +110,19 @@ mod tests {
             Some(Incoming::ServerRequest(json!("x"), "ping".to_owned()))
         );
         assert_eq!(classify(&json!({"nothing": true})), None);
+        assert_eq!(
+            classify(
+                &json!({"method": "notifications/progress", "params": {"progressToken": 7, "progress": 1}})
+            ),
+            Some(Incoming::Progress(7))
+        );
+    }
+
+    #[test]
+    fn only_a_tool_call_gets_a_progress_token() {
+        let call = with_progress_token("tools/call", json!({"name": "x"}), 5);
+        assert_eq!(call["_meta"]["progressToken"], 5);
+        assert_eq!(with_progress_token("tools/list", json!({}), 5), json!({}));
+        assert_eq!(cancelled(5)["params"]["requestId"], 5);
     }
 }

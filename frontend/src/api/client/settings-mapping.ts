@@ -82,6 +82,9 @@ export function settingsFromDto(settings: SettingsDto): Settings {
   };
 }
 
+/** Mirrors `DEFAULT_MCP_CALL_TIMEOUT_SECS` in `fm-settings`. */
+export const DEFAULT_MCP_CALL_TIMEOUT_SECONDS = 60;
+
 function mcpServerFromDto(server: McpServerSettingsDto): McpServerSettings {
   const secrets = (entries: readonly McpSecretSetting[] | undefined): McpSecretSetting[] =>
     (entries ?? []).map((entry) => ({ ...entry }));
@@ -102,6 +105,7 @@ function mcpServerFromDto(server: McpServerSettingsDto): McpServerSettings {
           },
     enabled: server.enabled ?? false,
     trusted: server.trusted ?? false,
+    callTimeoutSeconds: server.callTimeoutSeconds ?? DEFAULT_MCP_CALL_TIMEOUT_SECONDS,
   };
 }
 
@@ -124,6 +128,7 @@ function mcpServerToDto(server: McpServerSettings): McpServerSettingsDto {
           },
     enabled: server.enabled,
     trusted: server.trusted,
+    callTimeoutSeconds: server.callTimeoutSeconds,
   };
 }
 

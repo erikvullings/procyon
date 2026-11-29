@@ -1490,6 +1490,10 @@ export class MockSemanticClient implements SemanticClient {
     return Promise.resolve([]);
   }
 
+  discardMcpSecret(_secret: string): Promise<boolean> {
+    return Promise.resolve(true);
+  }
+
   storeMcpSecret(_label: string, _value: string): Promise<string> {
     return Promise.resolve(crypto.randomUUID());
   }

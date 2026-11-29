@@ -536,6 +536,57 @@ describe('SettingsEditor', () => {
     expect(await client.getToolbarLayout()).toBeUndefined();
   });
 
+  /** Adds an MCP server with one secret through the form of the open section. */
+  async function addServerWithSecret(client: MockFileManagerClient): Promise<void> {
+    const texts = (): HTMLInputElement[] => [
+      ...root.querySelectorAll<HTMLInputElement>('.fm-mcp-add input[type=text]'),
+    ];
+    fireChange(texts()[0] as HTMLInputElement, 'notes');
+    fireChange(texts()[1] as HTMLInputElement, 'my-server');
+    const addSecret = [
+      ...root.querySelectorAll<HTMLElement>('.fm-mcp-add button, .fm-mcp-add a'),
+    ].find((element) => element.textContent?.trim() === 'Add environment value');
+    addSecret?.click();
+    m.redraw.sync();
+    const secret = [...root.querySelectorAll<HTMLInputElement>('.fm-mcp-secret input')];
+    fireChange(secret[0] as HTMLInputElement, 'API_KEY');
+    fireChange(secret[1] as HTMLInputElement, 'hunter2');
+    [...root.querySelectorAll<HTMLElement>('.fm-mcp-add button, .fm-mcp-add a')]
+      .find((element) => element.textContent?.trim() === 'Add server')
+      ?.click();
+    await vi.waitFor(() => expect(client.storeMcpSecret).toHaveBeenCalled());
+  }
+
+  it('discards the secrets stored for an MCP server that is never saved, when cancelled', async () => {
+    const client = new MockFileManagerClient();
+    vi.spyOn(client, 'storeMcpSecret').mockResolvedValue('ref-9');
+    const discard = vi.spyOn(client, 'discardMcpSecret').mockResolvedValue(true);
+    const { onCancel } = mountEditor({ client });
+    // The terminal and assistant settings are a part of the Files section.
+    openSection('Files & operations');
+    openSection('Terminal');
+    await addServerWithSecret(client);
+    expect(discard).not.toHaveBeenCalled();
+    root.querySelector<HTMLButtonElement>('.fm-settings-cancel')?.click();
+    m.redraw.sync();
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(discard).toHaveBeenCalledWith('ref-9');
+  });
+
+  it('also discards them when the dialog is closed after a save that did not keep the server', async () => {
+    const client = new MockFileManagerClient();
+    vi.spyOn(client, 'storeMcpSecret').mockResolvedValue('ref-9');
+    const discard = vi.spyOn(client, 'discardMcpSecret').mockResolvedValue(true);
+    mountEditor({ client });
+    // The terminal and assistant settings are a part of the Files section.
+    openSection('Files & operations');
+    openSection('Terminal');
+    await addServerWithSecret(client);
+    // Closing the dialog, however it happens, ends with what nothing uses being discarded.
+    m.mount(root, null);
+    expect(discard).toHaveBeenCalledWith('ref-9');
+  });
+
   it('saves a plugin enabled via Plugin Management instead of reverting it (regression)', async () => {
     // Plugin Management's toggle persists directly to the backend, bypassing the draft entirely
     // (see handleTogglePlugin's doc comment) - so this must not send the dialog's stale opening

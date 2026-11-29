@@ -1360,6 +1360,10 @@ export class MockFileManagerClient implements FileManagerClient {
     return this.semanticClient.mcpServerStatus();
   }
 
+  discardMcpSecret(secret: string): Promise<boolean> {
+    return this.semanticClient.discardMcpSecret(secret);
+  }
+
   storeMcpSecret(label: string, value: string): Promise<string> {
     return this.semanticClient.storeMcpSecret(label, value);
   }

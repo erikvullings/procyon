@@ -1355,6 +1355,9 @@ export const de = {
     addHeader: 'Header hinzufügen',
     enabled: 'An',
     trusted: 'Vertraut',
+    callTimeout: 'Zeitlimit pro Aufruf (Sekunden)',
+    callTimeoutHint:
+      'Wie lange ein Aufruf ohne Lebenszeichen bleiben darf, bevor er aufgegeben wird. Ein Server, der Fortschritt meldet, darf länger brauchen.',
     trustedHint:
       'Schreibgeschützte Werkzeuge eines vertrauten Servers laufen ohne Nachfrage. Alles andere fragt weiterhin.',
     remove: 'Entfernen',
@@ -3805,6 +3808,15 @@ export const de = {
     run: 'Ausführen',
   },
   checksums: {
+    duplicateInFolder: 'Ordner: {folder}',
+    duplicateKeepNewest: 'Neueste behalten',
+    duplicateKeepOldest: 'Älteste behalten',
+    duplicateClearSelection: 'Auswahl aufheben',
+    duplicateStageListing: 'Dateien werden gesucht…',
+    duplicateStageGroupBySize: 'Dateien werden nach Größe gruppiert…',
+    duplicateStagePartialHash: 'Anfang von {processed} von {total} Dateien wird verglichen…',
+    duplicateStageFullHash:
+      'Vollständiger Inhalt wird verglichen: {processed} von {total} Dateien…',
     duplicatesReady: 'Duplikatsuche abgeschlossen',
     duplicatesActivity: 'Duplikate',
     notChecksumFile:

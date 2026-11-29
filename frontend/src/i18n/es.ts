@@ -1342,6 +1342,9 @@ export const es = {
     addHeader: 'Añadir cabecera',
     enabled: 'Activado',
     trusted: 'De confianza',
+    callTimeout: 'Tiempo límite por llamada (segundos)',
+    callTimeoutHint:
+      'Cuánto puede quedar en silencio una llamada antes de abandonarla. Un servidor que informa del progreso puede tardar más.',
     trustedHint:
       'Las herramientas de solo lectura de un servidor de confianza se ejecutan sin preguntar. Todo lo demás sigue preguntando.',
     remove: 'Quitar',
@@ -3762,6 +3765,14 @@ export const es = {
     run: 'Ejecutar',
   },
   checksums: {
+    duplicateInFolder: 'en {folder}',
+    duplicateKeepNewest: 'Conservar el más reciente',
+    duplicateKeepOldest: 'Conservar el más antiguo',
+    duplicateClearSelection: 'Quitar selección',
+    duplicateStageListing: 'Buscando archivos…',
+    duplicateStageGroupBySize: 'Agrupando archivos por tamaño…',
+    duplicateStagePartialHash: 'Comparando el inicio de {processed} de {total} archivos…',
+    duplicateStageFullHash: 'Comparando contenido completo: {processed} de {total} archivos…',
     duplicatesReady: 'Búsqueda de duplicados terminada',
     duplicatesActivity: 'Duplicados',
     notChecksumFile:

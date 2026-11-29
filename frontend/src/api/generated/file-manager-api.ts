@@ -5929,6 +5929,50 @@ export const storeMcpSecret = async (storeMcpSecretRequestDto: StoreMcpSecretReq
 
 
 
+export type discardMcpSecretResponse204 = {
+  data: void
+  status: 204
+}
+
+export type discardMcpSecretResponse404 = {
+  data: void
+  status: 404
+}
+
+export type discardMcpSecretResponseSuccess = (discardMcpSecretResponse204) & {
+  headers: Headers;
+};
+export type discardMcpSecretResponseError = (discardMcpSecretResponse404) & {
+  headers: Headers;
+};
+
+export type discardMcpSecretResponse = (discardMcpSecretResponseSuccess | discardMcpSecretResponseError)
+
+export const getDiscardMcpSecretUrl = (secret: string,) => {
+
+
+
+
+  return `/api/v1/mcp/secrets/${secret}`
+}
+
+/**
+ * @summary Deletes a secret stored for an MCP server that was never saved. A secret a saved server uses,
+or anything that is not an MCP secret, is left alone and answers `404`.
+ */
+export const discardMcpSecret = async (secret: string, options?: Parameters<typeof fetchMutator>[1]): Promise<discardMcpSecretResponse> => {
+
+  return fetchMutator<discardMcpSecretResponse>(getDiscardMcpSecretUrl(secret),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
 export type mcpServerStatusResponse200 = {
   data: McpServerStatusDto[]
   status: 200

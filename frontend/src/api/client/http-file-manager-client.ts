@@ -404,6 +404,7 @@ import {
   listLlmRoles as requestLlmRoles,
   loadEditableFile as requestLoadEditableFile,
   detectLocalLlmServers as requestLocalLlmServers,
+  discardMcpSecret as requestMcpSecretDiscard,
   storeMcpSecret as requestMcpSecretStore,
   mcpServerStatus as requestMcpServerStatus,
   resolveMetadataTokens as requestMetadataTokens,
@@ -3018,6 +3019,11 @@ export class HttpFileManagerClient implements FileManagerClient {
       throw unexpectedResponseError('mcpServerStatus', response.status);
     }
     return response.data;
+  }
+
+  async discardMcpSecret(secret: string): Promise<boolean> {
+    const response = await requestMcpSecretDiscard(secret);
+    return response.status === 204;
   }
 
   async storeMcpSecret(label: string, value: string): Promise<string> {

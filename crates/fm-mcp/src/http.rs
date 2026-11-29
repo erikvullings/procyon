@@ -100,6 +100,19 @@ impl Inner {
         request
     }
 
+    /// The client stopped waiting for request `id`: tells the server, best effort, and reports the
+    /// timeout.
+    async fn gave_up_on(&self, id: u64) -> McpError {
+        let _ = self
+            .builder(self.client.post(&self.config.url))
+            .header("Accept", "application/json, text/event-stream")
+            .timeout(Duration::from_secs(2))
+            .json(&jsonrpc::cancelled(id))
+            .send()
+            .await;
+        McpError::Timeout
+    }
+
     fn remember_session(&self, response: &reqwest::Response) {
         if let Some(session) = response
             .headers()
@@ -144,7 +157,9 @@ impl Inner {
                 let _ = self.notify.send(method);
                 None
             }
-            Incoming::Response(..) | Incoming::ServerRequest(..) => None,
+            // Progress arrives in the same stream as the answer; each chunk already restarts the
+            // wait for the next one.
+            Incoming::Progress(_) | Incoming::Response(..) | Incoming::ServerRequest(..) => None,
         }
     }
 }
@@ -162,12 +177,17 @@ impl Transport for HttpTransport {
             return Err(McpError::Closed);
         }
         let id = inner.next_id.fetch_add(1, Ordering::SeqCst);
+        let params = jsonrpc::with_progress_token(method, params, id);
+        // `timeout` is how long the server may stay silent, not how long the call may take: every
+        // event of the stream (progress, then the answer) starts the wait over.
         let request = inner
             .builder(inner.client.post(&inner.config.url))
             .header("Accept", "application/json, text/event-stream")
-            .timeout(timeout)
             .json(&jsonrpc::request(id, method, params));
-        let mut response = request.send().await.map_err(map_error)?;
+        let Ok(sent) = tokio::time::timeout(timeout, request.send()).await else {
+            return Err(inner.gave_up_on(id).await);
+        };
+        let mut response = sent.map_err(map_error)?;
         inner.check_status(&response)?;
         inner.remember_session(&response);
         let streamed = response
@@ -177,8 +197,18 @@ impl Transport for HttpTransport {
             .is_some_and(|kind| kind.starts_with("text/event-stream"));
         if streamed {
             let mut parser = SseParser::default();
-            while let Some(chunk) = response.chunk().await.map_err(map_error)? {
+            // The wait starts over only for an event (progress or the answer); a keep-alive
+            // comment is not a sign of work, as on stdio.
+            let mut deadline = tokio::time::Instant::now() + timeout;
+            loop {
+                let Ok(chunk) = tokio::time::timeout_at(deadline, response.chunk()).await else {
+                    return Err(inner.gave_up_on(id).await);
+                };
+                let Some(chunk) = chunk.map_err(map_error)? else {
+                    break;
+                };
                 for data in parser.push(&String::from_utf8_lossy(&chunk)) {
+                    deadline = tokio::time::Instant::now() + timeout;
                     let Ok(message) = serde_json::from_str::<Value>(&data) else {
                         continue;
                     };
@@ -191,8 +221,10 @@ impl Transport for HttpTransport {
                 "the event stream ended without an answer".to_owned(),
             ));
         }
-        let body: Value = response.json().await.map_err(map_error)?;
-        let messages = match body {
+        let Ok(body) = tokio::time::timeout(timeout, response.json::<Value>()).await else {
+            return Err(inner.gave_up_on(id).await);
+        };
+        let messages = match body.map_err(map_error)? {
             Value::Array(messages) => messages,
             single => vec![single],
         };

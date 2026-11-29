@@ -1335,6 +1335,9 @@ export const pl = {
     addHeader: 'Dodaj nagłówek',
     enabled: 'Włączony',
     trusted: 'Zaufany',
+    callTimeout: 'Limit czasu na wywołanie (sekundy)',
+    callTimeoutHint:
+      'Jak długo wywołanie może milczeć, zanim zostanie porzucone. Serwer zgłaszający postęp może potrwać dłużej.',
     trustedHint:
       'Narzędzia tylko do odczytu zaufanego serwera działają bez pytania. Wszystko inne nadal pyta.',
     remove: 'Usuń',
@@ -3739,6 +3742,14 @@ export const pl = {
     run: 'Uruchom',
   },
   checksums: {
+    duplicateInFolder: 'w {folder}',
+    duplicateKeepNewest: 'Zachowaj najnowszy',
+    duplicateKeepOldest: 'Zachowaj najstarszy',
+    duplicateClearSelection: 'Wyczyść zaznaczenie',
+    duplicateStageListing: 'Wyszukiwanie plików…',
+    duplicateStageGroupBySize: 'Grupowanie plików według rozmiaru…',
+    duplicateStagePartialHash: 'Porównywanie początku {processed} z {total} plików…',
+    duplicateStageFullHash: 'Porównywanie pełnej zawartości: {processed} z {total} plików…',
     duplicatesReady: 'Wyszukiwanie duplikatów zakończone',
     duplicatesActivity: 'Duplikaty',
     notChecksumFile:
