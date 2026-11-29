@@ -245,7 +245,7 @@ import type {
   WorkspaceLayout,
   WorkspaceProjection,
 } from '../models';
-import { CHECKSUM_ALGORITHMS } from '../models';
+import { CHECKSUM_ALGORITHMS, checksumAlgorithmLabel } from '../models';
 import { DEFAULT_DOCUMENT_HUB_SETTINGS } from '../models/settings';
 import { splitToolbarLayout } from '../models/toolbar-layout';
 import {
@@ -336,33 +336,25 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     const close = (): void => {
       shellState.checksumDialogOpen = false;
     };
-    if (jobId === undefined)
-      return [
-        { label: t('button', 'cancel'), onclick: close },
-        {
-          label: t('checksums', 'calculate'),
-          onclick: () => shellState.checksumController.calculateChecksums(CHECKSUM_ALGORITHMS),
-        },
-      ];
-    if (isComplete)
+    // Closing a running job keeps it going (see the activity popover); Cancel stops it.
+    if (jobId !== undefined && !isComplete)
       return [
         {
-          label: t('button', 'close'),
+          label: t('button', 'cancel'),
           onclick: () => {
             close();
-            shellState.checksumController.closeChecksums();
+            shellState.checksumController.cancelChecksums();
           },
         },
       ];
     return [
       {
-        label: t('button', 'cancel'),
+        label: t('button', 'close'),
         onclick: () => {
           close();
-          shellState.checksumController.cancelChecksums();
+          if (jobId !== undefined) shellState.checksumController.closeChecksums();
         },
       },
-      { label: t('checksums', 'runInBackground'), onclick: close },
     ];
   };
   /** Unlocks encrypted archive entries before they are streamed (task 0269). */
@@ -2478,9 +2470,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       void shellState.client.quit?.();
     },
     startComparison: () => shellState.comparisonController.startComparison('sizeAndTimestamp'),
-    // Opens the results dialog idle; hashing starts only from its Calculate button.
     calculateChecksums: () => {
       shellState.checksumDialogOpen = true;
+      shellState.checksumController.calculateChecksums(CHECKSUM_ALGORITHMS);
     },
     findDuplicates: () => shellState.checksumController.findDuplicates(),
     openDiskUsage: opsWiring.openDiskUsage,
@@ -2723,9 +2715,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     openSpotlightCommentDialog: (request) => shellState.dialogs.openSpotlightCommentDialog(request),
     openTerminalPickerDialog: (request) => shellState.dialogs.openTerminalPickerDialog(request),
     setArchiveCreateRequest: (request) => shellState.dialogs.openArchiveCreate(request),
-    // Opens the results dialog idle; hashing starts only from its Calculate button.
     calculateChecksums: () => {
       shellState.checksumDialogOpen = true;
+      shellState.checksumController.calculateChecksums(CHECKSUM_ALGORITHMS);
     },
     findDuplicates: () => shellState.checksumController.findDuplicates(),
     openDiskUsage: opsWiring.openDiskUsage,
@@ -3808,9 +3800,13 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         (operation) =>
           operation?.kind === 'delete' && operation.state === 'waitingForConflictResolution',
       );
+      // A checksum job is shown once, as its own activity item (see checksumInBackground).
       const activeOperations = Object.values(shellState.operations.byId).filter(
         (operation): operation is Operation =>
-          operation !== undefined && isActiveOperation(operation),
+          operation !== undefined &&
+          isActiveOperation(operation) &&
+          // The backend reports checksum jobs as operations too; they are not in this list.
+          (operation.kind as string) !== 'checksum',
       );
       const failedSemanticJobs = [...shellState.semanticJobs.values()].filter(
         (job) => job.stage === 'failed',
@@ -5785,7 +5781,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           ...renderAppDialogs(attrs.client, pendingDelete, appDialogsContext),
           m(ModalPanel, {
             title: t('checksums', 'title'),
-            className: 'fm-dense-modal fm-checksum-modal',
+            className: 'fm-checksum-modal',
             isOpen: shellState.checksumDialogOpen,
             closeOnEsc: true,
             // Closing keeps a running job alive; it stays reachable from the activity popover.
@@ -5808,9 +5804,17 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 ? {}
                 : { error: shellState.checksumState.error }),
               onCopy: (algorithm) => {
-                void shellState.checksumController.copyChecksums(algorithm).then((content) => {
-                  if (content !== undefined) void navigator.clipboard?.writeText(content);
-                });
+                void shellState.checksumController
+                  .copyChecksums(algorithm)
+                  .then(async (content) => {
+                    if (content === undefined) return;
+                    await navigator.clipboard?.writeText(content);
+                    const text = document.createElement('span');
+                    text.textContent = t('checksums', 'copiedToast', {
+                      algorithm: checksumAlgorithmLabel(algorithm),
+                    });
+                    toast({ html: text.outerHTML });
+                  });
               },
               ...(shellState.checksumState.savedTo === undefined
                 ? {}
@@ -5826,8 +5830,6 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 shellState.checksumController.cancelChecksums();
               },
               hasJob: shellState.checksumState.jobId !== undefined,
-              onCalculate: () =>
-                shellState.checksumController.calculateChecksums(CHECKSUM_ALGORITHMS),
               autoOpen: shellState.checksumAutoOpen,
               onAutoOpenChange: (value) => {
                 shellState.checksumAutoOpen = value;

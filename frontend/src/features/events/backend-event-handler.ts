@@ -22,7 +22,6 @@ import { perfMark } from '../../utilities/perf';
 import {
   type ChecksumState,
   type DuplicateState,
-  withChecksumBatch,
   withDuplicateResults,
 } from '../checksums/checksum-state';
 import { type ComparisonState, withComparisonBatch } from '../comparison/comparison-state';
@@ -469,20 +468,6 @@ export function createBackendEventHandler(ctx: BackendEventContext): (event: Bac
       // (comparisonId mismatch) leaves `next` as the untouched current state, whose own
       // completion flag reflects reality even though this particular payload was discarded.
       if (next.isComplete) ctx.markComparisonDifferences(next);
-      ctx.redraw();
-      return;
-    }
-
-    if (payload.type === 'checksum.resultsBatch') {
-      ctx.setChecksumState(
-        withChecksumBatch(
-          ctx.getChecksumState(),
-          payload.jobId,
-          payload.entries,
-          payload.isComplete,
-          payload.isCancelled,
-        ),
-      );
       ctx.redraw();
       return;
     }

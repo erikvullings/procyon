@@ -6282,12 +6282,34 @@ input[type="text"].fm-shortcuts-help-capture-input {
 
 /* Checksum results (task 0077) live in a ModalPanel. The dialog body is the
    only vertical scroll region; the digest table scrolls sideways alone. */
+/* `fm-dense-modal` caps modals at 24rem, so this dialog must not carry it. */
+/* biome-ignore-start lint/complexity/noImportantStyles: overrides ModalPanel's inline styles */
 .modal.fm-checksum-modal {
-  max-width: min(48rem, calc(100vw - 2rem)) !important;
+  --mm-modal-width: min(56rem, calc(100vw - 2rem));
+  --mm-modal-max-width: min(56rem, calc(100vw - 2rem));
+  width: min(56rem, calc(100vw - 2rem)) !important;
+  max-width: min(56rem, calc(100vw - 2rem)) !important;
+  max-height: calc(100vh - 2rem) !important;
 }
+
+/* Only the open dialog (`.active`) becomes a flex column; a closed one must stay display: none. */
+.modal.fm-checksum-modal.active {
+  display: flex !important;
+  flex-direction: column;
+}
+/* biome-ignore-end lint/complexity/noImportantStyles: overrides ModalPanel's inline styles */
 
 .modal.fm-checksum-modal .modal-content {
   padding: var(--fm-space-4) !important;
+  /* Only when the window is too short for the whole dialog does the content scroll. */
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none !important;
+  overflow-y: auto !important;
+}
+
+.modal.fm-checksum-modal .modal-footer {
+  flex: 0 0 auto;
 }
 
 .checksum-results {
@@ -6373,33 +6395,59 @@ input[type="text"].fm-shortcuts-help-capture-input {
 }
 
 .checksum-results__table-wrap {
-  overflow-x: auto;
+  /* The file list takes at most 40% of the window; longer lists scroll inside it, so the
+     rest of the dialog stays in view. */
+  max-height: 40vh;
+  overflow: auto;
   border: 1px solid var(--fm-border);
   border-radius: var(--fm-radius);
 }
 
 .checksum-results__table {
   width: 100%;
+  table-layout: fixed;
   border-collapse: collapse;
   font-size: var(--fm-type-label);
 }
 
 .checksum-results__table th,
 .checksum-results__table td {
-  height: var(--fm-control-height-dense);
-  padding: 0 var(--fm-space-3);
+  min-height: var(--fm-control-height-dense);
+  padding: var(--fm-space-1) var(--fm-space-3);
   text-align: left;
   white-space: nowrap;
+  vertical-align: middle;
   border-bottom: 1px solid var(--fm-border);
 }
 
 .checksum-results__table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   font-weight: 600;
   color: var(--fm-text-muted);
+  background: var(--fm-surface);
+}
+
+/* The file name truncates with an ellipsis so the size and digest columns stay in view. */
+.checksum-results__table td:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .checksum-results__table tbody tr:last-child td {
   border-bottom: 0;
+}
+
+.checksum-results__table th:nth-child(2),
+.checksum-results__table td:nth-child(2) {
+  width: 8rem;
+}
+
+.checksum-results__table th:nth-child(3),
+.checksum-results__table td:nth-child(3) {
+  width: 34%;
 }
 
 .checksum-results__digest {

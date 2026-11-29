@@ -72,8 +72,8 @@ export function withChecksumJobStarted(
 }
 
 /**
- * Merges a streamed results batch into the running job. A no-op if `jobId`
- * does not match the tracked job (a stale batch arriving late).
+ * Appends the next page of a job's results, read from the paged API. A no-op
+ * for a job that is not the tracked one (a stale poll landing after a restart).
  */
 export function withChecksumBatch(
   state: ChecksumState,
@@ -82,9 +82,7 @@ export function withChecksumBatch(
   isComplete: boolean,
   isCancelled: boolean,
 ): ChecksumState {
-  if (state.jobId !== jobId) return state;
-  // Entries are appended rather than replaced: each batch carries only what
-  // was hashed since the previous one.
+  if (state.jobId !== jobId || state.isComplete) return state;
   return { ...state, entries: [...state.entries, ...entries], isComplete, isCancelled };
 }
 
@@ -225,16 +223,52 @@ export function findDigestMatches(
   algorithms: readonly ChecksumAlgorithm[],
   pasted: string,
 ): readonly DigestMatch[] {
-  const wanted = pasted.replace(/\s+/g, '').toLowerCase();
-  if (wanted === '') return [];
+  // Accept a bare digest or pasted checksum-file text: any hex token of digest
+  // length counts, so `# sha256` headers and `<digest>  <name>` lines both work.
+  const wanted = new Set(
+    pasted
+      .split(/\s+/)
+      .map((token) => token.toLowerCase())
+      .filter((token) => /^[0-9a-f]{4,}$/.test(token)),
+  );
+  if (wanted.size === 0) return [];
   const matches: DigestMatch[] = [];
   for (const entry of entries) {
-    if (entry.error !== undefined) continue;
+    if (entry.error != null) continue;
     for (const algorithm of algorithms) {
-      if (entry.checksums[algorithm]?.toLowerCase() === wanted) {
+      const digest = entry.checksums[algorithm]?.toLowerCase();
+      if (digest !== undefined && wanted.has(digest)) {
         matches.push({ relativePath: entry.relativePath, algorithm });
       }
     }
   }
   return matches;
+}
+
+const AUTO_OPEN_KEY = 'procyon.checksums.autoOpen';
+
+/** Per-viewer preference: open the results modal when a calculation finishes. Defaults to off. */
+export function readChecksumAutoOpen(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(AUTO_OPEN_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function writeChecksumAutoOpen(value: boolean): void {
+  try {
+    globalThis.localStorage?.setItem(AUTO_OPEN_KEY, String(value));
+  } catch {
+    // Storage can be blocked (private windows); the in-memory choice still applies.
+  }
+}
+
+/** True when `next` is the moment a running job finishes and auto-open is on. */
+export function completesWhileAutoOpen(
+  previous: ChecksumState,
+  next: ChecksumState,
+  autoOpen: boolean,
+): boolean {
+  return autoOpen && next.jobId !== undefined && next.isComplete && !previous.isComplete;
 }

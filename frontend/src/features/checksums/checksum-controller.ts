@@ -3,7 +3,6 @@ import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
 import { t } from '../../i18n';
 import type {
   ChecksumAlgorithm,
-  ChecksumEntry,
   DuplicateGroup,
   EntrySummary,
   Location,
@@ -86,14 +85,6 @@ export interface ChecksumController {
   /** Verifies the current results against an existing checksum file's text. */
   verifyAgainst(content: string): void;
 
-  /** Applies one streamed `checksum.resultsBatch` event. */
-  handleChecksumBatch(
-    jobId: string,
-    entries: readonly ChecksumEntry[],
-    isComplete: boolean,
-    isCancelled: boolean,
-  ): void;
-
   /** Starts a duplicate scan rooted at the active pane's directory. */
   findDuplicates(): void;
 
@@ -123,6 +114,42 @@ function message(error: unknown, fallback: string): string {
 }
 
 /** Factory function to create a ChecksumController. */
+/**
+ * Reads a running job's results page by page until the backend reports it
+ * complete, appending each new page. Progress and completion come from this
+ * paged API rather than the event stream, so they never stall on a missed event.
+ */
+async function pollChecksumJob(context: ChecksumControllerContext, jobId: string): Promise<void> {
+  const isCurrent = (): boolean => context.getChecksumState().jobId === jobId;
+  try {
+    for (;;) {
+      if (!isCurrent()) return;
+      const offset = context.getChecksumState().entries.length;
+      const page = await context.getClient().getChecksums(jobId, { offset, limit: 500 });
+      if (!isCurrent()) return;
+      context.setChecksumState(
+        withChecksumBatch(
+          context.getChecksumState(),
+          jobId,
+          page.entries,
+          page.isComplete && !page.hasMore,
+          page.isCancelled,
+        ),
+      );
+      context.redraw();
+      if (page.isComplete && !page.hasMore) return;
+      if (page.hasMore || page.entries.length > 0) continue;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  } catch {
+    // A transient read failure must not strand the progress count: retry while the job is tracked.
+    if (isCurrent()) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      void pollChecksumJob(context, jobId);
+    }
+  }
+}
+
 export function createChecksumController(context: ChecksumControllerContext): ChecksumController {
   return {
     calculateChecksums(
@@ -166,6 +193,7 @@ export function createChecksumController(context: ChecksumControllerContext): Ch
             withChecksumJobStarted(result.jobId, algorithms, locations.length),
           );
           context.redraw();
+          void pollChecksumJob(context, result.jobId);
         })
         .catch((error: unknown) => {
           context.setChecksumState(
@@ -280,18 +308,6 @@ export function createChecksumController(context: ChecksumControllerContext): Ch
           );
           context.redraw();
         });
-    },
-
-    handleChecksumBatch(
-      jobId: string,
-      entries: readonly ChecksumEntry[],
-      isComplete: boolean,
-      isCancelled: boolean,
-    ): void {
-      context.setChecksumState(
-        withChecksumBatch(context.getChecksumState(), jobId, entries, isComplete, isCancelled),
-      );
-      context.redraw();
     },
 
     findDuplicates(): void {

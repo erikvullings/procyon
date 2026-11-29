@@ -270,6 +270,7 @@ import type {
   WorkspaceProjection,
   WorkspaceSummary,
 } from '../../models';
+import { checksumPageFromDto } from '../../models/checksum';
 import { syncPlanItemToDto } from '../../models/comparison';
 import { entryMetadataFromDto, entrySummaryFromDto } from '../../models/entry';
 import { directorySnapshotFromDto } from '../../models/snapshot';
@@ -278,6 +279,7 @@ import type { OrganizerRequest, OrganizerResponse } from '../../models/watched-f
 import { workspaceProjectionFromDto } from '../../models/workspace';
 import { perfEnd, perfStart, setPerfSink } from '../../utilities/perf';
 import { TauriEventStream } from '../events/tauri-event-stream';
+import type { ChecksumPageDto } from '../generated/models/checksumPageDto';
 import type { DirectorySnapshotDto } from '../generated/models/directorySnapshotDto';
 import type { EntryMetadataDto } from '../generated/models/entryMetadataDto';
 import type { EntrySummaryDto } from '../generated/models/entrySummaryDto';
@@ -1521,11 +1523,12 @@ export class TauriFileManagerClient implements FileManagerClient {
     options?: { offset?: number; limit?: number },
     _signal?: AbortSignal,
   ): Promise<ChecksumPage> {
-    return invoke<ChecksumPage>('get_checksums', {
+    // Normalise the wire DTO like the HTTP client does: `error: null` must not read as an error.
+    return invoke<ChecksumPageDto>('get_checksums', {
       jobId,
       offset: options?.offset,
       limit: options?.limit,
-    });
+    }).then(checksumPageFromDto);
   }
 
   async cancelChecksums(jobId: string, _signal?: AbortSignal): Promise<void> {

@@ -152,26 +152,6 @@ describe('ChecksumController', () => {
     await vi.waitFor(() => expect(test.checksumState().error).toBe('backend down'));
   });
 
-  it('applies a streamed batch to the tracked job', async () => {
-    test.controller.calculateChecksums(['sha256']);
-    await vi.waitFor(() => expect(test.checksumState().jobId).toBe('job-1'));
-    test.controller.handleChecksumBatch(
-      'job-1',
-      [
-        {
-          location: location('file:///root/a.txt'),
-          relativePath: 'a.txt',
-          size: 3,
-          checksums: { sha256: 'aa' },
-        },
-      ],
-      true,
-      false,
-    );
-    expect(test.checksumState().entries).toHaveLength(1);
-    expect(test.checksumState().isComplete).toBe(true);
-  });
-
   it('renders and copies checksum-file text', async () => {
     test.controller.calculateChecksums(['sha256']);
     await vi.waitFor(() => expect(test.checksumState().jobId).toBe('job-1'));

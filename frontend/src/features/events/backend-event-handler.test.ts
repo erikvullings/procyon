@@ -13,7 +13,6 @@ import {
   type DuplicateState,
   initialChecksumState,
   initialDuplicateState,
-  withChecksumJobStarted,
   withDuplicateScanStarted,
 } from '../checksums/checksum-state';
 import {
@@ -765,50 +764,6 @@ describe('createBackendEventHandler', () => {
       // The batch itself was discarded (stale id) and the untouched current state isn't
       // complete, so nothing should be marked selected.
       expect(ctx.markComparisonDifferences).not.toHaveBeenCalled();
-    });
-
-    it('applies a checksum results batch to the tracked job (task 0077)', () => {
-      const ctx = makeContext();
-      ctx.setChecksumState(withChecksumJobStarted('job-1', ['sha256'], 1));
-      createBackendEventHandler(ctx)(
-        makeEvent(
-          {
-            type: 'checksum.resultsBatch',
-            jobId: 'job-1',
-            entries: [
-              {
-                location: { providerId: 'local', uri: 'file:///a.txt' },
-                relativePath: 'a.txt',
-                size: 3,
-                checksums: { sha256: 'aa' },
-              },
-            ],
-            isComplete: true,
-            isCancelled: false,
-          },
-          WS_ID,
-        ),
-      );
-      expect(ctx.getChecksumState().entries).toHaveLength(1);
-      expect(ctx.getChecksumState().isComplete).toBe(true);
-    });
-
-    it('ignores a checksum batch for an untracked job (task 0077)', () => {
-      const ctx = makeContext();
-      createBackendEventHandler(ctx)(
-        makeEvent(
-          {
-            type: 'checksum.resultsBatch',
-            jobId: 'stale',
-            entries: [],
-            isComplete: true,
-            isCancelled: false,
-          },
-          WS_ID,
-        ),
-      );
-      expect(ctx.getChecksumState().jobId).toBeUndefined();
-      expect(ctx.getChecksumState().isComplete).toBe(false);
     });
 
     it('applies duplicate results and preserves the cancelled flag (task 0077)', () => {

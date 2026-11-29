@@ -59,10 +59,11 @@ describe('checksum state', () => {
     expect(state.totalEntries).toBe(2);
   });
 
-  it('ignores a batch for a different job', () => {
+  it('does not apply a batch for a different job to the current entries', () => {
     const state = withChecksumJobStarted('job-1', ['sha256'], 1);
     const next = withChecksumBatch(state, 'job-2', [entry('a.txt', 'aa')], true, false);
-    expect(next).toBe(state);
+    expect(next.entries).toEqual([]);
+    expect(next.isComplete).toBe(false);
   });
 
   it('records cancellation distinctly from completion', () => {
@@ -235,18 +236,24 @@ describe('duplicate state', () => {
 });
 
 describe('findDigestMatches', () => {
-  const a: ChecksumEntry = { ...entry('a.txt', 'AAAA'), checksums: { sha256: 'aaaa', md5: 'm1' } };
-  const b: ChecksumEntry = { ...entry('b.txt', 'bbbb'), checksums: { sha256: 'bbbb', md5: 'm2' } };
+  const a: ChecksumEntry = {
+    ...entry('a.txt', 'AAAA'),
+    checksums: { sha256: 'aaaa', md5: '1111' },
+  };
+  const b: ChecksumEntry = {
+    ...entry('b.txt', 'bbbb'),
+    checksums: { sha256: 'bbbb', md5: '2222' },
+  };
   const broken: ChecksumEntry = { ...entry('c.txt', 'aaaa'), error: 'unreadable' };
 
   it('ignores case and whitespace, and picks the right file out of several', () => {
-    expect(findDigestMatches([b, a], ['sha256', 'md5'], '  BB BB\n')).toEqual([
+    expect(findDigestMatches([b, a], ['sha256', 'md5'], '  BBBB\n')).toEqual([
       { relativePath: 'b.txt', algorithm: 'sha256' },
     ]);
   });
 
   it('matches any computed algorithm', () => {
-    expect(findDigestMatches([a, b], ['sha256', 'md5'], 'M2')).toEqual([
+    expect(findDigestMatches([a, b], ['sha256', 'md5'], '2222')).toEqual([
       { relativePath: 'b.txt', algorithm: 'md5' },
     ]);
   });

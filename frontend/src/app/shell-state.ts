@@ -20,7 +20,11 @@ import type { ChangeAttributesRequest } from '../features/attributes/change-attr
 import type { ChatTabEntry } from '../features/chat/chat-tab-state';
 import type { ChecksumController } from '../features/checksums/checksum-controller';
 import type { ChecksumState, DuplicateState } from '../features/checksums/checksum-state';
-import { initialChecksumState, initialDuplicateState } from '../features/checksums/checksum-state';
+import {
+  initialChecksumState,
+  initialDuplicateState,
+  readChecksumAutoOpen,
+} from '../features/checksums/checksum-state';
 import { createOsFileClipboard } from '../features/clipboard/os-file-clipboard';
 import type { ComparisonController } from '../features/comparison/comparison-controller';
 import {
@@ -283,6 +287,9 @@ export function createShellState(client: FileManagerClient) {
     comparisonState: initialComparisonState() as ComparisonState,
     /** Live checksum-job and duplicate-scan state (spec §18, task 0077). */
     checksumState: initialChecksumState() as ChecksumState,
+    /** Whether the checksum results modal is showing; a running job continues when it is closed. */
+    checksumDialogOpen: false,
+    checksumAutoOpen: readChecksumAutoOpen(),
     duplicateState: initialDuplicateState() as DuplicateState,
     /** Registered by `WorkspaceLayoutView` (task 0089): moves DOM focus into a pane so keyboard
      * cursor navigation works immediately, e.g. right after a filename search closes its dialog. */

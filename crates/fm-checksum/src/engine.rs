@@ -13,7 +13,7 @@
 //! provider is rejected synchronously by the caller's request rather than
 //! surfacing later as a stream of per-entry failures.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -36,6 +36,11 @@ use crate::store::{ChecksumEntryResult, ChecksumResultsStore, DuplicateResultsSt
 
 /// Maximum number of hashed entries buffered before a batch is flushed.
 const BATCH_SIZE: usize = 50;
+/// Entries hashed at the same time. Reads are I/O-bound, so a few in flight keep
+/// a slow disk or network provider busy without swamping a fast one.
+const PARALLELISM: usize = 4;
+/// How far ahead of the next reported entry hashing may run; bounds the reorder buffer.
+const REORDER_WINDOW: usize = PARALLELISM * 4;
 /// Maximum time a partial batch is held before being flushed anyway, so a
 /// slow job still streams progress promptly.
 const BATCH_INTERVAL: Duration = Duration::from_millis(100);
@@ -278,64 +283,113 @@ async fn run_checksum_job(
     audience: &EventAudience,
     providers: &ProviderRegistry,
 ) {
+    type Hashed = (
+        ChecksumTarget,
+        Result<crate::ChecksumSet, crate::ChecksumError>,
+    );
+
     let total = targets.len() as u64;
     let mut buffer: Vec<ChecksumEntryResult> = Vec::with_capacity(BATCH_SIZE);
     let mut completed: u64 = 0;
     let mut completed_bytes: u64 = 0;
     let mut last_flush = Instant::now();
     let mut cancelled = false;
+    // Entries hash concurrently but are reported in selection order, so the
+    // results read the same as a sequential run. `ready` holds finished entries
+    // waiting for an earlier one; `window` caps how far ahead we start.
+    let mut pending = targets.into_iter().enumerate().peekable();
+    let mut in_flight: tokio::task::JoinSet<(usize, Hashed)> = tokio::task::JoinSet::new();
+    let mut ready: BTreeMap<usize, Hashed> = BTreeMap::new();
+    let mut next_to_report = 0usize;
 
-    for target in targets {
-        if cancellation.is_cancelled() {
-            cancelled = true;
-            break;
-        }
-        let result = hash_entry(providers, &target.entry, &options.algorithms, cancellation).await;
-        let entry = match result {
-            Ok(checksums) => {
-                completed_bytes += checksums.bytes_hashed();
-                ChecksumEntryResult {
-                    location: target.entry.location.clone(),
-                    relative_path: target.relative_path.clone(),
-                    size: checksums.bytes_hashed(),
-                    checksums,
-                    error: None,
-                    error_code: None,
-                }
-            }
-            Err(crate::ChecksumError::Cancelled) => {
-                cancelled = true;
+    'job: loop {
+        while in_flight.len() < PARALLELISM {
+            let Some(&(index, _)) = pending.peek() else {
+                break;
+            };
+            if index >= next_to_report + REORDER_WINDOW {
                 break;
             }
-            Err(error) => ChecksumEntryResult {
-                location: target.entry.location.clone(),
-                relative_path: target.relative_path.clone(),
-                size: target.size,
-                checksums: crate::ChecksumSet::default(),
-                error: Some(error.to_string()),
-                error_code: Some(error.code().to_owned()),
-            },
+            let Some((index, target)) = pending.next() else {
+                break;
+            };
+            if cancellation.is_cancelled() {
+                cancelled = true;
+                break 'job;
+            }
+            let providers = providers.clone();
+            let algorithms = options.algorithms.clone();
+            let cancellation = cancellation.clone();
+            in_flight.spawn(async move {
+                let result =
+                    hash_entry(&providers, &target.entry, &algorithms, &cancellation).await;
+                (index, (target, result))
+            });
+        }
+        let Some(joined) = in_flight.join_next().await else {
+            break;
         };
-        buffer.push(entry);
-        completed += 1;
+        match joined {
+            Ok((index, hashed)) => {
+                ready.insert(index, hashed);
+            }
+            // A panicked hashing task is a bug: surface it rather than report a short result.
+            Err(error) => match error.try_into_panic() {
+                Ok(panic) => std::panic::resume_unwind(panic),
+                Err(_) => continue,
+            },
+        }
 
-        if buffer.len() >= BATCH_SIZE || last_flush.elapsed() >= BATCH_INTERVAL {
-            flush_checksums(
-                job_id,
-                &mut buffer,
-                false,
-                false,
-                store,
-                events,
-                audience,
-                options,
-                completed,
-                total,
-                completed_bytes,
-            );
-            last_flush = Instant::now();
+        while let Some((target, result)) = ready.remove(&next_to_report) {
+            next_to_report += 1;
+            let entry = match result {
+                Ok(checksums) => {
+                    completed_bytes += checksums.bytes_hashed();
+                    ChecksumEntryResult {
+                        location: target.entry.location.clone(),
+                        relative_path: target.relative_path.clone(),
+                        size: checksums.bytes_hashed(),
+                        checksums,
+                        error: None,
+                        error_code: None,
+                    }
+                }
+                Err(crate::ChecksumError::Cancelled) => {
+                    cancelled = true;
+                    break 'job;
+                }
+                Err(error) => ChecksumEntryResult {
+                    location: target.entry.location.clone(),
+                    relative_path: target.relative_path.clone(),
+                    size: target.size,
+                    checksums: crate::ChecksumSet::default(),
+                    error: Some(error.to_string()),
+                    error_code: Some(error.code().to_owned()),
+                },
+            };
+            buffer.push(entry);
+            completed += 1;
+
+            if buffer.len() >= BATCH_SIZE || last_flush.elapsed() >= BATCH_INTERVAL {
+                flush_checksums(
+                    job_id,
+                    &mut buffer,
+                    false,
+                    false,
+                    store,
+                    events,
+                    audience,
+                    options,
+                    completed,
+                    total,
+                    completed_bytes,
+                );
+                last_flush = Instant::now();
+            }
         }
     }
+    // Dropping `in_flight` aborts any entry still hashing after a cancellation.
+    drop(in_flight);
 
     flush_checksums(
         job_id,

@@ -35,7 +35,9 @@ function render(attrs: Partial<ChecksumResultsViewAttrs> = {}): HTMLElement {
     suggestedFileName: (algorithm) => `checksums.${algorithm}`,
     onVerify: vi.fn(),
     onCancel: vi.fn(),
-    onClose: vi.fn(),
+    autoOpen: false,
+    hasJob: true,
+    onAutoOpenChange: vi.fn(),
     ...attrs,
   };
   // Mounted rather than rendered: the view keeps internal state (the open save
@@ -53,10 +55,12 @@ describe('ChecksumResultsView', () => {
     expect(select?.selectedOptions[0]?.textContent).toContain('SHA-256');
   });
 
-  it('lists an entry with its abbreviated digest', () => {
+  it('lists an entry with its full digest', () => {
     const root = render();
     expect(root.textContent).toContain('a.txt');
-    expect(root.querySelector('code')?.getAttribute('title')).toBe(ENTRY.checksums.sha256);
+    expect(root.querySelector('td.checksum-results__digest code')?.textContent).toBe(
+      ENTRY.checksums.sha256,
+    );
   });
 
   it('keeps copy and save as separate actions', () => {
@@ -131,7 +135,9 @@ describe('ChecksumResultsView', () => {
 
   it('reports a save failure', () => {
     const root = render({ error: 'destination exists' });
-    expect(root.querySelector('.checksum-results__error')?.textContent).toBe('destination exists');
+    expect(root.querySelector('.checksum-results__error')?.textContent).toContain(
+      'destination exists',
+    );
   });
 
   it('offers verification against pasted checksum-file text', () => {
@@ -139,7 +145,7 @@ describe('ChecksumResultsView', () => {
     const root = render({ onVerify });
     const textarea = root.querySelector<HTMLTextAreaElement>('.checksum-results__verify-input');
     if (textarea !== null) {
-      textarea.value = 'aa  a.txt';
+      textarea.value = `${ENTRY.checksums.sha256}  a.txt`;
       textarea.dispatchEvent(new Event('input', { bubbles: true }));
     }
     m.redraw.sync();
@@ -147,7 +153,7 @@ describe('ChecksumResultsView', () => {
       (button) => button.textContent === 'Verify',
     );
     verify?.click();
-    expect(onVerify).toHaveBeenCalledWith('aa  a.txt');
+    expect(onVerify).toHaveBeenCalledWith(`${ENTRY.checksums.sha256}  a.txt`);
   });
 
   it('summarises a verification report', () => {
@@ -170,7 +176,7 @@ describe('ChecksumResultsView', () => {
 
   it('reports whether a pasted digest matches a hashed file', () => {
     const root = render();
-    const input = root.querySelector<HTMLInputElement>('.checksum-results__compare-input');
+    const input = root.querySelector<HTMLInputElement>('.checksum-results__digest-input');
     if (input === null) throw new Error('the compare input is missing');
     const paste = (value: string): void => {
       input.value = value;
@@ -185,6 +191,15 @@ describe('ChecksumResultsView', () => {
     paste('deadbeef');
     expect(root.querySelector('.checksum-results__compare--none')?.textContent).toBe(
       'No file matches this value',
+    );
+  });
+
+  it('shows the digest when the wire entry carries error: null', () => {
+    const root = render({
+      entries: [{ ...ENTRY, error: null } as unknown as ChecksumEntry],
+    });
+    expect(root.querySelector('td.checksum-results__digest code')?.textContent).toBe(
+      ENTRY.checksums.sha256,
     );
   });
 });

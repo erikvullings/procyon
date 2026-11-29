@@ -1,4 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
+import { FlatButton } from 'mithril-materialized';
 import { inlineEditActions } from '../../components/inline-edit-actions';
 
 import { operationEntryErrorText, t } from '../../i18n';
@@ -29,7 +30,10 @@ export interface ChecksumResultsViewAttrs {
   readonly suggestedFileName: (algorithm: ChecksumAlgorithm) => string;
   readonly onVerify: (content: string) => void;
   readonly onCancel: () => void;
-  readonly onClose: () => void;
+  readonly hasJob: boolean;
+  /** Whether the modal opens by itself when a calculation finishes. */
+  readonly autoOpen: boolean;
+  readonly onAutoOpenChange: (value: boolean) => void;
 }
 
 function verificationLabel(status: VerificationStatus): string {
@@ -43,12 +47,7 @@ function verificationLabel(status: VerificationStatus): string {
   }
 }
 
-/** Shortens a digest for the table while keeping both ends recognisable. */
-function abbreviate(digest: string): string {
-  return digest.length <= 24 ? digest : `${digest.slice(0, 12)}…${digest.slice(-8)}`;
-}
-
-function progressLabel(attrs: ChecksumResultsViewAttrs): string {
+export function progressLabel(attrs: ChecksumResultsViewAttrs): string {
   if (attrs.isCancelled)
     return t('checksums', 'cancelledAfter', {
       count: attrs.entries.length,
@@ -63,6 +62,21 @@ function progressLabel(attrs: ChecksumResultsViewAttrs): string {
     count: attrs.entries.length,
     total: attrs.totalEntries,
   });
+}
+
+/** A checksum-file line is `<digest>  <path>`; `#` lines and blanks are comments. */
+const CHECKSUM_FILE_LINE = /^\s*[0-9a-fA-F]{8,}\s+\S/;
+
+/** Returns a problem description when `text` is not checksum-file content, else undefined. */
+function verifyProblem(text: string): string | undefined {
+  const lines = text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '' && !line.startsWith('#'));
+  if (lines.length === 0) return t('checksums', 'notChecksumFile');
+  return lines.every((line) => CHECKSUM_FILE_LINE.test(line))
+    ? undefined
+    : t('checksums', 'notChecksumFile');
 }
 
 function comparisonResult(attrs: ChecksumResultsViewAttrs, pasted: string): m.Children {
@@ -95,6 +109,7 @@ function comparisonResult(attrs: ChecksumResultsViewAttrs, pasted: string): m.Ch
 export const ChecksumResultsView: FactoryComponent<ChecksumResultsViewAttrs> = () => {
   let selectedAlgorithm: ChecksumAlgorithm | undefined;
   let verifyText = '';
+  let verifyError: string | undefined;
   let pastedDigest = '';
   // The save form is inline rather than a native dialog: saving goes through
   // the backend's provider WRITE path, so the destination is a name inside the
@@ -105,28 +120,15 @@ export const ChecksumResultsView: FactoryComponent<ChecksumResultsViewAttrs> = (
   return {
     view: ({ attrs }) => {
       const algorithm = selectedAlgorithm ?? attrs.algorithms[0];
+      const hasEntries = algorithm !== undefined && attrs.entries.length > 0;
       return m('section.checksum-results', { 'aria-label': t('checksums', 'ariaLabel') }, [
-        m('header.checksum-results__header', [
-          m('h2', t('checksums', 'title')),
-          m('span.checksum-results__progress', progressLabel(attrs)),
-          !attrs.isComplete &&
-            m(
-              'button.checksum-results__cancel',
-              { type: 'button', onclick: () => attrs.onCancel() },
-              t('button', 'cancel'),
-            ),
-          m(
-            'button.checksum-results__close',
-            {
-              type: 'button',
-              'aria-label': t('checksums', 'closeResults'),
-              onclick: () => attrs.onClose(),
-            },
-            t('button', 'close'),
-          ),
-        ]),
+        attrs.hasJob && m('p.checksum-results__progress', progressLabel(attrs)),
 
-        attrs.error !== undefined && m('p.checksum-results__error', { role: 'alert' }, attrs.error),
+        attrs.error !== undefined &&
+          m('p.checksum-results__error', { role: 'alert' }, [
+            m('strong', t('checksums', 'errorLabel')),
+            ` ${attrs.error}`,
+          ]),
 
         attrs.algorithms.length > 1 &&
           m('label.checksum-results__algorithm', [
@@ -148,19 +150,19 @@ export const ChecksumResultsView: FactoryComponent<ChecksumResultsViewAttrs> = (
 
         m('div.checksum-results__actions', [
           m(
-            'button',
+            FlatButton,
             {
-              type: 'button',
-              disabled: algorithm === undefined || attrs.entries.length === 0,
+              className: 'checksum-results__action',
+              disabled: !hasEntries,
               onclick: () => algorithm !== undefined && attrs.onCopy(algorithm),
             },
             t('checksums', 'copy'),
           ),
           m(
-            'button.checksum-results__save-open',
+            FlatButton,
             {
-              type: 'button',
-              disabled: algorithm === undefined || attrs.entries.length === 0,
+              className: 'checksum-results__action checksum-results__save-open',
+              disabled: !hasEntries,
               onclick: () => {
                 if (algorithm === undefined) return;
                 saveFileName = attrs.suggestedFileName(algorithm);
@@ -211,46 +213,44 @@ export const ChecksumResultsView: FactoryComponent<ChecksumResultsViewAttrs> = (
             t('checksums', 'savedTo', { location: decodeURIComponent(attrs.savedTo.uri) }),
           ),
 
-        m('table.checksum-results__table', [
-          m(
-            'thead',
-            m('tr', [
-              m('th', t('checksums', 'columnFile')),
-              m('th', t('checksums', 'columnSize')),
-              m('th', t('checksums', 'columnDigest')),
-            ]),
-          ),
-          m(
-            'tbody',
-            attrs.entries.map((entry) =>
-              m('tr', { key: entry.location.uri }, [
-                m('td', entry.relativePath),
-                m('td', t('checksums', 'sizeBytes', { size: entry.size })),
-                m(
-                  'td.checksum-results__digest',
-                  entry.error !== undefined
-                    ? m(
-                        'span.checksum-results__entry-error',
-                        operationEntryErrorText({ code: entry.errorCode, message: entry.error }),
-                      )
-                    : m(
-                        'code',
-                        {
-                          title: algorithm === undefined ? '' : (entry.checksums[algorithm] ?? ''),
-                        },
-                        algorithm === undefined
-                          ? ''
-                          : abbreviate(entry.checksums[algorithm] ?? '—'),
-                      ),
-                ),
+        m(
+          'div.checksum-results__table-wrap',
+          m('table.checksum-results__table', [
+            m(
+              'thead',
+              m('tr', [
+                m('th', t('checksums', 'columnFile')),
+                m('th', t('checksums', 'columnSize')),
+                m('th', t('checksums', 'columnDigest')),
               ]),
             ),
-          ),
-        ]),
+            m(
+              'tbody',
+              attrs.entries.map((entry) =>
+                m('tr', { key: entry.location.uri }, [
+                  m('td', entry.relativePath),
+                  m('td', t('checksums', 'sizeBytes', { size: entry.size })),
+                  m(
+                    'td.checksum-results__digest',
+                    entry.error != null
+                      ? m(
+                          'span.checksum-results__entry-error',
+                          operationEntryErrorText({ code: entry.errorCode, message: entry.error }),
+                        )
+                      : m(
+                          'code',
+                          algorithm === undefined ? '' : (entry.checksums[algorithm] ?? '—'),
+                        ),
+                  ),
+                ]),
+              ),
+            ),
+          ]),
+        ),
 
-        m('div.checksum-results__compare', [
-          m('h3', t('checksums', 'compareWithDigest')),
-          m('input.checksum-results__compare-input', {
+        m('div.checksum-results__section', [
+          m('h3.checksum-results__heading', t('checksums', 'compareWithDigest')),
+          m('input.checksum-results__digest-input', {
             type: 'text',
             spellcheck: false,
             'aria-label': t('checksums', 'digestToCompare'),
@@ -269,23 +269,33 @@ export const ChecksumResultsView: FactoryComponent<ChecksumResultsViewAttrs> = (
             ),
         ]),
 
-        m('div.checksum-results__verify', [
-          m('h3', t('checksums', 'verifyAgainstFile')),
+        m('div.checksum-results__section', [
+          m('h3.checksum-results__heading', t('checksums', 'verifyAgainstFile')),
           m('textarea.checksum-results__verify-input', {
             'aria-label': t('checksums', 'checksumFileContents'),
+            'aria-invalid': verifyError === undefined ? undefined : 'true',
             rows: 4,
             placeholder: t('checksums', 'verifyPlaceholder'),
             value: verifyText,
             oninput: (event: Event) => {
               verifyText = (event.target as HTMLTextAreaElement).value;
+              verifyError = undefined;
             },
           }),
+          verifyError !== undefined &&
+            m('p.checksum-results__field-error', { role: 'alert' }, [
+              m('strong', t('checksums', 'errorLabel')),
+              ` ${verifyError}`,
+            ]),
           m(
-            'button',
+            FlatButton,
             {
-              type: 'button',
+              className: 'checksum-results__action checksum-results__verify-button',
               disabled: verifyText.trim() === '',
-              onclick: () => attrs.onVerify(verifyText),
+              onclick: () => {
+                verifyError = verifyProblem(verifyText);
+                if (verifyError === undefined) attrs.onVerify(verifyText);
+              },
             },
             t('checksums', 'verify'),
           ),
@@ -317,6 +327,17 @@ export const ChecksumResultsView: FactoryComponent<ChecksumResultsViewAttrs> = (
               ),
             ]),
         ]),
+
+        // Only relevant while a job runs; once results are in there is nothing to wait for.
+        !attrs.isComplete &&
+          m('label.checksum-results__auto-open', [
+            m('input[type=checkbox]', {
+              checked: attrs.autoOpen,
+              onchange: (event: Event) =>
+                attrs.onAutoOpenChange((event.currentTarget as HTMLInputElement).checked),
+            }),
+            m('span', t('checksums', 'autoOpen')),
+          ]),
       ]);
     },
   };
