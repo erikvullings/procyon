@@ -2,7 +2,7 @@ import m, { type FactoryComponent, type VnodeDOM } from 'mithril';
 import { IconButton } from 'mithril-materialized';
 import {
   contentSearchIcon,
-  heartIcon,
+  favouriteStarIcon,
   plugIcon,
   plusIcon,
   searchIcon,
@@ -170,7 +170,7 @@ export function tabActionButtons(actions: {
           'aria-expanded': String(actions.favouritesOpen),
           onclick: () => actions.onToggleFavourites(),
         },
-        heartIcon(),
+        favouriteStarIcon(),
       ),
       { key: '__favourites__' },
     ),

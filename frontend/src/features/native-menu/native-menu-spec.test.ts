@@ -198,7 +198,7 @@ describe('buildNativeMenuSpec', () => {
     );
   });
 
-  it('restricts the Edit menu to Copy, Paste and Select All only', () => {
+  it('restricts the Edit menu to Copy, Paste and Select All, then Settings', () => {
     const actions = [
       action('core.copy', 'Copy'),
       action('core.paste', 'Paste'),
@@ -212,6 +212,8 @@ describe('buildNativeMenuSpec', () => {
       'core.copy',
       'core.paste',
       'core.selectAll',
+      'separator',
+      'ui.openSettings',
     ]);
   });
 
@@ -240,6 +242,8 @@ describe('buildNativeMenuSpec', () => {
       'action',
       'action',
       'action',
+      'separator',
+      'action',
     ]);
     expect(
       editMenu?.items.map((item) =>
@@ -250,6 +254,8 @@ describe('buildNativeMenuSpec', () => {
       [EDIT_MENU_IDS.copy, { key: 'c', meta: true }, true],
       [EDIT_MENU_IDS.paste, { key: 'v', meta: true }, true],
       [EDIT_MENU_IDS.selectAll, { key: 'a', meta: true }, true],
+      undefined,
+      ['ui.openSettings', { key: ',', meta: true }, true],
     ]);
   });
 

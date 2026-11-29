@@ -6387,8 +6387,8 @@ describe('AppShell', () => {
     expect(root.querySelector('.fm-favourites-add')).toBeNull();
     const activePane = root.querySelector<HTMLElement>('[data-active="true"] > .fm-pane');
     await vi.waitFor(() => {
-      expect(activePane?.querySelector('.fm-icon-heart')).not.toBeNull();
-      expect(activePane?.querySelector('.fm-icon-heart-plus')).toBeNull();
+      expect(activePane?.querySelector('.fm-icon-favourite-star-filled')).not.toBeNull();
+      expect(activePane?.querySelector('.fm-icon-favourite-star')).toBeNull();
     });
   });
 

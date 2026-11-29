@@ -119,7 +119,9 @@ describe('toolbar driven by the saved layout', () => {
     });
     m.mount(root, { view: () => m(AppShell, { runtime: 'mock', client }) });
     await vi.waitFor(() =>
-      expect(root.querySelector('.fm-command-sidebar-item')?.textContent).toContain('Projects'),
+      expect(root.querySelector('.fm-command-sidebar-item')?.getAttribute('aria-label')).toBe(
+        'Projects',
+      ),
     );
     const item = root.querySelector<HTMLButtonElement>('.fm-command-sidebar-item');
     expect(item?.disabled).toBe(false);

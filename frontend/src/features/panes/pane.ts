@@ -3,9 +3,9 @@ import { IconButton, ModalPanel, toast } from 'mithril-materialized';
 import { technicalTextInputAttrs } from '../../a11y/technical-text-input';
 import {
   arrowsSortIcon,
+  favouriteStarFilledIcon,
+  favouriteStarIcon,
   gridDotsIcon,
-  heartIcon,
-  heartPlusIcon,
   listIcon,
   photoIcon,
   plugIcon,
@@ -2231,8 +2231,8 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                   },
                 },
                 canAddCurrentFavourite(attrs.favourites)
-                  ? heartPlusIcon({ size: 16 })
-                  : heartIcon({ size: 16 }),
+                  ? favouriteStarIcon({ size: 16 })
+                  : favouriteStarFilledIcon({ size: 16 }),
               ),
             ),
           ]),

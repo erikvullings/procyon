@@ -176,16 +176,28 @@ function editMenu(actions: readonly ActionDescriptor[], macEditCommands: boolean
     enabled: true,
     checked: false,
   });
+  const settings: NativeMenuItem = {
+    kind: 'action',
+    id: 'ui.openSettings',
+    title: t('menu', 'preferences'),
+    shortcut: PREFERENCES_SHORTCUT,
+    enabled: true,
+    checked: false,
+  };
   return {
     title: t('menu', 'edit'),
-    items: macEditCommands
-      ? [
-          editItem(EDIT_MENU_IDS.cut, t('menu', 'cutText'), 'x'),
-          editItem(EDIT_MENU_IDS.copy, t('action', 'copy'), 'c'),
-          editItem(EDIT_MENU_IDS.paste, t('action', 'paste'), 'v'),
-          editItem(EDIT_MENU_IDS.selectAll, t('action', 'selectAll'), 'a'),
-        ]
-      : actionItems(actions, ['core.copy', 'core.paste', 'core.selectAll']),
+    items: [
+      ...(macEditCommands
+        ? [
+            editItem(EDIT_MENU_IDS.cut, t('menu', 'cutText'), 'x'),
+            editItem(EDIT_MENU_IDS.copy, t('action', 'copy'), 'c'),
+            editItem(EDIT_MENU_IDS.paste, t('action', 'paste'), 'v'),
+            editItem(EDIT_MENU_IDS.selectAll, t('action', 'selectAll'), 'a'),
+          ]
+        : actionItems(actions, ['core.copy', 'core.paste', 'core.selectAll'])),
+      { kind: 'separator' },
+      settings,
+    ],
   };
 }
 

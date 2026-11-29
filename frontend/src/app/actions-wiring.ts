@@ -250,6 +250,15 @@ export function createActionsWiring(shellState: ShellState) {
         source: { kind: 'core' },
       },
       {
+        id: 'client.openSettings',
+        title: t('shell', 'settings'),
+        description: t('menu', 'preferences'),
+        category: 'tools',
+        defaultShortcuts: [],
+        contextRequirements: {},
+        source: { kind: 'core' },
+      },
+      {
         id: 'client.diskUsage',
         title: t('diskUsage', 'tabTitle'),
         description: t('diskUsage', 'description'),
@@ -320,6 +329,11 @@ export function createActionsWiring(shellState: ShellState) {
     ];
   }
 
+  /** Every command the toolbar and sidebar can place: the palette's commands, minus favourites. */
+  function placeableCommands(): readonly ActionDescriptor[] {
+    return [...keybindingActions(), ...clientOnlyActions()];
+  }
+
   function actionsWithFavourites(): readonly ActionDescriptor[] {
     // `keybindingActions` (not the raw catalogue): the F1 help fallback the function-key bar
     // advertises must also be dispatchable and searchable when a host's catalogue omits it.
@@ -332,6 +346,7 @@ export function createActionsWiring(shellState: ShellState) {
     localisedRegisteredActions,
     keybindingActions,
     clientOnlyActions,
+    placeableCommands,
     actionsWithFavourites,
   };
 }

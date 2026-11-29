@@ -226,6 +226,22 @@ describe('ToolbarLayoutEditor', () => {
     expect(itemsOf(1).length).toBe(9);
   });
 
+  it('narrows both Available lists to the commands whose names match the filter', async () => {
+    mountEditor(new MockFileManagerClient());
+    await vi.waitFor(() => expect(itemsOf(2).length).toBeGreaterThan(1));
+    const filter = root.querySelector<HTMLInputElement>('.toolbar-editor-filter');
+    if (filter === null) throw new Error('no filter box');
+    filter.value = 'COP';
+    filter.dispatchEvent(new Event('input'));
+    m.redraw.sync();
+    expect(itemsOf(2).map((item) => item.textContent?.trim())).toEqual(['Copy']);
+    expect(itemsOf(4).map((item) => item.textContent?.trim())).toEqual(['Copy']);
+    filter.value = '';
+    filter.dispatchEvent(new Event('input'));
+    m.redraw.sync();
+    expect(itemsOf(2).length).toBeGreaterThan(1);
+  });
+
   it('names built-in controls and registered actions, and falls back to the id', () => {
     expect(toolbarActionLabel('core.copy', [copyAction])).toBe('Copy');
     expect(toolbarActionLabel('core.palette', [])).toBe('Command palette');

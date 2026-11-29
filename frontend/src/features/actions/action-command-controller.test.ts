@@ -248,6 +248,29 @@ describe('action-command-controller uninstallApplication wiring', () => {
     expect(openDocumentSummary).toHaveBeenCalledWith(paneId, file);
   });
 
+  it('dispatches client.openSettings from the command palette to the settings dialog', () => {
+    const openSettings = vi.fn();
+    const getClient = vi.fn();
+    const settings = {
+      id: 'client.openSettings',
+      title: 'Settings',
+      category: 'tools',
+      defaultShortcuts: [],
+      contextRequirements: {},
+      source: { kind: 'core' as const },
+    };
+    const context = fakeContext({
+      getRegisteredActions: () => [settings],
+      openSettings,
+      getClient,
+    });
+
+    createActionCommandController(context).invokePaletteAction(settings, undefined, {});
+
+    expect(openSettings).toHaveBeenCalledOnce();
+    expect(getClient).not.toHaveBeenCalled();
+  });
+
   it('dispatches client.searchKnowledge to the knowledge search dialog (task 0206)', () => {
     const openKnowledgeSearch = vi.fn();
     const getClient = vi.fn();

@@ -384,6 +384,7 @@ export const pl = {
     toolbarEditorSidebarHelp: 'Polecenia wymienione tutaj pojawiają się w panelu bocznym.',
     toolbarEditorCurrent: 'Na pasku',
     toolbarEditorAvailable: 'Dostępne',
+    toolbarEditorFilter: 'Filtruj polecenia',
     toolbarEditorAddEntry: 'Dodaj',
     toolbarEditorRemoveEntry: 'Usuń',
     toolbarEditorSidebarCurrent: 'W pasku bocznym',

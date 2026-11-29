@@ -391,6 +391,7 @@ export const de = {
     toolbarEditorSidebarHelp: 'Hier aufgeführte Befehle erscheinen in der Seitenleiste.',
     toolbarEditorCurrent: 'In der Symbolleiste',
     toolbarEditorAvailable: 'Verfügbar',
+    toolbarEditorFilter: 'Befehle filtern',
     toolbarEditorAddEntry: 'Hinzufügen',
     toolbarEditorRemoveEntry: 'Entfernen',
     toolbarEditorSidebarCurrent: 'In der Seitenleiste',

@@ -386,6 +386,7 @@ export const fr = {
     toolbarEditorSidebarHelp: 'Les commandes listées ici apparaissent dans le panneau latéral.',
     toolbarEditorCurrent: 'Dans la barre',
     toolbarEditorAvailable: 'Disponibles',
+    toolbarEditorFilter: 'Filtrer les commandes',
     toolbarEditorAddEntry: 'Ajouter',
     toolbarEditorRemoveEntry: 'Retirer',
     toolbarEditorSidebarCurrent: 'Dans la barre latérale',

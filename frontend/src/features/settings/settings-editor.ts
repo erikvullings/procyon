@@ -149,6 +149,8 @@ export interface SettingsEditorAttrs {
   readonly onToolbarLayoutChange?: (layout: ToolbarLayout | undefined) => void;
   /** Actions the toolbar shows inline at the last measured width, so the editor matches the bar. */
   readonly toolbarVisibleCount?: number | undefined;
+  /** Every command the toolbar and sidebar can place, including the ones the palette lists. */
+  readonly toolbarActions?: readonly ActionDescriptor[];
   readonly onSave: (draft: Settings) => Promise<void>;
   readonly onCancel: () => void;
   readonly onTogglePlugin: (pluginId: PluginId, enabled: boolean) => Promise<void>;
@@ -496,7 +498,7 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                     m('.row', [
                       m(ToolbarLayoutEditor, {
                         client: current.client,
-                        actions: current.actions,
+                        actions: current.toolbarActions ?? current.actions,
                         favourites: current.settings.favouriteLocations,
                         compact: current.settings.compactToolbar,
                         visibleCount: current.toolbarVisibleCount,

@@ -118,3 +118,8 @@
 .toolbar-transfer-stack > .toolbar-transfer-column {
   flex: 0 0 auto;
 }
+
+.toolbar-editor-filter {
+  width: 100%;
+  max-width: 24rem;
+}

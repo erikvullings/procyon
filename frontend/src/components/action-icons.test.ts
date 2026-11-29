@@ -11,5 +11,7 @@ describe('action icons', () => {
     expect(ACTION_ICON_MARKUP['core.copy']).toBeDefined();
     expect(ACTION_ICON_MARKUP['client.back']).toBeDefined();
     expect(ACTION_ICON_MARKUP['core.palette']).toBeDefined();
+    expect(ACTION_ICON_MARKUP['client.openSettings']).toBeDefined();
+    expect(ACTION_ICON_MARKUP['core.favourites']).toBeDefined();
   });
 });

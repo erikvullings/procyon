@@ -18,6 +18,7 @@ import {
   compareIcon,
   contentSearchIcon,
   cornerLeftUpIcon,
+  favouriteStarFilledIcon,
   helpIcon,
   layoutGridIcon,
   linkIcon,
@@ -2681,6 +2682,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     },
     openSemanticAssistant: knowledgeWiring.openSemanticAssistant,
     openChat: () => void chatWiring.openChat(),
+    openSettings: () => settingsWiring.openSettingsDialog(),
     openImage: () => void imageWiring.openImage(),
     openKnowledgeSearch: knowledgeWiring.openKnowledgeSearch,
     openThemes: knowledgeWiring.openThemes,
@@ -4002,7 +4004,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             break;
         }
         // Any other registered action: disabled, not hidden, when its context is not met.
-        const action = shellState.registeredActions.find((entry) => entry.id === actionId);
+        const action = actionsWiring.placeableCommands().find((entry) => entry.id === actionId);
         if (action === undefined) return undefined;
         const available = evaluateActionAvailability(
           action,
@@ -4886,6 +4888,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                                 m.redraw();
                               },
                               toolbarVisibleCount: shellState.toolbarVisibleCount,
+                              toolbarActions: actionsWiring.placeableCommands(),
                               ...(shellState.workspace === undefined
                                 ? {}
                                 : {
@@ -5044,36 +5047,44 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 'nav.fm-command-sidebar',
                 { 'aria-label': t('settings', 'toolbarEditorSidebarTitle') },
                 entries.map((entry) => {
+                  // A narrow icon rail: the name is a delayed tooltip, not visible text.
                   if (entry.kind === 'favourite') {
                     const favourite = favourites.find(
                       (listed) => listed.location.uri === entry.locationUri,
                     );
-                    return m(
-                      'button.fm-command-sidebar-item',
-                      {
-                        type: 'button',
-                        title: favourite?.location.uri ?? entry.locationUri,
-                        disabled: favourite === undefined,
-                        onclick: () => {
-                          const paneId = shellState.workspace?.activePaneId;
-                          if (favourite === undefined || paneId === undefined) return;
-                          void shellState.navigation.navigate(paneId, favourite.location);
+                    const name = favourite?.label ?? entry.locationUri;
+                    return tooltip(
+                      name,
+                      m(
+                        'button.fm-command-sidebar-item',
+                        {
+                          type: 'button',
+                          'aria-label': name,
+                          disabled: favourite === undefined,
+                          onclick: () => {
+                            const paneId = shellState.workspace?.activePaneId;
+                            if (favourite === undefined || paneId === undefined) return;
+                            void shellState.navigation.navigate(paneId, favourite.location);
+                          },
                         },
-                      },
-                      [m('span', favourite?.label ?? entry.locationUri)],
+                        favouriteStarFilledIcon(),
+                      ),
                     );
                   }
                   const control =
                     toolbarControlFor(entry.actionId) ?? missingToolbarControl(entry.actionId);
-                  return m(
-                    'button.fm-command-sidebar-item',
-                    {
-                      type: 'button',
-                      title: control.tooltip,
-                      disabled: control.disabled === true,
-                      onclick: control.onclick,
-                    },
-                    [control.icon, m('span', control.label)],
+                  return tooltip(
+                    control.tooltip,
+                    m(
+                      'button.fm-command-sidebar-item',
+                      {
+                        type: 'button',
+                        'aria-label': control.label,
+                        disabled: control.disabled === true,
+                        onclick: control.onclick,
+                      },
+                      control.icon,
+                    ),
                   );
                 }),
               );

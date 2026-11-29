@@ -386,6 +386,7 @@ export const pt = {
     toolbarEditorSidebarHelp: 'Os comandos listados aqui aparecem na barra lateral.',
     toolbarEditorCurrent: 'Na barra',
     toolbarEditorAvailable: 'Disponíveis',
+    toolbarEditorFilter: 'Filtrar comandos',
     toolbarEditorAddEntry: 'Adicionar',
     toolbarEditorRemoveEntry: 'Remover',
     toolbarEditorSidebarCurrent: 'Na barra lateral',

@@ -2031,7 +2031,7 @@ describe('Pane breadcrumb editing', () => {
     expect(root.querySelector('.fm-entry-name [title="one.txt"]')).not.toBeNull();
   });
 
-  it('places a mithril-materialized Tabler heart IconButton beside the new-tab button', () => {
+  it('places a mithril-materialized Tabler star IconButton beside the new-tab button', () => {
     mount(attrs());
 
     expect(root.querySelector('.fm-breadcrumb-edit-target')).toBeNull();
@@ -2054,10 +2054,10 @@ describe('Pane breadcrumb editing', () => {
         ?.closest('.fm-view-mode-menu-wrapper')
         ?.nextElementSibling?.querySelector('.fm-pane-tab-favourites'),
     ).not.toBeNull();
-    expect(root.querySelector('.fm-icon-heart')).not.toBeNull();
+    expect(root.querySelector('.fm-icon-favourite-star-filled')).not.toBeNull();
   });
 
-  it('uses a heart-plus when the current folder can be added', () => {
+  it('uses an outline star when the current folder can be added', () => {
     mount(
       attrs({
         location: { providerId: 'local', uri: 'file:///home/erik/Projects' },
@@ -2065,16 +2065,16 @@ describe('Pane breadcrumb editing', () => {
       }),
     );
 
-    expect(root.querySelector('.fm-icon-heart')).toBeNull();
-    expect(root.querySelector('.fm-icon-heart-plus path')?.getAttribute('d')).toBe(
-      'M12 20l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.96 6.053',
+    expect(root.querySelector('.fm-icon-favourite-star-filled')).toBeNull();
+    expect(root.querySelector('.fm-icon-favourite-star path')?.getAttribute('d')).toBe(
+      'M12 17.75l-6.172 3.245l1.179 -6.873l-5 -4.867l6.9 -1l3.086 -6.253l3.086 6.253l6.9 1l-5 4.867l1.179 6.873l-6.158 -3.245',
     );
     root.querySelector<HTMLButtonElement>('.fm-pane-tab-favourites')?.click();
     m.redraw.sync();
     expect(root.querySelector('.fm-favourites-add')).not.toBeNull();
   });
 
-  it('uses a simple heart when the current folder is already a favourite', () => {
+  it('uses a simple star when the current folder is already a favourite', () => {
     const location = { providerId: 'local' as const, uri: 'file:///home/erik/Projects' };
     mount(
       attrs({
@@ -2084,8 +2084,8 @@ describe('Pane breadcrumb editing', () => {
       }),
     );
 
-    expect(root.querySelector('.fm-icon-heart')).not.toBeNull();
-    expect(root.querySelector('.fm-icon-heart-plus')).toBeNull();
+    expect(root.querySelector('.fm-icon-favourite-star-filled')).not.toBeNull();
+    expect(root.querySelector('.fm-icon-favourite-star')).toBeNull();
   });
 
   it('does not offer to add a transient smart-folder result as a favourite', () => {
@@ -2101,8 +2101,8 @@ describe('Pane breadcrumb editing', () => {
       }),
     );
 
-    expect(root.querySelector('.fm-icon-heart')).not.toBeNull();
-    expect(root.querySelector('.fm-icon-heart-plus')).toBeNull();
+    expect(root.querySelector('.fm-icon-favourite-star-filled')).not.toBeNull();
+    expect(root.querySelector('.fm-icon-favourite-star')).toBeNull();
     root.querySelector<HTMLButtonElement>('.fm-pane-tab-favourites')?.click();
     m.redraw.sync();
     expect(root.querySelector('.fm-favourites-add')).toBeNull();
@@ -2119,8 +2119,8 @@ describe('Pane breadcrumb editing', () => {
       }),
     );
 
-    expect(root.querySelector('.fm-icon-heart')).not.toBeNull();
-    expect(root.querySelector('.fm-icon-heart-plus')).toBeNull();
+    expect(root.querySelector('.fm-icon-favourite-star-filled')).not.toBeNull();
+    expect(root.querySelector('.fm-icon-favourite-star')).toBeNull();
     root.querySelector<HTMLButtonElement>('.fm-pane-tab-favourites')?.click();
     m.redraw.sync();
     expect(root.querySelector('.fm-favourites-add')).toBeNull();
@@ -2165,7 +2165,7 @@ describe('Pane breadcrumb editing', () => {
       }),
     );
 
-    expect(root.querySelector('.fm-icon-heart')).not.toBeNull();
+    expect(root.querySelector('.fm-icon-favourite-star-filled')).not.toBeNull();
     root.querySelector<HTMLButtonElement>('.fm-pane-tab-favourites')?.click();
     m.redraw.sync();
     expect(root.querySelector('.fm-favourites-add')).toBeNull();

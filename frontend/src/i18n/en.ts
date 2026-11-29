@@ -377,6 +377,7 @@ export const en = {
     toolbarEditorSidebarHelp: 'Commands listed here appear in the sidebar.',
     toolbarEditorCurrent: 'On the toolbar',
     toolbarEditorAvailable: 'Available',
+    toolbarEditorFilter: 'Filter commands',
     toolbarEditorAddEntry: 'Add',
     toolbarEditorRemoveEntry: 'Remove',
     toolbarEditorSidebarCurrent: 'In the sidebar',

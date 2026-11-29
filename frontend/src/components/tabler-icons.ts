@@ -13,7 +13,7 @@ import type { IconAttrs } from './icons';
  */
 
 /** Builds an icon renderer from one vendored icon's inner SVG markup (`<path>` elements). */
-function trustedStrokeIcon(innerMarkup: string, extraClass: string) {
+function trustedStrokeIcon(innerMarkup: string, extraClass: string, filled = false) {
   return (attrs?: IconAttrs): m.Children => {
     const size = attrs?.size ?? 18;
     return m(
@@ -25,7 +25,7 @@ function trustedStrokeIcon(innerMarkup: string, extraClass: string) {
         viewBox: '0 0 24 24',
         width: size,
         height: size,
-        fill: 'none',
+        fill: filled ? 'currentColor' : 'none',
         stroke: 'currentColor',
         'stroke-width': '2',
         'stroke-linecap': 'round',
@@ -187,17 +187,17 @@ export const helpIcon = trustedStrokeIcon(
   'fm-icon-help',
 );
 
-/** "heart" — favourites/bookmarks. */
-export const heartIcon = trustedStrokeIcon(
-  '<path d="M19.5 12.572l-7.5 7.428l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.5 6.572" />',
-  'fm-icon-heart',
+/** "star" — a favourite location or the favourites command: outline when not starred. */
+export const favouriteStarIcon = trustedStrokeIcon(
+  '<path d="M12 17.75l-6.172 3.245l1.179 -6.873l-5 -4.867l6.9 -1l3.086 -6.253l3.086 6.253l6.9 1l-5 4.867l1.179 6.873l-6.158 -3.245" />',
+  'fm-icon-favourite-star',
 );
 
-/** "heart-plus" — current location is not yet a favourite. */
-export const heartPlusIcon = trustedStrokeIcon(
-  '<path d="M12 20l-7.5 -7.428a5 5 0 1 1 7.5 -6.566a5 5 0 1 1 7.96 6.053" />' +
-    '<path d="M16 19h6" /><path d="M19 16v6" />',
-  'fm-icon-heart-plus',
+/** "star" filled — the current location is already a favourite, like a starred bookmark. */
+export const favouriteStarFilledIcon = trustedStrokeIcon(
+  '<path d="M12 17.75l-6.172 3.245l1.179 -6.873l-5 -4.867l6.9 -1l3.086 -6.253l3.086 6.253l6.9 1l-5 4.867l1.179 6.873l-6.158 -3.245" />',
+  'fm-icon-favourite-star-filled',
+  true,
 );
 
 /** "corner-down-left" — submit with the Enter key. */

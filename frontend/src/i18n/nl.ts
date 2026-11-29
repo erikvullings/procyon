@@ -379,6 +379,7 @@ export const nl = {
     toolbarEditorSidebarHelp: 'Opdrachten die hier staan, verschijnen in de zijbalk.',
     toolbarEditorCurrent: 'In de werkbalk',
     toolbarEditorAvailable: 'Beschikbaar',
+    toolbarEditorFilter: 'Opdrachten filteren',
     toolbarEditorAddEntry: 'Toevoegen',
     toolbarEditorRemoveEntry: 'Verwijderen',
     toolbarEditorSidebarCurrent: 'In de zijbalk',

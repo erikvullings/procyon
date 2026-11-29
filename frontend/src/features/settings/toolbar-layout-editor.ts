@@ -2,7 +2,7 @@ import m, { type Children } from 'mithril';
 import './toolbar-layout-editor.css';
 import type { ToolbarLayoutClient } from '../../api/client/toolbar-layout-client';
 import { actionIcon } from '../../components/action-icons';
-import { folderOpenIcon } from '../../components/tabler-icons';
+import { favouriteStarFilledIcon } from '../../components/tabler-icons';
 import { t } from '../../i18n';
 import type { ActionDescriptor, FavouriteLocation } from '../../models';
 import {
@@ -281,6 +281,8 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
   let toolbarRight: string | undefined;
   let sidebar: ListState = {};
   let sidebarRight: string | undefined;
+  /** Narrows both Available lists to the commands whose names contain this text. */
+  let filter = '';
   let customised = false;
   let loaded = false;
   let error: string | undefined;
@@ -360,6 +362,14 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
         ],
       ),
     ]);
+  };
+
+  /** The Available options whose names match the filter, case-insensitively. */
+  const matchingOptions = (options: readonly Option[]): Option[] => {
+    const query = filter.trim().toLowerCase();
+    return query === ''
+      ? [...options]
+      : options.filter((o) => o.name.toLowerCase().includes(query));
   };
 
   const toolbarView = (attrs: ToolbarLayoutEditorAttrs): Children => {
@@ -505,7 +515,7 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
 
     const right = availableColumn(
       t('settings', 'toolbarEditorAvailable'),
-      toolbarAvailable(attrs, lists),
+      matchingOptions(toolbarAvailable(attrs, lists)),
       toolbarRight,
       (value) => {
         toolbarRight = value;
@@ -527,7 +537,7 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
       name:
         attrs.favourites.find((favourite) => favourite.location.uri === entry.locationUri)?.label ??
         entry.locationUri,
-      icon: folderOpenIcon(),
+      icon: favouriteStarFilledIcon(),
     };
   };
 
@@ -551,7 +561,7 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
         .map((favourite) => ({
           value: `${FAVOURITE_PREFIX}${favourite.location.uri}`,
           name: favourite.label,
-          icon: folderOpenIcon(),
+          icon: favouriteStarFilledIcon(),
         })),
     ];
   };
@@ -600,7 +610,7 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
     });
     const right = availableColumn(
       t('settings', 'toolbarEditorSidebarAvailable'),
-      sidebarAvailable(attrs),
+      matchingOptions(sidebarAvailable(attrs)),
       sidebarRight,
       (value) => {
         sidebarRight = value;
@@ -631,6 +641,15 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
       m('.toolbar-layout-editor', [
         m('h4', t('settings', 'toolbarEditorTitle')),
         m('p.toolbar-editor-help', t('settings', 'toolbarEditorHelp')),
+        m('input.toolbar-editor-filter', {
+          type: 'search',
+          placeholder: t('settings', 'toolbarEditorFilter'),
+          'aria-label': t('settings', 'toolbarEditorFilter'),
+          value: filter,
+          oninput: (event: Event) => {
+            filter = (event.target as HTMLInputElement).value;
+          },
+        }),
         !loaded
           ? undefined
           : [
