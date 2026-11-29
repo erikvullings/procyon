@@ -12,6 +12,8 @@ import {
   removeToolbarItem,
   resetToolbarLayout,
   setToolbarLabelMode,
+  shownToolbarLists,
+  splitToolbarLayout,
   TOOLBAR_LAYOUT_VERSION,
   type ToolbarLayout,
   toolbarLayoutsEqual,
@@ -231,5 +233,79 @@ describe('overflow marker and sidebar entries', () => {
         DEFAULT_TOOLBAR_LAYOUT,
       ),
     ).toBe(false);
+  });
+});
+
+describe('shown toolbar split', () => {
+  const actionIds = (ids: readonly { kind: string; actionId?: string }[]): string[] =>
+    ids.flatMap((item) => (item.kind === 'action' && item.actionId ? [item.actionId] : []));
+
+  it('keeps the compact controls on the bar and moves the rest to More actions when nothing is saved', () => {
+    const lists = shownToolbarLists({
+      layout: DEFAULT_TOOLBAR_LAYOUT,
+      saved: false,
+      compact: true,
+      visibleCount: undefined,
+    });
+    expect(actionIds(lists.bar)).toEqual([
+      'client.back',
+      'client.forward',
+      'core.parent',
+      'core.findFiles',
+      'core.palette',
+    ]);
+    expect(lists.bar.some((item) => item.kind === 'separator')).toBe(false);
+    expect(actionIds(lists.more)).toEqual([
+      'client.searchKnowledge',
+      'client.exploreThemes',
+      'client.basketAdd',
+      'client.basketToggle',
+      'core.compareDirectories',
+      'client.syncBrowsing',
+    ]);
+  });
+
+  it('keeps the full default bar when compact is off and nothing is saved', () => {
+    const lists = shownToolbarLists({
+      layout: DEFAULT_TOOLBAR_LAYOUT,
+      saved: false,
+      compact: false,
+      visibleCount: undefined,
+    });
+    expect(lists.bar).toEqual(splitToolbarLayout(DEFAULT_TOOLBAR_LAYOUT).bar);
+    expect(lists.more).toEqual([]);
+  });
+
+  it('fits a saved layout to the measured width, starting More actions at the first shed action', () => {
+    const lists = shownToolbarLists({
+      layout: DEFAULT_TOOLBAR_LAYOUT,
+      saved: true,
+      compact: true,
+      visibleCount: 4,
+    });
+    expect(actionIds(lists.bar)).toEqual([
+      'client.back',
+      'client.forward',
+      'core.parent',
+      'core.findFiles',
+    ]);
+    expect(lists.bar.at(-1)).toEqual({
+      kind: 'action',
+      actionId: 'core.findFiles',
+      labels: 'icon',
+    });
+    expect(actionIds(lists.more)[0]).toBe('client.searchKnowledge');
+    expect(actionIds(lists.more)).toHaveLength(7);
+  });
+
+  it('ignores compact mode for a saved layout', () => {
+    const lists = shownToolbarLists({
+      layout: DEFAULT_TOOLBAR_LAYOUT,
+      saved: true,
+      compact: true,
+      visibleCount: undefined,
+    });
+    expect(lists.bar).toEqual(splitToolbarLayout(DEFAULT_TOOLBAR_LAYOUT).bar);
+    expect(lists.more).toEqual([]);
   });
 });

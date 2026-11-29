@@ -4875,6 +4875,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                                 shellState.toolbarLayout = layout;
                                 m.redraw();
                               },
+                              toolbarVisibleCount: shellState.toolbarVisibleCount,
                               ...(shellState.workspace === undefined
                                 ? {}
                                 : {

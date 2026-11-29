@@ -11,8 +11,8 @@ import {
   insertSidebarEntry,
   moveSidebarEntry,
   removeSidebarEntry,
+  shownToolbarLists,
   sidebarEntryKey,
-  splitToolbarLayout,
   type ToolbarActionItem,
   type ToolbarLabelMode,
   type ToolbarLayout,
@@ -26,6 +26,10 @@ export interface ToolbarLayoutEditorAttrs {
   readonly actions: readonly ActionDescriptor[];
   /** Saved favourite locations, which the sidebar may list. */
   readonly favourites: readonly FavouriteLocation[];
+  /** Whether the compact toolbar is on; it decides the bar while no layout is saved. */
+  readonly compact: boolean;
+  /** Actions the bar shows inline at the last measured width; undefined until measured. */
+  readonly visibleCount: number | undefined;
   /** Told after each save, with `undefined` once the shipped default applies again. */
   readonly onChanged: (layout: ToolbarLayout | undefined) => void;
 }
@@ -278,6 +282,7 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
     persist: () => Promise<ToolbarLayout | undefined>,
   ): void => {
     layout = next;
+    customised = true;
     error = undefined;
     void persist()
       .then((stored) => {
@@ -363,7 +368,12 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
   };
 
   const toolbarView = (attrs: ToolbarLayoutEditorAttrs): Children => {
-    const lists = splitToolbarLayout(layout);
+    const lists = shownToolbarLists({
+      layout,
+      saved: customised,
+      compact: attrs.compact,
+      visibleCount: attrs.visibleCount,
+    });
     const empty = t('settings', 'toolbarEditorEmpty');
     const barItems = lists.bar;
     const moreItems = lists.more;

@@ -147,6 +147,8 @@ export interface SettingsEditorAttrs {
   readonly onPreview: (draft: Settings) => void;
   /** Told when the toolbar layout is saved from this editor, so the bar updates at once (task 0332). */
   readonly onToolbarLayoutChange?: (layout: ToolbarLayout | undefined) => void;
+  /** Actions the toolbar shows inline at the last measured width, so the editor matches the bar. */
+  readonly toolbarVisibleCount?: number | undefined;
   readonly onSave: (draft: Settings) => Promise<void>;
   readonly onCancel: () => void;
   readonly onTogglePlugin: (pluginId: PluginId, enabled: boolean) => Promise<void>;
@@ -480,6 +482,8 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                         client: current.client,
                         actions: current.actions,
                         favourites: current.settings.favouriteLocations,
+                        compact: current.settings.compactToolbar,
+                        visibleCount: current.toolbarVisibleCount,
                         onChanged: current.onToolbarLayoutChange ?? (() => undefined),
                       }),
                     ]),

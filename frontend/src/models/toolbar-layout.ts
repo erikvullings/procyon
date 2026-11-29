@@ -298,6 +298,67 @@ export const buildToolbarLayout = (layout: ToolbarLayout, lists: ToolbarLists): 
   items: [...lists.bar, ...(lists.more.length === 0 ? [] : [overflow, ...lists.more])],
 });
 
+/** The controls the compact bar keeps in view; everything else sits in its More menu. */
+export const COMPACT_TOOLBAR_ACTION_IDS: readonly string[] = [
+  'client.back',
+  'client.forward',
+  'core.parent',
+  'core.findFiles',
+  'core.palette',
+];
+
+/**
+ * Splits the bar's candidates so that `visibleCount` actions stay inline and the rest become More
+ * actions. Separators after the first More action drop, and a trailing separator is trimmed.
+ */
+const fitToolbarLists = (lists: ToolbarLists, visibleCount: number | undefined): ToolbarLists => {
+  if (visibleCount === undefined) return lists;
+  const bar: ToolbarLayoutItem[] = [];
+  const more: ToolbarActionItem[] = [];
+  let shown = 0;
+  for (const item of [...lists.bar, ...lists.more]) {
+    if (item.kind === 'action') {
+      if (shown < visibleCount) {
+        bar.push(item);
+        shown += 1;
+      } else {
+        more.push(item);
+      }
+    } else if (more.length === 0) {
+      bar.push(item);
+    }
+  }
+  while (bar.at(-1)?.kind === 'separator') bar.pop();
+  return { bar, more };
+};
+
+/** Keeps the compact controls on the bar and moves every other action into More actions. */
+const compactToolbarLists = (lists: ToolbarLists): ToolbarLists => {
+  const actions = [...lists.bar, ...lists.more].filter(
+    (item): item is ToolbarActionItem => item.kind === 'action',
+  );
+  return {
+    bar: actions.filter((item) => COMPACT_TOOLBAR_ACTION_IDS.includes(item.actionId)),
+    more: actions.filter((item) => !COMPACT_TOOLBAR_ACTION_IDS.includes(item.actionId)),
+  };
+};
+
+/**
+ * The split the shell actually draws. A saved layout is fitted to the width measured at the last
+ * render (`visibleCount`, undefined until measured). With nothing saved, compact mode keeps its
+ * controls on the bar; the full bar keeps everything there.
+ */
+export const shownToolbarLists = (input: {
+  readonly layout: ToolbarLayout;
+  readonly saved: boolean;
+  readonly compact: boolean;
+  readonly visibleCount: number | undefined;
+}): ToolbarLists => {
+  const lists = splitToolbarLayout(input.layout);
+  if (input.saved) return fitToolbarLists(lists, input.visibleCount);
+  return input.compact ? compactToolbarLists(lists) : lists;
+};
+
 export const resetToolbarLayout = (): ToolbarLayout => DEFAULT_TOOLBAR_LAYOUT;
 
 export const toolbarLayoutsEqual = (left: ToolbarLayout, right: ToolbarLayout): boolean =>

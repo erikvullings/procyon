@@ -36,6 +36,7 @@ afterEach(() => {
 function mountEditor(
   client: MockFileManagerClient,
   onChanged = vi.fn(),
+  shown: { compact?: boolean; visibleCount?: number } = {},
 ): { onChanged: typeof onChanged } {
   m.mount(root, {
     view: () =>
@@ -43,6 +44,8 @@ function mountEditor(
         client,
         actions: [copyAction],
         favourites: [favouriteProjects],
+        compact: shown.compact ?? false,
+        visibleCount: shown.visibleCount,
         onChanged,
       }),
   });
@@ -200,6 +203,20 @@ describe('ToolbarLayoutEditor', () => {
     findReset()?.click();
     await vi.waitFor(() => expect(onChanged).toHaveBeenCalledWith(undefined));
     expect(await client.getToolbarLayout()).toBeUndefined();
+  });
+
+  it('shows the compact bar and moves the rest to More actions while nothing is saved', async () => {
+    mountEditor(new MockFileManagerClient(), vi.fn(), { compact: true });
+    await vi.waitFor(() => expect(itemsOf(0).length).toBe(5));
+    expect(itemsOf(1).length).toBe(6);
+  });
+
+  it('shows a saved layout as it fits the measured width, with the shed actions in More actions', async () => {
+    const client = new MockFileManagerClient();
+    await client.saveToolbarLayout(DEFAULT_TOOLBAR_LAYOUT);
+    mountEditor(client, vi.fn(), { visibleCount: 2 });
+    await vi.waitFor(() => expect(itemsOf(0).length).toBe(2));
+    expect(itemsOf(1).length).toBe(9);
   });
 
   it('names built-in controls and registered actions, and falls back to the id', () => {
