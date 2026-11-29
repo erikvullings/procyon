@@ -432,3 +432,36 @@
 .fm-chat select.browser-default.fm-chat-thinking:disabled {
   color: var(--fm-text-muted);
 }
+
+/* A file change the reply waits for, with its diff (task 0371). */
+.fm-approval {
+  border: 1px solid var(--fm-border);
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+}
+
+.fm-approval-row {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+
+.fm-approval-buttons {
+  display: flex;
+  gap: 4px;
+}
+
+.fm-approval-primary {
+  font-weight: 600;
+}
+
+.fm-chat-change summary {
+  color: var(--fm-text-muted);
+  cursor: pointer;
+  font-size: 0.8125rem;
+}

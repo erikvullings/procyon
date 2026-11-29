@@ -3,6 +3,7 @@
  * Run `pnpm api:generate` (or `pnpm api:check`) to regenerate.
  */
 import type { ChatFailureDto } from './chatFailureDto.ts';
+import type { FileApprovalDto } from './fileApprovalDto.ts';
 import type { NoteProposalDto } from './noteProposalDto.ts';
 
 /**
@@ -24,6 +25,28 @@ export type ChatReplyEventDto = {
   /** The proposed note. */
   proposal: NoteProposalDto;
   type: 'noteProposal';
+} | {
+  /** The change to approve. */
+  approval: FileApprovalDto;
+  type: 'approval';
+} | {
+  /**
+     * Lines added.
+     * @minimum 0
+     */
+  added: number;
+  /** Whether the file is new. */
+  created: boolean;
+  /** The change as a unified diff. */
+  diff: string;
+  /** The file, relative to the folder. */
+  path: string;
+  /**
+     * Lines removed.
+     * @minimum 0
+     */
+  removed: number;
+  type: 'fileChanged';
 } | {
   /** Reply text. */
   text: string;

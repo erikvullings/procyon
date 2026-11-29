@@ -1,7 +1,8 @@
-//! The chat with tools (task 0339): the same agent loop as the terminal assistant, with the
-//! read-only registry. The model may list, read and search the folder the person chose, look
-//! through their notes and skills, and propose a note for review. It cannot write, run commands or
-//! leave the folder. Whatever it reads goes to the chat endpoint under the consent that already
+//! The chat with tools (tasks 0339, 0371): the same agent loop as the terminal assistant. The model
+//! may list, read and search the folder the person chose, look through their notes and skills, and
+//! propose a note for review. When the person allows it, it may also create and edit files in that
+//! folder, each change after their approval, exactly as in the terminal. It cannot run commands
+//! or leave the folder. Whatever it reads goes to the chat endpoint under the consent that already
 //! covers the conversation: a cloud endpoint without consent fails before anything is sent.
 
 use std::sync::Arc;
@@ -15,10 +16,12 @@ use fm_agent::{
 use fm_transport_dto::{ChatFailureDto, ChatReplyEventDto, NoteProposalDto};
 use fm_vfs::ProviderRegistry;
 use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
 
 use crate::agent_host::{
-    FolderTools, ModelSideCalls, NamedHost, READ_FILE_DESCRIPTION, SkillFolderDocuments,
-    SkillScope, WebReader, chat_failure, generation_parts, note_proposal_dto, project_context,
+    ApprovalBroker, ChangeScope, ConversationGrants, FolderChanges, FolderTools, GrantAccess,
+    ModelSideCalls, NamedHost, READ_FILE_DESCRIPTION, SkillFolderDocuments, SkillScope, WebReader,
+    approval_dto, chat_failure, generation_parts, line_counts, note_proposal_dto, project_context,
     tool_calling,
 };
 use crate::chat::ChatGenerator;
@@ -39,7 +42,15 @@ const MAX_SAVED_EXCHANGE_BYTES: usize = 24 * 1024;
 const TOOLS_INTRO: &str = "\nYou can look things up in the folder the person chose, in their \
      notes and in the skills listed below. Paths are relative to that folder and cannot leave it. \
      Look things up instead of guessing, and never say you will look something up without making \
-     the call in the same reply. You still cannot change files or run commands.";
+     the call in the same reply. You cannot run commands.";
+
+/// What the chat tells the model about changing files, when the person allowed it.
+const FILE_CHANGES_INTRO: &str = "\nYou can create files with write_file and change existing files \
+     with edit_file, in the folder the person chose. The person approves each change, and may \
+     decline it; if they do, stop and wait for their next message.";
+
+/// What the chat tells the model when it may not change files.
+const NO_FILE_CHANGES_INTRO: &str = " You cannot change files.";
 
 /// What the chat needs from the application to run tools.
 pub(crate) struct ChatTooling<'a> {
@@ -51,6 +62,10 @@ pub(crate) struct ChatTooling<'a> {
     pub(crate) skill_scope: SkillScope,
     /// The skill headers remembered between requests.
     pub(crate) skills: &'a Arc<SkillIndex>,
+    /// The file changes waiting for the person's answer (task 0371).
+    pub(crate) approvals: &'a ApprovalBroker,
+    /// What the person allowed for the file changes of each conversation.
+    pub(crate) grants: &'a ConversationGrants,
 }
 
 /// How a chat turn with tools ended.
@@ -80,6 +95,12 @@ pub(crate) struct AgentRun<'a> {
     pub(crate) images: Vec<LlmImageAttachment>,
     /// Whether `web_fetch` may read public web pages (task 0363).
     pub(crate) allow_web: bool,
+    /// Whether the model may create and edit files in `folder`, each after approval (task 0371).
+    pub(crate) allow_file_writes: bool,
+    /// The conversation, which keeps what the person allowed for the rest of the conversation.
+    pub(crate) conversation: Uuid,
+    /// The request, which owns the approvals it waits for until it ends or is stopped.
+    pub(crate) owner: String,
     /// Local hosts the person named in messages they typed, which `web_fetch` may read (0365).
     pub(crate) named_hosts: Vec<NamedHost>,
     /// The conversation's thinking effort (task 0361).
@@ -94,13 +115,22 @@ pub(crate) async fn run(
     input: AgentRun<'_>,
     on_event: &mut (dyn FnMut(ChatReplyEventDto) + Send),
 ) -> Result<AgentReply, ChatFailureDto> {
+    // Calls are understood for every tool; the prompt describes the changing tools only when
+    // allowed, so a call without permission is answered, not unknown.
     let mut registry = read_only_registry::<NoteProposal>();
+    fm_agent::register_file_changes(&mut registry);
+    let mut prompt_registry = read_only_registry::<NoteProposal>();
+    if input.allow_file_writes {
+        fm_agent::register_file_changes(&mut prompt_registry);
+    }
     if !input.allow_web {
         // Off: the model is not told about a tool it may not use.
         registry.remove("web_fetch");
+        prompt_registry.remove("web_fetch");
     }
     let web = WebReader::new(tooling.providers).allowing(input.named_hosts);
     registry.describe("read_file", READ_FILE_DESCRIPTION);
+    prompt_registry.describe("read_file", READ_FILE_DESCRIPTION);
     let files = FolderTools::open(tooling.providers, input.folder);
     let project = project_context(
         tooling.skills,
@@ -114,6 +144,11 @@ pub(crate) async fn run(
     let catalogue = project.skills;
     let (calling, profile) = tool_calling(generator).await;
     let mut base = format!("{}{TOOLS_INTRO}", input.system_prompt);
+    base.push_str(if input.allow_file_writes {
+        FILE_CHANGES_INTRO
+    } else {
+        NO_FILE_CHANGES_INTRO
+    });
     if !project.instructions.is_empty() {
         base.push_str("\n\n");
         base.push_str(&project.instructions);
@@ -121,20 +156,43 @@ pub(crate) async fn run(
     profile.append_prompt_notes(&mut base);
     let mut turn = ChatTurn {
         generator,
-        system_prompt: compose_system_prompt(&base, &registry, calling, &catalogue, input.question),
+        system_prompt: compose_system_prompt(
+            &base,
+            &prompt_registry,
+            calling,
+            &catalogue,
+            input.question,
+        ),
         conversation: input.transcript,
         exchanges: Vec::new(),
         calling,
-        tools: registry.specs_for(calling),
+        tools: prompt_registry.specs_for(calling),
         images: input.images,
         thinking: input.thinking,
         cancellation: input.cancellation,
     };
     let skill_documents = SkillFolderDocuments::new(tooling.providers);
     let side_calls = ModelSideCalls::new(generator, input.cancellation.clone()).await;
+    let grants = tooling.grants.of(input.conversation);
+    // A new question starts with fresh limits; only a conversation-wide grant survives.
+    grants.with(&mut |grants| grants.new_question());
+    let changes = FolderChanges::new(ChangeScope {
+        providers: tooling.providers,
+        host: files.host(),
+        working_directory: input.folder,
+        tools_folder: input.folder,
+        question: input.question,
+        auto_approve: false,
+        grants: &grants,
+        approvals: tooling.approvals,
+        owner: &input.owner,
+    });
     let ctx = ToolContext {
         notes: tooling.notes,
         files: Some(&files),
+        changes: input
+            .allow_file_writes
+            .then_some(&changes as &dyn fm_agent::FileChanges),
         documents: Some(&skill_documents),
         side_model: Some(&side_calls),
         web: input.allow_web.then_some(&web as &dyn fm_agent::WebAccess),
@@ -161,8 +219,19 @@ pub(crate) async fn run(
             TurnEvent::Progress(text) => ChatReplyEventDto::Progress { text },
             // Chat sends no messages during a reply, so nothing is ever steered here.
             TurnEvent::Steered(text) => ChatReplyEventDto::Step { text },
-            // Chat has no tool that changes files.
-            TurnEvent::FileChanged(_) => return,
+            TurnEvent::Approval(approval) => ChatReplyEventDto::Approval {
+                approval: approval_dto(&approval),
+            },
+            TurnEvent::FileChanged(change) => {
+                let (added, removed) = line_counts(&change);
+                ChatReplyEventDto::FileChanged {
+                    path: change.path.clone(),
+                    diff: change.diff.clone(),
+                    added,
+                    removed,
+                    created: change.before.is_none(),
+                }
+            }
         });
     })
     .await?;

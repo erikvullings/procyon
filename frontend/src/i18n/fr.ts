@@ -451,7 +451,8 @@ export const fr = {
     terminalAssistant: 'Assistant de terminal (questions avec #, Expliquer et Corriger)',
     terminalFollowPane: 'Terminal et panneau se suivent (même dossier)',
     terminalAutoRunReadOnly: 'Exécuter sans demander les commandes en lecture seule',
-    terminalAllowFileWrites: 'Autoriser l’assistant à créer des fichiers (après approbation)',
+    terminalAllowFileWrites:
+      'Autoriser les assistants à créer et modifier des fichiers (après approbation)',
     assistantWebAccess: 'Autoriser les assistants à lire des pages web publiques',
     assistantSessionMemory: 'Mémoriser les sessions de l’assistant dans mon dossier de notes',
     terminalHideFunctionKeys:
@@ -1359,6 +1360,7 @@ export const fr = {
     lookThingsUpHint:
       'Permet à l’assistant de lire ce dossier, vos notes et compétences, et des pages web',
     steps: 'Consulté',
+    changedFile: '{path} modifié',
     oneFileOnly: 'Sélectionnez un seul fichier pour joindre son contenu.',
     fileTooLarge: 'Le fichier sélectionné est trop volumineux pour être joint.',
     attachFailed: 'Impossible de lire le fichier sélectionné.',
@@ -3747,6 +3749,9 @@ export const fr = {
     run: 'Exécuter',
   },
   checksums: {
+    autoOpen: 'Ouvrir les résultats automatiquement à la fin',
+    activity: 'Sommes de contrôle',
+    openResults: 'Ouvrir les résultats',
     ariaLabel: 'Résultats des sommes de contrôle',
     title: 'Sommes de contrôle',
     closeResults: 'Fermer les résultats des sommes de contrôle',

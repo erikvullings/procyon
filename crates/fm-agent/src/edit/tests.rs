@@ -69,11 +69,39 @@ fn an_edit_that_changes_nothing_is_refused() {
     assert_eq!(apply_edit("x", &edit("x", "x")), Err(EditError::Unchanged));
 }
 
+/// Answers like a host that applied the edit, keeping what it was asked for.
+struct Keep(std::sync::Mutex<Option<EditRequest>>);
+
+#[async_trait::async_trait]
+impl crate::FileChanges for Keep {
+    async fn edit(&self, _ctx: &ToolContext<'_>, request: EditRequest) -> crate::ToolOutput {
+        *self.0.lock().unwrap() = Some(request);
+        crate::ToolOutput::new("Edited", "Edited.")
+    }
+
+    async fn create(
+        &self,
+        _ctx: &ToolContext<'_>,
+        _name: &str,
+        _content: &str,
+    ) -> crate::ToolOutput {
+        unreachable!("edit_file never creates")
+    }
+}
+
 async fn run(args: serde_json::Value) -> Result<EditRequest, String> {
     let skills = SkillCatalogue::default();
-    match AgentTool::<EditRequest>::run(&Typed(EditFile), &ToolContext::new(&skills), args).await {
-        ToolOutcome::Interrupt(request) => Ok(request),
+    let keep = Keep(std::sync::Mutex::new(None));
+    let ctx = ToolContext {
+        changes: Some(&keep),
+        ..ToolContext::new(&skills)
+    };
+    match AgentTool::<()>::run(&Typed(EditFile), &ctx, args).await {
+        ToolOutcome::Output(output) if output.text == "Edited." => {
+            Ok(keep.0.lock().unwrap().take().expect("the host was asked"))
+        }
         ToolOutcome::Output(output) => Err(output.text),
+        ToolOutcome::Interrupt(()) => panic!("edit_file does not interrupt"),
     }
 }
 
@@ -148,4 +176,19 @@ async fn edit_rejects_aliased_duplicates() {
 fn closest_line_is_available_for_a_single_word_typo() {
     let error = match_edit("beta\nalpha\n", &edit("alphx", "gamma")).unwrap_err();
     assert!(error.to_string().contains("closest line is 2: alpha"));
+}
+
+#[tokio::test]
+async fn without_a_host_that_allows_changes_the_edit_says_so() {
+    let skills = SkillCatalogue::default();
+    let outcome = AgentTool::<()>::run(
+        &Typed(EditFile),
+        &ToolContext::new(&skills),
+        json!({"path": "a.md", "old_text": "a", "new_text": "b"}),
+    )
+    .await;
+    let ToolOutcome::Output(output) = outcome else {
+        panic!("no interrupt");
+    };
+    assert!(output.text.contains("changing files is turned off"));
 }

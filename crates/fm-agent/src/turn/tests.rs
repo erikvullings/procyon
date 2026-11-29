@@ -224,6 +224,7 @@ async fn turn_with(host: &mut ScriptedModel, harness: &Harness, options: &TurnOp
             | TurnEvent::Progress(_)
             | TurnEvent::Steered(_)
             | TurnEvent::FileChanged(_)
+            | TurnEvent::Approval(_)
             | TurnEvent::LoopStopped(_) => None,
         })
         .collect();
@@ -679,29 +680,112 @@ async fn model_profile_can_limit_parallel_calls_and_tool_result_size() {
     );
 }
 
+/// A host that keeps the edit it was asked for and answers as if it wrote it.
+#[derive(Default)]
+struct KeptEdits(std::sync::Mutex<Vec<crate::EditRequest>>);
+
+#[async_trait]
+impl crate::FileChanges for KeptEdits {
+    async fn edit(&self, ctx: &ToolContext<'_>, request: crate::EditRequest) -> ToolOutput {
+        ctx.announce(crate::FileApproval {
+            id: request.path.clone(),
+            kind: crate::ApprovalKind::Edit,
+            path: request.path.clone(),
+            diff: String::new(),
+            added: 0,
+            removed: 0,
+            bytes: 0,
+        });
+        let change = FileChange::between(&request.path, Some("old\n"), "new secret diff\n");
+        self.0.lock().unwrap().push(request);
+        ToolOutput::new("Edited", "Edited.").with_change(change)
+    }
+
+    async fn create(&self, _ctx: &ToolContext<'_>, name: &str, _content: &str) -> ToolOutput {
+        ToolOutput::new("Created", format!("Created {name}."))
+    }
+}
+
 #[tokio::test]
 async fn scripted_edit_with_indentation_difference_preserves_the_file_indent() {
     let mut model = ScriptedModel::new(&[
         r#"TOOL {"tool":"edit_file","file_path":"fixture.txt","oldString":"one\ntwo","newString":"three"}"#,
+        "Done.",
     ]);
-    let mut registry = crate::ToolRegistry::<crate::EditRequest>::new();
+    let mut registry = crate::ToolRegistry::<Approval>::new();
     registry.register(Typed(crate::EditFile));
     let skills = SkillCatalogue::default();
+    let edits = KeptEdits::default();
+    let ctx = ToolContext {
+        changes: Some(&edits),
+        ..ToolContext::new(&skills)
+    };
     let end = run_turn(
         &mut model,
         &registry,
-        &ToolContext::new(&skills),
+        &ctx,
         &TurnOptions::default(),
         &mut |_| {},
     )
     .await;
-    let Ok(TurnEnd::Interrupted { interrupt, .. }) = end else {
-        panic!("expected an edit request")
-    };
+    assert_eq!(end, Ok(TurnEnd::Answer("Done.".into())));
+    let request = edits.0.lock().unwrap().remove(0);
     assert_eq!(
-        crate::match_edit("  one\n  two\n", &interrupt),
+        crate::match_edit("  one\n  two\n", &request),
         Ok(("  three\n".to_owned(), crate::EditMatch::Indentation))
     );
+}
+
+#[tokio::test]
+async fn several_edits_in_one_reply_cost_one_model_round_trip() {
+    let mut model = ScriptedModel::new(&[
+        "TOOL {\"tool\":\"edit_file\",\"path\":\"a.md\",\"old_text\":\"x\",\"new_text\":\"y\"}\n\
+         TOOL {\"tool\":\"edit_file\",\"path\":\"b.md\",\"old_text\":\"x\",\"new_text\":\"y\"}\n\
+         TOOL {\"tool\":\"edit_file\",\"path\":\"a.md\",\"old_text\":\"y\",\"new_text\":\"z\"}",
+        "All done.",
+    ]);
+    let mut registry = crate::ToolRegistry::<Approval>::new();
+    registry.register(Typed(crate::EditFile));
+    let skills = SkillCatalogue::default();
+    let edits = KeptEdits::default();
+    let ctx = ToolContext {
+        changes: Some(&edits),
+        ..ToolContext::new(&skills)
+    };
+    let mut events = Vec::new();
+    let end = run_turn(
+        &mut model,
+        &registry,
+        &ctx,
+        &TurnOptions::default(),
+        &mut |event| events.push(event),
+    )
+    .await;
+    assert_eq!(end, Ok(TurnEnd::Answer("All done.".into())));
+    assert_eq!(
+        model.generated, 2,
+        "one reply with the edits, one with the answer"
+    );
+    assert_eq!(model.results(), ["Edited.", "Edited.", "Edited."]);
+    // The second edit of a.md waits for the first; b.md may run beside it.
+    let paths: Vec<String> = edits
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|e| e.path.clone())
+        .collect();
+    assert_eq!(paths.iter().filter(|path| *path == "a.md").count(), 2);
+    let changed = events
+        .iter()
+        .filter(|event| matches!(event, TurnEvent::FileChanged(_)))
+        .count();
+    assert_eq!(changed, 3);
+    let asked = events
+        .iter()
+        .filter(|event| matches!(event, TurnEvent::Approval(_)))
+        .count();
+    assert_eq!(asked, 3, "every edit announced what it waits for");
 }
 
 #[derive(Deserialize, JsonSchema)]

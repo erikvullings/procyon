@@ -450,7 +450,7 @@ export const pl = {
     terminalAssistant: 'Asystent terminala (pytania z #, Wyjaśnij i Napraw)',
     terminalFollowPane: 'Terminal i panel podążają za sobą (ten sam folder)',
     terminalAutoRunReadOnly: 'Uruchamiaj polecenia tylko do odczytu bez pytania',
-    terminalAllowFileWrites: 'Pozwól asystentowi tworzyć pliki (po zatwierdzeniu)',
+    terminalAllowFileWrites: 'Pozwól asystentom tworzyć i edytować pliki (po zatwierdzeniu)',
     assistantWebAccess: 'Pozwól asystentom czytać publiczne strony internetowe',
     assistantSessionMemory: 'Zapamiętuj sesje asystenta w moim folderze notatek',
     terminalHideFunctionKeys: 'Ukryj pasek klawiszy funkcyjnych, gdy terminal jest otwarty',
@@ -1352,6 +1352,7 @@ export const pl = {
     lookThingsUpHint:
       'Pozwala asystentowi czytać ten folder, twoje notatki i umiejętności oraz strony internetowe',
     steps: 'Sprawdzono',
+    changedFile: 'Zmieniono {path}',
     oneFileOnly: 'Zaznacz jeden plik, aby dołączyć jego zawartość.',
     fileTooLarge: 'Wybrany plik jest za duży, aby go dołączyć.',
     attachFailed: 'Nie udało się odczytać wybranego pliku.',
@@ -3698,6 +3699,9 @@ export const pl = {
     run: 'Uruchom',
   },
   checksums: {
+    autoOpen: 'Otwieraj wyniki automatycznie po zakończeniu',
+    activity: 'Sumy kontrolne',
+    openResults: 'Otwórz wyniki',
     ariaLabel: 'Wyniki sum kontrolnych',
     title: 'Sumy kontrolne',
     closeResults: 'Zamknij wyniki sum kontrolnych',

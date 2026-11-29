@@ -74,6 +74,7 @@ import type {
   ExportCorpusThemesRequestDto,
   ExportCorpusThemesResponseDto,
   ExportSemanticVocabularyResponseDto,
+  FileApprovalAnswerDto,
   FileAssistantEventDto,
   FileAssistantRequestDto,
   FileTemplateEntryDto,
@@ -799,6 +800,50 @@ export const previewAttributeChange = async (previewAttributeChangeRequestDto: P
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(previewAttributeChangeRequestDto)
+  }
+);}
+
+
+
+export type decideFileApprovalResponse204 = {
+  data: void
+  status: 204
+}
+
+export type decideFileApprovalResponse404 = {
+  data: void
+  status: 404
+}
+
+export type decideFileApprovalResponseSuccess = (decideFileApprovalResponse204) & {
+  headers: Headers;
+};
+export type decideFileApprovalResponseError = (decideFileApprovalResponse404) & {
+  headers: Headers;
+};
+
+export type decideFileApprovalResponse = (decideFileApprovalResponseSuccess | decideFileApprovalResponseError)
+
+export const getDecideFileApprovalUrl = () => {
+
+
+
+
+  return `/api/v1/chat/file-approvals`
+}
+
+/**
+ * @summary Gives the person's answer to a file change a chat reply waits for (task 0371). The reply goes
+on once it arrives; `404` when nothing waits for it any more (the reply ended or was stopped).
+ */
+export const decideFileApproval = async (fileApprovalAnswerDto: FileApprovalAnswerDto, options?: Parameters<typeof fetchMutator>[1]): Promise<decideFileApprovalResponse> => {
+
+  return fetchMutator<decideFileApprovalResponse>(getDecideFileApprovalUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(fileApprovalAnswerDto)
   }
 );}
 

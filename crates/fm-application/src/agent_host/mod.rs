@@ -3,11 +3,15 @@
 //! as text), the skills of a request, and the mapping of harness results to wire DTOs. `fm-agent`
 //! knows nothing of providers, settings or DTOs; this module is where they meet.
 
+mod approvals;
+mod changes;
 mod documents;
+mod edit;
 mod remote;
 mod sandbox;
 mod skill_store;
 mod web;
+mod write;
 
 use std::path::{Path, PathBuf};
 
@@ -22,11 +26,17 @@ use fm_transport_dto::{ChatFailureDto, NoteDraftDto, NoteProposalDto};
 use fm_vfs::ProviderRegistry;
 use tokio_util::sync::CancellationToken;
 
+pub(crate) use self::approvals::ApprovalBroker;
+pub(crate) use self::changes::{
+    ChangeScope, ConversationGrants, FolderChanges, GrantAccess, Grants, approval_dto, line_counts,
+};
 pub(crate) use self::documents::{Documents, SkillFolderDocuments, is_document};
 use self::sandbox::continuation;
 pub(crate) use self::sandbox::{FileCall, ToolHost};
 use self::skill_store::ProviderStore;
 pub(crate) use self::web::{NamedHost, WebReader, named_hosts};
+#[cfg(test)]
+pub(crate) use self::write::MAX_FILES_PER_QUESTION;
 use crate::chat::ChatGenerator;
 use crate::llm_profiles::{LlmChatGeneration, LlmProfileError, LlmRole, ReplyFormat};
 

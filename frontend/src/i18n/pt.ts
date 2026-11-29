@@ -452,7 +452,7 @@ export const pt = {
     terminalAssistant: 'Assistente do terminal (perguntas com #, Explicar e Corrigir)',
     terminalFollowPane: 'Terminal e painel acompanham-se (mesma pasta)',
     terminalAutoRunReadOnly: 'Executar sem perguntar os comandos só de leitura',
-    terminalAllowFileWrites: 'Permitir que o assistente crie arquivos (após aprovação)',
+    terminalAllowFileWrites: 'Permitir que os assistentes criem e editem arquivos (após aprovação)',
     assistantWebAccess: 'Permitir que os assistentes leiam páginas web públicas',
     assistantSessionMemory: 'Lembrar as sessões do assistente na minha pasta de notas',
     terminalHideFunctionKeys: 'Ocultar a barra de teclas de função enquanto o terminal está aberto',
@@ -1357,6 +1357,7 @@ export const pt = {
     lookThingsUpHint:
       'Permite ao assistente ler esta pasta, as suas notas e competências, e páginas web',
     steps: 'Consultado',
+    changedFile: 'Alterou {path}',
     oneFileOnly: 'Selecione um único ficheiro para anexar o conteúdo.',
     fileTooLarge: 'O ficheiro selecionado é demasiado grande para o anexar.',
     attachFailed: 'Não foi possível ler o ficheiro selecionado.',
@@ -3727,6 +3728,9 @@ export const pt = {
     run: 'Executar',
   },
   checksums: {
+    autoOpen: 'Abrir resultados automaticamente ao concluir',
+    activity: 'Somas de verificação',
+    openResults: 'Abrir resultados',
     ariaLabel: 'Resultados de somas de verificação',
     title: 'Somas de verificação',
     closeResults: 'Fechar resultados de somas de verificação',

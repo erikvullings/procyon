@@ -18,6 +18,7 @@ pub mod disk_usage;
 pub mod document_summary;
 pub mod entry;
 pub mod error;
+pub mod file_approval;
 pub mod file_assistant;
 pub mod file_diff;
 pub mod files;
@@ -130,6 +131,9 @@ pub use entry::{
     MediaMetadataDto, OwnershipInfoDto, PermissionsInfoDto,
 };
 pub use error::{ApplicationErrorCode, ApplicationErrorDto};
+pub use file_approval::{
+    FileApprovalAnswerDto, FileApprovalDecisionDto, FileApprovalDto, FileApprovalKindDto,
+};
 pub use file_assistant::{
     CancelFileAssistantRequestDto, FileAssistantEventDto, FileAssistantFailureDto,
     FileAssistantMessageDto, FileAssistantRequestDto, FileAssistantRoleDto,
@@ -291,8 +295,7 @@ pub use system_location::{SystemLocationDto, SystemLocationKindDto, VolumeDto};
 pub use terminal_assist::{
     TerminalAssistEventDto, TerminalAssistFilesDto, TerminalAssistKindDto, TerminalAssistReplyDto,
     TerminalAssistRequestDto, TerminalAssistSkillDto, TerminalBlockDto, TerminalCommandDetailsDto,
-    TerminalContextDto, TerminalEditRequestDto, TerminalSavedSessionDto, TerminalScriptDto,
-    TerminalToolResultDto, TerminalWriteDecisionDto, TerminalWriteRequestDto,
+    TerminalContextDto, TerminalSavedSessionDto, TerminalScriptDto, TerminalToolResultDto,
 };
 pub use toolbar_layout::{
     ToolbarLabelModeDto, ToolbarLayoutDto, ToolbarLayoutItemDto, ToolbarSidebarEntryDto,

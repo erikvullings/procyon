@@ -2,6 +2,7 @@ import type {
   ChatConversationSummary,
   ChatFailure,
   ChatMessage,
+  FileApproval,
   PaneId,
   TabId,
   ThinkingEffort,
@@ -16,6 +17,15 @@ export interface ChatAttachment {
   /** Short name shown in the pill. */
   readonly label: string;
   readonly text: string;
+}
+
+/** A file a reply changed after approval, to show what happened (task 0371). */
+export interface ChatFileChange {
+  readonly path: string;
+  readonly diff: string;
+  readonly added: number;
+  readonly removed: number;
+  readonly created: boolean;
 }
 
 /** A chat tab (task 0324). Conversations and messages are mirrored from the backend. */
@@ -43,6 +53,10 @@ export interface ChatTabEntry {
   steps?: string[] | undefined;
   /** What a long tool call of the reply in progress is doing now, such as a summary's part. */
   progress?: string | undefined;
+  /** File changes the reply in progress waits for the person to approve (task 0371). */
+  approvals?: FileApproval[] | undefined;
+  /** Files the reply changed after approval, as diffs; kept until the next message. */
+  changes?: ChatFileChange[] | undefined;
   pendingRequestId?: string | undefined;
   streamedText?: string | undefined;
   /** The text a failed reply had streamed before it stopped; kept on screen for the person. */

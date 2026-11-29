@@ -460,6 +460,30 @@
         }
       }
     },
+    "/api/v1/chat/file-approvals": {
+      "post": {
+        "summary": "Gives the person's answer to a file change a chat reply waits for (task 0371). The reply goes\non once it arrives; `404` when nothing waits for it any more (the reply ended or was stopped).",
+        "operationId": "decideFileApproval",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FileApprovalAnswerDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Nothing waits for this approval"
+          }
+        }
+      }
+    },
     "/api/v1/chat/reply/cancel": {
       "post": {
         "summary": "Stops one running chat reply. The person's message stays saved; no reply is saved.",
@@ -11788,6 +11812,70 @@
           },
           {
             "type": "object",
+            "description": "A file change waits for the person's answer (task 0371); the reply goes on once they\nanswer with the file-approval call. Not saved with the reply.",
+            "required": [
+              "approval",
+              "type"
+            ],
+            "properties": {
+              "approval": {
+                "$ref": "#/components/schemas/FileApprovalDto",
+                "description": "The change to approve."
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "approval"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A file was changed after the person approved it (task 0371).",
+            "required": [
+              "path",
+              "diff",
+              "added",
+              "removed",
+              "created",
+              "type"
+            ],
+            "properties": {
+              "added": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Lines added.",
+                "minimum": 0
+              },
+              "created": {
+                "type": "boolean",
+                "description": "Whether the file is new."
+              },
+              "diff": {
+                "type": "string",
+                "description": "The change as a unified diff."
+              },
+              "path": {
+                "type": "string",
+                "description": "The file, relative to the folder."
+              },
+              "removed": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Lines removed.",
+                "minimum": 0
+              },
+              "type": {
+                "type": "string",
+                "enum": [
+                  "fileChanged"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "The whole reply, saved with the conversation. It replaces the fragments.",
             "required": [
               "text",
@@ -11839,6 +11927,10 @@
           "content"
         ],
         "properties": {
+          "allowFileWrites": {
+            "type": "boolean",
+            "description": "Whether the model may create and edit files in `tools_folder` with `write_file` and\n`edit_file`, each after the person approved it (task 0371)."
+          },
           "allowWeb": {
             "type": "boolean",
             "description": "Whether the model may read public web pages with `web_fetch` (task 0363)."
@@ -15323,6 +15415,90 @@
             "description": "Provider-neutral location target."
           }
         }
+      },
+      "FileApprovalAnswerDto": {
+        "type": "object",
+        "description": "The person's answer to one approval.",
+        "required": [
+          "id",
+          "decision"
+        ],
+        "properties": {
+          "decision": {
+            "$ref": "#/components/schemas/FileApprovalDecisionDto",
+            "description": "What the person decided."
+          },
+          "id": {
+            "type": "string",
+            "description": "The approval being answered."
+          }
+        }
+      },
+      "FileApprovalDecisionDto": {
+        "type": "string",
+        "description": "What the person decided about a change.",
+        "enum": [
+          "question",
+          "session",
+          "decline"
+        ]
+      },
+      "FileApprovalDto": {
+        "type": "object",
+        "description": "A change waiting for the person's answer.",
+        "required": [
+          "id",
+          "kind",
+          "path",
+          "diff",
+          "added",
+          "removed",
+          "bytes"
+        ],
+        "properties": {
+          "added": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Lines added.",
+            "minimum": 0
+          },
+          "bytes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Size of the new text, in bytes.",
+            "minimum": 0
+          },
+          "diff": {
+            "type": "string",
+            "description": "The change as a unified diff."
+          },
+          "id": {
+            "type": "string",
+            "description": "Names the approval when the person answers."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FileApprovalKindDto",
+            "description": "Whether it changes a file or creates one."
+          },
+          "path": {
+            "type": "string",
+            "description": "The file, relative to the working folder."
+          },
+          "removed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Lines removed.",
+            "minimum": 0
+          }
+        }
+      },
+      "FileApprovalKindDto": {
+        "type": "string",
+        "description": "Whether an approval changes a file or creates one.",
+        "enum": [
+          "edit",
+          "create"
+        ]
       },
       "FileAssistantEventDto": {
         "oneOf": [

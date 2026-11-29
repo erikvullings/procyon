@@ -11,7 +11,8 @@ use axum::{
 };
 use fm_transport_dto::{
     CancelChatReplyRequestDto, ChatConversationDto, ChatConversationSummaryDto, ChatReplyEventDto,
-    ChatReplyRequestDto, ForkChatConversationRequestDto, RenameChatConversationRequestDto,
+    ChatReplyRequestDto, FileApprovalAnswerDto, ForkChatConversationRequestDto,
+    RenameChatConversationRequestDto,
 };
 use tokio::sync::mpsc;
 use tower_http::request_id::RequestId;
@@ -260,4 +261,24 @@ pub(crate) async fn cancel_chat_reply(
 ) -> StatusCode {
     state.service.cancel_chat_reply(request);
     StatusCode::NO_CONTENT
+}
+
+/// Gives the person's answer to a file change a chat reply waits for (task 0371). The reply goes
+/// on once it arrives; `404` when nothing waits for it any more (the reply ended or was stopped).
+#[utoipa::path(
+    post,
+    path = "/api/v1/chat/file-approvals",
+    operation_id = "decideFileApproval",
+    request_body = FileApprovalAnswerDto,
+    responses((status = 204), (status = 404, description = "Nothing waits for this approval"))
+)]
+pub(crate) async fn decide_file_approval(
+    State(state): State<AppState>,
+    Json(answer): Json<FileApprovalAnswerDto>,
+) -> StatusCode {
+    if state.service.decide_file_approval(answer) {
+        StatusCode::NO_CONTENT
+    } else {
+        StatusCode::NOT_FOUND
+    }
 }

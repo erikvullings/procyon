@@ -51,6 +51,7 @@ describe('ChatTab header', () => {
         onSend: noop,
         onStop: noop,
         onRetry: noop,
+        onApprove: noop,
         onToggleTools: noop,
         onThinking: noop,
         onAttachFolder: () => undefined,
@@ -132,6 +133,35 @@ describe('ChatTab header', () => {
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
   });
 
+  it('shows a change that waits for approval and sends the answer', () => {
+    const answers: string[] = [];
+    render({
+      entry: {
+        ...entry(),
+        pendingRequestId: 'r1',
+        approvals: [
+          {
+            id: 'a1',
+            kind: 'edit',
+            path: 'notes.md',
+            diff: '--- notes.md\n+++ notes.md\n-old\n+new\n',
+            added: 1,
+            removed: 1,
+            bytes: 4,
+          },
+        ],
+      },
+      onApprove: (id, decision) => answers.push(`${id}:${decision}`),
+    });
+    expect(root.querySelector('.fm-approval')?.textContent).toContain('notes.md');
+    expect(root.querySelector('.fm-terminal-diff-added')).not.toBeNull();
+    const buttons = [...root.querySelectorAll<HTMLButtonElement>('.fm-approval-button')];
+    expect(buttons).toHaveLength(3);
+    buttons[0]?.click();
+    buttons[2]?.click();
+    expect(answers).toEqual(['a1:question', 'a1:decline']);
+  });
+
   it('offers no settings button where Settings cannot be opened', () => {
     render({ onNewTab: noop });
     expect(root.querySelector('.fm-chat-header [aria-label="Open AI settings"]')).toBeNull();
@@ -172,6 +202,7 @@ describe('ChatTab fork from here', () => {
         onSend: noop,
         onStop: noop,
         onRetry: noop,
+        onApprove: noop,
         onToggleTools: noop,
         onThinking: noop,
         onAttachFolder: () => undefined,
@@ -202,6 +233,7 @@ describe('ChatTab fork from here', () => {
         onSend: noop,
         onStop: noop,
         onRetry: noop,
+        onApprove: noop,
         onToggleTools: noop,
         onThinking,
         onAttachFolder: () => undefined,

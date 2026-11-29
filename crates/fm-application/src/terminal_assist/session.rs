@@ -8,8 +8,8 @@ use std::sync::{Mutex, MutexGuard};
 use fm_agent::{Message, ToolCallRecord, fit_messages, render_text};
 use fm_transport_dto::TerminalBlockDto;
 
-use super::edit::PendingEdit;
 use super::saved::{SavedSessions, SavedSummary};
+use crate::agent_host::Grants;
 use crate::file_assistant::truncate_to_bytes;
 
 /// Most sessions kept; the least recently used is dropped first.
@@ -86,20 +86,6 @@ impl Turn {
 /// The result of a call that waited for the person when they asked something else instead.
 const MOVED_ON: &str = "Not run: the person asked something else instead.";
 
-/// A file the assistant wants to create, held until the person answers (task 0338).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct PendingWrite {
-    pub(super) name: String,
-    pub(super) content: String,
-}
-
-/// What the person allowed for file creation, and for which output folder.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct WriteGrant {
-    folder: String,
-    whole_session: bool,
-}
-
 #[derive(Debug, Default)]
 struct Session {
     /// For the record of the session (task 0358): when it started, its folder, every question
@@ -111,21 +97,13 @@ struct Session {
     touched: Vec<String>,
     /// Whether the model answered at least once.
     answered: bool,
-    /// The file waiting for approval.
-    pending_write: Option<(String, PendingWrite)>,
-    /// The edit waiting for approval (task 0352).
-    pending_edit: Option<PendingEdit>,
-    /// Edits allowed without asking: `Some(true)` for the session, `Some(false)` for the question.
-    edit_grant: Option<bool>,
+    /// What the person allowed without being asked again, and what this question wrote (0371).
+    grants: Grants,
     /// Messages the person sent while a request was running, not yet given to the model
     /// (task 0355).
     steering: Vec<String>,
     /// The call that stopped the turn for the person; what they decide is its result.
     pending_call: Option<ToolCallRecord>,
-    write_grant: Option<WriteGrant>,
-    /// Files and bytes created for the current question.
-    written_files: usize,
-    written_bytes: usize,
     turns: Vec<Turn>,
     /// Set when the person stopped the running request; ends the tool loop.
     cancelled: bool,
@@ -412,20 +390,7 @@ impl Sessions {
             // terminal asks what was not delivered as this question.
             session.steering.clear();
             // A new question starts with fresh limits and only a session-wide grant survives.
-            session.pending_write = None;
-            session.pending_edit = None;
-            if session.edit_grant == Some(false) {
-                session.edit_grant = None;
-            }
-            session.written_files = 0;
-            session.written_bytes = 0;
-            if session
-                .write_grant
-                .as_ref()
-                .is_some_and(|g| !g.whole_session)
-            {
-                session.write_grant = None;
-            }
+            session.grants.new_question();
             if let Some(call) = session.pending_call.take() {
                 session
                     .turns
@@ -439,89 +404,9 @@ impl Sessions {
         });
     }
 
-    /// Holds a file until the person decides.
-    pub(super) fn hold_write(&self, id: &str, folder: &str, pending: PendingWrite) {
-        self.with(id, |session| {
-            session.pending_write = Some((folder.to_owned(), pending))
-        });
-    }
-
-    /// The held file, which is no longer held.
-    pub(super) fn take_write(&self, id: &str, folder: &str) -> Option<PendingWrite> {
-        let mut taken = None;
-        self.with(id, |session| {
-            taken = session
-                .pending_write
-                .take()
-                .filter(|(held, _)| held == folder)
-                .map(|(_, pending)| pending)
-        });
-        taken
-    }
-
-    /// Holds an edit until the person decides.
-    pub(super) fn hold_edit(&self, id: &str, pending: PendingEdit) {
-        self.with(id, |session| session.pending_edit = Some(pending));
-    }
-
-    /// The held edit, which is no longer held.
-    pub(super) fn take_edit(&self, id: &str) -> Option<PendingEdit> {
-        let mut taken = None;
-        self.with(id, |session| taken = session.pending_edit.take());
-        taken
-    }
-
-    /// Allows edits without asking for this question or the whole session.
-    pub(super) fn grant_edits(&self, id: &str, whole_session: bool) {
-        self.with(id, |session| session.edit_grant = Some(whole_session));
-    }
-
-    /// Whether edits may be written without asking.
-    pub(super) fn edits_granted(&self, id: &str) -> bool {
-        let mut granted = false;
-        self.with(id, |session| granted = session.edit_grant.is_some());
-        granted
-    }
-
-    /// Allows creating files in `folder` for this question or the whole session.
-    pub(super) fn grant_writes(&self, id: &str, folder: &str, whole_session: bool) {
-        self.with(id, |session| {
-            session.write_grant = Some(WriteGrant {
-                folder: folder.to_owned(),
-                whole_session,
-            });
-        });
-    }
-
-    /// Whether files may be created in `folder` without asking.
-    pub(super) fn writes_granted(&self, id: &str, folder: &str) -> bool {
-        let mut granted = false;
-        self.with(id, |session| {
-            granted = session
-                .write_grant
-                .as_ref()
-                .is_some_and(|grant| grant.folder == folder);
-        });
-        granted
-    }
-
-    /// Counts a file of `bytes` against this question's limits; `false` when it would exceed them.
-    pub(super) fn reserve_write(
-        &self,
-        id: &str,
-        bytes: usize,
-        max_files: usize,
-        max_bytes: usize,
-    ) -> bool {
-        let mut allowed = false;
-        self.with(id, |session| {
-            if session.written_files < max_files && session.written_bytes + bytes <= max_bytes {
-                session.written_files += 1;
-                session.written_bytes += bytes;
-                allowed = true;
-            }
-        });
-        allowed
+    /// Runs `access` on the session's grants (task 0371).
+    pub(super) fn with_grants(&self, id: &str, access: &mut dyn FnMut(&mut Grants)) {
+        self.with(id, |session| access(&mut session.grants));
     }
 
     /// Records the assistant's reply and the calls run from it.
@@ -706,8 +591,6 @@ impl Sessions {
     pub(super) fn replace_with_summary(&self, id: &str, summary: &str) {
         self.with(id, |session| {
             session.pending_call = None;
-            session.pending_write = None;
-            session.pending_edit = None;
             session.turns = vec![Turn::Agent(Message::Note(format!(
                 "Summary of the conversation so far:\n{summary}"
             )))];

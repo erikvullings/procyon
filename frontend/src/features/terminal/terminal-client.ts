@@ -1,5 +1,5 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
-import type { Location } from '../../models';
+import type { FileApprovalAnswer, Location } from '../../models';
 import type {
   TerminalAssistEvent,
   TerminalAssistFiles,
@@ -36,6 +36,11 @@ export interface TerminalClient {
     request: TerminalAssistRequest,
     onEvent?: (event: TerminalAssistEvent) => void,
   ): Promise<TerminalAssistReply>;
+  /**
+   * Answers a file change the running request waits for (task 0371); `false` when nothing waits
+   * for it any more. The chat uses the same call.
+   */
+  decideFileApproval?(answer: FileApprovalAnswer): Promise<boolean>;
   /** Forgets one tab's assistant conversation when the tab closes (task 0336). */
   assistClose(sessionId: string): Promise<void>;
   /** Stops the request the tab's assistant is running (ESC while it works). */
@@ -98,6 +103,7 @@ export const tauriTerminalClient: TerminalClient = {
     events.onmessage = onEvent;
     return invoke<TerminalAssistReply>('terminal_assist_stream', { request, events });
   },
+  decideFileApproval: (answer) => invoke<boolean>('decide_file_approval', { answer }),
   assistClose: (sessionId) => invoke<void>('terminal_assist_close', { sessionId }),
   assistCancel: (sessionId) => invoke<void>('terminal_assist_cancel', { sessionId }),
   assistSteer: (sessionId, text) => invoke<boolean>('terminal_assist_steer', { sessionId, text }),

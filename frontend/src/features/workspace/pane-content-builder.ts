@@ -9,6 +9,7 @@ import type {
   Connection,
   EntryId,
   EntrySummary,
+  FileApprovalDecision,
   ImagePrompt,
   KnowledgeEvidence,
   Location,
@@ -236,6 +237,8 @@ export interface PaneContentContext {
     send(key: string, draft: string): void;
     stop(key: string): void;
     retry(key: string): void;
+    /** Answers a file change the reply waits for (task 0371). */
+    approve(key: string, approvalId: string, decision: FileApprovalDecision): void;
     /** Lets the model look into the folder pane's folder, notes and skills, or stops it. */
     toggleTools(key: string): void;
     /** Returns the listing or selection as text for the draft; the chat inserts it at the caret. */
@@ -1296,6 +1299,8 @@ export function createPaneContentBuilder(
                 onSend: (draft: string) => context.chatActions?.send(chat.key, draft),
                 onStop: () => context.chatActions?.stop(chat.key),
                 onRetry: () => context.chatActions?.retry(chat.key),
+                onApprove: (approvalId: string, decision: FileApprovalDecision) =>
+                  context.chatActions?.approve(chat.key, approvalId, decision),
                 onToggleTools: () => context.chatActions?.toggleTools(chat.key),
                 onThinking: (effort: ThinkingEffort | undefined) =>
                   context.chatActions?.setThinking(chat.key, effort),

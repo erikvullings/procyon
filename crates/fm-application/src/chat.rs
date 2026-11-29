@@ -333,6 +333,9 @@ impl ChatService {
                     transcript: prompts,
                     images,
                     allow_web: request.allow_web,
+                    allow_file_writes: request.allow_file_writes,
+                    conversation: request.conversation_id,
+                    owner: request.request_id.to_string(),
                     // Only what the person typed, never attached context: a page or file could
                     // name any host (task 0365).
                     named_hosts: crate::agent_host::named_hosts(
@@ -843,6 +846,7 @@ mod tests {
             tools_folder: None,
             thinking: None,
             allow_web: false,
+            allow_file_writes: false,
         }
     }
 
@@ -1395,12 +1399,26 @@ mod tests {
         INDEX.get_or_init(|| std::sync::Arc::new(fm_agent::SkillIndex::new()))
     }
 
+    fn approvals() -> &'static crate::agent_host::ApprovalBroker {
+        static BROKER: std::sync::OnceLock<crate::agent_host::ApprovalBroker> =
+            std::sync::OnceLock::new();
+        BROKER.get_or_init(crate::agent_host::ApprovalBroker::default)
+    }
+
+    fn grants() -> &'static crate::agent_host::ConversationGrants {
+        static GRANTS: std::sync::OnceLock<crate::agent_host::ConversationGrants> =
+            std::sync::OnceLock::new();
+        GRANTS.get_or_init(crate::agent_host::ConversationGrants::default)
+    }
+
     fn local_tooling(providers: &fm_vfs::ProviderRegistry) -> ChatTooling<'_> {
         ChatTooling {
             providers,
             notes: None,
             skill_scope: crate::agent_host::SkillScope::WorkingFolder,
             skills: skill_index(),
+            approvals: approvals(),
+            grants: grants(),
         }
     }
 
@@ -1793,6 +1811,131 @@ mod tests {
             Some(&ChatReplyEventDto::Done {
                 text: "a.txt mentions beta.".into()
             })
+        );
+    }
+
+    /// Streams a chat turn over `folder` with file changes allowed, answering each approval as it
+    /// arrives from `answers` (the last repeats; declines when there is none).
+    async fn stream_changing(
+        generator: &impl ChatGenerator,
+        providers: &fm_vfs::ProviderRegistry,
+        folder: &std::path::Path,
+        answers: &[fm_transport_dto::FileApprovalDecisionDto],
+    ) -> Vec<ChatReplyEventDto> {
+        let (_directory, conversations) = store();
+        let workspace = Uuid::new_v4();
+        let id = conversations.create(workspace).unwrap().id;
+        let request = ChatReplyRequestDto {
+            allow_file_writes: true,
+            ..folder_request(workspace, id, folder)
+        };
+        let tooling = local_tooling(providers);
+        let mut seen = Vec::new();
+        let mut asked = 0;
+        ChatService::default()
+            .stream(
+                generator,
+                &conversations,
+                Some(&tooling),
+                request,
+                &mut |event| {
+                    if let ChatReplyEventDto::Approval { approval } = &event {
+                        let decision = answers
+                            .get(asked)
+                            .or(answers.last())
+                            .copied()
+                            .unwrap_or(fm_transport_dto::FileApprovalDecisionDto::Decline);
+                        asked += 1;
+                        assert!(approvals().decide(&approval.id, decision));
+                    }
+                    seen.push(event);
+                },
+            )
+            .await;
+        seen
+    }
+
+    #[tokio::test]
+    async fn the_chat_changes_files_after_approval_like_the_terminal() {
+        use fm_transport_dto::FileApprovalDecisionDto::{Decline, Question};
+        let folder = tempdir().unwrap();
+        std::fs::write(folder.path().join("notes.md"), "Old line.\n").unwrap();
+        let providers = local_providers();
+        const BOTH: &str = concat!(
+            r#"TOOL {"tool":"edit_file","path":"notes.md","old_text":"Old line.","new_text":"New line."}"#,
+            "\n",
+            r##"TOOL {"tool":"write_file","path":"extra.md","content":"# Extra"}"##
+        );
+        let generator = scripted(&[BOTH, "Done."]);
+        let seen = stream_changing(&generator, &providers, folder.path(), &[Question]).await;
+
+        let asked: Vec<_> = seen
+            .iter()
+            .filter_map(|event| match event {
+                ChatReplyEventDto::Approval { approval } => Some(approval),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(
+            asked.len(),
+            2,
+            "an edit and a new file are different kinds: {seen:?}"
+        );
+        // Calls on different files run together, so the cards may come in either order.
+        let edit = asked
+            .iter()
+            .find(|approval| approval.path == "notes.md")
+            .unwrap();
+        assert!(edit.diff.contains("-Old line.\n+New line.\n"));
+        assert_eq!(
+            std::fs::read_to_string(folder.path().join("notes.md")).unwrap(),
+            "New line.\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(folder.path().join("extra.md")).unwrap(),
+            "# Extra"
+        );
+        let changed = seen
+            .iter()
+            .filter(|event| matches!(event, ChatReplyEventDto::FileChanged { .. }))
+            .count();
+        assert_eq!(changed, 2);
+        assert_eq!(generator.seen.lock().unwrap().len(), 2, "one round trip");
+        assert!(matches!(seen.last(), Some(ChatReplyEventDto::Done { text }) if text == "Done."));
+
+        // Declined: nothing is written and the model is told to stop.
+        let folder = tempdir().unwrap();
+        let generator = scripted(&[
+            r#"TOOL {"tool":"write_file","path":"a.md","content":"x"}"#,
+            "Understood.",
+        ]);
+        stream_changing(&generator, &providers, folder.path(), &[Decline]).await;
+        assert!(!folder.path().join("a.md").exists());
+        let second = &generator.seen.lock().unwrap()[1].user_prompt;
+        assert!(second.contains("declined to create files"), "{second}");
+    }
+
+    #[tokio::test]
+    async fn without_the_setting_the_chat_cannot_change_files() {
+        let folder = tempdir().unwrap();
+        let providers = local_providers();
+        let generator = scripted(&[
+            r#"TOOL {"tool":"write_file","path":"a.md","content":"x"}"#,
+            "No files.",
+        ]);
+        let (seen, ..) = stream_with(&generator, &local_tooling(&providers), folder.path()).await;
+        assert!(!folder.path().join("a.md").exists());
+        assert!(
+            !seen
+                .iter()
+                .any(|event| matches!(event, ChatReplyEventDto::Approval { .. }))
+        );
+        let requests = generator.seen.lock().unwrap();
+        assert!(!requests[0].system_prompt.contains("write_file"));
+        assert!(
+            requests[1]
+                .user_prompt
+                .contains("changing files is turned off")
         );
     }
 

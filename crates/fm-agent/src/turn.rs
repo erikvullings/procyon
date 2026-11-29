@@ -71,6 +71,9 @@ pub enum TurnEvent {
     /// A call changed a file (task 0367). Host-only: the model's result for the call is its text,
     /// not this diff.
     FileChanged(FileChange),
+    /// A call waits for the person to approve a change (task 0371). The host shows it and the call
+    /// goes on once they answer through the host's own channel.
+    Approval(crate::FileApproval),
 }
 
 /// How a turn ended.
@@ -363,6 +366,21 @@ impl RepeatedCalls {
     }
 }
 
+/// What a running call tells the loop besides its result.
+enum Report {
+    Progress(String),
+    Approval(crate::FileApproval),
+}
+
+impl Report {
+    fn into_event(self) -> TurnEvent {
+        match self {
+            Self::Progress(text) => TurnEvent::Progress(text),
+            Self::Approval(approval) => TurnEvent::Approval(approval),
+        }
+    }
+}
+
 /// A call with what it touches. A refused footprint means the call does not run: the model gets
 /// the message as the call's result.
 type Scheduled<I> = (ParsedCall<I>, ToolCallRecord, Result<Footprint, String>);
@@ -506,13 +524,18 @@ async fn run_batch<I: Send + 'static>(
     batch: Vec<Scheduled<I>>,
     on_event: &mut (dyn FnMut(TurnEvent) + Send),
 ) -> Vec<(ToolOutcome<I>, ToolCallRecord)> {
-    let (sender, mut reports) = mpsc::unbounded::<String>();
+    let (sender, mut reports) = mpsc::unbounded::<Report>();
+    let progress_sender = sender.clone();
     let report = move |text: String| {
         // The receiver outlives every call of the batch; a failed send has no one to tell.
-        let _ = sender.unbounded_send(text);
+        let _ = progress_sender.unbounded_send(Report::Progress(text));
+    };
+    let announce = move |approval: crate::FileApproval| {
+        let _ = sender.unbounded_send(Report::Approval(approval));
     };
     let call_ctx = ToolContext {
         progress: Some(&report),
+        approvals: Some(&announce),
         ..*ctx
     };
     let call_ctx = &call_ctx;
@@ -534,12 +557,12 @@ async fn run_batch<I: Send + 'static>(
         match select(work.as_mut(), reports.next()).await {
             Either::Left((outcomes, _)) => {
                 // Reports sent just before the batch finished still go out, in order.
-                while let Ok(text) = reports.try_recv() {
-                    on_event(TurnEvent::Progress(text));
+                while let Ok(report) = reports.try_recv() {
+                    on_event(report.into_event());
                 }
                 return outcomes;
             }
-            Either::Right((Some(text), _)) => on_event(TurnEvent::Progress(text)),
+            Either::Right((Some(report), _)) => on_event(report.into_event()),
             Either::Right((None, rest)) => return rest.await,
         }
     }

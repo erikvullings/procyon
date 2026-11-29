@@ -28,6 +28,7 @@ import type {
   ExecuteKnowledgeSearchRequest,
   ExportCorpusThemesRequest,
   ExportCorpusThemesResponse,
+  FileApprovalAnswer,
   FileAssistantEvent,
   FileAssistantRequest,
   GenerateDocumentSummaryRequest,
@@ -1478,6 +1479,10 @@ export class MockSemanticClient implements SemanticClient {
 
   cancelChatReply(_requestId: string): Promise<void> {
     return Promise.resolve();
+  }
+
+  decideFileApproval(_answer: FileApprovalAnswer): Promise<boolean> {
+    return Promise.resolve(false);
   }
 
   listImagePrompts(signal?: AbortSignal): Promise<ImagePrompt[]> {

@@ -446,7 +446,7 @@ export const nl = {
     terminalAssistant: 'Terminalassistent (#-vragen, Uitleggen en Oplossen)',
     terminalFollowPane: 'Terminal en paneel volgen elkaar (zelfde map)',
     terminalAutoRunReadOnly: 'Alleen-lezen opdrachten uitvoeren zonder te vragen',
-    terminalAllowFileWrites: 'Assistent mag bestanden maken (na goedkeuring)',
+    terminalAllowFileWrites: 'Assistenten mogen bestanden maken en wijzigen (na goedkeuring)',
     assistantWebAccess: 'Assistenten mogen openbare webpagina’s lezen',
     assistantSessionMemory: 'Assistentsessies onthouden in mijn notitiemap',
     terminalHideFunctionKeys: 'Functietoetsenbalk verbergen zolang de terminal open is',
@@ -1764,6 +1764,7 @@ export const nl = {
     lookThingsUpHint:
       'Laat de assistent deze map, je notities en vaardigheden, en webpagina’s lezen',
     steps: 'Opgezocht',
+    changedFile: '{path} gewijzigd',
     oneFileOnly: 'Selecteer één bestand om de inhoud toe te voegen.',
     fileTooLarge: 'Het geselecteerde bestand is te groot om toe te voegen.',
     attachFailed: 'Het geselecteerde bestand kon niet worden gelezen.',
@@ -3715,6 +3716,9 @@ export const nl = {
     run: 'Uitvoeren',
   },
   checksums: {
+    autoOpen: 'Resultaten automatisch openen na afloop',
+    activity: 'Controlesommen',
+    openResults: 'Resultaten openen',
     ariaLabel: 'Controlesomresultaten',
     title: 'Controlesommen',
     closeResults: 'Controlesomresultaten sluiten',

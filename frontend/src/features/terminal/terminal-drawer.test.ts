@@ -1,6 +1,6 @@
 import m from 'mithril';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { LlmProfile } from '../../models';
+import type { FileApproval, LlmProfile } from '../../models';
 import type { TerminalAssistEvent } from './terminal-assist';
 import type { TerminalClient } from './terminal-client';
 import {
@@ -878,6 +878,11 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
   let write: ReturnType<typeof vi.fn<TerminalClient['write']>>;
   let assist: ReturnType<typeof vi.fn<TerminalClient['assist']>>;
   let assistClose: ReturnType<typeof vi.fn<TerminalClient['assistClose']>>;
+  let decideFileApproval: ReturnType<
+    typeof vi.fn<NonNullable<TerminalClient['decideFileApproval']>>
+  >;
+  /** Resolves when the person has answered the approval the running request waits for. */
+  let answered: Promise<void>;
   let echo: ((event: { type: 'output'; data: number[] }) => void) | undefined;
   let disposeTab: ((tabKey: string) => void) | undefined;
   let paneListing: string[] = ['a.txt', 'src/'];
@@ -942,6 +947,7 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
             close: vi.fn(async () => true),
             assist,
             assistClose,
+            decideFileApproval,
           },
           onToggle: vi.fn(),
           shellIntegration: 'disabled',
@@ -976,6 +982,12 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
     assistantEnabled = true;
     autoRunReadOnly = true;
     write = vi.fn<TerminalClient['write']>(async () => undefined);
+    answered = new Promise<void>((resolve) => {
+      decideFileApproval = vi.fn<NonNullable<TerminalClient['decideFileApproval']>>(async () => {
+        resolve();
+        return true;
+      });
+    });
     assist = vi.fn<TerminalClient['assist']>(async () => ({
       text: 'Fine.\nCommand: ls',
       steps: ['Read a.txt'],
@@ -1135,12 +1147,21 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
     );
   });
 
-  it('streams an approved edit continuation below the visible shell prompt', async () => {
-    assist.mockResolvedValueOnce({
-      text: '',
-      editRequest: { path: 'summaries.md', diff: '+Table', added: 1, removed: 0 },
-    });
+  it('goes on streaming the same request after an approved edit', async () => {
     assist.mockImplementationOnce(async (_request, onEvent) => {
+      onEvent?.({
+        kind: 'approval',
+        approval: {
+          id: 'a1',
+          kind: 'edit',
+          path: 'summaries.md',
+          diff: '+Table',
+          added: 1,
+          removed: 0,
+          bytes: 6,
+        },
+      });
+      await answered;
       onEvent?.({ kind: 'line', text: 'Expanding the table.' });
       onEvent?.({ kind: 'step', text: 'Edited summaries.md' });
       return { text: 'Expanding the table.', steps: ['Edited summaries.md'] };
@@ -1149,13 +1170,11 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
     await markPrompt();
     ask('# expand the table');
     await vi.waitFor(() => expect(button('Allow')).toBeDefined());
-    await markPrompt();
     button('Allow')?.click();
 
     const rows = () =>
       [...root.querySelectorAll('.xterm-rows > div')].map((row) => row.textContent?.trim());
     await vi.waitFor(() => {
-      expect(rows()).toContain('user %');
       expect(rows()).toContain('Expanding the table.');
       expect(rows()).toContain('↳ Edited summaries.md');
     });
@@ -1980,65 +1999,78 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
     await vi.waitFor(() => expect(button('Suggest a fix')).toBeDefined());
   });
 
-  it('asks once before creating files and sends the choice back', async () => {
-    assist.mockResolvedValueOnce({
-      text: '',
-      writeRequest: { folder: './', name: 'a.md', bytes: 1300 },
+  /** A request that asks for `approval` and returns once the person has answered it. */
+  function askingFor(approval: FileApproval): void {
+    assist.mockImplementationOnce(async (_request, onEvent) => {
+      onEvent?.({ kind: 'approval', approval });
+      await answered;
+      return { text: 'Done.' };
     });
+  }
+
+  const newFile: FileApproval = {
+    id: 'w1',
+    kind: 'create',
+    path: 'a.md',
+    diff: '--- a.md\n+++ a.md\n+# A\n',
+    added: 1,
+    removed: 0,
+    bytes: 1300,
+  };
+
+  it('asks once before creating files and sends the choice back', async () => {
+    askingFor(newFile);
     await mount();
     await markPrompt();
     ask('# summarise the documents');
 
     await vi.waitFor(() => expect(root.textContent).toContain('Create files in ./?'));
-    expect(root.textContent).toContain('a.md (1.3 KiB)');
+    expect(root.textContent).toContain('a.md');
     expect(sentAt(0)?.allowFileWrites).toBe(true);
 
     button('Allow')?.click();
-    await vi.waitFor(() => expect(assist).toHaveBeenCalledTimes(2));
-    expect(sentAt(1)?.writeDecision).toBe('question');
-    expect(sentAt(1)?.sessionId).toBe(sentAt(0)?.sessionId);
+    await vi.waitFor(() => expect(decideFileApproval).toHaveBeenCalledOnce());
+    expect(decideFileApproval).toHaveBeenCalledWith({ id: 'w1', decision: 'question' });
+    // The same request goes on: nothing is asked again from the terminal.
+    expect(assist).toHaveBeenCalledOnce();
   });
 
   it('can allow file creation for the session', async () => {
-    assist.mockResolvedValueOnce({
-      text: '',
-      writeRequest: { folder: './', name: 'a.md', bytes: 10 },
-    });
+    askingFor(newFile);
     await mount();
     await markPrompt();
     ask('# summarise');
 
     await vi.waitFor(() => expect(button('This session')).toBeDefined());
     button('This session')?.click();
-    await vi.waitFor(() => expect(assist).toHaveBeenCalledTimes(2));
-    expect(sentAt(1)?.writeDecision).toBe('session');
+    await vi.waitFor(() =>
+      expect(decideFileApproval).toHaveBeenCalledWith({ id: 'w1', decision: 'session' }),
+    );
   });
 
-  it('declining file creation tells the session and shows nothing more', async () => {
-    assist.mockResolvedValueOnce({
-      text: '',
-      writeRequest: { folder: './', name: 'a.md', bytes: 10 },
-    });
+  it('declining file creation tells the backend and shows nothing more', async () => {
+    askingFor(newFile);
     await mount();
     await markPrompt();
     ask('# summarise');
 
     await vi.waitFor(() => expect(button('Decline')).toBeDefined());
     button('Decline')?.click();
-    await vi.waitFor(() => expect(assist).toHaveBeenCalledTimes(2));
-    expect(sentAt(1)?.writeDecision).toBe('decline');
+    await vi.waitFor(() =>
+      expect(decideFileApproval).toHaveBeenCalledWith({ id: 'w1', decision: 'decline' }),
+    );
     await vi.waitFor(() => expect(button('Decline')).toBeUndefined());
   });
 
   it('shows a proposed edit as a diff and sends the answer back', async () => {
-    assist.mockResolvedValueOnce({
-      text: '',
-      editRequest: {
-        path: 'notes.md',
-        diff: '--- notes.md\n+++ notes.md\n@@ -1 +1 @@\n-Old line.\n+New line.\n',
-        added: 1,
-        removed: 1,
-      },
+    askingFor({
+      id: 'e1',
+      kind: 'edit',
+      path: 'notes.md',
+      diff: '--- notes.md\n+++ notes.md\n@@ -1 +1 @@\n-Old line.\n+New line.\n',
+      added: 1,
+      removed: 1,
+      bytes: 9,
     });
     await mount();
     ask('# fix the note');
@@ -2049,8 +2081,9 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
       root.querySelector('.fm-terminal-assist-diff .fm-terminal-diff-added')?.textContent,
     ).toBe('+New line.\n');
     button('This session')?.click();
-    await vi.waitFor(() => expect(assist).toHaveBeenCalledTimes(2));
-    expect(sentAt(1)?.editDecision).toBe('session');
+    await vi.waitFor(() =>
+      expect(decideFileApproval).toHaveBeenCalledWith({ id: 'e1', decision: 'session' }),
+    );
   });
 
   it('tells the host not to offer file creation when the setting is off', async () => {

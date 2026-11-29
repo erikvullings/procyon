@@ -3222,6 +3222,16 @@ pub(crate) fn cancel_chat_reply(
     state.service.cancel_chat_reply(request);
 }
 
+/// Gives the person's answer to a file change a chat reply or terminal question waits for (task
+/// 0371). Returns whether something was still waiting for it.
+#[tauri::command]
+pub(crate) fn decide_file_approval(
+    state: State<'_, AppState>,
+    answer: fm_transport_dto::FileApprovalAnswerDto,
+) -> bool {
+    state.service.decide_file_approval(answer)
+}
+
 /// Generates one bounded batch through the image role (task 0325). Nothing is written to disk: the
 /// images are held in the backend's short-lived store until they are saved or discarded.
 #[tauri::command]

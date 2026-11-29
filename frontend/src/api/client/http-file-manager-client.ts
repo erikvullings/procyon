@@ -65,6 +65,7 @@ import type {
   ExecuteKnowledgeSearchRequest,
   ExportCorpusThemesRequest,
   ExportCorpusThemesResponse,
+  FileApprovalAnswer,
   FileAssistantEvent,
   FileAssistantRequest,
   FileDiffOptions,
@@ -337,6 +338,7 @@ import {
   getDuplicateScan as requestDuplicateScanGet,
   startDuplicateScan as requestDuplicateScanStart,
   getEntryMetadata as requestEntryMetadata,
+  decideFileApproval as requestFileApprovalDecision,
   cancelFileAssistantReply as requestFileAssistantCancel,
   getFileIcon as requestFileIcon,
   listFileTemplates as requestFileTemplates,
@@ -3000,6 +3002,11 @@ export class HttpFileManagerClient implements FileManagerClient {
 
   async cancelChatReply(requestId: string): Promise<void> {
     await requestChatReplyCancel({ requestId });
+  }
+
+  async decideFileApproval(answer: FileApprovalAnswer): Promise<boolean> {
+    const response = await requestFileApprovalDecision(answer);
+    return response.status === 204;
   }
 
   async generateImages(request: GenerateImagesRequest, signal?: AbortSignal): Promise<ImageBatch> {

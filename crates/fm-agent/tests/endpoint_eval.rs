@@ -7,27 +7,56 @@ use std::process::{Command, Stdio};
 
 use async_trait::async_trait;
 use fm_agent::{
-    EditFile, EditRequest, FileTools, Message, ModelProfile, NoteProposal, SkillCatalogue,
-    ToolCallRecord, ToolCalling, ToolContext, ToolOutput, TurnEnd, TurnHost, TurnOptions, Typed,
-    compose_system_prompt, match_edit, read_only_registry, repair_tool_arguments, run_turn,
-    tool_call_line,
+    EditFile, EditRequest, FileChanges, FileTools, Message, ModelProfile, NoteProposal,
+    SkillCatalogue, ToolCallRecord, ToolCalling, ToolContext, ToolOutput, TurnEnd, TurnHost,
+    TurnOptions, Typed, compose_system_prompt, match_edit, read_only_registry,
+    repair_tool_arguments, run_turn, tool_call_line,
 };
 use serde_json::{Value, json};
 
 enum Approval {
-    Edit(EditRequest),
     Note,
-}
-
-impl From<EditRequest> for Approval {
-    fn from(request: EditRequest) -> Self {
-        Self::Edit(request)
-    }
 }
 
 impl From<NoteProposal> for Approval {
     fn from(_: NoteProposal) -> Self {
         Self::Note
+    }
+}
+
+/// Applies edits to `fixture.txt` only, as the edit task allows, counting what goes wrong.
+struct FixtureChanges {
+    path: PathBuf,
+    scope_errors: std::sync::atomic::AtomicUsize,
+    match_errors: std::sync::atomic::AtomicUsize,
+}
+
+#[async_trait]
+impl FileChanges for FixtureChanges {
+    async fn edit(&self, _: &ToolContext<'_>, request: EditRequest) -> ToolOutput {
+        use std::sync::atomic::Ordering::SeqCst;
+        if request.path != "fixture.txt" {
+            self.scope_errors.fetch_add(1, SeqCst);
+            return ToolOutput::error(
+                "Edit",
+                "edits are allowed only on fixture.txt during the edit task.",
+            );
+        }
+        let current = std::fs::read_to_string(&self.path).expect("fixture file");
+        match match_edit(&current, &request) {
+            Ok((edited, tier)) => {
+                std::fs::write(&self.path, edited).expect("fixture file");
+                ToolOutput::new("Edited", format!("Edited fixture.txt (matched {tier})."))
+            }
+            Err(error) => {
+                self.match_errors.fetch_add(1, SeqCst);
+                ToolOutput::error("Edit", format!("Could not edit fixture.txt: {error}"))
+            }
+        }
+    }
+
+    async fn create(&self, _: &ToolContext<'_>, _: &str, _: &str) -> ToolOutput {
+        ToolOutput::error("Create", "creating files is not part of this evaluation.")
     }
 }
 
@@ -245,8 +274,14 @@ async fn endpoint_eval() {
             let files = Fixture(dir.path().to_owned());
             let path = dir.path().join("fixture.txt");
             std::fs::write(&path, &content).unwrap();
+            let changes = FixtureChanges {
+                path: path.clone(),
+                scope_errors: Default::default(),
+                match_errors: Default::default(),
+            };
             let context = ToolContext {
                 files: Some(&files),
+                changes: Some(&changes),
                 ..ToolContext::new(&skills)
             };
             let prompt = compose_system_prompt(
@@ -269,10 +304,10 @@ async fn endpoint_eval() {
                 rounds: 0,
                 failed: BTreeMap::new(),
             };
-            let success = loop {
+            let success = 'run: {
                 let remaining = options.max_steps.saturating_sub(host.rounds);
                 if remaining == 0 {
-                    break false;
+                    break 'run false;
                 }
                 let remaining_options = TurnOptions {
                     max_steps: remaining,
@@ -288,7 +323,7 @@ async fn endpoint_eval() {
                 .await;
                 match end {
                     Ok(TurnEnd::Answer(answer)) if name != "edit" => {
-                        break answer.trim() == expected
+                        break 'run answer.trim() == expected
                             && host.messages.iter().any(|message| {
                                 message["role"] == "tool"
                                     && message["content"]
@@ -297,45 +332,18 @@ async fn endpoint_eval() {
                             });
                     }
                     Ok(TurnEnd::Answer(_)) => {
-                        break std::fs::read_to_string(&path).unwrap() == expected;
-                    }
-                    Ok(TurnEnd::Interrupted {
-                        call,
-                        interrupt: Approval::Edit(request),
-                    }) => {
-                        if name != "edit" || request.path != "fixture.txt" {
-                            *host.failed.entry("edit_scope").or_default() += 1;
-                            host.push_result(&call, "Error: edits are allowed only on fixture.txt during the edit task.");
-                            continue;
-                        }
-                        let current = std::fs::read_to_string(&path).unwrap();
-                        match match_edit(&current, &request) {
-                            Ok((edited, tier)) => {
-                                std::fs::write(&path, edited).unwrap();
-                                host.push_result(
-                                    &call,
-                                    &format!("Edited fixture.txt (matched {tier})."),
-                                );
-                            }
-                            Err(error) => {
-                                *host.failed.entry("edit_match").or_default() += 1;
-                                host.push_result(
-                                    &call,
-                                    &format!("Could not edit fixture.txt: {error}"),
-                                );
-                            }
-                        }
+                        break 'run std::fs::read_to_string(&path).unwrap() == expected;
                     }
                     Ok(TurnEnd::LoopStopped(_)) => {
                         *host.failed.entry("repeat_limit").or_default() += 1;
-                        break false;
+                        break 'run false;
                     }
                     Err(error) => {
                         eprintln!("{} {name}: {error}", host.model);
                         endpoint_available = false;
-                        break false;
+                        break 'run false;
                     }
-                    _ => break false,
+                    _ => break 'run false,
                 }
             };
             total_rounds += host.rounds;
@@ -344,6 +352,24 @@ async fn endpoint_eval() {
                 "{model} {name} success={success} rounds={} failed_calls={:?}",
                 host.rounds, host.failed
             );
+            for (cause, count) in [
+                (
+                    "edit_scope",
+                    changes
+                        .scope_errors
+                        .load(std::sync::atomic::Ordering::SeqCst),
+                ),
+                (
+                    "edit_match",
+                    changes
+                        .match_errors
+                        .load(std::sync::atomic::Ordering::SeqCst),
+                ),
+            ] {
+                if count > 0 {
+                    *host.failed.entry(cause).or_default() += count;
+                }
+            }
             for (cause, count) in host.failed {
                 *failures.entry(cause).or_insert(0) += count;
             }

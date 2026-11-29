@@ -1,7 +1,8 @@
-//! `edit_file` (task 0352): changes an existing text file by replacing text. The tool only checks its arguments and interrupts the turn with an [`EditRequest`]; the
-//! host reads the file, applies the edit with [`apply_edit`], shows the person the change and
-//! writes it once they approve. So an edit never happens unseen, whatever a document the model
-//! read told it to do.
+//! `edit_file` (tasks 0352, 0371): changes an existing text file by replacing text. The tool only
+//! checks its arguments and hands an [`EditRequest`] to the host's
+//! [`FileChanges`](crate::FileChanges); the host reads the file, applies the edit with
+//! [`apply_edit`], shows the person the change and writes it once they approve. So an edit never
+//! happens unseen, whatever a document the model read told it to do.
 
 use async_trait::async_trait;
 use schemars::JsonSchema;
@@ -291,7 +292,7 @@ pub struct EditFileArgs {
 pub struct EditFile;
 
 #[async_trait]
-impl<I: From<EditRequest> + Send + 'static> TypedTool<I> for EditFile {
+impl<I: Send + 'static> TypedTool<I> for EditFile {
     type Args = EditFileArgs;
 
     fn argument_aliases(&self) -> &'static [(&'static str, &'static [&'static str])] {
@@ -321,7 +322,7 @@ impl<I: From<EditRequest> + Send + 'static> TypedTool<I> for EditFile {
         Footprint::writing(args.path.trim())
     }
 
-    async fn run_typed(&self, _ctx: &ToolContext<'_>, args: EditFileArgs) -> ToolOutcome<I> {
+    async fn run_typed(&self, ctx: &ToolContext<'_>, args: EditFileArgs) -> ToolOutcome<I> {
         let path = args.path.trim();
         let step = format!("Could not edit {path}");
         if path.is_empty() {
@@ -354,12 +355,21 @@ impl<I: From<EditRequest> + Send + 'static> TypedTool<I> for EditFile {
                 ),
             );
         }
-        ToolOutcome::Interrupt(I::from(EditRequest {
-            path: path.to_owned(),
-            old_text,
-            new_text: args.new_text,
-            replace_all: args.replace_all.unwrap_or(false),
-        }))
+        let Some(changes) = ctx.changes else {
+            return ToolOutcome::error(step, "changing files is turned off.");
+        };
+        changes
+            .edit(
+                ctx,
+                EditRequest {
+                    path: path.to_owned(),
+                    old_text,
+                    new_text: args.new_text,
+                    replace_all: args.replace_all.unwrap_or(false),
+                },
+            )
+            .await
+            .into()
     }
 }
 

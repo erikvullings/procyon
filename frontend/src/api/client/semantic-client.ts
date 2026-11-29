@@ -28,6 +28,7 @@ import type {
   ExecuteKnowledgeSearchRequest,
   ExportCorpusThemesRequest,
   ExportCorpusThemesResponse,
+  FileApprovalAnswer,
   FileAssistantEvent,
   FileAssistantRequest,
   GenerateDocumentSummaryRequest,
@@ -403,6 +404,12 @@ export interface SemanticClient {
 
   /** Stops a running chat reply; events that follow are not delivered to the caller. */
   cancelChatReply(requestId: string): Promise<void>;
+
+  /**
+   * Answers a file change a reply waits for (task 0371); `false` when nothing waits for it any
+   * more because the reply ended or was stopped.
+   */
+  decideFileApproval(answer: FileApprovalAnswer): Promise<boolean>;
 
   /**
    * Asks the image role's endpoint for a bounded batch (task 0325). Nothing is written to disk: the

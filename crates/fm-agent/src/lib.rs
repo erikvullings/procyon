@@ -47,6 +47,7 @@
 mod change;
 mod compact;
 mod edit;
+mod file_changes;
 mod footprint;
 mod frontmatter;
 mod instructions;
@@ -75,6 +76,9 @@ pub use self::compact::{
 pub use self::edit::{
     EditError, EditFile, EditMatch, EditRequest, MAX_EDIT_TEXT_BYTES, MAX_EDITED_FILE_BYTES,
     apply_edit, match_edit,
+};
+pub use self::file_changes::{
+    ApprovalKind, FileApproval, FileChanges, WriteFile, register_file_changes,
 };
 pub use self::footprint::{Footprint, Scope, normalize_footprint_path};
 pub use self::instructions::{

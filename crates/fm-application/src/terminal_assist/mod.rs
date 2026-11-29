@@ -7,19 +7,18 @@ mod agent_tools;
 mod command_details;
 mod commands;
 mod context;
-mod edit;
 mod records;
 mod saved;
 mod session;
-mod write;
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
 
 use fm_agent::{
-    FileChange, Message, SkillIndex, ToolCallRecord, ToolCalling, ToolContext, ToolRegistry,
-    ToolSpec, TurnEnd, TurnEvent, TurnHost, TurnOptions, compose_system_prompt, run_turn,
+    FileChange, FileChanges, Message, SkillIndex, ToolCallRecord, ToolCalling, ToolContext,
+    ToolRegistry, ToolSpec, TurnEnd, TurnEvent, TurnHost, TurnOptions, compose_system_prompt,
+    run_turn,
 };
 
 pub(crate) use fm_agent::{NotesAccess, redact_secrets};
@@ -29,8 +28,7 @@ pub(crate) use session::Sessions;
 use fm_transport_dto::{
     ChatFailureDto, TerminalAssistEventDto, TerminalAssistFilesDto, TerminalAssistKindDto,
     TerminalAssistReplyDto, TerminalAssistRequestDto, TerminalAssistSkillDto,
-    TerminalEditRequestDto, TerminalSavedSessionDto, TerminalToolResultDto,
-    TerminalWriteDecisionDto, TerminalWriteRequestDto,
+    TerminalSavedSessionDto, TerminalToolResultDto,
 };
 use fm_vfs::ProviderRegistry;
 use tokio_util::sync::CancellationToken;
@@ -38,17 +36,15 @@ use tokio_util::sync::CancellationToken;
 use fm_agent::newest_bytes;
 
 use crate::agent_host::{
-    Documents, FolderTools, ModelSideCalls, ProjectContext, SkillFolderDocuments, SkillScope,
-    ToolHost, chat_failure, generation_parts, is_document, note_proposal_dto, project_context,
-    tool_calling,
+    ApprovalBroker, ChangeScope, Documents, FolderChanges, FolderTools, GrantAccess, Grants,
+    ModelSideCalls, ProjectContext, SkillFolderDocuments, SkillScope, ToolHost, approval_dto,
+    chat_failure, generation_parts, is_document, note_proposal_dto, project_context, tool_calling,
 };
 use crate::chat::ChatGenerator;
 use crate::llm_profiles::{LlmChatGeneration, LlmRole, ReplyFormat, ThinkingRequest};
 
 use self::agent_tools::TerminalInterrupt;
 use self::context::{AttachedFile, render_activity, render_context, state_sections};
-use self::session::PendingWrite;
-use self::write::{FileWriter, MAX_BYTES_PER_QUESTION, MAX_FILES_PER_QUESTION, WriteError};
 
 /// Longest natural-language request, in characters.
 const MAX_REQUEST_CHARS: usize = 2 * 1024;
@@ -141,6 +137,8 @@ pub(crate) struct TerminalHost<'a> {
     pub(crate) providers: &'a ProviderRegistry,
     /// The per-tab sessions.
     pub(crate) sessions: &'a Sessions,
+    /// The file changes waiting for the person's answer (task 0371).
+    pub(crate) approvals: &'a ApprovalBroker,
     /// The notes folder, when set up.
     pub(crate) notes: Option<&'a dyn NotesAccess>,
     /// The skill headers remembered between requests.
@@ -357,58 +355,7 @@ async fn ask_turn(
     let mut question_text = String::new();
 
     let folder_key = request.working_directory.as_str();
-    let writer = FileWriter::open(providers, folder_key, folder);
-    if let Some(decision) = request.write_decision {
-        let pending = sessions
-            .take_write(&id, folder_key)
-            .ok_or(ChatFailureDto::InvalidRequest)?;
-        if decision == TerminalWriteDecisionDto::Decline {
-            sessions.push_tool(
-                &id,
-                "The person declined to create files. Do not try again. Stop and wait for their \
-                 next message.",
-            );
-            return Ok(stopped(String::new(), steps));
-        }
-        sessions.grant_writes(
-            &id,
-            folder_key,
-            decision == TerminalWriteDecisionDto::Session,
-        );
-        create_file(
-            writer.as_ref(),
-            sessions,
-            &id,
-            pending,
-            true,
-            on_event,
-            &mut steps,
-        )
-        .await;
-        if sessions.is_cancelled(&id) {
-            return Ok(stopped(String::new(), steps));
-        }
-    } else if let Some(decision) = request.edit_decision {
-        let pending = sessions
-            .take_edit(&id)
-            .ok_or(ChatFailureDto::InvalidRequest)?;
-        if decision == TerminalWriteDecisionDto::Decline {
-            sessions.push_tool(
-                &id,
-                &format!(
-                    "The person declined the edit to {}. Do not try again. Stop and wait for \
-                     their next message.",
-                    pending.path
-                ),
-            );
-            return Ok(stopped(String::new(), steps));
-        }
-        sessions.grant_edits(&id, decision == TerminalWriteDecisionDto::Session);
-        write_edit(providers, sessions, &id, &pending, on_event, &mut steps).await;
-        if sessions.is_cancelled(&id) {
-            return Ok(stopped(String::new(), steps));
-        }
-    } else if let Some(result) = &request.tool_result {
+    if let Some(result) = &request.tool_result {
         if sessions.render(&id).is_empty() {
             return Err(ChatFailureDto::InvalidRequest);
         }
@@ -506,9 +453,24 @@ async fn ask_turn(
     let web = crate::agent_host::WebReader::new(providers).allowing(
         crate::agent_host::named_hosts(sessions.questions(&id).iter().map(String::as_str)),
     );
+    let grants = SessionGrants { sessions, id: &id };
+    let changes = FolderChanges::new(ChangeScope {
+        providers,
+        host,
+        working_directory: folder_key,
+        tools_folder: folder,
+        question: &question_text,
+        auto_approve: request.auto_approve,
+        grants: &grants,
+        approvals: terminal.approvals,
+        owner: &id,
+    });
     let ctx = ToolContext {
         notes,
         files: Some(&files),
+        changes: request
+            .allow_file_writes
+            .then_some(&changes as &dyn FileChanges),
         documents: Some(&skill_documents),
         side_model: Some(&side_calls),
         web: request
@@ -530,114 +492,57 @@ async fn ask_turn(
         profile,
         ..turn_options()
     };
-    loop {
-        let end = run_turn(&mut turn, &registry, &ctx, &options, &mut |event| {
-            on_event(match event {
-                TurnEvent::Line(text) => TerminalAssistEventDto::Line { text },
-                TurnEvent::Step(text) | TurnEvent::LoopStopped(text) => {
-                    steps.push(text.clone());
-                    TerminalAssistEventDto::Step { text }
-                }
-                TurnEvent::Progress(text) => TerminalAssistEventDto::Progress { text },
-                TurnEvent::Steered(text) => TerminalAssistEventDto::Steered { text },
-                TurnEvent::FileChanged(change) => file_changed_event(&change, false),
-            });
-        })
-        .await?;
-        let interrupt = match end {
-            TurnEnd::Answer(text) | TurnEnd::LoopStopped(text) => return Ok(stopped(text, steps)),
-            TurnEnd::EmptyReply => return Err(ChatFailureDto::Empty),
-            TurnEnd::Cancelled => return Ok(stopped(String::new(), steps)),
-            TurnEnd::StepLimit => {
-                let text = "I stopped after many steps. Ask again to continue.".to_owned();
-                return Ok(stopped(text, steps));
+    let end = run_turn(&mut turn, &registry, &ctx, &options, &mut |event| {
+        on_event(match event {
+            TurnEvent::Line(text) => TerminalAssistEventDto::Line { text },
+            TurnEvent::Step(text) | TurnEvent::LoopStopped(text) => {
+                steps.push(text.clone());
+                TerminalAssistEventDto::Step { text }
             }
-            TurnEnd::Interrupted { call, interrupt } => {
-                // What the person decides becomes this call's result.
-                sessions.hold_call(&id, call);
-                interrupt
-            }
-        };
-        match interrupt {
-            TerminalInterrupt::Note(proposal) => {
-                sessions.push_tool(
-                    &id,
-                    "The note was shown to the person for review. Nothing is saved unless they \
+            TurnEvent::Progress(text) => TerminalAssistEventDto::Progress { text },
+            TurnEvent::Steered(text) => TerminalAssistEventDto::Steered { text },
+            TurnEvent::FileChanged(change) => file_changed_event(&change),
+            TurnEvent::Approval(approval) => TerminalAssistEventDto::Approval {
+                approval: approval_dto(&approval),
+            },
+        });
+    })
+    .await?;
+    let interrupt = match end {
+        TurnEnd::Answer(text) | TurnEnd::LoopStopped(text) => return Ok(stopped(text, steps)),
+        TurnEnd::EmptyReply => return Err(ChatFailureDto::Empty),
+        TurnEnd::Cancelled => return Ok(stopped(String::new(), steps)),
+        TurnEnd::StepLimit => {
+            let text = "I stopped after many steps. Ask again to continue.".to_owned();
+            return Ok(stopped(text, steps));
+        }
+        TurnEnd::Interrupted { call, interrupt } => {
+            // What the person decides becomes this call's result.
+            sessions.hold_call(&id, call);
+            interrupt
+        }
+    };
+    match interrupt {
+        TerminalInterrupt::Note(proposal) => {
+            sessions.push_tool(
+                &id,
+                "The note was shown to the person for review. Nothing is saved unless they \
                      save it.",
-                );
-                return Ok(TerminalAssistReplyDto {
-                    note_proposal: Some(note_proposal_dto(proposal)),
-                    ..stopped(String::new(), steps)
-                });
-            }
-            TerminalInterrupt::Command(command) => {
-                // What the command does, for the approval (task 0364).
-                let details =
-                    command_details::details(&command, providers, &request.working_directory).await;
-                return Ok(TerminalAssistReplyDto {
-                    run_command: Some(command.command),
-                    run_details: Some(details),
-                    ..stopped(String::new(), steps)
-                });
-            }
-            TerminalInterrupt::Edit(edit_request) => {
-                if !request.allow_file_writes {
-                    sessions.push_tool(&id, "Error: changing files is turned off.");
-                    continue;
-                }
-                match edit::prepare(host, providers, &edit_request).await {
-                    Err(error) => sessions.push_tool(&id, &format!("Error: {error}")),
-                    Ok(pending) if request.auto_approve || sessions.edits_granted(&id) => {
-                        write_edit(providers, sessions, &id, &pending, on_event, &mut steps).await;
-                    }
-                    Ok(pending) => {
-                        let asked = TerminalEditRequestDto {
-                            path: pending.path.clone(),
-                            diff: pending.change.diff.clone(),
-                            added: u32::try_from(pending.change.added).unwrap_or(u32::MAX),
-                            removed: u32::try_from(pending.change.removed).unwrap_or(u32::MAX),
-                        };
-                        sessions.hold_edit(&id, pending);
-                        return Ok(TerminalAssistReplyDto {
-                            edit_request: Some(asked),
-                            ..stopped(String::new(), steps)
-                        });
-                    }
-                }
-            }
-            TerminalInterrupt::WriteFile(pending) => {
-                let explicit = write::explicit_destination(&question_text, &pending.name);
-                if !request.allow_file_writes {
-                    sessions.push_tool(&id, "Error: creating files is turned off.");
-                } else if let Err(error) = write::check(&pending.name, &pending.content) {
-                    sessions.push_tool(&id, &format!("Error: {error}"));
-                } else if explicit
-                    || request.auto_approve
-                    || sessions.writes_granted(&id, folder_key)
-                {
-                    create_file(
-                        writer.as_ref(),
-                        sessions,
-                        &id,
-                        pending,
-                        !explicit,
-                        on_event,
-                        &mut steps,
-                    )
-                    .await;
-                } else {
-                    let asked = TerminalWriteRequestDto {
-                        folder: "./".to_owned(),
-                        name: pending.name.clone(),
-                        bytes: u32::try_from(pending.content.len()).unwrap_or(u32::MAX),
-                    };
-                    sessions.hold_write(&id, folder_key, pending);
-                    return Ok(TerminalAssistReplyDto {
-                        write_request: Some(asked),
-                        ..stopped(String::new(), steps)
-                    });
-                }
-            }
+            );
+            Ok(TerminalAssistReplyDto {
+                note_proposal: Some(note_proposal_dto(proposal)),
+                ..stopped(String::new(), steps)
+            })
+        }
+        TerminalInterrupt::Command(command) => {
+            // What the command does, for the approval (task 0364).
+            let details =
+                command_details::details(&command, providers, &request.working_directory).await;
+            Ok(TerminalAssistReplyDto {
+                run_command: Some(command.command),
+                run_details: Some(details),
+                ..stopped(String::new(), steps)
+            })
         }
     }
 }
@@ -696,51 +601,6 @@ impl<G: ChatGenerator> TurnHost for TerminalTurn<'_, G> {
     }
 }
 
-/// Creates one approved file within the question's limits and tells the person and the model.
-async fn create_file(
-    writer: Option<&FileWriter>,
-    sessions: &Sessions,
-    id: &str,
-    pending: PendingWrite,
-    allow_suffix: bool,
-    on_event: &mut (dyn FnMut(TerminalAssistEventDto) + Send),
-    steps: &mut Vec<String>,
-) {
-    let result = if !sessions.reserve_write(
-        id,
-        pending.content.len(),
-        MAX_FILES_PER_QUESTION,
-        MAX_BYTES_PER_QUESTION,
-    ) {
-        Err(WriteError::QuestionLimit)
-    } else {
-        match writer {
-            Some(writer) => {
-                writer
-                    .create(&pending.name, &pending.content, allow_suffix)
-                    .await
-            }
-            None => Err(WriteError::Folder),
-        }
-    };
-    let (step, text) = match result {
-        Ok(created) => {
-            // The file holds the redacted text, so the diff shown does too.
-            let change =
-                FileChange::between(&created.tool_path, None, &redact_secrets(&pending.content));
-            on_event(file_changed_event(&change, true));
-            (created.step(), created.result())
-        }
-        Err(error) => (
-            format!("Could not create {}", pending.name),
-            format!("Error: {error}"),
-        ),
-    };
-    on_event(TerminalAssistEventDto::Step { text: step.clone() });
-    steps.push(step);
-    sessions.push_tool(id, &text);
-}
-
 /// Summarises the oldest exchanges once the conversation passes most of its budget (task 0353),
 /// before the model is asked, so it never works at the crowded end of its window. When the
 /// summary fails, the oldest exchanges are left out of the prompt as before.
@@ -777,38 +637,27 @@ async fn compact_if_needed(
     steps.push(step);
 }
 
-/// Writes an approved edit; its outcome becomes the call's result.
-async fn write_edit(
-    providers: &ProviderRegistry,
-    sessions: &Sessions,
-    id: &str,
-    pending: &edit::PendingEdit,
-    on_event: &mut (dyn FnMut(TerminalAssistEventDto) + Send),
-    steps: &mut Vec<String>,
-) {
-    let (step, text) = match edit::apply(providers, pending).await {
-        Ok(()) => {
-            on_event(file_changed_event(&pending.change, false));
-            (pending.step(), pending.result())
-        }
-        Err(error) => (
-            format!("Could not edit {}", pending.path),
-            format!("Error: {error}"),
-        ),
-    };
-    on_event(TerminalAssistEventDto::Step { text: step.clone() });
-    steps.push(step);
-    sessions.push_tool(id, &text);
+/// The grants of one terminal session, which the shared file changes read and update.
+struct SessionGrants<'a> {
+    sessions: &'a Sessions,
+    id: &'a str,
+}
+
+impl GrantAccess for SessionGrants<'_> {
+    fn with(&self, access: &mut dyn FnMut(&mut Grants)) {
+        self.sessions.with_grants(self.id, access);
+    }
 }
 
 /// What the person is shown for a file that was written (task 0367).
-fn file_changed_event(change: &FileChange, created: bool) -> TerminalAssistEventDto {
+fn file_changed_event(change: &FileChange) -> TerminalAssistEventDto {
+    let (added, removed) = crate::agent_host::line_counts(change);
     TerminalAssistEventDto::FileChanged {
         path: change.path.clone(),
         diff: change.diff.clone(),
-        added: u32::try_from(change.added).unwrap_or(u32::MAX),
-        removed: u32::try_from(change.removed).unwrap_or(u32::MAX),
-        created,
+        added,
+        removed,
+        created: change.before.is_none(),
     }
 }
 
@@ -818,8 +667,6 @@ fn stopped(text: String, steps: Vec<String>) -> TerminalAssistReplyDto {
         steps,
         run_command: None,
         note_proposal: None,
-        write_request: None,
-        edit_request: None,
         run_details: None,
     }
 }
@@ -921,12 +768,19 @@ mod tests {
     use fm_agent::{NoteProposal, NoteToolCall, ToolOutcome};
     use fm_transport_dto::{TerminalContextDto, TerminalToolResultDto};
 
+    use fm_transport_dto::FileApprovalDecisionDto;
+
     use super::*;
     use crate::llm_profiles::LlmProfileError;
 
     fn skill_index() -> &'static Arc<SkillIndex> {
         static INDEX: std::sync::OnceLock<Arc<SkillIndex>> = std::sync::OnceLock::new();
         INDEX.get_or_init(|| Arc::new(SkillIndex::new()))
+    }
+
+    fn approvals() -> &'static ApprovalBroker {
+        static BROKER: std::sync::OnceLock<ApprovalBroker> = std::sync::OnceLock::new();
+        BROKER.get_or_init(ApprovalBroker::default)
     }
 
     fn host<'a>(
@@ -937,6 +791,7 @@ mod tests {
         TerminalHost {
             providers,
             sessions,
+            approvals: approvals(),
             notes,
             skills: skill_index(),
             records: None,
@@ -1076,8 +931,6 @@ mod tests {
             session_id: None,
             context: TerminalContextDto::default(),
             tool_result: None,
-            write_decision: None,
-            edit_decision: None,
             allow_file_writes: false,
             auto_approve: false,
             workspace_id: None,
@@ -1098,8 +951,6 @@ mod tests {
             session_id: None,
             context: TerminalContextDto::default(),
             tool_result: None,
-            write_decision: None,
-            edit_decision: None,
             allow_file_writes: false,
             auto_approve: false,
             workspace_id: None,
@@ -1237,8 +1088,6 @@ mod tests {
             session_id: Some(session.to_owned()),
             context: TerminalContextDto::default(),
             tool_result: None,
-            write_decision: None,
-            edit_decision: None,
             allow_file_writes: false,
             auto_approve: false,
             workspace_id: None,
@@ -1973,20 +1822,14 @@ mod tests {
             &work,
         );
         request.allow_file_writes = true;
-        let mut reply = reply_in(&fake, &local_providers(), &sessions, None, request)
-            .await
-            .unwrap();
+        let (reply, _) = ask_answering(
+            &fake,
+            &sessions,
+            request,
+            &[FileApprovalDecisionDto::Session],
+        )
+        .await;
         println!("steps: {:?}\ntext: {}", reply.steps, reply.text);
-        if reply.write_request.is_some() {
-            let mut again = ask_request("live", "", &work);
-            again.request = None;
-            again.allow_file_writes = true;
-            again.write_decision = Some(TerminalWriteDecisionDto::Session);
-            reply = reply_in(&fake, &local_providers(), &sessions, None, again)
-                .await
-                .unwrap();
-            println!("steps: {:?}\ntext: {}", reply.steps, reply.text);
-        }
         let written = work.join("summaries.md");
         println!("written: {:?}", std::fs::read_to_string(written));
     }
@@ -2078,6 +1921,7 @@ mod tests {
                 | TerminalAssistEventDto::Progress { text }
                 | TerminalAssistEventDto::Steered { text } => text,
                 TerminalAssistEventDto::FileChanged { path, .. } => path,
+                TerminalAssistEventDto::Approval { approval } => approval.path,
             })
             .collect();
         assert_eq!(texts, ["Config:", "{\"name\": \"x\"}", "that is all"]);
@@ -2256,18 +2100,6 @@ mod tests {
         }
     }
 
-    fn decision(
-        session: &str,
-        directory: &std::path::Path,
-        decision: TerminalWriteDecisionDto,
-    ) -> TerminalAssistRequestDto {
-        TerminalAssistRequestDto {
-            request: None,
-            write_decision: Some(decision),
-            ..writing_request(session, "", directory)
-        }
-    }
-
     async fn ask_local(
         fake: &FakeGenerator,
         sessions: &Sessions,
@@ -2369,22 +2201,86 @@ mod tests {
 
     const WRITE_A: &str = r##"TOOL {"tool":"write_file","path":"a.md","content":"# A"}"##;
     const WRITE_B: &str = r##"TOOL {"tool":"write_file","path":"b.md","content":"# B"}"##;
+    const YES: FileApprovalDecisionDto = FileApprovalDecisionDto::Question;
+    const NO: FileApprovalDecisionDto = FileApprovalDecisionDto::Decline;
+
+    /// Asks like the terminal does and answers each approval as it arrives from `answers` (the
+    /// last one repeats; declines when there is none). Returns the reply and every event.
+    async fn ask_answering(
+        generator: &impl ChatGenerator,
+        sessions: &Sessions,
+        request: TerminalAssistRequestDto,
+        answers: &[FileApprovalDecisionDto],
+    ) -> (TerminalAssistReplyDto, Vec<TerminalAssistEventDto>) {
+        answering_with(generator, sessions, request, answers, &mut |_| {}).await
+    }
+
+    /// [`ask_answering`], also calling `on_approval` with each approval before it is answered.
+    async fn answering_with(
+        generator: &impl ChatGenerator,
+        sessions: &Sessions,
+        request: TerminalAssistRequestDto,
+        answers: &[FileApprovalDecisionDto],
+        on_approval: &mut (dyn FnMut(&fm_transport_dto::FileApprovalDto) + Send),
+    ) -> (TerminalAssistReplyDto, Vec<TerminalAssistEventDto>) {
+        let mut events = Vec::new();
+        let mut asked = 0;
+        let reply = reply_streaming_in(
+            generator,
+            &local_providers(),
+            sessions,
+            None,
+            request,
+            &mut |event| {
+                if let TerminalAssistEventDto::Approval { approval } = &event {
+                    on_approval(approval);
+                    let decision = answers.get(asked).or(answers.last()).copied().unwrap_or(NO);
+                    asked += 1;
+                    assert!(approvals().decide(&approval.id, decision));
+                }
+                events.push(event);
+            },
+        )
+        .await
+        .unwrap();
+        (reply, events)
+    }
+
+    fn approvals_in(events: &[TerminalAssistEventDto]) -> Vec<&fm_transport_dto::FileApprovalDto> {
+        events
+            .iter()
+            .filter_map(|event| match event {
+                TerminalAssistEventDto::Approval { approval } => Some(approval),
+                _ => None,
+            })
+            .collect()
+    }
 
     #[tokio::test]
     async fn nothing_is_written_before_the_person_approves() {
         let dir = tempfile::tempdir().unwrap();
-        let fake = scripted(&[WRITE_A]);
+        let fake = scripted(&[WRITE_A, "Understood."]);
         let sessions = Sessions::default();
-        let reply = ask_local(
-            &fake,
-            &sessions,
-            writing_request("t", "summarise", dir.path()),
-        )
-        .await;
-        let asked = reply.write_request.unwrap();
-        assert_eq!(asked.folder, "./");
-        assert_eq!(asked.name, "a.md");
+        let (reply, events) = {
+            let folder = dir.path().to_owned();
+            answering_with(
+                &fake,
+                &sessions,
+                writing_request("t", "summarise", dir.path()),
+                &[NO],
+                &mut |_| {
+                    assert!(std::fs::read_dir(&folder).unwrap().next().is_none());
+                },
+            )
+            .await
+        };
+        let asked = approvals_in(&events);
+        assert_eq!(asked.len(), 1);
+        assert_eq!(asked[0].kind, fm_transport_dto::FileApprovalKindDto::Create);
+        assert_eq!(asked[0].path, "a.md");
+        assert_eq!(reply.text, "Understood.");
         assert!(std::fs::read_dir(dir.path()).unwrap().next().is_none());
+        assert!(sessions.render("t").contains("declined to create files"));
     }
 
     #[tokio::test]
@@ -2396,8 +2292,8 @@ mod tests {
             auto_approve: true,
             ..writing_request("t", "summarise", dir.path())
         };
-        let reply = ask_local(&fake, &sessions, request).await;
-        assert!(reply.write_request.is_none());
+        let (reply, events) = ask_answering(&fake, &sessions, request, &[]).await;
+        assert!(approvals_in(&events).is_empty());
         assert_eq!(reply.text, "Done.");
         assert!(dir.path().join("a.md").exists());
     }
@@ -2407,18 +2303,14 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let fake = scripted(&[WRITE_A, WRITE_B, "Done."]);
         let sessions = Sessions::default();
-        ask_local(
+        let (reply, events) = ask_answering(
             &fake,
             &sessions,
             writing_request("t", "summarise", dir.path()),
+            &[YES],
         )
         .await;
-        let reply = ask_local(
-            &fake,
-            &sessions,
-            decision("t", dir.path(), TerminalWriteDecisionDto::Question),
-        )
-        .await;
+        assert_eq!(approvals_in(&events).len(), 1);
         assert_eq!(reply.text, "Done.");
         assert_eq!(
             reply.steps,
@@ -2431,29 +2323,46 @@ mod tests {
     #[tokio::test]
     async fn a_question_grant_ends_with_the_question_but_a_session_grant_stays() {
         let dir = tempfile::tempdir().unwrap();
-        let fake = scripted(&[WRITE_A, "ok", WRITE_B]);
+        let fake = scripted(&[WRITE_A, "ok", WRITE_B, "ok"]);
         let sessions = Sessions::default();
-        ask_local(&fake, &sessions, writing_request("t", "one", dir.path())).await;
-        ask_local(
+        ask_answering(
             &fake,
             &sessions,
-            decision("t", dir.path(), TerminalWriteDecisionDto::Question),
+            writing_request("t", "one", dir.path()),
+            &[YES],
         )
         .await;
-        let next = ask_local(&fake, &sessions, writing_request("t", "two", dir.path())).await;
-        assert!(next.write_request.is_some());
+        let (_, events) = ask_answering(
+            &fake,
+            &sessions,
+            writing_request("t", "two", dir.path()),
+            &[NO],
+        )
+        .await;
+        assert_eq!(
+            approvals_in(&events).len(),
+            1,
+            "asked again for the next question"
+        );
 
         let fake = scripted(&[WRITE_A, "ok", WRITE_B, "ok"]);
         let sessions = Sessions::default();
-        ask_local(&fake, &sessions, writing_request("s", "one", dir.path())).await;
-        ask_local(
+        let session = FileApprovalDecisionDto::Session;
+        ask_answering(
             &fake,
             &sessions,
-            decision("s", dir.path(), TerminalWriteDecisionDto::Session),
+            writing_request("s", "one", dir.path()),
+            &[session],
         )
         .await;
-        let next = ask_local(&fake, &sessions, writing_request("s", "two", dir.path())).await;
-        assert!(next.write_request.is_none());
+        let (_, events) = ask_answering(
+            &fake,
+            &sessions,
+            writing_request("s", "two", dir.path()),
+            &[NO],
+        )
+        .await;
+        assert!(approvals_in(&events).is_empty());
         assert!(dir.path().join("b.md").exists());
     }
 
@@ -2478,8 +2387,8 @@ mod tests {
                 &sub,
             )
         };
-        let reply = ask_local(&fake, &sessions, request).await;
-        assert!(reply.write_request.is_none());
+        let (_, events) = ask_answering(&fake, &sessions, request, &[]).await;
+        assert!(approvals_in(&events).is_empty());
         let destination = sub.join("summaries.md");
         assert_eq!(std::fs::read_to_string(&destination).unwrap(), "# Summary");
         assert!(
@@ -2494,16 +2403,13 @@ mod tests {
             "Updated.",
         ]);
         let request = TerminalAssistRequestDto {
-            root: Some(root.clone()),
+            root: Some(root),
             ..writing_request("t", "Include a table at the start of the same file.", &sub)
         };
-        let reply = ask_local(&fake, &sessions, request).await;
-        assert!(reply.edit_request.unwrap().diff.contains("+# Table"));
-        let mut approved = writing_request("t", "", &sub);
-        approved.root = Some(root);
-        approved.request = None;
-        approved.edit_decision = Some(TerminalWriteDecisionDto::Question);
-        ask_local(&fake, &sessions, approved).await;
+        let (_, events) = ask_answering(&fake, &sessions, request, &[YES]).await;
+        let asked = approvals_in(&events);
+        assert_eq!(asked.len(), 1);
+        assert!(asked[0].diff.contains("+# Table"));
         assert_eq!(
             std::fs::read_to_string(destination).unwrap(),
             "# Table\n\n# Summary"
@@ -2512,18 +2418,6 @@ mod tests {
 
     const EDIT_NOTES: &str = r##"TOOL {"tool":"edit_file","path":"notes.md","old_text":"Old line.","new_text":"New line."}"##;
 
-    fn edit_decision(
-        session: &str,
-        directory: &std::path::Path,
-        decision: TerminalWriteDecisionDto,
-    ) -> TerminalAssistRequestDto {
-        TerminalAssistRequestDto {
-            request: None,
-            edit_decision: Some(decision),
-            ..writing_request(session, "", directory)
-        }
-    }
-
     #[tokio::test]
     async fn an_edit_shows_its_diff_and_writes_only_after_approval() {
         let dir = tempfile::tempdir().unwrap();
@@ -2531,26 +2425,32 @@ mod tests {
         std::fs::write(&file, "# Notes\nOld line.\nEnd.\n").unwrap();
         let fake = scripted(&[EDIT_NOTES, "Done."]);
         let sessions = Sessions::default();
-        let reply = ask_local(&fake, &sessions, writing_request("t", "fix it", dir.path())).await;
-        let asked = reply.edit_request.unwrap();
-        assert_eq!(asked.path, "notes.md");
-        assert_eq!((asked.added, asked.removed), (1, 1));
+        let (reply, events) = {
+            let file = file.clone();
+            answering_with(
+                &fake,
+                &sessions,
+                writing_request("t", "fix it", dir.path()),
+                &[YES],
+                &mut |_| {
+                    assert_eq!(
+                        std::fs::read_to_string(&file).unwrap(),
+                        "# Notes\nOld line.\nEnd.\n"
+                    );
+                },
+            )
+            .await
+        };
+        let asked = approvals_in(&events);
+        assert_eq!(asked.len(), 1);
+        assert_eq!(asked[0].path, "notes.md");
+        assert_eq!(asked[0].kind, fm_transport_dto::FileApprovalKindDto::Edit);
+        assert_eq!((asked[0].added, asked[0].removed), (1, 1));
         assert!(
-            asked.diff.contains("-Old line.\n+New line.\n"),
+            asked[0].diff.contains("-Old line.\n+New line.\n"),
             "{}",
-            asked.diff
+            asked[0].diff
         );
-        assert_eq!(
-            std::fs::read_to_string(&file).unwrap(),
-            "# Notes\nOld line.\nEnd.\n"
-        );
-
-        let reply = ask_local(
-            &fake,
-            &sessions,
-            edit_decision("t", dir.path(), TerminalWriteDecisionDto::Question),
-        )
-        .await;
         assert_eq!(reply.text, "Done.");
         assert_eq!(reply.steps, vec!["Edited notes.md (+1 −1)"]);
         assert_eq!(
@@ -2565,18 +2465,13 @@ mod tests {
         std::fs::write(dir.path().join("notes.md"), "# Notes\nOld line.\nEnd.\n").unwrap();
         let fake = scripted(&[EDIT_NOTES, "Done."]);
         let sessions = Sessions::default();
-        ask_local(&fake, &sessions, writing_request("t", "fix it", dir.path())).await;
-        let mut events = Vec::new();
-        reply_streaming_in(
+        let (_, events) = ask_answering(
             &fake,
-            &local_providers(),
             &sessions,
-            None,
-            edit_decision("t", dir.path(), TerminalWriteDecisionDto::Question),
-            &mut |event| events.push(event),
+            writing_request("t", "fix it", dir.path()),
+            &[YES],
         )
-        .await
-        .unwrap();
+        .await;
         let changed: Vec<_> = events
             .iter()
             .filter_map(|event| match event {
@@ -2603,12 +2498,15 @@ mod tests {
         std::fs::write(&file, "Old line.\n").unwrap();
         let fake = scripted(&[EDIT_NOTES, "Ok."]);
         let sessions = Sessions::default();
-        ask_local(&fake, &sessions, writing_request("t", "fix it", dir.path())).await;
-        std::fs::write(&file, "Old line.\nSomeone else wrote this.\n").unwrap();
-        ask_local(
+        let someone_else = file.clone();
+        answering_with(
             &fake,
             &sessions,
-            edit_decision("t", dir.path(), TerminalWriteDecisionDto::Question),
+            writing_request("t", "fix it", dir.path()),
+            &[YES],
+            &mut |_| {
+                std::fs::write(&someone_else, "Old line.\nSomeone else wrote this.\n").unwrap();
+            },
         )
         .await;
         assert_eq!(
@@ -2623,20 +2521,20 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_declined_edit_leaves_the_file_and_stops() {
+    async fn a_declined_edit_leaves_the_file_and_tells_the_model_to_stop() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("notes.md");
         std::fs::write(&file, "Old line.\n").unwrap();
-        let fake = scripted(&[EDIT_NOTES]);
+        let fake = scripted(&[EDIT_NOTES, "Understood."]);
         let sessions = Sessions::default();
-        ask_local(&fake, &sessions, writing_request("t", "fix it", dir.path())).await;
-        let reply = ask_local(
+        let (reply, _) = ask_answering(
             &fake,
             &sessions,
-            edit_decision("t", dir.path(), TerminalWriteDecisionDto::Decline),
+            writing_request("t", "fix it", dir.path()),
+            &[NO],
         )
         .await;
-        assert_eq!(reply.text, "");
+        assert_eq!(reply.text, "Understood.");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "Old line.\n");
         assert!(
             sessions
@@ -2660,8 +2558,8 @@ mod tests {
             auto_approve: true,
             ..writing_request("t", "fix it", dir.path())
         };
-        let reply = ask_local(&fake, &sessions, request).await;
-        assert!(reply.edit_request.is_none());
+        let (reply, events) = ask_answering(&fake, &sessions, request, &[]).await;
+        assert!(approvals_in(&events).is_empty());
         assert_eq!(reply.text, "Done.");
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "New line.\n");
         assert_eq!(
@@ -2674,37 +2572,116 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn declining_writes_nothing_and_stops() {
+    async fn several_edits_in_one_reply_cost_one_round_trip_and_one_question() {
         let dir = tempfile::tempdir().unwrap();
-        let fake = scripted(&[WRITE_A]);
+        std::fs::write(dir.path().join("a.md"), "one\n").unwrap();
+        std::fs::write(dir.path().join("b.md"), "one\n").unwrap();
+        let both = format!(
+            "{}\n{}",
+            r##"TOOL {"tool":"edit_file","path":"a.md","old_text":"one","new_text":"two"}"##,
+            r##"TOOL {"tool":"edit_file","path":"b.md","old_text":"one","new_text":"two"}"##,
+        );
+        let fake = scripted(&[both.as_str(), "Both done."]);
         let sessions = Sessions::default();
-        ask_local(&fake, &sessions, writing_request("t", "go", dir.path())).await;
-        let reply = ask_local(
+        let (reply, events) = ask_answering(
             &fake,
             &sessions,
-            decision("t", dir.path(), TerminalWriteDecisionDto::Decline),
+            writing_request("t", "change both", dir.path()),
+            &[YES],
         )
         .await;
-        assert_eq!(reply.text, "");
-        assert!(reply.write_request.is_none());
-        assert!(!dir.path().join("summaries").exists());
-        assert!(sessions.render("t").contains("declined to create files"));
+        assert_eq!(reply.text, "Both done.");
+        assert_eq!(
+            approvals_in(&events).len(),
+            1,
+            "the grant covers the second edit"
+        );
+        assert_eq!(
+            fake.seen.lock().unwrap().len(),
+            2,
+            "one reply with the edits, one answer"
+        );
+        for name in ["a.md", "b.md"] {
+            assert_eq!(
+                std::fs::read_to_string(dir.path().join(name)).unwrap(),
+                "two\n"
+            );
+        }
     }
 
     #[tokio::test]
-    async fn an_answer_without_a_waiting_file_is_invalid() {
+    async fn declining_one_change_declines_the_ones_queued_behind_it() {
         let dir = tempfile::tempdir().unwrap();
-        let fake = scripted(&[]);
+        std::fs::write(dir.path().join("a.md"), "one\n").unwrap();
+        std::fs::write(dir.path().join("b.md"), "one\n").unwrap();
+        let both = format!(
+            "{}\n{}",
+            r##"TOOL {"tool":"edit_file","path":"a.md","old_text":"one","new_text":"two"}"##,
+            r##"TOOL {"tool":"edit_file","path":"b.md","old_text":"one","new_text":"two"}"##,
+        );
+        let fake = scripted(&[both.as_str(), "Understood."]);
         let sessions = Sessions::default();
-        let result = reply_in(
+        let (_, events) = ask_answering(
+            &fake,
+            &sessions,
+            writing_request("t", "change both", dir.path()),
+            &[NO],
+        )
+        .await;
+        assert_eq!(
+            approvals_in(&events).len(),
+            1,
+            "the second one is not asked"
+        );
+        for name in ["a.md", "b.md"] {
+            assert_eq!(
+                std::fs::read_to_string(dir.path().join(name)).unwrap(),
+                "one\n"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn stopping_the_request_declines_what_waits_for_an_answer() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = scripted(&[WRITE_A, "Stopped."]);
+        let sessions = Sessions::default();
+        let mut events = Vec::new();
+        reply_streaming_in(
             &fake,
             &local_providers(),
             &sessions,
             None,
-            decision("t", dir.path(), TerminalWriteDecisionDto::Session),
+            writing_request("t", "go", dir.path()),
+            &mut |event| {
+                if matches!(event, TerminalAssistEventDto::Approval { .. }) {
+                    // The person pressed ESC instead of answering.
+                    sessions.cancel("t");
+                    approvals().decline_owner("t");
+                }
+                events.push(event);
+            },
+        )
+        .await
+        .unwrap();
+        assert!(!dir.path().join("a.md").exists());
+    }
+
+    #[tokio::test]
+    async fn declining_writes_nothing_and_tells_the_model_to_stop() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = scripted(&[WRITE_A, "Ok."]);
+        let sessions = Sessions::default();
+        let (reply, _) = ask_answering(
+            &fake,
+            &sessions,
+            writing_request("t", "go", dir.path()),
+            &[NO],
         )
         .await;
-        assert_eq!(result.unwrap_err(), ChatFailureDto::InvalidRequest);
+        assert_eq!(reply.text, "Ok.");
+        assert!(!dir.path().join("a.md").exists());
+        assert!(sessions.render("t").contains("declined to create files"));
     }
 
     #[tokio::test]
@@ -2715,11 +2692,16 @@ mod tests {
             "Cannot.",
         ]);
         let sessions = Sessions::default();
-        let reply = ask_local(&fake, &sessions, writing_request("t", "go", dir.path())).await;
-        assert!(reply.write_request.is_none());
+        let (reply, events) = ask_answering(
+            &fake,
+            &sessions,
+            writing_request("t", "go", dir.path()),
+            &[],
+        )
+        .await;
+        assert!(approvals_in(&events).is_empty());
         assert_eq!(reply.text, "Cannot.");
-        assert!(sessions.render("t").contains("not an allowed file name"));
-        assert!(!dir.path().join("summaries").exists());
+        assert!(sessions.render("t").contains("outside the working folder"));
     }
 
     #[tokio::test]
@@ -2727,8 +2709,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let fake = scripted(&[WRITE_A, "No files."]);
         let sessions = Sessions::default();
-        let reply = ask_local(&fake, &sessions, ask_request("t", "go", dir.path())).await;
-        assert!(reply.write_request.is_none());
+        ask_local(&fake, &sessions, ask_request("t", "go", dir.path())).await;
         assert!(sessions.render("t").contains("turned off"));
         let project = ProjectContext {
             skills: fm_agent::SkillCatalogue::default(),
@@ -2743,29 +2724,28 @@ mod tests {
     #[tokio::test]
     async fn the_file_count_per_question_is_limited() {
         let dir = tempfile::tempdir().unwrap();
-        let mut script = vec![WRITE_A];
-        let names: Vec<&'static str> = (0..MAX_FILES_PER_QUESTION)
-            .map(|index| {
-                &*Box::leak(
-                    format!(r#"TOOL {{"tool":"write_file","path":"f{index}.md","content":"x"}}"#)
-                        .into_boxed_str(),
-                )
-            })
+        // Eight calls fit in a reply, and the turn has a step limit.
+        let calls: Vec<String> = std::iter::once(WRITE_A.to_owned())
+            .chain((0..crate::agent_host::MAX_FILES_PER_QUESTION).map(|index| {
+                format!(r#"TOOL {{"tool":"write_file","path":"f{index}.md","content":"x"}}"#)
+            }))
             .collect();
-        script.extend(names);
+        let mut script: Vec<&str> = Vec::new();
+        let replies: Vec<String> = calls.chunks(8).map(|chunk| chunk.join("\n")).collect();
+        script.extend(replies.iter().map(String::as_str));
         script.push("Stopped.");
         let fake = scripted(&script);
         let sessions = Sessions::default();
-        ask_local(&fake, &sessions, writing_request("t", "go", dir.path())).await;
-        let reply = ask_local(
+        let (reply, _) = ask_answering(
             &fake,
             &sessions,
-            decision("t", dir.path(), TerminalWriteDecisionDto::Question),
+            writing_request("t", "go", dir.path()),
+            &[YES],
         )
         .await;
         assert_eq!(reply.text, "Stopped.");
         let created = std::fs::read_dir(dir.path()).unwrap().count();
-        assert_eq!(created, MAX_FILES_PER_QUESTION);
+        assert_eq!(created, crate::agent_host::MAX_FILES_PER_QUESTION);
         assert!(sessions.render("t").contains("limit for this question"));
     }
 

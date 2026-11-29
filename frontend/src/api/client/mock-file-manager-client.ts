@@ -64,6 +64,7 @@ import type {
   ExecuteKnowledgeSearchRequest,
   ExportCorpusThemesRequest,
   ExportCorpusThemesResponse,
+  FileApprovalAnswer,
   FileAssistantEvent,
   FileAssistantRequest,
   FileDiffOptions,
@@ -1348,6 +1349,10 @@ export class MockFileManagerClient implements FileManagerClient {
 
   cancelChatReply(requestId: string): Promise<void> {
     return this.semanticClient.cancelChatReply(requestId);
+  }
+
+  decideFileApproval(answer: FileApprovalAnswer): Promise<boolean> {
+    return this.semanticClient.decideFileApproval(answer);
   }
 
   generateImages(request: GenerateImagesRequest, signal?: AbortSignal): Promise<ImageBatch> {

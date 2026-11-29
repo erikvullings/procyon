@@ -14,6 +14,8 @@ import {
 import { t } from '../../i18n';
 import type {
   DraftNoteRequest,
+  FileApproval,
+  FileApprovalDecision,
   LlmProfile,
   LlmRoleAssignment,
   Location,
@@ -23,6 +25,7 @@ import type {
 import { isThinkingEffort } from '../../models/llm-profile';
 import type { TerminalShellIntegration } from '../../models/settings';
 import { handleTextareaLineKey } from '../../utilities/textarea-line-key';
+import { approvalQuestion, diffView } from '../file-approval/file-approval-card';
 import { thinkingLabel } from '../settings/llm-role-management';
 import {
   createAnswerStream,
@@ -66,7 +69,6 @@ import {
 } from './slash-commands';
 import {
   assistContext,
-  byteSize,
   type ContextChip,
   cleanCommand,
   commandFromAnswer,
@@ -85,7 +87,6 @@ import {
   type TerminalCommandDetails,
   type TerminalSavedSession,
   type TerminalToolResult,
-  type TerminalWriteDecision,
   transcriptTail,
 } from './terminal-assist';
 import type { TerminalClient } from './terminal-client';
@@ -218,27 +219,6 @@ export function nativeFolder(uri: string): string | undefined {
   }
   // `file:///C:/Users` is the Windows path `C:/Users`.
   return /^\/[A-Za-z]:/.test(path) ? path.slice(1) : path;
-}
-
-/** A unified diff with added and removed lines marked, for the person to review. */
-function diffView(diff: string): m.Children {
-  return m(
-    'pre.fm-terminal-assist-diff',
-    { 'aria-label': t('terminal', 'assistEditDiff') },
-    diff.split('\n').map((line) => {
-      const kind =
-        line.startsWith('+++') || line.startsWith('---')
-          ? '.fm-terminal-diff-file'
-          : line.startsWith('+')
-            ? '.fm-terminal-diff-added'
-            : line.startsWith('-')
-              ? '.fm-terminal-diff-removed'
-              : line.startsWith('@@')
-                ? '.fm-terminal-diff-hunk'
-                : '';
-      return m(`span${kind}`, `${line}\n`);
-    }),
-  );
 }
 
 /** A command longer than this is folded below its explanation. */
@@ -666,19 +646,10 @@ type AssistPanel =
     })
   | { readonly status: 'running'; readonly tabKey: string; readonly command: string }
   | {
-      readonly status: 'write';
+      /** A file change waits for the person while the request is still running (task 0371). */
+      readonly status: 'file';
       readonly tabKey: string;
-      readonly folder: string;
-      readonly name: string;
-      readonly bytes: number;
-    }
-  | {
-      readonly status: 'edit';
-      readonly tabKey: string;
-      readonly path: string;
-      readonly diff: string;
-      readonly added: number;
-      readonly removed: number;
+      readonly approval: FileApproval;
     };
 
 /** A bottom drawer whose xterm instances remain mounted and keyed by backing location. */
@@ -851,8 +822,6 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
       readonly question?: string;
       readonly context?: TerminalAssistContext;
       readonly toolResult?: TerminalToolResult;
-      readonly writeDecision?: TerminalWriteDecision;
-      readonly editDecision?: TerminalWriteDecision;
       readonly skill?: string;
     },
   ): void {
@@ -883,6 +852,12 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
         m.redraw();
       }
       if (event.kind === 'progress') return;
+      if (event.kind === 'approval') {
+        // The request waits here until they answer; the answer goes through `decideFileApproval`.
+        panel = { status: 'file', tabKey: live.key, approval: event.approval };
+        m.redraw();
+        return;
+      }
       if (event.kind === 'steered') {
         const index = live.steering.indexOf(event.text);
         if (index >= 0) live.steering.splice(index, 1);
@@ -908,8 +883,6 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
           ...(input.question === undefined ? {} : { request: input.question }),
           ...(input.context === undefined ? {} : { context: input.context }),
           ...(input.toolResult === undefined ? {} : { toolResult: input.toolResult }),
-          ...(input.writeDecision === undefined ? {} : { writeDecision: input.writeDecision }),
-          ...(input.editDecision === undefined ? {} : { editDecision: input.editDecision }),
           ...(input.skill === undefined ? {} : { skill: input.skill }),
           ...(live.assistRoot === undefined ? {} : { root: live.assistRoot.uri }),
           allowFileWrites: attrs.allowFileWrites !== false,
@@ -953,11 +926,7 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
       currentAttrs?.onNoteProposal?.(reply.noteProposal);
     }
     let autoRun: string | undefined;
-    if (reply.writeRequest !== undefined) {
-      next = { status: 'write', tabKey: live.key, ...reply.writeRequest };
-    } else if (reply.editRequest !== undefined) {
-      next = { status: 'edit', tabKey: live.key, ...reply.editRequest };
-    } else if (reply.runCommand !== undefined) {
+    if (reply.runCommand !== undefined) {
       const command = cleanCommand(reply.runCommand);
       // A read-only command runs at once, and in auto-approve mode any command that is not very
       // dangerous, unless the person has started typing meanwhile.
@@ -1135,41 +1104,16 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
     return true;
   }
 
-  /** Answers the request to create files; declining makes the assistant stop. */
-  /** Answers a proposed edit: allow it (and later ones), or decline and stop. */
-  function answerEdit(live: LiveTerminal, decision: TerminalWriteDecision): void {
-    if (decision !== 'decline') {
-      sendToSession(live, { editDecision: decision });
-      return;
-    }
-    panel = undefined;
+  /** Answers a file change the running request waits for; declining makes the model stop. */
+  function answerFile(
+    live: LiveTerminal,
+    approval: FileApproval,
+    decision: FileApprovalDecision,
+  ): void {
+    panel = { status: 'busy', tabKey: live.key };
     void currentAttrs?.client
-      .assist({
-        kind: 'ask',
-        transcript: '',
-        workingDirectory: live.shellDirectory ?? currentAttrs.location?.uri ?? '',
-        sessionId: live.assistSession,
-        editDecision: 'decline',
-      })
-      .catch(() => undefined);
-    m.redraw();
-  }
-
-  function answerWrite(live: LiveTerminal, decision: TerminalWriteDecision): void {
-    if (decision !== 'decline') {
-      sendToSession(live, { writeDecision: decision });
-      return;
-    }
-    panel = undefined;
-    void currentAttrs?.client
-      .assist({
-        kind: 'ask',
-        transcript: '',
-        workingDirectory: live.shellDirectory ?? currentAttrs.location?.uri ?? '',
-        sessionId: live.assistSession,
-        writeDecision: 'decline',
-      })
-      .catch(() => undefined);
+      .decideFileApproval?.({ id: approval.id, decision })
+      ?.catch(() => undefined);
     m.redraw();
   }
 
@@ -1434,23 +1378,13 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
         return true;
       }
     }
-    if (shown?.status === 'write' && live !== undefined) {
+    if (shown?.status === 'file' && live !== undefined) {
       if (plain && event.key === 'Enter' && lineEmpty) {
-        answerWrite(live, 'question');
+        answerFile(live, shown.approval, 'question');
         return true;
       }
       if ((plain && event.key === 'Escape') || (ctrl && name === 'c')) {
-        answerWrite(live, 'decline');
-        return true;
-      }
-    }
-    if (shown?.status === 'edit' && live !== undefined) {
-      if (plain && event.key === 'Enter' && lineEmpty) {
-        answerEdit(live, 'question');
-        return true;
-      }
-      if ((plain && event.key === 'Escape') || (ctrl && name === 'c')) {
-        answerEdit(live, 'decline');
+        answerFile(live, shown.approval, 'decline');
         return true;
       }
     }
@@ -2773,52 +2707,28 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
           ]),
         ]);
       }
-      case 'write':
-        return m('.fm-terminal-assist-row', [
-          m('span.fm-terminal-assist-status', [
-            t('terminal', 'assistWriteAsk', { folder: shown.folder }),
-            ' ',
-            m('code.fm-terminal-assist-command', `${shown.name} (${byteSize(shown.bytes)})`),
-          ]),
-          m('.fm-terminal-assist-buttons', [
-            shortcutButton(t('terminal', 'assistWriteAllow'), 'Enter', () =>
-              answerWrite(live, 'question'),
-            ),
-            m(
-              'button.fm-terminal-assist-action',
-              { type: 'button', onclick: () => answerWrite(live, 'session') },
-              t('terminal', 'assistWriteSession'),
-            ),
-            shortcutButton(t('terminal', 'assistDecline'), 'Ctrl+C', () =>
-              answerWrite(live, 'decline'),
-            ),
-          ]),
-        ]);
-      case 'edit':
+      case 'file':
         return [
           m('.fm-terminal-assist-row', [
-            m('span.fm-terminal-assist-status', [
-              t('terminal', 'assistEditAsk', { path: shown.path }),
-              ' ',
-              m('span.fm-terminal-diff-added', `+${shown.added}`),
-              ' ',
-              m('span.fm-terminal-diff-removed', `−${shown.removed}`),
-            ]),
+            m('span.fm-terminal-assist-status', approvalQuestion(shown.approval)),
             m('.fm-terminal-assist-buttons', [
               shortcutButton(t('terminal', 'assistWriteAllow'), 'Enter', () =>
-                answerEdit(live, 'question'),
+                answerFile(live, shown.approval, 'question'),
               ),
               m(
                 'button.fm-terminal-assist-action',
-                { type: 'button', onclick: () => answerEdit(live, 'session') },
+                {
+                  type: 'button',
+                  onclick: () => answerFile(live, shown.approval, 'session'),
+                },
                 t('terminal', 'assistWriteSession'),
               ),
               shortcutButton(t('terminal', 'assistDecline'), 'Ctrl+C', () =>
-                answerEdit(live, 'decline'),
+                answerFile(live, shown.approval, 'decline'),
               ),
             ]),
           ]),
-          diffView(shown.diff),
+          diffView(shown.approval.diff),
         ];
       case 'running':
         return m('.fm-terminal-assist-row', [

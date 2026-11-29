@@ -450,7 +450,8 @@ export const it = {
     terminalAssistant: 'Assistente del terminale (domande con #, Spiega e Correggi)',
     terminalFollowPane: 'Terminale e riquadro si seguono (stessa cartella)',
     terminalAutoRunReadOnly: 'Esegui senza chiedere i comandi di sola lettura',
-    terminalAllowFileWrites: 'Consenti all’assistente di creare file (dopo approvazione)',
+    terminalAllowFileWrites:
+      'Consenti agli assistenti di creare e modificare file (dopo approvazione)',
     assistantWebAccess: 'Consenti agli assistenti di leggere pagine web pubbliche',
     assistantSessionMemory: 'Ricorda le sessioni dell’assistente nella mia cartella di note',
     terminalHideFunctionKeys: 'Nascondi la barra dei tasti funzione quando il terminale è aperto',
@@ -1352,6 +1353,7 @@ export const it = {
     lookThingsUpHint:
       'Consente all’assistente di leggere questa cartella, le tue note e competenze, e pagine web',
     steps: 'Consultato',
+    changedFile: 'Modificato {path}',
     oneFileOnly: 'Seleziona un solo file per allegarne il contenuto.',
     fileTooLarge: 'Il file selezionato è troppo grande per essere allegato.',
     attachFailed: 'Impossibile leggere il file selezionato.',
@@ -3715,6 +3717,9 @@ export const it = {
     run: 'Esegui',
   },
   checksums: {
+    autoOpen: 'Apri automaticamente i risultati al termine',
+    activity: 'Codici di controllo',
+    openResults: 'Apri risultati',
     ariaLabel: 'Risultati dei codici di controllo',
     title: 'Codici di controllo',
     closeResults: 'Chiudi risultati dei codici di controllo',

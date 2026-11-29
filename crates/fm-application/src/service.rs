@@ -235,6 +235,10 @@ pub struct FileManagerService {
     file_assistant: crate::file_assistant::FileAssistantService,
     chat: crate::chat::ChatService,
     terminal_sessions: crate::terminal_assist::Sessions,
+    /// File changes waiting for the person's answer, for the chat and the terminal (task 0371).
+    file_approvals: crate::agent_host::ApprovalBroker,
+    /// What the person allowed for the file changes of each chat conversation (task 0371).
+    chat_grants: crate::agent_host::ConversationGrants,
     /// Skill headers remembered between agent requests (task 0339).
     skill_index: Arc<fm_agent::SkillIndex>,
     notes: crate::notes::NotesService,
@@ -683,6 +687,8 @@ impl FileManagerService {
                     .directory()
                     .join(crate::terminal_assist::SAVED_SESSIONS_DIRECTORY),
             ),
+            file_approvals: crate::agent_host::ApprovalBroker::default(),
+            chat_grants: crate::agent_host::ConversationGrants::default(),
             skill_index: Arc::new(fm_agent::SkillIndex::new()),
             chat_conversations,
             image_prompts,
@@ -3605,6 +3611,7 @@ impl FileManagerService {
         crate::terminal_assist::TerminalHost {
             providers: &self.providers,
             sessions: &self.terminal_sessions,
+            approvals: &self.file_approvals,
             notes: Some(notes),
             skills: &self.skill_index,
             records,
@@ -3741,6 +3748,14 @@ impl FileManagerService {
     /// Stops the request a terminal tab's assistant is running (its tool loop ends).
     pub fn terminal_assist_cancel(&self, session_id: &str) {
         self.terminal_sessions.cancel(session_id);
+        // A change that waits for an answer is declined, so the loop can end.
+        self.file_approvals.decline_owner(session_id);
+    }
+
+    /// Gives the person's answer to a file change a chat reply or terminal question waits for
+    /// (task 0371). Returns whether something was still waiting for it.
+    pub fn decide_file_approval(&self, answer: fm_transport_dto::FileApprovalAnswerDto) -> bool {
+        self.file_approvals.decide(&answer.id, answer.decision)
     }
 
     /// Where notes live, whether that folder exists, and what setup suggests (task 0337).
@@ -3892,6 +3907,8 @@ impl FileManagerService {
                 crate::agent_host::SkillScope::WorkingFolder
             },
             skills: &self.skill_index,
+            approvals: &self.file_approvals,
+            grants: &self.chat_grants,
         });
         let records = self.session_records();
         self.chat
@@ -3908,6 +3925,8 @@ impl FileManagerService {
 
     /// Stops one running chat reply. Returns whether it was still running.
     pub fn cancel_chat_reply(&self, request: fm_transport_dto::CancelChatReplyRequestDto) -> bool {
+        self.file_approvals
+            .decline_owner(&request.request_id.to_string());
         self.chat.cancel(request)
     }
 

@@ -14,7 +14,7 @@ use fm_vfs::{EntryRef, ProviderRegistry, WriteOptions};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio_util::sync::CancellationToken;
 
-use crate::agent_host::{ToolHost, is_document};
+use super::{ToolHost, is_document};
 
 /// An edit worked out and waiting for the person, with what it was made from.
 #[derive(Debug, Clone, PartialEq, Eq)]

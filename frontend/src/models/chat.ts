@@ -6,6 +6,9 @@ import type {
   ChatReplyEventDto,
   ChatReplyRequestDto,
   ChatRoleDto,
+  FileApprovalAnswerDto,
+  FileApprovalDecisionDto,
+  FileApprovalDto,
   RenameChatConversationRequestDto,
 } from '../api/generated/models';
 
@@ -18,5 +21,8 @@ export type {
   ChatReplyEventDto as ChatReplyEvent,
   ChatReplyRequestDto as ChatReplyRequest,
   ChatRoleDto as ChatRole,
+  FileApprovalAnswerDto as FileApprovalAnswer,
+  FileApprovalDecisionDto as FileApprovalDecision,
+  FileApprovalDto as FileApproval,
   RenameChatConversationRequestDto as RenameChatConversationRequest,
 };

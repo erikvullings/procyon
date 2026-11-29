@@ -171,6 +171,8 @@ pub struct ToolContext<'a> {
     pub documents: Option<&'a dyn SkillDocuments>,
     /// Model calls outside the conversation (`summarize_file`), when the host has them.
     pub side_model: Option<&'a dyn SideModel>,
+    /// Changing files (`edit_file`, `write_file`, task 0371), when the host allows it.
+    pub changes: Option<&'a dyn crate::file_changes::FileChanges>,
     /// Reading web pages (`web_fetch`, task 0363), when the host allows it.
     pub web: Option<&'a dyn crate::web::WebAccess>,
     /// Where a long-running tool reports what it is doing, as one short line such as
@@ -178,6 +180,11 @@ pub struct ToolContext<'a> {
     /// shows the person the latest report until the call's step line replaces it. Report through
     /// [`report`](Self::report).
     pub progress: Option<&'a (dyn Fn(String) + Send + Sync)>,
+    /// Where a tool that waits for the person announces what it waits for. [`run_turn`] sets it for
+    /// each call; announce through [`announce`](Self::announce).
+    ///
+    /// [`run_turn`]: crate::run_turn
+    pub approvals: Option<&'a (dyn Fn(crate::FileApproval) + Send + Sync)>,
 }
 
 impl<'a> ToolContext<'a> {
@@ -189,8 +196,17 @@ impl<'a> ToolContext<'a> {
             files: None,
             documents: None,
             side_model: None,
+            changes: None,
             web: None,
             progress: None,
+            approvals: None,
+        }
+    }
+
+    /// Shows the person a change they must approve; nothing happens when no one listens.
+    pub fn announce(&self, approval: crate::FileApproval) {
+        if let Some(approvals) = self.approvals {
+            approvals(approval);
         }
     }
 

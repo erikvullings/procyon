@@ -25,7 +25,13 @@ import {
 } from '../features/chat/chat-tab-state';
 import { dispatchWorkspaceCommand } from '../features/workspace/dispatch-workspace-command';
 import { t } from '../i18n';
-import type { ChatFailure, PaneId, ThinkingEffort, WorkspaceProjection } from '../models';
+import type {
+  ChatFailure,
+  FileApprovalDecision,
+  PaneId,
+  ThinkingEffort,
+  WorkspaceProjection,
+} from '../models';
 import { activeEditorOf, tabKey } from './shell-helpers';
 import type { ShellState } from './shell-state';
 
@@ -295,12 +301,16 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
       entry.pendingRequestId = undefined;
       entry.streamedText = undefined;
       entry.progress = undefined;
+      // Nothing can be answered once the reply is over.
+      entry.approvals = undefined;
     };
     // The folder the tools may look into is read when the request is made, never remembered.
     const toolsFolder = entry.useTools === true ? folderOf(key)?.view?.location?.uri : undefined;
     entry.attachments = [];
     entry.images = [];
     entry.steps = [];
+    entry.approvals = undefined;
+    entry.changes = undefined;
     entry.pendingRequestId = requestId;
     entry.streamedText = undefined;
     entry.partialReply = undefined;
@@ -320,6 +330,12 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
           ...(entry.thinking === undefined ? {} : { thinking: entry.thinking }),
           // Reading public pages is on unless the setting turns it off (task 0363).
           ...((shellState.currentSettings?.assistantWebAccess ?? true) ? { allowWeb: true } : {}),
+          // Creating and editing files in that folder, each after approval, follows the same
+          // setting as the terminal assistant (task 0371).
+          ...(toolsFolder !== undefined &&
+          (shellState.currentSettings?.terminalAllowFileWrites ?? true)
+            ? { allowFileWrites: true }
+            : {}),
           ...(images.length > 0
             ? { images: images.map(({ data, mediaType }) => ({ data, mediaType })) }
             : {}),
@@ -332,6 +348,11 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
             entry.streamedText = (entry.streamedText ?? '') + event.text;
           } else if (event.type === 'step') {
             entry.steps = [...(entry.steps ?? []), event.text];
+          } else if (event.type === 'approval') {
+            entry.approvals = [...(entry.approvals ?? []), event.approval];
+          } else if (event.type === 'fileChanged') {
+            const { path, diff, added, removed, created } = event;
+            entry.changes = [...(entry.changes ?? []), { path, diff, added, removed, created }];
           } else if (event.type === 'noteProposal') {
             // The same review as the terminal assistant's: nothing is saved unless they save it.
             const { path, draft } = event.proposal;
@@ -398,6 +419,28 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     if (entry === undefined) return;
     entry.useTools = entry.useTools !== true;
     m.redraw();
+  }
+
+  /** Answers a file change the reply waits for; the reply goes on once the backend has it. */
+  function approve(
+    client: FileManagerClient,
+    key: string,
+    id: string,
+    decision: FileApprovalDecision,
+  ): void {
+    const entry = entryOf(key);
+    if (entry === undefined) return;
+    const asked = entry.approvals?.find((approval) => approval.id === id);
+    entry.approvals = entry.approvals?.filter((approval) => approval.id !== id);
+    m.redraw();
+    // A failed call leaves the reply waiting, so the card comes back; a `false` answer means the
+    // reply is over and there is nothing left to answer.
+    void client.decideFileApproval({ id, decision }).catch(() => {
+      if (asked !== undefined && entry.pendingRequestId !== undefined) {
+        entry.approvals = [...(entry.approvals ?? []), asked];
+        m.redraw();
+      }
+    });
   }
 
   /** Stops the reply in flight. The person's message stays; no reply is saved. */
@@ -618,6 +661,8 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     send: (client: FileManagerClient, key: string, draft: string) => void send(client, key, draft),
     retry: (client: FileManagerClient, key: string) => void retry(client, key),
     stop,
+    approve: (client: FileManagerClient, key: string, id: string, decision: FileApprovalDecision) =>
+      approve(client, key, id, decision),
     attachFolder,
     toggleTools,
     setThinking,

@@ -10,6 +10,11 @@ import type { ThinkingEffortDto } from './thinkingEffortDto.ts';
  * reply is saved only when it completes.
  */
 export interface ChatReplyRequestDto {
+  /**
+     * Whether the model may create and edit files in `tools_folder` with `write_file` and
+     * `edit_file`, each after the person approved it (task 0371).
+     */
+  allowFileWrites?: boolean;
   /** Whether the model may read public web pages with `web_fetch` (task 0363). */
   allowWeb?: boolean;
   /** The person's message. */

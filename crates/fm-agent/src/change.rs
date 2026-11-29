@@ -30,6 +30,8 @@ pub struct FileChange {
     pub added: usize,
     /// Lines removed.
     pub removed: usize,
+    /// Size of the text after the change, in bytes.
+    pub after_len: usize,
 }
 
 impl FileChange {
@@ -62,6 +64,7 @@ impl FileChange {
             diff,
             added,
             removed,
+            after_len: after.len(),
         }
     }
 }

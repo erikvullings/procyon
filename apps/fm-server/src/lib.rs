@@ -452,6 +452,7 @@ fn api_router() -> OpenApiRouter<AppState> {
                 .layer(DefaultBodyLimit::max(6 * 1024 * 1024)),
         )
         .routes(utoipa_axum::routes!(routes::chat::cancel_chat_reply))
+        .routes(utoipa_axum::routes!(routes::chat::decide_file_approval))
         .routes(utoipa_axum::routes!(
             routes::image_prompts::list_image_prompts,
             routes::image_prompts::save_image_prompt

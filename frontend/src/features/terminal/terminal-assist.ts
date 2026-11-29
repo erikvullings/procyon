@@ -1,4 +1,4 @@
-import type { NoteProposal, ThinkingEffort } from '../../models';
+import type { FileApproval, NoteProposal, ThinkingEffort } from '../../models';
 import type { ScriptText } from './command-effects';
 
 /**
@@ -35,27 +35,6 @@ export interface TerminalToolResult {
   readonly output?: string;
 }
 
-/** The person's answer to a request to create files (task 0338). */
-export type TerminalWriteDecision = 'question' | 'session' | 'decline';
-
-/** A file the assistant wants to create, waiting for approval (task 0338). */
-export interface TerminalWriteRequest {
-  /** The output folder as shown to the person, for example `./`. */
-  readonly folder: string;
-  readonly name: string;
-  readonly bytes: number;
-}
-
-/** A change to an existing file, waiting for approval (task 0352). */
-export interface TerminalEditRequest {
-  /** The file, relative to the working folder. */
-  readonly path: string;
-  /** The change as a unified diff. */
-  readonly diff: string;
-  readonly added: number;
-  readonly removed: number;
-}
-
 /** One request to the assistant, as the desktop host receives it. */
 export interface TerminalAssistRequest {
   readonly kind: TerminalAssistKind;
@@ -66,10 +45,6 @@ export interface TerminalAssistRequest {
   readonly sessionId?: string;
   readonly context?: TerminalAssistContext;
   readonly toolResult?: TerminalToolResult;
-  /** The answer to the previous reply's `writeRequest`. */
-  readonly writeDecision?: TerminalWriteDecision;
-  /** The answer to the previous reply's `editRequest` (task 0352). */
-  readonly editDecision?: TerminalWriteDecision;
   /** Whether the assistant may offer to create files (the terminal setting). */
   readonly allowFileWrites?: boolean;
   /** Auto-approve mode (task 0356): files are created and edits applied without asking. */
@@ -106,10 +81,6 @@ export interface TerminalAssistReply {
   readonly runCommand?: string;
   /** A note the assistant proposes; it is reviewed before anything is saved (task 0337). */
   readonly noteProposal?: NoteProposal;
-  /** Files the assistant wants to create; nothing is written until the person answers. */
-  readonly writeRequest?: TerminalWriteRequest;
-  /** A change to a file; nothing is written until the person answers (task 0352). */
-  readonly editRequest?: TerminalEditRequest;
   /** What `runCommand` does, for the approval (task 0364). */
   readonly runDetails?: TerminalCommandDetails;
 }
@@ -132,6 +103,11 @@ export type TerminalAssistEvent =
   | { readonly kind: 'progress'; readonly text: string }
   /** A message sent while the assistant worked reached the model (task 0355). */
   | { readonly kind: 'steered'; readonly text: string }
+  /**
+   * A file change waits for the person (task 0371). The request goes on once they answer through
+   * `decideFileApproval`.
+   */
+  | { readonly kind: 'approval'; readonly approval: FileApproval }
   /** A file the assistant changed or created after approval (task 0367), with its diff. */
   | {
       readonly kind: 'fileChanged';

@@ -78,6 +78,57 @@ describe('chat wiring', () => {
     expect(entry.pendingRequestId).toBeUndefined();
   });
 
+  it('waits for the answer to a file change and shows what was changed', async () => {
+    const decide = vi.fn(() => Promise.resolve(true));
+    let entryRef: ChatTabEntry | undefined;
+    let waiting: number | undefined;
+    let wiringRef: ReturnType<typeof createChatWiring> | undefined;
+    const client = {
+      streamChatReply: vi.fn(
+        (_request: ChatReplyRequest, onEvent: (event: ChatReplyEvent) => void) => {
+          onEvent({
+            type: 'approval',
+            approval: {
+              id: 'a1',
+              kind: 'edit',
+              path: 'notes.md',
+              diff: '-old\n+new\n',
+              added: 1,
+              removed: 1,
+              bytes: 4,
+            },
+          });
+          waiting = entryRef?.approvals?.length;
+          // The person answers while the reply is still running.
+          wiringRef?.approve(client as unknown as FileManagerClient, 'left:t1', 'a1', 'session');
+          onEvent({
+            type: 'fileChanged',
+            path: 'notes.md',
+            diff: '-old\n+new\n',
+            added: 1,
+            removed: 1,
+            created: false,
+          });
+          onEvent({ type: 'done', text: 'Changed it.' });
+          return Promise.resolve();
+        },
+      ),
+      decideFileApproval: decide,
+      listChatConversations: vi.fn(() => Promise.resolve([])),
+    };
+    const { shell, entry } = fakeShell(client);
+    entryRef = entry;
+    wiringRef = createChatWiring(shell, { replaceWorkspace: vi.fn() });
+
+    await wiringRef.send(client as unknown as FileManagerClient, entry.key, 'Fix the note');
+
+    expect(waiting).toBe(1);
+    expect(decide).toHaveBeenCalledWith({ id: 'a1', decision: 'session' });
+    expect(entry.approvals).toBeUndefined();
+    expect(entry.changes?.map((change) => change.path)).toEqual(['notes.md']);
+    expect(entry.messages.at(-1)?.content).toBe('Changed it.');
+  });
+
   it('shows what a long tool call reports until the next event, and never saves it', async () => {
     const seen: (string | undefined)[] = [];
     let entryRef: ChatTabEntry | undefined;

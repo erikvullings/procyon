@@ -36,8 +36,6 @@ fn request(context: TerminalContextDto) -> TerminalAssistRequestDto {
         session_id: Some("t1".into()),
         context,
         tool_result: None,
-        write_decision: None,
-        edit_decision: None,
         allow_file_writes: false,
         auto_approve: false,
         workspace_id: None,

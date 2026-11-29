@@ -457,7 +457,7 @@ export const de = {
     terminalAssistant: 'Terminal-Assistent (#-Fragen, Erklären und Korrigieren)',
     terminalFollowPane: 'Terminal und Bereich folgen einander (gleicher Ordner)',
     terminalAutoRunReadOnly: 'Schreibgeschützte Befehle ohne Nachfrage ausführen',
-    terminalAllowFileWrites: 'Assistent darf Dateien erstellen (nach Freigabe)',
+    terminalAllowFileWrites: 'Assistenten dürfen Dateien erstellen und ändern (nach Freigabe)',
     assistantWebAccess: 'Assistenten dürfen öffentliche Webseiten lesen',
     assistantSessionMemory: 'Assistenten-Sitzungen in meinem Notizordner merken',
     terminalHideFunctionKeys: 'Funktionstastenleiste ausblenden, solange das Terminal offen ist',
@@ -1372,6 +1372,7 @@ export const de = {
     lookThingsUpHint:
       'Lässt den Assistenten diesen Ordner, deine Notizen und Skills sowie Webseiten lesen',
     steps: 'Nachgeschlagen',
+    changedFile: '{path} geändert',
     oneFileOnly: 'Wähle genau eine Datei, um ihren Inhalt anzuhängen.',
     fileTooLarge: 'Die ausgewählte Datei ist zu groß zum Anhängen.',
     attachFailed: 'Die ausgewählte Datei konnte nicht gelesen werden.',
@@ -3762,6 +3763,9 @@ export const de = {
     run: 'Ausführen',
   },
   checksums: {
+    autoOpen: 'Ergebnisse nach Abschluss automatisch öffnen',
+    activity: 'Prüfsummen',
+    openResults: 'Ergebnisse öffnen',
     ariaLabel: 'Prüfsummenergebnisse',
     title: 'Prüfsummen',
     closeResults: 'Prüfsummenergebnisse schließen',

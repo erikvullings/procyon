@@ -12,11 +12,11 @@ use fm_agent::is_secret_name;
 use fm_agent::redact_secrets;
 
 /// Largest file the assistant creates.
-pub(super) const MAX_FILE_BYTES: usize = 64 * 1024;
+pub(crate) const MAX_FILE_BYTES: usize = 64 * 1024;
 /// Most files created for one question.
-pub(super) const MAX_FILES_PER_QUESTION: usize = 50;
+pub(crate) const MAX_FILES_PER_QUESTION: usize = 50;
 /// Most bytes created for one question, all files together.
-pub(super) const MAX_BYTES_PER_QUESTION: usize = 1024 * 1024;
+pub(crate) const MAX_BYTES_PER_QUESTION: usize = 1024 * 1024;
 /// Longest file name, in characters.
 const MAX_NAME_CHARS: usize = 100;
 /// Name suffixes tried before giving up when the name is taken.
@@ -26,7 +26,7 @@ const ALLOWED_EXTENSIONS: &[&str] = &["md", "txt"];
 
 /// Why a file was not created. Shown to the model as `Error: ...`.
 #[derive(Debug, Error, PartialEq, Eq)]
-pub(super) enum WriteError {
+pub(crate) enum WriteError {
     #[error(
         "{0} is not an allowed file name. Use a short plain name such as summary.md: no folders, \
          no leading dot, only .md or .txt."
@@ -50,23 +50,23 @@ pub(super) enum WriteError {
 
 /// A file that was created.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Created {
+pub(crate) struct Created {
     /// The name it got, which differs from the requested one when that was taken.
-    pub(super) name: String,
-    pub(super) tool_path: String,
-    pub(super) bytes: usize,
+    pub(crate) name: String,
+    pub(crate) tool_path: String,
+    pub(crate) bytes: usize,
     /// Values replaced because they looked like secrets.
-    pub(super) redacted: usize,
+    pub(crate) redacted: usize,
 }
 
 impl Created {
     /// The line for the person.
-    pub(super) fn step(&self) -> String {
+    pub(crate) fn step(&self) -> String {
         format!("Created ./{} ({})", self.name, size_text(self.bytes))
     }
 
     /// The text for the model: the final name, which may differ from the requested one.
-    pub(super) fn result(&self) -> String {
+    pub(crate) fn result(&self) -> String {
         let mut text = format!(
             "Created {} ({}). Use this path with read_file or edit_file.",
             self.tool_path,
@@ -91,7 +91,7 @@ fn size_text(bytes: usize) -> String {
 }
 
 /// Whether `name` is a plain file name the assistant may create.
-pub(super) fn valid_name(name: &str) -> bool {
+pub(crate) fn valid_name(name: &str) -> bool {
     let trimmed = name.trim();
     let Some((stem, extension)) = trimmed.rsplit_once('.') else {
         return false;
@@ -112,7 +112,7 @@ pub(super) fn valid_name(name: &str) -> bool {
 }
 
 /// Recognises a direct creation instruction naming this destination in the person's question.
-pub(super) fn explicit_destination(question: &str, name: &str) -> bool {
+pub(crate) fn explicit_destination(question: &str, name: &str) -> bool {
     question
         .split_inclusive(['\n', ';', '!', '?'])
         .any(|clause| {
@@ -146,7 +146,7 @@ pub(super) fn explicit_destination(question: &str, name: &str) -> bool {
 }
 
 /// Whether a file with this name and content may be created at all.
-pub(super) fn check(name: &str, content: &str) -> Result<(), WriteError> {
+pub(crate) fn check(name: &str, content: &str) -> Result<(), WriteError> {
     if !valid_name(name) {
         return Err(WriteError::Name(name.to_owned()));
     }
@@ -158,7 +158,7 @@ pub(super) fn check(name: &str, content: &str) -> Result<(), WriteError> {
 
 /// Creates files in the shell working directory.
 #[derive(Clone)]
-pub(super) struct FileWriter {
+pub(crate) struct FileWriter {
     provider: Arc<dyn FileSystemProvider>,
     root: Location,
     tool_prefix: String,
@@ -166,7 +166,7 @@ pub(super) struct FileWriter {
 
 impl FileWriter {
     /// `None` when no provider serves the working folder.
-    pub(super) fn open(
+    pub(crate) fn open(
         providers: &ProviderRegistry,
         working_directory: &str,
         tools_folder: &str,
@@ -189,7 +189,7 @@ impl FileWriter {
     }
 
     /// Creates a new file, optionally choosing a numbered suffix on collision.
-    pub(super) async fn create(
+    pub(crate) async fn create(
         &self,
         name: &str,
         content: &str,

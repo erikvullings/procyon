@@ -76,44 +76,6 @@ pub struct TerminalToolResultDto {
     pub output: String,
 }
 
-/// The person's answer to a request to create files (task 0338).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum TerminalWriteDecisionDto {
-    /// Allow files in the output folder for the rest of this question.
-    Question,
-    /// Allow files in the output folder for the rest of this terminal session.
-    Session,
-    /// Create nothing; the assistant stops.
-    Decline,
-}
-
-/// A file the assistant wants to create, waiting for the person's approval (task 0338).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TerminalWriteRequestDto {
-    /// The output folder as shown to the person, for example `./summaries/`.
-    pub folder: String,
-    /// The first file's name.
-    pub name: String,
-    /// The first file's size in bytes.
-    pub bytes: u32,
-}
-
-/// A change to an existing file, waiting for the person's approval (task 0352).
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct TerminalEditRequestDto {
-    /// The file, relative to the working folder.
-    pub path: String,
-    /// The change as a unified diff.
-    pub diff: String,
-    /// Lines added.
-    pub added: u32,
-    /// Lines removed.
-    pub removed: u32,
-}
-
 /// One terminal assistance request. The transcript is the recent output as shown on screen.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -148,13 +110,6 @@ pub struct TerminalAssistRequestDto {
     /// The result of the command the previous reply asked to run. Only for `ask`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_result: Option<TerminalToolResultDto>,
-    /// The answer to a `writeRequest` of the previous reply (task 0338).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub write_decision: Option<TerminalWriteDecisionDto>,
-    /// The answer to an `editRequest` of the previous reply (task 0352): `question` allows the
-    /// later edits of this question too, `session` those of the whole session.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub edit_decision: Option<TerminalWriteDecisionDto>,
     /// Whether the assistant may offer to create files (the terminal setting, task 0338).
     #[serde(default)]
     pub allow_file_writes: bool,
@@ -192,14 +147,6 @@ pub struct TerminalAssistReplyDto {
     /// the person reviews and saves it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note_proposal: Option<NoteProposalDto>,
-    /// Files the assistant wants to create (task 0338). Nothing is written until the person
-    /// answers with a `writeDecision`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub write_request: Option<TerminalWriteRequestDto>,
-    /// A change to an existing file (task 0352). Nothing is written until the person answers
-    /// with an `editDecision`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub edit_request: Option<TerminalEditRequestDto>,
     /// What `run_command` does, for the approval (task 0364).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub run_details: Option<TerminalCommandDetailsDto>,
@@ -254,6 +201,12 @@ pub enum TerminalAssistEventDto {
     Steered {
         /// The message as sent.
         text: String,
+    },
+    /// A change waits for the person's answer (task 0371); the request goes on once they answer
+    /// with the file-approval call.
+    Approval {
+        /// The change to approve.
+        approval: crate::FileApprovalDto,
     },
     /// A file the assistant changed or created after the person approved it (task 0367). Shown
     /// as a diff beside the step line; the model is told only the short result.

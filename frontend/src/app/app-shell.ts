@@ -42,8 +42,17 @@ import {
   type ChecksumControllerContext,
   createChecksumController,
 } from '../features/checksums/checksum-controller';
-import { ChecksumResultsView } from '../features/checksums/checksum-results-view';
-import { totalReclaimableBytes, wouldDeleteEveryCopy } from '../features/checksums/checksum-state';
+import {
+  ChecksumResultsView,
+  type ChecksumResultsViewAttrs,
+  progressLabel,
+} from '../features/checksums/checksum-results-view';
+import {
+  completesWhileAutoOpen,
+  totalReclaimableBytes,
+  wouldDeleteEveryCopy,
+  writeChecksumAutoOpen,
+} from '../features/checksums/checksum-state';
 import { DuplicateReviewView } from '../features/checksums/duplicate-review-view';
 import { CommandPalette } from '../features/command-palette/command-palette';
 import {
@@ -1740,6 +1749,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     },
     getChecksumState: () => shellState.checksumState,
     setChecksumState: (next) => {
+      if (completesWhileAutoOpen(shellState.checksumState, next, shellState.checksumAutoOpen))
+        shellState.checksumDialogOpen = true;
       shellState.checksumState = next;
     },
     getDuplicateState: () => shellState.duplicateState,
@@ -2421,7 +2432,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       void shellState.client.quit?.();
     },
     startComparison: () => shellState.comparisonController.startComparison('sizeAndTimestamp'),
-    calculateChecksums: () => shellState.checksumController.calculateChecksums(CHECKSUM_ALGORITHMS),
+    calculateChecksums: () => {
+      shellState.checksumDialogOpen = true;
+      return shellState.checksumController.calculateChecksums(CHECKSUM_ALGORITHMS);
+    },
     findDuplicates: () => shellState.checksumController.findDuplicates(),
     openDiskUsage: opsWiring.openDiskUsage,
     invokeClientAction: dialogWiring.invokeClientAction,
@@ -2566,6 +2580,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   const checksumControllerContext: ChecksumControllerContext = {
     getChecksumState: () => shellState.checksumState,
     setChecksumState: (next) => {
+      if (completesWhileAutoOpen(shellState.checksumState, next, shellState.checksumAutoOpen))
+        shellState.checksumDialogOpen = true;
       shellState.checksumState = next;
     },
     getDuplicateState: () => shellState.duplicateState,
@@ -2665,7 +2681,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     openSpotlightCommentDialog: (request) => shellState.dialogs.openSpotlightCommentDialog(request),
     openTerminalPickerDialog: (request) => shellState.dialogs.openTerminalPickerDialog(request),
     setArchiveCreateRequest: (request) => shellState.dialogs.openArchiveCreate(request),
-    calculateChecksums: () => shellState.checksumController.calculateChecksums(CHECKSUM_ALGORITHMS),
+    calculateChecksums: () => {
+      shellState.checksumDialogOpen = true;
+      return shellState.checksumController.calculateChecksums(CHECKSUM_ALGORITHMS);
+    },
     findDuplicates: () => shellState.checksumController.findDuplicates(),
     openDiskUsage: opsWiring.openDiskUsage,
     invokeClientAction: dialogWiring.invokeClientAction,
@@ -2788,6 +2807,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       send: (key, draft) => chatWiring.send(shellState.client, key, draft),
       retry: (key) => chatWiring.retry(shellState.client, key),
       stop: (key) => chatWiring.stop(shellState.client, key),
+      approve: (key, id, decision) => chatWiring.approve(shellState.client, key, id, decision),
       toggleTools: (key) => chatWiring.toggleTools(key),
       attachFolder: (key) => chatWiring.attachFolder(key),
       attachSelection: (key) => chatWiring.attachSelection(key),
@@ -3752,17 +3772,23 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       const failedSemanticJobs = [...shellState.semanticJobs.values()].filter(
         (job) => job.stage === 'failed',
       );
-      const activityCount = activeOperations.length + shellState.semanticJobs.size;
+      const checksumInBackground =
+        shellState.checksumState.jobId !== undefined && !shellState.checksumDialogOpen;
+      const checksumRunning = checksumInBackground && !shellState.checksumState.isComplete;
+      const activityCount =
+        activeOperations.length + shellState.semanticJobs.size + (checksumInBackground ? 1 : 0);
       const activityLabel =
         activityCount === 1
           ? t('shell', 'activitySingle')
           : t('shell', 'activityCount', { count: activityCount });
       const runningSemanticJobs = shellState.semanticJobs.size - failedSemanticJobs.length;
-      const activityBusy = activeOperations.length > 0 || runningSemanticJobs > 0;
+      const activityBusy =
+        activeOperations.length > 0 || runningSemanticJobs > 0 || checksumRunning;
       const activityKinds = [
         ...new Set([
           ...activeOperations.map((operation) => operationKindLabel(operation.kind)),
           ...(runningSemanticJobs > 0 ? [t('shell', 'indexingActivity')] : []),
+          ...(checksumInBackground ? [t('checksums', 'activity')] : []),
           ...(failedSemanticJobs.length > 0 ? [t('shell', 'indexingFailed')] : []),
         ]),
       ];
@@ -4600,6 +4626,35 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                             ],
                           ),
                         ),
+                        ...(checksumInBackground
+                          ? [
+                              m(
+                                'button.fm-activity-item',
+                                {
+                                  type: 'button',
+                                  key: 'checksums',
+                                  onclick: () => {
+                                    shellState.activityOpen = false;
+                                    shellState.checksumDialogOpen = true;
+                                  },
+                                },
+                                [
+                                  m('span', t('checksums', 'activity')),
+                                  m(
+                                    'span',
+                                    progressLabel({
+                                      algorithms: shellState.checksumState.algorithms,
+                                      entries: shellState.checksumState.entries,
+                                      totalEntries: shellState.checksumState.totalEntries,
+                                      isComplete: shellState.checksumState.isComplete,
+                                      isCancelled: shellState.checksumState.isCancelled,
+                                    } as ChecksumResultsViewAttrs),
+                                  ),
+                                  m('span.fm-activity-target', t('checksums', 'openResults')),
+                                ],
+                              ),
+                            ]
+                          : []),
                         ...[...shellState.semanticJobs.values()].map((job) =>
                           m(
                             'button.fm-activity-item',
@@ -5273,38 +5328,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                   onRefreshSearch: (uri, paneId) =>
                     shellState.findFilesController.refreshSearch(uri, paneId),
                 }),
-            // Checksum and duplicate panels sit below the panes, visible only
-            // while their job/scan is tracked (task 0077).
-            shellState.checksumState.jobId !== undefined &&
-              m(ChecksumResultsView, {
-                algorithms: shellState.checksumState.algorithms,
-                entries: shellState.checksumState.entries,
-                totalEntries: shellState.checksumState.totalEntries,
-                isComplete: shellState.checksumState.isComplete,
-                isCancelled: shellState.checksumState.isCancelled,
-                ...(shellState.checksumState.verification === undefined
-                  ? {}
-                  : { verification: shellState.checksumState.verification }),
-                ...(shellState.checksumState.error === undefined
-                  ? {}
-                  : { error: shellState.checksumState.error }),
-                onCopy: (algorithm) => {
-                  void shellState.checksumController.copyChecksums(algorithm).then((content) => {
-                    if (content !== undefined) void navigator.clipboard?.writeText(content);
-                  });
-                },
-                ...(shellState.checksumState.savedTo === undefined
-                  ? {}
-                  : { savedTo: shellState.checksumState.savedTo }),
-                suggestedFileName: (algorithm) =>
-                  shellState.checksumController.suggestedFileName(algorithm),
-                onSave: (algorithm, fileName) => {
-                  void shellState.checksumController.saveChecksumFile(algorithm, fileName);
-                },
-                onVerify: (content) => shellState.checksumController.verifyAgainst(content),
-                onCancel: () => shellState.checksumController.cancelChecksums(),
-                onClose: () => shellState.checksumController.closeChecksums(),
-              }),
+            // Duplicate panel sits below the panes, visible only while its scan is tracked (task 0077).
             shellState.duplicateState.scanId !== undefined &&
               m(DuplicateReviewView, {
                 groups: shellState.duplicateState.groups,
@@ -5716,6 +5740,61 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             },
           }),
           ...renderAppDialogs(attrs.client, pendingDelete, appDialogsContext),
+          m(ModalPanel, {
+            title: t('checksums', 'title'),
+            className: 'fm-dense-modal fm-checksum-modal',
+            isOpen: shellState.checksumState.jobId !== undefined && shellState.checksumDialogOpen,
+            closeOnEsc: true,
+            // Closing keeps a running job alive; it stays reachable from the activity popover.
+            onToggle: (open: boolean) => {
+              if (!open) shellState.checksumDialogOpen = false;
+            },
+            description: m(ChecksumResultsView, {
+              algorithms: shellState.checksumState.algorithms,
+              entries: shellState.checksumState.entries,
+              totalEntries: shellState.checksumState.totalEntries,
+              isComplete: shellState.checksumState.isComplete,
+              isCancelled: shellState.checksumState.isCancelled,
+              ...(shellState.checksumState.verification === undefined
+                ? {}
+                : { verification: shellState.checksumState.verification }),
+              ...(shellState.checksumState.error === undefined
+                ? {}
+                : { error: shellState.checksumState.error }),
+              onCopy: (algorithm) => {
+                void shellState.checksumController.copyChecksums(algorithm).then((content) => {
+                  if (content !== undefined) void navigator.clipboard?.writeText(content);
+                });
+              },
+              ...(shellState.checksumState.savedTo === undefined
+                ? {}
+                : { savedTo: shellState.checksumState.savedTo }),
+              suggestedFileName: (algorithm) =>
+                shellState.checksumController.suggestedFileName(algorithm),
+              onSave: (algorithm, fileName) => {
+                void shellState.checksumController.saveChecksumFile(algorithm, fileName);
+              },
+              onVerify: (content) => shellState.checksumController.verifyAgainst(content),
+              onCancel: () => shellState.checksumController.cancelChecksums(),
+              autoOpen: shellState.checksumAutoOpen,
+              onAutoOpenChange: (value) => {
+                shellState.checksumAutoOpen = value;
+                writeChecksumAutoOpen(value);
+              },
+            }),
+            buttons: [
+              {
+                label: t('button', 'close'),
+                onclick: () => {
+                  shellState.checksumDialogOpen = false;
+                  // Finished results are discarded on close; a running job is left alone.
+                  if (shellState.checksumState.isComplete) {
+                    shellState.checksumController.closeChecksums();
+                  }
+                },
+              },
+            ],
+          }),
           m(SaveSnapshotDialog, {
             request: shellState.saveSnapshotRequest,
             onConfirm: (fileName, withChecksums) => {

@@ -74,6 +74,7 @@ import type {
   ExecuteKnowledgeSearchRequest,
   ExportCorpusThemesRequest,
   ExportCorpusThemesResponse,
+  FileApprovalAnswer,
   FileAssistantEvent,
   FileAssistantRequest,
   FileDiffOptions,
@@ -1885,6 +1886,10 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   cancelChatReply(requestId: string): Promise<void> {
     return invoke<void>('cancel_chat_reply', { request: { requestId } });
+  }
+
+  decideFileApproval(answer: FileApprovalAnswer): Promise<boolean> {
+    return invoke<boolean>('decide_file_approval', { answer });
   }
 
   generateImages(request: GenerateImagesRequest, _signal?: AbortSignal): Promise<ImageBatch> {

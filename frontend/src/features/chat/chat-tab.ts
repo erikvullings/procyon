@@ -18,10 +18,11 @@ import {
 } from '../../components/tabler-icons';
 import { tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
-import type { ChatConversationSummary, ThinkingEffort } from '../../models';
+import type { ChatConversationSummary, FileApprovalDecision, ThinkingEffort } from '../../models';
 import { isThinkingEffort, THINKING_EFFORTS } from '../../models/llm-profile';
 import { handleTextareaLineKey } from '../../utilities/textarea-line-key';
 import { safeMarkdownHtml } from '../editor/markdown-preview';
+import { diffView, fileApprovalCard } from '../file-approval/file-approval-card';
 import { thinkingLabel } from '../settings/llm-role-management';
 import { CHAT_IMAGE_MAX_COUNT, type PastedImage, pastedImageFiles } from './chat-image';
 import {
@@ -60,6 +61,8 @@ export interface ChatTabAttrs {
   readonly onSend: (draft: string) => void;
   readonly onStop: () => void;
   readonly onRetry: () => void;
+  /** Answers a file change the reply waits for (task 0371). */
+  readonly onApprove: (approvalId: string, decision: FileApprovalDecision) => void;
   /** Lets the model look into the folder pane's folder, notes and skills, or stops it. */
   readonly onToggleTools: () => void;
   /** Chooses this chat's thinking effort; `undefined` goes back to the chat role's default. */
@@ -410,6 +413,22 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
                     entry.steps.map((step) => m('span.fm-chat-step', step)),
                   )
                 : undefined,
+              // What the reply changed, and what it waits to change (task 0371).
+              entry.changes?.map((change) =>
+                m('details.fm-chat-change', [
+                  m('summary', [
+                    t('chat', 'changedFile', { path: change.path }),
+                    ' ',
+                    m('span.fm-terminal-diff-added', `+${change.added}`),
+                    ' ',
+                    m('span.fm-terminal-diff-removed', `−${change.removed}`),
+                  ]),
+                  diffView(change.diff),
+                ]),
+              ),
+              entry.approvals?.map((approval) =>
+                fileApprovalCard(approval, (decision) => attrs.onApprove(approval.id, decision)),
+              ),
               entry.streamedText
                 ? m('.fm-chat-message.fm-chat-message-assistant.fm-chat-streaming', [
                     m('span.fm-chat-author', t('chat', 'assistant')),

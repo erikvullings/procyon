@@ -121,6 +121,10 @@ pub struct ChatReplyRequestDto {
     /// Whether the model may read public web pages with `web_fetch` (task 0363).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub allow_web: bool,
+    /// Whether the model may create and edit files in `tools_folder` with `write_file` and
+    /// `edit_file`, each after the person approved it (task 0371).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub allow_file_writes: bool,
     /// The conversation's thinking effort (task 0361); absent uses the chat role's default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thinking: Option<crate::ThinkingEffortDto>,
@@ -187,6 +191,25 @@ pub enum ChatReplyEventDto {
     NoteProposal {
         /// The proposed note.
         proposal: NoteProposalDto,
+    },
+    /// A file change waits for the person's answer (task 0371); the reply goes on once they
+    /// answer with the file-approval call. Not saved with the reply.
+    Approval {
+        /// The change to approve.
+        approval: crate::FileApprovalDto,
+    },
+    /// A file was changed after the person approved it (task 0371).
+    FileChanged {
+        /// The file, relative to the folder.
+        path: String,
+        /// The change as a unified diff.
+        diff: String,
+        /// Lines added.
+        added: u32,
+        /// Lines removed.
+        removed: u32,
+        /// Whether the file is new.
+        created: bool,
     },
     /// The whole reply, saved with the conversation. It replaces the fragments.
     Done {
