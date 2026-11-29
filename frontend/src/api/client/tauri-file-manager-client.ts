@@ -142,6 +142,7 @@ import type {
   LlmRoles,
   LoadEditableFileRequest,
   Location,
+  McpServerStatus,
   MoveSemanticDataRequest,
   MusicDuplicatePage,
   NavigateRequest,
@@ -1893,6 +1894,16 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   decideFileApproval(answer: FileApprovalAnswer): Promise<boolean> {
     return invoke<boolean>('decide_file_approval', { answer });
+  }
+
+  mcpServerStatus(): Promise<McpServerStatus[]> {
+    return invoke<McpServerStatus[]>('mcp_server_status');
+  }
+
+  storeMcpSecret(label: string, value: string): Promise<string> {
+    return invoke<{ secret: string }>('store_mcp_secret', { request: { label, value } }).then(
+      (reference) => reference.secret,
+    );
   }
 
   generateImages(request: GenerateImagesRequest, _signal?: AbortSignal): Promise<ImageBatch> {

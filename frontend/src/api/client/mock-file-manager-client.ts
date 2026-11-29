@@ -131,6 +131,7 @@ import type {
   LlmRoles,
   LoadEditableFileRequest,
   Location,
+  McpServerStatus,
   MoveSemanticDataRequest,
   MusicDuplicatePage,
   NavigateRequest,
@@ -1353,6 +1354,14 @@ export class MockFileManagerClient implements FileManagerClient {
 
   decideFileApproval(answer: FileApprovalAnswer): Promise<boolean> {
     return this.semanticClient.decideFileApproval(answer);
+  }
+
+  mcpServerStatus(): Promise<McpServerStatus[]> {
+    return this.semanticClient.mcpServerStatus();
+  }
+
+  storeMcpSecret(label: string, value: string): Promise<string> {
+    return this.semanticClient.storeMcpSecret(label, value);
   }
 
   generateImages(request: GenerateImagesRequest, signal?: AbortSignal): Promise<ImageBatch> {

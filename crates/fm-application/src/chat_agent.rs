@@ -19,10 +19,10 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::agent_host::{
-    ApprovalBroker, ApprovalOwner, ChangeScope, ConversationGrants, FolderChanges, FolderTools,
-    GrantAccess, ModelSideCalls, NamedHost, READ_FILE_DESCRIPTION, SkillFolderDocuments,
-    SkillScope, WebReader, approval_dto, chat_failure, generation_parts, line_counts,
-    note_proposal_dto, project_context, tool_calling,
+    ApprovalBroker, ApprovalOwner, Approver, ChangeScope, ConversationGrants, FolderChanges,
+    FolderTools, GrantAccess, ModelSideCalls, NamedHost, READ_FILE_DESCRIPTION,
+    SkillFolderDocuments, SkillScope, SourceApprovals, WebReader, approval_dto, chat_failure,
+    generation_parts, line_counts, note_proposal_dto, project_context, tool_calling,
 };
 use crate::chat::ChatGenerator;
 use crate::llm_profiles::{
@@ -66,6 +66,8 @@ pub(crate) struct ChatTooling<'a> {
     pub(crate) approvals: &'a ApprovalBroker,
     /// What the person allowed for the file changes of each conversation.
     pub(crate) grants: &'a ConversationGrants,
+    /// The tools of the running MCP servers (task 0370).
+    pub(crate) sources: &'a fm_agent::SourceRegistry,
 }
 
 /// How a chat turn with tools ended.
@@ -126,6 +128,8 @@ pub(crate) async fn run(
     }
     let web = WebReader::new(tooling.providers).allowing(input.named_hosts);
     registry.describe("read_file", READ_FILE_DESCRIPTION);
+    // Tools from MCP servers the person turned on (task 0370).
+    let installed = tooling.sources.install(&mut registry);
     let files = FolderTools::open(tooling.providers, input.folder);
     let project = project_context(
         tooling.skills,
@@ -144,6 +148,10 @@ pub(crate) async fn run(
     } else {
         NO_FILE_CHANGES_INTRO
     });
+    if installed.tools > 0 {
+        base.push_str("\n\n");
+        base.push_str(fm_agent::UNTRUSTED_RESULTS_NOTE);
+    }
     if !project.instructions.is_empty() {
         base.push_str("\n\n");
         base.push_str(&project.instructions);
@@ -165,6 +173,7 @@ pub(crate) async fn run(
     let grants = tooling.grants.of(input.conversation);
     // A new question starts with fresh limits; only a conversation-wide grant survives.
     grants.with(&mut |grants| grants.new_question());
+    let approver = Approver::new(tooling.approvals, &input.owner);
     let changes = FolderChanges::new(ChangeScope {
         providers: tooling.providers,
         host: files.host(),
@@ -173,12 +182,16 @@ pub(crate) async fn run(
         question: input.question,
         auto_approve: input.auto_approve,
         grants: &grants,
-        approvals: tooling.approvals,
-        owner: &input.owner,
+        approver: &approver,
     });
+    let source_approvals = SourceApprovals {
+        approver: &approver,
+        grants: &grants,
+    };
     let ctx = ToolContext {
         notes: tooling.notes,
         files: Some(&files),
+        source_gate: Some(&source_approvals),
         changes: input
             .allow_file_writes
             .then_some(&changes as &dyn fm_agent::FileChanges),
@@ -194,6 +207,10 @@ pub(crate) async fn run(
         ..TurnOptions::default()
     };
     let mut steps = Vec::new();
+    for note in installed.notes {
+        steps.push(truncate_to_bytes(&note, MAX_STEP_BYTES).to_owned());
+        on_event(ChatReplyEventDto::Step { text: note });
+    }
     let end = run_turn(&mut turn, &registry, &ctx, &options, &mut |event| {
         on_event(match event {
             TurnEvent::Line(text) => ChatReplyEventDto::Delta {

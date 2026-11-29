@@ -6036,6 +6036,7 @@ describe('AppShell', () => {
       semanticMaxSourceMib: 64,
       pictureInfo: DEFAULT_PICTURE_INFO_SETTINGS,
       documentHub: DEFAULT_DOCUMENT_HUB_SETTINGS,
+      mcpServers: [],
       semanticThemeRootIds: [],
       quickFilterMatchMode: 'fuzzy',
       terminalShellIntegration: 'unset',

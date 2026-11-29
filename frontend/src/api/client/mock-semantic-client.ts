@@ -64,6 +64,7 @@ import type {
   LlmProfileTestResult,
   LlmRole,
   LlmRoles,
+  McpServerStatus,
   MoveSemanticDataRequest,
   ParseKnowledgeQueryRequest,
   PlanKnowledgeSearchRequest,
@@ -1483,6 +1484,14 @@ export class MockSemanticClient implements SemanticClient {
 
   decideFileApproval(_answer: FileApprovalAnswer): Promise<boolean> {
     return Promise.resolve(false);
+  }
+
+  mcpServerStatus(): Promise<McpServerStatus[]> {
+    return Promise.resolve([]);
+  }
+
+  storeMcpSecret(_label: string, _value: string): Promise<string> {
+    return Promise.resolve(crypto.randomUUID());
   }
 
   listImagePrompts(signal?: AbortSignal): Promise<ImagePrompt[]> {

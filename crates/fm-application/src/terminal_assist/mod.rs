@@ -36,10 +36,10 @@ use tokio_util::sync::CancellationToken;
 use fm_agent::newest_bytes;
 
 use crate::agent_host::{
-    ApprovalBroker, ApprovalOwner, ChangeScope, Documents, FolderChanges, FolderTools, GrantAccess,
-    Grants, ModelSideCalls, ProjectContext, SkillFolderDocuments, SkillScope, ToolHost,
-    approval_dto, chat_failure, generation_parts, is_document, note_proposal_dto, project_context,
-    tool_calling,
+    ApprovalBroker, ApprovalOwner, Approver, ChangeScope, Documents, FolderChanges, FolderTools,
+    GrantAccess, Grants, ModelSideCalls, ProjectContext, SkillFolderDocuments, SkillScope,
+    SourceApprovals, ToolHost, approval_dto, chat_failure, generation_parts, is_document,
+    note_proposal_dto, project_context, tool_calling,
 };
 use crate::chat::ChatGenerator;
 use crate::llm_profiles::{LlmChatGeneration, LlmRole, ReplyFormat, ThinkingRequest};
@@ -140,6 +140,8 @@ pub(crate) struct TerminalHost<'a> {
     pub(crate) sessions: &'a Sessions,
     /// The file changes waiting for the person's answer (task 0371).
     pub(crate) approvals: &'a ApprovalBroker,
+    /// The tools of the running MCP servers (task 0370).
+    pub(crate) sources: &'a fm_agent::SourceRegistry,
     /// The notes folder, when set up.
     pub(crate) notes: Option<&'a dyn NotesAccess>,
     /// The skill headers remembered between requests.
@@ -350,7 +352,13 @@ async fn ask_turn(
         // Off: the model is not told about a tool it may not use (task 0363).
         registry.remove("web_fetch");
     }
+    // Tools from MCP servers the person turned on (task 0370).
+    let installed = terminal.sources.install(&mut registry);
     let mut steps = Vec::new();
+    for note in installed.notes {
+        steps.push(note.clone());
+        on_event(TerminalAssistEventDto::Step { text: note });
+    }
     let mut question_text = String::new();
 
     let folder_key = request.working_directory.as_str();
@@ -436,6 +444,10 @@ async fn ask_turn(
                      and returns its path relative to the session root.",
                 );
             }
+            if installed.tools > 0 {
+                prompt.push_str("\n\n");
+                prompt.push_str(fm_agent::UNTRUSTED_RESULTS_NOTE);
+            }
             profile.append_prompt_notes(&mut prompt);
             prompt
         },
@@ -454,6 +466,7 @@ async fn ask_turn(
     );
     let owner = ApprovalOwner::new(id.as_str());
     let grants = SessionGrants { sessions, id: &id };
+    let approver = Approver::new(terminal.approvals, &owner);
     let changes = FolderChanges::new(ChangeScope {
         providers,
         host,
@@ -462,12 +475,16 @@ async fn ask_turn(
         question: &question_text,
         auto_approve: request.auto_approve,
         grants: &grants,
-        approvals: terminal.approvals,
-        owner: &owner,
+        approver: &approver,
     });
+    let source_approvals = SourceApprovals {
+        approver: &approver,
+        grants: &grants,
+    };
     let ctx = ToolContext {
         notes,
         files: Some(&files),
+        source_gate: Some(&source_approvals),
         changes: request
             .allow_file_writes
             .then_some(&changes as &dyn FileChanges),
@@ -778,6 +795,11 @@ mod tests {
         INDEX.get_or_init(|| Arc::new(SkillIndex::new()))
     }
 
+    fn sources() -> &'static fm_agent::SourceRegistry {
+        static SOURCES: std::sync::OnceLock<fm_agent::SourceRegistry> = std::sync::OnceLock::new();
+        SOURCES.get_or_init(fm_agent::SourceRegistry::new)
+    }
+
     fn approvals() -> &'static ApprovalBroker {
         static BROKER: std::sync::OnceLock<ApprovalBroker> = std::sync::OnceLock::new();
         BROKER.get_or_init(ApprovalBroker::default)
@@ -792,6 +814,7 @@ mod tests {
             providers,
             sessions,
             approvals: approvals(),
+            sources: sources(),
             notes,
             skills: skill_index(),
             records: None,

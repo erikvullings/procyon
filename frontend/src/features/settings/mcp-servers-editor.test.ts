@@ -1,0 +1,128 @@
+import m from 'mithril';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MockFileManagerClient } from '../../api/client/mock-file-manager-client';
+import type { McpServerSettings } from '../../models';
+import { McpServersEditor, transportSummary } from './mcp-servers-editor';
+
+const stdioServer: McpServerSettings = {
+  name: 'files',
+  transport: { kind: 'stdio', command: 'npx', args: ['-y', 'files-server'], env: [] },
+  enabled: false,
+  trusted: false,
+};
+
+let root: HTMLDivElement;
+
+beforeEach(() => {
+  root = document.createElement('div');
+  document.body.appendChild(root);
+});
+
+afterEach(() => {
+  m.mount(root, null);
+  root.remove();
+});
+
+function render(
+  client: MockFileManagerClient,
+  servers: readonly McpServerSettings[],
+  onChange: (servers: readonly McpServerSettings[]) => void,
+): void {
+  // Like the settings editor, the parent keeps the list and redraws with what the editor reports.
+  let shown = servers;
+  m.mount(root, {
+    view: () =>
+      m(McpServersEditor, {
+        client,
+        servers: shown,
+        onChange: (next) => {
+          shown = next;
+          onChange(next);
+        },
+      }),
+  });
+  m.redraw.sync();
+}
+
+/** Types into the `index`-th field matching `selector`. */
+function type(selector: string, value: string, index = 0): void {
+  const input = root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(selector)[index];
+  if (input === undefined) throw new Error(`no ${selector} at ${index}`);
+  input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  m.redraw.sync();
+}
+
+function button(label: string): HTMLElement {
+  const found = [...root.querySelectorAll<HTMLElement>('button, a')].find(
+    (element) => element.textContent?.trim() === label,
+  );
+  if (found === undefined) throw new Error(`no button ${label}`);
+  return found;
+}
+
+describe('McpServersEditor', () => {
+  it('lists a server with how it is reached, never a secret', () => {
+    render(new MockFileManagerClient(), [stdioServer], vi.fn());
+    expect(root.textContent).toContain('files');
+    expect(root.textContent).toContain('npx -y files-server');
+    expect(
+      transportSummary({
+        ...stdioServer,
+        transport: { kind: 'http', url: 'https://x/mcp', headers: [] },
+      }),
+    ).toBe('https://x/mcp');
+  });
+
+  it('adds a server that is off and untrusted, keeping its secret in the credential store', async () => {
+    const client = new MockFileManagerClient();
+    const store = vi.spyOn(client, 'storeMcpSecret').mockResolvedValue('ref-1');
+    const changes: (readonly McpServerSettings[])[] = [];
+    render(client, [], (servers) => changes.push(servers));
+    type('input[type=text]', 'notes');
+    // With the program type chosen, the second text field is the command.
+    type('input[type=text]', 'my-server', 1);
+    button('Add environment value').click();
+    m.redraw.sync();
+    type('.fm-mcp-secret input', 'API_KEY', 0);
+    type('.fm-mcp-secret input', 'hunter2', 1);
+
+    button('Add server').click();
+    await vi.waitFor(() => expect(changes).toHaveLength(1));
+    expect(store).toHaveBeenCalledWith('MCP notes: API_KEY', 'hunter2');
+    expect(changes[0]).toEqual([
+      {
+        name: 'notes',
+        transport: {
+          kind: 'stdio',
+          command: 'my-server',
+          args: [],
+          env: [{ name: 'API_KEY', secret: 'ref-1' }],
+        },
+        enabled: false,
+        trusted: false,
+      },
+    ]);
+    // The secret value is in no setting.
+    expect(JSON.stringify(changes[0])).not.toContain('hunter2');
+  });
+
+  it('refuses a name that is invalid or already used, and nothing is stored', async () => {
+    const client = new MockFileManagerClient();
+    const store = vi.spyOn(client, 'storeMcpSecret');
+    const onChange = vi.fn();
+    render(client, [stdioServer], onChange);
+    type('input[type=text]', 'FILES');
+    button('Add server').click();
+    await vi.waitFor(() => expect(root.querySelector('.fm-mcp-error')).not.toBeNull());
+    expect(onChange).not.toHaveBeenCalled();
+    expect(store).not.toHaveBeenCalled();
+  });
+
+  it('removes a server', () => {
+    const onChange = vi.fn();
+    render(new MockFileManagerClient(), [stdioServer], onChange);
+    button('Remove').click();
+    expect(onChange).toHaveBeenCalledWith([]);
+  });
+});

@@ -50,6 +50,7 @@ import { keybindingGroups } from './keybinding-list';
 import { type LlmDiscoveredEndpoint, LlmDiscovery } from './llm-discovery';
 import { LlmProfileManagement, type LlmProfileManagementAttrs } from './llm-profile-management';
 import { LlmRoleManagement } from './llm-role-management';
+import { McpServersEditor } from './mcp-servers-editor';
 import {
   SemanticComponentManagement,
   type SemanticComponentManagementAttrs,
@@ -981,6 +982,13 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                           ]),
 
                           m(ToolCallingStatus, { client: current.client }),
+
+                          m(McpServersEditor, {
+                            client: current.client,
+                            servers: activeDraft.mcpServers,
+                            onChange: (mcpServers: Settings['mcpServers']) =>
+                              update(current, { mcpServers }),
+                          }),
 
                           m('.row', [
                             m('.col.s12.fm-settings-terminal-apps', [

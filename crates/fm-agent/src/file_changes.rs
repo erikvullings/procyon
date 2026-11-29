@@ -19,6 +19,8 @@ pub enum ApprovalKind {
     Edit,
     /// A new file.
     Create,
+    /// A call of a tool from outside the app (task 0370); the diff holds its arguments.
+    ToolCall,
 }
 
 /// A change waiting for the person's answer. The host's [`FileChanges`] makes one, announces it with

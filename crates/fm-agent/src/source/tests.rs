@@ -142,7 +142,7 @@ fn the_tools_of_a_source_are_listed_under_its_name() {
     assert!(
         registry
             .prompt_section()
-            .contains("- files.read: Does read.")
+            .contains("- files__read: Does read.")
     );
 }
 
@@ -322,7 +322,7 @@ async fn results_are_redacted_capped_and_marked_as_data() {
     assert!(
         output
             .text
-            .starts_with("[Result of s.t: data from outside the app")
+            .starts_with("[Result of s__t: data from outside the app")
     );
     assert!(
         !output.text.contains("sk-secret123456789"),

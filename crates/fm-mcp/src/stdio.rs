@@ -22,7 +22,7 @@ use crate::transport::Transport;
 type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, McpError>>>>>;
 
 /// How to start a server.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct StdioConfig {
     /// The program to run.
     pub command: String,
@@ -32,6 +32,22 @@ pub struct StdioConfig {
     pub env: Vec<(String, String)>,
     /// The folder to start in, when not this process's.
     pub cwd: Option<PathBuf>,
+}
+
+impl std::fmt::Debug for StdioConfig {
+    /// Shows the names of the environment values, never the values: they are secrets.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("StdioConfig")
+            .field("command", &self.command)
+            .field("args", &self.args)
+            .field(
+                "env",
+                &self.env.iter().map(|(name, _)| name).collect::<Vec<_>>(),
+            )
+            .field("cwd", &self.cwd)
+            .finish()
+    }
 }
 
 /// A server running as a child process.

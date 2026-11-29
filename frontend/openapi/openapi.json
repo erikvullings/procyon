@@ -5248,6 +5248,65 @@
         }
       }
     },
+    "/api/v1/mcp/secrets": {
+      "post": {
+        "summary": "Keeps a secret value of an MCP server in the credential store and returns its reference. The\nvalue is never returned.",
+        "operationId": "storeMcpSecret",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StoreMcpSecretRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The reference to put in the server's settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpSecretDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The secret is empty or too long",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/mcp/servers/status": {
+      "get": {
+        "summary": "Where each configured MCP server stands.",
+        "operationId": "mcpServerStatus",
+        "responses": {
+          "200": {
+            "description": "One entry per configured server",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/McpServerStatusDto"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/media": {
       "get": {
         "summary": "Streams a file, honouring HTTP `Range` requests.",
@@ -15506,7 +15565,8 @@
         "description": "Whether an approval changes a file or creates one.",
         "enum": [
           "edit",
-          "create"
+          "create",
+          "toolCall"
         ]
       },
       "FileAssistantEventDto": {
@@ -21201,6 +21261,175 @@
             "description": "Raster tile template with `{z}`, `{x}` and `{y}`."
           }
         }
+      },
+      "McpSecretDto": {
+        "type": "object",
+        "description": "The reference to a stored secret, to put in the server's settings.",
+        "required": [
+          "secret"
+        ],
+        "properties": {
+          "secret": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The credential reference."
+          }
+        }
+      },
+      "McpSecretSettingDto": {
+        "type": "object",
+        "description": "A secret value of an MCP server: the variable or header it is for, and the credential store's\nreference to it. The value itself is never sent back.",
+        "required": [
+          "name",
+          "secret"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The environment variable or HTTP header the value goes into."
+          },
+          "secret": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The credential reference returned when the value was stored."
+          }
+        }
+      },
+      "McpServerSettingsDto": {
+        "type": "object",
+        "description": "One configured MCP server (task 0370).",
+        "required": [
+          "name",
+          "transport"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the app connects to it. Off for a new server."
+          },
+          "name": {
+            "type": "string",
+            "description": "Names its tools: letters, digits, `_` and `-`."
+          },
+          "transport": {
+            "$ref": "#/components/schemas/McpTransportSettingsDto",
+            "description": "How to reach it."
+          },
+          "trusted": {
+            "type": "boolean",
+            "description": "Whether its read-only tools may run without asking."
+          }
+        }
+      },
+      "McpServerStateDto": {
+        "type": "string",
+        "description": "Where a configured server stands.",
+        "enum": [
+          "disabled",
+          "connecting",
+          "connected",
+          "reconnecting",
+          "unavailable",
+          "stopped"
+        ]
+      },
+      "McpServerStatusDto": {
+        "type": "object",
+        "description": "The state of one configured MCP server, for the settings page.",
+        "required": [
+          "name",
+          "state",
+          "tools"
+        ],
+        "properties": {
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The last failure or the attempt under way, when there is one."
+          },
+          "name": {
+            "type": "string",
+            "description": "The server's name in the settings."
+          },
+          "state": {
+            "$ref": "#/components/schemas/McpServerStateDto",
+            "description": "Where it stands."
+          },
+          "tools": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many tools it offers while connected.",
+            "minimum": 0
+          }
+        }
+      },
+      "McpTransportSettingsDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A program the backend starts, which talks over standard input and output.",
+            "required": [
+              "command",
+              "kind"
+            ],
+            "properties": {
+              "args": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Its arguments."
+              },
+              "command": {
+                "type": "string",
+                "description": "The program."
+              },
+              "env": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/McpSecretSettingDto"
+                },
+                "description": "Environment values, held in the credential store."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "stdio"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A server reached over streamable HTTP.",
+            "required": [
+              "url",
+              "kind"
+            ],
+            "properties": {
+              "headers": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/McpSecretSettingDto"
+                },
+                "description": "Headers sent with every request, held in the credential store."
+              },
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "http"
+                ]
+              },
+              "url": {
+                "type": "string",
+                "description": "The endpoint."
+              }
+            }
+          }
+        ],
+        "description": "How an MCP server is reached."
       },
       "MediaMetadataDto": {
         "type": "object",
@@ -29364,6 +29593,13 @@
             "$ref": "#/components/schemas/MapSettingsDto",
             "description": "Basemap of the shared map component (task 0275)."
           },
+          "mcpServers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/McpServerSettingsDto"
+            },
+            "description": "MCP servers whose tools the agent may use (task 0370)."
+          },
           "multiRenamePresets": {
             "type": "array",
             "items": {
@@ -30898,6 +31134,24 @@
             "type": "string",
             "format": "uuid",
             "description": "The started job's identifier, used to page and cancel."
+          }
+        }
+      },
+      "StoreMcpSecretRequestDto": {
+        "type": "object",
+        "description": "A secret value to keep in the credential store (an environment value or an HTTP credential of an\nMCP server). The value is never returned and never printed.",
+        "required": [
+          "label",
+          "value"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "description": "What the credential store's own UI shows for it, for example `MCP files: API_KEY`."
+          },
+          "value": {
+            "type": "string",
+            "description": "The secret itself."
           }
         }
       },

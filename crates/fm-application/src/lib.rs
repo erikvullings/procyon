@@ -57,6 +57,7 @@ mod link_extract;
 mod link_operation;
 pub mod llm_profiles;
 mod map_tiles;
+mod mcp;
 pub mod media_stream;
 pub mod model_thinking;
 pub mod rejection;

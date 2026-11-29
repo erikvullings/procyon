@@ -609,4 +609,4 @@ subtask block (0299–0303) and the earlier corpus-themes follow-ups.
 - [x] 0371 In-loop file approvals, shared by chat and terminal *(backend, agent, frontend, medium — edit_file/write_file run in the turn behind one approval event and `decide_approval`; the chat can change files like the terminal; needs 0367)*
 - [x] 0368 Structured final answers from agent turns *(backend, agent, medium — output schema with reprompts and no unvalidated answers; 0326 adopts it; needs 0341)*
 - [x] 0369 Full JSON Schema validation of tool arguments *(backend, agent, low — validate after alias and repair, before the tool runs; needs 0360)*
-- [ ] 0370 Refreshable tool sources for the agent, including MCP *(backend, agent, settings, medium — generation tokens and liveness; MCP client with per-server trust and approval; needs 0339)*
+- [x] 0370 Refreshable tool sources for the agent, including MCP *(backend, agent, settings, medium — generation tokens and liveness; MCP client with per-server trust and approval; needs 0339)*

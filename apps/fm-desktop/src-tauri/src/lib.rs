@@ -677,6 +677,8 @@ pub fn run() {
             commands::set_spotlight_comment,
             commands::get_settings,
             commands::update_settings,
+            commands::mcp_server_status,
+            commands::store_mcp_secret,
             commands::list_directory,
             commands::list_directory_children,
             commands::refresh_directory,
@@ -961,6 +963,11 @@ pub fn run() {
                     .semantic_ocr_shutdown
                     .cancel();
             }
+            // A stdio MCP server is a child process: it stops with the app (task 0370).
+            if matches!(event, tauri::RunEvent::Exit) {
+                let service = std::sync::Arc::clone(&app_handle.state::<AppState>().service);
+                tauri::async_runtime::block_on(async move { service.shutdown_mcp().await });
+            }
             // Fires when macOS reactivates the app (Dock icon, `open -a`) while it has no
             // visible windows - the ordinary state after closing the last window without
             // quitting (see `commands::open_startup_windows`'s doc comment for why this matters:
@@ -1163,6 +1170,8 @@ mod tests {
                 commands::set_spotlight_comment,
                 commands::get_settings,
                 commands::update_settings,
+                commands::mcp_server_status,
+                commands::store_mcp_secret,
                 commands::list_directory,
                 commands::list_directory_children,
                 commands::refresh_directory,

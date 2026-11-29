@@ -33,15 +33,18 @@ fn prose_and_non_objects_are_not_answers() {
 }
 
 #[test]
-fn the_output_tool_is_renamed_on_a_collision() {
+fn a_taken_name_is_an_error_and_the_host_can_pick_another() {
     let mut registry = ToolRegistry::<()>::new();
     let first = registry.register_output::<Plan>().unwrap();
     assert_eq!(first.name(), "final_answer");
-    let second = registry.register_output::<Plan>();
-    // The same name is replaced only if free; a second one gets the next name.
-    assert!(second.is_ok());
-    assert_eq!(second.unwrap().name(), "final_answer_2");
-    assert!(registry.contains("final_answer") && registry.contains("final_answer_2"));
+    // Nothing is renamed behind the host's back.
+    assert_eq!(
+        registry.register_output::<Plan>().err(),
+        Some(OutputNameTaken)
+    );
+    let second = registry.register_output_as::<Plan>("finish").unwrap();
+    assert_eq!(second.name(), "finish");
+    assert!(registry.contains("final_answer") && registry.contains("finish"));
 }
 
 #[test]

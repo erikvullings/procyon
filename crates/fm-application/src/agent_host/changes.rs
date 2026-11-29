@@ -12,16 +12,13 @@ use fm_agent::{
 use fm_transport_dto::{FileApprovalDecisionDto, FileApprovalDto, FileApprovalKindDto};
 use fm_vfs::ProviderRegistry;
 
-use super::approvals::{ApprovalBroker, ApprovalOwner};
+use super::approver::{Answer, Approver};
 use super::edit::{self, PendingEdit};
 use super::sandbox::ToolHost;
 use super::write::{
     FileWriter, MAX_BYTES_PER_QUESTION, MAX_FILES_PER_QUESTION, WriteError, check,
     explicit_destination,
 };
-
-/// How long a change waits for an answer before it counts as declined.
-const APPROVAL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15 * 60);
 
 /// How long what the person allowed lasts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -61,6 +58,8 @@ pub(crate) struct Grants {
     write: Option<(FolderKey, GrantScope)>,
     written_files: usize,
     written_bytes: usize,
+    /// Source tools (`<source>.<tool>`) the person allowed for the rest of the session.
+    tools: std::collections::BTreeSet<String>,
 }
 
 impl Grants {
@@ -78,6 +77,17 @@ impl Grants {
         }
         self.written_files = 0;
         self.written_bytes = 0;
+    }
+
+    /// Whether the person allowed this source tool for the session (task 0370).
+    pub(super) fn tool_granted(&self, tool: &str) -> bool {
+        self.tools.contains(tool)
+    }
+
+    /// Allows a source tool for the rest of the session. "This question" is not a standing choice
+    /// for code from outside the app.
+    pub(super) fn grant_tool(&mut self, tool: &str) {
+        self.tools.insert(tool.to_owned());
     }
 
     fn edits_granted(&self) -> bool {
@@ -116,10 +126,26 @@ pub(crate) trait GrantAccess: Send + Sync {
     fn with(&self, access: &mut dyn FnMut(&mut Grants));
 }
 
-fn read<T>(grants: &dyn GrantAccess, read: impl Fn(&Grants) -> T) -> T {
+pub(super) fn read<T>(grants: &dyn GrantAccess, read: impl Fn(&Grants) -> T) -> T {
     let mut value = None;
     grants.with(&mut |grants| value = Some(read(grants)));
     value.expect("the grants were read")
+}
+
+/// What kind of change is asked about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ChangeKind {
+    Edit,
+    Create,
+}
+
+impl ChangeKind {
+    fn approval_kind(self) -> ApprovalKind {
+        match self {
+            Self::Edit => ApprovalKind::Edit,
+            Self::Create => ApprovalKind::Create,
+        }
+    }
 }
 
 /// The grants of every chat conversation (the terminal keeps its own in the session).
@@ -174,11 +200,8 @@ pub(crate) struct FolderChanges<'a> {
     question: &'a str,
     auto_approve: bool,
     grants: &'a dyn GrantAccess,
-    approvals: &'a ApprovalBroker,
-    /// The request that asks; its approvals are declined when it stops.
-    owner: &'a ApprovalOwner,
-    /// Asks one person at a time even when edits of different files run together.
-    asking: tokio::sync::Mutex<()>,
+    /// Asks the person; shared with the request's other questions.
+    approver: &'a Approver<'a>,
 }
 
 /// What a change needs besides its own text.
@@ -192,14 +215,11 @@ pub(crate) struct ChangeScope<'a> {
     pub(crate) question: &'a str,
     pub(crate) auto_approve: bool,
     pub(crate) grants: &'a dyn GrantAccess,
-    pub(crate) approvals: &'a ApprovalBroker,
-    pub(crate) owner: &'a ApprovalOwner,
+    pub(crate) approver: &'a Approver<'a>,
 }
 
 impl<'a> FolderChanges<'a> {
     pub(crate) fn new(scope: ChangeScope<'a>) -> Self {
-        // A new request may ask, even if the owner's last one was stopped.
-        scope.approvals.reopen_owner(scope.owner);
         let working_directory = scope.working_directory.unwrap_or(scope.tools_folder);
         Self {
             providers: scope.providers,
@@ -209,9 +229,7 @@ impl<'a> FolderChanges<'a> {
             question: scope.question,
             auto_approve: scope.auto_approve,
             grants: scope.grants,
-            approvals: scope.approvals,
-            owner: scope.owner,
-            asking: tokio::sync::Mutex::new(()),
+            approver: scope.approver,
         }
     }
 
@@ -220,57 +238,47 @@ impl<'a> FolderChanges<'a> {
     async fn approved(
         &self,
         ctx: &ToolContext<'_>,
-        kind: ApprovalKind,
+        kind: ChangeKind,
         change: &FileChange,
         bytes: usize,
         allowed: bool,
     ) -> bool {
-        // One card at a time; a grant given for the one before covers the ones waiting.
-        let _one_at_a_time = self.asking.lock().await;
         let granted = || match kind {
-            ApprovalKind::Edit => read(self.grants, Grants::edits_granted),
-            ApprovalKind::Create => read(self.grants, |grants| {
+            ChangeKind::Edit => read(self.grants, Grants::edits_granted),
+            ChangeKind::Create => read(self.grants, |grants| {
                 grants.writes_granted(&self.folder_key)
             }),
         };
-        if allowed || self.auto_approve || granted() {
+        if allowed || self.auto_approve {
             return true;
         }
-        if self.approvals.is_stopped(self.owner) {
-            return false;
-        }
-        let waiter = self.approvals.expect(self.owner);
-        ctx.announce(FileApproval {
-            id: waiter.id().to_owned(),
-            kind,
+        let approval = FileApproval {
+            id: String::new(),
+            kind: kind.approval_kind(),
             path: change.path.clone(),
             diff: change.diff.clone(),
             added: change.added,
             removed: change.removed,
             bytes,
-        });
-        // A request that ended while waiting (a closed tab, a dropped connection) never answers.
-        let decision = tokio::time::timeout(APPROVAL_TIMEOUT, waiter.answer())
-            .await
-            .unwrap_or(FileApprovalDecisionDto::Decline);
-        let scope = GrantScope::of(decision);
-        if decision == FileApprovalDecisionDto::Decline {
-            // The model is told to stop, so the changes queued behind this one are declined too
-            // instead of asking again.
-            self.approvals.decline_owner(self.owner);
-            return false;
+        };
+        match self.approver.ask(ctx, approval, &granted).await {
+            Answer::AlreadyAllowed => true,
+            Answer::No => false,
+            Answer::Yes(decision) => {
+                let scope = GrantScope::of(decision);
+                self.grants.with(&mut |grants| match kind {
+                    ChangeKind::Edit => grants.grant_edits(scope),
+                    ChangeKind::Create => grants.grant_writes(&self.folder_key, scope),
+                });
+                true
+            }
         }
-        self.grants.with(&mut |grants| match kind {
-            ApprovalKind::Edit => grants.grant_edits(scope),
-            ApprovalKind::Create => grants.grant_writes(&self.folder_key, scope),
-        });
-        true
     }
 
     async fn write_edit(&self, ctx: &ToolContext<'_>, pending: &PendingEdit) -> ToolOutput {
         let bytes = pending.change.after_len;
         if !self
-            .approved(ctx, ApprovalKind::Edit, &pending.change, bytes, false)
+            .approved(ctx, ChangeKind::Edit, &pending.change, bytes, false)
             .await
         {
             return ToolOutput::new(
@@ -308,7 +316,7 @@ impl FileChanges for FolderChanges<'_> {
         // A file the person named in their own words is created without asking, under that name.
         let explicit = explicit_destination(self.question, name);
         if !self
-            .approved(ctx, ApprovalKind::Create, &shown, content.len(), explicit)
+            .approved(ctx, ChangeKind::Create, &shown, content.len(), explicit)
             .await
         {
             return ToolOutput::new(
@@ -355,6 +363,7 @@ pub(crate) fn approval_dto(approval: &FileApproval) -> FileApprovalDto {
         kind: match approval.kind {
             ApprovalKind::Edit => FileApprovalKindDto::Edit,
             ApprovalKind::Create => FileApprovalKindDto::Create,
+            ApprovalKind::ToolCall => FileApprovalKindDto::ToolCall,
         },
         path: approval.path.clone(),
         diff: approval.diff.clone(),

@@ -239,6 +239,8 @@ pub struct FileManagerService {
     file_approvals: crate::agent_host::ApprovalBroker,
     /// What the person allowed for the file changes of each chat conversation (task 0371).
     chat_grants: crate::agent_host::ConversationGrants,
+    /// The MCP servers of the agent and their tools (task 0370).
+    mcp: Arc<crate::mcp::McpManager>,
     /// Skill headers remembered between agent requests (task 0339).
     skill_index: Arc<fm_agent::SkillIndex>,
     notes: crate::notes::NotesService,
@@ -357,6 +359,7 @@ impl FileManagerService {
         let semantic_vocabulary_path = settings_directory.join("semantic-vocabularies.json");
         let credential_store: Arc<dyn CredentialStore> =
             Arc::new(SessionCredentialStore::new(credential_store));
+        let mcp = Arc::new(crate::mcp::McpManager::new(credential_store.clone()));
         let mut providers = ProviderRegistry::new();
         providers.register(Arc::new(LocalFileSystemProvider));
         let archive_provider = Arc::new(ArchiveFileSystemProvider::new());
@@ -689,6 +692,7 @@ impl FileManagerService {
             ),
             file_approvals: crate::agent_host::ApprovalBroker::default(),
             chat_grants: crate::agent_host::ConversationGrants::default(),
+            mcp,
             skill_index: Arc::new(fm_agent::SkillIndex::new()),
             chat_conversations,
             image_prompts,
@@ -3576,6 +3580,7 @@ impl FileManagerService {
         access: &SemanticAccessContext,
         request: fm_transport_dto::TerminalAssistRequestDto,
     ) -> Result<fm_transport_dto::TerminalAssistReplyDto, fm_transport_dto::ChatFailureDto> {
+        self.ensure_mcp_started().await;
         let notes = self.assistant_notes(access, request.workspace_id).await;
         let records = self.session_records();
         crate::terminal_assist::reply(
@@ -3594,6 +3599,7 @@ impl FileManagerService {
         request: fm_transport_dto::TerminalAssistRequestDto,
         on_event: &mut (dyn FnMut(fm_transport_dto::TerminalAssistEventDto) + Send),
     ) -> Result<fm_transport_dto::TerminalAssistReplyDto, fm_transport_dto::ChatFailureDto> {
+        self.ensure_mcp_started().await;
         let notes = self.assistant_notes(access, request.workspace_id).await;
         let records = self.session_records();
         crate::terminal_assist::reply_streaming(
@@ -3614,6 +3620,7 @@ impl FileManagerService {
             providers: &self.providers,
             sessions: &self.terminal_sessions,
             approvals: &self.file_approvals,
+            sources: self.mcp.sources(),
             notes: Some(notes),
             skills: &self.skill_index,
             records,
@@ -3898,6 +3905,9 @@ impl FileManagerService {
         request: fm_transport_dto::ChatReplyRequestDto,
         on_event: &mut (dyn FnMut(fm_transport_dto::ChatReplyEventDto) + Send),
     ) {
+        if request.tools_folder.is_some() {
+            self.ensure_mcp_started().await;
+        }
         let notes = match request.tools_folder {
             Some(_) => Some(
                 self.assistant_notes(access, Some(request.workspace_id))
@@ -3916,6 +3926,7 @@ impl FileManagerService {
             skills: &self.skill_index,
             approvals: &self.file_approvals,
             grants: &self.chat_grants,
+            sources: self.mcp.sources(),
         });
         let records = self.session_records();
         self.chat
@@ -4316,6 +4327,22 @@ impl FileManagerService {
             .settings
             .lock()
             .unwrap_or_else(|error| error.into_inner());
+        // A server may refer only to secrets stored for MCP servers, never to another credential.
+        let known: std::collections::HashSet<uuid::Uuid> = current
+            .mcp_servers
+            .iter()
+            .flat_map(fm_settings::McpServerSettings::secrets)
+            .collect();
+        if settings
+            .mcp_servers
+            .iter()
+            .flat_map(fm_settings::McpServerSettings::secrets)
+            .any(|secret| !known.contains(&secret) && !self.mcp.issued(secret))
+        {
+            return Err(ApplicationError::InvalidRequest(
+                "an MCP server refers to a secret that was not stored for it".to_owned(),
+            ));
+        }
         // Remembered folder views are backend-owned (task 0270): a client replaying an old
         // settings document must not wipe them.
         settings.folder_views = current.folder_views.clone();
@@ -4331,8 +4358,81 @@ impl FileManagerService {
         self.settings_store
             .save(&settings)
             .map_err(|_| ApplicationError::Internal)?;
+        // Servers removed or changed lose the secrets nothing refers to any more; the running
+        // servers follow the new list (task 0370).
+        let kept: std::collections::HashSet<uuid::Uuid> = settings
+            .mcp_servers
+            .iter()
+            .flat_map(fm_settings::McpServerSettings::secrets)
+            .collect();
+        let orphaned: Vec<uuid::Uuid> = current
+            .mcp_servers
+            .iter()
+            .flat_map(fm_settings::McpServerSettings::secrets)
+            .filter(|secret| !kept.contains(secret))
+            .collect();
+        let changed = settings.mcp_servers != current.mcp_servers;
+        // The list is recorded now and applied later, so the order of two quick saves does not
+        // matter: whichever task runs reads the latest list.
+        self.mcp.set_desired(&settings.mcp_servers);
         *current = settings;
+        if changed && let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            let mcp = Arc::clone(&self.mcp);
+            runtime.spawn(async move {
+                mcp.apply_latest().await;
+                mcp.delete_secrets(orphaned).await;
+            });
+        }
         Ok(settings_to_dto(current.clone()))
+    }
+
+    /// Starts the MCP servers the settings enable, the first time a request could use their tools
+    /// (task 0370).
+    async fn ensure_mcp_started(&self) {
+        self.mcp.set_desired(&self.mcp_servers());
+        self.mcp.ensure_started().await;
+    }
+
+    fn mcp_servers(&self) -> Vec<fm_settings::McpServerSettings> {
+        self.settings
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .mcp_servers
+            .clone()
+    }
+
+    /// Where each configured MCP server stands (task 0370).
+    pub fn mcp_server_status(&self) -> Vec<fm_transport_dto::McpServerStatusDto> {
+        self.mcp.statuses(&self.mcp_servers())
+    }
+
+    /// Keeps a secret value of an MCP server in the credential store and returns the reference to
+    /// put in its settings (task 0370). The value is never returned or logged.
+    ///
+    /// # Errors
+    ///
+    /// [`ApplicationError`] when the value is empty or too long, or the store refuses it.
+    pub async fn store_mcp_secret(
+        &self,
+        request: fm_transport_dto::StoreMcpSecretRequestDto,
+    ) -> Result<fm_transport_dto::McpSecretDto, ApplicationError> {
+        const MAX_SECRET_CHARS: usize = 16 * 1024;
+        if request.value.is_empty() || request.value.chars().count() > MAX_SECRET_CHARS {
+            return Err(ApplicationError::InvalidRequest(
+                "the secret is empty or too long".to_owned(),
+            ));
+        }
+        let label: String = request.label.chars().take(120).collect();
+        self.mcp
+            .store_secret(&label, &request.value)
+            .await
+            .map(|secret| fm_transport_dto::McpSecretDto { secret })
+            .map_err(|_| ApplicationError::Internal)
+    }
+
+    /// Stops the MCP servers; a stdio server does not outlive the app (task 0370).
+    pub async fn shutdown_mcp(&self) {
+        self.mcp.shutdown().await;
     }
 
     /// Returns the shared backend event bus used by both host adapters.
@@ -6060,6 +6160,49 @@ mod tests {
             service.plugin_panel_settings("procyon.svgo"),
             Some(preferences)
         );
+    }
+
+    fn server_with_secret(secret: uuid::Uuid) -> fm_transport_dto::McpServerSettingsDto {
+        fm_transport_dto::McpServerSettingsDto {
+            name: "notes".to_owned(),
+            transport: fm_transport_dto::McpTransportSettingsDto::Http {
+                url: "https://example.com/mcp".to_owned(),
+                headers: vec![fm_transport_dto::McpSecretSettingDto {
+                    name: "Authorization".to_owned(),
+                    secret,
+                }],
+            },
+            enabled: false,
+            trusted: false,
+        }
+    }
+
+    #[tokio::test]
+    async fn an_mcp_server_may_refer_only_to_secrets_stored_for_it() {
+        let (_root, service) = service();
+        let mut settings = service.get_settings();
+        // Another credential of the store (an SFTP password, say) cannot be named by a server.
+        settings.mcp_servers = vec![server_with_secret(uuid::Uuid::new_v4())];
+        assert!(matches!(
+            service.update_settings(settings.clone()),
+            Err(ApplicationError::InvalidRequest(_))
+        ));
+
+        let stored = service
+            .store_mcp_secret(fm_transport_dto::StoreMcpSecretRequestDto {
+                label: "MCP notes: Authorization".to_owned(),
+                value: "Bearer secret".to_owned(),
+            })
+            .await
+            .expect("stored")
+            .secret;
+        settings.mcp_servers = vec![server_with_secret(stored)];
+        let saved = service.update_settings(settings).expect("its own secret");
+        assert_eq!(saved.mcp_servers.len(), 1);
+        // The reference stays valid for later saves of the same server.
+        service
+            .update_settings(saved)
+            .expect("a server keeps the secret it already had");
     }
 
     #[test]

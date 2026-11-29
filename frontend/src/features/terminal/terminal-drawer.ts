@@ -25,7 +25,7 @@ import type {
 import { isThinkingEffort } from '../../models/llm-profile';
 import type { TerminalShellIntegration } from '../../models/settings';
 import { handleTextareaLineKey } from '../../utilities/textarea-line-key';
-import { approvalQuestion, diffView } from '../file-approval/file-approval-card';
+import { approvalBody, approvalQuestion } from '../file-approval/file-approval-card';
 import { thinkingLabel } from '../settings/llm-role-management';
 import {
   createAnswerStream,
@@ -2728,7 +2728,7 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
               ),
             ]),
           ]),
-          diffView(shown.approval.diff),
+          approvalBody(shown.approval),
         ];
       case 'running':
         return m('.fm-terminal-assist-row', [

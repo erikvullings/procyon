@@ -267,6 +267,7 @@ export class MockContext {
     terminalAutoRunReadOnly: true,
     terminalAllowFileWrites: true,
     assistantWebAccess: true,
+    mcpServers: [],
     assistantSessionMemory: false,
     terminalHideFunctionKeys: true,
     semanticMaxSourceMib: 64,

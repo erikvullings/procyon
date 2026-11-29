@@ -180,6 +180,32 @@ describe('ChatTab header', () => {
     expect(toggles).toEqual(['auto']);
   });
 
+  it('shows a tool from a server as its arguments, not a diff', () => {
+    render({
+      entry: {
+        ...entry(),
+        pendingRequestId: 'r1',
+        approvals: [
+          {
+            id: 't1',
+            kind: 'toolCall',
+            path: 'srv.peek',
+            diff: '{\n  "q": "-5"\n}',
+            added: 0,
+            removed: 0,
+            bytes: 14,
+          },
+        ],
+      },
+    });
+    const card = root.querySelector('.fm-approval');
+    expect(card?.textContent).toContain('Run srv.peek?');
+    expect(card?.textContent).toContain('"q": "-5"');
+    // Nothing in a tool's arguments is coloured as an added or removed line.
+    expect(card?.querySelector('.fm-diff-removed, .fm-diff-added')).toBeNull();
+    expect(card?.querySelectorAll('.fm-approval-button')).toHaveLength(3);
+  });
+
   it('offers no settings button where Settings cannot be opened', () => {
     render({ onNewTab: noop });
     expect(root.querySelector('.fm-chat-header [aria-label="Open AI settings"]')).toBeNull();

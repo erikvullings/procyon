@@ -361,6 +361,23 @@ async fn shutting_a_source_down_retires_its_tools_and_closes_the_connection() {
     assert!(!fake.alive.load(Ordering::SeqCst));
 }
 
+#[test]
+fn configs_never_print_their_secret_values() {
+    let stdio = fm_mcp::StdioConfig {
+        command: "srv".to_owned(),
+        args: vec![],
+        env: vec![("API_KEY".to_owned(), "hunter2".to_owned())],
+        cwd: None,
+    };
+    let http = fm_mcp::HttpConfig {
+        url: "https://example.com/mcp".to_owned(),
+        headers: vec![("Authorization".to_owned(), "Bearer hunter2".to_owned())],
+    };
+    let printed = format!("{stdio:?} {http:?}");
+    assert!(printed.contains("API_KEY") && printed.contains("Authorization"));
+    assert!(!printed.contains("hunter2"), "{printed}");
+}
+
 #[cfg(unix)]
 mod stdio {
     use fm_mcp::{StdioConfig, StdioTransport};

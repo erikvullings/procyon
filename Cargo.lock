@@ -2881,6 +2881,7 @@ dependencies = [
  "fm-domain",
  "fm-events",
  "fm-geo",
+ "fm-mcp",
  "fm-metadata",
  "fm-operations",
  "fm-platform",
@@ -3511,6 +3512,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "url",
+ "uuid",
 ]
 
 [[package]]

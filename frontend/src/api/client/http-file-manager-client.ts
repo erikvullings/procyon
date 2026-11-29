@@ -133,6 +133,7 @@ import type {
   LlmRoles,
   LoadEditableFileRequest,
   Location,
+  McpServerStatus,
   MoveSemanticDataRequest,
   MusicDuplicatePage,
   NavigateRequest,
@@ -403,6 +404,8 @@ import {
   listLlmRoles as requestLlmRoles,
   loadEditableFile as requestLoadEditableFile,
   detectLocalLlmServers as requestLocalLlmServers,
+  storeMcpSecret as requestMcpSecretStore,
+  mcpServerStatus as requestMcpServerStatus,
   resolveMetadataTokens as requestMetadataTokens,
   cancelMusicDuplicateScan as requestMusicDuplicateScanCancel,
   getMusicDuplicateScan as requestMusicDuplicateScanGet,
@@ -3007,6 +3010,22 @@ export class HttpFileManagerClient implements FileManagerClient {
   async decideFileApproval(answer: FileApprovalAnswer): Promise<boolean> {
     const response = await requestFileApprovalDecision(answer);
     return response.status === 204;
+  }
+
+  async mcpServerStatus(): Promise<McpServerStatus[]> {
+    const response = await requestMcpServerStatus();
+    if (response.status !== 200) {
+      throw unexpectedResponseError('mcpServerStatus', response.status);
+    }
+    return response.data;
+  }
+
+  async storeMcpSecret(label: string, value: string): Promise<string> {
+    const response = await requestMcpSecretStore({ label, value });
+    if (response.status !== 200) {
+      throw unexpectedResponseError('storeMcpSecret', response.status);
+    }
+    return response.data.secret;
   }
 
   async generateImages(request: GenerateImagesRequest, signal?: AbortSignal): Promise<ImageBatch> {

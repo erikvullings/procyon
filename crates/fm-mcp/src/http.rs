@@ -22,12 +22,30 @@ const SESSION_HEADER: &str = "mcp-session-id";
 const MAX_LISTENER_RECONNECTS: u32 = 5;
 
 /// Where a server is and how to reach it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct HttpConfig {
     /// The server's endpoint.
     pub url: String,
     /// Headers sent with every request (credentials); values are resolved by the host.
     pub headers: Vec<(String, String)>,
+}
+
+impl std::fmt::Debug for HttpConfig {
+    /// Shows the names of the headers, never their values: they are credentials.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("HttpConfig")
+            .field("url", &self.url)
+            .field(
+                "headers",
+                &self
+                    .headers
+                    .iter()
+                    .map(|(name, _)| name)
+                    .collect::<Vec<_>>(),
+            )
+            .finish()
+    }
 }
 
 struct Inner {

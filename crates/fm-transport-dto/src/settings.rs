@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 use crate::{ComparisonCriteriaDto, LocationDto, SearchQueryDto, SyncModeDto};
 
@@ -536,6 +537,61 @@ pub struct SettingsDto {
     /// The document hub virtual folder (task 0357).
     #[serde(default)]
     pub document_hub: DocumentHubSettingsDto,
+    /// MCP servers whose tools the agent may use (task 0370).
+    #[serde(default)]
+    pub mcp_servers: Vec<McpServerSettingsDto>,
+}
+
+/// A secret value of an MCP server: the variable or header it is for, and the credential store's
+/// reference to it. The value itself is never sent back.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct McpSecretSettingDto {
+    /// The environment variable or HTTP header the value goes into.
+    pub name: String,
+    /// The credential reference returned when the value was stored.
+    pub secret: Uuid,
+}
+
+/// How an MCP server is reached.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum McpTransportSettingsDto {
+    /// A program the backend starts, which talks over standard input and output.
+    Stdio {
+        /// The program.
+        command: String,
+        /// Its arguments.
+        #[serde(default)]
+        args: Vec<String>,
+        /// Environment values, held in the credential store.
+        #[serde(default)]
+        env: Vec<McpSecretSettingDto>,
+    },
+    /// A server reached over streamable HTTP.
+    Http {
+        /// The endpoint.
+        url: String,
+        /// Headers sent with every request, held in the credential store.
+        #[serde(default)]
+        headers: Vec<McpSecretSettingDto>,
+    },
+}
+
+/// One configured MCP server (task 0370).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct McpServerSettingsDto {
+    /// Names its tools: letters, digits, `_` and `-`.
+    pub name: String,
+    /// How to reach it.
+    pub transport: McpTransportSettingsDto,
+    /// Whether the app connects to it. Off for a new server.
+    #[serde(default)]
+    pub enabled: bool,
+    /// Whether its read-only tools may run without asking.
+    #[serde(default)]
+    pub trusted: bool,
 }
 
 /// What the document hub virtual folder collects (task 0357).

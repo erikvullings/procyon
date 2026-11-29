@@ -345,3 +345,72 @@ fn every_built_in_schema_matches_its_arguments() {
         }
     }
 }
+
+#[test]
+fn names_endpoints_do_not_accept_are_sent_in_a_form_they_do() {
+    use crate::{AgentTool, ToolOutcome};
+
+    struct Named(&'static str);
+    #[async_trait::async_trait]
+    impl AgentTool<Interrupt> for Named {
+        fn name(&self) -> &'static str {
+            self.0
+        }
+        fn description(&self) -> &'static str {
+            "Does it."
+        }
+        fn input_schema(&self) -> serde_json::Value {
+            serde_json::json!({"type": "object", "properties": {}})
+        }
+        async fn run(&self, _: &ToolContext<'_>, _: serde_json::Value) -> ToolOutcome<Interrupt> {
+            ToolOutcome::output("x", "x")
+        }
+    }
+
+    let long = Box::leak(format!("srv.{}", "t".repeat(100)).into_boxed_str());
+    let mut registry = ToolRegistry::<Interrupt>::new();
+    registry
+        .register(Named("files.read"))
+        .register(Named("files__read"))
+        .register(Named("plain_name"))
+        .register(Named("a b/c"))
+        .register(Named(long));
+    let wires: Vec<&str> = registry.specs().iter().map(|spec| spec.name).collect();
+
+    // A name that is fine stays as it is; a dot becomes `__`; anything else becomes `_`.
+    assert!(wires.contains(&"plain_name"));
+    assert!(wires.contains(&"a_b_c"));
+    // `files.read` would clash with the tool that is really called `files__read`: both stay
+    // reachable, under different wire names.
+    assert!(wires.contains(&"files__read"));
+    let clash = wires
+        .iter()
+        .filter(|wire| wire.starts_with("files__read"))
+        .count();
+    assert_eq!(clash, 2, "{wires:?}");
+    // Every wire name fits what the endpoints accept.
+    for wire in &wires {
+        assert!(wire.len() <= 64, "{wire}");
+        assert!(
+            wire.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'),
+            "{wire}"
+        );
+    }
+    // The model reaches a tool by the wire name it was told, or by the tool's own name. The wire
+    // name wins: `files__read` is what `files.read` was advertised as, so it means that tool.
+    let other = wires
+        .iter()
+        .find(|wire| **wire != "files__read" && wire.starts_with("files__read"))
+        .unwrap();
+    let named = |reply: &str| registry.parse(reply, 4)[0].tool.name();
+    assert_eq!(named(r#"TOOL {"tool":"files__read"}"#), "files.read");
+    assert_eq!(named(r#"TOOL {"tool":"files.read"}"#), "files.read");
+    assert_eq!(
+        named(&format!(r#"TOOL {{"tool":"{other}"}}"#)),
+        "files__read"
+    );
+    // Registering again replaces a tool and its wire name; it does not add another.
+    registry.register(Named("files.read"));
+    assert_eq!(registry.specs().len(), 5);
+}

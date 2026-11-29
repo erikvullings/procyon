@@ -150,6 +150,8 @@ import type {
   LlmRolesDto,
   LoadEditableFileRequestDto,
   LoadEditableFileResponseDto,
+  McpSecretDto,
+  McpServerStatusDto,
   MoveSemanticDataRequestDto,
   MusicDuplicatePageDto,
   NavigateRequest,
@@ -285,6 +287,7 @@ import type {
   StartSnapshotJobRequestDto,
   StartSnapshotJobResponseDto,
   StartWorkspaceParams,
+  StoreMcpSecretRequestDto,
   StreamMediaParams,
   StructuredViewSessionRequestDto,
   StructuredViewStatusDto,
@@ -5872,6 +5875,86 @@ export const getMapTile = async (z: number,
     y: number, options?: Parameters<typeof fetchMutator>[1]): Promise<getMapTileResponse> => {
 
   return fetchMutator<getMapTileResponse>(getGetMapTileUrl(z,x,y),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type storeMcpSecretResponse200 = {
+  data: McpSecretDto
+  status: 200
+}
+
+export type storeMcpSecretResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type storeMcpSecretResponseSuccess = (storeMcpSecretResponse200) & {
+  headers: Headers;
+};
+export type storeMcpSecretResponseError = (storeMcpSecretResponse400) & {
+  headers: Headers;
+};
+
+export type storeMcpSecretResponse = (storeMcpSecretResponseSuccess | storeMcpSecretResponseError)
+
+export const getStoreMcpSecretUrl = () => {
+
+
+
+
+  return `/api/v1/mcp/secrets`
+}
+
+/**
+ * @summary Keeps a secret value of an MCP server in the credential store and returns its reference. The
+value is never returned.
+ */
+export const storeMcpSecret = async (storeMcpSecretRequestDto: StoreMcpSecretRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<storeMcpSecretResponse> => {
+
+  return fetchMutator<storeMcpSecretResponse>(getStoreMcpSecretUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(storeMcpSecretRequestDto)
+  }
+);}
+
+
+
+export type mcpServerStatusResponse200 = {
+  data: McpServerStatusDto[]
+  status: 200
+}
+
+export type mcpServerStatusResponseSuccess = (mcpServerStatusResponse200) & {
+  headers: Headers;
+};
+;
+
+export type mcpServerStatusResponse = (mcpServerStatusResponseSuccess)
+
+export const getMcpServerStatusUrl = () => {
+
+
+
+
+  return `/api/v1/mcp/servers/status`
+}
+
+/**
+ * @summary Where each configured MCP server stands.
+ */
+export const mcpServerStatus = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<mcpServerStatusResponse> => {
+
+  return fetchMutator<mcpServerStatusResponse>(getMcpServerStatusUrl(),
   {
     ...options,
     method: 'GET'

@@ -32,6 +32,7 @@ pub mod knowledge;
 pub mod link_doctor;
 pub mod llm_profile;
 pub mod location;
+pub mod mcp;
 pub mod metadata_tokens;
 pub mod music_duplicates;
 pub mod notes;
@@ -214,6 +215,7 @@ pub use llm_profile::{
     ThinkingEffortDto, ThinkingOriginDto, ThinkingSupportDto, ToolCallingProbeDto,
 };
 pub use location::LocationDto;
+pub use mcp::{McpSecretDto, McpServerStateDto, McpServerStatusDto, StoreMcpSecretRequestDto};
 pub use metadata_tokens::{
     MetadataTokenValuesDto, ResolveMetadataTokensRequestDto, ResolveMetadataTokensResponseDto,
 };
@@ -270,7 +272,8 @@ pub use settings::{
     ConflictPolicyDto, DateFormatDto, DefaultPaneLayoutDto, DocumentHubSettingsDto,
     FavouriteLocationDto, FileTemplateDto, FileTemplateEntryDto, FileTemplateSourceDto,
     FilterCriteriaDto, FilterKindDto, FilterPresetDto, FilterToggleDto, LanguageDto,
-    MapBasemapKindDto, MapSettingsDto, MultiRenameCaseTransformDto, MultiRenamePresetDto,
+    MapBasemapKindDto, MapSettingsDto, McpSecretSettingDto, McpServerSettingsDto,
+    McpTransportSettingsDto, MultiRenameCaseTransformDto, MultiRenamePresetDto,
     MultiRenameRulesDto, MultiRenameSequenceDto, PictureInfoSettingsDto, QuickFilterMatchModeDto,
     SavedSearchDto, SettingsDto, SizeFormatDto, SyncProfileDto, SyncRunOutcomeDto,
     SyncRunSummaryDto, SyncRunTriggerDto, SyncScheduleConfirmationDto, SyncScheduleDto,

@@ -12,4 +12,5 @@ export type FileApprovalKindDto = typeof FileApprovalKindDto[keyof typeof FileAp
 export const FileApprovalKindDto = {
   edit: 'edit',
   create: 'create',
+  toolCall: 'toolCall',
 } as const;

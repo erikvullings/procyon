@@ -1869,6 +1869,28 @@ pub(crate) fn get_settings(state: State<'_, AppState>) -> SettingsDto {
     state.service.get_settings()
 }
 
+/// Where each configured MCP server stands (task 0370).
+#[tauri::command]
+pub(crate) fn mcp_server_status(
+    state: State<'_, AppState>,
+) -> Vec<fm_transport_dto::McpServerStatusDto> {
+    state.service.mcp_server_status()
+}
+
+/// Keeps a secret value of an MCP server in the credential store and returns its reference; the
+/// value is never returned (task 0370).
+#[tauri::command]
+pub(crate) async fn store_mcp_secret(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::StoreMcpSecretRequestDto,
+) -> Result<fm_transport_dto::McpSecretDto, ApplicationErrorDto> {
+    state
+        .service
+        .store_mcp_secret(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
 /// Atomically persists the same settings document as `PUT /api/v1/settings`.
 #[tauri::command]
 pub(crate) async fn update_settings(

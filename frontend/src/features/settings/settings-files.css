@@ -65,3 +65,66 @@
   display: flex;
   justify-content: flex-end;
 }
+
+/* MCP tool servers (task 0370). */
+.fm-mcp-servers {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 16px 0;
+}
+
+.fm-mcp-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.fm-mcp-server {
+  border: 1px solid var(--fm-border);
+  border-radius: 6px;
+  margin-bottom: 8px;
+  padding: 8px;
+}
+
+.fm-mcp-server-head,
+.fm-mcp-server-controls {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.fm-mcp-summary {
+  color: var(--fm-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.fm-mcp-state {
+  color: var(--fm-text-muted);
+  font-size: 0.8125rem;
+}
+
+.fm-mcp-add {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.fm-mcp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.fm-mcp-secret {
+  align-items: flex-end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.fm-mcp-error {
+  color: var(--fm-error);
+  margin: 0;
+}

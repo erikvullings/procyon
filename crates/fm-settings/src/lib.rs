@@ -13,11 +13,16 @@
 //! stores.
 
 mod map;
+mod mcp;
 mod sync_profile;
 
 pub use map::{
     DEFAULT_ATTRIBUTION, DEFAULT_MAX_ZOOM, DEFAULT_TILE_TEMPLATE, MapBasemap, MapSettings,
     MapSettingsError,
+};
+pub use mcp::{
+    MAX_MCP_NAME_CHARS, MAX_MCP_SERVERS, McpSecretSetting, McpServerSettings, McpTransportSettings,
+    is_valid_mcp_name,
 };
 
 pub use sync_profile::{
@@ -961,6 +966,8 @@ pub struct Settings {
     pub picture_info: PictureInfoSettings,
     /// The document hub virtual folder (task 0357).
     pub document_hub: DocumentHubSettings,
+    /// MCP servers whose tools the agent may use (task 0370).
+    pub mcp_servers: Vec<McpServerSettings>,
 }
 
 impl Settings {
@@ -1066,6 +1073,7 @@ impl Default for Settings {
             assistant_session_memory: false,
             terminal_hide_function_keys: true,
             picture_info: PictureInfoSettings::default(),
+            mcp_servers: Vec::new(),
             document_hub: DocumentHubSettings::default(),
         }
     }
@@ -1156,6 +1164,7 @@ impl SettingsStore {
                 sanitize_file_templates(&mut settings.file_templates);
                 sanitize_template_folder(&mut settings.template_folder);
                 settings.picture_info.sanitize();
+                mcp::sanitize_mcp_servers(&mut settings.mcp_servers);
                 settings.document_hub.sanitize();
                 sync_profile::sanitize_sync_profiles(&mut settings.sync_profiles);
                 Ok(LoadOutcome {
@@ -1213,6 +1222,7 @@ impl SettingsStore {
         sanitize_file_templates(&mut current.file_templates);
         sanitize_template_folder(&mut current.template_folder);
         current.picture_info.sanitize();
+        mcp::sanitize_mcp_servers(&mut current.mcp_servers);
         current.document_hub.sanitize();
         sync_profile::sanitize_sync_profiles(&mut current.sync_profiles);
         let bytes = serde_json::to_vec_pretty(&current)?;

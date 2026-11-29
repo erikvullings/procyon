@@ -23,8 +23,21 @@ export function diffView(diff: string): m.Children {
   );
 }
 
+/** The arguments of a tool call, as the model wrote them (task 0370). */
+function argumentsView(text: string): m.Children {
+  return m('pre.fm-approval-diff', { 'aria-label': t('fileApproval', 'arguments') }, text);
+}
+
+/** What the card shows below the question: a diff for a file, the arguments for a tool call. */
+export function approvalBody(approval: FileApproval): m.Children {
+  return approval.kind === 'toolCall' ? argumentsView(approval.diff) : diffView(approval.diff);
+}
+
 /** What the person is asked: the file and, for a change, how many lines it adds and removes. */
 export function approvalQuestion(approval: FileApproval): m.Children {
+  if (approval.kind === 'toolCall') {
+    return t('fileApproval', 'toolCallAsk', { tool: approval.path });
+  }
   return approval.kind === 'edit'
     ? [
         t('fileApproval', 'editAsk', { path: approval.path }),
@@ -59,6 +72,6 @@ export function fileApprovalCard(
         button(t('fileApproval', 'decline'), 'decline'),
       ]),
     ]),
-    diffView(approval.diff),
+    approvalBody(approval),
   ]);
 }

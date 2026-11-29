@@ -12,6 +12,8 @@ pub enum FileApprovalKindDto {
     Edit,
     /// A new file.
     Create,
+    /// A call of a tool from a program outside the app (an MCP server); `diff` holds its arguments.
+    ToolCall,
 }
 
 /// A change waiting for the person's answer.

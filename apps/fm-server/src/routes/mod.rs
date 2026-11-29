@@ -25,6 +25,7 @@ pub(crate) mod knowledge;
 pub(crate) mod link_doctor;
 pub(crate) mod llm_profile;
 pub(crate) mod map;
+pub(crate) mod mcp;
 pub(crate) mod media;
 pub(crate) mod music_duplicates;
 pub(crate) mod notes;

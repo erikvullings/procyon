@@ -64,6 +64,7 @@ import type {
   LlmProfileTestResult,
   LlmRole,
   LlmRoles,
+  McpServerStatus,
   MoveSemanticDataRequest,
   ParseKnowledgeQueryRequest,
   PlanKnowledgeSearchRequest,
@@ -410,6 +411,15 @@ export interface SemanticClient {
    * more because the reply ended or was stopped.
    */
   decideFileApproval(answer: FileApprovalAnswer): Promise<boolean>;
+
+  /** Where each configured MCP server stands (task 0370). */
+  mcpServerStatus(): Promise<McpServerStatus[]>;
+
+  /**
+   * Keeps a secret value of an MCP server in the credential store and returns the reference to put
+   * in its settings (task 0370). The value is never sent back.
+   */
+  storeMcpSecret(label: string, value: string): Promise<string>;
 
   /**
    * Asks the image role's endpoint for a bounded batch (task 0325). Nothing is written to disk: the

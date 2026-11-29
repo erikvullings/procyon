@@ -10,17 +10,12 @@ use serde_json::Value;
 use crate::registry::{ToolRegistry, arguments_hint};
 use crate::tool::{AgentTool, ToolContext, ToolOutcome, schema_for};
 
-/// The names tried for the output tool, in order; the first one no tool uses is taken.
-const OUTPUT_TOOL_NAMES: [&str; 4] = [
-    "final_answer",
-    "final_answer_2",
-    "final_answer_3",
-    "final_answer_4",
-];
+/// The name the model calls to finish a turn.
+pub const DEFAULT_OUTPUT_TOOL: &str = "final_answer";
 
 /// Why an output tool could not be registered.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("every name for the final answer tool is taken")]
+#[error("a tool with the name of the final answer tool is already registered")]
 pub struct OutputNameTaken;
 
 /// The registered output tool of one turn: its name and the schema of what it takes.
@@ -31,7 +26,7 @@ pub struct OutputHandle {
 }
 
 impl OutputHandle {
-    /// The name the model calls to finish (`final_answer`, renamed when a tool already has it).
+    /// The name the model calls to finish.
     pub fn name(&self) -> &'static str {
         self.name
     }
@@ -76,18 +71,29 @@ impl<I: Send + 'static> AgentTool<I> for OutputTool {
 }
 
 impl<I: Send + 'static> ToolRegistry<I> {
-    /// Registers the tool a turn ends with, taking `T`'s schema, and returns its handle. The tool
-    /// is listed to the model like any other, for text and native endpoints alike.
+    /// Registers the tool a turn ends with, taking `T`'s schema, as [`DEFAULT_OUTPUT_TOOL`]. The
+    /// tool is listed to the model like any other, for text and native endpoints alike.
     ///
     /// # Errors
     ///
-    /// [`OutputNameTaken`] when every candidate name is already a tool.
+    /// [`OutputNameTaken`] when a tool already has that name; a host that needs both can name the
+    /// new one with [`register_output_as`](Self::register_output_as).
     pub fn register_output<T: JsonSchema>(&mut self) -> Result<OutputHandle, OutputNameTaken> {
-        let name = OUTPUT_TOOL_NAMES
-            .iter()
-            .copied()
-            .find(|name| !self.contains(name))
-            .ok_or(OutputNameTaken)?;
+        self.register_output_as::<T>(DEFAULT_OUTPUT_TOOL)
+    }
+
+    /// [`register_output`](Self::register_output) under a name of the host's choosing.
+    ///
+    /// # Errors
+    ///
+    /// [`OutputNameTaken`] when a tool already has `name`.
+    pub fn register_output_as<T: JsonSchema>(
+        &mut self,
+        name: &'static str,
+    ) -> Result<OutputHandle, OutputNameTaken> {
+        if self.contains(name) {
+            return Err(OutputNameTaken);
+        }
         let schema = schema_for::<T>();
         self.register(OutputTool {
             name,

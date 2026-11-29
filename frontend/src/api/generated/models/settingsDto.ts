@@ -11,6 +11,7 @@ import type { FileTemplateDto } from './fileTemplateDto.ts';
 import type { FilterPresetDto } from './filterPresetDto.ts';
 import type { LanguageDto } from './languageDto.ts';
 import type { MapSettingsDto } from './mapSettingsDto.ts';
+import type { McpServerSettingsDto } from './mcpServerSettingsDto.ts';
 import type { MultiRenamePresetDto } from './multiRenamePresetDto.ts';
 import type { PictureInfoSettingsDto } from './pictureInfoSettingsDto.ts';
 import type { QuickFilterMatchModeDto } from './quickFilterMatchModeDto.ts';
@@ -83,6 +84,8 @@ export interface SettingsDto {
   language: LanguageDto;
   /** Basemap of the shared map component (task 0275). */
   map?: MapSettingsDto;
+  /** MCP servers whose tools the agent may use (task 0370). */
+  mcpServers?: McpServerSettingsDto[];
   /** User-named reusable multi-rename configurations. */
   multiRenamePresets: MultiRenamePresetDto[];
   /**

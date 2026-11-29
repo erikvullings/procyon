@@ -1,5 +1,11 @@
 import { DEFAULT_MAP_SETTINGS } from '../../features/map/map-settings';
-import type { Location as FileLocation, SearchQuery, Settings } from '../../models';
+import type {
+  Location as FileLocation,
+  McpSecretSetting,
+  McpServerSettings,
+  SearchQuery,
+  Settings,
+} from '../../models';
 import type { FilterCriteria, SyncProfile } from '../../models/settings';
 import {
   DEFAULT_DOCUMENT_HUB_SETTINGS,
@@ -7,6 +13,7 @@ import {
   DEFAULT_QUICK_FILTER_MATCH_MODE,
 } from '../../models/settings';
 import type { FilterCriteriaDto } from '../generated/models/filterCriteriaDto';
+import type { McpServerSettingsDto } from '../generated/models/mcpServerSettingsDto';
 import type { SearchScopeDto } from '../generated/models/searchScopeDto';
 import type { SettingsDto } from '../generated/models/settingsDto';
 import type { SyncProfileDto } from '../generated/models/syncProfileDto';
@@ -68,9 +75,55 @@ export function settingsFromDto(settings: SettingsDto): Settings {
     assistantWebAccess: settings.assistantWebAccess ?? true,
     assistantSessionMemory: settings.assistantSessionMemory ?? false,
     terminalHideFunctionKeys: settings.terminalHideFunctionKeys ?? true,
+    mcpServers: (settings.mcpServers ?? []).map(mcpServerFromDto),
     pictureInfo: settings.pictureInfo ?? DEFAULT_PICTURE_INFO_SETTINGS,
     documentHub: { ...DEFAULT_DOCUMENT_HUB_SETTINGS, ...settings.documentHub },
     map: settings.map ?? DEFAULT_MAP_SETTINGS,
+  };
+}
+
+function mcpServerFromDto(server: McpServerSettingsDto): McpServerSettings {
+  const secrets = (entries: readonly McpSecretSetting[] | undefined): McpSecretSetting[] =>
+    (entries ?? []).map((entry) => ({ ...entry }));
+  return {
+    name: server.name,
+    transport:
+      server.transport.kind === 'stdio'
+        ? {
+            kind: 'stdio',
+            command: server.transport.command,
+            args: [...(server.transport.args ?? [])],
+            env: secrets(server.transport.env),
+          }
+        : {
+            kind: 'http',
+            url: server.transport.url,
+            headers: secrets(server.transport.headers),
+          },
+    enabled: server.enabled ?? false,
+    trusted: server.trusted ?? false,
+  };
+}
+
+function mcpServerToDto(server: McpServerSettings): McpServerSettingsDto {
+  const { transport } = server;
+  return {
+    name: server.name,
+    transport:
+      transport.kind === 'stdio'
+        ? {
+            kind: 'stdio',
+            command: transport.command,
+            args: [...transport.args],
+            env: transport.env.map((entry) => ({ ...entry })),
+          }
+        : {
+            kind: 'http',
+            url: transport.url,
+            headers: transport.headers.map((entry) => ({ ...entry })),
+          },
+    enabled: server.enabled,
+    trusted: server.trusted,
   };
 }
 
@@ -163,6 +216,7 @@ export function settingsToDto(settings: Settings): SettingsDto {
     defaultColumns: [...settings.defaultColumns],
     defaultStartLocations: [...settings.defaultStartLocations],
     terminalApps: settings.terminalApps.map((app) => ({ ...app })),
+    mcpServers: settings.mcpServers.map(mcpServerToDto),
     fileTemplates: settings.fileTemplates.map((template) => ({ ...template })),
     enabledPlugins: [...settings.enabledPlugins],
     multiRenamePresets: settings.multiRenamePresets.map((preset) => ({

@@ -147,6 +147,8 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(routes::semantic_vocabulary::attach))
         .routes(utoipa_axum::routes!(routes::semantic_vocabulary::review))
         .routes(utoipa_axum::routes!(routes::semantic_vocabulary::delete))
+        .routes(utoipa_axum::routes!(routes::mcp::mcp_server_status))
+        .routes(utoipa_axum::routes!(routes::mcp::store_mcp_secret))
         .routes(utoipa_axum::routes!(routes::settings::get_settings))
         .routes(utoipa_axum::routes!(
             routes::system_location::get_system_locations

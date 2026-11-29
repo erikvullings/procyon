@@ -13,12 +13,13 @@ use fm_settings::{
 use fm_transport_dto::{
     ConceptHierarchyScopeDto, ConflictPolicyDto, DateFormatDto, DefaultPaneLayoutDto,
     DocumentHubSettingsDto, FilterCriteriaDto, FilterKindDto, FilterPresetDto, FilterToggleDto,
-    LanguageDto, MapBasemapKindDto, MapSettingsDto, MultiRenameCaseTransformDto,
-    MultiRenamePresetDto, MultiRenameRulesDto, MultiRenameSequenceDto, PictureInfoSettingsDto,
-    QuickFilterMatchModeDto, SavedSearchDto, SearchConceptPredicateDto, SearchContentPredicateDto,
-    SearchEntryKindDto, SearchGitStatusDto, SearchModeDto, SearchNameModeDto,
-    SearchNamePredicateDto, SearchQueryDto, SearchScopeDto, SearchSemanticPredicateDto,
-    SemanticSearchScopeDto, SettingsDto, SizeFormatDto, TerminalShellIntegrationDto, ThemeDto,
+    LanguageDto, MapBasemapKindDto, MapSettingsDto, McpSecretSettingDto, McpServerSettingsDto,
+    McpTransportSettingsDto, MultiRenameCaseTransformDto, MultiRenamePresetDto,
+    MultiRenameRulesDto, MultiRenameSequenceDto, PictureInfoSettingsDto, QuickFilterMatchModeDto,
+    SavedSearchDto, SearchConceptPredicateDto, SearchContentPredicateDto, SearchEntryKindDto,
+    SearchGitStatusDto, SearchModeDto, SearchNameModeDto, SearchNamePredicateDto, SearchQueryDto,
+    SearchScopeDto, SearchSemanticPredicateDto, SemanticSearchScopeDto, SettingsDto, SizeFormatDto,
+    TerminalShellIntegrationDto, ThemeDto,
 };
 
 pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
@@ -215,6 +216,77 @@ pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
             excluded_directory_names: settings.document_hub.excluded_directory_names,
             show_hidden: settings.document_hub.show_hidden,
         },
+        mcp_servers: settings
+            .mcp_servers
+            .into_iter()
+            .map(mcp_server_to_dto)
+            .collect(),
+    }
+}
+
+fn mcp_secrets_to_dto(entries: Vec<fm_settings::McpSecretSetting>) -> Vec<McpSecretSettingDto> {
+    entries
+        .into_iter()
+        .map(|entry| McpSecretSettingDto {
+            name: entry.name,
+            secret: entry.secret,
+        })
+        .collect()
+}
+
+fn mcp_secrets_from_dto(entries: Vec<McpSecretSettingDto>) -> Vec<fm_settings::McpSecretSetting> {
+    entries
+        .into_iter()
+        .map(|entry| fm_settings::McpSecretSetting {
+            name: entry.name,
+            secret: entry.secret,
+        })
+        .collect()
+}
+
+fn mcp_server_to_dto(server: fm_settings::McpServerSettings) -> McpServerSettingsDto {
+    McpServerSettingsDto {
+        name: server.name,
+        transport: match server.transport {
+            fm_settings::McpTransportSettings::Stdio { command, args, env } => {
+                McpTransportSettingsDto::Stdio {
+                    command,
+                    args,
+                    env: mcp_secrets_to_dto(env),
+                }
+            }
+            fm_settings::McpTransportSettings::Http { url, headers } => {
+                McpTransportSettingsDto::Http {
+                    url,
+                    headers: mcp_secrets_to_dto(headers),
+                }
+            }
+        },
+        enabled: server.enabled,
+        trusted: server.trusted,
+    }
+}
+
+fn mcp_server_from_dto(server: McpServerSettingsDto) -> fm_settings::McpServerSettings {
+    fm_settings::McpServerSettings {
+        name: server.name,
+        transport: match server.transport {
+            McpTransportSettingsDto::Stdio { command, args, env } => {
+                fm_settings::McpTransportSettings::Stdio {
+                    command,
+                    args,
+                    env: mcp_secrets_from_dto(env),
+                }
+            }
+            McpTransportSettingsDto::Http { url, headers } => {
+                fm_settings::McpTransportSettings::Http {
+                    url,
+                    headers: mcp_secrets_from_dto(headers),
+                }
+            }
+        },
+        enabled: server.enabled,
+        trusted: server.trusted,
     }
 }
 
@@ -415,6 +487,11 @@ pub(crate) fn settings_from_dto(settings: SettingsDto) -> Settings {
             excluded_directory_names: settings.document_hub.excluded_directory_names,
             show_hidden: settings.document_hub.show_hidden,
         },
+        mcp_servers: settings
+            .mcp_servers
+            .into_iter()
+            .map(mcp_server_from_dto)
+            .collect(),
     }
 }
 

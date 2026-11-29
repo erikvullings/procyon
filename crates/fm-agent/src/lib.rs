@@ -51,6 +51,7 @@ mod file_changes;
 mod footprint;
 mod frontmatter;
 mod instructions;
+mod intern;
 mod message;
 mod notes;
 mod output;
@@ -92,7 +93,7 @@ pub use self::message::{
     Message, NOT_RUN_RESULT, OMITTED_NOTE, ToolCallRecord, fit_messages, render_text,
 };
 pub use self::notes::{NoteKind, NoteProposal, NoteToolCall, NotesAccess};
-pub use self::output::{OutputHandle, OutputNameTaken, extract_json_object};
+pub use self::output::{DEFAULT_OUTPUT_TOOL, OutputHandle, OutputNameTaken, extract_json_object};
 pub use self::paths::{is_credential_folder, is_secret_name};
 pub use self::protocol::{repair_tool_arguments, tool_call_line};
 pub use self::redact::redact_secrets;
