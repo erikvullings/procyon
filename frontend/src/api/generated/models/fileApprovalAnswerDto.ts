@@ -12,4 +12,9 @@ export interface FileApprovalAnswerDto {
   decision: FileApprovalDecisionDto;
   /** The approval being answered. */
   id: string;
+  /**
+     * The request that asked: the chat's request id or the terminal's session id. An answer from
+     * anyone else is ignored.
+     */
+  owner: string;
 }

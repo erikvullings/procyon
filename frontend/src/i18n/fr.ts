@@ -1361,6 +1361,9 @@ export const fr = {
       'Permet à l’assistant de lire ce dossier, vos notes et compétences, et des pages web',
     steps: 'Consulté',
     changedFile: '{path} modifié',
+    autoApprove: 'Auto',
+    autoApproveHint:
+      'Approbation automatique : créer et modifier des fichiers du dossier sans demander.',
     oneFileOnly: 'Sélectionnez un seul fichier pour joindre son contenu.',
     fileTooLarge: 'Le fichier sélectionné est trop volumineux pour être joint.',
     attachFailed: 'Impossible de lire le fichier sélectionné.',
@@ -3749,6 +3752,10 @@ export const fr = {
     run: 'Exécuter',
   },
   checksums: {
+    readyToast: 'Sommes de contrôle prêtes : ouvrir les résultats',
+    idleHint: 'Calculer les sommes de contrôle des fichiers sélectionnés.',
+    calculate: 'Calculer',
+    runInBackground: 'Exécuter en arrière-plan',
     autoOpen: 'Ouvrir les résultats automatiquement à la fin',
     activity: 'Sommes de contrôle',
     openResults: 'Ouvrir les résultats',

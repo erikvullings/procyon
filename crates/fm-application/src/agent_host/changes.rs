@@ -96,6 +96,14 @@ pub(crate) struct ConversationGrants(
 );
 
 impl ConversationGrants {
+    /// Forgets what the person allowed in a conversation that no longer exists.
+    pub(crate) fn forget(&self, conversation: uuid::Uuid) {
+        self.0
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(&conversation);
+    }
+
     /// The grants of one conversation, for the file changes of a request.
     pub(crate) fn of(&self, conversation: uuid::Uuid) -> ConversationGrantAccess<'_> {
         ConversationGrantAccess {

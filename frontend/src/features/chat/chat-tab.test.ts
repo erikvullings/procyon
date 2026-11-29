@@ -53,6 +53,7 @@ describe('ChatTab header', () => {
         onRetry: noop,
         onApprove: noop,
         onToggleTools: noop,
+        onToggleAutoApprove: noop,
         onThinking: noop,
         onAttachFolder: () => undefined,
         onAttachSelection: () => undefined,
@@ -162,6 +163,23 @@ describe('ChatTab header', () => {
     expect(answers).toEqual(['a1:question', 'a1:decline']);
   });
 
+  it('offers auto-approve only while the assistant looks things up, and toggles it', () => {
+    const toggles: string[] = [];
+    const switchOf = () =>
+      [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+        (button) => button.textContent === 'Auto',
+      );
+    render({ onToggleAutoApprove: () => toggles.push('auto') });
+    expect(switchOf()).toBeUndefined();
+    render({
+      entry: { ...entry(), useTools: true, autoApprove: true },
+      onToggleAutoApprove: () => toggles.push('auto'),
+    });
+    expect(switchOf()?.getAttribute('aria-pressed')).toBe('true');
+    switchOf()?.click();
+    expect(toggles).toEqual(['auto']);
+  });
+
   it('offers no settings button where Settings cannot be opened', () => {
     render({ onNewTab: noop });
     expect(root.querySelector('.fm-chat-header [aria-label="Open AI settings"]')).toBeNull();
@@ -204,6 +222,7 @@ describe('ChatTab fork from here', () => {
         onRetry: noop,
         onApprove: noop,
         onToggleTools: noop,
+        onToggleAutoApprove: noop,
         onThinking: noop,
         onAttachFolder: () => undefined,
         onAttachSelection: () => undefined,
@@ -235,6 +254,7 @@ describe('ChatTab fork from here', () => {
         onRetry: noop,
         onApprove: noop,
         onToggleTools: noop,
+        onToggleAutoApprove: noop,
         onThinking,
         onAttachFolder: () => undefined,
         onAttachSelection: () => undefined,

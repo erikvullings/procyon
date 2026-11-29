@@ -17,6 +17,11 @@ export interface ChatReplyRequestDto {
   allowFileWrites?: boolean;
   /** Whether the model may read public web pages with `web_fetch` (task 0363). */
   allowWeb?: boolean;
+  /**
+     * Writes the changes the model makes without asking (the chat's auto-approve switch, like the
+     * terminal's); only with `allow_file_writes`.
+     */
+  autoApprove?: boolean;
   /** The person's message. */
   content: string;
   /**

@@ -241,6 +241,8 @@ export interface PaneContentContext {
     approve(key: string, approvalId: string, decision: FileApprovalDecision): void;
     /** Lets the model look into the folder pane's folder, notes and skills, or stops it. */
     toggleTools(key: string): void;
+    /** Writes the model's file changes without asking, or asks again (task 0371). */
+    toggleAutoApprove(key: string): void;
     /** Returns the listing or selection as text for the draft; the chat inserts it at the caret. */
     attachFolder(key: string): ChatAttachment | undefined;
     attachSelection(key: string): ChatAttachment | undefined;
@@ -1302,6 +1304,7 @@ export function createPaneContentBuilder(
                 onApprove: (approvalId: string, decision: FileApprovalDecision) =>
                   context.chatActions?.approve(chat.key, approvalId, decision),
                 onToggleTools: () => context.chatActions?.toggleTools(chat.key),
+                onToggleAutoApprove: () => context.chatActions?.toggleAutoApprove(chat.key),
                 onThinking: (effort: ThinkingEffort | undefined) =>
                   context.chatActions?.setThinking(chat.key, effort),
                 onAttachFolder: () => context.chatActions?.attachFolder(chat.key),

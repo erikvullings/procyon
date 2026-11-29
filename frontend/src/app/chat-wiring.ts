@@ -334,7 +334,10 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
           // setting as the terminal assistant (task 0371).
           ...(toolsFolder !== undefined &&
           (shellState.currentSettings?.terminalAllowFileWrites ?? true)
-            ? { allowFileWrites: true }
+            ? {
+                allowFileWrites: true,
+                ...(entry.autoApprove === true ? { autoApprove: true } : {}),
+              }
             : {}),
           ...(images.length > 0
             ? { images: images.map(({ data, mediaType }) => ({ data, mediaType })) }
@@ -414,6 +417,14 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     m.redraw();
   }
 
+  /** Writes the model's file changes without asking, or asks again (task 0371). */
+  function toggleAutoApprove(key: string): void {
+    const entry = entryOf(key);
+    if (entry === undefined) return;
+    entry.autoApprove = entry.autoApprove !== true;
+    m.redraw();
+  }
+
   function toggleTools(key: string): void {
     const entry = entryOf(key);
     if (entry === undefined) return;
@@ -430,12 +441,14 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
   ): void {
     const entry = entryOf(key);
     if (entry === undefined) return;
+    const owner = entry.pendingRequestId;
+    if (owner === undefined) return;
     const asked = entry.approvals?.find((approval) => approval.id === id);
     entry.approvals = entry.approvals?.filter((approval) => approval.id !== id);
     m.redraw();
     // A failed call leaves the reply waiting, so the card comes back; a `false` answer means the
     // reply is over and there is nothing left to answer.
-    void client.decideFileApproval({ id, decision }).catch(() => {
+    void client.decideFileApproval({ id, owner, decision }).catch(() => {
       if (asked !== undefined && entry.pendingRequestId !== undefined) {
         entry.approvals = [...(entry.approvals ?? []), asked];
         m.redraw();
@@ -665,6 +678,7 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
       approve(client, key, id, decision),
     attachFolder,
     toggleTools,
+    toggleAutoApprove,
     setThinking,
     attachSelection,
     attachFileContents: (client: FileManagerClient, key: string) =>

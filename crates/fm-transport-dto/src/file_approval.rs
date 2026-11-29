@@ -52,6 +52,9 @@ pub enum FileApprovalDecisionDto {
 pub struct FileApprovalAnswerDto {
     /// The approval being answered.
     pub id: String,
+    /// The request that asked: the chat's request id or the terminal's session id. An answer from
+    /// anyone else is ignored.
+    pub owner: String,
     /// What the person decided.
     pub decision: FileApprovalDecisionDto,
 }

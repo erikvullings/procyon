@@ -1112,7 +1112,7 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
   ): void {
     panel = { status: 'busy', tabKey: live.key };
     void currentAttrs?.client
-      .decideFileApproval?.({ id: approval.id, decision })
+      .decideFileApproval?.({ id: approval.id, owner: live.assistSession, decision })
       ?.catch(() => undefined);
     m.redraw();
   }

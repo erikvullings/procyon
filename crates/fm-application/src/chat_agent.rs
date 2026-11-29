@@ -97,6 +97,8 @@ pub(crate) struct AgentRun<'a> {
     pub(crate) allow_web: bool,
     /// Whether the model may create and edit files in `folder`, each after approval (task 0371).
     pub(crate) allow_file_writes: bool,
+    /// Whether the changes are written without asking (the chat's auto-approve switch).
+    pub(crate) auto_approve: bool,
     /// The conversation, which keeps what the person allowed for the rest of the conversation.
     pub(crate) conversation: Uuid,
     /// The request, which owns the approvals it waits for until it ends or is stopped.
@@ -182,7 +184,7 @@ pub(crate) async fn run(
         working_directory: input.folder,
         tools_folder: input.folder,
         question: input.question,
-        auto_approve: false,
+        auto_approve: input.auto_approve,
         grants: &grants,
         approvals: tooling.approvals,
         owner: &input.owner,

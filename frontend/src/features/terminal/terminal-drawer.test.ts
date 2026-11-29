@@ -2030,7 +2030,11 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
 
     button('Allow')?.click();
     await vi.waitFor(() => expect(decideFileApproval).toHaveBeenCalledOnce());
-    expect(decideFileApproval).toHaveBeenCalledWith({ id: 'w1', decision: 'question' });
+    expect(decideFileApproval).toHaveBeenCalledWith({
+      id: 'w1',
+      owner: expect.any(String),
+      decision: 'question',
+    });
     // The same request goes on: nothing is asked again from the terminal.
     expect(assist).toHaveBeenCalledOnce();
   });
@@ -2044,7 +2048,11 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
     await vi.waitFor(() => expect(button('This session')).toBeDefined());
     button('This session')?.click();
     await vi.waitFor(() =>
-      expect(decideFileApproval).toHaveBeenCalledWith({ id: 'w1', decision: 'session' }),
+      expect(decideFileApproval).toHaveBeenCalledWith({
+        id: 'w1',
+        owner: expect.any(String),
+        decision: 'session',
+      }),
     );
   });
 
@@ -2057,7 +2065,11 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
     await vi.waitFor(() => expect(button('Decline')).toBeDefined());
     button('Decline')?.click();
     await vi.waitFor(() =>
-      expect(decideFileApproval).toHaveBeenCalledWith({ id: 'w1', decision: 'decline' }),
+      expect(decideFileApproval).toHaveBeenCalledWith({
+        id: 'w1',
+        owner: expect.any(String),
+        decision: 'decline',
+      }),
     );
     await vi.waitFor(() => expect(button('Decline')).toBeUndefined());
   });
@@ -2082,7 +2094,11 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
     ).toBe('+New line.\n');
     button('This session')?.click();
     await vi.waitFor(() =>
-      expect(decideFileApproval).toHaveBeenCalledWith({ id: 'e1', decision: 'session' }),
+      expect(decideFileApproval).toHaveBeenCalledWith({
+        id: 'e1',
+        owner: expect.any(String),
+        decision: 'session',
+      }),
     );
   });
 

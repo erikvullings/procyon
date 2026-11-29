@@ -65,6 +65,8 @@ export interface ChatTabAttrs {
   readonly onApprove: (approvalId: string, decision: FileApprovalDecision) => void;
   /** Lets the model look into the folder pane's folder, notes and skills, or stops it. */
   readonly onToggleTools: () => void;
+  /** Writes the model's file changes without asking, or asks again (task 0371). */
+  readonly onToggleAutoApprove: () => void;
   /** Chooses this chat's thinking effort; `undefined` goes back to the chat role's default. */
   readonly onThinking: (effort: ThinkingEffort | undefined) => void;
   /** Returns the listing as text for the draft; the chat inserts it at the caret. */
@@ -291,6 +293,16 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
           pressed: attrs.entry.useTools === true,
         }),
       ),
+      // Like the terminal's Auto: changes to files go ahead without asking. It matters only while
+      // the assistant looks things up in the folder, which is also where it may change files.
+      attrs.entry.useTools === true
+        ? tooltip(
+            t('chat', 'autoApproveHint'),
+            chromeButton(t('chat', 'autoApprove'), () => attrs.onToggleAutoApprove(), {
+              pressed: attrs.entry.autoApprove === true,
+            }),
+          )
+        : undefined,
     ];
   };
 

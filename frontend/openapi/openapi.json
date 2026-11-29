@@ -11935,6 +11935,10 @@
             "type": "boolean",
             "description": "Whether the model may read public web pages with `web_fetch` (task 0363)."
           },
+          "autoApprove": {
+            "type": "boolean",
+            "description": "Writes the changes the model makes without asking (the chat's auto-approve switch, like the\nterminal's); only with `allow_file_writes`."
+          },
           "content": {
             "type": "string",
             "description": "The person's message."
@@ -15421,6 +15425,7 @@
         "description": "The person's answer to one approval.",
         "required": [
           "id",
+          "owner",
           "decision"
         ],
         "properties": {
@@ -15431,6 +15436,10 @@
           "id": {
             "type": "string",
             "description": "The approval being answered."
+          },
+          "owner": {
+            "type": "string",
+            "description": "The request that asked: the chat's request id or the terminal's session id. An answer from\nanyone else is ignored."
           }
         }
       },

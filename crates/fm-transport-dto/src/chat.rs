@@ -125,6 +125,10 @@ pub struct ChatReplyRequestDto {
     /// `edit_file`, each after the person approved it (task 0371).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub allow_file_writes: bool,
+    /// Writes the changes the model makes without asking (the chat's auto-approve switch, like the
+    /// terminal's); only with `allow_file_writes`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub auto_approve: bool,
     /// The conversation's thinking effort (task 0361); absent uses the chat role's default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thinking: Option<crate::ThinkingEffortDto>,

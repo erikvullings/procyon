@@ -3562,9 +3562,11 @@ impl FileManagerService {
         workspace_id: Uuid,
         conversation_id: Uuid,
     ) -> Result<(), ApplicationError> {
-        Ok(self
-            .chat_conversations
-            .delete(workspace_id, conversation_id)?)
+        self.chat_conversations
+            .delete(workspace_id, conversation_id)?;
+        // What the person allowed in it goes with it.
+        self.chat_grants.forget(conversation_id);
+        Ok(())
     }
 
     /// Answers one terminal assistance request through the chat role (tasks 0333, 0336). Nothing
@@ -3755,7 +3757,8 @@ impl FileManagerService {
     /// Gives the person's answer to a file change a chat reply or terminal question waits for
     /// (task 0371). Returns whether something was still waiting for it.
     pub fn decide_file_approval(&self, answer: fm_transport_dto::FileApprovalAnswerDto) -> bool {
-        self.file_approvals.decide(&answer.id, answer.decision)
+        self.file_approvals
+            .decide(&answer.id, &answer.owner, answer.decision)
     }
 
     /// Where notes live, whether that folder exists, and what setup suggests (task 0337).

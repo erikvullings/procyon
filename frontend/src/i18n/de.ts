@@ -1373,6 +1373,9 @@ export const de = {
       'Lässt den Assistenten diesen Ordner, deine Notizen und Skills sowie Webseiten lesen',
     steps: 'Nachgeschlagen',
     changedFile: '{path} geändert',
+    autoApprove: 'Auto',
+    autoApproveHint:
+      'Automatisch freigeben: Dateien im Ordner ohne Nachfrage erstellen und ändern.',
     oneFileOnly: 'Wähle genau eine Datei, um ihren Inhalt anzuhängen.',
     fileTooLarge: 'Die ausgewählte Datei ist zu groß zum Anhängen.',
     attachFailed: 'Die ausgewählte Datei konnte nicht gelesen werden.',
@@ -3763,6 +3766,10 @@ export const de = {
     run: 'Ausführen',
   },
   checksums: {
+    readyToast: 'Prüfsummen fertig — Ergebnisse öffnen',
+    idleHint: 'Prüfsummen für die ausgewählten Dateien berechnen.',
+    calculate: 'Berechnen',
+    runInBackground: 'Im Hintergrund ausführen',
     autoOpen: 'Ergebnisse nach Abschluss automatisch öffnen',
     activity: 'Prüfsummen',
     openResults: 'Ergebnisse öffnen',

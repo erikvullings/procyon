@@ -47,6 +47,11 @@ export interface ChatTabEntry {
    * endpoint.
    */
   useTools?: boolean | undefined;
+  /**
+   * Whether the changes the model makes to files are written without asking (task 0371), like the
+   * terminal's auto-approve. Off until the person turns it on.
+   */
+  autoApprove?: boolean | undefined;
   /** The thinking effort chosen for this chat (task 0361); unset uses the chat role's default. */
   thinking?: ThinkingEffort | undefined;
   /** What the tools looked up for the reply in progress, or the last reply; shown as pills. */

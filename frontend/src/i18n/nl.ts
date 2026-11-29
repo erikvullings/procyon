@@ -1765,6 +1765,9 @@ export const nl = {
       'Laat de assistent deze map, je notities en vaardigheden, en webpagina’s lezen',
     steps: 'Opgezocht',
     changedFile: '{path} gewijzigd',
+    autoApprove: 'Auto',
+    autoApproveHint:
+      'Automatisch goedkeuren: bestanden in de map zonder te vragen maken en wijzigen.',
     oneFileOnly: 'Selecteer één bestand om de inhoud toe te voegen.',
     fileTooLarge: 'Het geselecteerde bestand is te groot om toe te voegen.',
     attachFailed: 'Het geselecteerde bestand kon niet worden gelezen.',
@@ -3716,6 +3719,10 @@ export const nl = {
     run: 'Uitvoeren',
   },
   checksums: {
+    readyToast: 'Controlesommen klaar: resultaten openen',
+    idleHint: 'Bereken controlesommen voor de geselecteerde bestanden.',
+    calculate: 'Berekenen',
+    runInBackground: 'Op de achtergrond uitvoeren',
     autoOpen: 'Resultaten automatisch openen na afloop',
     activity: 'Controlesommen',
     openResults: 'Resultaten openen',

@@ -2225,6 +2225,7 @@ mod tests {
     ) -> (TerminalAssistReplyDto, Vec<TerminalAssistEventDto>) {
         let mut events = Vec::new();
         let mut asked = 0;
+        let owner = request.session_id.clone().unwrap_or_default();
         let reply = reply_streaming_in(
             generator,
             &local_providers(),
@@ -2236,7 +2237,7 @@ mod tests {
                     on_approval(approval);
                     let decision = answers.get(asked).or(answers.last()).copied().unwrap_or(NO);
                     asked += 1;
-                    assert!(approvals().decide(&approval.id, decision));
+                    assert!(approvals().decide(&approval.id, &owner, decision));
                 }
                 events.push(event);
             },

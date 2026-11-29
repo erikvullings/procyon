@@ -1354,6 +1354,9 @@ export const it = {
       'Consente all’assistente di leggere questa cartella, le tue note e competenze, e pagine web',
     steps: 'Consultato',
     changedFile: 'Modificato {path}',
+    autoApprove: 'Auto',
+    autoApproveHint:
+      'Approvazione automatica: crea e modifica i file della cartella senza chiedere.',
     oneFileOnly: 'Seleziona un solo file per allegarne il contenuto.',
     fileTooLarge: 'Il file selezionato è troppo grande per essere allegato.',
     attachFailed: 'Impossibile leggere il file selezionato.',
@@ -3717,6 +3720,10 @@ export const it = {
     run: 'Esegui',
   },
   checksums: {
+    readyToast: 'Codici di controllo pronti: apri i risultati',
+    idleHint: 'Calcola i codici di controllo dei file selezionati.',
+    calculate: 'Calcola',
+    runInBackground: 'Esegui in background',
     autoOpen: 'Apri automaticamente i risultati al termine',
     activity: 'Codici di controllo',
     openResults: 'Apri risultati',

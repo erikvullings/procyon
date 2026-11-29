@@ -48,6 +48,7 @@ import {
   progressLabel,
 } from '../features/checksums/checksum-results-view';
 import {
+  type ChecksumState,
   completesWhileAutoOpen,
   totalReclaimableBytes,
   wouldDeleteEveryCopy,
@@ -315,6 +316,55 @@ export interface AppShellAttrs {
 export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   let openFirstRunCloudEndpoint = false;
   const shellState = createShellState(vnode.attrs.client);
+  // Footer decisions for the checksum dialog: Cancel and the confirming verb last.
+  // Records checksum job state; a finished job either opens the dialog (auto-open) or
+  // announces itself, so a background job is never silently done.
+  const applyChecksumState = (next: ChecksumState): void => {
+    const previous = shellState.checksumState;
+    const finished = next.isComplete && !previous.isComplete && next.jobId !== undefined;
+    if (completesWhileAutoOpen(previous, next, shellState.checksumAutoOpen)) {
+      shellState.checksumDialogOpen = true;
+    } else if (finished && !shellState.checksumDialogOpen) {
+      const text = document.createElement('span');
+      text.textContent = t('checksums', 'readyToast');
+      toast({ html: text.outerHTML });
+    }
+    shellState.checksumState = next;
+  };
+  const checksumDialogButtons = (): { label: string; onclick: () => void }[] => {
+    const { jobId, isComplete } = shellState.checksumState;
+    const close = (): void => {
+      shellState.checksumDialogOpen = false;
+    };
+    if (jobId === undefined)
+      return [
+        { label: t('button', 'cancel'), onclick: close },
+        {
+          label: t('checksums', 'calculate'),
+          onclick: () => shellState.checksumController.calculateChecksums(CHECKSUM_ALGORITHMS),
+        },
+      ];
+    if (isComplete)
+      return [
+        {
+          label: t('button', 'close'),
+          onclick: () => {
+            close();
+            shellState.checksumController.closeChecksums();
+          },
+        },
+      ];
+    return [
+      {
+        label: t('button', 'cancel'),
+        onclick: () => {
+          close();
+          shellState.checksumController.cancelChecksums();
+        },
+      },
+      { label: t('checksums', 'runInBackground'), onclick: close },
+    ];
+  };
   /** Unlocks encrypted archive entries before they are streamed (task 0269). */
   const prepareMedia: PrepareMedia = (location, signal) =>
     createMediaAccess({ client: shellState.client, requestArchivePassword })(location, signal);
@@ -1748,11 +1798,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.comparisonState = next;
     },
     getChecksumState: () => shellState.checksumState,
-    setChecksumState: (next) => {
-      if (completesWhileAutoOpen(shellState.checksumState, next, shellState.checksumAutoOpen))
-        shellState.checksumDialogOpen = true;
-      shellState.checksumState = next;
-    },
+    setChecksumState: applyChecksumState,
     getDuplicateState: () => shellState.duplicateState,
     setDuplicateState: (next) => {
       shellState.duplicateState = next;
@@ -2432,9 +2478,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       void shellState.client.quit?.();
     },
     startComparison: () => shellState.comparisonController.startComparison('sizeAndTimestamp'),
+    // Opens the results dialog idle; hashing starts only from its Calculate button.
     calculateChecksums: () => {
       shellState.checksumDialogOpen = true;
-      return shellState.checksumController.calculateChecksums(CHECKSUM_ALGORITHMS);
     },
     findDuplicates: () => shellState.checksumController.findDuplicates(),
     openDiskUsage: opsWiring.openDiskUsage,
@@ -2579,11 +2625,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
 
   const checksumControllerContext: ChecksumControllerContext = {
     getChecksumState: () => shellState.checksumState,
-    setChecksumState: (next) => {
-      if (completesWhileAutoOpen(shellState.checksumState, next, shellState.checksumAutoOpen))
-        shellState.checksumDialogOpen = true;
-      shellState.checksumState = next;
-    },
+    setChecksumState: applyChecksumState,
     getDuplicateState: () => shellState.duplicateState,
     setDuplicateState: (next) => {
       shellState.duplicateState = next;
@@ -2681,9 +2723,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     openSpotlightCommentDialog: (request) => shellState.dialogs.openSpotlightCommentDialog(request),
     openTerminalPickerDialog: (request) => shellState.dialogs.openTerminalPickerDialog(request),
     setArchiveCreateRequest: (request) => shellState.dialogs.openArchiveCreate(request),
+    // Opens the results dialog idle; hashing starts only from its Calculate button.
     calculateChecksums: () => {
       shellState.checksumDialogOpen = true;
-      return shellState.checksumController.calculateChecksums(CHECKSUM_ALGORITHMS);
     },
     findDuplicates: () => shellState.checksumController.findDuplicates(),
     openDiskUsage: opsWiring.openDiskUsage,
@@ -2809,6 +2851,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       stop: (key) => chatWiring.stop(shellState.client, key),
       approve: (key, id, decision) => chatWiring.approve(shellState.client, key, id, decision),
       toggleTools: (key) => chatWiring.toggleTools(key),
+      toggleAutoApprove: (key) => chatWiring.toggleAutoApprove(key),
       attachFolder: (key) => chatWiring.attachFolder(key),
       attachSelection: (key) => chatWiring.attachSelection(key),
       attachFileContents: (key) => chatWiring.attachFileContents(shellState.client, key),
@@ -5743,14 +5786,17 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           m(ModalPanel, {
             title: t('checksums', 'title'),
             className: 'fm-dense-modal fm-checksum-modal',
-            isOpen: shellState.checksumState.jobId !== undefined && shellState.checksumDialogOpen,
+            isOpen: shellState.checksumDialogOpen,
             closeOnEsc: true,
             // Closing keeps a running job alive; it stays reachable from the activity popover.
             onToggle: (open: boolean) => {
               if (!open) shellState.checksumDialogOpen = false;
             },
             description: m(ChecksumResultsView, {
-              algorithms: shellState.checksumState.algorithms,
+              algorithms:
+                shellState.checksumState.algorithms.length > 0
+                  ? shellState.checksumState.algorithms
+                  : CHECKSUM_ALGORITHMS,
               entries: shellState.checksumState.entries,
               totalEntries: shellState.checksumState.totalEntries,
               isComplete: shellState.checksumState.isComplete,
@@ -5775,25 +5821,20 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 void shellState.checksumController.saveChecksumFile(algorithm, fileName);
               },
               onVerify: (content) => shellState.checksumController.verifyAgainst(content),
-              onCancel: () => shellState.checksumController.cancelChecksums(),
+              onCancel: () => {
+                shellState.checksumDialogOpen = false;
+                shellState.checksumController.cancelChecksums();
+              },
+              hasJob: shellState.checksumState.jobId !== undefined,
+              onCalculate: () =>
+                shellState.checksumController.calculateChecksums(CHECKSUM_ALGORITHMS),
               autoOpen: shellState.checksumAutoOpen,
               onAutoOpenChange: (value) => {
                 shellState.checksumAutoOpen = value;
                 writeChecksumAutoOpen(value);
               },
             }),
-            buttons: [
-              {
-                label: t('button', 'close'),
-                onclick: () => {
-                  shellState.checksumDialogOpen = false;
-                  // Finished results are discarded on close; a running job is left alone.
-                  if (shellState.checksumState.isComplete) {
-                    shellState.checksumController.closeChecksums();
-                  }
-                },
-              },
-            ],
+            buttons: checksumDialogButtons(),
           }),
           m(SaveSnapshotDialog, {
             request: shellState.saveSnapshotRequest,

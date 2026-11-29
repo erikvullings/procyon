@@ -334,6 +334,7 @@ impl ChatService {
                     images,
                     allow_web: request.allow_web,
                     allow_file_writes: request.allow_file_writes,
+                    auto_approve: request.auto_approve,
                     conversation: request.conversation_id,
                     owner: request.request_id.to_string(),
                     // Only what the person typed, never attached context: a page or file could
@@ -847,6 +848,7 @@ mod tests {
             thinking: None,
             allow_web: false,
             allow_file_writes: false,
+            auto_approve: false,
         }
     }
 
@@ -1830,6 +1832,7 @@ mod tests {
             ..folder_request(workspace, id, folder)
         };
         let tooling = local_tooling(providers);
+        let owner = request.request_id.to_string();
         let mut seen = Vec::new();
         let mut asked = 0;
         ChatService::default()
@@ -1846,7 +1849,7 @@ mod tests {
                             .copied()
                             .unwrap_or(fm_transport_dto::FileApprovalDecisionDto::Decline);
                         asked += 1;
-                        assert!(approvals().decide(&approval.id, decision));
+                        assert!(approvals().decide(&approval.id, &owner, decision));
                     }
                     seen.push(event);
                 },
@@ -1913,6 +1916,44 @@ mod tests {
         assert!(!folder.path().join("a.md").exists());
         let second = &generator.seen.lock().unwrap()[1].user_prompt;
         assert!(second.contains("declined to create files"), "{second}");
+    }
+
+    #[tokio::test]
+    async fn auto_approve_writes_in_the_chat_without_asking() {
+        let folder = tempdir().unwrap();
+        let providers = local_providers();
+        let generator = scripted(&[
+            r#"TOOL {"tool":"write_file","path":"a.md","content":"x"}"#,
+            "Done.",
+        ]);
+        let (_directory, conversations) = store();
+        let workspace = Uuid::new_v4();
+        let id = conversations.create(workspace).unwrap().id;
+        let request = ChatReplyRequestDto {
+            allow_file_writes: true,
+            auto_approve: true,
+            ..folder_request(workspace, id, folder.path())
+        };
+        let tooling = local_tooling(&providers);
+        let mut seen = Vec::new();
+        ChatService::default()
+            .stream(
+                &generator,
+                &conversations,
+                Some(&tooling),
+                request,
+                &mut |event| seen.push(event),
+            )
+            .await;
+        assert!(
+            !seen
+                .iter()
+                .any(|event| matches!(event, ChatReplyEventDto::Approval { .. }))
+        );
+        assert_eq!(
+            std::fs::read_to_string(folder.path().join("a.md")).unwrap(),
+            "x"
+        );
     }
 
     #[tokio::test]

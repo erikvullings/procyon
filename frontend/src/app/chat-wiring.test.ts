@@ -123,7 +123,7 @@ describe('chat wiring', () => {
     await wiringRef.send(client as unknown as FileManagerClient, entry.key, 'Fix the note');
 
     expect(waiting).toBe(1);
-    expect(decide).toHaveBeenCalledWith({ id: 'a1', decision: 'session' });
+    expect(decide).toHaveBeenCalledWith({ id: 'a1', owner: 'req-1', decision: 'session' });
     expect(entry.approvals).toBeUndefined();
     expect(entry.changes?.map((change) => change.path)).toEqual(['notes.md']);
     expect(entry.messages.at(-1)?.content).toBe('Changed it.');
