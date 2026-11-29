@@ -2,6 +2,7 @@ import m from 'mithril';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MockFileManagerClient } from '../../api/client/mock-file-manager-client';
+import { isTicked } from '../../components/tick-box.test-support';
 import { setLocale } from '../../i18n';
 import type { Location, WorkspaceProjection } from '../../models';
 import {
@@ -100,7 +101,9 @@ describe('SemanticLibraryManagement', () => {
     });
     mountComponent(client);
     await waitForLoaded();
-    const controls = root.querySelectorAll<HTMLInputElement>('.fm-semantic-library-media input');
+    const controls = root.querySelectorAll<HTMLElement>(
+      '.fm-semantic-library-media [role="checkbox"]',
+    );
     expect(controls).toHaveLength(3);
     controls[0]?.click();
     controls[1]?.click();
@@ -294,11 +297,13 @@ describe('SemanticLibraryManagement', () => {
     button('Review indexing').click();
     await vi.waitFor(() =>
       expect(
-        root.querySelector<HTMLInputElement>('.fm-semantic-library-pdf-images input'),
+        root.querySelector<HTMLInputElement>('.fm-semantic-library-pdf-images [role="checkbox"]'),
       ).not.toBeNull(),
     );
-    const checkbox = root.querySelector<HTMLInputElement>('.fm-semantic-library-pdf-images input');
-    expect(checkbox?.checked).toBe(false);
+    const checkbox = root.querySelector<HTMLInputElement>(
+      '.fm-semantic-library-pdf-images [role="checkbox"]',
+    );
+    expect(isTicked(checkbox)).toBe(false);
     expect(root.textContent).not.toContain('Slow on CPU');
 
     checkbox?.click();
@@ -341,9 +346,9 @@ describe('SemanticLibraryManagement', () => {
 
     button('Review indexing').click();
     await vi.waitFor(() => expect(root.querySelector('.fm-semantic-library-plan')).not.toBeNull());
-    expect(
-      root.querySelector<HTMLInputElement>('.fm-semantic-library-pdf-images input')?.checked,
-    ).toBe(true);
+    expect(isTicked(root.querySelector('.fm-semantic-library-pdf-images [role="checkbox"]'))).toBe(
+      true,
+    );
     expect(root.textContent).not.toContain('Slow on CPU');
     expect(preview).toHaveBeenLastCalledWith({
       workspaceId: workspace.id,
@@ -490,9 +495,11 @@ describe('SemanticLibraryManagement', () => {
     const card = root.querySelector<HTMLElement>('.fm-semantic-library-root') as HTMLElement;
     expect(card.textContent).toContain('Available in 1 selected workspaces');
     const boxes = [
-      ...card.querySelectorAll<HTMLInputElement>('.fm-semantic-library-workspace input'),
+      ...card.querySelectorAll<HTMLInputElement>(
+        '.fm-semantic-library-workspace [role="checkbox"]',
+      ),
     ];
-    expect(boxes.map((box) => box.checked)).toEqual([false, true]);
+    expect(boxes.map((box) => isTicked(box))).toEqual([false, true]);
     // Selecting every workspace is the same as selecting none: available in all.
     (boxes[0] as HTMLInputElement).click();
     await vi.waitFor(() => expect(update).toHaveBeenCalledOnce());
@@ -934,7 +941,7 @@ describe('SemanticFolderEnrolmentPrompt', () => {
     expect(root.textContent).not.toContain('No unsupported or skipped content');
     expect(root.textContent).not.toContain('provider-neutral');
     expect(root.querySelector('details')).toBeNull();
-    expect(root.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')).toHaveLength(0);
+    expect(root.querySelectorAll<HTMLInputElement>('[role="checkbox"]')).toHaveLength(0);
 
     button('OK, index folder').click();
     await vi.waitFor(() => expect(root.textContent).toContain('Indexing unavailable'));

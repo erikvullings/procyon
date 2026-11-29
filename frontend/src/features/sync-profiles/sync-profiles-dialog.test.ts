@@ -104,7 +104,7 @@ describe('SyncProfilesDialog', () => {
     exclude.value = 'node_modules';
     exclude.dispatchEvent(new Event('input'));
     document
-      .querySelector<HTMLInputElement>('.fm-sync-profile-schedule input[type=checkbox]')
+      .querySelector<HTMLInputElement>('.fm-sync-profile-schedule [role="checkbox"]')
       ?.click();
     m.redraw.sync();
 
@@ -126,7 +126,7 @@ describe('SyncProfilesDialog', () => {
     button('New profile').click();
     m.redraw.sync();
     document
-      .querySelector<HTMLInputElement>('.fm-sync-profile-schedule input[type=checkbox]')
+      .querySelector<HTMLInputElement>('.fm-sync-profile-schedule [role="checkbox"]')
       ?.click();
     m.redraw.sync();
     expect(document.body.textContent).toContain('only runs while Procyon is open');

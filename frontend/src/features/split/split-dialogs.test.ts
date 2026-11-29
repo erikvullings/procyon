@@ -46,7 +46,7 @@ describe('SplitFileDialog', () => {
     const { root, render, onSplit } = open();
     const radios = root.querySelectorAll<HTMLInputElement>('input[type="radio"]');
     radios[1]?.click();
-    const manifest = root.querySelector<HTMLInputElement>('input[type="checkbox"]');
+    const manifest = root.querySelector<HTMLElement>('[role="checkbox"]');
     manifest?.click();
     render();
     button(root, 'Split')?.click();

@@ -1,6 +1,7 @@
 import m, { type FactoryComponent } from 'mithril';
 import { ModalPanel } from 'mithril-materialized';
 import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
+import { tickBox } from '../../components/tick-box';
 import { errorText, geoMessageText, t } from '../../i18n';
 import type { GeoConversionReport, GeoTargetFormat, GeoTransform, Location } from '../../models';
 
@@ -118,16 +119,14 @@ export const ConvertGeoDialog: FactoryComponent<ConvertGeoDialogAttrs> = () => {
                   ),
                 ]),
                 format === 'csv'
-                  ? m('label.fm-image-edit-check', [
-                      m('input', {
-                        type: 'checkbox',
-                        checked: csvWkt,
-                        onchange: (event: Event) => {
-                          csvWkt = (event.currentTarget as HTMLInputElement).checked;
-                        },
-                      }),
-                      m('span', t('geoConvert', 'csvWkt')),
-                    ])
+                  ? tickBox({
+                      className: 'fm-image-edit-check',
+                      checked: csvWkt,
+                      onToggle: (checked) => {
+                        csvWkt = checked;
+                      },
+                      label: t('geoConvert', 'csvWkt'),
+                    })
                   : undefined,
                 m('p.fm-geo-hint', t('geoConvert', 'unchanged')),
                 loading ? m('p', { role: 'status' }, t('geoConvert', 'checking')) : undefined,

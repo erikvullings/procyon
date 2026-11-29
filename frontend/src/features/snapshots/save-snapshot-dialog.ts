@@ -1,5 +1,6 @@
 import m, { type FactoryComponent } from 'mithril';
 import { ModalPanel } from 'mithril-materialized';
+import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
 import type { Location } from '../../models';
 import { validateEntryName } from '../operations/create-directory-dialog';
@@ -89,15 +90,14 @@ export const SaveSnapshotDialog: FactoryComponent<SaveSnapshotDialogAttrs> = () 
             }),
             error() === undefined ? undefined : m('.fm-field-error', error()),
           ]),
-          m('label.fm-snapshot-checksums', [
-            m('input[type=checkbox]', {
-              checked: withChecksums,
-              onchange: (event: Event) => {
-                withChecksums = (event.currentTarget as HTMLInputElement).checked;
-              },
-            }),
-            m('span', ` ${t('snapshots', 'checksumsLabel')}`),
-          ]),
+          tickBox({
+            className: 'fm-snapshot-checksums',
+            checked: withChecksums,
+            onToggle: (checked) => {
+              withChecksums = checked;
+            },
+            label: t('snapshots', 'checksumsLabel'),
+          }),
           attrs.request === undefined
             ? undefined
             : m('p', t('snapshots', 'destination', { path: decoded(attrs.request.directory.uri) })),

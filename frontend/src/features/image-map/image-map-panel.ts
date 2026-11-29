@@ -1,6 +1,7 @@
 import m, { type FactoryComponent } from 'mithril';
 import { ModalPanel } from 'mithril-materialized';
 import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
+import { tickBox } from '../../components/tick-box';
 import { tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
 import type { EntrySummary, MapSettings } from '../../models';
@@ -232,15 +233,12 @@ export const ImageMapPanel: FactoryComponent<ImageMapPanelAttrs> = () => {
             ? m('span.fm-image-map-warning', t('imageMap', 'truncated', { n: state.total }))
             : undefined,
           state.foldersOffered
-            ? m('label.fm-image-map-recursive', [
-                m('input', {
-                  type: 'checkbox',
-                  checked: state.recursive,
-                  onchange: (event: Event) =>
-                    attrs.onRecursive((event.currentTarget as HTMLInputElement).checked),
-                }),
-                m('span', t('imageMap', 'includeSubfolders')),
-              ])
+            ? tickBox({
+                className: 'fm-image-map-recursive',
+                checked: state.recursive,
+                onToggle: (checked) => attrs.onRecursive(checked),
+                label: t('imageMap', 'includeSubfolders'),
+              })
             : undefined,
           state.scanning
             ? m(

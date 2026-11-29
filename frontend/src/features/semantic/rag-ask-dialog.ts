@@ -3,6 +3,7 @@ import { IconButton, ModalPanel } from 'mithril-materialized';
 import { technicalTextInputAttrs } from '../../a11y/technical-text-input';
 import type { SemanticClient } from '../../api/client/semantic-client.ts';
 import { copyIcon, plusIcon } from '../../components/tabler-icons';
+import { tickBox } from '../../components/tick-box';
 import { tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
 import type {
@@ -735,32 +736,24 @@ export const RagAskDialog: FactoryComponent<RagAskDialogAttrs> = () => {
             m('.fm-rag-preference-row', [
               attrs.currentFolder === undefined || attrs.onIncludeCurrentFolder === undefined
                 ? undefined
-                : m('label', [
-                    m('input', {
-                      type: 'checkbox',
-                      checked: currentFolderIncluded,
-                      disabled:
-                        busy !== undefined || currentFolderStatusError || currentFolderIncluded,
-                      onchange: (event: Event) => {
-                        if ((event.currentTarget as HTMLInputElement).checked) {
-                          attrs.onIncludeCurrentFolder?.();
-                        }
-                      },
-                    }),
-                    m('span', t('ragAsk', 'includeCurrentFolder')),
-                  ]),
-              m('label', [
-                m('input', {
-                  type: 'checkbox',
-                  checked: allowModelKnowledge,
-                  disabled: busy !== undefined,
-                  onchange: (event: Event) => {
-                    allowModelKnowledge = (event.currentTarget as HTMLInputElement).checked;
-                    resetRetrieval(true);
-                  },
-                }),
-                m('span', t('ragAsk', 'allowModelKnowledge')),
-              ]),
+                : tickBox({
+                    checked: currentFolderIncluded,
+                    disabled:
+                      busy !== undefined || currentFolderStatusError || currentFolderIncluded,
+                    onToggle: (checked) => {
+                      if (checked) attrs.onIncludeCurrentFolder?.();
+                    },
+                    label: t('ragAsk', 'includeCurrentFolder'),
+                  }),
+              tickBox({
+                checked: allowModelKnowledge,
+                disabled: busy !== undefined,
+                onToggle: (checked) => {
+                  allowModelKnowledge = checked;
+                  resetRetrieval(true);
+                },
+                label: t('ragAsk', 'allowModelKnowledge'),
+              }),
               m('details.fm-rag-options', [
                 m('summary', [
                   m('span', t('ragAsk', 'options')),

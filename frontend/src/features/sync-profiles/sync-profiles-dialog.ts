@@ -18,6 +18,7 @@ import {
 } from './sync-profile';
 import type { SyncProfileController } from './sync-profile-controller';
 import './sync-profiles-dialog.css';
+import { tickBox } from '../../components/tick-box';
 
 export interface SyncProfilesDialogAttrs {
   readonly open: boolean;
@@ -233,30 +234,24 @@ export const SyncProfilesDialog: FactoryComponent<SyncProfilesDialogAttrs> = () 
         }),
       ]),
       m('p.fm-sync-profile-hint', t('syncProfiles', 'patternHint')),
-      m('label.fm-sync-profile-check', [
-        m('input', {
-          type: 'checkbox',
-          checked: profile.showHidden,
-          onchange: (event: Event) =>
-            update({ showHidden: (event.currentTarget as HTMLInputElement).checked }),
-        }),
-        m('span', t('syncProfiles', 'showHidden')),
-      ]),
+      tickBox({
+        className: 'fm-sync-profile-check',
+        checked: profile.showHidden,
+        onToggle: (checked) => update({ showHidden: checked }),
+        label: t('syncProfiles', 'showHidden'),
+      }),
       m('fieldset.fm-sync-profile-schedule', [
         m('legend', t('syncProfiles', 'schedule')),
-        m('label.fm-sync-profile-check', [
-          m('input', {
-            type: 'checkbox',
-            checked: schedule?.enabled === true,
-            onchange: (event: Event) => {
-              const enabled = (event.currentTarget as HTMLInputElement).checked;
-              update({
-                schedule: { intervalMinutes: 60, confirmation: 'required', ...schedule, enabled },
-              });
-            },
-          }),
-          m('span', t('syncProfiles', 'scheduleEnabled')),
-        ]),
+        tickBox({
+          className: 'fm-sync-profile-check',
+          checked: schedule?.enabled === true,
+          onToggle: (enabled) => {
+            update({
+              schedule: { intervalMinutes: 60, confirmation: 'required', ...schedule, enabled },
+            });
+          },
+          label: t('syncProfiles', 'scheduleEnabled'),
+        }),
         schedule === null
           ? undefined
           : [

@@ -271,6 +271,16 @@ The directory row is the signature component of the system.
 - **Cursor:** Cursor Blue with white text, remaining authoritative when the row is also selected.
 - **Content:** Icons, names, extensions, sizes, and timestamps align predictably; truncation never changes row height.
 
+### Checkboxes
+
+Every checkbox is the shared tick box (`src/components/tick-box.ts`). Do not use a native `<input type="checkbox">` or mithril-materialized's `InputCheckbox`: the library's checkbox styling changes size and position between states and cannot be relied on to match the rest of the app.
+
+- **Shape:** a 16px square with a 1px divider border and a 2px radius. Ticked: accent fill with a white check. Mixed (partly selected): accent fill with a dash. Both states occupy the same 16px box, so ticking never moves or resizes anything.
+- **Label:** beside the box, body type, on the same row height as its neighbours (20px in chrome, 24px in forms). The whole row toggles, not only the box.
+- **Keyboard:** the box is focusable and toggles with Space or Enter, with a 2px accent focus ring. It is announced as a checkbox with its state.
+- **Disabled:** muted opacity and no pointer feedback, never a different box shape.
+- **Layout:** pass a grid class through `className` where a row sits in a column grid; never style the box itself locally.
+
 ### Tags and Status Indicators
 
 Use compact bordered chips or small indicators. Finder tag colors retain their recognizable swatches across themes. Semantic status colors must be paired with a label, tooltip, or shape so meaning survives low vision and color-vision differences.

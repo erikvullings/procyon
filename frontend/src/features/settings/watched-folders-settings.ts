@@ -1,5 +1,6 @@
 import m, { type FactoryComponent } from 'mithril';
 import type { FileManagerClient } from '../../api/client/file-manager-client';
+import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
 import type { Location } from '../../models/location';
 import type {
@@ -252,40 +253,34 @@ export const WatchedFoldersSettings: FactoryComponent<Attrs> = () => {
                 },
                 { type: 'number', min: 0, max: 8760, step: 1 },
               ),
-              m('label', [
-                m('input[type=checkbox]', {
-                  checked: paused,
-                  onchange: () => {
-                    paused = !paused;
-                  },
-                }),
-                m('span', 'Pause filing'),
-              ]),
+              tickBox({
+                checked: paused,
+                onToggle: (checked) => {
+                  paused = checked;
+                },
+                label: 'Pause filing',
+              }),
               m('h5', 'Content classification'),
               m(
                 'p',
                 'Describe the destinations to classify new local files by their opening text. Metadata rules apply when no destinations have descriptions.',
               ),
-              m('label', [
-                m('input[type=checkbox]', {
-                  checked: useEmbeddings,
-                  onchange: () => {
-                    useEmbeddings = !useEmbeddings;
-                  },
-                }),
-                m('span', 'Use the active Semantic embedding model when available'),
-              ]),
+              tickBox({
+                checked: useEmbeddings,
+                onToggle: (checked) => {
+                  useEmbeddings = checked;
+                },
+                label: 'Use the active Semantic embedding model when available',
+              }),
               m(
                 'p',
-                m('label', [
-                  m('input[type=checkbox]', {
-                    checked: allowCloud,
-                    onchange: () => {
-                      allowCloud = !allowCloud;
-                    },
-                  }),
-                  m('span', 'Allow automatic filing to send excerpts to cloud models'),
-                ]),
+                tickBox({
+                  checked: allowCloud,
+                  onToggle: (checked) => {
+                    allowCloud = checked;
+                  },
+                  label: 'Allow automatic filing to send excerpts to cloud models',
+                }),
               ),
               !preview
                 ? [
@@ -405,17 +400,14 @@ export const WatchedFoldersSettings: FactoryComponent<Attrs> = () => {
                                 'ul',
                                 items.map((item) =>
                                   m('li.fm-filing-preview-file', { key: item.source.uri }, [
-                                    m('label', [
-                                      m('input[type=checkbox]', {
-                                        checked: !omitted.has(item.source.uri),
-                                        onchange: () => {
-                                          if (!omitted.delete(item.source.uri)) {
-                                            omitted.add(item.source.uri);
-                                          }
-                                        },
-                                      }),
-                                      m('span', name(item.source)),
-                                    ]),
+                                    tickBox({
+                                      checked: !omitted.has(item.source.uri),
+                                      onToggle: (checked) => {
+                                        if (checked) omitted.delete(item.source.uri);
+                                        else omitted.add(item.source.uri);
+                                      },
+                                      label: name(item.source),
+                                    }),
                                     ' ',
                                     m(
                                       'select.browser-default',

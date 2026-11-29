@@ -1,6 +1,6 @@
 import m from 'mithril';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
+import { isTicked } from '../../components/tick-box.test-support';
 import { setLocale } from '../../i18n';
 import type { Location, Operation } from '../../models';
 import { OperationCentre } from './operation-centre';
@@ -73,10 +73,10 @@ describe('verify copied files', () => {
 
     mountDialog('copy');
     const box = document.querySelector<HTMLInputElement>(
-      '.fm-operation-confirmation-verify input[type="checkbox"]',
+      '.fm-operation-confirmation-verify [role="checkbox"]',
     );
     expect(box).not.toBeNull();
-    expect(box?.checked).toBe(false);
+    expect(isTicked(box)).toBe(false);
     box?.click();
     expect(readVerifyTransfers()).toBe(true);
   });

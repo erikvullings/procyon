@@ -92,7 +92,7 @@ describe('formatConflictMetadata', () => {
       new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }),
     );
     expect(document.activeElement).toBe(
-      document.querySelector('.fm-conflict-dialog-checkbox input[type="checkbox"]'),
+      document.querySelector('.fm-conflict-dialog-checkbox [role="checkbox"]'),
     );
   });
 

@@ -1633,15 +1633,13 @@ describe('FileViewer', () => {
         .querySelector('.fm-structured-row-number-control')
         ?.getAttribute('data-tooltip-placement'),
     ).toBe('above');
-    expect(root.querySelector('.fm-structured-row-number-toggle')?.lastElementChild?.tagName).toBe(
-      'INPUT',
-    );
+    expect(root.querySelector('.fm-structured-row-number-toggle [role="checkbox"]')).not.toBeNull();
     expect(root.querySelector('.fm-structured-toolbar .fm-structured-option')).toBeNull();
     expect(root.querySelector('.fm-structured-row-number-cell')).toBeNull();
     expect(
       root.querySelector('.fm-structured-row .fm-structured-cell')?.getAttribute('title'),
     ).toContain('B1*2');
-    root.querySelector<HTMLInputElement>('.fm-structured-row-number-toggle input')?.click();
+    root.querySelector<HTMLElement>('.fm-structured-row-number-toggle [role="checkbox"]')?.click();
     expect(onToggleStructuredRowNumbers).toHaveBeenCalledTimes(1);
     Array.from(root.querySelectorAll<HTMLButtonElement>('.fm-structured-sheet-tab'))
       .find((button) => button.textContent === 'Details')

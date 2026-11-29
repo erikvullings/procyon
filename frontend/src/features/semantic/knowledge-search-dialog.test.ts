@@ -2,6 +2,7 @@ import m from 'mithril';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MockFileManagerClient } from '../../api/client/mock-file-manager-client';
+import { isTicked } from '../../components/tick-box.test-support';
 import { setLocale } from '../../i18n';
 import type { KnowledgeAnswer, KnowledgeEvidence } from '../../models';
 import {
@@ -277,7 +278,7 @@ describe('KnowledgeSearchDialog (task 0206)', () => {
       root.querySelector('.fm-knowledge-settings-modal details.fm-knowledge-advanced'),
     ).toBeNull();
     expect(
-      root.querySelector('.fm-knowledge-settings-modal .fm-knowledge-needs input'),
+      root.querySelector('.fm-knowledge-settings-modal .fm-knowledge-needs [role="checkbox"]'),
     ).not.toBeNull();
   });
 
@@ -337,8 +338,10 @@ describe('KnowledgeSearchDialog (task 0206)', () => {
 
     await ready();
 
-    const include = root.querySelector<HTMLInputElement>('.fm-knowledge-folder-filter input');
-    expect(root.querySelector('.fm-knowledge-folder-filter span')?.textContent).toBe(
+    const include = root.querySelector<HTMLInputElement>(
+      '.fm-knowledge-folder-filter [role="checkbox"]',
+    );
+    expect(root.querySelector('.fm-knowledge-folder-filter .fm-tick__label')?.textContent).toBe(
       'Include folder "documents" for semantic search',
     );
     const confirm = vi.spyOn(client, 'confirmSemanticEnrolment');
@@ -368,10 +371,10 @@ describe('KnowledgeSearchDialog (task 0206)', () => {
     });
     mount({ client, currentFolder: () => displayedFolder });
     await ready();
-    expect(root.querySelector('.fm-knowledge-folder-filter input')).not.toBeNull();
+    expect(root.querySelector('.fm-knowledge-folder-filter [role="checkbox"]')).not.toBeNull();
     displayedFolder = { providerId: 'local', uri: 'file:///other' };
     m.redraw.sync();
-    expect(root.querySelector('.fm-knowledge-folder-filter input')).toBeNull();
+    expect(root.querySelector('.fm-knowledge-folder-filter [role="checkbox"]')).toBeNull();
   });
 
   it('does not offer folder removal when the current folder is already included', async () => {
@@ -388,9 +391,9 @@ describe('KnowledgeSearchDialog (task 0206)', () => {
     mount({ client, currentFolder });
     await ready();
 
-    expect(root.querySelector('.fm-knowledge-folder-filter span')?.textContent).not.toContain(
-      'for semantic search',
-    );
+    expect(
+      root.querySelector('.fm-knowledge-folder-filter .fm-tick__label')?.textContent,
+    ).not.toContain('for semantic search');
 
     expect(root.querySelector('.fm-knowledge-search-options')).toBeNull();
   });
@@ -415,9 +418,11 @@ describe('KnowledgeSearchDialog (task 0206)', () => {
     mount();
     await ready();
 
-    const inputs = [...root.querySelectorAll<HTMLInputElement>('.fm-knowledge-needs input')];
+    const inputs = [
+      ...root.querySelectorAll<HTMLInputElement>('.fm-knowledge-needs [role="checkbox"]'),
+    ];
     expect(
-      inputs.filter((input) => input.checked).map((input) => input.parentElement?.textContent),
+      inputs.filter((input) => isTicked(input)).map((input) => input.parentElement?.textContent),
     ).toEqual(['Definition', 'Procedure']);
 
     inputs[3]?.click();
@@ -429,8 +434,8 @@ describe('KnowledgeSearchDialog (task 0206)', () => {
     mount();
     await ready();
     expect(
-      [...root.querySelectorAll<HTMLInputElement>('.fm-knowledge-needs input')]
-        .filter((input) => input.checked)
+      [...root.querySelectorAll<HTMLInputElement>('.fm-knowledge-needs [role="checkbox"]')]
+        .filter((input) => isTicked(input))
         .map((input) => input.parentElement?.textContent),
     ).toEqual(['Definition', 'Procedure', 'Examples']);
   });
@@ -440,8 +445,8 @@ describe('KnowledgeSearchDialog (task 0206)', () => {
     mount();
     await ready();
     expect(
-      [...root.querySelectorAll<HTMLInputElement>('.fm-knowledge-needs input')].some(
-        (input) => input.checked,
+      [...root.querySelectorAll<HTMLInputElement>('.fm-knowledge-needs [role="checkbox"]')].some(
+        (input) => isTicked(input),
       ),
     ).toBe(false);
 
@@ -455,7 +460,7 @@ describe('KnowledgeSearchDialog (task 0206)', () => {
     mount();
     await ready();
     expect(() =>
-      root.querySelector<HTMLInputElement>('.fm-knowledge-needs input')?.click(),
+      root.querySelector<HTMLInputElement>('.fm-knowledge-needs [role="checkbox"]')?.click(),
     ).not.toThrow();
   });
 
@@ -657,7 +662,7 @@ describe('KnowledgeSearchDialog (task 0206)', () => {
     mount();
 
     await vi.waitFor(() => expect(root.querySelector('.fm-knowledge-needs')).not.toBeNull());
-    const needs = [...root.querySelectorAll('.fm-knowledge-needs label span')].map(
+    const needs = [...root.querySelectorAll('.fm-knowledge-needs .fm-tick__label')].map(
       (label) => label.textContent,
     );
     expect(needs).toEqual([
@@ -686,15 +691,17 @@ describe('KnowledgeSearchDialog (task 0206)', () => {
     type(subjects(), 'hybrid retrieval');
     await vi.waitFor(() => expect(dsl().value).toContain('about: "hybrid retrieval"'));
 
-    root.querySelectorAll<HTMLInputElement>('.fm-knowledge-needs input')[1]?.click();
+    root.querySelectorAll<HTMLInputElement>('.fm-knowledge-needs [role="checkbox"]')[1]?.click();
     await vi.waitFor(() => expect(dsl().value).toContain('need: definition'));
 
     type(dsl(), 'about: fusion\nneed: limitations\nrelated: bm25');
     await vi.waitFor(() => expect(subjects().value).toBe('fusion'));
     expect(root.querySelector('#fm-knowledge-related')).toBeNull();
     expect(dsl().value).toContain('related: bm25');
-    const checked = [...root.querySelectorAll<HTMLInputElement>('.fm-knowledge-needs input')]
-      .map((input, index) => (input.checked ? index : undefined))
+    const checked = [
+      ...root.querySelectorAll<HTMLInputElement>('.fm-knowledge-needs [role="checkbox"]'),
+    ]
+      .map((input, index) => (isTicked(input) ? index : undefined))
       .filter((index) => index !== undefined);
     expect(checked).toEqual([7]);
   });
@@ -740,7 +747,7 @@ describe('KnowledgeSearchDialog (task 0206)', () => {
   it('previews the deterministic plan with reasons and priorities', async () => {
     mount({ initialSubject: 'retrieval' });
     await ready();
-    root.querySelectorAll<HTMLInputElement>('.fm-knowledge-needs input')[1]?.click();
+    root.querySelectorAll<HTMLInputElement>('.fm-knowledge-needs [role="checkbox"]')[1]?.click();
     m.redraw.sync();
 
     button('Show plan').click();
@@ -760,7 +767,7 @@ describe('KnowledgeSearchDialog (task 0206)', () => {
   it('runs a complete search with no language model as ranked documents', async () => {
     mount({ initialSubject: 'retrieval' });
     await ready();
-    root.querySelectorAll<HTMLInputElement>('.fm-knowledge-needs input')[1]?.click();
+    root.querySelectorAll<HTMLInputElement>('.fm-knowledge-needs [role="checkbox"]')[1]?.click();
     m.redraw.sync();
 
     await search();
@@ -1847,9 +1854,9 @@ describe('KnowledgeSearchDialog (task 0206)', () => {
     });
     await ready();
     const folderFilter = () =>
-      root.querySelector<HTMLInputElement>('.fm-knowledge-folder-filter input');
-    expect(folderFilter()?.checked).toBe(false);
-    expect(folderFilter()?.closest('label')?.textContent).toContain('first');
+      root.querySelector<HTMLInputElement>('.fm-knowledge-folder-filter [role="checkbox"]');
+    expect(isTicked(folderFilter())).toBe(false);
+    expect(folderFilter()?.closest('.fm-tick-row')?.textContent).toContain('first');
 
     submitSearch();
     await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(1));
@@ -1861,7 +1868,7 @@ describe('KnowledgeSearchDialog (task 0206)', () => {
     await vi.waitFor(() => expect(searchButton().disabled).toBe(false));
     displayedFolder = { providerId: 'local', uri: 'file:///documents/second' };
     m.redraw.sync();
-    expect(folderFilter()?.closest('label')?.textContent).toContain('first');
+    expect(folderFilter()?.closest('.fm-tick-row')?.textContent).toContain('first');
     submitSearch();
     await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(2));
     expect(execute.mock.lastCall?.[0].scope).toMatchObject({
@@ -1873,7 +1880,7 @@ describe('KnowledgeSearchDialog (task 0206)', () => {
 
     folderFilter()?.click();
     m.redraw.sync();
-    expect(folderFilter()?.checked).toBe(true);
+    expect(isTicked(folderFilter())).toBe(true);
     expect(root.querySelector('#fm-knowledge-scope')).toBeNull();
     submitSearch();
     await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(3));
@@ -1886,7 +1893,7 @@ describe('KnowledgeSearchDialog (task 0206)', () => {
 
     folderFilter()?.click();
     m.redraw.sync();
-    expect(folderFilter()?.checked).toBe(false);
+    expect(isTicked(folderFilter())).toBe(false);
     submitSearch();
     await vi.waitFor(() => expect(execute).toHaveBeenCalledTimes(4));
     expect(execute.mock.lastCall?.[0].scope).toMatchObject({
@@ -1920,8 +1927,10 @@ describe('KnowledgeSearchDialog (task 0206)', () => {
         currentFolder: { providerId: 'local', uri },
       });
       await ready();
-      const filter = root.querySelector<HTMLInputElement>('.fm-knowledge-folder-filter input');
-      expect(filter?.closest('label')?.textContent).toContain(`"${name}"`);
+      const filter = root.querySelector<HTMLInputElement>(
+        '.fm-knowledge-folder-filter [role="checkbox"]',
+      );
+      expect(filter?.closest('.fm-tick-row')?.textContent).toContain(`"${name}"`);
       filter?.click();
       submitSearch();
       await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce());
@@ -1943,7 +1952,7 @@ describe('KnowledgeSearchDialog (task 0206)', () => {
     scope.dispatchEvent(new Event('change', { bubbles: true }));
     m.redraw.sync();
 
-    const labels = [...root.querySelectorAll('.fm-knowledge-roots label span')].map(
+    const labels = [...root.querySelectorAll('.fm-knowledge-roots .fm-tick__label')].map(
       (label) => label.textContent,
     );
     expect(labels).toEqual(['Handbook', 'Archive · unavailable']);
@@ -2199,7 +2208,7 @@ describe('KnowledgeSearchDialog canonical query state (task 0206)', () => {
     await vi.waitFor(() => expect(subjects().value).toBe('"ACME, Inc."\nfusion'));
 
     // A visual edit re-serialises the query; the quoted subject must survive.
-    root.querySelectorAll<HTMLInputElement>('.fm-knowledge-needs input')[1]?.click();
+    root.querySelectorAll<HTMLInputElement>('.fm-knowledge-needs [role="checkbox"]')[1]?.click();
     await vi.waitFor(() => expect(dsl().value).toContain('about: "ACME, Inc.", fusion'));
 
     submitSearch();
@@ -2350,14 +2359,14 @@ describe('KnowledgeSearchDialog DSL scopes (task 0206)', () => {
 
     await vi.waitFor(() =>
       expect(
-        [...root.querySelectorAll<HTMLInputElement>('.fm-knowledge-roots input')].map(
-          (input) => input.checked,
+        [...root.querySelectorAll<HTMLInputElement>('.fm-knowledge-roots [role="checkbox"]')].map(
+          (input) => isTicked(input),
         ),
       ).toEqual([true, false]),
     );
-    const checked = [...root.querySelectorAll<HTMLInputElement>('.fm-knowledge-roots input')].map(
-      (input) => input.checked,
-    );
+    const checked = [
+      ...root.querySelectorAll<HTMLInputElement>('.fm-knowledge-roots [role="checkbox"]'),
+    ].map((input) => isTicked(input));
     expect(checked).toEqual([true, false]);
 
     submitSearch();
@@ -2531,7 +2540,7 @@ describe('KnowledgeSearchDialog retrieval trace (task 0206)', () => {
   async function searchWithTrace(client?: MockFileManagerClient): Promise<void> {
     mount({ client: client ?? new MockFileManagerClient(), initialSubject: 'retrieval' });
     await ready();
-    const trace = root.querySelector<HTMLInputElement>('.fm-knowledge-trace input');
+    const trace = root.querySelector<HTMLInputElement>('.fm-knowledge-trace [role="checkbox"]');
     trace?.click();
     m.redraw.sync();
     await search();

@@ -3,6 +3,7 @@ import { ModalPanel, Skeleton } from 'mithril-materialized';
 import type { SemanticClient } from '../../api/client/semantic-client.ts';
 import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
 import { checkIcon, copyIcon } from '../../components/tabler-icons';
+import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
 import type {
   DocumentSummary,
@@ -432,16 +433,13 @@ export const DocumentSummaryDialog: FactoryComponent<DocumentSummaryDialogAttrs>
               ),
           preview?.imageInputAvailable !== true
             ? undefined
-            : m('label.fm-document-summary-image-mode', [
-                m('input', {
-                  type: 'checkbox',
-                  checked: includeImages,
-                  disabled: busy,
-                  onchange: (event: Event) =>
-                    void changeImageMode(attrs, (event.currentTarget as HTMLInputElement).checked),
-                }),
-                m('span', t('documentSummary', 'includeImages')),
-              ]),
+            : tickBox({
+                className: 'fm-document-summary-image-mode',
+                checked: includeImages,
+                disabled: busy,
+                onToggle: (checked) => void changeImageMode(attrs, checked),
+                label: t('documentSummary', 'includeImages'),
+              }),
           preview?.profile?.locality === 'cloud'
             ? m('p.fm-document-summary-disclosure', t('documentSummary', 'cloudDisclosure'))
             : undefined,

@@ -6,6 +6,7 @@ import type { DiffRow, DiffSegment, FileDiffResult, Location } from '../../model
 import { calculateVisibleWindow, scrollOffsetForIndex } from '../directory-table/windowing';
 import { adjacentChange, changeBlockAt } from './file-diff-actions';
 import './file-diff.css';
+import { tickBox } from '../../components/tick-box';
 
 /** The two files to diff, with the names shown in the header. */
 export interface FileDiffRequest {
@@ -140,14 +141,7 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
   }
 
   function option(label: string, checked: boolean, onchange: (value: boolean) => void): m.Vnode {
-    return m('label.fm-diff-option', [
-      m('input', {
-        type: 'checkbox',
-        checked,
-        onchange: (event: Event) => onchange((event.currentTarget as HTMLInputElement).checked),
-      }),
-      m('span', label),
-    ]);
+    return tickBox({ className: 'fm-diff-option', checked, onToggle: onchange, label });
   }
 
   function body(): m.Children {

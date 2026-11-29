@@ -1,5 +1,6 @@
 import m from 'mithril';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { isTicked, setTicked } from '../../components/tick-box.test-support';
 import type { GeoDocument, GeoMinifyPreview } from '../../models';
 import type { MapViewAttrs } from '../map/map-view';
 import {
@@ -133,13 +134,12 @@ describe('MinifyGeoDialog', () => {
     await settled(dialog);
     const replace = [...root.querySelectorAll<HTMLInputElement>('input[type="radio"]')][1];
     if (replace === undefined) throw new Error('replace option missing');
-    replace.checked = true;
-    replace.dispatchEvent(new Event('change'));
+    replace?.click();
     render(dialog);
-    const backup = [...root.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(
-      (box) => box.parentElement?.textContent?.includes('.orig'),
+    const backup = [...root.querySelectorAll<HTMLInputElement>('[role="checkbox"]')].find((box) =>
+      box.parentElement?.textContent?.includes('.orig'),
     );
-    expect(backup?.checked).toBe(true);
+    expect(isTicked(backup)).toBe(true);
     [...root.querySelectorAll('button')].find((b) => b.textContent === 'Minify')?.click();
     expect(dialog.onApply).toHaveBeenLastCalledWith({
       minify: {},
@@ -148,8 +148,7 @@ describe('MinifyGeoDialog', () => {
     });
 
     if (backup === undefined) throw new Error('backup option missing');
-    backup.checked = false;
-    backup.dispatchEvent(new Event('change'));
+    setTicked(backup, false);
     render(dialog);
     expect(root.textContent).toContain('cannot be undone');
   });

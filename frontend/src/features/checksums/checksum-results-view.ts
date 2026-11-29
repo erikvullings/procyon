@@ -1,7 +1,7 @@
 import m, { type FactoryComponent } from 'mithril';
 import { FlatButton } from 'mithril-materialized';
 import { inlineEditActions } from '../../components/inline-edit-actions';
-
+import { tickBox } from '../../components/tick-box';
 import { operationEntryErrorText, t } from '../../i18n';
 import {
   type ChecksumAlgorithm,
@@ -330,14 +330,12 @@ export const ChecksumResultsView: FactoryComponent<ChecksumResultsViewAttrs> = (
 
         // Only relevant while a job runs; once results are in there is nothing to wait for.
         !attrs.isComplete &&
-          m('label.checksum-results__auto-open', [
-            m('input[type=checkbox]', {
-              checked: attrs.autoOpen,
-              onchange: (event: Event) =>
-                attrs.onAutoOpenChange((event.currentTarget as HTMLInputElement).checked),
-            }),
-            m('span', t('checksums', 'autoOpen')),
-          ]),
+          tickBox({
+            className: 'checksum-results__auto-open',
+            checked: attrs.autoOpen,
+            onToggle: (checked) => attrs.onAutoOpenChange(checked),
+            label: t('checksums', 'autoOpen'),
+          }),
       ]);
     },
   };

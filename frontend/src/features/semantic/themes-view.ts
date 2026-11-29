@@ -3,7 +3,6 @@ import {
   Button,
   FlatButton,
   IconButton,
-  InputCheckbox,
   ModalPanel,
   RadioButtons,
   Select,
@@ -18,6 +17,7 @@ import {
   downloadIcon,
   folderOpenIcon,
 } from '../../components/tabler-icons';
+import { tickBox } from '../../components/tick-box';
 import { tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
 import type {
@@ -483,13 +483,12 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
                 m(
                   'li',
                   { key: root.rootId },
-                  m(InputCheckbox, {
-                    inputId: `themes-root-${root.rootId}`,
+                  tickBox({
                     className: 'fm-themes-checkbox',
                     label: rootOption(root),
                     checked: draftRoots.includes(root.rootId),
                     disabled: busy,
-                    onchange: (checked: boolean) => toggleRoot(root.rootId, checked),
+                    onToggle: (checked: boolean) => toggleRoot(root.rootId, checked),
                   }),
                 ),
               ),
@@ -587,21 +586,19 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
           exportOnlySelected = id === 'selected';
         },
       }),
-      m(InputCheckbox, {
-        inputId: 'fm-themes-export-passages',
+      tickBox({
         className: 'fm-themes-checkbox',
         label: t('themes', 'exportPassages'),
         checked: includePassages,
-        onchange: (checked: boolean) => {
+        onToggle: (checked: boolean) => {
           includePassages = checked;
         },
       }),
-      m(InputCheckbox, {
-        inputId: 'fm-themes-export-documents',
+      tickBox({
         className: 'fm-themes-checkbox',
         label: t('themes', 'exportDocuments'),
         checked: includeDocuments,
-        onchange: (checked: boolean) => {
+        onToggle: (checked: boolean) => {
           includeDocuments = checked;
         },
       }),

@@ -1,4 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
+import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
 import type { MusicDuplicateFile, MusicDuplicateGroup } from '../../models';
 import { formatTrackDuration } from '../playlist/playlist-format';
@@ -85,18 +86,20 @@ function renderGroup(attrs: MusicDuplicatesViewAttrs, group: MusicDuplicateGroup
       group.files.map((file, fileIndex) => {
         const last = attrs.isLastCopy(file.location.uri);
         return m('li', { key: file.location.uri }, [
-          m('label', [
-            m('input[type=checkbox]', {
-              checked: attrs.state.selectedUris.has(file.location.uri),
-              disabled: last && !attrs.state.selectedUris.has(file.location.uri),
-              onchange: () => attrs.onToggle(file.location.uri),
-            }),
-            m('span.duplicate-review__path', { title: file.location.uri }, fileName(file)),
-            m('span.music-duplicates__quality', quality(file)),
-            fileIndex === group.keepIndex
-              ? m('span.duplicate-review__keep-hint', t('musicDuplicates', 'keeper'))
-              : undefined,
-          ]),
+          tickBox({
+            className: 'duplicate-review__copy',
+            checked: attrs.state.selectedUris.has(file.location.uri),
+            disabled: last && !attrs.state.selectedUris.has(file.location.uri),
+            name: fileName(file),
+            onToggle: () => attrs.onToggle(file.location.uri),
+            label: [
+              m('span.duplicate-review__path', { title: file.location.uri }, fileName(file)),
+              m('span.music-duplicates__quality', quality(file)),
+              fileIndex === group.keepIndex
+                ? m('span.duplicate-review__keep-hint', t('musicDuplicates', 'keeper'))
+                : undefined,
+            ],
+          }),
         ]);
       }),
     ),

@@ -1,5 +1,6 @@
 import m, { type FactoryComponent } from 'mithril';
 import { ConfirmButton, FlatButton, Select } from 'mithril-materialized';
+import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
 import type { FileTemplate } from '../../models';
 import { DEFAULT_FILE_TEMPLATES, newTemplateId } from '../templates/file-templates';
@@ -94,22 +95,18 @@ export const FileTemplatesEditor: FactoryComponent<FileTemplatesEditorAttrs> = (
                       replace({ label: (event.currentTarget as HTMLInputElement).value }),
                   }),
                 ]),
-                m('label.fm-file-template__flag', [
-                  m('input[type=checkbox]', {
-                    checked: shown.enabled,
-                    onchange: (event: Event) =>
-                      replace({ enabled: (event.currentTarget as HTMLInputElement).checked }),
-                  }),
-                  m('span', t('settings', 'templateEnabled')),
-                ]),
-                m('label.fm-file-template__flag', [
-                  m('input[type=checkbox]', {
-                    checked: shown.openInEditor,
-                    onchange: (event: Event) =>
-                      replace({ openInEditor: (event.currentTarget as HTMLInputElement).checked }),
-                  }),
-                  m('span', t('settings', 'templateOpenInEditor')),
-                ]),
+                tickBox({
+                  className: 'fm-file-template__flag',
+                  checked: shown.enabled,
+                  onToggle: (checked) => replace({ enabled: checked }),
+                  label: t('settings', 'templateEnabled'),
+                }),
+                tickBox({
+                  className: 'fm-file-template__flag',
+                  checked: shown.openInEditor,
+                  onToggle: (checked) => replace({ openInEditor: checked }),
+                  label: t('settings', 'templateOpenInEditor'),
+                }),
               ]),
               m('label', [
                 m('span', t('settings', 'templateFileName')),

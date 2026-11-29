@@ -87,7 +87,7 @@ const applyButton = (root: HTMLElement) =>
   [...root.querySelectorAll('button')].find((button) => button.textContent?.includes('Apply'));
 
 const checkbox = (root: HTMLElement, label: string) =>
-  root.querySelector<HTMLInputElement>(`label.fm-attr-check input[aria-label="${label}"]`);
+  root.querySelector<HTMLInputElement>(`.fm-attr-check [role="checkbox"][aria-label="${label}"]`);
 
 afterEach(() => {
   document.body.replaceChildren();
@@ -122,8 +122,8 @@ describe('ChangeAttributesDialog', () => {
     const fake = client(unix('directory'));
     const { root, render } = await opened({ files: [FOLDER] }, fake);
     expect(fake.previewAttributeChange).toHaveBeenCalledWith([FOLDER], false, 'both');
-    const recursive = [...root.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')].find(
-      (input) => input.closest('label')?.textContent?.includes('recursively'),
+    const recursive = [...root.querySelectorAll<HTMLInputElement>('[role="checkbox"]')].find(
+      (input) => input.closest('.fm-tick-row')?.textContent?.includes('recursively'),
     );
     if (recursive === undefined) throw new Error('recursive checkbox missing');
     recursive.click();

@@ -1,6 +1,7 @@
-import m, { type FactoryComponent, type Vnode, type VnodeDOM } from 'mithril';
+import m, { type FactoryComponent, type Vnode } from 'mithril';
 import { ModalPanel } from 'mithril-materialized';
 import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
+import { tickBox } from '../../components/tick-box';
 import { errorText, t } from '../../i18n';
 import type {
   AttributeChangePreview,
@@ -94,22 +95,13 @@ function triCheckbox(
   onToggle: () => void,
   showLabel = true,
 ): Vnode {
-  return m('label.fm-attr-check', [
-    m('input', {
-      type: 'checkbox',
-      checked: state === 'on',
-      'aria-label': label,
-      'aria-checked': state === 'mixed' ? 'mixed' : state === 'on' ? 'true' : 'false',
-      oncreate: ({ dom }: VnodeDOM) => {
-        (dom as HTMLInputElement).indeterminate = state === 'mixed';
-      },
-      onupdate: ({ dom }: VnodeDOM) => {
-        (dom as HTMLInputElement).indeterminate = state === 'mixed';
-      },
-      onchange: onToggle,
-    }),
-    showLabel ? m('span', label) : undefined,
-  ]);
+  return tickBox({
+    className: 'fm-attr-check',
+    name: label,
+    checked: state === 'on' ? true : state === 'mixed' ? 'mixed' : false,
+    onToggle: () => onToggle(),
+    label: showLabel ? label : undefined,
+  });
 }
 
 /**
@@ -279,15 +271,12 @@ export const ChangeAttributesDialog: FactoryComponent<ChangeAttributesDialogAttr
     return m('fieldset.fm-attr-group', [
       m('legend', t('attributes', 'scope')),
       hasFolder
-        ? m('label.fm-attr-check', [
-            m('input', {
-              type: 'checkbox',
-              checked: current.recursive,
-              onchange: (event: Event) =>
-                update({ recursive: (event.currentTarget as HTMLInputElement).checked }),
-            }),
-            m('span', t('attributes', 'recursive')),
-          ])
+        ? tickBox({
+            className: 'fm-attr-check',
+            checked: current.recursive,
+            onToggle: (checked) => update({ recursive: checked }),
+            label: t('attributes', 'recursive'),
+          })
         : undefined,
       m(
         'select.browser-default',

@@ -3,6 +3,7 @@ import m, { type FactoryComponent, type Vnode, type VnodeDOM } from 'mithril';
 import type { ConnectionClient } from '../../api/client/connection-client.ts';
 import type { SemanticClient } from '../../api/client/semantic-client.ts';
 import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
+import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
 import type {
   ImportSemanticLocalModelRequest,
@@ -588,14 +589,13 @@ function indexRemovalPlanView(
           String(plan.expected.conversationEvidence),
         ),
       ]),
-      m('label.fm-semantic-confirmation', [
-        m('input#fm-semantic-remove-confirm', {
-          type: 'checkbox',
-          checked: confirmed,
-          onchange: (event: Event) => onConfirmed((event.target as HTMLInputElement).checked),
-        }),
-        m('span', t('semanticComponents', 'confirmIndexRemoval')),
-      ]),
+      tickBox({
+        className: 'fm-semantic-confirmation',
+        id: 'fm-semantic-remove-confirm',
+        checked: confirmed,
+        onToggle: (checked) => onConfirmed(checked),
+        label: t('semanticComponents', 'confirmIndexRemoval'),
+      }),
       m(
         'button.fm-semantic-action',
         {
@@ -1480,27 +1480,22 @@ export const SemanticComponentManagement: FactoryComponent<SemanticComponentMana
                         ],
                       ] as const
                     ).map(([id, label, checked, update]) =>
-                      m('label.fm-semantic-confirmation', { for: `fm-semantic-gemma-${id}` }, [
-                        m('input', {
-                          id: `fm-semantic-gemma-${id}`,
-                          type: 'checkbox',
-                          checked,
-                          onchange: (event: Event) =>
-                            update((event.target as HTMLInputElement).checked),
-                        }),
-                        m('span', t('semanticComponents', label)),
-                      ]),
-                    ),
-                    m('label.fm-semantic-confirmation', [
-                      m('input', {
-                        type: 'checkbox',
-                        checked: confirmFreshIndex,
-                        onchange: (event: Event) => {
-                          confirmFreshIndex = (event.target as HTMLInputElement).checked;
-                        },
+                      tickBox({
+                        className: 'fm-semantic-confirmation',
+                        id: `fm-semantic-gemma-${id}`,
+                        checked,
+                        onToggle: (value) => update(value),
+                        label: t('semanticComponents', label),
                       }),
-                      m('span', t('semanticComponents', 'gemmaFreshConsent')),
-                    ]),
+                    ),
+                    tickBox({
+                      className: 'fm-semantic-confirmation',
+                      checked: confirmFreshIndex,
+                      onToggle: (checked) => {
+                        confirmFreshIndex = checked;
+                      },
+                      label: t('semanticComponents', 'gemmaFreshConsent'),
+                    }),
                   ])
                 : m(
                     'p.fm-semantic-guidance',
@@ -1707,16 +1702,14 @@ export const SemanticComponentManagement: FactoryComponent<SemanticComponentMana
           ),
       pendingMigration === undefined ? undefined : renderPendingMigration(pendingMigration),
       can('importLocalModel')
-        ? m('label.fm-semantic-developer-tools-toggle', [
-            m('input', {
-              type: 'checkbox',
-              checked: showDeveloperTools,
-              onchange: (event: Event) => {
-                showDeveloperTools = (event.target as HTMLInputElement).checked;
-              },
-            }),
-            m('span', t('semanticComponents', 'showDeveloperTools')),
-          ])
+        ? tickBox({
+            className: 'fm-semantic-developer-tools-toggle',
+            checked: showDeveloperTools,
+            onToggle: (checked) => {
+              showDeveloperTools = checked;
+            },
+            label: t('semanticComponents', 'showDeveloperTools'),
+          })
         : undefined,
       can('importLocalModel') && showDeveloperTools
         ? m('details.fm-semantic-action-details.fm-semantic-local-model-details', [

@@ -2,6 +2,7 @@ import m from 'mithril';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MockClientError, MockFileManagerClient } from '../../api/client/mock-file-manager-client';
+import { isTicked } from '../../components/tick-box.test-support';
 import { setLocale } from '../../i18n';
 import type { EntrySummary, SemanticModelProfile } from '../../models';
 import { SemanticComponentManagement } from './semantic-component-management';
@@ -182,12 +183,15 @@ describe('SemanticComponentManagement', () => {
       '#fm-semantic-gemma-images',
       '#fm-semantic-gemma-audio',
       '#fm-semantic-gemma-video',
-      '.fm-semantic-gemma-setup .fm-semantic-confirmation:last-child input',
+      '.fm-semantic-gemma-setup .fm-semantic-confirmation:last-child [role="checkbox"]',
     ];
     for (const selector of controls) {
       const input = root.querySelector<HTMLInputElement | HTMLSelectElement>(selector);
       expect(input, selector).not.toBeNull();
-      expect(input?.labels?.[0]?.textContent?.trim(), selector).toBeTruthy();
+      expect(
+        input?.labels?.[0]?.textContent?.trim() ?? input?.getAttribute('aria-label'),
+        selector,
+      ).toBeTruthy();
       input?.focus();
       expect(document.activeElement, selector).toBe(input);
     }
@@ -226,7 +230,7 @@ describe('SemanticComponentManagement', () => {
     root.querySelector<HTMLInputElement>('#fm-semantic-gemma-images')?.click();
     root.querySelector<HTMLInputElement>('#fm-semantic-gemma-video')?.click();
     const consent = [
-      ...root.querySelectorAll<HTMLInputElement>('.fm-semantic-gemma-setup input[type="checkbox"]'),
+      ...root.querySelectorAll<HTMLInputElement>('.fm-semantic-gemma-setup [role="checkbox"]'),
     ].at(-1);
     consent?.click();
     m.redraw.sync();
@@ -268,7 +272,7 @@ describe('SemanticComponentManagement', () => {
     dimensions.value = '256';
     dimensions.dispatchEvent(new Event('change', { bubbles: true }));
     const consent = [
-      ...root.querySelectorAll<HTMLInputElement>('.fm-semantic-gemma-setup input[type="checkbox"]'),
+      ...root.querySelectorAll<HTMLInputElement>('.fm-semantic-gemma-setup [role="checkbox"]'),
     ].at(-1);
     consent?.click();
     m.redraw.sync();
@@ -928,9 +932,9 @@ describe('SemanticComponentManagement', () => {
 
     expect(root.querySelector('.fm-semantic-local-model-details')).toBeNull();
     const developerTools = root.querySelector<HTMLInputElement>(
-      '.fm-semantic-developer-tools-toggle input[type="checkbox"]',
+      '.fm-semantic-developer-tools-toggle [role="checkbox"]',
     );
-    expect(developerTools?.checked).toBe(false);
+    expect(isTicked(developerTools)).toBe(false);
     developerTools?.click();
     m.redraw.sync();
     root
@@ -1008,7 +1012,9 @@ describe('SemanticComponentManagement', () => {
     const client = new MockFileManagerClient({ semanticLifecycle: 'installedEnabled' });
     mountComponent(client);
     await waitForLoaded();
-    root.querySelector<HTMLInputElement>('.fm-semantic-developer-tools-toggle input')?.click();
+    root
+      .querySelector<HTMLInputElement>('.fm-semantic-developer-tools-toggle [role="checkbox"]')
+      ?.click();
     m.redraw.sync();
 
     for (const selector of [

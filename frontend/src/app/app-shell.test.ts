@@ -2749,7 +2749,9 @@ describe('AppShell', () => {
     };
     // The "verify copied files" checkbox (task 0302) sits between the two buttons.
     tab();
-    expect(document.activeElement?.matches('.fm-operation-confirmation-verify input')).toBe(true);
+    expect(
+      document.activeElement?.matches('.fm-operation-confirmation-verify [role="checkbox"]'),
+    ).toBe(true);
     tab();
     expect(document.activeElement?.textContent?.trim()).toBe('Cancel');
     await confirmRoutineOperation('Copy');
@@ -5043,7 +5045,7 @@ describe('AppShell', () => {
     });
 
     await vi.waitFor(() => expect(root.textContent).toContain('Resolve conflict'));
-    root.querySelector<HTMLInputElement>('.fm-conflict-dialog input')?.click();
+    root.querySelector<HTMLElement>('.fm-conflict-dialog [role="checkbox"]')?.click();
     const rename = [...root.querySelectorAll<HTMLButtonElement>('.fm-conflict-dialog button')].find(
       (button) => button.textContent === 'Rename',
     );
@@ -5639,10 +5641,10 @@ describe('AppShell', () => {
     );
     await vi.waitFor(() => expect(root.querySelector('.fm-knowledge-workspace')).not.toBeNull());
     expect(root.querySelector('.fm-rag-ask-modal')).toBeNull();
-    expect(root.querySelector('.fm-knowledge-folder-filter span')?.textContent).toBe(
+    expect(root.querySelector('.fm-knowledge-folder-filter .fm-tick__label')?.textContent).toBe(
       'Include folder "/" for semantic search',
     );
-    root.querySelector<HTMLInputElement>('.fm-knowledge-folder-filter input')?.click();
+    root.querySelector<HTMLInputElement>('.fm-knowledge-folder-filter [role="checkbox"]')?.click();
     await vi.waitFor(() => expect(root.textContent).toContain('Include this folder?'));
     [...root.querySelectorAll<HTMLButtonElement>('.fm-semantic-enrolment-modal button')]
       .find((button) => button.textContent?.trim() === 'Cancel')
@@ -5652,7 +5654,7 @@ describe('AppShell', () => {
         'true',
       ),
     );
-    root.querySelector<HTMLInputElement>('.fm-knowledge-folder-filter input')?.click();
+    root.querySelector<HTMLInputElement>('.fm-knowledge-folder-filter [role="checkbox"]')?.click();
     await vi.waitFor(() => expect(root.textContent).toContain('Include this folder?'));
     expect(root.querySelector<HTMLInputElement>('#fm-semantic-folder-consent')).toBeNull();
     const includeButton = await vi.waitFor(() => {
@@ -5666,7 +5668,7 @@ describe('AppShell', () => {
 
     await vi.waitFor(() =>
       expect(
-        root.querySelector('.fm-knowledge-folder-filter span')?.textContent ?? '',
+        root.querySelector('.fm-knowledge-folder-filter .fm-tick__label')?.textContent ?? '',
       ).not.toContain('for semantic search'),
     );
     await vi.waitFor(() =>

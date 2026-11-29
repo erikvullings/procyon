@@ -41,7 +41,7 @@ it('adds multiple folders with independent settings and removes one', async () =
     delay.value = '24';
     delay.dispatchEvent(new Event('input', { bubbles: true }));
   }
-  root.querySelector<HTMLInputElement>('input[type=checkbox]')?.click();
+  root.querySelector<HTMLElement>('[role="checkbox"]')?.click();
   click('Enable automatic filing');
   await vi.waitFor(async () => {
     const { folders } = await client.manageWatchedFolders({ action: 'list' });

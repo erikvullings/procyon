@@ -1,6 +1,6 @@
 import m, { type FactoryComponent } from 'mithril';
-import { InputCheckbox, ModalPanel, NumberInput, Select, TextInput } from 'mithril-materialized';
-
+import { ModalPanel, NumberInput, Select, TextInput } from 'mithril-materialized';
+import { tickBox } from '../../components/tick-box';
 import { errorText, t } from '../../i18n';
 import type { MultiRenamePreset } from '../../models';
 import {
@@ -379,13 +379,12 @@ export const MultiRenameDialog: FactoryComponent<MultiRenameDialogAttrs> = () =>
                     update({ replace });
                   },
                 }),
-                m(InputCheckbox, {
-                  inputId: 'multi-rename-use-regex',
+                tickBox({
+                  id: 'multi-rename-use-regex',
                   label: t('multiRename', 'useRegex'),
                   className: 'col s4',
-                  style: { marginTop: '16px' },
                   checked: rules.useRegex,
-                  onchange: (useRegex) => {
+                  onToggle: (useRegex) => {
                     update({ useRegex });
                   },
                 }),

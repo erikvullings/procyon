@@ -2,6 +2,7 @@ import m, { type FactoryComponent } from 'mithril';
 import { ModalPanel } from 'mithril-materialized';
 import type { ConnectionClient } from '../../api/client/connection-client.ts';
 import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
+import { tickBox } from '../../components/tick-box';
 import { errorText, geoMessageText, t } from '../../i18n';
 import type {
   GeoDocument,
@@ -138,15 +139,12 @@ export const MinifyGeoDialog: FactoryComponent<MinifyGeoDialogAttrs> = () => {
     label: string,
     key: 'dropElevation' | 'dropTime' | 'dropExtensions' | 'removeDuplicates',
   ) {
-    return m('label.fm-image-edit-check', [
-      m('input', {
-        type: 'checkbox',
-        checked: options[key] === true,
-        onchange: (event: Event) =>
-          setOptions({ [key]: (event.currentTarget as HTMLInputElement).checked }),
-      }),
-      m('span', label),
-    ]);
+    return tickBox({
+      className: 'fm-image-edit-check',
+      checked: options[key] === true,
+      onToggle: (checked) => setOptions({ [key]: checked }),
+      label,
+    });
   }
 
   return {
@@ -275,16 +273,14 @@ export const MinifyGeoDialog: FactoryComponent<MinifyGeoDialogAttrs> = () => {
                       m('span', ` ${t('geoMinify', 'outputReplace')}`),
                     ]),
                     replace
-                      ? m('label.fm-image-edit-check', [
-                          m('input', {
-                            type: 'checkbox',
-                            checked: backup,
-                            onchange: (event: Event) => {
-                              backup = (event.currentTarget as HTMLInputElement).checked;
-                            },
-                          }),
-                          m('span', t('geoMinify', 'keepBackup')),
-                        ])
+                      ? tickBox({
+                          className: 'fm-image-edit-check',
+                          checked: backup,
+                          onToggle: (checked) => {
+                            backup = checked;
+                          },
+                          label: t('geoMinify', 'keepBackup'),
+                        })
                       : undefined,
                     replace && !backup
                       ? m('p.fm-geo-warning', t('geoMinify', 'noBackupWarning'))

@@ -1,5 +1,6 @@
 import m, { type FactoryComponent } from 'mithril';
 import { AlertDialog, type ModalCloseReason } from 'mithril-materialized';
+import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
 import type { ConflictPolicy, Connection, Location, TransferConflicts } from '../../models';
 import { connectionForLocation } from '../connections/connections-model';
@@ -139,19 +140,13 @@ function transferRows(
 
 /** The "verify copied files" choice, remembered between copies (task 0302). */
 function verifyOption(): m.Vnode {
-  return m(
-    'label.fm-operation-confirmation-verify',
-    { title: t('operation', 'verifyOptionHint') },
-    [
-      m('input', {
-        type: 'checkbox',
-        checked: readVerifyTransfers(),
-        onchange: (event: Event) =>
-          writeVerifyTransfers((event.currentTarget as HTMLInputElement).checked),
-      }),
-      m('span', t('operation', 'verifyOption')),
-    ],
-  );
+  return m('div.fm-operation-confirmation-verify', { title: t('operation', 'verifyOptionHint') }, [
+    tickBox({
+      checked: readVerifyTransfers(),
+      onToggle: (checked) => writeVerifyTransfers(checked),
+      label: t('operation', 'verifyOption'),
+    }),
+  ]);
 }
 
 /** Confirmation before starting a routine copy, move, or Trash operation. */

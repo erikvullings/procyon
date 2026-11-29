@@ -1,6 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
 import {
-  InputCheckbox,
   NumberInput,
   Select,
   Switch,
@@ -42,6 +41,7 @@ import { MapSettingsSection } from '../map/map-settings-section';
 import { NotesSettingsSection } from '../notes/notes-settings';
 import { type ToolbarLayoutDraft, ToolbarLayoutEditor } from './toolbar-layout-editor';
 import './settings-files.css';
+import { tickBox } from '../../components/tick-box';
 import { PluginManagement } from '../plugin-management/plugin-management';
 import type { SelectionPlatform } from '../selection/keybindings';
 import { AppUpdateSettings } from './app-update-settings';
@@ -259,12 +259,11 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
     return m('.row', [
       m('.col.s12', m('label', heading)),
       ...choices.map((id) =>
-        m(InputCheckbox, {
-          inputId: `picture-${list}-${id}`,
+        tickBox({
           className: 'col s6 m4',
           label: t('imageMeta', id),
           checked: selected.includes(id),
-          onchange: (checked: boolean) =>
+          onToggle: (checked: boolean) =>
             update(current, {
               pictureInfo: {
                 ...draft.pictureInfo,
@@ -874,19 +873,12 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                                 'ul.fm-settings-column-list',
                                 AVAILABLE_DEFAULT_COLUMNS.map((column) =>
                                   m('li', [
-                                    m('label', [
-                                      m('input', {
-                                        type: 'checkbox',
-                                        checked: activeDraft.defaultColumns.includes(column.id),
-                                        onchange: (event: Event) =>
-                                          toggleColumn(
-                                            current,
-                                            column.id,
-                                            (event.target as HTMLInputElement).checked,
-                                          ),
-                                      }),
-                                      m('span', t('table', column.labelKey)),
-                                    ]),
+                                    tickBox({
+                                      checked: activeDraft.defaultColumns.includes(column.id),
+                                      onToggle: (checked) =>
+                                        toggleColumn(current, column.id, checked),
+                                      label: t('table', column.labelKey),
+                                    }),
                                   ]),
                                 ),
                               ),

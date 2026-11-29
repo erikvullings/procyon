@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { mockCorpusThemes } from '../../api/client/mock-corpus-themes';
 import { MockFileManagerClient } from '../../api/client/mock-file-manager-client';
+import { isTicked } from '../../components/tick-box.test-support';
 import { setLocale } from '../../i18n';
 import type { RagScope } from '../../models';
 import { ThemesView } from './themes-view';
@@ -320,7 +321,7 @@ describe('ThemesView', () => {
     const ARCHIVE = 'mock-knowledge-root-archive';
 
     const checkboxes = (): HTMLInputElement[] => [
-      ...root.querySelectorAll<HTMLInputElement>('.fm-themes-root-list input[type="checkbox"]'),
+      ...root.querySelectorAll<HTMLInputElement>('.fm-themes-root-list [role="checkbox"]'),
     ];
     const applyButton = (): HTMLButtonElement | undefined =>
       [...root.querySelectorAll<HTMLButtonElement>('.fm-themes-root-actions button')].find(
@@ -334,7 +335,7 @@ describe('ThemesView', () => {
       await vi.waitFor(() => expect(root.querySelector('.fm-themes-row')).not.toBeNull());
       expect(analyze.mock.calls[0]?.[0].scope.kind).toBe('entireLibrary');
       await openDialog('folders');
-      expect(checkboxes().map((box) => box.checked)).toEqual([true, true]);
+      expect(checkboxes().map((box) => isTicked(box))).toEqual([true, true]);
       expect(root.querySelector('.fm-themes-root-list')?.textContent).toContain(
         'Handbook · 3 documents',
       );
@@ -380,7 +381,7 @@ describe('ThemesView', () => {
       expect(analyze.mock.calls[0]?.[0].scope.enrolledRootIds).toEqual([ARCHIVE]);
       await vi.waitFor(() => expect(root.querySelector('.fm-themes-row')).not.toBeNull());
       await openDialog('folders');
-      expect(checkboxes().map((box) => box.checked)).toEqual([false, true]);
+      expect(checkboxes().map((box) => isTicked(box))).toEqual([false, true]);
 
       checkboxes()[0]?.click();
       m.redraw.sync();
@@ -472,7 +473,7 @@ describe('ThemesView', () => {
       turtle?.click();
       m.redraw.sync();
       const [passages, documents] = [
-        ...root.querySelectorAll<HTMLInputElement>('.fm-themes-export input[type="checkbox"]'),
+        ...root.querySelectorAll<HTMLInputElement>('.fm-themes-export [role="checkbox"]'),
       ];
       passages?.click();
       documents?.click();

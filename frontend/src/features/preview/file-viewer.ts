@@ -59,6 +59,7 @@ import {
 } from './pdf-preview';
 import { SqliteBrowser, type SqliteBrowserActions, sqliteTablePicker } from './sqlite-view';
 import './file-viewer.css';
+import { tickBox } from '../../components/tick-box';
 
 const noop = (): void => undefined;
 
@@ -1014,15 +1015,13 @@ const StructuredTable: FactoryComponent<{
               ),
               tooltip(
                 t('viewer', 'structuredShowRowNumbers'),
-                m('label.fm-structured-row-number-toggle', [
-                  m('span', t('viewer', 'structuredRowsToggle')),
-                  m('input.browser-default', {
-                    type: 'checkbox',
-                    checked: content.showRowNumbers === true,
-                    'aria-label': t('viewer', 'structuredShowRowNumbers'),
-                    onchange: attrs.onToggleStructuredRowNumbers,
-                  }),
-                ]),
+                tickBox({
+                  className: 'fm-structured-row-number-toggle',
+                  checked: content.showRowNumbers === true,
+                  name: t('viewer', 'structuredShowRowNumbers'),
+                  onToggle: () => attrs.onToggleStructuredRowNumbers(),
+                  label: t('viewer', 'structuredRowsToggle'),
+                }),
                 {
                   className: 'fm-structured-row-number-control',
                   'data-tooltip-placement': 'above',

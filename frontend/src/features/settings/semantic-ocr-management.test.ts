@@ -3,6 +3,7 @@ import m from 'mithril';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MockFileManagerClient } from '../../api/client/mock-file-manager-client';
+import { isTicked } from '../../components/tick-box.test-support';
 import { setLocale } from '../../i18n';
 import type { SemanticOcrStatus } from '../../models';
 import { SemanticOcrManagement } from './semantic-ocr-management';
@@ -78,7 +79,7 @@ describe('SemanticOcrManagement', () => {
     expect(root.textContent).toContain('OCRmyPDF 16.10.4');
     expect(root.textContent).toContain('/opt/homebrew/bin/ocrmypdf');
     const consent = root.querySelector<HTMLInputElement>('#fm-semantic-ocr-consent');
-    expect(consent?.type).toBe('checkbox');
+    expect(consent?.getAttribute('role')).toBe('checkbox');
     consent?.click();
     await vi.waitFor(() => expect(setConsent).toHaveBeenCalledWith(true));
     await vi.waitFor(() => expect(button('Make this PDF searchable').disabled).toBe(false));
@@ -90,7 +91,7 @@ describe('SemanticOcrManagement', () => {
     await vi.waitFor(() => expect(button('Make selected PDFs searchable').disabled).toBe(true));
 
     const selections = root.querySelectorAll<HTMLInputElement>(
-      '.fm-semantic-ocr-file input[type="checkbox"]',
+      '.fm-semantic-ocr-file [role="checkbox"]',
     );
     selections[0]?.click();
     selections[1]?.click();
@@ -124,7 +125,7 @@ describe('SemanticOcrManagement', () => {
     expect(button('Make this PDF searchable').getAttribute('aria-label')).toContain(
       '/Documents/Invoice 1.pdf',
     );
-    expect(consent?.closest('label')?.textContent).toContain(
+    expect(consent?.closest('.fm-tick-row')?.textContent).toContain(
       'Make scanned PDFs searchable automatically',
     );
     const accessibility = await axe(root, {
@@ -151,7 +152,9 @@ describe('SemanticOcrManagement', () => {
 
     expect(root.textContent).toContain('OCRmyPDF was not found');
     expect(root.textContent).toContain('trusted platform documentation');
-    expect(root.querySelector<HTMLInputElement>('#fm-semantic-ocr-consent')?.disabled).toBe(true);
+    expect(root.querySelector('#fm-semantic-ocr-consent')?.getAttribute('aria-disabled')).toBe(
+      'true',
+    );
 
     m.mount(root, null);
     const unsupported = new MockFileManagerClient({
@@ -197,22 +200,22 @@ describe('SemanticOcrManagement', () => {
     await mount(client);
 
     const replace = root.querySelector<HTMLInputElement>('#fm-semantic-ocr-replace');
-    expect(replace?.type).toBe('checkbox');
-    expect(replace?.checked).toBe(false);
-    expect(replace?.disabled).toBe(true);
+    expect(replace?.getAttribute('role')).toBe('checkbox');
+    expect(isTicked(replace)).toBe(false);
+    expect(replace?.getAttribute('aria-disabled')).toBe('true');
     expect(replace?.getAttribute('aria-describedby')).toBe('fm-semantic-ocr-replace-help');
     expect(root.querySelector('#fm-semantic-ocr-replace-help')?.textContent).toContain('Trash');
 
-    root.querySelector<HTMLInputElement>('#fm-semantic-ocr-consent')?.click();
+    root.querySelector<HTMLElement>('#fm-semantic-ocr-consent')?.click();
     await vi.waitFor(() =>
-      expect(root.querySelector<HTMLInputElement>('#fm-semantic-ocr-replace')?.disabled).toBe(
-        false,
-      ),
+      expect(
+        root.querySelector('#fm-semantic-ocr-replace')?.getAttribute('aria-disabled'),
+      ).toBeNull(),
     );
-    root.querySelector<HTMLInputElement>('#fm-semantic-ocr-replace')?.click();
+    root.querySelector<HTMLElement>('#fm-semantic-ocr-replace')?.click();
     await vi.waitFor(() => expect(setReplace).toHaveBeenCalledWith(true));
     await vi.waitFor(() =>
-      expect(root.querySelector<HTMLInputElement>('#fm-semantic-ocr-replace')?.checked).toBe(true),
+      expect(isTicked(root.querySelector('#fm-semantic-ocr-replace'))).toBe(true),
     );
   });
 

@@ -1,5 +1,6 @@
 import m, { type FactoryComponent } from 'mithril';
 import { ModalPanel } from 'mithril-materialized';
+import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
 import type { ApplicationUninstallCandidate, Location } from '../../models';
 import { pathFromUri } from '../workspace/workspace-layout';
@@ -98,18 +99,21 @@ export const ApplicationUninstallDialog: FactoryComponent<ApplicationUninstallDi
                     'li.fm-application-uninstall-row',
                     { key: candidate.location.uri },
                     candidate.removable
-                      ? m('label.fm-application-uninstall-item', [
-                          m('input', {
-                            type: 'checkbox',
-                            checked: checked.has(candidate.location.uri),
-                            onchange: () => toggle(candidate.location.uri),
-                          }),
-                          m(
-                            'span.fm-application-uninstall-path',
-                            pathFromUri(candidate.location.uri),
-                          ),
-                          m('span.fm-application-uninstall-size', formatBytes(candidate.sizeBytes)),
-                        ])
+                      ? tickBox({
+                          className: 'fm-application-uninstall-item',
+                          checked: checked.has(candidate.location.uri),
+                          onToggle: () => toggle(candidate.location.uri),
+                          label: [
+                            m(
+                              'span.fm-application-uninstall-path',
+                              pathFromUri(candidate.location.uri),
+                            ),
+                            m(
+                              'span.fm-application-uninstall-size',
+                              formatBytes(candidate.sizeBytes),
+                            ),
+                          ],
+                        })
                       : m('.fm-application-uninstall-item.fm-application-uninstall-item--locked', [
                           m(
                             'span.fm-application-uninstall-path',

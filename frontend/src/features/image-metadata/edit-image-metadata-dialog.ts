@@ -1,5 +1,6 @@
 import m, { type FactoryComponent } from 'mithril';
 import { ModalPanel } from 'mithril-materialized';
+import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
 import type { ImageMetadataEdit, Location } from '../../models';
 import {
@@ -56,15 +57,13 @@ export const EditImageMetadataDialog: FactoryComponent<EditImageMetadataDialogAt
     return m('.fm-image-edit-row', { class: disabled ? 'is-disabled' : undefined }, [
       m('label.fm-create-directory-field', [m('span', label), input]),
       clearable
-        ? m('label.fm-image-edit-clear', [
-            m('input', {
-              type: 'checkbox',
-              checked: cleared.has(id),
-              disabled,
-              onchange: () => toggleCleared(id),
-            }),
-            m('span', t('imageEdit', 'clear')),
-          ])
+        ? tickBox({
+            className: 'fm-image-edit-clear',
+            checked: cleared.has(id),
+            disabled,
+            onToggle: () => toggleCleared(id),
+            label: t('imageEdit', 'clear'),
+          })
         : undefined,
     ]);
   }
@@ -102,14 +101,12 @@ export const EditImageMetadataDialog: FactoryComponent<EditImageMetadataDialogAt
   }
 
   function checkbox(label: string, checked: boolean, onChange: (checked: boolean) => void) {
-    return m('label.fm-image-edit-check', [
-      m('input', {
-        type: 'checkbox',
-        checked,
-        onchange: (event: Event) => onChange((event.currentTarget as HTMLInputElement).checked),
-      }),
-      m('span', label),
-    ]);
+    return tickBox({
+      className: 'fm-image-edit-check',
+      checked,
+      onToggle: (value) => onChange(value),
+      label,
+    });
   }
 
   function apply(attrs: EditImageMetadataDialogAttrs): void {

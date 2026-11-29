@@ -1,6 +1,8 @@
 import m, { type FactoryComponent } from 'mithril';
 import { FlatButton } from 'mithril-materialized';
 
+import { tickBox } from '../../components/tick-box';
+
 import { t } from '../../i18n';
 import type { DuplicateFile, DuplicateGroup, DuplicateScanProgress, Location } from '../../models';
 import {
@@ -88,11 +90,7 @@ function bytes(value: number): string {
   return `${(value / (1024 * 1024 * 1024)).toFixed(1)} GB`;
 }
 
-/**
- * One copy's row: a tick box and the copy's text, drawn by this app so no library
- * checkbox styling can change its size or position. The whole row toggles, and the
- * box is keyboard-operable with Space or Enter, announced as a checkbox.
- */
+/** One copy's row: the shared tick box, with the copy's name, folder and date beside it. */
 function copyRow(options: {
   checked: boolean;
   disabled: boolean;
@@ -100,39 +98,14 @@ function copyRow(options: {
   onToggle: () => void;
   children: m.Children;
 }): m.Vnode {
-  const toggle = (): void => {
-    if (!options.disabled) options.onToggle();
-  };
-  return m(
-    'div.duplicate-review__copy',
-    {
-      onclick: toggle,
-      'data-disabled': options.disabled ? 'true' : undefined,
-    },
-    [
-      m(
-        'span.duplicate-review__tick',
-        {
-          role: 'checkbox',
-          'aria-checked': String(options.checked),
-          'aria-disabled': options.disabled ? 'true' : undefined,
-          'aria-label': options.label,
-          tabindex: options.disabled ? -1 : 0,
-          onclick: (event: MouseEvent) => {
-            event.stopPropagation();
-            toggle();
-          },
-          onkeydown: (event: KeyboardEvent) => {
-            if (event.key !== ' ' && event.key !== 'Enter') return;
-            event.preventDefault();
-            toggle();
-          },
-        },
-        m('span.duplicate-review__tick-mark'),
-      ),
-      ...(Array.isArray(options.children) ? options.children : [options.children]),
-    ],
-  );
+  return tickBox({
+    checked: options.checked,
+    disabled: options.disabled,
+    name: options.label,
+    className: 'duplicate-review__copy',
+    onToggle: () => options.onToggle(),
+    label: options.children,
+  });
 }
 
 /**

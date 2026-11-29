@@ -2,6 +2,7 @@ import m from 'mithril';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MockFileManagerClient } from '../../api/client/mock-file-manager-client';
+import { isTicked, setTicked } from '../../components/tick-box.test-support';
 import { setLocale } from '../../i18n';
 import type { EntrySummary } from '../../models';
 import { RagAskDialog } from './rag-ask-dialog';
@@ -131,16 +132,18 @@ describe('RagAskDialog', () => {
     const preferences = root.querySelector('.fm-rag-preferences');
     const preferenceRow = preferences?.querySelector('.fm-rag-preference-row');
     expect(preferenceRow?.querySelector('.fm-rag-options')).not.toBeNull();
-    const checkboxes = preferences?.querySelectorAll<HTMLInputElement>('input[type="checkbox"]');
+    const checkboxes = preferences?.querySelectorAll<HTMLInputElement>('[role="checkbox"]');
     expect(checkboxes).toHaveLength(2);
     const includeFolder = checkboxes?.item(0);
-    expect(includeFolder?.checked).toBe(false);
+    expect(isTicked(includeFolder)).toBe(false);
     if (includeFolder === undefined) throw new Error('folder inclusion checkbox not rendered');
-    includeFolder.checked = true;
-    includeFolder.dispatchEvent(new Event('change', { bubbles: true }));
-    expect(includeCurrentFolder).toHaveBeenCalledOnce();
+    // The mock folder is not an active semantic folder, so the status load fails and the box is
+    // disabled. A disabled tick box ignores clicks, as a real checkbox does.
+    expect(includeFolder.getAttribute('aria-disabled')).toBe('true');
+    setTicked(includeFolder, true);
+    expect(includeCurrentFolder).not.toHaveBeenCalled();
     const modelKnowledge = checkboxes?.item(1);
-    expect(modelKnowledge?.checked).toBe(false);
+    expect(isTicked(modelKnowledge)).toBe(false);
     expect(root.textContent).toContain('read-only');
     expect(root.textContent).toContain('Index current folder');
     expect(root.textContent).toContain('Allow model knowledge');

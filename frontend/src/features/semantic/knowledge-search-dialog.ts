@@ -14,6 +14,7 @@ import {
   settingsIcon,
   sparklesIcon,
 } from '../../components/tabler-icons';
+import { tickBox } from '../../components/tick-box';
 import { tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
 import type {
@@ -1387,34 +1388,27 @@ export const KnowledgeSearchPane: FactoryComponent<KnowledgeSearchDialogAttrs> =
             // which opens the consent prompt; the box stays unticked.
             openingFolder === undefined || (!currentFolderIndexed && !folderIncludable(attrs))
               ? undefined
-              : m('label.fm-knowledge-folder-filter', [
-                  m('input', {
-                    type: 'checkbox',
-                    checked: currentFolderIndexed && scopeKind === 'currentFolder',
-                    disabled: busy === 'searching',
-                    onchange: (event: Event) => {
-                      const input = event.currentTarget as HTMLInputElement;
-                      if (!currentFolderIndexed) {
-                        input.checked = false;
-                        enrolmentOpen = true;
-                        return;
-                      }
-                      const checked = input.checked;
-                      pinnedFolder = checked ? openingFolder : undefined;
-                      scopeKind = checked ? 'currentFolder' : 'enrolledRoots';
-                      edited();
-                      void reinterpret(attrs);
-                    },
-                  }),
-                  m(
-                    'span',
-                    t(
-                      'knowledgeSearch',
-                      currentFolderIndexed ? 'includeOnlyCurrentFolder' : 'includeFolderNamed',
-                      { folder: lastPathSegment(openingFolder) ?? pathFromUri(openingFolder.uri) },
-                    ),
+              : tickBox({
+                  className: 'fm-knowledge-folder-filter',
+                  checked: currentFolderIndexed && scopeKind === 'currentFolder',
+                  disabled: busy === 'searching',
+                  onToggle: (checked) => {
+                    // Not indexed yet: the folder must be enrolled first, so nothing toggles here.
+                    if (!currentFolderIndexed) {
+                      enrolmentOpen = true;
+                      return;
+                    }
+                    pinnedFolder = checked ? openingFolder : undefined;
+                    scopeKind = checked ? 'currentFolder' : 'enrolledRoots';
+                    edited();
+                    void reinterpret(attrs);
+                  },
+                  label: t(
+                    'knowledgeSearch',
+                    currentFolderIndexed ? 'includeOnlyCurrentFolder' : 'includeFolderNamed',
+                    { folder: lastPathSegment(openingFolder) ?? pathFromUri(openingFolder.uri) },
                   ),
-                ]),
+                }),
             openingFolder === undefined
               ? undefined
               : m(ModalPanel, {
@@ -1464,20 +1458,13 @@ export const KnowledgeSearchPane: FactoryComponent<KnowledgeSearchDialogAttrs> =
                   m('fieldset.fm-knowledge-inline-needs.fm-knowledge-needs', [
                     m('legend', t('knowledgeSearch', 'searchFor')),
                     NEEDS.map((need) =>
-                      m('label', { key: need }, [
-                        m('input', {
-                          type: 'checkbox',
-                          checked: (draft.needs ?? []).includes(need),
-                          disabled: busy === 'searching',
-                          onchange: (event: Event) =>
-                            updateNeed(
-                              attrs,
-                              need,
-                              (event.currentTarget as HTMLInputElement).checked,
-                            ),
-                        }),
-                        m('span', needLabel(need)),
-                      ]),
+                      tickBox({
+                        key: need,
+                        checked: (draft.needs ?? []).includes(need),
+                        disabled: busy === 'searching',
+                        onToggle: (checked) => updateNeed(attrs, need, checked),
+                        label: needLabel(need),
+                      }),
                     ),
                   ]),
                   m('.fm-knowledge-row', [
@@ -1575,26 +1562,20 @@ export const KnowledgeSearchPane: FactoryComponent<KnowledgeSearchDialogAttrs> =
                         roots.length === 0
                           ? m('p.fm-knowledge-hint', t('knowledgeSearch', 'rootsEmpty'))
                           : roots.map((root) =>
-                              m('label', { key: root.rootId }, [
-                                m('input', {
-                                  type: 'checkbox',
-                                  checked: selectedRootIds.has(root.rootId),
-                                  disabled: busy === 'searching',
-                                  onchange: (event: Event) => {
-                                    if ((event.currentTarget as HTMLInputElement).checked)
-                                      selectedRootIds.add(root.rootId);
-                                    else selectedRootIds.delete(root.rootId);
-                                    edited();
-                                    void reinterpret(attrs);
-                                  },
-                                }),
-                                m(
-                                  'span',
-                                  root.available
-                                    ? root.label
-                                    : `${root.label} · ${t('knowledgeSearch', 'rootUnavailable')}`,
-                                ),
-                              ]),
+                              tickBox({
+                                key: root.rootId,
+                                checked: selectedRootIds.has(root.rootId),
+                                disabled: busy === 'searching',
+                                onToggle: (checked) => {
+                                  if (checked) selectedRootIds.add(root.rootId);
+                                  else selectedRootIds.delete(root.rootId);
+                                  edited();
+                                  void reinterpret(attrs);
+                                },
+                                label: root.available
+                                  ? root.label
+                                  : `${root.label} · ${t('knowledgeSearch', 'rootUnavailable')}`,
+                              }),
                             ),
                       ])
                     : undefined,
@@ -1687,17 +1668,15 @@ export const KnowledgeSearchPane: FactoryComponent<KnowledgeSearchDialogAttrs> =
                     [
                       m('summary', t('knowledgeSearch', 'plan')),
                       m('.fm-knowledge-plan-controls', [
-                        m('label.fm-knowledge-trace', [
-                          m('input', {
-                            type: 'checkbox',
-                            checked: includeTrace,
-                            disabled: busy === 'searching',
-                            onchange: (event: Event) => {
-                              includeTrace = (event.currentTarget as HTMLInputElement).checked;
-                            },
-                          }),
-                          m('span', t('knowledgeSearch', 'trace')),
-                        ]),
+                        tickBox({
+                          className: 'fm-knowledge-trace',
+                          checked: includeTrace,
+                          disabled: busy === 'searching',
+                          onToggle: (checked) => {
+                            includeTrace = checked;
+                          },
+                          label: t('knowledgeSearch', 'trace'),
+                        }),
                         plan === undefined
                           ? m(
                               FlatButton,

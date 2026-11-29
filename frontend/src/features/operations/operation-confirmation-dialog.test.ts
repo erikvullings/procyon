@@ -78,7 +78,9 @@ describe('OperationConfirmationDialog', () => {
     };
     // The "verify copied files" checkbox (task 0302) sits in the cycle between the two buttons.
     tab();
-    expect(document.activeElement?.matches('.fm-operation-confirmation-verify input')).toBe(true);
+    expect(
+      document.activeElement?.matches('.fm-operation-confirmation-verify [role="checkbox"]'),
+    ).toBe(true);
     tab();
     expect(document.activeElement?.textContent?.trim()).toBe('Cancel');
     tab();

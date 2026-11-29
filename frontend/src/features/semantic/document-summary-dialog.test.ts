@@ -2,6 +2,7 @@ import m from 'mithril';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MockFileManagerClient } from '../../api/client/mock-file-manager-client';
+import { isTicked } from '../../components/tick-box.test-support';
 import { setLocale } from '../../i18n';
 import type { EntrySummary } from '../../models';
 import { DocumentSummaryDialog } from './document-summary-dialog';
@@ -299,10 +300,10 @@ describe('DocumentSummaryDialog', () => {
     await vi.waitFor(() =>
       expect(root.querySelector('.fm-document-summary-image-mode')).not.toBeNull(),
     );
-    const includeImages = root.querySelector<HTMLInputElement>(
-      '.fm-document-summary-image-mode input',
+    const includeImages = root.querySelector<HTMLElement>(
+      '.fm-document-summary-image-mode [role="checkbox"]',
     );
-    expect(includeImages?.checked).toBe(false);
+    expect(isTicked(includeImages)).toBe(false);
     includeImages?.click();
 
     await vi.waitFor(() => expect(root.textContent).toContain('1 embedded image'));

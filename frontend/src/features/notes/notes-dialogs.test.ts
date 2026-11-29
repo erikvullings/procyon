@@ -1,5 +1,6 @@
 import m from 'mithril';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isTicked } from '../../components/tick-box.test-support';
 import type { NotesController } from './notes-controller';
 import { NotesDialogs } from './notes-dialogs';
 import type { NotesState } from './notes-state';
@@ -72,8 +73,8 @@ describe('NotesDialogs', () => {
     input.dispatchEvent(new InputEvent('input', { bubbles: true }));
     expect(notes.setSetupFolder).toHaveBeenCalledWith('/Users/me/Other');
 
-    const check = document.querySelector<HTMLInputElement>('.fm-notes-check input');
-    expect(check?.checked).toBe(true);
+    const check = document.querySelector<HTMLElement>('.fm-notes-check [role="checkbox"]');
+    expect(isTicked(check)).toBe(true);
     check?.click();
     expect(notes.setSetupIndex).toHaveBeenCalledWith(false);
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));

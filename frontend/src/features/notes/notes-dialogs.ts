@@ -7,6 +7,7 @@ import { ModalPanel } from 'mithril-materialized';
 import './notes.css';
 import type { ConnectionClient } from '../../api/client/connection-client';
 import type { SemanticClient } from '../../api/client/semantic-client';
+import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
 import { safeMarkdownHtml } from '../editor/markdown-preview';
 import { SemanticFolderEnrolmentPrompt } from '../settings/semantic-library-management';
@@ -48,17 +49,16 @@ function setupDescription(
       m('small#fm-notes-folder-help.fm-notes-help', t('notes', 'folderHelp')),
     ]),
     state.semanticAvailable
-      ? m('label.fm-notes-check', [
-          m('input', {
-            type: 'checkbox',
-            checked: state.index,
-            disabled: state.busy,
-            onchange: (event: Event) =>
-              controller.setSetupIndex((event.target as HTMLInputElement).checked),
-          }),
-          m('span', t('notes', 'indexLabel')),
-          m('small.fm-notes-help', t('notes', 'indexHelp')),
-        ])
+      ? tickBox({
+          className: 'fm-notes-check',
+          checked: state.index,
+          disabled: state.busy,
+          onToggle: (checked) => controller.setSetupIndex(checked),
+          label: [
+            m('span', t('notes', 'indexLabel')),
+            m('small.fm-notes-help', t('notes', 'indexHelp')),
+          ],
+        })
       : m('p.fm-notes-help', t('notes', 'indexUnavailable')),
     state.error === undefined ? undefined : m('.fm-field-error', { role: 'alert' }, state.error),
   ]);

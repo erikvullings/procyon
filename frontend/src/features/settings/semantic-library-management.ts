@@ -3,6 +3,7 @@ import m, { type FactoryComponent, type Vnode } from 'mithril';
 import type { ConnectionClient } from '../../api/client/connection-client.ts';
 import type { SemanticClient } from '../../api/client/semantic-client.ts';
 import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
+import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
 import type {
   KnowledgeRoot,
@@ -256,16 +257,13 @@ function estimateView(
           ),
       pdfImageOption === undefined
         ? undefined
-        : m('label.fm-semantic-library-pdf-images', [
-            m('input', {
-              type: 'checkbox',
-              checked: pdfImageOption.enabled,
-              disabled: busy !== undefined,
-              onchange: (event: Event) =>
-                pdfImageOption.onChange((event.currentTarget as HTMLInputElement).checked),
-            }),
-            t('semanticLibrary', 'indexPdfPageImages'),
-          ]),
+        : tickBox({
+            className: 'fm-semantic-library-pdf-images',
+            checked: pdfImageOption.enabled,
+            disabled: busy !== undefined,
+            onToggle: (checked) => pdfImageOption.onChange(checked),
+            label: t('semanticLibrary', 'indexPdfPageImages'),
+          }),
       pdfImageOption?.enabled && pdfImageOption.pageBudget !== null
         ? m(
             'p.fm-semantic-library-disclosure',
@@ -496,21 +494,20 @@ function workspaceSelector(
     ),
     m('p.fm-semantic-library-guidance', t('semanticLibrary', 'workspaceSelectionHelp')),
     workspaces.map((workspace) =>
-      m('label.fm-semantic-library-workspace', { key: workspace.id }, [
-        m('input', {
-          type: 'checkbox',
-          checked: selected.has(workspace.id),
-          disabled: busy !== undefined,
-          onchange: (event: Event) => {
-            const next = new Set(selected);
-            if ((event.currentTarget as HTMLInputElement).checked) next.add(workspace.id);
-            else next.delete(workspace.id);
-            // Selecting every workspace is the same as selecting none: available everywhere.
-            onChange(root, next.size === workspaces.length ? [] : [...next]);
-          },
-        }),
-        workspace.name,
-      ]),
+      tickBox({
+        key: workspace.id,
+        className: 'fm-semantic-library-workspace',
+        checked: selected.has(workspace.id),
+        disabled: busy !== undefined,
+        onToggle: (checked) => {
+          const next = new Set(selected);
+          if (checked) next.add(workspace.id);
+          else next.delete(workspace.id);
+          // Selecting every workspace is the same as selecting none: available everywhere.
+          onChange(root, next.size === workspaces.length ? [] : [...next]);
+        },
+        label: workspace.name,
+      }),
     ),
   ]);
 }
@@ -1271,22 +1268,18 @@ export const SemanticLibraryManagement: FactoryComponent<SemanticLibraryManageme
                   m(
                     '.fm-semantic-library-media-row',
                     (['images', 'audio', 'video'] as const).map((medium) =>
-                      m('label.fm-semantic-library-pdf-images', { key: medium }, [
-                        m('input', {
-                          type: 'checkbox',
-                          checked: selectedMedia?.[medium] ?? false,
-                          disabled: busy !== undefined,
-                          onchange: (event: Event) => {
-                            if (!selectedMedia) return;
-                            selectedMedia = {
-                              ...selectedMedia,
-                              [medium]: (event.currentTarget as HTMLInputElement).checked,
-                            };
-                            confirmMediaRemoval = false;
-                          },
-                        }),
-                        t('semanticComponents', GEMMA_MEDIA_LABELS[medium]),
-                      ]),
+                      tickBox({
+                        key: medium,
+                        className: 'fm-semantic-library-pdf-images',
+                        checked: selectedMedia?.[medium] ?? false,
+                        disabled: busy !== undefined,
+                        onToggle: (checked) => {
+                          if (!selectedMedia) return;
+                          selectedMedia = { ...selectedMedia, [medium]: checked };
+                          confirmMediaRemoval = false;
+                        },
+                        label: t('semanticComponents', GEMMA_MEDIA_LABELS[medium]),
+                      }),
                     ),
                   ),
                   confirmMediaRemoval

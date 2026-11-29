@@ -2,6 +2,7 @@ import m from 'mithril';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { MockFileManagerClient } from '../../api/client/mock-file-manager-client';
+import { isTicked } from '../../components/tick-box.test-support';
 import type { FindFilesSearchParams } from './find-files-dialog';
 import { FindFilesDialog } from './find-files-dialog';
 
@@ -192,9 +193,7 @@ describe('FindFilesDialog', () => {
     expect(choice?.textContent).toContain('Learning from examples');
     choice?.click();
     m.redraw.sync();
-    expect(root.querySelector<HTMLInputElement>('.fm-find-concept-scope input')?.checked).toBe(
-      false,
-    );
+    expect(isTicked(root.querySelector('.fm-find-concept-scope [role="checkbox"]'))).toBe(false);
     [...document.querySelectorAll<HTMLButtonElement>('.modal-footer button')]
       .find((button) => button.textContent?.trim() === 'Search')
       ?.click();
@@ -242,11 +241,9 @@ describe('FindFilesDialog', () => {
     [...document.querySelectorAll<HTMLButtonElement>('.fm-find-concept-list button')]
       .find((button) => button.textContent?.includes('Machine learning · Topics'))
       ?.click();
-    document.querySelector<HTMLInputElement>('.fm-find-concept-scope input')?.click();
+    document.querySelector<HTMLElement>('.fm-find-concept-scope [role="checkbox"]')?.click();
     m.redraw.sync();
-    expect(root.querySelector<HTMLInputElement>('.fm-find-concept-scope input')?.checked).toBe(
-      true,
-    );
+    expect(isTicked(root.querySelector('.fm-find-concept-scope [role="checkbox"]'))).toBe(true);
     expect(document.querySelector('.fm-save-search-button')?.textContent).toBe(
       'Save as smart folder',
     );

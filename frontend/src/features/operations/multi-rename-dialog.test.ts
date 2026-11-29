@@ -359,7 +359,7 @@ describe('MultiRenameDialog', () => {
     });
     m.redraw.sync();
 
-    const regexCheckbox = findInput('multi-rename-use-regex');
+    const regexCheckbox = document.getElementById('multi-rename-use-regex') as HTMLElement;
     const search = findInput('multi-rename-search');
     regexCheckbox.click();
     search.value = '(unterminated';

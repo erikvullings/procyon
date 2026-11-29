@@ -2,6 +2,7 @@ import m, { type FactoryComponent, type Vnode } from 'mithril';
 
 import type { ConnectionClient } from '../../api/client/connection-client.ts';
 import type { SemanticClient } from '../../api/client/semantic-client.ts';
+import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
 import type {
   SemanticOcrJob,
@@ -310,28 +311,23 @@ export const SemanticOcrManagement: FactoryComponent<SemanticOcrManagementAttrs>
     return m('section.fm-semantic-ocr-reported', { 'aria-labelledby': 'semantic-ocr-files' }, [
       m('h5#semantic-ocr-files', t('semanticOcr', 'reportedFiles')),
       m('p.fm-semantic-ocr-note', t('semanticOcr', 'reportedHint')),
-      ...[...groups.entries()].map(([rootId, files], rootIndex) =>
+      ...[...groups.entries()].map(([rootId, files]) =>
         m('fieldset.fm-semantic-ocr-root', [
           m('legend', t('semanticOcr', 'rootLabel', { root: commonFolder(files) })),
           m(
             'ul',
-            files.map((file, fileIndex) => {
+            files.map((file) => {
               const key = targetKey(file);
-              const inputId = `fm-semantic-ocr-file-${rootIndex}-${fileIndex}`;
               return m('li.fm-semantic-ocr-file', { key }, [
-                m('label', { for: inputId }, [
-                  m('input', {
-                    id: inputId,
-                    type: 'checkbox',
-                    checked: selected.has(key),
-                    disabled: controlsDisabled,
-                    onchange: (event: Event) => {
-                      if ((event.target as HTMLInputElement).checked) selected.add(key);
-                      else selected.delete(key);
-                    },
-                  }),
-                  m('span', displayPath(file.location.uri)),
-                ]),
+                tickBox({
+                  checked: selected.has(key),
+                  disabled: controlsDisabled,
+                  onToggle: (checked) => {
+                    if (checked) selected.add(key);
+                    else selected.delete(key);
+                  },
+                  label: displayPath(file.location.uri),
+                }),
                 m(
                   'button.fm-semantic-ocr-action',
                   {
@@ -546,31 +542,25 @@ export const SemanticOcrManagement: FactoryComponent<SemanticOcrManagementAttrs>
                     ),
               ]),
           m('p#fm-semantic-ocr-consent-help', t('semanticOcr', 'consentDisclosure')),
-          m('label.fm-semantic-ocr-consent', { for: 'fm-semantic-ocr-consent' }, [
-            m('input', {
-              id: 'fm-semantic-ocr-consent',
-              type: 'checkbox',
-              checked: current.enabled,
-              disabled: busy !== undefined || (!available && !current.enabled),
-              'aria-describedby': 'fm-semantic-ocr-consent-help',
-              onchange: (event: Event) =>
-                void updateConsent(attrs, (event.target as HTMLInputElement).checked),
-            }),
-            m('span', t('semanticOcr', 'consentLabel')),
-          ]),
+          tickBox({
+            className: 'fm-semantic-ocr-consent',
+            id: 'fm-semantic-ocr-consent',
+            checked: current.enabled,
+            disabled: busy !== undefined || (!available && !current.enabled),
+            describedBy: 'fm-semantic-ocr-consent-help',
+            onToggle: (checked) => void updateConsent(attrs, checked),
+            label: t('semanticOcr', 'consentLabel'),
+          }),
           m('p#fm-semantic-ocr-replace-help', t('semanticOcr', 'replaceOriginalHelp')),
-          m('label.fm-semantic-ocr-consent', { for: 'fm-semantic-ocr-replace' }, [
-            m('input', {
-              id: 'fm-semantic-ocr-replace',
-              type: 'checkbox',
-              checked: current.replaceOriginal,
-              disabled: busy !== undefined || !current.enabled,
-              'aria-describedby': 'fm-semantic-ocr-replace-help',
-              onchange: (event: Event) =>
-                void updateReplaceOriginal(attrs, (event.target as HTMLInputElement).checked),
-            }),
-            m('span', t('semanticOcr', 'replaceOriginalLabel')),
-          ]),
+          tickBox({
+            className: 'fm-semantic-ocr-consent',
+            id: 'fm-semantic-ocr-replace',
+            checked: current.replaceOriginal,
+            disabled: busy !== undefined || !current.enabled,
+            describedBy: 'fm-semantic-ocr-replace-help',
+            onToggle: (checked) => void updateReplaceOriginal(attrs, checked),
+            label: t('semanticOcr', 'replaceOriginalLabel'),
+          }),
           remediationControls(attrs, current),
           jobsView(attrs, current),
           error === undefined ? undefined : m('p.fm-semantic-ocr-error', { role: 'alert' }, error),

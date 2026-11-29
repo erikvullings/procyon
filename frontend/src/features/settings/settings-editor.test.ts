@@ -347,10 +347,8 @@ describe('SettingsEditor', () => {
     expect(ocr?.querySelector('.fm-semantic-ocr-management')?.getAttribute('aria-label')).toBe(
       'Make scanned PDFs searchable',
     );
-    expect(
-      ocr?.querySelector('label.fm-semantic-ocr-consent input[type="checkbox"]'),
-    ).not.toBeNull();
-    ocr.querySelector<HTMLInputElement>('label.fm-semantic-ocr-consent input')?.click();
+    expect(ocr?.querySelector('.fm-semantic-ocr-consent [role="checkbox"]')).not.toBeNull();
+    ocr.querySelector<HTMLInputElement>('.fm-semantic-ocr-consent [role="checkbox"]')?.click();
     await vi.waitFor(() =>
       expect(ocr.querySelector('summary')?.textContent).toBe(
         'Make scanned PDFs searchable (enabled)',

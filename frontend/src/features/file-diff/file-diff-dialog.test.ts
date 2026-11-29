@@ -1,5 +1,6 @@
 import m from 'mithril';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setTicked } from '../../components/tick-box.test-support';
 import type { DiffRow, FileDiffResult, Location } from '../../models';
 import { DIFF_ROW_HEIGHT, FileDiffDialog, type FileDiffRequest } from './file-diff-dialog';
 
@@ -101,10 +102,11 @@ describe('FileDiffDialog', () => {
 
   it('re-requests the diff when an ignore option is toggled', async () => {
     const { root, render, diffFiles } = await open(textResult());
-    const [whitespace] = root.querySelectorAll<HTMLInputElement>('.fm-diff-option input');
+    const [whitespace] = root.querySelectorAll<HTMLInputElement>(
+      '.fm-diff-option [role="checkbox"]',
+    );
     if (whitespace === undefined) throw new Error('option missing');
-    whitespace.checked = true;
-    whitespace.dispatchEvent(new Event('change'));
+    setTicked(whitespace, true);
     render();
     render();
     await settle();

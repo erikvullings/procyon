@@ -14,6 +14,7 @@ import {
   starIcon,
   trashIcon,
 } from '../../components/tabler-icons';
+import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
 import type {
   SavedSearch,
@@ -684,16 +685,14 @@ export const FindFilesDialog: FactoryComponent<FindFilesDialogAttrs> = () => {
                 )
                   ? m('p.fm-find-concept-enrichment', t('semanticVocabulary', 'starterEnrichment'))
                   : undefined,
-                m('label.fm-find-concept-scope', [
-                  m('input.browser-default', {
-                    type: 'checkbox',
-                    checked: currentFolderOnly,
-                    onchange: (event: Event) => {
-                      currentFolderOnly = (event.currentTarget as HTMLInputElement).checked;
-                    },
-                  }),
-                  m('span', t('search', 'conceptCurrentFolder')),
-                ]),
+                tickBox({
+                  className: 'fm-find-concept-scope',
+                  checked: currentFolderOnly,
+                  onToggle: (checked) => {
+                    currentFolderOnly = checked;
+                  },
+                  label: t('search', 'conceptCurrentFolder'),
+                }),
               ])
             : [
                 m('.fm-find-files-scope', t('search', 'searchIn', { location: attrs.scopeLabel })),

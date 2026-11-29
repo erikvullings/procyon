@@ -1,5 +1,6 @@
 import m, { type FactoryComponent } from 'mithril';
 import { ModalPanel } from 'mithril-materialized';
+import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
 import type { Location, SplitFile } from '../../models';
 import {
@@ -170,16 +171,14 @@ export const SplitFileDialog: FactoryComponent<SplitFileDialogAttrs> = () => {
                         ]),
                       ),
                     ]),
-                m('label.fm-image-edit-check', [
-                  m('input', {
-                    type: 'checkbox',
-                    checked: manifest,
-                    onchange: (event: Event) => {
-                      manifest = (event.currentTarget as HTMLInputElement).checked;
-                    },
-                  }),
-                  m('span', t('splitCombine', 'writeManifest')),
-                ]),
+                tickBox({
+                  className: 'fm-image-edit-check',
+                  checked: manifest,
+                  onToggle: (checked) => {
+                    manifest = checked;
+                  },
+                  label: t('splitCombine', 'writeManifest'),
+                }),
                 m('p.fm-geo-hint', t('splitCombine', 'splitHint')),
               ]),
         isOpen: request !== undefined,

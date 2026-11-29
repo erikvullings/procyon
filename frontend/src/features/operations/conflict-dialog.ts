@@ -1,6 +1,7 @@
 import m, { type FactoryComponent } from 'mithril';
 import { AlertDialog, type ModalCloseReason } from 'mithril-materialized';
 import { arrowRightIcon } from '../../components/tabler-icons';
+import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
 import type { ConflictResolution, OperationConflict } from '../../models';
 import { createDialogFocusCycle } from './dialog-focus';
@@ -86,15 +87,14 @@ export const ConflictDialog: FactoryComponent<ConflictDialogAttrs> = () => {
               ]),
             ]),
             m('p.fm-conflict-dialog-recommendation', t('operation', 'conflictRecommendation')),
-            m('label.fm-conflict-dialog-checkbox', [
-              m('input', {
-                type: 'checkbox',
-                onchange: (event: Event) => {
-                  applyToAllSimilar = (event.currentTarget as HTMLInputElement).checked;
-                },
-              }),
-              m('span', t('operation', 'applyToAllSimilar')),
-            ]),
+            tickBox({
+              className: 'fm-conflict-dialog-checkbox',
+              checked: applyToAllSimilar,
+              onToggle: (checked) => {
+                applyToAllSimilar = checked;
+              },
+              label: t('operation', 'applyToAllSimilar'),
+            }),
           ],
         ),
         actions: [

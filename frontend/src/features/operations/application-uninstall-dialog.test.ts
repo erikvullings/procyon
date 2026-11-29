@@ -1,6 +1,6 @@
 import m from 'mithril';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
+import { isTicked } from '../../components/tick-box.test-support';
 import type { ApplicationUninstallCandidate } from '../../models';
 import { ApplicationUninstallDialog } from './application-uninstall-dialog';
 
@@ -48,7 +48,7 @@ describe('ApplicationUninstallDialog', () => {
     expect(rows).toHaveLength(2);
     expect(root.textContent).toContain('/Users/erik/Library/Caches/com.example.Widget');
     expect(root.textContent).toContain('/Library/LaunchAgents/com.example.Widget.plist');
-    expect(root.querySelectorAll('input[type="checkbox"]')).toHaveLength(1);
+    expect(root.querySelectorAll('[role="checkbox"]')).toHaveLength(1);
     expect(root.textContent).toContain('administrator');
   });
 
@@ -67,10 +67,10 @@ describe('ApplicationUninstallDialog', () => {
     });
     m.redraw.sync();
 
-    const checkbox = root.querySelector<HTMLInputElement>('input[type="checkbox"]');
-    expect(checkbox?.checked).toBe(true);
+    const checkbox = root.querySelector<HTMLElement>('[role="checkbox"]');
+    expect(isTicked(checkbox)).toBe(true);
 
-    checkbox?.dispatchEvent(new Event('change'));
+    checkbox?.click();
     m.redraw.sync();
 
     const confirmButton = [...root.querySelectorAll('button')].find(

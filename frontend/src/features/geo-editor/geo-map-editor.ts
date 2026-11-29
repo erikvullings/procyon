@@ -19,6 +19,7 @@ import {
 } from './geo-edit-model';
 import { createGeoEditSession, type DrawTool, type GeoEditSession } from './geo-edit-session';
 import './geo-editor.css';
+import { tickBox } from '../../components/tick-box';
 
 export interface GeoMapEditorAttrs {
   readonly client: Pick<
@@ -424,17 +425,14 @@ export const GeoMapEditor: FactoryComponent<GeoMapEditorAttrs> = (initial) => {
         ),
       ]),
       exportFormat === 'csv'
-        ? m('label', [
-            m('input', {
-              type: 'checkbox',
-              checked: exportWkt,
-              onchange: (event: Event) => {
-                exportWkt = (event.currentTarget as HTMLInputElement).checked;
-                refreshExport();
-              },
-            }),
-            m('span', t('geoConvert', 'csvWkt')),
-          ])
+        ? tickBox({
+            checked: exportWkt,
+            onToggle: (checked) => {
+              exportWkt = checked;
+              refreshExport();
+            },
+            label: t('geoConvert', 'csvWkt'),
+          })
         : undefined,
       m('label', [
         m('span', t('geoConvert', 'exportName')),

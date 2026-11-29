@@ -1,5 +1,6 @@
 import m from 'mithril';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setTicked } from '../../components/tick-box.test-support';
 import type { GeoDocument } from '../../models';
 import type { MapViewAttrs } from '../map/map-view';
 import { GeoView, type GeoViewAttrs } from './geo-view';
@@ -218,13 +219,12 @@ describe('GeoView KML (task 0280)', () => {
 
   it('lists folders as layers and hides the features of a switched-off folder', () => {
     const root = render(attrs({ document: kml }));
-    const boxes = root.querySelectorAll<HTMLInputElement>('.fm-geo-layers input');
+    const boxes = root.querySelectorAll<HTMLInputElement>('.fm-geo-layers [role="checkbox"]');
     expect(boxes).toHaveLength(3);
     expect(captured.attrs?.features?.features).toHaveLength(2);
     const day1 = [...boxes].find((box) => box.getAttribute('aria-label') === 'Show Day 1');
     if (day1 === undefined) throw new Error('Day 1 layer missing');
-    day1.checked = false;
-    day1.dispatchEvent(new Event('change'));
+    setTicked(day1, false);
     m.render(root, m(GeoView, attrs({ document: kml })));
     expect(captured.attrs?.features?.features).toHaveLength(1);
     // A click on the remaining feature maps back to its original position in the file.

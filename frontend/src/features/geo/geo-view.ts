@@ -1,6 +1,7 @@
 import m, { type FactoryComponent } from 'mithril';
 import type { ConnectionClient } from '../../api/client/connection-client.ts';
 import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
+import { tickBox } from '../../components/tick-box';
 import { tooltip } from '../../components/tooltip';
 import { geoMessageText, t } from '../../i18n';
 import type {
@@ -330,21 +331,17 @@ export const GeoView: FactoryComponent<GeoViewAttrs> = (initial) => {
                 'ul',
                 layers.map((layer) =>
                   m('li', { key: layer.path, style: { paddingLeft: `${layer.depth}rem` } }, [
-                    m('label', [
-                      m('input', {
-                        type: 'checkbox',
-                        checked: !hiddenLayers.has(layer.path),
-                        'aria-label': t('geoLayers', 'show', { name: layer.name }),
-                        onchange: (event: Event) => {
-                          const next = new Set(hiddenLayers);
-                          if ((event.currentTarget as HTMLInputElement).checked) {
-                            next.delete(layer.path);
-                          } else next.add(layer.path);
-                          hiddenLayers = next;
-                        },
-                      }),
-                      m('span', ` ${layer.name} (${layer.count})`),
-                    ]),
+                    tickBox({
+                      name: t('geoLayers', 'show', { name: layer.name }),
+                      checked: !hiddenLayers.has(layer.path),
+                      onToggle: (checked) => {
+                        const next = new Set(hiddenLayers);
+                        if (checked) next.delete(layer.path);
+                        else next.add(layer.path);
+                        hiddenLayers = next;
+                      },
+                      label: ` ${layer.name} (${layer.count})`,
+                    }),
                   ]),
                 ),
               ),
