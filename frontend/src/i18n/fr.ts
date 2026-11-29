@@ -1325,6 +1325,14 @@ export const fr = {
       'Décris le fichier souhaité. L’assistant voit le nom du fichier et ce chat, pas le contenu du fichier.',
     loadFailed: 'Impossible de charger les profils LLM.',
   },
+  fileApproval: {
+    createAsk: 'Créer {path} ?',
+    editAsk: 'Modifier {path} ?',
+    diff: 'Modification proposée',
+    allow: 'Autoriser',
+    thisSession: 'Cette session',
+    decline: 'Refuser',
+  },
   chat: {
     retry: 'Réessayer',
     copy: 'Copier',
@@ -1361,7 +1369,7 @@ export const fr = {
       'Permet à l’assistant de lire ce dossier, vos notes et compétences, et des pages web',
     steps: 'Consulté',
     changedFile: '{path} modifié',
-    autoApprove: 'Auto',
+    autoApprove: 'Automatique',
     autoApproveHint:
       'Approbation automatique : créer et modifier des fichiers du dossier sans demander.',
     oneFileOnly: 'Sélectionnez un seul fichier pour joindre son contenu.',
@@ -3078,11 +3086,6 @@ export const fr = {
       "L'exécution de commandes nécessite les blocs de commandes. Insérez-la plutôt dans l'invite.",
     assistRun: 'Exécuter',
     assistDecline: 'Refuser',
-    assistWriteAsk: 'Créer des fichiers dans {folder} ?',
-    assistEditAsk: 'Modifier {path} ?',
-    assistEditDiff: 'Modification proposée',
-    assistWriteAllow: 'Autoriser',
-    assistWriteSession: 'Cette session',
     assistStop: 'Arrêter',
   },
   contextMenu: {
@@ -3752,10 +3755,11 @@ export const fr = {
     run: 'Exécuter',
   },
   checksums: {
+    notChecksumFile:
+      'Ce n’est pas le contenu d’un fichier de sommes de contrôle. Collez son contenu : une ligne « <empreinte>  <nom du fichier> » par ligne, pas le nom du fichier.',
+    errorLabel: 'Erreur :',
+    copiedToast: 'Sommes {algorithm} copiées dans le presse-papiers',
     readyToast: 'Sommes de contrôle prêtes : ouvrir les résultats',
-    idleHint: 'Calculer les sommes de contrôle des fichiers sélectionnés.',
-    calculate: 'Calculer',
-    runInBackground: 'Exécuter en arrière-plan',
     autoOpen: 'Ouvrir les résultats automatiquement à la fin',
     activity: 'Sommes de contrôle',
     openResults: 'Ouvrir les résultats',

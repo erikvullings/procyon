@@ -155,12 +155,12 @@ describe('ChatTab header', () => {
       onApprove: (id, decision) => answers.push(`${id}:${decision}`),
     });
     expect(root.querySelector('.fm-approval')?.textContent).toContain('notes.md');
-    expect(root.querySelector('.fm-terminal-diff-added')).not.toBeNull();
+    expect(root.querySelector('.fm-diff-added')).not.toBeNull();
     const buttons = [...root.querySelectorAll<HTMLButtonElement>('.fm-approval-button')];
     expect(buttons).toHaveLength(3);
     buttons[0]?.click();
     buttons[2]?.click();
-    expect(answers).toEqual(['a1:question', 'a1:decline']);
+    expect(answers).toEqual(['a1:thisQuestion', 'a1:decline']);
   });
 
   it('offers auto-approve only while the assistant looks things up, and toggles it', () => {

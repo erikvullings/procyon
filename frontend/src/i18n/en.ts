@@ -1701,6 +1701,14 @@ export const en = {
       'Describe the file you need. The assistant sees the file name and this chat, not the file contents.',
     loadFailed: 'Could not load LLM profiles.',
   },
+  fileApproval: {
+    createAsk: 'Create {path}?',
+    editAsk: 'Change {path}?',
+    diff: 'Proposed change',
+    allow: 'Allow',
+    thisSession: 'This session',
+    decline: 'Decline',
+  },
   chat: {
     retry: 'Retry',
     copy: 'Copy',
@@ -2989,11 +2997,6 @@ export const en = {
     assistNeedsBlocks: 'Running commands needs command blocks. Insert it at the prompt instead.',
     assistRun: 'Run',
     assistDecline: 'Decline',
-    assistWriteAsk: 'Create files in {folder}?',
-    assistEditAsk: 'Change {path}?',
-    assistEditDiff: 'Proposed change',
-    assistWriteAllow: 'Allow',
-    assistWriteSession: 'This session',
     assistStop: 'Stop',
   },
   contextMenu: {
@@ -3617,10 +3620,11 @@ export const en = {
     run: 'Run',
   },
   checksums: {
+    notChecksumFile:
+      'Not checksum-file text. Paste the file’s contents: one “<digest>  <file name>” per line, not the file name.',
+    errorLabel: 'Error:',
+    copiedToast: 'Copied {algorithm} checksums to the clipboard',
     readyToast: 'Checksums ready — open the results',
-    idleHint: 'Calculate checksums for the selected files.',
-    calculate: 'Calculate',
-    runInBackground: 'Run in background',
     ariaLabel: 'Checksum results',
     title: 'Checksums',
     closeResults: 'Close checksum results',

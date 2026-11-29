@@ -39,9 +39,9 @@ pub struct FileApprovalDto {
 #[serde(rename_all = "camelCase")]
 pub enum FileApprovalDecisionDto {
     /// Write it, and the changes of the same kind for the rest of this question.
-    Question,
+    ThisQuestion,
     /// Write it, and the changes of the same kind for the rest of this conversation or session.
-    Session,
+    ThisSession,
     /// Write nothing; the assistant stops.
     Decline,
 }

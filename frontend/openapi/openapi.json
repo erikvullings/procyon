@@ -15447,8 +15447,8 @@
         "type": "string",
         "description": "What the person decided about a change.",
         "enum": [
-          "question",
-          "session",
+          "thisQuestion",
+          "thisSession",
           "decline"
         ]
       },

@@ -36,9 +36,10 @@ use tokio_util::sync::CancellationToken;
 use fm_agent::newest_bytes;
 
 use crate::agent_host::{
-    ApprovalBroker, ChangeScope, Documents, FolderChanges, FolderTools, GrantAccess, Grants,
-    ModelSideCalls, ProjectContext, SkillFolderDocuments, SkillScope, ToolHost, approval_dto,
-    chat_failure, generation_parts, is_document, note_proposal_dto, project_context, tool_calling,
+    ApprovalBroker, ApprovalOwner, ChangeScope, Documents, FolderChanges, FolderTools, GrantAccess,
+    Grants, ModelSideCalls, ProjectContext, SkillFolderDocuments, SkillScope, ToolHost,
+    approval_dto, chat_failure, generation_parts, is_document, note_proposal_dto, project_context,
+    tool_calling,
 };
 use crate::chat::ChatGenerator;
 use crate::llm_profiles::{LlmChatGeneration, LlmRole, ReplyFormat, ThinkingRequest};
@@ -344,12 +345,10 @@ async fn ask_turn(
     let records = terminal.records;
     let (host, documents) = (files.host(), files.documents());
     // Calls are understood for every tool; the prompt describes `write_file` only when allowed.
-    let mut registry = agent_tools::registry(true);
-    let mut prompt_registry = agent_tools::registry(request.allow_file_writes);
+    let mut registry = agent_tools::registry(request.allow_file_writes);
     if !request.allow_web {
         // Off: the model is not told about a tool it may not use (task 0363).
         registry.remove("web_fetch");
-        prompt_registry.remove("web_fetch");
     }
     let mut steps = Vec::new();
     let mut question_text = String::new();
@@ -429,7 +428,7 @@ async fn ask_turn(
         sessions,
         id: &id,
         system_prompt: {
-            let mut prompt = ask_prompt(&prompt_registry, &project, &skills_question, calling);
+            let mut prompt = ask_prompt(&registry, &project, &skills_question, calling);
             if folder != folder_key {
                 prompt.push_str(
                     "\nThe working folder for read and edit tools is the session root. \
@@ -442,7 +441,7 @@ async fn ask_turn(
         },
         budget: session::conversation_budget(generator.context_window(LlmRole::Chat).await),
         calling,
-        tools: prompt_registry.specs_for(calling),
+        tools: registry.specs_for(calling),
         thinking: conversation_thinking(&request),
     };
     let skill_documents = SkillFolderDocuments::new(providers);
@@ -453,17 +452,18 @@ async fn ask_turn(
     let web = crate::agent_host::WebReader::new(providers).allowing(
         crate::agent_host::named_hosts(sessions.questions(&id).iter().map(String::as_str)),
     );
+    let owner = ApprovalOwner::new(id.as_str());
     let grants = SessionGrants { sessions, id: &id };
     let changes = FolderChanges::new(ChangeScope {
         providers,
         host,
-        working_directory: folder_key,
+        working_directory: Some(folder_key),
         tools_folder: folder,
         question: &question_text,
         auto_approve: request.auto_approve,
         grants: &grants,
         approvals: terminal.approvals,
-        owner: &id,
+        owner: &owner,
     });
     let ctx = ToolContext {
         notes,
@@ -1826,7 +1826,7 @@ mod tests {
             &fake,
             &sessions,
             request,
-            &[FileApprovalDecisionDto::Session],
+            &[FileApprovalDecisionDto::ThisSession],
         )
         .await;
         println!("steps: {:?}\ntext: {}", reply.steps, reply.text);
@@ -2201,7 +2201,7 @@ mod tests {
 
     const WRITE_A: &str = r##"TOOL {"tool":"write_file","path":"a.md","content":"# A"}"##;
     const WRITE_B: &str = r##"TOOL {"tool":"write_file","path":"b.md","content":"# B"}"##;
-    const YES: FileApprovalDecisionDto = FileApprovalDecisionDto::Question;
+    const YES: FileApprovalDecisionDto = FileApprovalDecisionDto::ThisQuestion;
     const NO: FileApprovalDecisionDto = FileApprovalDecisionDto::Decline;
 
     /// Asks like the terminal does and answers each approval as it arrives from `answers` (the
@@ -2237,7 +2237,11 @@ mod tests {
                     on_approval(approval);
                     let decision = answers.get(asked).or(answers.last()).copied().unwrap_or(NO);
                     asked += 1;
-                    assert!(approvals().decide(&approval.id, &owner, decision));
+                    assert!(approvals().decide(
+                        &approval.id,
+                        &ApprovalOwner::new(owner.as_str()),
+                        decision
+                    ));
                 }
                 events.push(event);
             },
@@ -2348,7 +2352,7 @@ mod tests {
 
         let fake = scripted(&[WRITE_A, "ok", WRITE_B, "ok"]);
         let sessions = Sessions::default();
-        let session = FileApprovalDecisionDto::Session;
+        let session = FileApprovalDecisionDto::ThisSession;
         ask_answering(
             &fake,
             &sessions,
@@ -2658,7 +2662,7 @@ mod tests {
                 if matches!(event, TerminalAssistEventDto::Approval { .. }) {
                     // The person pressed ESC instead of answering.
                     sessions.cancel("t");
-                    approvals().decline_owner("t");
+                    approvals().decline_owner(&ApprovalOwner::new("t"));
                 }
                 events.push(event);
             },

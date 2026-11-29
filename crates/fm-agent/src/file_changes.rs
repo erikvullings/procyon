@@ -53,12 +53,16 @@ pub trait FileChanges: Send + Sync {
     async fn create(&self, ctx: &ToolContext<'_>, name: &str, content: &str) -> ToolOutput;
 }
 
-/// Adds `edit_file` and `write_file` to a registry. Hosts do this only when the person allows file
-/// changes, so the model is not told about tools it may not use.
-pub fn register_file_changes<I: Send + 'static>(registry: &mut ToolRegistry<I>) {
+/// Adds `edit_file` and `write_file` to a registry. The model is told about them only when
+/// `allowed` (the person allows file changes); otherwise they stay registered but hidden, so a call
+/// to one is answered "changing files is turned off" instead of being reported as unknown.
+pub fn register_file_changes<I: Send + 'static>(registry: &mut ToolRegistry<I>, allowed: bool) {
     registry
         .register(Typed(WriteFile))
         .register(Typed(EditFile));
+    for name in ["write_file", "edit_file"] {
+        registry.set_hidden(name, !allowed);
+    }
 }
 
 /// The arguments of `write_file`.

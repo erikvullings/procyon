@@ -1380,7 +1380,7 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
     }
     if (shown?.status === 'file' && live !== undefined) {
       if (plain && event.key === 'Enter' && lineEmpty) {
-        answerFile(live, shown.approval, 'question');
+        answerFile(live, shown.approval, 'thisQuestion');
         return true;
       }
       if ((plain && event.key === 'Escape') || (ctrl && name === 'c')) {
@@ -2712,16 +2712,16 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
           m('.fm-terminal-assist-row', [
             m('span.fm-terminal-assist-status', approvalQuestion(shown.approval)),
             m('.fm-terminal-assist-buttons', [
-              shortcutButton(t('terminal', 'assistWriteAllow'), 'Enter', () =>
-                answerFile(live, shown.approval, 'question'),
+              shortcutButton(t('fileApproval', 'allow'), 'Enter', () =>
+                answerFile(live, shown.approval, 'thisQuestion'),
               ),
               m(
                 'button.fm-terminal-assist-action',
                 {
                   type: 'button',
-                  onclick: () => answerFile(live, shown.approval, 'session'),
+                  onclick: () => answerFile(live, shown.approval, 'thisSession'),
                 },
-                t('terminal', 'assistWriteSession'),
+                t('fileApproval', 'thisSession'),
               ),
               shortcutButton(t('terminal', 'assistDecline'), 'Ctrl+C', () =>
                 answerFile(live, shown.approval, 'decline'),

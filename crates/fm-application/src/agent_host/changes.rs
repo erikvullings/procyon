@@ -12,7 +12,7 @@ use fm_agent::{
 use fm_transport_dto::{FileApprovalDecisionDto, FileApprovalDto, FileApprovalKindDto};
 use fm_vfs::ProviderRegistry;
 
-use super::approvals::ApprovalBroker;
+use super::approvals::{ApprovalBroker, ApprovalOwner};
 use super::edit::{self, PendingEdit};
 use super::sandbox::ToolHost;
 use super::write::{
@@ -23,13 +23,42 @@ use super::write::{
 /// How long a change waits for an answer before it counts as declined.
 const APPROVAL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15 * 60);
 
+/// How long what the person allowed lasts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum GrantScope {
+    /// Until the next question.
+    Question,
+    /// For the whole session or conversation.
+    Session,
+}
+
+impl GrantScope {
+    fn of(decision: FileApprovalDecisionDto) -> Self {
+        if decision == FileApprovalDecisionDto::ThisSession {
+            Self::Session
+        } else {
+            Self::Question
+        }
+    }
+}
+
+/// Names the folder new files are created in, which is what a grant for new files covers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct FolderKey(String);
+
+impl FolderKey {
+    pub(crate) fn new(folder: impl Into<String>) -> Self {
+        Self(folder.into())
+    }
+}
+
 /// What the person allowed without being asked again, and what this question already wrote.
 #[derive(Debug, Default)]
 pub(crate) struct Grants {
-    /// Edits are allowed; `true` for the whole session or conversation, `false` for this question.
-    edit: Option<bool>,
+    /// Edits are allowed, for this question or the whole session.
+    edit: Option<GrantScope>,
     /// New files are allowed in this folder, with the same scope.
-    write: Option<(String, bool)>,
+    write: Option<(FolderKey, GrantScope)>,
     written_files: usize,
     written_bytes: usize,
 }
@@ -37,10 +66,14 @@ pub(crate) struct Grants {
 impl Grants {
     /// A new question starts with fresh limits, and only a session-wide grant survives.
     pub(crate) fn new_question(&mut self) {
-        if self.edit == Some(false) {
+        if self.edit == Some(GrantScope::Question) {
             self.edit = None;
         }
-        if self.write.as_ref().is_some_and(|(_, whole)| !whole) {
+        if self
+            .write
+            .as_ref()
+            .is_some_and(|(_, scope)| *scope == GrantScope::Question)
+        {
             self.write = None;
         }
         self.written_files = 0;
@@ -51,16 +84,16 @@ impl Grants {
         self.edit.is_some()
     }
 
-    fn grant_edits(&mut self, whole_session: bool) {
-        self.edit = Some(whole_session);
+    fn grant_edits(&mut self, scope: GrantScope) {
+        self.edit = Some(scope);
     }
 
-    fn writes_granted(&self, folder: &str) -> bool {
+    fn writes_granted(&self, folder: &FolderKey) -> bool {
         self.write.as_ref().is_some_and(|(held, _)| held == folder)
     }
 
-    fn grant_writes(&mut self, folder: &str, whole_session: bool) {
-        self.write = Some((folder.to_owned(), whole_session));
+    fn grant_writes(&mut self, folder: &FolderKey, scope: GrantScope) {
+        self.write = Some((folder.clone(), scope));
     }
 
     /// Counts a file of `bytes` against this question's limits; `false` when it would exceed them.
@@ -136,14 +169,14 @@ pub(crate) struct FolderChanges<'a> {
     host: Option<&'a ToolHost>,
     writer: Option<FileWriter>,
     /// Names the folder in a grant.
-    folder_key: &'a str,
+    folder_key: FolderKey,
     /// What the person wrote in this question, for a file they named themselves.
     question: &'a str,
     auto_approve: bool,
     grants: &'a dyn GrantAccess,
     approvals: &'a ApprovalBroker,
     /// The request that asks; its approvals are declined when it stops.
-    owner: &'a str,
+    owner: &'a ApprovalOwner,
     /// Asks one person at a time even when edits of different files run together.
     asking: tokio::sync::Mutex<()>,
 }
@@ -152,25 +185,27 @@ pub(crate) struct FolderChanges<'a> {
 pub(crate) struct ChangeScope<'a> {
     pub(crate) providers: &'a ProviderRegistry,
     pub(crate) host: Option<&'a ToolHost>,
-    /// The folder new files go in, as a location URL, and the folder the tools read from.
-    pub(crate) working_directory: &'a str,
+    /// The folder the tools read from, as a location URL.
     pub(crate) tools_folder: &'a str,
+    /// The folder new files go in when it is not the tools folder (a terminal inside its root).
+    pub(crate) working_directory: Option<&'a str>,
     pub(crate) question: &'a str,
     pub(crate) auto_approve: bool,
     pub(crate) grants: &'a dyn GrantAccess,
     pub(crate) approvals: &'a ApprovalBroker,
-    pub(crate) owner: &'a str,
+    pub(crate) owner: &'a ApprovalOwner,
 }
 
 impl<'a> FolderChanges<'a> {
     pub(crate) fn new(scope: ChangeScope<'a>) -> Self {
         // A new request may ask, even if the owner's last one was stopped.
         scope.approvals.reopen_owner(scope.owner);
+        let working_directory = scope.working_directory.unwrap_or(scope.tools_folder);
         Self {
             providers: scope.providers,
             host: scope.host,
-            writer: FileWriter::open(scope.providers, scope.working_directory, scope.tools_folder),
-            folder_key: scope.working_directory,
+            writer: FileWriter::open(scope.providers, working_directory, scope.tools_folder),
+            folder_key: FolderKey::new(working_directory),
             question: scope.question,
             auto_approve: scope.auto_approve,
             grants: scope.grants,
@@ -194,9 +229,9 @@ impl<'a> FolderChanges<'a> {
         let _one_at_a_time = self.asking.lock().await;
         let granted = || match kind {
             ApprovalKind::Edit => read(self.grants, Grants::edits_granted),
-            ApprovalKind::Create => {
-                read(self.grants, |grants| grants.writes_granted(self.folder_key))
-            }
+            ApprovalKind::Create => read(self.grants, |grants| {
+                grants.writes_granted(&self.folder_key)
+            }),
         };
         if allowed || self.auto_approve || granted() {
             return true;
@@ -218,7 +253,7 @@ impl<'a> FolderChanges<'a> {
         let decision = tokio::time::timeout(APPROVAL_TIMEOUT, waiter.answer())
             .await
             .unwrap_or(FileApprovalDecisionDto::Decline);
-        let whole_session = decision == FileApprovalDecisionDto::Session;
+        let scope = GrantScope::of(decision);
         if decision == FileApprovalDecisionDto::Decline {
             // The model is told to stop, so the changes queued behind this one are declined too
             // instead of asking again.
@@ -226,8 +261,8 @@ impl<'a> FolderChanges<'a> {
             return false;
         }
         self.grants.with(&mut |grants| match kind {
-            ApprovalKind::Edit => grants.grant_edits(whole_session),
-            ApprovalKind::Create => grants.grant_writes(self.folder_key, whole_session),
+            ApprovalKind::Edit => grants.grant_edits(scope),
+            ApprovalKind::Create => grants.grant_writes(&self.folder_key, scope),
         });
         true
     }

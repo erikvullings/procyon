@@ -431,9 +431,9 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
                   m('summary', [
                     t('chat', 'changedFile', { path: change.path }),
                     ' ',
-                    m('span.fm-terminal-diff-added', `+${change.added}`),
+                    m('span.fm-diff-added', `+${change.added}`),
                     ' ',
-                    m('span.fm-terminal-diff-removed', `−${change.removed}`),
+                    m('span.fm-diff-removed', `−${change.removed}`),
                   ]),
                   diffView(change.diff),
                 ]),

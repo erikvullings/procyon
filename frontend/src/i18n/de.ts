@@ -1337,6 +1337,14 @@ export const de = {
       'Beschreibe die gewünschte Datei. Der Assistent sieht den Dateinamen und diesen Chat, nicht den Dateiinhalt.',
     loadFailed: 'LLM-Profile konnten nicht geladen werden.',
   },
+  fileApproval: {
+    createAsk: '{path} erstellen?',
+    editAsk: '{path} ändern?',
+    diff: 'Vorgeschlagene Änderung',
+    allow: 'Erlauben',
+    thisSession: 'Diese Sitzung',
+    decline: 'Ablehnen',
+  },
   chat: {
     retry: 'Erneut versuchen',
     copy: 'Kopieren',
@@ -1373,7 +1381,7 @@ export const de = {
       'Lässt den Assistenten diesen Ordner, deine Notizen und Skills sowie Webseiten lesen',
     steps: 'Nachgeschlagen',
     changedFile: '{path} geändert',
-    autoApprove: 'Auto',
+    autoApprove: 'Automatisch',
     autoApproveHint:
       'Automatisch freigeben: Dateien im Ordner ohne Nachfrage erstellen und ändern.',
     oneFileOnly: 'Wähle genau eine Datei, um ihren Inhalt anzuhängen.',
@@ -3079,11 +3087,6 @@ export const de = {
       'Zum Ausführen von Befehlen sind Befehlsblöcke nötig. Fügen Sie ihn stattdessen am Prompt ein.',
     assistRun: 'Ausführen',
     assistDecline: 'Ablehnen',
-    assistWriteAsk: 'Dateien in {folder} erstellen?',
-    assistEditAsk: '{path} ändern?',
-    assistEditDiff: 'Vorgeschlagene Änderung',
-    assistWriteAllow: 'Erlauben',
-    assistWriteSession: 'Diese Sitzung',
     assistStop: 'Stopp',
   },
   contextMenu: {
@@ -3766,10 +3769,11 @@ export const de = {
     run: 'Ausführen',
   },
   checksums: {
+    notChecksumFile:
+      'Kein Prüfsummen-Dateiinhalt. Fügen Sie den Inhalt der Datei ein: eine Zeile „<Digest>  <Dateiname>“ pro Zeile, nicht den Dateinamen.',
+    errorLabel: 'Fehler:',
+    copiedToast: '{algorithm}-Prüfsummen in die Zwischenablage kopiert',
     readyToast: 'Prüfsummen fertig — Ergebnisse öffnen',
-    idleHint: 'Prüfsummen für die ausgewählten Dateien berechnen.',
-    calculate: 'Berechnen',
-    runInBackground: 'Im Hintergrund ausführen',
     autoOpen: 'Ergebnisse nach Abschluss automatisch öffnen',
     activity: 'Prüfsummen',
     openResults: 'Ergebnisse öffnen',

@@ -10,7 +10,7 @@ export type FileApprovalDecisionDto = typeof FileApprovalDecisionDto[keyof typeo
 
 
 export const FileApprovalDecisionDto = {
-  question: 'question',
-  session: 'session',
+  thisQuestion: 'thisQuestion',
+  thisSession: 'thisSession',
   decline: 'decline',
 } as const;

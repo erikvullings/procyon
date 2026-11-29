@@ -64,6 +64,21 @@ async fn write_file_needs_a_name_and_a_host_that_allows_changes() {
 #[test]
 fn writing_tools_are_added_together() {
     let mut registry = ToolRegistry::<()>::new();
-    register_file_changes(&mut registry);
+    register_file_changes(&mut registry, true);
     assert!(registry.contains("write_file") && registry.contains("edit_file"));
+    assert!(registry.prompt_section().contains("- write_file:"));
+}
+
+#[test]
+fn hidden_writing_tools_are_not_described_but_still_understood() {
+    let mut registry = ToolRegistry::<()>::new();
+    register_file_changes(&mut registry, false);
+    assert!(registry.contains("write_file") && registry.contains("edit_file"));
+    assert!(registry.prompt_section().is_empty());
+    assert!(registry.specs().is_empty());
+    let calls = registry.parse(
+        r#"TOOL {"tool":"write_file","path":"a.md","content":"x"}"#,
+        4,
+    );
+    assert_eq!(calls.len(), 1, "the call is still understood");
 }

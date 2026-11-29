@@ -1318,6 +1318,14 @@ export const it = {
       'Descrivi il file che ti serve. L’assistente vede il nome del file e questa chat, non il contenuto del file.',
     loadFailed: 'Impossibile caricare i profili LLM.',
   },
+  fileApproval: {
+    createAsk: 'Creare {path}?',
+    editAsk: 'Modificare {path}?',
+    diff: 'Modifica proposta',
+    allow: 'Consenti',
+    thisSession: 'Questa sessione',
+    decline: 'Rifiuta',
+  },
   chat: {
     retry: 'Riprova',
     copy: 'Copia',
@@ -1354,7 +1362,7 @@ export const it = {
       'Consente all’assistente di leggere questa cartella, le tue note e competenze, e pagine web',
     steps: 'Consultato',
     changedFile: 'Modificato {path}',
-    autoApprove: 'Auto',
+    autoApprove: 'Automatico',
     autoApproveHint:
       'Approvazione automatica: crea e modifica i file della cartella senza chiedere.',
     oneFileOnly: 'Seleziona un solo file per allegarne il contenuto.',
@@ -3052,11 +3060,6 @@ export const it = {
       'Eseguire comandi richiede i blocchi di comandi. Inseriscilo invece nel prompt.',
     assistRun: 'Esegui',
     assistDecline: 'Rifiuta',
-    assistWriteAsk: 'Creare file in {folder}?',
-    assistEditAsk: 'Modificare {path}?',
-    assistEditDiff: 'Modifica proposta',
-    assistWriteAllow: 'Consenti',
-    assistWriteSession: 'Questa sessione',
     assistStop: 'Ferma',
   },
   contextMenu: {
@@ -3720,10 +3723,11 @@ export const it = {
     run: 'Esegui',
   },
   checksums: {
+    notChecksumFile:
+      'Non è il contenuto di un file di codici di controllo. Incolla il contenuto del file: una riga «<digest>  <nome file>» per riga, non il nome del file.',
+    errorLabel: 'Errore:',
+    copiedToast: 'Codici {algorithm} copiati negli appunti',
     readyToast: 'Codici di controllo pronti: apri i risultati',
-    idleHint: 'Calcola i codici di controllo dei file selezionati.',
-    calculate: 'Calcola',
-    runInBackground: 'Esegui in background',
     autoOpen: 'Apri automaticamente i risultati al termine',
     activity: 'Codici di controllo',
     openResults: 'Apri risultati',

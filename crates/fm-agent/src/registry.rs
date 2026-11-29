@@ -1,7 +1,7 @@
 //! The tools one agent offers, and what the model is told about them: either a generated prompt
 //! section (text protocol) or a list of specs for an endpoint that calls tools natively.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -48,12 +48,15 @@ impl<I> Clone for Entry<I> {
 /// The tools one agent offers, by name.
 pub struct ToolRegistry<I> {
     tools: BTreeMap<&'static str, Entry<I>>,
+    /// Tools the model is not told about; a call to one is still understood and run.
+    hidden: BTreeSet<&'static str>,
 }
 
 impl<I> Default for ToolRegistry<I> {
     fn default() -> Self {
         Self {
             tools: BTreeMap::new(),
+            hidden: BTreeSet::new(),
         }
     }
 }
@@ -62,6 +65,7 @@ impl<I> Clone for ToolRegistry<I> {
     fn clone(&self) -> Self {
         Self {
             tools: self.tools.clone(),
+            hidden: self.hidden.clone(),
         }
     }
 }
@@ -115,6 +119,29 @@ impl<I> ToolRegistry<I> {
             }
             None => false,
         }
+    }
+
+    /// Stops telling the model about a tool, or starts again. A hidden tool stays registered, so a
+    /// call to it is still understood and answered by the tool (for example "changing files is
+    /// turned off") rather than reported as unknown. `false` when no such tool is registered.
+    pub fn set_hidden(&mut self, name: &str, hidden: bool) -> bool {
+        let Some(registered) = self.tools.get_key_value(name).map(|(key, _)| *key) else {
+            return false;
+        };
+        if hidden {
+            self.hidden.insert(registered);
+        } else {
+            self.hidden.remove(registered);
+        }
+        true
+    }
+
+    /// The tools the model is told about.
+    fn visible(&self) -> impl Iterator<Item = &Entry<I>> {
+        self.tools
+            .iter()
+            .filter(|(name, _)| !self.hidden.contains(*name))
+            .map(|(_, entry)| entry)
     }
 
     /// Removes a tool; `true` when there was one.
@@ -171,22 +198,19 @@ impl<I> ToolRegistry<I> {
             .collect()
     }
 
-    /// The registered tools as specs, for an endpoint that calls tools natively.
+    /// The visible tools as specs, for an endpoint that calls tools natively.
     pub fn specs(&self) -> Vec<ToolSpec> {
-        self.tools
-            .values()
-            .map(|entry| entry.spec.clone())
-            .collect()
+        self.visible().map(|entry| entry.spec.clone()).collect()
     }
 
     /// The prompt section that teaches the text protocol and describes every tool, generated from
     /// the registered definitions. Empty without tools.
     pub fn prompt_section(&self) -> String {
-        if self.tools.is_empty() {
+        if self.visible().next().is_none() {
             return String::new();
         }
         let mut text = format!("{TEXT_PROTOCOL}\nTools:");
-        for entry in self.tools.values() {
+        for entry in self.visible() {
             let ToolSpec {
                 name,
                 description,

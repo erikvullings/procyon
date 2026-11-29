@@ -19,10 +19,10 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::agent_host::{
-    ApprovalBroker, ChangeScope, ConversationGrants, FolderChanges, FolderTools, GrantAccess,
-    ModelSideCalls, NamedHost, READ_FILE_DESCRIPTION, SkillFolderDocuments, SkillScope, WebReader,
-    approval_dto, chat_failure, generation_parts, line_counts, note_proposal_dto, project_context,
-    tool_calling,
+    ApprovalBroker, ApprovalOwner, ChangeScope, ConversationGrants, FolderChanges, FolderTools,
+    GrantAccess, ModelSideCalls, NamedHost, READ_FILE_DESCRIPTION, SkillFolderDocuments,
+    SkillScope, WebReader, approval_dto, chat_failure, generation_parts, line_counts,
+    note_proposal_dto, project_context, tool_calling,
 };
 use crate::chat::ChatGenerator;
 use crate::llm_profiles::{
@@ -102,7 +102,7 @@ pub(crate) struct AgentRun<'a> {
     /// The conversation, which keeps what the person allowed for the rest of the conversation.
     pub(crate) conversation: Uuid,
     /// The request, which owns the approvals it waits for until it ends or is stopped.
-    pub(crate) owner: String,
+    pub(crate) owner: ApprovalOwner,
     /// Local hosts the person named in messages they typed, which `web_fetch` may read (0365).
     pub(crate) named_hosts: Vec<NamedHost>,
     /// The conversation's thinking effort (task 0361).
@@ -117,22 +117,15 @@ pub(crate) async fn run(
     input: AgentRun<'_>,
     on_event: &mut (dyn FnMut(ChatReplyEventDto) + Send),
 ) -> Result<AgentReply, ChatFailureDto> {
-    // Calls are understood for every tool; the prompt describes the changing tools only when
-    // allowed, so a call without permission is answered, not unknown.
+    // The changing tools are always understood; the prompt describes them only when allowed.
     let mut registry = read_only_registry::<NoteProposal>();
-    fm_agent::register_file_changes(&mut registry);
-    let mut prompt_registry = read_only_registry::<NoteProposal>();
-    if input.allow_file_writes {
-        fm_agent::register_file_changes(&mut prompt_registry);
-    }
+    fm_agent::register_file_changes(&mut registry, input.allow_file_writes);
     if !input.allow_web {
         // Off: the model is not told about a tool it may not use.
         registry.remove("web_fetch");
-        prompt_registry.remove("web_fetch");
     }
     let web = WebReader::new(tooling.providers).allowing(input.named_hosts);
     registry.describe("read_file", READ_FILE_DESCRIPTION);
-    prompt_registry.describe("read_file", READ_FILE_DESCRIPTION);
     let files = FolderTools::open(tooling.providers, input.folder);
     let project = project_context(
         tooling.skills,
@@ -158,17 +151,11 @@ pub(crate) async fn run(
     profile.append_prompt_notes(&mut base);
     let mut turn = ChatTurn {
         generator,
-        system_prompt: compose_system_prompt(
-            &base,
-            &prompt_registry,
-            calling,
-            &catalogue,
-            input.question,
-        ),
+        system_prompt: compose_system_prompt(&base, &registry, calling, &catalogue, input.question),
         conversation: input.transcript,
         exchanges: Vec::new(),
         calling,
-        tools: prompt_registry.specs_for(calling),
+        tools: registry.specs_for(calling),
         images: input.images,
         thinking: input.thinking,
         cancellation: input.cancellation,
@@ -181,7 +168,7 @@ pub(crate) async fn run(
     let changes = FolderChanges::new(ChangeScope {
         providers: tooling.providers,
         host: files.host(),
-        working_directory: input.folder,
+        working_directory: None,
         tools_folder: input.folder,
         question: input.question,
         auto_approve: input.auto_approve,

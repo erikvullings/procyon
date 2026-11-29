@@ -336,7 +336,7 @@ impl ChatService {
                     allow_file_writes: request.allow_file_writes,
                     auto_approve: request.auto_approve,
                     conversation: request.conversation_id,
-                    owner: request.request_id.to_string(),
+                    owner: crate::agent_host::ApprovalOwner::new(request.request_id.to_string()),
                     // Only what the person typed, never attached context: a page or file could
                     // name any host (task 0365).
                     named_hosts: crate::agent_host::named_hosts(
@@ -1849,7 +1849,11 @@ mod tests {
                             .copied()
                             .unwrap_or(fm_transport_dto::FileApprovalDecisionDto::Decline);
                         asked += 1;
-                        assert!(approvals().decide(&approval.id, &owner, decision));
+                        assert!(approvals().decide(
+                            &approval.id,
+                            &crate::agent_host::ApprovalOwner::new(owner.as_str()),
+                            decision
+                        ));
                     }
                     seen.push(event);
                 },
@@ -1860,7 +1864,7 @@ mod tests {
 
     #[tokio::test]
     async fn the_chat_changes_files_after_approval_like_the_terminal() {
-        use fm_transport_dto::FileApprovalDecisionDto::{Decline, Question};
+        use fm_transport_dto::FileApprovalDecisionDto::{Decline, ThisQuestion as Question};
         let folder = tempdir().unwrap();
         std::fs::write(folder.path().join("notes.md"), "Old line.\n").unwrap();
         let providers = local_providers();

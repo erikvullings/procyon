@@ -2024,8 +2024,7 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
     await markPrompt();
     ask('# summarise the documents');
 
-    await vi.waitFor(() => expect(root.textContent).toContain('Create files in ./?'));
-    expect(root.textContent).toContain('a.md');
+    await vi.waitFor(() => expect(root.textContent).toContain('Create a.md?'));
     expect(sentAt(0)?.allowFileWrites).toBe(true);
 
     button('Allow')?.click();
@@ -2033,7 +2032,7 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
     expect(decideFileApproval).toHaveBeenCalledWith({
       id: 'w1',
       owner: expect.any(String),
-      decision: 'question',
+      decision: 'thisQuestion',
     });
     // The same request goes on: nothing is asked again from the terminal.
     expect(assist).toHaveBeenCalledOnce();
@@ -2051,7 +2050,7 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
       expect(decideFileApproval).toHaveBeenCalledWith({
         id: 'w1',
         owner: expect.any(String),
-        decision: 'session',
+        decision: 'thisSession',
       }),
     );
   });
@@ -2087,17 +2086,17 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
     await mount();
     ask('# fix the note');
 
-    await vi.waitFor(() => expect(root.querySelector('.fm-terminal-assist-diff')).not.toBeNull());
+    await vi.waitFor(() => expect(root.querySelector('.fm-approval-diff')).not.toBeNull());
     expect(root.textContent).toContain('Change notes.md?');
-    expect(
-      root.querySelector('.fm-terminal-assist-diff .fm-terminal-diff-added')?.textContent,
-    ).toBe('+New line.\n');
+    expect(root.querySelector('.fm-approval-diff .fm-diff-added')?.textContent).toBe(
+      '+New line.\n',
+    );
     button('This session')?.click();
     await vi.waitFor(() =>
       expect(decideFileApproval).toHaveBeenCalledWith({
         id: 'e1',
         owner: expect.any(String),
-        decision: 'session',
+        decision: 'thisSession',
       }),
     );
   });

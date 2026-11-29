@@ -3751,14 +3751,18 @@ impl FileManagerService {
     pub fn terminal_assist_cancel(&self, session_id: &str) {
         self.terminal_sessions.cancel(session_id);
         // A change that waits for an answer is declined, so the loop can end.
-        self.file_approvals.decline_owner(session_id);
+        self.file_approvals
+            .decline_owner(&crate::agent_host::ApprovalOwner::new(session_id));
     }
 
     /// Gives the person's answer to a file change a chat reply or terminal question waits for
     /// (task 0371). Returns whether something was still waiting for it.
     pub fn decide_file_approval(&self, answer: fm_transport_dto::FileApprovalAnswerDto) -> bool {
-        self.file_approvals
-            .decide(&answer.id, &answer.owner, answer.decision)
+        self.file_approvals.decide(
+            &answer.id,
+            &crate::agent_host::ApprovalOwner::new(answer.owner),
+            answer.decision,
+        )
     }
 
     /// Where notes live, whether that folder exists, and what setup suggests (task 0337).
@@ -3929,7 +3933,9 @@ impl FileManagerService {
     /// Stops one running chat reply. Returns whether it was still running.
     pub fn cancel_chat_reply(&self, request: fm_transport_dto::CancelChatReplyRequestDto) -> bool {
         self.file_approvals
-            .decline_owner(&request.request_id.to_string());
+            .decline_owner(&crate::agent_host::ApprovalOwner::new(
+                request.request_id.to_string(),
+            ));
         self.chat.cancel(request)
     }
 

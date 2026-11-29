@@ -5,18 +5,18 @@ import type { FileApproval, FileApprovalDecision } from '../../models';
 /** A unified diff with added and removed lines marked, for the person to review (task 0371). */
 export function diffView(diff: string): m.Children {
   return m(
-    'pre.fm-terminal-assist-diff',
-    { 'aria-label': t('terminal', 'assistEditDiff') },
+    'pre.fm-approval-diff',
+    { 'aria-label': t('fileApproval', 'diff') },
     diff.split('\n').map((line) => {
       const kind =
         line.startsWith('+++') || line.startsWith('---')
-          ? '.fm-terminal-diff-file'
+          ? '.fm-diff-file'
           : line.startsWith('+')
-            ? '.fm-terminal-diff-added'
+            ? '.fm-diff-added'
             : line.startsWith('-')
-              ? '.fm-terminal-diff-removed'
+              ? '.fm-diff-removed'
               : line.startsWith('@@')
-                ? '.fm-terminal-diff-hunk'
+                ? '.fm-diff-hunk'
                 : '';
       return m(`span${kind}`, `${line}\n`);
     }),
@@ -27,13 +27,13 @@ export function diffView(diff: string): m.Children {
 export function approvalQuestion(approval: FileApproval): m.Children {
   return approval.kind === 'edit'
     ? [
-        t('terminal', 'assistEditAsk', { path: approval.path }),
+        t('fileApproval', 'editAsk', { path: approval.path }),
         ' ',
-        m('span.fm-terminal-diff-added', `+${approval.added}`),
+        m('span.fm-diff-added', `+${approval.added}`),
         ' ',
-        m('span.fm-terminal-diff-removed', `−${approval.removed}`),
+        m('span.fm-diff-removed', `−${approval.removed}`),
       ]
-    : [t('terminal', 'assistWriteAsk', { folder: './' }), ' ', m('code', approval.path)];
+    : t('fileApproval', 'createAsk', { path: approval.path });
 }
 
 /**
@@ -54,9 +54,9 @@ export function fileApprovalCard(
     m('.fm-approval-row', [
       m('span.fm-approval-question', approvalQuestion(approval)),
       m('.fm-approval-buttons', [
-        button(t('terminal', 'assistWriteAllow'), 'question', true),
-        button(t('terminal', 'assistWriteSession'), 'session'),
-        button(t('terminal', 'assistDecline'), 'decline'),
+        button(t('fileApproval', 'allow'), 'thisQuestion', true),
+        button(t('fileApproval', 'thisSession'), 'thisSession'),
+        button(t('fileApproval', 'decline'), 'decline'),
       ]),
     ]),
     diffView(approval.diff),

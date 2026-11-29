@@ -35,9 +35,7 @@ impl From<CommandRequest> for TerminalInterrupt {
 pub(super) fn registry(describe_write_file: bool) -> ToolRegistry<TerminalInterrupt> {
     let mut registry = command_registry();
     registry.describe("read_file", READ_FILE_DESCRIPTION);
-    if describe_write_file {
-        register_file_changes(&mut registry);
-    }
+    register_file_changes(&mut registry, describe_write_file);
     registry
 }
 
@@ -47,8 +45,9 @@ mod tests {
 
     #[test]
     fn write_file_is_described_only_when_allowed() {
-        assert!(registry(true).contains("write_file"));
-        assert!(!registry(false).contains("write_file"));
+        assert!(registry(true).prompt_section().contains("- write_file:"));
+        assert!(!registry(false).prompt_section().contains("write_file"));
+        assert!(registry(false).contains("write_file"));
         assert!(registry(false).prompt_section().contains("PowerPoint"));
     }
 }

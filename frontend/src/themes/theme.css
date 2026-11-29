@@ -836,7 +836,7 @@ main.fm-workspace {
 }
 
 /* A proposed edit (task 0352): the diff under the question, scrollable, in the terminal's font. */
-.fm-terminal-assist-diff {
+.fm-approval-diff {
   margin: 0.25rem 0 0;
   max-height: 14rem;
   overflow: auto;
@@ -849,16 +849,16 @@ main.fm-workspace {
   white-space: pre;
 }
 
-.fm-terminal-diff-added {
+.fm-diff-added {
   color: var(--fm-success);
 }
 
-.fm-terminal-diff-removed {
+.fm-diff-removed {
   color: var(--fm-error);
 }
 
-.fm-terminal-diff-hunk,
-.fm-terminal-diff-file {
+.fm-diff-hunk,
+.fm-diff-file {
   color: var(--fm-text-muted);
 }
 
@@ -6229,10 +6229,7 @@ input[type="text"].fm-shortcuts-help-capture-input {
   transform: rotate(45deg);
 }
 
-/* Checksum results and duplicate review panels (task 0077). Both dock below
-   the panes and share the surface/border treatment used by the sync-plan
-   review table above. */
-.checksum-results,
+/* Duplicate review panel (task 0077), docked below the panes. */
 .duplicate-review {
   display: flex;
   flex-direction: column;
@@ -6245,7 +6242,6 @@ input[type="text"].fm-shortcuts-help-capture-input {
   border-top: 1px solid var(--fm-border);
 }
 
-.checksum-results__header,
 .duplicate-review__header {
   display: flex;
   gap: 0.75rem;
@@ -6257,24 +6253,20 @@ input[type="text"].fm-shortcuts-help-capture-input {
   background: var(--fm-surface);
 }
 
-.checksum-results__header h2,
 .duplicate-review__header h2 {
   margin: 0;
   font-size: var(--fm-type-title);
 }
 
-.checksum-results__progress,
 .duplicate-review__summary {
   color: var(--fm-text-muted);
 }
 
 /* Pushes the trailing controls to the right edge of the header. */
-.checksum-results__close,
 .duplicate-review__close {
   margin-left: auto;
 }
 
-.checksum-results__error,
 .duplicate-review__error {
   margin: 0;
   padding: 0.3rem 0.5rem;
@@ -6288,38 +6280,135 @@ input[type="text"].fm-shortcuts-help-capture-input {
   color: var(--fm-warning);
 }
 
-.checksum-results__saved {
-  margin: 0;
-  color: var(--fm-success);
+/* Checksum results (task 0077) live in a ModalPanel. The dialog body is the
+   only vertical scroll region; the digest table scrolls sideways alone. */
+.modal.fm-checksum-modal {
+  max-width: min(48rem, calc(100vw - 2rem)) !important;
+}
+
+.modal.fm-checksum-modal .modal-content {
+  padding: var(--fm-space-4) !important;
+}
+
+.checksum-results {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-space-3);
+  font-size: var(--fm-type-body);
 }
 
 .checksum-results__actions,
 .checksum-results__save {
   display: flex;
-  gap: 0.5rem;
+  gap: var(--fm-space-3);
   align-items: center;
   flex-wrap: wrap;
 }
 
+.checksum-results__progress {
+  margin: 0;
+  color: var(--fm-text-muted);
+  font-size: var(--fm-type-label);
+}
+
+/* Errors are set apart by colour, a border and a bold label, not by colour alone. */
+.checksum-results__error,
+.checksum-results__field-error {
+  margin: 0;
+  padding: var(--fm-space-2) var(--fm-space-3);
+  font-size: var(--fm-type-label);
+  color: var(--fm-error);
+  background: var(--fm-error-surface, rgb(255 0 0 / 8%));
+  border: 1px solid var(--fm-error);
+  border-radius: var(--fm-radius);
+}
+
+.checksum-results__auto-open {
+  display: flex;
+  gap: var(--fm-space-2);
+  align-items: center;
+  font-size: var(--fm-type-label);
+  color: var(--fm-text-muted);
+}
+
+.checksum-results__action {
+  height: var(--fm-control-height);
+  padding: 0 var(--fm-space-3);
+  font-size: var(--fm-type-body);
+}
+
+.checksum-results__algorithm {
+  display: flex;
+  gap: var(--fm-space-2);
+  align-items: center;
+  white-space: nowrap;
+  font-size: var(--fm-type-label);
+  color: var(--fm-text-muted);
+}
+
+.checksum-results__algorithm select {
+  width: auto;
+  min-width: 8rem;
+}
+
+.checksum-results__save label {
+  display: flex;
+  flex: 1 1 16rem;
+  gap: var(--fm-space-2);
+  align-items: center;
+  min-width: 0;
+  font-size: var(--fm-type-label);
+  color: var(--fm-text-muted);
+}
+
 .checksum-results__save-name {
-  min-width: 16rem;
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.checksum-results__saved {
+  margin: 0;
+  font-size: var(--fm-type-label);
+  color: var(--fm-success);
+}
+
+.checksum-results__table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--fm-border);
+  border-radius: var(--fm-radius);
 }
 
 .checksum-results__table {
   width: 100%;
-  border-collapse: separate;
-  border-spacing: 0;
+  border-collapse: collapse;
+  font-size: var(--fm-type-label);
 }
 
 .checksum-results__table th,
 .checksum-results__table td {
-  padding: 0.3rem 0.5rem;
+  height: var(--fm-control-height-dense);
+  padding: 0 var(--fm-space-3);
   text-align: left;
+  white-space: nowrap;
   border-bottom: 1px solid var(--fm-border);
 }
 
+.checksum-results__table th {
+  font-weight: 600;
+  color: var(--fm-text-muted);
+}
+
+.checksum-results__table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.checksum-results__digest {
+  white-space: normal;
+}
+
 .checksum-results__digest code {
-  font-family: var(--fm-font-mono, monospace);
+  font-family: var(--fm-font-mono);
+  font-size: var(--fm-type-label);
   word-break: break-all;
 }
 
@@ -6327,12 +6416,50 @@ input[type="text"].fm-shortcuts-help-capture-input {
   color: var(--fm-error);
 }
 
-.checksum-results__verify-input {
-  width: 100%;
-  font-family: var(--fm-font-mono, monospace);
+.checksum-results__section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-space-2);
 }
 
-.checksum-results__verification--match {
+.modal.fm-checksum-modal .checksum-results__heading {
+  margin: 0;
+  font-size: var(--fm-type-title);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+/* Keep the verify action at its natural width, not stretched across the column. */
+.checksum-results__section > .checksum-results__action {
+  align-self: flex-start;
+}
+
+.checksum-results__digest-input,
+.checksum-results__verify-input {
+  width: 100%;
+  min-width: 0;
+  font-family: var(--fm-font-mono);
+}
+
+.checksum-results ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fm-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--fm-type-label);
+}
+
+.checksum-results__verification-summary,
+.checksum-results__compare--none {
+  margin: 0;
+  font-size: var(--fm-type-label);
+  color: var(--fm-text-muted);
+}
+
+.checksum-results__verification--match,
+.checksum-results__compare--match {
   color: var(--fm-success);
 }
 

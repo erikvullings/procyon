@@ -1729,6 +1729,14 @@ export const nl = {
       'Beschrijf het gewenste bestand. De assistent ziet de bestandsnaam en deze chat, niet de inhoud van het bestand.',
     loadFailed: 'LLM-profielen konden niet worden geladen.',
   },
+  fileApproval: {
+    createAsk: '{path} maken?',
+    editAsk: '{path} wijzigen?',
+    diff: 'Voorgestelde wijziging',
+    allow: 'Toestaan',
+    thisSession: 'Deze sessie',
+    decline: 'Weigeren',
+  },
   chat: {
     retry: 'Opnieuw proberen',
     copy: 'Kopiëren',
@@ -1765,7 +1773,7 @@ export const nl = {
       'Laat de assistent deze map, je notities en vaardigheden, en webpagina’s lezen',
     steps: 'Opgezocht',
     changedFile: '{path} gewijzigd',
-    autoApprove: 'Auto',
+    autoApprove: 'Automatisch',
     autoApproveHint:
       'Automatisch goedkeuren: bestanden in de map zonder te vragen maken en wijzigen.',
     oneFileOnly: 'Selecteer één bestand om de inhoud toe te voegen.',
@@ -3046,11 +3054,6 @@ export const nl = {
       'Commando’s uitvoeren vereist commandoblokken. Voeg het in plaats daarvan in bij de prompt.',
     assistRun: 'Uitvoeren',
     assistDecline: 'Weigeren',
-    assistWriteAsk: 'Bestanden maken in {folder}?',
-    assistEditAsk: '{path} wijzigen?',
-    assistEditDiff: 'Voorgestelde wijziging',
-    assistWriteAllow: 'Toestaan',
-    assistWriteSession: 'Deze sessie',
     assistStop: 'Stoppen',
   },
   contextMenu: {
@@ -3719,10 +3722,11 @@ export const nl = {
     run: 'Uitvoeren',
   },
   checksums: {
+    notChecksumFile:
+      'Dit is geen controlesomtekst. Plak de inhoud van het bestand: één regel «<digest>  <bestandsnaam>» per regel, niet de bestandsnaam.',
+    errorLabel: 'Fout:',
+    copiedToast: '{algorithm}-controlesommen naar het klembord gekopieerd',
     readyToast: 'Controlesommen klaar: resultaten openen',
-    idleHint: 'Bereken controlesommen voor de geselecteerde bestanden.',
-    calculate: 'Berekenen',
-    runInBackground: 'Op de achtergrond uitvoeren',
     autoOpen: 'Resultaten automatisch openen na afloop',
     activity: 'Controlesommen',
     openResults: 'Resultaten openen',

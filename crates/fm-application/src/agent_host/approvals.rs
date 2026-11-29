@@ -9,24 +9,36 @@ use fm_transport_dto::FileApprovalDecisionDto;
 use tokio::sync::oneshot;
 use uuid::Uuid;
 
+/// Who asked for an approval: a chat reply (its request id) or a terminal session (its id). Only
+/// the owner's answer counts, and stopping the owner declines what it waits for.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub(crate) struct ApprovalOwner(String);
+
+impl ApprovalOwner {
+    /// The owner named by the wire's `owner` field.
+    pub(crate) fn new(owner: impl Into<String>) -> Self {
+        Self(owner.into())
+    }
+}
+
 /// The approvals waiting for an answer, each owned by the request that asked.
 #[derive(Default)]
 pub(crate) struct ApprovalBroker {
     waiting: Mutex<HashMap<String, Waiting>>,
     /// Owners whose request was stopped: what they ask for afterwards is declined at once, so a
     /// change queued behind the one that was waiting cannot wait forever.
-    stopped: Mutex<HashSet<String>>,
+    stopped: Mutex<HashSet<ApprovalOwner>>,
 }
 
 struct Waiting {
-    owner: String,
+    owner: ApprovalOwner,
     answer: oneshot::Sender<FileApprovalDecisionDto>,
 }
 
 impl ApprovalBroker {
     /// Starts waiting for an answer for `owner` (a request or a session; see
     /// [`decline_owner`](Self::decline_owner)).
-    pub(crate) fn expect(&self, owner: &str) -> Waiter<'_> {
+    pub(crate) fn expect(&self, owner: &ApprovalOwner) -> Waiter<'_> {
         let id = Uuid::new_v4().to_string();
         let (answer, receiver) = oneshot::channel();
         if self
@@ -48,7 +60,7 @@ impl ApprovalBroker {
             .insert(
                 id.clone(),
                 Waiting {
-                    owner: owner.to_owned(),
+                    owner: owner.clone(),
                     answer,
                 },
             );
@@ -61,12 +73,17 @@ impl ApprovalBroker {
 
     /// Gives the waiting call its answer; `false` when nothing waits under `id` any more, or when
     /// the answer does not come from the request that asked (`owner`).
-    pub(crate) fn decide(&self, id: &str, owner: &str, decision: FileApprovalDecisionDto) -> bool {
+    pub(crate) fn decide(
+        &self,
+        id: &str,
+        owner: &ApprovalOwner,
+        decision: FileApprovalDecisionDto,
+    ) -> bool {
         let mut waiting = self
             .waiting
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if waiting.get(id).is_none_or(|entry| entry.owner != owner) {
+        if waiting.get(id).is_none_or(|entry| entry.owner != *owner) {
             return false;
         }
         waiting
@@ -75,7 +92,7 @@ impl ApprovalBroker {
     }
 
     /// Whether `owner`'s request was stopped, so nothing it asks should reach the person.
-    pub(crate) fn is_stopped(&self, owner: &str) -> bool {
+    pub(crate) fn is_stopped(&self, owner: &ApprovalOwner) -> bool {
         self.stopped
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -83,7 +100,7 @@ impl ApprovalBroker {
     }
 
     /// A new request of `owner` starts: it may ask again after an earlier stop.
-    pub(crate) fn reopen_owner(&self, owner: &str) {
+    pub(crate) fn reopen_owner(&self, owner: &ApprovalOwner) {
         self.stopped
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
@@ -92,18 +109,18 @@ impl ApprovalBroker {
 
     /// Declines everything `owner` waits for and anything it asks until it is reopened: its
     /// request was stopped.
-    pub(crate) fn decline_owner(&self, owner: &str) {
+    pub(crate) fn decline_owner(&self, owner: &ApprovalOwner) {
         self.stopped
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(owner.to_owned());
+            .insert(owner.clone());
         let mut waiting = self
             .waiting
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         let ids: Vec<String> = waiting
             .iter()
-            .filter(|(_, entry)| entry.owner == owner)
+            .filter(|(_, entry)| entry.owner == *owner)
             .map(|(id, _)| id.clone())
             .collect();
         for id in ids {
@@ -149,60 +166,80 @@ impl Drop for Waiter<'_> {
 mod tests {
     use super::*;
 
+    fn owner(name: &str) -> ApprovalOwner {
+        ApprovalOwner::new(name)
+    }
+
     #[tokio::test]
     async fn the_answer_reaches_the_waiting_call_once() {
         let broker = ApprovalBroker::default();
-        let waiter = broker.expect("request-1");
+        let waiter = broker.expect(&owner("request-1"));
         let id = waiter.id().to_owned();
-        assert!(broker.decide(&id, "request-1", FileApprovalDecisionDto::Session));
-        assert_eq!(waiter.answer().await, FileApprovalDecisionDto::Session);
-        assert!(!broker.decide(&id, "request-1", FileApprovalDecisionDto::Question));
+        assert!(broker.decide(
+            &id,
+            &owner("request-1"),
+            FileApprovalDecisionDto::ThisSession
+        ));
+        assert_eq!(waiter.answer().await, FileApprovalDecisionDto::ThisSession);
+        assert!(!broker.decide(
+            &id,
+            &owner("request-1"),
+            FileApprovalDecisionDto::ThisQuestion
+        ));
     }
 
     #[tokio::test]
     async fn an_answer_from_another_request_is_ignored() {
         let broker = ApprovalBroker::default();
-        let waiter = broker.expect("request-1");
+        let waiter = broker.expect(&owner("request-1"));
         let id = waiter.id().to_owned();
-        assert!(!broker.decide(&id, "request-2", FileApprovalDecisionDto::Session));
+        assert!(!broker.decide(
+            &id,
+            &owner("request-2"),
+            FileApprovalDecisionDto::ThisSession
+        ));
         // Still waiting for the right one.
-        assert!(broker.decide(&id, "request-1", FileApprovalDecisionDto::Question));
-        assert_eq!(waiter.answer().await, FileApprovalDecisionDto::Question);
+        assert!(broker.decide(
+            &id,
+            &owner("request-1"),
+            FileApprovalDecisionDto::ThisQuestion
+        ));
+        assert_eq!(waiter.answer().await, FileApprovalDecisionDto::ThisQuestion);
     }
 
     #[tokio::test]
     async fn stopping_a_request_declines_only_its_approvals() {
         let broker = ApprovalBroker::default();
-        let mine = broker.expect("a");
-        let other = broker.expect("b");
-        broker.decline_owner("a");
+        let mine = broker.expect(&owner("a"));
+        let other = broker.expect(&owner("b"));
+        broker.decline_owner(&owner("a"));
         assert_eq!(mine.answer().await, FileApprovalDecisionDto::Decline);
         let id = other.id().to_owned();
-        assert!(broker.decide(&id, "b", FileApprovalDecisionDto::Question));
+        assert!(broker.decide(&id, &owner("b"), FileApprovalDecisionDto::ThisQuestion));
     }
 
     #[tokio::test]
     async fn what_is_asked_after_a_stop_is_declined_until_the_owner_starts_again() {
         let broker = ApprovalBroker::default();
-        broker.decline_owner("a");
+        broker.decline_owner(&owner("a"));
         assert_eq!(
-            broker.expect("a").answer().await,
+            broker.expect(&owner("a")).answer().await,
             FileApprovalDecisionDto::Decline
         );
-        broker.reopen_owner("a");
-        let waiter = broker.expect("a");
+        broker.reopen_owner(&owner("a"));
+        let waiter = broker.expect(&owner("a"));
         let id = waiter.id().to_owned();
-        assert!(broker.decide(&id, "a", FileApprovalDecisionDto::Session));
-        assert_eq!(waiter.answer().await, FileApprovalDecisionDto::Session);
+        assert!(broker.decide(&id, &owner("a"), FileApprovalDecisionDto::ThisSession));
+        assert_eq!(waiter.answer().await, FileApprovalDecisionDto::ThisSession);
     }
 
     #[tokio::test]
     async fn a_dropped_waiter_leaves_nothing_behind() {
         let broker = ApprovalBroker::default();
         let id = {
-            let waiter = broker.expect("a");
+            let waiter = broker.expect(&owner("a"));
             waiter.id().to_owned()
         };
-        assert!(!broker.decide(&id, "a", FileApprovalDecisionDto::Question));
+        assert!(!broker.decide(&id, &owner("a"), FileApprovalDecisionDto::ThisQuestion));
     }
 }

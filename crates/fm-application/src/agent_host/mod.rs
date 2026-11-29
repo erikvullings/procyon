@@ -26,7 +26,7 @@ use fm_transport_dto::{ChatFailureDto, NoteDraftDto, NoteProposalDto};
 use fm_vfs::ProviderRegistry;
 use tokio_util::sync::CancellationToken;
 
-pub(crate) use self::approvals::ApprovalBroker;
+pub(crate) use self::approvals::{ApprovalBroker, ApprovalOwner};
 pub(crate) use self::changes::{
     ChangeScope, ConversationGrants, FolderChanges, GrantAccess, Grants, approval_dto, line_counts,
 };
