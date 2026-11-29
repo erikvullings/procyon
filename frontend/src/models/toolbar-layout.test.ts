@@ -3,6 +3,7 @@ import {
   addSidebarEntry,
   addToolbarAction,
   DEFAULT_TOOLBAR_LAYOUT,
+  insertSidebarEntry,
   moveSidebarEntry,
   moveToolbarItem,
   overflowSplit,
@@ -27,12 +28,19 @@ const sample: ToolbarLayout = {
 };
 
 describe('default toolbar layout', () => {
-  it('starts with navigation, then search, then the workspace-level controls', () => {
-    expect(DEFAULT_TOOLBAR_LAYOUT.items.slice(0, 3)).toEqual([
+  it('matches the toolbar the shell draws at normal width, in order', () => {
+    expect(DEFAULT_TOOLBAR_LAYOUT.items.slice(0, 5)).toEqual([
+      { kind: 'action', actionId: 'client.back', labels: 'icon' },
+      { kind: 'action', actionId: 'client.forward', labels: 'icon' },
       { kind: 'action', actionId: 'core.parent', labels: 'icon' },
       { kind: 'separator' },
       { kind: 'action', actionId: 'core.findFiles', labels: 'icon' },
     ]);
+    expect(DEFAULT_TOOLBAR_LAYOUT.items.at(-1)).toEqual({
+      kind: 'action',
+      actionId: 'core.palette',
+      labels: 'icon',
+    });
   });
 
   it('lists each action at most once', () => {
@@ -210,6 +218,8 @@ describe('overflow marker and sidebar entries', () => {
     expect(added.items).toEqual(base.items);
     expect(addSidebarEntry(added, copy)).toBe(added);
     expect(addSidebarEntry(added, favourite).sidebar).toEqual([copy, palette, favourite]);
+    expect(insertSidebarEntry(added, favourite, 1).sidebar).toEqual([copy, favourite, palette]);
+    expect(insertSidebarEntry(added, favourite, 99).sidebar).toEqual([copy, palette, favourite]);
     expect(moveSidebarEntry(added, 1, 0).sidebar).toEqual([palette, copy]);
     expect(removeSidebarEntry(added, 0).sidebar).toEqual([palette]);
   });

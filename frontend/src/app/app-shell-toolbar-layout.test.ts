@@ -68,7 +68,7 @@ describe('toolbar driven by the saved layout', () => {
     ).toBeGreaterThan(0);
   });
 
-  it('moves the entries behind the overflow marker into the overflow menu', async () => {
+  it('places More actions on the bar when there is room, without a menu', async () => {
     await mountWith({
       version: 1,
       items: [
@@ -79,9 +79,12 @@ describe('toolbar driven by the saved layout', () => {
       sidebar: [],
     });
     await vi.waitFor(() =>
-      expect(root.querySelector('.fm-toolbar-overflow-button')).not.toBeNull(),
+      expect(
+        root.querySelector('.fm-workspace-toolbar .fm-command-palette-trigger'),
+      ).not.toBeNull(),
     );
-    expect(root.querySelector('.fm-workspace-toolbar .fm-command-palette-trigger')).toBeNull();
+    // Without measured widths nothing is shed, so the More actions stay on the bar.
+    expect(root.querySelector('.fm-toolbar-overflow-button')).toBeNull();
   });
 
   it('reset returns to the shipped toolbar', async () => {

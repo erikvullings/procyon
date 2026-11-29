@@ -45,10 +45,15 @@ const action = (actionId: string, labels: ToolbarLabelMode = 'icon'): ToolbarLay
 const separator: ToolbarLayoutItem = { kind: 'separator' };
 const overflow: ToolbarLayoutItem = { kind: 'overflow' };
 
-/** The full toolbar as shipped, in its current order. Changing it changes every default install. */
+/**
+ * The toolbar as the shell draws it at normal width, in order. Navigation first, then search and the
+ * workspace-level controls. Changing it changes every default install.
+ */
 export const DEFAULT_TOOLBAR_LAYOUT: ToolbarLayout = {
   version: TOOLBAR_LAYOUT_VERSION,
   items: [
+    action('client.back'),
+    action('client.forward'),
     action('core.parent'),
     separator,
     action('core.findFiles'),
@@ -72,11 +77,11 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const parseItem = (value: unknown): ToolbarLayoutItem | undefined => {
   if (!isRecord(value)) return undefined;
-  if (value['kind'] === 'separator') return separator;
-  if (value['kind'] === 'overflow') return overflow;
-  if (value['kind'] !== 'action') return undefined;
-  const actionId = value['actionId'];
-  const labels = value['labels'];
+  if (value.kind === 'separator') return separator;
+  if (value.kind === 'overflow') return overflow;
+  if (value.kind !== 'action') return undefined;
+  const actionId = value.actionId;
+  const labels = value.labels;
   if (typeof actionId !== 'string' || actionId.length === 0) return undefined;
   if (labels !== 'icon' && labels !== 'icon-text') return undefined;
   return action(actionId, labels);
@@ -84,14 +89,14 @@ const parseItem = (value: unknown): ToolbarLayoutItem | undefined => {
 
 const parseSidebarEntry = (value: unknown): SidebarEntry | undefined => {
   if (!isRecord(value)) return undefined;
-  if (value['kind'] === 'action') {
-    const actionId = value['actionId'];
+  if (value.kind === 'action') {
+    const actionId = value.actionId;
     return typeof actionId === 'string' && actionId.length > 0
       ? { kind: 'action', actionId }
       : undefined;
   }
-  if (value['kind'] === 'favourite') {
-    const locationUri = value['locationUri'];
+  if (value.kind === 'favourite') {
+    const locationUri = value.locationUri;
     return typeof locationUri === 'string' && locationUri.length > 0
       ? { kind: 'favourite', locationUri }
       : undefined;
@@ -121,17 +126,17 @@ const parseSidebar = (value: unknown): SidebarEntry[] => {
  * a hand-edited file cannot break the bar.
  */
 export const readToolbarLayout = (value: unknown): ToolbarLayoutRead => {
-  if (!isRecord(value) || !Array.isArray(value['items'])) {
+  if (!isRecord(value) || !Array.isArray(value.items)) {
     return { layout: DEFAULT_TOOLBAR_LAYOUT, newerVersion: false };
   }
-  const version = value['version'];
+  const version = value.version;
   if (typeof version === 'number' && version > TOOLBAR_LAYOUT_VERSION) {
     return { layout: DEFAULT_TOOLBAR_LAYOUT, newerVersion: true };
   }
   const seen = new Set<string>();
   let sawOverflow = false;
   const items: ToolbarLayoutItem[] = [];
-  for (const raw of value['items']) {
+  for (const raw of value.items) {
     const item = parseItem(raw);
     if (item === undefined) continue;
     if (item.kind === 'action') {
@@ -145,7 +150,7 @@ export const readToolbarLayout = (value: unknown): ToolbarLayoutRead => {
     items.push(item);
   }
   return {
-    layout: { version: TOOLBAR_LAYOUT_VERSION, items, sidebar: parseSidebar(value['sidebar']) },
+    layout: { version: TOOLBAR_LAYOUT_VERSION, items, sidebar: parseSidebar(value.sidebar) },
     newerVersion: false,
   };
 };
@@ -205,8 +210,15 @@ export const setToolbarLabelMode = (
   return { ...layout, items };
 };
 
-/** Appends a sidebar entry. One already listed is left where it is. */
-export const addSidebarEntry = (layout: ToolbarLayout, entry: SidebarEntry): ToolbarLayout => {
+/**
+ * Inserts a sidebar entry at `index`, or appends it. One already listed is left where it is, and an
+ * out-of-range index is clamped.
+ */
+export const insertSidebarEntry = (
+  layout: ToolbarLayout,
+  entry: SidebarEntry,
+  index?: number,
+): ToolbarLayout => {
   const key = sidebarEntryKey(entry);
   if (
     layout.sidebar.some((listed) => sidebarEntryKey(listed) === key) ||
@@ -214,8 +226,15 @@ export const addSidebarEntry = (layout: ToolbarLayout, entry: SidebarEntry): Too
   ) {
     return layout;
   }
-  return { ...layout, sidebar: [...layout.sidebar, entry] };
+  const sidebar = [...layout.sidebar];
+  const at = Math.min(Math.max(index ?? sidebar.length, 0), sidebar.length);
+  sidebar.splice(at, 0, entry);
+  return { ...layout, sidebar };
 };
+
+/** Appends a sidebar entry. One already listed is left where it is. */
+export const addSidebarEntry = (layout: ToolbarLayout, entry: SidebarEntry): ToolbarLayout =>
+  insertSidebarEntry(layout, entry);
 
 export const removeSidebarEntry = (layout: ToolbarLayout, index: number): ToolbarLayout => ({
   ...layout,
@@ -250,6 +269,34 @@ export const overflowSplit = (
   }
   return { inline: layout.items.slice(0, marker), overflow: overflowed };
 };
+
+/** A toolbar action entry, as stored in either list. */
+export type ToolbarActionItem = Extract<ToolbarLayoutItem, { kind: 'action' }>;
+
+/**
+ * The toolbar as two lists: the entries on the bar (separators included) and the More actions, which
+ * are the actions after the overflow marker. The bar keeps its order; More actions fill any room left
+ * on the bar, and whatever does not fit goes into the menu.
+ */
+export interface ToolbarLists {
+  readonly bar: readonly ToolbarLayoutItem[];
+  readonly more: readonly ToolbarActionItem[];
+}
+
+export const splitToolbarLayout = (layout: ToolbarLayout): ToolbarLists => {
+  const marker = layout.items.findIndex((item) => item.kind === 'overflow');
+  if (marker === -1) return { bar: [...layout.items], more: [] };
+  const more = layout.items
+    .slice(marker + 1)
+    .filter((item): item is ToolbarActionItem => item.kind === 'action');
+  return { bar: layout.items.slice(0, marker), more };
+};
+
+/** Rebuilds a layout from its two lists. The marker is written only while More actions exist. */
+export const buildToolbarLayout = (layout: ToolbarLayout, lists: ToolbarLists): ToolbarLayout => ({
+  ...layout,
+  items: [...lists.bar, ...(lists.more.length === 0 ? [] : [overflow, ...lists.more])],
+});
 
 export const resetToolbarLayout = (): ToolbarLayout => DEFAULT_TOOLBAR_LAYOUT;
 

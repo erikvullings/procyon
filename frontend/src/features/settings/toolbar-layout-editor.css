@@ -1,4 +1,4 @@
-/* The toolbar and sidebar editor in Settings > Appearance (task 0332): one wrapped row per entry. */
+/* The toolbar and sidebar editor in Settings > Appearance (task 0332): two transfer lists. */
 .toolbar-layout-editor {
   display: flex;
   flex-direction: column;
@@ -16,27 +16,105 @@
   opacity: 0.8;
 }
 
-.toolbar-editor-row {
+.toolbar-transfer {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.25rem 0;
-  border-bottom: 1px solid var(--fm-border, rgba(127, 127, 127, 0.2));
+  align-items: stretch;
+  gap: 0.6rem;
 }
 
-.toolbar-editor-name {
-  flex: 1 1 10rem;
+.toolbar-transfer-column {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-direction: column;
+  gap: 0.35rem;
   min-width: 0;
 }
 
-.toolbar-editor-row select,
-.toolbar-layout-editor > select.toolbar-editor-add,
-.toolbar-editor-sidebar select.toolbar-editor-add {
-  max-width: 100%;
+.toolbar-transfer-column h5 {
+  margin: 0;
+}
+
+.toolbar-transfer-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-height: 8rem;
+  max-height: 18rem;
+  overflow: auto;
+  padding: 0.25rem;
+  border: 1px solid var(--fm-border, rgba(127, 127, 127, 0.3));
+  border-radius: 4px;
+}
+
+.toolbar-transfer-item {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.toolbar-transfer-item[aria-pressed="true"] {
+  border-color: var(--fm-border, rgba(127, 127, 127, 0.5));
+  background: var(--fm-selection, rgba(127, 127, 127, 0.2));
+}
+
+.toolbar-transfer-icon {
+  display: inline-flex;
+  flex: 0 0 auto;
+  width: 1.25rem;
+  justify-content: center;
+}
+
+.toolbar-transfer-separator {
+  display: inline-block;
+  width: 1px;
+  height: 1rem;
+  background: currentColor;
+  opacity: 0.6;
+}
+
+.toolbar-transfer-label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.toolbar-transfer-order {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.toolbar-transfer-actions {
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  justify-content: center;
+  gap: 0.4rem;
 }
 
 .toolbar-editor-error {
   color: var(--fm-error);
   margin: 0;
+}
+
+.toolbar-transfer-stack {
+  display: flex;
+  flex: 1 1 14rem;
+  flex-direction: column;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.toolbar-transfer-stack > .toolbar-transfer-column {
+  flex: 0 0 auto;
 }

@@ -185,6 +185,7 @@ import {
 import { absolutePathOf, fileUriOfPath, shellQuote } from '../features/terminal/terminal-paths';
 import { focusOpenedTerminal, isTerminalVisible } from '../features/terminal/terminal-state';
 import '../features/toolbar/command-sidebar.css';
+import { actionIcon } from '../components/action-icons';
 import {
   limitInlineActions,
   missingToolbarControl,
@@ -235,7 +236,7 @@ import type {
 } from '../models';
 import { CHECKSUM_ALGORITHMS } from '../models';
 import { DEFAULT_DOCUMENT_HUB_SETTINGS } from '../models/settings';
-import { overflowSplit } from '../models/toolbar-layout';
+import { splitToolbarLayout } from '../models/toolbar-layout';
 import {
   applyAppPatches,
   cacheContentMatchesPatch,
@@ -4007,7 +4008,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         return {
           label: action.title,
           tooltip: miscWiring.labelWithShortcut(action.title, menuShortcut(shortcutFor(action.id))),
-          icon: commandIcon(),
+          icon: actionIcon(action.id),
           disabled: !available,
           onclick: () =>
             shellState.actionCommandController.invokePaletteAction(
@@ -4017,20 +4018,18 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             ),
         };
       };
-      const customSplit = customLayout === undefined ? undefined : overflowSplit(customLayout);
-      // The custom entries sit in one group. Items that do not fit are dropped from the bar into the
-      // overflow menu: the group measures itself after each render and sheds one action per pass.
+      const customSplit = customLayout === undefined ? undefined : splitToolbarLayout(customLayout);
+      // The bar entries come first, then the More actions, which fill any room left on the bar. The
+      // group measures itself after each render and sheds one action per pass from the end, so More
+      // actions leave the bar before bar entries do. Whatever is shed goes into the overflow menu.
+      const customCandidates =
+        customSplit === undefined ? [] : [...customSplit.bar, ...customSplit.more];
       const customFit =
         customSplit === undefined
           ? undefined
-          : limitInlineActions(customSplit.inline, shellState.toolbarVisibleCount);
-      const customOverflowIds =
-        customFit === undefined || customSplit === undefined
-          ? []
-          : [...customFit.overflowed, ...customSplit.overflow];
-      const customHasOverflow =
-        customLayout?.items.some((item) => item.kind === 'overflow') === true ||
-        customOverflowIds.length > 0;
+          : limitInlineActions(customCandidates, shellState.toolbarVisibleCount);
+      const customOverflowIds = customFit?.overflowed ?? [];
+      const customHasOverflow = customOverflowIds.length > 0;
       const customToolbarEntries: Vnode[] =
         customSplit === undefined || customFit === undefined
           ? []
@@ -4049,7 +4048,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                     const group = dom as HTMLElement;
                     const next = nextVisibleCount(
                       shellState.toolbarVisibleCount,
-                      customSplit.inline.filter((item) => item.kind === 'action').length,
+                      customCandidates.filter((item) => item.kind === 'action').length,
                       overflowsToolbar(group),
                     );
                     if (next === shellState.toolbarVisibleCount) return;

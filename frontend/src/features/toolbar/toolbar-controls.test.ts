@@ -44,7 +44,7 @@ describe('renderToolbarItems', () => {
       { kind: 'action', actionId: 'core.parent', labels: 'icon' },
     ];
     const rendered = renderToolbarItems(items, (id) => control(id));
-    const separators = walk(rendered).filter((vnode) => attrsOf(vnode)['role'] === 'separator');
+    const separators = walk(rendered).filter((vnode) => attrsOf(vnode).role === 'separator');
     expect(separators).toHaveLength(1);
     expect(rendered).toHaveLength(3);
   });
@@ -71,7 +71,7 @@ describe('renderToolbarItems', () => {
       [{ kind: 'action', actionId: 'plugin.gone', labels: 'icon' }],
       () => undefined,
     );
-    expect(walk(rendered).some((vnode) => attrsOf(vnode)['disabled'] === true)).toBe(true);
+    expect(walk(rendered).some((vnode) => attrsOf(vnode).disabled === true)).toBe(true);
   });
 
   it('never renders the overflow marker inline', () => {
@@ -83,7 +83,7 @@ describe('renderToolbarItems', () => {
       [{ kind: 'action', actionId: 'core.copy', labels: 'icon' }],
       () => control('Copy', { disabled: true }),
     );
-    expect(walk(rendered).some((vnode) => attrsOf(vnode)['disabled'] === true)).toBe(true);
+    expect(walk(rendered).some((vnode) => attrsOf(vnode).disabled === true)).toBe(true);
   });
 });
 
