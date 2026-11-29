@@ -262,6 +262,20 @@ pub struct DuplicateGroupDto {
     pub distinct_locations: Vec<LocationDto>,
     /// Bytes reclaimable by keeping one copy of the content.
     pub reclaimable_bytes: u64,
+    /// The same distinct files as `distinct_locations`, with their modification
+    /// times, so a reviewer can choose which copy to keep.
+    pub distinct_files: Vec<DuplicateFileDto>,
+}
+
+/// One distinct copy within a duplicate group.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DuplicateFileDto {
+    /// Where the copy lives.
+    pub location: LocationDto,
+    /// Last-modified time, when the provider reported one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub modified_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 /// Counters describing how much work each detection stage performed.
@@ -311,4 +325,33 @@ pub struct DuplicatePageDto {
     pub stats: DuplicateStatsDto,
     /// Number of files that had to be skipped.
     pub warnings_count: u32,
+    /// What a running scan is doing; absent once it has finished.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<DuplicateProgressDto>,
+}
+
+/// The stage a running duplicate scan is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum DuplicateScanStageDto {
+    /// Walking the roots to collect candidate files.
+    Listing,
+    /// Grouping candidates by size.
+    GroupBySize,
+    /// Hashing bounded prefixes.
+    PartialHash,
+    /// Streaming full contents.
+    FullHash,
+}
+
+/// A running duplicate scan's position.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DuplicateProgressDto {
+    /// The stage in progress.
+    pub stage: DuplicateScanStageDto,
+    /// Files completed in `stage` so far.
+    pub files_processed: u64,
+    /// Files `stage` will process in total; zero while the total is unknown.
+    pub files_total: u64,
 }

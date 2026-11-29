@@ -2990,6 +2990,7 @@ name = "fm-checksum"
 version = "0.8.0-3"
 dependencies = [
  "blake3",
+ "chrono",
  "crc32fast",
  "criterion",
  "fm-domain",
@@ -3188,8 +3189,8 @@ dependencies = [
  "reqwest",
  "serde",
  "serde_json",
- "thiserror 2.0.21",
  "tempfile",
+ "thiserror 2.0.21",
  "tokio",
  "tracing",
 ]

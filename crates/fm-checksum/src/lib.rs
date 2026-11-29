@@ -36,6 +36,7 @@ pub use engine::{
 };
 pub use store::{
     ChecksumEntryResult, ChecksumPage, ChecksumResultsStore, DuplicatePage, DuplicateResultsStore,
+    DuplicateScanProgress, DuplicateScanStage,
 };
 
 pub use checksum_file::{

@@ -39,8 +39,8 @@ function render(attrs: Partial<DuplicateReviewViewAttrs> = {}): HTMLElement {
     isLastCopy: () => false,
     onToggle: vi.fn(),
     onDeleteSelected: vi.fn(),
-    onCancel: vi.fn(),
-    onClose: vi.fn(),
+    onSelectKeeping: vi.fn(),
+    onClearSelection: vi.fn(),
     ...attrs,
   };
   m.render(root, m(DuplicateReviewView, full));
@@ -73,7 +73,7 @@ describe('DuplicateReviewView', () => {
 
   it('lists each copy in a duplicate group with a checkbox', () => {
     const root = render({ groups: [duplicateGroup], totalReclaimableBytes: 2048 });
-    const checkboxes = root.querySelectorAll('.duplicate-review__copies input[type=checkbox]');
+    const checkboxes = root.querySelectorAll('.duplicate-review__copies [role=checkbox]');
     expect(checkboxes).toHaveLength(2);
     expect(root.textContent).toContain('a.bin');
     expect(root.textContent).toContain('b.bin');
@@ -94,11 +94,9 @@ describe('DuplicateReviewView', () => {
       selectedUris: new Set(['file:///root/a.bin']),
       isLastCopy: (uri) => uri === 'file:///root/b.bin',
     });
-    const checkboxes = [
-      ...root.querySelectorAll<HTMLInputElement>('.duplicate-review__copies input[type=checkbox]'),
-    ];
-    expect(checkboxes[0]?.checked).toBe(true);
-    expect(checkboxes[1]?.disabled).toBe(true);
+    const checkboxes = [...root.querySelectorAll('.duplicate-review__copies [role=checkbox]')];
+    expect(checkboxes[0]?.getAttribute('aria-checked')).toBe('true');
+    expect(checkboxes[1]?.getAttribute('aria-disabled')).toBe('true');
     expect(root.textContent).toMatch(/last remaining copy/i);
   });
 
@@ -136,5 +134,52 @@ describe('DuplicateReviewView', () => {
   it('surfaces skipped files as a warning', () => {
     const root = render({ warningsCount: 3 });
     expect(root.querySelector('.duplicate-review__warnings')?.textContent).toContain('3 file(s)');
+  });
+});
+
+describe('duplicate copies', () => {
+  it('tells two same-named copies apart by the folder path that differs', () => {
+    const uriA = 'file:///home/Downloads/bundle-a/prepared/normalized-bundle.json';
+    const uriB = 'file:///home/Downloads/bundle-b/prepared/normalized-bundle.json';
+    const root = render({
+      groups: [
+        {
+          fullHash: 'h',
+          size: 10,
+          hardlinkClusters: [],
+          distinctLocations: [location(uriA), location(uriB)],
+          distinctFiles: [
+            { location: location(uriA), modifiedAt: '2026-11-16T20:18:00Z' },
+            { location: location(uriB), modifiedAt: '2026-11-16T20:48:00Z' },
+          ],
+          reclaimableBytes: 10,
+        } as DuplicateGroup,
+      ],
+    });
+    const folders = [...root.querySelectorAll('.duplicate-review__folder')].map(
+      (element) => element.textContent,
+    );
+    expect(folders).toEqual(['in bundle-a/prepared', 'in bundle-b/prepared']);
+  });
+});
+
+describe('duplicate copy ticks', () => {
+  it('toggles a copy from its tick box with Space', () => {
+    const onToggle = vi.fn();
+    const root = render({ groups: [duplicateGroup], onToggle });
+    const tick = root.querySelector<HTMLElement>('.duplicate-review__copies [role=checkbox]');
+    tick?.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    expect(onToggle).toHaveBeenCalledWith('file:///root/a.bin');
+  });
+
+  it('does not toggle a disabled copy', () => {
+    const onToggle = vi.fn();
+    const root = render({
+      groups: [duplicateGroup],
+      onToggle,
+      isLastCopy: (uri) => uri === 'file:///root/b.bin',
+    });
+    root.querySelectorAll<HTMLElement>('.duplicate-review__copies [role=checkbox]')[1]?.click();
+    expect(onToggle).not.toHaveBeenCalledWith('file:///root/b.bin');
   });
 });

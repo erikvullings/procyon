@@ -3,6 +3,7 @@
  * Run `pnpm api:generate` (or `pnpm api:check`) to regenerate.
  */
 import type { DuplicateGroupDto } from './duplicateGroupDto.ts';
+import type { DuplicateProgressDto } from './duplicateProgressDto.ts';
 import type { DuplicateStatsDto } from './duplicateStatsDto.ts';
 import type { LocationDto } from './locationDto.ts';
 
@@ -33,6 +34,7 @@ export interface DuplicatePageDto {
      * @minimum 0
      */
   offset: number;
+  progress?: DuplicateProgressDto | null;
   /** Roots the scan covered. */
   roots: LocationDto[];
   /** The scan this page belongs to. */

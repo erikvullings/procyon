@@ -184,6 +184,31 @@ struct DuplicateScanState {
     stats: DuplicateStats,
     warnings: Vec<String>,
     cancellation: CancellationToken,
+    progress: Option<DuplicateScanProgress>,
+}
+
+/// The stage a running duplicate scan is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DuplicateScanStage {
+    /// Walking the roots to collect candidate files.
+    Listing,
+    /// Grouping candidates by size.
+    GroupBySize,
+    /// Hashing bounded prefixes.
+    PartialHash,
+    /// Streaming full contents.
+    FullHash,
+}
+
+/// A running scan's position: which stage, and how far through it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DuplicateScanProgress {
+    /// The stage in progress.
+    pub stage: DuplicateScanStage,
+    /// Files completed in `stage` so far.
+    pub files_processed: usize,
+    /// Files `stage` will process in total; zero while the total is unknown.
+    pub files_total: usize,
 }
 
 /// One page of a duplicate scan's grouped results.
@@ -206,6 +231,8 @@ pub struct DuplicatePage {
     pub stats: DuplicateStats,
     /// Notes about files that had to be skipped.
     pub warnings: Vec<String>,
+    /// What a running scan is doing; `None` once it has finished.
+    pub progress: Option<DuplicateScanProgress>,
 }
 
 /// Thread-safe, in-memory storage for every tracked duplicate scan.
@@ -237,6 +264,7 @@ impl DuplicateResultsStore {
                 stats: DuplicateStats::default(),
                 warnings: Vec::new(),
                 cancellation,
+                progress: None,
             },
         );
     }
@@ -255,6 +283,14 @@ impl DuplicateResultsStore {
             state.warnings = warnings;
             state.complete = true;
             state.cancelled = cancelled;
+            state.progress = None;
+        }
+    }
+
+    /// Records where a running scan has got to.
+    pub(crate) fn report_progress(&self, scan_id: Uuid, progress: DuplicateScanProgress) {
+        if let Some(state) = self.lock().get_mut(&scan_id) {
+            state.progress = Some(progress);
         }
     }
 
@@ -292,6 +328,7 @@ impl DuplicateResultsStore {
             total: state.groups.len(),
             stats: state.stats,
             warnings: state.warnings.clone(),
+            progress: state.progress,
         })
     }
 
@@ -382,5 +419,27 @@ mod tests {
         assert!(page.is_cancelled);
         assert!(page.groups.is_empty());
         assert!(!page.has_more);
+    }
+
+    #[test]
+    fn a_running_duplicate_scan_reports_its_progress_until_it_finishes() {
+        let store = DuplicateResultsStore::new();
+        let id = Uuid::new_v4();
+        store.register(id, vec![location("file:///root")], CancellationToken::new());
+        assert_eq!(store.page(id, 0, 10).expect("tracked").progress, None);
+
+        let progress = DuplicateScanProgress {
+            stage: DuplicateScanStage::PartialHash,
+            files_processed: 3,
+            files_total: 9,
+        };
+        store.report_progress(id, progress);
+        assert_eq!(
+            store.page(id, 0, 10).expect("tracked").progress,
+            Some(progress)
+        );
+
+        store.finish(id, Vec::new(), DuplicateStats::default(), Vec::new(), false);
+        assert_eq!(store.page(id, 0, 10).expect("tracked").progress, None);
     }
 }

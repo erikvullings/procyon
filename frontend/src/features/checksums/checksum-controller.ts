@@ -10,7 +10,9 @@ import type {
 } from '../../models';
 import {
   type ChecksumState,
+  type DuplicateKeepRule,
   type DuplicateState,
+  duplicateSelectionKeeping,
   selectedLocations,
   withChecksumBatch,
   withChecksumCleared,
@@ -19,8 +21,10 @@ import {
   withChecksumSaved,
   withDuplicateCleared,
   withDuplicateError,
+  withDuplicateProgress,
   withDuplicateResults,
   withDuplicateScanStarted,
+  withDuplicateSelection,
   withDuplicateSelectionCleared,
   withDuplicateSelectionToggled,
   withVerificationReport,
@@ -97,6 +101,12 @@ export interface ChecksumController {
   /** Ticks or unticks one duplicate path for deletion. */
   toggleDuplicateSelection(uri: string): void;
 
+  /** Ticks every copy except the newest or oldest in each group. */
+  selectDuplicatesKeeping(rule: DuplicateKeepRule): void;
+
+  /** Unticks every duplicate path. */
+  clearDuplicateSelection(): void;
+
   /** Sends every ticked duplicate through the normal delete-with-confirmation flow. */
   deleteSelectedDuplicates(): void;
 
@@ -146,6 +156,61 @@ async function pollChecksumJob(context: ChecksumControllerContext, jobId: string
     if (isCurrent()) {
       await new Promise((resolve) => setTimeout(resolve, 500));
       void pollChecksumJob(context, jobId);
+    }
+  }
+}
+
+/**
+ * Waits for a duplicate scan's groups from the paged API. Groups are only
+ * available once the scan completes, and reading them is more reliable than
+ * waiting for the terminal event, which a missed delivery would leave pending.
+ */
+async function pollDuplicateScan(
+  context: ChecksumControllerContext,
+  scanId: string,
+): Promise<void> {
+  const isCurrent = (): boolean => context.getDuplicateState().scanId === scanId;
+  try {
+    for (;;) {
+      if (!isCurrent()) return;
+      const first = await context.getClient().getDuplicateScan(scanId, { offset: 0, limit: 500 });
+      if (!isCurrent()) return;
+      if (!first.isComplete) {
+        if (first.progress !== undefined) {
+          context.setDuplicateState(
+            withDuplicateProgress(context.getDuplicateState(), scanId, first.progress),
+          );
+          context.redraw();
+        }
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        continue;
+      }
+      const groups = [...first.groups];
+      let page = first;
+      while (page.hasMore) {
+        page = await context
+          .getClient()
+          .getDuplicateScan(scanId, { offset: groups.length, limit: 500 });
+        groups.push(...page.groups);
+      }
+      if (!isCurrent()) return;
+      context.setDuplicateState(
+        withDuplicateResults(
+          context.getDuplicateState(),
+          scanId,
+          groups,
+          first.isCancelled,
+          first.warningsCount,
+        ),
+      );
+      context.redraw();
+      return;
+    }
+  } catch {
+    // A transient read failure must not leave the scan spinning: retry while it is tracked.
+    if (isCurrent()) {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      void pollDuplicateScan(context, scanId);
     }
   }
 }
@@ -329,6 +394,7 @@ export function createChecksumController(context: ChecksumControllerContext): Ch
         .then((result) => {
           context.setDuplicateState(withDuplicateScanStarted(result.scanId, [root]));
           context.redraw();
+          void pollDuplicateScan(context, result.scanId);
         })
         .catch((error: unknown) => {
           context.setDuplicateState(
@@ -359,6 +425,19 @@ export function createChecksumController(context: ChecksumControllerContext): Ch
 
     toggleDuplicateSelection(uri: string): void {
       context.setDuplicateState(withDuplicateSelectionToggled(context.getDuplicateState(), uri));
+      context.redraw();
+    },
+
+    selectDuplicatesKeeping(rule: DuplicateKeepRule): void {
+      const state = context.getDuplicateState();
+      context.setDuplicateState(
+        withDuplicateSelection(state, duplicateSelectionKeeping(state.groups, rule)),
+      );
+      context.redraw();
+    },
+
+    clearDuplicateSelection(): void {
+      context.setDuplicateState(withDuplicateSelectionCleared(context.getDuplicateState()));
       context.redraw();
     },
 

@@ -33,6 +33,8 @@
 
 use std::collections::HashMap;
 
+use chrono::{DateTime, Utc};
+
 use fm_vfs::{EntryRef, ProviderRegistry};
 use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
@@ -58,13 +60,26 @@ pub struct DuplicateCandidate {
     pub entry: EntryRef,
     /// Exact byte size of the entry.
     pub size: u64,
+    /// Last-modified time, when the provider reports one.
+    pub modified_at: Option<DateTime<Utc>>,
 }
 
 impl DuplicateCandidate {
     /// Creates a candidate for `entry` of `size` bytes.
     #[must_use]
     pub const fn new(entry: EntryRef, size: u64) -> Self {
-        Self { entry, size }
+        Self {
+            entry,
+            size,
+            modified_at: None,
+        }
+    }
+
+    /// Records the entry's last-modified time, so a reviewer can tell copies apart.
+    #[must_use]
+    pub const fn with_modified_at(mut self, modified_at: Option<DateTime<Utc>>) -> Self {
+        self.modified_at = modified_at;
+        self
     }
 }
 
@@ -171,6 +186,8 @@ pub struct FileEntry {
     pub size: u64,
     /// On-disk identity, when it could be determined.
     pub identity: Option<FileIdentity>,
+    /// Last-modified time, when the provider reported one.
+    pub modified_at: Option<DateTime<Utc>>,
 }
 
 /// Two or more paths that are the same file through a hardlink.
@@ -636,6 +653,7 @@ fn build_group(full_hash: String, members: Vec<Resolved>) -> DuplicateGroup {
             entry: member.candidate.entry,
             size: member.candidate.size,
             identity: member.identity,
+            modified_at: member.candidate.modified_at,
         };
         match member.identity {
             Some(identity) => by_identity.entry(identity).or_default().push(file),

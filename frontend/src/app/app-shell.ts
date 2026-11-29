@@ -54,7 +54,10 @@ import {
   wouldDeleteEveryCopy,
   writeChecksumAutoOpen,
 } from '../features/checksums/checksum-state';
-import { DuplicateReviewView } from '../features/checksums/duplicate-review-view';
+import {
+  DuplicateReviewView,
+  duplicateProgressLabel,
+} from '../features/checksums/duplicate-review-view';
 import { CommandPalette } from '../features/command-palette/command-palette';
 import {
   evaluateActionAvailability,
@@ -330,6 +333,31 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       toast({ html: text.outerHTML });
     }
     shellState.checksumState = next;
+  };
+  const duplicateDialogButtons = (): { label: string; onclick: () => void }[] => {
+    const { scanId, isComplete } = shellState.duplicateState;
+    const close = (): void => {
+      shellState.duplicateDialogOpen = false;
+    };
+    if (scanId !== undefined && !isComplete)
+      return [
+        {
+          label: t('button', 'cancel'),
+          onclick: () => {
+            close();
+            shellState.checksumController.cancelDuplicateScan();
+          },
+        },
+      ];
+    return [
+      {
+        label: t('button', 'close'),
+        onclick: () => {
+          close();
+          if (scanId !== undefined) shellState.checksumController.closeDuplicates();
+        },
+      },
+    ];
   };
   const checksumDialogButtons = (): { label: string; onclick: () => void }[] => {
     const { jobId, isComplete } = shellState.checksumState;
@@ -2474,7 +2502,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.checksumDialogOpen = true;
       shellState.checksumController.calculateChecksums(CHECKSUM_ALGORITHMS);
     },
-    findDuplicates: () => shellState.checksumController.findDuplicates(),
+    findDuplicates: () => {
+      shellState.duplicateDialogOpen = true;
+      shellState.checksumController.findDuplicates();
+    },
     openDiskUsage: opsWiring.openDiskUsage,
     invokeClientAction: dialogWiring.invokeClientAction,
     openSemanticAssistant: knowledgeWiring.openSemanticAssistant,
@@ -2719,7 +2750,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.checksumDialogOpen = true;
       shellState.checksumController.calculateChecksums(CHECKSUM_ALGORITHMS);
     },
-    findDuplicates: () => shellState.checksumController.findDuplicates(),
+    findDuplicates: () => {
+      shellState.duplicateDialogOpen = true;
+      shellState.checksumController.findDuplicates();
+    },
     openDiskUsage: opsWiring.openDiskUsage,
     invokeClientAction: dialogWiring.invokeClientAction,
     openPropertiesForActivePane: () => globalKeydownHandlerContext.openPropertiesForActivePane(),
@@ -3811,23 +3845,33 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       const failedSemanticJobs = [...shellState.semanticJobs.values()].filter(
         (job) => job.stage === 'failed',
       );
+      const duplicateInBackground =
+        shellState.duplicateState.scanId !== undefined && !shellState.duplicateDialogOpen;
       const checksumInBackground =
         shellState.checksumState.jobId !== undefined && !shellState.checksumDialogOpen;
       const checksumRunning = checksumInBackground && !shellState.checksumState.isComplete;
       const activityCount =
-        activeOperations.length + shellState.semanticJobs.size + (checksumInBackground ? 1 : 0);
+        activeOperations.length +
+        shellState.semanticJobs.size +
+        (checksumInBackground ? 1 : 0) +
+        (duplicateInBackground ? 1 : 0);
       const activityLabel =
         activityCount === 1
           ? t('shell', 'activitySingle')
           : t('shell', 'activityCount', { count: activityCount });
       const runningSemanticJobs = shellState.semanticJobs.size - failedSemanticJobs.length;
+      const duplicatesRunning = duplicateInBackground && !shellState.duplicateState.isComplete;
       const activityBusy =
-        activeOperations.length > 0 || runningSemanticJobs > 0 || checksumRunning;
+        activeOperations.length > 0 ||
+        runningSemanticJobs > 0 ||
+        checksumRunning ||
+        duplicatesRunning;
       const activityKinds = [
         ...new Set([
           ...activeOperations.map((operation) => operationKindLabel(operation.kind)),
           ...(runningSemanticJobs > 0 ? [t('shell', 'indexingActivity')] : []),
           ...(checksumInBackground ? [t('checksums', 'activity')] : []),
+          ...(duplicateInBackground ? [t('checksums', 'duplicatesActivity')] : []),
           ...(failedSemanticJobs.length > 0 ? [t('shell', 'indexingFailed')] : []),
         ]),
       ];
@@ -4665,6 +4709,31 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                             ],
                           ),
                         ),
+                        ...(duplicateInBackground
+                          ? [
+                              m(
+                                'button.fm-activity-item',
+                                {
+                                  type: 'button',
+                                  key: 'duplicates',
+                                  onclick: () => {
+                                    shellState.activityOpen = false;
+                                    shellState.duplicateDialogOpen = true;
+                                  },
+                                },
+                                [
+                                  m('span', t('checksums', 'duplicatesActivity')),
+                                  m(
+                                    'span',
+                                    shellState.duplicateState.isComplete
+                                      ? t('checksums', 'duplicatesReady')
+                                      : duplicateProgressLabel(shellState.duplicateState.progress),
+                                  ),
+                                  m('span.fm-activity-target', t('checksums', 'openResults')),
+                                ],
+                              ),
+                            ]
+                          : []),
                         ...(checksumInBackground
                           ? [
                               m(
@@ -5367,24 +5436,6 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                   onRefreshSearch: (uri, paneId) =>
                     shellState.findFilesController.refreshSearch(uri, paneId),
                 }),
-            // Duplicate panel sits below the panes, visible only while its scan is tracked (task 0077).
-            shellState.duplicateState.scanId !== undefined &&
-              m(DuplicateReviewView, {
-                groups: shellState.duplicateState.groups,
-                isComplete: shellState.duplicateState.isComplete,
-                isCancelled: shellState.duplicateState.isCancelled,
-                warningsCount: shellState.duplicateState.warningsCount,
-                selectedUris: shellState.duplicateState.selectedUris,
-                totalReclaimableBytes: totalReclaimableBytes(shellState.duplicateState),
-                ...(shellState.duplicateState.error === undefined
-                  ? {}
-                  : { error: shellState.duplicateState.error }),
-                isLastCopy: (uri) => wouldDeleteEveryCopy(shellState.duplicateState, uri),
-                onToggle: (uri) => shellState.checksumController.toggleDuplicateSelection(uri),
-                onDeleteSelected: () => shellState.checksumController.deleteSelectedDuplicates(),
-                onCancel: () => shellState.checksumController.cancelDuplicateScan(),
-                onClose: () => shellState.checksumController.closeDuplicates(),
-              }),
             shellState.snapshotState.jobId !== undefined &&
               shellState.snapshotController !== undefined &&
               m(SnapshotView, {
@@ -5781,7 +5832,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           ...renderAppDialogs(attrs.client, pendingDelete, appDialogsContext),
           m(ModalPanel, {
             title: t('checksums', 'title'),
-            className: 'fm-checksum-modal',
+            className: 'fm-results-modal fm-checksum-modal',
             isOpen: shellState.checksumDialogOpen,
             closeOnEsc: true,
             // Closing keeps a running job alive; it stays reachable from the activity popover.
@@ -5837,6 +5888,38 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               },
             }),
             buttons: checksumDialogButtons(),
+          }),
+          m(ModalPanel, {
+            title: t('checksums', 'duplicateFiles'),
+            className: 'fm-results-modal fm-duplicate-modal',
+            isOpen: shellState.duplicateDialogOpen,
+            closeOnEsc: true,
+            // Closing keeps a running scan alive; it stays reachable from the activity popover.
+            onToggle: (open: boolean) => {
+              if (!open) shellState.duplicateDialogOpen = false;
+            },
+            description: m(DuplicateReviewView, {
+              groups: shellState.duplicateState.groups,
+              isComplete: shellState.duplicateState.isComplete,
+              isCancelled: shellState.duplicateState.isCancelled,
+              warningsCount: shellState.duplicateState.warningsCount,
+              selectedUris: shellState.duplicateState.selectedUris,
+              totalReclaimableBytes: totalReclaimableBytes(shellState.duplicateState),
+              ...(shellState.duplicateState.progress === undefined
+                ? {}
+                : { progress: shellState.duplicateState.progress }),
+              ...(shellState.duplicateState.error === undefined
+                ? {}
+                : { error: shellState.duplicateState.error }),
+              isLastCopy: (uri) => wouldDeleteEveryCopy(shellState.duplicateState, uri),
+              onToggle: (uri) => shellState.checksumController.toggleDuplicateSelection(uri),
+              onDeleteSelected: () => shellState.checksumController.deleteSelectedDuplicates(),
+              onSelectKeeping: (rule) =>
+                shellState.checksumController.selectDuplicatesKeeping(rule),
+              onClearSelection: () => shellState.checksumController.clearDuplicateSelection(),
+              formatSettings: attrs.entryFormatSettings ?? shellState.loadedEntryFormatSettings,
+            }),
+            buttons: duplicateDialogButtons(),
           }),
           m(SaveSnapshotDialog, {
             request: shellState.saveSnapshotRequest,

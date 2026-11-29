@@ -1,7 +1,9 @@
 import type {
   ChecksumAlgorithm,
   ChecksumEntry,
+  DuplicateFile,
   DuplicateGroup,
+  DuplicateScanProgress,
   Location,
   VerificationReport,
 } from '../../models';
@@ -32,6 +34,8 @@ export interface DuplicateState {
   /** URIs the user has ticked for deletion. */
   readonly selectedUris: ReadonlySet<string>;
   readonly error?: string;
+  /** Where a running scan has got to; absent once it finishes. */
+  readonly progress?: DuplicateScanProgress;
 }
 
 export function initialChecksumState(): ChecksumState {
@@ -124,6 +128,16 @@ export function withDuplicateScanStarted(
 }
 
 /** Applies the terminal `duplicates.resultsReady` event to the tracked scan. */
+/** Records a running scan's position; ignored for a scan that is not tracked or has finished. */
+export function withDuplicateProgress(
+  state: DuplicateState,
+  scanId: string,
+  progress: DuplicateScanProgress,
+): DuplicateState {
+  if (state.scanId !== scanId || state.isComplete) return state;
+  return { ...state, progress };
+}
+
 export function withDuplicateResults(
   state: DuplicateState,
   scanId: string,
@@ -153,6 +167,46 @@ export function withDuplicateSelectionToggled(state: DuplicateState, uri: string
 
 export function withDuplicateSelectionCleared(state: DuplicateState): DuplicateState {
   return { ...state, selectedUris: new Set() };
+}
+
+/** Which copy a bulk selection keeps; the others are ticked for deletion. */
+export type DuplicateKeepRule = 'newest' | 'oldest';
+
+/**
+ * Ticks every distinct copy in each group except the one `rule` keeps. Copies
+ * without a modification time never win over dated ones; ties keep the first
+ * copy listed. Hardlink clusters are never ticked: they are one file.
+ */
+export function duplicateSelectionKeeping(
+  groups: readonly DuplicateGroup[],
+  rule: DuplicateKeepRule,
+): ReadonlySet<string> {
+  const selected = new Set<string>();
+  for (const group of groups) {
+    const files: readonly DuplicateFile[] =
+      group.distinctFiles ?? group.distinctLocations.map((location) => ({ location }));
+    if (files.length < 2) continue;
+    const dated = files.filter((file) => file.modifiedAt !== undefined);
+    let keeper = files[0];
+    if (dated.length > 0) {
+      keeper = dated.reduce((best, file) => {
+        const time = Date.parse(file.modifiedAt ?? '');
+        const bestTime = Date.parse(best.modifiedAt ?? '');
+        return rule === 'newest' ? (time > bestTime ? file : best) : time < bestTime ? file : best;
+      });
+    }
+    for (const file of files) {
+      if (file !== keeper) selected.add(file.location.uri);
+    }
+  }
+  return selected;
+}
+
+export function withDuplicateSelection(
+  state: DuplicateState,
+  uris: ReadonlySet<string>,
+): DuplicateState {
+  return { ...state, selectedUris: new Set(uris) };
 }
 
 /** Total bytes a completed scan says could be reclaimed. */

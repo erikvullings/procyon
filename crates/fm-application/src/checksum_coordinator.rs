@@ -17,7 +17,8 @@ use std::sync::Arc;
 use fm_checksum::{
     ChecksumAlgorithm, ChecksumEngine, ChecksumEntryResult, ChecksumJobOptions,
     ChecksumResultsStore, ChecksumTarget, DuplicateGroup, DuplicateOptions, DuplicateResultsStore,
-    DuplicateScanOptions, DuplicateStats, VerificationResult, VerificationStatus,
+    DuplicateScanOptions, DuplicateScanProgress, DuplicateScanStage, DuplicateStats,
+    VerificationResult, VerificationStatus,
 };
 use fm_domain::{EntryId, Location, OperationId};
 use fm_events::{
@@ -25,8 +26,9 @@ use fm_events::{
     OperationKindPayload, OperationPayload, OperationProgressDetails, OperationStatePayload,
 };
 use fm_transport_dto::{
-    ChecksumAlgorithmDto, ChecksumEntryDto, ChecksumFileDto, ChecksumPageDto, DuplicateGroupDto,
-    DuplicatePageDto, DuplicateStatsDto, HardlinkClusterDto, RenderChecksumFileRequestDto,
+    ChecksumAlgorithmDto, ChecksumEntryDto, ChecksumFileDto, ChecksumPageDto, DuplicateFileDto,
+    DuplicateGroupDto, DuplicatePageDto, DuplicateProgressDto, DuplicateScanStageDto,
+    DuplicateStatsDto, HardlinkClusterDto, RenderChecksumFileRequestDto,
     SaveChecksumFileRequestDto, SaveChecksumFileResponseDto, StartChecksumRequestDto,
     StartChecksumResponseDto, StartDuplicateScanRequestDto, StartDuplicateScanResponseDto,
     VerificationReportDto, VerificationResultDto, VerificationStatusDto,
@@ -445,7 +447,21 @@ impl ChecksumCoordinator {
             has_more: page.has_more,
             stats: duplicate_stats_dto(page.stats),
             warnings_count: u32::try_from(page.warnings.len()).unwrap_or(u32::MAX),
+            progress: page.progress.map(duplicate_progress_dto),
         })
+    }
+}
+
+fn duplicate_progress_dto(progress: DuplicateScanProgress) -> DuplicateProgressDto {
+    DuplicateProgressDto {
+        stage: match progress.stage {
+            DuplicateScanStage::Listing => DuplicateScanStageDto::Listing,
+            DuplicateScanStage::GroupBySize => DuplicateScanStageDto::GroupBySize,
+            DuplicateScanStage::PartialHash => DuplicateScanStageDto::PartialHash,
+            DuplicateScanStage::FullHash => DuplicateScanStageDto::FullHash,
+        },
+        files_processed: u64::try_from(progress.files_processed).unwrap_or(u64::MAX),
+        files_total: u64::try_from(progress.files_total).unwrap_or(u64::MAX),
     }
 }
 
@@ -517,6 +533,14 @@ pub(crate) fn duplicate_group_dto(group: &DuplicateGroup) -> DuplicateGroupDto {
                     .iter()
                     .map(|file| file.entry.location.clone().into())
                     .collect(),
+            })
+            .collect(),
+        distinct_files: group
+            .distinct_files
+            .iter()
+            .map(|file| DuplicateFileDto {
+                location: file.entry.location.clone().into(),
+                modified_at: file.modified_at,
             })
             .collect(),
         distinct_locations: group

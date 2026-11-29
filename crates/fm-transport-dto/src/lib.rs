@@ -81,8 +81,9 @@ pub use chat::{
     ForkChatConversationRequestDto, RenameChatConversationRequestDto,
 };
 pub use checksum::{
-    ChecksumAlgorithmDto, ChecksumEntryDto, ChecksumFileDto, ChecksumPageDto, DuplicateGroupDto,
-    DuplicatePageDto, DuplicateStatsDto, HardlinkClusterDto, RenderChecksumFileRequestDto,
+    ChecksumAlgorithmDto, ChecksumEntryDto, ChecksumFileDto, ChecksumPageDto, DuplicateFileDto,
+    DuplicateGroupDto, DuplicatePageDto, DuplicateProgressDto, DuplicateScanStageDto,
+    DuplicateStatsDto, HardlinkClusterDto, RenderChecksumFileRequestDto,
     SaveChecksumFileRequestDto, SaveChecksumFileResponseDto, StartChecksumRequestDto,
     StartChecksumResponseDto, StartDuplicateScanRequestDto, StartDuplicateScanResponseDto,
     VerificationReportDto, VerificationResultDto, VerificationStatusDto,

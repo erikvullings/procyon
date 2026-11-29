@@ -32,7 +32,10 @@ use crate::duplicates::{
     DuplicateStage, ScanOutcome, find_duplicates_observed,
 };
 use crate::hash::{ChecksumAlgorithm, hash_entry};
-use crate::store::{ChecksumEntryResult, ChecksumResultsStore, DuplicateResultsStore};
+use crate::store::{
+    ChecksumEntryResult, ChecksumResultsStore, DuplicateResultsStore, DuplicateScanProgress,
+    DuplicateScanStage,
+};
 
 /// Maximum number of hashed entries buffered before a batch is flushed.
 const BATCH_SIZE: usize = 50;
@@ -492,15 +495,30 @@ fn checksum_payload(entry: &ChecksumEntryResult) -> ChecksumEntryPayload {
     }
 }
 
-/// Publishes an `operation.progress` event for each duplicate-detection stage.
-struct StageProgressObserver {
+/// Records each duplicate-detection stage's progress in the results store, and
+/// publishes an `operation.progress` event for the hashing stages.
+struct StageProgressObserver<'a> {
+    store: &'a DuplicateResultsStore,
+    scan_id: Uuid,
     events: EventBus,
     audience: EventAudience,
     operation_id: Option<OperationId>,
 }
 
-impl DuplicateObserver for StageProgressObserver {
+impl DuplicateObserver for StageProgressObserver<'_> {
     fn on_progress(&self, progress: DuplicateProgress) {
+        self.store.report_progress(
+            self.scan_id,
+            DuplicateScanProgress {
+                stage: match progress.stage {
+                    DuplicateStage::GroupBySize => DuplicateScanStage::GroupBySize,
+                    DuplicateStage::PartialHash => DuplicateScanStage::PartialHash,
+                    DuplicateStage::FullHash => DuplicateScanStage::FullHash,
+                },
+                files_processed: progress.files_processed,
+                files_total: progress.files_total,
+            },
+        );
         let Some(operation_id) = self.operation_id else {
             return;
         };
@@ -539,9 +557,19 @@ async fn run_duplicate_scan(
     audience: &EventAudience,
     providers: &ProviderRegistry,
 ) {
+    store.report_progress(
+        scan_id,
+        DuplicateScanProgress {
+            stage: DuplicateScanStage::Listing,
+            files_processed: 0,
+            files_total: 0,
+        },
+    );
     let candidates = collect_candidates(providers, &roots, options.show_hidden, cancellation).await;
 
     let observer = StageProgressObserver {
+        store,
+        scan_id,
         events: events.clone(),
         audience: audience.clone(),
         operation_id: options.operation_id,
@@ -644,13 +672,16 @@ pub async fn collect_candidates(
             }
             match entry.kind {
                 EntryKind::Directory => pending.push(entry.location),
-                EntryKind::File => candidates.push(DuplicateCandidate::new(
-                    EntryRef {
-                        id: entry.id,
-                        location: entry.location,
-                    },
-                    entry.size.unwrap_or(0),
-                )),
+                EntryKind::File => candidates.push(
+                    DuplicateCandidate::new(
+                        EntryRef {
+                            id: entry.id,
+                            location: entry.location,
+                        },
+                        entry.size.unwrap_or(0),
+                    )
+                    .with_modified_at(entry.modified_at),
+                ),
                 // Symlinks are leaves and are never hashed: following them
                 // would double-count their target and could escape the roots.
                 EntryKind::Symlink => {}

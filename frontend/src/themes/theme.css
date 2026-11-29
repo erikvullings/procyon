@@ -6229,87 +6229,79 @@ input[type="text"].fm-shortcuts-help-capture-input {
   transform: rotate(45deg);
 }
 
-/* Duplicate review panel (task 0077), docked below the panes. */
+/* Duplicate review (task 0077) lives in the results modal. Its group list is the
+   only region that scrolls inside the dialog; long lists stay within 40% of the window. */
 .duplicate-review {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  max-height: 40vh;
-  overflow-y: auto;
-  padding: 0.5rem 0.75rem;
-  font-size: var(--fm-type-label);
-  background: var(--fm-surface);
-  border-top: 1px solid var(--fm-border);
-}
-
-.duplicate-review__header {
-  display: flex;
-  gap: 0.75rem;
-  align-items: baseline;
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  padding-bottom: 0.25rem;
-  background: var(--fm-surface);
-}
-
-.duplicate-review__header h2 {
-  margin: 0;
-  font-size: var(--fm-type-title);
+  gap: var(--fm-space-3);
+  font-size: var(--fm-type-body);
 }
 
 .duplicate-review__summary {
+  margin: 0;
+  font-size: var(--fm-type-label);
   color: var(--fm-text-muted);
-}
-
-/* Pushes the trailing controls to the right edge of the header. */
-.duplicate-review__close {
-  margin-left: auto;
 }
 
 .duplicate-review__error {
   margin: 0;
-  padding: 0.3rem 0.5rem;
+  padding: var(--fm-space-2) var(--fm-space-3);
+  font-size: var(--fm-type-label);
   color: var(--fm-error);
   background: var(--fm-error-surface, rgb(255 0 0 / 8%));
+  border: 1px solid var(--fm-error);
   border-radius: var(--fm-radius);
 }
 
 .duplicate-review__warnings {
   margin: 0;
+  font-size: var(--fm-type-label);
   color: var(--fm-warning);
+}
+
+.duplicate-review__groups {
+  max-height: 40vh;
+  overflow-y: auto;
+  border: 1px solid var(--fm-border);
+  border-radius: var(--fm-radius);
+  padding: 0 var(--fm-space-3);
+  font-size: var(--fm-type-label);
+}
+
+.duplicate-review__group:last-child {
+  border-bottom: 0;
 }
 
 /* Checksum results (task 0077) live in a ModalPanel. The dialog body is the
    only vertical scroll region; the digest table scrolls sideways alone. */
 /* `fm-dense-modal` caps modals at 24rem, so this dialog must not carry it. */
 /* biome-ignore-start lint/complexity/noImportantStyles: overrides ModalPanel's inline styles */
-.modal.fm-checksum-modal {
+/* Results dialogs: the title and body share one scroll region above a fixed-height footer.
+   Nothing else scrolls, so no blank space can sit between the body and the footer. */
+.modal.fm-results-modal {
   --mm-modal-width: min(56rem, calc(100vw - 2rem));
   --mm-modal-max-width: min(56rem, calc(100vw - 2rem));
   width: min(56rem, calc(100vw - 2rem)) !important;
   max-width: min(56rem, calc(100vw - 2rem)) !important;
   max-height: calc(100vh - 2rem) !important;
+  overflow: hidden !important;
 }
 
-/* Only the open dialog (`.active`) becomes a flex column; a closed one must stay display: none. */
-.modal.fm-checksum-modal.active {
-  display: flex !important;
-  flex-direction: column;
+.modal.fm-results-modal .modal-content {
+  padding: var(--fm-space-4) !important;
+  max-height: calc(100vh - 2rem - 56px) !important;
+  overflow-y: auto !important;
 }
 /* biome-ignore-end lint/complexity/noImportantStyles: overrides ModalPanel's inline styles */
 
-.modal.fm-checksum-modal .modal-content {
+.modal.fm-results-modal .modal-content {
   padding: var(--fm-space-4) !important;
   /* Only when the window is too short for the whole dialog does the content scroll. */
   flex: 1 1 auto;
   min-height: 0;
   max-height: none !important;
   overflow-y: auto !important;
-}
-
-.modal.fm-checksum-modal .modal-footer {
-  flex: 0 0 auto;
 }
 
 .checksum-results {
@@ -6470,7 +6462,7 @@ input[type="text"].fm-shortcuts-help-capture-input {
   gap: var(--fm-space-2);
 }
 
-.modal.fm-checksum-modal .checksum-results__heading {
+.modal.fm-results-modal .checksum-results__heading {
   margin: 0;
   font-size: var(--fm-type-title);
   font-weight: 600;
@@ -6519,22 +6511,29 @@ input[type="text"].fm-shortcuts-help-capture-input {
   color: var(--fm-warning);
 }
 
-.duplicate-review__groups,
 .duplicate-review__copies {
   margin: 0;
   padding-left: 1rem;
   list-style: none;
 }
 
+.duplicate-review__groups {
+  margin: 0;
+  list-style: none;
+  padding: 0;
+}
+
+/* Padding sits on each group, so the titles and checkboxes clear the list border. */
 .duplicate-review__group {
-  padding: 0.4rem 0;
+  padding: 0.4rem var(--fm-space-3);
   border-bottom: 1px solid var(--fm-border);
 }
 
-.duplicate-review__group-title {
-  margin: 0 0 0.25rem;
-  font-size: var(--fm-type-label);
+.modal.fm-results-modal .duplicate-review__group-title {
+  margin: 0 0 var(--fm-space-1);
+  font-size: var(--fm-type-body);
   font-weight: 600;
+  line-height: 1.2;
 }
 
 .duplicate-review__reclaimable {
@@ -6542,12 +6541,94 @@ input[type="text"].fm-shortcuts-help-capture-input {
   color: var(--fm-text-muted);
 }
 
+.duplicate-review__copy {
+  display: flex;
+  align-items: center;
+  gap: var(--fm-space-2);
+  min-width: 0;
+  min-height: var(--fm-control-height-dense);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.duplicate-review__copy[data-disabled="true"] {
+  cursor: default;
+}
+
+/* The app's own tick box: the same 16px square whether ticked or not. */
+.duplicate-review__tick {
+  display: flex;
+  flex: 0 0 16px;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--fm-text-muted);
+  border-radius: var(--fm-radius-control);
+  cursor: inherit;
+}
+
+.duplicate-review__tick[aria-checked="true"] {
+  background-color: var(--fm-accent);
+  border-color: var(--fm-accent);
+}
+
+.duplicate-review__tick:focus-visible {
+  outline: 2px solid var(--fm-accent);
+  outline-offset: 1px;
+}
+
+.duplicate-review__tick[aria-disabled="true"] {
+  opacity: 0.5;
+}
+
+.duplicate-review__tick-mark {
+  display: block;
+  width: 4px;
+  height: 8px;
+  margin-top: -2px;
+  border: solid var(--fm-surface);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  visibility: hidden;
+}
+
+.duplicate-review__tick[aria-checked="true"] > .duplicate-review__tick-mark {
+  visibility: visible;
+}
+
 .duplicate-review__path {
-  font-family: var(--fm-font-mono, monospace);
-  word-break: break-all;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The folder truncates first, so the file name and date always stay readable. */
+.duplicate-review__folder {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fm-type-label);
+  color: var(--fm-text-muted);
+}
+
+.duplicate-review__modified {
+  flex: 0 0 auto;
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  font-size: var(--fm-type-label);
+  color: var(--fm-text-muted);
 }
 
 .duplicate-review__keep-hint {
+  flex: 0 0 auto;
+  font-size: var(--fm-type-label);
   color: var(--fm-text-muted);
 }
 
@@ -6566,11 +6647,9 @@ input[type="text"].fm-shortcuts-help-capture-input {
   color: var(--fm-text-muted);
 }
 
-.duplicate-review__footer {
-  position: sticky;
-  bottom: 0;
-  padding-top: 0.25rem;
-  background: var(--fm-surface);
+.duplicate-review__actions {
+  display: flex;
+  justify-content: flex-start;
 }
 
 /* Application uninstall review checklist (task 0148). */

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ChecksumEntry, DuplicateGroup, Location } from '../../models';
 import {
+  duplicateSelectionKeeping,
   findDigestMatches,
   initialChecksumState,
   initialDuplicateState,
@@ -266,5 +267,50 @@ describe('findDigestMatches', () => {
   it('reports every file sharing the digest', () => {
     const twin: ChecksumEntry = { ...a, relativePath: 'copy/a.txt' };
     expect(findDigestMatches([a, twin], ['sha256'], 'aaaa')).toHaveLength(2);
+  });
+});
+
+describe('duplicateSelectionKeeping', () => {
+  const copy = (uri: string, modifiedAt?: string) => ({
+    location: { providerId: 'local', uri },
+    ...(modifiedAt === undefined ? {} : { modifiedAt }),
+  });
+  const group = (distinctFiles: ReturnType<typeof copy>[]) =>
+    ({
+      fullHash: 'h',
+      size: 1,
+      hardlinkClusters: [],
+      distinctLocations: distinctFiles.map((file) => file.location),
+      distinctFiles,
+      reclaimableBytes: 1,
+    }) as unknown as DuplicateGroup;
+
+  it('ticks every copy except the newest', () => {
+    const groups = [
+      group([
+        copy('file:///a/old.md', '2025-01-01T00:00:00Z'),
+        copy('file:///b/new.md', '2026-01-01T00:00:00Z'),
+        copy('file:///c/mid.md', '2025-06-01T00:00:00Z'),
+      ]),
+    ];
+    expect([...duplicateSelectionKeeping(groups, 'newest')].sort()).toEqual([
+      'file:///a/old.md',
+      'file:///c/mid.md',
+    ]);
+  });
+
+  it('ticks every copy except the oldest', () => {
+    const groups = [
+      group([
+        copy('file:///a/old.md', '2025-01-01T00:00:00Z'),
+        copy('file:///b/new.md', '2026-01-01T00:00:00Z'),
+      ]),
+    ];
+    expect([...duplicateSelectionKeeping(groups, 'oldest')]).toEqual(['file:///b/new.md']);
+  });
+
+  it('keeps the first copy when no dates are known', () => {
+    const groups = [group([copy('file:///a.md'), copy('file:///b.md')])];
+    expect([...duplicateSelectionKeeping(groups, 'newest')]).toEqual(['file:///b.md']);
   });
 });

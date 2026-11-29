@@ -137,11 +137,20 @@ export function hardlinkClusterFromDto(dto: HardlinkClusterDto): HardlinkCluster
 }
 
 /** A set of byte-identical files. */
+/** One distinct copy within a duplicate group. */
+export interface DuplicateFile {
+  location: Location;
+  /** Last-modified time as an ISO-8601 string, when the provider reported one. */
+  modifiedAt?: string;
+}
+
 export interface DuplicateGroup {
   fullHash: string;
   size: number;
   hardlinkClusters: readonly HardlinkCluster[];
   distinctLocations: readonly Location[];
+  /** The distinct copies with their modification times. Absent on events from older builds. */
+  distinctFiles?: readonly DuplicateFile[];
   reclaimableBytes: number;
 }
 
@@ -151,6 +160,10 @@ export function duplicateGroupFromDto(dto: DuplicateGroupDto): DuplicateGroup {
     size: dto.size,
     hardlinkClusters: dto.hardlinkClusters.map(hardlinkClusterFromDto),
     distinctLocations: dto.distinctLocations,
+    distinctFiles: dto.distinctFiles.map((file) => ({
+      location: file.location,
+      ...(file.modifiedAt == null ? {} : { modifiedAt: file.modifiedAt }),
+    })),
     reclaimableBytes: dto.reclaimableBytes,
   };
 }
@@ -166,6 +179,16 @@ export interface DuplicateStats {
 }
 
 /** A bounded page of a duplicate scan's grouped results. */
+/** The stage a running duplicate scan is in. */
+export type DuplicateScanStage = 'listing' | 'groupBySize' | 'partialHash' | 'fullHash';
+
+/** A running duplicate scan's position; `filesTotal` is zero while unknown. */
+export interface DuplicateScanProgress {
+  stage: DuplicateScanStage;
+  filesProcessed: number;
+  filesTotal: number;
+}
+
 export interface DuplicatePage {
   scanId: string;
   roots: readonly Location[];
@@ -178,6 +201,7 @@ export interface DuplicatePage {
   hasMore: boolean;
   stats: DuplicateStats;
   warningsCount: number;
+  progress?: DuplicateScanProgress;
 }
 
 export function duplicatePageFromDto(dto: DuplicatePageDto): DuplicatePage {
@@ -193,6 +217,15 @@ export function duplicatePageFromDto(dto: DuplicatePageDto): DuplicatePage {
     hasMore: dto.hasMore,
     stats: dto.stats,
     warningsCount: dto.warningsCount,
+    ...(dto.progress == null
+      ? {}
+      : {
+          progress: {
+            stage: dto.progress.stage,
+            filesProcessed: dto.progress.filesProcessed,
+            filesTotal: dto.progress.filesTotal,
+          },
+        }),
   };
 }
 

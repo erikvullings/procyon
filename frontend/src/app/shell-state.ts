@@ -289,6 +289,8 @@ export function createShellState(client: FileManagerClient) {
     checksumState: initialChecksumState() as ChecksumState,
     /** Whether the checksum results modal is showing; a running job continues when it is closed. */
     checksumDialogOpen: false,
+    /** Whether the duplicate-review modal is showing; a running scan continues when it is closed. */
+    duplicateDialogOpen: false,
     checksumAutoOpen: readChecksumAutoOpen(),
     duplicateState: initialDuplicateState() as DuplicateState,
     /** Registered by `WorkspaceLayoutView` (task 0089): moves DOM focus into a pane so keyboard
