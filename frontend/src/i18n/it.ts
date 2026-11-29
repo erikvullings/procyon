@@ -1362,7 +1362,7 @@ export const it = {
       'Consente all’assistente di leggere questa cartella, le tue note e competenze, e pagine web',
     steps: 'Consultato',
     changedFile: 'Modificato {path}',
-    autoApprove: 'Automatico',
+    autoApprove: 'Auto',
     autoApproveHint:
       'Approvazione automatica: crea e modifica i file della cartella senza chiedere.',
     oneFileOnly: 'Seleziona un solo file per allegarne il contenuto.',

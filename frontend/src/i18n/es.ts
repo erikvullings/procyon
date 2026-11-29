@@ -1367,7 +1367,7 @@ export const es = {
       'Permite al asistente leer esta carpeta, tus notas y habilidades, y páginas web',
     steps: 'Consultado',
     changedFile: 'Modificó {path}',
-    autoApprove: 'Automático',
+    autoApprove: 'Auto',
     autoApproveHint: 'Aprobación automática: crear y editar archivos de la carpeta sin preguntar.',
     oneFileOnly: 'Selecciona un solo archivo para adjuntar su contenido.',
     fileTooLarge: 'El archivo seleccionado es demasiado grande para adjuntarlo.',

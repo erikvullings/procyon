@@ -50,6 +50,7 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'pane.sortDirectionLabel': 'all',
   'llmRoles.model': ['nl', 'pl'],
   // "Chat" is the same word in these languages.
+  'chat.autoApprove': 'all',
   'chat.title': ['de', 'es', 'fr', 'it', 'nl', 'pt'],
   'chat.assistant': ['fr'],
   'settings.llm': ['nl', 'pl'],
@@ -89,6 +90,8 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'button.details': ['nl', 'de'],
   'checksums.columnDigest': ['nl', 'de', 'it', 'pt'],
   'checksums.columnFile': ['it'],
+  // "Error:" is Spanish as well.
+  'checksums.errorLabel': ['es'],
   'checksums.sizeBytes': ['nl', 'de', 'es', 'it', 'pt', 'pl'],
   'checksums.verificationResultLine': ['nl', 'de', 'es', 'it', 'pt', 'pl'],
   'commandCategory.application': ['fr'],

@@ -1773,7 +1773,7 @@ export const nl = {
       'Laat de assistent deze map, je notities en vaardigheden, en webpagina’s lezen',
     steps: 'Opgezocht',
     changedFile: '{path} gewijzigd',
-    autoApprove: 'Automatisch',
+    autoApprove: 'Auto',
     autoApproveHint:
       'Automatisch goedkeuren: bestanden in de map zonder te vragen maken en wijzigen.',
     oneFileOnly: 'Selecteer één bestand om de inhoud toe te voegen.',

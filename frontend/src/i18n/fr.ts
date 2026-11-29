@@ -1369,7 +1369,7 @@ export const fr = {
       'Permet à l’assistant de lire ce dossier, vos notes et compétences, et des pages web',
     steps: 'Consulté',
     changedFile: '{path} modifié',
-    autoApprove: 'Automatique',
+    autoApprove: 'Auto',
     autoApproveHint:
       'Approbation automatique : créer et modifier des fichiers du dossier sans demander.',
     oneFileOnly: 'Sélectionnez un seul fichier pour joindre son contenu.',

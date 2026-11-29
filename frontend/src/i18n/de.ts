@@ -1381,7 +1381,7 @@ export const de = {
       'Lässt den Assistenten diesen Ordner, deine Notizen und Skills sowie Webseiten lesen',
     steps: 'Nachgeschlagen',
     changedFile: '{path} geändert',
-    autoApprove: 'Automatisch',
+    autoApprove: 'Auto',
     autoApproveHint:
       'Automatisch freigeben: Dateien im Ordner ohne Nachfrage erstellen und ändern.',
     oneFileOnly: 'Wähle genau eine Datei, um ihren Inhalt anzuhängen.',
