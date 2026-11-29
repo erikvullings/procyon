@@ -101,3 +101,4 @@ guidance in errors, loop detection and a way to measure any of it.
   ```
 
   Set `FM_AGENT_EVAL_API_KEY` if the endpoint requires bearer authentication.
+- 2026-11-29 claude: Follow-ups: 0366 records real exchanges as cassettes so the eval suite can replay them without hand-written scripts; 0369 runs full schema validation after the aliases and repair here.

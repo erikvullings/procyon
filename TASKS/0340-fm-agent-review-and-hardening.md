@@ -148,3 +148,4 @@ A two-axis review (coding standards and spec, `git diff 91c4cf86...HEAD`) found 
     - Non-`file:` chat tools folders: left to the provider, like every other server route
       (`validate_location` skips non-local providers).
 
+- 2026-11-29 claude: Follow-ups: 0367 replaces the binary `ToolEffect` with footprints so disjoint calls run together; 0369 adds full schema validation of arguments (after 0360 aliases).

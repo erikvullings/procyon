@@ -70,3 +70,4 @@ it.
     held command call, new question answers the call, native chat follow-ups); clippy clean.
   - Not verified against a live endpoint. Mistral-style endpoints that demand 9-character ids
     only see ids they issued themselves, since native calls always carry the endpoint's id.
+- 2026-11-29 claude: Follow-up: 0368 adds structured final answers on the same message model (output tool and reprompts); 0326 uses it.

@@ -77,3 +77,4 @@ unseen: Procyon's write rule (the person approves) stays.
     changed meanwhile, decline, auto-approve with secret and not-found errors); drawer test for
     the edit panel; terminal + i18n frontend tests 462; clippy `-D warnings` on fm-agent,
     fm-application, fm-transport-dto clean. Not tried in the running app.
+- 2026-11-29 claude: Follow-up: 0367 publishes the edit as a `FileChange` (host-only metadata) so diffs in the UI do not depend on text; the fingerprint is reused as the footprint identity.

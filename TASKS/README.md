@@ -564,7 +564,7 @@ subtask block (0299–0303) and the earlier corpus-themes follow-ups.
 - [x] 0323 First-run LLM endpoint detection *(backend, frontend, settings — loopback probes, first-run setup, and repeatable detection in Settings)*
 - [x] 0324 Chat tab in a pane *(backend, frontend, medium — general chat as a tab beside the editor, like the assistant; saved conversations per workspace; read-only context: folder listing, selection, one file's contents; done, browser pane not yet checked visually)*
 - [x] 0325 Image generation pane *(backend, frontend, low — chat-shaped pane: crumb bar of earlier generations, preview above, full-width prompt below, five single-choice controls in the status row (style, finish, size, quality, steps) plus a starting picture taken from the other pane's cursor; the image model is bound separately from chat and named "Image generation"; nothing written before Save; OpenAI-style and Model Studio task APIs; browser host walked in the mock build, Tauri host and a live generation not; needs 0322)*
-- [ ] 0326 Natural-language search *(backend, frontend, medium — describe a search in a sentence, reviewed as an editable structured query; needs 0322, 0324)*
+- [ ] 0326 Natural-language search *(backend, frontend, medium — describe a search in a sentence, reviewed as an editable structured query; needs 0322, 0324, 0368)*
 - [ ] 0327 Voice push-to-talk commands *(backend, frontend, desktop, low — local speech-to-text mapped to a whitelist of intents; file-changing intents always confirmed; needs 0324)*
 - [ ] 0328 Embeddings role consumer *(backend, semantic, settings, low — semantic indexing uses the embeddings role; cloud only with the allow-cloud flag and consent; reindex on model change; needs 0322)*
 - [x] 0329 Paste images into the chat *(backend, frontend, low — image paste for vision-capable chat endpoints; needs 0324, 0325; verified in the mock browser build)*
@@ -604,3 +604,8 @@ subtask block (0299–0303) and the earlier corpus-themes follow-ups.
 - [x] 0363 Read-only web_fetch tool for the assistants *(backend, agent — no prompt per fetch: step lines, one setting, no private addresses, exfiltration guard; browsing stays with skills)*
 - [x] 0364 Command approvals that explain what the command does *(frontend, backend, agent — model's explanation plus Procyon's own effects summary of shell lines and scripts; read-only scripts run without asking)*
 - [x] 0365 "Look things up" toggle, and local pages the person names *(frontend, backend, agent — tooltip; local hosts read only when named in the person's own words, metadata never; needs 0363)*
+- [ ] 0366 Recorded model exchanges for offline agent tests *(backend, agent, medium — cassette recorder and replay through `ScriptedModel`, redacted, opt-in via the eval runner; needs 0360)*
+- [ ] 0367 Tool footprints and structured file results *(backend, agent, frontend, medium — reads/writes footprints so disjoint calls run together; `FileChange` as host-only metadata for diffs; needs 0340, 0352)*
+- [ ] 0368 Structured final answers from agent turns *(backend, agent, medium — output schema with reprompts and no unvalidated answers; 0326 adopts it; needs 0341)*
+- [ ] 0369 Full JSON Schema validation of tool arguments *(backend, agent, low — validate after alias and repair, before the tool runs; needs 0360)*
+- [ ] 0370 Refreshable tool sources for the agent, including MCP *(backend, agent, settings, medium — generation tokens and liveness; MCP client with per-server trust and approval; needs 0339)*

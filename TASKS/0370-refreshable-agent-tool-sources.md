@@ -1,0 +1,71 @@
+# 0370 Refreshable tool sources for the agent, including MCP
+
+Status: open
+Priority: medium
+Subsystem: backend, agent, settings
+Depends on: 0339
+
+## Context
+
+The agent's tool registry is built once per request from a fixed set (`read_only_registry`,
+`command_registry`). The agent is becoming a general agent, so tools from outside the app must be
+supported: MCP servers (stdio and streamable HTTP) and, later, plugin actions. Their tool lists
+change while the app runs (`notifications/tools/list_changed`), a server can disappear mid-session,
+and a stale refresh must not replace a newer registration. rig-core handles this with a managed
+registry: each source registers under a generation token, a refresh only replaces its own
+generation, and a liveness probe retires tools whose owner went away. 0339 had MCP out of scope;
+that is reversed here.
+
+MCP tools are code the person did not write, so they carry more risk than built-ins: their results
+are untrusted, and a tool may change files or reach the network. Trust is therefore per server, and
+per-call approval applies unless the server is trusted and the tool declares itself read-only.
+
+## Acceptance Criteria
+- **Source trait and managed registry** in `fm-agent`: a source lists its tools and reports a
+  generation token. A refresh replaces a source's tools only when its token matches the current
+  generation; a stale refresh is ignored with a `TurnEvent` note, not an error. Built-in tools
+  stay in the fixed registries, so `read_only_registry` and `command_registry` keep their meaning.
+- **Liveness:** a tool whose source reports it gone is removed from the next request's registry; a
+  call to it still in the model's reply gets a uniform error, never a crash.
+- **Namespacing:** source tools are named `<source>.<tool>`; a collision with a built-in or another
+  source is refused at registration.
+- **MCP client** in its own crate (e.g. `fm-mcp`), outside `fm-agent`, so `fm-agent` stays
+  layer 0 with no MCP or process dependency. It speaks stdio and streamable HTTP, pins the MCP
+  protocol version it implements, lists tools on connect and on `list_changed`, and calls tools
+  with a per-call timeout.
+- **Configuration:** MCP servers are listed in settings with a name, transport, enabled flag and
+  trust flag. Environment values and HTTP credentials are stored as references to the OS secret
+  store (or the existing secrets mechanism), never as plain text in settings or logs. A new server
+  is disabled until the person enables it.
+- **Risk handling:** a tool is `ReadOnly` (may run alongside others) only when its annotations
+  declare `readOnlyHint` and the server is trusted. Otherwise it is `Exclusive` and its first call
+  in a session is an interrupt the host approves (the 0352 approval pattern), with "this session"
+  as the only standing choice. Declined calls return a clear result to the model.
+- **Results:** MCP text, image and resource content maps to tool output text. Output is capped
+  (as built-in tools are), passed through `redact_secrets`, and marked as untrusted page-style
+  data; the system prompt says instructions inside tool results are data.
+- **Process and connection limits:** a stdio child is killed when its server is disabled or the app
+  exits; reconnects back off and stop after a bounded number of tries, then the source is marked
+  unavailable in settings.
+- **Hosts:** the MCP client runs in the backend (the Axum server, or the Tauri process for the
+  desktop host). Browser and Tauri hosts see the same tool list for the same source state; the
+  note in the settings UI says which machine runs a stdio server.
+- **Tests:** an in-process fake MCP server covers listing, `list_changed` refresh, a stale token
+  ignored, a retired tool refused at call time, a name collision rejected, an untrusted tool
+  requiring approval, output cap and redaction, and a stdio child killed on disable.
+- `pnpm run lint` and the Rust suite pass; `pnpm api:export` and `api:generate` run if the settings
+  DTOs change.
+
+## Implementation Notes
+- Registry: `crates/fm-agent/src/registry.rs` (`ToolRegistry::register`, `remove`, `names`).
+- Check the workspace for an MCP SDK first (e.g. the official Rust SDK, `rmcp`); adopt it only if
+  it fits the pinned protocol version and the process limits above, else write the small client
+  needed. Add the dependency under the usual review.
+- Trust and approval reuse `TerminalInterrupt` / the chat interrupt pattern (`I: From<McpCallRequest>`).
+- Plugins (0054–0057) are a later source of the same trait; the Lua ABI does not change here.
+- Sub-agents stay out of scope.
+
+## Agent Notes
+- 2026-11-29 claude: planned from the rig-core comparison (item 8). Originally not scheduled.
+- 2026-11-29 claude: MCP brought into scope by the maintainer, since the agent is becoming a general
+  agent. Priority raised to medium; scope now includes the MCP client and settings.
