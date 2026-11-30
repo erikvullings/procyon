@@ -3,6 +3,7 @@
 //! answers in text only; the person decides whether a suggested command is run.
 
 use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::NoteProposalDto;
@@ -241,7 +242,7 @@ pub struct TerminalSavedSessionDto {
 }
 
 /// The files under a session's root, for `@` completion (task 0343).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct TerminalAssistFilesDto {
     /// Paths relative to the root with `/` separators; folders end with `/`.

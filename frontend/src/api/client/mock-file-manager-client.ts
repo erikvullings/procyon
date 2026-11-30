@@ -20,8 +20,10 @@ import type {
   CancelKnowledgeSearchRequest,
   ChatConversation,
   ChatConversationSummary,
+  ChatFiles,
   ChatReplyEvent,
   ChatReplyRequest,
+  ChatSkill,
   CheckpointSemanticModelMigrationRequest,
   ChecksumAlgorithm,
   ChecksumFile,
@@ -1323,6 +1325,14 @@ export class MockFileManagerClient implements FileManagerClient {
     return this.semanticClient.renameChatConversation(workspaceId, conversationId, title, signal);
   }
 
+  chatFiles(folder: string, signal?: AbortSignal): Promise<ChatFiles> {
+    return this.semanticClient.chatFiles(folder, signal);
+  }
+
+  chatSkills(folder: string | undefined, signal?: AbortSignal): Promise<readonly ChatSkill[]> {
+    return this.semanticClient.chatSkills(folder, signal);
+  }
+
   forkChatConversation(
     workspaceId: WorkspaceId,
     conversationId: string,
@@ -1330,6 +1340,15 @@ export class MockFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<ChatConversation> {
     return this.semanticClient.forkChatConversation(workspaceId, conversationId, keep, signal);
+  }
+
+  rewindChatConversation(
+    workspaceId: WorkspaceId,
+    conversationId: string,
+    keep: number,
+    signal?: AbortSignal,
+  ): Promise<ChatConversation> {
+    return this.semanticClient.rewindChatConversation(workspaceId, conversationId, keep, signal);
   }
 
   deleteChatConversation(

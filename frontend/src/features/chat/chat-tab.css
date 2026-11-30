@@ -3,6 +3,7 @@
    from the design tokens (DESIGN.md: Four Steps, Spacing, Two Densities, Cursor Supremacy). */
 
 .fm-chat {
+  --fm-chat-radius: 12px; /* rounder corners for the question and the composer */
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -22,7 +23,7 @@
   gap: var(--fm-space-2);
   box-sizing: border-box;
   min-width: 0;
-  height: var(--fm-row-height);
+  height: var(--fm-status-height, var(--fm-row-height));
   padding: 0 var(--fm-space-2);
   background: var(--fm-pane-breadcrumb-background, var(--fm-surface-elevated));
   color: var(--fm-text-muted);
@@ -268,7 +269,7 @@
   display: flex;
   flex: 1 1 0;
   flex-direction: column;
-  gap: var(--fm-space-2);
+  gap: var(--fm-space-3);
   min-height: 0;
   padding: var(--fm-space-2) var(--fm-space-1);
   overflow-y: auto;
@@ -294,33 +295,41 @@
   padding: 1px 8px;
 }
 
+/* Replies sit on the plain background; no label, frame or card around them. */
 .fm-chat-message {
   display: flex;
   flex-direction: column;
   gap: var(--fm-space-1);
-  padding: var(--fm-space-2) var(--fm-space-3);
-  border: 1px solid var(--fm-border);
-  border-radius: var(--fm-radius);
-  background: var(--fm-surface);
+  padding: 0 var(--fm-space-4);
 }
 
+/* A question is right-aligned at most 80% of the conversation's width, as in Claude Code. */
 .fm-chat-message-user {
-  margin-left: var(--fm-space-5);
+  align-self: flex-end;
+  max-width: 80%;
 }
 
-.fm-chat-message-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--fm-space-2);
-}
-
-/* Copy and fork sit together at the trailing edge of the message head. */
+/* Copy, edit and fork sit under the message and appear on hover or keyboard focus only. */
 .fm-chat-message-actions {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
+  color: var(--fm-text-muted);
   gap: var(--fm-space-1);
-  margin-left: auto;
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+  user-select: none;
+}
+
+.fm-chat-message:hover .fm-chat-message-actions,
+.fm-chat-message:focus-within .fm-chat-message-actions {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .fm-chat-message-actions {
+    opacity: 1;
+  }
 }
 
 .fm-chat-markdown > :first-child {
@@ -368,12 +377,26 @@
   gap: var(--fm-space-1);
 }
 
-.fm-chat-author {
-  color: var(--fm-text-muted);
-  font-size: var(--fm-type-label);
+/* The conversation reads in a light weight; the text the person sent keeps the body face. */
+.fm-chat-messages {
+  font-weight: 300;
+  user-select: text;
+  -webkit-user-select: text;
 }
 
-.fm-chat-text,
+.fm-chat-text {
+  margin: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* The question's text takes the composer's background, so the typed and the sent text read alike. */
+.fm-chat-message-user .fm-chat-text {
+  padding: var(--fm-space-3) var(--fm-space-4);
+  border-radius: var(--fm-chat-radius);
+  background: var(--fm-background);
+}
+
 .fm-chat-preview {
   margin: 0;
   white-space: pre-wrap;
@@ -401,9 +424,10 @@
   display: flex;
   flex-direction: column;
   gap: var(--fm-space-1);
-  padding: var(--fm-space-2);
+  margin: 0 var(--fm-space-4);
+  padding: var(--fm-space-2) var(--fm-space-2);
   border: 1px solid var(--fm-border);
-  border-radius: var(--fm-radius);
+  border-radius: var(--fm-chat-radius);
   background: var(--fm-background);
 }
 
@@ -422,9 +446,10 @@
   flex: 1 1 auto;
   box-sizing: border-box;
   min-width: 0;
-  min-height: calc(var(--fm-control-height) * 3);
+  max-height: 200px;
+  overflow-y: auto;
   margin: 0;
-  padding: var(--fm-space-1) var(--fm-space-2);
+  padding: var(--fm-space-2) var(--fm-space-3);
   border: 0;
   background: transparent;
   color: var(--fm-text);
@@ -494,4 +519,16 @@
   color: var(--fm-text-muted);
   cursor: pointer;
   font-size: 0.8125rem;
+}
+
+/* The message time sits left of the actions and pushes them to the trailing edge. */
+.fm-chat-time {
+  margin-right: auto;
+  font-size: var(--fm-type-label);
+  white-space: nowrap;
+}
+
+/* The composer is the anchor of its "/" and "@" menu. */
+.fm-chat-composer {
+  position: relative;
 }

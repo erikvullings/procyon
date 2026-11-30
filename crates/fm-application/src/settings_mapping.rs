@@ -203,6 +203,7 @@ pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
         assistant_web_access: settings.assistant_web_access,
         assistant_session_memory: settings.assistant_session_memory,
         terminal_hide_function_keys: settings.terminal_hide_function_keys,
+        show_function_keys: settings.show_function_keys,
         picture_info: PictureInfoSettingsDto {
             caption_fields: settings.picture_info.caption_fields,
             tooltip_enabled: settings.picture_info.tooltip_enabled,
@@ -476,6 +477,7 @@ pub(crate) fn settings_from_dto(settings: SettingsDto) -> Settings {
         assistant_web_access: settings.assistant_web_access,
         assistant_session_memory: settings.assistant_session_memory,
         terminal_hide_function_keys: settings.terminal_hide_function_keys,
+        show_function_keys: settings.show_function_keys,
         picture_info: PictureInfoSettings {
             caption_fields: settings.picture_info.caption_fields,
             tooltip_enabled: settings.picture_info.tooltip_enabled,

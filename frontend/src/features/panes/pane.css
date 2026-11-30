@@ -949,11 +949,23 @@ button.fm-breadcrumb-scheme:hover {
   min-height: 0;
 }
 
+/* The status strip is one row, or the title bar's height while the function-key bar is hidden
+ * (the bottom edge then needs its own room). Text stays vertically centred. */
+.fm-app-shell[data-function-keys="hidden"] {
+  --fm-status-height: 26px;
+}
+
+/* The terminal drawer's status line keeps its own 24px when the bar shows; hidden, it matches. */
+.fm-app-shell[data-function-keys="hidden"] .fm-terminal-statusbar {
+  min-height: var(--fm-status-height);
+}
+
 .fm-pane-status {
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 1rem;
-  min-height: var(--fm-row-height);
+  height: var(--fm-status-height, var(--fm-row-height));
+  min-height: var(--fm-status-height, var(--fm-row-height));
   align-items: center;
   border-top: 1px solid var(--fm-border);
   padding: 0 0.5rem;

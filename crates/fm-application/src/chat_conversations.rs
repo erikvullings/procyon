@@ -86,6 +86,9 @@ pub(crate) struct ChatMessage {
     /// redacted and bounded; the reply itself is `content` (task 0359).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub exchanges: Vec<Message>,
+    /// When the message was saved (RFC 3339, UTC); unset for messages saved before this was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<String>,
 }
 
 /// The summary that stands in for a conversation's oldest messages (task 0359).
@@ -304,6 +307,8 @@ impl ChatConversationService {
                     .take(AUTO_TITLE_CHARS)
                     .collect();
             }
+            let mut message = message;
+            message.created_at.get_or_insert_with(now);
             conversation.messages.push(message);
             conversation.updated_at = now();
             Ok(conversation.clone())
@@ -380,6 +385,30 @@ impl ChatConversationService {
             .or_default()
             .insert(fork.id, fork.clone());
         Ok(fork)
+    }
+
+    /// Drops the messages from `keep` on, in place ("rewind"): the conversation keeps its id and its
+    /// first `keep` messages. A summary that reaches past `keep` is dropped with them.
+    pub(crate) fn rewind(
+        &self,
+        workspace: Uuid,
+        id: Uuid,
+        keep: usize,
+    ) -> Result<ChatConversation, ChatConversationError> {
+        self.update(workspace, id, |conversation| {
+            if keep > conversation.messages.len() {
+                return Err(ChatConversationError::Invalid(
+                    "the rewind point is past the end of the conversation",
+                ));
+            }
+            conversation.messages.truncate(keep);
+            conversation.compaction = conversation
+                .compaction
+                .take()
+                .filter(|compaction| compaction.covered <= keep);
+            conversation.updated_at = now();
+            Ok(conversation.clone())
+        })
     }
 
     /// Applies a change to one conversation and saves that conversation only. A failed save leaves
@@ -510,6 +539,7 @@ pub(crate) fn conversation_to_dto(conversation: ChatConversation) -> ChatConvers
                 content: message.content,
                 context: message.context,
                 steps: message.steps,
+                created_at: message.created_at,
             })
             .collect(),
     }
@@ -532,6 +562,8 @@ mod tests {
             context: None,
             steps: Vec::new(),
             exchanges: Vec::new(),
+
+            created_at: None,
         }
     }
 
@@ -639,6 +671,8 @@ mod tests {
                         context: Some("Folder listing:\n- big.iso (4 GB)".to_owned()),
                         steps: Vec::new(),
                         exchanges: Vec::new(),
+
+                        created_at: None,
                     },
                 )
                 .unwrap();
@@ -817,6 +851,65 @@ mod tests {
                 "the fork point is past the end of the conversation"
             ))
         );
+    }
+
+    #[test]
+    fn a_rewind_cuts_the_conversation_in_place_and_drops_a_reaching_summary() {
+        let directory = tempdir().unwrap();
+        let service = store(directory.path());
+        let workspace = Uuid::new_v4();
+        let id = service.create(workspace).unwrap().id;
+        for text in ["one", "two", "three"] {
+            service.append(workspace, id, user(text)).unwrap();
+        }
+        service
+            .set_compaction(
+                workspace,
+                id,
+                ChatCompaction {
+                    summary: "About one to two.".into(),
+                    covered: 2,
+                },
+                3,
+            )
+            .unwrap();
+
+        let rewound = service.rewind(workspace, id, 2).unwrap();
+        assert_eq!(rewound.id, id);
+        let texts: Vec<String> = rewound.messages.iter().map(|m| m.content.clone()).collect();
+        assert_eq!(texts, vec!["one", "two"]);
+        assert!(rewound.compaction.is_some());
+        assert!(
+            service
+                .rewind(workspace, id, 1)
+                .unwrap()
+                .compaction
+                .is_none()
+        );
+        assert_eq!(
+            service.get(workspace, id).unwrap().messages.len(),
+            1,
+            "the rewind is saved"
+        );
+        assert_eq!(
+            service.rewind(workspace, id, 2),
+            Err(ChatConversationError::Invalid(
+                "the rewind point is past the end of the conversation"
+            ))
+        );
+    }
+
+    #[test]
+    fn appended_messages_are_stamped_when_they_are_saved() {
+        let directory = tempdir().unwrap();
+        let service = store(directory.path());
+        let workspace = Uuid::new_v4();
+        let id = service.create(workspace).unwrap().id;
+        let saved = service.append(workspace, id, user("hello")).unwrap();
+        let stamp = saved.messages[0].created_at.clone();
+        assert!(stamp.is_some(), "the message carries when it was saved");
+        let reloaded = service.get(workspace, id).unwrap();
+        assert_eq!(reloaded.messages[0].created_at, stamp);
     }
 
     #[test]

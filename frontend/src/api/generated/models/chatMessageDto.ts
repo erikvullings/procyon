@@ -15,6 +15,11 @@ export interface ChatMessageDto {
      * @nullable
      */
   context?: string | null;
+  /**
+     * When the message was saved (RFC 3339, UTC); absent for messages saved before this was kept.
+     * @nullable
+     */
+  createdAt?: string | null;
   /** Author of the message. */
   role: ChatRoleDto;
   /** What the tools looked up while the model wrote this reply, one line each. */

@@ -6,8 +6,10 @@ import type {
   CancelKnowledgeSearchRequest,
   ChatConversation,
   ChatConversationSummary,
+  ChatFiles,
   ChatReplyEvent,
   ChatReplyRequest,
+  ChatSkill,
   CheckpointSemanticModelMigrationRequest,
   CompleteSemanticModelMigrationRequest,
   ConfirmSemanticEnrolmentRequest,
@@ -1395,6 +1397,32 @@ export class MockSemanticClient implements SemanticClient {
       conversation.title = title.trim();
       return structuredClone(conversation);
     });
+  }
+
+  rewindChatConversation(
+    workspaceId: WorkspaceId,
+    conversationId: string,
+    keep: number,
+    signal?: AbortSignal,
+  ): Promise<ChatConversation> {
+    return this.ctx.perform('rewindChatConversation', signal, () => {
+      const record = chatRecord(this.ctx.chatConversations, workspaceId, conversationId);
+      const { conversation } = record;
+      if (!Number.isInteger(keep) || keep < 0 || keep > conversation.messages.length) {
+        throw new MockClientError('invalidRequest', 'The rewind point is past the end');
+      }
+      conversation.messages = conversation.messages.slice(0, keep);
+      conversation.updatedAt = new Date().toISOString();
+      return structuredClone(conversation);
+    });
+  }
+
+  chatFiles(_folder: string, signal?: AbortSignal): Promise<ChatFiles> {
+    return this.ctx.perform('chatFiles', signal, () => ({ files: [], truncated: false }));
+  }
+
+  chatSkills(_folder: string | undefined, signal?: AbortSignal): Promise<readonly ChatSkill[]> {
+    return this.ctx.perform('chatSkills', signal, () => []);
   }
 
   forkChatConversation(

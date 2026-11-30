@@ -234,8 +234,10 @@ export interface PaneContentContext {
     rename(key: string, conversationId: string, title: string): void;
     remove(key: string, conversationId: string): void;
     fork(key: string, keep: number): void;
+    rewind(key: string, keep: number): void;
     setThinking(key: string, effort: ThinkingEffort | undefined): void;
-    send(key: string, draft: string): void;
+    send(key: string, draft: string, skill?: string): void;
+    loadMenu(key: string): void;
     stop(key: string): void;
     retry(key: string): void;
     /** Answers a file change the reply waits for (task 0371). */
@@ -1297,7 +1299,10 @@ export function createPaneContentBuilder(
                 onDelete: (conversationId: string) =>
                   context.chatActions?.remove(chat.key, conversationId),
                 onFork: (keep: number) => context.chatActions?.fork(chat.key, keep),
-                onSend: (draft: string) => context.chatActions?.send(chat.key, draft),
+                onRewind: (keep: number) => context.chatActions?.rewind(chat.key, keep),
+                onSend: (draft: string, skill?: string) =>
+                  context.chatActions?.send(chat.key, draft, skill),
+                onLoadMenu: () => context.chatActions?.loadMenu(chat.key),
                 onStop: () => context.chatActions?.stop(chat.key),
                 onRetry: () => context.chatActions?.retry(chat.key),
                 onApprove: (approvalId: string, decision: FileApprovalDecision) =>

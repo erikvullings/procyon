@@ -270,6 +270,7 @@ export class MockContext {
     mcpServers: [],
     assistantSessionMemory: false,
     terminalHideFunctionKeys: true,
+    showFunctionKeys: true,
     semanticMaxSourceMib: 64,
     semanticThemeRootIds: [],
     quickFilterMatchMode: 'fuzzy',

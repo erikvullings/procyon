@@ -20,8 +20,10 @@ import type {
   CancelKnowledgeSearchRequest,
   ChatConversation,
   ChatConversationSummary,
+  ChatFiles,
   ChatReplyEvent,
   ChatReplyRequest,
+  ChatSkill,
   CheckpointSemanticModelMigrationRequest,
   ChecksumAlgorithm,
   ChecksumFile,
@@ -297,8 +299,11 @@ import {
   deleteChatConversation as requestChatConversationDelete,
   forkChatConversation as requestChatConversationFork,
   renameChatConversation as requestChatConversationRename,
+  rewindChatConversation as requestChatConversationRewind,
   listChatConversations as requestChatConversations,
+  listChatFiles as requestChatFiles,
   cancelChatReply as requestChatReplyCancel,
+  listChatSkills as requestChatSkills,
   cancelChecksums as requestChecksumCancel,
   renderChecksumFile as requestChecksumFileRender,
   saveChecksumFile as requestChecksumFileSave,
@@ -2949,6 +2954,31 @@ export class HttpFileManagerClient implements FileManagerClient {
     return response.data;
   }
 
+  async chatFiles(folder: string, signal?: AbortSignal): Promise<ChatFiles> {
+    const response = await requestChatFiles(
+      { folder },
+      signal === undefined ? undefined : { signal },
+    );
+    if (response.status !== 200) {
+      throw unexpectedResponseError('chatFiles', response.status);
+    }
+    return response.data;
+  }
+
+  async chatSkills(
+    folder: string | undefined,
+    signal?: AbortSignal,
+  ): Promise<readonly ChatSkill[]> {
+    const response = await requestChatSkills(
+      folder === undefined ? {} : { folder },
+      signal === undefined ? undefined : { signal },
+    );
+    if (response.status !== 200) {
+      throw unexpectedResponseError('chatSkills', response.status);
+    }
+    return response.data;
+  }
+
   async forkChatConversation(
     workspaceId: WorkspaceId,
     conversationId: string,
@@ -2963,6 +2993,24 @@ export class HttpFileManagerClient implements FileManagerClient {
     );
     if (response.status !== 200) {
       throw unexpectedResponseError('forkChatConversation', response.status);
+    }
+    return response.data;
+  }
+
+  async rewindChatConversation(
+    workspaceId: WorkspaceId,
+    conversationId: string,
+    keep: number,
+    signal?: AbortSignal,
+  ): Promise<ChatConversation> {
+    const response = await requestChatConversationRewind(
+      workspaceId,
+      conversationId,
+      { keep },
+      signal === undefined ? undefined : { signal },
+    );
+    if (response.status !== 200) {
+      throw unexpectedResponseError('rewindChatConversation', response.status);
     }
     return response.data;
   }

@@ -963,6 +963,8 @@ pub struct Settings {
     pub assistant_session_memory: bool,
     /// Whether the function-key bar is hidden while the terminal is open.
     pub terminal_hide_function_keys: bool,
+    /// Whether the function-key bar (F1-F8) is shown at all.
+    pub show_function_keys: bool,
     /// Picture captions under grid tiles and hover tooltips (task 0347).
     pub picture_info: PictureInfoSettings,
     /// The document hub virtual folder (task 0357).
@@ -1073,6 +1075,7 @@ impl Default for Settings {
             assistant_web_access: true,
             assistant_session_memory: false,
             terminal_hide_function_keys: true,
+            show_function_keys: true,
             picture_info: PictureInfoSettings::default(),
             mcp_servers: Vec::new(),
             document_hub: DocumentHubSettings::default(),

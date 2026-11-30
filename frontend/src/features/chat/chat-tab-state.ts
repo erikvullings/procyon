@@ -36,6 +36,11 @@ export interface ChatTabEntry {
   readonly workspaceId: string;
   conversations: ChatConversationSummary[];
   conversationId?: string | undefined;
+  /** The paths under the followed folder, for the "@" menu (task 0377). */
+  files?: string[] | undefined;
+  /** The skills the "/" menu offers, and the folder they were listed for (task 0377). */
+  skills?: { name: string; description: string }[] | undefined;
+  skillsFolder?: string | undefined;
   messages: ChatMessage[];
   attachments: ChatAttachment[];
   /** Images pasted for the next message; sent with it, never saved in the conversation. */

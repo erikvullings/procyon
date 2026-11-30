@@ -4,16 +4,16 @@
 
 use std::collections::VecDeque;
 
-use fm_agent::{NoteToolCall, SkillLocation, ToolOutcome, redact_secrets};
 use fm_domain::{EntryKind, Location};
 use fm_transport_dto::{ChatFailureDto, TerminalAssistFilesDto, TerminalAssistSkillDto};
 use fm_vfs::{ListOptions, ProviderRegistry};
 use tokio_util::sync::CancellationToken;
 
 use super::{Sessions, TerminalHost};
-use crate::agent_host::{SkillScope, chat_failure, project_context};
+use crate::agent_host::{
+    MAX_NOTE_SKILLS, SkillScope, chat_failure, invoked_skill_text, project_context,
+};
 use crate::chat::ChatGenerator;
-use crate::file_assistant::truncate_to_bytes;
 use crate::llm_profiles::{LlmChatGeneration, LlmRole, ReplyFormat};
 
 /// Most paths listed under a root.
@@ -34,10 +34,6 @@ const SKIPPED_FOLDERS: [&str; 9] = [
     "vendor",
     "coverage",
 ];
-/// Most notes offered for `/` completion.
-const MAX_NOTE_SKILLS: usize = 200;
-/// Longest skill text sent with an invoked skill, in bytes.
-const MAX_SKILL_TEXT: usize = 16 * 1024;
 /// Most bytes of conversation summarised by `/compact`.
 const MAX_COMPACTED_BYTES: usize = 200 * 1024;
 
@@ -141,38 +137,15 @@ pub(crate) async fn invoked_skill(
     working_directory: &str,
     name: &str,
 ) -> Option<String> {
-    let name = name.trim().trim_start_matches('/');
-    let project = project_context(
+    invoked_skill_text(
         terminal.skills,
         terminal.providers,
         terminal.notes,
-        working_directory,
+        Some(working_directory),
         name,
         SkillScope::HostWide,
     )
-    .await;
-    let mut catalogue = project.skills;
-    if catalogue.find(name).is_none()
-        && let Some(notes) = terminal.notes
-    {
-        catalogue.add_notes(notes.list_skills(MAX_NOTE_SKILLS).await);
-    }
-    let skill = catalogue.find(name)?;
-    let text = match &skill.location {
-        SkillLocation::Folder { .. } => skill.read_body().await?.ok()?,
-        SkillLocation::Note(path) => {
-            let notes = terminal.notes?;
-            match notes.run(NoteToolCall::Read { path: path.clone() }).await {
-                ToolOutcome::Output(output) => output.text,
-                ToolOutcome::Interrupt(_) => return None,
-            }
-        }
-    };
-    Some(format!(
-        "The person invoked the skill `{}` for this question; follow its instructions:\n{}",
-        skill.name,
-        redact_secrets(truncate_to_bytes(&text, MAX_SKILL_TEXT))
-    ))
+    .await
 }
 
 /// Replaces a session's conversation with a summary the model writes (`/compact`).

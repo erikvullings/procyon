@@ -141,6 +141,10 @@ const fn terminal_hide_function_keys_default() -> bool {
     true
 }
 
+const fn show_function_keys_default() -> bool {
+    true
+}
+
 fn terminal_shell_integration_default() -> TerminalShellIntegrationDto {
     TerminalShellIntegrationDto::Unset
 }
@@ -531,6 +535,9 @@ pub struct SettingsDto {
     /// Whether the function-key bar is hidden while the terminal is open.
     #[serde(default = "terminal_hide_function_keys_default")]
     pub terminal_hide_function_keys: bool,
+    /// Whether the function-key bar (F1-F8) is shown.
+    #[serde(default = "show_function_keys_default")]
+    pub show_function_keys: bool,
     /// Picture captions under grid tiles and hover tooltips (task 0347).
     #[serde(default)]
     pub picture_info: PictureInfoSettingsDto,

@@ -484,6 +484,35 @@
         }
       }
     },
+    "/api/v1/chat/files": {
+      "get": {
+        "summary": "The paths under a chat's folder, for `@` completion (task 0377).",
+        "operationId": "listChatFiles",
+        "parameters": [
+          {
+            "name": "folder",
+            "in": "query",
+            "description": "The folder the chat follows (a location URL)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The paths under the folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TerminalAssistFilesDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/chat/reply/cancel": {
       "post": {
         "summary": "Stops one running chat reply. The person's message stays saved; no reply is saved.",
@@ -526,6 +555,38 @@
               "application/x-ndjson": {
                 "schema": {
                   "$ref": "#/components/schemas/ChatReplyEventDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/chat/skills": {
+      "get": {
+        "summary": "The skills a chat in a folder can invoke with `/name`; a folder outside the accessible roots has none.",
+        "operationId": "listChatSkills",
+        "parameters": [
+          {
+            "name": "folder",
+            "in": "query",
+            "description": "The folder the chat follows (a location URL), if any",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The skills",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ChatSkillDto"
+                  }
                 }
               }
             }
@@ -11870,6 +11931,13 @@
             ],
             "description": "Read-only context the person attached to this message, exactly as it was sent."
           },
+          "createdAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "When the message was saved (RFC 3339, UTC); absent for messages saved before this was kept."
+          },
           "role": {
             "$ref": "#/components/schemas/ChatRoleDto",
             "description": "Author of the message."
@@ -12126,6 +12194,13 @@
             "type": "boolean",
             "description": "Asks again for the reply to the conversation's last message, which must be the person's.\nThe message is not saved a second time, and `content` and `context` are not used."
           },
+          "skill": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A skill the person invoked with `/name` for this question; its instructions go with the\nquestion (tasks 0343, 0377). Needs `tools_folder`, where the skill is looked up."
+          },
           "thinking": {
             "oneOf": [
               {
@@ -12165,6 +12240,29 @@
           "user",
           "assistant"
         ]
+      },
+      "ChatSkillDto": {
+        "type": "object",
+        "description": "A skill a chat can invoke with `/name` (task 0377).",
+        "required": [
+          "name",
+          "description",
+          "source"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "When to use it."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name typed after `/`."
+          },
+          "source": {
+            "type": "string",
+            "description": "`project`, `user` or `note`."
+          }
+        }
       },
       "CheckpointSemanticModelMigrationRequestDto": {
         "type": "object",
@@ -32088,6 +32186,27 @@
           "name": {
             "type": "string",
             "description": "Unique user-visible name."
+          }
+        }
+      },
+      "TerminalAssistFilesDto": {
+        "type": "object",
+        "description": "The files under a session's root, for `@` completion (task 0343).",
+        "required": [
+          "files",
+          "truncated"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths relative to the root with `/` separators; folders end with `/`."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "Whether the listing stopped at its bound."
           }
         }
       },

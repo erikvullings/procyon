@@ -48,6 +48,7 @@ describe('ChatTab header', () => {
         onRename: noop,
         onDelete: noop,
         onFork: noop,
+        onRewind: noop,
         onSend: noop,
         onStop: noop,
         onRetry: noop,
@@ -225,7 +226,7 @@ describe('ChatTab fork from here', () => {
     root.remove();
   });
 
-  function render(onFork: (keep: number) => void): void {
+  function render(onFork: (keep: number) => void, onRewind: (keep: number) => void = noop): void {
     m.render(
       root,
       m(ChatTab, {
@@ -243,6 +244,7 @@ describe('ChatTab fork from here', () => {
         onRename: noop,
         onDelete: noop,
         onFork,
+        onRewind,
         onSend: noop,
         onStop: noop,
         onRetry: noop,
@@ -274,6 +276,7 @@ describe('ChatTab fork from here', () => {
         onRename: noop,
         onDelete: noop,
         onFork: noop,
+        onRewind: noop,
         onSend: noop,
         onStop: noop,
         onRetry: noop,
@@ -312,7 +315,7 @@ describe('ChatTab fork from here', () => {
     const onFork = vi.fn();
     render(onFork);
     const question = root.querySelector(
-      '[aria-label="Fork: new chat from before this question"]',
+      '[aria-label="Edit: new chat from before this question"]',
     ) as HTMLButtonElement;
     question.click();
     expect(onFork).toHaveBeenLastCalledWith(0);
@@ -324,5 +327,25 @@ describe('ChatTab fork from here', () => {
       root.querySelector('[aria-label="Fork: new chat up to this reply"]') as HTMLButtonElement
     ).click();
     expect(onFork).toHaveBeenLastCalledWith(2);
+  });
+
+  it('rewinds only on the second click; a question goes back to the draft and a reply stays', () => {
+    const onRewind = vi.fn();
+    render(noop, onRewind);
+    // Fork, rewind, edit and copy are the question's actions, in that order.
+    const rewind = (): HTMLButtonElement =>
+      root.querySelectorAll('.fm-chat-message-actions button')[1] as HTMLButtonElement;
+    rewind().click();
+    expect(onRewind).not.toHaveBeenCalled();
+    render(noop, onRewind);
+    expect(rewind().getAttribute('aria-label')).toBe(
+      'Rewind: click again to delete this and later messages',
+    );
+    rewind().click();
+    expect(onRewind).toHaveBeenLastCalledWith(0);
+    render(noop, onRewind);
+    expect((root.querySelector('textarea') as HTMLTextAreaElement).value).toBe(
+      'Which files are large?',
+    );
   });
 });

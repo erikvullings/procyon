@@ -29,8 +29,10 @@ import type {
   CancelKnowledgeSearchRequest,
   ChatConversation,
   ChatConversationSummary,
+  ChatFiles,
   ChatReplyEvent,
   ChatReplyRequest,
+  ChatSkill,
   CheckpointSemanticModelMigrationRequest,
   ChecksumAlgorithm,
   ChecksumFile,
@@ -1858,6 +1860,14 @@ export class TauriFileManagerClient implements FileManagerClient {
     });
   }
 
+  chatFiles(folder: string, _signal?: AbortSignal): Promise<ChatFiles> {
+    return invoke<ChatFiles>('chat_files', { folder });
+  }
+
+  chatSkills(folder: string | undefined, _signal?: AbortSignal): Promise<readonly ChatSkill[]> {
+    return invoke<ChatSkill[]>('chat_skills', { folder: folder ?? null });
+  }
+
   forkChatConversation(
     workspaceId: WorkspaceId,
     conversationId: string,
@@ -1865,6 +1875,19 @@ export class TauriFileManagerClient implements FileManagerClient {
     _signal?: AbortSignal,
   ): Promise<ChatConversation> {
     return invoke<ChatConversation>('fork_chat_conversation', {
+      workspaceId,
+      conversationId,
+      request: { keep },
+    });
+  }
+
+  rewindChatConversation(
+    workspaceId: WorkspaceId,
+    conversationId: string,
+    keep: number,
+    _signal?: AbortSignal,
+  ): Promise<ChatConversation> {
+    return invoke<ChatConversation>('rewind_chat_conversation', {
       workspaceId,
       conversationId,
       request: { keep },

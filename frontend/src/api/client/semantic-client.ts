@@ -6,8 +6,10 @@ import type {
   CancelKnowledgeSearchRequest,
   ChatConversation,
   ChatConversationSummary,
+  ChatFiles,
   ChatReplyEvent,
   ChatReplyRequest,
+  ChatSkill,
   CheckpointSemanticModelMigrationRequest,
   CompleteSemanticModelMigrationRequest,
   ConfirmSemanticEnrolmentRequest,
@@ -379,8 +381,22 @@ export interface SemanticClient {
     signal?: AbortSignal,
   ): Promise<ChatConversation>;
 
+  /** The skills a chat can invoke with `/name`: the folder's, the person's own and the notes (task 0377). */
+  chatSkills(folder: string | undefined, signal?: AbortSignal): Promise<readonly ChatSkill[]>;
+
+  /** The paths under a chat's folder, for `@` completion (task 0377). */
+  chatFiles(folder: string, signal?: AbortSignal): Promise<ChatFiles>;
+
   /** A new conversation with the first `keep` messages of another; the original is unchanged. */
   forkChatConversation(
+    workspaceId: WorkspaceId,
+    conversationId: string,
+    keep: number,
+    signal?: AbortSignal,
+  ): Promise<ChatConversation>;
+
+  /** Drops the messages from `keep` on, in place; the conversation keeps its id. */
+  rewindChatConversation(
     workspaceId: WorkspaceId,
     conversationId: string,
     keep: number,

@@ -43,6 +43,12 @@ export interface ChatReplyRequestDto {
      * The message is not saved a second time, and `content` and `context` are not used.
      */
   retry?: boolean;
+  /**
+     * A skill the person invoked with `/name` for this question; its instructions go with the
+     * question (tasks 0343, 0377). Needs `tools_folder`, where the skill is looked up.
+     * @nullable
+     */
+  skill?: string | null;
   thinking?: ThinkingEffortDto | null;
   /**
      * A folder (a location URL) the model may look into with read-only tools, together with the

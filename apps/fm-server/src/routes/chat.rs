@@ -5,14 +5,14 @@ use std::convert::Infallible;
 use axum::{
     Json,
     body::{Body, Bytes},
-    extract::{Extension, Path, State},
+    extract::{Extension, Path, Query, State},
     http::{StatusCode, header},
     response::Response,
 };
 use fm_transport_dto::{
     CancelChatReplyRequestDto, ChatConversationDto, ChatConversationSummaryDto, ChatReplyEventDto,
-    ChatReplyRequestDto, FileApprovalAnswerDto, ForkChatConversationRequestDto,
-    RenameChatConversationRequestDto,
+    ChatReplyRequestDto, ChatSkillDto, FileApprovalAnswerDto, ForkChatConversationRequestDto,
+    RenameChatConversationRequestDto, RewindChatConversationRequestDto, TerminalAssistFilesDto,
 };
 use tokio::sync::mpsc;
 use tower_http::request_id::RequestId;
@@ -145,6 +145,88 @@ pub(crate) async fn fork_chat_conversation(
     state
         .service
         .fork_chat_conversation(workspace_id, conversation_id, request)
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+/// The paths under a chat's folder, for `@` completion (task 0377).
+#[utoipa::path(
+    get,
+    path = "/api/v1/chat/files",
+    operation_id = "listChatFiles",
+    params(("folder" = String, Query, description = "The folder the chat follows (a location URL)")),
+    responses((status = 200, description = "The paths under the folder", body = TerminalAssistFilesDto))
+)]
+pub(crate) async fn list_chat_files(
+    State(state): State<AppState>,
+    Query(query): Query<ChatFolderQuery>,
+) -> Json<TerminalAssistFilesDto> {
+    if !tools_folder_allowed(Some(query.folder.as_str()), &state.accessible_roots) {
+        return Json(TerminalAssistFilesDto::default());
+    }
+    Json(state.service.chat_files(&query.folder).await)
+}
+
+/// The skills a chat in a folder can invoke with `/name`; a folder outside the accessible roots has none.
+#[utoipa::path(
+    get,
+    path = "/api/v1/chat/skills",
+    operation_id = "listChatSkills",
+    params(("folder" = Option<String>, Query, description = "The folder the chat follows (a location URL), if any")),
+    responses((status = 200, description = "The skills", body = Vec<ChatSkillDto>))
+)]
+pub(crate) async fn list_chat_skills(
+    State(state): State<AppState>,
+    Query(query): Query<ChatSkillsQuery>,
+) -> Json<Vec<ChatSkillDto>> {
+    if !tools_folder_allowed(query.folder.as_deref(), &state.accessible_roots) {
+        return Json(Vec::new());
+    }
+    let access = state.semantic_access.clone();
+    Json(
+        state
+            .service
+            .chat_skills(&access, query.folder.as_deref())
+            .await,
+    )
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub(crate) struct ChatSkillsQuery {
+    folder: Option<String>,
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub(crate) struct ChatFolderQuery {
+    folder: String,
+}
+
+/// Drops the messages of a chat conversation from a point on, in place ("rewind").
+#[utoipa::path(
+    post,
+    path = "/api/v1/workspaces/{workspaceId}/chat/conversations/{conversationId}/rewind",
+    operation_id = "rewindChatConversation",
+    params(
+        ("workspaceId" = Uuid, Path, description = "The workspace that owns the conversation"),
+        ("conversationId" = Uuid, Path, description = "The conversation to rewind"),
+    ),
+    request_body = RewindChatConversationRequestDto,
+    responses(
+        (status = 200, description = "The conversation, cut short", body = ChatConversationDto),
+        (status = 400, description = "The rewind point is past the end", body = fm_transport_dto::ApplicationErrorDto),
+        (status = 404, description = "No such conversation", body = fm_transport_dto::ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn rewind_chat_conversation(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Path((workspace_id, conversation_id)): Path<(Uuid, Uuid)>,
+    Json(request): Json<RewindChatConversationRequestDto>,
+) -> Result<Json<ChatConversationDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    state
+        .service
+        .rewind_chat_conversation(workspace_id, conversation_id, request)
         .map(Json)
         .map_err(|error| ApiError::new(error, request_id))
 }

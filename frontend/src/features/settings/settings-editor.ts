@@ -554,6 +554,17 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                     m('.row', [
                       m(Switch, {
                         className: 'col s12 m6',
+                        label: t('settings', 'showFunctionKeys'),
+                        checked: activeDraft.showFunctionKeys,
+                        left: t('settings', 'off'),
+                        right: t('settings', 'on'),
+                        onchange: (checked: boolean) =>
+                          update(current, { showFunctionKeys: checked }),
+                      }),
+                    ]),
+                    m('.row', [
+                      m(Switch, {
+                        className: 'col s12 m6',
                         label: t('settings', 'toolbarLayout'),
                         checked: activeDraft.compactToolbar,
                         left: t('settings', 'toolbarFull'),

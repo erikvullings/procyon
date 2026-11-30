@@ -232,6 +232,62 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     m.redraw();
   }
 
+  /** The skills the "/" menu offers: those of the folder the chat follows, loaded once per folder. */
+  async function loadMenu(client: FileManagerClient, key: string): Promise<void> {
+    const entry = entryOf(key);
+    const folder = folderOf(key)?.view?.location?.uri;
+    // Listed once per folder; the person's own skills are listed even without one ("" for none).
+    const listedFor = folder ?? '';
+    if (entry === undefined || entry.skillsFolder === listedFor) return;
+    entry.skillsFolder = listedFor;
+    try {
+      const skills = await client.chatSkills(folder);
+      entry.skills = skills.map((skill) => ({ name: skill.name, description: skill.description }));
+    } catch {
+      entry.skills = [];
+    }
+    try {
+      entry.files = folder === undefined ? [] : (await client.chatFiles(folder)).files.slice();
+    } catch {
+      entry.files = [];
+    }
+    m.redraw();
+  }
+
+  /**
+   * Drops the messages from `keep` on in the open conversation, in place: the conversation keeps its
+   * id and the messages before the point.
+   */
+  async function rewindConversation(
+    client: FileManagerClient,
+    key: string,
+    keep: number,
+  ): Promise<void> {
+    const entry = entryOf(key);
+    const id = entry?.conversationId;
+    if (entry === undefined || id === undefined || entry.pendingRequestId !== undefined) return;
+    try {
+      const rewound = await client.rewindChatConversation(entry.workspaceId, id, keep);
+      entry.conversations = entry.conversations.map((summary) =>
+        summary.id === id
+          ? {
+              ...summary,
+              updatedAt: rewound.updatedAt,
+              messageCount: rewound.messages.length,
+            }
+          : summary,
+      );
+      entry.messages = [...rewound.messages];
+      entry.failure = undefined;
+      entry.error = undefined;
+      entry.partialReply = undefined;
+      entry.streamedText = undefined;
+    } catch {
+      entry.error = t('chat', 'rewindFailed');
+    }
+    m.redraw();
+  }
+
   async function deleteConversation(
     client: FileManagerClient,
     key: string,
@@ -260,13 +316,23 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
    * Sends the person's message with the attached context, and streams the reply. The message is
    * shown at once; a reply that was stopped, or superseded, is ignored.
    */
-  async function send(client: FileManagerClient, key: string, draft: string): Promise<void> {
+  async function send(
+    client: FileManagerClient,
+    key: string,
+    draft: string,
+    skill?: string,
+  ): Promise<void> {
     const entry = entryOf(key);
     if (entry === undefined || !canSendMessage(entry, draft)) return;
     const content = draft.trim();
     const context = contextForMessage(entry.attachments);
     entry.messages = [...entry.messages, { role: 'user', content, context }];
-    await streamReply(client, key, { content, context, retry: false });
+    await streamReply(client, key, {
+      content,
+      context,
+      retry: false,
+      ...(skill === undefined ? {} : { skill }),
+    });
   }
 
   /** Asks again for the reply to the last message, after a failure. The message is not saved twice. */
@@ -287,7 +353,12 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
   async function streamReply(
     client: FileManagerClient,
     key: string,
-    request: { content: string; context: string | null | undefined; retry: boolean },
+    request: {
+      content: string;
+      context: string | null | undefined;
+      retry: boolean;
+      skill?: string | undefined;
+    },
   ): Promise<void> {
     const entry = entryOf(key);
     const conversationId = entry?.conversationId;
@@ -326,6 +397,7 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
           context: request.context ?? null,
           retry: request.retry,
           ...(toolsFolder === undefined ? {} : { toolsFolder }),
+          ...(request.skill === undefined ? {} : { skill: request.skill }),
           ...(entry.thinking === undefined ? {} : { thinking: entry.thinking }),
           // Reading public pages is on unless the setting turns it off (task 0363).
           ...((shellState.currentSettings?.assistantWebAccess ?? true) ? { allowWeb: true } : {}),
@@ -663,7 +735,11 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
       void deleteConversation(client, key, id),
     fork: (client: FileManagerClient, key: string, keep: number) =>
       void forkConversation(client, key, keep),
-    send: (client: FileManagerClient, key: string, draft: string) => void send(client, key, draft),
+    rewind: (client: FileManagerClient, key: string, keep: number) =>
+      void rewindConversation(client, key, keep),
+    send: (client: FileManagerClient, key: string, draft: string, skill?: string) =>
+      void send(client, key, draft, skill),
+    loadMenu: (client: FileManagerClient, key: string) => void loadMenu(client, key),
     retry: (client: FileManagerClient, key: string) => void retry(client, key),
     stop,
     approve: (client: FileManagerClient, key: string, id: string, decision: FileApprovalDecision) =>

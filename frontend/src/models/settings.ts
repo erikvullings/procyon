@@ -302,6 +302,8 @@ export interface Settings {
   readonly assistantSessionMemory: boolean;
   /** Whether the function-key bar is hidden while the terminal is open. */
   readonly terminalHideFunctionKeys: boolean;
+  /** Whether the function-key bar (F1-F8) is shown. */
+  readonly showFunctionKeys: boolean;
   /** MCP servers whose tools the agent may use (task 0370). */
   readonly mcpServers: readonly McpServerSettings[];
   /** Remembers and restores the view (sort, columns, mode) chosen for each folder (task 0270). */

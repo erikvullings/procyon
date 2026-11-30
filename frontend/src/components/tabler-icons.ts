@@ -525,3 +525,24 @@ export const fileTextIcon = trustedStrokeIcon(
   '<path d="M14 3v4a1 1 0 0 0 1 1h4" /><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z" /><path d="M9 9l1 0" /><path d="M9 13l6 0" /><path d="M9 17l6 0" />',
   'fm-icon-file-text',
 );
+
+/** "arrow-back-up" — rewind: drop the messages from here on. */
+export const arrowBackUpIcon = trustedStrokeIcon(
+  '<path d="M9 14l-4 -4l4 -4" /><path d="M5 10h11a4 4 0 1 1 0 8h-1" />',
+  'fm-icon-arrow-back-up',
+);
+
+/** "copy" — copies the message text. */
+export const tablerCopyIcon = trustedStrokeIcon(
+  '<path d="M7 9.667a2.667 2.667 0 0 1 2.667 -2.667h8.666a2.667 2.667 0 0 1 2.667 2.667v8.666a2.667 2.667 0 0 1 -2.667 2.667h-8.666a2.667 2.667 0 0 1 -2.667 -2.667l0 -8.666" />' +
+    '<path d="M4.012 16.737a2.005 2.005 0 0 1 -1.012 -1.737v-10c0 -1.1 .9 -2 2 -2h10c.75 0 1.158 .385 1.5 1" />',
+  'fm-icon-copy-tabler',
+);
+
+/** "arrow-bear-left-2" — forks the conversation from a message. */
+export const arrowBearLeft2Icon = trustedStrokeIcon(
+  '<path d="M9 3h-5v5" />' +
+    '<path d="M4 3l7.536 7.536a5 5 0 0 1 1.464 3.534v6.93" />' +
+    '<path d="M20 5l-4.5 4.5" />',
+  'fm-icon-arrow-bear-left-2',
+);

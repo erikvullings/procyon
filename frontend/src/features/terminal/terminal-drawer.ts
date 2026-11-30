@@ -1,3 +1,13 @@
+import {
+  applyEntry,
+  composerMenu,
+  type MenuEntry,
+  type MenuTrigger,
+  matchingEntries,
+  movedIndex,
+  triggerAt,
+  typedInFull,
+} from '../composer/composer-menu';
 import '@xterm/xterm/css/xterm.css';
 
 import { FitAddon } from '@xterm/addon-fit';
@@ -169,6 +179,19 @@ export interface TerminalModels {
 interface CompletionCache {
   readonly root: string;
   readonly names: readonly string[];
+  stale: boolean;
+}
+
+/** A skill offered by `/`: its name and what it is for. */
+interface SkillListing {
+  readonly name: string;
+  readonly description: string;
+}
+
+/** The skills read for `/` completion in one root. */
+interface SkillCache {
+  readonly root: string;
+  readonly skills: readonly SkillListing[];
   stale: boolean;
 }
 
@@ -380,8 +403,12 @@ type LiveTerminal = {
   assistRoot: Location | undefined;
   /** The paths under the root, for `@` completion. */
   fileCache: CompletionCache | undefined;
-  /** The skill names for `/` completion. */
-  skillCache: CompletionCache | undefined;
+  /** The skills for `/` completion. */
+  skillCache: SkillCache | undefined;
+  /** The "/" and "@" menu: the highlighted entry, whether Escape closed it, and the caret. */
+  composerMenuIndex: number;
+  composerMenuDismissed: boolean;
+  composerCaret: number;
   /** The listing being read for `@` completion, shared by a prefetch and a Tab that follows. */
   fileLoad:
     | {
@@ -1474,7 +1501,8 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
     live.recallIndex = undefined;
     // Drawn and focused now, so the keys typed right after `#` land in the input, not the shell.
     m.redraw.sync();
-    prefetchMentionFiles(live);
+    live.composerCaret = live.composer.length;
+    prefetchMentionFiles(live, live.composerCaret);
   }
 
   /** Closes the chat input and gives the keyboard back to the shell. */
@@ -1570,7 +1598,7 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
     };
     if (typedSlash(line) !== undefined) {
       void skillNames(live, attrs.client, live.assistRoot ?? location)
-        .then((skills) => apply(completeSlash(line, slashNames(skills))))
+        .then((skills) => apply(completeSlash(line, slashNames(skills.map((skill) => skill.name)))))
         .catch(warn);
       return true;
     }
@@ -1617,6 +1645,36 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
     }
     const caret = input.selectionStart ?? text.length;
     const collapsed = caret === (input.selectionEnd ?? caret);
+    live.composerCaret = caret;
+    const menu = composerMenuOf(live);
+    if (plain && menu !== undefined && menu.entries.length > 0) {
+      const current = Math.min(live.composerMenuIndex, menu.entries.length - 1);
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        used();
+        live.composerMenuIndex = movedIndex(
+          current,
+          menu.entries.length,
+          event.key === 'ArrowDown' ? 1 : -1,
+        );
+        m.redraw();
+        return;
+      }
+      if (event.key === 'Escape') {
+        used();
+        live.composerMenuDismissed = true;
+        m.redraw();
+        return;
+      }
+      // A command typed in full is sent by Enter, not chosen again.
+      const entry = menu.entries[current];
+      const sends =
+        event.key === 'Enter' && entry !== undefined && typedInFull(menu.trigger, entry);
+      if ((event.key === 'Tab' || event.key === 'Enter') && !sends) {
+        used();
+        if (entry !== undefined) chooseComposerEntry(live, menu, entry);
+        return;
+      }
+    }
     if (plain && event.key === 'Enter') {
       used();
       submitComposer(live);
@@ -1674,29 +1732,84 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
    * ready by the time Tab is pressed (over SSH a large tree takes a while). Nothing is read when
    * the cached listing is still current.
    */
-  function prefetchMentionFiles(live: LiveTerminal): void {
+  function prefetchMentionFiles(live: LiveTerminal, caret: number): void {
     const attrs = currentAttrs;
     const location = attrs?.location;
-    if (attrs?.client.assistFiles === undefined || location === undefined) return;
-    if (!assistantOn() || !/(?:^|\s)@$/.test(live.composer ?? '')) return;
-    void treeFiles(live, attrs.client, live.assistRoot ?? location).catch((error: unknown) => {
-      console.warn('Reading the paths for @ completion failed.', error);
-      live.fileLoad = undefined;
-    });
+    if (attrs === undefined || location === undefined || !assistantOn()) return;
+    const root = live.assistRoot ?? location;
+    const trigger = triggerAt(live.composer ?? '', caret);
+    // The menu lists what it has read; the redraw shows it once the names arrive.
+    if (trigger?.kind === 'slash') {
+      void skillNames(live, attrs.client, root)
+        .then(() => m.redraw())
+        .catch((error: unknown) => console.warn('Reading the skills failed.', error));
+    } else if (trigger?.kind === 'mention' && attrs.client.assistFiles !== undefined) {
+      void treeFiles(live, attrs.client, root)
+        .then(() => m.redraw())
+        .catch((error: unknown) => {
+          console.warn('Reading the paths for @ completion failed.', error);
+          live.fileLoad = undefined;
+        });
+    }
   }
 
+  /** The "/" and "@" menu as it stands: the trigger at the caret, and what it offers (cached). */
+  function composerMenuOf(
+    live: LiveTerminal,
+  ): { readonly trigger: MenuTrigger; readonly entries: MenuEntry[] } | undefined {
+    if (live.composerMenuDismissed) return undefined;
+    const trigger = triggerAt(live.composer ?? '', live.composerCaret);
+    if (trigger === undefined) return undefined;
+    const entries: MenuEntry[] = [
+      ...SLASH_COMMANDS.map((name): MenuEntry => ({ kind: 'command', name, label: '' })),
+      ...(live.skillCache?.skills ?? []).map(
+        (skill): MenuEntry => ({ kind: 'skill', name: skill.name, label: skill.description }),
+      ),
+      ...(live.fileCache?.names ?? []).map(
+        (path): MenuEntry => ({ kind: 'file', name: path, label: '' }),
+      ),
+    ];
+    return { trigger, entries: matchingEntries(trigger, entries) };
+  }
+
+  /** Puts the chosen command, skill or path in the composer in place of what was typed after the trigger. */
+  function chooseComposerEntry(
+    live: LiveTerminal,
+    menu: { readonly trigger: MenuTrigger },
+    entry: MenuEntry,
+  ): void {
+    const next = applyEntry(live.composer ?? '', live.composerCaret, menu.trigger, entry);
+    live.composer = next.text;
+    live.composerCaret = next.caret;
+    live.composerMenuIndex = 0;
+    live.composerMenuDismissed = false;
+    live.composerFocus = true;
+    m.redraw();
+  }
+
+  /** The "/" and "@" menu above the composer. */
+  function composerMenuView(live: LiveTerminal) {
+    const menu = composerMenuOf(live);
+    if (menu === undefined) return undefined;
+    return composerMenu(
+      menu.entries,
+      live.composerMenuIndex,
+      (entry) => chooseComposerEntry(live, menu, entry),
+      t('terminal', 'composerMenu'),
+    );
+  }
   /** The skill names `/` completes in `root`, cached like the paths. */
   async function skillNames(
     live: LiveTerminal,
     client: TerminalClient,
     root: Location,
-  ): Promise<readonly string[]> {
+  ): Promise<readonly SkillListing[]> {
     const cached = live.skillCache;
-    if (cached !== undefined && cached.root === root.uri && !cached.stale) return cached.names;
-    const skills = (await client.assistSkills?.(root.uri)) ?? [];
-    const names = skills.map((skill) => skill.name);
-    live.skillCache = { root: root.uri, names, stale: false };
-    return names;
+    if (cached !== undefined && cached.root === root.uri && !cached.stale) return cached.skills;
+    const listed = (await client.assistSkills?.(root.uri)) ?? [];
+    const skills = listed.map((skill) => ({ name: skill.name, description: skill.description }));
+    live.skillCache = { root: root.uri, skills, stale: false };
+    return skills;
   }
 
   /** A `#` question: a `/` command runs here, `/skill rest` asks with that skill, else it is asked. */
@@ -2109,6 +2222,9 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
         assistRoot: undefined,
         fileCache: undefined,
         skillCache: undefined,
+        composerMenuIndex: 0,
+        composerMenuDismissed: false,
+        composerCaret: 0,
         fileLoad: undefined,
         models: [],
         savedSessions: [],
@@ -2309,6 +2425,7 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
     return m('.fm-terminal-composer-stack', [
       pendingView(live),
       m('.fm-terminal-composer', { class: busy ? 'fm-terminal-composer--busy' : undefined }, [
+        composerMenuView(live),
         m('span.fm-terminal-composer-mark', { 'aria-hidden': 'true' }, sparklesIcon({ size: 14 })),
         m('textarea.fm-terminal-composer-input', {
           rows: Math.min(6, text.split('\n').length),
@@ -2319,9 +2436,14 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
           oncreate: focus,
           onupdate: focus,
           oninput: (event: InputEvent) => {
-            live.composer = (event.target as HTMLTextAreaElement).value;
+            const field = event.target as HTMLTextAreaElement;
+            live.composer = field.value;
+            // The menu follows the end of the question, where the person types.
+            live.composerCaret = field.value.length;
+            live.composerMenuIndex = 0;
+            live.composerMenuDismissed = false;
             live.recallIndex = undefined;
-            prefetchMentionFiles(live);
+            prefetchMentionFiles(live, live.composerCaret);
           },
           onkeydown: (event: KeyboardEvent) => composerKey(live, event),
         }),

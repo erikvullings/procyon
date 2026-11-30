@@ -19,10 +19,10 @@ use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
 use fm_agent::{
-    FileTools, InstructionSource, MAX_INSTRUCTION_BYTES, Message, NoteProposal, NotesAccess,
-    SideModel, SideModelError, SkillCatalogue, SkillIndex, SkillRoots, StoreHandle, ToolCalling,
-    ToolOutput, WholeText, instruction_candidates, instructions_section, read_instructions,
-    render_text,
+    FileTools, InstructionSource, MAX_INSTRUCTION_BYTES, Message, NoteProposal, NoteToolCall,
+    NotesAccess, SideModel, SideModelError, SkillCatalogue, SkillIndex, SkillLocation, SkillRoots,
+    StoreHandle, ToolCalling, ToolOutcome, ToolOutput, WholeText, instruction_candidates,
+    instructions_section, read_instructions, redact_secrets, render_text,
 };
 use fm_transport_dto::{ChatFailureDto, NoteDraftDto, NoteProposalDto};
 use fm_vfs::ProviderRegistry;
@@ -42,6 +42,7 @@ pub(crate) use self::web::{NamedHost, WebReader, named_hosts};
 #[cfg(test)]
 pub(crate) use self::write::MAX_FILES_PER_QUESTION;
 use crate::chat::ChatGenerator;
+use crate::file_assistant::truncate_to_bytes;
 use crate::llm_profiles::{LlmChatGeneration, LlmProfileError, LlmRole, ReplyFormat};
 
 /// The local path of a `file:` location, or `None` for any other location.
@@ -262,6 +263,100 @@ pub(crate) struct ProjectContext {
     pub(crate) skills: SkillCatalogue,
     /// The prompt section with the `AGENTS.md`/`CLAUDE.md` instructions; empty without any.
     pub(crate) instructions: String,
+}
+
+/// Most notes searched for a skill invoked with `/name`, and offered for completion.
+pub(crate) const MAX_NOTE_SKILLS: usize = 200;
+/// Longest skill text sent with an invoked skill, in bytes.
+const MAX_SKILL_TEXT: usize = 16 * 1024;
+
+/// The folder whose skills a chat can use: the folder it follows; without one, on a desktop host,
+/// the person's home folder, which gives their own skills alone. `None` when neither applies.
+pub(crate) fn skills_directory(
+    working_directory: Option<&str>,
+    scope: SkillScope,
+) -> Option<String> {
+    match (working_directory, scope) {
+        (Some(folder), _) => Some(folder.to_owned()),
+        (None, SkillScope::HostWide) if !cfg!(test) => {
+            dirs::home_dir().map(|home| home.to_string_lossy().into_owned())
+        }
+        (None, _) => None,
+    }
+}
+
+/// The skills a chat can invoke with `/name`: the followed folder's, the person's own (on a desktop
+/// host) and the notes (task 0377).
+pub(crate) async fn list_skills(
+    index: &SkillIndex,
+    providers: &ProviderRegistry,
+    notes: Option<&dyn NotesAccess>,
+    working_directory: Option<&str>,
+    scope: SkillScope,
+) -> Vec<fm_transport_dto::ChatSkillDto> {
+    let mut catalogue = match skills_directory(working_directory, scope) {
+        Some(directory) => {
+            project_context(index, providers, notes, &directory, "", scope)
+                .await
+                .skills
+        }
+        None => SkillCatalogue::default(),
+    };
+    if let Some(notes) = notes {
+        catalogue.add_notes(notes.list_skills(MAX_NOTE_SKILLS).await);
+    }
+    catalogue
+        .skills()
+        .iter()
+        .map(|skill| fm_transport_dto::ChatSkillDto {
+            name: skill.name.clone(),
+            description: skill.description.clone(),
+            source: skill.source.label().to_owned(),
+        })
+        .collect()
+}
+
+/// The instructions of the skill invoked with `/name`, worded for the question; `None` when there is
+/// no such skill. Folder skills come first, then the person's own, then notes. Terminal and chat
+/// both use it (tasks 0343, 0377).
+pub(crate) async fn invoked_skill_text(
+    index: &SkillIndex,
+    providers: &ProviderRegistry,
+    notes: Option<&dyn NotesAccess>,
+    working_directory: Option<&str>,
+    name: &str,
+    scope: SkillScope,
+) -> Option<String> {
+    let name = name.trim().trim_start_matches('/');
+    let mut catalogue = match skills_directory(working_directory, scope) {
+        Some(directory) => {
+            project_context(index, providers, notes, &directory, name, scope)
+                .await
+                .skills
+        }
+        None => SkillCatalogue::default(),
+    };
+    if catalogue.find(name).is_none()
+        && let Some(notes) = notes
+    {
+        catalogue.add_notes(notes.list_skills(MAX_NOTE_SKILLS).await);
+    }
+    let skill = catalogue.find(name)?;
+    let text = match &skill.location {
+        SkillLocation::Folder { .. } => skill.read_body().await?.ok()?,
+        SkillLocation::Note(path) => {
+            let notes = notes?;
+            match notes.run(NoteToolCall::Read { path: path.clone() }).await {
+                ToolOutcome::Output(output) => output.text,
+                ToolOutcome::Interrupt(_) => return None,
+            }
+        }
+    };
+    Some(format!(
+        "The person invoked the skill `{}` for this question; follow its instructions:\n{}",
+        skill.name,
+        redact_secrets(truncate_to_bytes(&text, MAX_SKILL_TEXT))
+    ))
 }
 
 /// The skills and instructions for one request (task 0342). A local working folder: the

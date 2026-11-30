@@ -3545,6 +3545,28 @@ impl FileManagerService {
         ))
     }
 
+    /// The paths under a chat's folder, for `@` completion (task 0377).
+    pub async fn chat_files(&self, folder: &str) -> fm_transport_dto::TerminalAssistFilesDto {
+        crate::terminal_assist::files(&self.providers, folder).await
+    }
+
+    /// The skills a chat in a folder can invoke with `/name` (task 0377).
+    pub async fn chat_skills(
+        &self,
+        access: &SemanticAccessContext,
+        working_directory: Option<&str>,
+    ) -> Vec<fm_transport_dto::ChatSkillDto> {
+        let notes = self.assistant_notes(access, None).await;
+        crate::agent_host::list_skills(
+            &self.skill_index,
+            &self.providers,
+            Some(&notes),
+            working_directory,
+            chat_skill_scope(access),
+        )
+        .await
+    }
+
     /// Starts a new chat conversation with the first messages of another (task 0359); the
     /// original is not changed.
     pub fn fork_chat_conversation(
@@ -3557,6 +3579,20 @@ impl FileManagerService {
         Ok(crate::chat_conversations::conversation_to_dto(
             self.chat_conversations
                 .fork(workspace_id, conversation_id, keep)?,
+        ))
+    }
+
+    /// Drops the messages of a chat conversation from `request.keep` on; the conversation keeps its id.
+    pub fn rewind_chat_conversation(
+        &self,
+        workspace_id: Uuid,
+        conversation_id: Uuid,
+        request: fm_transport_dto::RewindChatConversationRequestDto,
+    ) -> Result<fm_transport_dto::ChatConversationDto, ApplicationError> {
+        let keep = usize::try_from(request.keep).unwrap_or(usize::MAX);
+        Ok(crate::chat_conversations::conversation_to_dto(
+            self.chat_conversations
+                .rewind(workspace_id, conversation_id, keep)?,
         ))
     }
 
@@ -3905,6 +3941,29 @@ impl FileManagerService {
         request: fm_transport_dto::ChatReplyRequestDto,
         on_event: &mut (dyn FnMut(fm_transport_dto::ChatReplyEventDto) + Send),
     ) {
+        let mut request = request;
+        // A skill the person invoked with `/name` goes with the question, under its attached context.
+        if let Some(name) = request.skill.take().filter(|name| !name.trim().is_empty())
+            && !request.retry
+        {
+            let notes = self
+                .assistant_notes(access, Some(request.workspace_id))
+                .await;
+            let text = crate::agent_host::invoked_skill_text(
+                &self.skill_index,
+                &self.providers,
+                Some(&notes),
+                request.tools_folder.as_deref(),
+                &name,
+                chat_skill_scope(access),
+            )
+            .await
+            .unwrap_or_else(|| format!("There is no skill called `{}`.", name.trim()));
+            request.context = Some(match request.context.take() {
+                Some(context) => format!("{context}\n\n{text}"),
+                None => text,
+            });
+        }
         if request.tools_folder.is_some() {
             self.ensure_mcp_started().await;
         }
@@ -3918,11 +3977,7 @@ impl FileManagerService {
         let tooling = notes.as_ref().map(|notes| crate::chat_agent::ChatTooling {
             providers: &self.providers,
             notes: Some(notes as &dyn fm_agent::NotesAccess),
-            skill_scope: if matches!(access, SemanticAccessContext::Host) {
-                crate::agent_host::SkillScope::HostWide
-            } else {
-                crate::agent_host::SkillScope::WorkingFolder
-            },
+            skill_scope: chat_skill_scope(access),
             skills: &self.skill_index,
             approvals: &self.file_approvals,
             grants: &self.chat_grants,
@@ -6102,6 +6157,16 @@ fn llm_loopback_opt_in(value: Option<&str>) -> bool {
             .as_deref(),
         Some("1") | Some("true") | Some("yes") | Some("on")
     )
+}
+
+/// Which skill folders a chat may read: a desktop host's own, or only the followed folder's on a
+/// server, which must not see the host's home folder (task 0377).
+fn chat_skill_scope(access: &SemanticAccessContext) -> crate::agent_host::SkillScope {
+    if matches!(access, SemanticAccessContext::Host) {
+        crate::agent_host::SkillScope::HostWide
+    } else {
+        crate::agent_host::SkillScope::WorkingFolder
+    }
 }
 
 #[cfg(test)]

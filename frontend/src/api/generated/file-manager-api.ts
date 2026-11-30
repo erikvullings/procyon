@@ -29,6 +29,7 @@ import type {
   ChatConversationSummaryDto,
   ChatReplyEventDto,
   ChatReplyRequestDto,
+  ChatSkillDto,
   CheckpointSemanticModelMigrationRequestDto,
   ChecksumFileDto,
   ChecksumPageDto,
@@ -134,6 +135,8 @@ import type {
   LinkDoctorPageDto,
   LinkOptionsDto,
   LinkOptionsRequestDto,
+  ListChatFilesParams,
+  ListChatSkillsParams,
   ListDirectoryChildrenRequest,
   ListDirectoryRequest,
   ListKnowledgeRootsRequestDto,
@@ -224,6 +227,7 @@ import type {
   RestartInterruptedTransferParams,
   ResumeSemanticCleanupRequestDto,
   ReviewConceptCandidateRequestDto,
+  RewindChatConversationRequestDto,
   RuntimeCapabilitiesDto,
   SaveChecksumFileRequestDto,
   SaveChecksumFileResponseDto,
@@ -293,6 +297,7 @@ import type {
   StructuredViewStatusDto,
   SyncPlanDto,
   SystemLocationDto,
+  TerminalAssistFilesDto,
   ToolbarLayoutDto,
   TransferConflictsDto,
   TransferConflictsRequestDto,
@@ -852,6 +857,49 @@ export const decideFileApproval = async (fileApprovalAnswerDto: FileApprovalAnsw
 
 
 
+export type listChatFilesResponse200 = {
+  data: TerminalAssistFilesDto
+  status: 200
+}
+
+export type listChatFilesResponseSuccess = (listChatFilesResponse200) & {
+  headers: Headers;
+};
+;
+
+export type listChatFilesResponse = (listChatFilesResponseSuccess)
+
+export const getListChatFilesUrl = (params: ListChatFilesParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/chat/files?${stringifiedParams}` : `/api/v1/chat/files`
+}
+
+/**
+ * @summary The paths under a chat's folder, for `@` completion (task 0377).
+ */
+export const listChatFiles = async (params: ListChatFilesParams, options?: Parameters<typeof fetchMutator>[1]): Promise<listChatFilesResponse> => {
+
+  return fetchMutator<listChatFilesResponse>(getListChatFilesUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
 export type cancelChatReplyResponse204 = {
   data: void
   status: 204
@@ -921,6 +969,49 @@ export const streamChatReply = async (chatReplyRequestDto: ChatReplyRequestDto, 
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json',Accept: 'application/x-ndjson' }, options?.headers),
     body: JSON.stringify(chatReplyRequestDto)
+  }
+);}
+
+
+
+export type listChatSkillsResponse200 = {
+  data: ChatSkillDto[]
+  status: 200
+}
+
+export type listChatSkillsResponseSuccess = (listChatSkillsResponse200) & {
+  headers: Headers;
+};
+;
+
+export type listChatSkillsResponse = (listChatSkillsResponseSuccess)
+
+export const getListChatSkillsUrl = (params?: ListChatSkillsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/chat/skills?${stringifiedParams}` : `/api/v1/chat/skills`
+}
+
+/**
+ * @summary The skills a chat in a folder can invoke with `/name`; a folder outside the accessible roots has none.
+ */
+export const listChatSkills = async (params?: ListChatSkillsParams, options?: Parameters<typeof fetchMutator>[1]): Promise<listChatSkillsResponse> => {
+
+  return fetchMutator<listChatSkillsResponse>(getListChatSkillsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 
@@ -11361,6 +11452,57 @@ export const forkChatConversation = async (workspaceId: string,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(forkChatConversationRequestDto)
+  }
+);}
+
+
+
+export type rewindChatConversationResponse200 = {
+  data: ChatConversationDto
+  status: 200
+}
+
+export type rewindChatConversationResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type rewindChatConversationResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type rewindChatConversationResponseSuccess = (rewindChatConversationResponse200) & {
+  headers: Headers;
+};
+export type rewindChatConversationResponseError = (rewindChatConversationResponse400 | rewindChatConversationResponse404) & {
+  headers: Headers;
+};
+
+export type rewindChatConversationResponse = (rewindChatConversationResponseSuccess | rewindChatConversationResponseError)
+
+export const getRewindChatConversationUrl = (workspaceId: string,
+    conversationId: string,) => {
+
+
+
+
+  return `/api/v1/workspaces/${workspaceId}/chat/conversations/${conversationId}/rewind`
+}
+
+/**
+ * @summary Drops the messages of a chat conversation from a point on, in place ("rewind").
+ */
+export const rewindChatConversation = async (workspaceId: string,
+    conversationId: string,
+    rewindChatConversationRequestDto: RewindChatConversationRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<rewindChatConversationResponse> => {
+
+  return fetchMutator<rewindChatConversationResponse>(getRewindChatConversationUrl(workspaceId,conversationId),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rewindChatConversationRequestDto)
   }
 );}
 

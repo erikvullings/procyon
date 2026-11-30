@@ -294,6 +294,8 @@ impl ChatService {
                     context,
                     steps: Vec::new(),
                     exchanges: Vec::new(),
+
+                    created_at: None,
                 },
             )?
         };
@@ -422,6 +424,8 @@ impl ChatService {
                 context: None,
                 steps,
                 exchanges,
+
+                created_at: None,
             },
         )?;
         Ok(text.to_owned())
@@ -848,6 +852,7 @@ mod tests {
             images: Vec::new(),
             retry: false,
             tools_folder: None,
+            skill: None,
             thinking: None,
             allow_web: false,
             allow_file_writes: false,
@@ -1149,6 +1154,8 @@ mod tests {
                 context: None,
                 steps: Vec::new(),
                 exchanges: Vec::new(),
+
+                created_at: None,
             });
         }
         let conversation = ChatConversation {
@@ -1566,6 +1573,8 @@ mod tests {
                             context: None,
                             steps: Vec::new(),
                             exchanges: Vec::new(),
+
+                            created_at: None,
                         },
                     )
                     .unwrap();
@@ -1615,6 +1624,8 @@ mod tests {
                             context: None,
                             steps: Vec::new(),
                             exchanges: Vec::new(),
+
+                            created_at: None,
                         },
                     )
                     .unwrap();

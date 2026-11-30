@@ -6049,6 +6049,7 @@ describe('AppShell', () => {
       assistantWebAccess: true,
       assistantSessionMemory: false,
       terminalHideFunctionKeys: true,
+      showFunctionKeys: true,
       schemaVersion: 2,
       theme: 'auto',
       language: 'en',

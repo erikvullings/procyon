@@ -78,7 +78,8 @@ pub use attributes::{
 pub use chat::{
     CancelChatReplyRequestDto, ChatConversationDto, ChatConversationSummaryDto, ChatFailureDto,
     ChatImageDto, ChatMessageDto, ChatReplyEventDto, ChatReplyRequestDto, ChatRoleDto,
-    ForkChatConversationRequestDto, RenameChatConversationRequestDto,
+    ChatSkillDto, ForkChatConversationRequestDto, RenameChatConversationRequestDto,
+    RewindChatConversationRequestDto,
 };
 pub use checksum::{
     ChecksumAlgorithmDto, ChecksumEntryDto, ChecksumFileDto, ChecksumPageDto, DuplicateFileDto,

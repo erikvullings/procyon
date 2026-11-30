@@ -126,6 +126,8 @@ export interface SettingsDto {
   semanticMaxSourceMib?: number;
   /** Indexed roots the corpus-themes view analyses; empty means the whole library (task 0298). */
   semanticThemeRootIds?: string[];
+  /** Whether the function-key bar (F1-F8) is shown. */
+  showFunctionKeys?: boolean;
   /** Show hidden entries by default. */
   showHiddenFiles: boolean;
   /** Size presentation. */

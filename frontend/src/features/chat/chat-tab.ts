@@ -1,16 +1,16 @@
 import m, { type FactoryComponent, type VnodeDOM } from 'mithril';
 import { MaterialBox } from 'mithril-materialized';
 import {
+  arrowBackUpIcon,
+  arrowBearLeft2Icon,
   boltIcon,
   checkIcon,
   chevronDownIcon,
   chevronRightIcon,
   closeIcon,
-  copyIcon,
   cornerDownLeftIcon,
   fileTextIcon,
   folderOpenIcon,
-  gitForkIcon,
   listIcon,
   messageCircleIcon,
   pencilIcon,
@@ -18,17 +18,36 @@ import {
   plusIcon,
   refreshIcon,
   settingsIcon,
+  tablerCopyIcon,
   trashIcon,
 } from '../../components/tabler-icons';
 import { tooltip } from '../../components/tooltip';
-import { t } from '../../i18n';
+import { getLocale, t } from '../../i18n';
 import type { ChatConversationSummary, FileApprovalDecision, ThinkingEffort } from '../../models';
 import { isThinkingEffort, THINKING_EFFORTS } from '../../models/llm-profile';
 import { handleTextareaLineKey } from '../../utilities/textarea-line-key';
+import {
+  applyEntry,
+  composerMenu,
+  type MenuEntry,
+  type MenuTrigger,
+  matchingEntries,
+  movedIndex,
+  triggerAt,
+  typedInFull,
+} from '../composer/composer-menu';
 import { safeMarkdownHtml } from '../editor/markdown-preview';
 import { diffView, fileApprovalCard } from '../file-approval/file-approval-card';
 import { thinkingLabel } from '../settings/llm-role-management';
 import { CHAT_IMAGE_MAX_COUNT, type PastedImage, pastedImageFiles } from './chat-image';
+import {
+  continueList,
+  convertTypedBullet,
+  type DraftEdit,
+  draftToMarkdown,
+  markdownToDraft,
+} from './chat-input-lists';
+import { parseSkillInvocation } from './chat-slash';
 import {
   type ChatAttachment,
   type ChatTabEntry,
@@ -39,7 +58,11 @@ import {
   type PastedText,
   pastePlaceholder,
 } from './chat-tab-state';
+import { fullDateTime, relativeTime } from './chat-time';
 import './chat-tab.css';
+
+/** The composer grows to this many pixels, then scrolls. */
+const MAX_INPUT_HEIGHT = 200;
 
 /** What the other pane has selected; the attach commands follow it (DESIGN.md "Status bar"). */
 export interface ChatFolderSelection {
@@ -62,7 +85,12 @@ export interface ChatTabAttrs {
   readonly onDelete: (conversationId: string) => void;
   /** Starts a new conversation with the first `keep` messages of the open one (task 0359). */
   readonly onFork: (keep: number) => void;
-  readonly onSend: (draft: string) => void;
+  /** Drops the messages from `keep` on in this conversation, in place; it keeps its id. */
+  readonly onRewind: (keep: number) => void;
+  /** Sends the message; `skill` is the skill the message starts with, when it names one. */
+  readonly onSend: (draft: string, skill?: string) => void;
+  /** Loads the skills the "/" menu offers for the folder the chat follows. */
+  readonly onLoadMenu?: () => void;
   readonly onStop: () => void;
   readonly onRetry: () => void;
   /** Answers a file change the reply waits for (task 0371). */
@@ -98,11 +126,18 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
   let listOpen = false;
   let renaming: { readonly id: string; title: string } | undefined;
   let confirmingDelete: string | undefined;
+  /** The message whose rewind waits for a second click; rewinding deletes what follows it. */
+  let confirmingRewind: number | undefined;
   let textarea: HTMLTextAreaElement | undefined;
   /** Where the caret goes once a redraw has put the inserted text in the field. */
   let caretAfterRedraw: number | undefined;
   /** Whether the conversation follows new text down; off once the person scrolls up to read. */
   let followReply = true;
+  /** The "/" menu: the highlighted entry, and whether the person closed it with Escape. */
+  let slashIndex = 0;
+  let slashDismissed = false;
+  /** Where the caret is in the draft, as the menu last saw it; the DOM caret lags a redraw. */
+  let composerCaret = 0;
   /** Long pastes held behind placeholders in the draft; they are restored when the message is sent. */
   let pastes: PastedText[] = [];
   let pasteCount = 0;
@@ -115,15 +150,192 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
   /** A model reply, rendered as Markdown and sanitized; the copy button still copies the source. */
   const reply = (text: string) => m('.fm-chat-markdown', m.trust(safeMarkdownHtml(text)));
 
+  /**
+   * The time and actions under a message; they show on hover or focus, as in Claude Code. A question
+   * has fork, rewind, edit and copy; a reply has fork and copy.
+   */
+  const messageActions = (
+    attrs: ChatTabAttrs,
+    message: ChatTabEntry['messages'][number],
+    index: number,
+  ) => {
+    const pending = attrs.entry.pendingRequestId !== undefined;
+    const isQuestion = message.role === 'user';
+    const armed = confirmingRewind === index;
+    const locale = getLocale();
+    const when = message.createdAt ?? undefined;
+    return m('.fm-chat-message-actions', [
+      when === undefined
+        ? undefined
+        : tooltip(
+            fullDateTime(when, locale),
+            m('time.fm-chat-time', { datetime: when }, relativeTime(when, Date.now(), locale)),
+          ),
+      iconButton(
+        t('chat', isQuestion ? 'forkQuestion' : 'forkReply'),
+        arrowBearLeft2Icon({ size: 14 }),
+        // A question forks from before it; a reply forks up to and with it.
+        () => attrs.onFork(isQuestion ? index : index + 1),
+        pending,
+      ),
+      // Rewinding deletes later messages, so the first click only arms it. A question goes back into
+      // the draft to send again; a reply stays in place.
+      isQuestion
+        ? iconButton(
+            t('chat', armed ? 'confirmRewind' : 'rewind'),
+            armed ? checkIcon({ size: 14 }) : arrowBackUpIcon({ size: 14 }),
+            () => {
+              if (!armed) {
+                confirmingRewind = index;
+                return;
+              }
+              confirmingRewind = undefined;
+              draft = markdownToDraft(message.content);
+              attrs.onRewind(index);
+            },
+            pending,
+          )
+        : undefined,
+      isQuestion
+        ? iconButton(
+            t('chat', 'editQuestion'),
+            pencilIcon({ size: 14 }),
+            () => {
+              draft = markdownToDraft(message.content);
+              attrs.onFork(index);
+            },
+            pending,
+          )
+        : undefined,
+      iconButton(t('chat', 'copy'), tablerCopyIcon({ size: 14 }), () => copyText(message.content)),
+    ]);
+  };
+
   const lastIsPersons = (entry: ChatTabEntry): boolean =>
     entry.messages[entry.messages.length - 1]?.role === 'user';
 
+  /** The commands the chat offers in its "/" menu, each enabled only when it can run now. */
+  const chatCommands = (attrs: ChatTabAttrs): MenuEntry[] => {
+    const pending = attrs.entry.pendingRequestId !== undefined;
+    const { selected, selectedFiles } = attrs.folderSelection;
+    const fileAttached = attrs.entry.attachments.some((attachment) => attachment.kind === 'file');
+    const commands: { readonly entry: MenuEntry; readonly enabled: boolean }[] = [
+      { entry: { kind: 'command', name: 'new', label: t('chat', 'newChat') }, enabled: !pending },
+      {
+        entry: { kind: 'command', name: 'folder', label: t('chat', 'attachFolder') },
+        enabled: !pending && attrs.folderAvailable,
+      },
+      {
+        entry: { kind: 'command', name: 'selection', label: t('chat', 'attachSelection') },
+        enabled: !pending && selected > 0,
+      },
+      {
+        entry: { kind: 'command', name: 'file', label: t('chat', 'attachFileContents') },
+        enabled: !pending && selectedFiles === 1 && !fileAttached,
+      },
+      {
+        entry: { kind: 'command', name: 'auto', label: t('chat', 'autoApproveHint') },
+        enabled: !pending && attrs.folderAvailable,
+      },
+      {
+        entry: { kind: 'command', name: 'settings', label: t('chat', 'openSettings') },
+        enabled: attrs.onOpenSettings !== undefined,
+      },
+    ];
+    return commands.filter((command) => command.enabled).map((command) => command.entry);
+  };
+
+  /** The menu as it stands: the trigger the caret is in, and what it offers; `undefined` when closed. */
+  const menuState = (
+    attrs: ChatTabAttrs,
+  ): { readonly trigger: MenuTrigger; readonly entries: MenuEntry[] } | undefined => {
+    if (slashDismissed) return undefined;
+    const trigger = triggerAt(draft, composerCaret);
+    if (trigger === undefined) return undefined;
+    const entries: MenuEntry[] = [
+      ...chatCommands(attrs),
+      ...(attrs.entry.skills ?? []).map(
+        (skill): MenuEntry => ({ kind: 'skill', name: skill.name, label: skill.description }),
+      ),
+      ...(attrs.entry.files ?? []).map(
+        (path): MenuEntry => ({ kind: 'file', name: path, label: '' }),
+      ),
+    ];
+    return { trigger, entries: matchingEntries(trigger, entries) };
+  };
+
+  /** Runs a command, or puts the chosen file or skill into the draft in place of what was typed. */
+  const chooseEntry = (entry: MenuEntry, trigger: MenuTrigger, attrs: ChatTabAttrs): void => {
+    slashIndex = 0;
+    slashDismissed = false;
+    if (entry.kind !== 'command') {
+      const next = applyEntry(draft, composerCaret, trigger, entry);
+      draft = next.text;
+      caretAfterRedraw = next.caret;
+      composerCaret = next.caret;
+      return;
+    }
+    draft = '';
+    switch (entry.name) {
+      case 'new':
+        attrs.onNew();
+        return;
+      case 'folder':
+        draft = attrs.onAttachFolder()?.text ?? '';
+        break;
+      case 'selection':
+        draft = attrs.onAttachSelection()?.text ?? '';
+        break;
+      case 'file':
+        attrs.onAttachFileContents();
+        break;
+      case 'auto':
+        attrs.onToggleAutoApprove();
+        break;
+      case 'settings':
+        attrs.onOpenSettings?.();
+        break;
+    }
+    caretAfterRedraw = draft.length;
+    composerCaret = draft.length;
+  };
+
+  /** The "/" and "@" menu above the composer. */
+  const menuView = (attrs: ChatTabAttrs) => {
+    const menu = menuState(attrs);
+    if (menu === undefined) return undefined;
+    return composerMenu(
+      menu.entries,
+      slashIndex,
+      (entry) => chooseEntry(entry, menu.trigger, attrs),
+      t('chat', 'slashMenu'),
+    );
+  };
+
   const submit = (attrs: ChatTabAttrs): void => {
     if (!canSendMessage(attrs.entry, draft)) return;
+    const { skill, text } = parseSkillInvocation(
+      draftToMarkdown(expandPastes(draft, pastes)),
+      (attrs.entry.skills ?? []).map((item) => item.name),
+    );
+    // A skill needs a question to answer.
+    if (skill !== undefined && text.trim() === '') return;
     followReply = true;
-    attrs.onSend(expandPastes(draft, pastes));
+    attrs.onSend(text, skill);
     draft = '';
     pastes = [];
+  };
+
+  /** Applies a list edit to the draft and puts the caret where the edit leaves it. */
+  const applyDraftEdit = (edit: DraftEdit): void => {
+    draft = edit.text;
+    caretAfterRedraw = edit.caret;
+  };
+
+  /** Grows the field with its text, one line at first, up to a limit; then it scrolls. */
+  const fitHeight = (field: HTMLTextAreaElement): void => {
+    field.style.height = 'auto';
+    field.style.height = `${Math.min(field.scrollHeight, MAX_INPUT_HEIGHT)}px`;
   };
 
   /** Inserts text where the caret is, replacing any selected text in the draft. */
@@ -411,33 +623,6 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
               },
               entry.messages.map((message, index) =>
                 m(`.fm-chat-message.fm-chat-message-${message.role}`, [
-                  m('.fm-chat-message-head', [
-                    m(
-                      'span.fm-chat-author',
-                      t('chat', message.role === 'user' ? 'you' : 'assistant'),
-                    ),
-                    // Copy and fork share one group at the trailing edge of the head.
-                    m('.fm-chat-message-actions', [
-                      iconButton(t('chat', 'copy'), copyIcon({ size: 14 }), () =>
-                        copyText(message.content),
-                      ),
-                      // From a question: the history before it, with the question in the draft to
-                      // ask again or change. From a reply: the history up to and with it.
-                      iconButton(
-                        t('chat', message.role === 'user' ? 'forkQuestion' : 'forkReply'),
-                        gitForkIcon({ size: 14 }),
-                        () => {
-                          if (message.role === 'user') {
-                            draft = message.content;
-                            attrs.onFork(index);
-                          } else {
-                            attrs.onFork(index + 1);
-                          }
-                        },
-                        entry.pendingRequestId !== undefined,
-                      ),
-                    ]),
-                  ]),
                   message.steps && message.steps.length > 0
                     ? m(
                         '.fm-chat-steps',
@@ -447,13 +632,14 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
                     : undefined,
                   message.role === 'assistant'
                     ? reply(message.content)
-                    : m('pre.fm-chat-text', message.content),
+                    : m('.fm-chat-text', markdownToDraft(message.content)),
                   message.context
                     ? m('details.fm-chat-context', [
                         m('summary', t('chat', 'attachedContext')),
                         m('pre.fm-chat-preview', message.context),
                       ])
                     : undefined,
+                  messageActions(attrs, message, index),
                 ]),
               ),
               entry.steps && entry.steps.length > 0
@@ -481,14 +667,12 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
               ),
               entry.streamedText
                 ? m('.fm-chat-message.fm-chat-message-assistant.fm-chat-streaming', [
-                    m('span.fm-chat-author', t('chat', 'assistant')),
                     reply(entry.streamedText),
                   ])
                 : undefined,
               // A reply cut short by a failure stays visible, so nothing that streamed is lost.
               !pending && entry.partialReply
                 ? m('.fm-chat-message.fm-chat-message-assistant.fm-chat-partial', [
-                    m('span.fm-chat-author', t('chat', 'assistant')),
                     reply(entry.partialReply),
                   ])
                 : undefined,
@@ -535,6 +719,7 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
                 },
               },
               [
+                menuView(attrs),
                 entry.attachments.length === 0 && attrs.images.length === 0
                   ? undefined
                   : m('.fm-chat-pills', { role: 'list', 'aria-label': t('chat', 'willSend') }, [
@@ -581,23 +766,81 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
                     placeholder: t('chat', 'placeholder'),
                     value: draft,
                     disabled: pending || entry.conversationId === undefined,
+                    rows: 1,
                     oncreate: ({ dom }: VnodeDOM) => {
                       textarea = dom as HTMLTextAreaElement;
+                      fitHeight(textarea);
                     },
                     onupdate: ({ dom }: VnodeDOM) => {
+                      fitHeight(dom as HTMLTextAreaElement);
                       if (caretAfterRedraw === undefined) return;
                       const caret = caretAfterRedraw;
                       caretAfterRedraw = undefined;
+                      composerCaret = caret;
                       (dom as HTMLTextAreaElement).setSelectionRange(caret, caret);
                     },
                     onfocus: () => attrs.onPrepareImagePaste(),
                     oninput: (event: Event) => {
-                      draft = (event.target as HTMLTextAreaElement).value;
+                      const field = event.target as HTMLTextAreaElement;
+                      draft = field.value;
+                      composerCaret = field.selectionStart ?? draft.length;
+                      // A dash typed at the start of a line becomes a bullet, in place.
+                      const bullet = convertTypedBullet(
+                        draft,
+                        field.selectionStart ?? draft.length,
+                      );
+                      if (bullet !== undefined) applyDraftEdit(bullet);
+                      // Typing "/" or "@" opens the menu, and loads what it offers.
+                      slashIndex = 0;
+                      slashDismissed = false;
+                      if (triggerAt(draft, field.selectionStart ?? draft.length) !== undefined) {
+                        attrs.onLoadMenu?.();
+                      }
                     },
                     onkeydown: (event: KeyboardEvent) => {
+                      composerCaret =
+                        (event.currentTarget as HTMLTextAreaElement).selectionStart ?? draft.length;
+                      const menu = menuState(attrs);
+                      if (menu !== undefined && menu.entries.length > 0) {
+                        const current = Math.min(slashIndex, menu.entries.length - 1);
+                        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                          event.preventDefault();
+                          slashIndex = movedIndex(
+                            current,
+                            menu.entries.length,
+                            event.key === 'ArrowDown' ? 1 : -1,
+                          );
+                          return;
+                        }
+                        if (event.key === 'Escape') {
+                          event.preventDefault();
+                          slashDismissed = true;
+                          return;
+                        }
+                        // A command typed in full is sent by Enter, not chosen again.
+                        const entry = menu.entries[current];
+                        const sends =
+                          event.key === 'Enter' &&
+                          (event.shiftKey ||
+                            event.isComposing ||
+                            (entry !== undefined && typedInFull(menu.trigger, entry)));
+                        if ((event.key === 'Tab' || event.key === 'Enter') && !sends) {
+                          event.preventDefault();
+                          if (entry !== undefined) chooseEntry(entry, menu.trigger, attrs);
+                          return;
+                        }
+                      }
                       if (handleTextareaLineKey(event, event.currentTarget as HTMLTextAreaElement))
                         return;
                       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+                        const field = event.currentTarget as HTMLTextAreaElement;
+                        // Enter on a list item starts the next item; on an empty one, it ends the list.
+                        const next = continueList(field.value, field.selectionStart ?? 0);
+                        if (next !== undefined) {
+                          event.preventDefault();
+                          applyDraftEdit(next);
+                          return;
+                        }
                         event.preventDefault();
                         submit(attrs);
                       }

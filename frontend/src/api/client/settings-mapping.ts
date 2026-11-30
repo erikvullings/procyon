@@ -75,6 +75,7 @@ export function settingsFromDto(settings: SettingsDto): Settings {
     assistantWebAccess: settings.assistantWebAccess ?? true,
     assistantSessionMemory: settings.assistantSessionMemory ?? false,
     terminalHideFunctionKeys: settings.terminalHideFunctionKeys ?? true,
+    showFunctionKeys: settings.showFunctionKeys ?? true,
     mcpServers: (settings.mcpServers ?? []).map(mcpServerFromDto),
     pictureInfo: settings.pictureInfo ?? DEFAULT_PICTURE_INFO_SETTINGS,
     documentHub: { ...DEFAULT_DOCUMENT_HUB_SETTINGS, ...settings.documentHub },

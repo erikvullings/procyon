@@ -32,6 +32,9 @@ pub struct ChatMessageDto {
     /// What the tools looked up while the model wrote this reply, one line each.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<String>,
+    /// When the message was saved (RFC 3339, UTC); absent for messages saved before this was kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<String>,
 }
 
 /// A saved conversation without its messages, for the conversation list.
@@ -82,6 +85,26 @@ pub struct ForkChatConversationRequestDto {
     pub keep: u32,
 }
 
+/// A skill a chat can invoke with `/name` (task 0377).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatSkillDto {
+    /// The name typed after `/`.
+    pub name: String,
+    /// When to use it.
+    pub description: String,
+    /// `project`, `user` or `note`.
+    pub source: String,
+}
+
+/// Drops the messages of a saved conversation from `keep` on ("rewind"); it keeps its id.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RewindChatConversationRequestDto {
+    /// How many leading messages stay; at most the conversation's length.
+    pub keep: u32,
+}
+
 /// Asks for the next reply in a saved conversation. The person's message is saved first; the
 /// reply is saved only when it completes.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -118,6 +141,10 @@ pub struct ChatReplyRequestDto {
     /// Without it the model only answers from the conversation.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tools_folder: Option<String>,
+    /// A skill the person invoked with `/name` for this question; its instructions go with the
+    /// question (tasks 0343, 0377). Needs `tools_folder`, where the skill is looked up.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub skill: Option<String>,
     /// Whether the model may read public web pages with `web_fetch` (task 0363).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub allow_web: bool,

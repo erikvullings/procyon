@@ -1004,6 +1004,7 @@ main.fm-workspace {
 /* The chat input: where a question is written, set apart from the shell by its accent edge. */
 .fm-terminal-composer {
   container-type: inline-size;
+  position: relative;
   display: flex;
   align-items: flex-start;
   gap: 8px;

@@ -2978,6 +2978,41 @@ pub(crate) fn fork_chat_conversation(
         .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 
+/// The paths under a chat's folder, for `@` completion (task 0377).
+#[tauri::command]
+pub(crate) async fn chat_files(
+    state: State<'_, AppState>,
+    folder: String,
+) -> Result<fm_transport_dto::TerminalAssistFilesDto, ()> {
+    Ok(state.service.chat_files(&folder).await)
+}
+
+/// The skills a chat in a folder can invoke with `/name` (task 0377).
+#[tauri::command]
+pub(crate) async fn chat_skills(
+    state: State<'_, AppState>,
+    folder: Option<String>,
+) -> Result<Vec<fm_transport_dto::ChatSkillDto>, ()> {
+    Ok(state
+        .service
+        .chat_skills(&desktop_semantic_access(), folder.as_deref())
+        .await)
+}
+
+/// Drops the messages of a chat conversation from a point on, in place ("rewind").
+#[tauri::command]
+pub(crate) fn rewind_chat_conversation(
+    state: State<'_, AppState>,
+    workspace_id: Uuid,
+    conversation_id: Uuid,
+    request: fm_transport_dto::RewindChatConversationRequestDto,
+) -> Result<fm_transport_dto::ChatConversationDto, ApplicationErrorDto> {
+    state
+        .service
+        .rewind_chat_conversation(workspace_id, conversation_id, request)
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
 /// Deletes a chat conversation and everything saved in it.
 #[tauri::command]
 pub(crate) fn delete_chat_conversation(
