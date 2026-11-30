@@ -1,10 +1,11 @@
 # Procyon
 
-**A fast, keyboard-first dual-pane file manager for local, remote, and cloud storage.**
+**A keyboard-first dual-pane file manager for local, remote, and cloud storage, with optional AI assistance.**
 
-Procyon combines a Rust operation engine with a shared Mithril interface for the desktop and
-browser. Browse large directories, move files between providers, inspect documents, open remote
-shells, and automate repetitive work without leaving the file manager.
+Procyon is a Total Commander-style workspace for Windows, macOS, and Linux, and runs in the browser
+against a server or NAS. Browse large directories, move files between providers with resumable jobs,
+inspect documents, open remote shells, and add local or cloud AI for search, chat, and summaries when
+you want it.
 Its name comes from the raccoon genus: a gatherer of things from many places, much like the
 collection basket gathers files across folders and providers.
 

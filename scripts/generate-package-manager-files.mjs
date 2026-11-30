@@ -70,7 +70,7 @@ function generateHomebrew() {
 
   url "${releaseUrl}/#{os}"
   name "Procyon"
-  desc "Dual-pane file manager"
+  desc "Keyboard-first dual-pane file manager for local, remote and cloud storage"
   homepage "https://github.com/${options.repository}"
 
   # brew uninstall --zap also removes settings, workspaces and the semantic index.
@@ -120,14 +120,18 @@ function generateChocolatey() {
 
     <iconUrl>https://cdn.jsdelivr.net/gh/${options.repository}@v${options.version}/apps/fm-desktop/src-tauri/icons/icon.png</iconUrl>
 
-    <summary>Dual-pane file manager for Windows and macOS.</summary>
+    <summary>Keyboard-first dual-pane file manager for local, remote and cloud storage, with optional AI assistance.</summary>
 
-    <description>Procyon is a modern dual-pane file manager built with Tauri.
-      It provides efficient file navigation and file management with
-      native desktop hosts for Windows and macOS.</description>
+    <description>Procyon is a keyboard-first dual-pane file manager for Windows, macOS and Linux. Browse local folders, SFTP and FTP/FTPS servers, WebDAV, S3-compatible storage, OneDrive and archives as one file system, with a browser mode for managing files on a server or NAS.
+
+Copy, move, sync and compare with cancellable, resumable jobs and explicit conflict handling. Tabs, workspaces, a collection basket, multi-rename, an embedded terminal with SSH shells, a document viewer and editor, and disk usage treemaps are built in.
+
+AI is optional and under your control: semantic search and cited answers over folders you approve, chat in any pane, document summaries and image generation. Use local models or your own cloud endpoints; each cloud endpoint needs your consent first.
+
+Plugins run in a restricted Lua sandbox. Procyon is open source under the MIT License.</description>
 
     <tags>
-      file-manager dual-pane explorer tauri windows macos productivity
+      file-manager dual-pane explorer total-commander commander sftp ftp webdav s3 archive ai windows macos linux productivity
     </tags>
 
     <releaseNotes>

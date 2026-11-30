@@ -1190,10 +1190,13 @@ test('package-manager generator creates a Homebrew cask and Chocolatey installer
   const nuspec = readFileSync(join(chocolateyDir, 'procyon.nuspec'), 'utf8');
   const install = readFileSync(join(chocolateyDir, 'tools', 'chocolateyinstall.ps1'), 'utf8');
   assert.match(nuspec, /<id>procyon<\/id>/);
-  // The namespace and inline summary match the package Chocolatey already accepted (0.3.1).
+  // The namespace is the one Chocolatey accepts; the summary is the current package positioning.
   assert.match(nuspec, /nuspec\.xsd"/);
   assert.match(nuspec, /packaging\/2011\/08\/nuspec\.xsd/);
-  assert.match(nuspec, /<summary>Dual-pane file manager for Windows and macOS\.<\/summary>/);
+  assert.match(
+    nuspec,
+    /<summary>Keyboard-first dual-pane file manager for local, remote and cloud storage, with optional AI assistance\.<\/summary>/,
+  );
   assert.match(nuspec, /<version>1\.2\.3<\/version>/);
   assert.match(nuspec, /<authors>Erik Vullings<\/authors>/);
   assert.match(nuspec, /<owners>Erik Vullings<\/owners>/);

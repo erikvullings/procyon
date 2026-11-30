@@ -3,8 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Procyon — the dual-pane file manager that gathers everything</title>
-<meta name="description" content="Procyon is an open-source dual-pane file manager. Rust operation engine, keyboard-first controls, SFTP and SSH terminal, archives, plugins — one place for every file.">
+<title>Procyon — keyboard-first dual-pane file manager</title>
+<meta name="description" content="Procyon is a keyboard-first dual-pane file manager for local, remote and cloud storage. Browse SFTP, FTP, WebDAV, S3 and archives beside local folders, run resumable transfers, and add optional local or cloud AI. Windows, macOS, Linux and browser.">
+<meta property="og:title" content="Procyon — keyboard-first dual-pane file manager">
+<meta property="og:description" content="Dual panes for local, remote and cloud storage, with resumable transfers and optional AI. Open source, MIT.">
+<meta property="og:type" content="website">
 <link rel="icon" type="image/png" href="raccoon---face---bg.png">
 <link rel="apple-touch-icon" href="raccoon---body.png">
 <script>
@@ -33,7 +36,7 @@
   /* solid-button tokens: decoupled from --accent-deep so button contrast
      (white label) and link/badge-text contrast can be tuned independently per theme */
   --btn-primary-bg: oklch(44% 0.15 145);
-  --btn-primary-bg-hover: oklch(49% 0.15 145);
+  --btn-primary-bg-hover: oklch(38% 0.15 145);
   /* fixed dark showcase surface for the final CTA band — stays dark in both themes */
   --ink: oklch(20% 0.02 240);
 
@@ -655,13 +658,12 @@ code,kbd{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
   <section class="hero" data-od-id="hero">
     <div class="wrap hero-grid">
       <div class="hero-copy">
-        <span class="eyebrow">Open source · MIT / Apache-2.0</span>
+        <span class="eyebrow">Open source · MIT</span>
         <h1 data-od-id="hero-title">Gather <span class="hl">every file</span> in two panes.</h1>
         <p class="lede">
-          Procyon (<b>PROH-see-on</b>) takes its name from the raccoon genus: a gatherer and
-          collector, just as this keyboard-first file manager brings files from many places together.
-          Local folders, archives, and SSH hosts share one dual-pane workflow, powered by a
-          Rust operation engine and a virtualized table that holds its own at a million entries.
+          Procyon (<b>PROH-see-on</b>) is a keyboard-first dual-pane file manager for local, remote
+          and cloud storage. Browse SFTP, FTP, WebDAV, S3 and archives beside local folders, move
+          files between them with resumable jobs, and add optional local or cloud AI when you want it.
         </p>
         <div class="hero-actions">
           <a class="btn btn-primary" href="#platforms" id="hero-download" data-od-id="hero-cta-primary">Choose your download</a>
@@ -671,7 +673,7 @@ code,kbd{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
           </a>
         </div>
         <p class="hero-note" data-od-id="hero-credit">
-          <span class="dot">●</span> Desktop builds for Windows, macOS &amp; Linux
+          <span class="dot">●</span> Windows, macOS &amp; Linux desktop · browser mode for servers and NAS
         </p>
         <p class="hero-install" id="hero-install" hidden>Run in Terminal: <code>brew install --cask erikvullings/tap/procyon</code></p>
       </div>
@@ -1076,7 +1078,7 @@ code,kbd{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
       <div class="sec-head">
         <span class="eyebrow">07 · Platforms</span>
         <h2>Desktop builds for Windows, macOS and Linux.</h2>
-        <p class="sub">Windows and macOS have native desktop integration. Linux ships as both a Debian package and portable AppImage, with the same file-management core and fewer platform-specific integrations.</p>
+        <p class="sub">Native desktop apps for Windows, macOS and Linux, plus a browser mode that runs the same interface against a server. Windows and macOS have the deepest OS integration; Linux ships as a Debian package and AppImage with the same file-management core.</p>
       </div>
       <div class="plat-grid">
         <article class="plat" id="platform-macos" data-od-id="platform-macos">
@@ -1099,7 +1101,6 @@ code,kbd{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
           <div class="cap"><span>Native file icons</span><span class="st">on</span></div>
           <div class="cap"><span>Trash / Recycle Bin</span><span class="st">on</span></div>
           <div class="cap"><span>Reveal + terminal</span><span class="st">on</span></div>
-          <div class="cap"><span>Native menu bar</span><span class="st no">todo</span></div>
           <div class="install">
             <div class="install-actions">
               <a class="btn btn-primary" href="https://github.com/erikvullings/procyon/releases/download/v0.3.1/Procyon_0.3.1_x64_en-US.msi">Download MSI</a>
@@ -1137,7 +1138,7 @@ code,kbd{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
         </div>
         <div class="os-body">
           <p>Procyon is built from a Rust workspace — <b>Axum</b> server, <b>Tauri 2</b> desktop shell, VFS providers for local, SFTP and archive storage — with a <b>Mithril + TypeScript</b> frontend. One OpenAPI contract drives the HTTP client, the desktop IPC and the mock runtime from a single definition.</p>
-          <p>Work is tracked task-by-task in the repo, milestone against milestone. The dual MIT / Apache-2.0 license keeps it usable anywhere you please.</p>
+          <p>Work is tracked task-by-task in the repo, milestone against milestone. Licensed under MIT, so use, fork and embed it as you see fit.</p>
         </div>
         <div class="list-hints">
           <div class="hint"><span class="k"><kbd>fmt</kbd></span><span class="d">cargo fmt + clippy -D warnings gate every change</span></div>
@@ -1153,8 +1154,6 @@ code,kbd{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
         <div class="os-row"><span class="l">Status</span><span class="v">v0.3.1</span></div>
         <div class="license-line">
           <span class="tag full" style="font-size:11px">MIT</span>
-          <span class="tag full" style="font-size:11px">Apache-2.0</span>
-          <span>&nbsp;dual-license</span>
         </div>
         <div class="hero-actions" style="margin-top:4px">
           <a class="btn btn-ghost" target="_blank" rel="noopener" href="https://github.com/erikvullings/procyon">
@@ -1174,7 +1173,7 @@ code,kbd{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
       <div class="copy">
         <span class="eyebrow">Ready to gather?</span>
         <h2>Two panes. Every file.</h2>
-        <p class="lede">Free, open source, and local-first. Install it, connect a server, and let Procyon do the gathering.</p>
+        <p class="lede">Free, open source and local-first. Install it, connect a server, and start gathering.</p>
       </div>
       <div class="cta-right">
         <img class="cta-mascot" data-od-id="install-mascot" src="raccoon---body.png" alt="Procyon, the raccoon mascot — a gatherer of files" width="512" height="512">
