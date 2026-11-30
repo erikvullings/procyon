@@ -1,0 +1,21 @@
+{
+  "detector": {
+    "ignoreRules": [
+      "icon-tile-stack",
+      "numbered-section-labels",
+      "hero-eyebrow-chip",
+      "design-system-color",
+      "design-system-radius",
+      "design-system-font-size"
+    ],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "jetbrains mono",
+        "createdAt": "2026-11-30T17:11:46.132Z",
+        "reason": "user confirmed: site design choice, reviewed 2026-11-30"
+      }
+    ]
+  }
+}
