@@ -11,6 +11,7 @@ import {
   insertSidebarEntry,
   moveSidebarEntry,
   removeSidebarEntry,
+  type SidebarEntry,
   shownToolbarLists,
   sidebarEntryKey,
   type ToolbarActionItem,
@@ -527,6 +528,9 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
   const sidebarEntry = (attrs: ToolbarLayoutEditorAttrs, index: number): Entry => {
     const entry = layout.sidebar[index];
     if (entry === undefined) return { name: '', icon: undefined };
+    if (entry.kind === 'separator') {
+      return { name: t('settings', 'toolbarEditorSeparator'), icon: separatorGlyph() };
+    }
     if (entry.kind === 'action') {
       return {
         name: toolbarActionLabel(entry.actionId, attrs.actions),
@@ -544,6 +548,12 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
   const sidebarAvailable = (attrs: ToolbarLayoutEditorAttrs): Option[] => {
     const listed = new Set(layout.sidebar.map(sidebarEntryKey));
     return [
+      // Separators are always available: any number can end a group.
+      {
+        value: SEPARATOR_VALUE,
+        name: t('settings', 'toolbarEditorSeparator'),
+        icon: separatorGlyph(),
+      },
       ...attrs.actions
         .filter((action) => !listed.has(sidebarEntryKey({ kind: 'action', actionId: action.id })))
         .map((action) => ({
@@ -590,11 +600,15 @@ export function ToolbarLayoutEditor(): m.Component<ToolbarLayoutEditorAttrs> {
         const value = sidebarRight;
         if (value === undefined) return;
         const at = insertionIndex(sidebar.last, layout.sidebar.length);
-        const entry = value.startsWith(ACTION_PREFIX)
-          ? { kind: 'action' as const, actionId: value.slice(ACTION_PREFIX.length) }
-          : { kind: 'favourite' as const, locationUri: value.slice(FAVOURITE_PREFIX.length) };
+        const entry: SidebarEntry =
+          value === SEPARATOR_VALUE
+            ? { kind: 'separator' }
+            : value.startsWith(ACTION_PREFIX)
+              ? { kind: 'action', actionId: value.slice(ACTION_PREFIX.length) }
+              : { kind: 'favourite', locationUri: value.slice(FAVOURITE_PREFIX.length) };
         sidebar = { selected: at, last: at };
-        sidebarRight = undefined;
+        // A separator stays selected on the right, so several can be added in a row.
+        sidebarRight = value === SEPARATOR_VALUE ? value : undefined;
         stageLayout(attrs)(insertSidebarEntry(layout, entry, at));
       },
       onRemove: () => {

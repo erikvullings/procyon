@@ -19,11 +19,22 @@
   content: "";
   position: absolute;
   top: 24px;
-  bottom: var(--fm-row-height);
+  bottom: var(--fm-status-height, var(--fm-row-height));
   right: 0;
   width: 1px;
   background: var(--fm-border);
   pointer-events: none;
+}
+
+/* A rule between two groups of commands. Inset on both sides so it does not touch the rail's edges,
+ * softer than the rail's own edge line, with room above and below so the groups read as groups. The
+ * rail's gap is 2px, so the margins carry the breathing room. */
+.fm-command-sidebar-separator {
+  flex: 0 0 auto;
+  align-self: stretch;
+  height: 1px;
+  margin: 0.4rem 0.35rem;
+  background: color-mix(in srgb, var(--fm-border) 55%, transparent);
 }
 
 .fm-command-sidebar-item {

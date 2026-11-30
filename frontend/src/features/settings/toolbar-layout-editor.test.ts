@@ -178,6 +178,36 @@ describe('ToolbarLayoutEditor', () => {
     );
   });
 
+  it('adds separators to the sidebar, as many as wanted', async () => {
+    const client = new MockFileManagerClient();
+    const { onDraft } = mountEditor(client);
+    await vi.waitFor(() => expect(itemNamed(4, 'Separator')).toBeDefined());
+    itemNamed(4, 'Separator')?.click();
+    const addSidebar = (): HTMLButtonElement | undefined =>
+      root.querySelectorAll<HTMLButtonElement>('.toolbar-transfer-add')[1];
+    await vi.waitFor(() => expect(addSidebar()?.disabled).toBe(false));
+    addSidebar()?.click();
+    await vi.waitFor(() =>
+      expect(draftOf(onDraft)?.layout.sidebar).toEqual([{ kind: 'separator' }]),
+    );
+    // It stays chosen on the right, so a second one can follow at once.
+    await vi.waitFor(() => expect(addSidebar()?.disabled).toBe(false));
+    addSidebar()?.click();
+    await vi.waitFor(() =>
+      expect(draftOf(onDraft)?.layout.sidebar).toEqual([
+        { kind: 'separator' },
+        { kind: 'separator' },
+      ]),
+    );
+    // The current sidebar list names them.
+    await vi.waitFor(() =>
+      expect(itemsOf(3).map((item) => item.textContent?.trim())).toEqual([
+        'Separator',
+        'Separator',
+      ]),
+    );
+  });
+
   it('adds a saved favourite location to the sidebar', async () => {
     const client = new MockFileManagerClient();
     const { onDraft } = mountEditor(client);

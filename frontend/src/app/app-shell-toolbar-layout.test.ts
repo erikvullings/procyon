@@ -126,4 +126,36 @@ describe('toolbar driven by the saved layout', () => {
     const item = root.querySelector<HTMLButtonElement>('.fm-command-sidebar-item');
     expect(item?.disabled).toBe(false);
   });
+
+  it('draws a separator between two groups of sidebar commands, never at an end or twice in a row', async () => {
+    const client = new MockFileManagerClient();
+    const entry = (actionId: string) => ({ kind: 'action', actionId }) as const;
+    await client.saveToolbarLayout({
+      version: 1,
+      items: [{ kind: 'action', actionId: 'core.palette', labels: 'icon' }],
+      sidebar: [
+        { kind: 'separator' },
+        entry('core.compareDirectories'),
+        entry('client.toggleDirectoryTree'),
+        { kind: 'separator' },
+        { kind: 'separator' },
+        entry('client.chat'),
+        { kind: 'separator' },
+      ],
+    });
+    m.mount(root, { view: () => m(AppShell, { runtime: 'mock', client }) });
+    await vi.waitFor(() =>
+      expect(root.querySelectorAll('.fm-command-sidebar-item').length).toBe(3),
+    );
+    const rail = root.querySelector('.fm-command-sidebar');
+    const rules = rail?.querySelectorAll('.fm-command-sidebar-separator') ?? [];
+    expect(rules).toHaveLength(1);
+    expect(rules[0]?.getAttribute('role')).toBe('separator');
+    expect(rules[0]?.getAttribute('aria-orientation')).toBe('horizontal');
+    // Two commands before the rule, one after it.
+    const order = [
+      ...(rail?.querySelectorAll('.fm-command-sidebar-item, .fm-command-sidebar-separator') ?? []),
+    ].map((node) => (node.classList.contains('fm-command-sidebar-separator') ? 'rule' : 'item'));
+    expect(order).toEqual(['item', 'item', 'rule', 'item']);
+  });
 });

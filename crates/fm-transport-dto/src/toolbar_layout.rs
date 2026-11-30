@@ -48,6 +48,8 @@ pub enum ToolbarSidebarEntryDto {
         #[serde(rename = "locationUri")]
         location_uri: String,
     },
+    /// A rule between two groups of entries.
+    Separator,
 }
 
 /// A complete user-chosen toolbar layout.

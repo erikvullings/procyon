@@ -17,6 +17,7 @@ import {
   TOOLBAR_LAYOUT_VERSION,
   type ToolbarLayout,
   toolbarLayoutsEqual,
+  visibleSidebarEntries,
 } from './toolbar-layout.ts';
 
 const sample: ToolbarLayout = {
@@ -224,6 +225,42 @@ describe('overflow marker and sidebar entries', () => {
     expect(insertSidebarEntry(added, favourite, 99).sidebar).toEqual([copy, palette, favourite]);
     expect(moveSidebarEntry(added, 1, 0).sidebar).toEqual([palette, copy]);
     expect(removeSidebarEntry(added, 0).sidebar).toEqual([palette]);
+  });
+
+  it('keeps every separator of the sidebar while a command or favourite is listed once', () => {
+    const read = readToolbarLayout({
+      version: 1,
+      items: [],
+      sidebar: [
+        { kind: 'action', actionId: 'core.copy' },
+        { kind: 'separator' },
+        { kind: 'action', actionId: 'core.copy' },
+        { kind: 'separator' },
+        { kind: 'action', actionId: 'core.palette' },
+      ],
+    });
+    expect(read.layout.sidebar).toEqual([
+      { kind: 'action', actionId: 'core.copy' },
+      { kind: 'separator' },
+      { kind: 'separator' },
+      { kind: 'action', actionId: 'core.palette' },
+    ]);
+    // Adding a separator is never refused as a repeat.
+    const once = insertSidebarEntry(read.layout, { kind: 'separator' }, 1);
+    expect(once.sidebar.filter((entry) => entry.kind === 'separator')).toHaveLength(3);
+  });
+
+  it('draws a separator only between two commands', () => {
+    const a = { kind: 'action', actionId: 'a' } as const;
+    const b = { kind: 'action', actionId: 'b' } as const;
+    const c = { kind: 'favourite', locationUri: 'file:///x' } as const;
+    const rule = { kind: 'separator' } as const;
+    expect(visibleSidebarEntries([a, rule, b])).toEqual([a, rule, b]);
+    // None at the ends, and a run of them is one.
+    expect(visibleSidebarEntries([rule, a, rule, rule, b, rule])).toEqual([a, rule, b]);
+    expect(visibleSidebarEntries([a, rule, rule, rule, c])).toEqual([a, rule, c]);
+    expect(visibleSidebarEntries([rule, rule])).toEqual([]);
+    expect(visibleSidebarEntries([])).toEqual([]);
   });
 
   it('counts sidebar entries in equality', () => {

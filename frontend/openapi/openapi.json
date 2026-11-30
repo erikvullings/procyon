@@ -10575,6 +10575,76 @@
         }
       }
     },
+    "/api/v1/workspaces/{workspaceId}/chat/conversations/{conversationId}/rewind": {
+      "post": {
+        "summary": "Drops the messages of a chat conversation from a point on, in place (\"rewind\").",
+        "operationId": "rewindChatConversation",
+        "parameters": [
+          {
+            "name": "workspaceId",
+            "in": "path",
+            "description": "The workspace that owns the conversation",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "conversationId",
+            "in": "path",
+            "description": "The conversation to rewind",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RewindChatConversationRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The conversation, cut short",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatConversationDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The rewind point is past the end",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such conversation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workspaces/{workspaceId}/commands": {
       "post": {
         "summary": "Applies a semantic mutation command (spec §5.3.9). The path's\n`workspaceId` must match the id embedded in the command body.",
@@ -25722,6 +25792,21 @@
           }
         }
       },
+      "RewindChatConversationRequestDto": {
+        "type": "object",
+        "description": "Drops the messages of a saved conversation from `keep` on (\"rewind\"); it keeps its id.",
+        "required": [
+          "keep"
+        ],
+        "properties": {
+          "keep": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many leading messages stay; at most the conversation's length.",
+            "minimum": 0
+          }
+        }
+      },
       "RuntimeCapabilitiesDto": {
         "type": "object",
         "description": "Capabilities the current runtime and platform support, so the frontend can\nrespond to capabilities rather than detecting operating systems directly\n(spec §21).",
@@ -29783,6 +29868,10 @@
             },
             "description": "Indexed roots the corpus-themes view analyses; empty means the whole library (task 0298)."
           },
+          "showFunctionKeys": {
+            "type": "boolean",
+            "description": "Whether the function-key bar (F1-F8) is shown."
+          },
           "showHiddenFiles": {
             "type": "boolean",
             "description": "Show hidden entries by default."
@@ -32434,6 +32523,21 @@
               "locationUri": {
                 "type": "string",
                 "description": "URI of the favourite location."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A rule between two groups of entries.",
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "separator"
+                ]
               }
             }
           }

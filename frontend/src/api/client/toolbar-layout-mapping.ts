@@ -25,10 +25,12 @@ const itemToDto = (item: ToolbarLayoutItem): ToolbarLayoutItemDto => {
   return item.kind === 'separator' ? { kind: 'separator' } : { kind: 'overflow' };
 };
 
-const sidebarToDto = (entry: SidebarEntry): ToolbarSidebarEntryDto =>
-  entry.kind === 'action'
+const sidebarToDto = (entry: SidebarEntry): ToolbarSidebarEntryDto => {
+  if (entry.kind === 'separator') return { kind: 'separator' };
+  return entry.kind === 'action'
     ? { kind: 'action', actionId: entry.actionId }
     : { kind: 'favourite', locationUri: entry.locationUri };
+};
 
 /** Frontend model to the wire layout. */
 export const toolbarLayoutToDto = (layout: ToolbarLayout): ToolbarLayoutDto => ({

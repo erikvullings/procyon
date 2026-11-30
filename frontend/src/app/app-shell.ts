@@ -250,7 +250,7 @@ import type {
 } from '../models';
 import { CHECKSUM_ALGORITHMS, checksumAlgorithmLabel } from '../models';
 import { DEFAULT_DOCUMENT_HUB_SETTINGS } from '../models/settings';
-import { splitToolbarLayout } from '../models/toolbar-layout';
+import { splitToolbarLayout, visibleSidebarEntries } from '../models/toolbar-layout';
 import {
   applyAppPatches,
   cacheContentMatchesPatch,
@@ -2872,6 +2872,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       rename: (key, id, title) => chatWiring.rename(shellState.client, key, id, title),
       remove: (key, id) => chatWiring.remove(shellState.client, key, id),
       fork: (key, keep) => chatWiring.fork(shellState.client, key, keep),
+      rewind: (key, keep) => chatWiring.rewind(shellState.client, key, keep),
       setThinking: (key, effort) => chatWiring.setThinking(key, effort),
       send: (key, draft) => chatWiring.send(shellState.client, key, draft),
       retry: (key) => chatWiring.retry(shellState.client, key),
@@ -4298,6 +4299,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         '.fm-app-shell',
         {
           'data-mac-titlebar-overlay': isMacOverlay ? 'true' : undefined,
+          'data-function-keys':
+            shellState.currentSettings?.showFunctionKeys === false ? 'hidden' : undefined,
           'data-mm-preset': 'compact-minimal',
         },
         [
@@ -5203,13 +5206,20 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             : undefined,
           m('main.fm-workspace', [
             (() => {
-              const entries = shellState.toolbarLayout?.sidebar ?? [];
+              const entries = visibleSidebarEntries(shellState.toolbarLayout?.sidebar ?? []);
               if (entries.length === 0) return undefined;
               const favourites = shellState.currentSettings?.favouriteLocations ?? [];
               return m(
                 'nav.fm-command-sidebar',
                 { 'aria-label': t('settings', 'toolbarEditorSidebarTitle') },
                 entries.map((entry) => {
+                  // Ends one group of commands and starts the next.
+                  if (entry.kind === 'separator') {
+                    return m('.fm-command-sidebar-separator', {
+                      role: 'separator',
+                      'aria-orientation': 'horizontal',
+                    });
+                  }
                   // A narrow icon rail: the name is a delayed tooltip, not visible text.
                   if (entry.kind === 'favourite') {
                     const favourite = favourites.find(
@@ -6032,7 +6042,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 controller: shellState.playerController,
               })
             : undefined,
-          hideFunctionKeys
+          hideFunctionKeys || shellState.currentSettings?.showFunctionKeys === false
             ? undefined
             : m(
                 '.fm-function-key-bar',

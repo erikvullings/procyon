@@ -15,10 +15,14 @@ export type ToolbarLayoutItem =
   /** Everything after this marker moves into the toolbar's overflow menu. */
   | { readonly kind: 'overflow' };
 
-/** One sidebar entry: a registered command, or a favourite location (named by its URI). */
+/**
+ * One sidebar entry: a registered command, a favourite location (named by its URI), or a separator
+ * that ends one group of them and starts the next.
+ */
 export type SidebarEntry =
   | { readonly kind: 'action'; readonly actionId: string }
-  | { readonly kind: 'favourite'; readonly locationUri: string };
+  | { readonly kind: 'favourite'; readonly locationUri: string }
+  | { readonly kind: 'separator' };
 
 export interface ToolbarLayout {
   readonly version: typeof TOOLBAR_LAYOUT_VERSION;
@@ -27,9 +31,14 @@ export interface ToolbarLayout {
   readonly sidebar: readonly SidebarEntry[];
 }
 
-/** Identity of a sidebar entry, so the same command or favourite is listed once. */
-export const sidebarEntryKey = (entry: SidebarEntry): string =>
-  entry.kind === 'action' ? `action:${entry.actionId}` : `favourite:${entry.locationUri}`;
+/**
+ * Identity of a sidebar entry, so the same command or favourite is listed once. Every separator has
+ * the same key, so callers that list each entry once must let separators repeat.
+ */
+export const sidebarEntryKey = (entry: SidebarEntry): string => {
+  if (entry.kind === 'separator') return 'separator';
+  return entry.kind === 'action' ? `action:${entry.actionId}` : `favourite:${entry.locationUri}`;
+};
 
 export interface ToolbarLayoutRead {
   readonly layout: ToolbarLayout;
@@ -89,6 +98,7 @@ const parseItem = (value: unknown): ToolbarLayoutItem | undefined => {
 
 const parseSidebarEntry = (value: unknown): SidebarEntry | undefined => {
   if (!isRecord(value)) return undefined;
+  if (value.kind === 'separator') return { kind: 'separator' };
   if (value.kind === 'action') {
     const actionId = value.actionId;
     return typeof actionId === 'string' && actionId.length > 0
@@ -111,9 +121,12 @@ const parseSidebar = (value: unknown): SidebarEntry[] => {
   for (const raw of value) {
     const entry = parseSidebarEntry(raw);
     if (entry === undefined) continue;
-    const key = sidebarEntryKey(entry);
-    if (seen.has(key)) continue;
-    seen.add(key);
+    // A separator may repeat; a command or favourite is listed once.
+    if (entry.kind !== 'separator') {
+      const key = sidebarEntryKey(entry);
+      if (seen.has(key)) continue;
+      seen.add(key);
+    }
     entries.push(entry);
     if (entries.length === MAX_SIDEBAR_ENTRIES) break;
   }
@@ -221,7 +234,8 @@ export const insertSidebarEntry = (
 ): ToolbarLayout => {
   const key = sidebarEntryKey(entry);
   if (
-    layout.sidebar.some((listed) => sidebarEntryKey(listed) === key) ||
+    (entry.kind !== 'separator' &&
+      layout.sidebar.some((listed) => sidebarEntryKey(listed) === key)) ||
     layout.sidebar.length >= MAX_SIDEBAR_ENTRIES
   ) {
     return layout;
@@ -230,6 +244,23 @@ export const insertSidebarEntry = (
   const at = Math.min(Math.max(index ?? sidebar.length, 0), sidebar.length);
   sidebar.splice(at, 0, entry);
   return { ...layout, sidebar };
+};
+
+/**
+ * The sidebar entries to draw: a separator needs a command on both sides, so one at the start or
+ * the end, and the extra ones of a run, are left out. A hand-edited or half-edited list never shows
+ * an empty group or a stray rule.
+ */
+export const visibleSidebarEntries = (entries: readonly SidebarEntry[]): SidebarEntry[] => {
+  const shown: SidebarEntry[] = [];
+  for (const entry of entries) {
+    if (entry.kind === 'separator' && (shown.length === 0 || shown.at(-1)?.kind === 'separator')) {
+      continue;
+    }
+    shown.push(entry);
+  }
+  while (shown.at(-1)?.kind === 'separator') shown.pop();
+  return shown;
 };
 
 /** Appends a sidebar entry. One already listed is left where it is. */

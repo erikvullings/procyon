@@ -14,4 +14,6 @@ export type ToolbarSidebarEntryDto = {
   kind: 'favourite';
   /** URI of the favourite location. */
   locationUri: string;
+} | {
+  kind: 'separator';
 };

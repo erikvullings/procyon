@@ -111,7 +111,8 @@ impl From<ToolbarLayoutItemDto> for ToolbarLayoutItem {
     }
 }
 
-/// One sidebar entry: a registered command, or a favourite location named by its URI.
+/// One sidebar entry: a registered command, a favourite location named by its URI, or a separator
+/// between two groups of them.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(crate) enum ToolbarSidebarEntry {
@@ -123,6 +124,9 @@ pub(crate) enum ToolbarSidebarEntry {
         #[serde(rename = "locationUri")]
         location_uri: String,
     },
+    /// A rule between two groups. Any number may be listed, so it is exempt from the check for an
+    /// entry listed twice.
+    Separator,
 }
 
 impl From<ToolbarSidebarEntry> for fm_transport_dto::ToolbarSidebarEntryDto {
@@ -130,6 +134,7 @@ impl From<ToolbarSidebarEntry> for fm_transport_dto::ToolbarSidebarEntryDto {
         match entry {
             ToolbarSidebarEntry::Action { action_id } => Self::Action { action_id },
             ToolbarSidebarEntry::Favourite { location_uri } => Self::Favourite { location_uri },
+            ToolbarSidebarEntry::Separator => Self::Separator,
         }
     }
 }
@@ -143,6 +148,7 @@ impl From<fm_transport_dto::ToolbarSidebarEntryDto> for ToolbarSidebarEntry {
             fm_transport_dto::ToolbarSidebarEntryDto::Favourite { location_uri } => {
                 Self::Favourite { location_uri }
             }
+            fm_transport_dto::ToolbarSidebarEntryDto::Separator => Self::Separator,
         }
     }
 }
@@ -190,6 +196,7 @@ impl ToolbarLayoutDocument {
                 ToolbarSidebarEntry::Favourite { location_uri } => {
                     check_location_uri(location_uri)?
                 }
+                ToolbarSidebarEntry::Separator => continue,
             }
             if !sidebar_seen.insert(entry.clone()) {
                 return Err(ToolbarLayoutError::Invalid("sidebar entry listed twice"));
@@ -458,12 +465,18 @@ mod tests {
             ToolbarLayoutItem::Overflow,
             action("core.copy", ToolbarLabelMode::Icon),
         ];
+        // Separators may repeat: each one ends a group.
         let sidebar = vec![
             ToolbarSidebarEntry::Action {
                 action_id: "core.copyPath".to_owned(),
             },
+            ToolbarSidebarEntry::Separator,
             ToolbarSidebarEntry::Favourite {
                 location_uri: "file:///home/a".to_owned(),
+            },
+            ToolbarSidebarEntry::Separator,
+            ToolbarSidebarEntry::Action {
+                action_id: "client.chat".to_owned(),
             },
         ];
         service(root.path())
