@@ -6,6 +6,9 @@
   --fm-surface-elevated: #ffffff;
   --fm-text: #344054;
   --fm-text-muted: #667085;
+  --fm-icon: #475467;
+  --fm-icon-hover: #101828;
+  --fm-focus-ring: #075ea8;
   --fm-border: #c8ced8;
   --fm-accent: #075ea8;
   --fm-default-folder-icon: #946112;
@@ -116,6 +119,9 @@
   --fm-surface-elevated: #252d38;
   --fm-text: #d3dae3;
   --fm-text-muted: #98a3b0;
+  --fm-icon: #c4cbd5;
+  --fm-icon-hover: #f5f7fa;
+  --fm-focus-ring: #79b8ff;
   --fm-border: #485463;
   --fm-accent: #79b8ff;
   --fm-default-folder-icon: #e5b864;
@@ -195,6 +201,9 @@
     --fm-surface-elevated: #252d38;
     --fm-text: #d3dae3;
     --fm-text-muted: #98a3b0;
+    --fm-icon: #c4cbd5;
+    --fm-icon-hover: #f5f7fa;
+    --fm-focus-ring: #79b8ff;
     --fm-border: #485463;
     --fm-accent: #79b8ff;
     --fm-default-folder-icon: #e5b864;
@@ -506,11 +515,18 @@ main.fm-workspace {
 /* Directory-tree sidebar (task 0139): a fixed-width column beside the pane split, sized so
  * `.fm-workspace-layout` (flex: 1 1 auto) fills the remaining width the same way it filled the
  * whole row before the sidebar existed. */
+/* Edge between the sidebar and the panes is the panes' own surface contrast, not a line: a drawn
+ * border ran down beside the status strip. */
 .fm-directory-tree-sidebar {
   flex: 0 0 auto;
   width: 220px;
   min-width: 0;
   height: 100%;
+}
+
+.fm-directory-tree-sidebar > .fm-directory-tree,
+.fm-directory-tree-sidebar > .fm-directory-tree-header {
+  border-right: 0;
 }
 
 .fm-directory-tree-backdrop {
@@ -2071,6 +2087,17 @@ main.fm-workspace {
   opacity: 0.3;
 }
 
+/* Title-bar icons: light gray when enabled, near-white on hover, dimmed by the disabled opacity. */
+.fm-navigation-controls .fm-icon,
+.fm-workspace-toolbar .fm-icon {
+  color: var(--fm-icon);
+}
+
+.fm-navigation-controls button:hover:not(:disabled) .fm-icon,
+.fm-workspace-toolbar button:hover:not(:disabled) .fm-icon {
+  color: var(--fm-icon-hover);
+}
+
 .fm-navigation-controls button:hover:not(:disabled),
 .fm-workspace-toolbar button:hover:not(:disabled),
 .fm-settings-button:hover,
@@ -2081,14 +2108,13 @@ main.fm-workspace {
   color: var(--fm-text);
 }
 
-/* Keyboard focus on toolbar controls: the same tonal wash as hover plus a hairline accent inset,
-   so Tab traversal is visible without a thick ring or glow (DESIGN.md buttons). */
+/* Keyboard focus on toolbar controls: the hover wash plus a clear 2px inset focus ring. */
 .fm-navigation-controls button:focus-visible,
 .fm-workspace-toolbar button:focus-visible,
 .fm-pane-tabs button:focus-visible {
   outline: 0;
   background: var(--fm-hover);
-  box-shadow: inset 0 0 0 1px var(--fm-accent);
+  box-shadow: inset 0 0 0 2px var(--fm-focus-ring);
   color: var(--fm-text);
 }
 

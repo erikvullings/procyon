@@ -113,8 +113,14 @@
 
 /* The splitter itself has no visible width, so give the pane after it a thin
    separator (its tab bar, breadcrumb, and header row otherwise border nothing). */
+/* The separator runs from under the tab strip to the status rule: the tab strip and status strip
+ * sit over its 1px (opaque backgrounds), so the line shows through the breadcrumb row. */
 .fm-workspace-split--horizontal > .fm-workspace-splitter + * {
   border-left: 1px solid var(--fm-border);
+}
+
+.fm-workspace-split--horizontal > .fm-workspace-splitter + * :is(.fm-pane-tabs, .fm-pane-status) {
+  margin-inline-start: -1px;
 }
 
 .fm-workspace-split--vertical > .fm-workspace-splitter + * {
