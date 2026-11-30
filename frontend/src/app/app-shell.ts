@@ -2,9 +2,7 @@ import { Channel, invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import m, { type FactoryComponent, type Vnode, type VnodeDOM } from 'mithril';
 import { IconButton, ModalPanel, ThemeManager, toast } from 'mithril-materialized';
-
 import packageJson from '../../package.json' with { type: 'json' };
-
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import { ApiError } from '../api/fetch-mutator';
 import {
@@ -198,6 +196,7 @@ import {
 } from '../features/terminal/terminal-drawer';
 import { absolutePathOf, fileUriOfPath, shellQuote } from '../features/terminal/terminal-paths';
 import { focusOpenedTerminal, isTerminalVisible } from '../features/terminal/terminal-state';
+import { applyActiveTheme } from '../themes/apply-theme';
 import '../features/toolbar/command-sidebar.css';
 import { actionIcon } from '../components/action-icons';
 import {
@@ -3703,6 +3702,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       // task 0030 restores the theme from the settings service instead.
       ThemeManager.setUseLocalStorage(false);
       ThemeManager.initialize(shellState.theme);
+      applyActiveTheme();
       void settingsWiring.loadSettings(attrs.client);
       // A layout that cannot be read leaves the shipped toolbar in place rather than an empty bar.
       void attrs.client

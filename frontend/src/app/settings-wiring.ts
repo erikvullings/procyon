@@ -2,7 +2,7 @@ import m from 'mithril';
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import type { SettingsSection } from '../features/settings/settings-editor';
 import type { SemanticComponentStatus, Settings } from '../models';
-
+import { applyActiveTheme } from '../themes/apply-theme';
 /** Sets up the settingsWiring feature wiring and returns its functions. */
 import { perfEndAfterRender, perfStart } from '../utilities/perf';
 import type { ShellState } from './shell-state';
@@ -62,7 +62,9 @@ export function createSettingsWiring(shellState: ShellState, core: SettingsCore)
   }
 
   function handleSystemThemeChange(): void {
-    if (shellState.theme === 'auto') shellState.settingsController.syncTauriWindowBackground();
+    if (shellState.theme !== 'auto') return;
+    applyActiveTheme();
+    shellState.settingsController.syncTauriWindowBackground();
   }
 
   async function loadSettings(client: FileManagerClient): Promise<void> {

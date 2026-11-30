@@ -75,7 +75,7 @@
 }
 
 .fm-assistant-error {
-  color: var(--fm-danger);
+  color: var(--fm-error);
 }
 
 .fm-assistant-composer {

@@ -238,7 +238,7 @@
 }
 
 .fm-directory-group-row {
-  color: var(--fm-muted);
+  color: var(--fm-text-muted);
   font-weight: 600;
   background: var(--fm-directory-row-highlight, color-mix(in srgb, var(--fm-text) 4%, transparent));
 }

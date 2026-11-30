@@ -9,6 +9,7 @@ import type {
   WorkspaceId,
   WorkspaceProjection,
 } from '../../models';
+import { applyActiveTheme } from '../../themes/apply-theme';
 import { installPluginIconTheme, restoreDefaultIconTheme } from '../../themes/plugin-icon-theme';
 import type { RuntimeKind } from '../../utilities/runtime';
 import type { EntryFormatSettings } from '../entry-formatting/entry-formatting';
@@ -87,6 +88,7 @@ export function createSettingsController(context: SettingsControllerContext): Se
       document.documentElement.style.setProperty('--fm-font-size', `${settings.fontSize}px`);
       document.documentElement.style.setProperty('--fm-row-height', `${settings.rowHeight}px`);
       ThemeManager.setTheme(settings.theme);
+      applyActiveTheme();
       this.applyIconTheme(settings.iconTheme);
       this.syncTauriWindowBackground();
     },

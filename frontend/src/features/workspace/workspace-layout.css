@@ -169,7 +169,7 @@
   }
 
   .fm-compact-pane-switch:focus-visible {
-    outline: 2px solid var(--fm-focus);
+    outline: 2px solid var(--fm-focus-ring);
     outline-offset: -2px;
   }
 
