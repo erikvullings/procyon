@@ -513,3 +513,15 @@ export const downloadIcon = trustedStrokeIcon(
   '<path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2 -2v-2" /><path d="M7 11l5 5l5 -5" /><path d="M12 4l0 12" />',
   'fm-icon-download',
 );
+
+/** "bolt" — act without asking (the chat's auto-approve). */
+export const boltIcon = trustedStrokeIcon(
+  '<path d="M13 3l0 7l6 0l-8 11l0 -7l-6 0l8 -11" />',
+  'fm-icon-bolt',
+);
+
+/** "file-text" — a file's contents. */
+export const fileTextIcon = trustedStrokeIcon(
+  '<path d="M14 3v4a1 1 0 0 0 1 1h4" /><path d="M17 21h-10a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h7l5 5v11a2 2 0 0 1 -2 2z" /><path d="M9 9l1 0" /><path d="M9 13l6 0" /><path d="M9 17l6 0" />',
+  'fm-icon-file-text',
+);

@@ -42,7 +42,7 @@ describe('ChatTab header', () => {
       m(ChatTab, {
         entry: entry(),
         folderAvailable: false,
-        folderSelection: { selected: 0, selectedFiles: 0, fileTooLarge: false },
+        folderSelection: { selected: 0, selectedFiles: 0 },
         onNew: noop,
         onSelect: noop,
         onRename: noop,
@@ -52,7 +52,6 @@ describe('ChatTab header', () => {
         onStop: noop,
         onRetry: noop,
         onApprove: noop,
-        onToggleTools: noop,
         onToggleAutoApprove: noop,
         onThinking: noop,
         onAttachFolder: () => undefined,
@@ -163,16 +162,17 @@ describe('ChatTab header', () => {
     expect(answers).toEqual(['a1:thisQuestion', 'a1:decline']);
   });
 
-  it('offers auto-approve only while the assistant looks things up, and toggles it', () => {
+  it('offers auto-approve only while a folder is open, and toggles it', () => {
     const toggles: string[] = [];
     const switchOf = () =>
-      [...root.querySelectorAll<HTMLButtonElement>('button')].find(
-        (button) => button.textContent === 'Auto',
+      [...root.querySelectorAll<HTMLButtonElement>('button')].find((button) =>
+        button.getAttribute('aria-label')?.startsWith('Auto-approve'),
       );
     render({ onToggleAutoApprove: () => toggles.push('auto') });
     expect(switchOf()).toBeUndefined();
     render({
-      entry: { ...entry(), useTools: true, autoApprove: true },
+      folderAvailable: true,
+      entry: { ...entry(), autoApprove: true },
       onToggleAutoApprove: () => toggles.push('auto'),
     });
     expect(switchOf()?.getAttribute('aria-pressed')).toBe('true');
@@ -237,7 +237,7 @@ describe('ChatTab fork from here', () => {
           ],
         },
         folderAvailable: false,
-        folderSelection: { selected: 0, selectedFiles: 0, fileTooLarge: false },
+        folderSelection: { selected: 0, selectedFiles: 0 },
         onNew: noop,
         onSelect: noop,
         onRename: noop,
@@ -247,7 +247,6 @@ describe('ChatTab fork from here', () => {
         onStop: noop,
         onRetry: noop,
         onApprove: noop,
-        onToggleTools: noop,
         onToggleAutoApprove: noop,
         onThinking: noop,
         onAttachFolder: () => undefined,
@@ -269,7 +268,7 @@ describe('ChatTab fork from here', () => {
       m(ChatTab, {
         entry: entry(),
         folderAvailable: false,
-        folderSelection: { selected: 0, selectedFiles: 0, fileTooLarge: false },
+        folderSelection: { selected: 0, selectedFiles: 0 },
         onNew: noop,
         onSelect: noop,
         onRename: noop,
@@ -279,7 +278,6 @@ describe('ChatTab fork from here', () => {
         onStop: noop,
         onRetry: noop,
         onApprove: noop,
-        onToggleTools: noop,
         onToggleAutoApprove: noop,
         onThinking,
         onAttachFolder: () => undefined,

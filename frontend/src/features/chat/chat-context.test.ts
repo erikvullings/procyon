@@ -5,6 +5,7 @@ import {
   fileContentAttachment,
   folderListingAttachment,
   formatBytes,
+  MAX_ATTACHED_FILE_CHARS,
   MAX_LISTED_ENTRIES,
   selectionAttachment,
 } from './chat-context';
@@ -58,5 +59,13 @@ describe('file contents attachment', () => {
     expect(attachment.label).toBe('File: todo.md');
     expect(attachment.text).toBe('Contents of todo.md (1.5 KB):\n- buy milk\n');
     expect(attachedChars([attachment, attachment])).toBe(attachment.text.length * 2);
+  });
+
+  it('attaches a long YAML file from its start and says how much was left out', () => {
+    const content = 'key: value\n'.repeat(4000);
+    const attachment = fileContentAttachment('f2', 'config.yaml', content.length, content);
+    expect(attachment.text).toMatch(/^Contents of config\.yaml \(.+, first 24\.0 KB attached\):\n/);
+    expect(attachment.text).toContain('the rest of the file is not attached');
+    expect(attachment.text.length).toBeLessThan(MAX_ATTACHED_FILE_CHARS + 200);
   });
 });

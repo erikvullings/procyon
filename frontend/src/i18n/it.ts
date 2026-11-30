@@ -1396,12 +1396,8 @@ export const it = {
     attachFolder: 'Allega elenco cartella',
     attachSelection: 'Allega selezione',
     attachFileContents: 'Allega contenuto del file',
-    lookInFolder: 'Lascia che l’assistente consulti',
-    lookThingsUpHint:
-      'Consente all’assistente di leggere questa cartella, le tue note e competenze, e pagine web',
     steps: 'Consultato',
     changedFile: 'Modificato {path}',
-    autoApprove: 'Auto',
     autoApproveHint:
       'Approvazione automatica: crea e modifica i file della cartella senza chiedere.',
     oneFileOnly: 'Seleziona un solo file per allegarne il contenuto.',

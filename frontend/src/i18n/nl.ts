@@ -1807,12 +1807,8 @@ export const nl = {
     attachFolder: 'Maplijst toevoegen',
     attachSelection: 'Selectie toevoegen',
     attachFileContents: 'Bestandsinhoud toevoegen',
-    lookInFolder: 'Assistent laten opzoeken',
-    lookThingsUpHint:
-      'Laat de assistent deze map, je notities en vaardigheden, en webpagina’s lezen',
     steps: 'Opgezocht',
     changedFile: '{path} gewijzigd',
-    autoApprove: 'Auto',
     autoApproveHint:
       'Automatisch goedkeuren: bestanden in de map zonder te vragen maken en wijzigen.',
     oneFileOnly: 'Selecteer één bestand om de inhoud toe te voegen.',

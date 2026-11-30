@@ -50,7 +50,6 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'pane.sortDirectionLabel': 'all',
   'llmRoles.model': ['nl', 'pl'],
   // "Chat" is the same word in these languages.
-  'chat.autoApprove': 'all',
   'chat.title': ['de', 'es', 'fr', 'it', 'nl', 'pt'],
   'chat.assistant': ['fr'],
   'settings.llm': ['nl', 'pl'],

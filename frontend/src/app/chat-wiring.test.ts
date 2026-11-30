@@ -197,14 +197,10 @@ describe('chat wiring', () => {
     });
     const wiring = createChatWiring(shell, { replaceWorkspace: vi.fn() });
 
-    await wiring.send(client as unknown as FileManagerClient, entry.key, 'Off');
-    expect(requests[0]?.toolsFolder).toBeUndefined();
-
-    wiring.toggleTools(entry.key);
-    expect(entry.useTools).toBe(true);
+    // The other pane's folder is always the one the tools read, as in the terminal.
     await wiring.send(client as unknown as FileManagerClient, entry.key, 'On');
 
-    expect(requests[1]?.toolsFolder).toBe('file:///project/');
+    expect(requests[0]?.toolsFolder).toBe('file:///project/');
     // The lookups move onto the reply, which shows them (and the backend saves them with it).
     expect(entry.steps).toEqual([]);
     expect(entry.messages[entry.messages.length - 1]).toMatchObject({

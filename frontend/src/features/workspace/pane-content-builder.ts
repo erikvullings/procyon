@@ -224,6 +224,7 @@ export interface PaneContentContext {
   /** Chat tabs (task 0324); absent where chat is not offered. */
   getChatByTab?(): Map<string, ChatTabEntry>;
   chatFolderAvailable?(key: string): boolean;
+  chatFollowedFolder?(key: string): string | undefined;
   /** Opens a new tab in the pane; the chat header offers it beside the new-chat control. */
   openNewTab?(paneId: PaneId): void;
   chatFolderSelection?(key: string): ChatFolderSelection;
@@ -239,8 +240,6 @@ export interface PaneContentContext {
     retry(key: string): void;
     /** Answers a file change the reply waits for (task 0371). */
     approve(key: string, approvalId: string, decision: FileApprovalDecision): void;
-    /** Lets the model look into the folder pane's folder, notes and skills, or stops it. */
-    toggleTools(key: string): void;
     /** Writes the model's file changes without asking, or asks again (task 0371). */
     toggleAutoApprove(key: string): void;
     /** Returns the listing or selection as text for the draft; the chat inserts it at the caret. */
@@ -1285,10 +1284,10 @@ export function createPaneContentBuilder(
                 entry: chat,
                 onNewTab: () => context.openNewTab?.(paneId),
                 folderAvailable: context.chatFolderAvailable?.(chat.key) ?? false,
+                followedFolder: context.chatFollowedFolder?.(chat.key),
                 folderSelection: context.chatFolderSelection?.(chat.key) ?? {
                   selected: 0,
                   selectedFiles: 0,
-                  fileTooLarge: false,
                 },
                 onNew: () => context.chatActions?.newConversation(chat.key),
                 onSelect: (conversationId: string) =>
@@ -1303,7 +1302,6 @@ export function createPaneContentBuilder(
                 onRetry: () => context.chatActions?.retry(chat.key),
                 onApprove: (approvalId: string, decision: FileApprovalDecision) =>
                   context.chatActions?.approve(chat.key, approvalId, decision),
-                onToggleTools: () => context.chatActions?.toggleTools(chat.key),
                 onToggleAutoApprove: () => context.chatActions?.toggleAutoApprove(chat.key),
                 onThinking: (effort: ThinkingEffort | undefined) =>
                   context.chatActions?.setThinking(chat.key, effort),

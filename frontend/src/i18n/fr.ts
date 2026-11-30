@@ -1403,12 +1403,8 @@ export const fr = {
     attachFolder: 'Joindre la liste du dossier',
     attachSelection: 'Joindre la sélection',
     attachFileContents: 'Joindre le contenu du fichier',
-    lookInFolder: 'Laisser l’assistant consulter',
-    lookThingsUpHint:
-      'Permet à l’assistant de lire ce dossier, vos notes et compétences, et des pages web',
     steps: 'Consulté',
     changedFile: '{path} modifié',
-    autoApprove: 'Auto',
     autoApproveHint:
       'Approbation automatique : créer et modifier des fichiers du dossier sans demander.',
     oneFileOnly: 'Sélectionnez un seul fichier pour joindre son contenu.',

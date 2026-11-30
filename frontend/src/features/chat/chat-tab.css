@@ -34,9 +34,21 @@
   color: var(--fm-text);
 }
 
+.fm-chat-folder {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .fm-chat-status {
   flex: 0 0 auto;
   border-top: 1px solid var(--fm-border);
+  background: var(--fm-surface-elevated);
+  /* The pane's status line (`.fm-pane-status`): the subdued size, not the body size. */
+  font-size: 0.9em;
+  font-variant-numeric: tabular-nums;
 }
 
 .fm-chat-title {
@@ -67,6 +79,16 @@
 
 .fm-chat .btn-flat.fm-chat-chrome:disabled {
   color: var(--fm-text-muted);
+}
+
+/* Status-line commands are muted icons; an active switch takes the accent colour. */
+.fm-chat .fm-chat-status .btn-flat.fm-chat-chrome {
+  color: var(--fm-text-muted);
+  font-size: inherit;
+}
+
+.fm-chat .fm-chat-status .btn-flat.fm-chat-chrome[aria-pressed="true"] {
+  color: var(--fm-accent);
 }
 
 /* Icon-only chrome button: square 20px hit box, the icon centred. */
@@ -291,6 +313,14 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--fm-space-2);
+}
+
+/* Copy and fork sit together at the trailing edge of the message head. */
+.fm-chat-message-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--fm-space-1);
+  margin-left: auto;
 }
 
 .fm-chat-markdown > :first-child {

@@ -1415,12 +1415,8 @@ export const de = {
     attachFolder: 'Ordnerliste anhängen',
     attachSelection: 'Auswahl anhängen',
     attachFileContents: 'Dateiinhalt anhängen',
-    lookInFolder: 'Assistent darf nachschlagen',
-    lookThingsUpHint:
-      'Lässt den Assistenten diesen Ordner, deine Notizen und Skills sowie Webseiten lesen',
     steps: 'Nachgeschlagen',
     changedFile: '{path} geändert',
-    autoApprove: 'Auto',
     autoApproveHint:
       'Automatisch freigeben: Dateien im Ordner ohne Nachfrage erstellen und ändern.',
     oneFileOnly: 'Wähle genau eine Datei, um ihren Inhalt anzuhängen.',

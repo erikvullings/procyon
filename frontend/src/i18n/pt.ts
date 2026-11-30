@@ -1400,12 +1400,8 @@ export const pt = {
     attachFolder: 'Anexar lista da pasta',
     attachSelection: 'Anexar seleção',
     attachFileContents: 'Anexar conteúdo do ficheiro',
-    lookInFolder: 'Deixar o assistente consultar',
-    lookThingsUpHint:
-      'Permite ao assistente ler esta pasta, as suas notas e competências, e páginas web',
     steps: 'Consultado',
     changedFile: 'Alterou {path}',
-    autoApprove: 'Auto',
     autoApproveHint: 'Aprovação automática: criar e editar arquivos da pasta sem perguntar.',
     oneFileOnly: 'Selecione um único ficheiro para anexar o conteúdo.',
     fileTooLarge: 'O ficheiro selecionado é demasiado grande para o anexar.',

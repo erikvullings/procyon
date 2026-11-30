@@ -6,7 +6,6 @@ import {
   fileContentAttachment,
   folderListingAttachment,
   MAX_ATTACHED_CHARS,
-  MAX_ATTACHED_FILE_BYTES,
   selectionAttachment,
 } from '../features/chat/chat-context';
 import {
@@ -305,7 +304,7 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
       entry.approvals = undefined;
     };
     // The folder the tools may look into is read when the request is made, never remembered.
-    const toolsFolder = entry.useTools === true ? folderOf(key)?.view?.location?.uri : undefined;
+    const toolsFolder = folderOf(key)?.view?.location?.uri;
     entry.attachments = [];
     entry.images = [];
     entry.steps = [];
@@ -425,13 +424,6 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     m.redraw();
   }
 
-  function toggleTools(key: string): void {
-    const entry = entryOf(key);
-    if (entry === undefined) return;
-    entry.useTools = entry.useTools !== true;
-    m.redraw();
-  }
-
   /** Answers a file change the reply waits for; the reply goes on once the backend has it. */
   function approve(
     client: FileManagerClient,
@@ -528,10 +520,6 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     const target = files.length === 1 ? files[0] : undefined;
     if (target === undefined) {
       toast({ html: t('chat', 'oneFileOnly') });
-      return;
-    }
-    if (target.size !== undefined && target.size > MAX_ATTACHED_FILE_BYTES) {
-      toast({ html: t('chat', 'fileTooLarge') });
       return;
     }
     try {
@@ -634,22 +622,26 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     return folderOf(key)?.view?.location !== undefined;
   }
 
-  /**
-   * What the folder pane has selected, for the attach commands. `fileTooLarge` is set when the one
-   * selected file is over the limit for attaching its contents.
-   */
+  /** The folder the chat follows, as a readable path: the other pane's active folder. */
+  function followedFolder(key: string): string | undefined {
+    const uri = folderOf(key)?.view?.location?.uri;
+    if (uri === undefined) return undefined;
+    const path = uri.replace(/^file:\/\//, '');
+    try {
+      return decodeURIComponent(path);
+    } catch {
+      return path;
+    }
+  }
+
+  /** What the folder pane has selected, for the attach commands. */
   function folderSelection(key: string): FolderSelection {
     const found = folderOf(key);
-    if (found === undefined) return { selected: 0, selectedFiles: 0, fileTooLarge: false };
+    if (found === undefined) return { selected: 0, selectedFiles: 0 };
     const selectedIds = new Set(shellState.selections.get(found.folderKey)?.selectedEntryIds ?? []);
     const chosen = (found.view?.entries ?? []).filter((item) => selectedIds.has(item.id));
     const files = chosen.filter((item) => item.kind === 'file');
-    const onlyFile = files.length === 1 ? files[0] : undefined;
-    return {
-      selected: chosen.length,
-      selectedFiles: files.length,
-      fileTooLarge: onlyFile?.size !== undefined && onlyFile.size > MAX_ATTACHED_FILE_BYTES,
-    };
+    return { selected: chosen.length, selectedFiles: files.length };
   }
 
   /** Forgets a closed chat tab; a reply still in flight is stopped. */
@@ -677,7 +669,6 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     approve: (client: FileManagerClient, key: string, id: string, decision: FileApprovalDecision) =>
       approve(client, key, id, decision),
     attachFolder,
-    toggleTools,
     toggleAutoApprove,
     setThinking,
     attachSelection,
@@ -688,6 +679,7 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     pasteImages,
     removeImage,
     folderAvailable,
+    followedFolder,
     folderSelection,
     forget,
   };
@@ -697,7 +689,6 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
 export interface FolderSelection {
   readonly selected: number;
   readonly selectedFiles: number;
-  readonly fileTooLarge: boolean;
 }
 
 /** Keys of the messages that explain a failed reply. */

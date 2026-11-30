@@ -2863,6 +2863,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     // The image pane's settings icon goes to the endpoints and roles, not to the semantic section.
     openImageSettings: () => settingsWiring.openSettingsDialog('llm'),
     chatFolderAvailable: (key) => chatWiring.folderAvailable(key),
+    chatFollowedFolder: (key) => chatWiring.followedFolder(key),
     chatFolderSelection: (key) => chatWiring.folderSelection(key),
     openNewTab: (paneId) => shellState.tabController.openTab(paneId),
     chatActions: {
@@ -2876,7 +2877,6 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       retry: (key) => chatWiring.retry(shellState.client, key),
       stop: (key) => chatWiring.stop(shellState.client, key),
       approve: (key, id, decision) => chatWiring.approve(shellState.client, key, id, decision),
-      toggleTools: (key) => chatWiring.toggleTools(key),
       toggleAutoApprove: (key) => chatWiring.toggleAutoApprove(key),
       attachFolder: (key) => chatWiring.attachFolder(key),
       attachSelection: (key) => chatWiring.attachSelection(key),

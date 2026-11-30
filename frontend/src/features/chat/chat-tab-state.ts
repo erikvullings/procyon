@@ -42,12 +42,6 @@ export interface ChatTabEntry {
   images: PastedImage[];
   pendingImagePastes?: number | undefined;
   /**
-   * Whether the model may look into the folder pane's folder, the notes and the skills with
-   * read-only tools (task 0339). Off until the person turns it on: what it reads goes to the chat
-   * endpoint.
-   */
-  useTools?: boolean | undefined;
-  /**
    * Whether the changes the model makes to files are written without asking (task 0371), like the
    * terminal's auto-approve. Off until the person turns it on.
    */

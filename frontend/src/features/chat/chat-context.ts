@@ -5,8 +5,8 @@ import type { ChatAttachment } from './chat-tab-state';
 export const MAX_LISTED_ENTRIES = 200;
 /** Most characters of attached context per message; matches the backend limit. */
 export const MAX_ATTACHED_CHARS = 32 * 1024;
-/** Largest file whose contents can be attached. */
-export const MAX_ATTACHED_FILE_BYTES = 16 * 1024;
+/** Most characters of one file's contents attached; a longer file is cut and says so. */
+export const MAX_ATTACHED_FILE_CHARS = 24 * 1024;
 
 /** Human-readable size with binary units, matching what the folder view shows. */
 export function formatBytes(bytes: number): string {
@@ -68,18 +68,25 @@ export function selectionAttachment(
   };
 }
 
-/** The contents of one file the person selected. Sent only on that explicit request. */
+/**
+ * The contents of one file the person selected. Sent only on that explicit request. A file longer
+ * than the attachment limit keeps its start, and the text says how much was left out.
+ */
 export function fileContentAttachment(
   id: string,
   name: string,
   size: number,
   content: string,
 ): ChatAttachment {
+  const truncated = content.length > MAX_ATTACHED_FILE_CHARS;
+  const shown = truncated ? content.slice(0, MAX_ATTACHED_FILE_CHARS) : content;
+  const note = truncated ? `, first ${formatBytes(shown.length)} attached` : '';
+  const cut = truncated ? '\n… (the rest of the file is not attached)' : '';
   return {
     id,
     kind: 'file',
     label: `File: ${name}`,
-    text: `Contents of ${name} (${formatBytes(size)}):\n${content}`,
+    text: `Contents of ${name} (${formatBytes(size)}${note}):\n${shown}${cut}`,
   };
 }
 

@@ -1394,12 +1394,8 @@ export const pl = {
     attachFolder: 'Dołącz listę folderu',
     attachSelection: 'Dołącz zaznaczenie',
     attachFileContents: 'Dołącz zawartość pliku',
-    lookInFolder: 'Pozwól asystentowi sprawdzać',
-    lookThingsUpHint:
-      'Pozwala asystentowi czytać ten folder, twoje notatki i umiejętności oraz strony internetowe',
     steps: 'Sprawdzono',
     changedFile: 'Zmieniono {path}',
-    autoApprove: 'Auto',
     autoApproveHint: 'Automatyczne zatwierdzanie: twórz i edytuj pliki w folderze bez pytania.',
     oneFileOnly: 'Zaznacz jeden plik, aby dołączyć jego zawartość.',
     fileTooLarge: 'Wybrany plik jest za duży, aby go dołączyć.',

@@ -1,13 +1,17 @@
 import m, { type FactoryComponent, type VnodeDOM } from 'mithril';
 import { MaterialBox } from 'mithril-materialized';
 import {
+  boltIcon,
   checkIcon,
   chevronDownIcon,
   chevronRightIcon,
   closeIcon,
   copyIcon,
   cornerDownLeftIcon,
+  fileTextIcon,
+  folderOpenIcon,
   gitForkIcon,
+  listIcon,
   messageCircleIcon,
   pencilIcon,
   playerStopIcon,
@@ -41,14 +45,14 @@ import './chat-tab.css';
 export interface ChatFolderSelection {
   readonly selected: number;
   readonly selectedFiles: number;
-  /** The one selected file is over the limit for attaching its contents. */
-  readonly fileTooLarge: boolean;
 }
 
 export interface ChatTabAttrs {
   readonly entry: ChatTabEntry;
   /** Whether the other pane shows a folder whose listing can be attached. */
   readonly folderAvailable: boolean;
+  /** The folder the chat follows, shown in the status line; absent when the other pane has none. */
+  readonly followedFolder?: string | undefined;
   readonly folderSelection: ChatFolderSelection;
   readonly onNew: () => void;
   /** Opens a new tab in the pane; the header offers it after the new-chat control. */
@@ -63,8 +67,6 @@ export interface ChatTabAttrs {
   readonly onRetry: () => void;
   /** Answers a file change the reply waits for (task 0371). */
   readonly onApprove: (approvalId: string, decision: FileApprovalDecision) => void;
-  /** Lets the model look into the folder pane's folder, notes and skills, or stops it. */
-  readonly onToggleTools: () => void;
   /** Writes the model's file changes without asking, or asks again (task 0371). */
   readonly onToggleAutoApprove: () => void;
   /** Chooses this chat's thinking effort; `undefined` goes back to the chat role's default. */
@@ -99,6 +101,8 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
   let textarea: HTMLTextAreaElement | undefined;
   /** Where the caret goes once a redraw has put the inserted text in the field. */
   let caretAfterRedraw: number | undefined;
+  /** Whether the conversation follows new text down; off once the person scrolls up to read. */
+  let followReply = true;
   /** Long pastes held behind placeholders in the draft; they are restored when the message is sent. */
   let pastes: PastedText[] = [];
   let pasteCount = 0;
@@ -116,6 +120,7 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
 
   const submit = (attrs: ChatTabAttrs): void => {
     if (!canSendMessage(attrs.entry, draft)) return;
+    followReply = true;
     attrs.onSend(expandPastes(draft, pastes));
     draft = '';
     pastes = [];
@@ -158,6 +163,23 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
       m(
         'button.btn-flat.fm-chat-chrome.fm-chat-chrome-icon',
         { type: 'button', 'aria-label': label, disabled, onclick },
+        icon,
+      ),
+    );
+
+  /** An icon-only switch: `aria-pressed` carries its state, the tooltip names what it switches. */
+  const toggleIcon = (
+    label: string,
+    icon: m.Children,
+    pressed: boolean,
+    onclick: () => void,
+    disabled = false,
+  ) =>
+    tooltip(
+      label,
+      m(
+        'button.btn-flat.fm-chat-chrome.fm-chat-chrome-icon',
+        { type: 'button', 'aria-label': label, 'aria-pressed': String(pressed), disabled, onclick },
         icon,
       ),
     );
@@ -262,45 +284,43 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
    */
   const attachCommands = (attrs: ChatTabAttrs) => {
     const pending = attrs.entry.pendingRequestId !== undefined;
-    const { selected, selectedFiles, fileTooLarge } = attrs.folderSelection;
+    const { selected, selectedFiles } = attrs.folderSelection;
     const fileAttached = attrs.entry.attachments.some((attachment) => attachment.kind === 'file');
+    // Icon-only, like the pane's own status bar; each tooltip gives the command's name.
     return [
-      chromeButton(
+      iconButton(
         t('chat', 'attachFolder'),
+        folderOpenIcon({ size: 14 }),
         () => {
           const attachment = attrs.onAttachFolder();
           if (attachment !== undefined) insertAtCaret(attachment.text);
         },
-        { disabled: pending || !attrs.folderAvailable },
+        pending || !attrs.folderAvailable,
       ),
-      chromeButton(
+      iconButton(
         t('chat', 'attachSelection'),
+        listIcon({ size: 14 }),
         () => {
           const attachment = attrs.onAttachSelection();
           if (attachment !== undefined) insertAtCaret(attachment.text);
         },
-        { disabled: pending || selected === 0 },
+        pending || selected === 0,
       ),
-      chromeButton(t('chat', 'attachFileContents'), () => attrs.onAttachFileContents(), {
-        disabled: pending || selectedFiles !== 1 || fileTooLarge || fileAttached,
-      }),
-      // What the model looks up goes to the chat endpoint, so it is the person's choice per tab.
-      // What the toggle covers is not obvious from its label, so the tooltip names it (0365).
-      tooltip(
-        t('chat', 'lookThingsUpHint'),
-        chromeButton(t('chat', 'lookInFolder'), () => attrs.onToggleTools(), {
-          disabled: pending || !attrs.folderAvailable,
-          pressed: attrs.entry.useTools === true,
-        }),
+      iconButton(
+        t('chat', 'attachFileContents'),
+        fileTextIcon({ size: 14 }),
+        () => attrs.onAttachFileContents(),
+        pending || selectedFiles !== 1 || fileAttached,
       ),
       // Like the terminal's Auto: changes to files go ahead without asking. It matters only while
-      // the assistant looks things up in the folder, which is also where it may change files.
-      attrs.entry.useTools === true
-        ? tooltip(
+      // the assistant reads the other pane's folder, which is also where it may change files.
+      attrs.folderAvailable
+        ? toggleIcon(
             t('chat', 'autoApproveHint'),
-            chromeButton(t('chat', 'autoApprove'), () => attrs.onToggleAutoApprove(), {
-              pressed: attrs.entry.autoApprove === true,
-            }),
+            boltIcon({ size: 14 }),
+            attrs.entry.autoApprove === true,
+            () => attrs.onToggleAutoApprove(),
+            pending,
           )
         : undefined,
     ];
@@ -373,7 +393,22 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
           m('.fm-chat-main', [
             m(
               '.fm-chat-messages',
-              { role: 'log', 'aria-live': 'polite' },
+              {
+                role: 'log',
+                'aria-live': 'polite',
+                oncreate: ({ dom }: VnodeDOM) => {
+                  dom.scrollTop = dom.scrollHeight;
+                },
+                // Reading back up stops the follow; reaching the bottom resumes it.
+                onscroll: ({ dom }: { dom: Element }) => {
+                  const box = dom as HTMLElement;
+                  followReply = box.scrollHeight - box.scrollTop - box.clientHeight < 48;
+                },
+                // New text streams in after the last render: keep the end in view while following.
+                onupdate: ({ dom }: VnodeDOM) => {
+                  if (followReply) dom.scrollTop = dom.scrollHeight;
+                },
+              },
               entry.messages.map((message, index) =>
                 m(`.fm-chat-message.fm-chat-message-${message.role}`, [
                   m('.fm-chat-message-head', [
@@ -381,24 +416,27 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
                       'span.fm-chat-author',
                       t('chat', message.role === 'user' ? 'you' : 'assistant'),
                     ),
-                    iconButton(t('chat', 'copy'), copyIcon({ size: 14 }), () =>
-                      copyText(message.content),
-                    ),
-                    // From a question: the history before it, with the question in the draft to
-                    // ask again or change. From a reply: the history up to and with it.
-                    iconButton(
-                      t('chat', message.role === 'user' ? 'forkQuestion' : 'forkReply'),
-                      gitForkIcon({ size: 14 }),
-                      () => {
-                        if (message.role === 'user') {
-                          draft = message.content;
-                          attrs.onFork(index);
-                        } else {
-                          attrs.onFork(index + 1);
-                        }
-                      },
-                      entry.pendingRequestId !== undefined,
-                    ),
+                    // Copy and fork share one group at the trailing edge of the head.
+                    m('.fm-chat-message-actions', [
+                      iconButton(t('chat', 'copy'), copyIcon({ size: 14 }), () =>
+                        copyText(message.content),
+                      ),
+                      // From a question: the history before it, with the question in the draft to
+                      // ask again or change. From a reply: the history up to and with it.
+                      iconButton(
+                        t('chat', message.role === 'user' ? 'forkQuestion' : 'forkReply'),
+                        gitForkIcon({ size: 14 }),
+                        () => {
+                          if (message.role === 'user') {
+                            draft = message.content;
+                            attrs.onFork(index);
+                          } else {
+                            attrs.onFork(index + 1);
+                          }
+                        },
+                        entry.pendingRequestId !== undefined,
+                      ),
+                    ]),
                   ]),
                   message.steps && message.steps.length > 0
                     ? m(
@@ -616,7 +654,12 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
             ),
           ]),
         ]),
-        m('footer.fm-chat-status', attachCommands(attrs)),
+        m('footer.fm-chat-status', [
+          attrs.followedFolder === undefined
+            ? undefined
+            : m('span.fm-chat-folder', { title: attrs.followedFolder }, attrs.followedFolder),
+          ...attachCommands(attrs),
+        ]),
       ]);
     },
   };
