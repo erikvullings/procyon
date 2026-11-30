@@ -2087,15 +2087,11 @@ main.fm-workspace {
   opacity: 0.3;
 }
 
-/* Title-bar icons: light gray when enabled, near-white on hover, dimmed by the disabled opacity. */
+/* Title-bar icons: light gray when enabled, near-white on hover, dimmed by the disabled opacity.
+ * The hover rule sits after the state-colour rules below so its lower specificity never trails them. */
 .fm-navigation-controls .fm-icon,
 .fm-workspace-toolbar .fm-icon {
   color: var(--fm-icon);
-}
-
-.fm-navigation-controls button:hover:not(:disabled) .fm-icon,
-.fm-workspace-toolbar button:hover:not(:disabled) .fm-icon {
-  color: var(--fm-icon-hover);
 }
 
 .fm-navigation-controls button:hover:not(:disabled),
@@ -7693,6 +7689,11 @@ button.fm-activity-count {
 
 .fm-toolbar-overflow-menu .fm-toolbar-overflow-item[aria-checked="true"] .fm-icon {
   color: var(--fm-accent);
+}
+
+.fm-navigation-controls button:hover:not(:disabled) .fm-icon,
+.fm-workspace-toolbar button:hover:not(:disabled) .fm-icon {
+  color: var(--fm-icon-hover);
 }
 
 /* Recolours mm's checkbox to theme tokens, as the other dialogs do. The focus ring follows the
