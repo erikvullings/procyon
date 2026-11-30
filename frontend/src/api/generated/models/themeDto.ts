@@ -13,4 +13,10 @@ export const ThemeDto = {
   auto: 'auto',
   light: 'light',
   dark: 'dark',
+  claudeCode: 'claudeCode',
+  solarizedLight: 'solarizedLight',
+  solarizedDark: 'solarizedDark',
+  dracula: 'dracula',
+  nord: 'nord',
+  gruvboxDark: 'gruvboxDark',
 } as const;

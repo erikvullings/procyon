@@ -1,4 +1,3 @@
-import { type Theme, ThemeManager } from 'mithril-materialized';
 import type { FileManagerClient } from '../../api/client/file-manager-client';
 import { setLocale } from '../../i18n';
 import type {
@@ -11,12 +10,13 @@ import type {
 } from '../../models';
 import { applyActiveTheme } from '../../themes/apply-theme';
 import { installPluginIconTheme, restoreDefaultIconTheme } from '../../themes/plugin-icon-theme';
+import { THEMES, type ThemeSetting } from '../../themes/theme-registry';
 import type { RuntimeKind } from '../../utilities/runtime';
 import type { EntryFormatSettings } from '../entry-formatting/entry-formatting';
 import { dispatchWorkspaceCommand } from '../workspace/dispatch-workspace-command';
 
 export interface SettingsControllerContext {
-  setTheme(theme: Theme): void;
+  setTheme(theme: ThemeSetting): void;
   setLoadedEntryFormatSettings(settings: EntryFormatSettings): void;
   getSettingsDialogOpen(): boolean;
   setSettingsDialogOpen(open: boolean): void;
@@ -87,8 +87,7 @@ export function createSettingsController(context: SettingsControllerContext): Se
       setLocale(settings.language);
       document.documentElement.style.setProperty('--fm-font-size', `${settings.fontSize}px`);
       document.documentElement.style.setProperty('--fm-row-height', `${settings.rowHeight}px`);
-      ThemeManager.setTheme(settings.theme);
-      applyActiveTheme();
+      applyActiveTheme(settings.theme);
       this.applyIconTheme(settings.iconTheme);
       this.syncTauriWindowBackground();
     },
@@ -210,7 +209,7 @@ export function createSettingsController(context: SettingsControllerContext): Se
       void context.getClient().setWindowChrome?.({
         background,
         foreground: styles.getPropertyValue('--fm-text').trim(),
-        theme: theme === 'light' || theme === 'dark' ? theme : null,
+        theme: theme === undefined || theme === 'auto' ? null : THEMES[theme].base,
       });
     },
 

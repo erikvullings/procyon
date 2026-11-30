@@ -3701,8 +3701,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       // storage, so the theme manager's own localStorage persistence stays off;
       // task 0030 restores the theme from the settings service instead.
       ThemeManager.setUseLocalStorage(false);
-      ThemeManager.initialize(shellState.theme);
-      applyActiveTheme();
+      applyActiveTheme(shellState.theme);
       void settingsWiring.loadSettings(attrs.client);
       // A layout that cannot be read leaves the shipped toolbar in place rather than an empty bar.
       void attrs.client

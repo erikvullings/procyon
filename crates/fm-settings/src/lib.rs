@@ -104,6 +104,18 @@ pub enum Theme {
     Light,
     /// Dark colours.
     Dark,
+    /// Claude Code palette: warm dark terminal with clay accent.
+    ClaudeCode,
+    /// Solarized light.
+    SolarizedLight,
+    /// Solarized dark.
+    SolarizedDark,
+    /// Dracula dark.
+    Dracula,
+    /// Nord dark.
+    Nord,
+    /// Gruvbox dark.
+    GruvboxDark,
 }
 
 /// Timestamp presentation.
@@ -1728,6 +1740,25 @@ mod tests {
             migrate(br#"{"schemaVersion": 9, "enabledPlugins": ["procyon.preview-eml"]}"#)
                 .expect("migrate current");
         assert_eq!(settings.enabled_plugins, ["procyon.preview-eml"]);
+    }
+
+    #[test]
+    fn named_themes_round_trip_through_their_serialized_names() {
+        for (name, theme) in [
+            ("claudeCode", Theme::ClaudeCode),
+            ("solarizedLight", Theme::SolarizedLight),
+            ("solarizedDark", Theme::SolarizedDark),
+            ("dracula", Theme::Dracula),
+            ("nord", Theme::Nord),
+            ("gruvboxDark", Theme::GruvboxDark),
+        ] {
+            let parsed: Theme = serde_json::from_str(&format!("\"{name}\"")).expect("theme");
+            assert_eq!(parsed, theme);
+            assert_eq!(
+                serde_json::to_string(&theme).expect("serialize"),
+                format!("\"{name}\"")
+            );
+        }
     }
 
     #[test]

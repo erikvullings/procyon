@@ -158,22 +158,25 @@ function treeRowNamed(name: string): HTMLElement | undefined {
   );
 }
 
-/**
- * Selects a theme button by its `title` prefix rather than its text: the Auto
- * button renders a ligature icon, so its `textContent` is `brightness_autoAuto`.
- */
-function themeButtonIn(container: HTMLElement, label: string): HTMLButtonElement {
-  const match = container.querySelector<HTMLButtonElement>(
-    `.theme-switcher button[title^="${label}"]`,
+/** The colour-theme picker: a Materialized select labelled "Theme" in the appearance section. */
+function themeTrigger(container: HTMLElement = root): HTMLButtonElement | undefined {
+  return [...container.querySelectorAll<HTMLButtonElement>('button.select-dropdown')].find(
+    (button) => button.closest('.input-field')?.querySelector('label')?.textContent === 'Theme',
   );
-  if (!match) {
-    throw new Error(`no theme button titled "${label}" in: ${container.innerHTML}`);
-  }
-  return match;
 }
 
-function themeButton(label: string): HTMLButtonElement {
-  return themeButtonIn(root, label);
+/** Opens the theme picker and chooses an option by its visible label. */
+function chooseTheme(label: string, container: HTMLElement = root): void {
+  const trigger = themeTrigger(container);
+  if (!trigger) throw new Error('no theme picker in the appearance settings');
+  trigger.click();
+  m.redraw.sync();
+  const option = [...container.querySelectorAll<HTMLLIElement>('.select-dropdown li')].find(
+    (item) => item.textContent?.trim() === label,
+  );
+  if (!option) throw new Error(`no theme option "${label}"`);
+  option.click();
+  m.redraw.sync();
 }
 
 /**
@@ -184,7 +187,7 @@ function themeButton(label: string): HTMLButtonElement {
 async function openAppearanceSettings(container: HTMLElement = root): Promise<void> {
   container.querySelector<HTMLElement>('.fm-settings-button')?.click();
   m.redraw.sync();
-  await vi.waitFor(() => expect(container.querySelector('.theme-switcher')).not.toBeNull());
+  await vi.waitFor(() => expect(themeTrigger(container)).toBeDefined());
 }
 
 function openSettingsSection(label: string, container: HTMLElement = root): void {
@@ -5236,16 +5239,15 @@ describe('AppShell', () => {
   });
 
   it('initializes the theme manager from its oninit lifecycle hook', () => {
-    const initialize = vi.spyOn(ThemeManager, 'initialize');
+    const setTheme = vi.spyOn(ThemeManager, 'setTheme');
     const setUseLocalStorage = vi.spyOn(ThemeManager, 'setUseLocalStorage');
 
     mountShell();
 
     // Settings belong to the backend (§26), so browser-storage persistence is
-    // switched off explicitly. `initialize` is asserted by argument rather than
-    // call count, because ThemeSwitcher initializes itself as well.
+    // switched off explicitly, and the theme is applied from the default setting.
     expect(setUseLocalStorage).toHaveBeenCalledExactlyOnceWith(false);
-    expect(initialize).toHaveBeenCalledWith('auto');
+    expect(setTheme).toHaveBeenCalledWith('auto');
   });
 
   it('loads and applies backend theme, dimensions, and entry formats at bootstrap', async () => {
@@ -5277,7 +5279,7 @@ describe('AppShell', () => {
     await openAppearanceSettings();
     expect(root.querySelector<HTMLDetailsElement>('.fm-settings-disclosure')?.open).toBe(true);
     expect(root.querySelector('.fm-settings-editor')?.getAttribute('role')).toBe('dialog');
-    expect(root.querySelector('.theme-switcher')).not.toBeNull();
+    expect(themeTrigger(root)).toBeDefined();
   });
 
   it('wires the runtime client into semantic settings without starting an action', async () => {
@@ -5288,9 +5290,9 @@ describe('AppShell', () => {
     m.mount(root, { view: () => m(AppShell, { runtime: 'mock', client }) });
 
     await openAppearanceSettings();
-    expect(themeButton('Light')).toBeInstanceOf(HTMLButtonElement);
-    expect(themeButton('Dark')).toBeInstanceOf(HTMLButtonElement);
-    expect(themeButton('Auto')).toBeInstanceOf(HTMLButtonElement);
+    chooseTheme('Dark');
+    expect(document.documentElement.dataset.theme).toBe('dark');
+    chooseTheme('System default');
     openSettingsSection('Semantic (RAG)');
     await vi.waitFor(() =>
       expect(root.querySelector('.fm-semantic-management')?.textContent).toContain('Not installed'),
@@ -5786,7 +5788,7 @@ describe('AppShell', () => {
     m.redraw.sync();
 
     expect(disclosure.querySelector('.fm-settings-editor-body')).not.toBeNull();
-    expect(disclosure.querySelector('.theme-switcher')).not.toBeNull();
+    expect(themeTrigger(disclosure)).toBeDefined();
     expect(disclosure.querySelector('.fm-settings-editor-actions')).not.toBeNull();
   });
 
@@ -5796,7 +5798,7 @@ describe('AppShell', () => {
     m.mount(root, { view: () => m(AppShell, { runtime: 'mock', client }) });
     await openAppearanceSettings();
 
-    themeButton('Dark').click();
+    chooseTheme('Dark');
     m.redraw.sync();
     root.querySelector<HTMLButtonElement>('.fm-settings-save')?.click();
     m.redraw.sync();
@@ -5932,7 +5934,7 @@ describe('AppShell', () => {
     m.mount(root, { view: () => m(AppShell, { runtime: 'mock', client }) });
     await openAppearanceSettings();
 
-    themeButton('Dark').click();
+    chooseTheme('Dark');
     m.redraw.sync();
     expect(document.documentElement.dataset.theme).toBe('dark');
 
@@ -5950,7 +5952,7 @@ describe('AppShell', () => {
     m.mount(root, { view: () => m(AppShell, { runtime: 'mock', client }) });
     await openAppearanceSettings();
 
-    themeButton('Dark').click();
+    chooseTheme('Dark');
     m.redraw.sync();
     expect(document.documentElement.dataset.theme).toBe('dark');
 
@@ -6154,12 +6156,11 @@ describe('AppShell', () => {
       view: () => m(AppShell, { runtime: 'mock', client: new MockFileManagerClient() }),
     });
     await openAppearanceSettings();
-    themeButton('Dark').click();
+    chooseTheme('Dark');
     m.redraw.sync();
 
     expect(setTheme).toHaveBeenCalledWith('dark');
-    expect(themeButton('Dark').classList.contains('active')).toBe(true);
-    expect(themeButton('Light').classList.contains('active')).toBe(false);
+    expect(themeTrigger(root)?.textContent).toBe('Dark');
   });
 
   it('switches light, dark and follow-system themes without remounting', async () => {
@@ -6168,15 +6169,15 @@ describe('AppShell', () => {
     });
     await openAppearanceSettings();
 
-    themeButton('Light').click();
+    chooseTheme('Light');
     m.redraw.sync();
     expect(document.documentElement.dataset.theme).toBe('light');
 
-    themeButton('Dark').click();
+    chooseTheme('Dark');
     m.redraw.sync();
     expect(document.documentElement.dataset.theme).toBe('dark');
 
-    themeButton('Auto').click();
+    chooseTheme('System default');
     m.redraw.sync();
     expect(document.documentElement.hasAttribute('data-theme')).toBe(false);
     expect(root.querySelector('.fm-app-shell')).not.toBeNull();
@@ -6187,9 +6188,9 @@ describe('AppShell', () => {
       view: () => m(AppShell, { runtime: 'mock', client: new MockFileManagerClient() }),
     });
     await openAppearanceSettings();
-    themeButton('Dark').click();
+    chooseTheme('Dark');
     m.redraw.sync();
-    expect(themeButton('Dark').classList.contains('active')).toBe(true);
+    expect(themeTrigger(root)?.textContent).toBe('Dark');
 
     // A fresh mount must not inherit the previous instance's closure state.
     const second = document.createElement('div');
@@ -6198,9 +6199,7 @@ describe('AppShell', () => {
       view: () => m(AppShell, { runtime: 'mock', client: new MockFileManagerClient() }),
     });
     await openAppearanceSettings(second);
-
-    expect(themeButtonIn(second, 'Auto').classList.contains('active')).toBe(true);
-    expect(themeButtonIn(second, 'Dark').classList.contains('active')).toBe(false);
+    expect(themeTrigger(second)?.textContent).toBe('System default');
 
     m.mount(second, null);
     second.remove();

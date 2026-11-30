@@ -5,10 +5,28 @@
  * inline custom properties on the document root, which beats every stylesheet rule and makes
  * the mithril-materialized `--mm-*` mapping independent of its own `prefers-color-scheme` block.
  * Non-colour tokens (type, spacing, radii, metrics) stay in `theme.css`.
+ *
+ * `light` and `dark` are written out in full. Named palettes (Claude Code, Solarized, ...) are
+ * described by a small `Palette` and expanded by `paletteColours`, so adding a theme means
+ * choosing about two dozen colours rather than sixty tokens.
  */
 
-/** Themes selectable today. Adding a named theme means adding an entry here. */
-export type ThemeId = 'light' | 'dark';
+/** Ids are the serialized settings values; they match the Rust `Theme` serde names. */
+export const THEME_IDS = [
+  'light',
+  'dark',
+  'claudeCode',
+  'solarizedLight',
+  'solarizedDark',
+  'dracula',
+  'nord',
+  'gruvboxDark',
+] as const;
+
+export type ThemeId = (typeof THEME_IDS)[number];
+
+/** The value stored in settings: follow the system, or one named theme. */
+export type ThemeSetting = 'auto' | ThemeId;
 
 const LIGHT_COLOURS = {
   '--fm-background': '#f4f6f8',
@@ -66,16 +84,20 @@ const LIGHT_COLOURS = {
   '--fm-disk-usage-highlight': '#ffffff',
 } as const satisfies Readonly<Record<`--fm-${string}`, string>>;
 
-/** Every theme-dependent colour token. A theme that omits one fails to compile. */
+/** Every theme-dependent colour token. A theme missing one fails to compile. */
 export type ColourToken = keyof typeof LIGHT_COLOURS;
 
 /** mithril-materialized variables the application maps onto its own tokens. */
 export type MaterializedVariable = `--mm-${string}`;
 
+export type ThemeBase = 'light' | 'dark';
+
 export interface ThemeDefinition {
   readonly id: ThemeId;
-  /** Value for the document's `color-scheme`, which drives native form controls and scrollbars. */
-  readonly base: 'light' | 'dark';
+  /** Human-readable name shown in the settings picker. */
+  readonly name: string;
+  /** Light or dark: drives `color-scheme`, the `data-theme` attribute and `resolvedTheme()`. */
+  readonly base: ThemeBase;
   readonly colours: Readonly<Record<ColourToken, string>>;
   readonly materialized: Readonly<Record<MaterializedVariable, string>>;
 }
@@ -129,15 +151,155 @@ const MATERIALIZED_BASE = {
   '--mm-error-color': 'var(--fm-error)',
 } as const satisfies Readonly<Record<MaterializedVariable, string>>;
 
+/** Dark bases put the page background on accent buttons; light bases keep the surface. */
+function materializedFor(base: ThemeBase): Readonly<Record<MaterializedVariable, string>> {
+  return base === 'dark'
+    ? { ...MATERIALIZED_BASE, '--mm-button-text': 'var(--fm-background)' }
+    : MATERIALIZED_BASE;
+}
+
+/**
+ * The small set of colours a named palette chooses. Everything else in `ColourToken` is derived
+ * by `paletteColours`, so every named theme stays structurally complete.
+ */
+export interface Palette {
+  readonly base: ThemeBase;
+  readonly background: string;
+  readonly surface: string;
+  readonly raised: string;
+  readonly hover: string;
+  readonly text: string;
+  readonly muted: string;
+  readonly border: string;
+  readonly accent: string;
+  readonly onAccent: string;
+  readonly error: string;
+  readonly warning: string;
+  readonly success: string;
+  readonly selectedRowText: string;
+  readonly selection: string;
+  readonly selectionInactive: string;
+  readonly editorSelection: string;
+  readonly cursorBackground: string;
+  readonly cursorText: string;
+  readonly folder: string;
+  readonly highlight: string;
+  readonly highlightActive: string;
+  readonly onHighlight: string;
+  /** Colour alone (e.g. `rgb(0 0 0 / 40%)`) used for drop shadows and overlays. */
+  readonly shadowColour: string;
+  readonly scrim: string;
+  /** Video, image, audio, archive, binary, code, document, database, system, other, directory, strip. */
+  readonly disk: readonly [
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+    string,
+  ];
+}
+
+/** Expands a palette into the full token map. The return type makes omissions a compile error. */
+export function paletteColours(p: Palette): Readonly<Record<ColourToken, string>> {
+  const [
+    video,
+    image,
+    audio,
+    archive,
+    binary,
+    code,
+    document,
+    database,
+    system,
+    other,
+    directory,
+    strip,
+  ] = p.disk;
+  return {
+    '--fm-background': p.background,
+    '--fm-surface': p.surface,
+    '--fm-surface-elevated': p.raised,
+    '--fm-surface-muted': p.hover,
+    '--fm-text': p.text,
+    '--fm-text-muted': p.muted,
+    '--fm-text-secondary': p.muted,
+    '--fm-icon': p.text,
+    '--fm-icon-hover': p.text,
+    '--fm-focus-ring': p.accent,
+    '--fm-border': p.border,
+    '--fm-accent': p.accent,
+    '--fm-on-accent': p.onAccent,
+    '--fm-default-folder-icon': p.folder,
+    '--fm-selection': p.selection,
+    '--fm-editor-selection': p.editorSelection,
+    '--fm-selection-inactive': p.selectionInactive,
+    '--fm-tab-inactive-background': p.background,
+    '--fm-search-highlight': p.highlight,
+    '--fm-search-highlight-active': p.highlightActive,
+    '--fm-search-highlight-text': p.onHighlight,
+    '--fm-viewer-active-control': p.onAccent,
+    '--fm-hover': p.hover,
+    '--fm-error': p.error,
+    '--fm-error-surface': `color-mix(in srgb, var(--fm-error) 10%, transparent)`,
+    '--fm-warning': p.warning,
+    '--fm-warning-subtle': `color-mix(in srgb, var(--fm-warning) 10%, transparent)`,
+    '--fm-success': p.success,
+    '--fm-selected-row-text': p.selectedRowText,
+    '--fm-cursor-row-background': p.cursorBackground,
+    '--fm-cursor-row-text': p.cursorText,
+    '--fm-cursor-selected-row-text': p.selectedRowText,
+    '--fm-pane-breadcrumb-background': p.background,
+    '--fm-directory-row-base': 'transparent',
+    '--fm-directory-row-highlight': 'transparent',
+    '--fm-shadow': `0 8px 24px ${p.shadowColour}`,
+    '--fm-scrim': p.scrim,
+    '--fm-scrim-strong': p.scrim,
+    '--fm-shadow-side': `4px 0 18px ${p.shadowColour}`,
+    '--fm-disk-usage-video': video,
+    '--fm-disk-usage-image': image,
+    '--fm-disk-usage-audio': audio,
+    '--fm-disk-usage-archive': archive,
+    '--fm-disk-usage-binary': binary,
+    '--fm-disk-usage-code': code,
+    '--fm-disk-usage-document': document,
+    '--fm-disk-usage-database': database,
+    '--fm-disk-usage-system': system,
+    '--fm-disk-usage-other': other,
+    '--fm-disk-usage-directory': directory,
+    '--fm-disk-usage-strip': strip,
+    '--fm-disk-usage-label': p.onAccent,
+    '--fm-disk-usage-highlight': p.onAccent,
+  };
+}
+
+function paletteTheme(id: ThemeId, name: string, palette: Palette): ThemeDefinition {
+  return {
+    id,
+    name,
+    base: palette.base,
+    colours: paletteColours(palette),
+    materialized: materializedFor(palette.base),
+  };
+}
+
 const LIGHT: ThemeDefinition = {
   id: 'light',
+  name: 'Light',
   base: 'light',
   colours: LIGHT_COLOURS,
-  materialized: MATERIALIZED_BASE,
+  materialized: materializedFor('light'),
 };
 
 const DARK: ThemeDefinition = {
   id: 'dark',
+  name: 'Dark',
   base: 'dark',
   colours: {
     ...LIGHT_COLOURS,
@@ -179,13 +341,291 @@ const DARK: ThemeDefinition = {
     '--fm-disk-usage-directory': '#9ea3a8',
     '--fm-disk-usage-strip': '#1b1b1f',
   },
-  materialized: {
-    ...MATERIALIZED_BASE,
-    '--mm-button-text': 'var(--fm-background)',
-  },
+  materialized: materializedFor('dark'),
 };
 
-export const THEMES: Readonly<Record<ThemeId, ThemeDefinition>> = { light: LIGHT, dark: DARK };
+/**
+ * Named palettes. Values are hand-picked from each scheme's published colours and tuned so text
+ * clears WCAG AA on surfaces and selections (checked by theme.test.ts). Claude Code's palette is
+ * an approximation of its warm terminal look, not an extracted copy.
+ */
+const NAMED_PALETTES: Readonly<Record<Exclude<ThemeId, 'light' | 'dark'>, [string, Palette]>> = {
+  claudeCode: [
+    'Claude Code',
+    {
+      base: 'dark',
+      background: '#1d1b19',
+      surface: '#252320',
+      raised: '#2e2b27',
+      hover: '#33302b',
+      text: '#ebe6df',
+      muted: '#aaa196',
+      border: '#4a443d',
+      accent: '#e08a64',
+      onAccent: '#1d1b19',
+      error: '#f08a7a',
+      warning: '#f0c25c',
+      success: '#8ad09a',
+      selectedRowText: '#f5c99c',
+      selection: '#4a3a2e',
+      selectionInactive: '#3a332c',
+      editorSelection: '#3d3128',
+      cursorBackground: '#e08a64',
+      cursorText: '#1d1b19',
+      folder: '#e6b070',
+      highlight: '#d9a441',
+      highlightActive: '#f0b429',
+      onHighlight: '#1d1b19',
+      shadowColour: 'rgb(0 0 0 / 45%)',
+      scrim: 'rgb(0 0 0 / 40%)',
+      disk: [
+        '#e08a64',
+        '#c792ea',
+        '#7bc47f',
+        '#e6b070',
+        '#6fa8dc',
+        '#5fc4b0',
+        '#9aa9d6',
+        '#e0736b',
+        '#c9b49a',
+        '#a59d93',
+        '#b8b1a6',
+        '#2a2723',
+      ],
+    },
+  ],
+  solarizedLight: [
+    'Solarized Light',
+    {
+      base: 'light',
+      background: '#fdf6e3',
+      surface: '#fdf6e3',
+      raised: '#eee8d5',
+      hover: '#eee8d5',
+      text: '#4d6269',
+      muted: '#485d64',
+      border: '#c9c2aa',
+      accent: '#185d91',
+      onAccent: '#fdf6e3',
+      error: '#b3261e',
+      warning: '#7a5600',
+      success: '#4f6300',
+      selectedRowText: '#8a4a00',
+      selection: '#d9e6e6',
+      selectionInactive: '#e8e2cc',
+      editorSelection: '#eee8d5',
+      cursorBackground: '#1f6fa8',
+      cursorText: '#fdf6e3',
+      folder: '#8a6200',
+      highlight: '#f5d76e',
+      highlightActive: '#e8a317',
+      onHighlight: '#073642',
+      shadowColour: 'rgb(88 110 117 / 22%)',
+      scrim: 'rgb(0 43 54 / 30%)',
+      disk: [
+        '#cb4b16',
+        '#d33682',
+        '#4f6300',
+        '#b58900',
+        '#268bd2',
+        '#2aa198',
+        '#6c71c4',
+        '#a04030',
+        '#8a7a5a',
+        '#93a1a1',
+        '#586e75',
+        '#c9c2aa',
+      ],
+    },
+  ],
+  solarizedDark: [
+    'Solarized Dark',
+    {
+      base: 'dark',
+      background: '#002b36',
+      surface: '#073642',
+      raised: '#0b4352',
+      hover: '#0d4a58',
+      text: '#eee8d5',
+      muted: '#b8c8ca',
+      border: '#2c5661',
+      accent: '#8cc4f0',
+      onAccent: '#002b36',
+      error: '#ff9d94',
+      warning: '#e5b567',
+      success: '#b8c93a',
+      selectedRowText: '#f5c15c',
+      selection: '#124f5f',
+      selectionInactive: '#0a3d4b',
+      editorSelection: '#0e4a5a',
+      cursorBackground: '#2aa198',
+      cursorText: '#002b36',
+      folder: '#d9b35a',
+      highlight: '#b58900',
+      highlightActive: '#cb8f00',
+      onHighlight: '#fdf6e3',
+      shadowColour: 'rgb(0 20 26 / 55%)',
+      scrim: 'rgb(0 20 26 / 45%)',
+      disk: [
+        '#cb4b16',
+        '#d33682',
+        '#859900',
+        '#b58900',
+        '#268bd2',
+        '#2aa198',
+        '#6c71c4',
+        '#dc322f',
+        '#93a1a1',
+        '#839496',
+        '#a4b5b8',
+        '#001f27',
+      ],
+    },
+  ],
+  dracula: [
+    'Dracula',
+    {
+      base: 'dark',
+      background: '#282a36',
+      surface: '#21222c',
+      raised: '#343746',
+      hover: '#3a3d4f',
+      text: '#f8f8f2',
+      muted: '#bcc5e6',
+      border: '#4f5470',
+      accent: '#d6b8ff',
+      onAccent: '#282a36',
+      error: '#ffa0a0',
+      warning: '#ffb86c',
+      success: '#50fa7b',
+      selectedRowText: '#f1fa8c',
+      selection: '#44475a',
+      selectionInactive: '#383a4a',
+      editorSelection: '#44475a',
+      cursorBackground: '#bd93f9',
+      cursorText: '#282a36',
+      folder: '#f1fa8c',
+      highlight: '#f1fa8c',
+      highlightActive: '#ffb86c',
+      onHighlight: '#282a36',
+      shadowColour: 'rgb(0 0 0 / 50%)',
+      scrim: 'rgb(0 0 0 / 40%)',
+      disk: [
+        '#ffb86c',
+        '#ff79c6',
+        '#50fa7b',
+        '#f1fa8c',
+        '#8be9fd',
+        '#69d7c4',
+        '#bd93f9',
+        '#ff6e6e',
+        '#c4a7e7',
+        '#a7b0d4',
+        '#8c95b8',
+        '#1d1e27',
+      ],
+    },
+  ],
+  nord: [
+    'Nord',
+    {
+      base: 'dark',
+      background: '#2e3440',
+      surface: '#3b4252',
+      raised: '#434c5e',
+      hover: '#485165',
+      text: '#eceff4',
+      muted: '#c3cde0',
+      border: '#4c566a',
+      accent: '#9dd3e0',
+      onAccent: '#2e3440',
+      error: '#ffadb3',
+      warning: '#ebcb8b',
+      success: '#b5d29c',
+      selectedRowText: '#ebcb8b',
+      selection: '#4c566a',
+      selectionInactive: '#3f4758',
+      editorSelection: '#434c5e',
+      cursorBackground: '#81a1c1',
+      cursorText: '#2e3440',
+      folder: '#ebcb8b',
+      highlight: '#ebcb8b',
+      highlightActive: '#d08770',
+      onHighlight: '#2e3440',
+      shadowColour: 'rgb(0 0 0 / 40%)',
+      scrim: 'rgb(0 0 0 / 35%)',
+      disk: [
+        '#d08770',
+        '#b48ead',
+        '#a3be8c',
+        '#ebcb8b',
+        '#81a1c1',
+        '#8fbcbb',
+        '#5e81ac',
+        '#e88791',
+        '#9aa5b8',
+        '#7b8497',
+        '#b4bfd1',
+        '#262b35',
+      ],
+    },
+  ],
+  gruvboxDark: [
+    'Gruvbox Dark',
+    {
+      base: 'dark',
+      background: '#282828',
+      surface: '#32302f',
+      raised: '#3c3836',
+      hover: '#45403d',
+      text: '#ebdbb2',
+      muted: '#c9b9a0',
+      border: '#5a524c',
+      accent: '#fabd2f',
+      onAccent: '#282828',
+      error: '#ffb0a0',
+      warning: '#ffb060',
+      success: '#cdd23c',
+      selectedRowText: '#fabd2f',
+      selection: '#504945',
+      selectionInactive: '#3c3836',
+      editorSelection: '#504945',
+      cursorBackground: '#fabd2f',
+      cursorText: '#282828',
+      folder: '#d79921',
+      highlight: '#b57614',
+      highlightActive: '#d79921',
+      onHighlight: '#fbf1c7',
+      shadowColour: 'rgb(0 0 0 / 50%)',
+      scrim: 'rgb(0 0 0 / 40%)',
+      disk: [
+        '#fe8019',
+        '#d3869b',
+        '#b8bb26',
+        '#fabd2f',
+        '#83a598',
+        '#8ec07c',
+        '#458588',
+        '#fb4934',
+        '#a89984',
+        '#928374',
+        '#bdae93',
+        '#1d2021',
+      ],
+    },
+  ],
+};
+
+export const THEMES: Readonly<Record<ThemeId, ThemeDefinition>> = {
+  light: LIGHT,
+  dark: DARK,
+  ...Object.fromEntries(
+    Object.entries(NAMED_PALETTES).map(([id, [name, palette]]) => [
+      id,
+      paletteTheme(id as ThemeId, name, palette),
+    ]),
+  ),
+} as Readonly<Record<ThemeId, ThemeDefinition>>;
 
 /** Writes a theme's tokens as inline custom properties on `root`. */
 export function applyThemeDefinition(
@@ -198,4 +638,10 @@ export function applyThemeDefinition(
   for (const [name, value] of Object.entries(theme.materialized)) {
     root.style.setProperty(name, value);
   }
+}
+
+/** Resolves a settings value to the theme to paint, following the system for `auto`. */
+export function resolveTheme(setting: ThemeSetting, systemPrefersDark: boolean): ThemeDefinition {
+  if (setting === 'auto') return THEMES[systemPrefersDark ? 'dark' : 'light'];
+  return THEMES[setting];
 }

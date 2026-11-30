@@ -4,17 +4,56 @@ The frontend has one visual token system in `frontend/src/themes/theme.css`. Com
 `--fm-*` variables and must not declare literal theme colours. A Vitest source guard scans
 non-generated frontend TypeScript and CSS and rejects hex colour literals outside `src/themes/`.
 
+## Theme registry
+
+`frontend/src/themes/theme-registry.ts` is the single source of truth for theme-dependent colours.
+Each theme is a complete `ThemeDefinition` (`id`, `name`, `base`, `colours`, `materialized`), and
+the colour map is typed: a theme that omits a `ColourToken` fails to compile.
+
+- `THEME_IDS` lists the selectable named themes. The ids are the serialized settings values and
+  must match the Rust `Theme` serde names and the generated `ThemeDto` (a test checks this).
+- `light` and `dark` are written out in full.
+- Named palettes (`claudeCode`, `solarizedLight`, `solarizedDark`, `dracula`, `nord`,
+  `gruvboxDark`) are described by a `Palette` of about two dozen colours. `paletteColours` derives
+  every other token, so a new theme is a palette entry, not a 60-token block.
+- `FIXED_COLOURS` holds colours that do not change with the theme (Finder tags, the corpus palette).
+- `applyThemeDefinition` writes the tokens as inline custom properties on `<html>`. Inline values
+  beat every stylesheet rule, so `theme.css` no longer carries colour blocks.
+- `resolveTheme(setting, systemPrefersDark)` turns a settings value into the theme to paint.
+
+`theme.css` keeps only non-colour tokens (type, spacing, radii, metrics). Its rules must not
+contain hex or `rgb()` literals; a test enforces that, and that every `var(--fm-*)` reference is
+defined somewhere in the frontend.
+
+`frontend/src/themes/apply-theme.ts` exposes `applyActiveTheme(setting)`. It sets the
+mithril-materialized base (`light` or `dark`, or `auto`) and paints the resolved theme. Call it
+whenever the setting changes, at startup, and when the system preference changes while the setting
+is `auto`.
+
+### Adding a named theme
+
+1. Add the id to `THEME_IDS` and a `NAMED_PALETTES` entry in `theme-registry.ts`.
+2. Add the same variant to `Theme` in `crates/fm-settings/src/lib.rs`, `ThemeDto` in
+   `crates/fm-transport-dto/src/settings.rs`, and both maps in
+   `crates/fm-application/src/settings_mapping.rs`.
+3. Run `pnpm run api:export && pnpm run api:generate`.
+4. Run the theme tests. They check WCAG AA for text on surfaces, selections, the cursor row and
+   the editor selection in every theme.
+
+Claude Code's palette is an approximation of its warm terminal look, not an extracted copy. Tune
+its values in the registry.
+
 ## Runtime themes
 
-The root `data-theme` attribute is the runtime interface:
+The root `data-theme` attribute still drives the `[data-theme]` selectors in the stylesheets. It
+carries the base, `light` or `dark`, so named themes keep working with existing rules.
 
-- `data-theme="light"` selects the light palette.
-- `data-theme="dark"` selects the dark palette.
-- no `data-theme` attribute means follow system. A `prefers-color-scheme: dark` query supplies the
-  dark palette; the light palette is the default.
+- `data-theme="light"` selects the light base.
+- `data-theme="dark"` selects the dark base.
+- no `data-theme` attribute means follow system, with `auto` resolved by `prefers-color-scheme`.
 
-`mithril-materialized`'s `ThemeManager` owns that attribute. Its `light`, `dark`, and `auto` values
-therefore switch both Materialized controls and custom file-manager UI without a reload.
+`mithril-materialized`'s `ThemeManager` owns that attribute. It is set through `applyActiveTheme`,
+so Materialized controls and custom file-manager UI switch together without a reload.
 Materialized's `--mm-*` variables map back to the corresponding `--fm-*` tokens, including
 backgrounds, surfaces, text, borders, inputs, selection, hover, accent, and error colours.
 Only mithril-materialized's `core.css`, `forms.css`, `components.css`, and `utilities.css` modules
@@ -45,10 +84,16 @@ WCAG AA requires at least 4.5:1 contrast for normal text. The theme test calcula
 luminance from the shipped token values and enforces that threshold for text on the normal surface,
 active selection, and inactive selection.
 
+The table below records the light and dark palettes. Named themes are checked by the same test
+against the same pairs, plus the editor selection, cursor row and folder glyph.
+
 | Theme | Surface | Active selection | Inactive selection |
 | --- | ---: | ---: | ---: |
 | Light | 16.27:1 | 12.24:1 | 13.20:1 |
 | Dark | 14.40:1 | 7.57:1 | 9.64:1 |
+
+Known gap: the light theme's `--fm-selected-row-text` on its selection is about 3.8:1, below AA. It
+is not covered by the current test, and changing it changes the shipped light look.
 
 When `prefers-reduced-motion: reduce` is active, the theme stylesheet reduces transitions and
 animations to effectively zero duration and disables smooth scrolling.

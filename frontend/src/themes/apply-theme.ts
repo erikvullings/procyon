@@ -1,10 +1,13 @@
 import { ThemeManager } from 'mithril-materialized';
-import { applyThemeDefinition, THEMES } from './theme-registry';
+import { applyThemeDefinition, resolveTheme, THEMES, type ThemeSetting } from './theme-registry';
 
 /**
- * Applies the theme the user currently sees: the explicit choice, or the system preference for
- * `auto`. Call after every `ThemeManager.setTheme` and whenever the system preference changes.
+ * Paints the theme chosen in settings. Named themes keep `data-theme` on their base (light or
+ * dark) so existing `[data-theme]` rules and Materialized controls still resolve correctly.
+ * Call after every change of setting and whenever the system preference changes.
  */
-export function applyActiveTheme(): void {
-  applyThemeDefinition(THEMES[ThemeManager.getEffectiveTheme()]);
+export function applyActiveTheme(setting: ThemeSetting): void {
+  ThemeManager.setTheme(setting === 'auto' ? 'auto' : THEMES[setting].base);
+  const systemPrefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+  applyThemeDefinition(resolveTheme(setting, systemPrefersDark));
 }

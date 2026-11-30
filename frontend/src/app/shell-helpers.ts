@@ -5,7 +5,6 @@
  * them and none of them reads shell state: each takes exactly what it needs as arguments.
  */
 import m from 'mithril';
-import type { Theme } from 'mithril-materialized';
 import { formatBindingShortcut } from '../features/commands/shortcut-label';
 import type {
   FileEditorController,
@@ -24,9 +23,10 @@ import type {
   SystemLocation,
   TabId,
 } from '../models';
+import type { ThemeSetting } from '../themes/theme-registry';
 
 /** The shell's initial theme; the settings service is the authority from task 0030 onwards. */
-export const DEFAULT_THEME: Theme = 'auto';
+export const DEFAULT_THEME: ThemeSetting = 'auto';
 
 /** The sort a pane falls back to when its tab persists none. */
 export const DEFAULT_SORT: readonly SortDescriptor[] = [

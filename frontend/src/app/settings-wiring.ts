@@ -63,7 +63,7 @@ export function createSettingsWiring(shellState: ShellState, core: SettingsCore)
 
   function handleSystemThemeChange(): void {
     if (shellState.theme !== 'auto') return;
-    applyActiveTheme();
+    applyActiveTheme(shellState.theme);
     shellState.settingsController.syncTauriWindowBackground();
   }
 

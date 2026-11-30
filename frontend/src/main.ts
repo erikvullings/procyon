@@ -20,7 +20,7 @@ import { applyActiveTheme } from './themes/apply-theme';
 import { resolveRuntimeKind } from './utilities/runtime';
 
 // Paint the right palette before the first frame; settings refine it once loaded.
-applyActiveTheme();
+applyActiveTheme('auto');
 
 const runtime = resolveRuntimeKind(import.meta.env.VITE_RUNTIME);
 const client = createFileManagerClient(runtime);

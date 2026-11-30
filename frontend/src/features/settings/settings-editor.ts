@@ -1,12 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
-import {
-  NumberInput,
-  Select,
-  Switch,
-  TextArea,
-  TextInput,
-  ThemeSwitcher,
-} from 'mithril-materialized';
+import { NumberInput, Select, Switch, TextArea, TextInput } from 'mithril-materialized';
 import type { FileManagerClient } from '../../api/client/file-manager-client';
 import { displayShortcut } from '../../app/shell-helpers';
 import type { Locale } from '../../i18n';
@@ -30,6 +23,7 @@ import type {
 } from '../../models';
 import { DEFAULT_DOCUMENT_HUB_SETTINGS } from '../../models/settings';
 import type { ToolbarLayout } from '../../models/toolbar-layout';
+import { THEME_IDS, THEMES, type ThemeSetting } from '../../themes/theme-registry';
 import { perfEndAfterRender, perfStart } from '../../utilities/perf';
 import { DiagnosticsViewComponent } from '../diagnostics/diagnostics-view';
 import {
@@ -472,12 +466,16 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                         onchange: ([value]) =>
                           value !== undefined && update(current, { language: value }),
                       }),
-                      m(ThemeSwitcher, {
+                      m(Select<ThemeSetting>, {
                         className: 'col s12',
-                        theme: activeDraft.theme,
-                        showLabels: true,
-                        onThemeChange: (next: Settings['theme']) =>
-                          update(current, { theme: next }),
+                        label: t('settings', 'theme'),
+                        options: [
+                          { id: 'auto', label: t('settings', 'systemDefault') },
+                          ...THEME_IDS.map((id) => ({ id, label: THEMES[id].name })),
+                        ],
+                        checkedId: activeDraft.theme,
+                        onchange: ([value]) =>
+                          value !== undefined && update(current, { theme: value }),
                       }),
                     ]),
                     m('.row', [

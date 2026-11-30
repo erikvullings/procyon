@@ -19,6 +19,18 @@ pub enum ThemeDto {
     Light,
     /// Dark colours.
     Dark,
+    /// Claude Code palette: warm dark terminal with clay accent.
+    ClaudeCode,
+    /// Solarized light.
+    SolarizedLight,
+    /// Solarized dark.
+    SolarizedDark,
+    /// Dracula dark.
+    Dracula,
+    /// Nord dark.
+    Nord,
+    /// Gruvbox dark.
+    GruvboxDark,
 }
 
 /// UI language.

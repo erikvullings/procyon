@@ -3,6 +3,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { THEMES } from './theme-registry';
 
+const ALL_THEMES = Object.values(THEMES);
+const ALL_COLOURS = ALL_THEMES.map((theme) => theme.colours);
+
 const themeCss = readFileSync(join(process.cwd(), 'src/themes/theme.css'), 'utf8');
 const materializedCss = readFileSync(
   join(process.cwd(), 'src/themes/mithril-materialized-procyon.css'),
@@ -181,10 +184,11 @@ describe('theme stylesheet', () => {
   it('provides explicit light and dark themes plus a system-dark fallback', () => {
     expect(THEMES.light.base).toBe('light');
     expect(THEMES.dark.base).toBe('dark');
+    expect(THEMES.solarizedLight.base).toBe('light');
   });
 
   it('keeps syntax colors legible on the editor selection in every theme', () => {
-    for (const block of [THEMES.light.colours, THEMES.dark.colours]) {
+    for (const block of ALL_COLOURS) {
       const selection = tokenValue(block, '--fm-editor-selection');
       for (const token of [
         '--fm-text',
@@ -211,7 +215,7 @@ describe('theme stylesheet', () => {
       '--mm-error-color: var(--fm-error)',
     ] as const;
 
-    for (const theme of [THEMES.light, THEMES.dark]) {
+    for (const theme of ALL_THEMES) {
       for (const mapping of mappings) {
         const [name, value] = mapping.split(': ');
         expect(theme.materialized[name as keyof typeof theme.materialized]).toBe(value);
@@ -353,7 +357,7 @@ describe('theme stylesheet', () => {
       /@media \(prefers-reduced-motion: no-preference\)\s*\{\s*button\.fm-busy-button\[aria-busy="true"\]::before\s*\{\s*animation:/,
     );
 
-    const themes = [THEMES.light.colours, THEMES.dark.colours];
+    const themes = ALL_COLOURS;
     for (const theme of themes) {
       expect(
         contrastRatio(tokenValue(theme, '--fm-text'), tokenValue(theme, '--fm-hover')),
@@ -362,7 +366,7 @@ describe('theme stylesheet', () => {
   });
 
   it('meets WCAG AA for text on surfaces and both selection states', () => {
-    const themes = [THEMES.light.colours, THEMES.dark.colours];
+    const themes = ALL_COLOURS;
 
     for (const theme of themes) {
       const text = tokenValue(theme, '--fm-text');
@@ -390,7 +394,7 @@ describe('theme stylesheet', () => {
   });
 
   it('keeps the cursor row label readable on its dark-blue highlight', () => {
-    const themes = [THEMES.light.colours, THEMES.dark.colours];
+    const themes = ALL_COLOURS;
 
     for (const theme of themes) {
       expect(
