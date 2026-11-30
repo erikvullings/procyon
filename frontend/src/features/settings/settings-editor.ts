@@ -501,29 +501,6 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                       }),
                     ]),
                     m('.row', [
-                      m(Switch, {
-                        className: 'col s12 m6',
-                        label: t('settings', 'toolbarLayout'),
-                        checked: activeDraft.compactToolbar,
-                        left: t('settings', 'toolbarFull'),
-                        right: t('settings', 'toolbarCompact'),
-                        onchange: (checked: boolean) =>
-                          update(current, { compactToolbar: checked }),
-                      }),
-                    ]),
-                    m('.row', [
-                      m(ToolbarLayoutEditor, {
-                        client: current.client,
-                        actions: current.toolbarActions ?? current.actions,
-                        favourites: current.settings.favouriteLocations,
-                        compact: current.settings.compactToolbar,
-                        visibleCount: current.toolbarVisibleCount,
-                        onDraftChange: (next: ToolbarLayoutDraft) => {
-                          toolbarDraft = next;
-                        },
-                      }),
-                    ]),
-                    m('.row', [
                       m(Select<Settings['dateFormat']>, {
                         className: 'col s6',
                         label: t('settings', 'dateFormat'),
@@ -572,6 +549,29 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                         checkedId: activeDraft.iconTheme,
                         onchange: ([value]) =>
                           value !== undefined && update(current, { iconTheme: value }),
+                      }),
+                    ]),
+                    m('.row', [
+                      m(Switch, {
+                        className: 'col s12 m6',
+                        label: t('settings', 'toolbarLayout'),
+                        checked: activeDraft.compactToolbar,
+                        left: t('settings', 'toolbarFull'),
+                        right: t('settings', 'toolbarCompact'),
+                        onchange: (checked: boolean) =>
+                          update(current, { compactToolbar: checked }),
+                      }),
+                    ]),
+                    m('.row', [
+                      m(ToolbarLayoutEditor, {
+                        client: current.client,
+                        actions: current.toolbarActions ?? current.actions,
+                        favourites: current.settings.favouriteLocations,
+                        compact: current.settings.compactToolbar,
+                        visibleCount: current.toolbarVisibleCount,
+                        onDraftChange: (next: ToolbarLayoutDraft) => {
+                          toolbarDraft = next;
+                        },
                       }),
                     ]),
                   ]
