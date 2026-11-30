@@ -41,8 +41,10 @@ const MAX_SAVED_EXCHANGE_BYTES: usize = 24 * 1024;
 
 const TOOLS_INTRO: &str = "\nYou can look things up in the folder the person chose, in their \
      notes and in the skills listed below. Paths are relative to that folder and cannot leave it. \
-     Look things up instead of guessing, and never say you will look something up without making \
-     the call in the same reply. You cannot run commands.";
+     Use these tools only when the question needs something from those places; answer general \
+     questions from your own knowledge, and do not mention the tools then. When you do look \
+     something up, make the call in the same reply rather than saying you will. You cannot run \
+     commands.";
 
 /// What the chat tells the model about changing files, when the person allowed it.
 const FILE_CHANGES_INTRO: &str = "\nYou can create files with write_file and change existing files \

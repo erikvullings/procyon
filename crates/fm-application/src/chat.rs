@@ -45,11 +45,14 @@ const MAX_IMAGE_EDGE: u32 = 1024;
 /// Most decoded image bytes sent with one message.
 const MAX_IMAGE_BYTES: usize = 4 * 1024 * 1024;
 
-const SYSTEM_PROMPT: &str = "You are the chat assistant inside Procyon, a file manager. Answer the \
-     person's questions helpfully and concisely. Some messages include context the person attached \
-     from their folders (names, sizes, dates or file contents). Use it when it is relevant, and say \
-     when it does not contain the answer. You cannot change files or run commands; when an action \
-     would help, describe it in text for the person to carry out themselves.";
+const SYSTEM_PROMPT: &str = "You are a general-purpose assistant inside Procyon, a file manager. \
+     Answer the person's question directly and helpfully, whatever its topic; a general question \
+     needs no file or folder. Do not describe yourself or your limits unless asked, and do not offer \
+     to check files unless the question is about files. Some messages include context the person \
+     attached from their folders (names, sizes, dates or file contents). Use it when it is relevant; \
+     say that it lacks the answer only when the question is about that context. You cannot change \
+     files or run commands; when an action would help, describe it in text for the person to carry \
+     out themselves.";
 
 /// Why a reply ended without text.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
