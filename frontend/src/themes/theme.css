@@ -4830,16 +4830,19 @@ input[type="text"].fm-shortcuts-help-capture-input {
   color: var(--fm-selected-row-text);
 }
 
-.fm-pane[data-active="true"]:focus-within .fm-selected-row {
+:root:not([data-window-blurred]) .fm-pane[data-active="true"]:focus-within .fm-selected-row {
   background: color-mix(in srgb, var(--fm-selection) 42%, var(--fm-surface));
 }
 
-.fm-pane[data-active="true"]:focus-within .fm-cursor-row:not(.fm-selected-row) {
+:root:not([data-window-blurred])
+  .fm-pane[data-active="true"]:focus-within
+  .fm-cursor-row:not(.fm-selected-row) {
   background-color: var(--fm-cursor-row-background);
   color: var(--fm-cursor-row-text);
 }
 
-.fm-pane[data-active="true"]:focus-within
+:root:not([data-window-blurred])
+  .fm-pane[data-active="true"]:focus-within
   .fm-cursor-row
   :is(
     .fm-entry-icon,
@@ -4862,7 +4865,8 @@ input[type="text"].fm-shortcuts-help-capture-input {
 
 /* Active pane without focus (window blurred, or focus in the tree sidebar): the outline above plus
    accent text, so it still out-ranks the inactive pane's neutral outline. */
-.fm-pane[data-active="true"]:not(:focus-within)
+:root
+  .fm-pane[data-active="true"]:not(:focus-within)
   .fm-cursor-row:not(.fm-selected-row)
   :is(
     .fm-entry-icon,
@@ -4905,25 +4909,34 @@ input[type="text"].fm-shortcuts-help-capture-input {
   background: color-mix(in srgb, var(--fm-cursor-row-background) 18%, var(--fm-surface));
 }
 
-[data-theme="dark"] .fm-pane[data-active="true"]:focus-within .fm-selected-row:not(.fm-cursor-row) {
+[data-theme="dark"]
+  :root:not([data-window-blurred])
+  .fm-pane[data-active="true"]:focus-within
+  .fm-selected-row:not(.fm-cursor-row) {
   background: color-mix(in srgb, var(--fm-selection) 42%, var(--fm-surface));
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme])
+    :root:not([data-window-blurred])
     .fm-pane[data-active="true"]:focus-within
     .fm-selected-row:not(.fm-cursor-row) {
     background: color-mix(in srgb, var(--fm-selection) 42%, var(--fm-surface));
   }
 }
 
-.fm-pane[data-active="true"]:focus-within .fm-cursor-row.fm-selected-row {
+:root:not([data-window-blurred])
+  .fm-pane[data-active="true"]:focus-within
+  .fm-cursor-row.fm-selected-row {
   background-color: var(--fm-cursor-row-background);
   color: var(--fm-cursor-row-text);
 }
 
 /* On the cursor fill the marked name switches to a light amber that stays legible on blue. */
-.fm-pane[data-active="true"]:focus-within .fm-cursor-row.fm-selected-row .fm-entry-name {
+:root:not([data-window-blurred])
+  .fm-pane[data-active="true"]:focus-within
+  .fm-cursor-row.fm-selected-row
+  .fm-entry-name {
   color: var(--fm-cursor-selected-row-text);
 }
 

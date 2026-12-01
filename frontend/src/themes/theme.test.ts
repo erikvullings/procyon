@@ -393,6 +393,18 @@ describe('theme stylesheet', () => {
     expect(directoryGridCss).not.toMatch(/\.fm-icon-folder\s*\{/);
   });
 
+  it('keeps a marked name readable on the cursor fill in every theme', () => {
+    for (const theme of ALL_THEMES) {
+      expect(
+        contrastRatio(
+          tokenValue(theme.colours, '--fm-cursor-selected-row-text'),
+          tokenValue(theme.colours, '--fm-cursor-row-background'),
+        ),
+        theme.id,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it('keeps the cursor row label readable on its dark-blue highlight', () => {
     const themes = ALL_COLOURS;
 

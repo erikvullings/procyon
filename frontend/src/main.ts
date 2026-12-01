@@ -17,10 +17,12 @@ import { ViewerWindow } from './app/viewer-window';
 import { installFrontendDiagnostics } from './features/diagnostics/frontend-diagnostics';
 import { decodeViewerRequest } from './features/preview/viewer-window';
 import { applyActiveTheme } from './themes/apply-theme';
+import { installWindowBlurMarker } from './themes/window-focus';
 import { resolveRuntimeKind } from './utilities/runtime';
 
 // Paint the right palette before the first frame; settings refine it once loaded.
 applyActiveTheme('auto');
+installWindowBlurMarker();
 
 const runtime = resolveRuntimeKind(import.meta.env.VITE_RUNTIME);
 const client = createFileManagerClient(runtime);

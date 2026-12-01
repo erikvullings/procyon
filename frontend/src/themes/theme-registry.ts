@@ -182,6 +182,8 @@ export interface Palette {
   readonly editorSelection: string;
   readonly cursorBackground: string;
   readonly cursorText: string;
+  /** Marked-row name under the cursor; must contrast with `cursorBackground`. */
+  readonly cursorSelectedText: string;
   readonly folder: string;
   readonly highlight: string;
   readonly highlightActive: string;
@@ -254,7 +256,7 @@ export function paletteColours(p: Palette): Readonly<Record<ColourToken, string>
     '--fm-selected-row-text': p.selectedRowText,
     '--fm-cursor-row-background': p.cursorBackground,
     '--fm-cursor-row-text': p.cursorText,
-    '--fm-cursor-selected-row-text': p.selectedRowText,
+    '--fm-cursor-selected-row-text': p.cursorSelectedText,
     '--fm-pane-breadcrumb-background': p.background,
     '--fm-directory-row-base': 'transparent',
     '--fm-directory-row-highlight': 'transparent',
@@ -372,6 +374,7 @@ const NAMED_PALETTES: Readonly<Record<Exclude<ThemeId, 'light' | 'dark'>, [strin
       editorSelection: '#3d3128',
       cursorBackground: '#e08a64',
       cursorText: '#1d1b19',
+      cursorSelectedText: '#1d1b19',
       folder: '#e6b070',
       highlight: '#d9a441',
       highlightActive: '#f0b429',
@@ -416,6 +419,7 @@ const NAMED_PALETTES: Readonly<Record<Exclude<ThemeId, 'light' | 'dark'>, [strin
       editorSelection: '#eee8d5',
       cursorBackground: '#1f6fa8',
       cursorText: '#fdf6e3',
+      cursorSelectedText: '#fdf6e3',
       folder: '#8a6200',
       highlight: '#f5d76e',
       highlightActive: '#e8a317',
@@ -460,6 +464,7 @@ const NAMED_PALETTES: Readonly<Record<Exclude<ThemeId, 'light' | 'dark'>, [strin
       editorSelection: '#0e4a5a',
       cursorBackground: '#2aa198',
       cursorText: '#002b36',
+      cursorSelectedText: '#002b36',
       folder: '#d9b35a',
       highlight: '#b58900',
       highlightActive: '#cb8f00',
@@ -504,6 +509,7 @@ const NAMED_PALETTES: Readonly<Record<Exclude<ThemeId, 'light' | 'dark'>, [strin
       editorSelection: '#44475a',
       cursorBackground: '#bd93f9',
       cursorText: '#282a36',
+      cursorSelectedText: '#282a36',
       folder: '#f1fa8c',
       highlight: '#f1fa8c',
       highlightActive: '#ffb86c',
@@ -548,6 +554,7 @@ const NAMED_PALETTES: Readonly<Record<Exclude<ThemeId, 'light' | 'dark'>, [strin
       editorSelection: '#434c5e',
       cursorBackground: '#81a1c1',
       cursorText: '#2e3440',
+      cursorSelectedText: '#2e3440',
       folder: '#ebcb8b',
       highlight: '#ebcb8b',
       highlightActive: '#d08770',
@@ -592,6 +599,7 @@ const NAMED_PALETTES: Readonly<Record<Exclude<ThemeId, 'light' | 'dark'>, [strin
       editorSelection: '#504945',
       cursorBackground: '#fabd2f',
       cursorText: '#282828',
+      cursorSelectedText: '#282828',
       folder: '#d79921',
       highlight: '#b57614',
       highlightActive: '#d79921',
