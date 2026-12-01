@@ -37,6 +37,7 @@ import { pictureTooltip } from './picture-tooltip';
 import type { ThumbnailLoader } from './thumbnail-loader';
 import { calculateVisibleWindow, scrollOffsetForIndex } from './windowing';
 import './directory-table.css';
+import { isWindowBlurred } from '../../themes/window-focus';
 
 const DEFAULT_ROW_HEIGHT = 20;
 const DEFAULT_VIEWPORT_HEIGHT = 300;
@@ -1300,6 +1301,9 @@ export const DirectoryTable: FactoryComponent<DirectoryTableAttrs> = () => {
                     : '',
                   entry.hidden ? 'fm-hidden-entry' : '',
                   cursor && attrs.renamingEntryId !== entry.id ? 'fm-cursor-row' : '',
+                  cursor && attrs.renamingEntryId !== entry.id && isWindowBlurred()
+                    ? 'fm-window-blurred'
+                    : '',
                   selected ? 'fm-selected-row' : '',
                   attrs.contextTargetEntryId === entry.id ? 'fm-context-target-row' : '',
                   attrs.cutEntryIds?.has(entry.id) === true ? 'fm-cut-entry' : '',

@@ -1,14 +1,28 @@
+import m from 'mithril';
+
+let blurred = false;
+
+/** True while the window lacks focus. Read by views that must restyle when it changes. */
+export function isWindowBlurred(): boolean {
+  return blurred;
+}
+
 /**
- * Marks the document while the window is not focused. The cursor and marked-row fills are gated
- * on `:focus-within`, but WebKit (Tauri) can keep the last computed fill after the window blurs.
- * Toggling an attribute forces a restyle, so the fill and its inverted text are cleared together.
+ * Tracks window focus. The cursor and marked-row fills are gated on `:focus-within`, but WebKit
+ * (Tauri) keeps the last computed fill after the window blurs, and toggling the root attribute
+ * alone does not clear it. Each row therefore also gets a class while blurred, and the views
+ * redraw so that class is applied to the affected elements.
  */
 export function installWindowBlurMarker(
   win: Window = window,
   root: HTMLElement = document.documentElement,
 ): void {
   const sync = (): void => {
-    root.toggleAttribute('data-window-blurred', !win.document.hasFocus());
+    const next = !win.document.hasFocus();
+    root.toggleAttribute('data-window-blurred', next);
+    if (next === blurred) return;
+    blurred = next;
+    m.redraw();
   };
   win.addEventListener('blur', sync);
   win.addEventListener('focus', sync);
