@@ -749,6 +749,10 @@ export class TauriFileManagerClient implements FileManagerClient {
     return (await invoke<string | null>('get_home_directory')) ?? undefined;
   }
 
+  async expandEnvironmentPath(path: string, _signal?: AbortSignal): Promise<string> {
+    return invoke<string>('expand_environment_path', { path });
+  }
+
   startNativeDrag(locations: readonly Location[], _signal?: AbortSignal): Promise<void> {
     return invoke<void>('start_native_drag', { locations });
   }

@@ -115,6 +115,7 @@ export type MockClientMethod =
   | 'getSystemLocations'
   | 'getVolumes'
   | 'getHomeDirectory'
+  | 'expandEnvironmentPath'
   | 'startNativeDrag'
   | 'writeOsClipboardFiles'
   | 'readOsClipboardFiles'

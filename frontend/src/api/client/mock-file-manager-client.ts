@@ -573,6 +573,9 @@ export class MockFileManagerClient implements FileManagerClient {
   getHomeDirectory(signal?: AbortSignal): Promise<string | undefined> {
     return this.connectionClient.getHomeDirectory(signal);
   }
+  expandEnvironmentPath(path: string, signal?: AbortSignal): Promise<string> {
+    return this.connectionClient.expandEnvironmentPath(path, signal);
+  }
   startNativeDrag(_locations: readonly Location[], signal?: AbortSignal): Promise<void> {
     return this.connectionClient.startNativeDrag(_locations, signal);
   }

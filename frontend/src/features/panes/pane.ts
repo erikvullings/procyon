@@ -351,7 +351,9 @@ function isAcceptedPath(path: string): boolean {
     path.startsWith('~/') ||
     path.startsWith('/') ||
     path.startsWith('\\\\') ||
-    /^[A-Za-z]:[\\/]/.test(path)
+    /^[A-Za-z]:[\\/]/.test(path) ||
+    // `%TEMP%\x`: the host expands the variable before the path is resolved.
+    /^%[^%\\/=]+%/.test(path)
   );
 }
 

@@ -135,6 +135,12 @@ export class MockConnectionClient implements ConnectionClient {
     return this.ctx.perform('getHomeDirectory', signal, () => '/Users/mock');
   }
 
+  expandEnvironmentPath(path: string, signal?: AbortSignal): Promise<string> {
+    return this.ctx.perform('expandEnvironmentPath', signal, () =>
+      path.startsWith('%HOME%') ? `/Users/mock${path.slice('%HOME%'.length)}` : path,
+    );
+  }
+
   startNativeDrag(_locations: readonly Location[], signal?: AbortSignal): Promise<void> {
     return this.ctx.perform('startNativeDrag', signal, () => undefined);
   }
