@@ -199,6 +199,7 @@ pub fn run() {
     #[cfg(feature = "native-spa-smoke")]
     native_spa_smoke::stage("process-started");
     init_tracing();
+    install_panic_log_hook();
     let run_started = std::time::Instant::now();
     let panel_registry = Arc::new(plugin_spa::PanelRegistry::default());
     tile_protocol::register(media_protocol::register(plugin_spa::register_schemes(
@@ -524,6 +525,13 @@ pub fn run() {
                     .state::<WindowStateSaveDebouncer>()
                     .schedule(window.app_handle().clone());
             }
+            if matches!(
+                event,
+                tauri::WindowEvent::CloseRequested { .. } | tauri::WindowEvent::Destroyed
+            ) {
+                // Lifecycle trail: lets a log show what ended a session that left no crash.
+                tracing::info!(label = window.label(), event = ?event, "window lifecycle");
+            }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 #[cfg(not(target_os = "macos"))]
                 if (window.label() == "main" || window.label().starts_with("workspace-"))
@@ -660,6 +668,7 @@ pub fn run() {
             commands::get_system_locations,
             commands::get_volumes,
             commands::get_home_directory,
+            commands::expand_environment_path,
             commands::start_native_drag,
             commands::write_os_clipboard_files,
             commands::read_os_clipboard_files,
@@ -921,6 +930,9 @@ pub fn run() {
                     // window in which the app (and the macOS beachball) is unresponsive. Async
                     // commands return immediately here and are not counted.
                     let command = invoke.message.command().to_owned();
+                    // Logged before the command runs, so a process that dies inside it still
+                    // leaves its name as the last entry (`RUST_LOG=fm_invoke=debug`).
+                    tracing::debug!(target: "fm_invoke", command = %command, "command invoked");
                     let started = std::time::Instant::now();
                     let handled = app_commands(invoke);
                     let elapsed = started.elapsed();
@@ -950,7 +962,8 @@ pub fn run() {
         })
         .expect("error while building the Tauri application")
         .run(|app_handle, event| {
-            if let tauri::RunEvent::ExitRequested { api, .. } = &event {
+            if let tauri::RunEvent::ExitRequested { api, code, .. } = &event {
+                tracing::info!(?code, "application exit requested");
                 let app = app_handle.clone();
                 if warn_before_quit(app_handle, move || app.exit(0)) {
                     api.prevent_exit();
@@ -969,6 +982,8 @@ pub fn run() {
             }
             // A stdio MCP server is a child process: it stops with the app (task 0370).
             if matches!(event, tauri::RunEvent::Exit) {
+                tracing::info!("application exiting");
+                flush_logs();
                 let service = std::sync::Arc::clone(&app_handle.state::<AppState>().service);
                 tauri::async_runtime::block_on(async move { service.shutdown_mcp().await });
             }
@@ -990,6 +1005,56 @@ pub fn run() {
                 });
             }
         });
+}
+
+/// Holds the log writer's flush guard for the life of the process; dropping it flushes.
+static LOG_GUARD: std::sync::Mutex<Option<tracing_appender::non_blocking::WorkerGuard>> =
+    std::sync::Mutex::new(None);
+
+/// Flushes buffered log lines. Called as the process ends, when the writer thread would
+/// otherwise be killed with its last lines unwritten.
+fn flush_logs() {
+    drop(
+        LOG_GUARD
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take(),
+    );
+}
+
+/// Records panics where they can be found after the process is gone.
+///
+/// Release builds have no console (`windows_subsystem`), and a panic on the main thread ends the
+/// process without any system crash report, so otherwise it leaves no trace at all. The panic is
+/// sent to the tracing log and also appended synchronously to `procyon-panic.log` beside it: the
+/// log writer is asynchronous and can lose its last lines when the process exits right after.
+fn install_panic_log_hook() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let thread = std::thread::current();
+        let thread_name = thread.name().unwrap_or("<unnamed>");
+        let backtrace = std::backtrace::Backtrace::force_capture();
+        tracing::error!(thread = thread_name, %backtrace, "panic: {info}");
+        if let Some(directory) = dirs::data_dir().map(|directory| directory.join("procyon")) {
+            use std::io::Write as _;
+            let _ = std::fs::create_dir_all(&directory);
+            if let Ok(mut file) = std::fs::OpenOptions::new()
+                .create(true)
+                .append(true)
+                .open(directory.join("procyon-panic.log"))
+            {
+                let unix_seconds = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |elapsed| elapsed.as_secs());
+                let _ = writeln!(
+                    file,
+                    "[unix {unix_seconds}] thread '{thread_name}': {info}\n{backtrace}\n"
+                );
+            }
+        }
+        flush_logs();
+        previous(info);
+    }));
 }
 
 /// Initialises structured tracing for the desktop host (spec §30).
@@ -1021,8 +1086,10 @@ fn init_tracing() {
                 .and_then(|n| n.to_str())
                 .unwrap_or("fm-desktop");
             let file_appender = tracing_appender::rolling::daily(dir, prefix);
-            let (non_blocking, _guard) = tracing_appender::non_blocking(file_appender);
-            std::mem::forget(_guard);
+            let (non_blocking, guard) = tracing_appender::non_blocking(file_appender);
+            // Kept (not forgotten) so the last buffered lines can be flushed on exit or panic:
+            // they are the ones that explain how a session ended.
+            *LOG_GUARD.lock().unwrap_or_else(|error| error.into_inner()) = Some(guard);
             tracing_subscriber::registry()
                 .with(filter)
                 .with(tracing_subscriber::fmt::layer().with_writer(non_blocking))
@@ -1162,6 +1229,7 @@ mod tests {
                 commands::get_system_locations,
                 commands::get_volumes,
                 commands::get_home_directory,
+                commands::expand_environment_path,
                 commands::start_native_drag,
                 commands::write_os_clipboard_files,
                 commands::read_os_clipboard_files,

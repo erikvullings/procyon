@@ -782,9 +782,10 @@ export function createPaneContentBuilder(
       ...(locationEditRequest === undefined ? {} : { locationEditRequest }),
       onNavigate: async (path) => {
         if (tab !== undefined) {
+          const expanded = path.startsWith('%') ? await client.expandEnvironmentPath(path) : path;
           await context
             .getNavigation()
-            .navigate(paneId, context.locationForPath(tab.location, path), undefined, {
+            .navigate(paneId, context.locationForPath(tab.location, expanded), undefined, {
               preserveCurrentOnError: true,
             });
         }

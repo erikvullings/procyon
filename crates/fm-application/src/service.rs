@@ -320,6 +320,13 @@ impl FileManagerService {
         dirs::home_dir().map(|path| path.to_string_lossy().into_owned())
     }
 
+    /// Expands a leading `%NAME%` environment reference (`%TEMP%\work`) typed into an address
+    /// bar; any other text, or an unknown variable, comes back unchanged.
+    #[must_use]
+    pub fn expand_environment_path(&self, input: &str) -> String {
+        crate::path_expansion::expand_leading_variable(input, |name| std::env::var(name).ok())
+    }
+
     /// Builds a service for the given host runtime with the default (fallback)
     /// platform adapter, in-memory credential store and no native search
     /// acceleration. Hosts with real native integration use [`Self::from_config`].

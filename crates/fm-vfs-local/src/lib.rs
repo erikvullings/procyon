@@ -1119,22 +1119,71 @@ fn list_directory_page_sync(
     })
 }
 
-/// Summarises an entry returned by `read_dir`, tolerating one that disappeared before it could be
+/// Summarises an entry returned by `read_dir`, skipping one that disappeared before it could be
 /// inspected. Temp-file-then-rename writers (browsers, editors, `jq > out`) make this race routine
 /// in busy folders; failing the whole listing for it left panes stale or in error.
+///
+/// An entry that exists but cannot be inspected right now (locked by a writer, denied by an
+/// antivirus or cloud filter) is still listed, with unknown size and times, rather than failing
+/// the folder: Downloads would not open until a rescan because of exactly such an entry. It is
+/// listed, not hidden, so a copy of the folder still reports that item's own failure instead of
+/// silently leaving it out.
 fn summarize_listed_entry(
     entry: std::fs::DirEntry,
     parent: &Location,
 ) -> Result<Option<EntrySummary>, VfsError> {
-    match summarize_entry_sync(entry, parent) {
+    match summarize_entry_sync(&entry, parent) {
         Ok(summary) => Ok(Some(summary)),
         Err(VfsError::NotFound { .. }) => Ok(None),
+        Err(
+            VfsError::Locked { .. }
+            | VfsError::PermissionDenied { .. }
+            | VfsError::PrivilegeRequired { .. }
+            | VfsError::Io { .. },
+        ) => Ok(unreadable_entry_summary(&entry, parent)),
         Err(error) => Err(error),
     }
 }
 
+/// A listing row for an entry whose metadata could not be read. `None` when even its type is
+/// unavailable or it vanished meanwhile.
+fn unreadable_entry_summary(entry: &std::fs::DirEntry, parent: &Location) -> Option<EntrySummary> {
+    let name = entry.file_name().into_string().ok()?;
+    let location = parent.join(&name).ok()?;
+    let file_type = entry.file_type().ok()?;
+    let kind = if file_type.is_symlink() {
+        EntryKind::Symlink
+    } else if file_type.is_dir() {
+        EntryKind::Directory
+    } else {
+        EntryKind::File
+    };
+    Some(EntrySummary {
+        id: EntryId::from(Uuid::new_v5(
+            &Uuid::NAMESPACE_URL,
+            format!("local:{}", location.uri).as_bytes(),
+        )),
+        extension: Path::new(&name)
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .map(str::to_owned),
+        hidden: name.starts_with('.'),
+        location,
+        name,
+        kind,
+        size: None,
+        modified_at: None,
+        created_at: None,
+        read_only: false,
+        mime_type: None,
+        icon_key: None,
+        metadata_revision: 0,
+        git_status: None,
+    })
+}
+
 fn summarize_entry_sync(
-    entry: std::fs::DirEntry,
+    entry: &std::fs::DirEntry,
     parent: &Location,
 ) -> Result<EntrySummary, VfsError> {
     let name = entry
@@ -1633,6 +1682,29 @@ mod listing_race_tests {
 
         assert_eq!(summaries.len(), 1);
         assert_eq!(summaries[0].name, "stays.txt");
+    }
+
+    #[test]
+    fn an_entry_that_cannot_be_inspected_is_listed_with_unknown_metadata() {
+        let root = tempfile::tempdir().expect("temp dir");
+        std::fs::write(root.path().join("locked.bin"), b"x").expect("fixture");
+        std::fs::create_dir(root.path().join("folder")).expect("fixture");
+        let parent = Location::from_native_path(root.path()).expect("location");
+
+        let mut rows: Vec<_> = std::fs::read_dir(root.path())
+            .expect("read_dir")
+            .map(|entry| {
+                unreadable_entry_summary(&entry.expect("entry"), &parent).expect("degraded row")
+            })
+            .collect();
+        rows.sort_by(|a, b| a.name.cmp(&b.name));
+
+        assert_eq!(rows[0].name, "folder");
+        assert_eq!(rows[0].kind, EntryKind::Directory);
+        assert_eq!(rows[1].name, "locked.bin");
+        assert_eq!(rows[1].kind, EntryKind::File);
+        assert_eq!((rows[1].size, rows[1].modified_at), (None, None));
+        assert_ne!(rows[0].id, rows[1].id);
     }
 
     #[test]

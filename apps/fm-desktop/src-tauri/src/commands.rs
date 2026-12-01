@@ -1784,6 +1784,12 @@ pub(crate) fn get_home_directory(state: State<'_, AppState>) -> Option<String> {
     state.service.home_directory()
 }
 
+/// Expands a leading `%NAME%` environment reference typed into an address bar.
+#[tauri::command]
+pub(crate) fn expand_environment_path(state: State<'_, AppState>, path: String) -> String {
+    state.service.expand_environment_path(&path)
+}
+
 /// Returns the same native PNG bytes as `GET /api/v1/icons`.
 #[tauri::command]
 pub(crate) fn get_file_icon(

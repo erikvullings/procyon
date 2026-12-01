@@ -1228,6 +1228,11 @@ export class HttpFileManagerClient implements FileManagerClient {
     return undefined;
   }
 
+  // Same reasoning as the home directory: the server's environment is not the user's.
+  async expandEnvironmentPath(path: string, _signal?: AbortSignal): Promise<string> {
+    return path;
+  }
+
   async getFileIcon(
     sampleLocationUri: string,
     signal?: AbortSignal,

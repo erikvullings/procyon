@@ -102,6 +102,28 @@ describe('locationForPath', () => {
 
   const local = { providerId: 'local', uri: 'file:///Users/erik/projects' } as const;
 
+  it('maps a Windows network path to a file URI with the host as authority', () => {
+    expect(
+      locationForPath(local, '\\\\tsn.tno.nl\\RA-Data\\Express\\vmgdata-R\\v2612 kaliningrad'),
+    ).toEqual({
+      providerId: 'local',
+      uri: 'file://tsn.tno.nl/RA-Data/Express/vmgdata-R/v2612%20kaliningrad',
+    });
+  });
+
+  it('keeps the network host when a breadcrumb inside a network location is clicked', () => {
+    const network = { providerId: 'local', uri: 'file://tsn.tno.nl/RA-Data/Express' } as const;
+    expect(locationForPath(network, '//tsn.tno.nl/RA-Data')).toEqual({
+      providerId: 'local',
+      uri: 'file://tsn.tno.nl/RA-Data',
+    });
+  });
+
+  it('drops the network host when a drive path is typed from a network location', () => {
+    const network = { providerId: 'local', uri: 'file://tsn.tno.nl/RA-Data/Express' } as const;
+    expect(locationForPath(network, 'C:\\Users').uri).toBe('file:///C:/Users');
+  });
+
   it('expands a bare ~ to the home directory when known', () => {
     expect(locationForPath(local, '~', '/Users/erik')).toEqual({
       providerId: 'local',

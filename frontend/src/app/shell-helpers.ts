@@ -62,6 +62,24 @@ export function persistDismissedOperationIds(ids: ReadonlySet<OperationId>): voi
 }
 
 /**
+ * A Windows network path (`\\host\share\dir`, or the `//host/share/dir` the breadcrumb shows for
+ * a network location) as a `file://host/share/dir` location; `undefined` for any other path.
+ */
+function uncLocation(current: Location, path: string): Location | undefined {
+  if (current.providerId !== 'local') return undefined;
+  const slashed = path.replaceAll('\\', '/');
+  const currentIsNetwork = /^file:\/\/[^/]/u.test(current.uri);
+  const isUnc = path.startsWith('\\\\') || (slashed.startsWith('//') && currentIsNetwork);
+  if (!isUnc) return undefined;
+  const [host = '', ...segments] = slashed.replace(/^\/+/u, '').split('/');
+  if (host === '') return undefined;
+  const encoded = segments
+    .filter((segment) => segment !== '')
+    .map((segment) => encodeURIComponent(segment));
+  return { providerId: 'local', uri: `file://${host}/${encoded.join('/')}` };
+}
+
+/**
  * Converts a displayed breadcrumb path back to its provider-specific location.
  *
  * `homeDirectory` (the native home-directory path, when known - see `getHomeDirectory` on
@@ -85,7 +103,11 @@ export function locationForPath(current: Location, path: string, homeDirectory?:
       uri: `archive://${outerUrl.toString().slice('file://'.length)}!/${innerPath}`,
     };
   }
+  const unc = uncLocation(current, path);
+  if (unc !== undefined) return unc;
   const url = new URL(current.uri);
+  // A drive or POSIX path leaves any network authority the previous location had.
+  if (current.providerId === 'local') url.host = '';
   const canExpandTilde = current.providerId === 'local' && homeDirectory !== undefined;
   const expandedPath =
     canExpandTilde && path === '~'

@@ -258,7 +258,9 @@ export function pathFromUri(uri: string): string {
     return decodeURIComponent(uri.slice('archive://'.length)) || '/';
   }
   if (uri.startsWith('file://')) {
-    return decodeURIComponent(uri.slice('file://'.length)) || '/';
+    const remainder = uri.slice('file://'.length);
+    // `file://host/share/dir` is a Windows network path: shown as `//host/share/dir`.
+    return decodeURIComponent(remainder.startsWith('/') ? remainder : `//${remainder}`) || '/';
   }
   if (uri.startsWith('mock:///')) {
     const path = decodeURIComponent(uri.slice('mock://'.length));

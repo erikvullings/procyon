@@ -37,6 +37,11 @@ export interface ConnectionClient {
    * hosting). */
   getHomeDirectory(signal?: AbortSignal): Promise<string | undefined>;
 
+  /** Expands a leading `%NAME%` environment reference (`%TEMP%\work`) typed into an address bar.
+   * Text without one, or with an unknown variable, comes back unchanged; hosts without a
+   * meaningful environment (networked/browser hosting) always return it unchanged. */
+  expandEnvironmentPath(path: string, signal?: AbortSignal): Promise<string>;
+
   getRuntimeCapabilities(signal?: AbortSignal): Promise<RuntimeCapabilities>;
 
   getSettings(signal?: AbortSignal): Promise<Settings>;
