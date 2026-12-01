@@ -1,47 +1,4 @@
-:root,
-[data-theme="light"] {
-  color-scheme: light;
-  --fm-background: #f4f6f8;
-  --fm-surface: #ffffff;
-  --fm-surface-elevated: #ffffff;
-  --fm-text: #344054;
-  --fm-text-muted: #667085;
-  --fm-icon: #475467;
-  --fm-icon-hover: #101828;
-  --fm-focus-ring: #075ea8;
-  --fm-border: #c8ced8;
-  --fm-accent: #075ea8;
-  --fm-default-folder-icon: #946112;
-  --fm-selection: #c9e2ff;
-  --fm-editor-selection: #edf6ff;
-  --fm-selection-inactive: #e2e8f0;
-  --fm-tab-inactive-background: var(--fm-background);
-  --fm-search-highlight: #ffe066;
-  --fm-search-highlight-active: #ffb000;
-  --fm-search-highlight-text: #111827;
-  --fm-viewer-active-control: #ffffff;
-  --fm-hover: #e9eef4;
-  --fm-error: #b42318;
-  --fm-warning: #8a4b08;
-  --fm-success: #18723c;
-  --fm-selected-row-text: #b45309;
-  --fm-cursor-row-background: #285fa8;
-  --fm-cursor-row-text: #ffffff;
-  --fm-cursor-selected-row-text: #fde68a;
-  --fm-disk-usage-video: #f28038;
-  --fm-disk-usage-image: #c47ee8;
-  --fm-disk-usage-audio: #60c470;
-  --fm-disk-usage-archive: #f0ba44;
-  --fm-disk-usage-binary: #5c92ec;
-  --fm-disk-usage-code: #48beb0;
-  --fm-disk-usage-document: #8caade;
-  --fm-disk-usage-database: #e86e66;
-  --fm-disk-usage-system: #c4b092;
-  --fm-disk-usage-other: #aaa296;
-  --fm-disk-usage-directory: #ced2d6;
-  --fm-disk-usage-strip: #26262b;
-  --fm-disk-usage-label: #ffffff;
-  --fm-disk-usage-highlight: #ffffff;
+:root {
   --fm-row-height: 20px;
   --fm-header-height: calc(var(--fm-row-height) + 4px);
   --fm-font-family: Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
@@ -74,191 +31,6 @@
   --fm-space-4: 12px;
   --fm-space-5: 16px;
   --fm-duration: 120ms;
-  --fm-shadow: 0 8px 24px rgb(23 32 51 / 16%);
-
-  /* Finder tag label colors (task 0136) - deliberately identical across light/dark/system: these
-   * are recognizable brand-ish swatches matching Finder's own seven colors, not adaptive UI chrome,
-   * so they don't need a themed variant. */
-  --fm-finder-tag-red: #fc3b32;
-  --fm-finder-tag-orange: #ff9d0a;
-  --fm-finder-tag-yellow: #ffcc00;
-  --fm-finder-tag-green: #67cc57;
-  --fm-finder-tag-blue: #5596f6;
-  --fm-finder-tag-purple: #b767cc;
-  --fm-finder-tag-gray: #a1a1a1;
-
-  --mm-primary-color: var(--fm-accent);
-  --mm-primary-color-light: var(--fm-selection);
-  --mm-primary-color-dark: var(--fm-accent);
-  --mm-background-color: var(--fm-background);
-  --mm-surface-color: var(--fm-surface);
-  --mm-card-background: var(--fm-surface-elevated);
-  --mm-modal-background: var(--fm-surface-elevated);
-  --mm-input-background: var(--fm-surface);
-  --mm-text-primary: var(--fm-text);
-  --mm-text-secondary: var(--fm-text-muted);
-  --mm-border-color: var(--fm-border);
-  --mm-divider-color: var(--fm-border);
-  --mm-input-border: var(--fm-border);
-  --mm-input-border-focus: var(--fm-accent);
-  --mm-input-text: var(--fm-text);
-  --mm-button-background: var(--fm-accent);
-  --mm-button-text: var(--fm-surface);
-  --mm-button-flat-text: var(--fm-accent);
-  --mm-dropdown-hover: var(--fm-hover);
-  --mm-dropdown-focus: var(--fm-selection-inactive);
-  --mm-dropdown-selected: var(--fm-selection);
-  --mm-row-hover: var(--fm-hover);
-  --mm-error-color: var(--fm-error);
-}
-
-[data-theme="dark"] {
-  color-scheme: dark;
-  --fm-background: #11151a;
-  --fm-surface: #1b2129;
-  --fm-surface-elevated: #252d38;
-  --fm-text: #d3dae3;
-  --fm-text-muted: #98a3b0;
-  --fm-icon: #c4cbd5;
-  --fm-icon-hover: #f5f7fa;
-  --fm-focus-ring: #79b8ff;
-  --fm-border: #485463;
-  --fm-accent: #79b8ff;
-  --fm-default-folder-icon: #e5b864;
-  --fm-selection: #244f78;
-  --fm-editor-selection: #203851;
-  --fm-selection-inactive: #343e4b;
-  --fm-tab-inactive-background: #1d2026;
-  --fm-hover: #29333f;
-  --fm-error: #ff8a80;
-  --fm-warning: #ffc46b;
-  --fm-success: #72d69a;
-  --fm-selected-row-text: #fbbf24;
-  --fm-cursor-row-background: #285fa8;
-  --fm-cursor-row-text: #ffffff;
-  --fm-cursor-selected-row-text: #fde68a;
-  --fm-shadow: 0 8px 24px rgb(0 0 0 / 45%);
-  --fm-directory-row-base: #21252d;
-  --fm-directory-row-highlight: #232730;
-  --fm-disk-usage-video: #d8703a;
-  --fm-disk-usage-image: #aa6fcc;
-  --fm-disk-usage-audio: #52a862;
-  --fm-disk-usage-archive: #d2a23e;
-  --fm-disk-usage-binary: #4f7fcf;
-  --fm-disk-usage-code: #3fa597;
-  --fm-disk-usage-document: #7892c2;
-  --fm-disk-usage-database: #c95f58;
-  --fm-disk-usage-system: #a8977e;
-  --fm-disk-usage-other: #8f897f;
-  --fm-disk-usage-directory: #9ea3a8;
-  --fm-disk-usage-strip: #1b1b1f;
-
-  /*
-   * mm's own components.css redeclares every --mm-* var on this exact
-   * `[data-theme=dark]` selector (equal specificity); repeating our mapping
-   * here (not just the `:root` block above) guarantees ours wins on source
-   * order instead of depending on import order alone.
-   */
-  --mm-primary-color: var(--fm-accent);
-  --mm-primary-color-light: var(--fm-selection);
-  --mm-primary-color-dark: var(--fm-accent);
-  --mm-background-color: var(--fm-background);
-  --mm-surface-color: var(--fm-surface);
-  --mm-card-background: var(--fm-surface-elevated);
-  --mm-modal-background: var(--fm-surface-elevated);
-  --mm-input-background: var(--fm-surface);
-  --mm-text-primary: var(--fm-text);
-  --mm-text-secondary: var(--fm-text-muted);
-  --mm-border-color: var(--fm-border);
-  --mm-divider-color: var(--fm-border);
-  --mm-input-border: var(--fm-border);
-  --mm-input-border-focus: var(--fm-accent);
-  --mm-input-text: var(--fm-text);
-  --mm-button-background: var(--fm-accent);
-  --mm-button-text: var(--fm-background);
-  --mm-button-flat-text: var(--fm-accent);
-  --mm-dropdown-hover: var(--fm-hover);
-  --mm-dropdown-focus: var(--fm-selection-inactive);
-  --mm-dropdown-selected: var(--fm-selection);
-  --mm-row-hover: var(--fm-hover);
-  --mm-error-color: var(--fm-error);
-}
-
-@media (prefers-color-scheme: dark) {
-  /*
-   * mm's components.css also defines `:root:not([data-theme])` inside this
-   * same media query -- that selector has HIGHER specificity than a plain
-   * `:root` (an extra `:not()` pseudo-class), so it beats our light block's
-   * `--mm-*` mappings outright whenever the OS is dark and no explicit
-   * `data-theme` is set (the "system" theme setting), regardless of import
-   * order. Matching the same selector here restores the specificity tie,
-   * which our later source order then wins.
-   */
-  :root:not([data-theme]) {
-    color-scheme: dark;
-    --fm-background: #11151a;
-    --fm-surface: #1b2129;
-    --fm-surface-elevated: #252d38;
-    --fm-text: #d3dae3;
-    --fm-text-muted: #98a3b0;
-    --fm-icon: #c4cbd5;
-    --fm-icon-hover: #f5f7fa;
-    --fm-focus-ring: #79b8ff;
-    --fm-border: #485463;
-    --fm-accent: #79b8ff;
-    --fm-default-folder-icon: #e5b864;
-    --fm-selection: #244f78;
-    --fm-editor-selection: #203851;
-    --fm-selection-inactive: #343e4b;
-    --fm-tab-inactive-background: #1d2026;
-    --fm-hover: #29333f;
-    --fm-error: #ff8a80;
-    --fm-warning: #ffc46b;
-    --fm-success: #72d69a;
-    --fm-selected-row-text: #fbbf24;
-    --fm-cursor-row-background: #285fa8;
-    --fm-cursor-row-text: #ffffff;
-    --fm-cursor-selected-row-text: #fde68a;
-    --fm-shadow: 0 8px 24px rgb(0 0 0 / 45%);
-    --fm-directory-row-base: #21252d;
-    --fm-directory-row-highlight: #232730;
-    --fm-disk-usage-video: #d8703a;
-    --fm-disk-usage-image: #aa6fcc;
-    --fm-disk-usage-audio: #52a862;
-    --fm-disk-usage-archive: #d2a23e;
-    --fm-disk-usage-binary: #4f7fcf;
-    --fm-disk-usage-code: #3fa597;
-    --fm-disk-usage-document: #7892c2;
-    --fm-disk-usage-database: #c95f58;
-    --fm-disk-usage-system: #a8977e;
-    --fm-disk-usage-other: #8f897f;
-    --fm-disk-usage-directory: #9ea3a8;
-    --fm-disk-usage-strip: #1b1b1f;
-
-    --mm-primary-color: var(--fm-accent);
-    --mm-primary-color-light: var(--fm-selection);
-    --mm-primary-color-dark: var(--fm-accent);
-    --mm-background-color: var(--fm-background);
-    --mm-surface-color: var(--fm-surface);
-    --mm-card-background: var(--fm-surface-elevated);
-    --mm-modal-background: var(--fm-surface-elevated);
-    --mm-input-background: var(--fm-surface);
-    --mm-text-primary: var(--fm-text);
-    --mm-text-secondary: var(--fm-text-muted);
-    --mm-border-color: var(--fm-border);
-    --mm-divider-color: var(--fm-border);
-    --mm-input-border: var(--fm-border);
-    --mm-input-border-focus: var(--fm-accent);
-    --mm-input-text: var(--fm-text);
-    --mm-button-background: var(--fm-accent);
-    --mm-button-text: var(--fm-background);
-    --mm-button-flat-text: var(--fm-accent);
-    --mm-dropdown-hover: var(--fm-hover);
-    --mm-dropdown-focus: var(--fm-selection-inactive);
-    --mm-dropdown-selected: var(--fm-selection);
-    --mm-row-hover: var(--fm-hover);
-    --mm-error-color: var(--fm-error);
-  }
 }
 
 html,
@@ -547,7 +319,7 @@ main.fm-workspace {
     height: 100%;
     padding: 0;
     border: 0;
-    background: rgb(0 0 0 / 32%);
+    background: var(--fm-scrim);
     cursor: default;
   }
 
@@ -556,7 +328,7 @@ main.fm-workspace {
     inset: 0 auto 0 0;
     z-index: 9;
     width: min(20rem, calc(100% - 2.5rem));
-    box-shadow: 4px 0 18px rgb(0 0 0 / 28%);
+    box-shadow: var(--fm-shadow-side);
   }
 }
 
@@ -1051,7 +823,7 @@ main.fm-workspace {
   border: 0;
   border-radius: var(--fm-radius);
   background: var(--fm-accent);
-  color: #fff;
+  color: var(--fm-on-accent);
   cursor: pointer;
 }
 
@@ -2017,7 +1789,7 @@ main.fm-workspace {
 }
 
 .fm-windows-titlebar-controls .fm-windows-titlebar-close:hover {
-  background: #c42b1c;
+  background: var(--fm-window-close-hover);
   color: white;
 }
 
@@ -2147,7 +1919,7 @@ main.fm-workspace {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgb(0 0 0 / 35%);
+  background: var(--fm-scrim-strong);
 }
 
 .fm-settings-editor-panel {
@@ -2289,7 +2061,7 @@ main.fm-workspace {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgb(0 0 0 / 35%);
+  background: var(--fm-scrim-strong);
 }
 
 .fm-diagnostics-disclosure {
@@ -3814,12 +3586,12 @@ input[type="text"].fm-shortcuts-help-capture-input {
 
 .fm-rag-error,
 .fm-rag-warning {
-  color: var(--fm-color-warning, #a24500);
+  color: var(--fm-warning);
 }
 
 .fm-rag-disclosure {
   padding: 0.5rem;
-  background: color-mix(in srgb, var(--fm-color-accent, #1976d2) 8%, transparent);
+  background: color-mix(in srgb, var(--fm-accent) 8%, transparent);
 }
 
 .fm-rag-controls .fm-rag-disclosure {
@@ -3860,7 +3632,7 @@ input[type="text"].fm-shortcuts-help-capture-input {
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--fm-color-accent, #1976d2);
+  color: var(--fm-accent);
   font: inherit;
   text-align: start;
   overflow-wrap: anywhere;
@@ -3884,9 +3656,9 @@ input[type="text"].fm-shortcuts-help-capture-input {
 .fm-rag-answer-content {
   min-height: 12rem;
   padding: 1rem;
-  border: 1px solid var(--fm-color-border, #d0d0d0);
+  border: 1px solid var(--fm-border);
   border-radius: var(--fm-radius);
-  background: color-mix(in srgb, var(--fm-color-accent, #1976d2) 4%, transparent);
+  background: color-mix(in srgb, var(--fm-accent) 4%, transparent);
 }
 
 .fm-rag-answer-markdown > :first-child {
@@ -3908,7 +3680,7 @@ input[type="text"].fm-shortcuts-help-capture-input {
 
 .fm-rag-answer-markdown a,
 .fm-rag-citations button {
-  color: var(--fm-color-accent, #1976d2);
+  color: var(--fm-accent);
 }
 
 .fm-rag-answer-placeholder {
@@ -4121,7 +3893,7 @@ input[type="text"].fm-shortcuts-help-capture-input {
   gap: 0.25rem 0.75rem;
   margin: 0;
   padding: 0.5rem;
-  border: 1px solid var(--fm-border, rgb(0 0 0 / 15%));
+  border: 1px solid var(--fm-border);
   border-radius: var(--fm-radius);
 }
 
@@ -4164,8 +3936,8 @@ input[type="text"].fm-shortcuts-help-capture-input {
 }
 
 :where(.fm-knowledge-needs label:has(input:checked) > span) {
-  color: var(--fm-color-accent, #1976d2);
-  background: color-mix(in srgb, var(--fm-color-accent, #1976d2) 12%, transparent);
+  color: var(--fm-accent);
+  background: color-mix(in srgb, var(--fm-accent) 12%, transparent);
 }
 
 .fm-knowledge-needs input {
@@ -4176,7 +3948,7 @@ input[type="text"].fm-shortcuts-help-capture-input {
 }
 
 :where(.fm-knowledge-needs label:has(input:focus-visible) > span) {
-  outline: 2px solid var(--fm-color-accent, #1976d2);
+  outline: 2px solid var(--fm-accent);
   outline-offset: 2px;
 }
 
@@ -4204,7 +3976,7 @@ input[type="text"].fm-shortcuts-help-capture-input {
 
 .fm-knowledge-mode {
   padding: 0.25rem 0.75rem;
-  border: 1px solid var(--fm-border, rgb(0 0 0 / 15%));
+  border: 1px solid var(--fm-border);
   border-radius: var(--fm-radius-pill);
   background: transparent;
   color: inherit;
@@ -4213,8 +3985,8 @@ input[type="text"].fm-shortcuts-help-capture-input {
 }
 
 .fm-knowledge-mode.is-selected {
-  border-color: var(--fm-color-accent, #1976d2);
-  color: var(--fm-color-accent, #1976d2);
+  border-color: var(--fm-accent);
+  color: var(--fm-accent);
 }
 
 .fm-knowledge-mode:disabled {
@@ -4427,7 +4199,7 @@ input[type="text"].fm-shortcuts-help-capture-input {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--fm-color-accent, #1976d2);
+  color: var(--fm-accent);
   font: inherit;
   font-size: var(--fm-type-label);
   text-align: end;
@@ -4501,7 +4273,7 @@ input[type="text"].fm-shortcuts-help-capture-input {
   padding: 0;
   border: 0;
   background: none;
-  color: var(--fm-color-accent, #1976d2);
+  color: var(--fm-accent);
   font: inherit;
   text-align: start;
   cursor: pointer;
@@ -4922,7 +4694,7 @@ input[type="text"].fm-shortcuts-help-capture-input {
 }
 
 .fm-knowledge-answer-markdown a {
-  color: var(--fm-color-accent, #1976d2);
+  color: var(--fm-accent);
 }
 
 .fm-knowledge-citations {
@@ -5058,16 +4830,19 @@ input[type="text"].fm-shortcuts-help-capture-input {
   color: var(--fm-selected-row-text);
 }
 
-.fm-pane[data-active="true"]:focus-within .fm-selected-row {
+:root:not([data-window-blurred]) .fm-pane[data-active="true"]:focus-within .fm-selected-row {
   background: color-mix(in srgb, var(--fm-selection) 42%, var(--fm-surface));
 }
 
-.fm-pane[data-active="true"]:focus-within .fm-cursor-row:not(.fm-selected-row) {
+:root:not([data-window-blurred])
+  .fm-pane[data-active="true"]:focus-within
+  .fm-cursor-row:not(.fm-selected-row) {
   background-color: var(--fm-cursor-row-background);
   color: var(--fm-cursor-row-text);
 }
 
-.fm-pane[data-active="true"]:focus-within
+:root:not([data-window-blurred])
+  .fm-pane[data-active="true"]:focus-within
   .fm-cursor-row
   :is(
     .fm-entry-icon,
@@ -5090,7 +4865,8 @@ input[type="text"].fm-shortcuts-help-capture-input {
 
 /* Active pane without focus (window blurred, or focus in the tree sidebar): the outline above plus
    accent text, so it still out-ranks the inactive pane's neutral outline. */
-.fm-pane[data-active="true"]:not(:focus-within)
+:root
+  .fm-pane[data-active="true"]:not(:focus-within)
   .fm-cursor-row:not(.fm-selected-row)
   :is(
     .fm-entry-icon,
@@ -5133,26 +4909,42 @@ input[type="text"].fm-shortcuts-help-capture-input {
   background: color-mix(in srgb, var(--fm-cursor-row-background) 18%, var(--fm-surface));
 }
 
-[data-theme="dark"] .fm-pane[data-active="true"]:focus-within .fm-selected-row:not(.fm-cursor-row) {
+[data-theme="dark"]
+  :root:not([data-window-blurred])
+  .fm-pane[data-active="true"]:focus-within
+  .fm-selected-row:not(.fm-cursor-row) {
   background: color-mix(in srgb, var(--fm-selection) 42%, var(--fm-surface));
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme])
+    :root:not([data-window-blurred])
     .fm-pane[data-active="true"]:focus-within
     .fm-selected-row:not(.fm-cursor-row) {
     background: color-mix(in srgb, var(--fm-selection) 42%, var(--fm-surface));
   }
 }
 
-.fm-pane[data-active="true"]:focus-within .fm-cursor-row.fm-selected-row {
+:root:not([data-window-blurred])
+  .fm-pane[data-active="true"]:focus-within
+  .fm-cursor-row.fm-selected-row {
   background-color: var(--fm-cursor-row-background);
   color: var(--fm-cursor-row-text);
 }
 
 /* On the cursor fill the marked name switches to a light amber that stays legible on blue. */
-.fm-pane[data-active="true"]:focus-within .fm-cursor-row.fm-selected-row .fm-entry-name {
+:root:not([data-window-blurred])
+  .fm-pane[data-active="true"]:focus-within
+  .fm-cursor-row.fm-selected-row
+  .fm-entry-name {
   color: var(--fm-cursor-selected-row-text);
+}
+
+/* Window blurred: WebKit can keep the last fill and its inverted text. The class is set from the
+   view while the window is blurred, so this element is restyled and the fill is dropped. */
+.fm-pane[data-active="true"] .fm-directory-row.fm-cursor-row.fm-window-blurred {
+  background-color: transparent;
+  color: var(--fm-text);
 }
 
 .fm-plugin-list {
@@ -6046,7 +5838,7 @@ input[type="text"].fm-shortcuts-help-capture-input {
 }
 
 .fm-multi-rename-row--problem td {
-  background: var(--fm-error-surface, rgb(255 0 0 / 8%));
+  background: var(--fm-error-surface);
 }
 
 /* Sync-plan review table (task 0075), mirroring `.fm-multi-rename-preview` above. */
@@ -6272,7 +6064,7 @@ input[type="text"].fm-shortcuts-help-capture-input {
   padding: var(--fm-space-2) var(--fm-space-3);
   font-size: var(--fm-type-label);
   color: var(--fm-error);
-  background: var(--fm-error-surface, rgb(255 0 0 / 8%));
+  background: var(--fm-error-surface);
   border: 1px solid var(--fm-error);
   border-radius: var(--fm-radius);
 }
@@ -6355,7 +6147,7 @@ input[type="text"].fm-shortcuts-help-capture-input {
   padding: var(--fm-space-2) var(--fm-space-3);
   font-size: var(--fm-type-label);
   color: var(--fm-error);
-  background: var(--fm-error-surface, rgb(255 0 0 / 8%));
+  background: var(--fm-error-surface);
   border: 1px solid var(--fm-error);
   border-radius: var(--fm-radius);
 }
@@ -6760,7 +6552,7 @@ input[type="text"].fm-shortcuts-help-capture-input {
 }
 
 .fm-document-summary-error {
-  color: var(--fm-danger);
+  color: var(--fm-error);
 }
 
 .fm-document-summary-text {
@@ -6852,7 +6644,7 @@ button.fm-activity-count {
   color: var(--fm-text);
   border: 1px solid var(--fm-border);
   border-radius: var(--fm-radius);
-  box-shadow: 0 8px 24px rgb(23 32 51 / 16%);
+  box-shadow: var(--fm-shadow);
 }
 
 .fm-activity-popover > strong {
@@ -7329,19 +7121,6 @@ button.fm-activity-count {
   .fm-themes-skeleton .mm-skeleton {
     animation: none;
   }
-}
-
-/* Categorical theme colours (Okabe-Ito, colour-blind safe) for the corpus themes map. */
-:root {
-  --fm-theme-0: #0072b2;
-  --fm-theme-1: #d55e00;
-  --fm-theme-2: #009e73;
-  --fm-theme-3: #cc79a7;
-  --fm-theme-4: #e69f00;
-  --fm-theme-5: #56b4e9;
-  --fm-theme-6: #c9bc1f;
-  --fm-theme-7: #7a5195;
-  --fm-theme-none: #8a8f98;
 }
 
 .fm-semantic-library-ingestion {

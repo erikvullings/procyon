@@ -51,7 +51,7 @@
 
 .fm-notes-help {
   color: var(--fm-text-muted);
-  font-size: var(--fm-type-meta);
+  font-size: var(--fm-type-label);
 }
 
 .fm-notes-check {
@@ -106,7 +106,7 @@
 }
 
 .fm-notes-tab:focus-visible {
-  outline: 2px solid var(--fm-focus);
+  outline: 2px solid var(--fm-focus-ring);
 }
 
 .fm-notes-content,
@@ -144,7 +144,7 @@
 }
 
 .fm-notes-diff-line--removed {
-  background: color-mix(in srgb, var(--fm-danger) 18%, transparent);
+  background: color-mix(in srgb, var(--fm-error) 18%, transparent);
   text-decoration: line-through;
 }
 

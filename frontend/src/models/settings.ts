@@ -1,3 +1,4 @@
+import type { ThemeSetting } from '../themes/theme-registry';
 import type { ComparisonCriteria, SyncMode } from './comparison';
 import type { Location } from './location';
 import type { McpServerSettings } from './mcp';
@@ -236,7 +237,7 @@ export const DEFAULT_DOCUMENT_HUB_SETTINGS: DocumentHubSettings = {
 /** Versioned application-wide settings returned by both backend transports. */
 export interface Settings {
   readonly schemaVersion: number;
-  readonly theme: 'auto' | 'light' | 'dark';
+  readonly theme: ThemeSetting;
   readonly language: 'en' | 'nl' | 'de' | 'fr' | 'es' | 'it' | 'pt' | 'pl';
   readonly fontSize: number;
   readonly rowHeight: number;

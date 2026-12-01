@@ -12,7 +12,6 @@
  * mutations stay local to the feature that owns them, and nothing here touches the network.
  */
 
-import type { Theme } from 'mithril-materialized';
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import type { ActionCommandController } from '../features/actions/action-command-controller';
 import type { AssistantTabEntry } from '../features/assistant/assistant-tab-state';
@@ -132,6 +131,7 @@ import type {
 } from '../models';
 import type { ToolbarLayout } from '../models/toolbar-layout';
 import type { AppState } from '../state';
+import type { ThemeSetting } from '../themes/theme-registry';
 import type { RuntimeKind } from '../utilities/runtime';
 import { dedupeWindowTitleSink } from '../utilities/window-title-sink';
 import { DEFAULT_THEME, loadDismissedOperationIds } from './shell-helpers';
@@ -182,7 +182,7 @@ export function createShellState(client: FileManagerClient) {
     /** The transport-neutral client this shell instance talks to. */
     client,
     /* STATE */
-    theme: DEFAULT_THEME as Theme,
+    theme: DEFAULT_THEME as ThemeSetting,
     currentSettings: undefined as unknown as Settings | undefined,
     settingsUpdateQueue: Promise.resolve(),
     settingsDisclosureElement: undefined as unknown as HTMLDetailsElement | undefined,

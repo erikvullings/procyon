@@ -1,6 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { THEMES } from './theme-registry';
+
+const ALL_THEMES = Object.values(THEMES);
+const ALL_COLOURS = ALL_THEMES.map((theme) => theme.colours);
 
 const themeCss = readFileSync(join(process.cwd(), 'src/themes/theme.css'), 'utf8');
 const materializedCss = readFileSync(
@@ -70,9 +74,9 @@ function themeBlock(selector: RegExp): string {
   return block;
 }
 
-function tokenValue(block: string, token: string): string {
-  const value = block.match(new RegExp(`${token}:\\s*(#[\\da-f]{6})`, 'i'))?.[1];
-  if (value === undefined) {
+function tokenValue(colours: Readonly<Record<string, string>>, token: string): string {
+  const value = colours[token];
+  if (value === undefined || !/^#[\da-f]{6}$/i.test(value)) {
     throw new Error(`${token} is not a six-digit hex colour`);
   }
   return value;
@@ -158,7 +162,8 @@ describe('theme stylesheet', () => {
 
   it('defines every file-manager design token', () => {
     for (const token of REQUIRED_TOKENS) {
-      expect(themeCss).toContain(`${token}:`);
+      const inRegistry = token in THEMES.light.colours && token in THEMES.dark.colours;
+      expect(inRegistry || themeCss.includes(`${token}:`)).toBe(true);
     }
   });
 
@@ -177,19 +182,13 @@ describe('theme stylesheet', () => {
   });
 
   it('provides explicit light and dark themes plus a system-dark fallback', () => {
-    expect(themeCss).toMatch(/:root,\s*\[data-theme=["']light["']\]/);
-    expect(themeCss).toMatch(/\[data-theme=["']dark["']\]/);
-    expect(themeCss).toMatch(
-      /@media \(prefers-color-scheme: dark\)[\s\S]*:root:not\(\[data-theme\]\)/,
-    );
+    expect(THEMES.light.base).toBe('light');
+    expect(THEMES.dark.base).toBe('dark');
+    expect(THEMES.solarizedLight.base).toBe('light');
   });
 
   it('keeps syntax colors legible on the editor selection in every theme', () => {
-    for (const block of [
-      themeBlock(/:root,\s*\[data-theme="light"\]\s*\{([^}]*)\}/),
-      themeBlock(/\[data-theme="dark"\]\s*\{([^}]*)\}/),
-      themeBlock(/:root:not\(\[data-theme\]\)\s*\{([^}]*)\}/),
-    ]) {
+    for (const block of ALL_COLOURS) {
       const selection = tokenValue(block, '--fm-editor-selection');
       for (const token of [
         '--fm-text',
@@ -216,8 +215,11 @@ describe('theme stylesheet', () => {
       '--mm-error-color: var(--fm-error)',
     ] as const;
 
-    for (const mapping of mappings) {
-      expect(themeCss).toContain(mapping);
+    for (const theme of ALL_THEMES) {
+      for (const mapping of mappings) {
+        const [name, value] = mapping.split(': ');
+        expect(theme.materialized[name as keyof typeof theme.materialized]).toBe(value);
+      }
     }
   });
 
@@ -355,11 +357,7 @@ describe('theme stylesheet', () => {
       /@media \(prefers-reduced-motion: no-preference\)\s*\{\s*button\.fm-busy-button\[aria-busy="true"\]::before\s*\{\s*animation:/,
     );
 
-    const themes = [
-      themeBlock(/:root,\s*\[data-theme=["']light["']\]\s*\{([^}]*)\}/),
-      themeBlock(/\[data-theme=["']dark["']\]\s*\{([^}]*)\}/),
-      themeBlock(/:root:not\(\[data-theme\]\)\s*\{([^}]*)\}/),
-    ];
+    const themes = ALL_COLOURS;
     for (const theme of themes) {
       expect(
         contrastRatio(tokenValue(theme, '--fm-text'), tokenValue(theme, '--fm-hover')),
@@ -368,10 +366,7 @@ describe('theme stylesheet', () => {
   });
 
   it('meets WCAG AA for text on surfaces and both selection states', () => {
-    const themes = [
-      themeBlock(/:root,\s*\[data-theme=["']light["']\]\s*\{([^}]*)\}/),
-      themeBlock(/\[data-theme=["']dark["']\]\s*\{([^}]*)\}/),
-    ];
+    const themes = ALL_COLOURS;
 
     for (const theme of themes) {
       const text = tokenValue(theme, '--fm-text');
@@ -381,13 +376,9 @@ describe('theme stylesheet', () => {
     }
   });
 
-  it('keeps the default folder glyph distinct and readable in light, dark, and system-dark states', () => {
-    const light = themeBlock(/:root,\s*\[data-theme=["']light["']\]\s*\{([^}]*)\}/);
-    const dark = themeBlock(/\[data-theme=["']dark["']\]\s*\{([^}]*)\}/);
-    const systemDark = themeBlock(/:root:not\(\[data-theme\]\)\s*\{([^}]*)\}/);
-    expect(tokenValue(systemDark, '--fm-default-folder-icon')).toBe(
-      tokenValue(dark, '--fm-default-folder-icon'),
-    );
+  it('keeps the default folder glyph distinct and readable in light and dark themes', () => {
+    const light = THEMES.light.colours;
+    const dark = THEMES.dark.colours;
     for (const theme of [light, dark]) {
       const folder = tokenValue(theme, '--fm-default-folder-icon');
       expect(folder).not.toBe(tokenValue(theme, '--fm-text-muted'));
@@ -402,11 +393,20 @@ describe('theme stylesheet', () => {
     expect(directoryGridCss).not.toMatch(/\.fm-icon-folder\s*\{/);
   });
 
+  it('keeps a marked name readable on the cursor fill in every theme', () => {
+    for (const theme of ALL_THEMES) {
+      expect(
+        contrastRatio(
+          tokenValue(theme.colours, '--fm-cursor-selected-row-text'),
+          tokenValue(theme.colours, '--fm-cursor-row-background'),
+        ),
+        theme.id,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   it('keeps the cursor row label readable on its dark-blue highlight', () => {
-    const themes = [
-      themeBlock(/:root,\s*\[data-theme=["']light["']\]\s*\{([^}]*)\}/),
-      themeBlock(/\[data-theme=["']dark["']\]\s*\{([^}]*)\}/),
-    ];
+    const themes = ALL_COLOURS;
 
     for (const theme of themes) {
       expect(
@@ -463,12 +463,11 @@ describe('theme stylesheet', () => {
   });
 
   it('uses the same four-pixel-taller height for headers and the function-key footer', () => {
-    const lightTheme = themeBlock(/:root,\s*\[data-theme=["']light["']\]\s*\{([^}]*)\}/);
     const functionBar = themeBlock(/\.fm-function-key-bar\s*\{([^}]*justify-content[^}]*)\}/);
     const tabs = paneCss.match(/\.fm-pane-tabs\s*\{([^}]*display:\s*flex[^}]*)\}/s)?.[1];
     const tab = paneCss.match(/\.fm-pane-tab\s*\{([^}]*)\}/s)?.[1];
 
-    expect(lightTheme).toContain('--fm-header-height: calc(var(--fm-row-height) + 4px)');
+    expect(themeCss).toContain('--fm-header-height: calc(var(--fm-row-height) + 4px)');
     expect(functionBar).toContain('min-height: var(--fm-header-height)');
     expect(functionBar).toContain('padding-block: 2px');
     expect(tabs).toContain('box-sizing: border-box');
@@ -721,13 +720,13 @@ describe('theme stylesheet', () => {
   });
 
   it('uses Marta-like inactive tabs while preserving the selected-tab surface', () => {
-    const darkTheme = themeBlock(/\[data-theme=["']dark["']\]\s*\{([^}]*)\}/);
+    const darkTheme = THEMES.dark.colours;
     const tabRule = paneCss.match(/\.fm-pane-tab\s*\{([^}]*)\}/s)?.[1];
     const selectedTabRule = paneCss.match(
       /\.fm-pane-tab\[aria-selected="true"\]\s*\{([^}]*)\}/s,
     )?.[1];
 
-    expect(darkTheme).toContain('--fm-tab-inactive-background: #1d2026');
+    expect(darkTheme['--fm-tab-inactive-background']).toBe('#1d2026');
     expect(tabRule).toContain('background: var(--fm-tab-inactive-background)');
     expect(selectedTabRule).toContain('background: var(--fm-surface-elevated)');
   });

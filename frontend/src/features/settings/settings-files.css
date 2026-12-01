@@ -2,7 +2,7 @@
 
 .fm-settings-editor .fm-settings-subsection-button {
   padding-left: 1.5rem;
-  font-size: var(--fm-type-meta);
+  font-size: var(--fm-type-label);
 }
 
 .fm-file-templates {

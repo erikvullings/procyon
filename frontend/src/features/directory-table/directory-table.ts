@@ -1,6 +1,7 @@
 import m, { type FactoryComponent, type VnodeDOM } from 'mithril';
 import { toast } from 'mithril-materialized';
 import { technicalTextInputAttrs } from '../../a11y/technical-text-input';
+import type { IconBackground } from '../../components/icons';
 import { chevronDownIcon, copyIcon, eyeOffIcon, linkIcon } from '../../components/tabler-icons';
 import { tooltip } from '../../components/tooltip';
 import { type EnglishCatalogue, errorText, t } from '../../i18n';
@@ -37,6 +38,7 @@ import { pictureTooltip } from './picture-tooltip';
 import type { ThumbnailLoader } from './thumbnail-loader';
 import { calculateVisibleWindow, scrollOffsetForIndex } from './windowing';
 import './directory-table.css';
+import { isWindowBlurred } from '../../themes/window-focus';
 
 const DEFAULT_ROW_HEIGHT = 20;
 const DEFAULT_VIEWPORT_HEIGHT = 300;
@@ -67,6 +69,7 @@ function listEntryIcon(
   entry: EntrySummary,
   nativeIconLoader?: NativeIconLoader,
   thumbnailLoader?: ThumbnailLoader,
+  background: IconBackground = 'pane',
 ): m.Children {
   const skipThumbnail = LIST_VIEW_THUMBNAIL_SKIP_EXTENSIONS.has(
     (entry.extension ?? '').toLocaleLowerCase(),
@@ -86,7 +89,7 @@ function listEntryIcon(
 
   const nativeIconDataUri = nativeIconLoader?.iconDataUri(entry);
   return nativeIconDataUri === undefined
-    ? entryIcon(entry, { className: 'fm-entry-icon' })
+    ? entryIcon(entry, { className: 'fm-entry-icon', background })
     : m('img.fm-entry-icon.fm-native-entry-icon', {
         src: nativeIconDataUri,
         width: 16,
@@ -362,6 +365,7 @@ export interface DirectoryColumnDescriptor {
     previousEntry?: EntrySummary,
     separateExtension?: boolean,
     hubFolder?: string,
+    iconBackground?: IconBackground,
   ): m.Children;
 }
 
@@ -479,6 +483,7 @@ const INITIAL_COLUMNS: readonly DirectoryColumnDescriptor[] = [
       previousEntry,
       separateExtension = false,
       hubFolder,
+      iconBackground,
     ) => {
       const searchResult =
         showFullPath === true && hubFolder === undefined && !isParentEntry(entry.id);
@@ -509,7 +514,7 @@ const INITIAL_COLUMNS: readonly DirectoryColumnDescriptor[] = [
             ],
       );
       return [
-        listEntryIcon(entry, nativeIconLoader, thumbnailLoader),
+        listEntryIcon(entry, nativeIconLoader, thumbnailLoader, iconBackground),
         hubFolder !== undefined
           ? tooltip(
               `${hubFolder}${hubFolder.endsWith('/') ? '' : '/'}${entry.name}`,
@@ -1233,6 +1238,14 @@ export const DirectoryTable: FactoryComponent<DirectoryTableAttrs> = () => {
             entry.kind === 'directory'
               ? attrs.activeSourceStates?.get(`${entry.location.providerId}:${entry.location.uri}`)
               : undefined;
+          // The surface the name and icon sit on: the cursor fill (hidden while the window is
+          // blurred or the name is being renamed), then the selection tint, then the pane.
+          const cursorFilled = cursor && attrs.renamingEntryId !== entry.id && !isWindowBlurred();
+          const iconBackground: IconBackground = cursorFilled
+            ? 'cursor'
+            : selected
+              ? 'selected'
+              : 'pane';
           const repeated = usedRowKeys.has(entry.id);
           usedRowKeys.add(entry.id);
           rows.push(
@@ -1300,6 +1313,9 @@ export const DirectoryTable: FactoryComponent<DirectoryTableAttrs> = () => {
                     : '',
                   entry.hidden ? 'fm-hidden-entry' : '',
                   cursor && attrs.renamingEntryId !== entry.id ? 'fm-cursor-row' : '',
+                  cursor && attrs.renamingEntryId !== entry.id && isWindowBlurred()
+                    ? 'fm-window-blurred'
+                    : '',
                   selected ? 'fm-selected-row' : '',
                   attrs.contextTargetEntryId === entry.id ? 'fm-context-target-row' : '',
                   attrs.cutEntryIds?.has(entry.id) === true ? 'fm-cut-entry' : '',
@@ -1343,6 +1359,7 @@ export const DirectoryTable: FactoryComponent<DirectoryTableAttrs> = () => {
                           attrs.thumbnailAllowed?.(entry) === false
                             ? undefined
                             : attrs.thumbnailLoader,
+                          iconBackground,
                         ),
                         m('input[type=text].fm-inline-rename-input', {
                           ...technicalTextInputAttrs,
@@ -1392,6 +1409,7 @@ export const DirectoryTable: FactoryComponent<DirectoryTableAttrs> = () => {
                             !isParentEntry(entry.id)
                             ? hubFolderPath(entry, attrs.homeDirectory)
                             : undefined,
+                          iconBackground,
                         ),
                         column.id === 'core.name' && activeSource !== undefined
                           ? m('span.fm-source-state', ` · ${activeSourceLabel(activeSource)}`)

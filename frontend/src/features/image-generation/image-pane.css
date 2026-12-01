@@ -289,7 +289,7 @@
   display: block;
   height: 100%;
   /* The bar grows as the endpoint reports, so the growth itself is the only animation. */
-  transition: width var(--fm-duration-fast, 150ms) ease-out;
+  transition: width var(--fm-duration, 150ms) ease-out;
   border-radius: inherit;
   background: var(--fm-accent);
 }
@@ -360,7 +360,7 @@
 }
 
 .fm-image-figure:focus-visible {
-  outline: 2px solid var(--fm-focus, var(--fm-accent));
+  outline: 2px solid var(--fm-focus-ring, var(--fm-accent));
   outline-offset: 2px;
 }
 
@@ -374,7 +374,7 @@
 .fm-image-seed-used {
   margin: 0;
   color: var(--fm-text-muted);
-  font-size: var(--fm-type-meta);
+  font-size: var(--fm-type-label);
   line-height: var(--fm-row-height);
 }
 
@@ -466,7 +466,7 @@
 .fm-image-avoid:focus,
 .fm-image-folder:focus,
 .fm-image-name:focus {
-  outline: 2px solid var(--fm-focus, var(--fm-accent));
+  outline: 2px solid var(--fm-focus-ring, var(--fm-accent));
   outline-offset: 1px;
 }
 
@@ -569,7 +569,7 @@
 }
 
 .fm-image-status .fm-image-dimension:focus-visible {
-  outline: 2px solid var(--fm-focus, var(--fm-accent));
+  outline: 2px solid var(--fm-focus-ring, var(--fm-accent));
   outline-offset: 1px;
 }
 
@@ -596,7 +596,7 @@
 }
 
 .fm-image-status .fm-image-seed:focus-visible {
-  outline: 2px solid var(--fm-focus, var(--fm-accent));
+  outline: 2px solid var(--fm-focus-ring, var(--fm-accent));
   outline-offset: 1px;
 }
 
@@ -669,7 +669,7 @@
 .fm-image-choice-note {
   border-top: 1px solid var(--fm-border);
   color: var(--fm-text-muted);
-  font-size: var(--fm-type-meta);
+  font-size: var(--fm-type-label);
   line-height: 1.3;
   margin-top: var(--fm-space-1);
   padding: var(--fm-space-1) var(--fm-space-1) 0;
@@ -786,7 +786,7 @@
 }
 
 .fm-image-folder-chip:focus-visible {
-  outline: 2px solid var(--fm-focus, var(--fm-accent));
+  outline: 2px solid var(--fm-focus-ring, var(--fm-accent));
   outline-offset: 1px;
 }
 
@@ -803,7 +803,7 @@
 }
 
 .fm-image-name-field:focus-within {
-  outline: 2px solid var(--fm-focus, var(--fm-accent));
+  outline: 2px solid var(--fm-focus-ring, var(--fm-accent));
   outline-offset: 1px;
 }
 

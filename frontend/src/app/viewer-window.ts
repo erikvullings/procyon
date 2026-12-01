@@ -1,5 +1,4 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ThemeManager } from 'mithril-materialized';
 
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import { FileViewer } from '../features/preview/file-viewer';
@@ -14,6 +13,7 @@ import type { ViewerWindowRequest } from '../features/preview/viewer-window';
 import { setLocale, t } from '../i18n';
 import type { Settings } from '../models';
 import './viewer-window.css';
+import { applyActiveTheme } from '../themes/apply-theme';
 
 export interface ViewerWindowAttrs {
   readonly client: FileManagerClient;
@@ -22,7 +22,7 @@ export interface ViewerWindowAttrs {
 
 function applyAppearance(settings: Settings): void {
   setLocale(settings.language);
-  ThemeManager.setTheme(settings.theme);
+  applyActiveTheme(settings.theme);
   document.documentElement.style.setProperty('--fm-font-size', `${settings.fontSize}px`);
   document.documentElement.style.setProperty('--fm-row-height', `${settings.rowHeight}px`);
 }

@@ -32252,7 +32252,13 @@
         "enum": [
           "auto",
           "light",
-          "dark"
+          "dark",
+          "claudeCode",
+          "solarizedLight",
+          "solarizedDark",
+          "dracula",
+          "nord",
+          "gruvboxDark"
         ]
       },
       "ThemeExportLabelDto": {

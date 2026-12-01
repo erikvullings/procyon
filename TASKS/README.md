@@ -328,6 +328,8 @@ disk-usage visualization.
 - [x] 0274 Edit image metadata (EXIF, IPTC, XMP) *(needs 0273, 0035)*
 - [x] 0275 Map component with a replaceable tile source *(needs 0030)*
 - [x] 0276 Show images on a map (folder or selection) *(needs 0273, 0275, 0134)*
+- [x] 0372 Named colour themes on the token registry *(after 0022; Claude Code, Solarized, Dracula, Nord, Gruvbox)*
+- [x] 0373 Plugin icon fills keep contrast on every surface *(after 0092, 0372)*
 
 ## Plugins & extensibility
 

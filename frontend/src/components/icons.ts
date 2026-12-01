@@ -1,9 +1,16 @@
 import m from 'mithril';
 
+/**
+ * The surface an icon sits on. Plugin icons with their own fills use it to keep each fill
+ * legible (see `themes/icon-fill.ts`); the default is the pane surface.
+ */
+export type IconBackground = 'pane' | 'selected' | 'cursor';
+
 /** Common attributes accepted by every icon helper below. */
 export interface IconAttrs {
   readonly size?: number;
   readonly className?: string;
+  readonly background?: IconBackground;
 }
 
 function icon(viewBox: string, path: string, extraClass: string, attrs: IconAttrs | undefined) {
