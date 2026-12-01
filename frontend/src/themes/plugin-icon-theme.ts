@@ -1,6 +1,6 @@
 import m from 'mithril';
 import type { PluginClient } from '../api/client/plugin-client.ts';
-import type { IconAttrs } from '../components/icons';
+import type { IconAttrs, IconBackground } from '../components/icons';
 import {
   type EntryIconRegistry,
   type EntryIconRenderer,
@@ -9,6 +9,7 @@ import {
 } from '../features/directory-table/entry-icons';
 import type { PluginId } from '../models/ids';
 import type { PluginIconTheme } from '../models/plugin';
+import { currentIconFillPalette, type IconFillPalette, substituteIconFills } from './icon-fill';
 import { sanitizeSvgMarkup } from './svg-sanitizer';
 
 export { restoreDefaultIconTheme };
@@ -31,6 +32,24 @@ function cssClassFromKey(definitionKey: string): string {
 
 function rendererFromSvgMarkup(markup: string, extraClass: string): EntryIconRenderer {
   const sanitized = sanitizeSvgMarkup(markup);
+  // One variant per surface, rebuilt only when the active palette changes (i.e. on theme change),
+  // so a render costs a map lookup rather than a recolour.
+  let variantPalette: IconFillPalette | undefined;
+  const variants = new Map<IconBackground, string>();
+  const innerMarkupFor = (background: IconBackground): string => {
+    const palette = currentIconFillPalette();
+    if (palette === undefined) return sanitized.innerMarkup;
+    if (palette !== variantPalette) {
+      variants.clear();
+      variantPalette = palette;
+    }
+    let variant = variants.get(background);
+    if (variant === undefined) {
+      variant = substituteIconFills(sanitized.innerMarkup, palette[background]);
+      variants.set(background, variant);
+    }
+    return variant;
+  };
   return (attrs?: IconAttrs): m.Children => {
     const size = attrs?.size ?? 16;
     return m(
@@ -43,9 +62,9 @@ function rendererFromSvgMarkup(markup: string, extraClass: string): EntryIconRen
         width: size,
         height: size,
       },
-      // Safe: `sanitized.innerMarkup` has been reduced to an allow-list of elements/attributes by
-      // `sanitizeSvgMarkup` (task 0095) before reaching this `m.trust()`.
-      m.trust(sanitized.innerMarkup),
+      // Safe: the markup has been reduced to an allow-list of elements/attributes by
+      // `sanitizeSvgMarkup` (task 0095), and `substituteIconFills` only writes hex colours into it.
+      m.trust(innerMarkupFor(attrs?.background ?? 'pane')),
     );
   };
 }

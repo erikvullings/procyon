@@ -65,6 +65,8 @@ export function createSettingsWiring(shellState: ShellState, core: SettingsCore)
     if (shellState.theme !== 'auto') return;
     applyActiveTheme(shellState.theme);
     shellState.settingsController.syncTauriWindowBackground();
+    // Plugin icon fills are cached per surface, so they only re-resolve on a redraw.
+    m.redraw();
   }
 
   async function loadSettings(client: FileManagerClient): Promise<void> {

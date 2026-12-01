@@ -130,6 +130,16 @@ the same defaults as the shared `entryIconRegistry` singleton. Every icon render
 Native OS icons (`runtimeCapabilities.nativeFileIcons`) and thumbnails replace the glyph when
 available; the built-in folder tint applies only to the fallback SVG, not these images.
 
+### Plugin icon fills keep contrast (task 0373)
+
+Plugin SVG icons keep their own colours, but each hex `fill` is checked against the surface the
+icon sits on and replaced by the row text colour when it is below 3:1 (WCAG 1.4.11). The surfaces
+are `pane`, `selected` and `cursor` (`IconBackground` in `components/icons.ts`), derived from the
+active theme in `themes/icon-fill.ts`. Results are cached per surface and rebuilt only on theme
+change, so a render is a map lookup. Pass `background` in `IconAttrs` to pick the surface; the
+default is `pane`. The theme test suite checks that every theme's row text reads on every
+surface, and that every vendored Catppuccin fill resolves to at least 3:1.
+
 ### Distributable icon theme plugins (task 0095)
 
 Icon themes are installed at runtime from **plugin packages**, not compiled into the frontend
