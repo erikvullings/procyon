@@ -270,6 +270,14 @@ describe('TerminalDrawer', () => {
     expect(seq({ key: 'a', altKey: true })).toBeUndefined();
   });
 
+  it('sends the ConPTY word-delete sequences for Ctrl+Backspace/Delete on Windows', () => {
+    const seq = (init: KeyboardEventInit) =>
+      lineEditSequence(new KeyboardEvent('keydown', init), true);
+    expect(seq({ key: 'Backspace', ctrlKey: true })).toBe('\x08');
+    expect(seq({ key: 'Delete', ctrlKey: true })).toBe('\x1b[3;5~');
+    expect(seq({ key: 'Backspace', altKey: true })).toBe('\x1b\x7f');
+  });
+
   it('sends a line-edit chord to the shell and keeps it from xterm', () => {
     const onShellInput = vi.fn();
     const event = new KeyboardEvent('keydown', {

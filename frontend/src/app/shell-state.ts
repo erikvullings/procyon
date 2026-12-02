@@ -204,6 +204,8 @@ export function createShellState(client: FileManagerClient) {
     settingsInitialSection: 'appearance' as SettingsSection,
     availableAppUpdate: undefined as unknown as AppUpdateInfo | undefined,
     aboutDialogOpen: false,
+    /** The running build's version as reported by the host; `package.json` is only a fallback. */
+    appVersion: undefined as unknown as string | undefined,
     workspaceDisclosureElement: undefined as unknown as HTMLDetailsElement | undefined,
     registeredActions: [] as readonly ActionDescriptor[],
     systemLocations: [] as readonly SystemLocation[],

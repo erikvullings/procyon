@@ -325,6 +325,7 @@ function dangerText(kind: DangerKind): string {
 }
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac/i.test(navigator.userAgent);
+const IS_WINDOWS = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent);
 
 /**
  * The label of an assistant chord for a letter: `Ctrl+Shift+E`, or `⌘⇧E` on a Mac, where Cmd+Shift
@@ -461,9 +462,13 @@ export interface TerminalKeyHandlers {
  * jumps and deletes behave as in a native terminal: Option/Ctrl+Left/Right move by word,
  * Cmd+Left/Right go to the start/end of the line, Option/Ctrl+Backspace delete the word before the
  * cursor, Cmd+Backspace deletes to the start of the line, Option+Delete the word after it and
- * Cmd+Delete to the end of the line. `undefined` for every other key.
+ * Cmd+Delete to the end of the line. On Windows, Ctrl+Backspace/Delete send the sequences ConPTY maps
+ * back to those keys, which PowerShell binds to its word deletes. `undefined` for every other key.
  */
-export function lineEditSequence(event: KeyboardEvent): string | undefined {
+export function lineEditSequence(
+  event: KeyboardEvent,
+  windows: boolean = IS_WINDOWS,
+): string | undefined {
   if (event.shiftKey) return undefined;
   const word = (event.altKey || event.ctrlKey) && !event.metaKey;
   const line = event.metaKey && !event.altKey && !event.ctrlKey;
@@ -474,8 +479,12 @@ export function lineEditSequence(event: KeyboardEvent): string | undefined {
     case 'ArrowRight':
       return word ? '\x1bf' : '\x05';
     case 'Backspace':
+      // Windows shells (ConPTY) read 0x08 as Ctrl+Backspace; Unix shells want ^W / ESC DEL.
+      if (windows && event.ctrlKey) return '\x08';
       return word ? (event.ctrlKey ? '\x17' : '\x1b\x7f') : '\x15';
     case 'Delete':
+      // Likewise the xterm Ctrl+Delete sequence on Windows; Unix shells want ESC d.
+      if (windows && event.ctrlKey) return '\x1b[3;5~';
       return word ? '\x1bd' : '\x0b';
     default:
       return undefined;

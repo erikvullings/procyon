@@ -467,6 +467,13 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     refreshKnowledgeSearchAvailability: () => knowledgeWiring.refreshKnowledgeSearchAvailability(),
     refreshImageRoleAvailability: () => imageWiring.refreshRoles(shellState.client),
   };
+  void shellState.client
+    .getAppVersion()
+    .then((version) => {
+      shellState.appVersion = version;
+      m.redraw();
+    })
+    .catch(() => undefined);
   acknowledgedJobs = openAcknowledgedJobsChannel((jobId) => {
     // Acknowledged in another window: only failed warnings are removed, never a running job.
     if (shellState.semanticJobs.get(jobId)?.stage === 'failed') {
@@ -5805,7 +5812,12 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             description: m('.fm-about-dialog', [
               m('img.fm-about-icon', { src: '/favicon-96x96.png', alt: '' }),
               m('p', t('shell', 'title')),
-              m('p.fm-about-version', t('shell', 'aboutVersion', { version: packageJson.version })),
+              m(
+                'p.fm-about-version',
+                t('shell', 'aboutVersion', {
+                  version: shellState.appVersion ?? packageJson.version,
+                }),
+              ),
               m(
                 'p.fm-about-developer',
                 t('shell', 'aboutDeveloper', { developer: 'Erik Vullings' }),
