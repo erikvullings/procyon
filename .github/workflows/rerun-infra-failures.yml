@@ -1,0 +1,70 @@
+name: Rerun infrastructure failures
+
+# GitHub's macOS runner pool is often oversubscribed: a job is then cancelled (or fails) before any
+# of its steps run ("job was not acquired by Runner"). Nothing in a workflow can wait longer for a
+# runner, so this reruns just those jobs. A run with any real failure (a failed step) is left alone.
+
+on:
+  workflow_run:
+    workflows: ["CI", "Release desktop"]
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+
+env:
+  # The original attempt plus this many reruns.
+  MAX_ATTEMPTS: 3
+
+jobs:
+  rerun:
+    if: ${{ github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Rerun the jobs that never got a runner
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_NAME: ${{ github.event.workflow_run.name }}
+        run: |
+          set -euo pipefail
+
+          if [ "$RUN_ATTEMPT" -ge "$MAX_ATTEMPTS" ]; then
+            echo "Attempt $RUN_ATTEMPT is the last one; not rerunning $RUN_NAME."
+            exit 0
+          fi
+
+          # CI cancels a run when a newer commit lands on the branch: that run is obsolete.
+          tip=$(gh api "repos/$REPO/git/ref/heads/$HEAD_BRANCH" --jq .object.sha 2>/dev/null || true)
+          if [ -n "$tip" ] && [ "$tip" != "$HEAD_SHA" ]; then
+            echo "$HEAD_BRANCH moved on to ${tip:0:8}; $RUN_NAME for ${HEAD_SHA:0:8} is obsolete."
+            exit 0
+          fi
+
+          # A job lost to infrastructure has no failed step: it either ran no step at all
+          # (cancelled before a runner took it) or it failed with every step passing/cancelled
+          # (runner lost). A job cancelled midway by a person has steps, so it is not retried.
+          jobs=$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/jobs?filter=latest" \
+            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled")
+                  | {name, conclusion,
+                     steps: (.steps | length),
+                     failed_steps: ([.steps[] | select(.conclusion == "failure")] | length)}' |
+            jq -s '.')
+          echo "$jobs" | jq -r '.[] | "\(.conclusion)\t\(.steps) steps\t\(.failed_steps) failed\t\(.name)"'
+
+          real=$(echo "$jobs" | jq '[.[] | select(.failed_steps > 0)] | length')
+          infra=$(echo "$jobs" | jq '[.[] | select(.failed_steps == 0 and (.steps == 0 or .conclusion == "failure"))] | length')
+          other=$(echo "$jobs" | jq '[.[] | select(.failed_steps == 0 and .steps > 0 and .conclusion == "cancelled")] | length')
+
+          if [ "$real" -gt 0 ] || [ "$other" -gt 0 ] || [ "$infra" -eq 0 ]; then
+            echo "Not an infrastructure-only failure (real=$real, cancelled midway=$other); leaving it."
+            exit 0
+          fi
+
+          echo "Rerunning the $infra job(s) that never got a runner (attempt $((RUN_ATTEMPT + 1)))."
+          gh run rerun "$RUN_ID" --failed --repo "$REPO"
