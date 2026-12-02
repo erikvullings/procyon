@@ -483,6 +483,17 @@ export function lineEditSequence(event: KeyboardEvent): string | undefined {
 }
 
 /**
+ * Whether the key is a paste chord on a platform where xterm.js would send it to the shell as a
+ * control byte (Ctrl+V is 0x16) instead of pasting: Ctrl+V and Ctrl+Shift+V on Windows and Linux,
+ * and Shift+Insert. macOS pastes with Cmd+V, which xterm already leaves to the browser.
+ */
+export function isPasteChord(event: KeyboardEvent): boolean {
+  if (event.altKey || event.metaKey) return false;
+  if (event.shiftKey && !event.ctrlKey) return event.key === 'Insert';
+  return event.ctrlKey && event.key.toLowerCase() === 'v';
+}
+
+/**
  * Returns file-manager navigation chords to the application while xterm owns DOM focus.
  *
  * Plain Tab / Shift+Tab are deliberately left alone (`return true`) so xterm forwards them
@@ -505,6 +516,9 @@ export function handleTerminalKeyEvent(
     event.stopPropagation();
     return false;
   }
+  // Not cancelled: handing the key back to the browser (xterm ignores it) lets its native paste
+  // event run, which xterm turns into a (bracketed) paste - no clipboard-read permission needed.
+  if (isPasteChord(event)) return false;
   if (bareModifiers && !event.ctrlKey && event.key === 'ArrowRight') {
     if (handlers.onAcceptSuggestion?.() === true) {
       event.preventDefault();
@@ -606,9 +620,10 @@ export function questionAtPrompt(typed: TypedInput, line: string): string | unde
   return match === null ? undefined : (match[1] ?? '').trim();
 }
 
-/** The terminal's folder as a path, for the header. */
-function folderLabel(location: Location): string {
-  return absolutePathOf(location.uri) ?? location.uri;
+/** The terminal's folder as a path, for the header: `/C:/Users` reads as `C:/Users` on Windows. */
+export function folderLabel(location: Location): string {
+  const path = absolutePathOf(location.uri) ?? location.uri;
+  return /^\/[A-Za-z]:/.test(path) ? path.slice(1) : path;
 }
 
 /** Shell text as coloured spans, so commands, options and strings stand apart in the overlay. */

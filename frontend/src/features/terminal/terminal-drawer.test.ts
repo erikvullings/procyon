@@ -4,7 +4,9 @@ import type { FileApproval, LlmProfile } from '../../models';
 import type { TerminalAssistEvent } from './terminal-assist';
 import type { TerminalClient } from './terminal-client';
 import {
+  folderLabel,
   handleTerminalKeyEvent,
+  isPasteChord,
   lineEditSequence,
   questionAtPrompt,
   showTerminalSurface,
@@ -278,6 +280,32 @@ describe('TerminalDrawer', () => {
     expect(handleTerminalKeyEvent(event, { onToggle: vi.fn(), onShellInput })).toBe(false);
     expect(onShellInput).toHaveBeenCalledWith('\x1b\x7f');
     expect(event.defaultPrevented).toBe(true);
+  });
+
+  it('hands paste chords back to the browser so xterm pastes instead of sending ^V', () => {
+    const chords: KeyboardEventInit[] = [
+      { key: 'v', ctrlKey: true },
+      { key: 'V', ctrlKey: true, shiftKey: true },
+      { key: 'Insert', shiftKey: true },
+    ];
+    for (const init of chords) {
+      const event = new KeyboardEvent('keydown', { ...init, cancelable: true });
+      expect(isPasteChord(event)).toBe(true);
+      expect(handleTerminalKeyEvent(event, { onToggle: vi.fn() })).toBe(false);
+      expect(event.defaultPrevented).toBe(false);
+    }
+    expect(isPasteChord(new KeyboardEvent('keydown', { key: 'v', metaKey: true }))).toBe(false);
+    expect(isPasteChord(new KeyboardEvent('keydown', { key: 'v' }))).toBe(false);
+    expect(
+      isPasteChord(new KeyboardEvent('keydown', { key: 'v', ctrlKey: true, altKey: true })),
+    ).toBe(false);
+  });
+
+  it('shows a Windows drive folder without the URI slash', () => {
+    const local = (uri: string) => ({ providerId: 'local', uri });
+    expect(folderLabel(local('file:///C:/Users/erik'))).toBe('C:/Users/erik');
+    expect(folderLabel(local('file:///C:/'))).toBe('C:/');
+    expect(folderLabel(local('file:///Users/erik'))).toBe('/Users/erik');
   });
 
   it('returns F12 to the file manager while xterm has focus', () => {
