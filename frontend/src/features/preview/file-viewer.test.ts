@@ -773,6 +773,48 @@ describe('FileViewer', () => {
     ).toBe('Copy image');
   });
 
+  it('zooms a PDF with Ctrl/Cmd + wheel and turns pages with a plain wheel at the edge', () => {
+    const onZoomIn = vi.fn();
+    const onZoomOut = vi.fn();
+    const onNextPage = vi.fn();
+    const onPreviousPage = vi.fn();
+    mount(
+      baseAttrs(
+        {
+          status: 'ready',
+          entry: entry({ name: 'report.pdf', extension: 'pdf' }),
+          content: { kind: 'pdf', document: {} as never, pageCount: 3, currentPage: 2, zoom: 1 },
+        },
+        { onZoomIn, onZoomOut, onNextPage, onPreviousPage },
+      ),
+    );
+    const body = root.querySelector<HTMLElement>('.fm-file-viewer-body-pdf');
+    let time = 1000;
+    const wheel = (init: WheelEventInit): WheelEvent => {
+      const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, ...init });
+      time += 1000;
+      Object.defineProperty(event, 'timeStamp', { value: time });
+      body?.dispatchEvent(event);
+      return event;
+    };
+    // jsdom has no layout: scrollTop 0 and clientHeight === scrollHeight === 0, so both edges hold.
+    expect(wheel({ deltaY: 10 }).defaultPrevented).toBe(true);
+    expect(onNextPage).toHaveBeenCalledTimes(1);
+    wheel({ deltaY: -10 });
+    expect(onPreviousPage).toHaveBeenCalledTimes(1);
+    expect(onZoomIn).not.toHaveBeenCalled();
+    wheel({ deltaY: -10, ctrlKey: true });
+    expect(onZoomIn).toHaveBeenCalledTimes(1);
+    wheel({ deltaY: 10, metaKey: true });
+    expect(onZoomOut).toHaveBeenCalledTimes(1);
+    // Momentum events right after a turn do not skip further pages.
+    const burst = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -10 });
+    // 100 ms after the previous-page turn above (stamped 3000).
+    Object.defineProperty(burst, 'timeStamp', { value: 3100 });
+    body?.dispatchEvent(burst);
+    expect(onPreviousPage).toHaveBeenCalledTimes(1);
+  });
+
   it('renders PDF bookmarks and supports direct page entry', () => {
     const onNextPage = vi.fn();
     const onPreviousPage = vi.fn();

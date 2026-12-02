@@ -115,6 +115,21 @@ describe('renderPdfPageToCanvas', () => {
     expect(canvas.style.height).toBe('600px');
   });
 
+  it('sizes the bitmap and its CSS box to the same whole number of device pixels', async () => {
+    const { pdfDocument } = fakePdfDocument();
+    const canvas = document.createElement('canvas');
+    const ratio = vi.spyOn(window, 'devicePixelRatio', 'get').mockReturnValue(2);
+    try {
+      // 233 / 100 wide: a fractional 466.x device-pixel page used to get a rounded-up CSS box.
+      await renderPdfPageToCanvas(pdfDocument as never, 1, canvas, 233.3, 4000, 1);
+      expect(canvas.width).toBe(Math.round(233.3 * 2));
+      expect(Number.parseFloat(canvas.style.width) * 2).toBe(canvas.width);
+      expect(Number.parseFloat(canvas.style.height) * 2).toBe(canvas.height);
+    } finally {
+      ratio.mockRestore();
+    }
+  });
+
   it('keeps the previous canvas visible until the replacement page finishes rendering', async () => {
     let finishRender: (() => void) | undefined;
     const render = vi.fn(() => ({

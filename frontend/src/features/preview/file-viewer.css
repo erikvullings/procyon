@@ -567,7 +567,8 @@
 .fm-file-viewer-body-pdf {
   display: flex;
   align-items: flex-start;
-  justify-content: center;
+  /* The page is centred by its own device-pixel-aligned margin (pdf-preview.ts), not by flex. */
+  justify-content: flex-start;
   padding: 1rem;
   position: relative;
 }

@@ -114,7 +114,14 @@ function fittedPdfScale(
   containerWidth: number,
   containerHeight: number,
 ): number {
-  const unscaledViewport = page.getViewport({ scale: 1 });
+  return fittedScaleFor(page.getViewport({ scale: 1 }), containerWidth, containerHeight);
+}
+
+function fittedScaleFor(
+  unscaledViewport: { readonly width: number; readonly height: number },
+  containerWidth: number,
+  containerHeight: number,
+): number {
   const widthScale = containerWidth > 0 ? containerWidth / unscaledViewport.width : undefined;
   const heightScale = containerHeight > 0 ? containerHeight / unscaledViewport.height : undefined;
   return (
@@ -169,12 +176,20 @@ export async function renderPdfPageToCanvas(
 
   const page: PDFPageProxy = await document.getPage(pageNumber);
   if (isSuperseded()) return;
-  const scale = fittedPdfScale(page, containerWidth, containerHeight) * zoom;
+  const unscaled = page.getViewport({ scale: 1 });
+  const scale = fittedScaleFor(unscaled, containerWidth, containerHeight) * zoom;
   const devicePixelRatio = window.devicePixelRatio || 1;
-  const viewport = page.getViewport({ scale: scale * devicePixelRatio });
+  // Whole device pixels, rendered at exactly the scale that fills them and displayed at exactly
+  // that many device pixels: a fractional size (or a CSS size rounded up past the bitmap) makes
+  // the browser resample the canvas, which blurs text at certain sizes only.
+  const deviceWidth = Math.max(1, Math.round(unscaled.width * scale * devicePixelRatio));
+  const deviceHeight = Math.max(1, Math.round(unscaled.height * scale * devicePixelRatio));
+  const viewport = page.getViewport({
+    scale: deviceWidth / unscaled.width,
+  });
   const stagingCanvas = canvas.ownerDocument.createElement('canvas');
-  stagingCanvas.width = Math.ceil(viewport.width);
-  stagingCanvas.height = Math.ceil(viewport.height);
+  stagingCanvas.width = deviceWidth;
+  stagingCanvas.height = deviceHeight;
   const stagingContext = stagingCanvas.getContext('2d');
   if (stagingContext === null || isSuperseded()) return;
 
@@ -187,8 +202,8 @@ export async function renderPdfPageToCanvas(
     throw error;
   }
   if (isSuperseded()) return;
-  const cssWidth = `${Math.ceil(viewport.width / devicePixelRatio)}px`;
-  const cssHeight = `${Math.ceil(viewport.height / devicePixelRatio)}px`;
+  const cssWidth = `${deviceWidth / devicePixelRatio}px`;
+  const cssHeight = `${deviceHeight / devicePixelRatio}px`;
   // Assigning `canvas.width` resets (clears) the backing store, which flashes blank for a frame
   // even when the new page is byte-identical in size - for example when a PowerPoint deck's full
   // multi-page PDF replaces the first-page stub it was previewed with. Only clear when the size
@@ -198,6 +213,24 @@ export async function renderPdfPageToCanvas(
   if (canvas.style.width !== cssWidth) canvas.style.width = cssWidth;
   if (canvas.style.height !== cssHeight) canvas.style.height = cssHeight;
   canvas.getContext('2d')?.drawImage(stagingCanvas, 0, 0);
+  centreOnDevicePixels(canvas, devicePixelRatio);
+}
+
+/** Centres the page in its scroll container at a whole device pixel. Flex centring of an odd-sized
+ * canvas in an even-sized container lands it on a half pixel, which blurs the bitmap; an offset
+ * of zero when the page is wider than the container keeps its left edge scrollable. */
+function centreOnDevicePixels(canvas: HTMLCanvasElement, devicePixelRatio: number): void {
+  const page = canvas.parentElement;
+  const body = page?.parentElement;
+  if (page === null || page === undefined || body === null || body === undefined) return;
+  const style = getComputedStyle(body);
+  const inner =
+    body.clientWidth -
+    (Number.parseFloat(style.paddingLeft) || 0) -
+    (Number.parseFloat(style.paddingRight) || 0);
+  const free = inner - canvas.width / devicePixelRatio;
+  const offset = free > 0 ? Math.floor((free / 2) * devicePixelRatio) / devicePixelRatio : 0;
+  page.style.marginLeft = `${offset}px`;
 }
 
 /** Renders pdf.js's positioned text layer over a page and highlights every query match. Passing no

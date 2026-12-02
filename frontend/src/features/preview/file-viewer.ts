@@ -1425,11 +1425,43 @@ function renderPagedSearchBar(
   ]);
 }
 
-function renderPdfBody(state: Extract<FileViewerState, { status: 'ready' }>): m.Children {
+const PDF_WHEEL_TURN_COOLDOWN_MS = 350;
+let lastPdfWheelTurn = Number.NEGATIVE_INFINITY;
+
+function renderPdfBody(
+  attrs: FileViewerAttrs,
+  state: Extract<FileViewerState, { status: 'ready' }>,
+): m.Children {
   const content = state.content;
   if (content.kind !== 'pdf') return undefined;
   return m(
     '.fm-file-viewer-body.fm-file-viewer-body-pdf',
+    {
+      // Ctrl/Cmd + wheel (a trackpad pinch arrives as Ctrl + wheel) zooms. A plain wheel scrolls a
+      // page taller than the pane and, once at its edge (or when it all fits), turns the page.
+      onwheel: (event: WheelEvent) => {
+        if (event.deltaY === 0) return;
+        const down = event.deltaY > 0;
+        if (event.ctrlKey || event.metaKey) {
+          event.preventDefault();
+          if (down) attrs.onZoomOut();
+          else attrs.onZoomIn();
+          return;
+        }
+        const body = event.currentTarget as HTMLElement;
+        const atEdge = down
+          ? body.scrollTop + body.clientHeight >= body.scrollHeight - 1
+          : body.scrollTop <= 0;
+        if (!atEdge) return;
+        event.preventDefault();
+        // Trackpad momentum keeps emitting events; one page turn per gesture burst.
+        const now = event.timeStamp;
+        if (now - lastPdfWheelTurn < PDF_WHEEL_TURN_COOLDOWN_MS) return;
+        lastPdfWheelTurn = now;
+        if (down) attrs.onNextPage();
+        else attrs.onPreviousPage();
+      },
+    },
     m(PdfPageCanvas, {
       document: content.document,
       pageNumber: content.currentPage,
@@ -2293,7 +2325,7 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                                       state.content.kind === 'videoExternal'
                                     ? renderVideoBody(attrs, state)
                                     : state.content.kind === 'pdf'
-                                      ? renderPdfBody(state)
+                                      ? renderPdfBody(attrs, state)
                                       : state.content.kind === 'comic'
                                         ? renderComicBody(state)
                                         : state.content.kind === 'epub'
