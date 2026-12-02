@@ -116,3 +116,13 @@ export function suggestionRemainder(
   }
   return undefined;
 }
+
+/**
+ * Backspaces that delete the last word of a known line (trailing spaces first), for shells with no
+ * word delete of their own (`cmd.exe`). `undefined` when the line is not known or is empty.
+ */
+export function wordBackspaces(state: TypedInput): string | undefined {
+  if (!state.known || state.text === '') return undefined;
+  const trailing = /\S*\s*$/.exec(state.text)?.[0].length ?? 0;
+  return trailing === 0 ? undefined : '\x7f'.repeat(trailing);
+}

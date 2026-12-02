@@ -6,6 +6,7 @@ import type { TerminalClient } from './terminal-client';
 import {
   folderLabel,
   handleTerminalKeyEvent,
+  isCopyChord,
   isPasteChord,
   lineEditSequence,
   questionAtPrompt,
@@ -276,6 +277,21 @@ describe('TerminalDrawer', () => {
     expect(seq({ key: 'Backspace', ctrlKey: true })).toBe('\x08');
     expect(seq({ key: 'Delete', ctrlKey: true })).toBe('\x1b[3;5~');
     expect(seq({ key: 'Backspace', altKey: true })).toBe('\x1b\x7f');
+  });
+
+  it('copies the selection on Ctrl+C, and lets Ctrl+C interrupt when nothing is selected', () => {
+    const make = () => new KeyboardEvent('keydown', { key: 'c', ctrlKey: true, cancelable: true });
+    const selected = make();
+    expect(
+      handleTerminalKeyEvent(selected, { onToggle: vi.fn(), onCopySelection: () => true }),
+    ).toBe(false);
+    expect(selected.defaultPrevented).toBe(true);
+    expect(
+      handleTerminalKeyEvent(make(), { onToggle: vi.fn(), onCopySelection: () => false }),
+    ).toBe(true);
+    const shifted = new KeyboardEvent('keydown', { key: 'C', ctrlKey: true, shiftKey: true });
+    expect(isCopyChord(shifted)).toBe(true);
+    expect(isCopyChord(new KeyboardEvent('keydown', { key: 'c', metaKey: true }))).toBe(false);
   });
 
   it('sends a line-edit chord to the shell and keeps it from xterm', () => {

@@ -101,7 +101,13 @@ import {
 } from './terminal-assist';
 import type { TerminalClient } from './terminal-client';
 import { absolutePathOf, cdCommand, fileUriOfPath } from './terminal-paths';
-import { applyTypedInput, EMPTY_INPUT, suggestionRemainder, type TypedInput } from './typed-input';
+import {
+  applyTypedInput,
+  EMPTY_INPUT,
+  suggestionRemainder,
+  type TypedInput,
+  wordBackspaces,
+} from './typed-input';
 
 /** What the file manager shows beside the terminal; the assistant may be told about it. */
 export interface TerminalPaneContext {
@@ -455,6 +461,8 @@ export interface TerminalKeyHandlers {
   readonly onAssistantKey?: (event: KeyboardEvent) => boolean;
   /** Sends line-editing bytes (word and line jumps and deletes) to the shell. */
   readonly onShellInput?: (data: string) => void;
+  /** Copies the terminal selection. Returns whether there was one, so Ctrl+C can still interrupt. */
+  readonly onCopySelection?: () => boolean;
 }
 
 /**
@@ -502,6 +510,11 @@ export function isPasteChord(event: KeyboardEvent): boolean {
   return event.ctrlKey && event.key.toLowerCase() === 'v';
 }
 
+/** Ctrl+C and Ctrl+Shift+C: copy when text is selected (Windows/Linux terminal convention). */
+export function isCopyChord(event: KeyboardEvent): boolean {
+  return event.ctrlKey && !event.altKey && !event.metaKey && event.key.toLowerCase() === 'c';
+}
+
 /**
  * Returns file-manager navigation chords to the application while xterm owns DOM focus.
  *
@@ -528,6 +541,11 @@ export function handleTerminalKeyEvent(
   // Not cancelled: handing the key back to the browser (xterm ignores it) lets its native paste
   // event run, which xterm turns into a (bracketed) paste - no clipboard-read permission needed.
   if (isPasteChord(event)) return false;
+  if (isCopyChord(event) && handlers.onCopySelection?.() === true) {
+    event.preventDefault();
+    event.stopPropagation();
+    return false;
+  }
   if (bareModifiers && !event.ctrlKey && event.key === 'ArrowRight') {
     if (handlers.onAcceptSuggestion?.() === true) {
       event.preventDefault();
@@ -1248,6 +1266,32 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
 
   function copyText(text: string): void {
     void navigator.clipboard.writeText(text).catch(() => undefined);
+  }
+
+  /** Copies the selected terminal text. Returns whether there was a selection. */
+  function copySelection(live: LiveTerminal): boolean {
+    const text = live.terminal.getSelection();
+    if (text === '') return false;
+    copyText(text);
+    return true;
+  }
+
+  /** Pastes the clipboard as if typed (bracketed when the shell asked for it). */
+  function pasteClipboard(live: LiveTerminal): void {
+    void navigator.clipboard
+      .readText()
+      .then((text) => {
+        if (text !== '') live.terminal.paste(text);
+      })
+      .catch(() => undefined);
+  }
+
+  /**
+   * On Windows the word-delete chord arrives as the ConPTY key byte; a line known to the typed-input
+   * tracker is deleted with backspaces instead, as `cmd.exe` has no word delete.
+   */
+  function wordDeleteInput(live: LiveTerminal, data: string): string {
+    return data === '\x08' ? (wordBackspaces(live.typed) ?? data) : data;
   }
 
   /** Records a shell mark; a finished command becomes a block with its own actions. */
@@ -2286,10 +2330,21 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
           ...(attrs.onFocusFolder === undefined ? {} : { onFocusFolder: attrs.onFocusFolder }),
           onAcceptSuggestion: () => acceptSuggestion(current),
           onAssistantKey: (event) => assistantKey(event),
-          onShellInput: (data) => typeInput(current, data),
+          onShellInput: (data) => typeInput(current, wordDeleteInput(current, data)),
+          ...(IS_MAC ? {} : { onCopySelection: () => copySelection(current) }),
         }),
       );
       terminal.onData((data) => typeInput(current, data));
+      if (!IS_MAC) {
+        // Windows/Linux terminals copy what is selected, and right-click copies or pastes.
+        terminal.onSelectionChange(() => {
+          if (terminal.hasSelection()) copySelection(current);
+        });
+        surface.addEventListener('contextmenu', (event) => {
+          event.preventDefault();
+          if (!copySelection(current)) pasteClipboard(current);
+        });
+      }
       showTerminalSurface(element, surface);
       terminal.open(surface);
     } else {

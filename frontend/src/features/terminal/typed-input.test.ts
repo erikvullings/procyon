@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyTypedInput, EMPTY_INPUT, suggestionRemainder } from './typed-input';
+import { applyTypedInput, EMPTY_INPUT, suggestionRemainder, wordBackspaces } from './typed-input';
 
 describe('applyTypedInput', () => {
   it('builds the line as it is typed and reports it on Enter', () => {
@@ -74,5 +74,14 @@ describe('bracketed paste', () => {
 
   it('a # with no space after it is still a question line', () => {
     expect(applyTypedInput(EMPTY_INPUT, '#xxx').state.text).toBe('#xxx');
+  });
+});
+
+describe('wordBackspaces', () => {
+  it('deletes the last word and the spaces after it, only for a known line', () => {
+    expect(wordBackspaces({ text: 'git status', known: true })).toBe('\x7f'.repeat(6));
+    expect(wordBackspaces({ text: 'git status  ', known: true })).toBe('\x7f'.repeat(8));
+    expect(wordBackspaces({ text: '', known: true })).toBeUndefined();
+    expect(wordBackspaces({ text: 'git', known: false })).toBeUndefined();
   });
 });
