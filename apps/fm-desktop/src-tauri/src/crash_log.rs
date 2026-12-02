@@ -6,6 +6,9 @@
 //! process, so the exception code and faulting address survive for the next start. It does not
 //! handle the exception; Windows error reporting still sees it.
 
+// The workspace denies `unsafe_code`; installing a Win32 exception filter needs two unsafe items.
+#![allow(unsafe_code)]
+
 use std::io::Write as _;
 
 use windows_sys::Win32::System::Diagnostics::Debug::{
