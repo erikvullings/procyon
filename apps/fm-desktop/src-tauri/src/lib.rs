@@ -8,6 +8,8 @@ mod app_data_removal;
 mod app_update;
 mod command_failure;
 mod commands;
+#[cfg(windows)]
+mod crash_log;
 mod credentials;
 mod event_stream;
 mod exit_dialog;
@@ -191,6 +193,28 @@ fn build_context<R: tauri::Runtime>() -> tauri::Context<R> {
 #[cfg(feature = "native-spa-smoke")]
 mod native_spa_smoke;
 
+/// Stack size of every async-runtime thread (Tauri's default is the platform's thread default,
+/// 2 MiB on Windows).
+const RUNTIME_THREAD_STACK_BYTES: usize = 8 * 1024 * 1024;
+
+/// Replaces Tauri's default async runtime with one whose worker and blocking threads have a
+/// large stack, so deep call chains that run fine on macOS cannot overflow on Windows.
+fn use_large_stack_runtime() {
+    match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .thread_stack_size(RUNTIME_THREAD_STACK_BYTES)
+        .build()
+    {
+        Ok(runtime) => {
+            tauri::async_runtime::set(runtime.handle().clone());
+            // The runtime serves the whole process; dropping it at exit would wait on blocking
+            // tasks that cannot be cancelled.
+            std::mem::forget(runtime);
+        }
+        Err(error) => eprintln!("could not build the large-stack async runtime: {error}"),
+    }
+}
+
 /// Builds and runs the desktop application.
 ///
 /// No Axum server is started in-process to reuse HTTP (spec §11) — the
@@ -198,8 +222,11 @@ mod native_spa_smoke;
 pub fn run() {
     #[cfg(feature = "native-spa-smoke")]
     native_spa_smoke::stage("process-started");
+    use_large_stack_runtime();
     init_tracing();
     install_panic_log_hook();
+    #[cfg(windows)]
+    crash_log::install();
     let run_started = std::time::Instant::now();
     let panel_registry = Arc::new(plugin_spa::PanelRegistry::default());
     tile_protocol::register(media_protocol::register(plugin_spa::register_schemes(

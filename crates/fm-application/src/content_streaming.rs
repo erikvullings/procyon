@@ -29,7 +29,8 @@ pub(crate) async fn skip_bytes(
     reader: &mut ProviderReadStream,
     mut remaining: u64,
 ) -> std::io::Result<()> {
-    let mut buffer = [0_u8; 64 * 1024];
+    // On the heap: an array held across an await would sit in every enclosing future.
+    let mut buffer = vec![0_u8; 64 * 1024];
     while remaining > 0 {
         let chunk = remaining.min(buffer.len() as u64) as usize;
         let read = reader.read(&mut buffer[..chunk]).await?;

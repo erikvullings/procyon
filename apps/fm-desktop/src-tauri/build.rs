@@ -12,5 +12,12 @@ fn main() {
              processorArchitecture='*' publicKeyToken='6595b64144ccf1df' language='*'"
         );
     }
+    // Windows gives the main thread 1 MiB, macOS and Linux 8 MiB. Code developed on the larger
+    // stacks overflowed it on Windows (exception 0xc00000fd); match the other platforms.
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows")
+        && std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("msvc")
+    {
+        println!("cargo:rustc-link-arg-bins=/STACK:8388608");
+    }
     tauri_build::build();
 }
