@@ -22,6 +22,7 @@ import {
 import type { CommandAvailabilityContext } from '../commands/availability';
 import { evaluateActionAvailability, svgoRequiresLocalFile } from '../commands/availability';
 import type { ArchiveCreateRequest } from '../dialogs/dialog-ui-controller';
+import { archiveRootForEntry } from '../navigation/archive-location';
 import type { NavigationController, PaneDirectoryView } from '../navigation/navigation';
 import type { OperationsController } from '../operations/operations-controller';
 import { canUseSystemTrash } from '../operations/system-trash';
@@ -714,14 +715,10 @@ export function createActionCommandController(
     }
     if (action.id === 'core.extract') {
       const source = menu.entries[0];
-      const workspace = context.getWorkspace();
-      const otherPaneId = workspace?.paneOrder.find((paneId) => paneId !== menu.paneId);
-      const destination =
-        otherPaneId === undefined
-          ? undefined
-          : context.getDirectories().get(context.getActiveTabKey(otherPaneId))?.location;
-      if (source === undefined || destination === undefined) return;
-      void context.getOpsController().extract(source.location, destination);
+      const archiveRoot = source === undefined ? undefined : archiveRootForEntry(source);
+      // Extracts into the folder holding the archive, whatever the other pane shows.
+      if (archiveRoot === undefined || directory.location === undefined) return;
+      void context.getOpsController().extract(archiveRoot, directory.location);
       return;
     }
     if (openEntryMetadataDialog(action.id, menu.entries[0])) return;

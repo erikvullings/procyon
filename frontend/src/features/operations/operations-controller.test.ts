@@ -196,12 +196,27 @@ describe('OperationsController', () => {
     expect(client.startOperation).toHaveBeenCalledTimes(1);
   });
 
-  it('extract uses type copy with a single-element sources array', async () => {
-    await controller.extract(src, dest);
+  it('extract copies the archive contents, not the archive file, into the destination', async () => {
+    const root: Location = { providerId: 'archive', uri: 'archive:///src/a.zip!/' };
+    const inner: Location[] = [
+      { providerId: 'archive', uri: 'archive:///src/a.zip!/one.txt' },
+      { providerId: 'archive', uri: 'archive:///src/a.zip!/dir' },
+    ];
+    const listArchiveRoot = vi.fn(async () => inner);
+    const extracting = createOperationsController(client, listArchiveRoot);
+    await extracting.extract(root, dest);
+    expect(listArchiveRoot).toHaveBeenCalledWith(root, undefined);
     expect(client.startOperation).toHaveBeenCalledWith(
-      { type: 'copy', sources: [src], destination: dest, conflictPolicy: 'ask' },
+      { type: 'copy', sources: inner, destination: dest, conflictPolicy: 'ask' },
       undefined,
     );
+  });
+
+  it('extract starts nothing for an empty archive', async () => {
+    const root: Location = { providerId: 'archive', uri: 'archive:///src/a.zip!/' };
+    const extracting = createOperationsController(client, async () => []);
+    expect(await extracting.extract(root, dest)).toBeUndefined();
+    expect(client.startOperation).not.toHaveBeenCalled();
   });
 
   it('pack uses type createArchive when moveSources is false', async () => {

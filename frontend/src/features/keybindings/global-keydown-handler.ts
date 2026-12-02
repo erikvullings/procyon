@@ -26,6 +26,7 @@ import {
   validatePasteTarget,
 } from '../clipboard/clipboard';
 import type { CommandAvailabilityContext } from '../commands/availability';
+import { archiveRootForEntry } from '../navigation/archive-location';
 import type { NavigationController, PaneDirectoryView } from '../navigation/navigation';
 import { rootLocationFor } from '../navigation/root-location';
 import type { OperationsController } from '../operations/operations-controller';
@@ -1070,16 +1071,13 @@ const ACTION_KEYDOWN_ROUTES = [
             : context.getDirectories().get(context.activeTabKey(active.paneId));
         const cursor = selection?.cursorEntryId;
         const selected = directory?.entries.filter((entry) => entry.id === cursor);
-        const workspace = context.getWorkspace();
-        const otherPaneId = workspace?.paneOrder.find((paneId) => paneId !== active?.paneId);
-        const destination =
-          otherPaneId === undefined
-            ? undefined
-            : context.getDirectories().get(context.activeTabKey(otherPaneId))?.location;
         const selectedEntry = selected?.length === 1 ? selected[0] : undefined;
-        if (selectedEntry !== undefined && destination !== undefined) {
+        const archiveRoot =
+          selectedEntry === undefined ? undefined : archiveRootForEntry(selectedEntry);
+        // Extracts into the folder holding the archive, whatever the other pane shows.
+        if (archiveRoot !== undefined && directory?.location !== undefined) {
           event.preventDefault();
-          void context.getOpsController().extract(selectedEntry.location, destination);
+          void context.getOpsController().extract(archiveRoot, directory.location);
         }
         return;
       }

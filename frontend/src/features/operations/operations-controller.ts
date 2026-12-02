@@ -35,8 +35,13 @@ export interface OperationsController {
     overrideReadOnly: boolean,
     signal?: AbortSignal,
   ): Promise<Operation | undefined>;
-  /** Extracts a single archive entry by copying it to the destination. */
-  extract(source: Location, destination: Location, signal?: AbortSignal): Promise<Operation>;
+  /** Extracts everything in an archive (its root location) into `destination`, the archive's own
+   * folder rather than a folder named after it. Resolves to `undefined` for an empty archive. */
+  extract(
+    archiveRoot: Location,
+    destination: Location,
+    signal?: AbortSignal,
+  ): Promise<Operation | undefined>;
   pack(
     sources: readonly Location[],
     destination: Location,
@@ -295,7 +300,13 @@ export function withActiveSourceGuard(
   };
 }
 
-export function createOperationsController(rawClient: OperationClient): OperationsController {
+/** Lists the top-level entries of an archive root; supplied by the host, which owns listing. */
+export type ListArchiveRoot = (archiveRoot: Location, signal?: AbortSignal) => Promise<Location[]>;
+
+export function createOperationsController(
+  rawClient: OperationClient,
+  listArchiveRoot?: ListArchiveRoot,
+): OperationsController {
   const client: Pick<OperationClient, 'startOperation'> = {
     async startOperation(request, signal) {
       perfMark('op-start-request', { type: request.type });
@@ -339,9 +350,12 @@ export function createOperationsController(rawClient: OperationClient): Operatio
       );
     },
 
-    extract(source, destination, signal) {
+    async extract(archiveRoot, destination, signal) {
+      if (listArchiveRoot === undefined) throw new Error('Archive listing is not available');
+      const sources = await listArchiveRoot(archiveRoot, signal);
+      if (sources.length === 0) return undefined;
       return client.startOperation(
-        { type: 'copy', sources: [source], destination, conflictPolicy: 'ask' },
+        { type: 'copy', sources, destination, conflictPolicy: 'ask' },
         signal,
       );
     },

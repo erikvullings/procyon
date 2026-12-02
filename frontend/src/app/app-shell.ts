@@ -3369,7 +3369,33 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       const shellControllers = buildControllers({
         ops: {
           create: () => {
-            shellState.rawOpsController = createOperationsController(attrs.client);
+            shellState.rawOpsController = createOperationsController(
+              attrs.client,
+              async (root, signal) => {
+                const workspaceId = shellState.workspace?.id;
+                if (workspaceId === undefined) return [];
+                const locations: Location[] = [];
+                // A UUID pane id keeps this off every real pane's listing session.
+                const paneId = crypto.randomUUID();
+                let continuationToken: string | undefined;
+                do {
+                  const snapshot = await shellState.client.listDirectory(
+                    {
+                      workspaceId,
+                      paneId,
+                      requestId: crypto.randomUUID(),
+                      location: root,
+                      showHidden: true,
+                      ...(continuationToken === undefined ? {} : { continuationToken }),
+                    },
+                    signal,
+                  );
+                  locations.push(...snapshot.entries.map((entry) => entry.location));
+                  continuationToken = snapshot.hasMore ? snapshot.continuationToken : undefined;
+                } while (continuationToken !== undefined);
+                return locations;
+              },
+            );
             return withActiveSourceGuard(
               withPermanentDeleteConfirmation(
                 withOperationConfirmation(
