@@ -863,6 +863,23 @@ button.fm-breadcrumb-scheme:hover {
   gap: 0.3rem;
 }
 
+.fm-favourites-recents.fm-color-tag-folders > button {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.fm-favourites-recents.fm-color-tag-folders .fm-color-tag-swatch {
+  flex: 0 0 10px;
+  width: 10px;
+  height: 10px;
+}
+
+.fm-favourites-recents.fm-color-tag-folders .fm-color-tag-count {
+  margin-inline-start: auto;
+  opacity: 0.6;
+}
+
 .fm-favourites-recents.fm-smart-folders > button > .fm-saved-search-icon {
   display: block;
   flex: 0 0 12px;

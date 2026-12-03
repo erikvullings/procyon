@@ -19,6 +19,7 @@ import type {
   WorkspaceLayout,
   WorkspaceProjection,
 } from '../../models';
+import type { TagColor, TagSummary } from '../../models/file-tags';
 import {
   connectionForLocation,
   isBrowsable,
@@ -29,6 +30,7 @@ import type {
   ColumnWidthEntry,
   DirectoryColumnDescriptor,
 } from '../directory-table/directory-table';
+import type { FileTagsLoader } from '../directory-table/file-tags-loader';
 import type { FinderTagsLoader } from '../directory-table/finder-tags-loader';
 import type { NativeIconLoader } from '../directory-table/native-icon-loader';
 import type { GridPictureInfo } from '../directory-table/picture-info';
@@ -105,6 +107,7 @@ export interface WorkspacePaneContent {
   readonly thumbnailLoader?: ThumbnailLoader;
   readonly pictureInfo?: GridPictureInfo;
   readonly finderTagsLoader?: FinderTagsLoader;
+  readonly fileTagsLoader?: FileTagsLoader;
   readonly cursorIndex?: number;
   readonly contextTargetEntryId?: EntryId;
   readonly platform: SelectionPlatform;
@@ -129,6 +132,8 @@ export interface WorkspacePaneContent {
   /** Opens the connections manager (add/edit/delete/connect/disconnect/test, task 0103). */
   readonly onManageConnections?: () => void;
   readonly onOpenSavedSearch?: (saved: SavedSearch) => void;
+  readonly tagSummary?: readonly TagSummary[];
+  readonly onOpenTag?: (color: TagColor) => void;
   /** Refreshes the saved-connections list before opening favourites so status glyphs stay fresh. */
   readonly onRefreshConnections?: () => void | Promise<void>;
   readonly unavailableLocations?: ReadonlySet<string>;
@@ -685,6 +690,8 @@ export const WorkspaceLayoutView: FactoryComponent<WorkspaceLayoutViewAttrs> = (
             connections: content.connections,
             onManageConnections: content.onManageConnections,
             onOpenSavedSearch: content.onOpenSavedSearch,
+            tagSummary: content.tagSummary,
+            onOpenTag: content.onOpenTag,
             onRefreshConnections: content.onRefreshConnections,
             unavailableLocations: content.unavailableLocations,
             onNavigateLocation: content.onNavigateLocation,
@@ -706,6 +713,7 @@ export const WorkspaceLayoutView: FactoryComponent<WorkspaceLayoutViewAttrs> = (
             thumbnailLoader: content.thumbnailLoader,
             pictureInfo: content.pictureInfo,
             finderTagsLoader: content.finderTagsLoader,
+            fileTagsLoader: content.fileTagsLoader,
             viewMode: content.viewMode,
             iconSize: content.iconSize,
             onViewModeChange: content.onViewModeChange,

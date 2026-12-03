@@ -31,6 +31,7 @@ mod error;
 mod file_assistant;
 mod file_diff;
 mod file_editor;
+mod file_tags;
 mod file_templates;
 mod folder_size;
 mod folder_views;

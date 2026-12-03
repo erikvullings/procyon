@@ -2,6 +2,7 @@ import type { OperationClient } from '../../api/client/operation-client.ts';
 import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
 import { t } from '../../i18n';
 import type { Location, PaneId, SavedSearch, SearchQuery, WorkspaceProjection } from '../../models';
+import type { TagColor } from '../../models/file-tags';
 import type { DocumentHubSettings } from '../../models/settings';
 import { documentHubQuery } from './document-hub';
 import type { FindFilesSearchParams } from './find-files-dialog';
@@ -74,6 +75,10 @@ export interface FindFilesController {
    */
   startFindFilesSearch(params: FindFilesSearchParams): void;
   startSavedSearch(saved: SavedSearch, target: SavedSearchOpenTarget): void;
+  /** Opens the virtual folder listing every entry carrying `color`, across directories
+   * (task 0330). Like a smart folder it is a search result, so it restores with the workspace
+   * and re-lists the current tags instead of snapshotting entries. */
+  openTagFolder(color: TagColor, label: string, target?: SavedSearchOpenTarget): void;
   /**
    * Ctrl+B: lists every file below the active folder in one flat list (a recursive search with
    * an empty name filter, task 0254); invoked again from that list, restores the folder.
@@ -518,6 +523,30 @@ export function createFindFilesController(
         t('search', 'branchViewLabel'),
         true,
       );
+    },
+
+    openTagFolder(
+      color: TagColor,
+      label: string,
+      target: SavedSearchOpenTarget = 'currentPane',
+    ): void {
+      // The scope root only anchors the result list to a pane; a tag search ignores it.
+      const root = context.getActiveDirectory()?.location;
+      if (root === undefined) return;
+      const params: FindFilesSearchParams = {
+        mode: 'tag',
+        filenameQuery: '',
+        contentRegex: false,
+        contentCaseSensitive: false,
+        contentWholeWord: false,
+        recurse: true,
+        entryKinds: ['file', 'directory', 'symlink'],
+        mimeTypes: [],
+        gitStatuses: [],
+        tags: [color],
+        metadata: {},
+      };
+      runSearch(searchQueryFromParams(root, params, false), params, target, undefined, label);
     },
 
     startSavedSearch(saved: SavedSearch, target: SavedSearchOpenTarget): void {

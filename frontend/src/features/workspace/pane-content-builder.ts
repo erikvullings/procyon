@@ -29,6 +29,7 @@ import type {
   Volume,
   WorkspaceProjection,
 } from '../../models';
+import type { TagColor, TagSummary } from '../../models/file-tags';
 import type { FilterPreset } from '../../models/settings';
 import {
   type AppState,
@@ -43,6 +44,7 @@ import type { ChatAttachment, ChatTabEntry } from '../chat/chat-tab-state';
 import { isCutLocation } from '../clipboard/clipboard';
 import { loadConnections } from '../connections/connections-model';
 import { SAMPLE_FILE_AGE_COLUMN } from '../directory-table/directory-table';
+import type { FileTagsLoader } from '../directory-table/file-tags-loader';
 import type { FinderTagsLoader } from '../directory-table/finder-tags-loader';
 import type { ImageSummaryLoader } from '../directory-table/image-summary-loader';
 import type { NativeIconLoader } from '../directory-table/native-icon-loader';
@@ -153,6 +155,7 @@ export interface PaneContentContext {
   getThumbnailLoader(): ThumbnailLoader | undefined;
   getImageSummaryLoader(): ImageSummaryLoader | undefined;
   getFinderTagsLoader(): FinderTagsLoader | undefined;
+  getFileTagsLoader(): FileTagsLoader | undefined;
   /** Lazily resolves the git state of a pane's folder (task 0331). */
   getGitRepositoryLoader(): GitRepositoryLoader | undefined;
   switchGitBranch(paneId: PaneId, location: Location, branch: string): Promise<void>;
@@ -358,6 +361,10 @@ export interface PaneContentContext {
   getWorkspaceController(): WorkspaceController;
   getOpsController(): OperationsController;
   openSavedSearch(saved: SavedSearch): void;
+  /** Procyon colour tags with counts, for the sidebar (task 0330). */
+  getFileTagSummary(): readonly TagSummary[];
+  /** Opens the virtual folder of every entry carrying `color`. */
+  openTagFolder(color: TagColor): void;
   /** Whether `locationUri` is the document hub's result list (grouped by extension, task 0357). */
   isDocumentHub(locationUri: string): boolean;
 
@@ -577,6 +584,7 @@ export function createPaneContentBuilder(
         ? undefined
         : gridPictureInfo(currentSettings.pictureInfo, imageSummaryLoader, entryFormatSettings);
     const finderTagsLoader = context.getFinderTagsLoader();
+    const fileTagsLoader = context.getFileTagsLoader();
     const gitLocation = tab?.location;
     const gitRepository =
       gitLocation === undefined
@@ -680,6 +688,8 @@ export function createPaneContentBuilder(
         m.redraw();
       },
       onOpenSavedSearch: (saved) => context.openSavedSearch(saved),
+      tagSummary: context.getFileTagSummary(),
+      onOpenTag: (color) => context.openTagFolder(color),
       onRefreshConnections: async () => {
         context.setConnections(await loadConnections(client));
       },
@@ -776,6 +786,7 @@ export function createPaneContentBuilder(
       ...(thumbnailLoader === undefined ? {} : { thumbnailLoader }),
       ...(pictureInfo === undefined ? {} : { pictureInfo }),
       ...(finderTagsLoader === undefined ? {} : { finderTagsLoader }),
+      ...(fileTagsLoader === undefined ? {} : { fileTagsLoader }),
       pluginColumns: [
         ...(context
           .getPlugins()

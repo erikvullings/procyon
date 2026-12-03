@@ -50,6 +50,7 @@ pub(crate) struct SearchComparisonCoordinator {
     events: EventBus,
     semantic: SemanticService,
     providers: ProviderRegistry,
+    file_tags: Arc<crate::file_tags::FileTagStore>,
 }
 
 impl SearchComparisonCoordinator {
@@ -60,6 +61,7 @@ impl SearchComparisonCoordinator {
         events: EventBus,
         semantic: SemanticService,
         providers: ProviderRegistry,
+        file_tags: Arc<crate::file_tags::FileTagStore>,
     ) -> Self {
         Self {
             search,
@@ -68,6 +70,7 @@ impl SearchComparisonCoordinator {
             events,
             semantic,
             providers,
+            file_tags,
         }
     }
 
@@ -103,6 +106,9 @@ impl SearchComparisonCoordinator {
                     .collect()
             },
         );
+        if let Some(query) = structured.filter(|query| query.mode == SearchModeDto::Tag) {
+            return self.start_tag_search(request.workspace_id, query).await;
+        }
         if let Some(query) = structured.filter(|query| query.mode == SearchModeDto::Semantic) {
             return self
                 .start_semantic_search(request.workspace_id, query, roots, semantic_library)
@@ -536,6 +542,61 @@ impl SearchComparisonCoordinator {
         })
     }
 
+    /// Materialises every entry carrying one of the requested tag colours.
+    /// Entries that can no longer be inspected stay listed as unavailable
+    /// placeholders instead of failing the whole listing.
+    async fn start_tag_search(
+        &self,
+        workspace_id: Uuid,
+        query: &fm_transport_dto::SearchQueryDto,
+    ) -> Result<StartSearchResponseDto, ApplicationError> {
+        let colors = query
+            .tags
+            .iter()
+            .map(|tag| {
+                serde_json::from_value::<crate::file_tags::TagColor>(serde_json::Value::String(
+                    tag.clone(),
+                ))
+                .map_err(|_| ApplicationError::InvalidRequest(format!("unknown tag colour {tag}")))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        let locations = self.file_tags.locations_with(&colors);
+        let providers = &self.providers;
+        let mut entries: Vec<EntrySummary> =
+            stream::iter(locations.into_iter().map(|location| async move {
+                let reference = EntryRef {
+                    id: EntryId::default(),
+                    location: location.clone(),
+                };
+                let inspected = match providers.resolve(&location) {
+                    Ok(provider) => provider
+                        .inspect(&reference, CancellationToken::new())
+                        .await
+                        .ok(),
+                    Err(_) => None,
+                };
+                inspected.unwrap_or_else(|| unavailable_entry(location))
+            }))
+            .buffered(16)
+            .collect()
+            .await;
+        entries.sort_by_key(|entry| entry.name.to_lowercase());
+        let search_id = Uuid::new_v4();
+        let started = self.search.start_materialized(
+            search_id,
+            entries,
+            EventAudience::Workspace(workspace_id.into()),
+        );
+        Ok(StartSearchResponseDto {
+            search_id,
+            location: started.location.into(),
+            limitations: Vec::new(),
+            execution_mode: SearchExecutionModeDto::LiveRecursive,
+            semantic_results: Vec::new(),
+            semantic_coverage: None,
+        })
+    }
+
     async fn fill_missing_sizes(&self, entries: &mut [EntrySummary]) {
         let missing: Vec<_> = entries
             .iter()
@@ -851,6 +912,29 @@ fn semantic_result_entry(
     })
 }
 
+/// Icon key marking a tagged entry whose target no longer resolves.
+pub(crate) const UNAVAILABLE_ICON_KEY: &str = "unavailable";
+
+fn unavailable_entry(location: Location) -> EntrySummary {
+    let name = location.name().unwrap_or_else(|_| location.uri.clone());
+    EntrySummary {
+        id: EntryId::default(),
+        location,
+        name,
+        kind: EntryKind::File,
+        size: None,
+        modified_at: None,
+        created_at: None,
+        hidden: false,
+        read_only: true,
+        extension: None,
+        mime_type: None,
+        icon_key: Some(UNAVAILABLE_ICON_KEY.to_owned()),
+        metadata_revision: 0,
+        git_status: None,
+    }
+}
+
 fn location_is_within(candidate: &Location, root: &Location) -> bool {
     if candidate.provider_id != root.provider_id {
         return false;
@@ -1077,6 +1161,9 @@ mod tests {
             events,
             crate::semantic::SemanticService::unavailable(),
             providers,
+            Arc::new(crate::file_tags::FileTagStore::load(std::path::Path::new(
+                "/nonexistent-fm-tags",
+            ))),
         )
     }
 
@@ -1127,6 +1214,9 @@ mod tests {
             events,
             SemanticService::new(capability),
             providers,
+            Arc::new(crate::file_tags::FileTagStore::load(std::path::Path::new(
+                "/nonexistent-fm-tags",
+            ))),
         );
         let response = coordinator
             .start_search(
@@ -1293,6 +1383,9 @@ mod tests {
             events,
             SemanticService::new(capability),
             providers,
+            Arc::new(crate::file_tags::FileTagStore::load(std::path::Path::new(
+                "/nonexistent-fm-tags",
+            ))),
         );
         let directory = tempfile::tempdir().expect("temporary vocabulary store");
         let store = crate::semantic_vocabulary::VocabularyStore::open(

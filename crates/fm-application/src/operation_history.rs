@@ -208,13 +208,19 @@ fn write_history_file(path: &Path, bytes: &[u8]) {
 pub(crate) struct ApplicationOperationObserver {
     history: Arc<OperationHistory>,
     directories: DirectoryService,
+    tags: Arc<crate::file_tags::FileTagStore>,
 }
 
 impl ApplicationOperationObserver {
-    pub(crate) fn new(history: Arc<OperationHistory>, directories: DirectoryService) -> Self {
+    pub(crate) fn new(
+        history: Arc<OperationHistory>,
+        directories: DirectoryService,
+        tags: Arc<crate::file_tags::FileTagStore>,
+    ) -> Self {
         Self {
             history,
             directories,
+            tags,
         }
     }
 }
@@ -454,6 +460,7 @@ impl OperationSnapshotObserver for ApplicationOperationObserver {
         if !operation.state.is_terminal() {
             return;
         }
+        crate::file_tags::follow_operation(&self.tags, operation);
         let millis = |from: chrono::DateTime<chrono::Utc>,
                       to: Option<chrono::DateTime<chrono::Utc>>| {
             to.map(|to| (to - from).num_milliseconds())

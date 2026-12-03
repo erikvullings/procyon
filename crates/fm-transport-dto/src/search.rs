@@ -22,6 +22,8 @@ pub enum SearchModeDto {
     Content,
     Semantic,
     Concept,
+    /// Lists every entry carrying one of the `tags` colours (virtual folder).
+    Tag,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema, Default)]

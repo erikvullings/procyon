@@ -206,6 +206,7 @@ import {
   installModalMenuCloser,
   registerMenus,
 } from '../components/menu-coordinator';
+import { createColorTagsWiring } from '../features/entry-metadata/color-tags-wiring';
 import { GitRepositoryLoader } from '../features/git/git-repository-loader';
 import {
   limitInlineActions,
@@ -505,6 +506,27 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     reloadPane: (paneId) => {
       void shellState.navigation.load(paneId, { background: true });
     },
+  });
+  const refreshTagSummary = async (): Promise<void> => {
+    try {
+      shellState.fileTagSummary = (await shellState.client.listFileTags()).tags;
+    } catch {
+      shellState.fileTagSummary = [];
+    }
+    m.redraw();
+  };
+  const colorTagsWiring = createColorTagsWiring({
+    client: () => shellState.client,
+    current: () => shellState.dialogs.getState().colorTagsDialog,
+    show: (request) =>
+      request === undefined
+        ? shellState.dialogs.closeColorTagsDialog()
+        : shellState.dialogs.openColorTagsDialog(request),
+    changed: () => {
+      shellState.fileTagsLoader?.invalidate();
+      void refreshTagSummary();
+    },
+    redraw: () => m.redraw(),
   });
   basketWiring = createBasketWiring(shellState, core);
   imageMapWiring = createImageMapWiring(shellState, core);
@@ -2038,6 +2060,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     setFinderTagsLoader: (loader) => {
       shellState.finderTagsLoader = loader;
     },
+    setFileTagsLoader: (loader) => {
+      shellState.fileTagsLoader = loader;
+      // The loader is (re)created when a host connects: the sidebar's tag list loads then too.
+      if (loader !== undefined) void refreshTagSummary();
+    },
     getRuntimeCapabilities: () => shellState.runtimeCapabilities,
     setRuntimeCapabilities: (capabilities) => {
       shellState.runtimeCapabilities = capabilities;
@@ -2781,6 +2808,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     openCreateDirectory: (location) => shellState.dialogs.openCreateDirectory(location),
     openNewFromTemplate: (location) => openNewFromTemplate(location),
     openFinderTagsDialog: (request) => shellState.dialogs.openFinderTagsDialog(request),
+    openColorTagsDialog: (entries) => void colorTagsWiring.open(entries),
     openSpotlightCommentDialog: (request) => shellState.dialogs.openSpotlightCommentDialog(request),
     openTerminalPickerDialog: (request) => shellState.dialogs.openTerminalPickerDialog(request),
     setArchiveCreateRequest: (request) => shellState.dialogs.openArchiveCreate(request),
@@ -2841,6 +2869,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     getThumbnailLoader: () => shellState.thumbnailLoader,
     getImageSummaryLoader: () => shellState.imageSummaryLoader,
     getFinderTagsLoader: () => shellState.finderTagsLoader,
+    getFileTagsLoader: () => shellState.fileTagsLoader,
     getGitRepositoryLoader: gitRepositoryLoader,
     switchGitBranch: gitWiring.switchBranch,
     syncGit: gitWiring.sync,
@@ -2997,6 +3026,12 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     getNavigation: () => shellState.navigation,
     getWorkspaceController: () => shellState.workspaceController,
     getOpsController: () => shellState.opsController,
+    getFileTagSummary: () => shellState.fileTagSummary,
+    openTagFolder: (color) => {
+      const name =
+        shellState.fileTagSummary.find((tag) => tag.color === color)?.name ?? t('fileTags', color);
+      shellState.findFilesController.openTagFolder(color, t('fileTags', 'folderLabel', { name }));
+    },
     openSavedSearch: (saved) =>
       shellState.findFilesController.startSavedSearch(saved, 'currentPane'),
     isDocumentHub: (locationUri) => shellState.findFilesController.isDocumentHub(locationUri),
@@ -3382,6 +3417,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     },
     openAssistant: (paneId) => void assistantWiring.openAssistant(paneId),
     getFinderTagsLoader: () => shellState.finderTagsLoader,
+    openColorTagsDialog: (entries) => void colorTagsWiring.open(entries),
+    toggleColorTag: (color) => colorTagsWiring.toggle(color),
     getRuntimeCapabilities: () => shellState.runtimeCapabilities,
     cancelAutoDismiss: opsWiring.cancelAutoDismiss,
     rememberDismissedOperation: opsWiring.rememberDismissedOperation,

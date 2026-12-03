@@ -21,6 +21,7 @@ pub mod error;
 pub mod file_approval;
 pub mod file_assistant;
 pub mod file_diff;
+pub mod file_tags;
 pub mod files;
 pub mod finder_tags;
 pub mod geo;
@@ -144,6 +145,10 @@ pub use file_assistant::{
 pub use file_diff::{
     DiffFilesRequestDto, DiffFilesResponseDto, DiffRowDto, DiffRowKindDto, DiffSegmentDto,
     FileDiffOutcomeDto,
+};
+pub use file_tags::{
+    AssignFileTagRequestDto, FileTagsDto, GetFileTagsRequestDto, GetFileTagsResponseDto,
+    ListFileTagsResponseDto, RenameFileTagRequestDto, TagColorDto, TagSummaryDto,
 };
 pub use files::{
     ArchiveCredentialRequestDto, ArchiveEditDto, ArchiveSummaryRequestDto,

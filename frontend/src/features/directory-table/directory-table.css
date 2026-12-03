@@ -586,3 +586,54 @@ img.fm-native-entry-icon {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Colour-tag picker (task 0330). */
+.fm-color-tags-list {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fm-color-tag-option {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.35rem 0.5rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.fm-color-tag-option:hover,
+.fm-color-tag-option:focus-visible {
+  background: var(--fm-hover);
+}
+
+.fm-color-tag-swatch {
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--fm-color-tag);
+  border-radius: 50%;
+}
+
+.fm-color-tag-swatch.is-all {
+  background: var(--fm-color-tag);
+}
+
+.fm-color-tag-swatch.is-some {
+  background: linear-gradient(90deg, var(--fm-color-tag) 50%, transparent 50%);
+}
+
+.fm-color-tag-mixed {
+  margin-inline-start: auto;
+  opacity: 0.65;
+  font-size: 0.85em;
+}

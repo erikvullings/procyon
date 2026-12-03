@@ -4,6 +4,7 @@ import type {
   ArchiveEdit,
   ArchiveSummaryRequest,
   ArchiveSummaryResult,
+  AssignFileTagRequest,
   AttributeChangePreview,
   AttributeScope,
   BeginOneDriveAuthorizationResponse,
@@ -25,6 +26,8 @@ import type {
   EntryMetadataRequest,
   EntrySummary,
   FileRangeChunk,
+  FileTagsRequest,
+  FileTagsResult,
   FinderTags,
   GeoConversionReport,
   GeoDocument,
@@ -43,6 +46,7 @@ import type {
   InspectAttributesResult,
   InspectSplitSetResult,
   ListDirectoryRequest,
+  ListFileTagsResult,
   LoadEditableFileRequest,
   Location,
   NavigateRequest,
@@ -61,6 +65,7 @@ import type {
   ReadStructuredRowsRequest,
   RemoveApplicationDockIconRequest,
   RemoveApplicationDockIconResult,
+  RenameFileTagRequest,
   ResolveArchiveEditRequest,
   ResolveMetadataTokensRequest,
   ResolveMetadataTokensResult,
@@ -92,6 +97,7 @@ import type {
   WorkspaceSummary,
 } from '../../models';
 import { encodeDiskUsageTree } from '../../models';
+import { TAG_COLORS, type TagColor } from '../../models/file-tags';
 import type { MockContext } from './mock-context';
 import {
   createMockWorkspace,
@@ -104,7 +110,13 @@ import {
 import { MockSqliteDatabase } from './mock-sqlite-database';
 import type { WorkspaceClient } from './workspace-client';
 
+const tagKey = (location: Location): string => `${location.providerId}\0${location.uri}`;
+
 export class MockWorkspaceClient implements WorkspaceClient {
+  /** In-memory colour tags (task 0330), keyed by provider and URI. */
+  private readonly tags = new Map<string, { location: Location; colors: Set<TagColor> }>();
+  private readonly tagNames = new Map<TagColor, string>();
+
   constructor(private readonly ctx: MockContext) {}
 
   cacheArchivePassword(_request: ArchiveCredentialRequest, signal?: AbortSignal): Promise<void> {
@@ -1471,6 +1483,56 @@ export class MockWorkspaceClient implements WorkspaceClient {
     // The mock fixtures are not git working trees.
     void request;
     return this.ctx.perform('gitRepository', signal, () => ({}));
+  }
+
+  fileTags(request: FileTagsRequest, signal?: AbortSignal): Promise<FileTagsResult> {
+    return this.ctx.perform('fileTags', signal, () => ({
+      tags: request.locations.flatMap((location) => {
+        const tagged = this.tags.get(tagKey(location));
+        return tagged
+          ? [{ location, colors: TAG_COLORS.filter((color) => tagged.colors.has(color)) }]
+          : [];
+      }),
+    }));
+  }
+
+  assignFileTag(request: AssignFileTagRequest, signal?: AbortSignal): Promise<void> {
+    return this.ctx.perform('assignFileTag', signal, () => {
+      for (const location of request.locations) {
+        const key = tagKey(location);
+        const tagged = this.tags.get(key) ?? { location, colors: new Set<TagColor>() };
+        if (request.assigned) {
+          tagged.colors.add(request.color);
+          this.tags.set(key, tagged);
+        } else {
+          tagged.colors.delete(request.color);
+          if (tagged.colors.size === 0) {
+            this.tags.delete(key);
+          }
+        }
+      }
+    });
+  }
+
+  listFileTags(signal?: AbortSignal): Promise<ListFileTagsResult> {
+    return this.ctx.perform('listFileTags', signal, () => ({
+      tags: TAG_COLORS.map((color) => ({
+        color,
+        name: this.tagNames.get(color) ?? null,
+        count: [...this.tags.values()].filter((tagged) => tagged.colors.has(color)).length,
+      })),
+    }));
+  }
+
+  renameFileTag(request: RenameFileTagRequest, signal?: AbortSignal): Promise<void> {
+    return this.ctx.perform('renameFileTag', signal, () => {
+      const name = request.name?.trim();
+      if (name) {
+        this.tagNames.set(request.color, name);
+      } else {
+        this.tagNames.delete(request.color);
+      }
+    });
   }
 
   switchGitBranch(

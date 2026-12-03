@@ -57,6 +57,8 @@ export interface PropertiesDialogAttrs {
   readonly client: PropertiesMetadataClient;
   readonly formatSettings?: EntryFormatSettings;
   readonly onCancel: () => void;
+  /** Opens the colour-tag picker for these entries (task 0330); the button is hidden when absent. */
+  readonly onEditColorTags?: (entries: readonly EntrySummary[]) => void;
   /** Opens "Change attributes…" for these entries (task 0258); the button is hidden when absent. */
   readonly onChangeAttributes?: (entries: readonly EntrySummary[]) => void;
   /** Runtime capabilities gate the Tags/Comment sections (task 0145); absent ⇒ neither section. */
@@ -470,6 +472,14 @@ export const PropertiesDialog: FactoryComponent<PropertiesDialogAttrs> = () => {
           if (!open) cancel(attrs);
         },
         buttons: [
+          ...(attrs.onEditColorTags === undefined
+            ? []
+            : [
+                {
+                  label: t('fileTags', 'sidebar'),
+                  onclick: () => attrs.onEditColorTags?.(attrs.entries),
+                },
+              ]),
           ...(attrs.onChangeAttributes === undefined
             ? []
             : [

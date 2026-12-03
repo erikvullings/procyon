@@ -31,6 +31,7 @@ import {
   initialComparisonState,
 } from '../features/comparison/comparison-state';
 import { createDialogUIController } from '../features/dialogs/dialog-ui-controller';
+import type { FileTagsLoader } from '../features/directory-table/file-tags-loader';
 import type { FinderTagsLoader } from '../features/directory-table/finder-tags-loader';
 import type { ImageSummaryLoader } from '../features/directory-table/image-summary-loader';
 import type { NativeIconLoader } from '../features/directory-table/native-icon-loader';
@@ -130,6 +131,7 @@ import type {
   WorkspaceProjection,
   WorkspaceSummary,
 } from '../models';
+import type { TagSummary } from '../models/file-tags';
 import type { ToolbarLayout } from '../models/toolbar-layout';
 import type { AppState } from '../state';
 import type { ThemeSetting } from '../themes/theme-registry';
@@ -331,6 +333,10 @@ export function createShellState(client: FileManagerClient) {
     thumbnailLoader: undefined as unknown as ThumbnailLoader | undefined,
     imageSummaryLoader: undefined as unknown as ImageSummaryLoader | undefined,
     finderTagsLoader: undefined as unknown as FinderTagsLoader | undefined,
+    /** Procyon colour tags of the rows being drawn (task 0330). */
+    fileTagsLoader: undefined as unknown as FileTagsLoader | undefined,
+    /** Every tag colour with its count and name, for the sidebar (task 0330). */
+    fileTagSummary: [] as readonly TagSummary[],
     /** Git state of the panes' folders, loaded lazily for the status bar (task 0331). */
     gitRepositoryLoader: undefined as unknown as GitRepositoryLoader | undefined,
     /** Runtime capabilities discovered once at bootstrap (task 0145), used to capability-gate

@@ -2367,6 +2367,50 @@ pub(crate) async fn get_git_repository(
     Ok(state.service.git_repository(request).await)
 }
 
+/// The colour tags among the given entries (task 0330).
+#[tauri::command]
+pub(crate) async fn get_file_tags(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::GetFileTagsRequestDto,
+) -> Result<fm_transport_dto::GetFileTagsResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .file_tags(request)
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Adds or removes one colour tag on entries (task 0330).
+#[tauri::command]
+pub(crate) async fn assign_file_tag(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::AssignFileTagRequestDto,
+) -> Result<(), ApplicationErrorDto> {
+    state
+        .service
+        .assign_file_tag(request)
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Every tag colour with its name and entry count (task 0330).
+#[tauri::command]
+pub(crate) async fn list_file_tags(
+    state: State<'_, AppState>,
+) -> Result<fm_transport_dto::ListFileTagsResponseDto, ApplicationErrorDto> {
+    Ok(state.service.list_file_tags())
+}
+
+/// Names or un-names a tag colour (task 0330).
+#[tauri::command]
+pub(crate) async fn rename_file_tag(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::RenameFileTagRequestDto,
+) -> Result<(), ApplicationErrorDto> {
+    state
+        .service
+        .rename_file_tag(request)
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
 /// Switches a working tree to a local branch (task 0331).
 #[tauri::command]
 pub(crate) async fn switch_git_branch(

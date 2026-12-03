@@ -1,7 +1,7 @@
 import type { Location } from './location';
 
 export type SearchNameMode = 'substring' | 'glob';
-export type SearchMode = 'name' | 'content' | 'semantic' | 'concept';
+export type SearchMode = 'name' | 'content' | 'semantic' | 'concept' | 'tag';
 export type SemanticSearchScope = 'currentFolder' | 'entireLibrary' | 'enrolledRoots';
 export type ConceptHierarchyScope = 'exact' | 'narrower' | 'broader' | 'broaderAndNarrower';
 export type SearchEntryKind = 'file' | 'directory' | 'symlink';

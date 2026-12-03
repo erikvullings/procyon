@@ -11,6 +11,7 @@ import type {
   WorkspaceSummary,
 } from '../../models';
 import { loadConnections } from '../connections/connections-model';
+import { FileTagsLoader } from '../directory-table/file-tags-loader';
 import { FinderTagsLoader } from '../directory-table/finder-tags-loader';
 import { ImageSummaryLoader } from '../directory-table/image-summary-loader';
 import { NativeIconLoader } from '../directory-table/native-icon-loader';
@@ -47,6 +48,7 @@ export interface WorkspaceControllerContext {
   setThumbnailLoader(loader?: ThumbnailLoader): void;
   setImageSummaryLoader(loader?: ImageSummaryLoader): void;
   setFinderTagsLoader(loader?: FinderTagsLoader): void;
+  setFileTagsLoader(loader?: FileTagsLoader): void;
   getRuntimeCapabilities(): RuntimeCapabilities | undefined;
   setRuntimeCapabilities(capabilities?: RuntimeCapabilities): void;
   getSystemLocations(): readonly SystemLocation[];
@@ -269,6 +271,7 @@ export function createWorkspaceController(
       context.setFinderTagsLoader(
         capabilities.finderTags ? new FinderTagsLoader(client) : undefined,
       );
+      context.setFileTagsLoader(new FileTagsLoader(client));
       const { loaded, summaries } = await openOrCreateDefaultWorkspace(request.signal);
       activateWorkspace(loaded);
       context.setWorkspaceSummaries(summaries);

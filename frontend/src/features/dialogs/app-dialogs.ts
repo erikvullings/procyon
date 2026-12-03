@@ -39,6 +39,7 @@ import {
 import type { DialogUIController } from '../dialogs/dialog-ui-controller';
 import type { FinderTagsLoader } from '../directory-table/finder-tags-loader';
 import type { EntryFormatSettings } from '../entry-formatting/entry-formatting';
+import { ColorTagsDialog, NO_COLOR_TAG_STATES } from '../entry-metadata/color-tags-dialog';
 import { FinderTagsDialog } from '../entry-metadata/finder-tags-dialog';
 import { SpotlightCommentDialog } from '../entry-metadata/spotlight-comment-dialog';
 import { ArchiveEditDialog } from '../navigation/archive-edit-dialog';
@@ -109,6 +110,8 @@ export interface AppDialogsContext {
   /** Applies the user's answer to the pending "save changes to the nested archive" prompt. */
   resolveArchiveEditPrompt(choice: 'save' | 'discard' | 'later'): void;
   getFinderTagsLoader(): FinderTagsLoader | undefined;
+  openColorTagsDialog(entries: readonly EntrySummary[]): void;
+  toggleColorTag(color: import('../../models/file-tags').TagColor): Promise<void>;
   getRuntimeCapabilities(): RuntimeCapabilities | undefined;
   getFormatSettings(): EntryFormatSettings;
   getFindFilesController(): FindFilesController;
@@ -439,6 +442,10 @@ export function renderAppDialogs(
       finderTagsLoader: ctx.getFinderTagsLoader(),
       formatSettings: ctx.getFormatSettings(),
       onCancel: () => dialogs.cancelProperties(),
+      onEditColorTags: (entries: readonly EntrySummary[]) => {
+        dialogs.cancelProperties();
+        ctx.openColorTagsDialog(entries);
+      },
       ...(ctx.openChangeAttributes === undefined
         ? {}
         : {
@@ -708,6 +715,15 @@ export function renderAppDialogs(
           })
           .catch(() => undefined);
       },
+    }),
+    m(ColorTagsDialog, {
+      open: ds.colorTagsDialog !== undefined,
+      entryName: ds.colorTagsDialog?.entries[0]?.name ?? '',
+      count: ds.colorTagsDialog?.entries.length ?? 0,
+      states: ds.colorTagsDialog?.states ?? NO_COLOR_TAG_STATES,
+      names: ds.colorTagsDialog?.names ?? {},
+      onToggle: (color) => void ctx.toggleColorTag(color),
+      onClose: () => dialogs.closeColorTagsDialog(),
     }),
     m(TerminalPickerDialog, {
       open: ds.terminalPickerDialog !== undefined,

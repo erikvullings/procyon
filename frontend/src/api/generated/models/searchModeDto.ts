@@ -11,4 +11,5 @@ export const SearchModeDto = {
   content: 'content',
   semantic: 'semantic',
   concept: 'concept',
+  tag: 'tag',
 } as const;

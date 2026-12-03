@@ -13,6 +13,7 @@ export * from './entry';
 export * from './events';
 export * from './file-assistant';
 export * from './file-diff';
+export * from './file-tags';
 export * from './finder-tags';
 export * from './frontend-diagnostic';
 export * from './geo';

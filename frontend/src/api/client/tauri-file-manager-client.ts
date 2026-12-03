@@ -18,6 +18,7 @@ import type {
   ArchiveEdit,
   ArchiveSummaryRequest,
   ArchiveSummaryResult,
+  AssignFileTagRequest,
   AttachSemanticVocabularyRequest,
   AttributeChangePreview,
   AttributeScope,
@@ -82,6 +83,8 @@ import type {
   FileDiffOptions,
   FileDiffResult,
   FileRangeChunk,
+  FileTagsRequest,
+  FileTagsResult,
   FileTemplateEntry,
   FinderTags,
   FindLinkReplacementsRequest,
@@ -133,6 +136,7 @@ import type {
   LinkOptions,
   LinkOptionsRequest,
   ListDirectoryRequest,
+  ListFileTagsResult,
   ListKnowledgeRootsRequest,
   LlmDiscoveryChoice,
   LlmDiscoveryStatus,
@@ -183,6 +187,7 @@ import type {
   ReadStructuredRowsRequest,
   RemoveApplicationDockIconRequest,
   RemoveApplicationDockIconResult,
+  RenameFileTagRequest,
   ResolveArchiveEditRequest,
   ResolveConflictRequest,
   ResolvedRagCitation,
@@ -1420,6 +1425,22 @@ export class TauriFileManagerClient implements FileManagerClient {
     _signal?: AbortSignal,
   ): Promise<GitRepositoryResult> {
     return invoke<GitRepositoryResult>('get_git_repository', { request });
+  }
+
+  fileTags(request: FileTagsRequest, _signal?: AbortSignal): Promise<FileTagsResult> {
+    return invoke<FileTagsResult>('get_file_tags', { request });
+  }
+
+  assignFileTag(request: AssignFileTagRequest, _signal?: AbortSignal): Promise<void> {
+    return invoke<void>('assign_file_tag', { request });
+  }
+
+  listFileTags(_signal?: AbortSignal): Promise<ListFileTagsResult> {
+    return invoke<ListFileTagsResult>('list_file_tags');
+  }
+
+  renameFileTag(request: RenameFileTagRequest, _signal?: AbortSignal): Promise<void> {
+    return invoke<void>('rename_file_tag', { request });
   }
 
   switchGitBranch(

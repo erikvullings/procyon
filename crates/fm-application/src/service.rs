@@ -278,6 +278,7 @@ pub struct FileManagerService {
     transfer_recovery: crate::transfer_recovery::TransferRecoveryCoordinator,
     action_invoker: ActionInvoker,
     search_comparison: SearchComparisonCoordinator,
+    file_tags: Arc<crate::file_tags::FileTagStore>,
     checksums: ChecksumCoordinator,
     music_duplicates: crate::music_duplicates::MusicDuplicateCoordinator,
     link_doctor: crate::link_doctor::LinkDoctorCoordinator,
@@ -547,9 +548,11 @@ impl FileManagerService {
         let operation_history = Arc::new(OperationHistory::load(&settings_directory));
         let (transfer_journal, interrupted_transfers) = open_transfer_journal(&settings_directory);
         let directories = DirectoryService::with_event_bus(providers.clone(), events.clone());
+        let file_tags = Arc::new(crate::file_tags::FileTagStore::load(&settings_directory));
         let operation_observer = Arc::new(ApplicationOperationObserver::new(
             operation_history.clone(),
             directories.clone(),
+            file_tags.clone(),
         ));
         let platform_capabilities =
             action_capabilities_for_runtime(runtime, platform.capabilities());
@@ -588,6 +591,7 @@ impl FileManagerService {
             events.clone(),
             semantic.clone(),
             providers.clone(),
+            Arc::clone(&file_tags),
         );
         let checksum_store = Arc::new(ChecksumResultsStore::new());
         let duplicate_store = Arc::new(DuplicateResultsStore::new());
@@ -758,6 +762,7 @@ impl FileManagerService {
             )),
             action_invoker,
             search_comparison,
+            file_tags,
             checksums,
             music_duplicates: crate::music_duplicates::MusicDuplicateCoordinator::default(),
             link_doctor: crate::link_doctor::LinkDoctorCoordinator::default(),
@@ -4985,6 +4990,45 @@ impl FileManagerService {
             .map(Into::into)
             .collect();
         GetFileGitHistoryResponseDto { commits }
+    }
+
+    /// The colour tags among the given entries (task 0330).
+    ///
+    /// # Errors
+    /// More entries than one call accepts.
+    pub fn file_tags(
+        &self,
+        request: fm_transport_dto::GetFileTagsRequestDto,
+    ) -> Result<fm_transport_dto::GetFileTagsResponseDto, ApplicationError> {
+        self.file_tags.get_tags(request)
+    }
+
+    /// Adds or removes one colour tag on entries (task 0330).
+    ///
+    /// # Errors
+    /// Too many entries, or the tag store could not be saved.
+    pub fn assign_file_tag(
+        &self,
+        request: fm_transport_dto::AssignFileTagRequestDto,
+    ) -> Result<(), ApplicationError> {
+        self.file_tags.assign_tag(request)
+    }
+
+    /// Every tag colour with its name and entry count (task 0330).
+    #[must_use]
+    pub fn list_file_tags(&self) -> fm_transport_dto::ListFileTagsResponseDto {
+        self.file_tags.list_tags()
+    }
+
+    /// Names or un-names a tag colour (task 0330).
+    ///
+    /// # Errors
+    /// The tag store could not be saved.
+    pub fn rename_file_tag(
+        &self,
+        request: fm_transport_dto::RenameFileTagRequestDto,
+    ) -> Result<(), ApplicationError> {
+        self.file_tags.rename_tag(request)
     }
 
     /// The git state of the working tree that owns a folder, for the status bar (task 0331).

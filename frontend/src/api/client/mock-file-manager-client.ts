@@ -9,6 +9,7 @@ import type {
   ArchiveEdit,
   ArchiveSummaryRequest,
   ArchiveSummaryResult,
+  AssignFileTagRequest,
   AttachSemanticVocabularyRequest,
   AttributeChangePreview,
   AttributeScope,
@@ -72,6 +73,8 @@ import type {
   FileDiffOptions,
   FileDiffResult,
   FileRangeChunk,
+  FileTagsRequest,
+  FileTagsResult,
   FileTemplateEntry,
   FinderTags,
   FindLinkReplacementsRequest,
@@ -122,6 +125,7 @@ import type {
   LinkOptions,
   LinkOptionsRequest,
   ListDirectoryRequest,
+  ListFileTagsResult,
   ListKnowledgeRootsRequest,
   LlmDiscoveryChoice,
   LlmDiscoveryStatus,
@@ -172,6 +176,7 @@ import type {
   ReadStructuredRowsRequest,
   RemoveApplicationDockIconRequest,
   RemoveApplicationDockIconResult,
+  RenameFileTagRequest,
   ResolveArchiveEditRequest,
   ResolveConflictRequest,
   ResolvedRagCitation,
@@ -1024,6 +1029,18 @@ export class MockFileManagerClient implements FileManagerClient {
   }
   gitRepository(request: GitRepositoryRequest, signal?: AbortSignal): Promise<GitRepositoryResult> {
     return this.workspaceClient.gitRepository(request, signal);
+  }
+  fileTags(request: FileTagsRequest, signal?: AbortSignal): Promise<FileTagsResult> {
+    return this.workspaceClient.fileTags(request, signal);
+  }
+  assignFileTag(request: AssignFileTagRequest, signal?: AbortSignal): Promise<void> {
+    return this.workspaceClient.assignFileTag(request, signal);
+  }
+  listFileTags(signal?: AbortSignal): Promise<ListFileTagsResult> {
+    return this.workspaceClient.listFileTags(signal);
+  }
+  renameFileTag(request: RenameFileTagRequest, signal?: AbortSignal): Promise<void> {
+    return this.workspaceClient.renameFileTag(request, signal);
   }
   switchGitBranch(
     request: SwitchGitBranchRequest,

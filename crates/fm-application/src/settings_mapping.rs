@@ -597,6 +597,7 @@ fn search_query_to_dto(query: fm_domain::SearchQuery) -> SearchQueryDto {
             fm_domain::SearchMode::Content => SearchModeDto::Content,
             fm_domain::SearchMode::Semantic => SearchModeDto::Semantic,
             fm_domain::SearchMode::Concept => SearchModeDto::Concept,
+            fm_domain::SearchMode::Tag => SearchModeDto::Tag,
         },
         scope: SearchScopeDto {
             excluded_file_names: query.scope.excluded_file_names,
@@ -696,6 +697,7 @@ fn search_query_from_dto(query: SearchQueryDto) -> fm_domain::SearchQuery {
             SearchModeDto::Content => fm_domain::SearchMode::Content,
             SearchModeDto::Semantic => fm_domain::SearchMode::Semantic,
             SearchModeDto::Concept => fm_domain::SearchMode::Concept,
+            SearchModeDto::Tag => fm_domain::SearchMode::Tag,
         },
         scope: fm_domain::SearchScope {
             excluded_file_names: query.scope.excluded_file_names,

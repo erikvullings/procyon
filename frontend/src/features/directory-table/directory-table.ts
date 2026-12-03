@@ -30,6 +30,7 @@ import { isParentEntry } from '../panes/parent-entry';
 import { fileAgeColumn } from '../plugin-columns/file-age-column';
 import { entryIcon } from './entry-icons';
 import { extensionGroupKey, hubParentFolderName } from './extension-groups';
+import type { FileTagsLoader } from './file-tags-loader';
 import { finderTagColorSwatch } from './finder-tag-colors';
 import type { FinderTagsLoader } from './finder-tags-loader';
 import type { NativeIconLoader } from './native-icon-loader';
@@ -256,6 +257,8 @@ export interface DirectoryTableAttrs {
   readonly thumbnailAllowed?: (entry: EntrySummary) => boolean;
   /** Overlays Finder-tag color dots next to the name for supported hosts (task 0136). */
   readonly finderTagsLoader?: FinderTagsLoader;
+  /** Overlays Procyon colour-tag dots next to the name (task 0330). */
+  readonly fileTagsLoader?: FileTagsLoader;
   /** Enabled declarative plugin columns, already validated by the host. */
   readonly pluginColumns?: readonly DirectoryColumnDescriptor[];
   readonly onCursorChange?: (index: number, modifiers?: CursorClickModifiers) => void;
@@ -366,6 +369,7 @@ export interface DirectoryColumnDescriptor {
     separateExtension?: boolean,
     hubFolder?: string,
     iconBackground?: IconBackground,
+    fileTagsLoader?: FileTagsLoader,
   ): m.Children;
 }
 
@@ -484,6 +488,7 @@ const INITIAL_COLUMNS: readonly DirectoryColumnDescriptor[] = [
       separateExtension = false,
       hubFolder,
       iconBackground,
+      fileTagsLoader,
     ) => {
       const searchResult =
         showFullPath === true && hubFolder === undefined && !isParentEntry(entry.id);
@@ -492,8 +497,11 @@ const INITIAL_COLUMNS: readonly DirectoryColumnDescriptor[] = [
       const displayedParentPath = searchResult
         ? compactParentPath(entry, previousEntry)
         : undefined;
-      const finderTagColors = (finderTagsLoader?.finderTags(entry)?.tags ?? [])
-        .map((tag) => finderTagColorSwatch(tag.color))
+      const finderTagColors = [
+        ...(finderTagsLoader?.finderTags(entry)?.tags ?? []).map((tag) => tag.color),
+        ...(fileTagsLoader?.colors(entry) ?? []),
+      ]
+        .map((color) => finderTagColorSwatch(color))
         .filter((color) => color !== undefined);
       const matchIndex =
         nameMatchPrefix === undefined
@@ -1412,6 +1420,7 @@ export const DirectoryTable: FactoryComponent<DirectoryTableAttrs> = () => {
                             ? hubFolderPath(entry, attrs.homeDirectory)
                             : undefined,
                           iconBackground,
+                          attrs.fileTagsLoader,
                         ),
                         column.id === 'core.name' && activeSource !== undefined
                           ? m('span.fm-source-state', ` · ${activeSourceLabel(activeSource)}`)

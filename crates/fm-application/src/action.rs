@@ -524,6 +524,13 @@ fn core_actions(capabilities: PlatformCapabilities) -> Vec<ActionDescriptor> {
             capability_gated_single_selection(finder_tags_available),
         ),
         core_action(
+            "core.editColorTags",
+            "Color Tags…",
+            "fileOperations",
+            Vec::new(),
+            ActionContextRequirements::selection(),
+        ),
+        core_action(
             "core.editSpotlightComment",
             "Edit Comment…",
             "fileOperations",
@@ -1093,6 +1100,7 @@ mod tests {
             "core.delete",
             "core.createDirectory",
             "core.editFinderTags",
+            "core.editColorTags",
             "core.editSpotlightComment",
             "core.palette",
             "core.focusLocation",

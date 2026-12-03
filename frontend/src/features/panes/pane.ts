@@ -17,6 +17,8 @@ import {
 } from '../../components/tabler-icons';
 import { tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
+import type { TagColor, TagSummary } from '../../models/file-tags';
+import { finderTagColorSwatch } from '../directory-table/finder-tag-colors';
 import type { ActiveSourceState } from '../operations/operation-state';
 import { documentSummaryActionKey } from '../preview/document-summary-support';
 import { pdfImageProvenance, pdfPageRenderProvenance } from '../semantic/evidence-provenance';
@@ -89,6 +91,7 @@ import {
   DirectoryTable,
   entryArraySource,
 } from '../directory-table/directory-table';
+import type { FileTagsLoader } from '../directory-table/file-tags-loader';
 import type { FinderTagsLoader } from '../directory-table/finder-tags-loader';
 import type { NativeIconLoader } from '../directory-table/native-icon-loader';
 import type { GridPictureInfo } from '../directory-table/picture-info';
@@ -151,6 +154,9 @@ export interface FavouritesAttrs {
   readonly connections?: readonly Connection[] | undefined;
   readonly onManageConnections?: (() => void) | undefined;
   readonly onOpenSavedSearch?: ((saved: SavedSearch) => void) | undefined;
+  /** Procyon colour tags with their counts, listed as virtual folders (task 0330). */
+  readonly tagSummary?: readonly TagSummary[] | undefined;
+  readonly onOpenTag?: ((color: TagColor) => void) | undefined;
   readonly onRefreshConnections?: (() => void | Promise<void>) | undefined;
   readonly unavailableLocations?: ReadonlySet<string> | undefined;
   readonly onNavigateLocation?: ((location: Location) => void | Promise<void>) | undefined;
@@ -214,6 +220,7 @@ export interface TableConfigAttrs {
   readonly thumbnailLoader?: ThumbnailLoader | undefined;
   readonly pictureInfo?: GridPictureInfo | undefined;
   readonly finderTagsLoader?: FinderTagsLoader | undefined;
+  readonly fileTagsLoader?: FileTagsLoader | undefined;
   /** Table vs. thumbnail grid (task 0134). Defaults to `'table'`. */
   readonly viewMode?: 'table' | 'grid' | undefined;
   /** Grid tile size; only meaningful while `viewMode` is `'grid'`. Defaults to `'medium'`. */
@@ -1669,6 +1676,35 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                           ),
                         ),
                     ]),
+                  (attrs.favourites.tagSummary ?? []).some((tag) => tag.count > 0 || tag.name) &&
+                    m('.fm-favourites-recents.fm-color-tag-folders', [
+                      m('strong', t('fileTags', 'sidebar')),
+                      ...(attrs.favourites.tagSummary ?? [])
+                        .filter((tag) => tag.count > 0 || tag.name)
+                        .map((tag) =>
+                          m(
+                            'button.fm-color-tag-folder',
+                            {
+                              type: 'button',
+                              role: 'menuitem',
+                              onclick: () => {
+                                closeFavourites();
+                                attrs.favourites.onOpenTag?.(tag.color);
+                              },
+                            },
+                            [
+                              m('span.fm-color-tag-swatch.is-all', {
+                                style: {
+                                  '--fm-color-tag':
+                                    finderTagColorSwatch(tag.color) ?? 'transparent',
+                                },
+                              }),
+                              m('span', tag.name || t('fileTags', tag.color)),
+                              m('span.fm-color-tag-count', String(tag.count)),
+                            ],
+                          ),
+                        ),
+                    ]),
                   (attrs.favourites.volumes ?? []).filter((volume) => !isRootVolume(volume))
                     .length > 0 &&
                     m('.fm-favourites-recents.fm-volumes-locations', [
@@ -2310,6 +2346,9 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                 : {
                     thumbnailAllowed: (entry: EntrySummary) => !suppressedThumbnails.has(entry.id),
                   }),
+              ...(attrs.tableConfig.fileTagsLoader === undefined
+                ? {}
+                : { fileTagsLoader: attrs.tableConfig.fileTagsLoader }),
               ...(attrs.tableConfig.finderTagsLoader === undefined
                 ? {}
                 : { finderTagsLoader: attrs.tableConfig.finderTagsLoader }),

@@ -9,6 +9,7 @@ import type {
   ArchiveEdit,
   ArchiveSummaryRequest,
   ArchiveSummaryResult,
+  AssignFileTagRequest,
   AttachSemanticVocabularyRequest,
   AttributeChangePreview,
   AttributeScope,
@@ -74,6 +75,8 @@ import type {
   FileDiffResult,
   Location as FileLocation,
   FileRangeChunk,
+  FileTagsRequest,
+  FileTagsResult,
   FileTemplateEntry,
   FinderTags,
   FindLinkReplacementsRequest,
@@ -124,6 +127,7 @@ import type {
   LinkOptions,
   LinkOptionsRequest,
   ListDirectoryRequest,
+  ListFileTagsResult,
   ListKnowledgeRootsRequest,
   LlmDiscoveryChoice,
   LlmDiscoveryStatus,
@@ -175,6 +179,7 @@ import type {
   ReadStructuredRowsRequest,
   RemoveApplicationDockIconRequest,
   RemoveApplicationDockIconResult,
+  RenameFileTagRequest,
   ResolveArchiveEditRequest,
   ResolveConflictRequest,
   ResolvedRagCitation,
@@ -298,6 +303,7 @@ import {
   listArchiveEdits as requestArchiveEdits,
   cacheArchivePassword as requestArchivePasswordCache,
   archiveSummary as requestArchiveSummary,
+  assignFileTag as requestAssignFileTag,
   getChatConversation as requestChatConversation,
   createChatConversation as requestChatConversationCreate,
   deleteChatConversation as requestChatConversationDelete,
@@ -351,6 +357,7 @@ import {
   decideFileApproval as requestFileApprovalDecision,
   cancelFileAssistantReply as requestFileAssistantCancel,
   getFileIcon as requestFileIcon,
+  getFileTags as requestFileTags,
   listFileTemplates as requestFileTemplates,
   getFinderTags as requestFinderTags,
   setFinderTags as requestFinderTagsUpdate,
@@ -393,6 +400,7 @@ import {
   startLinkDoctorScan as requestLinkDoctorScanStart,
   getLinkOptions as requestLinkOptions,
   findLinkReplacements as requestLinkReplacementsFind,
+  listFileTags as requestListFileTags,
   chooseLlmDiscovery as requestLlmDiscoveryChoice,
   getLlmDiscoveryStatus as requestLlmDiscoveryStatus,
   classifyLlmEndpoint as requestLlmEndpointClassification,
@@ -459,6 +467,7 @@ import {
   generateRagAnswer as requestRagGeneration,
   previewRag as requestRagPreview,
   readFileRange as requestReadFileRange,
+  renameFileTag as requestRenameFileTag,
   resolveLinkTarget as requestResolveLinkTarget,
   getRuntimeCapabilities as requestRuntimeCapabilities,
   saveEditableFile as requestSaveEditableFile,
@@ -2107,6 +2116,42 @@ export class HttpFileManagerClient implements FileManagerClient {
       throw unexpectedResponseError('gitRepository', response.status);
     }
     return response.data;
+  }
+
+  async fileTags(request: FileTagsRequest, signal?: AbortSignal): Promise<FileTagsResult> {
+    const response = await requestFileTags(request, signal !== undefined ? { signal } : undefined);
+    if (response.status !== 200) {
+      throw unexpectedResponseError('fileTags', response.status);
+    }
+    return response.data;
+  }
+
+  async assignFileTag(request: AssignFileTagRequest, signal?: AbortSignal): Promise<void> {
+    const response = await requestAssignFileTag(
+      request,
+      signal !== undefined ? { signal } : undefined,
+    );
+    if (response.status !== 204) {
+      throw unexpectedResponseError('assignFileTag', response.status);
+    }
+  }
+
+  async listFileTags(signal?: AbortSignal): Promise<ListFileTagsResult> {
+    const response = await requestListFileTags(signal !== undefined ? { signal } : undefined);
+    if (response.status !== 200) {
+      throw unexpectedResponseError('listFileTags', response.status);
+    }
+    return response.data;
+  }
+
+  async renameFileTag(request: RenameFileTagRequest, signal?: AbortSignal): Promise<void> {
+    const response = await requestRenameFileTag(
+      request,
+      signal !== undefined ? { signal } : undefined,
+    );
+    if (response.status !== 204) {
+      throw unexpectedResponseError('renameFileTag', response.status);
+    }
   }
 
   async switchGitBranch(

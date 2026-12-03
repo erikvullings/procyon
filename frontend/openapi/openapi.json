@@ -10042,6 +10042,124 @@
         }
       }
     },
+    "/api/v1/tags": {
+      "get": {
+        "summary": "Every tag colour with its custom name and entry count (task 0330).",
+        "operationId": "listFileTags",
+        "responses": {
+          "200": {
+            "description": "One row per palette colour",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ListFileTagsResponseDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tags/assign": {
+      "post": {
+        "summary": "Adds or removes one colour tag on entries (task 0330).",
+        "operationId": "assignFileTag",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignFileTagRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The tag was updated"
+          },
+          "400": {
+            "description": "The request was invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tags/colors": {
+      "post": {
+        "summary": "The colour tags among the given entries (task 0330). Untagged entries are omitted.",
+        "operationId": "getFileTags",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GetFileTagsRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The tagged entries among those asked for",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetFileTagsResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tags/rename": {
+      "post": {
+        "summary": "Names or un-names a tag colour (task 0330).",
+        "operationId": "renameFileTag",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameFileTagRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The name was updated"
+          },
+          "400": {
+            "description": "The request was invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/thumbnails": {
       "get": {
         "summary": "Returns thumbnail bytes for an image or CBZ/CBR comic archive entry, if supported: JPEG,\nexcept for icon (`.ico`) files, which keep their transparency as PNG.",
@@ -11460,6 +11578,32 @@
             "format": "int64",
             "description": "Sum of every file entry's uncompressed size.",
             "minimum": 0
+          }
+        }
+      },
+      "AssignFileTagRequestDto": {
+        "type": "object",
+        "description": "Adds or removes one colour on entries (`POST /api/v1/tags/assign`).",
+        "required": [
+          "locations",
+          "color",
+          "assigned"
+        ],
+        "properties": {
+          "assigned": {
+            "type": "boolean",
+            "description": "`true` adds the colour, `false` removes it."
+          },
+          "color": {
+            "$ref": "#/components/schemas/TagColorDto",
+            "description": "The colour."
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationDto"
+            },
+            "description": "Entries to change (at most 5000 per call)."
           }
         }
       },
@@ -16071,6 +16215,27 @@
           "tooLarge"
         ]
       },
+      "FileTagsDto": {
+        "type": "object",
+        "description": "The colours one entry carries.",
+        "required": [
+          "location",
+          "colors"
+        ],
+        "properties": {
+          "colors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagColorDto"
+            },
+            "description": "Its colours, in palette order."
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The entry."
+          }
+        }
+      },
       "FileTemplateDto": {
         "type": "object",
         "description": "A file template offered by \"New file from template\".",
@@ -17653,6 +17818,38 @@
         },
         "example": {
           "commits": []
+        }
+      },
+      "GetFileTagsRequestDto": {
+        "type": "object",
+        "description": "Asks which colours the given entries carry (`POST /api/v1/tags/colors`).",
+        "required": [
+          "locations"
+        ],
+        "properties": {
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationDto"
+            },
+            "description": "Entries to look up (at most 5000 per call)."
+          }
+        }
+      },
+      "GetFileTagsResponseDto": {
+        "type": "object",
+        "description": "The tagged entries among those asked for; untagged entries are omitted.",
+        "required": [
+          "tags"
+        ],
+        "properties": {
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FileTagsDto"
+            },
+            "description": "One row per tagged entry."
+          }
         }
       },
       "GetGitRepositoryRequestDto": {
@@ -20906,6 +21103,22 @@
           "showHidden": false,
           "foldersFirst": true,
           "showGitStatus": false
+        }
+      },
+      "ListFileTagsResponseDto": {
+        "type": "object",
+        "description": "All palette colours with their counts and names (`GET /api/v1/tags`).",
+        "required": [
+          "tags"
+        ],
+        "properties": {
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TagSummaryDto"
+            },
+            "description": "One row per palette colour, in palette order."
+          }
         }
       },
       "ListKnowledgeRootsRequestDto": {
@@ -25801,6 +26014,26 @@
           }
         }
       },
+      "RenameFileTagRequestDto": {
+        "type": "object",
+        "description": "Names or clears the name of a colour (`POST /api/v1/tags/rename`).",
+        "required": [
+          "color"
+        ],
+        "properties": {
+          "color": {
+            "$ref": "#/components/schemas/TagColorDto",
+            "description": "The colour."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "New name; absent or blank clears it."
+          }
+        }
+      },
       "RenderChecksumFileRequestDto": {
         "type": "object",
         "description": "Renders a finished job's results as a coreutils-compatible checksum file\n(`POST /api/v1/checksums/{jobId}/checksum-file`).",
@@ -26885,7 +27118,8 @@
           "name",
           "content",
           "semantic",
-          "concept"
+          "concept",
+          "tag"
         ]
       },
       "SearchNameModeDto": {
@@ -32389,6 +32623,46 @@
           "view": {
             "$ref": "#/components/schemas/DirectoryViewConfigurationDto",
             "description": "Persisted view configuration (sort, columns, filters) for this tab."
+          }
+        }
+      },
+      "TagColorDto": {
+        "type": "string",
+        "description": "The fixed tag palette.",
+        "enum": [
+          "red",
+          "orange",
+          "yellow",
+          "green",
+          "blue",
+          "purple",
+          "gray"
+        ]
+      },
+      "TagSummaryDto": {
+        "type": "object",
+        "description": "How many entries carry a colour, and its custom name.",
+        "required": [
+          "color",
+          "count"
+        ],
+        "properties": {
+          "color": {
+            "$ref": "#/components/schemas/TagColorDto",
+            "description": "The colour."
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Entries carrying the colour.",
+            "minimum": 0
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Custom name, if one was given."
           }
         }
       },

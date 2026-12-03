@@ -1,6 +1,6 @@
 # 0330 Cross-platform color tags with tag virtual folders
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, frontend
 Depends on: 0136, 0162
@@ -25,4 +25,12 @@ Scope is a Procyon-owned tag store, not file xattrs, so tags work identically on
 - Consider exposing tags as a multi-rename input (0267 already reads tag fields).
 
 ## Agent Notes
-- Created from user request; nothing investigated yet.
+- Done. Not verified in the Tauri app (the command wiring compiles and mirrors the HTTP routes).
+- **Store**: `fm-application/src/file_tags.rs`, versioned JSON `file-tags.json` in the settings directory, atomic writes, bounded (100 000 tagged entries). Key = provider id + URI, the same identity smart folders and the basket use (there is no stable file id across providers). An unreadable or newer-version file is renamed `.unreadable` and the store starts empty.
+- **Palette**: fixed seven colours (red, orange, yellow, green, blue, purple, gray) and an optional custom name per colour (stored; API `renameFileTag`). **No UI for naming a colour yet**; the picker and sidebar show the name when one is set.
+- **Follows moves**: `ApplicationOperationObserver` calls `follow_operation` on terminal operation states. Completed Move/Rename carry tags to the new location using the undo plan's original→new pairs; Delete/Trash drop them; copies and failed or cancelled operations change nothing. Edits made outside Procyon are not noticed: such an entry shows as unavailable.
+- **Virtual folder**: `SearchMode::Tag` (domain + DTO, `query.tags` = colours, all must match). `start_tag_search` inspects every tagged location through its provider and registers the list with `search.start_materialized`, so it is a normal `search://` result that restores with the workspace like a smart folder and never snapshots entries. A location that no longer resolves stays listed as a placeholder with `iconKey: "unavailable"` instead of an error. Source location is shown by the search-result row as for any search.
+- **API**: `POST /api/v1/tags/colors`, `POST /api/v1/tags/assign`, `GET /api/v1/tags`, `POST /api/v1/tags/rename` and the matching Tauri commands. Locations must be inside the accessible roots (server). At most 5000 entries per call.
+- **UI**: core action `core.editColorTags` ("Color Tags…", multi-selection; context menu and command palette), a picker dialog with a tri-state per colour (all / some / none), a "Color tags" button in Properties, coloured dots next to the name (shared dot style with Finder tags, batched lazy loader), a "Color tags" section in the favourites menu listing colours with entries or a name.
+- **Finder tags (0136/0145)**: kept separate. Procyon tags never write xattrs and Finder tags are never imported or mirrored; both kinds of dot show on a row.
+- Known gaps: grid view shows no dots; the open tag folder is not refreshed automatically after tag edits (use Refresh); no multi-rename input.

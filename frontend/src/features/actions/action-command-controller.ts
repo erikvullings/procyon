@@ -102,6 +102,8 @@ export interface ActionCommandControllerContext {
   openCreateDirectory(location?: import('../../models').Location): void;
   openNewFromTemplate(location?: import('../../models').Location): void;
   setArchiveCreateRequest(request: ArchiveCreateRequest): void;
+  /** Opens the colour-tag picker for the selection (task 0330). */
+  openColorTagsDialog(entries: readonly EntrySummary[]): void;
   openFinderTagsDialog(
     request: import('../dialogs/dialog-ui-controller').FinderTagsDialogRequest,
   ): void;
@@ -572,6 +574,10 @@ export function createActionCommandController(
       if (paneId !== undefined && entry !== undefined) context.openDocumentSummary?.(paneId, entry);
       return;
     }
+    if (action.id === 'core.editColorTags') {
+      context.openColorTagsDialog(selectedEntries);
+      return;
+    }
     if (openEntryMetadataDialog(action.id, selectedEntries[0])) return;
     // Discovery-then-review-dialog flow (task 0148), like calculateChecksum/findDuplicates above:
     // the generic `invokeActionById` fallthrough only hits the backend's synchronous action-invoke
@@ -719,6 +725,10 @@ export function createActionCommandController(
       // Extracts into the folder holding the archive, whatever the other pane shows.
       if (archiveRoot === undefined || directory.location === undefined) return;
       void context.getOpsController().extract(archiveRoot, directory.location);
+      return;
+    }
+    if (action.id === 'core.editColorTags') {
+      context.openColorTagsDialog(menu.entries);
       return;
     }
     if (openEntryMetadataDialog(action.id, menu.entries[0])) return;

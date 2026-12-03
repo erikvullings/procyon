@@ -3,6 +3,7 @@ import type {
   ArchiveEdit,
   ArchiveSummaryRequest,
   ArchiveSummaryResult,
+  AssignFileTagRequest,
   AttributeChangePreview,
   AttributeScope,
   BeginOneDriveAuthorizationResponse,
@@ -25,6 +26,8 @@ import type {
   EntryMetadataRequest,
   EntrySummary,
   FileRangeChunk,
+  FileTagsRequest,
+  FileTagsResult,
   FinderTags,
   GeoConversionReport,
   GeoDocument,
@@ -43,6 +46,7 @@ import type {
   InspectAttributesResult,
   InspectSplitSetResult,
   ListDirectoryRequest,
+  ListFileTagsResult,
   LoadEditableFileRequest,
   Location,
   NavigateRequest,
@@ -61,6 +65,7 @@ import type {
   ReadStructuredRowsRequest,
   RemoveApplicationDockIconRequest,
   RemoveApplicationDockIconResult,
+  RenameFileTagRequest,
   ResolveArchiveEditRequest,
   ResolveMetadataTokensRequest,
   ResolveMetadataTokensResult,
@@ -248,6 +253,18 @@ export interface WorkspaceClient {
    * 0331). Resolves to no `repository` (never rejects) outside a git working tree or on a
    * non-local provider. Pull and push are the `gitPull`/`gitPush` operations. */
   gitRepository(request: GitRepositoryRequest, signal?: AbortSignal): Promise<GitRepositoryResult>;
+
+  /** The colour tags among the given entries (task 0330); untagged entries are omitted. */
+  fileTags(request: FileTagsRequest, signal?: AbortSignal): Promise<FileTagsResult>;
+
+  /** Adds or removes one colour tag on entries (task 0330). */
+  assignFileTag(request: AssignFileTagRequest, signal?: AbortSignal): Promise<void>;
+
+  /** Every palette colour with its custom name and entry count (task 0330). */
+  listFileTags(signal?: AbortSignal): Promise<ListFileTagsResult>;
+
+  /** Names (or, when blank, un-names) a tag colour (task 0330). */
+  renameFileTag(request: RenameFileTagRequest, signal?: AbortSignal): Promise<void>;
 
   /** Checks out a local branch. A switch that would overwrite local changes is refused with
    * `switched: false` and the conflicting paths; other failures reject (task 0331). */

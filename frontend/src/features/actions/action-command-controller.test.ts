@@ -80,6 +80,7 @@ function fakeContext(
     openNewFromTemplate: () => {},
     setArchiveCreateRequest: () => {},
     openFinderTagsDialog: () => {},
+    openColorTagsDialog: () => {},
     openSpotlightCommentDialog: () => {},
     openTerminalPickerDialog: () => {},
     calculateChecksums: () => {},

@@ -6,6 +6,8 @@ import type {
   FinderTag,
   Location,
 } from '../../models';
+import type { TagColor } from '../../models/file-tags';
+import type { ColorTagState } from '../entry-metadata/color-tags-dialog';
 import type { CreateLinkDialogRequest } from '../operations/create-link-dialog';
 
 export interface ArchiveCreateRequest {
@@ -30,6 +32,14 @@ export interface PendingArchiveEditPrompt {
 export interface FinderTagsDialogRequest {
   readonly entry: EntrySummary;
   readonly tags: readonly FinderTag[];
+}
+
+/** Backs the colour-tag picker (task 0330): the selection, and how many of its entries carry each
+ * colour (updated in place as the user toggles). */
+export interface ColorTagsDialogRequest {
+  readonly entries: readonly EntrySummary[];
+  readonly states: Readonly<Record<TagColor, ColorTagState>>;
+  readonly names: Readonly<Partial<Record<TagColor, string>>>;
 }
 
 export interface SpotlightCommentDialogRequest {
@@ -80,6 +90,7 @@ export interface DialogUIState {
   pendingArchiveEdit: PendingArchiveEditPrompt | undefined;
   pendingCreatedLocation: string | undefined;
   finderTagsDialog: FinderTagsDialogRequest | undefined;
+  colorTagsDialog: ColorTagsDialogRequest | undefined;
   spotlightCommentDialog: SpotlightCommentDialogRequest | undefined;
   terminalPickerDialog: TerminalPickerDialogRequest | undefined;
   documentSummaryDialog: DocumentSummaryDialogRequest | undefined;
@@ -129,6 +140,8 @@ export interface DialogUIController {
   setPendingArchiveEdit(prompt: PendingArchiveEditPrompt | undefined): void;
   setPendingCreatedLocation(uri: string | undefined): void;
   openFinderTagsDialog(request: FinderTagsDialogRequest): void;
+  openColorTagsDialog(request: ColorTagsDialogRequest): void;
+  closeColorTagsDialog(): void;
   cancelFinderTagsDialog(): void;
   openSpotlightCommentDialog(request: SpotlightCommentDialogRequest): void;
   cancelSpotlightCommentDialog(): void;
@@ -163,6 +176,7 @@ export function createDialogUIController(): DialogUIController {
     pendingArchiveEdit: undefined,
     pendingCreatedLocation: undefined,
     finderTagsDialog: undefined,
+    colorTagsDialog: undefined,
     spotlightCommentDialog: undefined,
     terminalPickerDialog: undefined,
     documentSummaryDialog: undefined,
@@ -302,6 +316,14 @@ export function createDialogUIController(): DialogUIController {
 
     openFinderTagsDialog(request): void {
       state.finderTagsDialog = request;
+    },
+
+    openColorTagsDialog(request): void {
+      state.colorTagsDialog = request;
+    },
+
+    closeColorTagsDialog(): void {
+      state.colorTagsDialog = undefined;
     },
 
     cancelFinderTagsDialog(): void {

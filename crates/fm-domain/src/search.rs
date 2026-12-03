@@ -25,6 +25,8 @@ pub enum SearchMode {
     Semantic,
     /// Stable SKOS concept membership from a published labelling generation.
     Concept,
+    /// Lists every entry carrying one of the `tags` colours (virtual folder).
+    Tag,
 }
 
 /// User-visible semantic scope. Search never changes enrolment.
