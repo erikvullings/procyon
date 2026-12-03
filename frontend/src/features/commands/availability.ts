@@ -212,8 +212,13 @@ export function evaluateActionAvailability(
   context: CommandAvailabilityContext,
 ): AvailableAction {
   const requirements = action.contextRequirements;
-  if (requirements.featureAvailable === false)
+  if (requirements.featureAvailable === false) {
+    // Finder tags and Spotlight comments are macOS-only: elsewhere they are left out of the menu
+    // instead of shown greyed out beside Procyon's own tags.
+    if (action.id === 'core.editFinderTags' || action.id === 'core.editSpotlightComment')
+      return notForThisSelection(action, t('availability', 'notAvailableYet'));
     return unavailable(action, t('availability', 'notAvailableYet'));
+  }
   const panelPlugin = context.plugins?.find((plugin) => plugin.spaPanel?.actionId === action.id);
   if (panelPlugin?.spaPanel !== undefined) {
     const panel = panelPlugin.spaPanel;
