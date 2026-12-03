@@ -1,6 +1,6 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
 import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { tickBox } from '../../components/tick-box';
 import { errorText, geoMessageText, t } from '../../i18n';
 import type { GeoConversionReport, GeoTargetFormat, GeoTransform, Location } from '../../models';
@@ -90,7 +90,7 @@ export const ConvertGeoDialog: FactoryComponent<ConvertGeoDialogAttrs> = () => {
     },
     view: ({ attrs }) => {
       const loading = attrs.request !== undefined && reports === undefined && failure === undefined;
-      return m(ModalPanel, {
+      return m(LazyModalPanel, {
         title: t('geoConvert', 'title'),
         className: 'fm-dense-modal',
         description:

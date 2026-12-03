@@ -1,5 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 
 type PropertiesVnode = m.Vnode<unknown, unknown>;
 
@@ -450,7 +450,7 @@ export const PropertiesDialog: FactoryComponent<PropertiesDialogAttrs> = () => {
         }
       }
 
-      return m(ModalPanel, {
+      return m(LazyModalPanel, {
         title: t('properties', 'title'),
         className: 'fm-dense-modal fm-properties-dialog',
         description:

@@ -1,6 +1,6 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
 import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { tickBox } from '../../components/tick-box';
 import { tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
@@ -248,7 +248,7 @@ export const ImageMapPanel: FactoryComponent<ImageMapPanelAttrs> = () => {
               )
             : undefined,
         ]),
-        m(ModalPanel, {
+        m(LazyModalPanel, {
           title: t('imageMap', 'confirmTitle'),
           className: 'fm-dense-modal',
           description:

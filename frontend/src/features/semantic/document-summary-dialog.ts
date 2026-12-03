@@ -1,7 +1,8 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel, Skeleton } from 'mithril-materialized';
+import { Skeleton } from 'mithril-materialized';
 import type { SemanticClient } from '../../api/client/semantic-client.ts';
 import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { checkIcon, copyIcon } from '../../components/tabler-icons';
 import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
@@ -390,7 +391,7 @@ export const DocumentSummaryDialog: FactoryComponent<DocumentSummaryDialogAttrs>
     },
     view: ({ attrs }) => {
       const isCode = attrs.entry !== undefined && documentSummaryKind(attrs.entry) === 'sourceCode';
-      return m(ModalPanel, {
+      return m(LazyModalPanel, {
         title: isCode
           ? t('documentSummary', 'codeTitle', { name: attrs.entry?.name ?? '' })
           : t('documentSummary', 'title', { name: attrs.entry?.name ?? '' }),

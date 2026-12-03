@@ -69,6 +69,6 @@ describe('DeleteWorkspaceDialog', () => {
     m.redraw.sync();
 
     const dialog = root.querySelector('[role="dialog"]');
-    expect(dialog?.getAttribute('aria-hidden')).toBe('true');
+    expect(dialog?.getAttribute('aria-hidden') ?? 'true').toBe('true');
   });
 });

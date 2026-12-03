@@ -1,5 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
 import type { Location, SplitFile } from '../../models';
@@ -64,7 +64,7 @@ export const SplitFileDialog: FactoryComponent<SplitFileDialogAttrs> = () => {
         target === 'other' && request?.otherPaneFolder !== undefined
           ? request.otherPaneFolder
           : undefined;
-      return m(ModalPanel, {
+      return m(LazyModalPanel, {
         title: t('splitCombine', 'splitTitle'),
         className: 'fm-dense-modal',
         description:

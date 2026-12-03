@@ -1,5 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
 import type { Location } from '../../models';
@@ -64,7 +64,7 @@ export const SaveSnapshotDialog: FactoryComponent<SaveSnapshotDialogAttrs> = () 
         requestAnimationFrame(() => focusAndSelect('save-snapshot-name', suggested));
       }
       wasOpen = open;
-      return m(ModalPanel, {
+      return m(LazyModalPanel, {
         title: t('snapshots', 'saveAction'),
         className: 'fm-dense-modal',
         description: m('.fm-save-snapshot', [

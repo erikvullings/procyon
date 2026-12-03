@@ -1,7 +1,8 @@
 import m, { type FactoryComponent } from 'mithril';
-import { FlatButton, IconButton, ModalPanel, ToggleButton } from 'mithril-materialized';
+import { FlatButton, IconButton, ToggleButton } from 'mithril-materialized';
 import { technicalTextInputAttrs } from '../../a11y/technical-text-input';
 import type { SemanticClient } from '../../api/client/semantic-client.ts';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import {
   browserPlusIcon,
   chevronRightIcon,
@@ -494,7 +495,7 @@ export const FindFilesDialog: FactoryComponent<FindFilesDialogAttrs> = () => {
       wasOpen = attrs.open;
     },
     view: ({ attrs }) =>
-      m(ModalPanel, {
+      m(LazyModalPanel, {
         id: 'find-files-dialog',
         title: t('search', 'title'),
         className: 'fm-find-files-modal',

@@ -1,10 +1,11 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import m, { type FactoryComponent, type Vnode, type VnodeDOM } from 'mithril';
-import { IconButton, ModalPanel, ThemeManager, toast } from 'mithril-materialized';
+import { IconButton, ThemeManager, toast } from 'mithril-materialized';
 import packageJson from '../../package.json' with { type: 'json' };
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import { ApiError } from '../api/fetch-mutator';
+import { LazyModalPanel } from '../components/lazy-modal-panel';
 import {
   activityIcon,
   arrowLeftIcon,
@@ -5665,7 +5666,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             },
             onInvoke: shellState.actionCommandController.invokePaletteAction,
           }),
-          m(ModalPanel, {
+          m(LazyModalPanel, {
             title: t('ragAsk', 'includeFolderTitle'),
             className: 'fm-dense-modal fm-semantic-enrolment-modal',
             isOpen: shellState.semanticEnrolmentRequest !== undefined,
@@ -5852,7 +5853,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               shellState.shortcutsHelpOpen = false;
             },
           }),
-          m(ModalPanel, {
+          m(LazyModalPanel, {
             title: t('menu', 'about'),
             description: m('.fm-about-dialog', [
               m('img.fm-about-icon', { src: '/favicon-96x96.png', alt: '' }),
@@ -5923,7 +5924,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             },
           }),
           ...renderAppDialogs(attrs.client, pendingDelete, appDialogsContext),
-          m(ModalPanel, {
+          m(LazyModalPanel, {
             title: t('checksums', 'title'),
             className: 'fm-results-modal fm-checksum-modal',
             isOpen: shellState.checksumDialogOpen,
@@ -5982,7 +5983,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             }),
             buttons: checksumDialogButtons(),
           }),
-          m(ModalPanel, {
+          m(LazyModalPanel, {
             title: t('checksums', 'duplicateFiles'),
             className: 'fm-results-modal fm-duplicate-modal',
             isOpen: shellState.duplicateDialogOpen,

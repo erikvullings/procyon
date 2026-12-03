@@ -2580,6 +2580,14 @@ describe('AppShell', () => {
       revision: 'created-revision',
       size: 0,
     } as EditableFile);
+    // The mock registry has no template action; add the real one so the palette can open the picker.
+    const registered = await client.listActions();
+    const folderAction = registered.find((action) => action.id === 'core.createDirectory');
+    if (folderAction === undefined) throw new Error('core.createDirectory missing');
+    vi.spyOn(client, 'listActions').mockResolvedValue([
+      ...registered,
+      { ...folderAction, id: 'core.newFromTemplate', title: 'New File from Template' },
+    ]);
     m.mount(root, { view: () => m(AppShell, { runtime: 'mock', client }) });
     await vi.waitFor(() => expect(root.textContent).toContain('Documents'));
 
@@ -2592,6 +2600,10 @@ describe('AppShell', () => {
     input.value = 'template';
     input.dispatchEvent(new Event('input'));
     m.redraw.sync();
+    await vi.waitFor(() => {
+      m.redraw.sync();
+      expect(root.querySelector('.fm-command-palette')?.textContent).toContain('Template');
+    });
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
 
@@ -2635,10 +2647,12 @@ describe('AppShell', () => {
     input.dispatchEvent(new InputEvent('input', { bubbles: true }));
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
 
-    await vi.waitFor(() => expect(root.textContent).toContain('Create archive'));
-    [...root.querySelectorAll<HTMLButtonElement>('button')]
-      .find((button) => button.textContent?.trim() === 'Create')
-      ?.click();
+    const create = (): HTMLButtonElement | undefined =>
+      [...root.querySelectorAll<HTMLButtonElement>('button')].find(
+        (button) => button.textContent?.trim() === 'Create',
+      );
+    await vi.waitFor(() => expect(create()).toBeDefined());
+    create()?.click();
     await vi.waitFor(() => expect(startOperation).toHaveBeenCalledOnce());
     const request = startOperation.mock.calls[0]?.[0];
     expect(request).toMatchObject({
@@ -3174,7 +3188,7 @@ describe('AppShell', () => {
         root
           .querySelector('.fm-permanent-delete-modal')
           ?.closest('[role="dialog"]')
-          ?.getAttribute('aria-hidden'),
+          ?.getAttribute('aria-hidden') ?? 'true',
       ).toBe('true'),
     );
     document.dispatchEvent(
@@ -3194,7 +3208,7 @@ describe('AppShell', () => {
       root
         .querySelector('.fm-permanent-delete-modal')
         ?.closest('[role="dialog"]')
-        ?.getAttribute('aria-hidden'),
+        ?.getAttribute('aria-hidden') ?? 'true',
     ).toBe('true');
     expect(startOperation.mock.calls[0]?.[0]).toMatchObject({
       type: 'delete',
@@ -5698,9 +5712,9 @@ describe('AppShell', () => {
       .find((button) => button.textContent?.trim() === 'Cancel')
       ?.click();
     await vi.waitFor(() =>
-      expect(root.querySelector('.fm-semantic-enrolment-modal')?.getAttribute('aria-hidden')).toBe(
-        'true',
-      ),
+      expect(
+        root.querySelector('.fm-semantic-enrolment-modal')?.getAttribute('aria-hidden') ?? 'true',
+      ).toBe('true'),
     );
     root.querySelector<HTMLInputElement>('.fm-knowledge-folder-filter [role="checkbox"]')?.click();
     await vi.waitFor(() => expect(root.textContent).toContain('Include this folder?'));
@@ -5720,9 +5734,9 @@ describe('AppShell', () => {
       ).not.toContain('for semantic search'),
     );
     await vi.waitFor(() =>
-      expect(root.querySelector('.fm-semantic-enrolment-modal')?.getAttribute('aria-hidden')).toBe(
-        'true',
-      ),
+      expect(
+        root.querySelector('.fm-semantic-enrolment-modal')?.getAttribute('aria-hidden') ?? 'true',
+      ).toBe('true'),
     );
   });
 
@@ -7755,7 +7769,7 @@ describe('tabs per pane (task 0069)', () => {
     );
 
     await vi.waitFor(() => expect(activePane()?.querySelectorAll('[role="tab"]')).toHaveLength(1));
-    expect(closeLastTabDialog()?.getAttribute('aria-hidden')).toBe('true');
+    expect(closeLastTabDialog()?.getAttribute('aria-hidden') ?? 'true').toBe('true');
   });
 
   it('gates closing a pane down to zero tabs behind confirmation with Ctrl+W', async () => {
@@ -7803,7 +7817,7 @@ describe('tabs per pane (task 0069)', () => {
       ?.click();
     m.redraw.sync();
 
-    expect(closeLastTabDialog()?.getAttribute('aria-hidden')).toBe('true');
+    expect(closeLastTabDialog()?.getAttribute('aria-hidden') ?? 'true').toBe('true');
     expect(dispatchWorkspaceCommand).not.toHaveBeenCalledWith(
       expect.objectContaining({ type: 'closeTab' }),
       undefined,

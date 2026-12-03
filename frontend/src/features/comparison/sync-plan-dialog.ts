@@ -1,5 +1,6 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel, Select } from 'mithril-materialized';
+import { Select } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 
 import { t } from '../../i18n';
 import type { ComparisonStatus, SyncAction, SyncPlanItem } from '../../models';
@@ -85,7 +86,7 @@ export const SyncPlanDialog: FactoryComponent<SyncPlanDialogAttrs> = () => {
 
       const actionableCount = items.filter((item) => item.action !== 'skip').length;
 
-      return m(ModalPanel, {
+      return m(LazyModalPanel, {
         title: t('comparison', 'title'),
         className: 'fm-dense-modal fm-sync-plan-dialog',
         description: m('.fm-sync-plan-body', [

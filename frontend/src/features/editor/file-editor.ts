@@ -1,6 +1,7 @@
 import { linter } from '@codemirror/lint';
 import m, { type Component, type FactoryComponent } from 'mithril';
-import { FlatButton, IconButton, ModalPanel } from 'mithril-materialized';
+import { FlatButton, IconButton } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { sparklesIcon } from '../../components/tabler-icons';
 import { tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
@@ -91,7 +92,7 @@ const UnsavedChangesDialog: FactoryComponent<UnsavedChangesDialogAttrs> = () => 
 
   return {
     view: ({ attrs }) =>
-      m(ModalPanel, {
+      m(LazyModalPanel, {
         className: 'fm-file-editor-close-modal',
         title: t('editor', 'unsavedChanges'),
         description: m(

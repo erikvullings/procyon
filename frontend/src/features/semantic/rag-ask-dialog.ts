@@ -1,7 +1,8 @@
 import m, { type FactoryComponent } from 'mithril';
-import { IconButton, ModalPanel } from 'mithril-materialized';
+import { IconButton } from 'mithril-materialized';
 import { technicalTextInputAttrs } from '../../a11y/technical-text-input';
 import type { SemanticClient } from '../../api/client/semantic-client.ts';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { copyIcon, plusIcon } from '../../components/tabler-icons';
 import { tickBox } from '../../components/tick-box';
 import { tooltip } from '../../components/tooltip';
@@ -434,7 +435,7 @@ export const RagAskDialog: FactoryComponent<RagAskDialogAttrs> = () => {
     },
     onremove: () => abortController?.abort(),
     view: ({ attrs }) =>
-      m(ModalPanel, {
+      m(LazyModalPanel, {
         title: t('ragAsk', 'title'),
         className: 'fm-rag-ask-modal',
         isOpen: attrs.open,

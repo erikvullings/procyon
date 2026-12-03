@@ -1,7 +1,6 @@
 import m, { type FactoryComponent } from 'mithril';
 import {
   FlatButton,
-  ModalPanel,
   NumberInput,
   PasswordInput,
   Select,
@@ -9,6 +8,7 @@ import {
   TextInput,
   toast,
 } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 
 import './connection-editor.css';
 
@@ -1207,7 +1207,7 @@ export const ConnectionsManager: FactoryComponent<ConnectionsManagerAttrs> = () 
       cancelPendingOneDriveAuthorizations(attrs);
     },
     view: ({ attrs }) =>
-      m(ModalPanel, {
+      m(LazyModalPanel, {
         title: t('connections', 'title'),
         className: 'fm-connections-modal',
         description: mode.kind === 'list' ? renderList(attrs) : renderForm(mode.editingId),

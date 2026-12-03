@@ -1,5 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { t } from '../../i18n';
 
 export interface ArchiveEditDialogAttrs {
@@ -22,7 +22,7 @@ export interface ArchiveEditDialogAttrs {
  */
 export const ArchiveEditDialog: FactoryComponent<ArchiveEditDialogAttrs> = () => ({
   view: ({ attrs }) =>
-    m(ModalPanel, {
+    m(LazyModalPanel, {
       title: t('archiveEdit', 'title', { name: attrs.archiveName }),
       className: 'fm-dense-modal',
       description: m('div', [

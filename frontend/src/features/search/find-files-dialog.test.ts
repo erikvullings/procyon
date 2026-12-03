@@ -753,13 +753,16 @@ describe('FindFilesDialog', () => {
     open = true;
     m.redraw.sync();
 
-    expect(input.value).toBe('*.svg');
-    expect(document.activeElement).toBe(input);
-    expect(input.selectionStart).toBe(0);
-    expect(input.selectionEnd).toBe(input.value.length);
+    // A closed dialog is unmounted, so reopening renders a fresh input.
+    const reopened = document.querySelector<HTMLInputElement>('#find-files-query');
+    if (!reopened) throw new Error('input missing after reopen');
+    expect(reopened.value).toBe('*.svg');
+    expect(document.activeElement).toBe(reopened);
+    expect(reopened.selectionStart).toBe(0);
+    expect(reopened.selectionEnd).toBe(reopened.value.length);
 
     // Pressing Enter immediately re-runs the same search.
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    reopened.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     expect(onSearch).toHaveBeenCalledTimes(2);
     expect(onSearch).toHaveBeenLastCalledWith(expected);
   });

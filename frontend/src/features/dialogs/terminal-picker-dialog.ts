@@ -1,5 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { t } from '../../i18n';
 import type { TerminalApp } from '../../models';
 
@@ -20,7 +20,7 @@ function blurActive(): void {
 /** Lists the configured external terminals for "Open Terminal With..." (task 0127). */
 export const TerminalPickerDialog: FactoryComponent<TerminalPickerDialogAttrs> = () => ({
   view: ({ attrs }) =>
-    m(ModalPanel, {
+    m(LazyModalPanel, {
       title: t('terminalPicker', 'title'),
       className: 'fm-dense-modal',
       description:

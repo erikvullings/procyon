@@ -1,6 +1,7 @@
 import m, { type FactoryComponent, type VnodeDOM } from 'mithril';
-import { IconButton, ModalPanel, toast } from 'mithril-materialized';
+import { IconButton, toast } from 'mithril-materialized';
 import { technicalTextInputAttrs } from '../../a11y/technical-text-input';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { closeAllMenus, registerMenus } from '../../components/menu-coordinator';
 import {
   arrowsSortIcon,
@@ -2581,7 +2582,7 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                   typeaheadCtrl.prefix,
                 ),
           ]),
-          m(ModalPanel, {
+          m(LazyModalPanel, {
             className: 'fm-dense-modal fm-selection-mask-modal',
             title:
               selectionMaskCommand === 'deselectByMask'

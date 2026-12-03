@@ -3,7 +3,7 @@
  * while a session is turned into a note, and the review of a draft or proposal before it is saved.
  */
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import './notes.css';
 import type { ConnectionClient } from '../../api/client/connection-client';
 import type { SemanticClient } from '../../api/client/semantic-client';
@@ -158,7 +158,7 @@ export const NotesDialogs: FactoryComponent<NotesDialogsAttrs> = () => ({
       case 'closed':
         return undefined;
       case 'setup':
-        return m(ModalPanel, {
+        return m(LazyModalPanel, {
           title: t('notes', 'setupTitle'),
           className: 'fm-dense-modal fm-notes-modal',
           isOpen: true,
@@ -177,7 +177,7 @@ export const NotesDialogs: FactoryComponent<NotesDialogsAttrs> = () => ({
           ],
         });
       case 'enrol':
-        return m(ModalPanel, {
+        return m(LazyModalPanel, {
           title: t('notes', 'enrolTitle'),
           className: 'fm-dense-modal fm-notes-modal fm-semantic-enrolment-modal',
           isOpen: true,
@@ -199,7 +199,7 @@ export const NotesDialogs: FactoryComponent<NotesDialogsAttrs> = () => ({
           ]),
         });
       case 'drafting':
-        return m(ModalPanel, {
+        return m(LazyModalPanel, {
           title: t('notes', 'reviewNewTitle'),
           className: 'fm-dense-modal fm-notes-modal',
           isOpen: true,
@@ -211,7 +211,7 @@ export const NotesDialogs: FactoryComponent<NotesDialogsAttrs> = () => ({
           buttons: [{ label: t('notes', 'cancel'), onclick: close }],
         });
       case 'review':
-        return m(ModalPanel, {
+        return m(LazyModalPanel, {
           title:
             state.replace === undefined
               ? t('notes', 'reviewNewTitle')

@@ -1,5 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
 import type { ApplicationUninstallCandidate, Location } from '../../models';
@@ -85,7 +85,7 @@ export const ApplicationUninstallDialog: FactoryComponent<ApplicationUninstallDi
       wasOpen = attrs.open;
     },
     view: ({ attrs }) =>
-      m(ModalPanel, {
+      m(LazyModalPanel, {
         title: t('applicationUninstall', 'dialogTitle', { name: attrs.productName }),
         className: 'fm-dense-modal',
         description: m('.fm-application-uninstall', [

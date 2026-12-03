@@ -1,5 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { t } from '../../i18n';
 import {
   getLiveBindings,
@@ -72,7 +72,7 @@ export const ShortcutsHelpDialog: FactoryComponent<ShortcutsHelpDialogAttrs> = (
           ? []
           : bindings.filter(({ binding }) => binding.shortcut === capturedShortcut);
 
-      return m(ModalPanel, {
+      return m(LazyModalPanel, {
         title: t('keybindingsHelp', 'title'),
         className: 'fm-shortcuts-help-modal',
         description: m('.fm-shortcuts-help-body', [

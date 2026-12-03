@@ -1,5 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { t } from '../../i18n';
 
 export interface SpotlightCommentDialogAttrs {
@@ -44,7 +44,7 @@ export const SpotlightCommentDialog: FactoryComponent<SpotlightCommentDialogAttr
       wasOpen = attrs.open;
     },
     view: ({ attrs }) =>
-      m(ModalPanel, {
+      m(LazyModalPanel, {
         title: t('entryMetadata', 'commentTitle', { name: attrs.entryName }),
         className: 'fm-dense-modal',
         description: m('label.fm-spotlight-comment-field', [

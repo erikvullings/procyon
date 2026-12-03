@@ -1,5 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { t } from '../../i18n';
 
 export interface ArchivePasswordDialogAttrs {
@@ -46,7 +46,7 @@ export const ArchivePasswordDialog: FactoryComponent<ArchivePasswordDialogAttrs>
       wasInvalid = attrs.invalid;
     },
     view: ({ attrs }) =>
-      m(ModalPanel, {
+      m(LazyModalPanel, {
         title: attrs.invalid
           ? t('archivePassword', 'invalidTitle')
           : t('archivePassword', 'requiredTitle'),

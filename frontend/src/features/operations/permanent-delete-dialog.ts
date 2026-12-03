@@ -1,5 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { t } from '../../i18n';
 import type { Location } from '../../models';
 import { type EntryFormatSettings, formatEntrySize } from '../entry-formatting/entry-formatting';
@@ -64,7 +64,7 @@ export const PermanentDeleteDialog: FactoryComponent<PermanentDeleteDialogAttrs>
         attrs.totalBytes === undefined
           ? undefined
           : formatEntrySize({ kind: 'file', size: attrs.totalBytes }, attrs.formatSettings);
-      return m(ModalPanel, {
+      return m(LazyModalPanel, {
         className: 'fm-permanent-delete-modal',
         title: t('operation', 'confirmDeleteTitle'),
         description: m(

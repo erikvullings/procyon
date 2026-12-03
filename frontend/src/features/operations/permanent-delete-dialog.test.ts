@@ -130,7 +130,9 @@ describe('PermanentDeleteDialog', () => {
     m.redraw.sync();
 
     expect(onConfirm).toHaveBeenCalledOnce();
-    expect(root.querySelector('[role="dialog"]')?.getAttribute('aria-hidden')).toBe('true');
+    expect(root.querySelector('[role="dialog"]')?.getAttribute('aria-hidden') ?? 'true').toBe(
+      'true',
+    );
   });
 
   it('closes immediately when confirming before planning finishes', () => {
@@ -157,7 +159,9 @@ describe('PermanentDeleteDialog', () => {
     root.querySelector<HTMLButtonElement>('.fm-permanent-delete-confirm')?.click();
     m.redraw.sync();
     expect(onConfirm).toHaveBeenCalledOnce();
-    expect(root.querySelector('[role="dialog"]')?.getAttribute('aria-hidden')).toBe('true');
+    expect(root.querySelector('[role="dialog"]')?.getAttribute('aria-hidden') ?? 'true').toBe(
+      'true',
+    );
     open = false;
     m.redraw.sync();
     open = true;

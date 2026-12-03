@@ -1,6 +1,6 @@
 import m, { type FactoryComponent, type Vnode } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
 import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { tickBox } from '../../components/tick-box';
 import { errorText, t } from '../../i18n';
 import type {
@@ -401,7 +401,7 @@ export const ChangeAttributesDialog: FactoryComponent<ChangeAttributesDialogAttr
     },
     view: ({ attrs }) => {
       const change = pending(attrs);
-      return m(ModalPanel, {
+      return m(LazyModalPanel, {
         title: t('attributes', 'title'),
         className: 'fm-dense-modal',
         description: body(attrs),

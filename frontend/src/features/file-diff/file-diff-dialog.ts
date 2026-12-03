@@ -1,6 +1,6 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
 import type { OperationClient } from '../../api/client/operation-client.ts';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { errorText, t } from '../../i18n';
 import type { DiffRow, DiffSegment, FileDiffResult, Location } from '../../models';
 import { calculateVisibleWindow, scrollOffsetForIndex } from '../directory-table/windowing';
@@ -261,7 +261,7 @@ export const FileDiffDialog: FactoryComponent<FileDiffDialogAttrs> = () => {
     onremove: () => abort?.abort(),
     view: ({ attrs }) => {
       const request = attrs.request;
-      return m(ModalPanel, {
+      return m(LazyModalPanel, {
         title: t('fileDiff', 'title'),
         className: 'fm-dense-modal fm-file-diff-modal',
         description:

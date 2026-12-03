@@ -1,5 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { t } from '../../i18n';
 
 /** Confirmation gate for closing a pane's only remaining tab (spec §37). */
@@ -11,7 +11,7 @@ export interface CloseLastTabDialogAttrs {
 
 export const CloseLastTabDialog: FactoryComponent<CloseLastTabDialogAttrs> = () => ({
   view: ({ attrs }) =>
-    m(ModalPanel, {
+    m(LazyModalPanel, {
       title: t('closeLastTab', 'title'),
       description: m('p', t('closeLastTab', 'message')),
       isOpen: attrs.open,

@@ -1,5 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { t } from '../../i18n';
 import type { Location } from '../../models/location';
 import { validateEntryName } from '../operations/create-directory-dialog';
@@ -78,7 +78,7 @@ export const SavePlaylistDialog: FactoryComponent<SavePlaylistDialogAttrs> = () 
       wasOpen = open;
     },
     view: ({ attrs }) =>
-      m(ModalPanel, {
+      m(LazyModalPanel, {
         title: t('playlistExport', 'title'),
         className: 'fm-dense-modal',
         description: m('.fm-save-playlist', [

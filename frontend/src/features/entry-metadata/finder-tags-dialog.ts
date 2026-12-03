@@ -1,5 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { t } from '../../i18n';
 import type { FinderTag } from '../../models';
 import { FinderTagsEditor } from './finder-tags-editor';
@@ -16,7 +16,7 @@ export interface FinderTagsDialogAttrs {
  * editing markup lives in the shared {@link FinderTagsEditor}; this dialog is just its modal shell. */
 export const FinderTagsDialog: FactoryComponent<FinderTagsDialogAttrs> = () => ({
   view: ({ attrs }) =>
-    m(ModalPanel, {
+    m(LazyModalPanel, {
       title: t('entryMetadata', 'tagsTitle', { name: attrs.entryName }),
       className: 'fm-dense-modal',
       description: m(FinderTagsEditor, {

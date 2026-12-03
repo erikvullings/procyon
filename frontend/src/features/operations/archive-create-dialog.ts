@@ -1,5 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { t } from '../../i18n';
 import type { Location } from '../../models';
 import { affectedItems } from './affected-items';
@@ -72,7 +72,7 @@ export const ArchiveCreateDialog: FactoryComponent<ArchiveCreateDialogAttrs> = (
         blurActive();
         attrs.onCancel();
       };
-      return m(ModalPanel, {
+      return m(LazyModalPanel, {
         title: attrs.moveSources
           ? t('archiveCreate', 'moveTitle')
           : t('archiveCreate', 'createTitle'),

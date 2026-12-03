@@ -1,7 +1,7 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
 import type { ConnectionClient } from '../../api/client/connection-client.ts';
 import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { tickBox } from '../../components/tick-box';
 import { errorText, geoMessageText, t } from '../../i18n';
 import type {
@@ -179,7 +179,7 @@ export const MinifyGeoDialog: FactoryComponent<MinifyGeoDialogAttrs> = () => {
           ? undefined
           : percentSmaller(preview.originalBytes, preview.minifiedBytes);
       const length = preview === undefined ? undefined : lengthChange(preview);
-      return m(ModalPanel, {
+      return m(LazyModalPanel, {
         title: t('geoMinify', 'title'),
         className: 'fm-dense-modal fm-geo-minify-modal',
         description:

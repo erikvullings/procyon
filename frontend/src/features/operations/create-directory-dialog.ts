@@ -1,5 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { t } from '../../i18n';
 import { focusAndSelect } from './focus-select';
 
@@ -100,7 +100,7 @@ export const CreateDirectoryDialog: FactoryComponent<CreateDirectoryDialogAttrs>
       wasOpen = attrs.open;
     },
     view: ({ attrs }) =>
-      m(ModalPanel, {
+      m(LazyModalPanel, {
         title: t('operation', 'newFolder'),
         className: 'fm-dense-modal',
         description: m('label.fm-create-directory-field', [

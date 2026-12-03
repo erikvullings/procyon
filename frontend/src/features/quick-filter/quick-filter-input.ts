@@ -99,6 +99,28 @@ export const QuickFilterInput: FactoryComponent<QuickFilterInputAttrs> = () => {
             }
           },
         }),
+        // First after the input, so the way out is the first control seen once text is typed.
+        tooltip(
+          t('quickFilter', 'clear'),
+          m(
+            'button.fm-quick-filter-clear',
+            {
+              type: 'button',
+              'aria-label': t('quickFilter', 'clear'),
+              // Keep focus in the input on pointer press so its blur doesn't commit before clearing.
+              onmousedown: (event: MouseEvent) => event.preventDefault(),
+              onclick: () => close(attrs),
+              onkeydown: (event: KeyboardEvent) => {
+                event.stopPropagation();
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  close(attrs);
+                }
+              },
+            },
+            closeIcon({ size: 14 }),
+          ),
+        ),
         attrs.advanced === undefined
           ? undefined
           : tooltip(
@@ -167,27 +189,6 @@ export const QuickFilterInput: FactoryComponent<QuickFilterInputAttrs> = () => {
                 attrs.matchMode === 'fuzzy' ? sparklesIcon({ size: 14 }) : searchIcon({ size: 14 }),
               ),
             ),
-        tooltip(
-          t('quickFilter', 'clear'),
-          m(
-            'button.fm-quick-filter-clear',
-            {
-              type: 'button',
-              'aria-label': t('quickFilter', 'clear'),
-              // Keep focus in the input on pointer press so its blur doesn't commit before clearing.
-              onmousedown: (event: MouseEvent) => event.preventDefault(),
-              onclick: () => close(attrs),
-              onkeydown: (event: KeyboardEvent) => {
-                event.stopPropagation();
-                if (event.key === 'Escape') {
-                  event.preventDefault();
-                  close(attrs);
-                }
-              },
-            },
-            closeIcon({ size: 14 }),
-          ),
-        ),
       ]),
   };
 };

@@ -1,5 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { t } from '../../i18n';
 import type {
   ComparisonCriteria,
@@ -384,7 +384,7 @@ export const SyncProfilesDialog: FactoryComponent<SyncProfilesDialogAttrs> = () 
   return {
     view: ({ attrs }) => {
       if (!attrs.open && draft !== undefined) draft = undefined;
-      return m(ModalPanel, {
+      return m(LazyModalPanel, {
         title: t('syncProfiles', 'title'),
         className: 'fm-dense-modal fm-sync-profiles-dialog',
         description: draft === undefined ? list(attrs) : editor(attrs, draft),

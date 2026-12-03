@@ -1,5 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { errorText, t } from '../../i18n';
 import type {
   LinkKind,
@@ -245,7 +245,7 @@ export const CreateLinkDialog: FactoryComponent<CreateLinkDialogAttrs> = () => {
     oncreate: ({ attrs }) => syncRequest(attrs),
     onupdate: ({ attrs }) => syncRequest(attrs),
     view: ({ attrs }) =>
-      m(ModalPanel, {
+      m(LazyModalPanel, {
         title: dialogTitle(options),
         className: 'fm-dense-modal',
         description: m('.fm-create-directory-field', body(attrs)),

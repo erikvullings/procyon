@@ -1,5 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { t } from '../../i18n';
 import type { CsvGeoInfo, CsvGeoOptions } from '../../models';
 
@@ -68,7 +68,7 @@ export const CsvGeoDialog: FactoryComponent<CsvGeoDialogAttrs> = () => {
       }
       wasOpen = attrs.open;
       const usesWkt = wktColumn !== '';
-      return m(ModalPanel, {
+      return m(LazyModalPanel, {
         title: t('geoCsv', 'title'),
         className: 'fm-dense-modal',
         description: m('.fm-geo-csv-dialog', [

@@ -1,6 +1,6 @@
 import m, { type FactoryComponent, type VnodeDOM } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
 import type { ConnectionClient } from '../../api/client/connection-client.ts';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { t } from '../../i18n';
 import type { AppUpdateInfo, AppUpdateProgress } from '../../models';
 import { busyButtonAttrs } from './busy-button';
@@ -51,7 +51,7 @@ export const AppUpdateDialog: FactoryComponent<AppUpdateDialogAttrs> = () => {
 
   return {
     view: ({ attrs }) =>
-      m(ModalPanel, {
+      m(LazyModalPanel, {
         className: 'fm-app-update-modal',
         title: t('settings', 'updateReadyTitle'),
         description:

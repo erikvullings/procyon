@@ -1,5 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { t } from '../../i18n';
 import { validateEntryName } from './create-directory-dialog';
 
@@ -56,7 +56,7 @@ export const CreateFileDialog: FactoryComponent<CreateFileDialogAttrs> = () => {
       wasOpen = attrs.open;
     },
     view: ({ attrs }) =>
-      m(ModalPanel, {
+      m(LazyModalPanel, {
         title: t('operation', 'newFile'),
         className: 'fm-dense-modal',
         description: m('label.fm-create-directory-field', [

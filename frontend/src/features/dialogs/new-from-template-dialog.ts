@@ -1,5 +1,5 @@
 import m, { type Children, type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { t } from '../../i18n';
 import type { FileTemplateEntry } from '../../models';
 import { validateEntryName } from '../operations/create-directory-dialog';
@@ -102,7 +102,7 @@ export const NewFromTemplateDialog: FactoryComponent<NewFromTemplateDialogAttrs>
           : attrs.templates.find((candidate) => candidate.id === attrs.preselectId);
       const error = fileName === '' ? undefined : validateEntryName(fileName);
       const canCreate = selectedId !== undefined && fileName !== '' && error === undefined;
-      return m(ModalPanel, {
+      return m(LazyModalPanel, {
         // Named after the chosen template, so the modal needs no line of its own for it (task 0312).
         title:
           chosen === undefined

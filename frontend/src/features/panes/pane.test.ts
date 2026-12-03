@@ -2606,6 +2606,13 @@ describe('Pane quick filter', () => {
     expect(document.activeElement).toBe(input);
   });
 
+  it('puts the clear button first among the filter controls', () => {
+    mount(attrs({ filterOpen: true, filterQuery: 'one' }));
+    const buttons = Array.from(root.querySelectorAll<HTMLButtonElement>('.fm-quick-filter button'));
+    expect(buttons.length).toBeGreaterThan(1);
+    expect(buttons[0]?.classList.contains('fm-quick-filter-clear')).toBe(true);
+  });
+
   it('reports typed input, commit and close through the matching callbacks', () => {
     const onFilterQueryChange = vi.fn();
     const onFilterCommit = vi.fn();

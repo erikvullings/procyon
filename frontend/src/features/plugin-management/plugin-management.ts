@@ -1,5 +1,6 @@
 import m, { type FactoryComponent } from 'mithril';
-import { FlatButton, ModalPanel, Switch } from 'mithril-materialized';
+import { FlatButton, Switch } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 
 import { t } from '../../i18n';
 import type { PluginDescriptor, PluginId, PluginLogEntry, PluginPermissions } from '../../models';
@@ -165,7 +166,7 @@ export const PluginManagement: FactoryComponent<PluginManagementAttrs> = () => {
                     ),
               ]),
             ),
-        m(ModalPanel, {
+        m(LazyModalPanel, {
           title:
             viewedPlugin === undefined
               ? t('pluginManagement', 'pluginLog')

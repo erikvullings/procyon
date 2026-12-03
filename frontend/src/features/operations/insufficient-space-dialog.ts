@@ -1,5 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { t } from '../../i18n';
 import {
   DEFAULT_ENTRY_FORMAT_SETTINGS,
@@ -21,7 +21,7 @@ function size(bytes: number): string {
 export const InsufficientSpaceDialog: FactoryComponent<InsufficientSpaceDialogAttrs> = () => ({
   view: ({ attrs }) => {
     const shortfall = attrs.shortfall;
-    return m(ModalPanel, {
+    return m(LazyModalPanel, {
       title: t('spaceGuard', 'title'),
       description:
         shortfall === undefined

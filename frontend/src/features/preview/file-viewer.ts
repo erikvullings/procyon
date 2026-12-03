@@ -1,6 +1,7 @@
 import { EditorView } from '@codemirror/view';
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel, PaginationControls, Select, Skeleton } from 'mithril-materialized';
+import { PaginationControls, Select, Skeleton } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import {
   closeIcon,
   copyIcon,
@@ -2382,7 +2383,7 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                 ],
               )
             : undefined,
-          m(ModalPanel, {
+          m(LazyModalPanel, {
             title: t('viewer', 'openExternalLinkTitle'),
             description: m(
               'p',

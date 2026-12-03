@@ -1,5 +1,6 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel, NumberInput, Select, TextInput } from 'mithril-materialized';
+import { NumberInput, Select, TextInput } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { tickBox } from '../../components/tick-box';
 import { errorText, t } from '../../i18n';
 import type { MultiRenamePreset } from '../../models';
@@ -240,7 +241,7 @@ export const MultiRenameDialog: FactoryComponent<MultiRenameDialogAttrs> = () =>
             }));
       const canApply = searchError === undefined && canApplyRenamePlan(plan);
 
-      return m(ModalPanel, {
+      return m(LazyModalPanel, {
         id: 'multi-rename-dialog',
         title: t('multiRename', 'title', { count: attrs.entries.length }),
         className: 'fm-multi-rename-modal',

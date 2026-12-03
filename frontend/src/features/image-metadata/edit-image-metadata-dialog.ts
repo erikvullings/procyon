@@ -1,5 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
 import type { ImageMetadataEdit, Location } from '../../models';
@@ -140,7 +140,7 @@ export const EditImageMetadataDialog: FactoryComponent<EditImageMetadataDialogAt
       const plain = everything;
       const rich = attrs.request?.richFields === true && !everything;
       const edit = buildImageMetadataEdit({ ...form, cleared });
-      return m(ModalPanel, {
+      return m(LazyModalPanel, {
         title: t('imageEdit', 'title'),
         className: 'fm-dense-modal',
         description: m('.fm-image-edit', [

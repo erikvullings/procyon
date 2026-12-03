@@ -1,6 +1,6 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
 import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { errorText, reasonText, t } from '../../i18n';
 import type { InspectSplitSetResult, Location } from '../../models';
 
@@ -88,7 +88,7 @@ export const CombineFilesDialog: FactoryComponent<CombineFilesDialogAttrs> = () 
     view: ({ attrs }) => {
       const request = attrs.request;
       const loading = request !== undefined && set === undefined && failure === undefined;
-      return m(ModalPanel, {
+      return m(LazyModalPanel, {
         title: t('splitCombine', 'combineTitle'),
         className: 'fm-dense-modal',
         description:

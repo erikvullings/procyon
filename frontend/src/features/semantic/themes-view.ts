@@ -3,14 +3,13 @@ import {
   Button,
   FlatButton,
   IconButton,
-  ModalPanel,
   RadioButtons,
   Select,
   Skeleton,
   TextInput,
 } from 'mithril-materialized';
-
 import type { SemanticClient } from '../../api/client/semantic-client.ts';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import {
   chevronDownIcon,
   chevronUpIcon,
@@ -1020,7 +1019,7 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
         ]),
         dialog === undefined
           ? undefined
-          : m(ModalPanel, {
+          : m(LazyModalPanel, {
               className: 'fm-dense-modal fm-themes-dialog',
               title:
                 dialog === 'folders' ? t('themes', 'foldersHeading') : t('themes', 'exportTitle'),

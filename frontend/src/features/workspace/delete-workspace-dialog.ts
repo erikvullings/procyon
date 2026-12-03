@@ -1,5 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
-import { ModalPanel } from 'mithril-materialized';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { t } from '../../i18n';
 
 export interface DeleteWorkspaceDialogAttrs {
@@ -12,7 +12,7 @@ export interface DeleteWorkspaceDialogAttrs {
 /** Destructive-deletion confirmation, mirroring `CloseLastTabDialog`'s pattern. */
 export const DeleteWorkspaceDialog: FactoryComponent<DeleteWorkspaceDialogAttrs> = () => ({
   view: ({ attrs }) =>
-    m(ModalPanel, {
+    m(LazyModalPanel, {
       className: 'fm-dense-modal fm-delete-workspace-modal',
       title: t('workspace', 'deleteTitle'),
       description: m(
