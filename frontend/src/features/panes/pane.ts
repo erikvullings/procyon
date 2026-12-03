@@ -1,6 +1,7 @@
 import m, { type FactoryComponent, type VnodeDOM } from 'mithril';
 import { IconButton, ModalPanel, toast } from 'mithril-materialized';
 import { technicalTextInputAttrs } from '../../a11y/technical-text-input';
+import { closeAllMenus, registerMenus } from '../../components/menu-coordinator';
 import {
   arrowsSortIcon,
   favouriteStarFilledIcon,
@@ -766,6 +767,17 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
   let favouritesPreviousFocus: HTMLElement | undefined;
   let viewMenuOpen = false;
   let sortMenuOpen = false;
+  const menuOwner = {};
+  /** Shuts every popup of this pane (favourites, view, sort, breadcrumb subfolders). */
+  function closePaneMenus(): void {
+    // Not `closeFavourites`: that returns focus, which would pull it out of a dialog that just opened.
+    favouritesOpen = false;
+    favouritesPreviousFocus = undefined;
+    viewMenuOpen = false;
+    sortMenuOpen = false;
+    subfolderMenu = undefined;
+  }
+  const unregisterMenus = registerMenus(menuOwner, closePaneMenus);
   let selectionMaskCommand: 'selectByMask' | 'deselectByMask' | undefined;
   let selectionMask = DEFAULT_SELECTION_MASK;
   let selectionMaskNeedsFocus = false;
@@ -847,6 +859,7 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
   }
 
   function openFavourites(attrs: PaneAttrs): void {
+    closeAllMenus();
     favouritesPreviousFocus = document.activeElement as HTMLElement;
     favouriteLabel = attrs.favourites.defaultLabel ?? defaultFavouriteLabel(attrs.path);
     favouriteError = undefined;
@@ -947,6 +960,7 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
       closeSubfolderMenu();
       return;
     }
+    closeAllMenus();
     const rect = anchor.getBoundingClientRect();
     const menu = {
       path: segment.path,
@@ -1003,6 +1017,7 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
   return {
     onremove: () => {
       typeaheadCtrl.clearTimer();
+      unregisterMenus();
     },
     view: ({ attrs }) => {
       currentMatchMode = attrs.filter.matchMode;
@@ -2045,7 +2060,9 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                     'aria-haspopup': 'menu',
                     'aria-expanded': String(viewMenuOpen),
                     onclick: () => {
-                      viewMenuOpen = !viewMenuOpen;
+                      const opening = !viewMenuOpen;
+                      if (opening) closeAllMenus();
+                      viewMenuOpen = opening;
                     },
                   },
                   (attrs.tableConfig.viewMode ?? 'table') === 'table'
@@ -2146,7 +2163,9 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                         'aria-haspopup': 'menu',
                         'aria-expanded': String(sortMenuOpen),
                         onclick: () => {
-                          sortMenuOpen = !sortMenuOpen;
+                          const opening = !sortMenuOpen;
+                          if (opening) closeAllMenus();
+                          sortMenuOpen = opening;
                           m.redraw();
                         },
                       },

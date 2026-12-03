@@ -1,3 +1,4 @@
+import { closeAllMenus } from '../../components/menu-coordinator';
 import type {
   ActionDescriptor,
   Connection,
@@ -128,6 +129,7 @@ export interface NativeMenuDispatchContext {
  * channel. A stale id from a menu the backend hasn't rebuilt yet is a silent no-op, never a throw.
  */
 export function dispatchNativeMenuAction(context: NativeMenuDispatchContext, id: string): void {
+  closeAllMenus();
   if (id === OPEN_SETTINGS_MENU_ID) {
     context.openSettingsDialog();
     return;

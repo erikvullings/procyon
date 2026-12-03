@@ -1,6 +1,7 @@
 import m from 'mithril';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MockFileManagerClient } from '../../api/client/mock-file-manager-client';
+import { closeAllMenus } from '../../components/menu-coordinator';
 import type { KeybindingRuntime } from '../../keybindings/dispatcher';
 import type {
   ActionDescriptor,
@@ -662,6 +663,22 @@ describe('Pane view-mode menu', () => {
 
     expect(onViewModeChange).toHaveBeenCalledWith('grid', 'medium');
     expect(root.querySelector('.fm-view-mode-menu')).toBeNull();
+  });
+
+  it('closes the view menu when favourites or a dialog opens, and on a menu opened elsewhere', async () => {
+    mount(attrs({}));
+    root.querySelector<HTMLButtonElement>('.fm-pane-view-mode')?.click();
+    m.redraw.sync();
+    expect(root.querySelector('.fm-view-mode-menu')).not.toBeNull();
+
+    root.querySelector<HTMLButtonElement>('.fm-pane-tab-favourites')?.click();
+    m.redraw.sync();
+    expect(root.querySelector('.fm-view-mode-menu')).toBeNull();
+    expect(root.querySelector('.fm-favourites-menu')).not.toBeNull();
+
+    closeAllMenus();
+    m.redraw.sync();
+    expect(root.querySelector('.fm-favourites-menu')).toBeNull();
   });
 
   it('marks the active option checked and shows the grid icon once in grid mode', () => {

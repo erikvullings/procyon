@@ -201,6 +201,11 @@ import { applyActiveTheme } from '../themes/apply-theme';
 import '../features/toolbar/command-sidebar.css';
 import { actionIcon } from '../components/action-icons';
 import {
+  closeAllMenus,
+  installModalMenuCloser,
+  registerMenus,
+} from '../components/menu-coordinator';
+import {
   limitInlineActions,
   missingToolbarControl,
   nextVisibleCount,
@@ -495,6 +500,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   treeWiring = createTreeWiring(shellState, core);
   settingsWiring = createSettingsWiring(shellState, core);
   miscWiring = createMiscWiring(shellState, core);
+  // The shell's own popups: background activity and the workspace switcher.
+  registerMenus(shellState, () => {
+    shellState.activityOpen = false;
+    if (shellState.workspaceDisclosureElement !== undefined) {
+      shellState.workspaceDisclosureElement.open = false;
+    }
+  });
+  installModalMenuCloser();
   function closeActivityOnOutsidePointer(event: PointerEvent): void {
     if (!shellState.activityOpen || (event.target as Element).closest('.fm-activity-anchor'))
       return;
@@ -4703,7 +4716,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                         'aria-controls': 'fm-activity-popover',
                         title: activityStatusLabel,
                         onclick: () => {
-                          shellState.activityOpen = !shellState.activityOpen;
+                          const opening = !shellState.activityOpen;
+                          if (opening) closeAllMenus();
+                          shellState.activityOpen = opening;
                         },
                       },
                       [
@@ -4888,8 +4903,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                   }),
                   onclick: () => {
                     if (shellState.workspaceDisclosureElement !== undefined) {
-                      shellState.workspaceDisclosureElement.open =
-                        !shellState.workspaceDisclosureElement.open;
+                      const opening = !shellState.workspaceDisclosureElement.open;
+                      if (opening) closeAllMenus();
+                      shellState.workspaceDisclosureElement.open = opening;
                     }
                   },
                 },

@@ -1,4 +1,5 @@
 import { toast } from 'mithril-materialized';
+import { closeAllMenus } from '../../components/menu-coordinator';
 import { t } from '../../i18n';
 import {
   dispatchKeybinding,
@@ -2026,7 +2027,13 @@ export function dispatchGlobalKeydown(
       !event.metaKey &&
       event.key.toUpperCase() === 'F4',
   };
-  return runKeydownRoutes(ACTION_KEYDOWN_ROUTES, context, event, state);
+  const route = runKeydownRoutes(ACTION_KEYDOWN_ROUTES, context, event, state);
+  // A command chord (function key, or one with Ctrl/Cmd/Alt) leaves no popup menu open behind its
+  // result; plain keys such as the arrows still drive an open menu.
+  const commandChord =
+    event.ctrlKey || event.metaKey || event.altKey || /^F\d{1,2}$/.test(event.key);
+  if (route !== undefined && commandChord) closeAllMenus();
+  return route;
 }
 
 /** Cross-platform embedded-terminal chord, with F12 reserved for the desktop host. */
