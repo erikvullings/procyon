@@ -23,6 +23,14 @@ pub enum TagColorDto {
     Blue,
     /// Purple.
     Purple,
+    /// Pink.
+    Pink,
+    /// Teal.
+    Teal,
+    /// Brown.
+    Brown,
+    /// Indigo.
+    Indigo,
     /// Gray.
     Gray,
 }

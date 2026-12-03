@@ -1,5 +1,6 @@
 import { t } from '../../i18n';
 import type { FinderTagColor } from '../../models';
+import type { TagColor } from '../../models/file-tags';
 
 /** Finder's seven built-in label colors, in the order Finder's own Tags menu lists them, mapped
  * to the matching CSS custom property (defined once in `themes/theme.css`, task 0136) for
@@ -18,6 +19,14 @@ export const FINDER_TAG_COLOR_SWATCHES: ReadonlyMap<
   ['gray', 'var(--fm-finder-tag-gray)'],
 ]);
 
+/** Colours only Procyon's own tags offer; Finder has no such labels. */
+const PROCYON_TAG_COLOR_SWATCHES: ReadonlyMap<string, string> = new Map([
+  ['pink', 'var(--fm-tag-pink)'],
+  ['teal', 'var(--fm-tag-teal)'],
+  ['brown', 'var(--fm-tag-brown)'],
+  ['indigo', 'var(--fm-tag-indigo)'],
+]);
+
 /** Every assignable color, "none" first - matches the order a color picker should offer them. */
 export const FINDER_TAG_COLORS: readonly FinderTagColor[] = [
   'none',
@@ -25,8 +34,12 @@ export const FINDER_TAG_COLORS: readonly FinderTagColor[] = [
 ];
 
 /** CSS color for a tag's swatch/badge dot, or `undefined` for no color (nothing to paint). */
-export function finderTagColorSwatch(color: FinderTagColor): string | undefined {
-  return color === 'none' ? undefined : FINDER_TAG_COLOR_SWATCHES.get(color);
+export function finderTagColorSwatch(color: FinderTagColor | TagColor): string | undefined {
+  if (color === 'none') return undefined;
+  return (
+    FINDER_TAG_COLOR_SWATCHES.get(color as Exclude<FinderTagColor, 'none'>) ??
+    PROCYON_TAG_COLOR_SWATCHES.get(color)
+  );
 }
 
 /** Human-readable label for a color option, e.g. in a picker. */

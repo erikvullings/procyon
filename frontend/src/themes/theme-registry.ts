@@ -111,6 +111,11 @@ export const FIXED_COLOURS = {
   '--fm-finder-tag-blue': '#5596f6',
   '--fm-finder-tag-purple': '#b767cc',
   '--fm-finder-tag-gray': '#a1a1a1',
+  // Extra colours only Procyon's own tags offer (Finder has seven).
+  '--fm-tag-pink': '#ff6fae',
+  '--fm-tag-teal': '#2bb7a9',
+  '--fm-tag-brown': '#a2754a',
+  '--fm-tag-indigo': '#5e5ce6',
   '--fm-window-close-hover': '#c42b1c',
   // Okabe-Ito, colour-blind safe, for the corpus themes map.
   '--fm-theme-0': '#0072b2',

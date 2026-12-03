@@ -38,6 +38,10 @@ pub(crate) enum TagColor {
     Green,
     Blue,
     Purple,
+    Pink,
+    Teal,
+    Brown,
+    Indigo,
     Gray,
 }
 
@@ -411,6 +415,10 @@ impl From<TagColor> for fm_transport_dto::TagColorDto {
             TagColor::Green => Self::Green,
             TagColor::Blue => Self::Blue,
             TagColor::Purple => Self::Purple,
+            TagColor::Pink => Self::Pink,
+            TagColor::Teal => Self::Teal,
+            TagColor::Brown => Self::Brown,
+            TagColor::Indigo => Self::Indigo,
             TagColor::Gray => Self::Gray,
         }
     }
@@ -426,6 +434,10 @@ impl From<fm_transport_dto::TagColorDto> for TagColor {
             Dto::Green => Self::Green,
             Dto::Blue => Self::Blue,
             Dto::Purple => Self::Purple,
+            Dto::Pink => Self::Pink,
+            Dto::Teal => Self::Teal,
+            Dto::Brown => Self::Brown,
+            Dto::Indigo => Self::Indigo,
             Dto::Gray => Self::Gray,
         }
     }

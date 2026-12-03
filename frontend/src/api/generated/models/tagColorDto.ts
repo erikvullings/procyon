@@ -16,5 +16,9 @@ export const TagColorDto = {
   green: 'green',
   blue: 'blue',
   purple: 'purple',
+  pink: 'pink',
+  teal: 'teal',
+  brown: 'brown',
+  indigo: 'indigo',
   gray: 'gray',
 } as const;

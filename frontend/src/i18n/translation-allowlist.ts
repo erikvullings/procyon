@@ -13,6 +13,7 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'action.quickLook': 'all',
   // Git's own command names and the operation titles built from them.
   'fileTags.orange': ['de', 'fr'],
+  'fileTags.indigo': ['nl', 'de', 'fr'],
   'fileTags.title': ['de'],
   'fileTags.sidebar': ['de'],
   'git.pull': 'all',

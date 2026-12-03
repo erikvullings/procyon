@@ -1,7 +1,18 @@
 import type { Location } from './location';
 
 /** The fixed palette a tag picks its colour from (task 0330). */
-export type TagColor = 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'gray';
+export type TagColor =
+  | 'red'
+  | 'orange'
+  | 'yellow'
+  | 'green'
+  | 'blue'
+  | 'purple'
+  | 'pink'
+  | 'teal'
+  | 'brown'
+  | 'indigo'
+  | 'gray';
 
 /** The palette, in display order. */
 export const TAG_COLORS: readonly TagColor[] = [
@@ -11,6 +22,10 @@ export const TAG_COLORS: readonly TagColor[] = [
   'green',
   'blue',
   'purple',
+  'pink',
+  'teal',
+  'brown',
+  'indigo',
   'gray',
 ];
 
