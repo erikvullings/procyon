@@ -1,6 +1,6 @@
 # 0336 Terminal assistant: session, full context and agent loop
 
-Status: in_progress
+Status: done
 Priority: medium
 Subsystem: backend, frontend, settings
 Depends on: 0126, 0322, 0324, 0333
@@ -185,3 +185,6 @@ Phase 4 — `run_command` with approval, exit code and output returned to the lo
   Down past the newest restores the draft); other lines keep the shell's own history.
 - Setting `terminalHideFunctionKeys` (default on): the function-key bar is hidden while the
   terminal is open, giving the terminal the room.
+
+- 2026-12-03: verified manually in the Tauri app by the user using `docs/testing/terminal-assistant-manual.md`
+  (most steps; not every shell/endpoint combination was exercised). Marked done.
