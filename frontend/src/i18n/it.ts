@@ -108,6 +108,7 @@ export const it = {
     showActivity: 'Mostra attività in background',
     openOperation: "Apri l'operazione",
     openSemanticStatus: 'Apri impostazioni semantiche',
+    dismissIndexingWarning: "Ignora l'avviso",
     movingFolder: 'Spostamento…',
     deletingFolder: 'Eliminazione…',
     folderOperationPaused: 'Operazione in pausa',

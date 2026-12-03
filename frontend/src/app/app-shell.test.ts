@@ -2393,6 +2393,30 @@ describe('AppShell', () => {
     await vi.waitFor(() => expect(root.querySelector('.fm-activity-count')).toBeNull());
   });
 
+  it('clears a failed indexing warning from its trash button without opening settings', async () => {
+    const client = new MockFileManagerClient();
+    m.mount(root, { view: () => m(AppShell, { runtime: 'mock', client }) });
+    await vi.waitFor(() => expect(root.textContent).toContain('Documents'));
+    client.emit({
+      eventId: 812,
+      timestamp: new Date().toISOString(),
+      payload: {
+        type: 'semantic.ingestionProgress',
+        jobId: 'root:failed-dismiss',
+        stage: 'failed',
+        completed: 0,
+        total: 0,
+        errors: 1,
+      },
+    });
+    await vi.waitFor(() => expect(root.querySelector('.fm-activity-failed')).not.toBeNull());
+    root.querySelector<HTMLButtonElement>('.fm-activity-failed')?.click();
+    await vi.waitFor(() => expect(root.querySelector('.fm-activity-dismiss')).not.toBeNull());
+    root.querySelector<HTMLButtonElement>('.fm-activity-dismiss')?.click();
+    await vi.waitFor(() => expect(root.querySelector('.fm-activity-count')).toBeNull());
+    expect(root.querySelector('.fm-activity-popover')).toBeNull();
+  });
+
   it('previews modified function-key commands while a modifier is held', async () => {
     const client = new MockFileManagerClient();
     const invokeAction = vi.spyOn(client, 'invokeAction');

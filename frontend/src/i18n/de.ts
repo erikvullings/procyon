@@ -113,6 +113,7 @@ export const de = {
     showActivity: 'Hintergrundaktivitäten anzeigen',
     openOperation: 'Vorgang öffnen',
     openSemanticStatus: 'Semantische Einstellungen öffnen',
+    dismissIndexingWarning: 'Warnung ausblenden',
     movingFolder: 'Wird verschoben…',
     deletingFolder: 'Wird gelöscht…',
     folderOperationPaused: 'Vorgang angehalten',

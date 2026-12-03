@@ -28,6 +28,7 @@ import {
   searchIcon,
   settingsIcon,
   themeMapIcon,
+  trashIcon,
 } from '../components/tabler-icons';
 import { tooltip } from '../components/tooltip';
 import {
@@ -4799,15 +4800,16 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                               ),
                             ]
                           : []),
-                        ...[...shellState.semanticJobs.values()].map((job) =>
-                          m(
+                        ...[...shellState.semanticJobs.values()].map((job) => {
+                          const failed = job.stage === 'failed';
+                          const item = m(
                             'button.fm-activity-item',
                             {
                               type: 'button',
-                              key: job.jobId,
+                              key: failed ? undefined : job.jobId,
                               onclick: () => {
                                 shellState.activityOpen = false;
-                                if (job.stage === 'failed') {
+                                if (failed) {
                                   shellState.semanticJobs.delete(job.jobId);
                                   acknowledgedJobs.acknowledge(job.jobId);
                                 }
@@ -4817,13 +4819,13 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                             [
                               m(
                                 'span',
-                                job.stage === 'failed'
+                                failed
                                   ? job.errors > 0
                                     ? t('shell', 'indexingFailures', job.errors)
                                     : t('shell', 'indexingFailed')
                                   : t('shell', 'indexingActivity'),
                               ),
-                              job.stage === 'failed'
+                              failed
                                 ? undefined
                                 : m(
                                     'span',
@@ -4833,8 +4835,35 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                                   ),
                               m('span.fm-activity-target', t('shell', 'openSemanticStatus')),
                             ],
-                          ),
-                        ),
+                          );
+                          // A finished-with-errors warning can be cleared right here, without
+                          // opening Semantic settings.
+                          return failed
+                            ? m('.fm-activity-row', { key: job.jobId }, [
+                                item,
+                                m(
+                                  'button.fm-activity-dismiss',
+                                  {
+                                    type: 'button',
+                                    title: t('shell', 'dismissIndexingWarning'),
+                                    'aria-label': t('shell', 'dismissIndexingWarning'),
+                                    onclick: () => {
+                                      shellState.semanticJobs.delete(job.jobId);
+                                      acknowledgedJobs.acknowledge(job.jobId);
+                                      if (
+                                        shellState.semanticJobs.size === 0 &&
+                                        summariseActiveOperations(shellState.operations) ===
+                                          undefined
+                                      ) {
+                                        shellState.activityOpen = false;
+                                      }
+                                    },
+                                  },
+                                  trashIcon({ size: 16 }),
+                                ),
+                              ])
+                            : item;
+                        }),
                       ],
                     )
                   : undefined,

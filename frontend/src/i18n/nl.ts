@@ -110,6 +110,7 @@ export const nl = {
     showActivity: 'Achtergrondactiviteiten tonen',
     openOperation: 'Bewerking openen',
     openSemanticStatus: 'Semantische instellingen openen',
+    dismissIndexingWarning: 'Waarschuwing verwijderen',
     movingFolder: 'Verplaatsen…',
     deletingFolder: 'Verwijderen…',
     folderOperationPaused: 'Bewerking gepauzeerd',

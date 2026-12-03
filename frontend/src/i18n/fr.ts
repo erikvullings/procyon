@@ -109,6 +109,7 @@ export const fr = {
     showActivity: 'Afficher les activités en arrière-plan',
     openOperation: "Ouvrir l'opération",
     openSemanticStatus: 'Ouvrir les paramètres sémantiques',
+    dismissIndexingWarning: "Ignorer l'avertissement",
     movingFolder: 'Déplacement…',
     deletingFolder: 'Suppression…',
     folderOperationPaused: 'Opération en pause',

@@ -109,6 +109,7 @@ export const en = {
     showActivity: 'Show background activity',
     openOperation: 'Open operation',
     openSemanticStatus: 'Open Semantic settings',
+    dismissIndexingWarning: 'Dismiss warning',
     movingFolder: 'Moving…',
     deletingFolder: 'Deleting…',
     folderOperationPaused: 'Operation paused',

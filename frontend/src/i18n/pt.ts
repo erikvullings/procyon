@@ -108,6 +108,7 @@ export const pt = {
     showActivity: 'Mostrar atividades em segundo plano',
     openOperation: 'Abrir operação',
     openSemanticStatus: 'Abrir definições semânticas',
+    dismissIndexingWarning: 'Dispensar aviso',
     movingFolder: 'A mover…',
     deletingFolder: 'A eliminar…',
     folderOperationPaused: 'Operação em pausa',
