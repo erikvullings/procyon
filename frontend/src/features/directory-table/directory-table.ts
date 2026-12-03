@@ -1239,8 +1239,13 @@ export const DirectoryTable: FactoryComponent<DirectoryTableAttrs> = () => {
               ? attrs.activeSourceStates?.get(`${entry.location.providerId}:${entry.location.uri}`)
               : undefined;
           // The surface the name and icon sit on: the cursor fill (hidden while the window is
-          // blurred or the name is being renamed), then the selection tint, then the pane.
-          const cursorFilled = cursor && attrs.renamingEntryId !== entry.id && !isWindowBlurred();
+          // blurred, the pane inactive or the name being renamed), then the selection tint, then the pane.
+          // The inactive pane's cursor is only an outline, so its icon stays on the pane surface.
+          const cursorFilled =
+            cursor &&
+            attrs.active !== false &&
+            attrs.renamingEntryId !== entry.id &&
+            !isWindowBlurred();
           const iconBackground: IconBackground = cursorFilled
             ? 'cursor'
             : selected

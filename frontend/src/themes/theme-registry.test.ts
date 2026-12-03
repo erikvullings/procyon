@@ -64,6 +64,14 @@ describe('theme registry', () => {
     }
   });
 
+  it('paints the breadcrumb row like the selected tab in every theme', () => {
+    for (const theme of Object.values(THEMES)) {
+      expect(theme.colours['--fm-pane-breadcrumb-background'], theme.id).toBe(
+        'var(--fm-surface-elevated)',
+      );
+    }
+  });
+
   it('writes colour-scheme, colours, materialized mapping and fixed colours to the root', () => {
     const { style, properties } = fakeRoot();
 
