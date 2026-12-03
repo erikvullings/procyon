@@ -41,9 +41,11 @@ import type {
   CorpusThemeStatus,
   CorpusThemesResponse,
   CreateConnectionRequest,
+  CreateFileTagRequest,
   CreateSemanticIndexRemovalPlanRequest,
   CreateSemanticInstallationOfferRequest,
   CreateWorkspaceRequest,
+  DeleteFileTagRequest,
   DeleteLlmProfileRequest,
   DeleteRagConversationRequest,
   DeleteSemanticVocabularyImpact,
@@ -73,6 +75,7 @@ import type {
   FileDiffOptions,
   FileDiffResult,
   FileRangeChunk,
+  FileTag,
   FileTagsRequest,
   FileTagsResult,
   FileTemplateEntry,
@@ -176,7 +179,6 @@ import type {
   ReadStructuredRowsRequest,
   RemoveApplicationDockIconRequest,
   RemoveApplicationDockIconResult,
-  RenameFileTagRequest,
   ResolveArchiveEditRequest,
   ResolveConflictRequest,
   ResolvedRagCitation,
@@ -260,6 +262,7 @@ import type {
   UninstallSemanticComponentsRequest,
   Unsubscribe,
   UpdateConnectionRequest,
+  UpdateFileTagRequest,
   UpdateGemmaMediaRequest,
   UpdateSemanticEligibilityOverridesRequest,
   UpdateSemanticRootWorkspacesRequest,
@@ -1039,8 +1042,14 @@ export class MockFileManagerClient implements FileManagerClient {
   listFileTags(signal?: AbortSignal): Promise<ListFileTagsResult> {
     return this.workspaceClient.listFileTags(signal);
   }
-  renameFileTag(request: RenameFileTagRequest, signal?: AbortSignal): Promise<void> {
-    return this.workspaceClient.renameFileTag(request, signal);
+  createFileTag(request: CreateFileTagRequest, signal?: AbortSignal): Promise<FileTag> {
+    return this.workspaceClient.createFileTag(request, signal);
+  }
+  updateFileTag(request: UpdateFileTagRequest, signal?: AbortSignal): Promise<void> {
+    return this.workspaceClient.updateFileTag(request, signal);
+  }
+  deleteFileTag(request: DeleteFileTagRequest, signal?: AbortSignal): Promise<void> {
+    return this.workspaceClient.deleteFileTag(request, signal);
   }
   switchGitBranch(
     request: SwitchGitBranchRequest,

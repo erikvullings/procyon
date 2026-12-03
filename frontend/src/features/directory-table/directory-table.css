@@ -637,3 +637,85 @@ img.fm-native-entry-icon {
   opacity: 0.65;
   font-size: 0.85em;
 }
+
+/* Tag manager (task 0330). */
+.fm-color-tag-row {
+  display: flex;
+  align-items: center;
+  gap: 0.15rem;
+}
+
+.fm-color-tag-row .fm-color-tag-option {
+  flex: 1;
+  min-width: 0;
+}
+
+.fm-color-tag-action,
+.fm-color-tag-new {
+  padding: 0.25rem 0.45rem;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.fm-color-tag-action:hover,
+.fm-color-tag-action:focus-visible,
+.fm-color-tag-new:hover,
+.fm-color-tag-new:focus-visible {
+  background: var(--fm-hover);
+}
+
+.fm-color-tag-action.is-danger {
+  color: var(--fm-error);
+}
+
+.fm-color-tag-new {
+  margin-top: 0.4rem;
+  opacity: 0.85;
+}
+
+.fm-color-tag-editor {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.4rem 0.5rem;
+  border-radius: 6px;
+  background: var(--fm-hover);
+}
+
+.fm-color-tag-name-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.fm-color-tag-palette {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.fm-color-tag-choice {
+  padding: 0;
+  cursor: pointer;
+}
+
+.fm-color-tag-choice.is-selected {
+  outline: 2px solid currentcolor;
+  outline-offset: 2px;
+}
+
+.fm-color-tag-editor-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.fm-color-tags-error {
+  margin: 0.4rem 0 0;
+  color: var(--fm-error);
+}
+
+.fm-color-tags-empty {
+  margin: 0;
+  opacity: 0.7;
+}

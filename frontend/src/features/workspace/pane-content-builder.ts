@@ -29,7 +29,7 @@ import type {
   Volume,
   WorkspaceProjection,
 } from '../../models';
-import type { TagColor, TagSummary } from '../../models/file-tags';
+import type { TagSummary } from '../../models/file-tags';
 import type { FilterPreset } from '../../models/settings';
 import {
   type AppState,
@@ -364,7 +364,7 @@ export interface PaneContentContext {
   /** Procyon colour tags with counts, for the sidebar (task 0330). */
   getFileTagSummary(): readonly TagSummary[];
   /** Opens the virtual folder of every entry carrying `color`. */
-  openTagFolder(color: TagColor): void;
+  openTagFolder(tagId: string): void;
   /** Whether `locationUri` is the document hub's result list (grouped by extension, task 0357). */
   isDocumentHub(locationUri: string): boolean;
 
@@ -689,7 +689,7 @@ export function createPaneContentBuilder(
       },
       onOpenSavedSearch: (saved) => context.openSavedSearch(saved),
       tagSummary: context.getFileTagSummary(),
-      onOpenTag: (color) => context.openTagFolder(color),
+      onOpenTag: (tagId) => context.openTagFolder(tagId),
       onRefreshConnections: async () => {
         context.setConnections(await loadConnections(client));
       },

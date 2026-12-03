@@ -513,6 +513,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     } catch {
       shellState.fileTagSummary = [];
     }
+    shellState.fileTagsLoader?.setDefinitions(shellState.fileTagSummary.map((row) => row.tag));
     m.redraw();
   };
   const colorTagsWiring = createColorTagsWiring({
@@ -2063,7 +2064,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     setFileTagsLoader: (loader) => {
       shellState.fileTagsLoader = loader;
       // The loader is (re)created when a host connects: the sidebar's tag list loads then too.
-      if (loader !== undefined) void refreshTagSummary();
+      if (loader !== undefined) {
+        loader.setDefinitions(shellState.fileTagSummary.map((row) => row.tag));
+        void refreshTagSummary();
+      }
     },
     getRuntimeCapabilities: () => shellState.runtimeCapabilities,
     setRuntimeCapabilities: (capabilities) => {
@@ -3027,10 +3031,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     getWorkspaceController: () => shellState.workspaceController,
     getOpsController: () => shellState.opsController,
     getFileTagSummary: () => shellState.fileTagSummary,
-    openTagFolder: (color) => {
-      const name =
-        shellState.fileTagSummary.find((tag) => tag.color === color)?.name ?? t('fileTags', color);
-      shellState.findFilesController.openTagFolder(color, t('fileTags', 'folderLabel', { name }));
+    openTagFolder: (tagId) => {
+      const name = shellState.fileTagSummary.find((row) => row.tag.id === tagId)?.tag.name ?? '';
+      shellState.findFilesController.openTagFolder(tagId, t('fileTags', 'folderLabel', { name }));
     },
     openSavedSearch: (saved) =>
       shellState.findFilesController.startSavedSearch(saved, 'currentPane'),
@@ -3418,7 +3421,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     openAssistant: (paneId) => void assistantWiring.openAssistant(paneId),
     getFinderTagsLoader: () => shellState.finderTagsLoader,
     openColorTagsDialog: (entries) => void colorTagsWiring.open(entries),
-    toggleColorTag: (color) => colorTagsWiring.toggle(color),
+    toggleColorTag: (tagId) => colorTagsWiring.toggle(tagId),
+    createColorTag: (name, color) => colorTagsWiring.create(name, color),
+    updateColorTag: (tagId, name, color) => colorTagsWiring.update(tagId, name, color),
+    deleteColorTag: (tagId) => colorTagsWiring.remove(tagId),
     getRuntimeCapabilities: () => shellState.runtimeCapabilities,
     cancelAutoDismiss: opsWiring.cancelAutoDismiss,
     rememberDismissedOperation: opsWiring.rememberDismissedOperation,

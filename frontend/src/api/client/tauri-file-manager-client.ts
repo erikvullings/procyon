@@ -50,10 +50,12 @@ import type {
   CorpusThemeStatus,
   CorpusThemesResponse,
   CreateConnectionRequest,
+  CreateFileTagRequest,
   CreateSemanticIndexRemovalPlanRequest,
   CreateSemanticInstallationOfferRequest,
   CreateWorkspaceRequest,
   CsvGeoOptions,
+  DeleteFileTagRequest,
   DeleteLlmProfileRequest,
   DeleteRagConversationRequest,
   DeleteSemanticVocabularyImpact,
@@ -83,6 +85,7 @@ import type {
   FileDiffOptions,
   FileDiffResult,
   FileRangeChunk,
+  FileTag,
   FileTagsRequest,
   FileTagsResult,
   FileTemplateEntry,
@@ -187,7 +190,6 @@ import type {
   ReadStructuredRowsRequest,
   RemoveApplicationDockIconRequest,
   RemoveApplicationDockIconResult,
-  RenameFileTagRequest,
   ResolveArchiveEditRequest,
   ResolveConflictRequest,
   ResolvedRagCitation,
@@ -271,6 +273,7 @@ import type {
   UninstallSemanticComponentsRequest,
   Unsubscribe,
   UpdateConnectionRequest,
+  UpdateFileTagRequest,
   UpdateGemmaMediaRequest,
   UpdateSemanticEligibilityOverridesRequest,
   UpdateSemanticRootWorkspacesRequest,
@@ -1439,8 +1442,16 @@ export class TauriFileManagerClient implements FileManagerClient {
     return invoke<ListFileTagsResult>('list_file_tags');
   }
 
-  renameFileTag(request: RenameFileTagRequest, _signal?: AbortSignal): Promise<void> {
-    return invoke<void>('rename_file_tag', { request });
+  createFileTag(request: CreateFileTagRequest, _signal?: AbortSignal): Promise<FileTag> {
+    return invoke<FileTag>('create_file_tag', { request });
+  }
+
+  updateFileTag(request: UpdateFileTagRequest, _signal?: AbortSignal): Promise<void> {
+    return invoke<void>('update_file_tag', { request });
+  }
+
+  deleteFileTag(request: DeleteFileTagRequest, _signal?: AbortSignal): Promise<void> {
+    return invoke<void>('delete_file_tag', { request });
   }
 
   switchGitBranch(

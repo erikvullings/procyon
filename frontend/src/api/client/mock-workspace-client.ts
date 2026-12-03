@@ -13,7 +13,9 @@ import type {
   Connection,
   ConnectionId,
   CreateConnectionRequest,
+  CreateFileTagRequest,
   CreateWorkspaceRequest,
+  DeleteFileTagRequest,
   DirectorySnapshot,
   DiscoverApplicationUninstallCandidatesRequest,
   DiscoverApplicationUninstallCandidatesResult,
@@ -26,6 +28,7 @@ import type {
   EntryMetadataRequest,
   EntrySummary,
   FileRangeChunk,
+  FileTag,
   FileTagsRequest,
   FileTagsResult,
   FinderTags,
@@ -65,7 +68,6 @@ import type {
   ReadStructuredRowsRequest,
   RemoveApplicationDockIconRequest,
   RemoveApplicationDockIconResult,
-  RenameFileTagRequest,
   ResolveArchiveEditRequest,
   ResolveMetadataTokensRequest,
   ResolveMetadataTokensResult,
@@ -90,6 +92,7 @@ import type {
   SwitchGitBranchRequest,
   SwitchGitBranchResult,
   UpdateConnectionRequest,
+  UpdateFileTagRequest,
   UpdateStructuredViewRequest,
   WorkspaceCommand,
   WorkspaceId,
@@ -97,7 +100,6 @@ import type {
   WorkspaceSummary,
 } from '../../models';
 import { encodeDiskUsageTree } from '../../models';
-import { TAG_COLORS, type TagColor } from '../../models/file-tags';
 import type { MockContext } from './mock-context';
 import {
   createMockWorkspace,
@@ -114,8 +116,8 @@ const tagKey = (location: Location): string => `${location.providerId}\0${locati
 
 export class MockWorkspaceClient implements WorkspaceClient {
   /** In-memory colour tags (task 0330), keyed by provider and URI. */
-  private readonly tags = new Map<string, { location: Location; colors: Set<TagColor> }>();
-  private readonly tagNames = new Map<TagColor, string>();
+  private readonly tags = new Map<string, { location: Location; ids: Set<string> }>();
+  private readonly tagDefs = new Map<string, FileTag>();
 
   constructor(private readonly ctx: MockContext) {}
 
@@ -1489,24 +1491,25 @@ export class MockWorkspaceClient implements WorkspaceClient {
     return this.ctx.perform('fileTags', signal, () => ({
       tags: request.locations.flatMap((location) => {
         const tagged = this.tags.get(tagKey(location));
-        return tagged
-          ? [{ location, colors: TAG_COLORS.filter((color) => tagged.colors.has(color)) }]
-          : [];
+        return tagged ? [{ location, tagIds: [...tagged.ids] }] : [];
       }),
     }));
   }
 
   assignFileTag(request: AssignFileTagRequest, signal?: AbortSignal): Promise<void> {
     return this.ctx.perform('assignFileTag', signal, () => {
+      if (!this.tagDefs.has(request.tagId)) {
+        throw new Error('unknown tag');
+      }
       for (const location of request.locations) {
         const key = tagKey(location);
-        const tagged = this.tags.get(key) ?? { location, colors: new Set<TagColor>() };
+        const tagged = this.tags.get(key) ?? { location, ids: new Set<string>() };
         if (request.assigned) {
-          tagged.colors.add(request.color);
+          tagged.ids.add(request.tagId);
           this.tags.set(key, tagged);
         } else {
-          tagged.colors.delete(request.color);
-          if (tagged.colors.size === 0) {
+          tagged.ids.delete(request.tagId);
+          if (tagged.ids.size === 0) {
             this.tags.delete(key);
           }
         }
@@ -1516,21 +1519,58 @@ export class MockWorkspaceClient implements WorkspaceClient {
 
   listFileTags(signal?: AbortSignal): Promise<ListFileTagsResult> {
     return this.ctx.perform('listFileTags', signal, () => ({
-      tags: TAG_COLORS.map((color) => ({
-        color,
-        name: this.tagNames.get(color) ?? null,
-        count: [...this.tags.values()].filter((tagged) => tagged.colors.has(color)).length,
+      tags: [...this.tagDefs.values()].map((tag) => ({
+        tag,
+        count: [...this.tags.values()].filter((tagged) => tagged.ids.has(tag.id)).length,
       })),
     }));
   }
 
-  renameFileTag(request: RenameFileTagRequest, signal?: AbortSignal): Promise<void> {
-    return this.ctx.perform('renameFileTag', signal, () => {
-      const name = request.name?.trim();
-      if (name) {
-        this.tagNames.set(request.color, name);
-      } else {
-        this.tagNames.delete(request.color);
+  private assertTagName(name: string, exceptId?: string): string {
+    const trimmed = name.trim();
+    if (!trimmed) {
+      throw new Error('tag name is empty');
+    }
+    const lower = trimmed.toLowerCase();
+    for (const tag of this.tagDefs.values()) {
+      if (tag.id !== exceptId && tag.name.toLowerCase() === lower) {
+        throw new Error('a tag with that name already exists');
+      }
+    }
+    return trimmed;
+  }
+
+  createFileTag(request: CreateFileTagRequest, signal?: AbortSignal): Promise<FileTag> {
+    return this.ctx.perform('createFileTag', signal, () => {
+      const tag: FileTag = {
+        id: crypto.randomUUID(),
+        name: this.assertTagName(request.name),
+        color: request.color,
+      };
+      this.tagDefs.set(tag.id, tag);
+      return tag;
+    });
+  }
+
+  updateFileTag(request: UpdateFileTagRequest, signal?: AbortSignal): Promise<void> {
+    return this.ctx.perform('updateFileTag', signal, () => {
+      const tag = this.tagDefs.get(request.id);
+      if (!tag) {
+        throw new Error('unknown tag');
+      }
+      const name = request.name !== undefined ? this.assertTagName(request.name, tag.id) : tag.name;
+      this.tagDefs.set(tag.id, { ...tag, name, color: request.color ?? tag.color });
+    });
+  }
+
+  deleteFileTag(request: DeleteFileTagRequest, signal?: AbortSignal): Promise<void> {
+    return this.ctx.perform('deleteFileTag', signal, () => {
+      this.tagDefs.delete(request.id);
+      for (const [key, tagged] of this.tags) {
+        tagged.ids.delete(request.id);
+        if (tagged.ids.size === 0) {
+          this.tags.delete(key);
+        }
       }
     });
   }

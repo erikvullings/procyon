@@ -5,14 +5,13 @@
 import type { TagColorDto } from './tagColorDto.ts';
 
 /**
- * Names or clears the name of a colour (`POST /api/v1/tags/rename`).
+ * One tag the person created.
  */
-export interface RenameFileTagRequestDto {
+export interface FileTagDto {
   /** The colour. */
   color: TagColorDto;
-  /**
-     * New name; absent or blank clears it.
-     * @nullable
-     */
-  name?: string | null;
+  /** Stable identifier; names and colours may change, the id does not. */
+  id: string;
+  /** The name, unique among tags ignoring case. */
+  name: string;
 }

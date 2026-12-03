@@ -4992,7 +4992,7 @@ impl FileManagerService {
         GetFileGitHistoryResponseDto { commits }
     }
 
-    /// The colour tags among the given entries (task 0330).
+    /// The tags the given entries carry (task 0330).
     ///
     /// # Errors
     /// More entries than one call accepts.
@@ -5003,10 +5003,10 @@ impl FileManagerService {
         self.file_tags.get_tags(request)
     }
 
-    /// Adds or removes one colour tag on entries (task 0330).
+    /// Adds or removes one tag on entries (task 0330).
     ///
     /// # Errors
-    /// Too many entries, or the tag store could not be saved.
+    /// Too many entries, an unknown tag, or the tag store could not be saved.
     pub fn assign_file_tag(
         &self,
         request: fm_transport_dto::AssignFileTagRequestDto,
@@ -5014,21 +5014,40 @@ impl FileManagerService {
         self.file_tags.assign_tag(request)
     }
 
-    /// Every tag colour with its name and entry count (task 0330).
+    /// Every tag with its entry count (task 0330).
     #[must_use]
     pub fn list_file_tags(&self) -> fm_transport_dto::ListFileTagsResponseDto {
         self.file_tags.list_tags()
     }
 
-    /// Names or un-names a tag colour (task 0330).
+    /// Creates a tag (task 0330).
     ///
     /// # Errors
-    /// The tag store could not be saved.
-    pub fn rename_file_tag(
+    /// A blank or duplicate name, too many tags, or the tag store could not be saved.
+    pub fn create_file_tag(
         &self,
-        request: fm_transport_dto::RenameFileTagRequestDto,
+        request: fm_transport_dto::CreateFileTagRequestDto,
+    ) -> Result<fm_transport_dto::FileTagDto, ApplicationError> {
+        self.file_tags.create_tag(request)
+    }
+
+    /// Renames and/or recolours a tag (task 0330).
+    ///
+    /// # Errors
+    /// An unknown tag, a blank or duplicate name, or the tag store could not be saved.
+    pub fn update_file_tag(
+        &self,
+        request: fm_transport_dto::UpdateFileTagRequestDto,
     ) -> Result<(), ApplicationError> {
-        self.file_tags.rename_tag(request)
+        self.file_tags.update_tag(request)
+    }
+
+    /// Deletes a tag and takes it off every entry (task 0330).
+    ///
+    /// # Errors
+    /// An unknown tag, or the tag store could not be saved.
+    pub fn delete_file_tag(&self, id: &str) -> Result<(), ApplicationError> {
+        self.file_tags.delete_tag(id)
     }
 
     /// The git state of the working tree that owns a folder, for the status bar (task 0331).

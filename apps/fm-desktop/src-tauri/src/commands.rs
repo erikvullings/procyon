@@ -2399,15 +2399,39 @@ pub(crate) async fn list_file_tags(
     Ok(state.service.list_file_tags())
 }
 
-/// Names or un-names a tag colour (task 0330).
+/// Creates a tag (task 0330).
 #[tauri::command]
-pub(crate) async fn rename_file_tag(
+pub(crate) async fn create_file_tag(
     state: State<'_, AppState>,
-    request: fm_transport_dto::RenameFileTagRequestDto,
+    request: fm_transport_dto::CreateFileTagRequestDto,
+) -> Result<fm_transport_dto::FileTagDto, ApplicationErrorDto> {
+    state
+        .service
+        .create_file_tag(request)
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Renames and/or recolours a tag (task 0330).
+#[tauri::command]
+pub(crate) async fn update_file_tag(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::UpdateFileTagRequestDto,
 ) -> Result<(), ApplicationErrorDto> {
     state
         .service
-        .rename_file_tag(request)
+        .update_file_tag(request)
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Deletes a tag and takes it off every entry (task 0330).
+#[tauri::command]
+pub(crate) async fn delete_file_tag(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::DeleteFileTagRequestDto,
+) -> Result<(), ApplicationErrorDto> {
+    state
+        .service
+        .delete_file_tag(&request.id)
         .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 

@@ -6,7 +6,7 @@ import type {
   FinderTag,
   Location,
 } from '../../models';
-import type { TagColor } from '../../models/file-tags';
+import type { FileTag } from '../../models/file-tags';
 import type { ColorTagState } from '../entry-metadata/color-tags-dialog';
 import type { CreateLinkDialogRequest } from '../operations/create-link-dialog';
 
@@ -34,12 +34,13 @@ export interface FinderTagsDialogRequest {
   readonly tags: readonly FinderTag[];
 }
 
-/** Backs the colour-tag picker (task 0330): the selection, and how many of its entries carry each
- * colour (updated in place as the user toggles). */
+/** Backs the tag manager (task 0330): the selection, every tag, and how many of the selected
+ * entries carry each (updated in place as the user toggles or edits). */
 export interface ColorTagsDialogRequest {
   readonly entries: readonly EntrySummary[];
-  readonly states: Readonly<Record<TagColor, ColorTagState>>;
-  readonly names: Readonly<Partial<Record<TagColor, string>>>;
+  readonly tags: readonly FileTag[];
+  readonly states: Readonly<Record<string, ColorTagState>>;
+  readonly error: string | undefined;
 }
 
 export interface SpotlightCommentDialogRequest {

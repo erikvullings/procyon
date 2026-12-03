@@ -39,7 +39,7 @@ import {
 import type { DialogUIController } from '../dialogs/dialog-ui-controller';
 import type { FinderTagsLoader } from '../directory-table/finder-tags-loader';
 import type { EntryFormatSettings } from '../entry-formatting/entry-formatting';
-import { ColorTagsDialog, NO_COLOR_TAG_STATES } from '../entry-metadata/color-tags-dialog';
+import { ColorTagsDialog } from '../entry-metadata/color-tags-dialog';
 import { FinderTagsDialog } from '../entry-metadata/finder-tags-dialog';
 import { SpotlightCommentDialog } from '../entry-metadata/spotlight-comment-dialog';
 import { ArchiveEditDialog } from '../navigation/archive-edit-dialog';
@@ -111,7 +111,14 @@ export interface AppDialogsContext {
   resolveArchiveEditPrompt(choice: 'save' | 'discard' | 'later'): void;
   getFinderTagsLoader(): FinderTagsLoader | undefined;
   openColorTagsDialog(entries: readonly EntrySummary[]): void;
-  toggleColorTag(color: import('../../models/file-tags').TagColor): Promise<void>;
+  toggleColorTag(tagId: string): Promise<void>;
+  createColorTag(name: string, color: import('../../models/file-tags').TagColor): Promise<void>;
+  updateColorTag(
+    tagId: string,
+    name: string,
+    color: import('../../models/file-tags').TagColor,
+  ): Promise<void>;
+  deleteColorTag(tagId: string): Promise<void>;
   getRuntimeCapabilities(): RuntimeCapabilities | undefined;
   getFormatSettings(): EntryFormatSettings;
   getFindFilesController(): FindFilesController;
@@ -720,9 +727,13 @@ export function renderAppDialogs(
       open: ds.colorTagsDialog !== undefined,
       entryName: ds.colorTagsDialog?.entries[0]?.name ?? '',
       count: ds.colorTagsDialog?.entries.length ?? 0,
-      states: ds.colorTagsDialog?.states ?? NO_COLOR_TAG_STATES,
-      names: ds.colorTagsDialog?.names ?? {},
-      onToggle: (color) => void ctx.toggleColorTag(color),
+      tags: ds.colorTagsDialog?.tags ?? [],
+      states: ds.colorTagsDialog?.states ?? {},
+      error: ds.colorTagsDialog?.error,
+      onToggle: (tagId) => void ctx.toggleColorTag(tagId),
+      onCreate: (name, color) => void ctx.createColorTag(name, color),
+      onUpdate: (tagId, name, color) => void ctx.updateColorTag(tagId, name, color),
+      onDelete: (tagId) => void ctx.deleteColorTag(tagId),
       onClose: () => dialogs.closeColorTagsDialog(),
     }),
     m(TerminalPickerDialog, {

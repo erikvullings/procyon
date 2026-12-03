@@ -17,7 +17,7 @@ import {
 } from '../../components/tabler-icons';
 import { tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
-import type { TagColor, TagSummary } from '../../models/file-tags';
+import type { TagSummary } from '../../models/file-tags';
 import { finderTagColorSwatch } from '../directory-table/finder-tag-colors';
 import type { ActiveSourceState } from '../operations/operation-state';
 import { documentSummaryActionKey } from '../preview/document-summary-support';
@@ -156,7 +156,7 @@ export interface FavouritesAttrs {
   readonly onOpenSavedSearch?: ((saved: SavedSearch) => void) | undefined;
   /** Procyon colour tags with their counts, listed as virtual folders (task 0330). */
   readonly tagSummary?: readonly TagSummary[] | undefined;
-  readonly onOpenTag?: ((color: TagColor) => void) | undefined;
+  readonly onOpenTag?: ((tagId: string) => void) | undefined;
   readonly onRefreshConnections?: (() => void | Promise<void>) | undefined;
   readonly unavailableLocations?: ReadonlySet<string> | undefined;
   readonly onNavigateLocation?: ((location: Location) => void | Promise<void>) | undefined;
@@ -1676,34 +1676,31 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                           ),
                         ),
                     ]),
-                  (attrs.favourites.tagSummary ?? []).some((tag) => tag.count > 0 || tag.name) &&
+                  (attrs.favourites.tagSummary ?? []).length > 0 &&
                     m('.fm-favourites-recents.fm-color-tag-folders', [
                       m('strong', t('fileTags', 'sidebar')),
-                      ...(attrs.favourites.tagSummary ?? [])
-                        .filter((tag) => tag.count > 0 || tag.name)
-                        .map((tag) =>
-                          m(
-                            'button.fm-color-tag-folder',
-                            {
-                              type: 'button',
-                              role: 'menuitem',
-                              onclick: () => {
-                                closeFavourites();
-                                attrs.favourites.onOpenTag?.(tag.color);
-                              },
+                      ...(attrs.favourites.tagSummary ?? []).map(({ tag, count }) =>
+                        m(
+                          'button.fm-color-tag-folder',
+                          {
+                            type: 'button',
+                            role: 'menuitem',
+                            onclick: () => {
+                              closeFavourites();
+                              attrs.favourites.onOpenTag?.(tag.id);
                             },
-                            [
-                              m('span.fm-color-tag-swatch.is-all', {
-                                style: {
-                                  '--fm-color-tag':
-                                    finderTagColorSwatch(tag.color) ?? 'transparent',
-                                },
-                              }),
-                              m('span', tag.name || t('fileTags', tag.color)),
-                              m('span.fm-color-tag-count', String(tag.count)),
-                            ],
-                          ),
+                          },
+                          [
+                            m('span.fm-color-tag-swatch.is-all', {
+                              style: {
+                                '--fm-color-tag': finderTagColorSwatch(tag.color) ?? 'transparent',
+                              },
+                            }),
+                            m('span', tag.name),
+                            m('span.fm-color-tag-count', String(count)),
+                          ],
                         ),
+                      ),
                     ]),
                   (attrs.favourites.volumes ?? []).filter((volume) => !isRootVolume(volume))
                     .length > 0 &&

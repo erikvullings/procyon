@@ -1,6 +1,6 @@
-//! Procyon's own colour tags (task 0330): a fixed palette of colour labels that any file or
-//! folder can carry, on every platform and provider, kept in a small versioned JSON file instead
-//! of extended attributes. A tag view (a search in `Tag` mode) lists everything carrying a colour.
+//! Procyon's own tags (task 0330): named, coloured labels the person creates, that any file or
+//! folder can carry on every platform and provider, kept in a small versioned JSON file instead
+//! of extended attributes. A tag view (a search in `Tag` mode) lists everything carrying a tag.
 //!
 //! The store is keyed by location. Moves, renames and deletions Procyon performs itself keep it
 //! in step through [`FileTagStore::relocate`] and [`FileTagStore::forget`]; a change made outside
@@ -14,18 +14,21 @@ use std::sync::Mutex;
 use fm_domain::Location;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
+use uuid::Uuid;
 
 use crate::error::ApplicationError;
 
 /// File name inside the settings directory.
 pub(crate) const FILE_TAGS_FILE_NAME: &str = "file-tags.json";
-const SCHEMA_VERSION: u32 = 1;
+const SCHEMA_VERSION: u32 = 2;
 /// Tagged entries kept at most, so the file and its in-memory copy stay bounded.
 const MAX_TAGGED_ENTRIES: usize = 100_000;
-/// Longest custom colour name, in characters.
+/// Tags that can exist at once.
+const MAX_TAGS: usize = 200;
+/// Longest tag name, in characters.
 const MAX_NAME_CHARS: usize = 40;
 
-/// The fixed palette.
+/// The fixed palette a tag picks its colour from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum TagColor {
@@ -38,19 +41,6 @@ pub(crate) enum TagColor {
     Gray,
 }
 
-impl TagColor {
-    /// Every colour, in palette order.
-    pub(crate) const ALL: [Self; 7] = [
-        Self::Red,
-        Self::Orange,
-        Self::Yellow,
-        Self::Green,
-        Self::Blue,
-        Self::Purple,
-        Self::Gray,
-    ];
-}
-
 /// What can go wrong keeping the store.
 #[derive(Debug, Error)]
 pub(crate) enum TagError {
@@ -60,20 +50,40 @@ pub(crate) enum TagError {
     /// The store holds as many tagged entries as it accepts.
     #[error("too many tagged entries (limit {MAX_TAGGED_ENTRIES})")]
     TooMany,
+    /// As many tags exist as the store accepts.
+    #[error("too many tags (limit {MAX_TAGS})")]
+    TooManyTags,
+    /// No tag has this id.
+    #[error("unknown tag")]
+    UnknownTag,
+    /// A tag needs a name.
+    #[error("a tag needs a name")]
+    BlankName,
+    /// Another tag already has this name.
+    #[error("a tag named \"{0}\" already exists")]
+    DuplicateName(String),
+}
+
+/// One tag the person created.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Tag {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    pub(crate) color: TagColor,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct Tagged {
     location: Location,
-    colors: BTreeSet<TagColor>,
+    tags: BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 struct TagFile {
     version: u32,
-    /// Custom names for colours; a colour without one shows its localised default.
+    /// Tags in the order they were created.
     #[serde(default)]
-    names: BTreeMap<TagColor, String>,
+    tags: Vec<Tag>,
     #[serde(default)]
     entries: BTreeMap<String, Tagged>,
 }
@@ -82,17 +92,16 @@ impl Default for TagFile {
     fn default() -> Self {
         Self {
             version: SCHEMA_VERSION,
-            names: BTreeMap::new(),
+            tags: Vec::new(),
             entries: BTreeMap::new(),
         }
     }
 }
 
-/// How many entries carry a colour, and its custom name.
+/// A tag and how many entries carry it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TagSummary {
-    pub(crate) color: TagColor,
-    pub(crate) name: Option<String>,
+    pub(crate) tag: Tag,
     pub(crate) count: usize,
 }
 
@@ -108,7 +117,21 @@ fn is_inside(candidate: &Location, folder: &Location) -> bool {
             .is_some_and(|rest| rest.starts_with('/'))
 }
 
-/// Colour tags on disk and in memory.
+fn clean_name(name: &str) -> Result<String, TagError> {
+    let name: String = name.trim().chars().take(MAX_NAME_CHARS).collect();
+    if name.is_empty() {
+        return Err(TagError::BlankName);
+    }
+    Ok(name)
+}
+
+fn name_taken(file: &TagFile, name: &str, except: Option<&str>) -> bool {
+    file.tags.iter().any(|tag| {
+        Some(tag.id.as_str()) != except && tag.name.to_lowercase() == name.to_lowercase()
+    })
+}
+
+/// Tags on disk and in memory.
 pub(crate) struct FileTagStore {
     directory: PathBuf,
     state: Mutex<TagFile>,
@@ -149,119 +172,180 @@ impl FileTagStore {
         Ok(())
     }
 
-    /// The colours of every tagged location among `locations`.
+    /// Applies `change` to a copy and keeps it only when it differs and saves.
+    fn edit<T>(
+        &self,
+        change: impl FnOnce(&mut TagFile) -> Result<T, TagError>,
+    ) -> Result<T, TagError> {
+        let mut file = self.lock();
+        let mut next = file.clone();
+        let result = change(&mut next)?;
+        if next != *file {
+            self.save(&next)?;
+            *file = next;
+        }
+        Ok(result)
+    }
+
+    /// The tag ids of every tagged location among `locations`.
     #[must_use]
-    pub(crate) fn colors_for(&self, locations: &[Location]) -> Vec<(Location, Vec<TagColor>)> {
+    pub(crate) fn tags_for(&self, locations: &[Location]) -> Vec<(Location, Vec<String>)> {
         let file = self.lock();
         locations
             .iter()
             .filter_map(|location| {
                 let tagged = file.entries.get(&key(location))?;
-                Some((location.clone(), tagged.colors.iter().copied().collect()))
+                Some((location.clone(), tagged.tags.iter().cloned().collect()))
             })
             .collect()
     }
 
-    /// Adds or removes `color` on each of `locations`.
+    /// Creates a tag.
     ///
     /// # Errors
-    /// [`TagError::TooMany`] when adding would exceed the limit; nothing is changed then.
+    /// A blank or duplicate name, too many tags, or the file could not be written.
+    pub(crate) fn create(&self, name: &str, color: TagColor) -> Result<Tag, TagError> {
+        let name = clean_name(name)?;
+        self.edit(|file| {
+            if file.tags.len() >= MAX_TAGS {
+                return Err(TagError::TooManyTags);
+            }
+            if name_taken(file, &name, None) {
+                return Err(TagError::DuplicateName(name.clone()));
+            }
+            let tag = Tag {
+                id: Uuid::new_v4().to_string(),
+                name,
+                color,
+            };
+            file.tags.push(tag.clone());
+            Ok(tag)
+        })
+    }
+
+    /// Renames a tag and/or gives it another colour.
+    ///
+    /// # Errors
+    /// An unknown tag, a blank or duplicate name, or the file could not be written.
+    pub(crate) fn update(
+        &self,
+        id: &str,
+        name: Option<&str>,
+        color: Option<TagColor>,
+    ) -> Result<(), TagError> {
+        let name = name.map(clean_name).transpose()?;
+        self.edit(|file| {
+            if let Some(name) = &name
+                && name_taken(file, name, Some(id))
+            {
+                return Err(TagError::DuplicateName(name.clone()));
+            }
+            let tag = file
+                .tags
+                .iter_mut()
+                .find(|tag| tag.id == id)
+                .ok_or(TagError::UnknownTag)?;
+            if let Some(name) = name {
+                tag.name = name;
+            }
+            if let Some(color) = color {
+                tag.color = color;
+            }
+            Ok(())
+        })
+    }
+
+    /// Deletes a tag and takes it off every entry.
+    ///
+    /// # Errors
+    /// An unknown tag, or the file could not be written.
+    pub(crate) fn delete(&self, id: &str) -> Result<(), TagError> {
+        self.edit(|file| {
+            let before = file.tags.len();
+            file.tags.retain(|tag| tag.id != id);
+            if file.tags.len() == before {
+                return Err(TagError::UnknownTag);
+            }
+            for tagged in file.entries.values_mut() {
+                tagged.tags.remove(id);
+            }
+            file.entries.retain(|_, tagged| !tagged.tags.is_empty());
+            Ok(())
+        })
+    }
+
+    /// Adds or removes tag `id` on each of `locations`.
+    ///
+    /// # Errors
+    /// An unknown tag, too many tagged entries (nothing is changed then), or the file could not
+    /// be written.
     pub(crate) fn assign(
         &self,
         locations: &[Location],
-        color: TagColor,
+        id: &str,
         assigned: bool,
     ) -> Result<(), TagError> {
-        let mut file = self.lock();
-        let mut next = file.clone();
-        for location in locations {
-            let entry_key = key(location);
-            if assigned {
-                next.entries
-                    .entry(entry_key)
-                    .or_insert_with(|| Tagged {
-                        location: location.clone(),
-                        colors: BTreeSet::new(),
-                    })
-                    .colors
-                    .insert(color);
-            } else if let Some(tagged) = next.entries.get_mut(&entry_key) {
-                tagged.colors.remove(&color);
-                if tagged.colors.is_empty() {
-                    next.entries.remove(&entry_key);
+        self.edit(|file| {
+            if assigned && !file.tags.iter().any(|tag| tag.id == id) {
+                return Err(TagError::UnknownTag);
+            }
+            for location in locations {
+                let entry_key = key(location);
+                if assigned {
+                    file.entries
+                        .entry(entry_key)
+                        .or_insert_with(|| Tagged {
+                            location: location.clone(),
+                            tags: BTreeSet::new(),
+                        })
+                        .tags
+                        .insert(id.to_owned());
+                } else if let Some(tagged) = file.entries.get_mut(&entry_key) {
+                    tagged.tags.remove(id);
+                    if tagged.tags.is_empty() {
+                        file.entries.remove(&entry_key);
+                    }
                 }
             }
-        }
-        if next.entries.len() > MAX_TAGGED_ENTRIES {
-            return Err(TagError::TooMany);
-        }
-        if next == *file {
-            return Ok(());
-        }
-        self.save(&next)?;
-        *file = next;
-        Ok(())
+            if file.entries.len() > MAX_TAGGED_ENTRIES {
+                return Err(TagError::TooMany);
+            }
+            Ok(())
+        })
     }
 
-    /// Every colour with its custom name and how many entries carry it.
+    /// Every tag, in creation order, with how many entries carry it.
     #[must_use]
     pub(crate) fn summary(&self) -> Vec<TagSummary> {
         let file = self.lock();
-        TagColor::ALL
-            .into_iter()
-            .map(|color| TagSummary {
-                color,
-                name: file.names.get(&color).cloned(),
+        file.tags
+            .iter()
+            .map(|tag| TagSummary {
+                tag: tag.clone(),
                 count: file
                     .entries
                     .values()
-                    .filter(|tagged| tagged.colors.contains(&color))
+                    .filter(|tagged| tagged.tags.contains(&tag.id))
                     .count(),
             })
             .collect()
     }
 
-    /// Locations carrying every one of `colors`, ordered by URI. No colours match nothing.
+    /// Locations carrying every one of the tags `ids`, ordered by URI. No ids match nothing.
     #[must_use]
-    pub(crate) fn locations_with(&self, colors: &[TagColor]) -> Vec<Location> {
-        if colors.is_empty() {
+    pub(crate) fn locations_with(&self, ids: &[String]) -> Vec<Location> {
+        if ids.is_empty() {
             return Vec::new();
         }
         let file = self.lock();
         let mut found: Vec<Location> = file
             .entries
             .values()
-            .filter(|tagged| colors.iter().all(|color| tagged.colors.contains(color)))
+            .filter(|tagged| ids.iter().all(|id| tagged.tags.contains(id)))
             .map(|tagged| tagged.location.clone())
             .collect();
         found.sort_by(|a, b| a.uri.cmp(&b.uri));
         found
-    }
-
-    /// Gives a colour a custom name; blank clears it.
-    ///
-    /// # Errors
-    /// The tag file could not be written.
-    pub(crate) fn set_name(&self, color: TagColor, name: Option<&str>) -> Result<(), TagError> {
-        let name = name
-            .map(|name| name.trim().chars().take(MAX_NAME_CHARS).collect::<String>())
-            .filter(|name| !name.is_empty());
-        let mut file = self.lock();
-        let mut next = file.clone();
-        match name {
-            Some(name) => {
-                next.names.insert(color, name);
-            }
-            None => {
-                next.names.remove(&color);
-            }
-        }
-        if next == *file {
-            return Ok(());
-        }
-        self.save(&next)?;
-        *file = next;
-        Ok(())
     }
 
     /// Follows a move or rename: tags on `from` and on everything inside it move to `to`.
@@ -269,44 +353,39 @@ impl FileTagStore {
     /// # Errors
     /// The tag file could not be written.
     pub(crate) fn relocate(&self, from: &Location, to: &Location) -> Result<(), TagError> {
-        let mut file = self.lock();
-        let mut next = file.clone();
-        let moved: Vec<String> = next
-            .entries
-            .iter()
-            .filter(|(_, tagged)| tagged.location == *from || is_inside(&tagged.location, from))
-            .map(|(entry_key, _)| entry_key.clone())
-            .collect();
-        if moved.is_empty() {
-            return Ok(());
-        }
-        for old_key in moved {
-            let Some(mut tagged) = next.entries.remove(&old_key) else {
-                continue;
-            };
-            let rest = tagged
-                .location
-                .uri
-                .strip_prefix(from.uri.trim_end_matches('/'))
-                .unwrap_or_default()
-                .to_owned();
-            tagged.location = Location::new(
-                to.provider_id.clone(),
-                format!("{}{rest}", to.uri.trim_end_matches('/')),
-            );
-            // An entry already tagged at the destination keeps both sets of colours.
-            let destination = next
+        self.edit(|file| {
+            let moved: Vec<String> = file
                 .entries
-                .entry(key(&tagged.location))
-                .or_insert_with(|| Tagged {
-                    location: tagged.location.clone(),
-                    colors: BTreeSet::new(),
-                });
-            destination.colors.extend(tagged.colors);
-        }
-        self.save(&next)?;
-        *file = next;
-        Ok(())
+                .iter()
+                .filter(|(_, tagged)| tagged.location == *from || is_inside(&tagged.location, from))
+                .map(|(entry_key, _)| entry_key.clone())
+                .collect();
+            for old_key in moved {
+                let Some(mut tagged) = file.entries.remove(&old_key) else {
+                    continue;
+                };
+                let rest = tagged
+                    .location
+                    .uri
+                    .strip_prefix(from.uri.trim_end_matches('/'))
+                    .unwrap_or_default()
+                    .to_owned();
+                tagged.location = Location::new(
+                    to.provider_id.clone(),
+                    format!("{}{rest}", to.uri.trim_end_matches('/')),
+                );
+                // An entry already tagged at the destination keeps both sets of tags.
+                let destination = file
+                    .entries
+                    .entry(key(&tagged.location))
+                    .or_insert_with(|| Tagged {
+                        location: tagged.location.clone(),
+                        tags: BTreeSet::new(),
+                    });
+                destination.tags.extend(tagged.tags);
+            }
+            Ok(())
+        })
     }
 
     /// Follows a deletion: tags on `location` and on everything inside it are dropped.
@@ -314,18 +393,12 @@ impl FileTagStore {
     /// # Errors
     /// The tag file could not be written.
     pub(crate) fn forget(&self, location: &Location) -> Result<(), TagError> {
-        let mut file = self.lock();
-        let before = file.entries.len();
-        let mut next = file.clone();
-        next.entries.retain(|_, tagged| {
-            tagged.location != *location && !is_inside(&tagged.location, location)
-        });
-        if next.entries.len() == before {
-            return Ok(());
-        }
-        self.save(&next)?;
-        *file = next;
-        Ok(())
+        self.edit(|file| {
+            file.entries.retain(|_, tagged| {
+                tagged.location != *location && !is_inside(&tagged.location, location)
+            });
+            Ok(())
+        })
     }
 }
 
@@ -370,12 +443,25 @@ fn check_count(count: usize) -> Result<(), ApplicationError> {
 
 impl From<TagError> for ApplicationError {
     fn from(error: TagError) -> Self {
-        Self::InvalidRequest(error.to_string())
+        match error {
+            TagError::UnknownTag => Self::NotFound,
+            other => Self::InvalidRequest(other.to_string()),
+        }
+    }
+}
+
+impl From<Tag> for fm_transport_dto::FileTagDto {
+    fn from(tag: Tag) -> Self {
+        Self {
+            id: tag.id,
+            name: tag.name,
+            color: tag.color.into(),
+        }
     }
 }
 
 impl FileTagStore {
-    /// The tagged entries among `request.locations`.
+    /// The tags carried by the entries among `request.locations`.
     ///
     /// # Errors
     /// More entries than one call accepts.
@@ -387,54 +473,76 @@ impl FileTagStore {
         let locations: Vec<Location> = request.locations.into_iter().map(Into::into).collect();
         Ok(fm_transport_dto::GetFileTagsResponseDto {
             tags: self
-                .colors_for(&locations)
+                .tags_for(&locations)
                 .into_iter()
-                .map(|(location, colors)| fm_transport_dto::FileTagsDto {
+                .map(|(location, tag_ids)| fm_transport_dto::FileTagsDto {
                     location: location.into(),
-                    colors: colors.into_iter().map(Into::into).collect(),
+                    tag_ids,
                 })
                 .collect(),
         })
     }
 
-    /// Adds or removes one colour on the requested entries.
+    /// Adds or removes one tag on the requested entries.
     ///
     /// # Errors
-    /// Too many entries, or the store could not be saved.
+    /// Too many entries, an unknown tag, or the store could not be saved.
     pub(crate) fn assign_tag(
         &self,
         request: fm_transport_dto::AssignFileTagRequestDto,
     ) -> Result<(), ApplicationError> {
         check_count(request.locations.len())?;
         let locations: Vec<Location> = request.locations.into_iter().map(Into::into).collect();
-        Ok(self.assign(&locations, request.color.into(), request.assigned)?)
+        Ok(self.assign(&locations, &request.tag_id, request.assigned)?)
     }
 
-    /// Every palette colour with its name and count.
+    /// Every tag with its entry count.
     #[must_use]
     pub(crate) fn list_tags(&self) -> fm_transport_dto::ListFileTagsResponseDto {
         fm_transport_dto::ListFileTagsResponseDto {
             tags: self
                 .summary()
                 .into_iter()
-                .map(|tag| fm_transport_dto::TagSummaryDto {
-                    color: tag.color.into(),
-                    name: tag.name,
-                    count: u32::try_from(tag.count).unwrap_or(u32::MAX),
+                .map(|summary| fm_transport_dto::TagSummaryDto {
+                    tag: summary.tag.into(),
+                    count: u32::try_from(summary.count).unwrap_or(u32::MAX),
                 })
                 .collect(),
         }
     }
 
-    /// Names (or, when blank, un-names) a colour.
+    /// Creates a tag.
     ///
     /// # Errors
-    /// The store could not be saved.
-    pub(crate) fn rename_tag(
+    /// A blank or duplicate name, too many tags, or the store could not be saved.
+    pub(crate) fn create_tag(
         &self,
-        request: fm_transport_dto::RenameFileTagRequestDto,
+        request: fm_transport_dto::CreateFileTagRequestDto,
+    ) -> Result<fm_transport_dto::FileTagDto, ApplicationError> {
+        Ok(self.create(&request.name, request.color.into())?.into())
+    }
+
+    /// Renames a tag and/or recolours it.
+    ///
+    /// # Errors
+    /// An unknown tag, a blank or duplicate name, or the store could not be saved.
+    pub(crate) fn update_tag(
+        &self,
+        request: fm_transport_dto::UpdateFileTagRequestDto,
     ) -> Result<(), ApplicationError> {
-        Ok(self.set_name(request.color.into(), request.name.as_deref())?)
+        Ok(self.update(
+            &request.id,
+            request.name.as_deref(),
+            request.color.map(Into::into),
+        )?)
+    }
+
+    /// Deletes a tag everywhere.
+    ///
+    /// # Errors
+    /// An unknown tag, or the store could not be saved.
+    pub(crate) fn delete_tag(&self, id: &str) -> Result<(), ApplicationError> {
+        Ok(self.delete(id)?)
     }
 }
 
@@ -500,126 +608,180 @@ mod tests {
         (dir, store)
     }
 
+    fn tag(store: &FileTagStore, name: &str, color: TagColor) -> String {
+        store.create(name, color).expect("create").id
+    }
+
+    fn ids(store: &FileTagStore, location: &Location) -> Vec<String> {
+        store
+            .tags_for(std::slice::from_ref(location))
+            .into_iter()
+            .flat_map(|(_, tags)| tags)
+            .collect()
+    }
+
     #[test]
     fn a_tag_is_added_listed_and_removed_again() {
         let (_dir, store) = store();
         let file = at("file:///a/report.txt");
+        let urgent = tag(&store, "Urgent", TagColor::Red);
+        let done = tag(&store, "Done", TagColor::Green);
         store
-            .assign(std::slice::from_ref(&file), TagColor::Red, true)
+            .assign(std::slice::from_ref(&file), &urgent, true)
             .expect("tag");
         store
-            .assign(std::slice::from_ref(&file), TagColor::Blue, true)
+            .assign(std::slice::from_ref(&file), &done, true)
             .expect("tag");
-        assert_eq!(
-            store.colors_for(std::slice::from_ref(&file)),
-            vec![(file.clone(), vec![TagColor::Red, TagColor::Blue])]
-        );
+        assert_eq!(ids(&store, &file).len(), 2);
         store
-            .assign(std::slice::from_ref(&file), TagColor::Red, false)
+            .assign(std::slice::from_ref(&file), &urgent, false)
             .expect("untag");
-        assert_eq!(
-            store.colors_for(std::slice::from_ref(&file))[0].1,
-            vec![TagColor::Blue]
-        );
+        assert_eq!(ids(&store, &file), vec![done.clone()]);
         store
-            .assign(std::slice::from_ref(&file), TagColor::Blue, false)
+            .assign(std::slice::from_ref(&file), &done, false)
             .expect("untag");
-        assert!(store.colors_for(&[file]).is_empty());
+        assert!(ids(&store, &file).is_empty());
     }
 
     #[test]
-    fn tags_survive_a_restart() {
+    fn tags_and_assignments_survive_a_restart() {
         let (dir, store) = store();
         let file = at("file:///a/b.txt");
+        let id = tag(&store, "  Done  ", TagColor::Green);
         store
-            .assign(std::slice::from_ref(&file), TagColor::Green, true)
+            .assign(std::slice::from_ref(&file), &id, true)
             .expect("tag");
-        store
-            .set_name(TagColor::Green, Some("  Done  "))
-            .expect("name");
         let reopened = FileTagStore::load(dir.path());
-        assert_eq!(reopened.locations_with(&[TagColor::Green]), vec![file]);
-        let green = reopened
-            .summary()
-            .into_iter()
-            .find(|summary| summary.color == TagColor::Green)
-            .expect("green");
-        assert_eq!((green.count, green.name.as_deref()), (1, Some("Done")));
+        assert_eq!(
+            reopened.locations_with(std::slice::from_ref(&id)),
+            vec![file]
+        );
+        let summary = reopened.summary();
+        assert_eq!(
+            (
+                summary[0].tag.name.as_str(),
+                summary[0].tag.color,
+                summary[0].count
+            ),
+            ("Done", TagColor::Green, 1)
+        );
     }
 
     #[test]
-    fn a_tag_view_needs_every_requested_colour() {
+    fn names_are_required_unique_ignoring_case_and_bounded() {
         let (_dir, store) = store();
-        let both = at("file:///both");
-        let red = at("file:///red");
+        assert!(matches!(
+            store.create("   ", TagColor::Red),
+            Err(TagError::BlankName)
+        ));
+        let id = tag(&store, "Urgent", TagColor::Red);
+        assert!(matches!(
+            store.create("urgent", TagColor::Blue),
+            Err(TagError::DuplicateName(_))
+        ));
+        // Keeping its own name while changing the colour is fine.
         store
-            .assign(&[both.clone(), red.clone()], TagColor::Red, true)
-            .expect("tag");
-        store
-            .assign(std::slice::from_ref(&both), TagColor::Blue, true)
-            .expect("tag");
-        assert_eq!(
-            store.locations_with(&[TagColor::Red]),
-            vec![both.clone(), red]
-        );
-        assert_eq!(
-            store.locations_with(&[TagColor::Red, TagColor::Blue]),
-            vec![both]
-        );
-        assert!(store.locations_with(&[]).is_empty());
+            .update(&id, Some("URGENT"), Some(TagColor::Orange))
+            .expect("rename");
+        let long = store
+            .create(&"x".repeat(100), TagColor::Gray)
+            .expect("long");
+        assert_eq!(long.name.chars().count(), MAX_NAME_CHARS);
     }
 
     #[test]
-    fn the_summary_lists_every_colour_with_its_count() {
+    fn a_tag_is_renamed_and_recoloured_in_place() {
         let (_dir, store) = store();
+        let file = at("file:///a");
+        let id = tag(&store, "Old", TagColor::Red);
         store
-            .assign(&[at("file:///a"), at("file:///b")], TagColor::Orange, true)
+            .assign(std::slice::from_ref(&file), &id, true)
             .expect("tag");
+        store
+            .update(&id, Some("New"), Some(TagColor::Blue))
+            .expect("update");
         let summary = store.summary();
-        assert_eq!(summary.len(), 7);
         assert_eq!(
-            summary
-                .iter()
-                .map(|entry| (entry.color, entry.count))
-                .filter(|(_, count)| *count > 0)
-                .collect::<Vec<_>>(),
-            vec![(TagColor::Orange, 2)]
+            (
+                summary[0].tag.name.as_str(),
+                summary[0].tag.color,
+                summary[0].count
+            ),
+            ("New", TagColor::Blue, 1)
         );
+        assert!(matches!(
+            store.update("missing", Some("x"), None),
+            Err(TagError::UnknownTag)
+        ));
     }
 
     #[test]
-    fn a_blank_name_clears_the_custom_name_and_long_names_are_cut() {
+    fn deleting_a_tag_takes_it_off_every_entry() {
         let (_dir, store) = store();
-        store.set_name(TagColor::Red, Some("Urgent")).expect("name");
-        store.set_name(TagColor::Red, Some("   ")).expect("clear");
-        assert_eq!(store.summary()[0].name, None);
+        let keep = tag(&store, "Keep", TagColor::Green);
+        let drop = tag(&store, "Drop", TagColor::Red);
+        let a = at("file:///a");
+        let b = at("file:///b");
         store
-            .set_name(TagColor::Red, Some(&"x".repeat(100)))
-            .expect("name");
+            .assign(&[a.clone(), b.clone()], &drop, true)
+            .expect("tag");
+        store
+            .assign(std::slice::from_ref(&a), &keep, true)
+            .expect("tag");
+        store.delete(&drop).expect("delete");
+        assert_eq!(ids(&store, &a), vec![keep]);
+        assert!(ids(&store, &b).is_empty());
+        assert_eq!(store.summary().len(), 1);
+        assert!(matches!(store.delete(&drop), Err(TagError::UnknownTag)));
+    }
+
+    #[test]
+    fn an_unknown_tag_cannot_be_assigned() {
+        let (_dir, store) = store();
+        assert!(matches!(
+            store.assign(&[at("file:///a")], "missing", true),
+            Err(TagError::UnknownTag)
+        ));
+    }
+
+    #[test]
+    fn a_tag_view_needs_every_requested_tag() {
+        let (_dir, store) = store();
+        let red = tag(&store, "Red", TagColor::Red);
+        let blue = tag(&store, "Blue", TagColor::Blue);
+        let both = at("file:///both");
+        let only = at("file:///red");
+        store
+            .assign(&[both.clone(), only.clone()], &red, true)
+            .expect("tag");
+        store
+            .assign(std::slice::from_ref(&both), &blue, true)
+            .expect("tag");
         assert_eq!(
-            store.summary()[0].name.as_deref().map(str::len),
-            Some(MAX_NAME_CHARS)
+            store.locations_with(std::slice::from_ref(&red)),
+            vec![both.clone(), only]
         );
+        assert_eq!(store.locations_with(&[red, blue]), vec![both]);
+        assert!(store.locations_with(&[]).is_empty());
     }
 
     #[test]
     fn a_renamed_file_keeps_its_tag() {
         let (_dir, store) = store();
+        let id = tag(&store, "T", TagColor::Red);
         store
-            .assign(&[at("file:///a/old.txt")], TagColor::Red, true)
+            .assign(&[at("file:///a/old.txt")], &id, true)
             .expect("tag");
         store
             .relocate(&at("file:///a/old.txt"), &at("file:///a/new.txt"))
             .expect("relocate");
-        assert_eq!(
-            store.locations_with(&[TagColor::Red]),
-            vec![at("file:///a/new.txt")]
-        );
+        assert_eq!(store.locations_with(&[id]), vec![at("file:///a/new.txt")]);
     }
 
     #[test]
     fn moving_a_folder_moves_the_tags_inside_it_and_nothing_else() {
         let (_dir, store) = store();
+        let id = tag(&store, "T", TagColor::Blue);
         store
             .assign(
                 &[
@@ -628,7 +790,7 @@ mod tests {
                     at("file:///a/dir2/other.txt"),
                     at("file:///a/dir.txt"),
                 ],
-                TagColor::Blue,
+                &id,
                 true,
             )
             .expect("tag");
@@ -636,7 +798,7 @@ mod tests {
             .relocate(&at("file:///a/dir"), &at("file:///b/dir"))
             .expect("relocate");
         assert_eq!(
-            store.locations_with(&[TagColor::Blue]),
+            store.locations_with(&[id]),
             vec![
                 at("file:///a/dir.txt"),
                 at("file:///a/dir2/other.txt"),
@@ -647,26 +809,24 @@ mod tests {
     }
 
     #[test]
-    fn moving_onto_a_tagged_entry_merges_the_colours() {
+    fn moving_onto_a_tagged_entry_merges_the_tags() {
         let (_dir, store) = store();
+        let red = tag(&store, "Red", TagColor::Red);
+        let blue = tag(&store, "Blue", TagColor::Blue);
+        store.assign(&[at("file:///a/x")], &red, true).expect("tag");
         store
-            .assign(&[at("file:///a/x")], TagColor::Red, true)
-            .expect("tag");
-        store
-            .assign(&[at("file:///b/x")], TagColor::Blue, true)
+            .assign(&[at("file:///b/x")], &blue, true)
             .expect("tag");
         store
             .relocate(&at("file:///a/x"), &at("file:///b/x"))
             .expect("relocate");
-        assert_eq!(
-            store.colors_for(&[at("file:///b/x")])[0].1,
-            vec![TagColor::Red, TagColor::Blue]
-        );
+        assert_eq!(ids(&store, &at("file:///b/x")).len(), 2);
     }
 
     #[test]
     fn deleting_a_folder_drops_the_tags_inside_it() {
         let (_dir, store) = store();
+        let id = tag(&store, "T", TagColor::Gray);
         store
             .assign(
                 &[
@@ -674,49 +834,32 @@ mod tests {
                     at("file:///a/dir/inner"),
                     at("file:///a/keep"),
                 ],
-                TagColor::Gray,
+                &id,
                 true,
             )
             .expect("tag");
         store.forget(&at("file:///a/dir")).expect("forget");
-        assert_eq!(
-            store.locations_with(&[TagColor::Gray]),
-            vec![at("file:///a/keep")]
-        );
+        assert_eq!(store.locations_with(&[id]), vec![at("file:///a/keep")]);
     }
 
     #[test]
     fn providers_do_not_share_tags_for_the_same_uri_text() {
         let (_dir, store) = store();
+        let id = tag(&store, "T", TagColor::Red);
         let remote = Location::new(ProviderId::new("sftp"), "file:///a/x".to_owned());
-        store
-            .assign(&[at("file:///a/x")], TagColor::Red, true)
-            .expect("tag");
-        assert!(store.colors_for(&[remote]).is_empty());
+        store.assign(&[at("file:///a/x")], &id, true).expect("tag");
+        assert!(ids(&store, &remote).is_empty());
     }
 
     #[test]
-    fn an_unreadable_file_is_kept_aside_not_overwritten() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::write(dir.path().join(FILE_TAGS_FILE_NAME), b"{ not json").expect("write");
-        let store = FileTagStore::load(dir.path());
-        assert!(store.locations_with(&[TagColor::Red]).is_empty());
-        assert!(dir.path().join("file-tags.json.unreadable").exists());
-        store
-            .assign(&[at("file:///a")], TagColor::Red, true)
-            .expect("tag");
-        assert!(dir.path().join(FILE_TAGS_FILE_NAME).exists());
-    }
-
-    #[test]
-    fn a_newer_file_version_is_kept_aside() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::write(
-            dir.path().join(FILE_TAGS_FILE_NAME),
-            br#"{"version": 99, "entries": {}}"#,
-        )
-        .expect("write");
-        let _store = FileTagStore::load(dir.path());
-        assert!(dir.path().join("file-tags.json.unreadable").exists());
+    fn an_unreadable_or_older_file_is_kept_aside_not_overwritten() {
+        for content in [&b"{ not json"[..], br#"{"version": 1, "entries": {}}"#] {
+            let dir = tempfile::tempdir().expect("tempdir");
+            std::fs::write(dir.path().join(FILE_TAGS_FILE_NAME), content).expect("write");
+            let store = FileTagStore::load(dir.path());
+            assert!(dir.path().join("file-tags.json.unreadable").exists());
+            store.create("T", TagColor::Red).expect("create");
+            assert!(dir.path().join(FILE_TAGS_FILE_NAME).exists());
+        }
     }
 }

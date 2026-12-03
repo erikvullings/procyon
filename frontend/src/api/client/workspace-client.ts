@@ -12,8 +12,10 @@ import type {
   Connection,
   ConnectionId,
   CreateConnectionRequest,
+  CreateFileTagRequest,
   CreateWorkspaceRequest,
   CsvGeoOptions,
+  DeleteFileTagRequest,
   DirectorySnapshot,
   DiscoverApplicationUninstallCandidatesRequest,
   DiscoverApplicationUninstallCandidatesResult,
@@ -26,6 +28,7 @@ import type {
   EntryMetadataRequest,
   EntrySummary,
   FileRangeChunk,
+  FileTag,
   FileTagsRequest,
   FileTagsResult,
   FinderTags,
@@ -65,7 +68,6 @@ import type {
   ReadStructuredRowsRequest,
   RemoveApplicationDockIconRequest,
   RemoveApplicationDockIconResult,
-  RenameFileTagRequest,
   ResolveArchiveEditRequest,
   ResolveMetadataTokensRequest,
   ResolveMetadataTokensResult,
@@ -88,6 +90,7 @@ import type {
   SwitchGitBranchRequest,
   SwitchGitBranchResult,
   UpdateConnectionRequest,
+  UpdateFileTagRequest,
   UpdateStructuredViewRequest,
   WorkspaceCommand,
   WorkspaceId,
@@ -254,17 +257,23 @@ export interface WorkspaceClient {
    * non-local provider. Pull and push are the `gitPull`/`gitPush` operations. */
   gitRepository(request: GitRepositoryRequest, signal?: AbortSignal): Promise<GitRepositoryResult>;
 
-  /** The colour tags among the given entries (task 0330); untagged entries are omitted. */
+  /** The tags the given entries carry (task 0330); untagged entries are omitted. */
   fileTags(request: FileTagsRequest, signal?: AbortSignal): Promise<FileTagsResult>;
 
-  /** Adds or removes one colour tag on entries (task 0330). */
+  /** Adds or removes one tag on entries. */
   assignFileTag(request: AssignFileTagRequest, signal?: AbortSignal): Promise<void>;
 
-  /** Every palette colour with its custom name and entry count (task 0330). */
+  /** Every tag with its entry count, in creation order. */
   listFileTags(signal?: AbortSignal): Promise<ListFileTagsResult>;
 
-  /** Names (or, when blank, un-names) a tag colour (task 0330). */
-  renameFileTag(request: RenameFileTagRequest, signal?: AbortSignal): Promise<void>;
+  /** Creates a tag: a name (unique ignoring case) and a palette colour (task 0330). */
+  createFileTag(request: CreateFileTagRequest, signal?: AbortSignal): Promise<FileTag>;
+
+  /** Renames and/or recolours a tag. */
+  updateFileTag(request: UpdateFileTagRequest, signal?: AbortSignal): Promise<void>;
+
+  /** Deletes a tag and takes it off every entry. */
+  deleteFileTag(request: DeleteFileTagRequest, signal?: AbortSignal): Promise<void>;
 
   /** Checks out a local branch. A switch that would overwrite local changes is refused with
    * `switched: false` and the conflicting paths; other failures reject (task 0331). */

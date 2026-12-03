@@ -5,8 +5,9 @@ use std::{fs, time::Duration};
 use fm_application::FileManagerService;
 use fm_domain::Location;
 use fm_transport_dto::{
-    AssignFileTagRequestDto, GetFileTagsRequestDto, LocationDto, OperationConflictPolicyDto,
-    OperationKindDto, OperationStateDto, RuntimeKindDto, StartOperationRequestDto, TagColorDto,
+    AssignFileTagRequestDto, CreateFileTagRequestDto, GetFileTagsRequestDto, LocationDto,
+    OperationConflictPolicyDto, OperationKindDto, OperationStateDto, RuntimeKindDto,
+    StartOperationRequestDto, TagColorDto,
 };
 
 fn service(root: &tempfile::TempDir) -> FileManagerService {
@@ -58,7 +59,7 @@ async fn run(service: &FileManagerService, request: StartOperationRequestDto) {
     panic!("operation did not finish");
 }
 
-fn colors(service: &FileManagerService, location: &Location) -> Vec<TagColorDto> {
+fn tag_ids(service: &FileManagerService, location: &Location) -> Vec<String> {
     service
         .file_tags(GetFileTagsRequestDto {
             locations: vec![LocationDto::from(location.clone())],
@@ -66,7 +67,7 @@ fn colors(service: &FileManagerService, location: &Location) -> Vec<TagColorDto>
         .expect("tags")
         .tags
         .into_iter()
-        .flat_map(|row| row.colors)
+        .flat_map(|row| row.tag_ids)
         .collect()
 }
 
@@ -81,14 +82,22 @@ async fn eventually(check: impl Fn() -> bool) {
     panic!("the tags did not follow the operation");
 }
 
-fn tag(service: &FileManagerService, location: &Location, color: TagColorDto) {
+fn tag(service: &FileManagerService, location: &Location, name: &str) -> String {
+    let id = service
+        .create_file_tag(CreateFileTagRequestDto {
+            name: name.to_owned(),
+            color: TagColorDto::Red,
+        })
+        .expect("create")
+        .id;
     service
         .assign_file_tag(AssignFileTagRequestDto {
             locations: vec![location.clone().into()],
-            color,
+            tag_id: id.clone(),
             assigned: true,
         })
         .expect("assign");
+    id
 }
 
 #[tokio::test]
@@ -98,33 +107,28 @@ async fn a_renamed_file_keeps_its_tag_and_a_deleted_one_loses_it() {
     let service = service(&root);
     let before = Location::from_native_path(&root.path().join("a.txt")).unwrap();
     let after = Location::from_native_path(&root.path().join("b.txt")).unwrap();
-    tag(&service, &before, TagColorDto::Red);
+    let id = tag(&service, &before, "Urgent");
 
     run(
         &service,
         request(OperationKindDto::Rename, &before, Some(&after)),
     )
     .await;
-    eventually(|| colors(&service, &after) == vec![TagColorDto::Red]).await;
-    assert!(colors(&service, &before).is_empty());
+    eventually(|| tag_ids(&service, &after) == vec![id.clone()]).await;
+    assert!(tag_ids(&service, &before).is_empty());
 
     run(&service, request(OperationKindDto::Delete, &after, None)).await;
-    eventually(|| colors(&service, &after).is_empty()).await;
-    assert_eq!(
-        service
-            .list_file_tags()
-            .tags
-            .iter()
-            .map(|tag| tag.count)
-            .sum::<u32>(),
-        0
-    );
+    eventually(|| tag_ids(&service, &after).is_empty()).await;
+    // The tag itself stays; only its entries are gone.
+    assert_eq!(service.list_file_tags().tags[0].count, 0);
 }
 
 #[tokio::test]
 async fn tags_survive_a_restart() {
     let root = tempfile::tempdir().expect("temporary root");
     let file = Location::from_native_path(&root.path().join("a.txt")).unwrap();
-    tag(&service(&root), &file, TagColorDto::Green);
-    assert_eq!(colors(&service(&root), &file), vec![TagColorDto::Green]);
+    let id = tag(&service(&root), &file, "Done");
+    let reopened = service(&root);
+    assert_eq!(tag_ids(&reopened, &file), vec![id]);
+    assert_eq!(reopened.list_file_tags().tags[0].tag.name, "Done");
 }

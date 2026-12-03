@@ -497,12 +497,19 @@ const INITIAL_COLUMNS: readonly DirectoryColumnDescriptor[] = [
       const displayedParentPath = searchResult
         ? compactParentPath(entry, previousEntry)
         : undefined;
-      const finderTagColors = [
-        ...(finderTagsLoader?.finderTags(entry)?.tags ?? []).map((tag) => tag.color),
-        ...(fileTagsLoader?.colors(entry) ?? []),
-      ]
-        .map((color) => finderTagColorSwatch(color))
-        .filter((color) => color !== undefined);
+      const finderTagDots = [
+        ...(finderTagsLoader?.finderTags(entry)?.tags ?? []).map((tag) => ({
+          color: tag.color,
+          name: tag.name,
+        })),
+        ...(fileTagsLoader?.tags(entry) ?? []).map((tag) => ({
+          color: tag.color,
+          name: tag.name,
+        })),
+      ].flatMap((tag) => {
+        const swatch = finderTagColorSwatch(tag.color);
+        return swatch === undefined ? [] : [{ swatch, name: tag.name }];
+      });
       const matchIndex =
         nameMatchPrefix === undefined
           ? -1
@@ -586,15 +593,21 @@ const INITIAL_COLUMNS: readonly DirectoryColumnDescriptor[] = [
               eyeOffIcon({ size: 14 }),
             )
           : undefined,
-        finderTagColors.length === 0
+        finderTagDots.length === 0
           ? undefined
-          : m(
-              'span.fm-entry-finder-tags',
-              { title: t('table', 'tagged'), 'aria-label': t('table', 'tagged') },
-              finderTagColors.map((color, index) =>
-                m('span.fm-entry-finder-tag-dot', { key: index, style: { background: color } }),
-              ),
-            ),
+          : (() => {
+              const label = finderTagDots.map((dot) => dot.name).join(', ');
+              return m(
+                'span.fm-entry-finder-tags',
+                { title: label, 'aria-label': label },
+                finderTagDots.map((dot, index) =>
+                  m('span.fm-entry-finder-tag-dot', {
+                    key: index,
+                    style: { background: dot.swatch },
+                  }),
+                ),
+              );
+            })(),
       ];
     },
   },

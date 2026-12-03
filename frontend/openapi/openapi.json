@@ -10044,11 +10044,11 @@
     },
     "/api/v1/tags": {
       "get": {
-        "summary": "Every tag colour with its custom name and entry count (task 0330).",
+        "summary": "Every tag with its entry count, in creation order (task 0330).",
         "operationId": "listFileTags",
         "responses": {
           "200": {
-            "description": "One row per palette colour",
+            "description": "One row per tag",
             "content": {
               "application/json": {
                 "schema": {
@@ -10058,11 +10058,47 @@
             }
           }
         }
+      },
+      "post": {
+        "summary": "Creates a tag (task 0330).",
+        "operationId": "createFileTag",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFileTagRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The new tag",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FileTagDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "A blank or duplicate name, or too many tags",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/tags/assign": {
       "post": {
-        "summary": "Adds or removes one colour tag on entries (task 0330).",
+        "summary": "Adds or removes one tag on entries (task 0330).",
         "operationId": "assignFileTag",
         "requestBody": {
           "content": {
@@ -10087,13 +10123,54 @@
                 }
               }
             }
+          },
+          "404": {
+            "description": "No such tag",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
           }
         }
       }
     },
-    "/api/v1/tags/colors": {
+    "/api/v1/tags/delete": {
       "post": {
-        "summary": "The colour tags among the given entries (task 0330). Untagged entries are omitted.",
+        "summary": "Deletes a tag and takes it off every entry (task 0330).",
+        "operationId": "deleteFileTag",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteFileTagRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The tag was deleted"
+          },
+          "404": {
+            "description": "No such tag",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/tags/entries": {
+      "post": {
+        "summary": "The tags the given entries carry (task 0330). Untagged entries are omitted.",
         "operationId": "getFileTags",
         "requestBody": {
           "content": {
@@ -10129,15 +10206,15 @@
         }
       }
     },
-    "/api/v1/tags/rename": {
+    "/api/v1/tags/update": {
       "post": {
-        "summary": "Names or un-names a tag colour (task 0330).",
-        "operationId": "renameFileTag",
+        "summary": "Renames and/or recolours a tag (task 0330).",
+        "operationId": "updateFileTag",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RenameFileTagRequestDto"
+                "$ref": "#/components/schemas/UpdateFileTagRequestDto"
               }
             }
           },
@@ -10145,10 +10222,20 @@
         },
         "responses": {
           "204": {
-            "description": "The name was updated"
+            "description": "The tag was updated"
           },
           "400": {
-            "description": "The request was invalid",
+            "description": "A blank or duplicate name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such tag",
             "content": {
               "application/json": {
                 "schema": {
@@ -11583,20 +11670,16 @@
       },
       "AssignFileTagRequestDto": {
         "type": "object",
-        "description": "Adds or removes one colour on entries (`POST /api/v1/tags/assign`).",
+        "description": "Adds or removes one tag on entries (`POST /api/v1/tags/assign`).",
         "required": [
           "locations",
-          "color",
+          "tagId",
           "assigned"
         ],
         "properties": {
           "assigned": {
             "type": "boolean",
-            "description": "`true` adds the colour, `false` removes it."
-          },
-          "color": {
-            "$ref": "#/components/schemas/TagColorDto",
-            "description": "The colour."
+            "description": "`true` adds the tag, `false` removes it."
           },
           "locations": {
             "type": "array",
@@ -11604,6 +11687,10 @@
               "$ref": "#/components/schemas/LocationDto"
             },
             "description": "Entries to change (at most 5000 per call)."
+          },
+          "tagId": {
+            "type": "string",
+            "description": "The tag."
           }
         }
       },
@@ -13826,6 +13913,24 @@
           }
         }
       },
+      "CreateFileTagRequestDto": {
+        "type": "object",
+        "description": "Creates a tag (`POST /api/v1/tags`).",
+        "required": [
+          "name",
+          "color"
+        ],
+        "properties": {
+          "color": {
+            "$ref": "#/components/schemas/TagColorDto",
+            "description": "The colour."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name; trimmed, 1 to 40 characters, unique among tags ignoring case."
+          }
+        }
+      },
       "CreateSemanticIndexRemovalPlanRequestDto": {
         "type": "object",
         "description": "Creates an authoritative semantic-index removal plan.",
@@ -14000,6 +14105,19 @@
           "dual",
           "single"
         ]
+      },
+      "DeleteFileTagRequestDto": {
+        "type": "object",
+        "description": "Deletes a tag and takes it off every entry (`POST /api/v1/tags/delete`).",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The tag."
+          }
+        }
       },
       "DeleteLlmProfileRequestDto": {
         "type": "object",
@@ -16215,24 +16333,47 @@
           "tooLarge"
         ]
       },
-      "FileTagsDto": {
+      "FileTagDto": {
         "type": "object",
-        "description": "The colours one entry carries.",
+        "description": "One tag the person created.",
         "required": [
-          "location",
-          "colors"
+          "id",
+          "name",
+          "color"
         ],
         "properties": {
-          "colors": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TagColorDto"
-            },
-            "description": "Its colours, in palette order."
+          "color": {
+            "$ref": "#/components/schemas/TagColorDto",
+            "description": "The colour."
           },
+          "id": {
+            "type": "string",
+            "description": "Stable identifier; names and colours may change, the id does not."
+          },
+          "name": {
+            "type": "string",
+            "description": "The name, unique among tags ignoring case."
+          }
+        }
+      },
+      "FileTagsDto": {
+        "type": "object",
+        "description": "The tags one entry carries.",
+        "required": [
+          "location",
+          "tagIds"
+        ],
+        "properties": {
           "location": {
             "$ref": "#/components/schemas/LocationDto",
             "description": "The entry."
+          },
+          "tagIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Ids of its tags."
           }
         }
       },
@@ -17822,7 +17963,7 @@
       },
       "GetFileTagsRequestDto": {
         "type": "object",
-        "description": "Asks which colours the given entries carry (`POST /api/v1/tags/colors`).",
+        "description": "Asks which tags the given entries carry (`POST /api/v1/tags/entries`).",
         "required": [
           "locations"
         ],
@@ -21107,7 +21248,7 @@
       },
       "ListFileTagsResponseDto": {
         "type": "object",
-        "description": "All palette colours with their counts and names (`GET /api/v1/tags`).",
+        "description": "Every tag in creation order (`GET /api/v1/tags`).",
         "required": [
           "tags"
         ],
@@ -21117,7 +21258,7 @@
             "items": {
               "$ref": "#/components/schemas/TagSummaryDto"
             },
-            "description": "One row per palette colour, in palette order."
+            "description": "One row per tag."
           }
         }
       },
@@ -26011,26 +26152,6 @@
           "title": {
             "type": "string",
             "description": "New title. Blank clears it."
-          }
-        }
-      },
-      "RenameFileTagRequestDto": {
-        "type": "object",
-        "description": "Names or clears the name of a colour (`POST /api/v1/tags/rename`).",
-        "required": [
-          "color"
-        ],
-        "properties": {
-          "color": {
-            "$ref": "#/components/schemas/TagColorDto",
-            "description": "The colour."
-          },
-          "name": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "New name; absent or blank clears it."
           }
         }
       },
@@ -32628,7 +32749,7 @@
       },
       "TagColorDto": {
         "type": "string",
-        "description": "The fixed tag palette.",
+        "description": "The fixed palette a tag picks its colour from.",
         "enum": [
           "red",
           "orange",
@@ -32641,28 +32762,21 @@
       },
       "TagSummaryDto": {
         "type": "object",
-        "description": "How many entries carry a colour, and its custom name.",
+        "description": "A tag and how many entries carry it.",
         "required": [
-          "color",
+          "tag",
           "count"
         ],
         "properties": {
-          "color": {
-            "$ref": "#/components/schemas/TagColorDto",
-            "description": "The colour."
-          },
           "count": {
             "type": "integer",
             "format": "int32",
-            "description": "Entries carrying the colour.",
+            "description": "Entries carrying the tag.",
             "minimum": 0
           },
-          "name": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "Custom name, if one was given."
+          "tag": {
+            "$ref": "#/components/schemas/FileTagDto",
+            "description": "The tag."
           }
         }
       },
@@ -33275,6 +33389,37 @@
                 "type": "null"
               }
             ]
+          }
+        }
+      },
+      "UpdateFileTagRequestDto": {
+        "type": "object",
+        "description": "Renames and/or recolours a tag (`POST /api/v1/tags/update`).",
+        "required": [
+          "id"
+        ],
+        "properties": {
+          "color": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TagColorDto",
+                "description": "New colour, when it changes."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "The tag."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "New name, when it changes."
           }
         }
       },

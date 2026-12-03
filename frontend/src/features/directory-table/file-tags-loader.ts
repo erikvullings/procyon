@@ -1,19 +1,20 @@
 import m from 'mithril';
 
 import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
-import type { EntrySummary, Location, TagColor } from '../../models';
-import { MAX_TAG_LOCATIONS } from '../../models/file-tags';
+import type { EntrySummary, Location } from '../../models';
+import { type FileTag, MAX_TAG_LOCATIONS } from '../../models/file-tags';
 import { isParentEntry } from '../panes/parent-entry';
 
 type FileTagsClient = Pick<WorkspaceClient, 'fileTags'>;
 
 const keyOf = (location: Location): string => `${location.providerId}\0${location.uri}`;
 
-/** Lazily resolves Procyon's colour tags for the rows being drawn (task 0330). Rows asked for in
- * the same tick are fetched in one batch; untagged entries are cached as `[]` so they are not
+/** Lazily resolves Procyon's tags for the rows being drawn (task 0330). Rows asked for in
+ * the same tick are fetched in one batch; untagged entries are cached as `[]` (tag ids) so they are not
  * asked for again until {@link invalidate} (after an edit, or when a tag folder refreshes). */
 export class FileTagsLoader {
-  private cache = new Map<string, readonly TagColor[]>();
+  private cache = new Map<string, readonly string[]>();
+  private definitions = new Map<string, FileTag>();
   private readonly queued = new Map<string, Location>();
   private inflight = new Set<string>();
   private scheduled = false;
@@ -25,12 +26,22 @@ export class FileTagsLoader {
     private readonly redraw: () => void = m.redraw,
   ) {}
 
-  /** The entry's colours, in palette order; empty while loading or when untagged. */
-  colors(entry: EntrySummary): readonly TagColor[] {
+  /** Replaces the known tag definitions (names and colours) used to resolve ids. */
+  setDefinitions(tags: readonly FileTag[]): void {
+    this.definitions = new Map(tags.map((tag) => [tag.id, tag]));
+  }
+
+  /** The entry's tags; empty while loading or when untagged. Ids without a definition are skipped. */
+  tags(entry: EntrySummary): readonly FileTag[] {
     if (isParentEntry(entry.id)) return [];
     const key = keyOf(entry.location);
     const known = this.cache.get(key);
-    if (known !== undefined) return known;
+    if (known !== undefined) {
+      return known.flatMap((id) => {
+        const tag = this.definitions.get(id);
+        return tag === undefined ? [] : [tag];
+      });
+    }
     if (!this.queued.has(key) && !this.inflight.has(key)) {
       this.queued.set(key, entry.location);
       this.schedule();
@@ -64,10 +75,10 @@ export class FileTagsLoader {
     }
     if (locations.length === 0) return;
     const generation = this.generation;
-    let found = new Map<string, readonly TagColor[]>();
+    let found = new Map<string, readonly string[]>();
     try {
       const result = await this.client.fileTags({ locations });
-      found = new Map(result.tags.map((row) => [keyOf(row.location), row.colors]));
+      found = new Map(result.tags.map((row) => [keyOf(row.location), row.tagIds]));
     } catch {
       // A failed lookup shows no dots; the next invalidate retries.
     }

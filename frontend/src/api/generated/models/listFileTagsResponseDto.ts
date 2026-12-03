@@ -5,9 +5,9 @@
 import type { TagSummaryDto } from './tagSummaryDto.ts';
 
 /**
- * All palette colours with their counts and names (`GET /api/v1/tags`).
+ * Every tag in creation order (`GET /api/v1/tags`).
  */
 export interface ListFileTagsResponseDto {
-  /** One row per palette colour, in palette order. */
+  /** One row per tag. */
   tags: TagSummaryDto[];
 }

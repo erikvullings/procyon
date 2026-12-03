@@ -1,9 +1,9 @@
 import type { Location } from './location';
 
-/** Procyon's own colour tags (task 0330); separate from macOS Finder tags. */
+/** The fixed palette a tag picks its colour from (task 0330). */
 export type TagColor = 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'gray';
 
-/** The fixed palette, in display order. */
+/** The palette, in display order. */
 export const TAG_COLORS: readonly TagColor[] = [
   'red',
   'orange',
@@ -14,10 +14,23 @@ export const TAG_COLORS: readonly TagColor[] = [
   'gray',
 ];
 
+/** A tag the person created: Procyon's own, separate from macOS Finder tags. */
+export interface FileTag {
+  id: string;
+  name: string;
+  color: TagColor;
+}
+
+/** A tag and how many entries carry it. */
+export interface TagSummary {
+  tag: FileTag;
+  count: number;
+}
+
 /** One tagged entry. */
 export interface FileTags {
   location: Location;
-  colors: TagColor[];
+  tagIds: string[];
 }
 
 export interface FileTagsRequest {
@@ -31,26 +44,28 @@ export interface FileTagsResult {
 
 export interface AssignFileTagRequest {
   locations: Location[];
-  color: TagColor;
-  /** `true` adds the colour, `false` removes it. */
+  tagId: string;
+  /** `true` adds the tag, `false` removes it. */
   assigned: boolean;
-}
-
-/** A palette colour with its custom name and the number of entries carrying it. */
-export interface TagSummary {
-  color: TagColor;
-  name?: string | null;
-  count: number;
 }
 
 export interface ListFileTagsResult {
   tags: TagSummary[];
 }
 
-export interface RenameFileTagRequest {
+export interface CreateFileTagRequest {
+  name: string;
   color: TagColor;
-  /** Absent or blank clears the name. */
-  name?: string | null;
+}
+
+export interface UpdateFileTagRequest {
+  id: string;
+  name?: string;
+  color?: TagColor;
+}
+
+export interface DeleteFileTagRequest {
+  id: string;
 }
 
 /** Most entries one tag call accepts. */

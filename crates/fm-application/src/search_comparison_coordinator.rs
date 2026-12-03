@@ -550,17 +550,7 @@ impl SearchComparisonCoordinator {
         workspace_id: Uuid,
         query: &fm_transport_dto::SearchQueryDto,
     ) -> Result<StartSearchResponseDto, ApplicationError> {
-        let colors = query
-            .tags
-            .iter()
-            .map(|tag| {
-                serde_json::from_value::<crate::file_tags::TagColor>(serde_json::Value::String(
-                    tag.clone(),
-                ))
-                .map_err(|_| ApplicationError::InvalidRequest(format!("unknown tag colour {tag}")))
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        let locations = self.file_tags.locations_with(&colors);
+        let locations = self.file_tags.locations_with(&query.tags);
         let providers = &self.providers;
         let mut entries: Vec<EntrySummary> =
             stream::iter(locations.into_iter().map(|location| async move {

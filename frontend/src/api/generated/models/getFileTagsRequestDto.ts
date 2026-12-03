@@ -5,7 +5,7 @@
 import type { LocationDto } from './locationDto.ts';
 
 /**
- * Asks which colours the given entries carry (`POST /api/v1/tags/colors`).
+ * Asks which tags the given entries carry (`POST /api/v1/tags/entries`).
  */
 export interface GetFileTagsRequestDto {
   /** Entries to look up (at most 5000 per call). */

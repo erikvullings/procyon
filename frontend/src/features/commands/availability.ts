@@ -122,16 +122,8 @@ const CONTEXT_MENU_SELECTION_GROUPS: readonly (readonly string[])[] = [
   ['core.createDirectory', 'core.newFromTemplate'],
   ['client.play', 'client.playNext', 'client.addToQueue', SAVE_PLAYLIST_ACTION_ID],
   ['core.copyName', 'core.copyPath', 'core.copyRelativePath'],
-  [
-    'core.rename',
-    'core.copy',
-    'core.move',
-    'core.createLink',
-    'core.editFinderTags',
-    'core.editColorTags',
-    'core.editSpotlightComment',
-    'core.documentSummary',
-  ],
+  ['core.rename', 'core.copy', 'core.move', 'core.createLink', 'core.documentSummary'],
+  ['core.editFinderTags', 'core.editColorTags', 'core.editSpotlightComment'],
   ['core.pack', 'core.moveToArchive', 'core.extract'],
   [
     SHOW_ON_MAP_ACTION_ID,

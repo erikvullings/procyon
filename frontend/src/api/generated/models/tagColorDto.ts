@@ -4,7 +4,7 @@
  */
 
 /**
- * The fixed tag palette.
+ * The fixed palette a tag picks its colour from.
  */
 export type TagColorDto = typeof TagColorDto[keyof typeof TagColorDto];
 

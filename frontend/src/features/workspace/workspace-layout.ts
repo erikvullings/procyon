@@ -19,7 +19,7 @@ import type {
   WorkspaceLayout,
   WorkspaceProjection,
 } from '../../models';
-import type { TagColor, TagSummary } from '../../models/file-tags';
+import type { TagSummary } from '../../models/file-tags';
 import {
   connectionForLocation,
   isBrowsable,
@@ -133,7 +133,7 @@ export interface WorkspacePaneContent {
   readonly onManageConnections?: () => void;
   readonly onOpenSavedSearch?: (saved: SavedSearch) => void;
   readonly tagSummary?: readonly TagSummary[];
-  readonly onOpenTag?: (color: TagColor) => void;
+  readonly onOpenTag?: (tagId: string) => void;
   /** Refreshes the saved-connections list before opening favourites so status glyphs stay fresh. */
   readonly onRefreshConnections?: () => void | Promise<void>;
   readonly unavailableLocations?: ReadonlySet<string>;

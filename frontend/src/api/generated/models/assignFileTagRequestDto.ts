@@ -3,16 +3,15 @@
  * Run `pnpm api:generate` (or `pnpm api:check`) to regenerate.
  */
 import type { LocationDto } from './locationDto.ts';
-import type { TagColorDto } from './tagColorDto.ts';
 
 /**
- * Adds or removes one colour on entries (`POST /api/v1/tags/assign`).
+ * Adds or removes one tag on entries (`POST /api/v1/tags/assign`).
  */
 export interface AssignFileTagRequestDto {
-  /** `true` adds the colour, `false` removes it. */
+  /** `true` adds the tag, `false` removes it. */
   assigned: boolean;
-  /** The colour. */
-  color: TagColorDto;
   /** Entries to change (at most 5000 per call). */
   locations: LocationDto[];
+  /** The tag. */
+  tagId: string;
 }

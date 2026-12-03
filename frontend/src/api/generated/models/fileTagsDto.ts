@@ -3,14 +3,13 @@
  * Run `pnpm api:generate` (or `pnpm api:check`) to regenerate.
  */
 import type { LocationDto } from './locationDto.ts';
-import type { TagColorDto } from './tagColorDto.ts';
 
 /**
- * The colours one entry carries.
+ * The tags one entry carries.
  */
 export interface FileTagsDto {
-  /** Its colours, in palette order. */
-  colors: TagColorDto[];
   /** The entry. */
   location: LocationDto;
+  /** Ids of its tags. */
+  tagIds: string[];
 }

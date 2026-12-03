@@ -48,9 +48,11 @@ import type {
   CorpusThemeStatusDto,
   CorpusThemesResponseDto,
   CreateConnectionRequestDto,
+  CreateFileTagRequestDto,
   CreateSemanticIndexRemovalPlanRequestDto,
   CreateSemanticInstallationOfferRequestDto,
   CreateWorkspaceRequestDto,
+  DeleteFileTagRequestDto,
   DeleteLlmProfileRequestDto,
   DeleteRagConversationRequestDto,
   DeleteSemanticVocabularyImpactDto,
@@ -79,6 +81,7 @@ import type {
   FileApprovalAnswerDto,
   FileAssistantEventDto,
   FileAssistantRequestDto,
+  FileTagDto,
   FileTemplateEntryDto,
   FindLinkReplacementsRequestDto,
   FindLinkReplacementsResponseDto,
@@ -220,7 +223,6 @@ import type {
   RemoveApplicationDockIconRequestDto,
   RemoveApplicationDockIconResponseDto,
   RenameChatConversationRequestDto,
-  RenameFileTagRequestDto,
   RenderChecksumFileRequestDto,
   RenderPluginPreviewRequestDto,
   ResolveArchiveEditRequestDto,
@@ -312,6 +314,7 @@ import type {
   TransferConflictsRequestDto,
   UninstallSemanticComponentsRequestDto,
   UpdateConnectionRequestDto,
+  UpdateFileTagRequestDto,
   UpdateGemmaMediaRequestDto,
   UpdateSemanticEligibilityOverridesRequestDto,
   UpdateSemanticRootWorkspacesRequestDto,
@@ -10828,7 +10831,7 @@ export const getListFileTagsUrl = () => {
 }
 
 /**
- * @summary Every tag colour with its custom name and entry count (task 0330).
+ * @summary Every tag with its entry count, in creation order (task 0330).
  */
 export const listFileTags = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<listFileTagsResponse> => {
 
@@ -10838,6 +10841,49 @@ export const listFileTags = async ( options?: Parameters<typeof fetchMutator>[1]
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export type createFileTagResponse200 = {
+  data: FileTagDto
+  status: 200
+}
+
+export type createFileTagResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type createFileTagResponseSuccess = (createFileTagResponse200) & {
+  headers: Headers;
+};
+export type createFileTagResponseError = (createFileTagResponse400) & {
+  headers: Headers;
+};
+
+export type createFileTagResponse = (createFileTagResponseSuccess | createFileTagResponseError)
+
+export const getCreateFileTagUrl = () => {
+
+
+
+
+  return `/api/v1/tags`
+}
+
+/**
+ * @summary Creates a tag (task 0330).
+ */
+export const createFileTag = async (createFileTagRequestDto: CreateFileTagRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<createFileTagResponse> => {
+
+  return fetchMutator<createFileTagResponse>(getCreateFileTagUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createFileTagRequestDto)
   }
 );}
 
@@ -10853,10 +10899,15 @@ export type assignFileTagResponse400 = {
   status: 400
 }
 
+export type assignFileTagResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
 export type assignFileTagResponseSuccess = (assignFileTagResponse204) & {
   headers: Headers;
 };
-export type assignFileTagResponseError = (assignFileTagResponse400) & {
+export type assignFileTagResponseError = (assignFileTagResponse400 | assignFileTagResponse404) & {
   headers: Headers;
 };
 
@@ -10871,7 +10922,7 @@ export const getAssignFileTagUrl = () => {
 }
 
 /**
- * @summary Adds or removes one colour tag on entries (task 0330).
+ * @summary Adds or removes one tag on entries (task 0330).
  */
 export const assignFileTag = async (assignFileTagRequestDto: AssignFileTagRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<assignFileTagResponse> => {
 
@@ -10881,6 +10932,49 @@ export const assignFileTag = async (assignFileTagRequestDto: AssignFileTagReques
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(assignFileTagRequestDto)
+  }
+);}
+
+
+
+export type deleteFileTagResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteFileTagResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type deleteFileTagResponseSuccess = (deleteFileTagResponse204) & {
+  headers: Headers;
+};
+export type deleteFileTagResponseError = (deleteFileTagResponse404) & {
+  headers: Headers;
+};
+
+export type deleteFileTagResponse = (deleteFileTagResponseSuccess | deleteFileTagResponseError)
+
+export const getDeleteFileTagUrl = () => {
+
+
+
+
+  return `/api/v1/tags/delete`
+}
+
+/**
+ * @summary Deletes a tag and takes it off every entry (task 0330).
+ */
+export const deleteFileTag = async (deleteFileTagRequestDto: DeleteFileTagRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<deleteFileTagResponse> => {
+
+  return fetchMutator<deleteFileTagResponse>(getDeleteFileTagUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(deleteFileTagRequestDto)
   }
 );}
 
@@ -10910,11 +11004,11 @@ export const getGetFileTagsUrl = () => {
 
 
 
-  return `/api/v1/tags/colors`
+  return `/api/v1/tags/entries`
 }
 
 /**
- * @summary The colour tags among the given entries (task 0330). Untagged entries are omitted.
+ * @summary The tags the given entries carry (task 0330). Untagged entries are omitted.
  */
 export const getFileTags = async (getFileTagsRequestDto: GetFileTagsRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<getFileTagsResponse> => {
 
@@ -10929,44 +11023,49 @@ export const getFileTags = async (getFileTagsRequestDto: GetFileTagsRequestDto, 
 
 
 
-export type renameFileTagResponse204 = {
+export type updateFileTagResponse204 = {
   data: void
   status: 204
 }
 
-export type renameFileTagResponse400 = {
+export type updateFileTagResponse400 = {
   data: ApplicationErrorDto
   status: 400
 }
 
-export type renameFileTagResponseSuccess = (renameFileTagResponse204) & {
+export type updateFileTagResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type updateFileTagResponseSuccess = (updateFileTagResponse204) & {
   headers: Headers;
 };
-export type renameFileTagResponseError = (renameFileTagResponse400) & {
+export type updateFileTagResponseError = (updateFileTagResponse400 | updateFileTagResponse404) & {
   headers: Headers;
 };
 
-export type renameFileTagResponse = (renameFileTagResponseSuccess | renameFileTagResponseError)
+export type updateFileTagResponse = (updateFileTagResponseSuccess | updateFileTagResponseError)
 
-export const getRenameFileTagUrl = () => {
-
-
+export const getUpdateFileTagUrl = () => {
 
 
-  return `/api/v1/tags/rename`
+
+
+  return `/api/v1/tags/update`
 }
 
 /**
- * @summary Names or un-names a tag colour (task 0330).
+ * @summary Renames and/or recolours a tag (task 0330).
  */
-export const renameFileTag = async (renameFileTagRequestDto: RenameFileTagRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<renameFileTagResponse> => {
+export const updateFileTag = async (updateFileTagRequestDto: UpdateFileTagRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<updateFileTagResponse> => {
 
-  return fetchMutator<renameFileTagResponse>(getRenameFileTagUrl(),
+  return fetchMutator<updateFileTagResponse>(getUpdateFileTagUrl(),
   {
     ...options,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(renameFileTagRequestDto)
+    body: JSON.stringify(updateFileTagRequestDto)
   }
 );}
 

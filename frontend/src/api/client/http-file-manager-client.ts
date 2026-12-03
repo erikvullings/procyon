@@ -41,10 +41,12 @@ import type {
   CorpusThemeStatus,
   CorpusThemesResponse,
   CreateConnectionRequest,
+  CreateFileTagRequest,
   CreateSemanticIndexRemovalPlanRequest,
   CreateSemanticInstallationOfferRequest,
   CreateWorkspaceRequest,
   CsvGeoOptions,
+  DeleteFileTagRequest,
   DeleteLlmProfileRequest,
   DeleteRagConversationRequest,
   DeleteSemanticVocabularyImpact,
@@ -75,6 +77,7 @@ import type {
   FileDiffResult,
   Location as FileLocation,
   FileRangeChunk,
+  FileTag,
   FileTagsRequest,
   FileTagsResult,
   FileTemplateEntry,
@@ -179,7 +182,6 @@ import type {
   ReadStructuredRowsRequest,
   RemoveApplicationDockIconRequest,
   RemoveApplicationDockIconResult,
-  RenameFileTagRequest,
   ResolveArchiveEditRequest,
   ResolveConflictRequest,
   ResolvedRagCitation,
@@ -263,6 +265,7 @@ import type {
   UninstallSemanticComponentsRequest,
   Unsubscribe,
   UpdateConnectionRequest,
+  UpdateFileTagRequest,
   UpdateGemmaMediaRequest,
   UpdateSemanticEligibilityOverridesRequest,
   UpdateSemanticRootWorkspacesRequest,
@@ -338,6 +341,8 @@ import {
   getCorpusThemeStatus as requestCorpusThemeStatus,
   analyzeCorpusThemes as requestCorpusThemesAnalysis,
   exportCorpusThemes as requestCorpusThemesExport,
+  createFileTag as requestCreateFileTag,
+  deleteFileTag as requestDeleteFileTag,
   getDiagnostics as requestDiagnostics,
   diffFiles as requestDiffFiles,
   listDirectory as requestDirectory,
@@ -467,7 +472,6 @@ import {
   generateRagAnswer as requestRagGeneration,
   previewRag as requestRagPreview,
   readFileRange as requestReadFileRange,
-  renameFileTag as requestRenameFileTag,
   resolveLinkTarget as requestResolveLinkTarget,
   getRuntimeCapabilities as requestRuntimeCapabilities,
   saveEditableFile as requestSaveEditableFile,
@@ -532,6 +536,7 @@ import {
   getToolbarLayout as requestToolbarLayout,
   resetToolbarLayout as requestToolbarLayoutReset,
   saveToolbarLayout as requestToolbarLayoutSave,
+  updateFileTag as requestUpdateFileTag,
   getVolumes as requestVolumes,
   manageWatchedFolders as requestWatchedFolders,
   getWorkspace as requestWorkspace,
@@ -2144,13 +2149,34 @@ export class HttpFileManagerClient implements FileManagerClient {
     return response.data;
   }
 
-  async renameFileTag(request: RenameFileTagRequest, signal?: AbortSignal): Promise<void> {
-    const response = await requestRenameFileTag(
+  async createFileTag(request: CreateFileTagRequest, signal?: AbortSignal): Promise<FileTag> {
+    const response = await requestCreateFileTag(
+      request,
+      signal !== undefined ? { signal } : undefined,
+    );
+    if (response.status !== 200) {
+      throw unexpectedResponseError('createFileTag', response.status);
+    }
+    return response.data;
+  }
+
+  async updateFileTag(request: UpdateFileTagRequest, signal?: AbortSignal): Promise<void> {
+    const response = await requestUpdateFileTag(
       request,
       signal !== undefined ? { signal } : undefined,
     );
     if (response.status !== 204) {
-      throw unexpectedResponseError('renameFileTag', response.status);
+      throw unexpectedResponseError('updateFileTag', response.status);
+    }
+  }
+
+  async deleteFileTag(request: DeleteFileTagRequest, signal?: AbortSignal): Promise<void> {
+    const response = await requestDeleteFileTag(
+      request,
+      signal !== undefined ? { signal } : undefined,
+    );
+    if (response.status !== 204) {
+      throw unexpectedResponseError('deleteFileTag', response.status);
     }
   }
 

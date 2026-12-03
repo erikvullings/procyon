@@ -7,27 +7,28 @@ use fm_transport_dto::{
     ApplicationErrorDto, ArchiveCredentialRequestDto, ArchiveEditDto, ArchiveSummaryRequestDto,
     ArchiveSummaryResponseDto, AssignFileTagRequestDto, CalculateFolderSizeRequestDto,
     CalculateFolderSizeResponseDto, ConvertGeoTextRequestDto, ConvertGeoTextResponseDto,
-    DocxPreviewSessionRequestDto, GeoDocumentDto, GetFileGitHistoryRequestDto,
-    GetFileGitHistoryResponseDto, GetFileTagsRequestDto, GetFileTagsResponseDto,
-    GetGitRepositoryRequestDto, GetGitRepositoryResponseDto, ImageMetadataDto,
-    ListFileTagsResponseDto, LoadEditableFileRequestDto, LoadEditableFileResponseDto,
-    OpenDocxPreviewRequestDto, OpenDocxPreviewResponseDto, OpenPptxPreviewRequestDto,
-    OpenPptxPreviewResponseDto, OpenSqliteViewRequestDto, OpenSqliteViewResponseDto,
-    OpenStructuredViewRequestDto, OpenStructuredViewResponseDto, ParseGeoTextRequestDto,
-    PptxPreviewSessionRequestDto, PreviewGeoConversionRequestDto, PreviewGeoConversionResponseDto,
-    PreviewGeoMinifyRequestDto, PreviewGeoMinifyResponseDto, QuerySqliteViewRequestDto,
-    QuerySqliteViewResponseDto, ReadDocxPreviewResourceRequestDto,
-    ReadDocxPreviewResourceResponseDto, ReadFileRangeRequestDto, ReadFileRangeResponseDto,
-    ReadGeoFileRequestDto, ReadImageGpsRequestDto, ReadImageGpsResponseDto,
-    ReadImageMetadataRequestDto, ReadImageSummariesRequestDto, ReadImageSummariesResponseDto,
-    ReadPptxPreviewPdfRequestDto, ReadStructuredJsonWindowRequestDto,
-    ReadStructuredJsonWindowResponseDto, ReadStructuredRowsRequestDto,
-    ReadStructuredRowsResponseDto, RenameFileTagRequestDto, ResolveArchiveEditRequestDto,
+    CreateFileTagRequestDto, DeleteFileTagRequestDto, DocxPreviewSessionRequestDto, FileTagDto,
+    GeoDocumentDto, GetFileGitHistoryRequestDto, GetFileGitHistoryResponseDto,
+    GetFileTagsRequestDto, GetFileTagsResponseDto, GetGitRepositoryRequestDto,
+    GetGitRepositoryResponseDto, ImageMetadataDto, ListFileTagsResponseDto,
+    LoadEditableFileRequestDto, LoadEditableFileResponseDto, OpenDocxPreviewRequestDto,
+    OpenDocxPreviewResponseDto, OpenPptxPreviewRequestDto, OpenPptxPreviewResponseDto,
+    OpenSqliteViewRequestDto, OpenSqliteViewResponseDto, OpenStructuredViewRequestDto,
+    OpenStructuredViewResponseDto, ParseGeoTextRequestDto, PptxPreviewSessionRequestDto,
+    PreviewGeoConversionRequestDto, PreviewGeoConversionResponseDto, PreviewGeoMinifyRequestDto,
+    PreviewGeoMinifyResponseDto, QuerySqliteViewRequestDto, QuerySqliteViewResponseDto,
+    ReadDocxPreviewResourceRequestDto, ReadDocxPreviewResourceResponseDto, ReadFileRangeRequestDto,
+    ReadFileRangeResponseDto, ReadGeoFileRequestDto, ReadImageGpsRequestDto,
+    ReadImageGpsResponseDto, ReadImageMetadataRequestDto, ReadImageSummariesRequestDto,
+    ReadImageSummariesResponseDto, ReadPptxPreviewPdfRequestDto,
+    ReadStructuredJsonWindowRequestDto, ReadStructuredJsonWindowResponseDto,
+    ReadStructuredRowsRequestDto, ReadStructuredRowsResponseDto, ResolveArchiveEditRequestDto,
     ResolveMetadataTokensRequestDto, ResolveMetadataTokensResponseDto, SaveEditableFileRequestDto,
     SaveEditableFileResponseDto, ScanDiskUsageRequestDto, SearchInFileRequestDto,
     SearchInFileResponseDto, SearchStructuredRowsRequestDto, SearchStructuredRowsResponseDto,
     SqliteViewSessionRequestDto, StructuredViewSessionRequestDto, StructuredViewStatusDto,
-    SwitchGitBranchRequestDto, SwitchGitBranchResponseDto, UpdateStructuredViewRequestDto,
+    SwitchGitBranchRequestDto, SwitchGitBranchResponseDto, UpdateFileTagRequestDto,
+    UpdateStructuredViewRequestDto,
 };
 use tower_http::request_id::RequestId;
 use uuid::Uuid;
@@ -914,10 +915,10 @@ pub(crate) async fn switch_git_branch(
         .map_err(|error| ApiError::new(error, request_id))
 }
 
-/// The colour tags among the given entries (task 0330). Untagged entries are omitted.
+/// The tags the given entries carry (task 0330). Untagged entries are omitted.
 #[utoipa::path(
     post,
-    path = "/api/v1/tags/colors",
+    path = "/api/v1/tags/entries",
     operation_id = "getFileTags",
     request_body = GetFileTagsRequestDto,
     responses(
@@ -941,7 +942,7 @@ pub(crate) async fn get_file_tags(
         .map_err(|error| ApiError::new(error, request_id))
 }
 
-/// Adds or removes one colour tag on entries (task 0330).
+/// Adds or removes one tag on entries (task 0330).
 #[utoipa::path(
     post,
     path = "/api/v1/tags/assign",
@@ -950,6 +951,7 @@ pub(crate) async fn get_file_tags(
     responses(
         (status = 204, description = "The tag was updated"),
         (status = 400, description = "The request was invalid", body = ApplicationErrorDto),
+        (status = 404, description = "No such tag", body = ApplicationErrorDto),
     )
 )]
 pub(crate) async fn assign_file_tag(
@@ -968,39 +970,88 @@ pub(crate) async fn assign_file_tag(
         .map_err(|error| ApiError::new(error, request_id))
 }
 
-/// Every tag colour with its custom name and entry count (task 0330).
+/// Every tag with its entry count, in creation order (task 0330).
 #[utoipa::path(
     get,
     path = "/api/v1/tags",
     operation_id = "listFileTags",
     responses(
-        (status = 200, description = "One row per palette colour", body = ListFileTagsResponseDto),
+        (status = 200, description = "One row per tag", body = ListFileTagsResponseDto),
     )
 )]
 pub(crate) async fn list_file_tags(State(state): State<AppState>) -> Json<ListFileTagsResponseDto> {
     Json(state.service.list_file_tags())
 }
 
-/// Names or un-names a tag colour (task 0330).
+/// Creates a tag (task 0330).
 #[utoipa::path(
     post,
-    path = "/api/v1/tags/rename",
-    operation_id = "renameFileTag",
-    request_body = RenameFileTagRequestDto,
+    path = "/api/v1/tags",
+    operation_id = "createFileTag",
+    request_body = CreateFileTagRequestDto,
     responses(
-        (status = 204, description = "The name was updated"),
-        (status = 400, description = "The request was invalid", body = ApplicationErrorDto),
+        (status = 200, description = "The new tag", body = FileTagDto),
+        (status = 400, description = "A blank or duplicate name, or too many tags", body = ApplicationErrorDto),
     )
 )]
-pub(crate) async fn rename_file_tag(
+pub(crate) async fn create_file_tag(
     State(state): State<AppState>,
     Extension(request_id): Extension<RequestId>,
-    Json(request): Json<RenameFileTagRequestDto>,
+    Json(request): Json<CreateFileTagRequestDto>,
+) -> Result<Json<FileTagDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    state
+        .service
+        .create_file_tag(request)
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+/// Renames and/or recolours a tag (task 0330).
+#[utoipa::path(
+    post,
+    path = "/api/v1/tags/update",
+    operation_id = "updateFileTag",
+    request_body = UpdateFileTagRequestDto,
+    responses(
+        (status = 204, description = "The tag was updated"),
+        (status = 400, description = "A blank or duplicate name", body = ApplicationErrorDto),
+        (status = 404, description = "No such tag", body = ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn update_file_tag(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<UpdateFileTagRequestDto>,
 ) -> Result<StatusCode, ApiError> {
     let request_id = extract_request_id(&request_id);
     state
         .service
-        .rename_file_tag(request)
+        .update_file_tag(request)
+        .map(|()| StatusCode::NO_CONTENT)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+/// Deletes a tag and takes it off every entry (task 0330).
+#[utoipa::path(
+    post,
+    path = "/api/v1/tags/delete",
+    operation_id = "deleteFileTag",
+    request_body = DeleteFileTagRequestDto,
+    responses(
+        (status = 204, description = "The tag was deleted"),
+        (status = 404, description = "No such tag", body = ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn delete_file_tag(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<DeleteFileTagRequestDto>,
+) -> Result<StatusCode, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    state
+        .service
+        .delete_file_tag(&request.id)
         .map(|()| StatusCode::NO_CONTENT)
         .map_err(|error| ApiError::new(error, request_id))
 }

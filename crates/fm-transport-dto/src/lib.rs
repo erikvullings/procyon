@@ -147,8 +147,9 @@ pub use file_diff::{
     FileDiffOutcomeDto,
 };
 pub use file_tags::{
-    AssignFileTagRequestDto, FileTagsDto, GetFileTagsRequestDto, GetFileTagsResponseDto,
-    ListFileTagsResponseDto, RenameFileTagRequestDto, TagColorDto, TagSummaryDto,
+    AssignFileTagRequestDto, CreateFileTagRequestDto, DeleteFileTagRequestDto, FileTagDto,
+    FileTagsDto, GetFileTagsRequestDto, GetFileTagsResponseDto, ListFileTagsResponseDto,
+    TagColorDto, TagSummaryDto, UpdateFileTagRequestDto,
 };
 pub use files::{
     ArchiveCredentialRequestDto, ArchiveEditDto, ArchiveSummaryRequestDto,
