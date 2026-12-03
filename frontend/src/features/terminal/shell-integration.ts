@@ -30,8 +30,12 @@ export function parseShellMark(payload: string): ShellMark | undefined {
   if (payload.startsWith('P;Cwd=')) {
     const path = payload.slice('P;Cwd='.length);
     // biome-ignore lint/suspicious/noControlCharactersInRegex: rejecting control bytes is the point
-    return path.startsWith('/') && !/[\u0000-\u001f\u007f]/.test(path)
-      ? { kind: 'cwd', path }
+    if (/[\u0000-\u001f\u007f]/.test(path)) return undefined;
+    if (path.startsWith('/')) return { kind: 'cwd', path };
+    // `cmd.exe` reports `C:\Users\me`: kept as the absolute path `/C:/Users/me` the rest of the
+    // app uses for a local Windows folder.
+    return /^[A-Za-z]:([\\/]|$)/.test(path)
+      ? { kind: 'cwd', path: `/${path.replaceAll('\\', '/')}` }
       : undefined;
   }
   return undefined;

@@ -463,6 +463,8 @@ export interface TerminalKeyHandlers {
   readonly onShellInput?: (data: string) => void;
   /** Copies the terminal selection. Returns whether there was one, so Ctrl+C can still interrupt. */
   readonly onCopySelection?: () => boolean;
+  /** Pastes the clipboard (Ctrl+V, Ctrl+Shift+V, Shift+Insert on Windows and Linux). */
+  readonly onPaste?: () => void;
 }
 
 /**
@@ -540,7 +542,16 @@ export function handleTerminalKeyEvent(
   }
   // Not cancelled: handing the key back to the browser (xterm ignores it) lets its native paste
   // event run, which xterm turns into a (bracketed) paste - no clipboard-read permission needed.
-  if (isPasteChord(event)) return false;
+  if (isPasteChord(event)) {
+    // Read the clipboard ourselves where the host supports it: on Windows the native paste event
+    // never reached the shell. Without a handler the browser's own paste still runs.
+    if (handlers.onPaste !== undefined) {
+      event.preventDefault();
+      event.stopPropagation();
+      handlers.onPaste();
+    }
+    return false;
+  }
   if (isCopyChord(event) && handlers.onCopySelection?.() === true) {
     event.preventDefault();
     event.stopPropagation();
@@ -858,10 +869,11 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
     if (isBusy(live)) return;
     live.assistActive = true;
     if (currentAttrs?.location !== undefined) {
-      live.assistRoot ??= {
-        ...currentAttrs.location,
-        uri: live.shellDirectory ?? currentAttrs.location.uri,
-      };
+      // The tools' boundary holds while the shell stays inside it; a `cd` out of it moves it.
+      const here = currentRoot(live, currentAttrs.location);
+      if (live.assistRoot === undefined || !isWithin(here.uri, live.assistRoot.uri)) {
+        live.assistRoot = here;
+      }
     }
     live.held = [];
     if (options.keepTypedLine === true && (live.typed.text !== '' || !live.typed.known)) {
@@ -1294,6 +1306,17 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
     return data === '\x08' ? (wordBackspaces(live.typed) ?? data) : data;
   }
 
+  /** Whether `uri` is `root` or below it. */
+  function isWithin(uri: string, root: string): boolean {
+    const base = root.replace(/\/$/, '');
+    return uri === base || uri.startsWith(`${base}/`);
+  }
+
+  /** The folder the assistant works in: where the shell is now, else the pane's folder. */
+  function currentRoot(live: LiveTerminal, location: Location): Location {
+    return live.shellDirectory === undefined ? location : { ...location, uri: live.shellDirectory };
+  }
+
   /** Records a shell mark; a finished command becomes a block with its own actions. */
   /** The shell reported its folder: the pane follows, unless it is already there. */
   function shellFolderChanged(live: LiveTerminal, path: string): void {
@@ -1315,7 +1338,8 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
    */
   function paneFolderChanged(live: LiveTerminal, attrs: TerminalDrawerAttrs): void {
     const path = attrs.location === undefined ? undefined : absolutePathOf(attrs.location.uri);
-    if (path === undefined || !path.startsWith('/')) return;
+    // A Windows folder (`/C:/..`) cannot be reached with the POSIX `cd` typed below.
+    if (path === undefined || !path.startsWith('/') || /^\/[A-Za-z]:/.test(path)) return;
     const previous = live.folder;
     live.folder = path;
     if (previous === undefined || previous === path || attrs.followPane !== true) return;
@@ -1665,14 +1689,14 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
       console.warn('Reading names for completion failed.', error);
     };
     if (typedSlash(line) !== undefined) {
-      void skillNames(live, attrs.client, live.assistRoot ?? location)
+      void skillNames(live, attrs.client, currentRoot(live, location))
         .then((skills) => apply(completeSlash(line, slashNames(skills.map((skill) => skill.name)))))
         .catch(warn);
       return true;
     }
     if (!/(?:^|\s)@(?:"[^"]*|'[^']*|\S*)$/.test(text)) return false;
     if (attrs.client.assistFiles !== undefined) {
-      void treeFiles(live, attrs.client, live.assistRoot ?? location)
+      void treeFiles(live, attrs.client, currentRoot(live, location))
         .then((files) => apply(completeMentionInTree(line, files)))
         .catch(warn);
       return true;
@@ -1804,7 +1828,7 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
     const attrs = currentAttrs;
     const location = attrs?.location;
     if (attrs === undefined || location === undefined || !assistantOn()) return;
-    const root = live.assistRoot ?? location;
+    const root = currentRoot(live, location);
     const trigger = triggerAt(live.composer ?? '', caret);
     // The menu lists what it has read; the redraw shows it once the names arrive.
     if (trigger?.kind === 'slash') {
@@ -2332,6 +2356,7 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
           onAssistantKey: (event) => assistantKey(event),
           onShellInput: (data) => typeInput(current, wordDeleteInput(current, data)),
           ...(IS_MAC ? {} : { onCopySelection: () => copySelection(current) }),
+          ...(IS_MAC ? {} : { onPaste: () => pasteClipboard(current) }),
         }),
       );
       terminal.onData((data) => typeInput(current, data));

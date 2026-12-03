@@ -16,6 +16,13 @@ export function isCopySelectionAction(actionId: string): actionId is CopySelecti
   );
 }
 
+/** A local Windows path (`/C:/Users/me` or `//server/share`) as people write it: `C:\Users\me`. */
+function windowsPath(path: string): string | undefined {
+  if (/^\/[A-Za-z]:(\/|$)/u.test(path)) return path.slice(1).replaceAll('/', '\\');
+  if (/^\/\/[^/]+\/[^/]+/u.test(path)) return path.replaceAll('/', '\\');
+  return undefined;
+}
+
 function relativePath(from: string, to: string): string {
   const fromSegments = from.split('/').filter(Boolean);
   const toSegments = to.split('/').filter(Boolean);
@@ -42,14 +49,16 @@ export function selectionClipboardText(
   return selectedEntries
     .map((entry) => {
       if (actionId === 'core.copyName') return entry.name;
-      if (actionId === 'core.copyPath' && isParentEntry(entry.id))
-        return pathFromUri(activeDirectory.uri);
+      if (actionId === 'core.copyPath' && isParentEntry(entry.id)) {
+        const directory = pathFromUri(activeDirectory.uri);
+        return windowsPath(directory) ?? directory;
+      }
       const path = pathFromUri(
         isParentEntry(entry.id) ? parentLocation(activeDirectory).uri : entry.location.uri,
       );
-      return actionId === 'core.copyPath'
-        ? path
-        : relativePath(pathFromUri(activeDirectory.uri), path);
+      if (actionId === 'core.copyPath') return windowsPath(path) ?? path;
+      const relative = relativePath(pathFromUri(activeDirectory.uri), path);
+      return windowsPath(path) === undefined ? relative : relative.replaceAll('/', '\\');
     })
     .join('\n');
 }

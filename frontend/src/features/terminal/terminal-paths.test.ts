@@ -29,6 +29,12 @@ describe('shellQuote', () => {
   });
 });
 
+describe('fileUriOfPath on Windows', () => {
+  it('keeps the drive colon of a local Windows folder', () => {
+    expect(fileUriOfPath('/C:/Users/me/My Docs')).toBe('file:///C:/Users/me/My%20Docs');
+  });
+});
+
 describe('cdCommand and fileUriOfPath', () => {
   it('quotes the folder for the shell', () => {
     expect(cdCommand('/Users/me/docs')).toBe('cd -- /Users/me/docs');

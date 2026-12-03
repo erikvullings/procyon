@@ -34,5 +34,9 @@ export function cdCommand(path: string): string {
 
 /** The `file://` URI of an absolute local path, the inverse of {@link absolutePathOf}. */
 export function fileUriOfPath(path: string): string {
-  return `file://${path.split('/').map(encodeURIComponent).join('/')}`;
+  return `file://${path
+    .split('/')
+    // A drive letter keeps its colon: `/C:/Users`, not `/C%3A/Users`.
+    .map((segment) => (/^[A-Za-z]:$/.test(segment) ? segment : encodeURIComponent(segment)))
+    .join('/')}`;
 }

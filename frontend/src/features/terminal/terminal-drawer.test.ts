@@ -2010,6 +2010,25 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
     );
   });
 
+  it('moves the assistant root when the shell leaves it', async () => {
+    await mount();
+    await markPrompt();
+    echo?.({ type: 'output', data: bytes('\x1b]133;P;Cwd=/tmp/one\x07') });
+    await markPrompt();
+    ask('# first');
+    await vi.waitFor(() => expect(sentAt(0)).toMatchObject({ root: 'file:///tmp/one' }));
+    await markPrompt();
+    echo?.({ type: 'output', data: bytes('\x1b]133;P;Cwd=/tmp/two\x07') });
+    await markPrompt();
+    ask('# second');
+    await vi.waitFor(() =>
+      expect(sentAt(1)).toMatchObject({
+        workingDirectory: 'file:///tmp/two',
+        root: 'file:///tmp/two',
+      }),
+    );
+  });
+
   it('shows shell-reported commands in the context chip after history recall', async () => {
     await mount();
     for (const command of ['pwd', 'ls -la']) {

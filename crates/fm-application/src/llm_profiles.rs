@@ -893,8 +893,17 @@ impl ReqwestLlmProbeTransport {
         }
         let response = refused_generation(response).await?;
         let bytes = read_bounded_body(response, cancellation).await?;
+        let reply = match parse_ollama_reply(&bytes) {
+            Ok(reply) => reply,
+            // A thinking model can spend the whole reply on its reasoning and leave the answer
+            // empty; asking again without thinking gives it an answer.
+            Err(LlmProfileError::MalformedResponse) if request.asks_thinking() => {
+                return Ok(ChatOutcome::Rejected);
+            }
+            Err(error) => return Err(error),
+        };
         Ok(ChatOutcome::Generated {
-            text: finish_reply(parse_ollama_reply(&bytes)?)?,
+            text: finish_reply(reply)?,
             reasoning_seen: false,
         })
     }
@@ -2027,6 +2036,32 @@ impl LlmProfileService {
                         model_available,
                     ));
                 }
+                if request.ollama_generation_url.is_some() {
+                    // Ollama is used through its native API everywhere else, so the test asks the
+                    // same way; its OpenAI-compatible stream says nothing about that path.
+                    let generation = LlmChatGeneration {
+                        tools: Vec::new(),
+                        system_prompt: TEST_PROMPT.to_owned(),
+                        user_prompt: "OK?".to_owned(),
+                        followups: Vec::new(),
+                        images: Vec::new(),
+                        maximum_tokens: Some(64),
+                        context_window: None,
+                        temperature: None,
+                        reply: ReplyFormat::Text,
+                        thinking: ThinkingRequest::default(),
+                    };
+                    match self
+                        .transport
+                        .generate_chat(&request, &generation, cancellation)
+                        .await
+                    {
+                        // A reply that ran into the small cap still came from the model.
+                        Ok(_) | Err(LlmProfileError::ReplyCutOff) => {}
+                        Err(error) => return Err(error),
+                    }
+                    return Ok((None, model_available));
+                }
                 let response = self.transport.stream_chat(&request, cancellation).await?;
                 validate_streaming_chat(&response.body)?;
                 Ok((None, model_available))
@@ -2287,7 +2322,8 @@ impl LlmProfileService {
             emitted.store(true, Ordering::Relaxed);
             on_delta(fragment);
         };
-        for candidate in candidates {
+        let attempts = candidates.len();
+        for (index, candidate) in candidates.into_iter().enumerate() {
             let attempt = request.with_thinking(candidate);
             let outcome = match self
                 .transport
@@ -2313,6 +2349,15 @@ impl LlmProfileService {
             else {
                 continue;
             };
+            let answer = strip_reasoning(&text);
+            if answer.is_empty() {
+                // Only reasoning came back: try the next, plainer way of asking.
+                if index + 1 < attempts {
+                    continue;
+                }
+                return Err(LlmProfileError::MalformedResponse);
+            }
+
             if learns_switch {
                 let learned = if reasoning_seen {
                     candidate.switch.after_ineffective()
@@ -2323,12 +2368,7 @@ impl LlmProfileService {
             } else if candidate.asks_anything() || effort != ThinkingEffort::Auto {
                 self.remember_thinking(key.clone(), candidate);
             }
-            let answer = strip_reasoning(&text);
-            return if answer.is_empty() {
-                Err(LlmProfileError::MalformedResponse)
-            } else {
-                Ok(answer)
-            };
+            return Ok(answer);
         }
         Err(LlmProfileError::Transport)
     }

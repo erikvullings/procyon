@@ -235,6 +235,30 @@ pub(crate) fn integrated_command(
     Some(command)
 }
 
+/// What `cmd.exe` prints before its prompt so the folder is reported at each prompt: the OSC 133
+/// working-folder mark with the `$P` (current drive and path) escape, ended by ESC `\`. The prompt
+/// the person already had (`$P$G` when none) follows it unchanged.
+pub(crate) fn cmd_prompt(existing: Option<&str>) -> String {
+    format!("$E]133;P;Cwd=$P$E\\{}", existing.unwrap_or("$P$G"))
+}
+
+/// `cmd.exe` started so it reports its folder (Windows only: `None` for any other shell or OS).
+pub(crate) fn cmd_command(
+    comspec: Option<&Path>,
+    cwd: &Path,
+    prompt: Option<&str>,
+) -> Option<CommandBuilder> {
+    let program = comspec?;
+    let name = program.file_stem()?.to_string_lossy().to_ascii_lowercase();
+    if name != "cmd" {
+        return None;
+    }
+    let mut command = CommandBuilder::new(program);
+    command.cwd(cwd);
+    command.env("PROMPT", cmd_prompt(prompt));
+    Some(command)
+}
+
 /// Where the wrapper files live, given the app's data folder.
 pub(crate) fn wrapper_dir(app_data: &Path) -> PathBuf {
     app_data.join("shell-integration")
@@ -243,6 +267,20 @@ pub(crate) fn wrapper_dir(app_data: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn cmd_reports_its_folder_before_the_prompt_it_already_had() {
+        assert_eq!(cmd_prompt(None), "$E]133;P;Cwd=$P$E\\$P$G");
+        assert_eq!(cmd_prompt(Some("$T$G")), "$E]133;P;Cwd=$P$E\\$T$G");
+    }
+
+    #[test]
+    fn only_cmd_is_started_with_the_folder_prompt() {
+        let cwd = Path::new("/work");
+        assert!(cmd_command(Some(Path::new("cmd.exe")), cwd, None).is_some());
+        assert!(cmd_command(Some(Path::new("pwsh.exe")), cwd, None).is_none());
+        assert!(cmd_command(None, cwd, None).is_none());
+    }
 
     #[test]
     fn zsh_and_bash_are_wrapped_and_other_shells_are_not() {

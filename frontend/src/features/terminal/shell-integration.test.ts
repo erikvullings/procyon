@@ -31,6 +31,14 @@ describe('parseShellMark', () => {
     });
   });
 
+  it('reads a Windows folder as the absolute path the app uses', () => {
+    expect(parseShellMark('P;Cwd=C:\\Users\\me\\My Docs')).toEqual({
+      kind: 'cwd',
+      path: '/C:/Users/me/My Docs',
+    });
+    expect(parseShellMark('P;Cwd=D:\\')).toEqual({ kind: 'cwd', path: '/D:/' });
+  });
+
   it('ignores a folder that is relative or holds control bytes', () => {
     expect(parseShellMark('P;Cwd=docs')).toBeUndefined();
     expect(parseShellMark('P;Cwd=/a\u0007b')).toBeUndefined();

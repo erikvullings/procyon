@@ -45,6 +45,22 @@ describe('copy selection actions', () => {
     expect(selectionClipboardText(actionId, selectedEntries, activeDirectory)).toBe(expected);
   });
 
+  it('writes Windows paths with a drive letter and backslashes, not as a URI path', () => {
+    const directory = location('file:///C:/Users/me/Documents');
+    const file = entry('a b.txt', 'file:///C:/Users/me/Documents/sub/a%20b.txt');
+    expect(selectionClipboardText('core.copyPath', [file], directory)).toBe(
+      'C:\\Users\\me\\Documents\\sub\\a b.txt',
+    );
+    expect(selectionClipboardText('core.copyRelativePath', [file], directory)).toBe('sub\\a b.txt');
+  });
+
+  it('writes a network share as a UNC path', () => {
+    const file = entry('a.txt', 'file://server/share/dir/a.txt');
+    expect(selectionClipboardText('core.copyPath', [file], location('file://server/share'))).toBe(
+      '\\\\server\\share\\dir\\a.txt',
+    );
+  });
+
   it('copies a regular folder entry’s own full path', () => {
     const folder = {
       ...entry('docs', 'file:///workspace/project/docs'),

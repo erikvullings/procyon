@@ -46,6 +46,17 @@ fn local_shell_command(cwd: &Path) -> CommandBuilder {
     with_terminal_env(CommandBuilder::new_default_prog(), cwd)
 }
 
+/// On Windows, `cmd.exe` (the default shell) started so it reports its folder at each prompt.
+fn windows_cmd_command(cwd: &Path) -> Option<CommandBuilder> {
+    if !cfg!(windows) {
+        return None;
+    }
+    let comspec = std::env::var_os("COMSPEC").map(PathBuf::from);
+    let prompt = std::env::var("PROMPT").ok();
+    shell_integration::cmd_command(comspec.as_deref(), cwd, prompt.as_deref())
+        .map(|command| with_terminal_env(command, cwd))
+}
+
 /// The same terminal environment for any shell command this module starts.
 fn with_terminal_env(mut command: CommandBuilder, cwd: &Path) -> CommandBuilder {
     command.cwd(cwd);
@@ -333,6 +344,7 @@ impl TerminalRegistry {
         let pair = native_pty_system().openpty(size).map_err(backend)?;
         let command = if shell_integration {
             self.integrated_shell_command(cwd)
+                .or_else(|| windows_cmd_command(cwd))
                 .unwrap_or_else(|| local_shell_command(cwd))
         } else {
             local_shell_command(cwd)
