@@ -6,6 +6,7 @@
   { "id": "core.moveToArchive", "title": "Move to Archive", "category": "fileOperations", "defaultShortcuts": [{ "key": "F5", "alt": true, "shift": true }], "contextRequirements": { "requiresSelection": true }, "source": { "kind": "core" } },
   { "id": "core.extract", "title": "Extract Archive", "category": "fileOperations", "defaultShortcuts": [{ "key": "F6", "alt": true }], "contextRequirements": { "requiresSingleSelection": true }, "source": { "kind": "core" } },
   { "id": "core.move", "title": "Move", "category": "fileOperations", "defaultShortcuts": [{ "key": "F6" }], "contextRequirements": {}, "source": { "kind": "core" } },
+  { "id": "core.editColorTags", "title": "Color Tags…", "category": "fileOperations", "defaultShortcuts": [], "contextRequirements": { "requiresSelection": true }, "source": { "kind": "core" } },
   { "id": "core.createDirectory", "title": "New folder", "category": "fileOperations", "defaultShortcuts": [{ "key": "F7" }], "contextRequirements": {}, "source": { "kind": "core" } },
   { "id": "core.paste", "title": "Paste", "category": "fileOperations", "defaultShortcuts": [], "contextRequirements": {}, "source": { "kind": "core" } },
   { "id": "core.trash", "title": "Trash", "category": "fileOperations", "defaultShortcuts": [], "contextRequirements": { "featureAvailable": false }, "source": { "kind": "core" } },

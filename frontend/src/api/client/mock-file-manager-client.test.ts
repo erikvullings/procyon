@@ -312,6 +312,7 @@ describe('MockFileManagerClient API', () => {
       'core.moveToArchive',
       'core.extract',
       'core.move',
+      'core.editColorTags',
       'core.createDirectory',
       'core.paste',
       'core.trash',
