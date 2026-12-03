@@ -7,9 +7,9 @@ use std::process::{Command, Stdio};
 
 use async_trait::async_trait;
 use fm_agent::{
-    EditFile, EditRequest, FileChanges, FileTools, Message, ModelProfile, NoteProposal,
-    SkillCatalogue, ToolCallRecord, ToolCalling, ToolContext, ToolOutput, TurnEnd, TurnHost,
-    TurnOptions, Typed, compose_system_prompt, match_edit, read_only_registry,
+    Cassette, CassetteError, EditFile, EditRequest, FileChanges, FileTools, Message, ModelProfile,
+    NoteProposal, Recorder, SkillCatalogue, ToolCallRecord, ToolCalling, ToolContext, ToolOutput,
+    TurnEnd, TurnHost, TurnOptions, Typed, compose_system_prompt, match_edit, read_only_registry,
     repair_tool_arguments, run_turn, tool_call_line,
 };
 use serde_json::{Value, json};
@@ -291,21 +291,29 @@ async fn endpoint_eval() {
                 &skills,
                 question,
             );
-            let mut host = Endpoint {
-                url: &url,
-                api_key: &key,
-                model,
-                dir: dir.path(),
-                body: json!({"model": model, "tools": tools}),
-                messages: vec![
-                    json!({"role": "system", "content": prompt}),
-                    json!({"role": "user", "content": question}),
-                ],
-                rounds: 0,
-                failed: BTreeMap::new(),
-            };
+            // Always wrapped, so the exchanges can be kept; they are only written when
+            // `FM_AGENT_EVAL_RECORD` names a directory.
+            let mut host = Recorder::new(
+                Endpoint {
+                    url: &url,
+                    api_key: &key,
+                    model,
+                    dir: dir.path(),
+                    body: json!({"model": model, "tools": tools}),
+                    messages: vec![
+                        json!({"role": "system", "content": prompt}),
+                        json!({"role": "user", "content": question}),
+                    ],
+                    rounds: 0,
+                    failed: BTreeMap::new(),
+                },
+                // The native tool list travels beside the messages, so it is part of what a replay
+                // must find unchanged.
+                format!("{prompt}\n\nNative tools: {}", json!(tools)),
+                vec![Message::User(question.to_owned())],
+            );
             let success = 'run: {
-                let remaining = options.max_steps.saturating_sub(host.rounds);
+                let remaining = options.max_steps.saturating_sub(host.inner().rounds);
                 if remaining == 0 {
                     break 'run false;
                 }
@@ -324,7 +332,7 @@ async fn endpoint_eval() {
                 match end {
                     Ok(TurnEnd::Answer(answer)) if name != "edit" => {
                         break 'run answer.trim() == expected
-                            && host.messages.iter().any(|message| {
+                            && host.inner().messages.iter().any(|message| {
                                 message["role"] == "tool"
                                     && message["content"]
                                         .as_str()
@@ -335,22 +343,24 @@ async fn endpoint_eval() {
                         break 'run std::fs::read_to_string(&path).unwrap() == expected;
                     }
                     Ok(TurnEnd::LoopStopped(_)) => {
-                        *host.failed.entry("repeat_limit").or_default() += 1;
+                        *host.inner_mut().failed.entry("repeat_limit").or_default() += 1;
                         break 'run false;
                     }
                     Err(error) => {
-                        eprintln!("{} {name}: {error}", host.model);
+                        eprintln!("{} {name}: {error}", host.inner().model);
                         endpoint_available = false;
                         break 'run false;
                     }
                     _ => break 'run false,
                 }
             };
-            total_rounds += host.rounds;
+            save_cassette(host.cassette(), model, name);
+            total_rounds += host.inner().rounds;
             successes += usize::from(success);
             println!(
                 "{model} {name} success={success} rounds={} failed_calls={:?}",
-                host.rounds, host.failed
+                host.inner().rounds,
+                host.inner().failed
             );
             for (cause, count) in [
                 (
@@ -367,14 +377,42 @@ async fn endpoint_eval() {
                 ),
             ] {
                 if count > 0 {
-                    *host.failed.entry(cause).or_default() += count;
+                    *host.inner_mut().failed.entry(cause).or_default() += count;
                 }
             }
-            for (cause, count) in host.failed {
+            for (cause, count) in std::mem::take(&mut host.inner_mut().failed) {
                 *failures.entry(cause).or_insert(0) += count;
             }
         }
         println!("{model} success={successes}/3 rounds={total_rounds} failed_calls={failures:?}");
     }
     assert!(endpoint_available, "one or more endpoint requests failed");
+}
+
+/// Writes the recorded exchanges of one task to `$FM_AGENT_EVAL_RECORD`, when it is set. A
+/// cassette that holds a secret is refused, never written; the eval goes on.
+fn save_cassette(cassette: &Cassette, model: &str, task: &str) {
+    let Ok(dir) = std::env::var("FM_AGENT_EVAL_RECORD") else {
+        return;
+    };
+    let dir = Path::new(&dir);
+    std::fs::create_dir_all(dir).expect("recording directory");
+    let model: String = model
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let path = dir.join(format!("{model}-{task}.json"));
+    match cassette.write(&path) {
+        Ok(()) => println!("recorded {}", path.display()),
+        Err(error @ CassetteError::Secret { .. }) => {
+            eprintln!("{model} {task}: not recorded: {error}");
+        }
+        Err(error) => panic!("could not record {model} {task}: {error}"),
+    }
 }

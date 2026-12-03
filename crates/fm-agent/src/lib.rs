@@ -44,6 +44,7 @@
 //! must act (approve a command, review a draft). Interrupts are the registry's type parameter `I`;
 //! the built-in tools that interrupt need `I: From<CommandRequest>` or `I: From<NoteProposal>`.
 
+mod cassette;
 mod change;
 mod compact;
 mod edit;
@@ -72,6 +73,9 @@ mod tools;
 mod turn;
 mod web;
 
+pub use self::cassette::{
+    CASSETTE_VERSION, Cassette, CassetteError, Exchange, Recorder, ReplayError, ReplayHost,
+};
 pub use self::change::{FileChange, fingerprint};
 pub use self::compact::{
     COMPACT_AT_PERCENT, COMPACTED_INTRO, Compaction, KEEP_AFTER_COMPACTING_PERCENT, compact,

@@ -1,6 +1,6 @@
 # 0366 Recorded model exchanges for offline agent tests
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, agent
 Depends on: 0360
@@ -39,3 +39,16 @@ dependency-light.
 ## Agent Notes
 - 2026-11-29 claude: planned from the rig-core comparison (item 2).
 - 2026-11-29 claude: Related: 0360 (eval suite; this extends it), 0369 (validation after this task's repair), 0367 and 0368 (see their notes).
+- 2026-12-03 claude: done. `fm-agent` gains `cassette.rs`: `Cassette` (versioned JSON: `prompt` + exchanges of
+  messages and reply), `Recorder<H>` (wraps any `TurnHost`, mirrors the loop's pushes from a seeded initial
+  conversation), `ReplayHost` (public replay host) and `Cassette::difference`, which `ScriptedModel::from_cassette`
+  (test double in `turn/tests.rs`) uses too. `FM_AGENT_EVAL_RECORD=<dir>` makes the endpoint eval write one
+  cassette per model and task.
+- Decisions: `redact_secrets` has no "could not remove" signal, so the recorder refuses a cassette whenever
+  redaction would change its JSON (the file is never written, only the line is named), and replay compares the
+  messages exactly as recorded. The native tool list is stored inside `prompt` (the eval appends it), so a changed
+  tool list fails replay. The eval fixtures are live-endpoint runs with no scripted replies to convert, so none
+  were re-expressed; hand-written scripts in `turn/tests.rs` stay.
+- Known limits: a recorder mirrors the loop's pushes, so a host that trims or compacts the conversation before
+  sending must seed and push what it really sends. No size cap is enforced; committing a cassette stays a
+  manual, reviewed step.

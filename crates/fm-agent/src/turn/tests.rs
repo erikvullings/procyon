@@ -23,6 +23,10 @@ struct ScriptedModel {
     /// Messages the person sends, each once this many replies were generated.
     steering: Vec<(usize, String)>,
     generated: usize,
+    /// A recording being replayed: the system prompt and the exchanges the sent conversation must
+    /// match, and the first difference found (task 0366).
+    recording: Option<(crate::Cassette, String)>,
+    mismatch: Option<String>,
 }
 
 impl ScriptedModel {
@@ -34,7 +38,23 @@ impl ScriptedModel {
             cancelled: false,
             steering: Vec::new(),
             generated: 0,
+            recording: None,
+            mismatch: None,
         }
+    }
+
+    /// Replays a recording: its replies in order, failing (with the difference in `mismatch`) when
+    /// the conversation sent differs from the recorded one.
+    fn from_cassette(cassette: crate::Cassette, prompt: &str, initial: Vec<Message>) -> Self {
+        let replies: Vec<&str> = cassette
+            .exchanges
+            .iter()
+            .map(|exchange| exchange.reply.as_str())
+            .collect();
+        let mut model = Self::new(&replies);
+        model.messages = initial;
+        model.recording = Some((cassette, prompt.to_owned()));
+        model
     }
 
     fn results(&self) -> Vec<&str> {
@@ -60,6 +80,12 @@ impl TurnHost for ScriptedModel {
         &mut self,
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
     ) -> Result<String, Failure> {
+        if let Some((cassette, prompt)) = &self.recording
+            && let Some(difference) = cassette.difference(self.generated, prompt, &self.messages)
+        {
+            self.mismatch = Some(difference);
+            return Err(Failure);
+        }
         let reply = self.replies.pop_front().ok_or(Failure)?;
         self.generated += 1;
         for piece in reply.as_bytes().chunks(4) {
@@ -234,6 +260,72 @@ async fn turn_with(host: &mut ScriptedModel, harness: &Harness, options: &TurnOp
 
 async fn turn(host: &mut ScriptedModel) -> Run {
     turn_with(host, &harness(), &TurnOptions::default()).await
+}
+
+/// A recording of a turn that calls `shout` once, made through the real loop.
+async fn shout_recording(prompt: &str, question: &str) -> crate::Cassette {
+    let start = vec![Message::User(question.to_owned())];
+    let mut recorder = crate::Recorder::new(
+        ScriptedModel::new(&[r#"TOOL {"tool":"shout","word":"hi"}"#, "Done."]),
+        prompt,
+        start,
+    );
+    let harness = harness();
+    let skills = SkillCatalogue::default();
+    let ctx = ToolContext::new(&skills);
+    run_turn(
+        &mut recorder,
+        &harness.registry,
+        &ctx,
+        &TurnOptions::default(),
+        &mut |_| {},
+    )
+    .await
+    .expect("the scripted model answers");
+    recorder.into_cassette()
+}
+
+#[tokio::test]
+async fn a_recording_replays_through_the_scripted_model() {
+    let cassette = shout_recording("system", "Shout hi.").await;
+    let mut host = ScriptedModel::from_cassette(
+        cassette,
+        "system",
+        vec![Message::User("Shout hi.".to_owned())],
+    );
+    let run = turn(&mut host).await;
+
+    assert_eq!(run.end, Ok(TurnEnd::Answer("Done.".into())));
+    assert_eq!(host.results(), ["HI"]);
+    assert_eq!(host.mismatch, None);
+}
+
+#[tokio::test]
+async fn a_changed_prompt_or_task_fails_the_recorded_replay() {
+    let cassette = shout_recording("system", "Shout hi.").await;
+    for (prompt, question, expected) in [
+        (
+            "system with a new tool",
+            "Shout hi.",
+            "system prompt changed",
+        ),
+        ("system", "Shout hello.", "message 0 changed"),
+    ] {
+        let mut host = ScriptedModel::from_cassette(
+            cassette.clone(),
+            prompt,
+            vec![Message::User(question.to_owned())],
+        );
+        let run = turn(&mut host).await;
+        assert_eq!(run.end, Err(Failure));
+        assert!(
+            host.mismatch
+                .as_deref()
+                .is_some_and(|text| text.contains(expected)),
+            "{:?}",
+            host.mismatch
+        );
+    }
 }
 
 #[tokio::test]
