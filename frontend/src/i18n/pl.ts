@@ -164,6 +164,20 @@ export const pl = {
     unavailable: 'niedostępne',
     readOnly: 'tylko do odczytu',
   },
+  git: {
+    branchButton: 'Gałąź Git: {branch}',
+    detached: 'Odłączony HEAD',
+    branches: 'Gałęzie',
+    aheadBehind:
+      '{ahead} do przodu, {behind} do tyłu względem gałęzi nadrzędnej (od ostatniego fetch)',
+    noUpstream: 'Ta gałąź nie ma gałęzi nadrzędnej',
+    pull: 'Pull (fast-forward)',
+    push: 'Push',
+    switchRefused:
+      'Nie można przełączyć na {branch}: lokalne zmiany zostałyby nadpisane ({files}).',
+    switchFailed: 'Nie udało się przełączyć na {branch}: {error}',
+    syncStartFailed: 'Nie udało się uruchomić git {action}: {error}',
+  },
   pane: {
     leftPane: 'Lewy',
     rightPane: 'Prawy',
@@ -714,6 +728,8 @@ export const pl = {
     kindSplitFile: 'Podział pliku',
     kindCombineFiles: 'Łączenie plików',
     kindTransformGeo: 'Konwertuj pliki geograficzne',
+    kindGitPull: 'Git pull',
+    kindGitPush: 'Git push',
     kindSearch: 'Wyszukiwanie',
     kindCompare: 'Porównanie',
     stateQueued: 'W kolejce',
@@ -3376,6 +3392,7 @@ export const pl = {
     imageSourceTooLarge: 'Obraz początkowy jest za duży.',
     imageSourceUnsupported: 'Ten model obrazów nie może zacząć od istniejącego obrazu.',
     workspaceInvalid: 'Obszar roboczy jest nieprawidłowy.',
+    notAGitRepository: 'Ten folder nie znajduje się w drzewie roboczym git.',
     paneNotFound: 'Ten panel już nie istnieje w tym obszarze roboczym.',
     tabNotFound: 'Ta karta już nie istnieje w tym panelu.',
     workspaceNameExists: 'Obszar roboczy o nazwie „{name}” już istnieje.',
@@ -3685,6 +3702,9 @@ export const pl = {
       'Cel względny nie jest możliwy między woluminami. Wybierz cel bezwzględny.',
     linkTargetNotUnicode: 'Cel dowiązania nie jest prawidłowym Unicode.',
     noPendingConflict: 'Ta operacja nie ma konfliktu oczekującego na decyzję.',
+    gitSyncFailed: 'Git zakończył się błędem: {detail}',
+    gitAuthFailed:
+      'Git wymaga danych logowania. Zaloguj się przez git credential helper lub ssh-agent i spróbuj ponownie.',
   },
   previewResource: {
     sourceFileSize: 'rozmiar pliku',

@@ -47,6 +47,7 @@ import { DEFAULT_ENTRY_FORMAT_SETTINGS } from '../features/entry-formatting/entr
 import type { FileDiffRequest } from '../features/file-diff/file-diff-dialog';
 import type { ConvertGeoRequest } from '../features/geo/convert-geo-dialog';
 import type { MinifyGeoRequest } from '../features/geo/minify-geo-dialog';
+import type { GitRepositoryLoader } from '../features/git/git-repository-loader';
 import type { ImagePaneEntry } from '../features/image-generation/image-pane-state';
 import type { ImageMapController } from '../features/image-map/image-map-controller';
 import { type ImageMapState, INITIAL_IMAGE_MAP_STATE } from '../features/image-map/image-map-state';
@@ -330,6 +331,8 @@ export function createShellState(client: FileManagerClient) {
     thumbnailLoader: undefined as unknown as ThumbnailLoader | undefined,
     imageSummaryLoader: undefined as unknown as ImageSummaryLoader | undefined,
     finderTagsLoader: undefined as unknown as FinderTagsLoader | undefined,
+    /** Git state of the panes' folders, loaded lazily for the status bar (task 0331). */
+    gitRepositoryLoader: undefined as unknown as GitRepositoryLoader | undefined,
     /** Runtime capabilities discovered once at bootstrap (task 0145), used to capability-gate
      * affordances like the Properties dialog's Tags/Comment sections. */
     runtimeCapabilities: undefined as RuntimeCapabilities | undefined,

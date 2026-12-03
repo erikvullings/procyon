@@ -544,6 +544,10 @@ pub enum OperationKind {
     CombineFiles,
     /// Convert or minify geographic files into new files (tasks 0281, 0282).
     TransformGeo,
+    /// Fast-forward the current git branch from its upstream (task 0331).
+    GitPull,
+    /// Push the current git branch to its upstream (task 0331).
+    GitPush,
 }
 
 /// Observable progress for one operation.

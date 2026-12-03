@@ -2619,6 +2619,82 @@
         }
       }
     },
+    "/api/v1/files/git-repository": {
+      "post": {
+        "summary": "The git state of the working tree that owns a folder: current branch, local branches and\nhow far the branch is from its upstream (task 0331). Local provider only; `repository` is\nabsent (never an error) outside a git working tree.",
+        "operationId": "getGitRepository",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GetGitRepositoryRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The working tree's git state, if any",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GetGitRepositoryResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request was invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/files/git-switch-branch": {
+      "post": {
+        "summary": "Switches a working tree to a local branch. Local changes that the switch would overwrite\nrefuse it: the response then has `switched` false and lists the conflicting paths (task 0331).",
+        "operationId": "switchGitBranch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SwitchGitBranchRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Whether the branch is now checked out",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SwitchGitBranchResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Unknown branch or not a git working tree",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/files/image-gps": {
       "post": {
         "summary": "Reads GPS positions and capture times of many images (task 0276).",
@@ -17579,6 +17655,45 @@
           "commits": []
         }
       },
+      "GetGitRepositoryRequestDto": {
+        "type": "object",
+        "description": "Requests the git state of the working tree that owns a folder\n(`POST /api/v1/files/git-repository`), for the status bar's branch control (task 0331).",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "A folder, or a file, inside the working tree."
+          }
+        },
+        "example": {
+          "location": {
+            "providerId": "local",
+            "uri": "file:///Users/erik/project"
+          }
+        }
+      },
+      "GetGitRepositoryResponseDto": {
+        "type": "object",
+        "description": "The git state for a folder: absent outside a git working tree and on non-local providers.",
+        "properties": {
+          "repository": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GitRepositoryDto",
+                "description": "The working tree's state, if the folder is inside one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "example": {
+          "repository": null
+        }
+      },
       "GetSemanticFolderStatusRequestDto": {
         "type": "object",
         "description": "Requests consent status for the active workspace folder.",
@@ -17655,6 +17770,58 @@
           "authorEmail": "ada@example.com",
           "committedAt": "2026-01-15T09:30:00Z",
           "summary": "fix(app): handle empty selection"
+        }
+      },
+      "GitRepositoryDto": {
+        "type": "object",
+        "description": "The branches of a working tree and how far the current one is from its upstream.",
+        "required": [
+          "branches",
+          "ahead",
+          "behind",
+          "hasUpstream"
+        ],
+        "properties": {
+          "ahead": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Commits ahead of the upstream, as of the last fetch (0 without an upstream).",
+            "minimum": 0
+          },
+          "behind": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Commits behind the upstream, as of the last fetch (0 without an upstream).",
+            "minimum": 0
+          },
+          "branch": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The checked-out branch; absent on a detached head or before the first commit."
+          },
+          "branches": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Local branch names, sorted."
+          },
+          "hasUpstream": {
+            "type": "boolean",
+            "description": "Whether the current branch tracks an upstream branch."
+          }
+        },
+        "example": {
+          "branch": "main",
+          "branches": [
+            "feature-x",
+            "main"
+          ],
+          "ahead": 1,
+          "behind": 0,
+          "hasUpstream": true
         }
       },
       "GpsPositionDto": {
@@ -23141,6 +23308,8 @@
           "splitFile",
           "combineFiles",
           "transformGeo",
+          "gitPull",
+          "gitPush",
           "search",
           "compare"
         ]
@@ -31781,6 +31950,58 @@
             "type": "string",
             "description": "User-visible profile name."
           }
+        }
+      },
+      "SwitchGitBranchRequestDto": {
+        "type": "object",
+        "description": "Switches a working tree to a local branch (`POST /api/v1/files/git-switch-branch`).",
+        "required": [
+          "location",
+          "branch"
+        ],
+        "properties": {
+          "branch": {
+            "type": "string",
+            "description": "The local branch to check out."
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "A folder, or a file, inside the working tree."
+          }
+        },
+        "example": {
+          "location": {
+            "providerId": "local",
+            "uri": "file:///Users/erik/project"
+          },
+          "branch": "feature-x"
+        }
+      },
+      "SwitchGitBranchResponseDto": {
+        "type": "object",
+        "description": "The outcome of a branch switch. A refusal because local changes would be overwritten is a\nnormal outcome (`switched` false, `conflicts` listed), not an error.",
+        "required": [
+          "switched",
+          "conflicts"
+        ],
+        "properties": {
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths whose local changes the switch would have overwritten, relative to the working tree."
+          },
+          "switched": {
+            "type": "boolean",
+            "description": "Whether the branch is now checked out."
+          }
+        },
+        "example": {
+          "switched": false,
+          "conflicts": [
+            "src/main.rs"
+          ]
         }
       },
       "SymlinkPolicyDto": {

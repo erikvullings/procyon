@@ -165,6 +165,19 @@ export const nl = {
     unavailable: 'niet beschikbaar',
     readOnly: 'alleen-lezen',
   },
+  git: {
+    branchButton: 'Git-branch: {branch}',
+    detached: 'Losgekoppelde HEAD',
+    branches: 'Branches',
+    aheadBehind: '{ahead} voor, {behind} achter op de upstream-branch (sinds de laatste fetch)',
+    noUpstream: 'Deze branch heeft geen upstream-branch',
+    pull: 'Pull (fast-forward)',
+    push: 'Push',
+    switchRefused:
+      'Wisselen naar {branch} kan niet: lokale wijzigingen zouden worden overschreven ({files}).',
+    switchFailed: 'Wisselen naar {branch} is mislukt: {error}',
+    syncStartFailed: 'Git {action} kon niet starten: {error}',
+  },
   pane: {
     leftPane: 'Links',
     rightPane: 'Rechts',
@@ -717,6 +730,8 @@ export const nl = {
     kindSplitFile: 'Bestand splitsen',
     kindCombineFiles: 'Bestanden samenvoegen',
     kindTransformGeo: 'Geografische bestanden converteren',
+    kindGitPull: 'Git pull',
+    kindGitPush: 'Git push',
     kindSearch: 'Zoeken',
     kindCompare: 'Vergelijken',
     stateQueued: 'In wachtrij',
@@ -3382,6 +3397,7 @@ export const nl = {
     imageSourceTooLarge: 'De afbeelding om vanuit te beginnen is te groot.',
     imageSourceUnsupported: 'Dit beeldmodel kan niet vanuit een bestaande afbeelding beginnen.',
     workspaceInvalid: 'De werkruimte is niet geldig.',
+    notAGitRepository: 'Deze map staat niet in een git-werkmap.',
     paneNotFound: 'Dat paneel bestaat niet meer in deze werkruimte.',
     tabNotFound: 'Dat tabblad bestaat niet meer in dit paneel.',
     workspaceNameExists: 'Er bestaat al een werkruimte met de naam "{name}".',
@@ -3703,6 +3719,9 @@ export const nl = {
       'Een relatief doel is niet mogelijk tussen verschillende volumes. Kies een absoluut doel.',
     linkTargetNotUnicode: 'Het doel van de koppeling is geen geldige Unicode.',
     noPendingConflict: 'Deze bewerking heeft geen conflict dat op een beslissing wacht.',
+    gitSyncFailed: 'Git is mislukt: {detail}',
+    gitAuthFailed:
+      'Git heeft inloggegevens nodig. Meld je aan via je git-credential-helper of ssh-agent en probeer het opnieuw.',
   },
   previewResource: {
     sourceFileSize: 'bestandsgrootte',

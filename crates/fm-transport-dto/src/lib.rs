@@ -149,7 +149,8 @@ pub use files::{
     ArchiveCredentialRequestDto, ArchiveEditDto, ArchiveSummaryRequestDto,
     ArchiveSummaryResponseDto, CalculateFolderSizeRequestDto, CalculateFolderSizeResponseDto,
     DocxPreviewResourceDto, DocxPreviewSessionRequestDto, GetFileGitHistoryRequestDto,
-    GetFileGitHistoryResponseDto, GitLogEntryDto, JsonTokenKindDto, JsonTokenSpanDto,
+    GetFileGitHistoryResponseDto, GetGitRepositoryRequestDto, GetGitRepositoryResponseDto,
+    GitLogEntryDto, GitRepositoryDto, JsonTokenKindDto, JsonTokenSpanDto,
     LoadEditableFileRequestDto, LoadEditableFileResponseDto, OpenDocxPreviewRequestDto,
     OpenDocxPreviewResponseDto, OpenPptxPreviewRequestDto, OpenPptxPreviewResponseDto,
     OpenStructuredViewRequestDto, OpenStructuredViewResponseDto, PptxPreviewSessionRequestDto,
@@ -161,7 +162,8 @@ pub use files::{
     SearchInFileResponseDto, SearchStructuredRowsRequestDto, SearchStructuredRowsResponseDto,
     StructuredCellDto, StructuredCellValueTypeDto, StructuredHeaderModeDto, StructuredRowDto,
     StructuredSheetDto, StructuredViewFormatDto, StructuredViewKindDto,
-    StructuredViewSessionRequestDto, StructuredViewStatusDto, UpdateStructuredViewRequestDto,
+    StructuredViewSessionRequestDto, StructuredViewStatusDto, SwitchGitBranchRequestDto,
+    SwitchGitBranchResponseDto, UpdateStructuredViewRequestDto,
 };
 pub use finder_tags::{FinderTagColorDto, FinderTagDto, FinderTagsDto, SpotlightCommentDto};
 pub use geo::{

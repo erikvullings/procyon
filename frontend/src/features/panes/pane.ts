@@ -97,6 +97,7 @@ import type { ThumbnailLoader, ThumbnailViewport } from '../directory-table/thum
 import type { DropEventState, DropModifiers } from '../drag-drop/drag-drop';
 import type { EntryFormatSettings } from '../entry-formatting/entry-formatting';
 import { isRestorableRecentLocation, truncateLocationForDisplay } from '../favourites/favourites';
+import { GitBranchControl, type GitBranchControlAttrs } from '../git/git-branch-control';
 import { activeCriteriaIds } from '../quick-filter/advanced-filter';
 import { type AdvancedFilterAttrs, AdvancedFilterBar } from '../quick-filter/advanced-filter-bar';
 import { matchesGlobMask, type QuickFilterMatchMode } from '../quick-filter/quick-filter';
@@ -190,6 +191,8 @@ export interface DirectorySummaryAttrs {
   /** Backing volume's total/available capacity, when known (task 0096). */
   readonly volumeCapacity?: VolumeCapacity | undefined;
   readonly hiddenSelectedCount: number;
+  /** The folder's git branch control; absent outside a git working tree (task 0331). */
+  readonly git?: GitBranchControlAttrs | undefined;
 }
 
 /** Sort, format and column configuration passed through to the directory table. */
@@ -2575,6 +2578,7 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
             volumeCapacityText === undefined
               ? undefined
               : m('span.fm-pane-volume-capacity', volumeCapacityText),
+            ds.git === undefined ? undefined : m(GitBranchControl, ds.git),
             typeaheadCtrl.prefix === undefined
               ? undefined
               : m(

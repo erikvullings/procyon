@@ -40,8 +40,9 @@ use fm_transport_dto::{
     DocumentSummaryPreviewDto, DocxPreviewSessionRequestDto, DuplicatePageDto, EntryMetadataDto,
     EntryMetadataRequest, EntrySummaryDto, ExportSemanticVocabularyResponseDto, FinderTagsDto,
     GenerateDocumentSummaryRequestDto, GenerateSyncPlanRequestDto, GetDocumentSummaryRequestDto,
-    GetFileGitHistoryRequestDto, GetFileGitHistoryResponseDto, GetSemanticFolderStatusRequestDto,
-    HostKeyProbeDto, ImportSemanticLocalModelRequestDto, ImportSemanticVocabularyRequestDto,
+    GetFileGitHistoryRequestDto, GetFileGitHistoryResponseDto, GetGitRepositoryRequestDto,
+    GetGitRepositoryResponseDto, GetSemanticFolderStatusRequestDto, HostKeyProbeDto,
+    ImportSemanticLocalModelRequestDto, ImportSemanticVocabularyRequestDto,
     InstallSemanticWorkerPatchRequestDto, InvokeActionRequestDto, LinkOptionsDto,
     LinkOptionsRequestDto, ListDirectoryChildrenRequest, ListDirectoryRequest,
     LlmEndpointLocalityDto, LlmModelLimitsDto, LlmProfileDto, LlmProfileExportDto,
@@ -77,8 +78,8 @@ use fm_transport_dto::{
     StartComparisonResponseDto, StartDuplicateScanRequestDto, StartDuplicateScanResponseDto,
     StartOperationRequestDto, StartSearchRequestDto, StartSearchResponseDto,
     StartSemanticOcrRemediationRequestDto, StructuredViewSessionRequestDto,
-    StructuredViewStatusDto, SyncPlanDto, UninstallSemanticComponentsRequestDto,
-    UpdateConnectionRequestDto, UpdateGemmaMediaRequestDto,
+    StructuredViewStatusDto, SwitchGitBranchRequestDto, SwitchGitBranchResponseDto, SyncPlanDto,
+    UninstallSemanticComponentsRequestDto, UpdateConnectionRequestDto, UpdateGemmaMediaRequestDto,
     UpdateSemanticEligibilityOverridesRequestDto, UpdateSemanticRootWorkspacesRequestDto,
     UpdateStructuredViewRequestDto, VerificationReportDto, VerifyChecksumFileRequestDto,
     VocabularyIdRequestDto, WorkspaceCommandDto, WorkspaceDto, WorkspaceSummaryDto,
@@ -2354,6 +2355,29 @@ pub(crate) async fn get_file_git_history(
     request: GetFileGitHistoryRequestDto,
 ) -> Result<GetFileGitHistoryResponseDto, ApplicationErrorDto> {
     Ok(state.service.git_file_history(request).await)
+}
+
+/// The git state of the working tree that owns a folder (task 0331), through the same
+/// application service as Axum.
+#[tauri::command]
+pub(crate) async fn get_git_repository(
+    state: State<'_, AppState>,
+    request: GetGitRepositoryRequestDto,
+) -> Result<GetGitRepositoryResponseDto, ApplicationErrorDto> {
+    Ok(state.service.git_repository(request).await)
+}
+
+/// Switches a working tree to a local branch (task 0331).
+#[tauri::command]
+pub(crate) async fn switch_git_branch(
+    state: State<'_, AppState>,
+    request: SwitchGitBranchRequestDto,
+) -> Result<SwitchGitBranchResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .switch_git_branch(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 
 /// A fresh, unique window label for a new window on `workspace_id` (task 0143 sub-task (b)).

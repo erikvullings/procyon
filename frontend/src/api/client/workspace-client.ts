@@ -34,6 +34,8 @@ import type {
   GeoTargetFormat,
   GitFileHistoryRequest,
   GitFileHistoryResult,
+  GitRepositoryRequest,
+  GitRepositoryResult,
   HostKeyProbe,
   ImageGpsEntry,
   ImageMetadata,
@@ -78,6 +80,8 @@ import type {
   StructuredView,
   StructuredViewSessionRequest,
   StructuredViewStatus,
+  SwitchGitBranchRequest,
+  SwitchGitBranchResult,
   UpdateConnectionRequest,
   UpdateStructuredViewRequest,
   WorkspaceCommand,
@@ -239,6 +243,18 @@ export interface WorkspaceClient {
     request: GitFileHistoryRequest,
     signal?: AbortSignal,
   ): Promise<GitFileHistoryResult>;
+
+  /** The git state of the working tree that owns a folder or file, for the status bar (task
+   * 0331). Resolves to no `repository` (never rejects) outside a git working tree or on a
+   * non-local provider. Pull and push are the `gitPull`/`gitPush` operations. */
+  gitRepository(request: GitRepositoryRequest, signal?: AbortSignal): Promise<GitRepositoryResult>;
+
+  /** Checks out a local branch. A switch that would overwrite local changes is refused with
+   * `switched: false` and the conflicting paths; other failures reject (task 0331). */
+  switchGitBranch(
+    request: SwitchGitBranchRequest,
+    signal?: AbortSignal,
+  ): Promise<SwitchGitBranchResult>;
 
   /**
    * Reads which permission, ownership and attribute edits the selection supports (per provider and

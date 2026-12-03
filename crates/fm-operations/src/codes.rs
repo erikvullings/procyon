@@ -147,4 +147,8 @@ pub mod failure {
     pub const LINK_TARGET_NOT_UNICODE: &str = "linkTargetNotUnicode";
     /// The operation has no pending conflict to resolve.
     pub const NO_PENDING_CONFLICT: &str = "noPendingConflict";
+    /// A git pull or push failed (`detail` carries git's own message).
+    pub const GIT_SYNC_FAILED: &str = "gitSyncFailed";
+    /// Git needs credentials Procyon does not hold; sign in with your git credential helper or ssh agent.
+    pub const GIT_AUTH_FAILED: &str = "gitAuthFailed";
 }

@@ -102,6 +102,8 @@ import type {
   GetFileGitHistoryResponseDto,
   GetFileIconParams,
   GetFinderTagsParams,
+  GetGitRepositoryRequestDto,
+  GetGitRepositoryResponseDto,
   GetLinkDoctorScanParams,
   GetMusicDuplicateScanParams,
   GetPluginIconThemeAssetParams,
@@ -295,6 +297,8 @@ import type {
   StreamMediaParams,
   StructuredViewSessionRequestDto,
   StructuredViewStatusDto,
+  SwitchGitBranchRequestDto,
+  SwitchGitBranchResponseDto,
   SyncPlanDto,
   SystemLocationDto,
   TerminalAssistFilesDto,
@@ -3130,6 +3134,95 @@ export const getFileGitHistory = async (getFileGitHistoryRequestDto: GetFileGitH
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(getFileGitHistoryRequestDto)
+  }
+);}
+
+
+
+export type getGitRepositoryResponse200 = {
+  data: GetGitRepositoryResponseDto
+  status: 200
+}
+
+export type getGitRepositoryResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type getGitRepositoryResponseSuccess = (getGitRepositoryResponse200) & {
+  headers: Headers;
+};
+export type getGitRepositoryResponseError = (getGitRepositoryResponse400) & {
+  headers: Headers;
+};
+
+export type getGitRepositoryResponse = (getGitRepositoryResponseSuccess | getGitRepositoryResponseError)
+
+export const getGetGitRepositoryUrl = () => {
+
+
+
+
+  return `/api/v1/files/git-repository`
+}
+
+/**
+ * @summary The git state of the working tree that owns a folder: current branch, local branches and
+how far the branch is from its upstream (task 0331). Local provider only; `repository` is
+absent (never an error) outside a git working tree.
+ */
+export const getGitRepository = async (getGitRepositoryRequestDto: GetGitRepositoryRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<getGitRepositoryResponse> => {
+
+  return fetchMutator<getGitRepositoryResponse>(getGetGitRepositoryUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(getGitRepositoryRequestDto)
+  }
+);}
+
+
+
+export type switchGitBranchResponse200 = {
+  data: SwitchGitBranchResponseDto
+  status: 200
+}
+
+export type switchGitBranchResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type switchGitBranchResponseSuccess = (switchGitBranchResponse200) & {
+  headers: Headers;
+};
+export type switchGitBranchResponseError = (switchGitBranchResponse400) & {
+  headers: Headers;
+};
+
+export type switchGitBranchResponse = (switchGitBranchResponseSuccess | switchGitBranchResponseError)
+
+export const getSwitchGitBranchUrl = () => {
+
+
+
+
+  return `/api/v1/files/git-switch-branch`
+}
+
+/**
+ * @summary Switches a working tree to a local branch. Local changes that the switch would overwrite
+refuse it: the response then has `switched` false and lists the conflicting paths (task 0331).
+ */
+export const switchGitBranch = async (switchGitBranchRequestDto: SwitchGitBranchRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<switchGitBranchResponse> => {
+
+  return fetchMutator<switchGitBranchResponse>(getSwitchGitBranchUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(switchGitBranchRequestDto)
   }
 );}
 

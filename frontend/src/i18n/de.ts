@@ -169,6 +169,19 @@ export const de = {
     unavailable: 'nicht verfügbar',
     readOnly: 'schreibgeschützt',
   },
+  git: {
+    branchButton: 'Git-Branch: {branch}',
+    detached: 'Losgelöster HEAD',
+    branches: 'Branches',
+    aheadBehind: '{ahead} voraus, {behind} hinter dem Upstream-Branch (Stand des letzten Fetch)',
+    noUpstream: 'Dieser Branch hat keinen Upstream-Branch',
+    pull: 'Pull (fast-forward)',
+    push: 'Push',
+    switchRefused:
+      'Wechsel zu {branch} nicht möglich: Lokale Änderungen würden überschrieben ({files}).',
+    switchFailed: 'Wechsel zu {branch} fehlgeschlagen: {error}',
+    syncStartFailed: 'Git {action} konnte nicht gestartet werden: {error}',
+  },
   pane: {
     leftPane: 'Links',
     rightPane: 'Rechts',
@@ -725,6 +738,8 @@ export const de = {
     kindSplitFile: 'Datei teilen',
     kindCombineFiles: 'Dateien zusammenfügen',
     kindTransformGeo: 'Geodateien konvertieren',
+    kindGitPull: 'Git pull',
+    kindGitPush: 'Git push',
     kindSearch: 'Suche',
     kindCompare: 'Vergleich',
     stateQueued: 'In Warteschlange',
@@ -3420,6 +3435,7 @@ export const de = {
     imageSourceTooLarge: 'Das Ausgangsbild ist zu groß.',
     imageSourceUnsupported: 'Dieses Bildmodell kann nicht mit einem vorhandenen Bild beginnen.',
     workspaceInvalid: 'Der Arbeitsbereich ist ungültig.',
+    notAGitRepository: 'Dieser Ordner liegt nicht in einem Git-Arbeitsverzeichnis.',
     paneNotFound: 'Dieser Bereich existiert in diesem Arbeitsbereich nicht mehr.',
     tabNotFound: 'Dieser Tab existiert in diesem Bereich nicht mehr.',
     workspaceNameExists: 'Ein Arbeitsbereich namens „{name}“ existiert bereits.',
@@ -3750,6 +3766,9 @@ export const de = {
       'Ein relatives Ziel ist über Laufwerke hinweg nicht möglich. Wählen Sie ein absolutes Ziel.',
     linkTargetNotUnicode: 'Das Ziel der Verknüpfung ist kein gültiges Unicode.',
     noPendingConflict: 'Dieser Vorgang hat keinen Konflikt, der auf eine Entscheidung wartet.',
+    gitSyncFailed: 'Git ist fehlgeschlagen: {detail}',
+    gitAuthFailed:
+      'Git benötigt Zugangsdaten. Melde dich über deinen Git-Credential-Helper oder ssh-agent an und versuche es erneut.',
   },
   previewResource: {
     sourceFileSize: 'Dateigröße',

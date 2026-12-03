@@ -720,6 +720,78 @@ pub struct GetFileGitHistoryResponseDto {
     pub commits: Vec<GitLogEntryDto>,
 }
 
+/// Requests the git state of the working tree that owns a folder
+/// (`POST /api/v1/files/git-repository`), for the status bar's branch control (task 0331).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(example = json!({
+    "location": {"providerId": "local", "uri": "file:///Users/erik/project"}
+}))]
+pub struct GetGitRepositoryRequestDto {
+    /// A folder, or a file, inside the working tree.
+    pub location: LocationDto,
+}
+
+/// The branches of a working tree and how far the current one is from its upstream.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(example = json!({
+    "branch": "main",
+    "branches": ["feature-x", "main"],
+    "ahead": 1,
+    "behind": 0,
+    "hasUpstream": true
+}))]
+pub struct GitRepositoryDto {
+    /// The checked-out branch; absent on a detached head or before the first commit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<String>,
+    /// Local branch names, sorted.
+    pub branches: Vec<String>,
+    /// Commits ahead of the upstream, as of the last fetch (0 without an upstream).
+    pub ahead: u32,
+    /// Commits behind the upstream, as of the last fetch (0 without an upstream).
+    pub behind: u32,
+    /// Whether the current branch tracks an upstream branch.
+    pub has_upstream: bool,
+}
+
+/// The git state for a folder: absent outside a git working tree and on non-local providers.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(example = json!({"repository": null}))]
+pub struct GetGitRepositoryResponseDto {
+    /// The working tree's state, if the folder is inside one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repository: Option<GitRepositoryDto>,
+}
+
+/// Switches a working tree to a local branch (`POST /api/v1/files/git-switch-branch`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(example = json!({
+    "location": {"providerId": "local", "uri": "file:///Users/erik/project"},
+    "branch": "feature-x"
+}))]
+pub struct SwitchGitBranchRequestDto {
+    /// A folder, or a file, inside the working tree.
+    pub location: LocationDto,
+    /// The local branch to check out.
+    pub branch: String,
+}
+
+/// The outcome of a branch switch. A refusal because local changes would be overwritten is a
+/// normal outcome (`switched` false, `conflicts` listed), not an error.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(example = json!({"switched": false, "conflicts": ["src/main.rs"]}))]
+pub struct SwitchGitBranchResponseDto {
+    /// Whether the branch is now checked out.
+    pub switched: bool,
+    /// Paths whose local changes the switch would have overwritten, relative to the working tree.
+    pub conflicts: Vec<String>,
+}
+
 impl From<fm_domain::GitLogEntry> for GitLogEntryDto {
     fn from(entry: fm_domain::GitLogEntry) -> Self {
         Self {

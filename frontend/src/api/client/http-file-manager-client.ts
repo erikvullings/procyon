@@ -98,6 +98,8 @@ import type {
   GetSemanticFolderStatusRequest,
   GitFileHistoryRequest,
   GitFileHistoryResult,
+  GitRepositoryRequest,
+  GitRepositoryResult,
   HostKeyProbe,
   ImageBatch,
   ImageGenerationProgress,
@@ -248,6 +250,8 @@ import type {
   StructuredView,
   StructuredViewSessionRequest,
   StructuredViewStatus,
+  SwitchGitBranchRequest,
+  SwitchGitBranchResult,
   SyncPlan,
   SystemLocation,
   TransferConflicts,
@@ -357,6 +361,7 @@ import {
   updateGemmaMedia as requestGemmaMediaUpdate,
   readGeoFile as requestGeoFile,
   getFileGitHistory as requestGitFileHistory,
+  getGitRepository as requestGitRepository,
   discardImageBatch as requestImageBatchDiscard,
   generatedImageBytes as requestImageBytes,
   generateImages as requestImageGeneration,
@@ -510,6 +515,7 @@ import {
   closeStructuredView as requestStructuredViewClose,
   getStructuredViewStatus as requestStructuredViewStatus,
   updateStructuredView as requestStructuredViewUpdate,
+  switchGitBranch as requestSwitchGitBranch,
   applySyncPlan as requestSyncPlanApply,
   generateSyncPlan as requestSyncPlanGenerate,
   getSystemLocations as requestSystemLocations,
@@ -2085,6 +2091,34 @@ export class HttpFileManagerClient implements FileManagerClient {
     );
     if (response.status !== 200) {
       throw unexpectedResponseError('gitFileHistory', response.status);
+    }
+    return response.data;
+  }
+
+  async gitRepository(
+    request: GitRepositoryRequest,
+    signal?: AbortSignal,
+  ): Promise<GitRepositoryResult> {
+    const response = await requestGitRepository(
+      request,
+      signal !== undefined ? { signal } : undefined,
+    );
+    if (response.status !== 200) {
+      throw unexpectedResponseError('gitRepository', response.status);
+    }
+    return response.data;
+  }
+
+  async switchGitBranch(
+    request: SwitchGitBranchRequest,
+    signal?: AbortSignal,
+  ): Promise<SwitchGitBranchResult> {
+    const response = await requestSwitchGitBranch(
+      request,
+      signal !== undefined ? { signal } : undefined,
+    );
+    if (response.status !== 200) {
+      throw unexpectedResponseError('switchGitBranch', response.status);
     }
     return response.data;
   }

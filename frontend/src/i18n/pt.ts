@@ -164,6 +164,19 @@ export const pt = {
     unavailable: 'indisponível',
     readOnly: 'só de leitura',
   },
+  git: {
+    branchButton: 'Ramo Git: {branch}',
+    detached: 'HEAD separado',
+    branches: 'Ramos',
+    aheadBehind: '{ahead} à frente, {behind} atrás do ramo upstream (desde o último fetch)',
+    noUpstream: 'Este ramo não tem ramo upstream',
+    pull: 'Pull (fast-forward)',
+    push: 'Push',
+    switchRefused:
+      'Não é possível mudar para {branch}: as alterações locais seriam substituídas ({files}).',
+    switchFailed: 'Não foi possível mudar para {branch}: {error}',
+    syncStartFailed: 'Não foi possível iniciar git {action}: {error}',
+  },
   pane: {
     leftPane: 'Esquerda',
     rightPane: 'Direita',
@@ -718,6 +731,8 @@ export const pt = {
     kindSplitFile: 'Dividir ficheiro',
     kindCombineFiles: 'Juntar ficheiros',
     kindTransformGeo: 'Converter ficheiros geográficos',
+    kindGitPull: 'Git pull',
+    kindGitPush: 'Git push',
     kindSearch: 'Pesquisa',
     kindCompare: 'Comparação',
     stateQueued: 'Em fila',
@@ -3393,6 +3408,7 @@ export const pt = {
     imageSourceUnsupported:
       'Este modelo de imagens não pode começar a partir de uma imagem existente.',
     workspaceInvalid: 'O espaço de trabalho não é válido.',
+    notAGitRepository: 'Esta pasta não está numa árvore de trabalho git.',
     paneNotFound: 'Esse painel já não existe neste espaço de trabalho.',
     tabNotFound: 'Esse separador já não existe neste painel.',
     workspaceNameExists: 'Já existe um espaço de trabalho chamado "{name}".',
@@ -3713,6 +3729,9 @@ export const pt = {
       'Um destino relativo não é possível entre volumes. Escolha um destino absoluto.',
     linkTargetNotUnicode: 'O destino da ligação não é Unicode válido.',
     noPendingConflict: 'Esta operação não tem nenhum conflito à espera de uma decisão.',
+    gitSyncFailed: 'O Git falhou: {detail}',
+    gitAuthFailed:
+      'O Git precisa de credenciais. Inicie sessão com o seu credential helper do git ou ssh-agent e tente novamente.',
   },
   previewResource: {
     sourceFileSize: 'tamanho do ficheiro',

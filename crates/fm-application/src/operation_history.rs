@@ -525,6 +525,8 @@ pub(crate) fn operation_dto(mut operation: Operation, queue_position: Option<u64
             fm_operations::OperationKind::SplitFile => OperationKindDto::SplitFile,
             fm_operations::OperationKind::CombineFiles => OperationKindDto::CombineFiles,
             fm_operations::OperationKind::TransformGeo => OperationKindDto::TransformGeo,
+            fm_operations::OperationKind::GitPull => OperationKindDto::GitPull,
+            fm_operations::OperationKind::GitPush => OperationKindDto::GitPush,
         },
         state: match operation.state {
             fm_operations::OperationState::Queued => OperationStateDto::Queued,

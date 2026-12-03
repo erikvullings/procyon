@@ -165,6 +165,19 @@ export const fr = {
     unavailable: 'non disponible',
     readOnly: 'lecture seule',
   },
+  git: {
+    branchButton: 'Branche Git : {branch}',
+    detached: 'HEAD détachée',
+    branches: 'Branches',
+    aheadBehind: '{ahead} en avance, {behind} en retard sur la branche amont (au dernier fetch)',
+    noUpstream: 'Cette branche n’a pas de branche amont',
+    pull: 'Pull (fast-forward)',
+    push: 'Push',
+    switchRefused:
+      'Impossible de passer à {branch} : des modifications locales seraient écrasées ({files}).',
+    switchFailed: 'Impossible de passer à {branch} : {error}',
+    syncStartFailed: 'Impossible de lancer git {action} : {error}',
+  },
   pane: {
     leftPane: 'Gauche',
     rightPane: 'Droite',
@@ -721,6 +734,8 @@ export const fr = {
     kindSplitFile: 'Fractionner un fichier',
     kindCombineFiles: 'Assembler des fichiers',
     kindTransformGeo: 'Convertir des fichiers géographiques',
+    kindGitPull: 'Git pull',
+    kindGitPush: 'Git push',
     kindSearch: 'Recherche',
     kindCompare: 'Comparaison',
     stateQueued: "En file d'attente",
@@ -3409,6 +3424,7 @@ export const fr = {
     imageSourceTooLarge: 'L’image de départ est trop grande.',
     imageSourceUnsupported: 'Ce modèle d’image ne peut pas partir d’une image existante.',
     workspaceInvalid: 'L’espace de travail n’est pas valide.',
+    notAGitRepository: 'Ce dossier n’est pas dans un arbre de travail git.',
     paneNotFound: 'Ce panneau n’existe plus dans cet espace de travail.',
     tabNotFound: 'Cet onglet n’existe plus dans ce panneau.',
     workspaceNameExists: 'Un espace de travail nommé « {name} » existe déjà.',
@@ -3735,6 +3751,9 @@ export const fr = {
       'Une cible relative est impossible entre volumes. Choisissez une cible absolue.',
     linkTargetNotUnicode: 'La cible du lien n’est pas de l’Unicode valide.',
     noPendingConflict: 'Cette opération n’a aucun conflit en attente de décision.',
+    gitSyncFailed: 'Git a échoué : {detail}',
+    gitAuthFailed:
+      'Git a besoin d’identifiants. Connectez-vous via votre assistant d’identifiants git ou ssh-agent, puis réessayez.',
   },
   previewResource: {
     sourceFileSize: 'taille du fichier',

@@ -6,7 +6,9 @@ import type { DiagnosticsDto } from '../api/generated/models/diagnosticsDto';
 import type { DiscoverApplicationUninstallCandidatesResponseDto } from '../api/generated/models/discoverApplicationUninstallCandidatesResponseDto';
 import type { DocxPreviewSessionRequestDto } from '../api/generated/models/docxPreviewSessionRequestDto';
 import type { GetFileGitHistoryResponseDto } from '../api/generated/models/getFileGitHistoryResponseDto';
+import type { GetGitRepositoryResponseDto } from '../api/generated/models/getGitRepositoryResponseDto';
 import type { GitLogEntryDto } from '../api/generated/models/gitLogEntryDto';
+import type { GitRepositoryDto } from '../api/generated/models/gitRepositoryDto';
 import type { JsonTokenSpanDto } from '../api/generated/models/jsonTokenSpanDto';
 import type { LoadEditableFileResponseDto } from '../api/generated/models/loadEditableFileResponseDto';
 import type { OpenDocxPreviewRequestDto } from '../api/generated/models/openDocxPreviewRequestDto';
@@ -46,6 +48,7 @@ import type { SqliteViewSessionRequestDto } from '../api/generated/models/sqlite
 import type { StructuredRowDto } from '../api/generated/models/structuredRowDto';
 import type { StructuredViewSessionRequestDto } from '../api/generated/models/structuredViewSessionRequestDto';
 import type { StructuredViewStatusDto } from '../api/generated/models/structuredViewStatusDto';
+import type { SwitchGitBranchResponseDto } from '../api/generated/models/switchGitBranchResponseDto';
 import type { SyncPlanDto } from '../api/generated/models/syncPlanDto';
 import type { UpdateStructuredViewRequestDto } from '../api/generated/models/updateStructuredViewRequestDto';
 import type { ActionInvocationContext } from './action';
@@ -396,6 +399,26 @@ export type GitLogEntry = GitLogEntryDto;
 
 /** The result of a {@link GitFileHistoryRequest}: empty when the file has no history to show. */
 export type GitFileHistoryResult = GetFileGitHistoryResponseDto;
+
+/** Asks for the git state of the working tree that owns a folder or file (task 0331). */
+export interface GitRepositoryRequest {
+  location: Location;
+}
+
+/** A working tree's branches and how far the current branch is from its upstream. */
+export type GitRepositoryState = GitRepositoryDto;
+
+/** The git state for a folder; `repository` is absent outside a git working tree. */
+export type GitRepositoryResult = GetGitRepositoryResponseDto;
+
+/** Switches a working tree to a local branch (task 0331). */
+export interface SwitchGitBranchRequest {
+  location: Location;
+  branch: string;
+}
+
+/** Whether the branch is now checked out; a refusal lists the paths with conflicting changes. */
+export type SwitchGitBranchResult = SwitchGitBranchResponseDto;
 
 /**
  * Starts a recursive, cancellable directory comparison

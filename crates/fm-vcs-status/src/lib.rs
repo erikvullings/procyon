@@ -18,8 +18,10 @@ use std::sync::{Arc, Mutex};
 use fm_domain::{EntryKind, EntrySummary, GitFileStatus};
 use thiserror::Error;
 
+mod branches;
 mod summary;
 
+pub use branches::{BranchList, SwitchError, list_branches, switch_branch};
 pub use summary::{ChangedPath, WorkingTreeSummary, working_tree_summary};
 
 /// Failure to evaluate repository ignore rules during semantic enumeration.

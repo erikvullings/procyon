@@ -162,6 +162,19 @@ export const es = {
     unavailable: 'no disponible',
     readOnly: 'solo lectura',
   },
+  git: {
+    branchButton: 'Rama de Git: {branch}',
+    detached: 'HEAD desacoplado',
+    branches: 'Ramas',
+    aheadBehind:
+      '{ahead} por delante, {behind} por detrás de la rama upstream (desde el último fetch)',
+    noUpstream: 'Esta rama no tiene rama upstream',
+    pull: 'Pull (fast-forward)',
+    push: 'Push',
+    switchRefused: 'No se puede cambiar a {branch}: se sobrescribirían cambios locales ({files}).',
+    switchFailed: 'No se pudo cambiar a {branch}: {error}',
+    syncStartFailed: 'No se pudo iniciar git {action}: {error}',
+  },
   pane: {
     leftPane: 'Izquierda',
     rightPane: 'Derecha',
@@ -717,6 +730,8 @@ export const es = {
     kindSplitFile: 'Dividir archivo',
     kindCombineFiles: 'Unir archivos',
     kindTransformGeo: 'Convertir archivos geográficos',
+    kindGitPull: 'Git pull',
+    kindGitPush: 'Git push',
     kindSearch: 'Búsqueda',
     kindCompare: 'Comparación',
     stateQueued: 'En cola',
@@ -3387,6 +3402,7 @@ export const es = {
     imageSourceTooLarge: 'La imagen inicial es demasiado grande.',
     imageSourceUnsupported: 'Este modelo de imágenes no puede partir de una imagen existente.',
     workspaceInvalid: 'El espacio de trabajo no es válido.',
+    notAGitRepository: 'Esta carpeta no está en un árbol de trabajo de git.',
     paneNotFound: 'Ese panel ya no existe en este espacio de trabajo.',
     tabNotFound: 'Esa pestaña ya no existe en este panel.',
     workspaceNameExists: 'Ya existe un espacio de trabajo llamado "{name}".',
@@ -3707,6 +3723,9 @@ export const es = {
       'Un destino relativo no es posible entre volúmenes. Elija un destino absoluto.',
     linkTargetNotUnicode: 'El destino del enlace no es Unicode válido.',
     noPendingConflict: 'Esta operación no tiene ningún conflicto esperando una decisión.',
+    gitSyncFailed: 'Git falló: {detail}',
+    gitAuthFailed:
+      'Git necesita credenciales. Inicia sesión con tu asistente de credenciales de git o ssh-agent y vuelve a intentarlo.',
   },
   previewResource: {
     sourceFileSize: 'tamaño del archivo',

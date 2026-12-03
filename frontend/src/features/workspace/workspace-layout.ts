@@ -35,6 +35,7 @@ import type { GridPictureInfo } from '../directory-table/picture-info';
 import type { ThumbnailLoader } from '../directory-table/thumbnail-loader';
 import type { DropEventState, DropModifiers } from '../drag-drop/drag-drop';
 import type { EntryFormatSettings } from '../entry-formatting/entry-formatting';
+import type { GitBranchControlAttrs } from '../git/git-branch-control';
 import { tabStaysWithin } from '../keybindings/tab-traversal';
 import type { ActiveSourceState } from '../operations/operation-state';
 import type {
@@ -71,6 +72,8 @@ export interface WorkspacePaneContent {
   readonly totalKnownFileCount?: number;
   /** Backing volume's total/available capacity, when known (task 0096). */
   readonly volumeCapacity?: VolumeCapacity;
+  /** Branch control for a folder inside a git working tree (task 0331). */
+  readonly git?: GitBranchControlAttrs;
   readonly hiddenSelectedCount: number;
   readonly advancedFilter?: AdvancedFilterAttrs;
   readonly filterOpen: boolean;
@@ -720,6 +723,7 @@ export const WorkspaceLayoutView: FactoryComponent<WorkspaceLayoutViewAttrs> = (
             totalKnownSize: content.totalKnownSize,
             totalKnownFileCount: content.totalKnownFileCount,
             volumeCapacity: content.volumeCapacity,
+            ...(content.git === undefined ? {} : { git: content.git }),
             hiddenSelectedCount: content.hiddenSelectedCount,
           } satisfies DirectorySummaryAttrs,
           filter: {

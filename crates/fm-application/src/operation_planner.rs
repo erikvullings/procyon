@@ -196,6 +196,16 @@ impl OperationPlanner {
                         .into_bytes(),
                 })
             }
+            OperationKindDto::GitPull => crate::git_sync::plan_git_sync(
+                &self.providers,
+                request,
+                crate::git_sync::GitSyncKind::Pull,
+            )?,
+            OperationKindDto::GitPush => crate::git_sync::plan_git_sync(
+                &self.providers,
+                request,
+                crate::git_sync::GitSyncKind::Push,
+            )?,
             OperationKindDto::TransformGeo => {
                 crate::geo_transform::plan_transform_geo(&self.providers, request)?
             }

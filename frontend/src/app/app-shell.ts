@@ -206,6 +206,7 @@ import {
   installModalMenuCloser,
   registerMenus,
 } from '../components/menu-coordinator';
+import { GitRepositoryLoader } from '../features/git/git-repository-loader';
 import {
   limitInlineActions,
   missingToolbarControl,
@@ -282,6 +283,7 @@ import { createBasketWiring } from './basket-wiring';
 import { createChatWiring } from './chat-wiring';
 import { buildControllers } from './controller-registry';
 import { createDialogWiring } from './dialogs-wiring';
+import { createGitWiring } from './git-wiring';
 import { createImageMapWiring } from './image-map-wiring';
 import { createImageWiring } from './image-wiring';
 import { createKnowledgeWiring } from './knowledge-wiring';
@@ -489,6 +491,21 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     }
   });
   opsWiring = createOperationsWiring(shellState, core);
+  const gitRepositoryLoader = (): GitRepositoryLoader => {
+    shellState.gitRepositoryLoader ??= new GitRepositoryLoader(shellState.client);
+    return shellState.gitRepositoryLoader;
+  };
+  const gitWiring = createGitWiring({
+    client: () => shellState.client,
+    loader: gitRepositoryLoader,
+    operations: () =>
+      Object.values(shellState.operations.byId).filter(
+        (operation): operation is Operation => operation !== undefined,
+      ),
+    reloadPane: (paneId) => {
+      void shellState.navigation.load(paneId, { background: true });
+    },
+  });
   basketWiring = createBasketWiring(shellState, core);
   imageMapWiring = createImageMapWiring(shellState, core);
   dialogWiring = createDialogWiring(shellState, core);
@@ -2824,6 +2841,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     getThumbnailLoader: () => shellState.thumbnailLoader,
     getImageSummaryLoader: () => shellState.imageSummaryLoader,
     getFinderTagsLoader: () => shellState.finderTagsLoader,
+    getGitRepositoryLoader: gitRepositoryLoader,
+    switchGitBranch: gitWiring.switchBranch,
+    syncGit: gitWiring.sync,
     getPlugins: () => shellState.plugins,
     getPlatform: () => shellState.platform,
     getKeybindingRuntime: () => shellState.keybindingRuntime,

@@ -4987,6 +4987,27 @@ impl FileManagerService {
         GetFileGitHistoryResponseDto { commits }
     }
 
+    /// The git state of the working tree that owns a folder, for the status bar (task 0331).
+    /// Never errors: no repository (or a remote provider) is an absent `repository`.
+    pub async fn git_repository(
+        &self,
+        request: fm_transport_dto::GetGitRepositoryRequestDto,
+    ) -> fm_transport_dto::GetGitRepositoryResponseDto {
+        crate::git_repository::repository(request.location.into()).await
+    }
+
+    /// Checks out a local branch; refused, with the conflicting paths, when local changes
+    /// would be overwritten (task 0331).
+    ///
+    /// # Errors
+    /// An unknown branch, or a folder that is not in a git working tree.
+    pub async fn switch_git_branch(
+        &self,
+        request: fm_transport_dto::SwitchGitBranchRequestDto,
+    ) -> Result<fm_transport_dto::SwitchGitBranchResponseDto, ApplicationError> {
+        crate::git_repository::switch_branch(request.location.into(), request.branch).await
+    }
+
     /// Starts a cancellable recursive filename search over one or more
     /// roots, streaming matches to `request.workspace_id` over the event
     /// bus as they are found (spec §24, task 0068).

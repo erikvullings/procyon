@@ -11,6 +11,12 @@ export type Allowlisted = 'all' | readonly Locale[];
 /** Dotted `group.key[.pluralForm]` paths mapped to the locales that may keep the English text. */
 export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> = {
   'action.quickLook': 'all',
+  // Git's own command names and the operation titles built from them.
+  'git.pull': 'all',
+  'git.push': 'all',
+  'git.branches': ['nl', 'de', 'fr'],
+  'operation.kindGitPull': 'all',
+  'operation.kindGitPush': 'all',
   'advancedFilter.namePlaceholder': 'all',
   'archiveCreate.format7z': 'all',
   'archiveCreate.formatZip': 'all',

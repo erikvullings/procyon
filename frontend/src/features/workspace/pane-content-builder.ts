@@ -61,6 +61,8 @@ import type { EditorLinkHandlers } from '../editor/link-actions';
 import type { EntryFormatSettings } from '../entry-formatting/entry-formatting';
 import { isRestorableFavouriteLocation, reorderFavourites } from '../favourites/favourites';
 import { isConvertibleGeoFile } from '../geo/convert-geo-actions';
+import type { GitSyncDirection } from '../git/git-branch-control';
+import type { GitRepositoryLoader } from '../git/git-repository-loader';
 import { ImagePane } from '../image-generation/image-pane';
 import type { ImagePaneEntry } from '../image-generation/image-pane-state';
 import { archiveRootForEntry } from '../navigation/archive-location';
@@ -151,6 +153,10 @@ export interface PaneContentContext {
   getThumbnailLoader(): ThumbnailLoader | undefined;
   getImageSummaryLoader(): ImageSummaryLoader | undefined;
   getFinderTagsLoader(): FinderTagsLoader | undefined;
+  /** Lazily resolves the git state of a pane's folder (task 0331). */
+  getGitRepositoryLoader(): GitRepositoryLoader | undefined;
+  switchGitBranch(paneId: PaneId, location: Location, branch: string): Promise<void>;
+  syncGit(paneId: PaneId, location: Location, direction: GitSyncDirection): Promise<void>;
   getPlugins(): readonly PluginDescriptor[];
   getPlatform(): SelectionPlatform;
   getKeybindingRuntime(): KeybindingRuntime;
@@ -571,6 +577,23 @@ export function createPaneContentBuilder(
         ? undefined
         : gridPictureInfo(currentSettings.pictureInfo, imageSummaryLoader, entryFormatSettings);
     const finderTagsLoader = context.getFinderTagsLoader();
+    const gitLocation = tab?.location;
+    const gitRepository =
+      gitLocation === undefined
+        ? undefined
+        : context.getGitRepositoryLoader()?.repository(gitLocation);
+    const git =
+      gitLocation === undefined || gitRepository === undefined
+        ? undefined
+        : {
+            repository: gitRepository,
+            onSwitchBranch: (branch: string) => {
+              void context.switchGitBranch(paneId, gitLocation, branch);
+            },
+            onSync: (direction: GitSyncDirection) => {
+              void context.syncGit(paneId, gitLocation, direction);
+            },
+          };
     const imageMapPane = context.getImageMapPane?.(paneId);
     const imageMapContent = imageMapPane?.tabId === tab?.id ? imageMapPane?.content : undefined;
     const knowledgeSearch =
@@ -633,6 +656,7 @@ export function createPaneContentBuilder(
             pluginTabId: pluginPanel.tabId,
           }),
       ...directory,
+      ...(git === undefined ? {} : { git }),
       viewerTitles,
       ...(tab === undefined ? {} : { location: tab.location }),
       ...(defaultFavouriteLabel === undefined ? {} : { defaultFavouriteLabel }),

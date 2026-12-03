@@ -7,7 +7,8 @@ use fm_transport_dto::{
     ApplicationErrorDto, ArchiveCredentialRequestDto, ArchiveEditDto, ArchiveSummaryRequestDto,
     ArchiveSummaryResponseDto, CalculateFolderSizeRequestDto, CalculateFolderSizeResponseDto,
     ConvertGeoTextRequestDto, ConvertGeoTextResponseDto, DocxPreviewSessionRequestDto,
-    GeoDocumentDto, GetFileGitHistoryRequestDto, GetFileGitHistoryResponseDto, ImageMetadataDto,
+    GeoDocumentDto, GetFileGitHistoryRequestDto, GetFileGitHistoryResponseDto,
+    GetGitRepositoryRequestDto, GetGitRepositoryResponseDto, ImageMetadataDto,
     LoadEditableFileRequestDto, LoadEditableFileResponseDto, OpenDocxPreviewRequestDto,
     OpenDocxPreviewResponseDto, OpenPptxPreviewRequestDto, OpenPptxPreviewResponseDto,
     OpenSqliteViewRequestDto, OpenSqliteViewResponseDto, OpenStructuredViewRequestDto,
@@ -24,7 +25,7 @@ use fm_transport_dto::{
     SaveEditableFileResponseDto, ScanDiskUsageRequestDto, SearchInFileRequestDto,
     SearchInFileResponseDto, SearchStructuredRowsRequestDto, SearchStructuredRowsResponseDto,
     SqliteViewSessionRequestDto, StructuredViewSessionRequestDto, StructuredViewStatusDto,
-    UpdateStructuredViewRequestDto,
+    SwitchGitBranchRequestDto, SwitchGitBranchResponseDto, UpdateStructuredViewRequestDto,
 };
 use tower_http::request_id::RequestId;
 use uuid::Uuid;
@@ -859,4 +860,54 @@ pub(crate) async fn get_file_git_history(
     let request_id = extract_request_id(&request_id);
     crate::error::require_within_roots(&request.location, &state.accessible_roots, request_id)?;
     Ok(Json(state.service.git_file_history(request).await))
+}
+
+/// The git state of the working tree that owns a folder: current branch, local branches and
+/// how far the branch is from its upstream (task 0331). Local provider only; `repository` is
+/// absent (never an error) outside a git working tree.
+#[utoipa::path(
+    post,
+    path = "/api/v1/files/git-repository",
+    operation_id = "getGitRepository",
+    request_body = GetGitRepositoryRequestDto,
+    responses(
+        (status = 200, description = "The working tree's git state, if any", body = GetGitRepositoryResponseDto),
+        (status = 400, description = "The request was invalid", body = ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn get_git_repository(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<GetGitRepositoryRequestDto>,
+) -> Result<Json<GetGitRepositoryResponseDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    crate::error::require_within_roots(&request.location, &state.accessible_roots, request_id)?;
+    Ok(Json(state.service.git_repository(request).await))
+}
+
+/// Switches a working tree to a local branch. Local changes that the switch would overwrite
+/// refuse it: the response then has `switched` false and lists the conflicting paths (task 0331).
+#[utoipa::path(
+    post,
+    path = "/api/v1/files/git-switch-branch",
+    operation_id = "switchGitBranch",
+    request_body = SwitchGitBranchRequestDto,
+    responses(
+        (status = 200, description = "Whether the branch is now checked out", body = SwitchGitBranchResponseDto),
+        (status = 400, description = "Unknown branch or not a git working tree", body = ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn switch_git_branch(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<SwitchGitBranchRequestDto>,
+) -> Result<Json<SwitchGitBranchResponseDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    crate::error::require_within_roots(&request.location, &state.accessible_roots, request_id)?;
+    state
+        .service
+        .switch_git_branch(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
 }

@@ -440,6 +440,8 @@ pub(crate) fn operation_kind(kind: OperationKindDto) -> fm_operations::Operation
         OperationKindDto::SplitFile => fm_operations::OperationKind::SplitFile,
         OperationKindDto::CombineFiles => fm_operations::OperationKind::CombineFiles,
         OperationKindDto::TransformGeo => fm_operations::OperationKind::TransformGeo,
+        OperationKindDto::GitPull => fm_operations::OperationKind::GitPull,
+        OperationKindDto::GitPush => fm_operations::OperationKind::GitPush,
         // Search is handled via start_search, not the executor.
         OperationKindDto::Search => {
             unreachable!("search must be handled before calling operation_kind")

@@ -1016,3 +1016,57 @@ button.fm-breadcrumb-scheme:hover {
   margin-top: 4px;
   border-top: 1px solid var(--fm-border);
 }
+
+/* The status bar's git branch control (task 0331). The menu opens upward: the bar is the pane's bottom edge. */
+.fm-git-branch {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-inline-start: auto;
+}
+
+.fm-git-branch-button {
+  position: relative;
+  z-index: 5;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  height: 100%;
+  padding: 0 0.4rem;
+  border: 0;
+  border-radius: var(--fm-radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.fm-git-branch-button:hover {
+  background: var(--fm-hover);
+  color: var(--fm-text);
+}
+
+.fm-git-branch-ahead,
+.fm-git-branch-behind {
+  color: var(--fm-accent);
+}
+
+.fm-git-branch-menu {
+  top: auto;
+  right: 0;
+  bottom: calc(100% + 0.25rem);
+  left: auto;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.fm-git-branch-separator {
+  height: 1px;
+  margin: 0.25rem 0;
+  background: var(--fm-border);
+}
+
+.fm-git-branch-menu .fm-view-mode-menu-item:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

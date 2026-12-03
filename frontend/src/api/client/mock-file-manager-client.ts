@@ -96,6 +96,8 @@ import type {
   GetSemanticFolderStatusRequest,
   GitFileHistoryRequest,
   GitFileHistoryResult,
+  GitRepositoryRequest,
+  GitRepositoryResult,
   HostKeyProbe,
   ImageBatch,
   ImageGenerationProgress,
@@ -245,6 +247,8 @@ import type {
   StructuredView,
   StructuredViewSessionRequest,
   StructuredViewStatus,
+  SwitchGitBranchRequest,
+  SwitchGitBranchResult,
   SyncPlan,
   SystemLocation,
   TransferConflicts,
@@ -1017,6 +1021,15 @@ export class MockFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<GitFileHistoryResult> {
     return this.workspaceClient.gitFileHistory(request, signal);
+  }
+  gitRepository(request: GitRepositoryRequest, signal?: AbortSignal): Promise<GitRepositoryResult> {
+    return this.workspaceClient.gitRepository(request, signal);
+  }
+  switchGitBranch(
+    request: SwitchGitBranchRequest,
+    signal?: AbortSignal,
+  ): Promise<SwitchGitBranchResult> {
+    return this.workspaceClient.switchGitBranch(request, signal);
   }
   startOperation(request: StartOperationRequest, signal?: AbortSignal): Promise<Operation> {
     return this.operationClient.startOperation(request, signal);

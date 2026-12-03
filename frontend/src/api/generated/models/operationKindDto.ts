@@ -27,6 +27,8 @@ export const OperationKindDto = {
   splitFile: 'splitFile',
   combineFiles: 'combineFiles',
   transformGeo: 'transformGeo',
+  gitPull: 'gitPull',
+  gitPush: 'gitPush',
   search: 'search',
   compare: 'compare',
 } as const;

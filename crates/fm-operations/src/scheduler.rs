@@ -1430,6 +1430,8 @@ fn operation_payload(operation: &Operation) -> OperationPayload {
             crate::OperationKind::SplitFile => OperationKindPayload::SplitFile,
             crate::OperationKind::CombineFiles => OperationKindPayload::CombineFiles,
             crate::OperationKind::TransformGeo => OperationKindPayload::TransformGeo,
+            crate::OperationKind::GitPull => OperationKindPayload::GitPull,
+            crate::OperationKind::GitPush => OperationKindPayload::GitPush,
         },
         state: state_payload(operation.state),
         sources: operation.sources.iter().map(entry_payload).collect(),

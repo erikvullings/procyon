@@ -190,6 +190,10 @@ export function operationKindLabel(kind: OperationKind | null | undefined): stri
       return t('operation', 'kindChangeAttributes');
     case 'transformGeo':
       return t('operation', 'kindTransformGeo');
+    case 'gitPull':
+      return t('operation', 'kindGitPull');
+    case 'gitPush':
+      return t('operation', 'kindGitPush');
     case 'search':
       return t('operation', 'kindSearch');
     case 'compare':

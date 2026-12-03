@@ -371,6 +371,17 @@ export const gitForkIcon = trustedStrokeIcon(
   'fm-icon-git-fork',
 );
 
+/** "git-branch" — the working tree's current branch in the status bar (task 0331). */
+export const gitBranchIcon = trustedStrokeIcon(
+  '<path d="M7 18m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" />' +
+    '<path d="M7 6m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" />' +
+    '<path d="M17 6m-2 0a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" />' +
+    '<path d="M7 8l0 8" />' +
+    '<path d="M9 18h6a2 2 0 0 0 2 -2v-5" />' +
+    '<path d="M14 14l3 -3l3 3" />',
+  'fm-icon-git-branch',
+);
+
 /** "copy" — copy text/image content or a metadata field to the clipboard. */
 export const copyIcon = trustedStrokeIcon(
   '<path d="M9 3m0 2a2 2 0 0 1 2 -2h2a2 2 0 0 1 2 2v0a2 2 0 0 1 -2 2h-2a2 2 0 0 1 -2 -2z" />' +

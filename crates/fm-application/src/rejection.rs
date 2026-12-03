@@ -352,6 +352,8 @@ pub mod reason {
     pub const NOTES_PATH_UNAVAILABLE: &str = "notesPathUnavailable";
     /// A note is not a readable text file (`path`).
     pub const NOTES_NOT_TEXT: &str = "notesNotText";
+    /// The folder is not inside a git working tree.
+    pub const NOT_A_GIT_REPOSITORY: &str = "notAGitRepository";
 }
 
 /// Keys of the budget a preview exceeded (`resource` parameter of `previewBudget`).

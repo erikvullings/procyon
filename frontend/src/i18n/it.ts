@@ -163,6 +163,19 @@ export const it = {
     unavailable: 'non disponibile',
     readOnly: 'sola lettura',
   },
+  git: {
+    branchButton: 'Branch Git: {branch}',
+    detached: 'HEAD scollegato',
+    branches: 'Branch',
+    aheadBehind: '{ahead} avanti, {behind} indietro rispetto al branch upstream (all’ultimo fetch)',
+    noUpstream: 'Questo branch non ha un branch upstream',
+    pull: 'Pull (fast-forward)',
+    push: 'Push',
+    switchRefused:
+      'Impossibile passare a {branch}: le modifiche locali verrebbero sovrascritte ({files}).',
+    switchFailed: 'Impossibile passare a {branch}: {error}',
+    syncStartFailed: 'Impossibile avviare git {action}: {error}',
+  },
   pane: {
     leftPane: 'Sinistra',
     rightPane: 'Destra',
@@ -718,6 +731,8 @@ export const it = {
     kindSplitFile: 'Dividi file',
     kindCombineFiles: 'Unisci file',
     kindTransformGeo: 'Converti file geografici',
+    kindGitPull: 'Git pull',
+    kindGitPush: 'Git push',
     kindSearch: 'Ricerca',
     kindCompare: 'Confronto',
     stateQueued: 'In coda',
@@ -3382,6 +3397,7 @@ export const it = {
     imageSourceTooLarge: 'L’immagine di partenza è troppo grande.',
     imageSourceUnsupported: 'Questo modello di immagini non può partire da un’immagine esistente.',
     workspaceInvalid: 'Lo spazio di lavoro non è valido.',
+    notAGitRepository: 'Questa cartella non si trova in una working tree git.',
     paneNotFound: 'Quel pannello non esiste più in questo spazio di lavoro.',
     tabNotFound: 'Quella scheda non esiste più in questo pannello.',
     workspaceNameExists: 'Esiste già uno spazio di lavoro chiamato "{name}".',
@@ -3703,6 +3719,9 @@ export const it = {
       'Una destinazione relativa non è possibile tra volumi diversi. Scegli una destinazione assoluta.',
     linkTargetNotUnicode: 'La destinazione del collegamento non è Unicode valido.',
     noPendingConflict: 'Questa operazione non ha conflitti in attesa di una decisione.',
+    gitSyncFailed: 'Git non è riuscito: {detail}',
+    gitAuthFailed:
+      'Git richiede le credenziali. Accedi con il tuo credential helper di git o ssh-agent e riprova.',
   },
   previewResource: {
     sourceFileSize: 'dimensione del file',

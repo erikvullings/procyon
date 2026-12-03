@@ -20,6 +20,8 @@ export type OperationKind =
   | 'splitFile'
   | 'combineFiles'
   | 'transformGeo'
+  | 'gitPull'
+  | 'gitPush'
   | 'search'
   | 'compare';
 

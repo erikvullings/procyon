@@ -177,6 +177,8 @@ export type MockClientMethod =
   | 'discoverApplicationUninstallCandidates'
   | 'removeApplicationDockIcon'
   | 'gitFileHistory'
+  | 'gitRepository'
+  | 'switchGitBranch'
   | 'startOperation'
   | 'getLinkOptions'
   | 'findTransferConflicts'

@@ -34,6 +34,8 @@ import type {
   GeoTargetFormat,
   GitFileHistoryRequest,
   GitFileHistoryResult,
+  GitRepositoryRequest,
+  GitRepositoryResult,
   HostKeyProbe,
   ImageGpsEntry,
   ImageMetadata,
@@ -80,6 +82,8 @@ import type {
   StructuredView,
   StructuredViewSessionRequest,
   StructuredViewStatus,
+  SwitchGitBranchRequest,
+  SwitchGitBranchResult,
   UpdateConnectionRequest,
   UpdateStructuredViewRequest,
   WorkspaceCommand,
@@ -1461,6 +1465,20 @@ export class MockWorkspaceClient implements WorkspaceClient {
     // history to show - the same outcome a real backend reports for a non-git directory.
     void request;
     return this.ctx.perform('gitFileHistory', signal, () => ({ commits: [] }));
+  }
+
+  gitRepository(request: GitRepositoryRequest, signal?: AbortSignal): Promise<GitRepositoryResult> {
+    // The mock fixtures are not git working trees.
+    void request;
+    return this.ctx.perform('gitRepository', signal, () => ({}));
+  }
+
+  switchGitBranch(
+    request: SwitchGitBranchRequest,
+    signal?: AbortSignal,
+  ): Promise<SwitchGitBranchResult> {
+    void request;
+    return this.ctx.perform('switchGitBranch', signal, () => ({ switched: false, conflicts: [] }));
   }
 
   listConnections(signal?: AbortSignal): Promise<Connection[]> {

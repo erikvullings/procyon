@@ -107,6 +107,8 @@ import type {
   GetSemanticFolderStatusRequest,
   GitFileHistoryRequest,
   GitFileHistoryResult,
+  GitRepositoryRequest,
+  GitRepositoryResult,
   HostKeyProbe,
   ImageBatch,
   ImageGenerationProgress,
@@ -256,6 +258,8 @@ import type {
   StructuredView,
   StructuredViewSessionRequest,
   StructuredViewStatus,
+  SwitchGitBranchRequest,
+  SwitchGitBranchResult,
   SyncPlan,
   SystemLocation,
   TransferConflicts,
@@ -1409,6 +1413,20 @@ export class TauriFileManagerClient implements FileManagerClient {
     _signal?: AbortSignal,
   ): Promise<GitFileHistoryResult> {
     return invoke<GitFileHistoryResult>('get_file_git_history', { request });
+  }
+
+  gitRepository(
+    request: GitRepositoryRequest,
+    _signal?: AbortSignal,
+  ): Promise<GitRepositoryResult> {
+    return invoke<GitRepositoryResult>('get_git_repository', { request });
+  }
+
+  switchGitBranch(
+    request: SwitchGitBranchRequest,
+    _signal?: AbortSignal,
+  ): Promise<SwitchGitBranchResult> {
+    return invoke<SwitchGitBranchResult>('switch_git_branch', { request });
   }
 
   async startOperation(request: StartOperationRequest, _signal?: AbortSignal): Promise<Operation> {
