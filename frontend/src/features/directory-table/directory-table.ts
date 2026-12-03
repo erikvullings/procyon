@@ -38,7 +38,7 @@ import { pictureTooltip } from './picture-tooltip';
 import type { ThumbnailLoader } from './thumbnail-loader';
 import { calculateVisibleWindow, scrollOffsetForIndex } from './windowing';
 import './directory-table.css';
-import { isWindowBlurred } from '../../themes/window-focus';
+import { isPaneFocused, isWindowBlurred } from '../../themes/window-focus';
 
 const DEFAULT_ROW_HEIGHT = 20;
 const DEFAULT_VIEWPORT_HEIGHT = 300;
@@ -1238,17 +1238,14 @@ export const DirectoryTable: FactoryComponent<DirectoryTableAttrs> = () => {
             entry.kind === 'directory'
               ? attrs.activeSourceStates?.get(`${entry.location.providerId}:${entry.location.uri}`)
               : undefined;
-          // The surface the name and icon sit on: the cursor fill (hidden while the window is
-          // blurred, the pane inactive or the name being renamed), then the selection tint, then the pane.
-          // The inactive pane's cursor is only an outline, so its icon stays on the pane surface.
-          const cursorFilled =
-            cursor &&
-            attrs.active !== false &&
-            attrs.renamingEntryId !== entry.id &&
-            !isWindowBlurred();
+          // The surface the name and icon sit on: the cursor fill, then the selection tint, then the
+          // pane. The fills exist only in the active pane while it holds DOM focus (see `theme.css`); an
+          // unfocused or inactive pane shows an outline and coloured text on the plain pane surface.
+          const filled = attrs.active !== false && isPaneFocused() && !isWindowBlurred();
+          const cursorFilled = cursor && filled && attrs.renamingEntryId !== entry.id;
           const iconBackground: IconBackground = cursorFilled
             ? 'cursor'
-            : selected
+            : selected && filled
               ? 'selected'
               : 'pane';
           const repeated = usedRowKeys.has(entry.id);
