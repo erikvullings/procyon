@@ -1351,35 +1351,44 @@
   min-height: 0;
   flex: 1 1 auto;
   overflow: auto;
-  background: var(--fm-surface);
+  /* The same stack the rows paint (see `.fm-directory-viewport`), so the scrollbar's track blends
+   * with the rows in every theme. */
+  background:
+    linear-gradient(
+      var(--fm-directory-row-base, transparent),
+      var(--fm-directory-row-base, transparent)
+    ),
+    var(--fm-surface);
   /* Match the directory viewport's isolated compositing layer so WKWebView paints the scrollbar
    * track against the pane surface instead of its darker default chrome. */
   transform: translateZ(0);
-  scrollbar-color: var(--fm-border) var(--fm-surface);
+  scrollbar-color: var(--fm-border) transparent;
 }
 
 .fm-structured-scroll::-webkit-scrollbar-track {
-  background: var(--fm-surface);
+  background: transparent;
 }
 
 .fm-structured-scroll::-webkit-scrollbar {
   width: 12px;
   height: 12px;
-  background: var(--fm-surface);
+  background: transparent;
 }
 
 .fm-structured-scroll::-webkit-scrollbar-thumb {
   background: var(--fm-border);
-  border: 2px solid var(--fm-surface);
+  background-clip: padding-box;
+  border: 2px solid transparent;
   border-radius: var(--fm-radius-pill);
 }
 
 .fm-structured-scroll::-webkit-scrollbar-thumb:hover {
   background: var(--fm-text-muted);
+  background-clip: padding-box;
 }
 
 .fm-structured-scroll::-webkit-scrollbar-corner {
-  background: var(--fm-surface);
+  background: transparent;
 }
 
 .fm-structured-row {

@@ -475,6 +475,15 @@ describe('theme stylesheet', () => {
     expect(tab).toContain('height: var(--fm-header-height)');
   });
 
+  it('paints the file list gutter like its rows, so no theme shows a distinct scrollbar strip', () => {
+    expect(directoryTableCss).toMatch(
+      /\.fm-directory-viewport\s*\{[^}]*background:\s*linear-gradient\(\s*var\(--fm-directory-row-base, transparent\)[^}]*var\(--fm-surface\)/s,
+    );
+    expect(directoryTableCss).toMatch(
+      /\.fm-directory-viewport::-webkit-scrollbar-track\s*\{[^}]*background:\s*transparent/s,
+    );
+  });
+
   it('aligns breadcrumb text and pane actions to one compact row geometry', () => {
     expect(paneCss).toMatch(
       /\.fm-breadcrumb,\s*\.fm-path-editor\s*\{[^}]*display:\s*flex[^}]*align-items:\s*center/s,

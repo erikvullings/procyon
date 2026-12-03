@@ -27,8 +27,15 @@
   /* Set explicitly (not just inherited from .fm-directory-table) so the reserved gutter always
    * composites against the pane's own surface colour in Tauri's WKWebView - without this, one
    * pane's gutter can render against a different, darker default depending on its position in
-   * the window. */
-  background: var(--fm-surface);
+   * the window. The rows paint `--fm-directory-row-base` over the surface (the dark theme's rows
+   * are lighter than its surface), so the gutter, which no row covers, paints the same stack and
+   * the scrollbar never reads as a separate strip. */
+  background:
+    linear-gradient(
+      var(--fm-directory-row-base, transparent),
+      var(--fm-directory-row-base, transparent)
+    ),
+    var(--fm-surface);
   /* Forces its own compositing layer. WKWebView has known repaint bugs with
    * `scrollbar-gutter: stable` inside a CSS Grid ancestor (the two-pane split is a grid) where
    * the first grid track's reserved gutter can composite against stale/default chrome instead of

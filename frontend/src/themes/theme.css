@@ -6666,6 +6666,45 @@ button.fm-activity-count {
   cursor: pointer;
 }
 
+.fm-activity-popover > .fm-activity-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.fm-activity-row > button.fm-activity-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 4px;
+  text-align: start;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.fm-activity-dismiss {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--fm-text-muted);
+  background: transparent;
+  border: 0;
+  border-radius: var(--fm-radius);
+  cursor: pointer;
+}
+
+.fm-activity-dismiss:hover,
+.fm-activity-dismiss:focus-visible {
+  color: var(--fm-text);
+  background: var(--fm-hover);
+}
+
 .fm-activity-item:hover,
 .fm-activity-item:focus-visible {
   background: var(--fm-hover);
