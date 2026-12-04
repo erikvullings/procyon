@@ -12,6 +12,7 @@ import {
 } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import m, { type FactoryComponent } from 'mithril';
+import { FindPanel } from './find-panel';
 import { type DetectedLink, detectLinkInLine } from './link-detection';
 
 const fmHighlightStyle = HighlightStyle.define([
@@ -103,9 +104,12 @@ export const CodeMirrorEditor: FactoryComponent<CodeMirrorEditorAttrs> = () => {
       '&': {
         backgroundColor: 'var(--fm-surface)',
         color: 'var(--fm-text)',
-        fontFamily: 'var(--fm-font-family)',
-        fontSize: '0.8em',
+        // Same face and size as the viewer's JSON/hex blocks. `.cm-scroller` sets its own generic
+        // `monospace`, which would otherwise win over the `&` rule.
+        fontFamily: 'var(--fm-font-mono)',
+        fontSize: 'var(--fm-font-size)',
       },
+      '.cm-scroller': { fontFamily: 'var(--fm-font-mono)' },
       '.cm-content': { caretColor: 'var(--fm-accent)' },
       '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--fm-accent)' },
       '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, .cm-content ::selection':
@@ -124,23 +128,94 @@ export const CodeMirrorEditor: FactoryComponent<CodeMirrorEditorAttrs> = () => {
         backgroundColor: 'var(--fm-surface-elevated)',
         color: 'var(--fm-text)',
       },
-      // CodeMirror's own button gradient is light in every theme: drop it so the theme's
-      // surface and text colours decide, and keep a visible hover/focus state.
-      '.cm-panel input, .cm-panel button': {
-        color: 'var(--fm-text)',
-        backgroundColor: 'var(--fm-surface)',
-        backgroundImage: 'none',
-        border: '1px solid var(--fm-border)',
-      },
-      '.cm-panel button:hover, .cm-panel button:focus-visible': {
-        backgroundColor: 'var(--fm-hover)',
-      },
-      '.cm-panel label': { color: 'var(--fm-text)' },
-      '.cm-panel [name=close]': {
-        color: 'var(--fm-text-muted)',
+      // The find widget floats over the top right corner, like VS Code's.
+      '.cm-panels.cm-panels-top': {
+        position: 'absolute',
+        top: '0',
+        right: '14px',
+        left: 'auto',
+        height: '0',
+        overflow: 'visible',
         backgroundColor: 'transparent',
         border: 'none',
       },
+      '.fm-find-panel': {
+        display: 'grid',
+        gap: '4px',
+        width: 'max-content',
+        maxWidth: 'calc(100vw - 40px)',
+        padding: '6px',
+        fontFamily: 'var(--fm-font-family)',
+        fontSize: 'var(--fm-font-size)',
+        backgroundColor: 'var(--fm-surface-elevated)',
+        color: 'var(--fm-text)',
+        border: '1px solid var(--fm-border)',
+        borderTop: 'none',
+        borderRadius: '0 0 6px 6px',
+        boxShadow: 'var(--fm-shadow)',
+      },
+      '.fm-find-row': { display: 'flex', alignItems: 'center', gap: '2px' },
+      '.fm-find-field': {
+        display: 'flex',
+        alignItems: 'center',
+        gap: '1px',
+        paddingRight: '2px',
+        backgroundColor: 'var(--fm-surface)',
+        border: '1px solid var(--fm-border)',
+        borderRadius: '4px',
+      },
+      '.fm-find-field:focus-within, .fm-find-row > .fm-find-input:focus': {
+        borderColor: 'var(--fm-focus-ring)',
+      },
+      '.fm-find-input': {
+        width: '230px',
+        minWidth: '0',
+        margin: '0',
+        padding: '4px 6px',
+        font: 'inherit',
+        color: 'var(--fm-text)',
+        backgroundColor: 'transparent',
+        border: '1px solid transparent',
+        borderRadius: '4px',
+        outline: 'none',
+      },
+      '.fm-find-row > .fm-find-input': {
+        backgroundColor: 'var(--fm-surface)',
+        borderColor: 'var(--fm-border)',
+        width: '262px',
+      },
+      '.fm-find-input::placeholder': { color: 'var(--fm-text-muted)' },
+      '.fm-find-button': {
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: '26px',
+        height: '26px',
+        padding: '0',
+        color: 'var(--fm-icon)',
+        backgroundColor: 'transparent',
+        backgroundImage: 'none',
+        border: '1px solid transparent',
+        borderRadius: '4px',
+        cursor: 'pointer',
+      },
+      '.fm-find-button:hover:not(:disabled), .fm-find-button:focus-visible': {
+        color: 'var(--fm-icon-hover)',
+        backgroundColor: 'var(--fm-hover)',
+      },
+      '.fm-find-button:disabled': { opacity: '0.35', cursor: 'default' },
+      '.fm-find-button.is-on': {
+        color: 'var(--fm-on-accent)',
+        backgroundColor: 'var(--fm-accent)',
+      },
+      '.fm-find-status': {
+        minWidth: '64px',
+        padding: '0 6px',
+        textAlign: 'center',
+        whiteSpace: 'nowrap',
+        color: 'var(--fm-text-muted)',
+      },
+      '.fm-find-status.is-empty': { color: 'var(--fm-error)' },
       // The same tokens the viewer's search highlights use, each paired with its readable text.
       '.cm-searchMatch': {
         backgroundColor: 'var(--fm-search-highlight)',
@@ -161,7 +236,9 @@ export const CodeMirrorEditor: FactoryComponent<CodeMirrorEditorAttrs> = () => {
     // while the user was typing in the toolbar search input rather than the editor.
     drawSelection(),
     syntaxHighlighting(fmHighlightStyle, { fallback: true }),
-    ...(attrs.enableBuiltInSearch === false ? [] : [search(), keymap.of(searchKeymap)]),
+    ...(attrs.enableBuiltInSearch === false
+      ? []
+      : [search({ createPanel: (view) => new FindPanel(view) }), keymap.of(searchKeymap)]),
     EditorState.readOnly.of(attrs.readOnly === true),
     // Always DOM-editable (contenteditable), even in read-only mode: `readOnly` above already
     // blocks every edit transaction, so this only controls whether the content is selectable.

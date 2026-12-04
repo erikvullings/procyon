@@ -557,3 +557,53 @@ export const arrowBearLeft2Icon = trustedStrokeIcon(
     '<path d="M20 5l-4.5 4.5" />',
   'fm-icon-arrow-bear-left-2',
 );
+
+/** "caret-left" (filled) — previous match. */
+export const caretLeftIcon = trustedStrokeIcon(
+  '<path d="M14 6l-6 6l6 6v-12" />',
+  'fm-icon-caret-left',
+  true,
+);
+
+/** "caret-right" (filled) — next match. */
+export const caretRightIcon = trustedStrokeIcon(
+  '<path d="M10 18l6 -6l-6 -6v12" />',
+  'fm-icon-caret-right',
+  true,
+);
+
+/** "list" with bullets — select every match. */
+export const listDotsIcon = trustedStrokeIcon(
+  '<path d="M9 6h11" /><path d="M9 12h11" /><path d="M9 18h11" /><path d="M5 6v.01" /><path d="M5 12v.01" /><path d="M5 18v.01" />',
+  'fm-icon-list-dots',
+);
+
+/** "letter-case" — match case toggle. */
+export const letterCaseIcon = trustedStrokeIcon(
+  '<path d="M14 15.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0 -7 0" /><path d="M3 19v-10.5a3.5 3.5 0 0 1 7 0v10.5" /><path d="M3 13h7" /><path d="M21 12v7" />',
+  'fm-icon-letter-case',
+);
+
+/** "regex" — regular expression toggle. */
+export const regexIcon = trustedStrokeIcon(
+  '<path d="M17 3v10" /><path d="M12.5 5.5l9 5" /><path d="M21.5 5.5l-9 5" /><path d="M3 17h2v4h-2z" />',
+  'fm-icon-regex',
+);
+
+/** "ab" between underline brackets — whole word toggle. */
+export const wholeWordIcon = trustedStrokeIcon(
+  '<path d="M3 17v3h18v-3" /><path d="M4.5 12.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0" /><path d="M9.5 10v5" /><path d="M13 6v9" /><path d="M13 12.5a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0" />',
+  'fm-icon-whole-word',
+);
+
+/** "replace" — replace the current match. */
+export const replaceIcon = trustedStrokeIcon(
+  '<path d="M3 3m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z" /><path d="M15 15m0 1a1 1 0 0 1 1 -1h4a1 1 0 0 1 1 1v4a1 1 0 0 1 -1 1h-4a1 1 0 0 1 -1 -1z" /><path d="M21 11v-3a2 2 0 0 0 -2 -2h-6l3 3m0 -6l-3 3" /><path d="M3 13v3a2 2 0 0 0 2 2h6l-3 -3m0 6l3 -3" />',
+  'fm-icon-replace',
+);
+
+/** Two opposing arrows — replace every match. */
+export const replaceAllIcon = trustedStrokeIcon(
+  '<path d="M4 7h14l-3 -3m0 6l3 -3" /><path d="M20 17h-14l3 -3m0 6l-3 -3" />',
+  'fm-icon-replace-all',
+);

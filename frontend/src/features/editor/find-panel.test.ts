@@ -1,0 +1,99 @@
+import { openSearchPanel, SearchQuery, search, setSearchQuery } from '@codemirror/search';
+import { EditorState } from '@codemirror/state';
+import { EditorView } from '@codemirror/view';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { countMatches, FindPanel } from './find-panel';
+
+let view: EditorView | undefined;
+
+function open(doc: string, readOnly = false): EditorView {
+  const parent = document.createElement('div');
+  document.body.appendChild(parent);
+  view = new EditorView({
+    parent,
+    state: EditorState.create({
+      doc,
+      extensions: [
+        search({ createPanel: (v) => new FindPanel(v) }),
+        EditorState.readOnly.of(readOnly),
+      ],
+    }),
+  });
+  openSearchPanel(view);
+  return view;
+}
+
+function type(editor: EditorView, text: string): void {
+  editor.dispatch({ effects: setSearchQuery.of(new SearchQuery({ search: text })) });
+}
+
+const button = (label: string): HTMLButtonElement | null =>
+  document.querySelector<HTMLButtonElement>(`.fm-find-panel button[aria-label^="${label}"]`);
+
+afterEach(() => {
+  view?.destroy();
+  view = undefined;
+  document.body.innerHTML = '';
+});
+
+describe('countMatches', () => {
+  it('counts matches and reports which one the selection sits on', () => {
+    const state = EditorState.create({
+      doc: 'a b a b a',
+      selection: { anchor: 6, head: 7 },
+    });
+    expect(countMatches(state, new SearchQuery({ search: 'b' }))).toEqual({
+      total: 2,
+      current: 2,
+      capped: false,
+    });
+    expect(countMatches(state, new SearchQuery({ search: '' })).total).toBe(0);
+    expect(countMatches(state, new SearchQuery({ search: '(', regexp: true })).total).toBe(0);
+  });
+});
+
+describe('FindPanel', () => {
+  it('has a find row with icon toggles and a replace row, and no text buttons', () => {
+    open('one two one');
+    const panel = document.querySelector('.fm-find-panel');
+    expect(panel?.querySelectorAll('.fm-find-row')).toHaveLength(2);
+    expect(button('Match case')?.getAttribute('aria-pressed')).toBe('false');
+    expect(button('Match whole word')).not.toBeNull();
+    expect(button('Use regular expression')).not.toBeNull();
+    expect(panel?.querySelector('input[name=replace]')).not.toBeNull();
+    for (const el of panel?.querySelectorAll('button') ?? []) {
+      expect(el.textContent?.trim()).toBe('');
+      expect(el.querySelector('svg')).not.toBeNull();
+    }
+  });
+
+  it('disables previous, next, select-all and replace until something matches', () => {
+    const editor = open('one two one');
+    for (const label of ['Previous', 'Next', 'Select all', 'Replace']) {
+      expect(button(label)?.disabled).toBe(true);
+    }
+    type(editor, 'one');
+    for (const label of ['Previous', 'Next', 'Select all', 'Replace']) {
+      expect(button(label)?.disabled).toBe(false);
+    }
+    expect(document.querySelector('.fm-find-status')?.textContent).toBe('Results: 2');
+    type(editor, 'nothing');
+    expect(document.querySelector('.fm-find-status')?.textContent).toBe('No results');
+    expect(button('Next')?.disabled).toBe(true);
+  });
+
+  it('toggling match case narrows the matches', () => {
+    const editor = open('Foo foo');
+    type(editor, 'foo');
+    expect(document.querySelector('.fm-find-status')?.textContent).toBe('Results: 2');
+    button('Match case')?.click();
+    expect(button('Match case')?.getAttribute('aria-pressed')).toBe('true');
+    expect(document.querySelector('.fm-find-status')?.textContent).toBe('Results: 1');
+  });
+
+  it('leaves out the replace row for a read-only document', () => {
+    open('text', true);
+    expect(document.querySelector('.fm-find-panel input[name=replace]')).toBeNull();
+  });
+});
