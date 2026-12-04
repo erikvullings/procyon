@@ -329,6 +329,8 @@ function installPerfLogging(): void {
   // WebKit has no Long Tasks API, so detect a blocked UI thread by timer drift instead.
   let expected = performance.now() + 100;
   setInterval(() => {
+    // A test environment can be torn down while the timer is still alive.
+    if (typeof document === 'undefined') return;
     const now = performance.now();
     const drift = now - expected;
     expected = now + 100;
