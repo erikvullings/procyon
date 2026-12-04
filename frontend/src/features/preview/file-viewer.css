@@ -509,7 +509,7 @@
 }
 
 .fm-workspace-pane[data-active="true"] .fm-file-viewer-page-controls {
-  color: var(--fm-viewer-active-control);
+  color: var(--fm-text);
 }
 
 .fm-workspace-pane[data-active="false"] .fm-file-viewer-page-controls {

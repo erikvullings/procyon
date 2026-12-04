@@ -274,13 +274,24 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     shellState.tabController.performCloseTab(paneId, resolvedTabId);
   }
 
-  /** Opens the file in a new editor tab of `paneId`; other tabs, editors included, stay open. */
+  /**
+   * Opens the file in a new editor tab of `paneId`; other tabs, editors included, stay open. A file
+   * that is already being edited shows its existing tab instead of opening a second editor on it.
+   */
   function openEditor(
     client: FileManagerClient,
     paneId: PaneId,
     entry: EntrySummary,
     initialLine?: number,
   ): void {
+    const open = [...shellState.editorByTab.values()].find(
+      (candidate) => candidate.state.entry.location.uri === entry.location.uri,
+    );
+    if (open !== undefined) {
+      shellState.tabController.activateTab(open.paneId, open.tabId);
+      m.redraw();
+      return;
+    }
     shellState.pluginByPane.delete(paneId);
     const currentWorkspace = shellState.workspace;
     const pane = currentWorkspace?.panesById[paneId];
