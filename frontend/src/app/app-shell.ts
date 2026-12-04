@@ -5567,9 +5567,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                   onFocusTerminal: () => shellState.focusTerminal?.() ?? false,
                   onFocusViewer: () => {
                     const paneId = miscWiring.openViewerPaneId();
-                    if (paneId === undefined) return false;
-                    miscWiring.focusViewer(paneId);
-                    m.redraw();
+                    if (paneId !== undefined) {
+                      miscWiring.focusViewer(paneId);
+                      m.redraw();
+                      return true;
+                    }
+                    const editorPaneId = miscWiring.openEditorPaneId();
+                    if (editorPaneId === undefined) return false;
+                    miscWiring.focusEditor(editorPaneId);
                     return true;
                   },
                   onPaneCycleBoundary: () => {

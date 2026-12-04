@@ -7,6 +7,7 @@ import { type FunctionKeyModifiers, hasPrimaryModifier } from '../keybindings/di
 import type { Location, PaneId } from '../models';
 import { applyAppPatches, clipboardPatch } from '../state';
 import {
+  activeEditorOf,
   labelWithShortcut as formatLabelWithShortcut,
   displayShortcut as formatShortcutForPlatform,
   tabKey,
@@ -131,6 +132,22 @@ export function createMiscWiring(shellState: ShellState, core: MiscCore) {
     (readingSurface ?? searchInput ?? section)?.focus();
   }
 
+  /** The first pane whose active tab is an editor, so Tab can move focus into it. */
+  function openEditorPaneId(): PaneId | undefined {
+    const workspace = shellState.workspace;
+    if (workspace === undefined) return undefined;
+    return workspace.paneOrder.find(
+      (paneId) => activeEditorOf(workspace, shellState.editorByTab, paneId) !== undefined,
+    );
+  }
+
+  /** Puts the caret in the pane's open editor, ready for typing or paging. */
+  function focusEditor(paneId: PaneId): void {
+    document
+      .querySelector<HTMLElement>(`.fm-file-editor[data-editor-pane-id="${paneId}"] .cm-content`)
+      ?.focus();
+  }
+
   function focusViewerSearch(paneId: PaneId): void {
     const root = document.querySelector<HTMLElement>(`[data-pane-id="${paneId}"]`);
     root
@@ -177,6 +194,8 @@ export function createMiscWiring(shellState: ShellState, core: MiscCore) {
     labelWithShortcut,
     openViewerPaneId,
     focusViewer,
+    openEditorPaneId,
+    focusEditor,
     focusViewerSearch,
     VIEWER_SCROLL_LINE_STEP_PX,
     VIEWER_SCROLL_PAGE_FRACTION,
