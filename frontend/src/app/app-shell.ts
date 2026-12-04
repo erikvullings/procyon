@@ -31,7 +31,7 @@ import {
   themeMapIcon,
   trashIcon,
 } from '../components/tabler-icons';
-import { tooltip } from '../components/tooltip';
+import { configureTooltipShortcuts, tooltip } from '../components/tooltip';
 import {
   type ActionCommandControllerContext,
   createActionCommandController,
@@ -4031,6 +4031,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       );
       const shortcutFor = (actionId: string): string | undefined =>
         liveShortcuts.find((binding) => binding.actionId === actionId)?.shortcut;
+      configureTooltipShortcuts({
+        bindingFor: shortcutFor,
+        platform: () => shellState.platform,
+      });
       const basketFocused =
         shellState.workspace !== undefined &&
         shellState.basketTabIds.has(

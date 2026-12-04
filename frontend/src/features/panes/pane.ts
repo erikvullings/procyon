@@ -15,7 +15,7 @@ import {
   refreshIcon,
   searchIcon,
 } from '../../components/tabler-icons';
-import { tooltip } from '../../components/tooltip';
+import { actionTooltip, tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
 import type { TagSummary } from '../../models/file-tags';
 import { finderTagColorSwatch } from '../directory-table/finder-tag-colors';
@@ -2055,7 +2055,8 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                               ),
                         ),
                         isSearchLocation && attrs.onRefreshSearch !== undefined
-                          ? tooltip(
+                          ? actionTooltip(
+                              'core.refresh',
                               t('search', 'refresh'),
                               m(
                                 IconButton,
@@ -2070,7 +2071,8 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                           : undefined,
                       ],
                     ),
-            tooltip(
+            actionTooltip(
+              'core.newTab',
               t('pane', 'newTab'),
               m(
                 IconButton,

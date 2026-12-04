@@ -10,7 +10,7 @@ import {
   menuIcon,
   searchIcon,
 } from '../../components/tabler-icons';
-import { tooltip } from '../../components/tooltip';
+import { actionTooltip, tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
 import type { CsvGeoOptions, EntrySummary, GitLogEntry, GpsPosition } from '../../models';
 import { calculateVisibleWindow } from '../directory-table/windowing';
@@ -2174,7 +2174,8 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
             // A pane tab is closed from the tab header, so the header offers a new tab instead.
             // A standalone viewer window has no tab header and keeps the close button.
             attrs.onNewTab === undefined
-              ? tooltip(
+              ? actionTooltip(
+                  'core.view',
                   t('viewer', 'closeViewer'),
                   m(
                     'button.fm-file-viewer-close',

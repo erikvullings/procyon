@@ -7,7 +7,7 @@ import {
   plusIcon,
   searchIcon,
 } from '../../components/tabler-icons';
-import { tooltip } from '../../components/tooltip';
+import { actionTooltip, tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
 import type { PaneId, TabId } from '../../models';
 import type { DropEventState, DropModifiers } from '../drag-drop/drag-drop';
@@ -137,7 +137,8 @@ export function compactConnectionName(name: string): string {
  * sits in a list of keyed tabs; a toolbar with optional children does not.
  */
 export function newTabButton(onNewTab: () => void, key?: string): m.Children {
-  return tooltip(
+  return actionTooltip(
+    'core.newTab',
     t('pane', 'newTab'),
     m(
       IconButton,

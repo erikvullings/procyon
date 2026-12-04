@@ -1,5 +1,42 @@
 import m from 'mithril';
+import { formatBindingShortcut } from '../features/commands/shortcut-label';
+import type { SelectionPlatform } from '../features/selection/keybindings';
 import { visibleBounds } from './floating-position';
+
+/** Where tooltips learn the live (user-remappable) binding of an action, and the host platform. */
+export type TooltipShortcutSource = {
+  /** The stored binding (`CTRL+T`) currently assigned to the action, if any. */
+  readonly bindingFor: (actionId: string) => string | undefined;
+  readonly platform: () => SelectionPlatform;
+};
+
+let shortcutSource: TooltipShortcutSource | undefined;
+
+/** Registered once by the app shell, so any tooltip can name an action's current shortcut. */
+export function configureTooltipShortcuts(source: TooltipShortcutSource | undefined): void {
+  shortcutSource = source;
+}
+
+/** `label (Cmd+T)` for a stored binding string, or just `label` when there is none. */
+export function labelWithBinding(label: string, binding: string | undefined): string {
+  if (binding === undefined) return label;
+  return `${label} (${formatBindingShortcut(binding, shortcutSource?.platform() ?? 'unknown')})`;
+}
+
+/** `label` plus the shortcut currently assigned to `actionId`, as the tooltip text. */
+export function labelWithActionShortcut(label: string, actionId: string): string {
+  return labelWithBinding(label, shortcutSource?.bindingFor(actionId));
+}
+
+/** A tooltip that also reports the shortcut currently assigned to `actionId`. */
+export function actionTooltip(
+  actionId: string,
+  label: string,
+  child: m.Children,
+  extraAttrs?: m.Attributes,
+): m.Vnode {
+  return tooltip(labelWithActionShortcut(label, actionId), child, extraAttrs);
+}
 
 /**
  * Wraps `child` in an anchor that shows `label` as a tooltip on hover/focus (native `title`

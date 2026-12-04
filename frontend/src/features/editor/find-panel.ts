@@ -24,7 +24,7 @@ import {
   replaceIcon,
   wholeWordIcon,
 } from '../../components/tabler-icons';
-import { tooltip } from '../../components/tooltip';
+import { labelWithBinding, tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
 
 /** Counting stops here: a huge file with a one-letter query must not stall every keystroke. */
@@ -156,10 +156,12 @@ export class FindPanel implements Panel {
       skipTab?: boolean;
       /** Grid cell, as [row, column]. */
       cell?: readonly [number, number];
+      /** The stored-binding form (`CTRL+ALT+C`) of the shortcut that does the same, for the tooltip. */
+      binding?: string;
     } = {},
   ): m.Vnode {
     return tooltip(
-      label,
+      labelWithBinding(label, options.binding),
       m(
         'button.fm-find-button',
         {
@@ -187,6 +189,7 @@ export class FindPanel implements Panel {
     icon: m.Children,
     value: boolean,
     set: (next: boolean) => void,
+    binding: string,
   ): m.Vnode {
     return this.iconButton(
       label,
@@ -195,7 +198,7 @@ export class FindPanel implements Panel {
         set(!value);
         this.commit();
       },
-      { pressed: value, skipTab: true },
+      { pressed: value, skipTab: true, binding },
     );
   }
 
@@ -250,6 +253,7 @@ export class FindPanel implements Panel {
           (next) => {
             this.caseSensitive = next;
           },
+          'CTRL+ALT+C',
         ),
         this.toggle(
           t('findPanel', 'wholeWord'),
@@ -258,6 +262,7 @@ export class FindPanel implements Panel {
           (next) => {
             this.wholeWord = next;
           },
+          'CTRL+ALT+W',
         ),
         this.toggle(
           t('findPanel', 'regexp'),
@@ -266,6 +271,7 @@ export class FindPanel implements Panel {
           (next) => {
             this.regexp = next;
           },
+          'CTRL+ALT+R',
         ),
       ]),
       replaceInput,
@@ -273,13 +279,13 @@ export class FindPanel implements Panel {
         t('findPanel', 'previous'),
         caretLeftIcon({ size: ICON_SIZE }),
         () => this.run(findPrevious),
-        { disabled: none, cell: [1, 2] },
+        { disabled: none, cell: [1, 2], binding: 'SHIFT+ENTER' },
       ),
       this.iconButton(
         t('findPanel', 'next'),
         caretRightIcon({ size: ICON_SIZE }),
         () => this.run(findNext),
-        { disabled: none, cell: [1, 3] },
+        { disabled: none, cell: [1, 3], binding: 'ENTER' },
       ),
       this.iconButton(
         t('findPanel', 'selectAll'),
@@ -294,7 +300,7 @@ export class FindPanel implements Panel {
           closeSearchPanel(this.view);
           this.view.focus();
         },
-        { cell: [1, 5] },
+        { cell: [1, 5], binding: 'ESCAPE' },
       ),
       readOnly
         ? undefined
@@ -309,7 +315,7 @@ export class FindPanel implements Panel {
               t('findPanel', 'replaceAll'),
               replaceAllIcon({ size: ICON_SIZE }),
               () => this.run(replaceAll),
-              { disabled: none, cell: [2, 3] },
+              { disabled: none, cell: [2, 3], binding: 'CTRL+ALT+ENTER' },
             ),
           ],
       m(
