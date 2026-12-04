@@ -96,6 +96,7 @@ pub(crate) async fn check_app_update<R: Runtime>(
 #[tauri::command]
 pub(crate) async fn install_app_update(
     pending: State<'_, PendingAppUpdate>,
+    exit_warning: State<'_, crate::ExitWarning>,
     on_event: Channel<AppUpdateDownloadEvent>,
 ) -> Result<(), CommandFailure> {
     let mut update = pending
@@ -126,7 +127,10 @@ pub(crate) async fn install_app_update(
             },
         )
         .await
-        .map_err(CommandFailure::platform)
+        .map_err(CommandFailure::platform)?;
+    // The frontend relaunches next; that restart must not ask about background work.
+    exit_warning.approve_exit();
+    Ok(())
 }
 
 /// Returns the version offered by the channel, newer than this build or not.

@@ -65,9 +65,18 @@ pub struct AppState {
 pub(crate) struct QuittingFlag(AtomicBool);
 
 #[derive(Default)]
-struct ExitWarning {
+pub(crate) struct ExitWarning {
     pending: AtomicBool,
     approved: AtomicBool,
+}
+
+impl ExitWarning {
+    /// Skips the "background work is running" confirmation for the coming exit. An installed
+    /// update always restarts the app: the worker processes it owns may ship new code too, so
+    /// asking whether to stop them would only be noise.
+    pub(crate) fn approve_exit(&self) {
+        self.approved.store(true, Ordering::SeqCst);
+    }
 }
 
 fn is_active_operation(state: fm_transport_dto::OperationStateDto) -> bool {
