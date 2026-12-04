@@ -176,9 +176,6 @@ export const pt = {
     close: 'Fechar (Esc)',
     replaceOne: 'Substituir (Enter)',
     replaceAll: 'Substituir tudo (Ctrl/Cmd+Alt+Enter)',
-    noResults: 'Sem resultados',
-    results: 'Resultados: {total}',
-    resultOf: '{current} de {total}',
   },
   fileTags: {
     title: 'Etiquetas: {name}',

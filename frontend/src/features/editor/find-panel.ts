@@ -28,7 +28,7 @@ import { t } from '../../i18n';
 
 /** Counting stops here: a huge file with a one-letter query must not stall every keystroke. */
 const MAX_COUNTED_MATCHES = 5000;
-const ICON_SIZE = 18;
+const ICON_SIZE = 14;
 
 interface MatchStats {
   readonly total: number;
@@ -179,13 +179,10 @@ export class FindPanel implements Panel {
     );
   }
 
+  /** `current/total`: 0 while the selection is not on a match. */
   private statusText(stats: MatchStats): string {
     if (!this.searchText) return '';
-    if (stats.total === 0) return t('findPanel', 'noResults');
-    const total = stats.capped ? `${stats.total}+` : String(stats.total);
-    return stats.current > 0
-      ? t('findPanel', 'resultOf', { current: stats.current, total })
-      : t('findPanel', 'results', { total });
+    return `${stats.current}/${stats.capped ? `${stats.total}+` : stats.total}`;
   }
 
   private render(): void {

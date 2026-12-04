@@ -77,19 +77,19 @@ describe('FindPanel', () => {
     for (const label of ['Previous', 'Next', 'Select all', 'Replace']) {
       expect(button(label)?.disabled).toBe(false);
     }
-    expect(document.querySelector('.fm-find-status')?.textContent).toBe('Results: 2');
+    expect(document.querySelector('.fm-find-status')?.textContent).toBe('0/2');
     type(editor, 'nothing');
-    expect(document.querySelector('.fm-find-status')?.textContent).toBe('No results');
+    expect(document.querySelector('.fm-find-status')?.textContent).toBe('0/0');
     expect(button('Next')?.disabled).toBe(true);
   });
 
   it('toggling match case narrows the matches', () => {
     const editor = open('Foo foo');
     type(editor, 'foo');
-    expect(document.querySelector('.fm-find-status')?.textContent).toBe('Results: 2');
+    expect(document.querySelector('.fm-find-status')?.textContent).toBe('0/2');
     button('Match case')?.click();
     expect(button('Match case')?.getAttribute('aria-pressed')).toBe('true');
-    expect(document.querySelector('.fm-find-status')?.textContent).toBe('Results: 1');
+    expect(document.querySelector('.fm-find-status')?.textContent).toBe('0/1');
   });
 
   it('leaves out the replace row for a read-only document', () => {

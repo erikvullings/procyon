@@ -176,9 +176,6 @@ export const en = {
     close: 'Close (Escape)',
     replaceOne: 'Replace (Enter)',
     replaceAll: 'Replace all (Ctrl/Cmd+Alt+Enter)',
-    noResults: 'No results',
-    results: 'Results: {total}',
-    resultOf: '{current} of {total}',
   },
   fileTags: {
     title: 'Tags: {name}',

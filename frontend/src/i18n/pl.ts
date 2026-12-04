@@ -176,9 +176,6 @@ export const pl = {
     close: 'Zamknij (Esc)',
     replaceOne: 'Zamień (Enter)',
     replaceAll: 'Zamień wszystko (Ctrl/Cmd+Alt+Enter)',
-    noResults: 'Brak wyników',
-    results: 'Wyniki: {total}',
-    resultOf: '{current} z {total}',
   },
   fileTags: {
     title: 'Tagi: {name}',

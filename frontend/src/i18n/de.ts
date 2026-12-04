@@ -181,9 +181,6 @@ export const de = {
     close: 'Schließen (Escape)',
     replaceOne: 'Ersetzen (Enter)',
     replaceAll: 'Alle ersetzen (Strg/Cmd+Alt+Enter)',
-    noResults: 'Keine Ergebnisse',
-    results: 'Ergebnisse: {total}',
-    resultOf: '{current} von {total}',
   },
   fileTags: {
     title: 'Tags: {name}',

@@ -177,9 +177,6 @@ export const nl = {
     close: 'Sluiten (Escape)',
     replaceOne: 'Vervangen (Enter)',
     replaceAll: 'Alles vervangen (Ctrl/Cmd+Alt+Enter)',
-    noResults: 'Geen resultaten',
-    results: 'Resultaten: {total}',
-    resultOf: '{current} van {total}',
   },
   fileTags: {
     title: 'Labels: {name}',

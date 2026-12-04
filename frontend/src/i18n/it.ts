@@ -175,9 +175,6 @@ export const it = {
     close: 'Chiudi (Esc)',
     replaceOne: 'Sostituisci (Invio)',
     replaceAll: 'Sostituisci tutto (Ctrl/Cmd+Alt+Invio)',
-    noResults: 'Nessun risultato',
-    results: 'Risultati: {total}',
-    resultOf: '{current} di {total}',
   },
   fileTags: {
     title: 'Tag: {name}',

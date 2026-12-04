@@ -174,9 +174,6 @@ export const es = {
     close: 'Cerrar (Esc)',
     replaceOne: 'Reemplazar (Intro)',
     replaceAll: 'Reemplazar todo (Ctrl/Cmd+Alt+Intro)',
-    noResults: 'Sin resultados',
-    results: 'Resultados: {total}',
-    resultOf: '{current} de {total}',
   },
   fileTags: {
     title: 'Etiquetas: {name}',

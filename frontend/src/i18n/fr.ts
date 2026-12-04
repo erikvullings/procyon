@@ -177,9 +177,6 @@ export const fr = {
     close: 'Fermer (Échap)',
     replaceOne: 'Remplacer (Entrée)',
     replaceAll: 'Tout remplacer (Ctrl/Cmd+Alt+Entrée)',
-    noResults: 'Aucun résultat',
-    results: 'Résultats : {total}',
-    resultOf: '{current} sur {total}',
   },
   fileTags: {
     title: 'Étiquettes : {name}',
