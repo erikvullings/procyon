@@ -124,13 +124,34 @@ export const CodeMirrorEditor: FactoryComponent<CodeMirrorEditorAttrs> = () => {
         backgroundColor: 'var(--fm-surface-elevated)',
         color: 'var(--fm-text)',
       },
+      // CodeMirror's own button gradient is light in every theme: drop it so the theme's
+      // surface and text colours decide, and keep a visible hover/focus state.
       '.cm-panel input, .cm-panel button': {
         color: 'var(--fm-text)',
         backgroundColor: 'var(--fm-surface)',
+        backgroundImage: 'none',
         border: '1px solid var(--fm-border)',
       },
-      '.cm-searchMatch': { backgroundColor: 'var(--fm-selection)' },
-      '.cm-searchMatch-selected': { backgroundColor: 'var(--fm-accent)' },
+      '.cm-panel button:hover, .cm-panel button:focus-visible': {
+        backgroundColor: 'var(--fm-hover)',
+      },
+      '.cm-panel label': { color: 'var(--fm-text)' },
+      '.cm-panel [name=close]': {
+        color: 'var(--fm-text-muted)',
+        backgroundColor: 'transparent',
+        border: 'none',
+      },
+      // The same tokens the viewer's search highlights use, each paired with its readable text.
+      '.cm-searchMatch': {
+        backgroundColor: 'var(--fm-search-highlight)',
+        color: 'var(--fm-search-highlight-text)',
+        outline: 'none',
+      },
+      '.cm-searchMatch .cm-selectionMatch': { backgroundColor: 'transparent' },
+      '.cm-searchMatch.cm-searchMatch-selected': {
+        backgroundColor: 'var(--fm-search-highlight-active)',
+        color: 'var(--fm-search-highlight-text)',
+      },
     }),
     lineNumbers(),
     // Paints the selection as a decoration independent of native browser selection/focus state.

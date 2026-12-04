@@ -376,6 +376,15 @@ describe('theme stylesheet', () => {
     }
   });
 
+  it('keeps search highlights readable: both states against their text and the page', () => {
+    for (const theme of ALL_COLOURS) {
+      const text = tokenValue(theme, '--fm-search-highlight-text');
+      for (const token of ['--fm-search-highlight', '--fm-search-highlight-active']) {
+        expect(contrastRatio(text, tokenValue(theme, token))).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
   it('keeps the default folder glyph distinct and readable in light and dark themes', () => {
     const light = THEMES.light.colours;
     const dark = THEMES.dark.colours;
