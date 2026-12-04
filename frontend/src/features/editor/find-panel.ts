@@ -3,6 +3,7 @@ import {
   findNext,
   findPrevious,
   getSearchQuery,
+  openSearchPanel,
   replaceAll,
   replaceNext,
   SearchQuery,
@@ -29,6 +30,7 @@ import { t } from '../../i18n';
 /** Counting stops here: a huge file with a one-letter query must not stall every keystroke. */
 const MAX_COUNTED_MATCHES = 5000;
 const ICON_SIZE = 14;
+const TOGGLE_KEYS: ReadonlySet<string> = new Set(['KeyC', 'KeyW', 'KeyR']);
 
 interface MatchStats {
   readonly total: number;
@@ -121,6 +123,13 @@ export class FindPanel implements Panel {
       event.preventDefault();
       closeSearchPanel(this.view);
       this.view.focus();
+    } else if ((event.metaKey || event.ctrlKey) && event.altKey && TOGGLE_KEYS.has(event.code)) {
+      // Cmd/Ctrl+Alt+C / W / R, as in VS Code. `code`, not `key`: Option+letter types a symbol.
+      event.preventDefault();
+      if (event.code === 'KeyC') this.caseSensitive = !this.caseSensitive;
+      else if (event.code === 'KeyW') this.wholeWord = !this.wholeWord;
+      else this.regexp = !this.regexp;
+      this.commit();
     } else if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && event.altKey) {
       event.preventDefault();
       replaceAll(this.view);
@@ -140,7 +149,14 @@ export class FindPanel implements Panel {
     label: string,
     icon: m.Children,
     onclick: () => void,
-    options: { disabled?: boolean; pressed?: boolean } = {},
+    options: {
+      disabled?: boolean;
+      pressed?: boolean;
+      /** Left out of the Tab order (still clickable, and reachable by shortcut). */
+      skipTab?: boolean;
+      /** Grid cell, as [row, column]. */
+      cell?: readonly [number, number];
+    } = {},
   ): m.Vnode {
     return tooltip(
       label,
@@ -148,6 +164,7 @@ export class FindPanel implements Panel {
         'button.fm-find-button',
         {
           type: 'button',
+          ...(options.skipTab === true ? { tabindex: -1 } : {}),
           disabled: options.disabled === true,
           'aria-label': label,
           ...(options.pressed === undefined ? {} : { 'aria-pressed': String(options.pressed) }),
@@ -159,6 +176,9 @@ export class FindPanel implements Panel {
         },
         icon,
       ),
+      options.cell === undefined
+        ? undefined
+        : { style: { gridRow: String(options.cell[0]), gridColumn: String(options.cell[1]) } },
     );
   }
 
@@ -175,7 +195,7 @@ export class FindPanel implements Panel {
         set(!value);
         this.commit();
       },
-      { pressed: value },
+      { pressed: value, skipTab: true },
     );
   }
 
@@ -212,8 +232,14 @@ export class FindPanel implements Panel {
         },
       });
 
+    const replaceInput = readOnly
+      ? undefined
+      : input('replace', t('findPanel', 'replace'), this.replaceText, (next) => {
+          this.replaceText = next;
+        });
+    // DOM order is the Tab order (search, replace, then the buttons); the grid places each cell.
     m.render(this.dom, [
-      m('.fm-find-field', { style: { gridColumn: '1', gridRow: '1' } }, [
+      m('.fm-find-field', { style: { gridRow: '1', gridColumn: '1' } }, [
         input('search', t('findPanel', 'find'), this.searchText, (next) => {
           this.searchText = next;
         }),
@@ -242,45 +268,48 @@ export class FindPanel implements Panel {
           },
         ),
       ]),
+      replaceInput,
       this.iconButton(
         t('findPanel', 'previous'),
         caretLeftIcon({ size: ICON_SIZE }),
         () => this.run(findPrevious),
-        { disabled: none },
+        { disabled: none, cell: [1, 2] },
       ),
       this.iconButton(
         t('findPanel', 'next'),
         caretRightIcon({ size: ICON_SIZE }),
         () => this.run(findNext),
-        { disabled: none },
+        { disabled: none, cell: [1, 3] },
       ),
       this.iconButton(
         t('findPanel', 'selectAll'),
         listDotsIcon({ size: ICON_SIZE }),
         () => this.run(selectMatches),
-        { disabled: none },
+        { disabled: none, cell: [1, 4] },
       ),
-      this.iconButton(t('findPanel', 'close'), closeIcon({ size: ICON_SIZE }), () => {
-        closeSearchPanel(this.view);
-        this.view.focus();
-      }),
+      this.iconButton(
+        t('findPanel', 'close'),
+        closeIcon({ size: ICON_SIZE }),
+        () => {
+          closeSearchPanel(this.view);
+          this.view.focus();
+        },
+        { cell: [1, 5] },
+      ),
       readOnly
         ? undefined
         : [
-            input('replace', t('findPanel', 'replace'), this.replaceText, (next) => {
-              this.replaceText = next;
-            }),
             this.iconButton(
               t('findPanel', 'replaceOne'),
               replaceIcon({ size: ICON_SIZE }),
               () => this.run(replaceNext),
-              { disabled: none },
+              { disabled: none, cell: [2, 2] },
             ),
             this.iconButton(
               t('findPanel', 'replaceAll'),
               replaceAllIcon({ size: ICON_SIZE }),
               () => this.run(replaceAll),
-              { disabled: none },
+              { disabled: none, cell: [2, 3] },
             ),
           ],
       m(
@@ -290,4 +319,16 @@ export class FindPanel implements Panel {
       ),
     ]);
   }
+}
+
+/** Opens the find panel (if needed) and puts the caret in its replace field; a read-only
+ * document has none, so the search field gets the focus instead. */
+export function openReplace(view: EditorView): boolean {
+  openSearchPanel(view);
+  const field =
+    view.dom.querySelector<HTMLInputElement>('.fm-find-panel input[name=replace]') ??
+    view.dom.querySelector<HTMLInputElement>('.fm-find-panel input[name=search]');
+  field?.focus();
+  field?.select();
+  return true;
 }

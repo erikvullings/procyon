@@ -12,7 +12,7 @@ import {
 } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
 import m, { type FactoryComponent } from 'mithril';
-import { FindPanel } from './find-panel';
+import { FindPanel, openReplace } from './find-panel';
 import { type DetectedLink, detectLinkInLine } from './link-detection';
 
 const fmHighlightStyle = HighlightStyle.define([
@@ -249,7 +249,16 @@ export const CodeMirrorEditor: FactoryComponent<CodeMirrorEditorAttrs> = () => {
     syntaxHighlighting(fmHighlightStyle, { fallback: true }),
     ...(attrs.enableBuiltInSearch === false
       ? []
-      : [search({ createPanel: (view) => new FindPanel(view) }), keymap.of(searchKeymap)]),
+      : [
+          search({ createPanel: (view) => new FindPanel(view) }),
+          // Replace: Cmd+H is the system's "Hide" on macOS, so Cmd+Option+F (as in VS Code,
+          // Xcode and BBEdit) opens it there; Ctrl+H elsewhere.
+          keymap.of([
+            { key: 'Mod-Alt-f', run: openReplace },
+            { win: 'Ctrl-h', linux: 'Ctrl-h', run: openReplace },
+          ]),
+          keymap.of(searchKeymap),
+        ]),
     EditorState.readOnly.of(attrs.readOnly === true),
     // Always DOM-editable (contenteditable), even in read-only mode: `readOnly` above already
     // blocks every edit transaction, so this only controls whether the content is selectable.

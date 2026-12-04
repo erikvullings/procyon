@@ -3,7 +3,7 @@ import { EditorState } from '@codemirror/state';
 import { EditorView } from '@codemirror/view';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { countMatches, FindPanel } from './find-panel';
+import { countMatches, FindPanel, openReplace } from './find-panel';
 
 let view: EditorView | undefined;
 
@@ -96,5 +96,42 @@ describe('FindPanel', () => {
   it('leaves out the replace row for a read-only document', () => {
     open('text', true);
     expect(document.querySelector('.fm-find-panel input[name=replace]')).toBeNull();
+  });
+
+  it('tabs from the search field to the replace field, skipping the toggles', () => {
+    open('one two one');
+    const focusable = [
+      ...document.querySelectorAll<HTMLElement>('.fm-find-panel input, .fm-find-panel button'),
+    ].filter((el) => el.tabIndex >= 0);
+    expect(focusable[0]?.getAttribute('name')).toBe('search');
+    expect(focusable[1]?.getAttribute('name')).toBe('replace');
+    expect(button('Match case')?.tabIndex).toBe(-1);
+  });
+
+  it('openReplace focuses the replace field, or the search field when read-only', () => {
+    const editor = open('text');
+    openReplace(editor);
+    expect((document.activeElement as HTMLInputElement).name).toBe('replace');
+    editor.destroy();
+    document.body.innerHTML = '';
+    const readOnly = open('text', true);
+    openReplace(readOnly);
+    expect((document.activeElement as HTMLInputElement).name).toBe('search');
+  });
+
+  it('Cmd/Ctrl+Alt+C toggles match case from the search field', () => {
+    open('Foo foo');
+    const field = document.querySelector<HTMLInputElement>('input[name=search]');
+    field?.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        code: 'KeyC',
+        key: 'ç',
+        altKey: true,
+        ctrlKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    expect(button('Match case')?.getAttribute('aria-pressed')).toBe('true');
   });
 });
