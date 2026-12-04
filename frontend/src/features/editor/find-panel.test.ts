@@ -54,10 +54,11 @@ describe('countMatches', () => {
 });
 
 describe('FindPanel', () => {
-  it('has a find row with icon toggles and a replace row, and no text buttons', () => {
+  it('has a find field with icon toggles, a replace field and a count, and no text buttons', () => {
     open('one two one');
     const panel = document.querySelector('.fm-find-panel');
-    expect(panel?.querySelectorAll('.fm-find-row')).toHaveLength(2);
+    expect(panel?.querySelector('.fm-find-field input[name=search]')).not.toBeNull();
+    expect(panel?.querySelector('.fm-find-status')).not.toBeNull();
     expect(button('Match case')?.getAttribute('aria-pressed')).toBe('false');
     expect(button('Match whole word')).not.toBeNull();
     expect(button('Use regular expression')).not.toBeNull();

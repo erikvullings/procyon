@@ -196,7 +196,7 @@ export class FindPanel implements Panel {
       value: string,
       set: (next: string) => void,
     ) =>
-      m('input.cm-textfield.fm-find-input', {
+      m('input.cm-textfield.browser-default.fm-find-input', {
         name,
         type: 'text',
         value,
@@ -213,67 +213,60 @@ export class FindPanel implements Panel {
       });
 
     m.render(this.dom, [
-      m('.fm-find-row', [
-        m('.fm-find-field', [
-          input('search', t('findPanel', 'find'), this.searchText, (next) => {
-            this.searchText = next;
-          }),
-          this.toggle(
-            t('findPanel', 'matchCase'),
-            letterCaseIcon({ size: ICON_SIZE }),
-            this.caseSensitive,
-            (next) => {
-              this.caseSensitive = next;
-            },
-          ),
-          this.toggle(
-            t('findPanel', 'wholeWord'),
-            wholeWordIcon({ size: ICON_SIZE }),
-            this.wholeWord,
-            (next) => {
-              this.wholeWord = next;
-            },
-          ),
-          this.toggle(
-            t('findPanel', 'regexp'),
-            regexIcon({ size: ICON_SIZE }),
-            this.regexp,
-            (next) => {
-              this.regexp = next;
-            },
-          ),
-        ]),
-        m(
-          'span.fm-find-status',
-          { 'aria-live': 'polite', class: none && this.searchText ? 'is-empty' : undefined },
-          this.statusText(stats),
-        ),
-        this.iconButton(
-          t('findPanel', 'previous'),
-          caretLeftIcon({ size: ICON_SIZE }),
-          () => this.run(findPrevious),
-          { disabled: none },
-        ),
-        this.iconButton(
-          t('findPanel', 'next'),
-          caretRightIcon({ size: ICON_SIZE }),
-          () => this.run(findNext),
-          { disabled: none },
-        ),
-        this.iconButton(
-          t('findPanel', 'selectAll'),
-          listDotsIcon({ size: ICON_SIZE }),
-          () => this.run(selectMatches),
-          { disabled: none },
-        ),
-        this.iconButton(t('findPanel', 'close'), closeIcon({ size: ICON_SIZE }), () => {
-          closeSearchPanel(this.view);
-          this.view.focus();
+      m('.fm-find-field', { style: { gridColumn: '1', gridRow: '1' } }, [
+        input('search', t('findPanel', 'find'), this.searchText, (next) => {
+          this.searchText = next;
         }),
+        this.toggle(
+          t('findPanel', 'matchCase'),
+          letterCaseIcon({ size: ICON_SIZE }),
+          this.caseSensitive,
+          (next) => {
+            this.caseSensitive = next;
+          },
+        ),
+        this.toggle(
+          t('findPanel', 'wholeWord'),
+          wholeWordIcon({ size: ICON_SIZE }),
+          this.wholeWord,
+          (next) => {
+            this.wholeWord = next;
+          },
+        ),
+        this.toggle(
+          t('findPanel', 'regexp'),
+          regexIcon({ size: ICON_SIZE }),
+          this.regexp,
+          (next) => {
+            this.regexp = next;
+          },
+        ),
       ]),
+      this.iconButton(
+        t('findPanel', 'previous'),
+        caretLeftIcon({ size: ICON_SIZE }),
+        () => this.run(findPrevious),
+        { disabled: none },
+      ),
+      this.iconButton(
+        t('findPanel', 'next'),
+        caretRightIcon({ size: ICON_SIZE }),
+        () => this.run(findNext),
+        { disabled: none },
+      ),
+      this.iconButton(
+        t('findPanel', 'selectAll'),
+        listDotsIcon({ size: ICON_SIZE }),
+        () => this.run(selectMatches),
+        { disabled: none },
+      ),
+      this.iconButton(t('findPanel', 'close'), closeIcon({ size: ICON_SIZE }), () => {
+        closeSearchPanel(this.view);
+        this.view.focus();
+      }),
       readOnly
         ? undefined
-        : m('.fm-find-row', [
+        : [
             input('replace', t('findPanel', 'replace'), this.replaceText, (next) => {
               this.replaceText = next;
             }),
@@ -289,7 +282,12 @@ export class FindPanel implements Panel {
               () => this.run(replaceAll),
               { disabled: none },
             ),
-          ]),
+          ],
+      m(
+        'span.fm-find-status',
+        { 'aria-live': 'polite', class: none && this.searchText ? 'is-empty' : undefined },
+        this.statusText(stats),
+      ),
     ]);
   }
 }
