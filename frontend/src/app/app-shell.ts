@@ -4204,7 +4204,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           case 'client.syncBrowsing':
             return {
               label: syncBrowsingLabel,
-              tooltip: syncBrowsingLabel,
+              tooltip: miscWiring.labelWithShortcut(
+                syncBrowsingLabel,
+                menuShortcut(shortcutFor('core.syncBrowsing')),
+              ),
               icon: syncBrowsingState === 'off' ? linkOffIcon() : linkIcon(),
               className: `fm-toolbar-sync-browsing fm-toolbar-sync-${syncBrowsingState}`,
               disabled: syncBrowsingDisabled,
@@ -4712,7 +4715,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                           ),
                         ),
                         tooltip(
-                          syncBrowsingLabel,
+                          miscWiring.labelWithShortcut(
+                            syncBrowsingLabel,
+                            shortcutFor('core.syncBrowsing'),
+                          ),
                           m(
                             IconButton,
                             {

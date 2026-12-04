@@ -7,7 +7,7 @@ import {
   plusIcon,
   searchIcon,
 } from '../../components/tabler-icons';
-import { actionTooltip, tooltip } from '../../components/tooltip';
+import { actionTooltip, labelWithActionShortcut, tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
 import type { PaneId, TabId } from '../../models';
 import type { DropEventState, DropModifiers } from '../drag-drop/drag-drop';
@@ -389,6 +389,7 @@ export const TabStrip: FactoryComponent<TabStripAttrs> = () => {
                       {
                         type: 'button',
                         'aria-label': t('pane', 'closeNamedTab', { name: tab.title }),
+                        title: labelWithActionShortcut(t('action', 'closeTab'), 'core.closeTab'),
                         tabindex: -1,
                         onclick: (event: MouseEvent) => {
                           event.stopPropagation();
