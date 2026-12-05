@@ -55,28 +55,30 @@ describe('gallery listing (task 0311)', () => {
     expect(position).toMatchObject({ index: 1, count: 3 });
   });
 
-  it('still finds the folder when the viewer tab no longer shares its location', () => {
+  it('finds the folder in the other pane when F3 opened the viewer there', () => {
     const entries = [image('a.jpg'), image('b.jpg')];
-    const source = {
-      id: 'tab-1',
-      location: { providerId: 'local', uri: 'file:///pics' },
+    const folder = { providerId: 'local', uri: 'file:///pics' };
+    const downloads = { id: 'tab-l', location: folder } as unknown as TabProjection;
+    const otherFolder = {
+      id: 'tab-r1',
+      location: { providerId: 'local', uri: 'file:///work' },
     } as unknown as TabProjection;
-    const viewerTab = {
-      id: 'tab-2',
-      location: { providerId: 'local', uri: 'file:///elsewhere' },
-    } as unknown as TabProjection;
+    // The viewer tab borrowed the right pane's folder, not the one the image came from.
+    const viewerTab = { id: 'tab-r2', location: otherFolder.location } as unknown as TabProjection;
     const viewerByTab = new Map();
-    viewerByTab.set(tabKey('pane-1' as never, 'tab-2' as never), {
+    viewerByTab.set(tabKey('right' as never, 'tab-r2' as never), {
       state: { status: 'loading', entry: entries[0] },
     });
     const shellState = {
       workspace: {
-        paneOrder: ['pane-1'],
+        activePaneId: 'left',
+        paneOrder: ['left', 'right'],
         panesById: {
-          'pane-1': {
-            id: 'pane-1',
-            activeTabId: 'tab-2',
-            tabsById: { 'tab-1': source, 'tab-2': viewerTab },
+          left: { id: 'left', activeTabId: 'tab-l', tabsById: { 'tab-l': downloads } },
+          right: {
+            id: 'right',
+            activeTabId: 'tab-r2',
+            tabsById: { 'tab-r1': otherFolder, 'tab-r2': viewerTab },
           },
         },
       },
@@ -86,9 +88,9 @@ describe('gallery listing (task 0311)', () => {
     const wiring = createPreviewWiring(
       shellState as never,
       {
-        visibleEntries: () => entries,
+        visibleEntries: (_pane: string, tab: TabProjection) => (tab.id === 'tab-l' ? entries : []),
       } as never,
     );
-    expect(wiring.galleryOf('pane-1' as never)).toMatchObject({ index: 0, count: 2 });
+    expect(wiring.galleryOf('right' as never)).toMatchObject({ index: 0, count: 2 });
   });
 });

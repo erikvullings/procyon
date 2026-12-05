@@ -264,9 +264,8 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
   }
 
   /**
-   * The folder tab whose listing the viewer pages through: the sibling of `viewerTab` showing the
-   * folder it borrowed or, when the viewer tab was reused and no longer matches, any other
-   * non-viewer tab (this pane first) that lists the viewed entry.
+   * The folder tab whose listing the viewer pages through: a non-viewer tab, in either pane, that
+   * lists the viewed entry.
    */
   function listingTabOf(
     paneId: PaneId,
@@ -283,22 +282,26 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
           )
           .map((tab) => ({ paneId: id, tab })),
     );
-    const sameFolder = candidates.find(
-      ({ paneId: id, tab }) =>
-        id === paneId &&
-        tab.location.providerId === viewerTab.location.providerId &&
-        tab.location.uri === viewerTab.location.uri,
-    );
-    if (sameFolder !== undefined) return sameFolder;
-    return candidates.find(({ paneId: id, tab }) =>
-      core
-        .visibleEntries(id, tab)
-        .some(
-          (candidate) =>
-            candidate.location.providerId === entry.location.providerId &&
-            candidate.location.uri === entry.location.uri,
-        ),
-    );
+    // F3 may open the viewer in the other pane, so its tab borrows that pane's folder, not the
+    // one the file came from: pick the tab that lists the file, preferring the file's own folder.
+    const parent = parentLocation(entry.location);
+    const sameLocation = (a: Location, b: Location) =>
+      a.providerId === b.providerId && a.uri === b.uri;
+    const listing = candidates
+      .filter(({ paneId: id, tab }) =>
+        core
+          .visibleEntries(id, tab)
+          .some((candidate) => sameLocation(candidate.location, entry.location)),
+      )
+      .map((candidate) => ({
+        candidate,
+        score:
+          (sameLocation(candidate.tab.location, parent) ? 4 : 0) +
+          (workspace.panesById[candidate.paneId]?.activeTabId === candidate.tab.id ? 2 : 0) +
+          (candidate.paneId === workspace.activePaneId ? 1 : 0),
+      }))
+      .sort((left, right) => right.score - left.score)[0];
+    return listing?.candidate;
   }
 
   /** The pane's open media viewer and the folder tab it pages through. */
