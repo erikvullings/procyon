@@ -358,13 +358,21 @@ where
         TurnEnd::LoopStopped(_) => ("loop_stopped", None),
         TurnEnd::Interrupted { .. } => ("interrupted", None),
     };
+    fire_turn_end(options, TurnEndInfo { kind, answer }, on_event).await;
+    Ok(end)
+}
+
+/// Tells the `on_turn_end` hooks how the turn ended.
+async fn fire_turn_end(
+    options: &TurnOptions,
+    info: TurnEndInfo<'_>,
+    on_event: &mut (dyn FnMut(TurnEvent) + Send),
+) {
     for hook in &options.hooks {
-        let info = TurnEndInfo { kind, answer };
         if let Err(problem) = guarded(options, hook.on_turn_end(info)).await {
             on_event(TurnEvent::Hook(failed_line(hook.as_ref(), &problem)));
         }
     }
-    Ok(end)
 }
 
 fn failed_line(hook: &dyn Hook, problem: &str) -> String {
@@ -505,18 +513,35 @@ where
         hint: crate::registry::arguments_hint(&output.schema),
         check: &check,
     };
-    Ok(
-        match drive(host, registry, ctx, options, on_event, Some(&spec)).await? {
-            Finish::Turn(end) => StructuredEnd::Other(end),
-            Finish::Rejected(problem) => StructuredEnd::Invalid { problem },
-            Finish::Output(value) => match serde_json::from_value::<T>(value) {
-                Ok(answer) => StructuredEnd::Structured(answer),
-                Err(error) => StructuredEnd::Invalid {
+    let (end, kind) = match drive(host, registry, ctx, options, on_event, Some(&spec)).await? {
+        Finish::Turn(end) => {
+            let kind = turn_end_kind(&end);
+            (StructuredEnd::Other(end), kind)
+        }
+        Finish::Rejected(problem) => (StructuredEnd::Invalid { problem }, "invalid_answer"),
+        Finish::Output(value) => match serde_json::from_value::<T>(value) {
+            Ok(answer) => (StructuredEnd::Structured(answer), "structured_answer"),
+            Err(error) => (
+                StructuredEnd::Invalid {
                     problem: error.to_string(),
                 },
-            },
+                "invalid_answer",
+            ),
         },
-    )
+    };
+    fire_turn_end(options, TurnEndInfo { kind, answer: None }, on_event).await;
+    Ok(end)
+}
+
+fn turn_end_kind<I>(end: &TurnEnd<I>) -> &'static str {
+    match end {
+        TurnEnd::Answer(_) => "answer",
+        TurnEnd::EmptyReply => "empty_reply",
+        TurnEnd::Cancelled => "cancelled",
+        TurnEnd::StepLimit => "step_limit",
+        TurnEnd::LoopStopped(_) => "loop_stopped",
+        TurnEnd::Interrupted { .. } => "interrupted",
+    }
 }
 
 /// What the loop needs to read a structured answer.

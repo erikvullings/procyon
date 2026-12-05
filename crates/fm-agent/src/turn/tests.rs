@@ -1609,6 +1609,36 @@ mod hooks {
     }
 
     #[tokio::test]
+    async fn a_structured_turn_reports_its_end_too() {
+        for (reply, kind) in [
+            (super::FINISH, "structured_answer"),
+            ("plain text", "invalid_answer"),
+        ] {
+            let probe = Arc::new(Probe::default());
+            let mut harness = harness();
+            let output = harness.registry.register_output::<super::Plan>().unwrap();
+            let skills = SkillCatalogue::default();
+            let ctx = ToolContext::new(&skills);
+            let mut host = ScriptedModel::new(&[reply, reply, reply, reply]);
+            let options = TurnOptions {
+                structured_reprompts: 1,
+                ..options(&probe)
+            };
+            run_structured_turn::<super::Plan, _, _>(
+                &mut host,
+                &harness.registry,
+                &output,
+                &ctx,
+                &options,
+                &mut |_| {},
+            )
+            .await
+            .unwrap();
+            assert_eq!(*probe.ended.lock().unwrap(), [kind]);
+        }
+    }
+
+    #[tokio::test]
     async fn the_turn_end_is_reported_to_the_hooks() {
         let probe = Arc::new(Probe::default());
         let mut host = ScriptedModel::new(&["Done."]);

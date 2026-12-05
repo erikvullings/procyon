@@ -54,7 +54,8 @@ pub enum OnPrompt {
 /// How a turn ended, for [`Hook::on_turn_end`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TurnEndInfo<'a> {
-    /// `answer`, `empty_reply`, `cancelled`, `step_limit`, `loop_stopped` or `interrupted`.
+    /// `answer`, `empty_reply`, `cancelled`, `step_limit`, `loop_stopped` or `interrupted`; a
+    /// structured turn (task 0368) also ends in `structured_answer` or `invalid_answer`.
     pub kind: &'static str,
     /// The final answer, for `answer`.
     pub answer: Option<&'a str>,
