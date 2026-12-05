@@ -50,6 +50,7 @@ mod graph;
 mod test_support;
 mod token;
 
+use crate::error::RejectionExt;
 use crate::rejection::{Rejection, reason};
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};

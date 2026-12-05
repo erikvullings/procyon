@@ -1,4 +1,8 @@
 //! Bounded query planning and deterministic fusion for grounded Ask.
+#![allow(
+    missing_docs,
+    reason = "self-describing plan and vocabulary records; behaviour is documented on the owning services"
+)]
 
 use fm_semantic_worker::rag_retrieval::{
     RagContext, RagContextChunk, RagRetrievalError, RagRetrievalPolicy,
@@ -6,8 +10,8 @@ use fm_semantic_worker::rag_retrieval::{
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
-pub(crate) const QUERY_PLANNER_VERSION: &str = "grounded-rag-query-planner/1";
-pub(crate) const FUSION_VERSION: &str = "reciprocal-rank-fusion/1";
+pub const QUERY_PLANNER_VERSION: &str = "grounded-rag-query-planner/1";
+pub const FUSION_VERSION: &str = "reciprocal-rank-fusion/1";
 const MAX_PLANNED_QUERIES: usize = 3;
 const MAX_QUERY_BYTES: usize = 8 * 1024;
 const MAX_PLAN_BYTES: usize = 16 * 1024;
@@ -45,7 +49,7 @@ pub enum RagPlanningFallbackReason {
 
 /// Validated query plan used for retrieval and confirmation fingerprinting.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct RagQueryPlan {
+pub struct RagQueryPlan {
     pub requested_strategy: RagRetrievalStrategy,
     pub applied_strategy: RagRetrievalStrategy,
     pub queries: Vec<String>,
@@ -54,7 +58,7 @@ pub(crate) struct RagQueryPlan {
 
 impl RagQueryPlan {
     #[must_use]
-    pub(crate) fn single(question: &str, requested_strategy: RagRetrievalStrategy) -> Self {
+    pub fn single(question: &str, requested_strategy: RagRetrievalStrategy) -> Self {
         Self {
             requested_strategy,
             applied_strategy: RagRetrievalStrategy::SingleQuery,
@@ -80,7 +84,7 @@ struct PlannerResponse {
     refused: bool,
 }
 
-pub(crate) fn parse_planner_response(question: &str, response: &str) -> RagQueryPlan {
+pub fn parse_planner_response(question: &str, response: &str) -> RagQueryPlan {
     if response.trim().is_empty() {
         return RagQueryPlan::fallback(question, RagPlanningFallbackReason::Empty);
     }
@@ -132,14 +136,14 @@ pub(crate) fn parse_planner_response(question: &str, response: &str) -> RagQuery
 }
 
 #[cfg(test)]
-pub(crate) fn fuse_contexts(
+pub fn fuse_contexts(
     contexts: &[RagContext],
     policy: RagRetrievalPolicy,
 ) -> Result<RagContext, RagRetrievalError> {
     pack_ranked_chunks(fuse_ranked_chunks(contexts)?, policy)
 }
 
-pub(crate) fn fuse_ranked_chunks(
+pub fn fuse_ranked_chunks(
     contexts: &[RagContext],
 ) -> Result<Vec<RagContextChunk>, RagRetrievalError> {
     if contexts.len() > MAX_PLANNED_QUERIES + 1 {
@@ -204,7 +208,7 @@ pub(crate) fn fuse_ranked_chunks(
     Ok(ranked.into_iter().map(|fused| fused.chunk).collect())
 }
 
-pub(crate) fn pack_ranked_chunks(
+pub fn pack_ranked_chunks(
     ranked: Vec<RagContextChunk>,
     policy: RagRetrievalPolicy,
 ) -> Result<RagContext, RagRetrievalError> {

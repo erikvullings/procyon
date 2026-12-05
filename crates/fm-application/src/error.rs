@@ -11,6 +11,7 @@ use crate::image_generation::ImageGenerationError;
 use crate::llm_profiles::LlmProfileError;
 use crate::rejection::{Rejection, reason};
 use crate::workspace::WorkspaceError;
+use fm_knowledge::KnowledgeError;
 
 /// Failure modes the application service layer can report to a host.
 ///
@@ -454,6 +455,46 @@ impl From<ImageGenerationError> for ApplicationError {
             .into(),
             ImageGenerationError::Cancelled => Self::OperationCancelled,
         }
+    }
+}
+
+impl From<Rejection> for ApplicationError {
+    fn from(rejection: Rejection) -> Self {
+        Self::Rejected(rejection)
+    }
+}
+
+impl From<KnowledgeError> for ApplicationError {
+    fn from(error: KnowledgeError) -> Self {
+        match error {
+            KnowledgeError::NotFound => Self::NotFound,
+            KnowledgeError::PermissionDenied => Self::PermissionDenied,
+            KnowledgeError::InvalidRequest(message) => Self::InvalidRequest(message),
+            KnowledgeError::Rejected(rejection) => Self::Rejected(rejection),
+            KnowledgeError::PlatformFailed(rejection) => Self::PlatformFailed(rejection),
+            KnowledgeError::ProviderUnavailable => Self::ProviderUnavailable,
+            KnowledgeError::OperationCancelled => Self::OperationCancelled,
+            KnowledgeError::KnowledgeEvidenceRefreshRequired {
+                evidence_fingerprint,
+            } => Self::KnowledgeEvidenceRefreshRequired {
+                evidence_fingerprint,
+            },
+            KnowledgeError::Provider(error) => Self::from(error),
+            KnowledgeError::Internal => Self::Internal,
+        }
+    }
+}
+
+/// Reports a [`Rejection`] as an application-level platform failure.
+pub trait RejectionExt {
+    /// Reports the rejection as a platform/provider failure (`platformOperationFailed`).
+    #[must_use]
+    fn into_platform(self) -> ApplicationError;
+}
+
+impl RejectionExt for Rejection {
+    fn into_platform(self) -> ApplicationError {
+        ApplicationError::PlatformFailed(self)
     }
 }
 

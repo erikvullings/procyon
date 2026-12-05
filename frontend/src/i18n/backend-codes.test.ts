@@ -41,7 +41,7 @@ function constsIn(source: string, moduleName: string): string[] {
   );
 }
 
-const rejectionSource = rust('crates/fm-application/src/rejection.rs');
+const rejectionSource = rust('crates/fm-knowledge/src/rejection.rs');
 const geoSource = rust('crates/fm-geo/src/message.rs');
 const operationCodes = rust('crates/fm-operations/src/codes.rs');
 const vfsCodes = [

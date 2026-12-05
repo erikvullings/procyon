@@ -38,20 +38,6 @@ impl Rejection {
     }
 }
 
-impl Rejection {
-    /// Reports the rejection as a platform/provider failure (`platformOperationFailed`).
-    #[must_use]
-    pub fn into_platform(self) -> crate::ApplicationError {
-        crate::ApplicationError::PlatformFailed(self)
-    }
-}
-
-impl From<Rejection> for crate::ApplicationError {
-    fn from(rejection: Rejection) -> Self {
-        Self::Rejected(rejection)
-    }
-}
-
 /// Reason codes of [`Rejection`].
 pub mod reason {
     /// A workspace failed structural validation.
@@ -392,7 +378,7 @@ pub mod preview_resource {
 
 /// Maps the English budget label used by the preview services to its [`preview_resource`] key.
 #[must_use]
-pub(crate) fn resource_key(label: &str) -> &'static str {
+pub fn resource_key(label: &str) -> &'static str {
     use preview_resource as key;
     match label {
         "source file size" => key::SOURCE_FILE_SIZE,

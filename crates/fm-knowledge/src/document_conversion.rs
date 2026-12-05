@@ -24,11 +24,10 @@ use fm_vfs::{EntryRef, ProviderCapabilities, ProviderRegistry};
 use tokio::io::AsyncReadExt;
 use tokio_util::sync::CancellationToken;
 
-use crate::error::ApplicationError;
-use crate::file_editor::read_stream_error;
+use crate::error::KnowledgeError;
 
 /// Adapts the host's cancellation token to the engine's runtime-free signal.
-pub(crate) struct TokenSignal(pub(crate) CancellationToken);
+pub struct TokenSignal(pub CancellationToken);
 
 impl CancellationSignal for TokenSignal {
     fn is_cancelled(&self) -> bool {
@@ -38,7 +37,7 @@ impl CancellationSignal for TokenSignal {
 
 /// Converts documents read through the [`ProviderRegistry`].
 #[derive(Clone)]
-pub(crate) struct DocumentConversionService {
+pub struct DocumentConversionService {
     providers: ProviderRegistry,
     converter: Arc<dyn DocumentConverter>,
     budgets: ConversionBudgets,
@@ -69,7 +68,7 @@ fn deadline_for_size(bytes: u64) -> Duration {
 impl DocumentConversionService {
     /// Creates the service with deterministic Docling PDF extraction,
     /// baseline fallback, and default budgets.
-    pub(crate) fn new(providers: ProviderRegistry) -> Self {
+    pub fn new(providers: ProviderRegistry) -> Self {
         Self {
             providers,
             converter: Arc::new(converter_with_baseline_fallback()),
@@ -80,7 +79,7 @@ impl DocumentConversionService {
 
     /// The same service for documents a person asked to read: the deadline grows with the
     /// file's size ([`deadline_for_size`]) instead of the indexing default.
-    pub(crate) fn for_reading(providers: ProviderRegistry) -> Self {
+    pub fn for_reading(providers: ProviderRegistry) -> Self {
         Self {
             deadline: Deadline::BySize,
             ..Self::new(providers)
@@ -106,20 +105,20 @@ impl DocumentConversionService {
     /// cancellation all surface as typed [`ConversionOutcome`]s rather than
     /// errors; an `Err` here means the *request* was wrong or the provider
     /// failed.
-    pub(crate) async fn convert(
+    pub async fn convert(
         &self,
         location: Location,
         cancellation: CancellationToken,
-    ) -> Result<ConversionOutcome, ApplicationError> {
+    ) -> Result<ConversionOutcome, KnowledgeError> {
         self.convert_inner(location, cancellation, false).await
     }
 
     /// Converts one file and retains bounded optional visual evidence.
-    pub(crate) async fn convert_with_visual_evidence(
+    pub async fn convert_with_visual_evidence(
         &self,
         location: Location,
         cancellation: CancellationToken,
-    ) -> Result<ConversionOutcome, ApplicationError> {
+    ) -> Result<ConversionOutcome, KnowledgeError> {
         self.convert_inner(location, cancellation, true).await
     }
 
@@ -128,16 +127,16 @@ impl DocumentConversionService {
         location: Location,
         cancellation: CancellationToken,
         visual_evidence: bool,
-    ) -> Result<ConversionOutcome, ApplicationError> {
+    ) -> Result<ConversionOutcome, KnowledgeError> {
         let provider = self
             .providers
             .resolve(&location)
-            .map_err(ApplicationError::from)?;
+            .map_err(KnowledgeError::from)?;
         provider
             .capabilities_for(&location)
-            .map_err(ApplicationError::from)?
+            .map_err(KnowledgeError::from)?
             .require(ProviderCapabilities::READ)
-            .map_err(ApplicationError::from)?;
+            .map_err(KnowledgeError::from)?;
         let entry = EntryRef {
             id: EntryId::new(),
             location: location.clone(),
@@ -145,9 +144,9 @@ impl DocumentConversionService {
         let summary = provider
             .inspect(&entry, cancellation.child_token())
             .await
-            .map_err(ApplicationError::from)?;
+            .map_err(KnowledgeError::from)?;
         if summary.kind != EntryKind::File {
-            return Err(ApplicationError::from(Rejection::new(
+            return Err(KnowledgeError::from(Rejection::new(
                 reason::NOT_REGULAR_FILE,
                 "semantic conversion requires a regular file",
             )));
@@ -172,7 +171,7 @@ impl DocumentConversionService {
         let reader = provider
             .open_read(&entry, cancellation.child_token())
             .await
-            .map_err(ApplicationError::from)?;
+            .map_err(KnowledgeError::from)?;
         let mut bytes = Vec::new();
         reader
             .take(max_source_bytes.saturating_add(1))
@@ -198,8 +197,8 @@ impl DocumentConversionService {
             converter.convert(SourceContent::Bytes(&bytes), &metadata, &context)
         })
         .await
-        .map_err(|_| ApplicationError::Internal)?
-        .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?;
+        .map_err(|_| KnowledgeError::Internal)?
+        .map_err(|error| KnowledgeError::InvalidRequest(error.to_string()))?;
         Ok(outcome)
     }
 
@@ -213,11 +212,11 @@ impl DocumentConversionService {
         entry: &EntryRef,
         metadata: DocumentMetadata,
         cancellation: CancellationToken,
-    ) -> Result<ConversionOutcome, ApplicationError> {
+    ) -> Result<ConversionOutcome, KnowledgeError> {
         let reader = provider
             .open_read(entry, cancellation.child_token())
             .await
-            .map_err(ApplicationError::from)?;
+            .map_err(KnowledgeError::from)?;
         let mut bridge = tokio_util::io::SyncIoBridge::new(reader);
         let context = ConversionContext::new()
             .with_budgets(self.budgets_for(metadata.byte_length().unwrap_or(0)))
@@ -229,8 +228,8 @@ impl DocumentConversionService {
             converter.convert(SourceContent::Reader(&mut bridge), &metadata, &context)
         })
         .await
-        .map_err(|_| ApplicationError::Internal)?
-        .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))
+        .map_err(|_| KnowledgeError::Internal)?
+        .map_err(|error| KnowledgeError::InvalidRequest(error.to_string()))
     }
 }
 
@@ -257,6 +256,12 @@ fn trusted_metadata(summary: &fm_domain::EntrySummary, byte_length: u64) -> Docu
 fn extension_of(name: &str) -> Option<String> {
     let (stem, extension) = name.rsplit_once('.')?;
     (!stem.is_empty() && !extension.is_empty()).then(|| extension.to_owned())
+}
+
+fn read_stream_error(error: std::io::Error) -> KnowledgeError {
+    KnowledgeError::from(fm_vfs::VfsError::Io {
+        message: error.to_string(),
+    })
 }
 
 #[cfg(test)]
@@ -629,7 +634,7 @@ mod tests {
             .expect_err("directories are not documents");
         assert!(matches!(
             error,
-            ApplicationError::InvalidRequest(_) | ApplicationError::Rejected(_)
+            KnowledgeError::InvalidRequest(_) | KnowledgeError::Rejected(_)
         ));
     }
 

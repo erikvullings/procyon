@@ -3189,6 +3189,7 @@ name = "fm-knowledge"
 version = "0.8.0-11"
 dependencies = [
  "async-trait",
+ "ferrodoc",
  "fm-domain",
  "fm-events",
  "fm-knowledge",
@@ -3204,7 +3205,10 @@ dependencies = [
  "fm-vcs-status",
  "fm-vfs",
  "fm-vfs-local",
+ "image",
  "lopdf 0.47.0",
+ "percent-encoding",
+ "quick-xml 0.42.0",
  "serde",
  "serde_json",
  "sha2 0.11.1",
@@ -3213,7 +3217,9 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "url",
  "uuid",
+ "zip 9.8.2",
 ]
 
 [[package]]
