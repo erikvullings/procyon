@@ -47,20 +47,15 @@
   }
 }
 
-/* The active pane's tab strip carries an accent line along its top edge, so which pane has the
- * keyboard reads at a glance without a ring around the whole pane. */
-.fm-workspace-pane .fm-pane-tabs {
-  position: relative;
-}
-
-.fm-workspace-pane[data-active="true"] .fm-pane-tabs::before {
+/* The selected tab of the active pane carries an accent line along its top edge, so which pane
+ * has the keyboard reads at a glance without a ring around the whole pane. */
+.fm-workspace-pane[data-active="true"] .fm-pane-tab[aria-selected="true"]::after {
   content: "";
   position: absolute;
   inset: 0 0 auto 0;
   height: 2px;
   background: var(--fm-accent);
   pointer-events: none;
-  z-index: 2;
 }
 
 .fm-workspace-splitter {
