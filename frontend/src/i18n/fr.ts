@@ -3085,6 +3085,14 @@ export const fr = {
       'lister les questions de cette session, ou démarrer une nouvelle session avant l’une d’elles (/fork 2)',
     forkList: 'Questions de cette session :',
     forkNone: 'Aucune question dans cette session pour l’instant.',
+    slashHelpRewind:
+      'remet les fichiers modifiés par l’assistant, à partir d’une question (/rewind 2)',
+    rewindNone: 'L’assistant n’a modifié aucun fichier dans cette session.',
+    rewindList: 'Questions où l’assistant a modifié des fichiers ; /rewind <n> les remet :',
+    rewindDone: '{count} fichier(s) remis depuis la question {number}.',
+    rewindKept:
+      'Laissés tels quels car vous les avez modifiés depuis : {files}. /rewind {number} force les écrase.',
+    rewindFailed: 'Les fichiers n’ont pas pu être remis.',
     forked:
       'Nouvelle session à partir d’avant la question {number}. La question est dans la saisie pour la reposer ou la modifier.',
     forkGone: 'Il n’y a pas de question {number}.',

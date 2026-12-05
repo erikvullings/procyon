@@ -3071,6 +3071,14 @@ export const pt = {
       'lista as perguntas desta sessão, ou inicia uma nova sessão antes de uma (/fork 2)',
     forkList: 'Perguntas nesta sessão:',
     forkNone: 'Ainda não há perguntas nesta sessão.',
+    slashHelpRewind:
+      'repõe os ficheiros que o assistente alterou, a partir de uma pergunta (/rewind 2)',
+    rewindNone: 'O assistente não alterou nenhum ficheiro nesta sessão.',
+    rewindList: 'Perguntas em que o assistente alterou ficheiros; /rewind <n> repõe-nos:',
+    rewindDone: 'Repostos {count} ficheiro(s) desde a pergunta {number}.',
+    rewindKept:
+      'Deixados como estão porque os alterou depois: {files}. /rewind {number} force substitui-os.',
+    rewindFailed: 'Não foi possível repor os ficheiros.',
     forked:
       'Nova sessão a partir de antes da pergunta {number}. A pergunta está na entrada para a repetir ou alterar.',
     forkGone: 'Não existe a pergunta {number}.',

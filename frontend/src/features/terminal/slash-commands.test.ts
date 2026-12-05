@@ -16,6 +16,11 @@ const profile = (id: string, name: string, model: string) =>
 describe('slash commands (task 0343)', () => {
   it('tells commands, skills and ordinary questions apart', () => {
     expect(parseSlash('/new')).toEqual({ kind: 'command', name: 'new', argument: '' });
+    expect(parseSlash('/rewind 2 force')).toEqual({
+      kind: 'command',
+      name: 'rewind',
+      argument: '2 force',
+    });
     expect(parseSlash('/MODEL 2')).toEqual({ kind: 'command', name: 'model', argument: '2' });
     expect(parseSlash('/release v1.2 now')).toEqual({
       kind: 'skill',

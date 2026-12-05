@@ -3066,6 +3066,14 @@ export const es = {
       'lista las preguntas de esta sesión, o empieza una nueva sesión antes de una (/fork 2)',
     forkList: 'Preguntas de esta sesión:',
     forkNone: 'Todavía no hay preguntas en esta sesión.',
+    slashHelpRewind:
+      'devuelve los archivos que cambió el asistente, desde una pregunta (/rewind 2)',
+    rewindNone: 'El asistente no ha cambiado ningún archivo en esta sesión.',
+    rewindList: 'Preguntas en las que el asistente cambió archivos; /rewind <n> los devuelve:',
+    rewindDone: 'Se devolvieron {count} archivo(s) desde la pregunta {number}.',
+    rewindKept:
+      'Se dejaron como están porque los cambiaste después: {files}. /rewind {number} force los sobrescribe.',
+    rewindFailed: 'No se pudieron devolver los archivos.',
     forked:
       'Nueva sesión desde antes de la pregunta {number}. La pregunta está en la entrada para volver a hacerla o cambiarla.',
     forkGone: 'No hay pregunta {number}.',

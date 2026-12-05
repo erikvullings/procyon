@@ -3060,6 +3060,14 @@ export const it = {
       'elenca le domande di questa sessione, o avvia una nuova sessione prima di una (/fork 2)',
     forkList: 'Domande in questa sessione:',
     forkNone: 'Ancora nessuna domanda in questa sessione.',
+    slashHelpRewind:
+      'ripristina i file modificati dall’assistente, da una domanda in poi (/rewind 2)',
+    rewindNone: 'L’assistente non ha modificato file in questa sessione.',
+    rewindList: 'Domande in cui l’assistente ha modificato file; /rewind <n> li ripristina:',
+    rewindDone: 'Ripristinati {count} file dalla domanda {number}.',
+    rewindKept:
+      'Lasciati così perché li hai modificati dopo: {files}. /rewind {number} force li sovrascrive.',
+    rewindFailed: 'I file non hanno potuto essere ripristinati.',
     forked:
       'Nuova sessione da prima della domanda {number}. La domanda è nell’input per riproporla o modificarla.',
     forkGone: 'Non c’è una domanda {number}.',

@@ -3000,6 +3000,13 @@ export const en = {
     slashHelpFork: "list this session's questions, or start a new session before one (/fork 2)",
     forkList: 'Questions in this session:',
     forkNone: 'No questions in this session yet.',
+    slashHelpRewind: 'put back the files the assistant changed, from a question on (/rewind 2)',
+    rewindNone: 'The assistant has not changed any files in this session.',
+    rewindList: 'Questions where the assistant changed files; /rewind <n> puts them back:',
+    rewindDone: 'Put back {count} file(s) from question {number} on.',
+    rewindKept:
+      'Left alone because you changed them since: {files}. /rewind {number} force overwrites them.',
+    rewindFailed: 'The files could not be put back.',
     forked:
       'New session from before question {number}. The question is in the input to ask again or change.',
     forkGone: 'There is no question {number}.',

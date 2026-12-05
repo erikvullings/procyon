@@ -229,6 +229,8 @@ function slashHelp(command: SlashCommandName): string {
       return t('terminal', 'slashHelpResume');
     case 'fork':
       return t('terminal', 'slashHelpFork');
+    case 'rewind':
+      return t('terminal', 'slashHelpRewind');
     case 'effort':
       return t('terminal', 'slashHelpEffort');
     case 'mode':
@@ -1994,6 +1996,9 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
       case 'fork':
         runAsyncCommand(live, question, () => forkSession(live, argument));
         return;
+      case 'rewind':
+        runAsyncCommand(live, question, () => rewindFiles(live, argument));
+        return;
       case 'web': {
         // `/web` toggles, `/web on|off` sets; the setting must allow it at all.
         const choice = argument.trim().toLowerCase();
@@ -2145,6 +2150,57 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
     live.composer = asked;
     live.composerFocus = true;
     return infoAnsi([t('terminal', 'forked', { number })]);
+  }
+
+  /**
+   * `/rewind`: lists the questions where the assistant changed files; `/rewind <n>` puts those
+   * files back as they were before question n, and later ones too (task 0397). A file you changed
+   * since is left alone and named; `/rewind <n> force` overwrites those as well. The conversation
+   * is not cut: `/fork` does that.
+   */
+  async function rewindFiles(live: LiveTerminal, argument: string): Promise<string> {
+    const attrs = currentAttrs;
+    const client = attrs?.client;
+    if (client?.assistCheckpoints === undefined || client.assistRewindFiles === undefined) {
+      return noticeAnsi(t('terminal', 'slashUnsupported'));
+    }
+    try {
+      const turns = await client.assistCheckpoints(live.assistSession);
+      if (turns.length === 0) return infoAnsi([t('terminal', 'rewindNone')]);
+      const [first = '', option = ''] = argument.trim().split(/\s+/);
+      const number = Number.parseInt(first, 10);
+      const chosen = Number.isInteger(number) ? turns[number - 1] : undefined;
+      if (chosen === undefined) {
+        return infoAnsi([
+          t('terminal', 'rewindList'),
+          ...turns.map(
+            (turn, index) =>
+              `${index + 1}. ${turn.question.split('\n')[0] ?? ''} (${turn.files.join(', ')})`,
+          ),
+        ]);
+      }
+      // The files are named relative to the folder the assistant worked in.
+      const folder = live.assistRoot?.uri ?? live.shellDirectory ?? attrs?.location?.uri;
+      if (folder === undefined) return noticeAnsi(t('terminal', 'slashUnsupported'));
+      const report = await client.assistRewindFiles({
+        key: live.assistSession,
+        folder,
+        turn: chosen.turn,
+        force: option.toLowerCase() === 'force',
+      });
+      const kept = [...report.conflicts, ...report.failed].map((problem) => problem.path);
+      if (kept.length > 0) {
+        return noticeAnsi(t('terminal', 'rewindKept', { files: kept.join(', '), number }));
+      }
+      return infoAnsi([
+        t('terminal', 'rewindDone', {
+          count: report.restored.length + report.removed.length,
+          number,
+        }),
+      ]);
+    } catch {
+      return noticeAnsi(t('terminal', 'rewindFailed'));
+    }
   }
 
   /** Makes `into` this tab's assistant session; the earlier one stays saved, not in memory. */

@@ -3087,6 +3087,15 @@ export const de = {
       'Fragen dieser Sitzung auflisten oder eine neue Sitzung vor einer davon beginnen (/fork 2)',
     forkList: 'Fragen in dieser Sitzung:',
     forkNone: 'Noch keine Fragen in dieser Sitzung.',
+    slashHelpRewind:
+      'stellt die vom Assistenten geänderten Dateien ab einer Frage wieder her (/rewind 2)',
+    rewindNone: 'Der Assistent hat in dieser Sitzung keine Dateien geändert.',
+    rewindList:
+      'Fragen, bei denen der Assistent Dateien geändert hat; /rewind <n> stellt sie wieder her:',
+    rewindDone: '{count} Datei(en) ab Frage {number} wiederhergestellt.',
+    rewindKept:
+      'Unverändert gelassen, weil du sie seitdem geändert hast: {files}. /rewind {number} force überschreibt sie.',
+    rewindFailed: 'Die Dateien konnten nicht wiederhergestellt werden.',
     forked:
       'Neue Sitzung ab vor Frage {number}. Die Frage steht in der Eingabe, um sie erneut zu stellen oder zu ändern.',
     forkGone: 'Es gibt keine Frage {number}.',

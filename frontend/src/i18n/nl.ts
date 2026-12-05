@@ -3056,6 +3056,14 @@ export const nl = {
       'toon de vragen van deze sessie, of begin een nieuwe sessie vóór één ervan (/fork 2)',
     forkList: 'Vragen in deze sessie:',
     forkNone: 'Nog geen vragen in deze sessie.',
+    slashHelpRewind:
+      'zet de bestanden die de assistent wijzigde terug, vanaf een vraag (/rewind 2)',
+    rewindNone: 'De assistent heeft in deze sessie geen bestanden gewijzigd.',
+    rewindList: 'Vragen waarbij de assistent bestanden wijzigde; /rewind <n> zet ze terug:',
+    rewindDone: '{count} bestand(en) teruggezet vanaf vraag {number}.',
+    rewindKept:
+      'Ongemoeid gelaten omdat je ze sindsdien wijzigde: {files}. /rewind {number} force overschrijft ze.',
+    rewindFailed: 'De bestanden konden niet worden teruggezet.',
     forked:
       'Nieuwe sessie van vóór vraag {number}. De vraag staat in de invoer om opnieuw te stellen of aan te passen.',
     forkGone: 'Er is geen vraag {number}.',

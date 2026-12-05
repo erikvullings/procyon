@@ -3055,6 +3055,13 @@ export const pl = {
       'wyświetl pytania tej sesji lub rozpocznij nową sesję przed jednym z nich (/fork 2)',
     forkList: 'Pytania w tej sesji:',
     forkNone: 'W tej sesji nie ma jeszcze pytań.',
+    slashHelpRewind: 'przywraca pliki zmienione przez asystenta, od wybranego pytania (/rewind 2)',
+    rewindNone: 'Asystent nie zmienił w tej sesji żadnych plików.',
+    rewindList: 'Pytania, przy których asystent zmienił pliki; /rewind <n> je przywraca:',
+    rewindDone: 'Przywrócono {count} plik(ów) od pytania {number}.',
+    rewindKept:
+      'Pozostawiono bez zmian, bo zmieniono je później: {files}. /rewind {number} force je nadpisze.',
+    rewindFailed: 'Nie udało się przywrócić plików.',
     forked:
       'Nowa sesja sprzed pytania {number}. Pytanie jest w polu wprowadzania, aby zadać je ponownie lub zmienić.',
     forkGone: 'Nie ma pytania {number}.',
