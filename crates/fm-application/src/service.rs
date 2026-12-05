@@ -3709,6 +3709,7 @@ impl FileManagerService {
         crate::terminal_assist::files(&self.providers, root).await
     }
 
+        self.plugin_manager.sync_agent_tools(self.mcp.sources());
     /// The skills (folder skills and notes) `/` can invoke in a terminal's folder (task 0343).
     pub async fn terminal_assist_skills(
         &self,
