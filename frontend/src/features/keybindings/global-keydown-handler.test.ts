@@ -985,6 +985,30 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
       expect(closeViewer).not.toHaveBeenCalled();
     });
 
+    it('keeps Esc and J/K working while focus is inside the lightbox dialog', () => {
+      const closeViewer = vi.fn();
+      const stepGallery = vi.fn(() => true);
+      const context = makeContext({
+        getViewer: viewerWith({ kind: 'image', fitToContainer: true, zoom: 1 }),
+        closeViewer,
+        stepGallery,
+      });
+      const lightbox = document.createElement('section');
+      lightbox.setAttribute('role', 'dialog');
+      lightbox.className = 'fm-file-viewer-lightbox';
+      document.body.append(lightbox);
+      const dispatchFrom = (key: string) => {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'target', { value: lightbox });
+        createGlobalKeydownHandler(context)(event);
+      };
+      dispatchFrom('Escape');
+      dispatchFrom('j');
+      expect(closeViewer).toHaveBeenCalledWith(PANE_A);
+      expect(stepGallery).toHaveBeenCalledWith(PANE_A, 1);
+      lightbox.remove();
+    });
+
     it('leaves J/K alone for non-media viewers', () => {
       const stepGallery = vi.fn(() => true);
       const context = makeContext({

@@ -34,6 +34,7 @@ import type { OperationsController } from '../operations/operations-controller';
 import { canUseSystemTrash } from '../operations/system-trash';
 import { isParentEntry } from '../panes/parent-entry';
 import type { TabController } from '../panes/tab-controller';
+import { resolvePreviewKind } from '../preview/content-preview';
 import type { FileViewerController, FileViewerState } from '../preview/file-viewer-controller';
 import { FILE_CLIPBOARD_PASSTHROUGH_ATTRIBUTE } from '../quick-filter/quick-filter';
 import type { SelectionPlatform } from '../selection/keybindings';
@@ -261,8 +262,19 @@ function hasSelectedPageText(): boolean {
   return element != null && getComputedStyle(element).userSelect !== 'none';
 }
 
-function isWithinModal(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && target.closest('[role="dialog"]') !== null;
+const LIGHTBOX_KEYS = new Set(['Escape', 'j', 'J', 'k', 'K', 'ArrowLeft', 'ArrowRight']);
+
+/**
+ * Whether the key was pressed inside a modal dialog. The gallery lightbox is a dialog for assistive
+ * tech but still takes its own keys (Esc, J/K, arrows); every other key stays blocked so it cannot
+ * act on the folder hidden behind it.
+ */
+function isWithinModal(event: KeyboardEvent): boolean {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return false;
+  const dialog = target.closest('[role="dialog"]');
+  if (dialog === null) return false;
+  return !(dialog.classList.contains('fm-file-viewer-lightbox') && LIGHTBOX_KEYS.has(event.key));
 }
 
 function hasOpenModal(): boolean {
@@ -467,7 +479,7 @@ const EARLY_KEYDOWN_ROUTES = [
   {
     id: 'modal-blocker',
     tryHandle: (_context, event) => {
-      if (hasOpenModal() || isWithinModal(event.target)) return;
+      if (hasOpenModal() || isWithinModal(event)) return;
       return false;
     },
   },
@@ -623,8 +635,12 @@ const ACTION_KEYDOWN_ROUTES = [
         return false;
       const viewerPaneId = findOpenViewerPaneId(context);
       const viewer = viewerPaneId === undefined ? undefined : context.getViewer(viewerPaneId);
-      if (viewerPaneId === undefined || viewer?.state.status !== 'ready') return false;
-      const kind = viewer.state.content.kind;
+      if (viewerPaneId === undefined || viewer === undefined) return false;
+      // Loading and failed items close too: the lightbox must never trap you.
+      const kind =
+        viewer.state.status === 'ready'
+          ? viewer.state.content.kind
+          : resolvePreviewKind(viewer.state.entry);
       if (kind !== 'image' && kind !== 'video' && kind !== 'audio') return false;
       event.preventDefault();
       context.closeViewer(viewerPaneId);
