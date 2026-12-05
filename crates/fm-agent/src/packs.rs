@@ -28,6 +28,8 @@ pub struct PackPolicy {
     pub file_changes: bool,
     /// The model may run commands itself (`exec`, `process_output`, `process_stop`).
     pub exec: bool,
+    /// The model may start sub-agents (`task`).
+    pub sub_agents: bool,
 }
 
 /// A group of tools installed together.
@@ -149,6 +151,19 @@ impl<I: Send + 'static> ToolPack<I> for ExecPack {
     }
 }
 
+/// `task`, only when [`PackPolicy::sub_agents`].
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SubAgentsPack;
+
+impl<I: Send + 'static> ToolPack<I> for SubAgentsPack {
+    fn install(&self, registry: &mut ToolRegistry<I>, policy: &PackPolicy) -> Installed {
+        if policy.sub_agents {
+            registry.register(Typed(crate::subagent::Task));
+        }
+        Installed::default()
+    }
+}
+
 /// `run_command`, which asks the person to run one line in their terminal.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct RunCommandPack;
@@ -192,6 +207,7 @@ mod tests {
             web: true,
             file_changes: true,
             exec: true,
+            sub_agents: true,
         };
         let (on, _) = ToolRegistry::from_packs(&packs, &all);
         assert!(names(&on).contains(&"web_fetch".to_owned()));

@@ -14,8 +14,9 @@ use std::sync::Arc;
 use fm_agent::{
     CommandRunner, ExecPack, FileChanges, FileChangesPack, FilesPack, ModelProfile, NoteProposal,
     NotesAccess, NotesPack, PackPolicy, Policy, SkillIndex, SkillsPack, SourceRegistry,
-    SourcesPack, ToolCalling, ToolContext, ToolPack, ToolRegistry, ToolSpec, TurnEnd, TurnEvent,
-    TurnHost, TurnOptions, WebAccess, WebPack, compose_system_prompt, redact_secrets, run_turn,
+    SourcesPack, SubAgentsPack, ToolCalling, ToolContext, ToolPack, ToolRegistry, ToolSpec,
+    TurnEnd, TurnEvent, TurnHost, TurnOptions, WebAccess, WebPack, compose_system_prompt,
+    redact_secrets, run_turn,
 };
 use fm_vfs::ProviderRegistry;
 use tokio_util::sync::CancellationToken;
@@ -133,6 +134,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             &WebPack,
             &FileChangesPack,
             &ExecPack,
+            &SubAgentsPack,
         ];
         packs.extend_from_slice(extra);
         packs.push(&sources);
@@ -140,6 +142,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             web: setup.allow_web,
             file_changes: setup.allow_file_changes,
             exec: setup.allow_commands,
+            sub_agents: true,
         };
         let (registry, installed) = ToolRegistry::from_packs(&packs, &policy);
         let files = FolderTools::open(tooling.providers, setup.folder);
@@ -254,6 +257,14 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             approver: &approver,
             grants: scope.grants,
         };
+        let sub_agents = super::sub_agents::SessionSubAgents {
+            generator,
+            calling: self.calling,
+            profile: self.profile,
+            allow_web: self.allow_web,
+            cancellation: scope.cancellation.clone(),
+            stopped: stopped.clone(),
+        };
         let commands = ProcessRunner::new(
             self.tooling.processes,
             scope.process_owner,
@@ -265,6 +276,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             stopped,
         );
         let ctx = ToolContext {
+            sub_agents: Some(&sub_agents),
             notes: self.tooling.notes,
             files: Some(&self.files),
             source_gate: Some(&source_approvals),

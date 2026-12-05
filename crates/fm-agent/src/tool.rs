@@ -253,6 +253,8 @@ pub struct ToolContext<'a> {
     /// Asks the person whether a call the policy wants approved may run, for tools that do not ask
     /// by themselves (task 0391). Without it such calls do not run.
     pub permission_gate: Option<&'a dyn crate::policy::PermissionGate>,
+    /// Nested turns for the `task` tool (task 0395), when the host offers them.
+    pub sub_agents: Option<&'a dyn crate::subagent::SubAgents>,
     /// Whether the permission policy already approved this call (task 0391): a tool that would ask
     /// the person (a file change, a tool from outside the app) skips the question. Set by
     /// [`run_turn`](crate::run_turn) for each call.
@@ -278,6 +280,7 @@ impl<'a> ToolContext<'a> {
             progress: None,
             approvals: None,
             permission_gate: None,
+            sub_agents: None,
             approved: false,
             extensions: None,
         }

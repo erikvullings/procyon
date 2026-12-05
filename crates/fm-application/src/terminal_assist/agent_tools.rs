@@ -47,6 +47,7 @@ pub(super) fn registry(describe_write_file: bool) -> fm_agent::ToolRegistry<Term
         web: true,
         file_changes: describe_write_file,
         exec: false,
+        sub_agents: false,
     };
     ToolRegistry::from_packs(&packs, &policy).0
 }

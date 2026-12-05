@@ -91,6 +91,7 @@ mod skills;
 mod source;
 mod store;
 mod stream;
+mod subagent;
 mod summarize;
 mod text;
 mod tool;
@@ -130,7 +131,7 @@ pub use self::notes::{NoteKind, NoteProposal, NoteToolCall, NotesAccess};
 pub use self::output::{DEFAULT_OUTPUT_TOOL, OutputHandle, OutputNameTaken, extract_json_object};
 pub use self::packs::{
     ExecPack, FileChangesPack, FilesPack, NotesPack, PackPolicy, RunCommandPack, SkillsPack,
-    SourcesPack, ToolPack, WebPack,
+    SourcesPack, SubAgentsPack, ToolPack, WebPack,
 };
 pub use self::paths::{is_credential_folder, is_secret_name};
 pub use self::policy::{
@@ -153,6 +154,7 @@ pub use self::store::{
     LOCAL_STORE_ID, LocalStore, SkillStore, StoreEntry, StoreEntryKind, StoreHandle, StoreMetadata,
     file_name, join_path, relative_to,
 };
+pub use self::subagent::SubAgents;
 pub use self::summarize::{MAX_SUMMARY_PARTS, SideModel, SideModelError, WholeText};
 pub use self::text::{newest_bytes, truncate_to_bytes};
 pub use self::tool::{

@@ -15,6 +15,7 @@ mod sandbox;
 mod session;
 mod skill_store;
 mod source_gate;
+mod sub_agents;
 mod web;
 mod write;
 
