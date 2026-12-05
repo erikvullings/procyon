@@ -9,6 +9,10 @@
 //! Authorization is resolved through the narrow [`KnowledgeAuthority`] port, is
 //! re-resolved immediately before evidence is projected, and always wins over
 //! whatever the worker index believes.
+#![allow(
+    missing_docs,
+    reason = "records and errors moved verbatim from fm-application; documented where they are consumed"
+)]
 
 use crate::rejection::{Rejection, reason};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -20,7 +24,7 @@ use fm_semantic_worker::semantic_storage::QueryFilters;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use crate::error::ApplicationError;
+use crate::error::KnowledgeError;
 use crate::knowledge::{
     KnowledgePlanner, KnowledgeScope, KnowledgeScopeSelector, KnowledgeSearchOptions,
     KnowledgeSearchRequest, KnowledgeSubject,
@@ -44,7 +48,7 @@ use crate::knowledge_search::{
     KnowledgeRetrievalCapability, KnowledgeRetrievalPartition, KnowledgeSearchCoordinator,
     KnowledgeSearchError,
 };
-use crate::llm_profiles::LlmProfileService;
+use crate::llm_gateway::KnowledgeLlm;
 use crate::semantic_library::{
     RagScopeSelection, ResolvedKnowledgeScope, ResolvedSemanticOccurrence, SemanticAccessContext,
     SemanticLibraryError, SemanticLibraryService, SemanticLibraryStatus, SemanticRootAvailability,
@@ -57,7 +61,7 @@ use crate::semantic_library::{
 /// retrieval, planning, or transport concepts attached. Implemented by the
 /// device-local library service, and by fakes in tests that need to change
 /// authorization between retrieval and projection.
-pub(crate) trait KnowledgeAuthority: Send + Sync {
+pub trait KnowledgeAuthority: Send + Sync {
     /// Reports enrolled roots and library availability.
     ///
     /// # Errors
@@ -154,7 +158,7 @@ fn snapshot_of(resolved: &ResolvedKnowledgeScope) -> KnowledgeAuthorizationSnaps
 /// it: [`KnowledgeAnswerCoordinator`] holds no retrieval capability at all, and
 /// the only bridge between the two is a bounded cache of evidence sets that a
 /// search already produced and displayed.
-pub(crate) struct KnowledgeService {
+pub struct KnowledgeService {
     coordinator: KnowledgeSearchCoordinator,
     answers: KnowledgeAnswerCoordinator,
     evidence: KnowledgeEvidenceCache,
@@ -162,12 +166,12 @@ pub(crate) struct KnowledgeService {
 
 impl KnowledgeService {
     /// Composes the capability over one worker-backed retrieval capability.
-    pub(crate) fn new(capability: Arc<dyn KnowledgeRetrievalCapability>) -> Self {
+    pub fn new(capability: Arc<dyn KnowledgeRetrievalCapability>) -> Self {
         Self::with_release_access(capability, KnowledgeReleaseAccess::from_build())
     }
 
     /// Composes the capability with an explicit release visibility decision.
-    pub(crate) fn with_release_access(
+    pub fn with_release_access(
         capability: Arc<dyn KnowledgeRetrievalCapability>,
         release_access: KnowledgeReleaseAccess,
     ) -> Self {
@@ -182,20 +186,20 @@ impl KnowledgeService {
     }
 
     /// Rejects every knowledge request made by a build that must fail closed.
-    fn release_gate(&self) -> Result<(), ApplicationError> {
+    fn release_gate(&self) -> Result<(), KnowledgeError> {
         if self.coordinator.release_access().is_available() {
             return Ok(());
         }
-        Err(ApplicationError::ProviderUnavailable)
+        Err(KnowledgeError::ProviderUnavailable)
     }
 
     /// Replaces the release visibility decision this capability enforces.
-    pub(crate) fn set_release_access(&mut self, release_access: KnowledgeReleaseAccess) {
+    pub fn set_release_access(&mut self, release_access: KnowledgeReleaseAccess) {
         self.coordinator.set_release_access(release_access);
     }
 
     /// Reports retrieval and answer capabilities independently.
-    pub(crate) async fn capabilities(
+    pub async fn capabilities(
         &self,
         answer_generation: bool,
     ) -> fm_transport_dto::KnowledgeCapabilitiesDto {
@@ -203,12 +207,12 @@ impl KnowledgeService {
     }
 
     /// Lists indexed roots a knowledge search may be scoped to.
-    pub(crate) fn roots(
+    pub fn roots(
         &self,
         authority: &dyn KnowledgeAuthority,
         access: &SemanticAccessContext,
         request: fm_transport_dto::ListKnowledgeRootsRequestDto,
-    ) -> Result<Vec<fm_transport_dto::KnowledgeRootDto>, ApplicationError> {
+    ) -> Result<Vec<fm_transport_dto::KnowledgeRootDto>, KnowledgeError> {
         let workspace_id = request.workspace_id;
         let status = authority.status(access).map_err(library_error)?;
         Ok(status
@@ -243,7 +247,7 @@ impl KnowledgeService {
     }
 
     /// Interprets DSL or natural-language composer text deterministically.
-    pub(crate) fn parse(
+    pub fn parse(
         &self,
         request: fm_transport_dto::ParseKnowledgeQueryRequestDto,
     ) -> fm_transport_dto::KnowledgeQueryInterpretationDto {
@@ -251,12 +255,12 @@ impl KnowledgeService {
     }
 
     /// Builds the deterministic plan for an authorized scope without retrieving.
-    pub(crate) fn plan(
+    pub fn plan(
         &self,
         authority: &dyn KnowledgeAuthority,
         access: &SemanticAccessContext,
         request: fm_transport_dto::PlanKnowledgeSearchRequestDto,
-    ) -> Result<fm_transport_dto::KnowledgeSearchPlanDto, ApplicationError> {
+    ) -> Result<fm_transport_dto::KnowledgeSearchPlanDto, KnowledgeError> {
         self.release_gate()?;
         Ok(self
             .resolve(
@@ -271,14 +275,14 @@ impl KnowledgeService {
     }
 
     /// Executes one search-only retrieval using a host-owned cancellation token.
-    pub(crate) async fn execute(
+    pub async fn execute(
         &self,
         authority: Arc<dyn KnowledgeAuthority>,
         access: &SemanticAccessContext,
         request: fm_transport_dto::ExecuteKnowledgeSearchRequestDto,
         answer_generation: bool,
         cancellation: &CancellationToken,
-    ) -> Result<fm_transport_dto::KnowledgeSearchResultDto, ApplicationError> {
+    ) -> Result<fm_transport_dto::KnowledgeSearchResultDto, KnowledgeError> {
         self.release_gate()?;
         let request_id = request.request_id;
         let intent = match request.intent {
@@ -389,16 +393,16 @@ impl KnowledgeService {
     /// A miss, an eviction, an expiry, or a binding mismatch is reported as one
     /// refresh-required failure, so nothing about another binding's retained
     /// evidence is observable and retrieval is never rerun implicitly.
-    pub(crate) async fn answer(
+    pub async fn answer(
         &self,
         authority: Arc<dyn KnowledgeAuthority>,
         access: &SemanticAccessContext,
         request: fm_transport_dto::GenerateKnowledgeAnswerRequestDto,
-        profiles: &LlmProfileService,
+        profiles: &dyn KnowledgeLlm,
         cancellation: &CancellationToken,
-    ) -> Result<fm_transport_dto::KnowledgeAnswerDto, ApplicationError> {
+    ) -> Result<fm_transport_dto::KnowledgeAnswerDto, KnowledgeError> {
         self.release_gate()?;
-        let refresh_required = || ApplicationError::KnowledgeEvidenceRefreshRequired {
+        let refresh_required = || KnowledgeError::KnowledgeEvidenceRefreshRequired {
             evidence_fingerprint: request.evidence_fingerprint.clone(),
         };
         let workspace_id = fm_domain::WorkspaceId::from(request.workspace_id);
@@ -413,7 +417,7 @@ impl KnowledgeService {
                 .filters
                 .library_id
                 .clone()
-                .ok_or(ApplicationError::ProviderUnavailable)?,
+                .ok_or(KnowledgeError::ProviderUnavailable)?,
             workspace_id,
         };
         let cached = self
@@ -466,26 +470,26 @@ impl KnowledgeService {
     }
 
     /// Cancels one running or not-yet-started knowledge answer.
-    pub(crate) fn cancel_answer(&self, request_id: Uuid) -> bool {
+    pub fn cancel_answer(&self, request_id: Uuid) -> bool {
         self.answers.cancel(request_id)
     }
 
     /// Cancels one running or not-yet-started knowledge search.
-    pub(crate) fn cancel(&self, request_id: Uuid) -> bool {
+    pub fn cancel(&self, request_id: Uuid) -> bool {
         self.coordinator.cancel(request_id)
     }
 
     /// Resolves one opaque evidence source into an exact navigable location.
-    pub(crate) fn resolve_source(
+    pub fn resolve_source(
         &self,
         authority: &dyn KnowledgeAuthority,
         access: &SemanticAccessContext,
         request: fm_transport_dto::ResolveKnowledgeSourceRequestDto,
-    ) -> Result<fm_transport_dto::KnowledgeSourceLocationDto, ApplicationError> {
+    ) -> Result<fm_transport_dto::KnowledgeSourceLocationDto, KnowledgeError> {
         let occurrence = authority
             .resolve_occurrence(access, request.workspace_id.into(), &request.source_id)
             .map_err(library_error)?
-            .ok_or(ApplicationError::NotFound)?;
+            .ok_or(KnowledgeError::NotFound)?;
         Ok(fm_transport_dto::KnowledgeSourceLocationDto {
             entry_id: occurrence.entry_id.into_inner(),
             location: occurrence.location.into(),
@@ -502,7 +506,7 @@ impl KnowledgeService {
         scope: &fm_transport_dto::KnowledgeScopeDto,
         mode: fm_transport_dto::KnowledgeRetrievalModeDto,
         options: Option<fm_transport_dto::KnowledgeSearchOptionsDto>,
-    ) -> Result<ResolvedKnowledgeRequest, ApplicationError> {
+    ) -> Result<ResolvedKnowledgeRequest, KnowledgeError> {
         let draft = draft_from_dto(draft)?;
         let selection = scope_selection(scope, &draft)?;
         let workspace_id = scope.workspace_id.into();
@@ -510,7 +514,7 @@ impl KnowledgeService {
             .resolve_knowledge_scope(access, workspace_id, &selection)
             .map_err(library_error)?;
         if resolved.allowed_source_ids.is_empty() {
-            return Err(ApplicationError::NotFound);
+            return Err(KnowledgeError::NotFound);
         }
         let scope_context = KnowledgeDslScopeContext {
             tenant_id: resolved.filters.tenant_id.clone(),
@@ -518,7 +522,7 @@ impl KnowledgeService {
                 .filters
                 .library_id
                 .clone()
-                .ok_or(ApplicationError::ProviderUnavailable)?,
+                .ok_or(KnowledgeError::ProviderUnavailable)?,
         };
         let selectors = authorized_selectors(&selection, &resolved);
         let search_request = KnowledgeSearchRequest {
@@ -542,7 +546,7 @@ impl KnowledgeService {
             options: options.map_or_else(KnowledgeSearchOptions::default, options_from_dto),
         };
         let plan = KnowledgePlanner::plan(&search_request, draft.action)
-            .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?;
+            .map_err(|error| KnowledgeError::InvalidRequest(error.to_string()))?;
         let (partitions, scope_is_exact) = partition_scope(
             &resolved,
             matches!(selection, RagScopeSelection::EntireLibrary),
@@ -607,12 +611,12 @@ impl ResolvedKnowledgeRequest {
 fn partition_scope(
     resolved: &ResolvedKnowledgeScope,
     whole_library: bool,
-) -> Result<(Vec<KnowledgeRetrievalPartition>, bool), ApplicationError> {
+) -> Result<(Vec<KnowledgeRetrievalPartition>, bool), KnowledgeError> {
     if whole_library {
         let mut tenant_ids = BTreeSet::from([resolved.filters.tenant_id.clone()]);
         tenant_ids.extend(resolved.additional_tenant_ids.iter().cloned());
         if tenant_ids.len() > crate::knowledge_search::MAX_SCOPE_PARTITIONS {
-            return Err(ApplicationError::from(
+            return Err(KnowledgeError::from(
                 Rejection::new(
                     reason::KNOWLEDGE_SCOPE_TOO_BROAD,
                     format!(
@@ -755,14 +759,14 @@ fn bounded_root_groups(
 fn scope_selection(
     scope: &fm_transport_dto::KnowledgeScopeDto,
     draft: &KnowledgeQueryDraft,
-) -> Result<RagScopeSelection, ApplicationError> {
+) -> Result<RagScopeSelection, KnowledgeError> {
     let mut dsl_roots = Vec::new();
     for selector in &draft.scopes {
         match selector {
             KnowledgeScopeSelector::Root { root_id } => dsl_roots.push(root_id.clone()),
             KnowledgeScopeSelector::Workspace { workspace_id } => {
                 if !workspace_id.eq_ignore_ascii_case(&scope.workspace_id.to_string()) {
-                    return Err(ApplicationError::from(Rejection::new(
+                    return Err(KnowledgeError::from(Rejection::new(
                         reason::KNOWLEDGE_SCOPE_WORKSPACE,
                         "workspace knowledge scope selector must name the requested workspace",
                     )));
@@ -787,7 +791,7 @@ fn scope_selection(
         fm_transport_dto::KnowledgeScopeKindDto::EntireLibrary
         | fm_transport_dto::KnowledgeScopeKindDto::EnrolledRoots => {
             if root_ids.is_empty() {
-                return Err(ApplicationError::from(Rejection::new(
+                return Err(KnowledgeError::from(Rejection::new(
                     reason::SCOPE_EMPTY,
                     "enrolled-root knowledge scope is empty",
                 )));
@@ -798,7 +802,7 @@ fn scope_selection(
                     .map(|value| parse_semantic_root_id(value))
                     .collect::<Result<Vec<_>, _>>()
                     .map_err(|_| {
-                        ApplicationError::from(Rejection::new(
+                        KnowledgeError::from(Rejection::new(
                             reason::SCOPE_ROOT_INVALID,
                             "invalid knowledge root id",
                         ))
@@ -811,7 +815,7 @@ fn scope_selection(
                     .folder
                     .clone()
                     .ok_or_else(|| {
-                        ApplicationError::from(Rejection::new(
+                        KnowledgeError::from(Rejection::new(
                             reason::SCOPE_FOLDER_REQUIRED,
                             "current-folder knowledge scope requires a folder",
                         ))
@@ -821,7 +825,7 @@ fn scope_selection(
         }
         fm_transport_dto::KnowledgeScopeKindDto::SemanticResults => {
             if scope.semantic_source_ids.is_empty() {
-                return Err(ApplicationError::from(Rejection::new(
+                return Err(KnowledgeError::from(Rejection::new(
                     reason::SCOPE_EMPTY,
                     "semantic-result knowledge scope is empty",
                 )));
@@ -935,33 +939,29 @@ fn location_label(uri: &str) -> String {
         .into_owned()
 }
 
-pub(crate) fn library_error(error: SemanticLibraryError) -> ApplicationError {
+pub fn library_error(error: SemanticLibraryError) -> KnowledgeError {
     match error {
-        SemanticLibraryError::Unavailable => ApplicationError::ProviderUnavailable,
-        SemanticLibraryError::AuthorityDenied { .. } => ApplicationError::PermissionDenied,
-        _ => ApplicationError::InvalidRequest(error.to_string()),
+        SemanticLibraryError::Unavailable => KnowledgeError::ProviderUnavailable,
+        SemanticLibraryError::AuthorityDenied { .. } => KnowledgeError::PermissionDenied,
+        _ => KnowledgeError::InvalidRequest(error.to_string()),
     }
 }
 
-fn search_error(error: KnowledgeSearchError) -> ApplicationError {
+fn search_error(error: KnowledgeSearchError) -> KnowledgeError {
     match error {
         KnowledgeSearchError::Unavailable
         | KnowledgeSearchError::RouteUnavailable(_)
-        | KnowledgeSearchError::AuthorizationUnavailable(_) => {
-            ApplicationError::ProviderUnavailable
-        }
-        KnowledgeSearchError::InvalidRequest(message) => ApplicationError::InvalidRequest(message),
-        KnowledgeSearchError::DuplicateRequest => {
-            ApplicationError::InvalidRequest(error.to_string())
-        }
-        KnowledgeSearchError::Cancelled => ApplicationError::OperationCancelled,
-        KnowledgeSearchError::RetrievalFailed(_) => ApplicationError::Internal,
+        | KnowledgeSearchError::AuthorizationUnavailable(_) => KnowledgeError::ProviderUnavailable,
+        KnowledgeSearchError::InvalidRequest(message) => KnowledgeError::InvalidRequest(message),
+        KnowledgeSearchError::DuplicateRequest => KnowledgeError::InvalidRequest(error.to_string()),
+        KnowledgeSearchError::Cancelled => KnowledgeError::OperationCancelled,
+        KnowledgeSearchError::RetrievalFailed(_) => KnowledgeError::Internal,
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, Mutex};
+    use std::sync::Mutex;
 
     use async_trait::async_trait;
     use fm_semantic_conversion::{ChunkProvenance, Provenance};
@@ -970,24 +970,9 @@ mod tests {
         KnowledgeRetrieval, KnowledgeRetrievalRequest, KnowledgeRoute, RankContribution,
         RetrievalTrace, RouteFallbackReason, RouteOutcome, TracedEvidence,
     };
-    use fm_transport_dto::{
-        CancelKnowledgeSearchRequestDto, ExecuteKnowledgeSearchRequestDto,
-        GenerateKnowledgeAnswerRequestDto, KnowledgeNeedDto, KnowledgeQueryDraftDto,
-        KnowledgeRetrievalModeDto, KnowledgeScopeDto, KnowledgeScopeKindDto,
-        ListKnowledgeRootsRequestDto, ParseKnowledgeQueryRequestDto, PlanKnowledgeSearchRequestDto,
-        ResolveKnowledgeSourceRequestDto, RuntimeKindDto,
-    };
     use tokio_util::sync::CancellationToken;
-    use uuid::Uuid;
 
-    use crate::error::ApplicationError;
-    use crate::knowledge_release::KnowledgeReleaseAccess;
     use crate::knowledge_search::KnowledgeRetrievalCapability;
-    use crate::semantic_library::{
-        SemanticAccessContext, SemanticFolderContext, SemanticIndexingObservation,
-        SemanticLibraryService,
-    };
-    use crate::service::FileManagerService;
 
     pub(super) struct RecordingCapability {
         evidence: Mutex<Vec<KnowledgeEvidence>>,
@@ -1126,1178 +1111,6 @@ mod tests {
             final_rank: 1,
         }
     }
-
-    pub(super) struct Fixture {
-        _directory: tempfile::TempDir,
-        pub(super) service: FileManagerService,
-        pub(super) workspace_id: Uuid,
-        pub(super) source_id: String,
-        pub(super) root_id: String,
-    }
-
-    pub(super) fn fixture(capability: Arc<dyn KnowledgeRetrievalCapability>) -> Fixture {
-        let directory = tempfile::tempdir().expect("temporary directory");
-        let library = SemanticLibraryService::deterministic_mock();
-        let workspace_id = fm_domain::WorkspaceId::new();
-        let folder = SemanticFolderContext::new(
-            workspace_id,
-            fm_domain::Location::parse("file:///indexed-library").expect("location"),
-        );
-        let preview = library
-            .preview_enrolment(&SemanticAccessContext::Host, folder.clone(), true)
-            .expect("preview enrolment");
-        library
-            .confirm_enrolment(
-                &SemanticAccessContext::Host,
-                &preview.confirmation_id,
-                preview.policy_revision,
-                &folder,
-            )
-            .expect("confirm enrolment");
-        let root_id = library
-            .status(&SemanticAccessContext::Host)
-            .expect("status")
-            .roots[0]
-            .id
-            .clone();
-        let source_id = library
-            .record_indexing_observation(
-                &SemanticAccessContext::Host,
-                SemanticIndexingObservation {
-                    entry_id: fm_domain::EntryId::new(),
-                    location: fm_domain::Location::parse("file:///indexed-library/turbines.md")
-                        .expect("location"),
-                    content_fingerprint: fm_semantic_library::ContentFingerprint::new(
-                        "sha256:turbines",
-                    )
-                    .expect("fingerprint"),
-                    root_id: root_id.parse().expect("root id"),
-                    workspace_ids: vec![workspace_id],
-                    source_bytes: 512,
-                    streamed_source: false,
-                },
-            )
-            .expect("record observation")
-            .to_string();
-        let service = FileManagerService::new(
-            RuntimeKindDto::Tauri,
-            directory.path(),
-            directory.path().join("settings"),
-        )
-        .with_semantic_library_service(library)
-        .with_knowledge_retrieval_capability(capability);
-        Fixture {
-            _directory: directory,
-            service,
-            workspace_id: workspace_id.into(),
-            source_id,
-            root_id,
-        }
-    }
-
-    fn draft() -> KnowledgeQueryDraftDto {
-        KnowledgeQueryDraftDto {
-            about: vec!["wind turbines".to_owned()],
-            needs: vec![KnowledgeNeedDto::Definition],
-            ..KnowledgeQueryDraftDto::default()
-        }
-    }
-
-    fn scope(workspace_id: Uuid) -> KnowledgeScopeDto {
-        KnowledgeScopeDto {
-            kind: KnowledgeScopeKindDto::EntireLibrary,
-            workspace_id,
-            enrolled_root_ids: Vec::new(),
-            folder: None,
-            semantic_source_ids: Vec::new(),
-        }
-    }
-
-    #[tokio::test]
-    async fn knowledge_search_completes_full_text_only_with_no_llm_profile_configured() {
-        let capability = Arc::new(RecordingCapability::new(Vec::new()));
-        let fixture = fixture(capability.clone());
-        capability.set_evidence(vec![evidence("r1", &fixture.source_id)]);
-
-        let capabilities = fixture.service.knowledge_capabilities().await;
-        assert!(!capabilities.answer_generation);
-
-        let result = fixture
-            .service
-            .execute_knowledge_search(
-                &SemanticAccessContext::Host,
-                ExecuteKnowledgeSearchRequestDto {
-                    request_id: Uuid::new_v4(),
-                    draft: draft(),
-                    scope: scope(fixture.workspace_id),
-                    mode: KnowledgeRetrievalModeDto::Hybrid,
-                    intent: Default::default(),
-                    options: None,
-                },
-            )
-            .await
-            .expect("search must succeed without any generation profile");
-
-        assert!(!result.capabilities.answer_generation);
-        assert!(result.capabilities.full_text);
-        assert_eq!(
-            result.route.applied,
-            fm_transport_dto::KnowledgeRouteDto::FullText
-        );
-        assert!(result.route.fallback_reason.is_some());
-        assert_eq!(result.evidence.len(), 1);
-        assert_eq!(result.evidence[0].source_id, fixture.source_id);
-        assert_eq!(result.evidence[0].final_rank, 1);
-        assert!(!result.evidence[0].reasons.is_empty());
-        assert!(!result.evidence[0].provenance.is_empty());
-        assert_eq!(result.withheld_unauthorized, 0);
-        assert!(result.evidence_fingerprint.starts_with("sha256:"));
-        assert_eq!(result.coverage.eligible, 1);
-        assert!(result.plan.searches.len() >= 2);
-    }
-
-    #[tokio::test]
-    async fn knowledge_search_preserves_the_selected_dense_query_intent() {
-        let capability = Arc::new(RecordingCapability::new(Vec::new()));
-        let fixture = fixture(capability.clone());
-        capability.set_evidence(vec![evidence("r1", &fixture.source_id)]);
-        for (selected, expected) in [
-            (
-                fm_transport_dto::KnowledgeQueryIntentDto::Search,
-                fm_semantic_protocol::v1::QueryIntent::Search,
-            ),
-            (
-                fm_transport_dto::KnowledgeQueryIntentDto::QuestionAnswering,
-                fm_semantic_protocol::v1::QueryIntent::QuestionAnswering,
-            ),
-            (
-                fm_transport_dto::KnowledgeQueryIntentDto::CodeRetrieval,
-                fm_semantic_protocol::v1::QueryIntent::CodeRetrieval,
-            ),
-        ] {
-            fixture
-                .service
-                .execute_knowledge_search(
-                    &SemanticAccessContext::Host,
-                    ExecuteKnowledgeSearchRequestDto {
-                        request_id: Uuid::new_v4(),
-                        draft: draft(),
-                        scope: scope(fixture.workspace_id),
-                        mode: KnowledgeRetrievalModeDto::Hybrid,
-                        intent: selected,
-                        options: None,
-                    },
-                )
-                .await
-                .expect("selected search");
-            assert_eq!(capability.requests().last().unwrap().intent, expected);
-        }
-    }
-
-    #[tokio::test]
-    async fn entire_library_knowledge_search_cannot_cross_workspaces() {
-        let capability = Arc::new(RecordingCapability::new(Vec::new()));
-        let fixture = fixture(capability.clone());
-        capability.set_evidence(vec![evidence("r1", &fixture.source_id)]);
-        let replacement_workspace = Uuid::new_v4();
-
-        let error = fixture
-            .service
-            .execute_knowledge_search(
-                &SemanticAccessContext::Host,
-                ExecuteKnowledgeSearchRequestDto {
-                    request_id: Uuid::new_v4(),
-                    draft: draft(),
-                    scope: scope(replacement_workspace),
-                    mode: KnowledgeRetrievalModeDto::Hybrid,
-                    intent: Default::default(),
-                    options: None,
-                },
-            )
-            .await
-            .expect_err("another workspace's root must not be searched");
-
-        assert!(matches!(error, ApplicationError::NotFound));
-        assert!(capability.requests().is_empty());
-    }
-
-    /// A build without a measured go decision must fail closed everywhere the
-    /// backend can be reached, not only in the UI that hides the surface.
-    #[tokio::test]
-    async fn an_unqualified_release_build_reports_and_serves_nothing() {
-        let capability = Arc::new(RecordingCapability::new(vec![evidence("r1", "source")]));
-        let mut fixture = fixture(capability.clone());
-        fixture.service = fixture
-            .service
-            .with_knowledge_release_access(KnowledgeReleaseAccess::Unqualified);
-
-        let capabilities = fixture.service.knowledge_capabilities().await;
-        assert!(!capabilities.full_text);
-        assert!(!capabilities.semantic);
-        assert!(!capabilities.answer_generation);
-
-        let plan_error = fixture
-            .service
-            .plan_knowledge_search(
-                &SemanticAccessContext::Host,
-                PlanKnowledgeSearchRequestDto {
-                    draft: draft(),
-                    scope: scope(fixture.workspace_id),
-                    mode: KnowledgeRetrievalModeDto::Hybrid,
-                    intent: Default::default(),
-                    options: None,
-                },
-            )
-            .await
-            .expect_err("planning must not run in an unqualified build");
-        assert!(matches!(plan_error, ApplicationError::ProviderUnavailable));
-
-        let search_error = fixture
-            .service
-            .execute_knowledge_search(
-                &SemanticAccessContext::Host,
-                ExecuteKnowledgeSearchRequestDto {
-                    request_id: Uuid::new_v4(),
-                    draft: draft(),
-                    scope: scope(fixture.workspace_id),
-                    mode: KnowledgeRetrievalModeDto::Hybrid,
-                    intent: Default::default(),
-                    options: None,
-                },
-            )
-            .await
-            .expect_err("search must not run in an unqualified build");
-        assert!(matches!(
-            search_error,
-            ApplicationError::ProviderUnavailable
-        ));
-
-        let answer_error = fixture
-            .service
-            .generate_knowledge_answer(
-                &SemanticAccessContext::Host,
-                GenerateKnowledgeAnswerRequestDto {
-                    request_id: Uuid::new_v4(),
-                    workspace_id: fixture.workspace_id,
-                    evidence_fingerprint: "sha256:absent".to_owned(),
-                    question: None,
-                    profile_id: Uuid::new_v4(),
-                    allow_model_knowledge: false,
-                    action: None,
-                    context: None,
-                    constraints: Vec::new(),
-                    depth: None,
-                    output: None,
-                },
-            )
-            .await
-            .expect_err("answers must not run in an unqualified build");
-        assert!(matches!(
-            answer_error,
-            ApplicationError::ProviderUnavailable
-        ));
-
-        assert!(
-            capability
-                .requests
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .is_empty(),
-            "no request may reach the worker in an unqualified build"
-        );
-    }
-
-    /// Developer, test, and qualified builds keep the complete surface.
-    #[tokio::test]
-    async fn a_qualified_build_keeps_planning_and_searching() {
-        let capability = Arc::new(RecordingCapability::new(Vec::new()));
-        let mut fixture = fixture(capability.clone());
-        fixture.service = fixture
-            .service
-            .with_knowledge_release_access(KnowledgeReleaseAccess::Qualified);
-        capability.set_evidence(vec![evidence("r1", &fixture.source_id)]);
-
-        let capabilities = fixture.service.knowledge_capabilities().await;
-        assert!(capabilities.full_text);
-
-        fixture
-            .service
-            .plan_knowledge_search(
-                &SemanticAccessContext::Host,
-                PlanKnowledgeSearchRequestDto {
-                    draft: draft(),
-                    scope: scope(fixture.workspace_id),
-                    mode: KnowledgeRetrievalModeDto::Hybrid,
-                    intent: Default::default(),
-                    options: None,
-                },
-            )
-            .await
-            .expect("planning must run in a qualified build");
-        let result = fixture
-            .service
-            .execute_knowledge_search(
-                &SemanticAccessContext::Host,
-                ExecuteKnowledgeSearchRequestDto {
-                    request_id: Uuid::new_v4(),
-                    draft: draft(),
-                    scope: scope(fixture.workspace_id),
-                    mode: KnowledgeRetrievalModeDto::Hybrid,
-                    intent: Default::default(),
-                    options: None,
-                },
-            )
-            .await
-            .expect("search must run in a qualified build");
-        assert_eq!(result.evidence.len(), 1);
-    }
-
-    #[tokio::test]
-    async fn evidence_outside_current_authorization_is_withheld_from_the_result() {
-        let fixture = fixture(Arc::new(RecordingCapability::new(vec![evidence(
-            "r1",
-            "unauthorized-source",
-        )])));
-
-        let result = fixture
-            .service
-            .execute_knowledge_search(
-                &SemanticAccessContext::Host,
-                ExecuteKnowledgeSearchRequestDto {
-                    request_id: Uuid::new_v4(),
-                    draft: draft(),
-                    scope: scope(fixture.workspace_id),
-                    mode: KnowledgeRetrievalModeDto::FullText,
-                    intent: Default::default(),
-                    options: None,
-                },
-            )
-            .await
-            .expect("search runs and reports honest authorization");
-
-        assert!(result.evidence.is_empty());
-        assert_eq!(result.withheld_unauthorized, 1);
-    }
-
-    #[tokio::test]
-    async fn a_scope_naming_an_unauthorized_root_is_denied_before_retrieval() {
-        let capability = Arc::new(RecordingCapability::new(vec![evidence("r1", "source")]));
-        let fixture = fixture(capability.clone());
-
-        let error = fixture
-            .service
-            .execute_knowledge_search(
-                &SemanticAccessContext::Host,
-                ExecuteKnowledgeSearchRequestDto {
-                    request_id: Uuid::new_v4(),
-                    draft: draft(),
-                    scope: KnowledgeScopeDto {
-                        kind: KnowledgeScopeKindDto::EnrolledRoots,
-                        workspace_id: Uuid::new_v4(),
-                        enrolled_root_ids: vec![fixture.root_id.clone()],
-                        folder: None,
-                        semantic_source_ids: Vec::new(),
-                    },
-                    mode: KnowledgeRetrievalModeDto::FullText,
-                    intent: Default::default(),
-                    options: None,
-                },
-            )
-            .await
-            .expect_err("a root outside the workspace must be denied");
-
-        assert!(matches!(
-            error,
-            ApplicationError::InvalidRequest(_) | ApplicationError::Rejected(_)
-        ));
-        assert!(
-            capability
-                .requests
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .is_empty()
-        );
-    }
-
-    #[tokio::test]
-    async fn cancelling_a_search_before_it_starts_stops_it() {
-        let capability = Arc::new(RecordingCapability::new(vec![evidence("r1", "source")]));
-        let fixture = fixture(capability.clone());
-        let request_id = Uuid::new_v4();
-
-        assert!(
-            !fixture
-                .service
-                .cancel_knowledge_search(CancelKnowledgeSearchRequestDto { request_id })
-        );
-        let error = fixture
-            .service
-            .execute_knowledge_search(
-                &SemanticAccessContext::Host,
-                ExecuteKnowledgeSearchRequestDto {
-                    request_id,
-                    draft: draft(),
-                    scope: scope(fixture.workspace_id),
-                    mode: KnowledgeRetrievalModeDto::FullText,
-                    intent: Default::default(),
-                    options: None,
-                },
-            )
-            .await
-            .expect_err("a cancelled search must not return evidence");
-
-        assert!(matches!(error, ApplicationError::OperationCancelled));
-    }
-
-    #[tokio::test]
-    async fn planning_previews_searches_and_the_answer_fields_retrieval_never_reads() {
-        let fixture = fixture(Arc::new(RecordingCapability::new(Vec::new())));
-
-        let plan = fixture
-            .service
-            .plan_knowledge_search(
-                &SemanticAccessContext::Host,
-                PlanKnowledgeSearchRequestDto {
-                    draft: KnowledgeQueryDraftDto {
-                        about: vec!["wind turbines".to_owned()],
-                        needs: vec![KnowledgeNeedDto::Procedure],
-                        context: Some("a maintenance report".to_owned()),
-                        constraints: vec!["cite sources".to_owned()],
-                        ..KnowledgeQueryDraftDto::default()
-                    },
-                    scope: scope(fixture.workspace_id),
-                    mode: KnowledgeRetrievalModeDto::Hybrid,
-                    intent: Default::default(),
-                    options: None,
-                },
-            )
-            .await
-            .expect("plan must succeed");
-
-        assert_eq!(plan.subjects, vec!["wind turbines".to_owned()]);
-        assert!(
-            plan.searches
-                .iter()
-                .all(|search| !search.text.contains("maintenance report"))
-        );
-        assert!(
-            plan.excluded_from_retrieval
-                .iter()
-                .any(|field| field.field == "to")
-        );
-        assert!(
-            plan.excluded_from_retrieval
-                .iter()
-                .any(|field| field.field == "constraint")
-        );
-        assert_eq!(plan.authorized_sources, 1);
-        assert_eq!(plan.scope_label, "All indexed folders in workspace");
-    }
-
-    #[tokio::test]
-    async fn a_per_window_fork_sees_the_roots_enrolled_by_its_named_workspace() {
-        let directory = tempfile::tempdir().expect("temporary directory");
-        let service = FileManagerService::new(
-            RuntimeKindDto::Tauri,
-            directory.path(),
-            directory.path().join("settings"),
-        )
-        .with_semantic_library_service(SemanticLibraryService::deterministic_mock())
-        .with_knowledge_retrieval_capability(Arc::new(RecordingCapability::new(Vec::new())));
-        let named = service
-            .create_workspace(Some("Library".to_owned()))
-            .await
-            .expect("named workspace");
-        let library = service.semantic_library().await;
-        let folder = SemanticFolderContext::new(
-            named.id.into(),
-            fm_domain::Location::parse("file:///indexed-library").expect("location"),
-        );
-        let preview = library
-            .preview_enrolment(&SemanticAccessContext::Host, folder.clone(), true)
-            .expect("preview enrolment");
-        library
-            .confirm_enrolment(
-                &SemanticAccessContext::Host,
-                &preview.confirmation_id,
-                preview.policy_revision,
-                &folder,
-            )
-            .expect("confirm enrolment");
-
-        let fork = service
-            .fork_workspace(Some(named.id))
-            .await
-            .expect("fork workspace");
-        assert_ne!(fork.id, named.id);
-
-        let roots = service
-            .list_knowledge_roots(
-                &SemanticAccessContext::Host,
-                ListKnowledgeRootsRequestDto {
-                    workspace_id: fork.id,
-                },
-            )
-            .await
-            .expect("roots");
-        assert_eq!(roots.len(), 1);
-        assert_eq!(roots[0].label, "indexed-library");
-    }
-
-    #[tokio::test]
-    async fn roots_parsing_and_source_navigation_stay_available_without_an_llm() {
-        let fixture = fixture(Arc::new(RecordingCapability::new(Vec::new())));
-
-        let roots = fixture
-            .service
-            .list_knowledge_roots(
-                &SemanticAccessContext::Host,
-                ListKnowledgeRootsRequestDto {
-                    workspace_id: fixture.workspace_id,
-                },
-            )
-            .await
-            .expect("roots");
-        assert_eq!(roots.len(), 1);
-        assert_eq!(roots[0].root_id, fixture.root_id);
-        assert_eq!(roots[0].label, "indexed-library");
-        assert_eq!(roots[0].indexed_generation, 0);
-        assert_eq!(roots[0].indexed_sources, 1);
-        assert_eq!(roots[0].confirmed_completed_sources, 0);
-        assert_eq!(roots[0].unverified_legacy_sources, 0);
-
-        let interpretation = fixture
-            .service
-            .parse_knowledge_query(ParseKnowledgeQueryRequestDto {
-                text: "about: wind turbines\nneed: procedure\ndo: apply\nto: a maintenance report"
-                    .to_owned(),
-            });
-        assert_eq!(interpretation.draft.about, vec!["wind turbines".to_owned()]);
-        assert_eq!(
-            interpretation.draft.needs,
-            vec![KnowledgeNeedDto::Procedure]
-        );
-        assert!(
-            interpretation
-                .excluded_from_retrieval
-                .iter()
-                .any(|field| field.field == "do")
-        );
-        assert!(
-            interpretation
-                .dsl_multiline
-                .contains("about: wind turbines")
-        );
-
-        let resolved = fixture
-            .service
-            .resolve_knowledge_source(
-                &SemanticAccessContext::Host,
-                ResolveKnowledgeSourceRequestDto {
-                    workspace_id: fixture.workspace_id,
-                    source_id: fixture.source_id.clone(),
-                },
-            )
-            .await
-            .expect("evidence sources resolve to an exact location");
-        assert_eq!(resolved.location.uri, "file:///indexed-library/turbines.md");
-    }
-
-    fn answer_request(
-        workspace_id: Uuid,
-        evidence_fingerprint: &str,
-    ) -> GenerateKnowledgeAnswerRequestDto {
-        GenerateKnowledgeAnswerRequestDto {
-            request_id: Uuid::new_v4(),
-            workspace_id,
-            evidence_fingerprint: evidence_fingerprint.to_owned(),
-            question: None,
-            profile_id: Uuid::new_v4(),
-            allow_model_knowledge: false,
-            action: Some(fm_transport_dto::KnowledgeActionDto::Explain),
-            context: Some("a maintenance report".to_owned()),
-            constraints: vec!["cite sources".to_owned()],
-            depth: Some(fm_transport_dto::KnowledgeAnswerDepthDto::Brief),
-            output: Some(fm_transport_dto::KnowledgeOutputFormatDto::Bullets),
-        }
-    }
-
-    /// Search must remain complete and answering must be refused — never
-    /// silently attempted — when nothing is configured to generate with.
-    #[tokio::test]
-    async fn answering_without_a_generation_profile_is_refused_and_search_stays_complete() {
-        let capability = Arc::new(RecordingCapability::new(Vec::new()));
-        let fixture = fixture(capability.clone());
-        capability.set_evidence(vec![evidence("r1", &fixture.source_id)]);
-        let result = fixture
-            .service
-            .execute_knowledge_search(
-                &SemanticAccessContext::Host,
-                ExecuteKnowledgeSearchRequestDto {
-                    request_id: Uuid::new_v4(),
-                    draft: draft(),
-                    scope: scope(fixture.workspace_id),
-                    mode: KnowledgeRetrievalModeDto::FullText,
-                    intent: Default::default(),
-                    options: None,
-                },
-            )
-            .await
-            .expect("search succeeds without generation");
-        assert!(!result.capabilities.answer_generation);
-
-        let error = fixture
-            .service
-            .generate_knowledge_answer(
-                &SemanticAccessContext::Host,
-                answer_request(fixture.workspace_id, &result.evidence_fingerprint),
-            )
-            .await
-            .expect_err("no profile means no answer");
-
-        assert!(matches!(error, ApplicationError::ProviderUnavailable));
-        assert_eq!(
-            capability.requests().len(),
-            1,
-            "answering must not retrieve"
-        );
-    }
-
-    /// The cache is the only bridge between search and answer. A fingerprint
-    /// that was never produced — or was evicted — must demand an explicit new
-    /// search instead of triggering one.
-    #[tokio::test]
-    async fn an_unknown_evidence_fingerprint_requires_an_explicit_refresh() {
-        let capability = Arc::new(RecordingCapability::new(Vec::new()));
-        let fixture = fixture(capability.clone());
-        capability.set_evidence(vec![evidence("r1", &fixture.source_id)]);
-        fixture
-            .service
-            .execute_knowledge_search(
-                &SemanticAccessContext::Host,
-                ExecuteKnowledgeSearchRequestDto {
-                    request_id: Uuid::new_v4(),
-                    draft: draft(),
-                    scope: scope(fixture.workspace_id),
-                    mode: KnowledgeRetrievalModeDto::FullText,
-                    intent: Default::default(),
-                    options: None,
-                },
-            )
-            .await
-            .expect("search");
-
-        let error = fixture
-            .service
-            .generate_knowledge_answer(
-                &SemanticAccessContext::Host,
-                answer_request(fixture.workspace_id, "sha256:never-produced"),
-            )
-            .await
-            .expect_err("an unknown evidence set is not answerable");
-
-        match error {
-            ApplicationError::KnowledgeEvidenceRefreshRequired {
-                evidence_fingerprint,
-            } => assert_eq!(evidence_fingerprint, "sha256:never-produced"),
-            other => panic!("expected a typed refresh-required failure, got {other:?}"),
-        }
-        assert_eq!(
-            capability.requests().len(),
-            1,
-            "a cache miss must never rerun retrieval"
-        );
-    }
-
-    /// A retained evidence set belongs to the workspace that produced it. A
-    /// different workspace must observe a plain refresh-required miss rather
-    /// than any evidence, and must not cause a retrieval either.
-    #[tokio::test]
-    async fn a_retained_evidence_set_is_not_answerable_from_another_workspace() {
-        let capability = Arc::new(RecordingCapability::new(Vec::new()));
-        let fixture = fixture(capability.clone());
-        capability.set_evidence(vec![evidence("r1", &fixture.source_id)]);
-        let result = fixture
-            .service
-            .execute_knowledge_search(
-                &SemanticAccessContext::Host,
-                ExecuteKnowledgeSearchRequestDto {
-                    request_id: Uuid::new_v4(),
-                    draft: draft(),
-                    scope: scope(fixture.workspace_id),
-                    mode: KnowledgeRetrievalModeDto::FullText,
-                    intent: Default::default(),
-                    options: None,
-                },
-            )
-            .await
-            .expect("search");
-
-        let error = fixture
-            .service
-            .generate_knowledge_answer(
-                &SemanticAccessContext::Host,
-                answer_request(Uuid::new_v4(), &result.evidence_fingerprint),
-            )
-            .await
-            .expect_err("another workspace must not answer from this evidence");
-
-        assert!(
-            matches!(
-                error,
-                ApplicationError::KnowledgeEvidenceRefreshRequired { .. }
-                    | ApplicationError::NotFound
-                    | ApplicationError::PermissionDenied
-                    | ApplicationError::ProviderUnavailable
-            ),
-            "unexpected failure: {error:?}"
-        );
-        assert_eq!(capability.requests().len(), 1);
-    }
-
-    /// Knowledge answers must not introduce persistent conversation storage,
-    /// and must leave the existing saved-Ask evidence lifecycle untouched:
-    /// nothing is created by searching, and deleting an unknown conversation
-    /// still reports that it does not exist.
-    #[tokio::test]
-    async fn knowledge_search_and_answers_add_no_saved_conversation_storage() {
-        let capability = Arc::new(RecordingCapability::new(Vec::new()));
-        let fixture = fixture(capability.clone());
-        capability.set_evidence(vec![evidence("r1", &fixture.source_id)]);
-        let result = fixture
-            .service
-            .execute_knowledge_search(
-                &SemanticAccessContext::Host,
-                ExecuteKnowledgeSearchRequestDto {
-                    request_id: Uuid::new_v4(),
-                    draft: draft(),
-                    scope: scope(fixture.workspace_id),
-                    mode: KnowledgeRetrievalModeDto::FullText,
-                    intent: Default::default(),
-                    options: None,
-                },
-            )
-            .await
-            .expect("search");
-
-        let _ = fixture
-            .service
-            .generate_knowledge_answer(
-                &SemanticAccessContext::Host,
-                answer_request(fixture.workspace_id, &result.evidence_fingerprint),
-            )
-            .await;
-
-        let saved = fixture
-            .service
-            .list_saved_rag_conversations(&SemanticAccessContext::Host, fixture.workspace_id)
-            .expect("saved Ask conversations remain listable");
-        assert!(
-            saved.is_empty(),
-            "knowledge search and answers must not persist conversations"
-        );
-        let error = fixture
-            .service
-            .delete_rag_conversation(
-                &SemanticAccessContext::Host,
-                fm_transport_dto::DeleteRagConversationRequestDto {
-                    conversation_id: Uuid::new_v4(),
-                },
-            )
-            .expect_err("deleting an unknown conversation still reports not found");
-        assert!(matches!(error, ApplicationError::NotFound));
-    }
-
-    /// Cancellation must be available before generation starts, exactly like
-    /// search cancellation, on both hosts.
-    #[tokio::test]
-    async fn cancelling_an_answer_before_it_starts_is_accepted() {
-        let fixture = fixture(Arc::new(RecordingCapability::new(Vec::new())));
-        let request_id = Uuid::new_v4();
-
-        assert!(!fixture.service.cancel_knowledge_answer(
-            fm_transport_dto::CancelKnowledgeAnswerRequestDto { request_id }
-        ));
-    }
-}
-
-#[cfg(test)]
-mod resolved_scope_tests {
-    use std::sync::Arc;
-
-    use fm_transport_dto::{
-        ExecuteKnowledgeSearchRequestDto, KnowledgeNeedDto, KnowledgeQueryDraftDto,
-        KnowledgeRetrievalModeDto, KnowledgeScopeDto, KnowledgeScopeKindDto,
-        KnowledgeScopeSelectorDto, KnowledgeScopeSelectorKindDto, PlanKnowledgeSearchRequestDto,
-    };
-    use uuid::Uuid;
-
-    use super::tests::{RecordingCapability, evidence, fixture};
-    use crate::semantic_library::SemanticAccessContext;
-
-    fn draft() -> KnowledgeQueryDraftDto {
-        KnowledgeQueryDraftDto {
-            about: vec!["wind turbines".to_owned()],
-            needs: vec![KnowledgeNeedDto::Definition],
-            ..KnowledgeQueryDraftDto::default()
-        }
-    }
-
-    /// The plan must describe the scope that was actually resolved, including
-    /// roots that only a DSL `scope:` selector named, not the broad request.
-    #[tokio::test]
-    async fn the_plan_describes_the_resolved_scope_including_dsl_root_selectors() {
-        let fixture = fixture(Arc::new(RecordingCapability::new(Vec::new())));
-
-        let plan = fixture
-            .service
-            .plan_knowledge_search(
-                &SemanticAccessContext::Host,
-                PlanKnowledgeSearchRequestDto {
-                    draft: KnowledgeQueryDraftDto {
-                        scopes: vec![KnowledgeScopeSelectorDto {
-                            kind: KnowledgeScopeSelectorKindDto::Root,
-                            id: Some(fixture.root_id.clone()),
-                        }],
-                        ..draft()
-                    },
-                    scope: KnowledgeScopeDto {
-                        kind: KnowledgeScopeKindDto::EntireLibrary,
-                        workspace_id: fixture.workspace_id,
-                        enrolled_root_ids: Vec::new(),
-                        folder: None,
-                        semantic_source_ids: Vec::new(),
-                    },
-                    mode: KnowledgeRetrievalModeDto::FullText,
-                    intent: Default::default(),
-                    options: None,
-                },
-            )
-            .await
-            .expect("plan");
-
-        assert_eq!(plan.scope.kind, KnowledgeScopeKindDto::EnrolledRoots);
-        assert_eq!(plan.scope.enrolled_root_ids, vec![fixture.root_id.clone()]);
-        assert_eq!(plan.scope_label, "1 indexed root(s)");
-        assert!(plan.scope_is_exact);
-        assert_eq!(plan.authorized_sources, 1);
-    }
-
-    /// A `root:` selector without an identity names nothing. Widening it to the
-    /// whole library would search every enrolled root the caller has, so it is
-    /// rejected instead.
-    #[tokio::test]
-    async fn a_root_selector_without_an_id_is_rejected_rather_than_widened() {
-        let capability = Arc::new(RecordingCapability::new(Vec::new()));
-        let fixture = fixture(capability.clone());
-
-        let error = fixture
-            .service
-            .plan_knowledge_search(
-                &SemanticAccessContext::Host,
-                PlanKnowledgeSearchRequestDto {
-                    draft: KnowledgeQueryDraftDto {
-                        scopes: vec![KnowledgeScopeSelectorDto {
-                            kind: KnowledgeScopeSelectorKindDto::Root,
-                            id: None,
-                        }],
-                        ..draft()
-                    },
-                    scope: KnowledgeScopeDto {
-                        kind: KnowledgeScopeKindDto::EntireLibrary,
-                        workspace_id: fixture.workspace_id,
-                        enrolled_root_ids: Vec::new(),
-                        folder: None,
-                        semantic_source_ids: Vec::new(),
-                    },
-                    mode: KnowledgeRetrievalModeDto::FullText,
-                    intent: Default::default(),
-                    options: None,
-                },
-            )
-            .await
-            .expect_err("an identity-less root selector must be rejected");
-
-        assert!(matches!(
-            error,
-            crate::error::ApplicationError::InvalidRequest(_)
-                | crate::error::ApplicationError::Rejected(_)
-        ));
-        assert!(capability.requests().is_empty());
-    }
-
-    /// The same rule holds for `workspace:`, and it holds on the execution
-    /// path, not only while planning.
-    #[tokio::test]
-    async fn a_workspace_selector_without_an_id_is_rejected_before_retrieval() {
-        let capability = Arc::new(RecordingCapability::new(Vec::new()));
-        let fixture = fixture(capability.clone());
-
-        let error = fixture
-            .service
-            .execute_knowledge_search(
-                &SemanticAccessContext::Host,
-                ExecuteKnowledgeSearchRequestDto {
-                    request_id: Uuid::new_v4(),
-                    draft: KnowledgeQueryDraftDto {
-                        scopes: vec![KnowledgeScopeSelectorDto {
-                            kind: KnowledgeScopeSelectorKindDto::Workspace,
-                            id: None,
-                        }],
-                        ..draft()
-                    },
-                    scope: KnowledgeScopeDto {
-                        kind: KnowledgeScopeKindDto::EntireLibrary,
-                        workspace_id: fixture.workspace_id,
-                        enrolled_root_ids: Vec::new(),
-                        folder: None,
-                        semantic_source_ids: Vec::new(),
-                    },
-                    mode: KnowledgeRetrievalModeDto::FullText,
-                    intent: Default::default(),
-                    options: None,
-                },
-            )
-            .await
-            .expect_err("an identity-less workspace selector must be rejected");
-
-        assert!(matches!(
-            error,
-            crate::error::ApplicationError::InvalidRequest(_)
-                | crate::error::ApplicationError::Rejected(_)
-        ));
-        assert!(capability.requests().is_empty());
-    }
-
-    /// A search runs inside exactly one workspace's authorization, so a
-    /// `workspace:` selector naming a different one cannot be honored and is
-    /// refused rather than quietly ignored.
-    #[tokio::test]
-    async fn a_workspace_selector_for_another_workspace_is_refused() {
-        let capability = Arc::new(RecordingCapability::new(Vec::new()));
-        let fixture = fixture(capability.clone());
-
-        let error = fixture
-            .service
-            .plan_knowledge_search(
-                &SemanticAccessContext::Host,
-                PlanKnowledgeSearchRequestDto {
-                    draft: KnowledgeQueryDraftDto {
-                        scopes: vec![KnowledgeScopeSelectorDto {
-                            kind: KnowledgeScopeSelectorKindDto::Workspace,
-                            id: Some(Uuid::new_v4().to_string()),
-                        }],
-                        ..draft()
-                    },
-                    scope: KnowledgeScopeDto {
-                        kind: KnowledgeScopeKindDto::EntireLibrary,
-                        workspace_id: fixture.workspace_id,
-                        enrolled_root_ids: Vec::new(),
-                        folder: None,
-                        semantic_source_ids: Vec::new(),
-                    },
-                    mode: KnowledgeRetrievalModeDto::FullText,
-                    intent: Default::default(),
-                    options: None,
-                },
-            )
-            .await
-            .expect_err("a foreign workspace selector must be refused");
-
-        assert!(matches!(
-            error,
-            crate::error::ApplicationError::InvalidRequest(_)
-                | crate::error::ApplicationError::Rejected(_)
-        ));
-        assert!(capability.requests().is_empty());
-    }
-
-    /// A `workspace:` selector that names the requested workspace is honored,
-    /// and the returned plan still describes exactly what was searched.
-    #[tokio::test]
-    async fn a_matching_workspace_selector_is_honored_and_reported_exactly() {
-        let fixture = fixture(Arc::new(RecordingCapability::new(Vec::new())));
-
-        let plan = fixture
-            .service
-            .plan_knowledge_search(
-                &SemanticAccessContext::Host,
-                PlanKnowledgeSearchRequestDto {
-                    draft: KnowledgeQueryDraftDto {
-                        scopes: vec![KnowledgeScopeSelectorDto {
-                            kind: KnowledgeScopeSelectorKindDto::Workspace,
-                            id: Some(fixture.workspace_id.to_string()),
-                        }],
-                        ..draft()
-                    },
-                    scope: KnowledgeScopeDto {
-                        kind: KnowledgeScopeKindDto::EntireLibrary,
-                        workspace_id: fixture.workspace_id,
-                        enrolled_root_ids: Vec::new(),
-                        folder: None,
-                        semantic_source_ids: Vec::new(),
-                    },
-                    mode: KnowledgeRetrievalModeDto::FullText,
-                    intent: Default::default(),
-                    options: None,
-                },
-            )
-            .await
-            .expect("a selector naming the requested workspace is honored");
-
-        assert_eq!(plan.scope.kind, KnowledgeScopeKindDto::EntireLibrary);
-        assert!(plan.scope.enrolled_root_ids.is_empty());
-        assert!(plan.scope_is_exact);
-    }
-
-    /// A folder scope is not expressible as an index filter, so its exact
-    /// authorized sources travel with the request and the worker applies them
-    /// before spending its result budget.
-    #[tokio::test]
-    async fn a_folder_scope_sends_its_exact_authorized_sources_to_the_worker() {
-        let capability = Arc::new(RecordingCapability::new(Vec::new()));
-        let fixture = fixture(capability.clone());
-        capability.set_evidence(vec![evidence("r1", &fixture.source_id)]);
-
-        let result = fixture
-            .service
-            .execute_knowledge_search(
-                &SemanticAccessContext::Host,
-                ExecuteKnowledgeSearchRequestDto {
-                    request_id: Uuid::new_v4(),
-                    draft: draft(),
-                    scope: KnowledgeScopeDto {
-                        kind: KnowledgeScopeKindDto::CurrentFolder,
-                        workspace_id: fixture.workspace_id,
-                        enrolled_root_ids: Vec::new(),
-                        folder: Some(
-                            fm_domain::Location::parse("file:///indexed-library")
-                                .expect("location")
-                                .into(),
-                        ),
-                        semantic_source_ids: Vec::new(),
-                    },
-                    mode: KnowledgeRetrievalModeDto::FullText,
-                    intent: Default::default(),
-                    options: None,
-                },
-            )
-            .await
-            .expect("folder-scoped search");
-
-        let issued = capability.requests();
-        assert_eq!(issued.len(), 1);
-        assert_eq!(issued[0].scopes.len(), 1);
-        assert!(
-            issued[0].scopes[0]
-                .source_restriction
-                .allowed_source_ids
-                .contains(&fixture.source_id)
-        );
-        assert_eq!(result.plan.scope.kind, KnowledgeScopeKindDto::CurrentFolder);
-        assert!(result.plan.scope_is_exact);
-        assert!(result.coverage.scope_is_exact);
-    }
-
-    #[tokio::test]
-    async fn enrolled_workspace_roots_find_the_same_source_from_either_folder() {
-        let capability = Arc::new(RecordingCapability::new(Vec::new()));
-        let fixture = fixture(capability.clone());
-        capability.set_evidence(vec![evidence("r1", &fixture.source_id)]);
-        let request = || ExecuteKnowledgeSearchRequestDto {
-            request_id: Uuid::new_v4(),
-            draft: draft(),
-            scope: KnowledgeScopeDto {
-                kind: KnowledgeScopeKindDto::EnrolledRoots,
-                workspace_id: fixture.workspace_id,
-                enrolled_root_ids: vec![fixture.root_id.clone()],
-                folder: None,
-                semantic_source_ids: Vec::new(),
-            },
-            mode: KnowledgeRetrievalModeDto::FullText,
-            intent: Default::default(),
-            options: None,
-        };
-        for _viewed_folder in ["file:///indexed-library", "file:///indexed-library/other"] {
-            let result = fixture
-                .service
-                .execute_knowledge_search(&SemanticAccessContext::Host, request())
-                .await
-                .expect("root-scoped search is independent of the displayed folder");
-            assert_eq!(result.plan.scope.kind, KnowledgeScopeKindDto::EnrolledRoots);
-            assert!(
-                result
-                    .evidence
-                    .iter()
-                    .any(|row| row.source_id == fixture.source_id)
-            );
-        }
-        assert_eq!(capability.requests().len(), 2);
-        assert!(capability.requests().iter().all(|issued| {
-            issued.scopes[0].filters.root_id.as_deref() == Some(fixture.root_id.as_str())
-                && issued.scopes[0].filters.tenant_id == fixture.workspace_id.to_string()
-        }));
-
-        let mut only_other_folder = request();
-        only_other_folder.scope.kind = KnowledgeScopeKindDto::CurrentFolder;
-        only_other_folder.scope.enrolled_root_ids.clear();
-        only_other_folder.scope.folder = Some(
-            fm_domain::Location::parse("file:///indexed-library/other")
-                .unwrap()
-                .into(),
-        );
-        assert!(matches!(
-            fixture
-                .service
-                .execute_knowledge_search(&SemanticAccessContext::Host, only_other_folder)
-                .await,
-            Err(crate::error::ApplicationError::NotFound)
-        ));
-        assert_eq!(capability.requests().len(), 2);
-    }
-
-    /// Coverage and evidence state come from a fresh host snapshot: publication
-    /// is unknown rather than assumed, and staleness is measured against the
-    /// authoritative current fingerprint.
-    #[tokio::test]
-    async fn coverage_reports_unknown_publication_and_measured_staleness() {
-        let capability = Arc::new(RecordingCapability::new(Vec::new()));
-        let fixture = fixture(capability.clone());
-        let mut indexed_from_older_bytes = evidence("r1", &fixture.source_id);
-        indexed_from_older_bytes.indexed_content_hash = "sha256:older".to_owned();
-        capability.set_evidence(vec![indexed_from_older_bytes]);
-
-        let result = fixture
-            .service
-            .execute_knowledge_search(
-                &SemanticAccessContext::Host,
-                ExecuteKnowledgeSearchRequestDto {
-                    request_id: Uuid::new_v4(),
-                    draft: draft(),
-                    scope: KnowledgeScopeDto {
-                        kind: KnowledgeScopeKindDto::EntireLibrary,
-                        workspace_id: fixture.workspace_id,
-                        enrolled_root_ids: Vec::new(),
-                        folder: None,
-                        semantic_source_ids: Vec::new(),
-                    },
-                    mode: KnowledgeRetrievalModeDto::FullText,
-                    intent: Default::default(),
-                    options: None,
-                },
-            )
-            .await
-            .expect("search");
-
-        assert_eq!(result.evidence[0].stale, Some(true));
-        assert!(!result.evidence[0].unavailable);
-        assert_eq!(result.coverage.eligible, 1);
-        assert_eq!(result.coverage.indexed, None);
-        assert_eq!(result.coverage.fingerprinted, 1);
-        assert_eq!(result.coverage.stale_evidence, 1);
-        assert_eq!(result.coverage.unknown_freshness_evidence, 0);
-        assert!(result.coverage.partial);
-    }
 }
 
 #[cfg(test)]
@@ -2308,7 +1121,7 @@ mod partition_tests {
     use fm_semantic_worker::semantic_storage::QueryFilters;
 
     use super::partition_scope;
-    use crate::error::ApplicationError;
+    use crate::error::KnowledgeError;
     use crate::semantic_library::ResolvedKnowledgeScope;
 
     fn sources(prefix: &str, count: usize) -> BTreeSet<String> {
@@ -2483,7 +1296,7 @@ mod partition_tests {
 
         assert!(matches!(
             error,
-            ApplicationError::InvalidRequest(_) | ApplicationError::Rejected(_)
+            KnowledgeError::InvalidRequest(_) | KnowledgeError::Rejected(_)
         ));
     }
 }
@@ -2499,8 +1312,6 @@ mod answer_flow_tests {
     use std::sync::{Arc, Mutex};
 
     use async_trait::async_trait;
-    use fm_credentials::InMemoryCredentialStore;
-    use fm_settings::SettingsStore;
     use fm_transport_dto::{
         ExecuteKnowledgeSearchRequestDto, GenerateKnowledgeAnswerRequestDto, KnowledgeActionDto,
         KnowledgeAnswerDepthDto, KnowledgeNeedDto, KnowledgeOutputFormatDto,
@@ -2512,12 +1323,12 @@ mod answer_flow_tests {
 
     use super::tests::{RecordingCapability, evidence};
     use super::{KnowledgeAuthority, KnowledgeService};
-    use crate::error::ApplicationError;
-    use crate::llm_profiles::{LlmHostPolicy, LlmProfileService};
+    use crate::error::KnowledgeError;
     use crate::semantic_library::{
         SemanticAccessContext, SemanticFolderContext, SemanticIndexingObservation,
         SemanticLibraryService,
     };
+    use crate::test_llm::{TestProfile, TransportLlm};
     use fm_llm::{LlmChatGeneration, LlmProbeRequest, LlmProbeResponse, LlmProbeTransport};
 
     struct AnswerTransport {
@@ -2584,7 +1395,7 @@ mod answer_flow_tests {
         knowledge: KnowledgeService,
         authority: Arc<dyn KnowledgeAuthority>,
         library: Arc<SemanticLibraryService>,
-        profiles: LlmProfileService,
+        profiles: TransportLlm,
         profile_id: Uuid,
         transport: Arc<AnswerTransport>,
         capability: Arc<RecordingCapability>,
@@ -2639,16 +1450,8 @@ mod answer_flow_tests {
         let capability = Arc::new(RecordingCapability::new(Vec::new()));
         capability.set_evidence(vec![evidence("r1", &source_id)]);
         let transport = Arc::new(AnswerTransport::new(answer));
-        let profiles = LlmProfileService::new(
-            SettingsStore::new(directory.path().join("settings")),
-            Arc::new(InMemoryCredentialStore::new()),
-            transport.clone(),
-            LlmHostPolicy::desktop(),
-        )
-        .expect("profile service");
-        let mut draft = LlmProfileService::presets().remove(0);
-        draft.model = "answer-model".to_owned();
-        let profile = profiles.create(draft).await.expect("profile");
+        let profiles = TransportLlm::new(transport.clone());
+        let profile = profiles.add(TestProfile::default());
         Fixture {
             _directory: directory,
             knowledge: KnowledgeService::new(capability.clone()),
@@ -2933,7 +1736,7 @@ mod answer_flow_tests {
             .expect_err("revoked evidence must never be answered from");
 
         assert!(
-            matches!(error, ApplicationError::PermissionDenied),
+            matches!(error, KnowledgeError::PermissionDenied),
             "revoked evidence must be denied, got {error:?}"
         );
         assert!(
@@ -2994,7 +1797,7 @@ mod answer_flow_tests {
             .expect_err("an evicted evidence set is not answerable");
 
         match error {
-            ApplicationError::KnowledgeEvidenceRefreshRequired {
+            KnowledgeError::KnowledgeEvidenceRefreshRequired {
                 evidence_fingerprint,
             } => assert_eq!(evidence_fingerprint, first.evidence_fingerprint),
             other => panic!("expected a typed refresh-required failure, got {other:?}"),
@@ -3042,7 +1845,7 @@ mod answer_flow_tests {
             .await
             .expect_err("a cancelled answer must not generate");
 
-        assert!(matches!(error, ApplicationError::OperationCancelled));
+        assert!(matches!(error, KnowledgeError::OperationCancelled));
         assert!(fixture.transport.generations().is_empty());
         assert_eq!(fixture.capability.requests().len(), 1);
     }

@@ -1,4 +1,8 @@
 //! Authorized orchestration for whole-document, bounded summaries.
+#![allow(
+    missing_docs,
+    reason = "records and errors moved verbatim from fm-application; documented where they are consumed"
+)]
 
 use std::borrow::Cow;
 
@@ -22,16 +26,14 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::document_conversion::DocumentConversionService;
-use crate::error::ApplicationError;
-use crate::llm_profiles::locality_to_dto;
-use crate::llm_profiles::{
-    EndpointLocality, LlmProfileError, LlmProfileService, LlmTestErrorCategory,
-    normalize_endpoint_locality,
-};
+use crate::error::KnowledgeError;
+use crate::llm_gateway::KnowledgeLlm;
+use crate::llm_gateway::locality_to_dto;
 use crate::rejection::{Rejection, reason};
 use crate::semantic_library::{
     SemanticAccessContext, SemanticLibraryError, SemanticLibraryService,
 };
+use fm_llm::{EndpointLocality, LlmProfileError, LlmTestErrorCategory};
 use fm_llm::{LlmChatGeneration, LlmImageAttachment, ReplyFormat};
 use fm_transport_dto::document_summary::{SummaryAttributionDto, SummaryAttributionSourceDto};
 use fm_transport_dto::{
@@ -427,7 +429,7 @@ impl DocumentSummaryCoordinator {
         &self,
         prepared: &EphemeralDocumentSummary,
         profile_id: Option<Uuid>,
-        profiles: &LlmProfileService,
+        profiles: &dyn KnowledgeLlm,
         image_evidence: &DocumentSummaryImages,
         cancellation: &CancellationToken,
     ) -> Result<DocumentSummaryPreview, DocumentSummaryError> {
@@ -464,7 +466,7 @@ impl DocumentSummaryCoordinator {
         prepared: &EphemeralDocumentSummary,
         expected_selection_fingerprint: &str,
         profile_id: Uuid,
-        profiles: &LlmProfileService,
+        profiles: &dyn KnowledgeLlm,
         images: &[LlmImageAttachment],
         cancellation: &CancellationToken,
     ) -> Result<GeneratedSummary, DocumentSummaryError> {
@@ -489,7 +491,7 @@ impl DocumentSummaryCoordinator {
         &self,
         request: PrepareDocumentSummary,
         profile_id: Option<Uuid>,
-        profiles: &LlmProfileService,
+        profiles: &dyn KnowledgeLlm,
         image_evidence: &DocumentSummaryImages,
         cancellation: &CancellationToken,
     ) -> Result<DocumentSummaryPreview, DocumentSummaryError> {
@@ -524,7 +526,7 @@ impl DocumentSummaryCoordinator {
 
     async fn generation_budget(
         profile_id: Option<Uuid>,
-        profiles: &LlmProfileService,
+        profiles: &dyn KnowledgeLlm,
         cancellation: &CancellationToken,
     ) -> Result<Option<SummaryGenerationBudget>, DocumentSummaryError> {
         let Some(profile_id) = profile_id else {
@@ -537,9 +539,7 @@ impl DocumentSummaryCoordinator {
             .summary_context_window(profile_id, cancellation)
             .await
             .map_err(|error| {
-                if profile.preset == fm_llm::LlmPreset::Ollama
-                    && matches!(error, LlmProfileError::InvalidConfiguration)
-                {
+                if profile.ollama && matches!(error, LlmProfileError::InvalidConfiguration) {
                     DocumentSummaryError::ContextUnavailable
                 } else {
                     map_profile_error(error)
@@ -548,7 +548,6 @@ impl DocumentSummaryCoordinator {
         let input_tokens = window
             .checked_sub(
                 profile
-                    .advanced
                     .maximum_answer_tokens
                     .unwrap_or(SUMMARY_ANSWER_ROOM)
                     .min(window / 2)
@@ -560,7 +559,7 @@ impl DocumentSummaryCoordinator {
         Ok(Some(SummaryGenerationBudget {
             context_window: window,
             input_tokens,
-            maximum_output_tokens: profile.advanced.maximum_answer_tokens,
+            maximum_output_tokens: profile.maximum_answer_tokens,
             provider_limit_verified,
         }))
     }
@@ -580,7 +579,7 @@ impl DocumentSummaryCoordinator {
     pub async fn generate(
         &self,
         request: GenerateDocumentSummary,
-        profiles: &LlmProfileService,
+        profiles: &dyn KnowledgeLlm,
         cancellation: &CancellationToken,
     ) -> Result<StoredDocumentSummary, DocumentSummaryError> {
         let prepared = self
@@ -608,19 +607,17 @@ impl DocumentSummaryCoordinator {
 
     fn profile_disclosure(
         profile_id: Option<Uuid>,
-        profiles: &LlmProfileService,
+        profiles: &dyn KnowledgeLlm,
     ) -> Result<Option<SummaryProfileDisclosure>, DocumentSummaryError> {
         profile_id
             .map(|id| {
                 profiles
                     .generation_profile(id)
-                    .and_then(|profile| {
-                        Ok(SummaryProfileDisclosure {
-                            profile_id: profile.id,
-                            profile_name: profile.name,
-                            model_id: profile.model,
-                            locality: normalize_endpoint_locality(&profile.base_url)?,
-                        })
+                    .map(|profile| SummaryProfileDisclosure {
+                        profile_id: profile.id,
+                        profile_name: profile.name,
+                        model_id: profile.model,
+                        locality: profile.locality,
                     })
                     .map_err(map_profile_error)
             })
@@ -631,7 +628,7 @@ impl DocumentSummaryCoordinator {
         sources: &[SummarySourceChunk],
         kind: SummaryKind,
         profile_id: Uuid,
-        profiles: &LlmProfileService,
+        profiles: &dyn KnowledgeLlm,
         images: &[LlmImageAttachment],
         cancellation: &CancellationToken,
     ) -> Result<GeneratedSummary, DocumentSummaryError> {
@@ -649,7 +646,7 @@ impl DocumentSummaryCoordinator {
                     profile_id,
                     profiles,
                     &budget,
-                    profile.preset == fm_llm::LlmPreset::Ollama,
+                    profile.ollama,
                     cancellation,
                 )
                 .await?
@@ -686,9 +683,8 @@ impl DocumentSummaryCoordinator {
                                 Vec::new()
                             },
                             maximum_tokens: budget.maximum_output_tokens,
-                            context_window: (profile.preset == fm_llm::LlmPreset::Ollama)
-                                .then_some(budget.context_window),
-                            temperature: Some(profile.advanced.temperature),
+                            context_window: (profile.ollama).then_some(budget.context_window),
+                            temperature: Some(profile.temperature),
                             reply: ReplyFormat::Json,
                             thinking: fm_llm::ThinkingRequest::Background,
                         },
@@ -771,7 +767,7 @@ impl DocumentSummaryCoordinator {
 async fn extract_attribution(
     sources: &[SummarySourceChunk],
     profile_id: Uuid,
-    profiles: &LlmProfileService,
+    profiles: &dyn KnowledgeLlm,
     budget: &SummaryGenerationBudget,
     ollama: bool,
     cancellation: &CancellationToken,
@@ -1055,7 +1051,7 @@ fn map_profile_error(error: LlmProfileError) -> DocumentSummaryError {
 
 // --- Conversions (folded from `document_summary_mapping`) ---
 
-pub(crate) fn preview_to_dto(value: DocumentSummaryPreview) -> DocumentSummaryPreviewDto {
+pub fn preview_to_dto(value: DocumentSummaryPreview) -> DocumentSummaryPreviewDto {
     DocumentSummaryPreviewDto {
         selection_fingerprint: value.selection_fingerprint,
         representative_tokens: value.representative_tokens,
@@ -1100,7 +1096,7 @@ pub(crate) fn preview_to_dto(value: DocumentSummaryPreview) -> DocumentSummaryPr
     }
 }
 
-pub(crate) fn summary_to_dto(value: StoredDocumentSummary, stale: bool) -> DocumentSummaryDto {
+pub fn summary_to_dto(value: StoredDocumentSummary, stale: bool) -> DocumentSummaryDto {
     DocumentSummaryDto {
         record_id: value.record_id,
         source_generation: value.source_generation,
@@ -1117,7 +1113,7 @@ pub(crate) fn summary_to_dto(value: StoredDocumentSummary, stale: bool) -> Docum
     }
 }
 
-pub(crate) fn attribution_to_dto(value: SummaryAttribution) -> SummaryAttributionDto {
+pub fn attribution_to_dto(value: SummaryAttribution) -> SummaryAttributionDto {
     SummaryAttributionDto {
         value: value.value,
         source: match value.source {
@@ -1131,14 +1127,14 @@ pub(crate) fn attribution_to_dto(value: SummaryAttribution) -> SummaryAttributio
     }
 }
 
-pub(crate) fn summary_error_to_application(error: DocumentSummaryError) -> ApplicationError {
+pub fn summary_error_to_application(error: DocumentSummaryError) -> KnowledgeError {
     match error {
         DocumentSummaryError::NotFound | DocumentSummaryError::ProfileUnavailable => {
-            ApplicationError::NotFound
+            KnowledgeError::NotFound
         }
-        DocumentSummaryError::Cancelled => ApplicationError::OperationCancelled,
-        DocumentSummaryError::ConsentRequired => ApplicationError::PermissionDenied,
-        DocumentSummaryError::StaleConfirmation => ApplicationError::from(Rejection::new(
+        DocumentSummaryError::Cancelled => KnowledgeError::OperationCancelled,
+        DocumentSummaryError::ConsentRequired => KnowledgeError::PermissionDenied,
+        DocumentSummaryError::StaleConfirmation => KnowledgeError::from(Rejection::new(
             reason::SUMMARY_CONFIRMATION_STALE,
             "document summary confirmation is stale",
         )),
@@ -1147,33 +1143,33 @@ pub(crate) fn summary_error_to_application(error: DocumentSummaryError) -> Appli
         | DocumentSummaryError::SourceBudgetExceeded
         | DocumentSummaryError::SourceIncomplete
         | DocumentSummaryError::InvalidGeneration => {
-            ApplicationError::InvalidRequest(error.to_string())
+            KnowledgeError::InvalidRequest(error.to_string())
         }
         DocumentSummaryError::Unavailable | DocumentSummaryError::GenerationFailed => {
-            ApplicationError::ProviderUnavailable
+            KnowledgeError::ProviderUnavailable
         }
         DocumentSummaryError::Provider(category) => category.into_error().into(),
-        DocumentSummaryError::Storage => ApplicationError::Internal,
+        DocumentSummaryError::Storage => KnowledgeError::Internal,
     }
 }
 
 /// What the summary coordinator needs from the application for one authorized request.
-pub(crate) struct SummaryContext<'a> {
-    pub(crate) library: std::sync::Arc<SemanticLibraryService>,
+pub struct SummaryContext<'a> {
+    pub library: std::sync::Arc<SemanticLibraryService>,
     /// The consent workspace the request resolves against.
-    pub(crate) workspace_id: Uuid,
-    pub(crate) access: &'a SemanticAccessContext,
-    pub(crate) profiles: &'a LlmProfileService,
-    pub(crate) conversion: &'a DocumentConversionService,
+    pub workspace_id: Uuid,
+    pub access: &'a SemanticAccessContext,
+    pub profiles: &'a dyn KnowledgeLlm,
+    pub conversion: &'a DocumentConversionService,
 }
 
 impl DocumentSummaryCoordinator {
     /// Prepares bounded key passages and the disclosure required before generation.
-    pub(crate) async fn preview_request(
+    pub async fn preview_request(
         &self,
         context: &SummaryContext<'_>,
         request: fm_transport_dto::PreviewDocumentSummaryRequestDto,
-    ) -> Result<fm_transport_dto::DocumentSummaryPreviewDto, ApplicationError> {
+    ) -> Result<fm_transport_dto::DocumentSummaryPreviewDto, KnowledgeError> {
         let cancellation = tokio_util::sync::CancellationToken::new();
         let target = request.target;
         let image_evidence = self
@@ -1213,7 +1209,7 @@ impl DocumentSummaryCoordinator {
                 }
                 Err(error) => Err(summary_error_to_application(error)),
             },
-            Err(ApplicationError::NotFound) => {
+            Err(KnowledgeError::NotFound) => {
                 self.preview_ephemeral_target(
                     context,
                     target,
@@ -1229,11 +1225,11 @@ impl DocumentSummaryCoordinator {
     }
 
     /// Generates a summary after revalidating the preview fingerprint.
-    pub(crate) async fn generate_request(
+    pub async fn generate_request(
         &self,
         context: &SummaryContext<'_>,
         request: fm_transport_dto::GenerateDocumentSummaryRequestDto,
-    ) -> Result<fm_transport_dto::DocumentSummaryDto, ApplicationError> {
+    ) -> Result<fm_transport_dto::DocumentSummaryDto, KnowledgeError> {
         let cancellation = tokio_util::sync::CancellationToken::new();
         let target = request.target.clone();
         let kind = SummaryKind::for_uri(&target.location.uri);
@@ -1272,7 +1268,7 @@ impl DocumentSummaryCoordinator {
                     Err(error) => return Err(summary_error_to_application(error)),
                 }
             }
-            Err(ApplicationError::NotFound) => {}
+            Err(KnowledgeError::NotFound) => {}
             Err(error) => return Err(error),
         }
 
@@ -1281,14 +1277,14 @@ impl DocumentSummaryCoordinator {
     }
 
     /// Returns the current generated summary, including stale-source state.
-    pub(crate) async fn current_request(
+    pub async fn current_request(
         &self,
         context: &SummaryContext<'_>,
         request: fm_transport_dto::GetDocumentSummaryRequestDto,
-    ) -> Result<Option<fm_transport_dto::DocumentSummaryDto>, ApplicationError> {
+    ) -> Result<Option<fm_transport_dto::DocumentSummaryDto>, KnowledgeError> {
         let worker_request = match self.resolve_request(context, request.target, 1).await {
             Ok(request) => request,
-            Err(ApplicationError::NotFound) => return Ok(None),
+            Err(KnowledgeError::NotFound) => return Ok(None),
             Err(error) => return Err(error),
         };
         match self.current(&worker_request).await {
@@ -1306,7 +1302,7 @@ impl DocumentSummaryCoordinator {
         profile_id: Option<Uuid>,
         image_evidence: &DocumentSummaryImages,
         cancellation: &tokio_util::sync::CancellationToken,
-    ) -> Result<fm_transport_dto::DocumentSummaryPreviewDto, ApplicationError> {
+    ) -> Result<fm_transport_dto::DocumentSummaryPreviewDto, KnowledgeError> {
         let prepared = self
             .prepare_ephemeral_target(context, target, input_token_budget, cancellation)
             .await?;
@@ -1328,7 +1324,7 @@ impl DocumentSummaryCoordinator {
         request: fm_transport_dto::GenerateDocumentSummaryRequestDto,
         images: &[LlmImageAttachment],
         cancellation: &tokio_util::sync::CancellationToken,
-    ) -> Result<fm_transport_dto::DocumentSummaryDto, ApplicationError> {
+    ) -> Result<fm_transport_dto::DocumentSummaryDto, KnowledgeError> {
         let prepared = self
             .prepare_ephemeral_target(
                 context,
@@ -1382,7 +1378,7 @@ impl DocumentSummaryCoordinator {
         profile_id: Option<Uuid>,
         include_images: bool,
         cancellation: &tokio_util::sync::CancellationToken,
-    ) -> Result<DocumentSummaryImages, ApplicationError> {
+    ) -> Result<DocumentSummaryImages, KnowledgeError> {
         if !supports_summary_visual_evidence(&target.location.uri) {
             return Ok(DocumentSummaryImages::default());
         }
@@ -1391,10 +1387,8 @@ impl DocumentSummaryCoordinator {
         };
         let supports_vision = context
             .profiles
-            .model_capabilities(profile_id, cancellation)
-            .await
-            .map(|capabilities| capabilities.vision)
-            .unwrap_or(false);
+            .supports_vision(profile_id, cancellation)
+            .await;
         if !supports_vision {
             return Ok(DocumentSummaryImages::default());
         }
@@ -1447,10 +1441,10 @@ impl DocumentSummaryCoordinator {
         target: fm_transport_dto::DocumentSummaryTargetDto,
         input_token_budget: u32,
         cancellation: &tokio_util::sync::CancellationToken,
-    ) -> Result<EphemeralDocumentSummary, ApplicationError> {
+    ) -> Result<EphemeralDocumentSummary, KnowledgeError> {
         const MAX_SUMMARY_INPUT_TOKENS: u32 = 131_072;
         if input_token_budget == 0 || input_token_budget > MAX_SUMMARY_INPUT_TOKENS {
-            return Err(ApplicationError::from(Rejection::new(
+            return Err(KnowledgeError::from(Rejection::new(
                 reason::SUMMARY_TOKEN_BUDGET,
                 "summary input token budget is outside the supported range",
             )));
@@ -1466,18 +1460,18 @@ impl DocumentSummaryCoordinator {
             | fm_semantic_conversion::ConversionOutcome::Malformed { detail }
             | fm_semantic_conversion::ConversionOutcome::Encrypted { detail }
             | fm_semantic_conversion::ConversionOutcome::NoTextLayer { detail } => {
-                return Err(ApplicationError::InvalidRequest(detail));
+                return Err(KnowledgeError::InvalidRequest(detail));
             }
             fm_semantic_conversion::ConversionOutcome::Skipped { reason } => {
-                return Err(ApplicationError::InvalidRequest(reason.as_str().to_owned()));
+                return Err(KnowledgeError::InvalidRequest(reason.as_str().to_owned()));
             }
             fm_semantic_conversion::ConversionOutcome::OverBudget { budget, limit } => {
-                return Err(ApplicationError::InvalidRequest(format!(
+                return Err(KnowledgeError::InvalidRequest(format!(
                     "document conversion exceeds the {budget:?} limit ({limit})"
                 )));
             }
             fm_semantic_conversion::ConversionOutcome::Cancelled => {
-                return Err(ApplicationError::OperationCancelled);
+                return Err(KnowledgeError::OperationCancelled);
             }
         };
         self.prepare_ephemeral(&document, input_token_budget as usize, cancellation)
@@ -1490,11 +1484,10 @@ impl DocumentSummaryCoordinator {
         context: &SummaryContext<'_>,
         target: fm_transport_dto::DocumentSummaryTargetDto,
         input_token_budget: u32,
-    ) -> Result<fm_semantic_worker::document_summary::PrepareDocumentSummary, ApplicationError>
-    {
+    ) -> Result<fm_semantic_worker::document_summary::PrepareDocumentSummary, KnowledgeError> {
         const MAX_SUMMARY_INPUT_TOKENS: u32 = 131_072;
         if input_token_budget == 0 || input_token_budget > MAX_SUMMARY_INPUT_TOKENS {
-            return Err(ApplicationError::from(Rejection::new(
+            return Err(KnowledgeError::from(Rejection::new(
                 reason::SUMMARY_TOKEN_BUDGET,
                 "summary input token budget is outside the supported range",
             )));
@@ -1508,21 +1501,21 @@ impl DocumentSummaryCoordinator {
                 &target.location.into(),
             )
             .map_err(|error| match error {
-                SemanticLibraryError::Unavailable => ApplicationError::ProviderUnavailable,
-                SemanticLibraryError::AuthorityDenied { .. } => ApplicationError::PermissionDenied,
+                SemanticLibraryError::Unavailable => KnowledgeError::ProviderUnavailable,
+                SemanticLibraryError::AuthorityDenied { .. } => KnowledgeError::PermissionDenied,
                 SemanticLibraryError::NotFound | SemanticLibraryError::NotEnrolled => {
-                    ApplicationError::NotFound
+                    KnowledgeError::NotFound
                 }
-                _ => ApplicationError::Internal,
+                _ => KnowledgeError::Internal,
             })?
-            .ok_or(ApplicationError::NotFound)?;
+            .ok_or(KnowledgeError::NotFound)?;
         Ok(
             fm_semantic_worker::document_summary::PrepareDocumentSummary {
                 tenant_id: resolved.tenant_id,
                 library_id: resolved.library_id,
                 document_id: resolved.document_id,
                 input_token_budget: usize::try_from(input_token_budget).map_err(|_| {
-                    ApplicationError::from(Rejection::new(
+                    KnowledgeError::from(Rejection::new(
                         reason::SUMMARY_TOKEN_BUDGET,
                         "invalid token budget",
                     ))
@@ -1921,42 +1914,21 @@ mod tests {
 
     #[tokio::test]
     async fn multipass_generation_reads_every_source_and_requests_negotiated_ollama_context() {
-        use crate::llm_profiles::{
-            LlmAdvancedSettings, LlmApiCapability, LlmHostPolicy, LlmProfileDraft,
-        };
-        use fm_llm::LlmPreset;
+        use crate::test_llm::{TestProfile, TransportLlm};
 
-        let directory = tempfile::tempdir().unwrap();
         let transport = Arc::new(RecordingSummaryTransport {
             generations: Mutex::new(Vec::new()),
             cancel_after_first: Mutex::new(None),
         });
-        let profiles = LlmProfileService::new(
-            fm_settings::SettingsStore::new(directory.path().join("settings")),
-            Arc::new(fm_credentials::InMemoryCredentialStore::new()),
-            transport.clone(),
-            LlmHostPolicy::desktop(),
-        )
-        .unwrap();
-        let profile = profiles
-            .create(LlmProfileDraft {
-                name: "Local summary".into(),
-                preset: LlmPreset::Ollama,
-                base_url: "http://localhost:11434".into(),
-                deployment: None,
-                api_version: None,
-                model: "local-model".into(),
-                api_key: None,
-                advanced: LlmAdvancedSettings {
-                    context_window: 8_192,
-                    maximum_answer_tokens: Some(512),
-                    ..LlmAdvancedSettings::default()
-                },
-                capabilities: [LlmApiCapability::ChatCompletions].into(),
-                redact_filenames: true,
-            })
-            .await
-            .unwrap();
+        let profiles = TransportLlm::new(transport.clone());
+        let profile = profiles.add(TestProfile {
+            name: "Local summary",
+            model: "local-model",
+            ollama: true,
+            context_window: 8_192,
+            maximum_answer_tokens: Some(512),
+            redact_filenames: true,
+        });
         let sources = (0..9)
             .map(|index| SummarySourceChunk {
                 chunk_id: format!("source-{index}"),
@@ -2104,14 +2076,9 @@ mod tests {
                 &cancellation,
             )
             .unwrap();
-        let directory = tempfile::tempdir().unwrap();
-        let profiles = LlmProfileService::new(
-            fm_settings::SettingsStore::new(directory.path().join("settings")),
-            std::sync::Arc::new(fm_credentials::InMemoryCredentialStore::new()),
-            std::sync::Arc::new(fm_llm::ReqwestLlmProbeTransport::new()),
-            crate::llm_profiles::LlmHostPolicy::desktop(),
-        )
-        .unwrap();
+        let profiles = crate::test_llm::TransportLlm::new(std::sync::Arc::new(
+            fm_llm::ReqwestLlmProbeTransport::new(),
+        ));
 
         let result = coordinator
             .generate_ephemeral(
@@ -2153,42 +2120,21 @@ mod tests {
 
     #[tokio::test]
     async fn source_code_is_described_without_byline_extraction() {
-        use crate::llm_profiles::{
-            LlmAdvancedSettings, LlmApiCapability, LlmHostPolicy, LlmProfileDraft,
-        };
-        use fm_llm::LlmPreset;
+        use crate::test_llm::{TestProfile, TransportLlm};
 
-        let directory = tempfile::tempdir().unwrap();
         let transport = Arc::new(RecordingSummaryTransport {
             generations: Mutex::new(Vec::new()),
             cancel_after_first: Mutex::new(None),
         });
-        let profiles = LlmProfileService::new(
-            fm_settings::SettingsStore::new(directory.path().join("settings")),
-            Arc::new(fm_credentials::InMemoryCredentialStore::new()),
-            transport.clone(),
-            LlmHostPolicy::desktop(),
-        )
-        .unwrap();
-        let profile = profiles
-            .create(LlmProfileDraft {
-                name: "Local summary".into(),
-                preset: LlmPreset::Ollama,
-                base_url: "http://localhost:11434".into(),
-                deployment: None,
-                api_version: None,
-                model: "local-model".into(),
-                api_key: None,
-                advanced: LlmAdvancedSettings {
-                    context_window: 8_192,
-                    maximum_answer_tokens: Some(512),
-                    ..LlmAdvancedSettings::default()
-                },
-                capabilities: [LlmApiCapability::ChatCompletions].into(),
-                redact_filenames: true,
-            })
-            .await
-            .unwrap();
+        let profiles = TransportLlm::new(transport.clone());
+        let profile = profiles.add(TestProfile {
+            name: "Local summary",
+            model: "local-model",
+            ollama: true,
+            context_window: 8_192,
+            maximum_answer_tokens: Some(512),
+            redact_filenames: true,
+        });
         let sources = vec![SummarySourceChunk {
             chunk_id: "code-0".into(),
             text: "fn main() { run(); }".into(),

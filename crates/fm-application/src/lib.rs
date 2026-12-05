@@ -6,14 +6,15 @@
 //! this crate, which is what guarantees the two behave identically.
 
 pub use fm_knowledge::{
-    KnowledgeError, Rejection, corpus_theme_export, document_conversion, knowledge, knowledge_dsl,
-    knowledge_evidence_cache, knowledge_release, rag_query_planning, rejection, semantic,
-    semantic_components, semantic_hardening, semantic_indexing, semantic_ingestion,
-    semantic_library, semantic_model_change, semantic_ocr, semantic_ocr_mapping,
-    semantic_residency, semantic_vocabulary,
+    KnowledgeError, Rejection, corpus_theme_export, corpus_themes, document_conversion,
+    document_summary, knowledge, knowledge_answer, knowledge_dsl, knowledge_evidence_cache,
+    knowledge_mapping, knowledge_release, knowledge_search, knowledge_service, rag,
+    rag_query_planning, rejection, semantic, semantic_components, semantic_hardening,
+    semantic_indexing, semantic_ingestion, semantic_library, semantic_model_change, semantic_ocr,
+    semantic_ocr_mapping, semantic_residency, semantic_vocabulary,
 };
 #[cfg(feature = "evaluation")]
-pub use fm_knowledge::{semantic_evaluation, semantic_production_evaluation};
+pub use fm_knowledge::{knowledge_evaluation, semantic_evaluation, semantic_production_evaluation};
 mod action;
 mod action_invoker;
 mod agent_host;
@@ -26,13 +27,11 @@ mod chat_conversations;
 mod checksum_coordinator;
 mod connection_facade;
 mod content_streaming;
-pub mod corpus_themes;
 pub mod diagnostics;
 mod directory;
 mod disk_usage;
 mod disk_usage_cleanup;
 mod disk_usage_coordinator;
-pub mod document_summary;
 mod docx_preview;
 mod error;
 mod file_assistant;
@@ -53,12 +52,8 @@ mod image_metadata;
 mod image_metadata_edit;
 mod image_prompts;
 mod image_summary;
-mod knowledge_answer;
-#[cfg(feature = "evaluation")]
-pub mod knowledge_evaluation;
-mod knowledge_mapping;
-pub mod knowledge_search;
-mod knowledge_service;
+#[cfg(test)]
+mod knowledge_service_tests;
 mod link_doctor;
 mod link_extract;
 mod link_operation;
@@ -91,7 +86,6 @@ mod path_expansion;
 mod platform_mapping;
 mod plugin_manager;
 mod pptx_preview;
-pub mod rag;
 mod remote_terminal;
 mod s3;
 mod search_comparison_coordinator;

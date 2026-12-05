@@ -16,7 +16,7 @@ evaluation = ["fm-knowledge/evaluation"]
 # Runs the knowledge-retrieval evaluation over the real native Zvec dense and
 # full-text indexes. Off by default: the official SDK dynamically links Zvec and
 # downloads a native artifact at build time unless ZVEC_LIB_DIR is supplied.
-zvec = ["evaluation", "fm-semantic-worker/zvec"]
+zvec = ["evaluation", "fm-knowledge/zvec"]
 # Opt-in installed-worker integration probe; normal application builds stay E5-only.
 gemma-native = ["fm-semantic-worker/gemma-native"]
 

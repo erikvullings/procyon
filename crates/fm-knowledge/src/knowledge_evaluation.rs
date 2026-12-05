@@ -2453,7 +2453,8 @@ mod tests {
     use super::*;
     use crate::knowledge_search::UnavailableKnowledgeRetrievalCapability;
 
-    const CORPUS: &str = include_str!("../tests/fixtures/knowledge-retrieval-corpus-v1.json");
+    const CORPUS: &str =
+        include_str!("../../fm-application/tests/fixtures/knowledge-retrieval-corpus-v1.json");
     const REPORT: &str = include_str!("../../../docs/evaluations/knowledge-retrieval-v1.json");
     /// Backend identity recorded by the native Zvec run.
     #[cfg(feature = "zvec")]

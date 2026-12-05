@@ -83,10 +83,12 @@ fn workspace_crates_respect_the_documented_layering() {
 }
 
 /// Workspace crates `fm-knowledge` may depend on (task 0378). It stays below `fm-application`:
-/// no host, no application service, and no LLM access; generation is injected by the caller.
-const FM_KNOWLEDGE_ALLOWED_DEPENDENCIES: [&str; 14] = [
+/// no host and no application service. Language-model access goes through the `KnowledgeLlm` trait, which
+/// the application implements; `fm-llm` is allowed only for its provider-neutral request and error types.
+const FM_KNOWLEDGE_ALLOWED_DEPENDENCIES: [&str; 15] = [
     "fm-domain",
     "fm-events",
+    "fm-llm",
     "fm-platform",
     "fm-semantic-components",
     "fm-semantic-conversion",

@@ -1,6 +1,6 @@
 # 0378 Extract the knowledge, semantic and RAG cluster into fm-knowledge
 
-Status: in-progress
+Status: done
 Priority: medium
 Subsystem: backend, semantic
 Depends on: 0375, 0377
@@ -39,7 +39,19 @@ and has no enforced boundary.
 - `workspace_architecture`: layers updated, plus `fm_knowledge_depends_only_on_the_semantic_and_contract_crates`.
 - Measured: `cargo check -p fm-application --lib` after appending a comment to `service/files.rs` (warm cache, same machine):
   before 18.4 / 15.0 / 34.1 / 37.4 / 17.9 / 13.5 s (median ~18 s, noisy); after 8.5 / 9.3 / 8.1 s.
-- Left (slice 2): introduce a small error type or move `ApplicationError`/`Rejection` below, and an LLM-generation trait in
-  `fm-knowledge` (implemented by `LlmProfileService`), then move `rag`, `rag_query_planning`, `document_summary`,
-  `document_conversion`, `knowledge_*`, `corpus_*`, `semantic_vocabulary`. The `zvec` feature still lives on fm-application
-  (`knowledge_evaluation` has not moved); `gemma-native` still forwards to `fm-semantic-worker` only.
+- Slice 2 done. Error seam: `KnowledgeError` (fm-knowledge) maps to `ApplicationError` by `From`; `Rejection` and the `reason` codes
+  moved with it, and `RejectionExt::into_platform` stays in fm-application. LLM seam: `LlmProfileError`, `EndpointLocality` and
+  `LlmTestErrorCategory` moved into `fm-llm`; `fm_knowledge::llm_gateway::KnowledgeLlm` (profile lookup, summary context window,
+  vision support, generate) is implemented by `LlmProfileService`, so no knowledge code sees profiles, consent or host policy.
+  VFS reads need no new trait: the crate already depends on `fm-vfs`, which is the provider trait.
+- Moved: `rag`, `rag_query_planning`, `document_summary`, `document_conversion`, `knowledge_answer`, `knowledge_search`,
+  `knowledge_mapping`, `knowledge_service`, `knowledge_evaluation` (evaluation-gated), `corpus_themes`, `corpus_theme_export`,
+  `semantic_vocabulary`, `knowledge_evidence_cache`, `rejection`. `fm-knowledge` is ~41k lines, `fm-application` ~56k.
+  `FileManagerService` facade tests moved to `fm-application/src/knowledge_service_tests.rs`; moved tests use a `TransportLlm` double
+  (`fm-knowledge/src/test_llm.rs`) over the existing transport fakes instead of the real profile service.
+- Features: `zvec` now lives on fm-knowledge and fm-application forwards it (`cargo tree --features zvec` resolves `zvec-rust`);
+  `gemma-native` still forwards to `fm-semantic-worker` directly, which is where it takes effect.
+- `workspace_architecture` allows `fm-llm` for fm-knowledge (request and error types only).
+- Measured after slice 2 (same method as above): 7.3 / 7.4 / 7.3 s, down from ~18 s before the extraction.
+- Caveats: the moved modules carry file-level `allow(missing_docs)` (records moved verbatim); items became `pub` rather than
+  `pub(crate)` because fm-application consumes them across the crate boundary.

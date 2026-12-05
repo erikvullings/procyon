@@ -12,11 +12,14 @@ default = []
 # release builds leave them out. Tests and examples enable them through the self
 # dev-dependency below.
 evaluation = []
+# Runs the knowledge-retrieval evaluation over the real native Zvec dense and full-text indexes.
+zvec = ["evaluation", "fm-semantic-worker/zvec"]
 
 [dependencies]
 async-trait.workspace = true
 fm-domain.workspace = true
 fm-events.workspace = true
+fm-llm.workspace = true
 fm-platform.workspace = true
 fm-semantic-components.workspace = true
 fm-semantic-conversion.workspace = true
@@ -31,6 +34,7 @@ fm-vfs.workspace = true
 fm-vfs-local.workspace = true
 lopdf.workspace = true
 serde.workspace = true
+chrono.workspace = true
 image.workspace = true
 quick-xml.workspace = true
 zip.workspace = true

@@ -2,6 +2,10 @@
 //!
 //! Retrieval fields and answer-only fields are mapped separately: nothing from
 //! the answer half of a draft can reach a planned search.
+#![allow(
+    missing_docs,
+    reason = "records and errors moved verbatim from fm-application; documented where they are consumed"
+)]
 
 use crate::rejection::{Rejection, reason};
 use std::collections::HashMap;
@@ -23,7 +27,7 @@ use fm_transport_dto::{
     KnowledgeSearchTraceDto, KnowledgeTracedQueryDto,
 };
 
-use crate::error::ApplicationError;
+use crate::error::KnowledgeError;
 use crate::knowledge::{
     KnowledgeAction, KnowledgeAnswerDepth, KnowledgeAnswerRequest, KnowledgeCapabilities,
     KnowledgeNeed, KnowledgeOutputFormat, KnowledgeScopeSelector, KnowledgeSearchOptions,
@@ -41,7 +45,7 @@ use crate::knowledge_search::{
     KnowledgeEvidenceRanking, KnowledgeSearchCoverage, reasons_for_contributions,
 };
 
-pub(crate) const fn need_from_dto(need: KnowledgeNeedDto) -> KnowledgeNeed {
+pub const fn need_from_dto(need: KnowledgeNeedDto) -> KnowledgeNeed {
     match need {
         KnowledgeNeedDto::Overview => KnowledgeNeed::Overview,
         KnowledgeNeedDto::Definition => KnowledgeNeed::Definition,
@@ -55,7 +59,7 @@ pub(crate) const fn need_from_dto(need: KnowledgeNeedDto) -> KnowledgeNeed {
     }
 }
 
-pub(crate) const fn need_to_dto(need: KnowledgeNeed) -> KnowledgeNeedDto {
+pub const fn need_to_dto(need: KnowledgeNeed) -> KnowledgeNeedDto {
     match need {
         KnowledgeNeed::Overview => KnowledgeNeedDto::Overview,
         KnowledgeNeed::Definition => KnowledgeNeedDto::Definition,
@@ -69,7 +73,7 @@ pub(crate) const fn need_to_dto(need: KnowledgeNeed) -> KnowledgeNeedDto {
     }
 }
 
-pub(crate) const fn action_from_dto(action: KnowledgeActionDto) -> KnowledgeAction {
+pub const fn action_from_dto(action: KnowledgeActionDto) -> KnowledgeAction {
     match action {
         KnowledgeActionDto::Explain => KnowledgeAction::Explain,
         KnowledgeActionDto::Learn => KnowledgeAction::Learn,
@@ -80,7 +84,7 @@ pub(crate) const fn action_from_dto(action: KnowledgeActionDto) -> KnowledgeActi
     }
 }
 
-pub(crate) const fn action_to_dto(action: KnowledgeAction) -> KnowledgeActionDto {
+pub const fn action_to_dto(action: KnowledgeAction) -> KnowledgeActionDto {
     match action {
         KnowledgeAction::Explain => KnowledgeActionDto::Explain,
         KnowledgeAction::Learn => KnowledgeActionDto::Learn,
@@ -125,7 +129,7 @@ const fn depth_to_dto(depth: KnowledgeAnswerDepth) -> KnowledgeAnswerDepthDto {
     }
 }
 
-pub(crate) const fn mode_from_dto(mode: KnowledgeRetrievalModeDto) -> RetrievalMode {
+pub const fn mode_from_dto(mode: KnowledgeRetrievalModeDto) -> RetrievalMode {
     match mode {
         KnowledgeRetrievalModeDto::Hybrid => RetrievalMode::Hybrid,
         KnowledgeRetrievalModeDto::FullText => RetrievalMode::FullText,
@@ -169,7 +173,7 @@ const fn fallback_to_dto(reason: RouteFallbackReason) -> KnowledgeRouteFallbackR
     }
 }
 
-pub(crate) const fn route_outcome_to_dto(outcome: RouteOutcome) -> KnowledgeRouteOutcomeDto {
+pub const fn route_outcome_to_dto(outcome: RouteOutcome) -> KnowledgeRouteOutcomeDto {
     KnowledgeRouteOutcomeDto {
         requested: route_to_dto(outcome.requested),
         applied: route_to_dto(outcome.applied),
@@ -180,9 +184,7 @@ pub(crate) const fn route_outcome_to_dto(outcome: RouteOutcome) -> KnowledgeRout
     }
 }
 
-pub(crate) const fn capabilities_to_dto(
-    capabilities: KnowledgeCapabilities,
-) -> KnowledgeCapabilitiesDto {
+pub const fn capabilities_to_dto(capabilities: KnowledgeCapabilities) -> KnowledgeCapabilitiesDto {
     KnowledgeCapabilitiesDto {
         full_text: capabilities.full_text,
         semantic: capabilities.semantic,
@@ -190,7 +192,7 @@ pub(crate) const fn capabilities_to_dto(
     }
 }
 
-pub(crate) fn coverage_to_dto(coverage: KnowledgeSearchCoverage) -> KnowledgeCoverageDto {
+pub fn coverage_to_dto(coverage: KnowledgeSearchCoverage) -> KnowledgeCoverageDto {
     KnowledgeCoverageDto {
         eligible: coverage.eligible,
         indexed: coverage.indexed,
@@ -209,9 +211,9 @@ pub(crate) fn coverage_to_dto(coverage: KnowledgeSearchCoverage) -> KnowledgeCov
 /// A `root` or `workspace` selector without an identity is a malformed request,
 /// not a request for the whole library: silently widening it would search
 /// everything the caller is enrolled in instead of the one scope they named.
-pub(crate) fn selector_from_dto(
+pub fn selector_from_dto(
     selector: &KnowledgeScopeSelectorDto,
-) -> Result<KnowledgeScopeSelector, ApplicationError> {
+) -> Result<KnowledgeScopeSelector, KnowledgeError> {
     let id = selector
         .id
         .as_deref()
@@ -229,12 +231,12 @@ pub(crate) fn selector_from_dto(
                 workspace_id: workspace_id.to_owned(),
             })
         }
-        (KnowledgeScopeSelectorKindDto::Root, None) => Err(ApplicationError::from(Rejection::new(
+        (KnowledgeScopeSelectorKindDto::Root, None) => Err(KnowledgeError::from(Rejection::new(
             reason::SCOPE_ROOT_INVALID,
             "root knowledge scope selector requires a root id",
         ))),
         (KnowledgeScopeSelectorKindDto::Workspace, None) => {
-            Err(ApplicationError::from(Rejection::new(
+            Err(KnowledgeError::from(Rejection::new(
                 reason::KNOWLEDGE_SCOPE_WORKSPACE,
                 "workspace knowledge scope selector requires a workspace id",
             )))
@@ -259,9 +261,9 @@ fn selector_to_dto(selector: &KnowledgeScopeSelector) -> KnowledgeScopeSelectorD
     }
 }
 
-pub(crate) fn draft_from_dto(
+pub fn draft_from_dto(
     draft: &KnowledgeQueryDraftDto,
-) -> Result<KnowledgeQueryDraft, ApplicationError> {
+) -> Result<KnowledgeQueryDraft, KnowledgeError> {
     Ok(KnowledgeQueryDraft {
         about: draft.about.clone(),
         needs: draft.needs.iter().copied().map(need_from_dto).collect(),
@@ -279,7 +281,7 @@ pub(crate) fn draft_from_dto(
     })
 }
 
-pub(crate) fn draft_to_dto(draft: &KnowledgeQueryDraft) -> KnowledgeQueryDraftDto {
+pub fn draft_to_dto(draft: &KnowledgeQueryDraft) -> KnowledgeQueryDraftDto {
     KnowledgeQueryDraftDto {
         about: draft.about.clone(),
         needs: draft.needs.iter().copied().map(need_to_dto).collect(),
@@ -294,7 +296,7 @@ pub(crate) fn draft_to_dto(draft: &KnowledgeQueryDraft) -> KnowledgeQueryDraftDt
 }
 
 /// Lists the answer-only fields a draft carries, which retrieval never reads.
-pub(crate) fn excluded_fields(draft: &KnowledgeQueryDraft) -> Vec<KnowledgeExcludedFieldDto> {
+pub fn excluded_fields(draft: &KnowledgeQueryDraft) -> Vec<KnowledgeExcludedFieldDto> {
     let mut fields = Vec::new();
     if let Some(action) = draft.action {
         fields.push(KnowledgeExcludedFieldDto {
@@ -391,7 +393,7 @@ fn ambiguity_to_dto(ambiguity: &KnowledgeParseAmbiguity) -> KnowledgeParseAmbigu
     }
 }
 
-pub(crate) fn interpretation_to_dto(parse: &KnowledgeDslParse) -> KnowledgeQueryInterpretationDto {
+pub fn interpretation_to_dto(parse: &KnowledgeDslParse) -> KnowledgeQueryInterpretationDto {
     KnowledgeQueryInterpretationDto {
         draft: draft_to_dto(&parse.draft),
         confidence: confidence_to_dto(parse.confidence),
@@ -403,7 +405,7 @@ pub(crate) fn interpretation_to_dto(parse: &KnowledgeDslParse) -> KnowledgeQuery
     }
 }
 
-pub(crate) fn options_from_dto(options: KnowledgeSearchOptionsDto) -> KnowledgeSearchOptions {
+pub fn options_from_dto(options: KnowledgeSearchOptionsDto) -> KnowledgeSearchOptions {
     KnowledgeSearchOptions {
         maximum_searches: options.maximum_searches as usize,
         candidate_limit: options.candidate_limit as usize,
@@ -416,7 +418,7 @@ pub(crate) fn options_from_dto(options: KnowledgeSearchOptionsDto) -> KnowledgeS
     }
 }
 
-pub(crate) fn options_to_dto(options: KnowledgeSearchOptions) -> KnowledgeSearchOptionsDto {
+pub fn options_to_dto(options: KnowledgeSearchOptions) -> KnowledgeSearchOptionsDto {
     KnowledgeSearchOptionsDto {
         maximum_searches: u32::try_from(options.maximum_searches).unwrap_or(u32::MAX),
         candidate_limit: u32::try_from(options.candidate_limit).unwrap_or(u32::MAX),
@@ -478,7 +480,7 @@ fn reason_to_dto(reason: KnowledgeSearchReason) -> KnowledgeSearchReasonDto {
     }
 }
 
-pub(crate) fn plan_to_dto(
+pub fn plan_to_dto(
     plan: &KnowledgeSearchPlan,
     scope: KnowledgeScopeDto,
     scope_label: String,
@@ -521,7 +523,7 @@ fn contribution_to_dto(contribution: RankContribution) -> KnowledgeRankContribut
     }
 }
 
-pub(crate) fn evidence_to_dto(
+pub fn evidence_to_dto(
     evidence: KnowledgeEvidence,
     plan: &KnowledgeSearchPlan,
     rankings: &HashMap<String, KnowledgeEvidenceRanking>,
@@ -578,7 +580,7 @@ pub(crate) fn evidence_to_dto(
     }
 }
 
-pub(crate) fn trace_to_dto(trace: &RetrievalTrace) -> KnowledgeSearchTraceDto {
+pub fn trace_to_dto(trace: &RetrievalTrace) -> KnowledgeSearchTraceDto {
     KnowledgeSearchTraceDto {
         rank_constant: trace.rank_constant,
         queries: trace
@@ -597,7 +599,7 @@ pub(crate) fn trace_to_dto(trace: &RetrievalTrace) -> KnowledgeSearchTraceDto {
 ///
 /// Bounds are enforced by [`crate::knowledge::KnowledgeAnswerRequest::validate`]
 /// downstream; this mapping never copies an answer field into retrieval.
-pub(crate) fn answer_request_from_dto(
+pub fn answer_request_from_dto(
     request: &fm_transport_dto::GenerateKnowledgeAnswerRequestDto,
 ) -> KnowledgeAnswerRequest {
     KnowledgeAnswerRequest {
@@ -616,7 +618,7 @@ pub(crate) fn answer_request_from_dto(
 /// The label is derived from the displayed position rather than from anything
 /// the model or the worker produced, so citations stay stable and always name
 /// evidence the user already inspected.
-pub(crate) fn answer_evidence_from_dto(
+pub fn answer_evidence_from_dto(
     index: usize,
     evidence: &KnowledgeEvidenceDto,
     indexed_content_hash: String,
@@ -640,7 +642,7 @@ pub(crate) fn answer_evidence_from_dto(
     }
 }
 
-pub(crate) fn answer_to_dto(
+pub fn answer_to_dto(
     request_id: uuid::Uuid,
     answer: KnowledgeAnswer,
 ) -> fm_transport_dto::KnowledgeAnswerDto {
@@ -649,7 +651,7 @@ pub(crate) fn answer_to_dto(
         evidence_fingerprint: answer.evidence_fingerprint,
         profile_id: answer.profile_id,
         profile_name: answer.profile_name,
-        locality: crate::llm_profiles::locality_to_dto(answer.locality),
+        locality: crate::llm_gateway::locality_to_dto(answer.locality),
         text: answer.text,
         citations: answer
             .citations
@@ -679,24 +681,22 @@ pub(crate) fn answer_to_dto(
 /// A missing, evicted, or mismatched evidence set is reported as its own
 /// machine-matchable code so a host can offer an explicit refresh instead of
 /// guessing from a generic invalid-request failure.
-pub(crate) fn answer_error_to_application(error: KnowledgeAnswerError) -> ApplicationError {
+pub fn answer_error_to_application(error: KnowledgeAnswerError) -> KnowledgeError {
     match error {
-        KnowledgeAnswerError::InvalidRequest(message) => ApplicationError::InvalidRequest(message),
+        KnowledgeAnswerError::InvalidRequest(message) => KnowledgeError::InvalidRequest(message),
         KnowledgeAnswerError::RefreshRequired {
             evidence_fingerprint,
-        } => ApplicationError::KnowledgeEvidenceRefreshRequired {
+        } => KnowledgeError::KnowledgeEvidenceRefreshRequired {
             evidence_fingerprint,
         },
         KnowledgeAnswerError::AuthorizationUnavailable
-        | KnowledgeAnswerError::ProfileUnavailable => ApplicationError::ProviderUnavailable,
+        | KnowledgeAnswerError::ProfileUnavailable => KnowledgeError::ProviderUnavailable,
         KnowledgeAnswerError::EvidenceRevoked | KnowledgeAnswerError::ConsentRequired => {
-            ApplicationError::PermissionDenied
+            KnowledgeError::PermissionDenied
         }
-        KnowledgeAnswerError::DuplicateRequest => {
-            ApplicationError::InvalidRequest(error.to_string())
-        }
-        KnowledgeAnswerError::Cancelled => ApplicationError::OperationCancelled,
-        KnowledgeAnswerError::GenerationFailed => ApplicationError::Internal,
+        KnowledgeAnswerError::DuplicateRequest => KnowledgeError::InvalidRequest(error.to_string()),
+        KnowledgeAnswerError::Cancelled => KnowledgeError::OperationCancelled,
+        KnowledgeAnswerError::GenerationFailed => KnowledgeError::Internal,
         // Keeps the reason (model missing, unreachable, timeout) so the UI can say what to fix.
         KnowledgeAnswerError::Provider(category) => category.into_error().into(),
     }

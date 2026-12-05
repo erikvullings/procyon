@@ -3189,10 +3189,12 @@ name = "fm-knowledge"
 version = "0.8.0-11"
 dependencies = [
  "async-trait",
+ "chrono",
  "ferrodoc",
  "fm-domain",
  "fm-events",
  "fm-knowledge",
+ "fm-llm",
  "fm-platform",
  "fm-semantic-components",
  "fm-semantic-conversion",

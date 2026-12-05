@@ -146,8 +146,9 @@ responsibility. Do not move logic back into the facade or let capability service
 ### Semantic worker boundary
 
 `fm-knowledge` (layer 4, below `fm-application`) owns the semantic subsystem's library consent, indexing, OCR remediation and
-managed-component services plus the knowledge models and rule-based query language; `fm-application` re-exports its modules
-and keeps composition and DTO mapping (task 0378, still moving: RAG, summaries and the knowledge service stay for now).
+managed-component services, the knowledge models and query language, RAG, summaries and the knowledge service; `fm-application`
+re-exports its modules and keeps composition and DTO mapping (task 0378). It reaches a model only through the `KnowledgeLlm` trait
+(implemented by `LlmProfileService`) and reports `KnowledgeError`, which `fm-application` maps to `ApplicationError`.
 Evaluation harnesses sit behind the `evaluation` feature, which tests and examples enable (task 0379).
 
 `fm-semantic-protocol` generates the versioned protobuf messages used by both sides of the boundary.
