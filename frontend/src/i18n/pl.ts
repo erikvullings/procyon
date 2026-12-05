@@ -2927,6 +2927,7 @@ export const pl = {
     unableToLoad: 'Nie można wczytać pliku',
     saveFailed: 'Zapis nie powiódł się',
     invalidJson: 'Nieprawidłowy JSON pozostaje niezmieniony.',
+    wrapLines: 'Zawijaj wiersze',
   },
   archiveCreate: {
     moveTitle: 'Przenieś do archiwum',

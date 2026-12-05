@@ -2942,6 +2942,7 @@ export const pt = {
     unableToLoad: 'Não é possível carregar o ficheiro',
     saveFailed: 'Falha ao guardar',
     invalidJson: 'O JSON inválido permanece inalterado.',
+    wrapLines: 'Quebra de linha',
   },
   archiveCreate: {
     moveTitle: 'Mover para arquivo',

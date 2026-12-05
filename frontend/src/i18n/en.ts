@@ -2875,6 +2875,7 @@ export const en = {
     unableToLoad: 'Unable to load file',
     saveFailed: 'Save failed',
     invalidJson: 'Invalid JSON remains unchanged.',
+    wrapLines: 'Wrap lines',
   },
   archiveCreate: {
     moveTitle: 'Move to archive',

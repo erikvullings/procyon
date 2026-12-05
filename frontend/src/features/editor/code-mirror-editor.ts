@@ -31,6 +31,8 @@ export interface CodeMirrorEditorAttrs {
   readonly content: string;
   readonly language?: Extension;
   readonly readOnly?: boolean;
+  /** Wraps long lines instead of scrolling sideways. */
+  readonly lineWrapping?: boolean;
   readonly extensions?: readonly Extension[];
   readonly onChange?: (content: string) => void;
   readonly onSave?: () => void;
@@ -109,6 +111,9 @@ export const CodeMirrorEditor: FactoryComponent<CodeMirrorEditorAttrs> = () => {
         fontFamily: 'var(--fm-font-mono)',
         fontSize: 'var(--fm-font-size)',
       },
+      // CodeMirror's base theme draws a dotted focus outline that overpaints the header's border
+      // above it; the caret and the pane cursor already show where focus is.
+      '&.cm-focused': { outline: 'none' },
       '.cm-scroller': { fontFamily: 'var(--fm-font-mono)' },
       '.cm-content': { caretColor: 'var(--fm-accent)' },
       '.cm-cursor, .cm-dropCursor': { borderLeftColor: 'var(--fm-accent)' },
@@ -259,6 +264,7 @@ export const CodeMirrorEditor: FactoryComponent<CodeMirrorEditorAttrs> = () => {
           ]),
           keymap.of(searchKeymap),
         ]),
+    ...(attrs.lineWrapping === true ? [EditorView.lineWrapping] : []),
     EditorState.readOnly.of(attrs.readOnly === true),
     // Always DOM-editable (contenteditable), even in read-only mode: `readOnly` above already
     // blocks every edit transaction, so this only controls whether the content is selectable.

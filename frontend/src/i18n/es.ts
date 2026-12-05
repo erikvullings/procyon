@@ -2938,6 +2938,7 @@ export const es = {
     unableToLoad: 'No se puede cargar el archivo',
     saveFailed: 'Error al guardar',
     invalidJson: 'El JSON no válido permanece sin cambios.',
+    wrapLines: 'Ajustar líneas',
   },
   archiveCreate: {
     moveTitle: 'Mover a archivo comprimido',

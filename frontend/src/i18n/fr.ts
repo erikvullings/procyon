@@ -2955,6 +2955,7 @@ export const fr = {
     unableToLoad: 'Impossible de charger le fichier',
     saveFailed: "Échec de l'enregistrement",
     invalidJson: 'Le JSON non valide reste inchangé.',
+    wrapLines: 'Retour à la ligne',
   },
   archiveCreate: {
     moveTitle: 'Déplacer vers une archive',

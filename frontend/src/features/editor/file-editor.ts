@@ -2,8 +2,8 @@ import { linter } from '@codemirror/lint';
 import m, { type Component, type FactoryComponent } from 'mithril';
 import { FlatButton, IconButton } from 'mithril-materialized';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
-import { sparklesIcon } from '../../components/tabler-icons';
-import { tooltip } from '../../components/tooltip';
+import { deviceFloppyIcon, sparklesIcon, textWrapIcon } from '../../components/tabler-icons';
+import { labelWithBinding, tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
 import type { PaneId } from '../../models';
 import { looksLikeGeoJson } from '../geo/geo-document';
@@ -210,11 +210,35 @@ export const FileEditor: Component<FileEditorAttrs> = {
                 ),
               )
             : undefined,
-          m(FlatButton, {
-            label: state.saving ? t('editor', 'saving') : t('editor', 'save'),
-            disabled: !state.dirty || state.saving,
-            onclick: () => void controller.save(),
-          }),
+          // Wrapping only applies to the text view.
+          state.mapMode === true || (state.language === 'markdown' && state.previewVisible)
+            ? undefined
+            : tooltip(
+                t('editor', 'wrapLines'),
+                m(
+                  IconButton,
+                  {
+                    className: `fm-file-editor-icon-button${state.lineWrap === true ? ' is-on' : ''}`,
+                    'aria-label': t('editor', 'wrapLines'),
+                    'aria-pressed': String(state.lineWrap === true),
+                    onclick: () => controller.toggleLineWrap(),
+                  },
+                  textWrapIcon({ size: 16 }),
+                ),
+              ),
+          tooltip(
+            labelWithBinding(state.saving ? t('editor', 'saving') : t('editor', 'save'), 'CTRL+S'),
+            m(
+              IconButton,
+              {
+                className: 'fm-file-editor-icon-button fm-file-editor-save',
+                'aria-label': t('editor', 'save'),
+                disabled: !state.dirty || state.saving,
+                onclick: () => void controller.save(),
+              },
+              deviceFloppyIcon({ size: 16 }),
+            ),
+          ),
           // The editor is its own tab, which carries the close button, like every other tab.
           attrs.onNewTab === undefined ? undefined : newTabButton(attrs.onNewTab),
         ]),
@@ -271,6 +295,7 @@ export const FileEditor: Component<FileEditorAttrs> = {
                   onChange: (content) => controller.setContent(content),
                   onSave: () => void controller.save(),
                   onCursorChange: (offset) => controller.setCursor(offset),
+                  lineWrapping: state.lineWrap === true,
                   ...(state.initialSelection === undefined
                     ? {}
                     : { selection: state.initialSelection }),

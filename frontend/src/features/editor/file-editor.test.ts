@@ -24,6 +24,7 @@ function controller(): FileEditorController {
     reload: vi.fn().mockResolvedValue(undefined),
     formatJson: vi.fn(),
     togglePreview: vi.fn(),
+    toggleLineWrap: vi.fn(),
     toggleMapMode: vi.fn(),
     requestClose: vi.fn().mockReturnValue(true),
     cancelClose: vi.fn(),
@@ -61,6 +62,22 @@ afterEach(() => {
 });
 
 describe('FileEditor', () => {
+  it('toggles line wrapping from an icon button and hides it in the markdown preview', () => {
+    const wrapController = controller();
+    m.mount(root, {
+      view: () =>
+        m(FileEditor, { state: state(false), controller: wrapController, onClose: vi.fn() }),
+    });
+    const wrap = root.querySelector<HTMLButtonElement>('.fm-file-editor-icon-button[aria-pressed]');
+    wrap?.click();
+    expect(wrapController.toggleLineWrap).toHaveBeenCalledOnce();
+
+    m.mount(root, {
+      view: () => m(FileEditor, { state: state(true), controller: controller(), onClose: vi.fn() }),
+    });
+    expect(root.querySelector('.fm-file-editor-icon-button[aria-pressed]')).toBeNull();
+  });
+
   it('replaces the editor with the markdown preview instead of splitting the pane', () => {
     m.mount(root, {
       view: () => m(FileEditor, { state: state(true), controller: controller(), onClose: vi.fn() }),
@@ -264,7 +281,7 @@ describe('FileEditor', () => {
       expect(root.querySelector('.fm-geo-editor')).not.toBeNull();
       expect(root.querySelector('.cm-editor')).toBeNull();
       expect(root.querySelector('.fm-file-editor-header')?.textContent).toContain('Text');
-      expect(root.querySelector('.fm-file-editor-header')?.textContent).toContain('Save');
+      expect(root.querySelector('.fm-file-editor-save')).not.toBeNull();
     });
 
     it('does not offer the map for ordinary JSON or without a map client', () => {

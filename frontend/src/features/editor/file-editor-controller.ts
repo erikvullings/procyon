@@ -20,6 +20,8 @@ export type FileEditorState =
       readonly saving: boolean;
       readonly previewHtml?: string;
       readonly previewVisible: boolean;
+      /** Soft-wraps long lines instead of scrolling sideways; remembered across editors. */
+      readonly lineWrap?: boolean;
       readonly conflict: boolean;
       readonly closePending: boolean;
       /** The GeoJSON map editor replaces the text view (task 0278). */
@@ -35,6 +37,8 @@ export interface FileEditorController {
   reload(): Promise<void>;
   formatJson(): void;
   togglePreview(): void;
+  /** Turns soft line wrapping on or off (remembered for the next editor). */
+  toggleLineWrap(): void;
   /** Switches a GeoJSON file between the text editor and the map editor (task 0278). */
   toggleMapMode(): void;
   requestClose(): boolean;
@@ -111,6 +115,7 @@ export function createFileEditorController(options: {
         dirty: false,
         saving: false,
         previewVisible: false,
+        lineWrap: storedLineWrap(),
         ...(language === 'markdown' ? { previewHtml: safeMarkdownHtml(loaded.content) } : {}),
         conflict: false,
         closePending: false,
@@ -180,6 +185,12 @@ export function createFileEditorController(options: {
   const togglePreview = () => {
     if (state.status === 'ready') publish({ ...state, previewVisible: !state.previewVisible });
   };
+  const toggleLineWrap = () => {
+    if (state.status !== 'ready') return;
+    const lineWrap = state.lineWrap !== true;
+    storeLineWrap(lineWrap);
+    publish({ ...state, lineWrap });
+  };
   const toggleMapMode = () => {
     if (state.status === 'ready') publish({ ...state, mapMode: state.mapMode !== true });
   };
@@ -198,6 +209,7 @@ export function createFileEditorController(options: {
     reload,
     formatJson,
     togglePreview,
+    toggleLineWrap,
     toggleMapMode,
     requestClose,
     cancelClose,
@@ -212,4 +224,22 @@ export function createFileEditorController(options: {
       if (previewTimer !== undefined) clearTimeout(previewTimer);
     },
   };
+}
+
+const LINE_WRAP_KEY = 'fm-editor-line-wrap';
+
+function storedLineWrap(): boolean {
+  try {
+    return localStorage.getItem(LINE_WRAP_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function storeLineWrap(on: boolean): void {
+  try {
+    localStorage.setItem(LINE_WRAP_KEY, on ? '1' : '0');
+  } catch {
+    // Without storage the choice only lasts for this editor.
+  }
 }

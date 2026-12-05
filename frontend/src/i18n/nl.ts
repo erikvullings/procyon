@@ -2927,6 +2927,7 @@ export const nl = {
     unableToLoad: 'Kan bestand niet laden',
     saveFailed: 'Opslaan mislukt',
     invalidJson: 'Ongeldige JSON blijft ongewijzigd.',
+    wrapLines: 'Regels afbreken',
   },
   archiveCreate: {
     moveTitle: 'Naar archief verplaatsen',

@@ -2958,6 +2958,7 @@ export const de = {
     unableToLoad: 'Datei kann nicht geladen werden',
     saveFailed: 'Speichern fehlgeschlagen',
     invalidJson: 'Ungültiges JSON bleibt unverändert.',
+    wrapLines: 'Zeilen umbrechen',
   },
   archiveCreate: {
     moveTitle: 'In Archiv verschieben',

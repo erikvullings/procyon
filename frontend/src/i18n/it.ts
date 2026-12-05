@@ -2931,6 +2931,7 @@ export const it = {
     unableToLoad: 'Impossibile caricare il file',
     saveFailed: 'Salvataggio non riuscito',
     invalidJson: 'Il JSON non valido rimane invariato.',
+    wrapLines: 'A capo automatico',
   },
   archiveCreate: {
     moveTitle: 'Sposta in archivio',

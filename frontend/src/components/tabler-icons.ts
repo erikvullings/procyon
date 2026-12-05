@@ -607,3 +607,15 @@ export const replaceAllIcon = trustedStrokeIcon(
   '<path d="M4 7h14l-3 -3m0 6l3 -3" /><path d="M20 17h-14l3 -3m0 6l-3 -3" />',
   'fm-icon-replace-all',
 );
+
+/** Lines that wrap back onto the next row — soft line wrapping toggle. */
+export const textWrapIcon = trustedStrokeIcon(
+  '<path d="M4 6l16 0" /><path d="M4 18l5 0" /><path d="M4 12h13a3 3 0 0 1 0 6h-4l2 -2m0 4l-2 -2" />',
+  'fm-icon-text-wrap',
+);
+
+/** A floppy disk — save. */
+export const deviceFloppyIcon = trustedStrokeIcon(
+  '<path d="M6 4h10l4 4v10a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2" /><path d="M10 14a2 2 0 1 0 4 0a2 2 0 1 0 -4 0" /><path d="M14 4l0 4l-6 0l0 -4" />',
+  'fm-icon-device-floppy',
+);
