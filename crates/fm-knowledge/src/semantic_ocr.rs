@@ -26,8 +26,9 @@ use serde::{Deserialize, Serialize};
 mod remediation;
 mod replace;
 
-pub(crate) use coordinator::SemanticOcrCoordinator;
-pub(crate) use remediation::{ClaimedOcrJob, classify_ingest_report};
+pub use coordinator::SemanticOcrCoordinator;
+pub use remediation::ClaimedOcrJob;
+pub(crate) use remediation::classify_ingest_report;
 mod coordinator;
 
 pub use replace::{OcrReplacementOutcome, OcrReplacementSkip};

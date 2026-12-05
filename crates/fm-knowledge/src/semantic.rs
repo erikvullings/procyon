@@ -1118,15 +1118,18 @@ impl SemanticService {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    pub(crate) fn unavailable() -> Self {
+    /// A service whose every call reports the capability as unavailable.
+    pub fn unavailable() -> Self {
         Self::new(Arc::new(UnavailableSemanticCapability))
     }
 
-    pub(crate) async fn text_embedding_model(&self) -> Result<String, SemanticError> {
+    /// The text embedding model the worker currently serves.
+    pub async fn text_embedding_model(&self) -> Result<String, SemanticError> {
         Ok(self.capability.text_embeddings(&[], false, "").await?.0)
     }
 
-    pub(crate) async fn embed_text(
+    /// Embeds `inputs` with the model the caller expects, as queries or as documents.
+    pub async fn embed_text(
         &self,
         inputs: &[String],
         query: bool,
@@ -1139,11 +1142,13 @@ impl SemanticService {
             .1)
     }
 
-    pub(crate) async fn health(&self) -> Result<SemanticHealth, SemanticError> {
+    /// Reports the worker's health, starting it when it is not running.
+    pub async fn health(&self) -> Result<SemanticHealth, SemanticError> {
         self.capability.health().await
     }
 
-    pub(crate) async fn ingest(
+    /// Starts ingesting one document and returns the job to follow.
+    pub async fn ingest(
         &self,
         ingestion: DocumentIngestion,
     ) -> Result<SemanticJobId, SemanticError> {
@@ -1161,7 +1166,8 @@ impl SemanticService {
         self.capability.max_pdf_source_bytes().await
     }
 
-    pub(crate) async fn query(
+    /// Runs a semantic search over the authorized scope.
+    pub async fn query(
         &self,
         query: SemanticQuery,
     ) -> Result<Vec<SemanticSearchResult>, SemanticError> {
@@ -1169,7 +1175,8 @@ impl SemanticService {
         self.capability.query(query).await
     }
 
-    pub(crate) async fn knowledge_search(
+    /// Retrieves knowledge evidence for one request.
+    pub async fn knowledge_search(
         &self,
         request_id: SemanticOperationId,
         request: fm_semantic_worker::knowledge_retrieval::KnowledgeRetrievalRequest,
@@ -1178,14 +1185,16 @@ impl SemanticService {
         self.capability.knowledge_search(request_id, request).await
     }
 
-    pub(crate) async fn knowledge_capabilities(
+    /// Reports which retrieval routes the worker supports.
+    pub async fn knowledge_capabilities(
         &self,
     ) -> Result<fm_semantic_worker::knowledge_retrieval::KnowledgeCapabilities, SemanticError> {
         self.record_search_activity();
         self.capability.knowledge_capabilities().await
     }
 
-    pub(crate) async fn corpus_themes(
+    /// Runs a corpus-theme request against the worker.
+    pub async fn corpus_themes(
         &self,
         request_id: SemanticOperationId,
         request: fm_semantic_worker::corpus_theme_ipc::ThemeRequest,
@@ -1194,7 +1203,8 @@ impl SemanticService {
         self.capability.corpus_themes(request_id, request).await
     }
 
-    pub(crate) async fn ingestion_job(
+    /// Reads the state of an ingestion job.
+    pub async fn ingestion_job(
         &self,
         scope: SemanticScope,
         job_id: SemanticJobId,
@@ -1202,25 +1212,26 @@ impl SemanticService {
         self.capability.ingestion_job(scope, job_id).await
     }
 
-    pub(crate) async fn events(
+    /// Streams the worker's ingestion events.
+    pub async fn events(
         &self,
         scope: SemanticScope,
     ) -> Result<Vec<SemanticProgressEvent>, SemanticError> {
         self.capability.events(scope).await
     }
 
-    pub(crate) async fn cancel(
-        &self,
-        operation_id: SemanticOperationId,
-    ) -> Result<bool, SemanticError> {
+    /// Cancels an in-flight worker operation.
+    pub async fn cancel(&self, operation_id: SemanticOperationId) -> Result<bool, SemanticError> {
         self.capability.cancel(operation_id).await
     }
 
-    pub(crate) async fn shutdown(&self, grace: Duration) -> Result<(), SemanticError> {
+    /// Stops the worker, waiting up to `grace` for in-flight work.
+    pub async fn shutdown(&self, grace: Duration) -> Result<(), SemanticError> {
         self.capability.shutdown(grace).await
     }
 
-    pub(crate) async fn restart(&self, grace: Duration) -> Result<(), SemanticError> {
+    /// Stops the worker and lets the next request start a fresh one.
+    pub async fn restart(&self, grace: Duration) -> Result<(), SemanticError> {
         self.capability.restart(grace).await
     }
 }

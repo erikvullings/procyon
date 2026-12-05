@@ -97,14 +97,18 @@ const CRATE_LAYERS: &[(&str, u8)] = &[
     // The semantic worker composes conversion, embedding and durable storage
     // engines behind the IPC boundary.
     ("fm-semantic-worker", 3),
-    // Layer 4 - application services, plus the test-support crate which may
-    // build fixtures out of anything below it.
-    ("fm-application", 4),
+    // Layer 4 - `fm-knowledge` is the optional semantic subsystem (library consent, indexing, OCR
+    // remediation, managed components, the knowledge models). It composes the semantic worker
+    // and library crates and never depends on `fm-application` (task 0378). The test-support
+    // crate may build fixtures out of anything below it.
+    ("fm-knowledge", 4),
     ("fm-test-support", 4),
-    // Layer 5 - hosts.
-    ("fm-cli", 5),
-    ("fm-desktop", 5),
-    ("fm-server", 5),
+    // Layer 5 - application services.
+    ("fm-application", 5),
+    // Layer 6 - hosts.
+    ("fm-cli", 6),
+    ("fm-desktop", 6),
+    ("fm-server", 6),
 ];
 
 /// Third-party crates that only a host application in `apps/` may depend on.
@@ -458,12 +462,12 @@ mod tests {
 
         let violations = check(&graph);
 
-        // `fm-vfs` (1) -> `fm-application` (4)
+        // `fm-vfs` (1) -> `fm-application` (5)
         assert!(violations.contains(&Violation::LayerInversion {
             from: "fm-vfs".to_owned(),
             from_layer: 1,
             to: "fm-application".to_owned(),
-            to_layer: 4,
+            to_layer: 5,
         }));
         // `fm-events` (1) -> `fm-vfs` (1), a same-layer edge.
         assert!(violations.contains(&Violation::LayerInversion {

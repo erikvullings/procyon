@@ -1318,8 +1318,14 @@ where
 #[must_use]
 pub fn release_candidate_fingerprint() -> String {
     const SOURCES: &[(&str, &[u8])] = &[
-        ("knowledge.rs", include_bytes!("knowledge.rs")),
-        ("knowledge_dsl.rs", include_bytes!("knowledge_dsl.rs")),
+        (
+            "knowledge.rs",
+            include_bytes!("../../fm-knowledge/src/knowledge.rs"),
+        ),
+        (
+            "knowledge_dsl.rs",
+            include_bytes!("../../fm-knowledge/src/knowledge_dsl.rs"),
+        ),
         (
             "knowledge_evaluation.rs",
             include_bytes!("knowledge_evaluation.rs"),
@@ -1330,7 +1336,7 @@ pub fn release_candidate_fingerprint() -> String {
         ),
         (
             "knowledge_release.rs",
-            include_bytes!("knowledge_release.rs"),
+            include_bytes!("../../fm-knowledge/src/knowledge_release.rs"),
         ),
         ("knowledge_search.rs", include_bytes!("knowledge_search.rs")),
         (

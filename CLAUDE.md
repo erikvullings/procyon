@@ -145,6 +145,11 @@ responsibility. Do not move logic back into the facade or let capability service
 
 ### Semantic worker boundary
 
+`fm-knowledge` (layer 4, below `fm-application`) owns the semantic subsystem's library consent, indexing, OCR remediation and
+managed-component services plus the knowledge models and rule-based query language; `fm-application` re-exports its modules
+and keeps composition and DTO mapping (task 0378, still moving: RAG, summaries and the knowledge service stay for now).
+Evaluation harnesses sit behind the `evaluation` feature, which tests and examples enable (task 0379).
+
 `fm-semantic-protocol` generates the versioned protobuf messages used by both sides of the boundary.
 `fm-semantic-worker` provides the pure-Rust worker binary and local IPC client: Unix-domain sockets
 on macOS/Linux and owner-only named pipes on Windows, with authenticated sessions and explicit

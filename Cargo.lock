@@ -2872,6 +2872,7 @@ dependencies = [
  "ed25519-dalek",
  "ferrodoc",
  "fm-agent",
+ "fm-application",
  "fm-archive",
  "fm-auth-oauth",
  "fm-checksum",
@@ -2881,6 +2882,7 @@ dependencies = [
  "fm-domain",
  "fm-events",
  "fm-geo",
+ "fm-knowledge",
  "fm-llm",
  "fm-mcp",
  "fm-metadata",
@@ -3180,6 +3182,38 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "zip 9.8.2",
+]
+
+[[package]]
+name = "fm-knowledge"
+version = "0.8.0-11"
+dependencies = [
+ "async-trait",
+ "fm-domain",
+ "fm-events",
+ "fm-knowledge",
+ "fm-platform",
+ "fm-semantic-components",
+ "fm-semantic-conversion",
+ "fm-semantic-docling",
+ "fm-semantic-library",
+ "fm-semantic-protocol",
+ "fm-semantic-worker",
+ "fm-settings",
+ "fm-transport-dto",
+ "fm-vcs-status",
+ "fm-vfs",
+ "fm-vfs-local",
+ "lopdf 0.47.0",
+ "serde",
+ "serde_json",
+ "sha2 0.11.1",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
 ]
 
 [[package]]

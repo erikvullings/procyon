@@ -5,6 +5,13 @@
 //! primitives. Both the Axum host and the Tauri host are thin adapters over
 //! this crate, which is what guarantees the two behave identically.
 
+pub use fm_knowledge::{
+    knowledge, knowledge_dsl, knowledge_release, semantic, semantic_components, semantic_hardening,
+    semantic_indexing, semantic_ingestion, semantic_library, semantic_model_change, semantic_ocr,
+    semantic_ocr_mapping, semantic_residency,
+};
+#[cfg(feature = "evaluation")]
+pub use fm_knowledge::{semantic_evaluation, semantic_production_evaluation};
 mod action;
 mod action_invoker;
 mod agent_host;
@@ -46,14 +53,11 @@ mod image_metadata;
 mod image_metadata_edit;
 mod image_prompts;
 mod image_summary;
-pub mod knowledge;
 mod knowledge_answer;
-pub mod knowledge_dsl;
 #[cfg(feature = "evaluation")]
 pub mod knowledge_evaluation;
 mod knowledge_evidence_cache;
 mod knowledge_mapping;
-pub mod knowledge_release;
 pub mod knowledge_search;
 mod knowledge_service;
 mod link_doctor;
@@ -64,7 +68,10 @@ mod map_tiles;
 mod mcp;
 pub mod media_stream;
 pub mod model_thinking;
+mod rag_query_planning;
 pub mod rejection;
+pub mod semantic_component_mapping;
+pub mod semantic_library_mapping;
 mod split_combine;
 mod split_manifest;
 mod toolbar_layout;
@@ -88,26 +95,9 @@ mod platform_mapping;
 mod plugin_manager;
 mod pptx_preview;
 pub mod rag;
-mod rag_query_planning;
 mod remote_terminal;
 mod s3;
 mod search_comparison_coordinator;
-pub mod semantic;
-pub mod semantic_component_mapping;
-pub mod semantic_components;
-#[cfg(feature = "evaluation")]
-pub mod semantic_evaluation;
-pub mod semantic_hardening;
-pub mod semantic_indexing;
-pub mod semantic_ingestion;
-pub mod semantic_library;
-pub mod semantic_library_mapping;
-pub mod semantic_model_change;
-pub mod semantic_ocr;
-pub mod semantic_ocr_mapping;
-#[cfg(feature = "evaluation")]
-pub mod semantic_production_evaluation;
-mod semantic_residency;
 pub mod semantic_vocabulary;
 mod service;
 mod service_config;

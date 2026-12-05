@@ -12,7 +12,7 @@ default = []
 # `semantic_production_evaluation`). Nothing at runtime uses them, so application and release
 # builds leave them out. Tests, examples and `clippy --all-targets` always enable them through
 # the self dev-dependency below; turn this on explicitly only to depend on them from elsewhere.
-evaluation = []
+evaluation = ["fm-knowledge/evaluation"]
 # Runs the knowledge-retrieval evaluation over the real native Zvec dense and
 # full-text indexes. Off by default: the official SDK dynamically links Zvec and
 # downloads a native artifact at build time unless ZVEC_LIB_DIR is supplied.
@@ -42,6 +42,7 @@ fm-credentials.workspace = true
 fm-events.workspace = true
 fm-mcp.workspace = true
 fm-geo.workspace = true
+fm-knowledge.workspace = true
 fm-llm.workspace = true
 fm-metadata.workspace = true
 fm-operations.workspace = true
