@@ -23,6 +23,10 @@ use tokio_util::sync::CancellationToken;
 
 use crate::error::ApplicationError;
 use crate::rejection::{Rejection, reason};
+use crate::semantic_library::{SemanticAccessContext, SemanticLibraryService};
+use fm_transport_dto::{ExportCorpusThemesRequestDto, ExportCorpusThemesResponseDto, RagScopeDto};
+use fm_vfs::ProviderRegistry;
+use uuid::Uuid;
 
 /// Failure of the host-side theme capability.
 #[derive(Debug, thiserror::Error)]
@@ -347,6 +351,85 @@ impl CorpusThemeCoordinator {
             }
             Err(error) => Err(theme_error_to_application(error)),
         }
+    }
+
+    /// Re-authorizes a visible scope into the exact sources the worker may read.
+    ///
+    /// An empty authorized set stays empty: it never widens to the whole library.
+    pub(crate) fn resolve_scope(
+        library: &SemanticLibraryService,
+        workspace_id: Uuid,
+        access: &SemanticAccessContext,
+        scope: &RagScopeDto,
+    ) -> Result<(CorpusScope, HashMap<String, String>), ApplicationError> {
+        let selection = crate::rag::rag_scope_selection(scope)?;
+        let resolved = library
+            .resolve_knowledge_scope(access, workspace_id.into(), &selection)
+            .map_err(crate::knowledge_service::library_error)?;
+        Ok((
+            CorpusScope {
+                tenant_id: resolved.filters.tenant_id,
+                library_id: resolved
+                    .filters
+                    .library_id
+                    .ok_or(ApplicationError::ProviderUnavailable)?,
+                source_ids: resolved.allowed_source_ids.into_iter().collect(),
+            },
+            resolved.titles,
+        ))
+    }
+
+    /// Analyzes an authorized scope and writes the rendered themes through the destination's
+    /// audited `WRITE` path.
+    pub(crate) async fn export(
+        &self,
+        scope: CorpusScope,
+        titles: &HashMap<String, String>,
+        concept_labels: &HashMap<String, String>,
+        request: ExportCorpusThemesRequestDto,
+        providers: &ProviderRegistry,
+    ) -> Result<ExportCorpusThemesResponseDto, ApplicationError> {
+        let response = self
+            .analyze(
+                scope,
+                None,
+                titles,
+                concept_labels,
+                &CancellationToken::new(),
+            )
+            .await?;
+        let themes = response.themes.ok_or_else(|| {
+            ApplicationError::InvalidRequest(format!(
+                "there are no themes to export ({:?})",
+                response.outcome
+            ))
+        })?;
+        let rendered = crate::corpus_theme_export::render(
+            request.format,
+            &themes,
+            &request.themes,
+            &request.labels,
+            &crate::corpus_theme_export::ExportOptions {
+                include_passages: request.include_passages,
+                include_documents: request.include_documents,
+                base_uri: request.base_uri,
+                scope_label: request.scope.label.clone(),
+                generated_on: chrono::Local::now().format("%Y-%m-%d").to_string(),
+            },
+        )?;
+        let destination: fm_domain::Location = request.destination.into();
+        crate::corpus_theme_export::write_export(
+            providers,
+            &destination,
+            request.overwrite,
+            &rendered.bytes,
+        )
+        .await?;
+        Ok(ExportCorpusThemesResponseDto {
+            location: destination.into(),
+            bytes_written: rendered.bytes.len() as u64,
+            theme_count: rendered.theme_count,
+        })
     }
 }
 

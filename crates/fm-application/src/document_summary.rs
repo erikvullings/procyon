@@ -21,6 +21,7 @@ use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
+use crate::document_conversion::DocumentConversionService;
 use crate::error::ApplicationError;
 use crate::llm_profiles::locality_to_dto;
 use crate::llm_profiles::{
@@ -28,12 +29,16 @@ use crate::llm_profiles::{
     normalize_endpoint_locality,
 };
 use crate::rejection::{Rejection, reason};
+use crate::semantic_library::{
+    SemanticAccessContext, SemanticLibraryError, SemanticLibraryService,
+};
 use fm_llm::{LlmChatGeneration, LlmImageAttachment, ReplyFormat};
 use fm_transport_dto::document_summary::{SummaryAttributionDto, SummaryAttributionSourceDto};
 use fm_transport_dto::{
     DocumentSummaryDto, DocumentSummaryPreviewDto, DocumentSummarySelectionModeDto,
     SummaryKeyPassageDto, SummaryProfileDisclosureDto,
 };
+use std::io::Cursor;
 
 const SUMMARY_PROMPT_VERSION: &str = "document-summary/2";
 const MAX_SUMMARY_PROMPT_BYTES: usize = 1024 * 1024;
@@ -1152,6 +1157,429 @@ pub(crate) fn summary_error_to_application(error: DocumentSummaryError) -> Appli
     }
 }
 
+/// What the summary coordinator needs from the application for one authorized request.
+pub(crate) struct SummaryContext<'a> {
+    pub(crate) library: std::sync::Arc<SemanticLibraryService>,
+    /// The consent workspace the request resolves against.
+    pub(crate) workspace_id: Uuid,
+    pub(crate) access: &'a SemanticAccessContext,
+    pub(crate) profiles: &'a LlmProfileService,
+    pub(crate) conversion: &'a DocumentConversionService,
+}
+
+impl DocumentSummaryCoordinator {
+    /// Prepares bounded key passages and the disclosure required before generation.
+    pub(crate) async fn preview_request(
+        &self,
+        context: &SummaryContext<'_>,
+        request: fm_transport_dto::PreviewDocumentSummaryRequestDto,
+    ) -> Result<fm_transport_dto::DocumentSummaryPreviewDto, ApplicationError> {
+        let cancellation = tokio_util::sync::CancellationToken::new();
+        let target = request.target;
+        let image_evidence = self
+            .prepare_images(
+                context,
+                &target,
+                request.profile_id,
+                request.include_images,
+                &cancellation,
+            )
+            .await?;
+        match self
+            .resolve_request(context, target.clone(), request.input_token_budget)
+            .await
+        {
+            Ok(worker_request) => match self
+                .preview(
+                    worker_request,
+                    request.profile_id,
+                    context.profiles,
+                    &image_evidence,
+                    &cancellation,
+                )
+                .await
+            {
+                Ok(preview) => Ok(preview_to_dto(preview)),
+                Err(DocumentSummaryError::Unavailable | DocumentSummaryError::NotFound) => {
+                    self.preview_ephemeral_target(
+                        context,
+                        target,
+                        request.input_token_budget,
+                        request.profile_id,
+                        &image_evidence,
+                        &cancellation,
+                    )
+                    .await
+                }
+                Err(error) => Err(summary_error_to_application(error)),
+            },
+            Err(ApplicationError::NotFound) => {
+                self.preview_ephemeral_target(
+                    context,
+                    target,
+                    request.input_token_budget,
+                    request.profile_id,
+                    &image_evidence,
+                    &cancellation,
+                )
+                .await
+            }
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Generates a summary after revalidating the preview fingerprint.
+    pub(crate) async fn generate_request(
+        &self,
+        context: &SummaryContext<'_>,
+        request: fm_transport_dto::GenerateDocumentSummaryRequestDto,
+    ) -> Result<fm_transport_dto::DocumentSummaryDto, ApplicationError> {
+        let cancellation = tokio_util::sync::CancellationToken::new();
+        let target = request.target.clone();
+        let kind = SummaryKind::for_uri(&target.location.uri);
+        let image_evidence = self
+            .prepare_images(
+                context,
+                &target,
+                Some(request.profile_id),
+                request.include_images,
+                &cancellation,
+            )
+            .await?;
+        match self
+            .resolve_request(context, target.clone(), request.input_token_budget)
+            .await
+        {
+            Ok(worker_request) => {
+                match self
+                    .generate(
+                        GenerateDocumentSummary {
+                            request: worker_request,
+                            expected_selection_fingerprint: request
+                                .expected_selection_fingerprint
+                                .clone(),
+                            profile_id: request.profile_id,
+                            images: image_evidence.images.clone(),
+                            kind,
+                        },
+                        context.profiles,
+                        &cancellation,
+                    )
+                    .await
+                {
+                    Ok(summary) => return Ok(summary_to_dto(summary, false)),
+                    Err(DocumentSummaryError::Unavailable | DocumentSummaryError::NotFound) => {}
+                    Err(error) => return Err(summary_error_to_application(error)),
+                }
+            }
+            Err(ApplicationError::NotFound) => {}
+            Err(error) => return Err(error),
+        }
+
+        self.generate_ephemeral_target(context, request, &image_evidence.images, &cancellation)
+            .await
+    }
+
+    /// Returns the current generated summary, including stale-source state.
+    pub(crate) async fn current_request(
+        &self,
+        context: &SummaryContext<'_>,
+        request: fm_transport_dto::GetDocumentSummaryRequestDto,
+    ) -> Result<Option<fm_transport_dto::DocumentSummaryDto>, ApplicationError> {
+        let worker_request = match self.resolve_request(context, request.target, 1).await {
+            Ok(request) => request,
+            Err(ApplicationError::NotFound) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        match self.current(&worker_request).await {
+            Ok(summary) => Ok(summary.map(|(stored, stale)| summary_to_dto(stored, stale))),
+            Err(DocumentSummaryError::Unavailable | DocumentSummaryError::NotFound) => Ok(None),
+            Err(error) => Err(summary_error_to_application(error)),
+        }
+    }
+
+    async fn preview_ephemeral_target(
+        &self,
+        context: &SummaryContext<'_>,
+        target: fm_transport_dto::DocumentSummaryTargetDto,
+        input_token_budget: u32,
+        profile_id: Option<Uuid>,
+        image_evidence: &DocumentSummaryImages,
+        cancellation: &tokio_util::sync::CancellationToken,
+    ) -> Result<fm_transport_dto::DocumentSummaryPreviewDto, ApplicationError> {
+        let prepared = self
+            .prepare_ephemeral_target(context, target, input_token_budget, cancellation)
+            .await?;
+        self.preview_ephemeral(
+            &prepared,
+            profile_id,
+            context.profiles,
+            image_evidence,
+            cancellation,
+        )
+        .await
+        .map(preview_to_dto)
+        .map_err(summary_error_to_application)
+    }
+
+    async fn generate_ephemeral_target(
+        &self,
+        context: &SummaryContext<'_>,
+        request: fm_transport_dto::GenerateDocumentSummaryRequestDto,
+        images: &[LlmImageAttachment],
+        cancellation: &tokio_util::sync::CancellationToken,
+    ) -> Result<fm_transport_dto::DocumentSummaryDto, ApplicationError> {
+        let prepared = self
+            .prepare_ephemeral_target(
+                context,
+                request.target,
+                request.input_token_budget,
+                cancellation,
+            )
+            .await?;
+        let generated = self
+            .generate_ephemeral(
+                &prepared,
+                &request.expected_selection_fingerprint,
+                request.profile_id,
+                context.profiles,
+                images,
+                cancellation,
+            )
+            .await
+            .map_err(summary_error_to_application)?;
+        Ok(fm_transport_dto::DocumentSummaryDto {
+            record_id: format!("ephemeral-{}", prepared.selection.fingerprint),
+            source_generation: 0,
+            profile_id: generated.profile_id,
+            model_id: generated.model_id,
+            supporting_chunk_ids: prepared
+                .source_chunks
+                .iter()
+                .map(|source| source.chunk_id.clone())
+                .collect(),
+            supporting_weights: vec![
+                1.0 / prepared.source_chunks.len() as f32;
+                prepared.source_chunks.len()
+            ],
+            created_at_ms: generated.created_at_ms,
+            brief: generated.brief_text,
+            full: generated.full_text,
+            title: generated.title.map(attribution_to_dto),
+            authors: generated
+                .authors
+                .into_iter()
+                .map(attribution_to_dto)
+                .collect(),
+            stale: false,
+        })
+    }
+
+    async fn prepare_images(
+        &self,
+        context: &SummaryContext<'_>,
+        target: &fm_transport_dto::DocumentSummaryTargetDto,
+        profile_id: Option<Uuid>,
+        include_images: bool,
+        cancellation: &tokio_util::sync::CancellationToken,
+    ) -> Result<DocumentSummaryImages, ApplicationError> {
+        if !supports_summary_visual_evidence(&target.location.uri) {
+            return Ok(DocumentSummaryImages::default());
+        }
+        let Some(profile_id) = profile_id else {
+            return Ok(DocumentSummaryImages::default());
+        };
+        let supports_vision = context
+            .profiles
+            .model_capabilities(profile_id, cancellation)
+            .await
+            .map(|capabilities| capabilities.vision)
+            .unwrap_or(false);
+        if !supports_vision {
+            return Ok(DocumentSummaryImages::default());
+        }
+        let outcome = context
+            .conversion
+            .convert_with_visual_evidence(
+                target.location.clone().into(),
+                cancellation.child_token(),
+            )
+            .await?;
+        let fm_semantic_conversion::ConversionOutcome::Converted(document) = outcome else {
+            return Ok(DocumentSummaryImages::default());
+        };
+        let mut evidence = DocumentSummaryImages {
+            available: !document.visuals().is_empty(),
+            ..DocumentSummaryImages::default()
+        };
+        if !include_images || !evidence.available {
+            return Ok(evidence);
+        }
+        evidence.omitted = u32::try_from(document.visual_omissions().len()).unwrap_or(u32::MAX);
+        let mut total_bytes = 0_usize;
+        for visual in document.visuals() {
+            if evidence.images.len() >= MAX_SUMMARY_IMAGES
+                || visual.data.len() > MAX_SUMMARY_SOURCE_IMAGE_BYTES as usize
+            {
+                evidence.omitted = evidence.omitted.saturating_add(1);
+                continue;
+            }
+            let Some(data) = prepare_summary_image(&visual.data, visual.media_type.as_str()) else {
+                evidence.omitted = evidence.omitted.saturating_add(1);
+                continue;
+            };
+            if total_bytes.saturating_add(data.len()) > MAX_SUMMARY_TOTAL_IMAGE_BYTES {
+                evidence.omitted = evidence.omitted.saturating_add(1);
+                continue;
+            }
+            total_bytes = total_bytes.saturating_add(data.len());
+            evidence.images.push(LlmImageAttachment {
+                media_type: visual.media_type.as_str().to_owned(),
+                data,
+            });
+        }
+        Ok(evidence)
+    }
+
+    async fn prepare_ephemeral_target(
+        &self,
+        context: &SummaryContext<'_>,
+        target: fm_transport_dto::DocumentSummaryTargetDto,
+        input_token_budget: u32,
+        cancellation: &tokio_util::sync::CancellationToken,
+    ) -> Result<EphemeralDocumentSummary, ApplicationError> {
+        const MAX_SUMMARY_INPUT_TOKENS: u32 = 131_072;
+        if input_token_budget == 0 || input_token_budget > MAX_SUMMARY_INPUT_TOKENS {
+            return Err(ApplicationError::from(Rejection::new(
+                reason::SUMMARY_TOKEN_BUDGET,
+                "summary input token budget is outside the supported range",
+            )));
+        }
+        let kind = SummaryKind::for_uri(&target.location.uri);
+        let outcome = context
+            .conversion
+            .convert(target.location.into(), cancellation.child_token())
+            .await?;
+        let document = match outcome {
+            fm_semantic_conversion::ConversionOutcome::Converted(document) => document,
+            fm_semantic_conversion::ConversionOutcome::Unsupported { detail, .. }
+            | fm_semantic_conversion::ConversionOutcome::Malformed { detail }
+            | fm_semantic_conversion::ConversionOutcome::Encrypted { detail }
+            | fm_semantic_conversion::ConversionOutcome::NoTextLayer { detail } => {
+                return Err(ApplicationError::InvalidRequest(detail));
+            }
+            fm_semantic_conversion::ConversionOutcome::Skipped { reason } => {
+                return Err(ApplicationError::InvalidRequest(reason.as_str().to_owned()));
+            }
+            fm_semantic_conversion::ConversionOutcome::OverBudget { budget, limit } => {
+                return Err(ApplicationError::InvalidRequest(format!(
+                    "document conversion exceeds the {budget:?} limit ({limit})"
+                )));
+            }
+            fm_semantic_conversion::ConversionOutcome::Cancelled => {
+                return Err(ApplicationError::OperationCancelled);
+            }
+        };
+        self.prepare_ephemeral(&document, input_token_budget as usize, cancellation)
+            .map(|prepared| EphemeralDocumentSummary { kind, ..prepared })
+            .map_err(summary_error_to_application)
+    }
+
+    async fn resolve_request(
+        &self,
+        context: &SummaryContext<'_>,
+        target: fm_transport_dto::DocumentSummaryTargetDto,
+        input_token_budget: u32,
+    ) -> Result<fm_semantic_worker::document_summary::PrepareDocumentSummary, ApplicationError>
+    {
+        const MAX_SUMMARY_INPUT_TOKENS: u32 = 131_072;
+        if input_token_budget == 0 || input_token_budget > MAX_SUMMARY_INPUT_TOKENS {
+            return Err(ApplicationError::from(Rejection::new(
+                reason::SUMMARY_TOKEN_BUDGET,
+                "summary input token budget is outside the supported range",
+            )));
+        }
+        let resolved = context
+            .library
+            .resolve_summary_document(
+                context.access,
+                context.workspace_id.into(),
+                target.entry_id.into(),
+                &target.location.into(),
+            )
+            .map_err(|error| match error {
+                SemanticLibraryError::Unavailable => ApplicationError::ProviderUnavailable,
+                SemanticLibraryError::AuthorityDenied { .. } => ApplicationError::PermissionDenied,
+                SemanticLibraryError::NotFound | SemanticLibraryError::NotEnrolled => {
+                    ApplicationError::NotFound
+                }
+                _ => ApplicationError::Internal,
+            })?
+            .ok_or(ApplicationError::NotFound)?;
+        Ok(
+            fm_semantic_worker::document_summary::PrepareDocumentSummary {
+                tenant_id: resolved.tenant_id,
+                library_id: resolved.library_id,
+                document_id: resolved.document_id,
+                input_token_budget: usize::try_from(input_token_budget).map_err(|_| {
+                    ApplicationError::from(Rejection::new(
+                        reason::SUMMARY_TOKEN_BUDGET,
+                        "invalid token budget",
+                    ))
+                })?,
+            },
+        )
+    }
+}
+
+const MAX_SUMMARY_IMAGES: usize = 8;
+const MAX_SUMMARY_SOURCE_IMAGE_BYTES: u64 = 4 * 1024 * 1024;
+const MAX_SUMMARY_TOTAL_IMAGE_BYTES: usize = 12 * 1024 * 1024;
+const MAX_SUMMARY_DECODED_PIXELS: u64 = 40_000_000;
+const MAX_SUMMARY_IMAGE_DIMENSION: u32 = 1_024;
+
+fn prepare_summary_image(data: &[u8], media_type: &str) -> Option<Vec<u8>> {
+    if data.len() > MAX_SUMMARY_SOURCE_IMAGE_BYTES as usize {
+        return None;
+    }
+    let format = match media_type {
+        "image/png" => image::ImageFormat::Png,
+        "image/jpeg" => image::ImageFormat::Jpeg,
+        "image/webp" => image::ImageFormat::WebP,
+        _ => return None,
+    };
+    let reader = image::ImageReader::new(Cursor::new(data))
+        .with_guessed_format()
+        .ok()?;
+    let (width, height) = reader.into_dimensions().ok()?;
+    if u64::from(width).saturating_mul(u64::from(height)) > MAX_SUMMARY_DECODED_PIXELS {
+        return None;
+    }
+    if width <= MAX_SUMMARY_IMAGE_DIMENSION && height <= MAX_SUMMARY_IMAGE_DIMENSION {
+        return Some(data.to_vec());
+    }
+    let resized = image::ImageReader::new(Cursor::new(data))
+        .with_guessed_format()
+        .ok()?
+        .decode()
+        .ok()?
+        .thumbnail(MAX_SUMMARY_IMAGE_DIMENSION, MAX_SUMMARY_IMAGE_DIMENSION);
+    let mut output = Cursor::new(Vec::new());
+    resized.write_to(&mut output, format).ok()?;
+    (output.get_ref().len() <= MAX_SUMMARY_SOURCE_IMAGE_BYTES as usize).then(|| output.into_inner())
+}
+
+fn supports_summary_visual_evidence(uri: &str) -> bool {
+    let path = uri
+        .split(['?', '#'])
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    [".pdf", ".docx", ".pptx", ".epub", ".xlsx"]
+        .iter()
+        .any(|extension| path.ends_with(extension))
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::{Arc, Mutex};
@@ -1164,6 +1592,38 @@ mod tests {
     use fm_semantic_worker::representative_selection::{SummarySectionRole, SummarySourceChunk};
 
     use super::*;
+
+    #[test]
+    fn summary_images_are_downscaled_to_the_safe_dimension() {
+        let source = image::DynamicImage::new_rgba8(2_048, 512);
+        let mut encoded = Cursor::new(Vec::new());
+        source
+            .write_to(&mut encoded, image::ImageFormat::Png)
+            .expect("encode source image");
+
+        let prepared =
+            prepare_summary_image(encoded.get_ref(), "image/png").expect("prepare image");
+        let resized = image::load_from_memory(&prepared).expect("decode prepared image");
+
+        assert_eq!(resized.width(), MAX_SUMMARY_IMAGE_DIMENSION);
+        assert_eq!(resized.height(), 256);
+        assert!(prepare_summary_image(encoded.get_ref(), "image/svg+xml").is_none());
+    }
+
+    #[test]
+    fn summary_visual_discovery_is_limited_to_supported_formats() {
+        for uri in [
+            "sftp://host/report.PDF",
+            "file:///notes.docx",
+            "file:///deck.pptx?revision=2",
+            "file:///book.epub#chapter",
+            "file:///figures.xlsx",
+        ] {
+            assert!(supports_summary_visual_evidence(uri), "{uri}");
+        }
+        assert!(!supports_summary_visual_evidence("file:///notes.txt"));
+        assert!(!supports_summary_visual_evidence("file:///legacy.xls"));
+    }
 
     struct RecordingSummaryTransport {
         generations: Mutex<Vec<LlmChatGeneration>>,

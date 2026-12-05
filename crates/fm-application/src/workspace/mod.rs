@@ -21,6 +21,7 @@ mod persistent;
 mod publisher;
 mod repository;
 mod service;
+mod view_memory;
 
 pub use default_workspace::{default_workspace, resolve_home_directory};
 pub use error::WorkspaceError;
@@ -29,3 +30,4 @@ pub use persistent::{JsonFileWorkspaceRepository, NoopWorkspaceNotifier, Workspa
 pub use publisher::{NoopWorkspaceCommandPublisher, WorkspaceCommandPublisher};
 pub use repository::{LastActiveWorkspaceStore, WorkspaceRepository, WorkspaceSummary};
 pub use service::WorkspaceService;
+pub(crate) use view_memory::ViewMemory;

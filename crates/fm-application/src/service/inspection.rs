@@ -1,0 +1,193 @@
+//! The `FileManagerService` capabilities for inspection.
+
+use super::*;
+
+impl FileManagerService {
+    /// Resolves metadata rename tokens (audio tags, EXIF) for files (task 0267).
+    pub async fn resolve_metadata_tokens(
+        &self,
+        request: fm_transport_dto::ResolveMetadataTokensRequestDto,
+    ) -> Result<fm_transport_dto::ResolveMetadataTokensResponseDto, ApplicationError> {
+        crate::metadata_tokens::resolve_metadata_tokens(&self.providers, request).await
+    }
+
+    /// Returns one raster basemap tile from the configured provider (task 0275). The web view
+    /// asks here instead of contacting the tile host itself.
+    pub async fn map_tile(
+        &self,
+        z: u8,
+        x: u32,
+        y: u32,
+    ) -> Result<crate::map_tiles::MapTile, ApplicationError> {
+        self.map_tiles.tile(z, x, y).await
+    }
+
+    /// Reads a GeoJSON, GPX, KML or KMZ file into GeoJSON features (tasks 0277-0280).
+    pub async fn read_geo_file(
+        &self,
+        request: fm_transport_dto::ReadGeoFileRequestDto,
+    ) -> Result<fm_transport_dto::GeoDocumentDto, ApplicationError> {
+        crate::geo_files::read_geo_file(&self.providers, request).await
+    }
+
+    /// Reports what converting geographic files to another format would lose (task 0281).
+    pub async fn preview_geo_conversion(
+        &self,
+        request: fm_transport_dto::PreviewGeoConversionRequestDto,
+    ) -> Result<fm_transport_dto::PreviewGeoConversionResponseDto, ApplicationError> {
+        crate::geo_transform::preview_conversion(&self.providers, request).await
+    }
+
+    /// Reports sizes and statistics of a minification without writing anything (task 0282).
+    pub async fn preview_geo_minify(
+        &self,
+        request: fm_transport_dto::PreviewGeoMinifyRequestDto,
+    ) -> Result<fm_transport_dto::PreviewGeoMinifyResponseDto, ApplicationError> {
+        crate::geo_transform::preview_minify(&self.providers, request).await
+    }
+
+    /// Converts GeoJSON text into another text format, for editor export (task 0281).
+    pub async fn convert_geo_text(
+        &self,
+        request: fm_transport_dto::ConvertGeoTextRequestDto,
+    ) -> Result<fm_transport_dto::ConvertGeoTextResponseDto, ApplicationError> {
+        crate::geo_transform::convert_text(request).await
+    }
+
+    /// Parses GeoJSON text for live validation in editors (task 0278).
+    pub async fn parse_geo_text(
+        &self,
+        request: fm_transport_dto::ParseGeoTextRequestDto,
+    ) -> Result<fm_transport_dto::GeoDocumentDto, ApplicationError> {
+        crate::geo_files::parse_geo_text(request).await
+    }
+
+    /// Reads the GPS position and capture time of up to 100 images from their leading bytes
+    /// (task 0276).
+    pub async fn read_image_gps(
+        &self,
+        request: fm_transport_dto::ReadImageGpsRequestDto,
+    ) -> Result<fm_transport_dto::ReadImageGpsResponseDto, ApplicationError> {
+        crate::image_metadata::read_image_gps(&self.providers, request).await
+    }
+
+    /// Reads which permission, ownership and attribute edits a selection supports, plus the
+    /// current state of each entry (task 0258).
+    pub async fn inspect_attributes(
+        &self,
+        request: fm_transport_dto::InspectAttributesRequestDto,
+    ) -> Result<fm_transport_dto::InspectAttributesResponseDto, ApplicationError> {
+        crate::attribute_change::inspect_attributes(&self.providers, request).await
+    }
+
+    /// Detects the split set a selection of part files belongs to and whether it can be joined
+    /// (task 0257).
+    pub async fn inspect_split_set(
+        &self,
+        request: fm_transport_dto::InspectSplitSetRequestDto,
+    ) -> Result<fm_transport_dto::InspectSplitSetResponseDto, ApplicationError> {
+        crate::split_combine::inspect_split_set(&self.providers, request).await
+    }
+
+    /// Counts the entries a `changeAttributes` operation would touch (task 0258).
+    pub async fn preview_attribute_change(
+        &self,
+        request: fm_transport_dto::PreviewAttributeChangeRequestDto,
+    ) -> Result<fm_transport_dto::PreviewAttributeChangeResponseDto, ApplicationError> {
+        crate::attribute_change::preview_attribute_change(&self.providers, request).await
+    }
+
+    /// Reads a short display summary (size, depth, camera, exposure, rating) of up to 64 images
+    /// from their leading bytes (task 0347).
+    pub async fn read_image_summaries(
+        &self,
+        request: fm_transport_dto::ReadImageSummariesRequestDto,
+    ) -> Result<fm_transport_dto::ReadImageSummariesResponseDto, ApplicationError> {
+        crate::image_summary::read_image_summaries(&self.providers, request).await
+    }
+
+    /// Reads every EXIF/GPS/IPTC/XMP/ICC tag of an image from its leading bytes (task 0273).
+    pub async fn read_image_metadata(
+        &self,
+        request: fm_transport_dto::ReadImageMetadataRequestDto,
+    ) -> Result<fm_transport_dto::ImageMetadataDto, ApplicationError> {
+        crate::image_metadata::read_image_metadata(&self.providers, request).await
+    }
+
+    /// Starts a cancellable duplicate and near-duplicate music scan (task 0265).
+    pub fn start_music_duplicate_scan(
+        &self,
+        request: fm_transport_dto::StartMusicDuplicateScanRequestDto,
+    ) -> Result<fm_transport_dto::StartMusicDuplicateScanResponseDto, ApplicationError> {
+        self.music_duplicates.start(self.providers.clone(), request)
+    }
+
+    /// Cancels a running music duplicate scan.
+    pub fn cancel_music_duplicate_scan(&self, scan_id: Uuid) -> Result<(), ApplicationError> {
+        self.music_duplicates.cancel(scan_id)
+    }
+
+    /// Returns a bounded page of a music duplicate scan's groups with its progress.
+    pub fn get_music_duplicate_page(
+        &self,
+        scan_id: Uuid,
+        offset: u64,
+        limit: u16,
+    ) -> Result<fm_transport_dto::MusicDuplicatePageDto, ApplicationError> {
+        self.music_duplicates.page(scan_id, offset, limit)
+    }
+
+    /// Starts a cancellable snapshot create or compare job (task 0268).
+    pub fn start_snapshot_job(
+        &self,
+        request: fm_transport_dto::StartSnapshotJobRequestDto,
+    ) -> fm_transport_dto::StartSnapshotJobResponseDto {
+        self.snapshots.start(self.providers.clone(), request)
+    }
+
+    /// Cancels a running snapshot job.
+    pub fn cancel_snapshot_job(&self, job_id: Uuid) -> Result<(), ApplicationError> {
+        self.snapshots.cancel(job_id)
+    }
+
+    /// Returns a bounded page of a snapshot job's differences with its progress.
+    pub fn get_snapshot_job_page(
+        &self,
+        job_id: Uuid,
+        offset: u64,
+        limit: u16,
+    ) -> Result<fm_transport_dto::SnapshotJobPageDto, ApplicationError> {
+        self.snapshots.page(job_id, offset, limit)
+    }
+
+    /// Starts a cancellable broken-link scan (task 0266).
+    pub fn start_link_doctor_scan(
+        &self,
+        request: fm_transport_dto::StartLinkDoctorScanRequestDto,
+    ) -> Result<fm_transport_dto::StartLinkDoctorScanResponseDto, ApplicationError> {
+        self.link_doctor.start(self.providers.clone(), request)
+    }
+
+    /// Cancels a running broken-link scan.
+    pub fn cancel_link_doctor_scan(&self, scan_id: Uuid) -> Result<(), ApplicationError> {
+        self.link_doctor.cancel(scan_id)
+    }
+
+    /// Returns a bounded page of a broken-link scan's problems with its progress.
+    pub fn get_link_doctor_page(
+        &self,
+        scan_id: Uuid,
+        offset: u64,
+        limit: u16,
+    ) -> Result<fm_transport_dto::LinkDoctorPageDto, ApplicationError> {
+        self.link_doctor.page(scan_id, offset, limit)
+    }
+
+    /// Searches for files that could replace a missing link target.
+    pub async fn find_link_replacements(
+        &self,
+        request: fm_transport_dto::FindLinkReplacementsRequestDto,
+    ) -> Result<fm_transport_dto::FindLinkReplacementsResponseDto, ApplicationError> {
+        crate::link_doctor::find_replacements(&self.providers, request).await
+    }
+}
