@@ -932,11 +932,10 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
           : undefined;
     }
 
-    it('pages with K and J for every media kind', () => {
+    it('pages with K and J for images and video', () => {
       for (const content of [
         { kind: 'image', fitToContainer: false, zoom: 3 },
         { kind: 'video', src: 'x' },
-        { kind: 'audio', src: 'x' },
       ]) {
         const stepGallery = vi.fn(() => true);
         const context = makeContext({ getViewer: viewerWith(content), stepGallery });
@@ -1007,6 +1006,18 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
       expect(closeViewer).toHaveBeenCalledWith(PANE_A);
       expect(stepGallery).toHaveBeenCalledWith(PANE_A, 1);
       lightbox.remove();
+    });
+
+    it('leaves audio alone, and pages a video with the arrows', () => {
+      const stepGallery = vi.fn(() => true);
+      createGlobalKeydownHandler(
+        makeContext({ getViewer: viewerWith({ kind: 'audio', src: 'x' }), stepGallery }),
+      )(keydown('j'));
+      expect(stepGallery).not.toHaveBeenCalled();
+      createGlobalKeydownHandler(
+        makeContext({ getViewer: viewerWith({ kind: 'video', src: 'x' }), stepGallery }),
+      )(keydown('ArrowRight'));
+      expect(stepGallery).toHaveBeenCalledWith(PANE_A, 1);
     });
 
     it('leaves J/K alone for non-media viewers', () => {
@@ -1603,6 +1614,45 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
 
     createGlobalKeydownHandler(context)(keydown('F3'));
     expect(openViewer).toHaveBeenCalledWith(PANE_B, cursorLink, undefined);
+  });
+
+  it('Shift+F3 invokes Quick Look on the cursor entry', () => {
+    const invokeActionById = vi.fn();
+    const image: EntrySummary = {
+      id: 'img-1' as never,
+      location: { providerId: 'local', uri: 'file:///a/b/photo.png' },
+      name: 'photo.png',
+      kind: 'file',
+      hidden: false,
+      readOnly: false,
+      metadataRevision: 0,
+    };
+    const quickLook: ActionDescriptor = {
+      id: 'core.quickLook',
+      title: 'Quick Look',
+      defaultShortcuts: [{ key: 'F3', shift: true }],
+      category: 'test',
+      contextRequirements: {},
+      source: { kind: 'core' },
+    };
+    const context = makeContext({
+      getRegisteredActions: () => [...ACTIONS, quickLook],
+      actionsWithFavourites: () => [...ACTIONS, quickLook],
+      getViewer: () => undefined,
+      invokeActionById,
+      platformActionParameters: () => ({ uri: image.location.uri }),
+      getSelections: () =>
+        new Map([['pane-a:tab', { selectedEntryIds: [], cursorEntryId: image.id }]]),
+      getDirectories: () =>
+        new Map([['pane-a:tab', { entries: [image] } as unknown as PaneDirectoryView]]),
+    });
+    const event = keydown('F3', { shiftKey: true });
+    expect(dispatchGlobalKeydown(context, event)).toBe('core.quick-look');
+    expect(invokeActionById).toHaveBeenCalledWith(
+      'core.quickLook',
+      { uri: image.location.uri },
+      expect.objectContaining({ selectedEntryIds: [image.id] }),
+    );
   });
 
   it('F3 on a folder calculates its size instead of opening the OS file manager', () => {

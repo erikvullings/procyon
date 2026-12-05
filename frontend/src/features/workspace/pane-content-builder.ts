@@ -1587,7 +1587,7 @@ export function createPaneContentBuilder(
                                       (item) => {
                                         const thumbnail = context
                                           .getThumbnailLoader()
-                                          ?.thumbnailDataUri(item, 'small');
+                                          ?.thumbnailDataUri(item, 'medium');
                                         const current =
                                           item.location.providerId ===
                                             viewer.state.entry.location.providerId &&

@@ -2067,8 +2067,8 @@ textarea.fm-sqlite-sql.browser-default {
   display: grid;
   flex: 0 0 auto;
   place-items: center;
-  width: 3.5rem;
-  height: 3.5rem;
+  width: 5rem;
+  height: 3.75rem;
   padding: 0;
   overflow: hidden;
   border: 2px solid transparent;
@@ -2092,4 +2092,16 @@ textarea.fm-sqlite-sql.browser-default {
 .fm-file-viewer-strip-item:focus-visible {
   outline: 2px solid var(--fm-accent);
   outline-offset: 1px;
+}
+
+.fm-file-viewer-strip-fallback {
+  display: -webkit-box;
+  padding: 0.25rem;
+  overflow: hidden;
+  font-size: 0.75em;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  text-align: center;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }

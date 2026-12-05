@@ -2491,7 +2491,7 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                       },
                     },
                     item.thumbnail === undefined
-                      ? m('span.fm-file-viewer-strip-fallback', item.name.slice(0, 3))
+                      ? m('span.fm-file-viewer-strip-fallback', item.name)
                       : m('img', { src: item.thumbnail, alt: '', draggable: false }),
                   ),
                 ),

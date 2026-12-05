@@ -588,8 +588,8 @@ const ACTION_KEYDOWN_ROUTES = [
       return false;
     },
   },
-  // Lightbox (task 0311): J/K page the open media viewer through its folder; ArrowLeft/Right do
-  // too for an image that is fitted (zoomed images keep arrows for panning).
+  // Lightbox (task 0311): J/K page the open image/video viewer through its folder; ArrowLeft/Right
+  // do too, except for a zoomed image (which keeps arrows for panning).
   {
     id: 'viewer-gallery',
     tryHandle: (context, event) => {
@@ -609,10 +609,10 @@ const ACTION_KEYDOWN_ROUTES = [
       const viewer = viewerPaneId === undefined ? undefined : context.getViewer(viewerPaneId);
       if (viewerPaneId === undefined || viewer?.state.status !== 'ready') return false;
       const content = viewer.state.content;
-      const media =
-        content.kind === 'image' || content.kind === 'video' || content.kind === 'audio';
+      const media = content.kind === 'image' || content.kind === 'video';
       if (!media) return false;
-      if (isArrow && !(content.kind === 'image' && content.fitToContainer)) return false;
+      // Arrows page a fitted image or a video; a zoomed image keeps them for panning.
+      if (isArrow && content.kind === 'image' && !content.fitToContainer) return false;
       const delta = key === 'ArrowLeft' || key === 'k' || key === 'K' ? -1 : 1;
       event.preventDefault();
       context.stepGallery(viewerPaneId, delta);
@@ -641,7 +641,7 @@ const ACTION_KEYDOWN_ROUTES = [
         viewer.state.status === 'ready'
           ? viewer.state.content.kind
           : resolvePreviewKind(viewer.state.entry);
-      if (kind !== 'image' && kind !== 'video' && kind !== 'audio') return false;
+      if (kind !== 'image' && kind !== 'video') return false;
       event.preventDefault();
       context.closeViewer(viewerPaneId);
       return;
@@ -1916,6 +1916,39 @@ const ACTION_KEYDOWN_ROUTES = [
         return;
       }
       context.invokeActionById(actionId, undefined, context.actionContext());
+      return;
+    },
+  },
+  // Shift+F3 / Cmd+Y: the OS Quick Look panel for the cursor entry. The chord resolves to
+  // core.quickLook, but nothing invoked it (it was only reachable from the viewer's button).
+  {
+    id: 'core.quick-look',
+    tryHandle: (context, event, state) => {
+      if (state.dispatchedAction !== 'core.quickLook') return false;
+      const action = context
+        .getRegisteredActions()
+        .find((candidate) => candidate.id === 'core.quickLook');
+      event.preventDefault();
+      if (action?.contextRequirements.featureAvailable === false) {
+        toast({ html: t('availability', 'browserUnavailable', { action: action.title }) });
+        return;
+      }
+      const active = context.activeDirectory();
+      if (active === undefined) return;
+      const selection = context.getSelections().get(context.activeTabKey(active.paneId));
+      const entries = context.getDirectories().get(context.activeTabKey(active.paneId))?.entries;
+      const selected = cursorOnlyEntry(selection, entries ?? []);
+      const entry = selected?.length === 1 ? selected[0] : undefined;
+      const parameters = context.platformActionParameters(
+        'core.quickLook',
+        selected ?? [],
+        undefined,
+      );
+      if (entry === undefined || parameters === undefined) return;
+      context.invokeActionById('core.quickLook', parameters, {
+        ...context.actionContext(),
+        selectedEntryIds: [entry.id],
+      });
       return;
     },
   },

@@ -45,3 +45,12 @@ arrow keys, zoom, and minimal chrome. Great for curation and a big usability win
   controller preload, viewer lightbox/strip, Esc route.
   **Not verified visually or in a real host/touch device.** Video/audio are not preloaded (streamed
   by URL). Overlay covers the tab bar while open (Esc/close returns).
+- 2026-12-05 claude: Verified in the browser host (fm-server + vite) on a real Downloads folder: F3 ->
+  lightbox, J/K, strip, Esc + cursor return. Fixes from that: the global key handler's modal
+  blocker swallowed Esc/J/K inside the role=dialog lightbox (now exempt for those keys); folder lookup
+  prefers the tab that lists the file (F3 opens the viewer in the other pane); no `focusPane` on close
+  (it raced the close command and left the other pane empty). Audio is no longer part of the gallery
+  (video + images only); arrows page video too; strip uses 'medium' thumbnails ('small' is capped at
+  3 KB files) with full-name fallback labels. Shift+F3/Cmd+Y (core.quickLook) had no keyboard route;
+  added `core.quick-look`. Unverified: Tauri/macOS Quick Look panel. Open question: whether F3 should
+  stay the plain viewer and Shift+F3 open the lightbox.

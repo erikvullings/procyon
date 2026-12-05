@@ -387,8 +387,8 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     shellState.viewerByTab.delete(key);
     releasePreloadIfIdle();
     shellState.tabController.performCloseTab(paneId, resolvedTabId);
-    // The lightbox restores focus to what had it; fall back to the pane whose folder we return to.
-    shellState.focusPane?.(paneId);
+    // The lightbox hands focus back to the element that had it; activating the viewer's pane here
+    // would race the close command's reload and make the other pane the active one.
     m.redraw();
   }
 

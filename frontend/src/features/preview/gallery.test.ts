@@ -26,10 +26,11 @@ const listing = [
   entry('clip.mp4'),
   entry('report.pdf'),
   entry('c.webp'),
+  entry('song.mp3'),
 ];
 
 describe('gallery', () => {
-  it('only flips through images, video and audio', () => {
+  it('only flips through images and video, not audio', () => {
     expect(listing.filter(isGalleryEntry).map((e) => e.name)).toEqual([
       'b.jpg',
       'a.png',

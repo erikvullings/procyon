@@ -13,11 +13,11 @@ export interface GalleryPosition {
   readonly next?: EntrySummary;
 }
 
-/** Images, video and audio take part in the lightbox flip-through. */
+/** Images and video take part in the lightbox flip-through; audio has no picture to show. */
 export function isGalleryEntry(entry: EntrySummary): boolean {
   if (isParentEntry(entry.id)) return false;
   const kind = resolvePreviewKind(entry);
-  return kind === 'image' || kind === 'video' || kind === 'audio';
+  return kind === 'image' || kind === 'video';
 }
 
 /**
