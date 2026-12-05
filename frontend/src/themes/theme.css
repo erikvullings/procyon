@@ -777,22 +777,24 @@ main.fm-workspace {
   color: var(--fm-accent);
 }
 
-/* The chat input: where a question is written, set apart from the shell by its accent edge. */
+/* The chat input, shaped like the chat tab's composer (rounded, hairline border, room around it) so
+   it reads as a text box in the status bar, not as another rule beside the separator above it. The
+   sparkles mark keeps it apart from the shell. */
 .fm-terminal-composer {
   container-type: inline-size;
   position: relative;
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  padding: 4px 8px;
+  margin: 6px 0 2px;
+  padding: 6px 10px;
   border: 1px solid var(--fm-border);
-  border-left: 3px solid var(--fm-accent);
-  border-radius: var(--fm-radius);
-  background: var(--fm-surface);
+  border-radius: 12px;
+  background: var(--fm-background);
 }
 
 .fm-terminal-composer:focus-within {
-  border-color: var(--fm-accent);
+  border-color: var(--fm-text-muted);
 }
 
 .fm-terminal-composer-mark {
