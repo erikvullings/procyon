@@ -866,6 +866,7 @@ export const en = {
     zoomPercent: 'Zoom percentage',
     galleryPrevious: 'Previous item (K)',
     galleryNext: 'Next item (J)',
+    galleryStrip: 'Thumbnails',
     galleryPosition: '{index} of {count}',
     fit: 'Fit',
     fitToWindow: 'Fit to window',
@@ -1837,6 +1838,10 @@ export const en = {
     decline: 'Decline',
   },
   chat: {
+    interrupted: 'The reply was interrupted. Retry to ask again.',
+    stepsOne: 'Ran 1 tool call',
+    stepsMany: 'Ran {count} tool calls',
+    modelTitle: 'The model answering in this chat',
     retry: 'Retry',
     copy: 'Copy',
     waitingForModel: 'Waiting for the model. The first reply can take a minute while it loads.',

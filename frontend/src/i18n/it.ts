@@ -877,6 +877,7 @@ export const it = {
     zoomPercent: 'Percentuale di zoom',
     galleryPrevious: 'Elemento precedente (K)',
     galleryNext: 'Elemento successivo (J)',
+    galleryStrip: 'Miniature',
     galleryPosition: '{index} di {count}',
     fit: 'Adatta',
     fitToWindow: 'Adatta alla finestra',
@@ -1456,6 +1457,10 @@ export const it = {
     decline: 'Rifiuta',
   },
   chat: {
+    interrupted: 'La risposta è stata interrotta. Riprova per chiedere di nuovo.',
+    stepsOne: '1 chiamata a strumento eseguita',
+    stepsMany: '{count} chiamate a strumenti eseguite',
+    modelTitle: 'Il modello che risponde in questa chat',
     retry: 'Riprova',
     copy: 'Copia',
     waitingForModel:

@@ -209,6 +209,7 @@ function makeContext(overrides: Partial<GlobalKeydownContext> = {}): GlobalKeydo
     setClipboardMessage: vi.fn(),
     setArchiveCreateRequest: vi.fn(),
     stepGallery: vi.fn(() => false),
+    closeViewer: vi.fn(),
     setCreateDirectoryOpen: vi.fn(),
     setCreateFileOpen: vi.fn(),
     openCreateLink: vi.fn(),
@@ -964,6 +965,24 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
       });
       createGlobalKeydownHandler(zoomed)(keydown('ArrowRight'));
       expect(stepGallery).not.toHaveBeenCalled();
+    });
+
+    it('closes the lightbox with Escape, but not a non-media viewer or an editable target', () => {
+      const closeViewer = vi.fn();
+      const media = makeContext({
+        getViewer: viewerWith({ kind: 'image', fitToContainer: true, zoom: 1 }),
+        closeViewer,
+      });
+      const event = keydown('Escape');
+      createGlobalKeydownHandler(media)(event);
+      expect(closeViewer).toHaveBeenCalledWith(PANE_A);
+      expect(event.defaultPrevented).toBe(true);
+
+      closeViewer.mockClear();
+      createGlobalKeydownHandler(
+        makeContext({ getViewer: viewerWith({ kind: 'text', text: '' }), closeViewer }),
+      )(keydown('Escape'));
+      expect(closeViewer).not.toHaveBeenCalled();
     });
 
     it('leaves J/K alone for non-media viewers', () => {

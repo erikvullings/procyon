@@ -483,6 +483,8 @@ export interface FileViewerControllerOptions {
   readonly initialMetadataPanelOpen?: boolean;
   /** Runs before audio or video is streamed, for example to unlock an encrypted archive (task 0269). */
   readonly prepareMedia?: (location: Location, signal: AbortSignal) => Promise<void>;
+  /** Hands over an image the gallery already started reading in the background (task 0311). */
+  readonly takePreloadedImage?: (entry: EntrySummary) => Promise<string> | undefined;
 }
 
 /** Cancellable operations exposed to the presentational `FileViewer` component. */
@@ -1018,8 +1020,21 @@ export function createFileViewerController(
     void refreshSqlite('sqlRun', 0);
   }
 
+  /** Prefers a neighbour image warmed by the gallery; a failed warm-up falls back to a fresh read. */
+  async function readImageDataUri(controller: AbortController): Promise<string> {
+    const warmed = options.takePreloadedImage?.(entry);
+    if (warmed !== undefined) {
+      try {
+        return await warmed;
+      } catch {
+        // Fall through to a normal read.
+      }
+    }
+    return readFullImageDataUri(client, entry, controller.signal);
+  }
+
   async function loadImage(controller: AbortController): Promise<void> {
-    const dataUri = await readFullImageDataUri(client, entry, controller.signal);
+    const dataUri = await readImageDataUri(controller);
     if (!isCurrent(controller)) return;
     publish({
       status: 'ready',

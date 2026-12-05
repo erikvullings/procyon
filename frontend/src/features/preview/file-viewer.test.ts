@@ -190,6 +190,44 @@ describe('FileViewer', () => {
     expect(next?.disabled).toBe(false);
   });
 
+  it('shows a gallery item as a lightbox with a thumbnail strip that jumps to an item', () => {
+    const onSelect = vi.fn();
+    mount(
+      baseAttrs(
+        { status: 'loading', entry: entry() },
+        {
+          gallery: {
+            index: 1,
+            count: 2,
+            onPrevious: vi.fn(),
+            onNext: vi.fn(),
+            strip: [
+              {
+                key: 'a',
+                name: 'a.png',
+                current: false,
+                thumbnail: 'data:image/png;base64,A',
+                onSelect,
+              },
+              { key: 'b', name: 'b.png', current: true, onSelect: vi.fn() },
+            ],
+          },
+        },
+      ),
+    );
+    expect(root.querySelector('.fm-file-viewer-lightbox')?.getAttribute('role')).toBe('dialog');
+    const items = root.querySelectorAll<HTMLButtonElement>('.fm-file-viewer-strip-item');
+    expect(items).toHaveLength(2);
+    expect(items[1]?.getAttribute('aria-current')).toBe('true');
+    items[0]?.click();
+    expect(onSelect).toHaveBeenCalledOnce();
+  });
+
+  it('is not a lightbox without a gallery', () => {
+    mount(baseAttrs({ status: 'loading', entry: entry() }));
+    expect(root.querySelector('.fm-file-viewer-lightbox')).toBeNull();
+  });
+
   it('offers document summary from the Lister toolbar', () => {
     const onDocumentSummary = vi.fn();
     mount(

@@ -884,6 +884,7 @@ export const de = {
     zoomPercent: 'Zoomstufe',
     galleryPrevious: 'Vorheriges Element (K)',
     galleryNext: 'Nächstes Element (J)',
+    galleryStrip: 'Miniaturansichten',
     galleryPosition: '{index} von {count}',
     fit: 'Einpassen',
     fitToWindow: 'An Fenster anpassen',
@@ -1475,6 +1476,10 @@ export const de = {
     decline: 'Ablehnen',
   },
   chat: {
+    interrupted: 'Die Antwort wurde unterbrochen. Mit „Erneut versuchen“ erneut fragen.',
+    stepsOne: '1 Werkzeugaufruf ausgeführt',
+    stepsMany: '{count} Werkzeugaufrufe ausgeführt',
+    modelTitle: 'Das Modell, das in diesem Chat antwortet',
     retry: 'Erneut versuchen',
     copy: 'Kopieren',
     waitingForModel:

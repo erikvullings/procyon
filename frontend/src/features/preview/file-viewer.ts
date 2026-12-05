@@ -139,6 +139,15 @@ export interface FileViewerAttrs {
     readonly count: number;
     readonly onPrevious: () => void;
     readonly onNext: () => void;
+    /** Thumbnails around the current item for the lightbox strip. */
+    readonly strip?: readonly {
+      readonly key: string;
+      readonly name: string;
+      readonly current: boolean;
+      /** Data URI once the thumbnail loader has one. */
+      readonly thumbnail?: string;
+      readonly onSelect: () => void;
+    }[];
   };
   readonly onClose: () => void;
   /** Opens a new tab beside this one; the header shows it in place of the close button when set. */
@@ -1812,6 +1821,9 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
       return m(
         'section.fm-file-viewer',
         {
+          // A gallery item fills the window as a lightbox; Esc closes it (task 0311).
+          class: attrs.gallery === undefined ? undefined : 'fm-file-viewer-lightbox',
+          ...(attrs.gallery === undefined ? {} : { role: 'dialog', 'aria-modal': 'true' }),
           'aria-label': t('viewer', 'viewing', { name: state.entry.name }),
           oncreate: ({ dom }) => {
             viewerElement = dom as HTMLElement;
@@ -2401,6 +2413,33 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                 ],
               )
             : undefined,
+          attrs.gallery?.strip === undefined || attrs.gallery.strip.length === 0
+            ? undefined
+            : m(
+                'nav.fm-file-viewer-strip',
+                { role: 'group', 'aria-label': t('viewer', 'galleryStrip') },
+                attrs.gallery.strip.map((item) =>
+                  m(
+                    'button.fm-file-viewer-strip-item',
+                    {
+                      key: item.key,
+                      type: 'button',
+                      title: item.name,
+                      'aria-label': item.name,
+                      'aria-current': item.current ? 'true' : undefined,
+                      class: item.current ? 'is-current' : undefined,
+                      onclick: item.onSelect,
+                      oncreate: ({ dom }) => {
+                        if (item.current)
+                          (dom as HTMLElement).scrollIntoView?.({ inline: 'center' });
+                      },
+                    },
+                    item.thumbnail === undefined
+                      ? m('span.fm-file-viewer-strip-fallback', item.name.slice(0, 3))
+                      : m('img', { src: item.thumbnail, alt: '', draggable: false }),
+                  ),
+                ),
+              ),
           m(LazyModalPanel, {
             title: t('viewer', 'openExternalLinkTitle'),
             description: m(

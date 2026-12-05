@@ -32,8 +32,16 @@ arrow keys, zoom, and minimal chrome. Great for curation and a big usability win
   ArrowLeft/Right only for a fitted image, zoomed images keep panning), header "‹ 3 of 12 ›" with
   disabled ends (i18n x8). Tests: gallery.test.ts (3), keydown routes (3), viewer header (2).
 - 2026-12-05 claude: Swipe paging: `swipeDelta` (gallery.ts, tested) + touch handlers on the fitted
-  image body in file-viewer.ts (zoomed images keep touch for panning). Not verified on a touch device.
-  **Still open:** true full-screen overlay/minimal chrome, lazy preloading
-  of the neighbour, thumbnail strip, entering from a multi-selection (only flips over the whole
-  folder's media), focus/scroll return on Esc beyond the existing viewer close, survival in tab
-  memory (0270). Not verified visually or in a real host.
+  image body in file-viewer.ts (zoomed images keep touch for panning).
+- 2026-12-05 claude: Remaining criteria. Lightbox = the viewer section gets `.fm-file-viewer-lightbox`
+  (fixed full-window, black, role=dialog) whenever a gallery is in play; Esc (`viewer-gallery-close`
+  route) closes it and `closeViewer` moves the source tab's cursor to the last viewed item (selection
+  of 2+ kept), so the pane scrolls back to it. Multi-selection: `galleryPosition(..., selectedIds)`
+  limits paging to 2+ selected media incl. the viewed one (selection read live from the source tab,
+  so it survives tab switches; no extra state). Neighbour preload: `image-preloader.ts` (bounded,
+  abortable cache, prev+next warmed on every ready state; controller `takePreloadedImage`).
+  Thumbnail strip: `galleryWindow` ±8 around current, thumbnails from the grid's ThumbnailLoader
+  ('small'), click jumps (`openGalleryEntry`); i18n `galleryStrip` x8. Tests: gallery.test.ts,
+  controller preload, viewer lightbox/strip, Esc route.
+  **Not verified visually or in a real host/touch device.** Video/audio are not preloaded (streamed
+  by URL). Overlay covers the tab bar while open (Esc/close returns).

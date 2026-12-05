@@ -94,6 +94,8 @@ export interface GlobalKeydownContext {
   setArchiveCreateRequest(req: ArchiveCreateRequest | undefined): void;
   /** Flips the pane's open media viewer to the previous/next item of its folder (task 0311). */
   stepGallery(paneId: PaneId, delta: -1 | 1): boolean;
+  /** Closes the pane's open viewer tab; the folder cursor lands on the last viewed item. */
+  closeViewer(paneId: PaneId): void;
   setCreateDirectoryOpen(open: boolean): void;
   setCreateFileOpen(open: boolean): void;
   /** Opens the Create link dialog for `target`, creating the link in `destination`. */
@@ -602,6 +604,30 @@ const ACTION_KEYDOWN_ROUTES = [
       const delta = key === 'ArrowLeft' || key === 'k' || key === 'K' ? -1 : 1;
       event.preventDefault();
       context.stepGallery(viewerPaneId, delta);
+      return;
+    },
+  },
+  // Esc closes the lightbox, returning to the folder where the cursor was left (task 0311).
+  {
+    id: 'viewer-gallery-close',
+    tryHandle: (context, event) => {
+      if (
+        event.key !== 'Escape' ||
+        event.defaultPrevented ||
+        isEditableEvent(event) ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey
+      )
+        return false;
+      const viewerPaneId = findOpenViewerPaneId(context);
+      const viewer = viewerPaneId === undefined ? undefined : context.getViewer(viewerPaneId);
+      if (viewerPaneId === undefined || viewer?.state.status !== 'ready') return false;
+      const kind = viewer.state.content.kind;
+      if (kind !== 'image' && kind !== 'video' && kind !== 'audio') return false;
+      event.preventDefault();
+      context.closeViewer(viewerPaneId);
       return;
     },
   },

@@ -874,6 +874,7 @@ export const pl = {
     zoomPercent: 'Procent powiększenia',
     galleryPrevious: 'Poprzedni element (K)',
     galleryNext: 'Następny element (J)',
+    galleryStrip: 'Miniatury',
     galleryPosition: '{index} z {count}',
     fit: 'Dopasuj',
     fitToWindow: 'Dopasuj do okna',
@@ -1455,6 +1456,10 @@ export const pl = {
     decline: 'Odrzuć',
   },
   chat: {
+    interrupted: 'Odpowiedź została przerwana. Spróbuj ponownie, aby zapytać jeszcze raz.',
+    stepsOne: 'Wykonano 1 wywołanie narzędzia',
+    stepsMany: 'Wykonano {count} wywołań narzędzi',
+    modelTitle: 'Model odpowiadający w tym czacie',
     retry: 'Ponów',
     copy: 'Kopiuj',
     waitingForModel:

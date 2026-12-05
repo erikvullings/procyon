@@ -83,7 +83,7 @@ import { PluginPanelHost, type PluginPaneState } from '../plugins/plugin-panel-h
 import { FileViewer } from '../preview/file-viewer';
 import { fileViewerAttrs } from '../preview/file-viewer-attrs';
 import type { FileViewerController, FileViewerState } from '../preview/file-viewer-controller';
-import type { GalleryPosition } from '../preview/gallery';
+import { type GalleryPosition, galleryWindow } from '../preview/gallery';
 import {
   type AdvancedFilterCriteria,
   advancedFilterNotices,
@@ -248,6 +248,7 @@ export interface PaneContentContext {
     setThinking(key: string, effort: ThinkingEffort | undefined): void;
     setPermissionMode(key: string, mode: AgentPermissionMode | undefined): void;
     send(key: string, draft: string, skill?: string): void;
+    takeBackQueued(key: string): void;
     loadMenu(key: string): void;
     stop(key: string): void;
     retry(key: string): void;
@@ -382,6 +383,8 @@ export interface PaneContentContext {
   /** Position of the pane's open media viewer among its folder's media (lightbox, task 0311). */
   getGallery(paneId: PaneId): GalleryPosition | undefined;
   stepGallery(paneId: PaneId, delta: -1 | 1): boolean;
+  /** Jumps the lightbox to a specific item (thumbnail strip). */
+  openGalleryEntry(paneId: PaneId, entry: EntrySummary): void;
   isDocumentSummaryAvailable?(): boolean;
   /** Hands playlist rows to the audio queue (task 0262). */
   playQueueItems?: PlaylistViewAttrs['onPlay'];
@@ -1340,6 +1343,7 @@ export function createPaneContentBuilder(
                 onRewind: (keep: number) => context.chatActions?.rewind(chat.key, keep),
                 onSend: (draft: string, skill?: string) =>
                   context.chatActions?.send(chat.key, draft, skill),
+                onTakeBackQueued: () => context.chatActions?.takeBackQueued(chat.key),
                 onLoadMenu: () => context.chatActions?.loadMenu(chat.key),
                 onStop: () => context.chatActions?.stop(chat.key),
                 onRetry: () => context.chatActions?.retry(chat.key),
@@ -1579,6 +1583,21 @@ export function createPaneContentBuilder(
                                     count: gallery.count,
                                     onPrevious: () => context.stepGallery(paneId, -1),
                                     onNext: () => context.stepGallery(paneId, 1),
+                                    strip: galleryWindow(gallery.entries, gallery.index, 8).map(
+                                      (item) => {
+                                        const thumbnail = context
+                                          .getThumbnailLoader()
+                                          ?.thumbnailDataUri(item, 'small');
+                                        return {
+                                          key: item.id,
+                                          name: item.name,
+                                          current:
+                                            item.location.uri === viewer.state.entry.location.uri,
+                                          ...(thumbnail === undefined ? {} : { thumbnail }),
+                                          onSelect: () => context.openGalleryEntry(paneId, item),
+                                        };
+                                      },
+                                    ),
                                   },
                                 }),
                           }),

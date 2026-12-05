@@ -876,6 +876,7 @@ export const nl = {
     zoomPercent: 'Zoompercentage',
     galleryPrevious: 'Vorig item (K)',
     galleryNext: 'Volgend item (J)',
+    galleryStrip: 'Miniaturen',
     galleryPosition: '{index} van {count}',
     fit: 'Passend',
     fitToWindow: 'Aan venster aanpassen',
@@ -1867,6 +1868,10 @@ export const nl = {
     decline: 'Weigeren',
   },
   chat: {
+    interrupted: 'Het antwoord is onderbroken. Probeer opnieuw om het nogmaals te vragen.',
+    stepsOne: '1 hulpmiddel gebruikt',
+    stepsMany: '{count} hulpmiddelen gebruikt',
+    modelTitle: 'Het model dat in deze chat antwoordt',
     retry: 'Opnieuw proberen',
     copy: 'Kopiëren',
     waitingForModel:

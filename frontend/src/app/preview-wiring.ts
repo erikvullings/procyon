@@ -10,8 +10,10 @@ import { isSafeExternalUrl, resolveDetectedLink } from '../features/editor/link-
 import { parentLocation } from '../features/navigation/navigation';
 import type { PrepareMedia } from '../features/player/media-access';
 import type { PluginPaneState } from '../features/plugins/plugin-panel-host';
+import { readFullImageDataUri } from '../features/preview/content-preview';
 import { createFileViewerController } from '../features/preview/file-viewer-controller';
 import { type GalleryPosition, galleryPosition, isGalleryEntry } from '../features/preview/gallery';
+import { createImagePreloader } from '../features/preview/image-preloader';
 import { previewPluginRoutes } from '../features/preview/plugin-preview';
 import { openViewerWindow } from '../features/preview/viewer-window';
 import { dispatchWorkspaceCommand } from '../features/workspace/dispatch-workspace-command';
@@ -28,6 +30,8 @@ import type {
 import { activeEditorOf, type EditorTab, tabKey, workspaceErrorMessage } from './shell-helpers';
 import type { ShellState } from './shell-state';
 
+type ShellViewer = ShellState['viewerByTab'] extends Map<string, infer V> ? V : never;
+
 /** The narrow cross-cutting surface preview/editor wiring needs from the shell. */
 export interface PreviewCore {
   readonly replaceWorkspace: (next: WorkspaceProjection) => void;
@@ -38,6 +42,11 @@ export interface PreviewCore {
 }
 
 export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
+  /** Warms the neighbouring images of the open gallery so paging is instant (task 0311). */
+  const imagePreloader = createImagePreloader((entry, signal) =>
+    readFullImageDataUri(shellState.client, entry, signal),
+  );
+
   function openViewer(
     client: FileManagerClient,
     paneId: PaneId,
@@ -164,10 +173,12 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
         ...(initialPage ? { initialPage } : {}),
         initialMetadataPanelOpen: openMetadata === true,
         prepareMedia: core.prepareMedia,
+        takePreloadedImage: imagePreloader.take,
         update: (state) => {
           const current = shellState.viewerByTab.get(key);
           if (current === undefined) return;
           current.state = state;
+          if (state.status === 'ready') warmNeighbours(paneId);
           m.redraw();
         },
       });
@@ -209,10 +220,12 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
           ...(initialPage ? { initialPage } : {}),
           initialMetadataPanelOpen: openMetadata === true,
           prepareMedia: core.prepareMedia,
+          takePreloadedImage: imagePreloader.take,
           update: (state) => {
             const existing = shellState.viewerByTab.get(key);
             if (existing === undefined) return;
             existing.state = state;
+            if (state.status === 'ready') warmNeighbours(paneId);
             m.redraw();
           },
         });
@@ -237,21 +250,55 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
    * from, so that sibling tab provides the listing.
    */
   function galleryOf(paneId: PaneId): GalleryPosition | undefined {
+    const listing = galleryListing(paneId);
+    if (listing === undefined) return undefined;
+    // Opened from a multi-selection: page through just those items.
+    const selected = shellState.selections.get(tabKey(paneId, listing.source.id))?.selectedEntryIds;
+    return galleryPosition(
+      core.visibleEntries(paneId, listing.source),
+      listing.viewer.state.entry.location,
+      selected === undefined ? undefined : new Set(selected),
+    );
+  }
+
+  /** The non-viewer tab of `pane` showing the folder `viewerTab` borrowed. */
+  function listingTabOf(
+    pane: WorkspaceProjection['panesById'][PaneId],
+    viewerTab: TabProjection,
+  ): TabProjection | undefined {
+    if (pane === undefined) return undefined;
+    return Object.values(pane.tabsById).find(
+      (tab) =>
+        tab.id !== viewerTab.id &&
+        !shellState.viewerByTab.has(tabKey(pane.id, tab.id)) &&
+        tab.location.providerId === viewerTab.location.providerId &&
+        tab.location.uri === viewerTab.location.uri,
+    );
+  }
+
+  /** The pane's open media viewer and the sibling tab whose folder it borrowed. */
+  function galleryListing(
+    paneId: PaneId,
+  ): { readonly viewer: ShellViewer; readonly source: TabProjection } | undefined {
     const pane = shellState.workspace?.panesById[paneId];
     const viewer =
       pane === undefined ? undefined : shellState.viewerByTab.get(tabKey(paneId, pane.activeTabId));
     const viewerTab = pane?.tabsById[pane.activeTabId];
     if (pane === undefined || viewer === undefined || viewerTab === undefined) return undefined;
     if (!isGalleryEntry(viewer.state.entry)) return undefined;
-    const source = Object.values(pane.tabsById).find(
-      (tab) =>
-        tab.id !== viewerTab.id &&
-        !shellState.viewerByTab.has(tabKey(paneId, tab.id)) &&
-        tab.location.providerId === viewerTab.location.providerId &&
-        tab.location.uri === viewerTab.location.uri,
-    );
-    if (source === undefined) return undefined;
-    return galleryPosition(core.visibleEntries(paneId, source), viewer.state.entry.location);
+    const source = listingTabOf(pane, viewerTab);
+    return source === undefined ? undefined : { viewer, source };
+  }
+
+  function warmNeighbours(paneId: PaneId): void {
+    const position = galleryOf(paneId);
+    if (position?.next !== undefined) imagePreloader.preload(position.next);
+    if (position?.previous !== undefined) imagePreloader.preload(position.previous);
+  }
+
+  /** Jumps the pane's media viewer to any item of the gallery (thumbnail strip). */
+  function openGalleryEntry(client: FileManagerClient, paneId: PaneId, target: EntrySummary): void {
+    openViewerInPane(client, paneId, target);
   }
 
   /** Flips the pane's media viewer to the previous (-1) or next (1) item; false at either end. */
@@ -263,12 +310,39 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     return true;
   }
 
+  /**
+   * After flipping through the gallery the folder cursor follows the last viewed item, so closing
+   * the lightbox returns to (and scrolls the pane to) where you ended up. A multi-selection stays.
+   */
+  function returnCursorToViewedEntry(
+    paneId: PaneId,
+    viewerTabId: TabId,
+    entry: EntrySummary,
+  ): void {
+    const pane = shellState.workspace?.panesById[paneId];
+    const viewerTab = pane?.tabsById[viewerTabId];
+    if (pane === undefined || viewerTab === undefined) return;
+    const source = listingTabOf(pane, viewerTab);
+    if (source === undefined) return;
+    const key = tabKey(paneId, source.id);
+    const existing = shellState.selections.get(key);
+    const keepsSelection = (existing?.selectedEntryIds.length ?? 0) > 1;
+    shellState.selections.set(key, {
+      ...existing,
+      selectedEntryIds: keepsSelection ? (existing?.selectedEntryIds ?? []) : [entry.id],
+      cursorEntryId: entry.id,
+      ...(keepsSelection ? {} : { anchorEntryId: entry.id }),
+    });
+  }
+
   function closeViewer(paneId: PaneId, tabId?: TabId): void {
     const resolvedTabId = tabId ?? shellState.workspace?.panesById[paneId]?.activeTabId;
     if (resolvedTabId === undefined) return;
     const key = tabKey(paneId, resolvedTabId);
     const viewer = shellState.viewerByTab.get(key);
     if (viewer === undefined) return;
+    returnCursorToViewedEntry(paneId, resolvedTabId, viewer.state.entry);
+    imagePreloader.clear();
     viewer.controller.dispose();
     shellState.viewerByTab.delete(key);
     shellState.tabController.performCloseTab(paneId, resolvedTabId);
@@ -566,6 +640,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     closeViewer,
     galleryOf,
     stepGallery,
+    openGalleryEntry,
     openEditor,
     editorIsDirty,
     editorLinkHandlers,
