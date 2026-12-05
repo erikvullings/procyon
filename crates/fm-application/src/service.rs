@@ -3163,10 +3163,7 @@ impl FileManagerService {
             .locate(&request.path)
             .await
             .map_err(crate::notes::notes_error)?;
-        let path = store
-            .path_of(&location)
-            .await
-            .unwrap_or_else(|| request.path.clone());
+        let path = store.path_of(&location).await.unwrap_or(request.path);
         let loaded = self
             .editor
             .load(fm_transport_dto::LoadEditableFileRequestDto {
@@ -3286,10 +3283,9 @@ impl FileManagerService {
     pub async fn stream_chat_reply(
         &self,
         access: &SemanticAccessContext,
-        request: fm_transport_dto::ChatReplyRequestDto,
+        mut request: fm_transport_dto::ChatReplyRequestDto,
         on_event: &mut (dyn FnMut(fm_transport_dto::ChatReplyEventDto) + Send),
     ) {
-        let mut request = request;
         self.attach_invoked_skill(access, &mut request).await;
         if request.tools_folder.is_some() {
             self.ensure_mcp_started().await;
