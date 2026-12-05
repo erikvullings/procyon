@@ -566,7 +566,7 @@ harness features that change things.
 
 **Self-contained agent harness** — ordered by impact.
 
-- [ ] 0390 Self-contained agent harness (Claude Code / OpenCode parity) *(parent — tracks 0391–0400)*
+- [x] 0390 Self-contained agent harness (Claude Code / OpenCode parity) *(parent — tracks 0391–0400)*
 - [x] 0391 Agent permission policy engine and modes *(backend, agent, frontend, high)*
 - [x] 0392 Agent runs shell commands itself in a sandbox *(backend, agent, high; needs 0391)*
 - [x] 0393 General file writes, multi-edit and glob for the agent *(backend, agent, medium; needs 0391)*

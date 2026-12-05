@@ -1,6 +1,6 @@
 # 0390 Self-contained agent harness (Claude Code / OpenCode parity)
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, agent
 Depends on: none
@@ -19,4 +19,4 @@ mode and user-defined agents/commands. This parent tracks them, ordered by impac
 - Browser/Tauri parity applies to every user-facing piece.
 
 ## Agent Notes
-- Created from the 2026-12-05 review; not started.
+- Closed 2026-12-05: 0391–0400 are all done (none cancelled). What each left open is recorded in its own Agent Notes; the notable ones: no live token meter and no cost (by choice: local models), only one-turn tool limits for custom agents and no `model` key, no terminal file rewind and no UI to force over a rewind conflict, `fm-cli agent` has no OS-keychain credentials and no cassette evals, sub-agents are read-only (step limit 24), and none of it was exercised against a live model beyond the scripted and cassette tests.
