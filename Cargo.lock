@@ -3017,8 +3017,17 @@ version = "0.8.0-11"
 dependencies = [
  "anyhow",
  "clap",
+ "dirs",
+ "fm-application",
+ "fm-events",
+ "fm-transport-dto",
  "rand 0.10.4",
+ "serde",
+ "serde_json",
  "tempfile",
+ "tokio",
+ "url",
+ "uuid",
  "walkdir",
 ]
 
