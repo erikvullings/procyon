@@ -558,9 +558,9 @@ harness features that change things.
 
 - [ ] 0383 fm-agent extensibility: easy tools and plugins *(parent — tracks 0384–0389)*
 - [ ] 0384 Let tools own their capabilities instead of a fixed ToolContext *(backend, agent, high)*
-- [ ] 0385 Dynamic tool names and descriptions without interning *(backend, agent, medium)*
+- [x] 0385 Dynamic tool names and descriptions without interning *(backend, agent, medium)*
 - [ ] 0386 Declarative tool packs instead of registry string patching *(backend, agent, medium; needs 0381)*
-- [ ] 0387 Lua plugins contribute agent tools through ToolSource *(backend, agent, plugins, medium; needs 0385)*
+- [x] 0387 Lua plugins contribute agent tools through ToolSource *(backend, agent, plugins, medium; needs 0385)*
 - [x] 0388 ModelProfile: ship measured profiles or remove the stub *(backend, agent, low)*
 - [x] 0389 Language-neutral continue nudge *(backend, agent, low)*
 

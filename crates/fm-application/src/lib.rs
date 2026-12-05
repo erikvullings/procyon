@@ -84,6 +84,7 @@ mod operations_coordinator;
 mod os_file_clipboard;
 mod path_expansion;
 mod platform_mapping;
+mod plugin_agent_tools;
 mod plugin_manager;
 mod pptx_preview;
 pub mod rag;

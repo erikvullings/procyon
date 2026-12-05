@@ -30,10 +30,12 @@ use crate::error::ApplicationError;
 
 pub(crate) struct PluginManager {
     plugins: PluginDiscovery,
-    plugin_runtime: PluginRuntime,
+    plugin_runtime: Arc<PluginRuntime>,
     settings: Arc<Mutex<Settings>>,
     settings_store: fm_settings::SettingsStore,
     events: EventBus,
+    /// The agent-tool sources this manager registered, by source name and plugin version.
+    agent_sources: Mutex<std::collections::BTreeMap<String, String>>,
 }
 
 /// A validated, enabled SPA contribution. The desktop host owns WebView creation
@@ -108,11 +110,33 @@ impl PluginManager {
     ) -> Self {
         Self {
             plugins,
-            plugin_runtime,
+            plugin_runtime: Arc::new(plugin_runtime),
             settings,
             settings_store,
             events,
+            agent_sources: Mutex::default(),
         }
+    }
+
+    /// Makes `sources` hold the agent tools of the enabled plugins (task 0387): registers a
+    /// source for each plugin that declares some, and retires the ones whose plugin was disabled,
+    /// removed or changed. Cheap when nothing changed, so a request may call it every time.
+    pub(crate) fn sync_agent_tools(&self, sources: &fm_agent::SourceRegistry) {
+        let wanted: Vec<_> = self
+            .enabled_plugin_manifests()
+            .into_iter()
+            .filter(|(manifest, _)| manifest.contributions.agent_tools)
+            .collect();
+        let mut registered = self
+            .agent_sources
+            .lock()
+            .unwrap_or_else(|error| error.into_inner());
+        crate::plugin_agent_tools::sync(
+            &self.plugin_runtime,
+            sources,
+            &mut registered,
+            wanted,
+        );
     }
 
     /// See [`crate::FileManagerService::set_bundled_plugins_directory`].

@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use fm_plugin_api::{
-    ActionContribution, ColumnContribution, FILE_TEMPLATES_FILE_NAME, FileTemplateContribution,
+    ActionContribution, AgentToolContribution, ColumnContribution, FILE_TEMPLATES_FILE_NAME, FileTemplateContribution,
     IconThemeManifest, Permission, PluginManifest, PluginRuntimeKind, PreviewOutput,
     SelectedEntryContext, parse_file_templates,
 };
@@ -269,6 +269,97 @@ impl PluginRuntime {
             }
             Err(message) => Err(self.record_failure(&manifest.id, message)),
         }
+    }
+
+    /// Lists the agent tools the plugin's `agent_tools()` function declares (task 0387). Failures
+    /// count toward auto-disable like any other contribution call.
+    pub fn agent_tools(
+        &self,
+        manifest: &PluginManifest,
+        directory: &Path,
+        cancellation: &PluginCancellation,
+    ) -> Result<Vec<AgentToolContribution>, PluginRuntimeError> {
+        self.ensure_enabled(&manifest.id)?;
+        if !manifest.contributions.agent_tools {
+            return Ok(Vec::new());
+        }
+        let listed = self
+            .execute_contribution::<AgentToolContribution>(
+                manifest,
+                directory,
+                "agent_tools",
+                cancellation,
+            )
+            .and_then(|tools| {
+                if tools.iter().all(AgentToolContribution::is_valid) {
+                    Ok(tools)
+                } else {
+                    Err("malformed plugin result: an agent tool has a bad name, description or schema"
+                        .to_owned())
+                }
+            });
+        match listed {
+            Ok(tools) => {
+                self.reset_failures(&manifest.id);
+                Ok(tools)
+            }
+            Err(message) => Err(self.record_failure(&manifest.id, message)),
+        }
+    }
+
+    /// Runs one agent tool with its arguments inside the usual budgets and returns its text
+    /// result (task 0387). The VM has no host services. Failures count toward auto-disable.
+    pub fn call_agent_tool(
+        &self,
+        manifest: &PluginManifest,
+        directory: &Path,
+        tool: &str,
+        arguments: &serde_json::Value,
+        cancellation: &PluginCancellation,
+    ) -> Result<String, PluginRuntimeError> {
+        self.ensure_enabled(&manifest.id)?;
+        if !manifest.contributions.agent_tools {
+            return Err(PluginRuntimeError::Execution {
+                plugin_id: manifest.id.clone(),
+                message: "plugin does not contribute agent tools".to_owned(),
+            });
+        }
+        match self.execute_agent_call(manifest, directory, tool, arguments, cancellation) {
+            Ok(text) => {
+                self.reset_failures(&manifest.id);
+                Ok(text)
+            }
+            Err(message) => Err(self.record_failure(&manifest.id, message)),
+        }
+    }
+
+    fn execute_agent_call(
+        &self,
+        manifest: &PluginManifest,
+        directory: &Path,
+        tool: &str,
+        arguments: &serde_json::Value,
+        cancellation: &PluginCancellation,
+    ) -> Result<String, String> {
+        let source = read_plugin_source(manifest, directory)?;
+        let lua = self.new_sandboxed_lua(cancellation)?;
+        let module: Table = lua
+            .load(&source)
+            .eval()
+            .map_err(|error| error.to_string())?;
+        let function = module
+            .get::<mlua::Function>("call_tool")
+            .map_err(|error| format!("malformed plugin result: {error}"))?;
+        let arguments = lua
+            .to_value(arguments)
+            .map_err(|error| error.to_string())?;
+        let text: String = function
+            .call((tool.to_owned(), arguments))
+            .map_err(|error| error.to_string())?;
+        if text.len() > MAX_OUTPUT_BYTES {
+            return Err("plugin output budget exceeded".to_owned());
+        }
+        Ok(text)
     }
 
     /// Renders `input` with the plugin's `preview` function (task 0142).
