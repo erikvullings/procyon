@@ -1250,6 +1250,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     const key = tabKey(paneId, tabId);
     shellState.viewerByTab.get(key)?.controller.dispose();
     shellState.viewerByTab.delete(key);
+    previewWiring.releasePreloadIfIdle();
     shellState.editorByTab.get(key)?.controller.dispose();
     shellState.editorByTab.delete(key);
     const diskUsage = shellState.diskUsageByTab.get(key);

@@ -484,7 +484,10 @@ export interface FileViewerControllerOptions {
   /** Runs before audio or video is streamed, for example to unlock an encrypted archive (task 0269). */
   readonly prepareMedia?: (location: Location, signal: AbortSignal) => Promise<void>;
   /** Hands over an image the gallery already started reading in the background (task 0311). */
-  readonly takePreloadedImage?: (entry: EntrySummary) => Promise<string> | undefined;
+  readonly takePreloadedImage?: (
+    entry: EntrySummary,
+    signal: AbortSignal,
+  ) => Promise<string> | undefined;
 }
 
 /** Cancellable operations exposed to the presentational `FileViewer` component. */
@@ -1022,7 +1025,7 @@ export function createFileViewerController(
 
   /** Prefers a neighbour image warmed by the gallery; a failed warm-up falls back to a fresh read. */
   async function readImageDataUri(controller: AbortController): Promise<string> {
-    const warmed = options.takePreloadedImage?.(entry);
+    const warmed = options.takePreloadedImage?.(entry, controller.signal);
     if (warmed !== undefined) {
       try {
         return await warmed;

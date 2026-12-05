@@ -7,8 +7,11 @@ export type ReadImage = (entry: EntrySummary, signal: AbortSignal) => Promise<st
 export interface ImagePreloader {
   /** Starts reading `entry` in the background if it is an image not already cached. */
   preload(entry: EntrySummary): void;
-  /** Removes and returns a pending/finished read for `entry`; the viewer owns it from then on. */
-  take(entry: EntrySummary): Promise<string> | undefined;
+  /**
+   * Removes and returns a pending/finished read for `entry`; the viewer owns it from then on.
+   * Aborting `signal` (the viewer was replaced or disposed) cancels a read still in flight.
+   */
+  take(entry: EntrySummary, signal?: AbortSignal): Promise<string> | undefined;
   /** Aborts and forgets everything. */
   clear(): void;
 }
@@ -50,11 +53,12 @@ export function createImagePreloader(read: ReadImage, capacity = 3): ImagePreloa
         drop(oldest, true);
       }
     },
-    take(entry) {
+    take(entry, signal) {
       const key = keyOf(entry);
       const slot = slots.get(key);
       if (slot === undefined) return undefined;
       slots.delete(key);
+      signal?.addEventListener('abort', () => slot.controller.abort(), { once: true });
       return slot.promise;
     },
     clear() {

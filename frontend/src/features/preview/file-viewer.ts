@@ -1068,13 +1068,15 @@ function renderStructuredJson(state: Extract<FileViewerState, { status: 'ready' 
   ]);
 }
 
+/** Where the current touch began; module-level because Mithril re-runs the view between events. */
+let swipeStart: { x: number; y: number } | undefined;
+
 function renderImageBody(
   attrs: FileViewerAttrs,
   state: Extract<FileViewerState, { status: 'ready' }>,
 ): m.Children {
   const content = state.content;
   if (content.kind !== 'image') return undefined;
-  let touchStart: { x: number; y: number } | undefined;
   return m(
     '.fm-file-viewer-body.fm-file-viewer-body-image',
     {
@@ -1086,12 +1088,12 @@ function renderImageBody(
       // Swipe pages the lightbox (task 0311); a zoomed image keeps touch for panning.
       ontouchstart: (event: TouchEvent) => {
         const touch = event.touches.length === 1 ? event.touches[0] : undefined;
-        touchStart = touch === undefined ? undefined : { x: touch.clientX, y: touch.clientY };
+        swipeStart = touch === undefined ? undefined : { x: touch.clientX, y: touch.clientY };
       },
       ontouchend: (event: TouchEvent) => {
         const touch = event.changedTouches[0];
-        const start = touchStart;
-        touchStart = undefined;
+        const start = swipeStart;
+        swipeStart = undefined;
         if (attrs.gallery === undefined || !content.fitToContainer) return;
         if (start === undefined || touch === undefined) return;
         const delta = swipeDelta(touch.clientX - start.x, touch.clientY - start.y);
@@ -1778,6 +1780,48 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
   let markdownSourceUri: string | undefined;
   let pendingExternalLink: string | undefined;
   let viewerElement: HTMLElement | undefined;
+  let lightboxOpen = false;
+  let focusBeforeLightbox: HTMLElement | undefined;
+
+  /** Moves focus into the lightbox when it opens and back to where it was when it closes. */
+  function syncLightboxFocus(dom: HTMLElement, active: boolean): void {
+    if (active === lightboxOpen) return;
+    lightboxOpen = active;
+    if (active) {
+      const previous = document.activeElement;
+      focusBeforeLightbox =
+        previous instanceof HTMLElement && !dom.contains(previous) ? previous : undefined;
+      dom.focus();
+      return;
+    }
+    const previous = focusBeforeLightbox;
+    focusBeforeLightbox = undefined;
+    if (previous?.isConnected) previous.focus();
+  }
+
+  /** Keeps Tab inside the modal lightbox. */
+  function trapTab(event: KeyboardEvent, dom: HTMLElement): void {
+    if (event.key !== 'Tab' || !lightboxOpen) return;
+    const focusable = [
+      ...dom.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    ];
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    if (first === undefined || last === undefined) {
+      event.preventDefault();
+      return;
+    }
+    const current = document.activeElement;
+    if (event.shiftKey && (current === first || current === dom)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && current === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
   let currentAttrs: FileViewerAttrs | undefined;
   const closeSearch = (attrs: FileViewerAttrs): void => {
     searchOpen = false;
@@ -1823,11 +1867,23 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
         {
           // A gallery item fills the window as a lightbox; Esc closes it (task 0311).
           class: attrs.gallery === undefined ? undefined : 'fm-file-viewer-lightbox',
-          ...(attrs.gallery === undefined ? {} : { role: 'dialog', 'aria-modal': 'true' }),
+          ...(attrs.gallery === undefined
+            ? {}
+            : { role: 'dialog', 'aria-modal': 'true', tabindex: '-1' }),
           'aria-label': t('viewer', 'viewing', { name: state.entry.name }),
+          onkeydown: (event: KeyboardEvent) => {
+            if (viewerElement !== undefined) trapTab(event, viewerElement);
+          },
           oncreate: ({ dom }) => {
             viewerElement = dom as HTMLElement;
             viewerElement.addEventListener('fm-viewer-toggle-search', toggleSearch);
+            syncLightboxFocus(viewerElement, attrs.gallery !== undefined);
+          },
+          onupdate: ({ dom }) => {
+            syncLightboxFocus(dom as HTMLElement, attrs.gallery !== undefined);
+          },
+          onbeforeremove: () => {
+            if (viewerElement !== undefined) syncLightboxFocus(viewerElement, false);
           },
           onremove: () => {
             viewerElement?.removeEventListener('fm-viewer-toggle-search', toggleSearch);
@@ -2416,7 +2472,7 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
           attrs.gallery?.strip === undefined || attrs.gallery.strip.length === 0
             ? undefined
             : m(
-                'nav.fm-file-viewer-strip',
+                '.fm-file-viewer-strip',
                 { role: 'group', 'aria-label': t('viewer', 'galleryStrip') },
                 attrs.gallery.strip.map((item) =>
                   m(

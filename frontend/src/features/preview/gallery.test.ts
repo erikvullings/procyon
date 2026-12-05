@@ -113,6 +113,20 @@ describe('createImagePreloader', () => {
     expect(preloader.take(imageA)).toBeUndefined();
   });
 
+  it('aborts a taken read when the viewer that took it is aborted', () => {
+    let readSignal: AbortSignal | undefined;
+    const preloader = createImagePreloader((_e, signal) => {
+      readSignal = signal;
+      return new Promise<string>(() => undefined);
+    }, 2);
+    preloader.preload(imageA);
+    const viewer = new AbortController();
+    preloader.take(imageA, viewer.signal);
+    expect(readSignal?.aborted).toBe(false);
+    viewer.abort();
+    expect(readSignal?.aborted).toBe(true);
+  });
+
   it('only preloads images and evicts the oldest past capacity, aborting its read', () => {
     const signals: AbortSignal[] = [];
     const read = vi.fn((_e: EntrySummary, signal: AbortSignal) => {

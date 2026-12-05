@@ -223,6 +223,23 @@ describe('FileViewer', () => {
     expect(onSelect).toHaveBeenCalledOnce();
   });
 
+  it('moves focus into the lightbox and keeps Tab inside it', () => {
+    mount(
+      baseAttrs(
+        { status: 'loading', entry: entry() },
+        { gallery: { index: 0, count: 2, onPrevious: vi.fn(), onNext: vi.fn() } },
+      ),
+    );
+    const lightbox = root.querySelector<HTMLElement>('.fm-file-viewer-lightbox');
+    expect(document.activeElement).toBe(lightbox);
+    const buttons = [...root.querySelectorAll<HTMLButtonElement>('button:not([disabled])')];
+    buttons[buttons.length - 1]?.focus();
+    const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+    buttons[buttons.length - 1]?.dispatchEvent(tab);
+    expect(tab.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(buttons[0]);
+  });
+
   it('is not a lightbox without a gallery', () => {
     mount(baseAttrs({ status: 'loading', entry: entry() }));
     expect(root.querySelector('.fm-file-viewer-lightbox')).toBeNull();

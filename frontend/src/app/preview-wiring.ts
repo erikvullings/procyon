@@ -310,6 +310,11 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     return true;
   }
 
+  /** Drops warmed images once no viewer is open (the cache is shared by both panes). */
+  function releasePreloadIfIdle(): void {
+    if (shellState.viewerByTab.size === 0) imagePreloader.clear();
+  }
+
   /**
    * After flipping through the gallery the folder cursor follows the last viewed item, so closing
    * the lightbox returns to (and scrolls the pane to) where you ended up. A multi-selection stays.
@@ -324,6 +329,9 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     if (pane === undefined || viewerTab === undefined) return;
     const source = listingTabOf(pane, viewerTab);
     if (source === undefined) return;
+    // Only a gallery item that the folder actually lists; other viewers leave the cursor alone.
+    if (!isGalleryEntry(entry)) return;
+    if (!core.visibleEntries(paneId, source).some((candidate) => candidate.id === entry.id)) return;
     const key = tabKey(paneId, source.id);
     const existing = shellState.selections.get(key);
     const keepsSelection = (existing?.selectedEntryIds.length ?? 0) > 1;
@@ -342,10 +350,13 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     const viewer = shellState.viewerByTab.get(key);
     if (viewer === undefined) return;
     returnCursorToViewedEntry(paneId, resolvedTabId, viewer.state.entry);
-    imagePreloader.clear();
     viewer.controller.dispose();
     shellState.viewerByTab.delete(key);
+    releasePreloadIfIdle();
     shellState.tabController.performCloseTab(paneId, resolvedTabId);
+    // The lightbox restores focus to what had it; fall back to the pane whose folder we return to.
+    shellState.focusPane?.(paneId);
+    m.redraw();
   }
 
   /**
@@ -641,6 +652,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     galleryOf,
     stepGallery,
     openGalleryEntry,
+    releasePreloadIfIdle,
     openEditor,
     editorIsDirty,
     editorLinkHandlers,

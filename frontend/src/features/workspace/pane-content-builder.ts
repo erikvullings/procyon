@@ -1588,13 +1588,19 @@ export function createPaneContentBuilder(
                                         const thumbnail = context
                                           .getThumbnailLoader()
                                           ?.thumbnailDataUri(item, 'small');
+                                        const current =
+                                          item.location.providerId ===
+                                            viewer.state.entry.location.providerId &&
+                                          item.location.uri === viewer.state.entry.location.uri;
                                         return {
                                           key: item.id,
                                           name: item.name,
-                                          current:
-                                            item.location.uri === viewer.state.entry.location.uri,
+                                          current,
                                           ...(thumbnail === undefined ? {} : { thumbnail }),
-                                          onSelect: () => context.openGalleryEntry(paneId, item),
+                                          // Re-opening the open item would toggle the viewer shut.
+                                          onSelect: () => {
+                                            if (!current) context.openGalleryEntry(paneId, item);
+                                          },
                                         };
                                       },
                                     ),
