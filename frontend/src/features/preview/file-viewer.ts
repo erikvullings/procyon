@@ -48,6 +48,7 @@ import {
   searchExpression,
   TEXT_WINDOW_BYTES,
 } from './file-viewer-controller';
+import { swipeDelta } from './gallery';
 import { formatHexDump } from './hex-preview';
 import { isHtmlPreviewExtension, sandboxedHtmlDocument } from './html-preview';
 import { searchHtml } from './html-search-highlight';
@@ -1064,6 +1065,7 @@ function renderImageBody(
 ): m.Children {
   const content = state.content;
   if (content.kind !== 'image') return undefined;
+  let touchStart: { x: number; y: number } | undefined;
   return m(
     '.fm-file-viewer-body.fm-file-viewer-body-image',
     {
@@ -1071,6 +1073,21 @@ function renderImageBody(
         event.preventDefault();
         if (event.deltaY < 0) attrs.onZoomIn();
         else if (event.deltaY > 0) attrs.onZoomOut();
+      },
+      // Swipe pages the lightbox (task 0311); a zoomed image keeps touch for panning.
+      ontouchstart: (event: TouchEvent) => {
+        const touch = event.touches.length === 1 ? event.touches[0] : undefined;
+        touchStart = touch === undefined ? undefined : { x: touch.clientX, y: touch.clientY };
+      },
+      ontouchend: (event: TouchEvent) => {
+        const touch = event.changedTouches[0];
+        const start = touchStart;
+        touchStart = undefined;
+        if (attrs.gallery === undefined || !content.fitToContainer) return;
+        if (start === undefined || touch === undefined) return;
+        const delta = swipeDelta(touch.clientX - start.x, touch.clientY - start.y);
+        if (delta === -1) attrs.gallery.onPrevious();
+        else if (delta === 1) attrs.gallery.onNext();
       },
     },
     m('img', {

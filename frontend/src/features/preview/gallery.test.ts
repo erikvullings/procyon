@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EntrySummary } from '../../models';
-import { galleryPosition, isGalleryEntry } from './gallery';
+import { galleryPosition, isGalleryEntry, swipeDelta } from './gallery';
 
 function entry(name: string, kind: EntrySummary['kind'] = 'file'): EntrySummary {
   const uri = `file:///pics/${name}`;
@@ -52,5 +52,17 @@ describe('gallery', () => {
     expect(
       galleryPosition(listing, { providerId: 'local', uri: 'file:///other.jpg' }),
     ).toBeUndefined();
+  });
+});
+
+describe('swipeDelta', () => {
+  it('maps a long horizontal drag to a step: left swipe is next, right is previous', () => {
+    expect(swipeDelta(-80, 5)).toBe(1);
+    expect(swipeDelta(80, -5)).toBe(-1);
+  });
+
+  it('ignores short drags and mostly vertical ones', () => {
+    expect(swipeDelta(20, 0)).toBeUndefined();
+    expect(swipeDelta(60, 90)).toBeUndefined();
   });
 });

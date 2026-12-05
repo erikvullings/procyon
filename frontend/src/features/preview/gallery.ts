@@ -41,3 +41,15 @@ export function galleryPosition(
     ...(next === undefined ? {} : { next }),
   };
 }
+
+/** Minimum horizontal travel (px) for a touch drag to count as a swipe. */
+const SWIPE_MIN_DISTANCE = 50;
+
+/**
+ * Maps a touch drag to a gallery step: swiping left shows the next item, right the previous.
+ * Undefined for short drags and for drags that are mostly vertical (scrolling).
+ */
+export function swipeDelta(dx: number, dy: number): -1 | 1 | undefined {
+  if (Math.abs(dx) < SWIPE_MIN_DISTANCE || Math.abs(dx) < Math.abs(dy) * 1.5) return undefined;
+  return dx < 0 ? 1 : -1;
+}

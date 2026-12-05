@@ -31,7 +31,9 @@ arrow keys, zoom, and minimal chrome. Great for curation and a big usability win
   filtered like the pane via `visibleEntries`), key route `viewer-gallery` (J/K for every media kind;
   ArrowLeft/Right only for a fitted image, zoomed images keep panning), header "‹ 3 of 12 ›" with
   disabled ends (i18n x8). Tests: gallery.test.ts (3), keydown routes (3), viewer header (2).
-  **Not done (criteria still open):** true full-screen overlay/minimal chrome, swipe, lazy preloading
+- 2026-12-05 claude: Swipe paging: `swipeDelta` (gallery.ts, tested) + touch handlers on the fitted
+  image body in file-viewer.ts (zoomed images keep touch for panning). Not verified on a touch device.
+  **Still open:** true full-screen overlay/minimal chrome, lazy preloading
   of the neighbour, thumbnail strip, entering from a multi-selection (only flips over the whole
   folder's media), focus/scroll return on Esc beyond the existing viewer close, survival in tab
   memory (0270). Not verified visually or in a real host.
