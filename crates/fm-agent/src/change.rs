@@ -32,6 +32,9 @@ pub struct FileChange {
     pub removed: usize,
     /// Size of the text after the change, in bytes.
     pub after_len: usize,
+    /// The text before the change, kept so a checkpoint can restore it (task 0397); `None` for a
+    /// file that was created. Host-only, like the rest.
+    pub before_text: Option<String>,
 }
 
 impl FileChange {
@@ -65,6 +68,7 @@ impl FileChange {
             added,
             removed,
             after_len: after.len(),
+            before_text: before.map(str::to_owned),
         }
     }
 }

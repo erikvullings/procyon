@@ -12,11 +12,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use fm_agent::{
-    CommandRunner, ExecPack, FileChanges, FileChangesPack, FilesPack, ModelProfile, NoteProposal,
-    NotesAccess, NotesPack, PackPolicy, PlanBoard, PlanPack, Policy, SkillIndex, SkillsPack,
-    SourceRegistry, SourcesPack, SubAgentsPack, ToolCalling, ToolContext, ToolPack, ToolRegistry,
-    ToolSpec, TurnEnd, TurnEvent, TurnHost, TurnOptions, WebAccess, WebPack, compose_system_prompt,
-    redact_secrets, run_turn,
+    CheckpointLog, CommandRunner, ExecPack, FileChanges, FileChangesPack, FilesPack, ModelProfile,
+    NoteProposal, NotesAccess, NotesPack, PackPolicy, PlanBoard, PlanPack, Policy, SkillIndex,
+    SkillsPack, SourceRegistry, SourcesPack, SubAgentsPack, ToolCalling, ToolContext, ToolPack,
+    ToolRegistry, ToolSpec, TurnEnd, TurnEvent, TurnHost, TurnOptions, WebAccess, WebPack,
+    compose_system_prompt, redact_secrets, run_turn,
 };
 use fm_vfs::ProviderRegistry;
 use tokio_util::sync::CancellationToken;
@@ -115,6 +115,7 @@ pub(crate) struct AgentSession<'t, I> {
     allow_web: bool,
     allow_commands: bool,
     board: Arc<PlanBoard>,
+    checkpoints: Arc<CheckpointLog>,
     source_tools: usize,
     source_notes: Vec<String>,
 }
@@ -174,6 +175,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             allow_web: setup.allow_web,
             allow_commands: setup.allow_commands,
             board: super::plan_boards::plan_board(setup.board_key),
+            checkpoints: super::plan_boards::checkpoint_log(setup.board_key),
             source_tools: installed.tools,
             source_notes: installed.notes,
         }
@@ -310,6 +312,15 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             ..ToolContext::new(&self.project.skills)
         };
         self.board.begin_turn();
+        // What the turn changes is kept, so the person can undo it (task 0397).
+        self.checkpoints.begin_turn(scope.question);
+        let log = &self.checkpoints;
+        let on_event = &mut |event: TurnEvent| {
+            if let TurnEvent::FileChanged(change) = &event {
+                log.record(change);
+            }
+            on_event(event);
+        };
         let options = TurnOptions {
             profile: self.profile,
             filter_result: Some(redact_secrets),

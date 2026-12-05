@@ -68,6 +68,7 @@
 
 mod cassette;
 mod change;
+mod checkpoint;
 mod compact;
 mod edit;
 mod exec;
@@ -104,6 +105,9 @@ pub use self::cassette::{
     CASSETTE_VERSION, Cassette, CassetteError, Exchange, Recorder, ReplayError, ReplayHost,
 };
 pub use self::change::{FileChange, fingerprint};
+pub use self::checkpoint::{
+    Checkpoint, CheckpointLog, FileSnapshot, RewindConflict, RewindFiles, RewindReport, rewind,
+};
 pub use self::compact::{
     COMPACT_AT_PERCENT, COMPACTED_INTRO, Compaction, KEEP_AFTER_COMPACTING_PERCENT, compact,
     compaction_cut, needs_compaction, summarize_conversation,

@@ -12,6 +12,7 @@ mod exec;
 mod permissions;
 mod plan_boards;
 mod remote;
+mod rewind;
 mod sandbox;
 mod session;
 mod skill_store;

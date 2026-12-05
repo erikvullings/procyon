@@ -4,37 +4,63 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-use fm_agent::PlanBoard;
+use fm_agent::{CheckpointLog, PlanBoard};
 
-/// Most boards kept; the oldest requested go first, since a conversation that no one asks in any
-/// more needs none.
-const MAX_BOARDS: usize = 256;
+/// Most entries kept per kind; the oldest requested go first, since a conversation that no one
+/// asks in any more needs none.
+const MAX_ENTRIES: usize = 256;
 
-#[derive(Default)]
-struct Boards {
-    by_key: HashMap<String, Arc<PlanBoard>>,
+struct Keyed<T> {
+    by_key: HashMap<String, Arc<T>>,
     order: Vec<String>,
+}
+
+impl<T> Default for Keyed<T> {
+    fn default() -> Self {
+        Self {
+            by_key: HashMap::new(),
+            order: Vec::new(),
+        }
+    }
+}
+
+impl<T: Default> Keyed<T> {
+    fn get(&mut self, key: &str) -> Arc<T> {
+        self.order.retain(|known| known != key);
+        self.order.push(key.to_owned());
+        if let Some(found) = self.by_key.get(key) {
+            return Arc::clone(found);
+        }
+        let made = Arc::new(T::default());
+        self.by_key.insert(key.to_owned(), Arc::clone(&made));
+        while self.order.len() > MAX_ENTRIES {
+            let oldest = self.order.remove(0);
+            self.by_key.remove(&oldest);
+        }
+        made
+    }
+}
+
+fn shared<T: Default + Send + Sync + 'static>(
+    cell: &'static OnceLock<Mutex<Keyed<T>>>,
+    key: &str,
+) -> Arc<T> {
+    cell.get_or_init(Mutex::default)
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .get(key)
 }
 
 /// The board of the conversation or session `key`, made on first use.
 pub(crate) fn plan_board(key: &str) -> Arc<PlanBoard> {
-    static BOARDS: OnceLock<Mutex<Boards>> = OnceLock::new();
-    let mut boards = BOARDS
-        .get_or_init(Mutex::default)
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner);
-    boards.order.retain(|known| known != key);
-    boards.order.push(key.to_owned());
-    if let Some(board) = boards.by_key.get(key) {
-        return Arc::clone(board);
-    }
-    let board = Arc::new(PlanBoard::new());
-    boards.by_key.insert(key.to_owned(), Arc::clone(&board));
-    while boards.order.len() > MAX_BOARDS {
-        let oldest = boards.order.remove(0);
-        boards.by_key.remove(&oldest);
-    }
-    board
+    static BOARDS: OnceLock<Mutex<Keyed<PlanBoard>>> = OnceLock::new();
+    shared(&BOARDS, key)
+}
+
+/// The checkpoints of the conversation or session `key` (task 0397), made on first use.
+pub(crate) fn checkpoint_log(key: &str) -> Arc<CheckpointLog> {
+    static LOGS: OnceLock<Mutex<Keyed<CheckpointLog>>> = OnceLock::new();
+    shared(&LOGS, key)
 }
 
 #[cfg(test)]
@@ -50,5 +76,12 @@ mod tests {
         }]);
         assert_eq!(plan_board("conversation-a").todos().len(), 1);
         assert!(plan_board("conversation-b").todos().is_empty());
+    }
+
+    #[test]
+    fn checkpoints_are_kept_per_conversation_too() {
+        checkpoint_log("c-a").begin_turn("question");
+        assert_eq!(checkpoint_log("c-a").checkpoints().len(), 1);
+        assert!(checkpoint_log("c-b").checkpoints().is_empty());
     }
 }
