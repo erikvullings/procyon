@@ -244,6 +244,7 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   // "Auto" is the short label of the auto-approve toggle in every language.
   'terminal.autoApprove': 'all',
   'fileApproval.arguments': ['fr'],
+  'agentPermissions.tool': ['nl'],
   'mcpServers.kind': ['fr'],
   'mcpServers.kindStdio': ['pl'],
   'mcpServers.name': ['de'],

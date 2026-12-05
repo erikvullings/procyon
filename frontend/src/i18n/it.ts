@@ -1378,6 +1378,36 @@ export const it = {
       'Descrivi il file che ti serve. L’assistente vede il nome del file e questa chat, non il contenuto del file.',
     loadFailed: 'Impossibile caricare i profili LLM.',
   },
+  agentPermissions: {
+    title: 'Permessi degli assistenti',
+    hint: 'Cosa possono fare gli assistenti senza chiedere. La consultazione è sempre consentita; gli strumenti dei server non attendibili chiedono sempre.',
+    defaultMode: 'Modalità predefinita',
+    modePlan: 'Pianifica (sola lettura)',
+    modeAsk: 'Chiedi prima delle modifiche',
+    modeAcceptEdits: 'Accetta modifiche ai file',
+    modeAuto: 'Automatica',
+    modesHint:
+      "Pianifica rifiuta modifiche e comandi. Chiedi chiede prima di ogni modifica o comando. Accetta modifiche ai file modifica i file della cartella senza chiedere. Automatica esegue anche tutto il resto senza chiedere, tranne gli strumenti esterni all'app.",
+    empty: 'Ancora nessuna regola.',
+    add: 'Aggiungi regola',
+    tool: 'Strumento',
+    pattern: 'Si applica a (facoltativo)',
+    decision: 'Decisione',
+    allow: 'Consenti',
+    ask: 'Chiedi',
+    deny: 'Nega',
+    remove: 'Rimuovi',
+    allowCommands: 'Consenti agli assistenti di eseguire comandi',
+    allowCommandsHint:
+      'Disattivato per impostazione predefinita. Se attivo, gli assistenti di chat e terminale possono eseguire comandi in una cartella di lavoro locale (build, test, script) e tenerne alcuni in background. I comandi vengono eseguiti con i tuoi permessi, senza sandbox: ognuno segue la modalità e le regole sopra, quindi in modalità Chiedi approvi ciascuno.',
+    off: 'Disattivato',
+    on: 'Attivato',
+    rulesHint:
+      "I modelli usano * per qualsiasi testo e ? per un carattere, confrontati con i percorsi, la riga di comando o l'indirizzo di una chiamata. Nega prevale su Chiedi, Chiedi su Consenti e ogni regola sulla modalità.",
+    modeShown: 'Modalità permessi: {mode}',
+    modeUnknown: 'Modalità sconosciuta. Usa plan, ask, edits, auto o default.',
+    modeDefault: 'il valore predefinito delle impostazioni',
+  },
   mcpServers: {
     title: 'Server di strumenti (MCP)',
     hint: 'Programmi e servizi che danno strumenti aggiuntivi agli assistenti. Un programma (stdio) viene avviato sulla macchina che esegue il backend di Procyon. Gli strumenti di un server non fidato chiedono sempre prima.',
@@ -3027,6 +3057,8 @@ export const it = {
       'Nuova sessione da prima della domanda {number}. La domanda è nell’input per riproporla o modificarla.',
     forkGone: 'Non c’è una domanda {number}.',
     resumeDeleted: '“{title}” eliminata.',
+    slashHelpMode:
+      'mostra o imposta la modalità permessi di questa sessione (/mode plan, ask, edits, auto o default)',
     slashHelpEffort:
       'mostra o imposta il livello di ragionamento di questa sessione (/effort off, low, medium, high o default)',
     slashHelpWeb:

@@ -1397,6 +1397,36 @@ export const de = {
       'Beschreibe die gewünschte Datei. Der Assistent sieht den Dateinamen und diesen Chat, nicht den Dateiinhalt.',
     loadFailed: 'LLM-Profile konnten nicht geladen werden.',
   },
+  agentPermissions: {
+    title: 'Berechtigungen der Assistenten',
+    hint: 'Was die Assistenten ohne Nachfrage tun dürfen. Nachschlagen läuft immer; Werkzeuge nicht vertrauenswürdiger Server fragen immer.',
+    defaultMode: 'Standardmodus',
+    modePlan: 'Planen (nur lesen)',
+    modeAsk: 'Vor Änderungen fragen',
+    modeAcceptEdits: 'Dateiänderungen annehmen',
+    modeAuto: 'Automatisch',
+    modesHint:
+      'Planen lehnt Änderungen und Befehle ab. Fragen fragt vor jeder Änderung oder jedem Befehl. Dateiänderungen annehmen ändert Dateien im Ordner ohne Nachfrage. Automatisch führt auch alles andere ohne Nachfrage aus, außer Werkzeugen von außerhalb der App.',
+    empty: 'Noch keine Regeln.',
+    add: 'Regel hinzufügen',
+    tool: 'Werkzeug',
+    pattern: 'Gilt für (optional)',
+    decision: 'Entscheidung',
+    allow: 'Erlauben',
+    ask: 'Fragen',
+    deny: 'Verweigern',
+    remove: 'Entfernen',
+    allowCommands: 'Assistenten Befehle ausführen lassen',
+    allowCommandsHint:
+      'Standardmäßig aus. Wenn aktiv, dürfen Chat- und Terminal-Assistent Befehle in einem lokalen Arbeitsordner ausführen (Builds, Tests, Skripte) und einige im Hintergrund laufen lassen. Befehle laufen mit Ihren Rechten, ohne Sandbox: Jeder Befehl folgt dem Modus und den Regeln oben, im Modus Fragen bestätigen Sie also jeden einzeln.',
+    off: 'Aus',
+    on: 'An',
+    rulesHint:
+      'Muster verwenden * für beliebigen Text und ? für ein Zeichen und werden mit Pfaden, Befehlszeile oder Adresse eines Aufrufs verglichen. Verweigern geht vor Fragen, Fragen vor Erlauben und jede Regel vor dem Modus.',
+    modeShown: 'Berechtigungsmodus: {mode}',
+    modeUnknown: 'Unbekannter Modus. Verwenden Sie plan, ask, edits, auto oder default.',
+    modeDefault: 'der Standard aus den Einstellungen',
+  },
   mcpServers: {
     title: 'Werkzeug-Server (MCP)',
     hint: 'Programme und Dienste, die den Assistenten zusätzliche Werkzeuge geben. Ein Programm (stdio) wird auf dem Rechner gestartet, auf dem das Procyon-Backend läuft. Werkzeuge eines nicht vertrauten Servers fragen immer zuerst.',
@@ -3054,6 +3084,8 @@ export const de = {
       'Neue Sitzung ab vor Frage {number}. Die Frage steht in der Eingabe, um sie erneut zu stellen oder zu ändern.',
     forkGone: 'Es gibt keine Frage {number}.',
     resumeDeleted: '„{title}“ gelöscht.',
+    slashHelpMode:
+      'Berechtigungsmodus dieser Sitzung anzeigen oder festlegen (/mode plan, ask, edits, auto oder default)',
     slashHelpEffort:
       'Denkaufwand dieser Sitzung anzeigen oder festlegen (/effort off, low, medium, high oder default)',
     slashHelpWeb: 'Lesen von Webseiten für diese Sitzung ein- oder ausschalten (/web on, /web off)',

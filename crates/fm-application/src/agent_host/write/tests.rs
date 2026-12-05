@@ -4,7 +4,7 @@ use std::sync::Arc;
 use fm_vfs::ProviderRegistry;
 use fm_vfs_local::LocalFileSystemProvider;
 
-use super::{FileWriter, WriteError, explicit_destination, valid_name};
+use super::{FileWriter, WriteError, explicit_destination, valid_path};
 
 fn writer() -> (tempfile::TempDir, FileWriter) {
     let dir = tempfile::tempdir().unwrap();
@@ -78,20 +78,20 @@ fn implicit_approval_requires_a_direct_request_for_this_filename() {
 }
 
 #[tokio::test]
-async fn refuses_names_that_leave_the_folder_or_start_programs() {
+async fn refuses_paths_that_leave_the_folder_or_run_at_login() {
     let (dir, writer) = writer();
     for name in [
         "../a.md",
-        "sub/a.md",
+        "summaries/../../a.md",
         "/etc/a.md",
         "..\\a.md",
+        "a//b.md",
+        "./a.md",
         ".zshrc",
-        ".hidden.md",
-        "script.sh",
-        "run.py",
-        "noextension",
-        "a.md.exe",
-        ".md",
+        "sub/.bash_profile",
+        ".git/hooks/pre-commit",
+        ".ssh/config",
+        "report.docx",
         "id_rsa.txt",
         "my-secret.md",
         "a\nb.md",
@@ -107,10 +107,46 @@ async fn refuses_names_that_leave_the_folder_or_start_programs() {
 }
 
 #[test]
-fn accepts_plain_markdown_and_text_names() {
-    for name in ["a.md", "Q3 report.md", "notes.TXT", "x-2.md", "über.md"] {
-        assert!(valid_name(name), "{name}");
+fn accepts_relative_paths_to_any_text_file() {
+    for name in [
+        "a.md",
+        "Q3 report.md",
+        "notes.TXT",
+        "x-2.md",
+        "über.md",
+        "sub/a.md",
+        "src/main.rs",
+        "script.sh",
+        "Makefile",
+        ".gitignore",
+        ".github/workflows/ci.yml",
+    ] {
+        assert!(valid_path(name), "{name}");
     }
+}
+
+#[tokio::test]
+async fn creates_missing_folders_and_numbers_a_taken_name_inside_them() {
+    let (dir, writer) = writer();
+    let created = writer.create("docs/notes/a.md", "x", true).await.unwrap();
+    assert_eq!(created.name, "docs/notes/a.md");
+    assert_eq!(created.step(), "Created ./docs/notes/a.md (1 B)");
+    let again = writer.create("docs/notes/a.md", "y", true).await.unwrap();
+    assert_eq!(again.name, "docs/notes/a-2.md");
+    let make = writer.create("Makefile", "all:\n", true).await.unwrap();
+    assert_eq!(make.name, "Makefile");
+    assert_eq!(
+        writer
+            .create("Makefile", "all:\n", true)
+            .await
+            .unwrap()
+            .name,
+        "Makefile-2"
+    );
+    assert_eq!(
+        fs::read_to_string(dir.path().join("docs/notes/a-2.md")).unwrap(),
+        "y"
+    );
 }
 
 #[cfg(unix)]

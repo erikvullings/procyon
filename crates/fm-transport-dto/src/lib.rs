@@ -279,6 +279,7 @@ pub use semantic_library::*;
 pub use semantic_ocr::*;
 pub use semantic_vocabulary::*;
 pub use settings::{
+    AgentPermissionDto, AgentPermissionModeDto, AgentPermissionRuleDto, AgentPermissionSettingsDto,
     ConflictPolicyDto, DateFormatDto, DefaultPaneLayoutDto, DocumentHubSettingsDto,
     FavouriteLocationDto, FileTemplateDto, FileTemplateEntryDto, FileTemplateSourceDto,
     FilterCriteriaDto, FilterKindDto, FilterPresetDto, FilterToggleDto, LanguageDto,

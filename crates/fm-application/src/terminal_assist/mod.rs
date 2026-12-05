@@ -16,9 +16,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 
 use fm_agent::{
-    FileChange, FileChanges, Message, SkillIndex, ToolCallRecord, ToolCalling, ToolContext,
-    ToolRegistry, ToolSpec, TurnEnd, TurnEvent, TurnHost, TurnOptions, compose_system_prompt,
-    run_turn,
+    FileChange, Message, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec, TurnEnd, TurnEvent,
+    TurnHost,
 };
 
 pub(crate) use fm_agent::{NotesAccess, redact_secrets};
@@ -36,10 +35,9 @@ use tokio_util::sync::CancellationToken;
 use fm_agent::newest_bytes;
 
 use crate::agent_host::{
-    ApprovalBroker, ApprovalOwner, Approver, ChangeScope, Documents, FolderChanges, FolderTools,
-    GrantAccess, Grants, ModelSideCalls, ProjectContext, SkillFolderDocuments, SkillScope,
-    SourceApprovals, ToolHost, approval_dto, chat_failure, generation_parts, is_document,
-    note_proposal_dto, project_context, tool_calling,
+    AgentSession, AgentTooling, ApprovalBroker, ApprovalOwner, Documents, GrantAccess, Grants,
+    ModelSideCalls, ProcessTable, RunScope, STEP_LIMIT_ANSWER, SessionSetup, SkillScope, ToolHost,
+    approval_dto, chat_failure, generation_parts, is_document, note_proposal_dto, request_policy,
 };
 use crate::chat::ChatGenerator;
 use crate::llm_profiles::{LlmChatGeneration, LlmRole, ReplyFormat, ThinkingRequest};
@@ -82,34 +80,15 @@ const ASK_NATIVE_TOOLS: &str = "\nYou may use the tools you are given, and call 
      any file you were asked to create is written. Never stop to report progress or to ask \
      whether to continue; a reply without a tool call ends the task.";
 
-/// The ask prompt: the fixed text, the project's instructions (task 0342), the tools generated
-/// from the registry (task 0339), and the skills catalogue for this question.
-fn ask_prompt(
-    registry: &ToolRegistry<TerminalInterrupt>,
-    project: &ProjectContext,
-    request: &str,
-    calling: ToolCalling,
-) -> String {
-    let mut intro = format!(
+/// The terminal's intro for an `ask`: its role, and how tools are called.
+fn ask_intro(calling: ToolCalling) -> String {
+    format!(
         "{ASK_INTRO}{}",
         match calling {
             ToolCalling::Native => ASK_NATIVE_TOOLS,
             ToolCalling::Text => ASK_TEXT_TOOLS,
         }
-    );
-    if !project.instructions.is_empty() {
-        intro.push_str("\n\n");
-        intro.push_str(&project.instructions);
-    }
-    compose_system_prompt(&intro, registry, calling, &project.skills, request)
-}
-
-/// How an `ask` turn runs, with secret redaction of every tool result.
-fn turn_options() -> TurnOptions {
-    TurnOptions {
-        filter_result: Some(redact_secrets),
-        ..TurnOptions::default()
-    }
+    )
 }
 
 const COMMAND_PROMPT: &str = "You turn a request into one command for the person's shell. Reply \
@@ -148,6 +127,24 @@ pub(crate) struct TerminalHost<'a> {
     pub(crate) skills: &'a Arc<SkillIndex>,
     /// Where session records go, when the person turned that on and a notes folder is set (0358).
     pub(crate) records: Option<&'a crate::notes::SessionRecords>,
+    /// The person's permission rules and default mode (task 0391).
+    pub(crate) permissions: fm_settings::AgentPermissionSettings,
+    /// The background processes the assistants started (task 0392).
+    pub(crate) processes: &'a ProcessTable,
+}
+
+impl<'a> TerminalHost<'a> {
+    /// The part every agent session shares.
+    fn agent(&self) -> AgentTooling<'a> {
+        AgentTooling {
+            providers: self.providers,
+            notes: self.notes,
+            skills: self.skills,
+            approvals: self.approvals,
+            sources: self.sources,
+            processes: self.processes,
+        }
+    }
 }
 
 /// The folder an `ask` works in: the session's root when the working folder lies inside it
@@ -327,7 +324,7 @@ async fn ask_turn(
     request: TerminalAssistRequestDto,
     on_event: &mut (dyn FnMut(TerminalAssistEventDto) + Send),
 ) -> Result<TerminalAssistReplyDto, ChatFailureDto> {
-    let (providers, sessions, notes) = (terminal.providers, terminal.sessions, terminal.notes);
+    let (providers, sessions) = (terminal.providers, terminal.sessions);
     let id = request
         .session_id
         .as_deref()
@@ -342,24 +339,44 @@ async fn ask_turn(
         .to_owned();
     // The session's root, when the shell is still inside it, is the folder the tools may read.
     let folder = tools_folder(&request);
-    let files = FolderTools::open(providers, folder);
     // Session records (task 0358).
     let records = terminal.records;
-    let (host, documents) = (files.host(), files.documents());
+    let question_text = match &request.tool_result {
+        Some(_) => String::new(),
+        None => request
+            .request
+            .as_deref()
+            .map(str::trim)
+            .filter(|text| !text.is_empty() && text.chars().count() <= MAX_REQUEST_CHARS)
+            .ok_or(ChatFailureDto::InvalidRequest)?
+            .to_owned(),
+    };
+    // A continuation after an approval has no new question: the notes that matched the last one
+    // still apply.
+    let skills_question = if question_text.is_empty() {
+        sessions.last_question(&id)
+    } else {
+        question_text.clone()
+    };
     // Calls are understood for every tool; the prompt describes `write_file` only when allowed.
-    let mut registry = agent_tools::registry(request.allow_file_writes);
-    if !request.allow_web {
-        // Off: the model is not told about a tool it may not use (task 0363).
-        registry.remove("web_fetch");
-    }
-    // Tools from MCP servers the person turned on (task 0370).
-    let installed = terminal.sources.install(&mut registry);
+    let mut session = AgentSession::open(
+        generator,
+        terminal.agent(),
+        agent_tools::registry(request.allow_file_writes),
+        SessionSetup {
+            folder,
+            question: &skills_question,
+            skill_scope: SkillScope::HostWide,
+            allow_web: request.allow_web,
+            allow_commands: terminal.permissions.allow_commands,
+        },
+    )
+    .await;
     let mut steps = Vec::new();
-    for note in installed.notes {
+    for note in session.take_source_notes() {
         steps.push(note.clone());
         on_event(TerminalAssistEventDto::Step { text: note });
     }
-    let mut question_text = String::new();
 
     let folder_key = request.working_directory.as_str();
     if let Some(result) = &request.tool_result {
@@ -381,14 +398,8 @@ async fn ask_turn(
             return Ok(stopped(String::new(), steps));
         }
     } else {
-        let question = request
-            .request
-            .as_deref()
-            .map(str::trim)
-            .filter(|text| !text.is_empty() && text.chars().count() <= MAX_REQUEST_CHARS)
-            .ok_or(ChatFailureDto::InvalidRequest)?;
-        question_text = question.to_owned();
-        let files = attached_files(host, documents, &request.context.files).await;
+        let files = session.files();
+        let files = attached_files(files.host(), files.documents(), &request.context.files).await;
         // The state goes in with the first question, and later only the parts that changed are
         // added: what was sent stays as it was, so a cached prompt prefix still matches and an
         // old command is never taken to have run in the new folder. Commands already sent in an
@@ -411,127 +422,86 @@ async fn ask_turn(
             .filter(|part| !part.is_empty())
             .collect::<Vec<_>>()
             .join("\n\n");
-        sessions.push_person(&id, question, &context);
+        sessions.push_person(&id, &question_text, &context);
     }
 
-    let (calling, profile) = tool_calling(generator).await;
-    // A continuation after an approval has no new question: the notes that matched the last one
-    // still apply.
-    let skills_question = if question_text.is_empty() {
-        sessions.last_question(&id)
-    } else {
-        question_text.clone()
-    };
-    let project = project_context(
-        terminal.skills,
-        providers,
-        notes,
-        folder,
-        &skills_question,
-        SkillScope::HostWide,
-    )
-    .await;
+    let mut intro = ask_intro(session.calling());
+    if folder != folder_key {
+        intro.push_str(
+            "\nThe working folder for read and edit tools is the session root. \
+             The write_file tool creates a plain filename in the current shell directory \
+             and returns its path relative to the session root.",
+        );
+    }
     let mut turn = TerminalTurn {
         generator,
         sessions,
         id: &id,
-        system_prompt: {
-            let mut prompt = ask_prompt(&registry, &project, &skills_question, calling);
-            if folder != folder_key {
-                prompt.push_str(
-                    "\nThe working folder for read and edit tools is the session root. \
-                     The write_file tool creates a plain filename in the current shell directory \
-                     and returns its path relative to the session root.",
-                );
-            }
-            if installed.tools > 0 {
-                prompt.push_str("\n\n");
-                prompt.push_str(fm_agent::UNTRUSTED_RESULTS_NOTE);
-            }
-            profile.append_prompt_notes(&mut prompt);
-            prompt
-        },
+        system_prompt: session.system_prompt(&intro, &skills_question),
         budget: session::conversation_budget(generator.context_window(LlmRole::Chat).await),
-        calling,
-        tools: registry.specs_for(calling),
+        calling: session.calling(),
+        tools: session.tool_specs(),
         thinking: conversation_thinking(&request),
     };
-    let skill_documents = SkillFolderDocuments::new(providers);
-    let side_calls = ModelSideCalls::new(generator, CancellationToken::new())
+    let compaction_model = ModelSideCalls::new(generator, CancellationToken::new())
         .await
         .stopped_when(|| sessions.is_cancelled(&id));
-    // Local pages are read only when the person named them in a question they typed (0365).
-    let web = crate::agent_host::WebReader::new(providers).allowing(
-        crate::agent_host::named_hosts(sessions.questions(&id).iter().map(String::as_str)),
-    );
-    let owner = ApprovalOwner::new(id.as_str());
-    let grants = SessionGrants { sessions, id: &id };
-    let approver = Approver::new(terminal.approvals, &owner);
-    let changes = FolderChanges::new(ChangeScope {
-        providers,
-        host,
-        working_directory: Some(folder_key),
-        tools_folder: folder,
-        question: &question_text,
-        auto_approve: request.auto_approve,
-        grants: &grants,
-        approver: &approver,
-    });
-    let source_approvals = SourceApprovals {
-        approver: &approver,
-        grants: &grants,
-    };
-    let ctx = ToolContext {
-        notes,
-        files: Some(&files),
-        source_gate: Some(&source_approvals),
-        changes: request
-            .allow_file_writes
-            .then_some(&changes as &dyn FileChanges),
-        documents: Some(&skill_documents),
-        side_model: Some(&side_calls),
-        web: request
-            .allow_web
-            .then_some(&web as &dyn fm_agent::WebAccess),
-        ..ToolContext::new(&project.skills)
-    };
     compact_if_needed(
         sessions,
         records,
         &id,
         turn.budget,
-        &side_calls,
+        &compaction_model,
         on_event,
         &mut steps,
     )
     .await;
-    let options = TurnOptions {
-        profile,
-        ..turn_options()
+    let owner = ApprovalOwner::new(id.as_str());
+    let grants = SessionGrants { sessions, id: &id };
+    let scope = RunScope {
+        working_directory: Some(folder_key),
+        question: &question_text,
+        allow_file_writes: request.allow_file_writes,
+        policy: request_policy(
+            &terminal.permissions,
+            request.permission_mode,
+            request.auto_approve,
+        ),
+        // Local pages are read only when the person named them in a question they typed (0365).
+        named_hosts: crate::agent_host::named_hosts(
+            sessions.questions(&id).iter().map(String::as_str),
+        ),
+        owner: &owner,
+        process_owner: &id,
+        grants: &grants,
+        cancellation: CancellationToken::new(),
+        stopped: Some(Box::new(|| sessions.is_cancelled(&id))),
     };
-    let end = run_turn(&mut turn, &registry, &ctx, &options, &mut |event| {
-        on_event(match event {
-            TurnEvent::Line(text) => TerminalAssistEventDto::Line { text },
-            TurnEvent::Step(text) | TurnEvent::LoopStopped(text) | TurnEvent::SourceNote(text) => {
-                steps.push(text.clone());
-                TerminalAssistEventDto::Step { text }
-            }
-            TurnEvent::Progress(text) => TerminalAssistEventDto::Progress { text },
-            TurnEvent::Steered(text) => TerminalAssistEventDto::Steered { text },
-            TurnEvent::FileChanged(change) => file_changed_event(&change),
-            TurnEvent::Approval(approval) => TerminalAssistEventDto::Approval {
-                approval: approval_dto(&approval),
-            },
-        });
-    })
-    .await?;
+    let end = session
+        .run(generator, &mut turn, scope, &mut |event| {
+            on_event(match event {
+                TurnEvent::Line(text) => TerminalAssistEventDto::Line { text },
+                TurnEvent::Step(text)
+                | TurnEvent::LoopStopped(text)
+                | TurnEvent::SourceNote(text) => {
+                    steps.push(text.clone());
+                    TerminalAssistEventDto::Step { text }
+                }
+                TurnEvent::Progress(text) => TerminalAssistEventDto::Progress { text },
+                TurnEvent::Steered(text) => TerminalAssistEventDto::Steered { text },
+                TurnEvent::FileChanged(change) => file_changed_event(&change),
+                TurnEvent::Approval(approval) => TerminalAssistEventDto::Approval {
+                    approval: approval_dto(&approval),
+                },
+            });
+        })
+        .await?;
     let interrupt = match end {
         TurnEnd::Answer(text) | TurnEnd::LoopStopped(text) => return Ok(stopped(text, steps)),
         TurnEnd::EmptyReply => return Err(ChatFailureDto::Empty),
         TurnEnd::Cancelled => return Ok(stopped(String::new(), steps)),
         TurnEnd::StepLimit => {
-            let text = "I stopped after many steps. Ask again to continue.".to_owned();
-            return Ok(stopped(text, steps));
+            return Ok(stopped(STEP_LIMIT_ANSWER.to_owned(), steps));
         }
         TurnEnd::Interrupted { call, interrupt } => {
             // What the person decides becomes this call's result.
@@ -805,6 +775,12 @@ mod tests {
         BROKER.get_or_init(ApprovalBroker::default)
     }
 
+    fn processes() -> &'static crate::agent_host::ProcessTable {
+        static PROCESSES: std::sync::OnceLock<crate::agent_host::ProcessTable> =
+            std::sync::OnceLock::new();
+        PROCESSES.get_or_init(crate::agent_host::ProcessTable::default)
+    }
+
     fn host<'a>(
         providers: &'a ProviderRegistry,
         sessions: &'a Sessions,
@@ -818,6 +794,8 @@ mod tests {
             notes,
             skills: skill_index(),
             records: None,
+            permissions: fm_settings::AgentPermissionSettings::default(),
+            processes: processes(),
         }
     }
 
@@ -956,6 +934,7 @@ mod tests {
             tool_result: None,
             allow_file_writes: false,
             auto_approve: false,
+            permission_mode: None,
             workspace_id: None,
             thinking: None,
             allow_web: false,
@@ -976,6 +955,7 @@ mod tests {
             tool_result: None,
             allow_file_writes: false,
             auto_approve: false,
+            permission_mode: None,
             workspace_id: None,
             thinking: None,
             allow_web: false,
@@ -1113,6 +1093,7 @@ mod tests {
             tool_result: None,
             allow_file_writes: false,
             auto_approve: false,
+            permission_mode: None,
             workspace_id: None,
             thinking: None,
             allow_web: false,
@@ -2119,6 +2100,7 @@ mod tests {
         TerminalAssistRequestDto {
             allow_file_writes: true,
             auto_approve: false,
+            permission_mode: None,
             ..ask_request(session, question, directory)
         }
     }
@@ -2318,12 +2300,328 @@ mod tests {
         let sessions = Sessions::default();
         let request = TerminalAssistRequestDto {
             auto_approve: true,
+            permission_mode: None,
             ..writing_request("t", "summarise", dir.path())
         };
         let (reply, events) = ask_answering(&fake, &sessions, request, &[]).await;
         assert!(approvals_in(&events).is_empty());
         assert_eq!(reply.text, "Done.");
         assert!(dir.path().join("a.md").exists());
+    }
+
+    #[tokio::test]
+    async fn plan_mode_refuses_file_writes_without_asking() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = scripted(&[WRITE_A, "I would create a.md."]);
+        let sessions = Sessions::default();
+        let request = TerminalAssistRequestDto {
+            permission_mode: Some(fm_transport_dto::AgentPermissionModeDto::Plan),
+            ..writing_request("t", "summarise", dir.path())
+        };
+        let (reply, events) = ask_answering(&fake, &sessions, request, &[YES]).await;
+        assert!(approvals_in(&events).is_empty());
+        assert_eq!(reply.text, "I would create a.md.");
+        assert!(!dir.path().join("a.md").exists());
+        assert!(sessions.render("t").contains("plan mode is read-only"));
+        assert!(
+            reply
+                .steps
+                .iter()
+                .any(|step| step == "Not allowed: write_file")
+        );
+    }
+
+    #[tokio::test]
+    async fn accept_edits_mode_writes_without_asking() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = scripted(&[WRITE_A, "Done."]);
+        let sessions = Sessions::default();
+        let request = TerminalAssistRequestDto {
+            permission_mode: Some(fm_transport_dto::AgentPermissionModeDto::AcceptEdits),
+            ..writing_request("t", "summarise", dir.path())
+        };
+        let (reply, events) = ask_answering(&fake, &sessions, request, &[]).await;
+        assert!(approvals_in(&events).is_empty());
+        assert_eq!(reply.text, "Done.");
+        assert!(dir.path().join("a.md").exists());
+    }
+
+    /// Asks with the person's permission rules, answering each approval with `answer`.
+    async fn ask_with_rules(
+        dir: &std::path::Path,
+        replies: &[&str],
+        rules: Vec<fm_settings::AgentPermissionRule>,
+        answer: FileApprovalDecisionDto,
+    ) -> (Sessions, Vec<TerminalAssistEventDto>) {
+        let permissions = fm_settings::AgentPermissionSettings {
+            default_mode: fm_settings::AgentPermissionMode::Ask,
+            rules,
+            allow_commands: false,
+        };
+        ask_with(dir, replies, permissions, answer).await
+    }
+
+    /// Asks with the person's permission settings, answering each approval with `answer`.
+    async fn ask_with(
+        dir: &std::path::Path,
+        replies: &[&str],
+        permissions: fm_settings::AgentPermissionSettings,
+        answer: FileApprovalDecisionDto,
+    ) -> (Sessions, Vec<TerminalAssistEventDto>) {
+        let fake = scripted(replies);
+        let sessions = Sessions::default();
+        let providers = local_providers();
+        let terminal = TerminalHost {
+            permissions,
+            ..host(&providers, &sessions, None)
+        };
+        let mut events = Vec::new();
+        super::reply_streaming(
+            &fake,
+            &terminal,
+            ask_request("t", "look", dir),
+            &mut |event| {
+                if let TerminalAssistEventDto::Approval { approval } = &event {
+                    assert!(approvals().decide(&approval.id, &ApprovalOwner::new("t"), answer));
+                }
+                events.push(event);
+            },
+        )
+        .await
+        .unwrap();
+        (sessions, events)
+    }
+
+    fn rule(
+        tool: &str,
+        pattern: &str,
+        permission: fm_settings::AgentPermission,
+    ) -> fm_settings::AgentPermissionRule {
+        fm_settings::AgentPermissionRule {
+            tool: tool.to_owned(),
+            pattern: Some(pattern.to_owned()),
+            permission,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_deny_rule_keeps_a_file_from_being_read() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("private")).unwrap();
+        std::fs::write(dir.path().join("private/diary.txt"), "hunter2").unwrap();
+        let (sessions, events) = ask_with_rules(
+            dir.path(),
+            &[
+                r#"TOOL {"tool":"read_file","path":"private/diary.txt"}"#,
+                "Cannot.",
+            ],
+            vec![rule("*", "private/*", fm_settings::AgentPermission::Deny)],
+            YES,
+        )
+        .await;
+        assert!(approvals_in(&events).is_empty());
+        let transcript = sessions.render("t");
+        assert!(
+            transcript.contains("read_file is not allowed"),
+            "{transcript}"
+        );
+        assert!(!transcript.contains("hunter2"));
+    }
+
+    #[tokio::test]
+    async fn an_ask_rule_shows_the_call_on_the_approval_card() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("plan.md"), "secret plan").unwrap();
+        let replies = [r#"TOOL {"tool":"read_file","path":"plan.md"}"#, "Read."];
+        let ask = vec![rule("read_file", "*.md", fm_settings::AgentPermission::Ask)];
+        let (sessions, events) = ask_with_rules(dir.path(), &replies, ask.clone(), YES).await;
+        let approvals = approvals_in(&events);
+        assert_eq!(approvals.len(), 1);
+        assert_eq!(approvals[0].path, "read_file");
+        assert!(sessions.render("t").contains("secret plan"));
+        let (sessions, _) = ask_with_rules(dir.path(), &replies, ask, NO).await;
+        let transcript = sessions.render("t");
+        assert!(
+            transcript.contains("did not allow read_file"),
+            "{transcript}"
+        );
+        assert!(!transcript.contains("secret plan"));
+    }
+
+    #[tokio::test]
+    async fn multi_edit_changes_a_file_once_and_all_or_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.rs"), "fn one() {}\nfn two() {}\n").unwrap();
+        let both = r#"TOOL {"tool":"multi_edit","path":"a.rs","edits":[{"old_text":"one","new_text":"uno"},{"old_text":"two","new_text":"dos"}]}"#;
+        let fake = scripted(&[both, "Done."]);
+        let sessions = Sessions::default();
+        let (_, events) = ask_answering(
+            &fake,
+            &sessions,
+            writing_request("t", "rename", dir.path()),
+            &[YES],
+        )
+        .await;
+        assert_eq!(approvals_in(&events).len(), 1);
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("a.rs")).unwrap(),
+            "fn uno() {}\nfn dos() {}\n"
+        );
+
+        let half = r#"TOOL {"tool":"multi_edit","path":"a.rs","edits":[{"old_text":"uno","new_text":"1"},{"old_text":"three","new_text":"3"}]}"#;
+        let fake = scripted(&[half, "Stopped."]);
+        let sessions = Sessions::default();
+        let (_, events) = ask_answering(
+            &fake,
+            &sessions,
+            writing_request("t", "rename", dir.path()),
+            &[YES],
+        )
+        .await;
+        assert!(approvals_in(&events).is_empty());
+        assert!(sessions.render("t").contains("edit 2 of 2"));
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("a.rs")).unwrap(),
+            "fn uno() {}\nfn dos() {}\n"
+        );
+    }
+
+    #[tokio::test]
+    async fn write_file_creates_folders_and_overwrites_only_when_asked() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("old.txt"), "before\n").unwrap();
+        let nested =
+            r#"TOOL {"tool":"write_file","path":"src/util/mod.rs","content":"pub fn f() {}\n"}"#;
+        let refused = r#"TOOL {"tool":"write_file","path":"old.txt","content":"after\n"}"#;
+        let overwrite =
+            r#"TOOL {"tool":"write_file","path":"old.txt","content":"after\n","overwrite":true}"#;
+        let fake = scripted(&[nested, overwrite, "Done."]);
+        let sessions = Sessions::default();
+        let request = TerminalAssistRequestDto {
+            permission_mode: Some(fm_transport_dto::AgentPermissionModeDto::AcceptEdits),
+            ..writing_request("t", "set up", dir.path())
+        };
+        let (_, events) = ask_answering(&fake, &sessions, request.clone(), &[]).await;
+        assert!(approvals_in(&events).is_empty());
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("src/util/mod.rs")).unwrap(),
+            "pub fn f() {}\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("old.txt")).unwrap(),
+            "after\n"
+        );
+        assert!(
+            sessions
+                .render("t")
+                .contains("Replaced the text of old.txt")
+        );
+
+        // Without overwrite an existing file the model named itself gets a numbered sibling.
+        let fake = scripted(&[refused, "Done."]);
+        let sessions = Sessions::default();
+        ask_answering(&fake, &sessions, request, &[]).await;
+        assert!(dir.path().join("old-2.txt").exists());
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("old.txt")).unwrap(),
+            "after\n"
+        );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn write_file_refuses_a_folder_that_links_out_of_the_working_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        std::os::unix::fs::symlink(outside.path(), dir.path().join("link")).unwrap();
+        let write = r#"TOOL {"tool":"write_file","path":"link/planted.md","content":"x"}"#;
+        let fake = scripted(&[write, "Done."]);
+        let sessions = Sessions::default();
+        let request = TerminalAssistRequestDto {
+            permission_mode: Some(fm_transport_dto::AgentPermissionModeDto::AcceptEdits),
+            ..writing_request("t", "write", dir.path())
+        };
+        ask_answering(&fake, &sessions, request, &[]).await;
+        assert!(!outside.path().join("planted.md").exists());
+        assert!(sessions.render("t").contains("outside the working folder"));
+    }
+
+    #[tokio::test]
+    async fn glob_finds_files_by_pattern_and_skips_ignored_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("src/deep")).unwrap();
+        std::fs::create_dir_all(dir.path().join("build")).unwrap();
+        std::fs::write(dir.path().join("src/a.rs"), "").unwrap();
+        std::fs::write(dir.path().join("src/deep/b.rs"), "").unwrap();
+        std::fs::write(dir.path().join("build/c.rs"), "").unwrap();
+        std::fs::write(dir.path().join("src/readme.md"), "").unwrap();
+        std::fs::write(dir.path().join(".gitignore"), "build/\n").unwrap();
+        let fake = scripted(&[r#"TOOL {"tool":"glob","pattern":"**/*.rs"}"#, "Found."]);
+        let sessions = Sessions::default();
+        ask_answering(&fake, &sessions, ask_request("t", "find", dir.path()), &[]).await;
+        let transcript = sessions.render("t");
+        assert!(transcript.contains("src/a.rs"), "{transcript}");
+        assert!(transcript.contains("src/deep/b.rs"), "{transcript}");
+        assert!(!transcript.contains("build/c.rs"), "{transcript}");
+        assert!(!transcript.contains("readme.md"), "{transcript}");
+    }
+
+    const EXEC_EXIT_7: &str =
+        r#"TOOL {"tool":"exec","command":"exit 7","explanation":"Ends with code 7."}"#;
+
+    fn commands_allowed(
+        default_mode: fm_settings::AgentPermissionMode,
+    ) -> fm_settings::AgentPermissionSettings {
+        fm_settings::AgentPermissionSettings {
+            default_mode,
+            rules: Vec::new(),
+            allow_commands: true,
+        }
+    }
+
+    #[tokio::test]
+    async fn exec_asks_first_and_runs_once_allowed() {
+        let dir = tempfile::tempdir().unwrap();
+        let replies = [EXEC_EXIT_7, "Ran."];
+        let ask = commands_allowed(fm_settings::AgentPermissionMode::Ask);
+        let (sessions, events) = ask_with(dir.path(), &replies, ask.clone(), YES).await;
+        let approvals = approvals_in(&events);
+        assert_eq!(approvals.len(), 1);
+        assert_eq!(approvals[0].path, "exec");
+        let transcript = sessions.render("t");
+        assert!(transcript.contains("Exit code 7."), "{transcript}");
+
+        let (sessions, _) = ask_with(dir.path(), &replies, ask, NO).await;
+        let transcript = sessions.render("t");
+        assert!(transcript.contains("did not allow exec"), "{transcript}");
+        assert!(!transcript.contains("Exit code 7."));
+    }
+
+    #[tokio::test]
+    async fn exec_is_not_offered_unless_turned_on_and_plan_mode_refuses_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let replies = [EXEC_EXIT_7, "Ok."];
+        let (sessions, events) = ask_with_rules(dir.path(), &replies, Vec::new(), YES).await;
+        assert!(approvals_in(&events).is_empty());
+        assert!(!sessions.render("t").contains("Exit code 7."));
+
+        let plan = commands_allowed(fm_settings::AgentPermissionMode::Plan);
+        let (sessions, events) = ask_with(dir.path(), &replies, plan, YES).await;
+        assert!(approvals_in(&events).is_empty());
+        let transcript = sessions.render("t");
+        assert!(
+            transcript.contains("plan mode is read-only"),
+            "{transcript}"
+        );
+    }
+
+    #[tokio::test]
+    async fn auto_mode_runs_exec_without_asking() {
+        let dir = tempfile::tempdir().unwrap();
+        let auto = commands_allowed(fm_settings::AgentPermissionMode::Auto);
+        let (sessions, events) = ask_with(dir.path(), &[EXEC_EXIT_7, "Ran."], auto, YES).await;
+        assert!(approvals_in(&events).is_empty());
+        assert!(sessions.render("t").contains("Exit code 7."));
     }
 
     #[tokio::test]
@@ -2584,6 +2882,7 @@ mod tests {
         let sessions = Sessions::default();
         let request = TerminalAssistRequestDto {
             auto_approve: true,
+            permission_mode: None,
             ..writing_request("t", "fix it", dir.path())
         };
         let (reply, events) = ask_answering(&fake, &sessions, request, &[]).await;
@@ -2739,14 +3038,10 @@ mod tests {
         let sessions = Sessions::default();
         ask_local(&fake, &sessions, ask_request("t", "go", dir.path())).await;
         assert!(sessions.render("t").contains("turned off"));
-        let project = ProjectContext {
-            skills: fm_agent::SkillCatalogue::default(),
-            instructions: String::new(),
-        };
         let off = agent_tools::registry(false);
         let on = agent_tools::registry(true);
-        assert!(!ask_prompt(&off, &project, "", ToolCalling::Text).contains("write_file"));
-        assert!(ask_prompt(&on, &project, "", ToolCalling::Text).contains("write_file"));
+        assert!(!off.prompt_for(ToolCalling::Text).contains("write_file"));
+        assert!(on.prompt_for(ToolCalling::Text).contains("write_file"));
     }
 
     #[tokio::test]

@@ -8,8 +8,11 @@ mod approver;
 mod changes;
 mod documents;
 mod edit;
+mod exec;
+mod permissions;
 mod remote;
 mod sandbox;
+mod session;
 mod skill_store;
 mod source_gate;
 mod web;
@@ -34,10 +37,15 @@ pub(crate) use self::changes::{
     ChangeScope, ConversationGrants, FolderChanges, GrantAccess, Grants, approval_dto, line_counts,
 };
 pub(crate) use self::documents::{Documents, SkillFolderDocuments, is_document};
+pub(crate) use self::exec::{ProcessRunner, ProcessTable};
+pub(crate) use self::permissions::{mode_from_dto, mode_to_dto, request_policy};
 use self::sandbox::continuation;
 pub(crate) use self::sandbox::{FileCall, ToolHost};
+pub(crate) use self::session::{
+    AgentSession, AgentTooling, RunScope, STEP_LIMIT_ANSWER, SessionSetup,
+};
 use self::skill_store::ProviderStore;
-pub(crate) use self::source_gate::SourceApprovals;
+pub(crate) use self::source_gate::{PermissionApprovals, SourceApprovals};
 pub(crate) use self::web::{NamedHost, WebReader, named_hosts};
 #[cfg(test)]
 pub(crate) use self::write::MAX_FILES_PER_QUESTION;
@@ -108,6 +116,14 @@ impl FileTools for FolderTools {
 
     async fn grep(&self, pattern: &str, path: Option<&str>) -> ToolOutput {
         self.run(FileCall::Grep {
+            pattern: pattern.to_owned(),
+            path: path.map(str::to_owned),
+        })
+        .await
+    }
+
+    async fn glob(&self, pattern: &str, path: Option<&str>) -> ToolOutput {
+        self.run(FileCall::Glob {
             pattern: pattern.to_owned(),
             path: path.map(str::to_owned),
         })

@@ -2948,6 +2948,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       fork: (key, keep) => chatWiring.fork(shellState.client, key, keep),
       rewind: (key, keep) => chatWiring.rewind(shellState.client, key, keep),
       setThinking: (key, effort) => chatWiring.setThinking(key, effort),
+      setPermissionMode: (key, mode) => chatWiring.setPermissionMode(key, mode),
       send: (key, draft, skill) => chatWiring.send(shellState.client, key, draft, skill),
       loadMenu: (key) => void chatWiring.loadMenu(shellState.client, key),
       retry: (key) => chatWiring.retry(shellState.client, key),

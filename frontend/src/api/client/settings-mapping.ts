@@ -6,12 +6,20 @@ import type {
   SearchQuery,
   Settings,
 } from '../../models';
-import type { FilterCriteria, SyncProfile } from '../../models/settings';
+import type {
+  AgentPermission,
+  AgentPermissionSettings,
+  FilterCriteria,
+  SyncProfile,
+} from '../../models/settings';
 import {
+  AGENT_PERMISSION_MODES,
+  DEFAULT_AGENT_PERMISSIONS,
   DEFAULT_DOCUMENT_HUB_SETTINGS,
   DEFAULT_PICTURE_INFO_SETTINGS,
   DEFAULT_QUICK_FILTER_MATCH_MODE,
 } from '../../models/settings';
+import type { AgentPermissionSettingsDto } from '../generated/models/agentPermissionSettingsDto';
 import type { FilterCriteriaDto } from '../generated/models/filterCriteriaDto';
 import type { McpServerSettingsDto } from '../generated/models/mcpServerSettingsDto';
 import type { SearchScopeDto } from '../generated/models/searchScopeDto';
@@ -77,6 +85,7 @@ export function settingsFromDto(settings: SettingsDto): Settings {
     terminalHideFunctionKeys: settings.terminalHideFunctionKeys ?? true,
     showFunctionKeys: settings.showFunctionKeys ?? true,
     mcpServers: (settings.mcpServers ?? []).map(mcpServerFromDto),
+    agentPermissions: agentPermissionsFromDto(settings.agentPermissions),
     pictureInfo: settings.pictureInfo ?? DEFAULT_PICTURE_INFO_SETTINGS,
     documentHub: { ...DEFAULT_DOCUMENT_HUB_SETTINGS, ...settings.documentHub },
     map: settings.map ?? DEFAULT_MAP_SETTINGS,
@@ -216,6 +225,27 @@ function filterCriteriaFromDto(criteria: FilterCriteriaDto): FilterCriteria {
   };
 }
 
+const AGENT_PERMISSIONS: readonly AgentPermission[] = ['allow', 'ask', 'deny'];
+
+/** The permission settings as the backend sent them; unknown values fall back to asking. */
+export function agentPermissionsFromDto(
+  dto: AgentPermissionSettingsDto | undefined,
+): AgentPermissionSettings {
+  if (dto === undefined) return DEFAULT_AGENT_PERMISSIONS;
+  return {
+    defaultMode:
+      dto.defaultMode !== undefined && AGENT_PERMISSION_MODES.includes(dto.defaultMode)
+        ? dto.defaultMode
+        : DEFAULT_AGENT_PERMISSIONS.defaultMode,
+    rules: (dto.rules ?? []).map((rule) => ({
+      tool: rule.tool,
+      ...(rule.pattern ? { pattern: rule.pattern } : {}),
+      permission: AGENT_PERMISSIONS.includes(rule.permission) ? rule.permission : 'ask',
+    })),
+    allowCommands: dto.allowCommands ?? false,
+  };
+}
+
 export function settingsToDto(settings: Settings): SettingsDto {
   return {
     ...settings,
@@ -223,6 +253,15 @@ export function settingsToDto(settings: Settings): SettingsDto {
     defaultStartLocations: [...settings.defaultStartLocations],
     terminalApps: settings.terminalApps.map((app) => ({ ...app })),
     mcpServers: settings.mcpServers.map(mcpServerToDto),
+    agentPermissions: {
+      defaultMode: settings.agentPermissions.defaultMode,
+      rules: settings.agentPermissions.rules.map((rule) => ({
+        tool: rule.tool,
+        ...(rule.pattern ? { pattern: rule.pattern } : {}),
+        permission: rule.permission,
+      })),
+      allowCommands: settings.agentPermissions.allowCommands,
+    },
     fileTemplates: settings.fileTemplates.map((template) => ({ ...template })),
     enabledPlugins: [...settings.enabledPlugins],
     multiRenamePresets: settings.multiRenamePresets.map((preset) => ({

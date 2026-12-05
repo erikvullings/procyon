@@ -128,3 +128,16 @@
   color: var(--fm-error);
   margin: 0;
 }
+
+/* Assistant permission rules (task 0391): tool, pattern and decision on one line when they fit. */
+.fm-permission-rule {
+  align-items: flex-end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.fm-permission-rule .fm-mcp-field {
+  flex: 1 1 160px;
+}

@@ -287,6 +287,7 @@ fn the_registries_offer_the_documented_tools_with_their_effects() {
     assert_eq!(
         names,
         [
+            "glob",
             "grep",
             "list_dir",
             "propose_note",

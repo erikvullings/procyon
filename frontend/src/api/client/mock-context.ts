@@ -57,6 +57,7 @@ import type {
 } from '../../models';
 import { defaultKnowledgeSearchOptions } from '../../models';
 import {
+  DEFAULT_AGENT_PERMISSIONS,
   DEFAULT_DOCUMENT_HUB_SETTINGS,
   DEFAULT_PICTURE_INFO_SETTINGS,
 } from '../../models/settings';
@@ -268,6 +269,7 @@ export class MockContext {
     terminalAllowFileWrites: true,
     assistantWebAccess: true,
     mcpServers: [],
+    agentPermissions: DEFAULT_AGENT_PERMISSIONS,
     assistantSessionMemory: false,
     terminalHideFunctionKeys: true,
     showFunctionKeys: true,

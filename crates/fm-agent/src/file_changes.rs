@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
-use crate::edit::{EditFile, EditRequest};
+use crate::edit::{EditFile, EditRequest, MultiEdit};
 use crate::footprint::Footprint;
 use crate::registry::ToolRegistry;
 use crate::tool::{ToolContext, ToolEffect, ToolOutcome, ToolOutput, Typed, TypedTool};
@@ -51,18 +51,41 @@ pub struct FileApproval {
 pub trait FileChanges: Send + Sync {
     /// Works the edit out against the file, asks the person when needed, and writes it.
     async fn edit(&self, ctx: &ToolContext<'_>, request: EditRequest) -> ToolOutput;
-    /// Creates a new text file named `name` with `content`, asking the person when needed.
-    async fn create(&self, ctx: &ToolContext<'_>, name: &str, content: &str) -> ToolOutput;
+    /// Creates a new text file at `path` (subfolders allowed, task 0393) with `content`, asking
+    /// the person when needed.
+    async fn create(&self, ctx: &ToolContext<'_>, path: &str, content: &str) -> ToolOutput;
+    /// Applies `edits` to the file at `path` together or not at all (`multi_edit`, task 0393).
+    /// Hosts that cannot keep the default refusal.
+    async fn edit_many(
+        &self,
+        _ctx: &ToolContext<'_>,
+        path: &str,
+        _edits: Vec<EditRequest>,
+    ) -> ToolOutput {
+        ToolOutput::error(
+            format!("Could not edit {path}"),
+            "several edits at once are not available here; use edit_file.",
+        )
+    }
+    /// Replaces the whole text of the file at `path`, or creates it (`write_file` with
+    /// `overwrite`, task 0393). Hosts that cannot keep the default refusal.
+    async fn replace(&self, _ctx: &ToolContext<'_>, path: &str, _content: &str) -> ToolOutput {
+        ToolOutput::error(
+            format!("Could not write {path}"),
+            "overwriting files is not available here; use edit_file.",
+        )
+    }
 }
 
-/// Adds `edit_file` and `write_file` to a registry. The model is told about them only when
+/// Adds `edit_file`, `multi_edit` and `write_file` to a registry. The model is told about them only when
 /// `allowed` (the person allows file changes); otherwise they stay registered but hidden, so a call
 /// to one is answered "changing files is turned off" instead of being reported as unknown.
 pub fn register_file_changes<I: Send + 'static>(registry: &mut ToolRegistry<I>, allowed: bool) {
     registry
         .register(Typed(WriteFile))
-        .register(Typed(EditFile));
-    for name in ["write_file", "edit_file"] {
+        .register(Typed(EditFile))
+        .register(Typed(MultiEdit));
+    for name in ["write_file", "edit_file", "multi_edit"] {
         registry.set_hidden(name, !allowed);
     }
 }
@@ -70,14 +93,16 @@ pub fn register_file_changes<I: Send + 'static>(registry: &mut ToolRegistry<I>, 
 /// The arguments of `write_file`.
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct WriteFileArgs {
-    /// A short plain file name ending in .md or .txt, without folders.
+    /// The file, relative to the working folder; missing folders are created.
     path: String,
     /// The file's text.
     content: String,
+    /// Replace the file when it exists. Without it an existing file is never overwritten.
+    overwrite: Option<bool>,
 }
 
-/// Creates a new `.md` or `.txt` file in the working folder; the host checks the name and the
-/// limits and asks the person.
+/// Creates a text file in the working folder, or replaces one with `overwrite`; the host checks
+/// the path and the limits and asks the person.
 pub struct WriteFile;
 
 #[async_trait]
@@ -93,15 +118,25 @@ impl<I: Send + 'static> TypedTool<I> for WriteFile {
     }
 
     fn description(&self) -> &'static str {
-        "Creates a Markdown or text file in the working folder. Pass just the filename ending in \
-         .md or .txt. Use the exact output filename the person requested. The result gives the \
-         path to pass to read_file or edit_file. The host may ask for approval and never \
-         overwrites existing files with this tool. To summarise documents, use summarize_file for \
-         each, then write the summaries. Use this tool only when the person asks for files."
+        "Creates a text file in the working folder, such as notes, code or configuration. The \
+         path is relative to the working folder and may name subfolders, which are created. Use \
+         the exact output filename the person requested. An existing file is replaced only with \
+         overwrite: true; to change part of a file, use edit_file or multi_edit. The result gives \
+         the path to pass to read_file or edit_file. The host may ask for approval. To summarise \
+         documents, use summarize_file for each, then write the summaries. Use this tool only \
+         when the task needs files."
     }
 
     fn effect(&self) -> ToolEffect {
         ToolEffect::Exclusive
+    }
+
+    fn class(&self) -> crate::policy::ToolClass {
+        crate::policy::ToolClass::Edit
+    }
+
+    fn asks_person(&self) -> bool {
+        true
     }
 
     fn footprint(&self, args: &WriteFileArgs) -> Footprint {
@@ -114,6 +149,9 @@ impl<I: Send + 'static> TypedTool<I> for WriteFile {
             return ToolOutcome::error("Create file", "path must not be empty.");
         }
         match ctx.changes {
+            Some(changes) if args.overwrite.unwrap_or(false) => {
+                changes.replace(ctx, name, &args.content).await.into()
+            }
             Some(changes) => changes.create(ctx, name, &args.content).await.into(),
             None => ToolOutcome::error(
                 format!("Could not create {name}"),

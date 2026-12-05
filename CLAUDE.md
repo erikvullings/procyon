@@ -121,14 +121,16 @@ session-to-runbook drafts, semantic-or-text note search; it never writes notes â
 `SessionRecords` writes assistant-session summaries to `sessions/*.md`, task 0358), the `fm-agent` crate (the agent harness, layer 0 with no workspace
 dependencies so it stays reusable: typed tools whose schemas are derived with `schemars`, a
 `ToolRegistry<I>` that generates the text-protocol prompt or native tool specs, `run_turn` with
-`TurnOptions` (bounded, concurrent read-only calls), host-defined interrupts `I` and host errors,
+`TurnOptions` (bounded, concurrent read-only calls), a permission `Policy` (mode plus allow/ask/deny
+rules, task 0391) decided before every call, `exec` through a host `CommandRunner` (opt-in, policy-gated, no OS sandbox; task 0392), host-defined interrupts `I` and host errors,
 `summarize_file`, which summarises a document in a fresh model call (`SideModel`) so only the
 summary enters the conversation,
 a provider-neutral conversation (`Message`, `fit_messages`) that native endpoints get as
 structured tool messages with call ids, plus skills: `SKILL.md` folders and notes as virtual
 skills, loaded on demand with `read_skill`/`read_skill_file`, and `AGENTS.md`/`CLAUDE.md`
 instructions, both read through a `SkillStore` (local disk, or a host-provided remote store);
-`fm-application`'s `agent_host` maps it to providers and DTOs),
+`fm-application`'s `agent_host` maps it to providers and DTOs; chat and terminal share one
+`agent_host::AgentSession`, task 0381),
 `ConnectionFacade`, `PluginManager`, `SemanticService`, `SemanticComponentService`, and
 `SemanticLibraryService`. Semantic capabilities are optional and lazy: their fake, local-IPC, or
 managed capabilities are injected explicitly, while ordinary

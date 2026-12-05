@@ -11344,6 +11344,74 @@
           }
         }
       },
+      "AgentPermissionDto": {
+        "type": "string",
+        "description": "What a permission rule decides.",
+        "enum": [
+          "allow",
+          "ask",
+          "deny"
+        ]
+      },
+      "AgentPermissionModeDto": {
+        "type": "string",
+        "description": "How much an assistant may do without asking, before rules (task 0391).",
+        "enum": [
+          "plan",
+          "ask",
+          "acceptEdits",
+          "auto"
+        ]
+      },
+      "AgentPermissionRuleDto": {
+        "type": "object",
+        "description": "One permission rule: tool name glob, optional subject glob, decision. `*` matches any run of\ncharacters, `?` one. `deny` wins over `ask`, `ask` over `allow`, any rule over the mode.",
+        "required": [
+          "tool",
+          "permission"
+        ],
+        "properties": {
+          "pattern": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The subjects it covers: paths, a command line or a URL (`*.env`, `git status*`)."
+          },
+          "permission": {
+            "$ref": "#/components/schemas/AgentPermissionDto",
+            "description": "What it decides."
+          },
+          "tool": {
+            "type": "string",
+            "description": "The tool names it covers (`edit_file`, `github__*`, `*`)."
+          }
+        }
+      },
+      "AgentPermissionSettingsDto": {
+        "type": "object",
+        "description": "The default permission mode and the rules (task 0391).",
+        "properties": {
+          "allowCommands": {
+            "type": "boolean",
+            "description": "Whether the assistants may run commands themselves (task 0392).",
+            "default": false
+          },
+          "defaultMode": {
+            "$ref": "#/components/schemas/AgentPermissionModeDto",
+            "description": "The mode a new conversation or terminal session starts in.",
+            "default": "ask"
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentPermissionRuleDto"
+            },
+            "description": "The rules.",
+            "default": []
+          }
+        }
+      },
       "AnalyzeCorpusThemesRequestDto": {
         "type": "object",
         "description": "Requests themes for one authorized scope (library, folder, files, roots).",
@@ -12491,6 +12559,17 @@
               "$ref": "#/components/schemas/ChatImageDto"
             },
             "description": "Images pasted into this message, sent with it and not saved in the conversation. Empty\nunless the chat endpoint accepts images."
+          },
+          "permissionMode": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AgentPermissionModeDto",
+                "description": "The conversation's permission mode (task 0391); absent uses the settings' default, or\naccepting edits while `auto_approve` is on."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "requestId": {
             "type": "string",
@@ -30276,6 +30355,10 @@
           "viewerInSeparateWindow"
         ],
         "properties": {
+          "agentPermissions": {
+            "$ref": "#/components/schemas/AgentPermissionSettingsDto",
+            "description": "What the assistants may do without asking (task 0391)."
+          },
           "assistantSessionMemory": {
             "type": "boolean",
             "description": "Whether summaries of assistant sessions are kept in the notes folder (task 0358)."

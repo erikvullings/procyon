@@ -1,4 +1,4 @@
-import type { FileApproval, NoteProposal, ThinkingEffort } from '../../models';
+import type { AgentPermissionMode, FileApproval, NoteProposal, ThinkingEffort } from '../../models';
 import type { ScriptText } from './command-effects';
 
 /**
@@ -55,6 +55,8 @@ export interface TerminalAssistRequest {
   readonly allowWeb?: boolean;
   /** The session's thinking effort (`/effort`, task 0361); absent uses the chat role's default. */
   readonly thinking?: ThinkingEffort;
+  /** The session's permission mode (`/mode`, task 0391); absent uses the settings' default. */
+  readonly permissionMode?: AgentPermissionMode;
   /** The session's trusted root: the folder it started in (task 0343). */
   readonly root?: string;
   /** A skill invoked with `/name`; its instructions go with the question (task 0343). */

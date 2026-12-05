@@ -9,9 +9,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use fm_agent::{
-    Message, NoteProposal, NotesAccess, SkillIndex, ToolCallRecord, ToolCalling, ToolContext,
-    ToolSpec, TurnEnd, TurnEvent, TurnHost, TurnOptions, compose_system_prompt, fit_messages,
-    read_only_registry, redact_secrets, run_turn, truncate_to_bytes,
+    Message, NoteProposal, NotesAccess, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec, TurnEnd,
+    TurnEvent, TurnHost, fit_messages, read_only_registry, truncate_to_bytes,
 };
 use fm_transport_dto::{ChatFailureDto, ChatReplyEventDto, NoteProposalDto};
 use fm_vfs::ProviderRegistry;
@@ -19,10 +18,9 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::agent_host::{
-    ApprovalBroker, ApprovalOwner, Approver, ChangeScope, ConversationGrants, FolderChanges,
-    FolderTools, GrantAccess, ModelSideCalls, NamedHost, READ_FILE_DESCRIPTION,
-    SkillFolderDocuments, SkillScope, SourceApprovals, WebReader, approval_dto, chat_failure,
-    generation_parts, line_counts, note_proposal_dto, project_context, tool_calling,
+    AgentSession, AgentTooling, ApprovalBroker, ApprovalOwner, ConversationGrants, GrantAccess,
+    NamedHost, ProcessTable, RunScope, STEP_LIMIT_ANSWER, SessionSetup, SkillScope, approval_dto,
+    chat_failure, generation_parts, line_counts, note_proposal_dto, request_policy,
 };
 use crate::chat::ChatGenerator;
 use crate::llm_profiles::{
@@ -43,12 +41,14 @@ const TOOLS_INTRO: &str = "\nYou can look things up in the folder the person cho
      notes and in the skills listed below. Paths are relative to that folder and cannot leave it. \
      Use these tools only when the question needs something from those places; answer general \
      questions from your own knowledge, and do not mention the tools then. When you do look \
-     something up, make the call in the same reply rather than saying you will. You cannot run \
-     commands.";
+     something up, make the call in the same reply rather than saying you will.";
+
+/// What the chat tells the model when it may not run commands.
+const NO_COMMANDS_INTRO: &str = " You cannot run commands.";
 
 /// What the chat tells the model about changing files, when the person allowed it.
-const FILE_CHANGES_INTRO: &str = "\nYou can create files with write_file and change existing files \
-     with edit_file, in the folder the person chose. The person approves each change, and may \
+const FILE_CHANGES_INTRO: &str = "\nYou can create files with write_file (subfolders allowed) and \
+     change existing files with edit_file or multi_edit, in the folder the person chose. The person approves each change, and may \
      decline it; if they do, stop and wait for their next message.";
 
 /// What the chat tells the model when it may not change files.
@@ -70,6 +70,24 @@ pub(crate) struct ChatTooling<'a> {
     pub(crate) grants: &'a ConversationGrants,
     /// The tools of the running MCP servers (task 0370).
     pub(crate) sources: &'a fm_agent::SourceRegistry,
+    /// The person's permission rules and default mode (task 0391).
+    pub(crate) permissions: fm_settings::AgentPermissionSettings,
+    /// The background processes the assistants started (task 0392).
+    pub(crate) processes: &'a ProcessTable,
+}
+
+impl<'a> ChatTooling<'a> {
+    /// The part every agent session shares.
+    fn agent(&self) -> AgentTooling<'a> {
+        AgentTooling {
+            providers: self.providers,
+            notes: self.notes,
+            skills: self.skills,
+            approvals: self.approvals,
+            sources: self.sources,
+            processes: self.processes,
+        }
+    }
 }
 
 /// How a chat turn with tools ended.
@@ -103,6 +121,8 @@ pub(crate) struct AgentRun<'a> {
     pub(crate) allow_file_writes: bool,
     /// Whether the changes are written without asking (the chat's auto-approve switch).
     pub(crate) auto_approve: bool,
+    /// The conversation's permission mode (task 0391), when it chose one.
+    pub(crate) permission_mode: Option<fm_transport_dto::AgentPermissionModeDto>,
     /// The conversation, which keeps what the person allowed for the rest of the conversation.
     pub(crate) conversation: Uuid,
     /// The request, which owns the approvals it waits for until it ends or is stopped.
@@ -124,132 +144,107 @@ pub(crate) async fn run(
     // The changing tools are always understood; the prompt describes them only when allowed.
     let mut registry = read_only_registry::<NoteProposal>();
     fm_agent::register_file_changes(&mut registry, input.allow_file_writes);
-    if !input.allow_web {
-        // Off: the model is not told about a tool it may not use.
-        registry.remove("web_fetch");
-    }
-    let web = WebReader::new(tooling.providers).allowing(input.named_hosts);
-    registry.describe("read_file", READ_FILE_DESCRIPTION);
-    // Tools from MCP servers the person turned on (task 0370).
-    let installed = tooling.sources.install(&mut registry);
-    let files = FolderTools::open(tooling.providers, input.folder);
-    let project = project_context(
-        tooling.skills,
-        tooling.providers,
-        tooling.notes,
-        input.folder,
-        input.question,
-        tooling.skill_scope,
+    let mut session = AgentSession::open(
+        generator,
+        tooling.agent(),
+        registry,
+        SessionSetup {
+            folder: input.folder,
+            question: input.question,
+            skill_scope: tooling.skill_scope,
+            allow_web: input.allow_web,
+            allow_commands: tooling.permissions.allow_commands,
+        },
     )
     .await;
-    let catalogue = project.skills;
-    let (calling, profile) = tool_calling(generator).await;
-    let mut base = format!("{}{TOOLS_INTRO}", input.system_prompt);
-    base.push_str(if input.allow_file_writes {
-        FILE_CHANGES_INTRO
-    } else {
-        NO_FILE_CHANGES_INTRO
-    });
-    if installed.tools > 0 {
-        base.push_str("\n\n");
-        base.push_str(fm_agent::UNTRUSTED_RESULTS_NOTE);
-    }
-    if !project.instructions.is_empty() {
-        base.push_str("\n\n");
-        base.push_str(&project.instructions);
-    }
-    profile.append_prompt_notes(&mut base);
+    let intro = format!(
+        "{}{TOOLS_INTRO}{}{}",
+        input.system_prompt,
+        if tooling.permissions.allow_commands {
+            ""
+        } else {
+            NO_COMMANDS_INTRO
+        },
+        if input.allow_file_writes {
+            FILE_CHANGES_INTRO
+        } else {
+            NO_FILE_CHANGES_INTRO
+        }
+    );
     let mut turn = ChatTurn {
         generator,
-        system_prompt: compose_system_prompt(&base, &registry, calling, &catalogue, input.question),
+        system_prompt: session.system_prompt(&intro, input.question),
         conversation: input.transcript,
         exchanges: Vec::new(),
-        calling,
-        tools: registry.specs_for(calling),
+        calling: session.calling(),
+        tools: session.tool_specs(),
         images: input.images,
         thinking: input.thinking,
         cancellation: input.cancellation,
     };
-    let skill_documents = SkillFolderDocuments::new(tooling.providers);
-    let side_calls = ModelSideCalls::new(generator, input.cancellation.clone()).await;
     let grants = tooling.grants.of(input.conversation);
     // A new question starts with fresh limits; only a conversation-wide grant survives.
     grants.with(&mut |grants| grants.new_question());
-    let approver = Approver::new(tooling.approvals, &input.owner);
-    let changes = FolderChanges::new(ChangeScope {
-        providers: tooling.providers,
-        host: files.host(),
-        working_directory: None,
-        tools_folder: input.folder,
-        question: input.question,
-        auto_approve: input.auto_approve,
-        grants: &grants,
-        approver: &approver,
-    });
-    let source_approvals = SourceApprovals {
-        approver: &approver,
-        grants: &grants,
-    };
-    let ctx = ToolContext {
-        notes: tooling.notes,
-        files: Some(&files),
-        source_gate: Some(&source_approvals),
-        changes: input
-            .allow_file_writes
-            .then_some(&changes as &dyn fm_agent::FileChanges),
-        documents: Some(&skill_documents),
-        side_model: Some(&side_calls),
-        web: input.allow_web.then_some(&web as &dyn fm_agent::WebAccess),
-        ..ToolContext::new(&catalogue)
-    };
-    let options = TurnOptions {
-        profile,
-        // The chat bounds the saved answer itself.
-        filter_result: Some(redact_secrets),
-        ..TurnOptions::default()
-    };
     let mut steps = Vec::new();
-    for note in installed.notes {
+    for note in session.take_source_notes() {
         steps.push(truncate_to_bytes(&note, MAX_STEP_BYTES).to_owned());
         on_event(ChatReplyEventDto::Step { text: note });
     }
-    let end = run_turn(&mut turn, &registry, &ctx, &options, &mut |event| {
-        on_event(match event {
-            TurnEvent::Line(text) => ChatReplyEventDto::Delta {
-                text: format!("{text}\n"),
-            },
-            TurnEvent::Step(text) | TurnEvent::LoopStopped(text) | TurnEvent::SourceNote(text) => {
-                // Kept with the reply, short, so the lookups stay visible when the conversation
-                // is reopened.
-                steps.push(truncate_to_bytes(&text, MAX_STEP_BYTES).to_owned());
-                ChatReplyEventDto::Step { text }
-            }
-            TurnEvent::Progress(text) => ChatReplyEventDto::Progress { text },
-            // Chat sends no messages during a reply, so nothing is ever steered here.
-            TurnEvent::Steered(text) => ChatReplyEventDto::Step { text },
-            TurnEvent::Approval(approval) => ChatReplyEventDto::Approval {
-                approval: approval_dto(&approval),
-            },
-            TurnEvent::FileChanged(change) => {
-                let (added, removed) = line_counts(&change);
-                ChatReplyEventDto::FileChanged {
-                    path: change.path.clone(),
-                    diff: change.diff.clone(),
-                    added,
-                    removed,
-                    created: change.before.is_none(),
+    let process_owner = input.conversation.to_string();
+    let scope = RunScope {
+        working_directory: None,
+        question: input.question,
+        allow_file_writes: input.allow_file_writes,
+        policy: request_policy(
+            &tooling.permissions,
+            input.permission_mode,
+            input.auto_approve,
+        ),
+        named_hosts: input.named_hosts,
+        owner: &input.owner,
+        process_owner: &process_owner,
+        grants: &grants,
+        cancellation: input.cancellation.clone(),
+        stopped: None,
+    };
+    let end = session
+        .run(generator, &mut turn, scope, &mut |event| {
+            on_event(match event {
+                TurnEvent::Line(text) => ChatReplyEventDto::Delta {
+                    text: format!("{text}\n"),
+                },
+                TurnEvent::Step(text)
+                | TurnEvent::LoopStopped(text)
+                | TurnEvent::SourceNote(text) => {
+                    // Kept with the reply, short, so the lookups stay visible when the
+                    // conversation is reopened.
+                    steps.push(truncate_to_bytes(&text, MAX_STEP_BYTES).to_owned());
+                    ChatReplyEventDto::Step { text }
                 }
-            }
-        });
-    })
-    .await?;
+                TurnEvent::Progress(text) => ChatReplyEventDto::Progress { text },
+                // Chat sends no messages during a reply, so nothing is ever steered here.
+                TurnEvent::Steered(text) => ChatReplyEventDto::Step { text },
+                TurnEvent::Approval(approval) => ChatReplyEventDto::Approval {
+                    approval: approval_dto(&approval),
+                },
+                TurnEvent::FileChanged(change) => {
+                    let (added, removed) = line_counts(&change);
+                    ChatReplyEventDto::FileChanged {
+                        path: change.path.clone(),
+                        diff: change.diff.clone(),
+                        added,
+                        removed,
+                        created: change.before.is_none(),
+                    }
+                }
+            });
+        })
+        .await?;
     let end = match end {
         TurnEnd::Answer(text) | TurnEnd::LoopStopped(text) => AgentEnd::Answer(text),
         TurnEnd::EmptyReply => return Err(ChatFailureDto::Empty),
         TurnEnd::Cancelled => return Err(ChatFailureDto::Cancelled),
-        TurnEnd::StepLimit => {
-            AgentEnd::Answer("I stopped after many steps. Ask again to continue.".to_owned())
-        }
+        TurnEnd::StepLimit => AgentEnd::Answer(STEP_LIMIT_ANSWER.to_owned()),
         TurnEnd::Interrupted { interrupt, .. } => AgentEnd::Proposal(note_proposal_dto(interrupt)),
     };
     Ok(AgentReply {

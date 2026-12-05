@@ -158,6 +158,59 @@ impl<I: Send + 'static> TypedTool<I> for Grep {
     }
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+pub(crate) struct GlobArgs {
+    /// A glob matched against paths below `path`: `*` within one folder, `**` across folders,
+    /// `?` one character, `{a,b}` alternatives; e.g. `**/*.rs` or `src/**/test_*.py`.
+    pattern: String,
+    /// Folder to search, relative to the working folder; the working folder when left out.
+    path: Option<String>,
+}
+
+/// Finds files by name pattern, skipping what ignore files exclude.
+pub(crate) struct Glob;
+
+#[async_trait]
+impl<I: Send + 'static> TypedTool<I> for Glob {
+    type Args = GlobArgs;
+
+    fn argument_aliases(&self) -> &'static [(&'static str, &'static [&'static str])] {
+        &[("path", &["folder", "directory"]), ("pattern", &["glob"])]
+    }
+
+    fn name(&self) -> &'static str {
+        "glob"
+    }
+
+    fn description(&self) -> &'static str {
+        "Finds files whose path matches a glob such as **/*.rs or src/**/*.test.ts, newest \
+         first, skipping files that .gitignore and similar ignore files exclude. Use it to find \
+         files by name; use grep to find text inside them."
+    }
+
+    fn effect(&self) -> ToolEffect {
+        ToolEffect::ReadOnly
+    }
+
+    fn footprint(&self, args: &GlobArgs) -> Footprint {
+        Footprint::reading(args.path.as_deref().unwrap_or("."))
+    }
+
+    async fn run_typed(&self, ctx: &ToolContext<'_>, args: GlobArgs) -> ToolOutcome<I> {
+        const STEP: &str = "Found files";
+        if args.pattern.trim().is_empty() {
+            return blank(STEP, "pattern");
+        }
+        match ctx.files {
+            Some(files) => files
+                .glob(args.pattern.trim(), args.path.as_deref())
+                .await
+                .into(),
+            None => unavailable(STEP, "file tools"),
+        }
+    }
+}
+
 /// A command the model wants the person to run: the interrupt of `run_command`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommandRequest {
@@ -192,6 +245,18 @@ impl<I: From<CommandRequest> + Send + 'static> TypedTool<I> for RunCommand {
 
     fn name(&self) -> &'static str {
         "run_command"
+    }
+
+    fn class(&self) -> crate::policy::ToolClass {
+        crate::policy::ToolClass::Execute
+    }
+
+    fn asks_person(&self) -> bool {
+        true
+    }
+
+    fn subject(&self, args: &RunCommandArgs) -> Option<String> {
+        Some(args.command.trim().to_owned())
     }
 
     fn description(&self) -> &'static str {
@@ -336,6 +401,10 @@ impl<I: From<NoteProposal> + Send + 'static> TypedTool<I> for ProposeNote {
         "propose_note"
     }
 
+    fn class(&self) -> crate::policy::ToolClass {
+        crate::policy::ToolClass::Read
+    }
+
     fn description(&self) -> &'static str {
         "Proposes a new Markdown note. The person reviews it before anything is saved; propose \
          only when they ask for a note."
@@ -371,6 +440,10 @@ impl<I: From<NoteProposal> + Send + 'static> TypedTool<I> for ProposeNoteUpdate 
 
     fn name(&self) -> &'static str {
         "propose_note_update"
+    }
+
+    fn class(&self) -> crate::policy::ToolClass {
+        crate::policy::ToolClass::Read
     }
 
     fn description(&self) -> &'static str {

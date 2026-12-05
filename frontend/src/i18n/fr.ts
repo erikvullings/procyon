@@ -1385,6 +1385,36 @@ export const fr = {
       'Décris le fichier souhaité. L’assistant voit le nom du fichier et ce chat, pas le contenu du fichier.',
     loadFailed: 'Impossible de charger les profils LLM.',
   },
+  agentPermissions: {
+    title: 'Autorisations des assistants',
+    hint: 'Ce que les assistants peuvent faire sans demander. La consultation est toujours permise ; les outils des serveurs non approuvés demandent toujours.',
+    defaultMode: 'Mode par défaut',
+    modePlan: 'Planifier (lecture seule)',
+    modeAsk: 'Demander avant les modifications',
+    modeAcceptEdits: 'Accepter les modifications de fichiers',
+    modeAuto: 'Automatique',
+    modesHint:
+      "Planifier refuse les modifications et les commandes. Demander demande avant chaque modification ou commande. Accepter les modifications de fichiers modifie les fichiers du dossier sans demander. Automatique exécute aussi tout le reste sans demander, sauf les outils extérieurs à l'application.",
+    empty: "Aucune règle pour l'instant.",
+    add: 'Ajouter une règle',
+    tool: 'Outil',
+    pattern: "S'applique à (facultatif)",
+    decision: 'Décision',
+    allow: 'Autoriser',
+    ask: 'Demander',
+    deny: 'Refuser',
+    remove: 'Supprimer',
+    allowCommands: 'Autoriser les assistants à exécuter des commandes',
+    allowCommandsHint:
+      "Désactivé par défaut. Activé, les assistants du chat et du terminal peuvent exécuter des commandes dans un dossier de travail local (builds, tests, scripts) et en garder quelques-unes en arrière-plan. Les commandes s'exécutent avec vos droits, sans bac à sable : chacune suit le mode et les règles ci-dessus ; en mode Demander, vous approuvez chaque commande.",
+    off: 'Désactivé',
+    on: 'Activé',
+    rulesHint:
+      "Les motifs utilisent * pour n'importe quel texte et ? pour un caractère, comparés aux chemins, à la ligne de commande ou à l'adresse d'un appel. Refuser l'emporte sur Demander, Demander sur Autoriser, et toute règle sur le mode.",
+    modeShown: "Mode d'autorisation : {mode}",
+    modeUnknown: 'Mode inconnu. Utilisez plan, ask, edits, auto ou default.',
+    modeDefault: 'la valeur par défaut des réglages',
+  },
   mcpServers: {
     title: 'Serveurs d’outils (MCP)',
     hint: 'Programmes et services qui donnent des outils supplémentaires aux assistants. Un programme (stdio) est lancé sur la machine qui exécute le backend de Procyon. Les outils d’un serveur non approuvé demandent toujours d’abord.',
@@ -3052,6 +3082,8 @@ export const fr = {
       'Nouvelle session à partir d’avant la question {number}. La question est dans la saisie pour la reposer ou la modifier.',
     forkGone: 'Il n’y a pas de question {number}.',
     resumeDeleted: '« {title} » supprimée.',
+    slashHelpMode:
+      "afficher ou définir le mode d'autorisation de cette session (/mode plan, ask, edits, auto ou default)",
     slashHelpEffort:
       'afficher ou régler l’effort de réflexion de cette session (/effort off, low, medium, high ou default)',
     slashHelpWeb:

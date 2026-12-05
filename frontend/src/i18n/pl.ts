@@ -1378,6 +1378,36 @@ export const pl = {
     empty: 'Opisz potrzebny plik. Asystent widzi nazwę pliku i tę rozmowę, nie zawartość pliku.',
     loadFailed: 'Nie udało się wczytać profili LLM.',
   },
+  agentPermissions: {
+    title: 'Uprawnienia asystentów',
+    hint: 'Co asystenci mogą robić bez pytania. Wyszukiwanie jest zawsze dozwolone; narzędzia niezaufanych serwerów zawsze pytają.',
+    defaultMode: 'Tryb domyślny',
+    modePlan: 'Planowanie (tylko odczyt)',
+    modeAsk: 'Pytaj przed zmianami',
+    modeAcceptEdits: 'Akceptuj zmiany plików',
+    modeAuto: 'Automatyczny',
+    modesHint:
+      'Planowanie odrzuca zmiany i polecenia. Pytaj pyta przed każdą zmianą lub poleceniem. Akceptuj zmiany plików zmienia pliki w folderze bez pytania. Automatyczny uruchamia też wszystko inne bez pytania, z wyjątkiem narzędzi spoza aplikacji.',
+    empty: 'Brak reguł.',
+    add: 'Dodaj regułę',
+    tool: 'Narzędzie',
+    pattern: 'Dotyczy (opcjonalnie)',
+    decision: 'Decyzja',
+    allow: 'Zezwól',
+    ask: 'Pytaj',
+    deny: 'Odmów',
+    remove: 'Usuń',
+    allowCommands: 'Pozwól asystentom uruchamiać polecenia',
+    allowCommandsHint:
+      'Domyślnie wyłączone. Po włączeniu asystenci czatu i terminala mogą uruchamiać polecenia w lokalnym folderze roboczym (kompilacje, testy, skrypty) i utrzymywać kilka w tle. Polecenia działają z Twoimi uprawnieniami, bez piaskownicy: każde podlega trybowi i regułom powyżej, więc w trybie Pytaj zatwierdzasz każde z nich.',
+    off: 'Wył.',
+    on: 'Wł.',
+    rulesHint:
+      'Wzorce używają * dla dowolnego tekstu i ? dla jednego znaku; porównywane są ze ścieżkami, wierszem polecenia lub adresem wywołania. Odmów ma pierwszeństwo przed Pytaj, Pytaj przed Zezwól, a każda reguła przed trybem.',
+    modeShown: 'Tryb uprawnień: {mode}',
+    modeUnknown: 'Nieznany tryb. Użyj plan, ask, edits, auto lub default.',
+    modeDefault: 'domyślne z ustawień',
+  },
   mcpServers: {
     title: 'Serwery narzędzi (MCP)',
     hint: 'Programy i usługi, które dają asystentom dodatkowe narzędzia. Program (stdio) jest uruchamiany na maszynie, na której działa backend Procyon. Narzędzia serwera, któremu nie ufasz, zawsze najpierw pytają.',
@@ -3023,6 +3053,8 @@ export const pl = {
       'Nowa sesja sprzed pytania {number}. Pytanie jest w polu wprowadzania, aby zadać je ponownie lub zmienić.',
     forkGone: 'Nie ma pytania {number}.',
     resumeDeleted: 'Usunięto „{title}”.',
+    slashHelpMode:
+      'pokaż lub ustaw tryb uprawnień tej sesji (/mode plan, ask, edits, auto lub default)',
     slashHelpEffort:
       'pokaż lub ustaw poziom rozumowania tej sesji (/effort off, low, medium, high lub default)',
     slashHelpWeb: 'włącz lub wyłącz czytanie stron w tej sesji (/web on, /web off)',

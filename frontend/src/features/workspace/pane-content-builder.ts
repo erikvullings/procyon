@@ -5,6 +5,7 @@ import type { KeybindingRuntime } from '../../keybindings/dispatcher';
 import type {
   ActionDescriptor,
   ActionInvocationContext,
+  AgentPermissionMode,
   ClipboardState,
   Connection,
   EntryId,
@@ -245,6 +246,7 @@ export interface PaneContentContext {
     fork(key: string, keep: number): void;
     rewind(key: string, keep: number): void;
     setThinking(key: string, effort: ThinkingEffort | undefined): void;
+    setPermissionMode(key: string, mode: AgentPermissionMode | undefined): void;
     send(key: string, draft: string, skill?: string): void;
     loadMenu(key: string): void;
     stop(key: string): void;
@@ -1346,6 +1348,8 @@ export function createPaneContentBuilder(
                 onToggleAutoApprove: () => context.chatActions?.toggleAutoApprove(chat.key),
                 onThinking: (effort: ThinkingEffort | undefined) =>
                   context.chatActions?.setThinking(chat.key, effort),
+                onPermissionMode: (mode: AgentPermissionMode | undefined) =>
+                  context.chatActions?.setPermissionMode(chat.key, mode),
                 onAttachFolder: () => context.chatActions?.attachFolder(chat.key),
                 onAttachSelection: () => context.chatActions?.attachSelection(chat.key),
                 onAttachFileContents: () => context.chatActions?.attachFileContents(chat.key),

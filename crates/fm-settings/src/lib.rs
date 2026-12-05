@@ -12,10 +12,15 @@
 //! validation, and atomic writes without this crate depending on the types it
 //! stores.
 
+mod agent_permissions;
 mod map;
 mod mcp;
 mod sync_profile;
 
+pub use agent_permissions::{
+    AgentPermission, AgentPermissionMode, AgentPermissionRule, AgentPermissionSettings,
+    MAX_AGENT_PERMISSION_PATTERN_CHARS, MAX_AGENT_PERMISSION_RULES,
+};
 pub use map::{
     DEFAULT_ATTRIBUTION, DEFAULT_MAX_ZOOM, DEFAULT_TILE_TEMPLATE, MapBasemap, MapSettings,
     MapSettingsError,
@@ -983,6 +988,8 @@ pub struct Settings {
     pub document_hub: DocumentHubSettings,
     /// MCP servers whose tools the agent may use (task 0370).
     pub mcp_servers: Vec<McpServerSettings>,
+    /// What the assistants may do without asking (task 0391).
+    pub agent_permissions: AgentPermissionSettings,
 }
 
 impl Settings {
@@ -1091,6 +1098,7 @@ impl Default for Settings {
             picture_info: PictureInfoSettings::default(),
             mcp_servers: Vec::new(),
             document_hub: DocumentHubSettings::default(),
+            agent_permissions: AgentPermissionSettings::default(),
         }
     }
 }
@@ -1181,6 +1189,7 @@ impl SettingsStore {
                 sanitize_template_folder(&mut settings.template_folder);
                 settings.picture_info.sanitize();
                 mcp::sanitize_mcp_servers(&mut settings.mcp_servers);
+                settings.agent_permissions.sanitize();
                 settings.document_hub.sanitize();
                 sync_profile::sanitize_sync_profiles(&mut settings.sync_profiles);
                 Ok(LoadOutcome {
@@ -1239,6 +1248,7 @@ impl SettingsStore {
         sanitize_template_folder(&mut current.template_folder);
         current.picture_info.sanitize();
         mcp::sanitize_mcp_servers(&mut current.mcp_servers);
+        current.agent_permissions.sanitize();
         current.document_hub.sanitize();
         sync_profile::sanitize_sync_profiles(&mut current.sync_profiles);
         let bytes = serde_json::to_vec_pretty(&current)?;

@@ -1789,6 +1789,36 @@ export const nl = {
       'Beschrijf het gewenste bestand. De assistent ziet de bestandsnaam en deze chat, niet de inhoud van het bestand.',
     loadFailed: 'LLM-profielen konden niet worden geladen.',
   },
+  agentPermissions: {
+    title: 'Rechten van de assistenten',
+    hint: 'Wat de assistenten mogen doen zonder te vragen. Opzoeken mag altijd; tools van servers die je niet vertrouwt vragen altijd eerst.',
+    defaultMode: 'Standaardmodus',
+    modePlan: 'Plannen (alleen lezen)',
+    modeAsk: 'Vragen vóór wijzigingen',
+    modeAcceptEdits: 'Bestandswijzigingen accepteren',
+    modeAuto: 'Automatisch',
+    modesHint:
+      'Plannen weigert wijzigingen en opdrachten. Vragen vraagt vóór elke wijziging of opdracht. Bestandswijzigingen accepteren wijzigt bestanden in de map zonder te vragen. Automatisch voert ook al het andere uit zonder te vragen, behalve tools van buiten de app.',
+    empty: 'Nog geen regels.',
+    add: 'Regel toevoegen',
+    tool: 'Tool',
+    pattern: 'Geldt voor (optioneel)',
+    decision: 'Besluit',
+    allow: 'Toestaan',
+    ask: 'Vragen',
+    deny: 'Weigeren',
+    remove: 'Verwijderen',
+    allowCommands: 'Assistenten opdrachten laten uitvoeren',
+    allowCommandsHint:
+      'Standaard uit. Aan: de chat- en terminalassistent mogen opdrachten uitvoeren in een lokale werkmap (builds, tests, scripts) en er een paar op de achtergrond laten draaien. Opdrachten draaien als jou, zonder sandbox: elke opdracht volgt de modus en regels hierboven, dus in de modus Vragen keur je elke opdracht goed.',
+    off: 'Uit',
+    on: 'Aan',
+    rulesHint:
+      'Patronen gebruiken * voor willekeurige tekst en ? voor één teken, vergeleken met de paden, opdrachtregel of het adres van een aanroep. Weigeren gaat vóór Vragen, Vragen vóór Toestaan, en elke regel vóór de modus.',
+    modeShown: 'Rechtenmodus: {mode}',
+    modeUnknown: 'Onbekende modus. Gebruik plan, ask, edits, auto of default.',
+    modeDefault: 'de standaard uit de instellingen',
+  },
   mcpServers: {
     title: 'Toolservers (MCP)',
     hint: 'Programma’s en diensten die de assistenten extra tools geven. Een programma (stdio) wordt gestart op de machine waar de backend van Procyon draait. Tools van een server die je niet vertrouwt vragen altijd eerst.',
@@ -3023,6 +3053,8 @@ export const nl = {
       'Nieuwe sessie van vóór vraag {number}. De vraag staat in de invoer om opnieuw te stellen of aan te passen.',
     forkGone: 'Er is geen vraag {number}.',
     resumeDeleted: '“{title}” verwijderd.',
+    slashHelpMode:
+      'de rechtenmodus van deze sessie tonen of instellen (/mode plan, ask, edits, auto of default)',
     slashHelpEffort:
       'toon of stel het denkniveau van deze sessie in (/effort off, low, medium, high of default)',
     slashHelpWeb: 'webpagina’s lezen aan- of uitzetten voor deze sessie (/web on, /web off)',

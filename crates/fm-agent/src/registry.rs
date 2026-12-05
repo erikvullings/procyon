@@ -397,6 +397,10 @@ impl<I> AgentTool<I> for UnknownTool {
     fn input_schema(&self) -> Value {
         Value::Null
     }
+    fn class(&self) -> crate::policy::ToolClass {
+        // It only answers that the tool does not exist.
+        crate::policy::ToolClass::Read
+    }
     async fn run(&self, _ctx: &crate::ToolContext<'_>, _args: Value) -> crate::ToolOutcome<I> {
         crate::ToolOutcome::error("Could not call tool", &self.0)
     }

@@ -48,6 +48,7 @@ mod cassette;
 mod change;
 mod compact;
 mod edit;
+mod exec;
 mod file_changes;
 mod footprint;
 mod frontmatter;
@@ -57,6 +58,7 @@ mod message;
 mod notes;
 mod output;
 mod paths;
+mod policy;
 mod protocol;
 mod redact;
 mod registry;
@@ -83,7 +85,11 @@ pub use self::compact::{
 };
 pub use self::edit::{
     EditError, EditFile, EditMatch, EditRequest, MAX_EDIT_TEXT_BYTES, MAX_EDITED_FILE_BYTES,
-    apply_edit, match_edit,
+    MAX_EDITS_PER_CALL, MultiEdit, apply_edit, apply_edits, match_edit,
+};
+pub use self::exec::{
+    CommandRunner, DEFAULT_EXEC_TIMEOUT_SECS, Exec, ExecRequest, MAX_COMMAND_CHARS,
+    MAX_EXEC_TIMEOUT_SECS, ProcessOutput, ProcessStop, register_exec,
 };
 pub use self::file_changes::{
     ApprovalKind, FileApproval, FileChanges, WriteFile, register_file_changes,
@@ -99,6 +105,10 @@ pub use self::message::{
 pub use self::notes::{NoteKind, NoteProposal, NoteToolCall, NotesAccess};
 pub use self::output::{DEFAULT_OUTPUT_TOOL, OutputHandle, OutputNameTaken, extract_json_object};
 pub use self::paths::{is_credential_folder, is_secret_name};
+pub use self::policy::{
+    CallFacts, Permission, PermissionGate, PermissionMode, PermissionRequest, PermissionRule,
+    Policy, ToolClass, Verdict, glob_matches,
+};
 pub use self::protocol::{repair_tool_arguments, tool_call_line};
 pub use self::redact::redact_secrets;
 pub use self::registry::{ParsedCall, ToolCalling, ToolRegistry, ToolSpec, compose_system_prompt};
@@ -131,10 +141,11 @@ pub use self::web::{MAX_PAGE_TEXT_BYTES, WebAccess, WebError, WebFetch, WebPage,
 use self::skill_tools::{ReadSkill, ReadSkillFile};
 use self::summarize::SummarizeFile;
 use self::tools::{
-    Grep, ListDir, ProposeNote, ProposeNoteUpdate, ReadFile, ReadNote, RunCommand, SearchNotes,
+    Glob, Grep, ListDir, ProposeNote, ProposeNoteUpdate, ReadFile, ReadNote, RunCommand,
+    SearchNotes,
 };
 
-/// The read-only tools: files (`list_dir`, `read_file`, `grep`, and `summarize_file`, which
+/// The read-only tools: files (`list_dir`, `read_file`, `grep`, `glob`, and `summarize_file`, which
 /// summarises a document in a model call of its own), notes (`search_notes`,
 /// `read_note`, and the `propose_note*` drafts the person reviews) and skills (`read_skill`,
 /// `read_skill_file`). Nothing here writes or runs anything.
@@ -148,6 +159,7 @@ where
         .register(Typed(ReadFile))
         .register(Typed(SummarizeFile))
         .register(Typed(Grep))
+        .register(Typed(Glob))
         .register(Typed(SearchNotes))
         .register(Typed(ReadNote))
         .register(Typed(ProposeNote))

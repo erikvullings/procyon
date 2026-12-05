@@ -13,7 +13,7 @@ use fm_transport_dto::{FileApprovalDecisionDto, FileApprovalDto, FileApprovalKin
 use fm_vfs::ProviderRegistry;
 
 use super::approver::{Answer, Approver};
-use super::edit::{self, PendingEdit};
+use super::edit::{self, NewText, PendingEdit};
 use super::sandbox::ToolHost;
 use super::write::{
     FileWriter, MAX_BYTES_PER_QUESTION, MAX_FILES_PER_QUESTION, WriteError, check,
@@ -198,7 +198,6 @@ pub(crate) struct FolderChanges<'a> {
     folder_key: FolderKey,
     /// What the person wrote in this question, for a file they named themselves.
     question: &'a str,
-    auto_approve: bool,
     grants: &'a dyn GrantAccess,
     /// Asks the person; shared with the request's other questions.
     approver: &'a Approver<'a>,
@@ -213,7 +212,6 @@ pub(crate) struct ChangeScope<'a> {
     /// The folder new files go in when it is not the tools folder (a terminal inside its root).
     pub(crate) working_directory: Option<&'a str>,
     pub(crate) question: &'a str,
-    pub(crate) auto_approve: bool,
     pub(crate) grants: &'a dyn GrantAccess,
     pub(crate) approver: &'a Approver<'a>,
 }
@@ -227,7 +225,6 @@ impl<'a> FolderChanges<'a> {
             writer: FileWriter::open(scope.providers, working_directory, scope.tools_folder),
             folder_key: FolderKey::new(working_directory),
             question: scope.question,
-            auto_approve: scope.auto_approve,
             grants: scope.grants,
             approver: scope.approver,
         }
@@ -249,7 +246,8 @@ impl<'a> FolderChanges<'a> {
                 grants.writes_granted(&self.folder_key)
             }),
         };
-        if allowed || self.auto_approve {
+        // The permission policy (task 0391) may already have approved the call.
+        if allowed || ctx.approved {
             return true;
         }
         let approval = FileApproval {
@@ -301,15 +299,68 @@ impl<'a> FolderChanges<'a> {
 #[async_trait]
 impl FileChanges for FolderChanges<'_> {
     async fn edit(&self, ctx: &ToolContext<'_>, request: EditRequest) -> ToolOutput {
-        match edit::prepare(self.host, self.providers, &request).await {
+        let new = NewText::Edits(std::slice::from_ref(&request));
+        match edit::prepare(self.host, self.providers, &request.path, new).await {
             Ok(pending) => self.write_edit(ctx, &pending).await,
             Err(error) => ToolOutput::error(format!("Could not edit {}", request.path), error),
         }
     }
 
-    async fn create(&self, ctx: &ToolContext<'_>, name: &str, content: &str) -> ToolOutput {
+    async fn edit_many(
+        &self,
+        ctx: &ToolContext<'_>,
+        path: &str,
+        edits: Vec<EditRequest>,
+    ) -> ToolOutput {
+        match edit::prepare(self.host, self.providers, path, NewText::Edits(&edits)).await {
+            Ok(pending) => self.write_edit(ctx, &pending).await,
+            Err(error) => ToolOutput::error(format!("Could not edit {path}"), error),
+        }
+    }
+
+    async fn replace(&self, ctx: &ToolContext<'_>, path: &str, content: &str) -> ToolOutput {
+        let step = format!("Could not write {path}");
+        if let Err(error) = check(path, content) {
+            return ToolOutput::error(step, error);
+        }
+        let exists = match self.host {
+            Some(host) => host.document_location(self.providers, path).await.is_ok(),
+            None => false,
+        };
+        if !exists {
+            return self.create_at(ctx, path, content, true).await;
+        }
+        let text = redact_secrets(content);
+        match edit::prepare(self.host, self.providers, path, NewText::Whole(&text)).await {
+            Ok(pending) => self.write_edit(ctx, &pending).await,
+            Err(error) => ToolOutput::error(step, error),
+        }
+    }
+
+    async fn create(&self, ctx: &ToolContext<'_>, path: &str, content: &str) -> ToolOutput {
+        self.create_at(ctx, path, content, false).await
+    }
+}
+
+impl FolderChanges<'_> {
+    /// Creates `path` (relative to the working folder). `exact` keeps the name even when the
+    /// model did not take it from the person's words: an existing file is then an error, never a
+    /// numbered sibling.
+    async fn create_at(
+        &self,
+        ctx: &ToolContext<'_>,
+        name: &str,
+        content: &str,
+        exact: bool,
+    ) -> ToolOutput {
         let step = format!("Could not create {name}");
         if let Err(error) = check(name, content) {
+            return ToolOutput::error(step, error);
+        }
+        // Resolved through links: a folder that is a link out of the working folder is refused.
+        if let (Some(host), Some(writer)) = (self.host, &self.writer)
+            && let Err(error) = host.footprint_path(&writer.tool_path(name))
+        {
             return ToolOutput::error(step, error);
         }
         let shown = FileChange::between(name, None, &redact_secrets(content));
@@ -332,7 +383,7 @@ impl FileChanges for FolderChanges<'_> {
             Err(WriteError::QuestionLimit)
         } else {
             match &self.writer {
-                Some(writer) => writer.create(name, content, !explicit).await,
+                Some(writer) => writer.create(name, content, !explicit && !exact).await,
                 None => Err(WriteError::Folder),
             }
         };

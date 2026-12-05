@@ -1,0 +1,323 @@
+//! Running commands from a turn (task 0392): `exec` runs one command line in the working folder and
+//! returns its exit status and output; with `background` it starts a process the model reads with
+//! `process_output` and stops with `process_stop`.
+//!
+//! The harness only checks the request; the host's [`CommandRunner`] runs it, bounds time and
+//! output, and decides where (a local folder) it can run at all. Whether a call may run is the
+//! permission policy's decision (task 0391): `exec` is an [`Execute`](crate::ToolClass::Execute)
+//! tool that does not ask by itself, so under the default mode every call goes to the person
+//! through the host's [`PermissionGate`](crate::PermissionGate), with the command and its
+//! explanation on the card.
+
+use async_trait::async_trait;
+use schemars::JsonSchema;
+use serde::Deserialize;
+
+use crate::policy::ToolClass;
+use crate::registry::ToolRegistry;
+use crate::tool::{ToolContext, ToolEffect, ToolOutcome, ToolOutput, Typed, TypedTool};
+
+/// Default time a command may run before it is stopped, in seconds.
+pub const DEFAULT_EXEC_TIMEOUT_SECS: u32 = 120;
+/// Longest time a foreground command may run, in seconds.
+pub const MAX_EXEC_TIMEOUT_SECS: u32 = 600;
+/// Longest command line, in characters.
+pub const MAX_COMMAND_CHARS: usize = 4096;
+/// Longest explanation kept, in characters.
+const MAX_EXPLANATION_CHARS: usize = 600;
+
+/// One command the model asked to run, checked: one line, an explanation, a bounded timeout.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExecRequest {
+    /// The command line, trimmed.
+    pub command: String,
+    /// What it does and why, for the person.
+    pub explanation: String,
+    /// How long it may run, in seconds (foreground only).
+    pub timeout_secs: u32,
+    /// Whether it keeps running in the background after the call returns.
+    pub background: bool,
+}
+
+/// The host's way to run commands in the working folder. Every answer is a step line and text for
+/// the model; a refusal, a timeout and a failure are texts like any other result.
+#[async_trait]
+pub trait CommandRunner: Send + Sync {
+    /// Runs `request`; a background request answers with the process id and its first output.
+    async fn run(&self, ctx: &ToolContext<'_>, request: ExecRequest) -> ToolOutput;
+    /// What background process `id` printed since the last read, and whether it still runs.
+    async fn output(&self, id: &str) -> ToolOutput;
+    /// Stops background process `id`.
+    async fn stop(&self, id: &str) -> ToolOutput;
+}
+
+/// The arguments of `exec`.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ExecArgs {
+    /// One shell command line, run in the working folder.
+    command: String,
+    /// One or two sentences for the person: what the command does and why, naming what it
+    /// reads, changes, deletes or downloads.
+    explanation: String,
+    /// Seconds it may run before it is stopped (default 120, at most 600). Ignored for
+    /// background processes.
+    timeout_seconds: Option<u32>,
+    /// Keep it running after this call (a dev server, a watcher); read it with process_output
+    /// and stop it with process_stop.
+    background: Option<bool>,
+}
+
+/// `exec`: runs one command line through the host.
+pub struct Exec;
+
+#[async_trait]
+impl<I: Send + 'static> TypedTool<I> for Exec {
+    type Args = ExecArgs;
+
+    fn name(&self) -> &'static str {
+        "exec"
+    }
+
+    fn description(&self) -> &'static str {
+        "Runs one shell command line in the working folder and returns its exit status and \
+         output, for builds, tests, linters and scripts. Prefer the file tools for listing, \
+         reading and searching files. Always give `explanation`: one or two plain sentences on \
+         what the command does and why. Set `background` for something that keeps running (a \
+         server, a watcher), then read it with process_output and stop it with process_stop."
+    }
+
+    fn argument_aliases(&self) -> &'static [(&'static str, &'static [&'static str])] {
+        &[("command", &["cmd"]), ("timeout_seconds", &["timeout"])]
+    }
+
+    fn class(&self) -> ToolClass {
+        ToolClass::Execute
+    }
+
+    fn subject(&self, args: &ExecArgs) -> Option<String> {
+        Some(args.command.trim().to_owned())
+    }
+
+    async fn run_typed(&self, ctx: &ToolContext<'_>, args: ExecArgs) -> ToolOutcome<I> {
+        let Some(runner) = ctx.commands else {
+            return ToolOutcome::error("Run command", "running commands is not available here.");
+        };
+        let command = args.command.trim();
+        // One approval runs exactly one line: a newline or control byte would run more.
+        if command.is_empty()
+            || command.chars().any(char::is_control)
+            || command.chars().count() > MAX_COMMAND_CHARS
+        {
+            return ToolOutcome::error(
+                "Run command",
+                format!(
+                    "the command must be one non-empty line without control characters, at most \
+                     {MAX_COMMAND_CHARS} characters."
+                ),
+            );
+        }
+        let explanation = args.explanation.trim();
+        if explanation.is_empty() {
+            return ToolOutcome::error(
+                "Run command",
+                "give `explanation`: one or two sentences on what the command does and why.",
+            );
+        }
+        let request = ExecRequest {
+            command: command.to_owned(),
+            explanation: explanation.chars().take(MAX_EXPLANATION_CHARS).collect(),
+            timeout_secs: args
+                .timeout_seconds
+                .unwrap_or(DEFAULT_EXEC_TIMEOUT_SECS)
+                .clamp(1, MAX_EXEC_TIMEOUT_SECS),
+            background: args.background.unwrap_or(false),
+        };
+        runner.run(ctx, request).await.into()
+    }
+}
+
+/// The arguments of `process_output` and `process_stop`.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct ProcessArgs {
+    /// The id exec returned for the background process.
+    id: String,
+}
+
+/// `process_output`: what a background process printed since the last read.
+pub struct ProcessOutput;
+
+#[async_trait]
+impl<I: Send + 'static> TypedTool<I> for ProcessOutput {
+    type Args = ProcessArgs;
+
+    fn name(&self) -> &'static str {
+        "process_output"
+    }
+
+    fn description(&self) -> &'static str {
+        "Returns what a background process started with exec printed since the last read, and \
+         whether it still runs."
+    }
+
+    fn effect(&self) -> ToolEffect {
+        ToolEffect::ReadOnly
+    }
+
+    async fn run_typed(&self, ctx: &ToolContext<'_>, args: ProcessArgs) -> ToolOutcome<I> {
+        match ctx.commands {
+            Some(runner) => runner.output(args.id.trim()).await.into(),
+            None => ToolOutcome::error("Process output", "there are no processes here."),
+        }
+    }
+}
+
+/// `process_stop`: stops a background process the model started.
+pub struct ProcessStop;
+
+#[async_trait]
+impl<I: Send + 'static> TypedTool<I> for ProcessStop {
+    type Args = ProcessArgs;
+
+    fn name(&self) -> &'static str {
+        "process_stop"
+    }
+
+    fn description(&self) -> &'static str {
+        "Stops a background process started with exec."
+    }
+
+    fn class(&self) -> ToolClass {
+        // It only ends what this conversation itself started.
+        ToolClass::Read
+    }
+
+    async fn run_typed(&self, ctx: &ToolContext<'_>, args: ProcessArgs) -> ToolOutcome<I> {
+        match ctx.commands {
+            Some(runner) => runner.stop(args.id.trim()).await.into(),
+            None => ToolOutcome::error("Stop process", "there are no processes here."),
+        }
+    }
+}
+
+/// Adds `exec`, `process_output` and `process_stop` to a registry.
+pub fn register_exec<I: Send + 'static>(registry: &mut ToolRegistry<I>) {
+    registry
+        .register(Typed(Exec))
+        .register(Typed(ProcessOutput))
+        .register(Typed(ProcessStop));
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use serde_json::json;
+
+    use super::*;
+    use crate::{AgentTool, SkillCatalogue};
+
+    #[derive(Default)]
+    struct Recorded(Mutex<Vec<ExecRequest>>);
+
+    #[async_trait]
+    impl CommandRunner for Recorded {
+        async fn run(&self, _ctx: &ToolContext<'_>, request: ExecRequest) -> ToolOutput {
+            let text = format!("ran {}", request.command);
+            self.0.lock().unwrap().push(request);
+            ToolOutput::new("Ran", text)
+        }
+        async fn output(&self, id: &str) -> ToolOutput {
+            ToolOutput::new("Output", format!("output of {id}"))
+        }
+        async fn stop(&self, id: &str) -> ToolOutput {
+            ToolOutput::new("Stopped", format!("stopped {id}"))
+        }
+    }
+
+    async fn call(
+        runner: Option<&Recorded>,
+        tool: &dyn AgentTool<()>,
+        args: serde_json::Value,
+    ) -> String {
+        let skills = SkillCatalogue::default();
+        let ctx = ToolContext {
+            commands: runner.map(|runner| runner as &dyn CommandRunner),
+            ..ToolContext::new(&skills)
+        };
+        tool.run(&ctx, args).await.expect_text()
+    }
+
+    #[tokio::test]
+    async fn exec_checks_the_line_and_bounds_the_timeout() {
+        let runner = Recorded::default();
+        let exec = Typed(Exec);
+        let text = call(
+            Some(&runner),
+            &exec,
+            json!({"cmd": " cargo test ", "explanation": "Runs the tests.", "timeout": 9999}),
+        )
+        .await;
+        assert_eq!(text, "ran cargo test");
+        assert_eq!(
+            runner.0.lock().unwrap()[0],
+            ExecRequest {
+                command: "cargo test".to_owned(),
+                explanation: "Runs the tests.".to_owned(),
+                timeout_secs: MAX_EXEC_TIMEOUT_SECS,
+                background: false,
+            }
+        );
+        let two_lines = call(
+            Some(&runner),
+            &exec,
+            json!({"command": "ls\nrm -rf x", "explanation": "x"}),
+        )
+        .await;
+        assert!(two_lines.contains("one non-empty line"), "{two_lines}");
+        let unexplained = call(
+            Some(&runner),
+            &exec,
+            json!({"command": "ls", "explanation": " "}),
+        )
+        .await;
+        assert!(unexplained.contains("give `explanation`"));
+        assert_eq!(runner.0.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn without_a_runner_nothing_runs() {
+        let text = call(
+            None,
+            &Typed(Exec),
+            json!({"command": "ls", "explanation": "Lists."}),
+        )
+        .await;
+        assert!(text.contains("not available"));
+        let text = call(None, &Typed(ProcessStop), json!({"id": "p1"})).await;
+        assert!(text.contains("no processes"));
+    }
+
+    #[tokio::test]
+    async fn background_processes_are_read_and_stopped_by_id() {
+        let runner = Recorded::default();
+        assert_eq!(
+            call(Some(&runner), &Typed(ProcessOutput), json!({"id": " p1 "})).await,
+            "output of p1"
+        );
+        assert_eq!(
+            call(Some(&runner), &Typed(ProcessStop), json!({"id": "p1"})).await,
+            "stopped p1"
+        );
+    }
+
+    #[test]
+    fn exec_is_an_execute_tool_whose_subject_is_the_command() {
+        let exec: &dyn AgentTool<()> = &Typed(Exec);
+        assert_eq!(exec.class(), ToolClass::Execute);
+        assert!(!exec.asks_person());
+        assert_eq!(
+            exec.subjects(&json!({"command": " git status ", "explanation": "x"})),
+            ["git status"]
+        );
+    }
+}

@@ -25,6 +25,7 @@ import {
 import { dispatchWorkspaceCommand } from '../features/workspace/dispatch-workspace-command';
 import { t } from '../i18n';
 import type {
+  AgentPermissionMode,
   ChatFailure,
   FileApprovalDecision,
   PaneId,
@@ -410,6 +411,9 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
                 ...(entry.autoApprove === true ? { autoApprove: true } : {}),
               }
             : {}),
+          ...(toolsFolder !== undefined && entry.permissionMode !== undefined
+            ? { permissionMode: entry.permissionMode }
+            : {}),
           ...(images.length > 0
             ? { images: images.map(({ data, mediaType }) => ({ data, mediaType })) }
             : {}),
@@ -485,6 +489,14 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     const entry = entryOf(key);
     if (entry === undefined) return;
     entry.thinking = effort;
+    m.redraw();
+  }
+
+  /** Chooses a chat's permission mode; `undefined` uses the settings' default (task 0391). */
+  function setPermissionMode(key: string, mode: AgentPermissionMode | undefined): void {
+    const entry = entryOf(key);
+    if (entry === undefined) return;
+    entry.permissionMode = mode;
     m.redraw();
   }
 
@@ -747,6 +759,7 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     attachFolder,
     toggleAutoApprove,
     setThinking,
+    setPermissionMode,
     attachSelection,
     attachFileContents: (client: FileManagerClient, key: string) =>
       void attachFileContents(client, key),

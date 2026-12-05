@@ -38,6 +38,7 @@ fn request(context: TerminalContextDto) -> TerminalAssistRequestDto {
         tool_result: None,
         allow_file_writes: false,
         auto_approve: false,
+        permission_mode: None,
         workspace_id: None,
         thinking: None,
         allow_web: false,

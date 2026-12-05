@@ -1760,6 +1760,36 @@ export const en = {
       'Describe the file you need. The assistant sees the file name and this chat, not the file contents.',
     loadFailed: 'Could not load LLM profiles.',
   },
+  agentPermissions: {
+    title: 'Assistant permissions',
+    hint: 'What the assistants may do without asking. Looking things up always runs; tools of servers you do not trust always ask.',
+    defaultMode: 'Default mode',
+    modePlan: 'Plan (read-only)',
+    modeAsk: 'Ask before changes',
+    modeAcceptEdits: 'Accept file edits',
+    modeAuto: 'Auto',
+    modesHint:
+      'Plan refuses changes and commands. Ask asks before each change or command. Accept file edits changes files in the folder without asking. Auto also runs everything else without asking, except tools from outside the app.',
+    empty: 'No rules yet.',
+    add: 'Add rule',
+    tool: 'Tool',
+    pattern: 'Applies to (optional)',
+    decision: 'Decision',
+    allow: 'Allow',
+    ask: 'Ask',
+    deny: 'Deny',
+    remove: 'Remove',
+    allowCommands: 'Let the assistants run commands',
+    allowCommandsHint:
+      'Off by default. When on, the chat and terminal assistants may run commands in a local working folder (builds, tests, scripts) and keep a few running in the background. Commands run as you, without a sandbox: every command follows the permission mode and rules above, so in Ask mode you approve each one.',
+    off: 'Off',
+    on: 'On',
+    rulesHint:
+      "Patterns use * for any text and ? for one character, matched against a call's paths, command line or address. Deny wins over Ask, Ask over Allow, and any rule over the mode.",
+    modeShown: 'Permission mode: {mode}',
+    modeUnknown: 'Unknown mode. Use plan, ask, edits, auto or default.',
+    modeDefault: 'the settings default',
+  },
   mcpServers: {
     title: 'Tool servers (MCP)',
     hint: 'Programs and services that give the assistants extra tools. A program (stdio) is started on the machine that runs Procyon’s backend. Tools of a server you do not trust always ask first.',
@@ -2967,6 +2997,8 @@ export const en = {
       'New session from before question {number}. The question is in the input to ask again or change.',
     forkGone: 'There is no question {number}.',
     resumeDeleted: 'Deleted “{title}”.',
+    slashHelpMode:
+      "show or set this session's permission mode (/mode plan, ask, edits, auto or default)",
     slashHelpEffort:
       "show or set this session's thinking effort (/effort off, low, medium, high or default)",
     slashHelpWeb: 'turn reading web pages on or off for this session (/web on, /web off)',

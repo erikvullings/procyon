@@ -237,6 +237,8 @@ pub struct FileManagerService {
     terminal_sessions: crate::terminal_assist::Sessions,
     /// File changes waiting for the person's answer, for the chat and the terminal (task 0371).
     file_approvals: crate::agent_host::ApprovalBroker,
+    /// The background processes the assistants started (task 0392), stopped with the service.
+    agent_processes: crate::agent_host::ProcessTable,
     /// What the person allowed for the file changes of each chat conversation (task 0371).
     chat_grants: crate::agent_host::ConversationGrants,
     /// The MCP servers of the agent and their tools (task 0370).
@@ -702,6 +704,7 @@ impl FileManagerService {
                     .join(crate::terminal_assist::SAVED_SESSIONS_DIRECTORY),
             ),
             file_approvals: crate::agent_host::ApprovalBroker::default(),
+            agent_processes: crate::agent_host::ProcessTable::default(),
             chat_grants: crate::agent_host::ConversationGrants::default(),
             mcp,
             skill_index: Arc::new(fm_agent::SkillIndex::new()),
@@ -3618,11 +3621,14 @@ impl FileManagerService {
             .delete(workspace_id, conversation_id)?;
         // What the person allowed in it goes with it.
         self.chat_grants.forget(conversation_id);
+        self.agent_processes
+            .stop_owner(&conversation_id.to_string());
         Ok(())
     }
 
-    /// Answers one terminal assistance request through the chat role (tasks 0333, 0336). Nothing
-    /// is saved to disk and nothing is run here: a command is returned for the person to approve.
+    /// Answers one terminal assistance request through the chat role (tasks 0333, 0336). A
+    /// suggested command is returned for the person to approve; the model runs commands itself
+    /// only when the person turned that on (task 0392), each through the permission policy.
     pub async fn terminal_assist(
         &self,
         access: &SemanticAccessContext,
@@ -3672,7 +3678,18 @@ impl FileManagerService {
             notes: Some(notes),
             skills: &self.skill_index,
             records,
+            permissions: self.agent_permissions(),
+            processes: &self.agent_processes,
         }
+    }
+
+    /// The person's permission rules and default mode for the assistants (task 0391).
+    fn agent_permissions(&self) -> fm_settings::AgentPermissionSettings {
+        self.settings
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .agent_permissions
+            .clone()
     }
 
     /// The writer of session records, when the person turned them on and a notes folder is set
@@ -3723,6 +3740,7 @@ impl FileManagerService {
     /// With session records on, the session's summary is written in the background (task
     /// 0358), so this returns at once; it must run inside the async runtime.
     pub fn terminal_assist_close(&self, session_id: &str) {
+        self.agent_processes.stop_owner(session_id);
         let _ = crate::terminal_assist::close(
             std::sync::Arc::new(self.llm_profiles.clone()),
             &self.terminal_sessions,
@@ -3994,6 +4012,8 @@ impl FileManagerService {
             approvals: &self.file_approvals,
             grants: &self.chat_grants,
             sources: self.mcp.sources(),
+            permissions: self.agent_permissions(),
+            processes: &self.agent_processes,
         });
         let records = self.session_records();
         self.chat

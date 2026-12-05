@@ -1382,6 +1382,36 @@ export const pt = {
       'Descreve o ficheiro de que precisas. O assistente vê o nome do ficheiro e este chat, não o conteúdo do ficheiro.',
     loadFailed: 'Não foi possível carregar os perfis de LLM.',
   },
+  agentPermissions: {
+    title: 'Permissões dos assistentes',
+    hint: 'O que os assistentes podem fazer sem perguntar. Consultar é sempre permitido; ferramentas de servidores não confiáveis sempre perguntam.',
+    defaultMode: 'Modo padrão',
+    modePlan: 'Planejar (somente leitura)',
+    modeAsk: 'Perguntar antes de alterações',
+    modeAcceptEdits: 'Aceitar edições de arquivos',
+    modeAuto: 'Automático',
+    modesHint:
+      'Planejar recusa alterações e comandos. Perguntar pergunta antes de cada alteração ou comando. Aceitar edições de arquivos altera arquivos da pasta sem perguntar. Automático também executa todo o resto sem perguntar, exceto ferramentas de fora do aplicativo.',
+    empty: 'Nenhuma regra ainda.',
+    add: 'Adicionar regra',
+    tool: 'Ferramenta',
+    pattern: 'Aplica-se a (opcional)',
+    decision: 'Decisão',
+    allow: 'Permitir',
+    ask: 'Perguntar',
+    deny: 'Negar',
+    remove: 'Remover',
+    allowCommands: 'Permitir que os assistentes executem comandos',
+    allowCommandsHint:
+      'Desativado por padrão. Quando ativado, os assistentes do chat e do terminal podem executar comandos numa pasta de trabalho local (builds, testes, scripts) e manter alguns em segundo plano. Os comandos são executados com as suas permissões, sem sandbox: cada um segue o modo e as regras acima, por isso no modo Perguntar aprova cada um.',
+    off: 'Desativado',
+    on: 'Ativado',
+    rulesHint:
+      'Os padrões usam * para qualquer texto e ? para um caractere, comparados com os caminhos, a linha de comando ou o endereço de uma chamada. Negar prevalece sobre Perguntar, Perguntar sobre Permitir e qualquer regra sobre o modo.',
+    modeShown: 'Modo de permissões: {mode}',
+    modeUnknown: 'Modo desconhecido. Use plan, ask, edits, auto ou default.',
+    modeDefault: 'o padrão das configurações',
+  },
   mcpServers: {
     title: 'Servidores de ferramentas (MCP)',
     hint: 'Programas e serviços que dão ferramentas extras aos assistentes. Um programa (stdio) é iniciado na máquina que executa o backend do Procyon. As ferramentas de um servidor não confiável sempre perguntam antes.',
@@ -3038,6 +3068,8 @@ export const pt = {
       'Nova sessão a partir de antes da pergunta {number}. A pergunta está na entrada para a repetir ou alterar.',
     forkGone: 'Não existe a pergunta {number}.',
     resumeDeleted: '“{title}” eliminada.',
+    slashHelpMode:
+      'mostrar ou definir o modo de permissões desta sessão (/mode plan, ask, edits, auto ou default)',
     slashHelpEffort:
       'mostra ou define o esforço de raciocínio desta sessão (/effort off, low, medium, high ou default)',
     slashHelpWeb: 'ativar ou desativar a leitura de páginas web nesta sessão (/web on, /web off)',

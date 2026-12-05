@@ -340,6 +340,7 @@ impl ChatService {
                     allow_web: request.allow_web,
                     allow_file_writes: request.allow_file_writes,
                     auto_approve: request.auto_approve,
+                    permission_mode: request.permission_mode,
                     conversation: request.conversation_id,
                     owner: crate::agent_host::ApprovalOwner::new(request.request_id.to_string()),
                     // Only what the person typed, never attached context: a page or file could
@@ -857,6 +858,7 @@ mod tests {
             allow_web: false,
             allow_file_writes: false,
             auto_approve: false,
+            permission_mode: None,
         }
     }
 
@@ -1428,6 +1430,12 @@ mod tests {
         GRANTS.get_or_init(crate::agent_host::ConversationGrants::default)
     }
 
+    fn processes() -> &'static crate::agent_host::ProcessTable {
+        static PROCESSES: std::sync::OnceLock<crate::agent_host::ProcessTable> =
+            std::sync::OnceLock::new();
+        PROCESSES.get_or_init(crate::agent_host::ProcessTable::default)
+    }
+
     fn local_tooling(providers: &fm_vfs::ProviderRegistry) -> ChatTooling<'_> {
         ChatTooling {
             providers,
@@ -1437,6 +1445,8 @@ mod tests {
             approvals: approvals(),
             grants: grants(),
             sources: sources(),
+            permissions: fm_settings::AgentPermissionSettings::default(),
+            processes: processes(),
         }
     }
 
@@ -1956,6 +1966,7 @@ mod tests {
         let request = ChatReplyRequestDto {
             allow_file_writes: true,
             auto_approve: true,
+            permission_mode: None,
             ..folder_request(workspace, id, folder.path())
         };
         let tooling = local_tooling(&providers);
@@ -2036,6 +2047,7 @@ mod tests {
         let owner = request.request_id.to_string();
         let tooling = ChatTooling {
             sources: &sources,
+            permissions: fm_settings::AgentPermissionSettings::default(),
             ..local_tooling(&providers)
         };
         let mut seen = Vec::new();
@@ -2094,6 +2106,7 @@ mod tests {
         let owner = request.request_id.to_string();
         let tooling = ChatTooling {
             sources: &sources,
+            permissions: fm_settings::AgentPermissionSettings::default(),
             ..local_tooling(&providers)
         };
         ChatService::default()

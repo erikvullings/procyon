@@ -389,6 +389,14 @@ impl<I: Send + 'static> AgentTool<I> for SourceToolAdapter {
         }
     }
 
+    fn class(&self) -> crate::policy::ToolClass {
+        crate::policy::ToolClass::External
+    }
+
+    fn asks_person(&self) -> bool {
+        true
+    }
+
     async fn run(&self, ctx: &ToolContext<'_>, args: Value) -> ToolOutcome<I> {
         let step = format!("Called {}", self.name);
         let mut args = if args.is_null() {
@@ -410,10 +418,12 @@ impl<I: Send + 'static> AgentTool<I> for SourceToolAdapter {
                 tool: &self.tool,
                 arguments: &args,
             };
-            let allowed = match ctx.source_gate {
-                Some(gate) => gate.allow(ctx, call).await,
-                None => false,
-            };
+            // The permission policy may already have allowed it (task 0391).
+            let allowed = ctx.approved
+                || match ctx.source_gate {
+                    Some(gate) => gate.allow(ctx, call).await,
+                    None => false,
+                };
             if !allowed {
                 return ToolOutcome::error(
                     step,

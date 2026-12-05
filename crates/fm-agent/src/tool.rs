@@ -13,8 +13,9 @@ use serde_json::Value;
 use thiserror::Error;
 
 use crate::change::FileChange;
-use crate::footprint::{Footprint, normalize_footprint_path};
+use crate::footprint::{Footprint, Scope, normalize_footprint_path};
 use crate::notes::NotesAccess;
+use crate::policy::ToolClass;
 use crate::skills::SkillCatalogue;
 use crate::store::StoreHandle;
 use crate::summarize::{SideModel, WholeText};
@@ -121,6 +122,14 @@ pub trait FileTools: Send + Sync {
     async fn read_file(&self, path: &str, offset: usize) -> ToolOutput;
     /// Finds lines containing `pattern`.
     async fn grep(&self, pattern: &str, path: Option<&str>) -> ToolOutput;
+    /// Finds files whose path matches the glob `pattern` (task 0393). Hosts that cannot keep the
+    /// default refusal.
+    async fn glob(&self, _pattern: &str, _path: Option<&str>) -> ToolOutput {
+        ToolOutput::error(
+            "Found files",
+            "glob is not available here; use list_dir or grep.",
+        )
+    }
     /// `path` as the sandbox reads it, for the footprint of a call (task 0367): relative to the
     /// working folder, inside it, symlinks resolved. `Err` holds the message for the model. The
     /// default checks the path without touching the disk; hosts that can resolve symlinks
@@ -177,6 +186,8 @@ pub struct ToolContext<'a> {
     pub source_gate: Option<&'a dyn crate::source::SourceGate>,
     /// Reading web pages (`web_fetch`, task 0363), when the host allows it.
     pub web: Option<&'a dyn crate::web::WebAccess>,
+    /// Running commands in the working folder (`exec`, task 0392), when the host allows it.
+    pub commands: Option<&'a dyn crate::exec::CommandRunner>,
     /// Where a long-running tool reports what it is doing, as one short line such as
     /// `Summarising a.pdf: part 2 of 5`. [`run_turn`](crate::run_turn) sets it for each call and
     /// shows the person the latest report until the call's step line replaces it. Report through
@@ -187,6 +198,13 @@ pub struct ToolContext<'a> {
     ///
     /// [`run_turn`]: crate::run_turn
     pub approvals: Option<&'a (dyn Fn(crate::FileApproval) + Send + Sync)>,
+    /// Asks the person whether a call the policy wants approved may run, for tools that do not ask
+    /// by themselves (task 0391). Without it such calls do not run.
+    pub permission_gate: Option<&'a dyn crate::policy::PermissionGate>,
+    /// Whether the permission policy already approved this call (task 0391): a tool that would ask
+    /// the person (a file change, a tool from outside the app) skips the question. Set by
+    /// [`run_turn`](crate::run_turn) for each call.
+    pub approved: bool,
 }
 
 impl<'a> ToolContext<'a> {
@@ -201,8 +219,11 @@ impl<'a> ToolContext<'a> {
             changes: None,
             source_gate: None,
             web: None,
+            commands: None,
             progress: None,
             approvals: None,
+            permission_gate: None,
+            approved: false,
         }
     }
 
@@ -259,6 +280,22 @@ pub trait AgentTool<I>: Send + Sync {
     fn footprint(&self, _args: &Value) -> Footprint {
         Footprint::for_effect(self.effect())
     }
+    /// What kind of thing the tool does, which the permission mode's default is chosen by (task
+    /// 0391). The default follows [`effect`](Self::effect).
+    fn class(&self) -> ToolClass {
+        ToolClass::for_effect(self.effect())
+    }
+    /// Whether the tool asks the person by itself when a call needs approval (file changes,
+    /// commands, tools from outside the app). When it does not, the loop asks through the host's
+    /// [`PermissionGate`](crate::PermissionGate).
+    fn asks_person(&self) -> bool {
+        false
+    }
+    /// What permission rules match a call against: its command line, its URL. The default is the
+    /// paths of the call's [`footprint`](Self::footprint).
+    fn subjects(&self, args: &Value) -> Vec<String> {
+        footprint_paths(&self.footprint(args))
+    }
     /// Canonical arguments used for validation and repeat detection.
     fn normalize_arguments(&self, args: Value) -> Result<Value, ArgumentError> {
         Ok(args)
@@ -297,6 +334,19 @@ pub trait TypedTool<I>: Send + Sync {
     fn argument_aliases(&self) -> &'static [(&'static str, &'static [&'static str])] {
         &[]
     }
+    /// What kind of thing the tool does (see [`AgentTool::class`]).
+    fn class(&self) -> ToolClass {
+        ToolClass::for_effect(self.effect())
+    }
+    /// Whether the tool asks the person by itself (see [`AgentTool::asks_person`]).
+    fn asks_person(&self) -> bool {
+        false
+    }
+    /// The one subject permission rules match a call against (its command line, its URL); `None`
+    /// uses the paths of the call's footprint.
+    fn subject(&self, _args: &Self::Args) -> Option<String> {
+        None
+    }
     /// Runs the tool with checked arguments.
     async fn run_typed(&self, ctx: &ToolContext<'_>, args: Self::Args) -> ToolOutcome<I>;
 }
@@ -327,13 +377,28 @@ where
     }
 
     fn footprint(&self, args: &Value) -> Footprint {
-        match self
-            .normalize_arguments(args.clone())
-            .and_then(|args| serde_json::from_value::<T::Args>(args).map_err(ArgumentError::from))
-        {
+        match self.decode(args) {
             Ok(args) => self.0.footprint(&args),
             // Arguments that do not decode never run the tool; the safe footprint costs nothing.
             Err(_) => Footprint::anything(),
+        }
+    }
+
+    fn class(&self) -> ToolClass {
+        self.0.class()
+    }
+
+    fn asks_person(&self) -> bool {
+        self.0.asks_person()
+    }
+
+    fn subjects(&self, args: &Value) -> Vec<String> {
+        match self.decode(args) {
+            Ok(args) => match self.0.subject(&args) {
+                Some(subject) => vec![subject],
+                None => footprint_paths(&self.0.footprint(&args)),
+            },
+            Err(_) => Vec::new(),
         }
     }
 
@@ -402,6 +467,33 @@ where
             ),
         }
     }
+}
+
+impl<T> Typed<T> {
+    /// The arguments as the tool would get them, for footprints and subjects.
+    fn decode<I>(&self, args: &Value) -> Result<T::Args, ArgumentError>
+    where
+        T: TypedTool<I>,
+        I: Send + 'static,
+    {
+        AgentTool::<I>::normalize_arguments(self, args.clone())
+            .and_then(|args| serde_json::from_value::<T::Args>(args).map_err(ArgumentError::from))
+    }
+}
+
+/// The paths a footprint names, what it changes first.
+fn footprint_paths(footprint: &Footprint) -> Vec<String> {
+    let mut paths = Vec::new();
+    for scope in [&footprint.writes, &footprint.reads] {
+        if let Scope::Paths(names) = scope {
+            for name in names {
+                if !paths.contains(name) {
+                    paths.push(name.clone());
+                }
+            }
+        }
+    }
+    paths
 }
 
 fn same_argument(left: &str, right: &str) -> bool {

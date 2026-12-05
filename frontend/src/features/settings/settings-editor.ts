@@ -38,6 +38,7 @@ import './settings-files.css';
 import { tickBox } from '../../components/tick-box';
 import { PluginManagement } from '../plugin-management/plugin-management';
 import type { SelectionPlatform } from '../selection/keybindings';
+import { AgentPermissionsEditor } from './agent-permissions-editor';
 import { AppUpdateSettings } from './app-update-settings';
 import { FileTemplatesEditor } from './file-templates-editor';
 import { keybindingGroups } from './keybinding-list';
@@ -1006,6 +1007,12 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                             onChange: (mcpServers: Settings['mcpServers']) =>
                               update(current, { mcpServers }),
                             onSecretStored: (secret: string) => storedMcpSecrets.add(secret),
+                          }),
+
+                          m(AgentPermissionsEditor, {
+                            permissions: activeDraft.agentPermissions,
+                            onChange: (agentPermissions: Settings['agentPermissions']) =>
+                              update(current, { agentPermissions }),
                           }),
 
                           m('.row', [

@@ -22,6 +22,7 @@ use crate::change::FileChange;
 use crate::footprint::{Footprint, Scope};
 use crate::message::ToolCallRecord;
 use crate::output::OutputHandle;
+use crate::policy::{CallFacts, PermissionRequest, Policy, Verdict};
 use crate::registry::{ParsedCall, ToolRegistry};
 use crate::stream::LineStreamer;
 use crate::text::truncate_to_bytes;
@@ -191,6 +192,9 @@ pub struct TurnOptions {
     /// Most times a structured turn sends an answer that does not fit back to the model
     /// ([`run_structured_turn`]).
     pub structured_reprompts: usize,
+    /// What may run without asking (task 0391), decided before every call. `None` leaves every
+    /// decision to the tools themselves, as before policies existed.
+    pub policy: Option<Policy>,
 }
 
 impl Default for TurnOptions {
@@ -208,6 +212,7 @@ impl Default for TurnOptions {
                  is still needed.",
             ),
             structured_reprompts: 2,
+            policy: None,
         }
     }
 }
@@ -742,13 +747,13 @@ async fn run_batch<I: Send + 'static>(
     let mut work = pin!(
         stream::iter(batch)
             .map(|(call, record, footprint)| async move {
-                match footprint {
-                    Ok(_) => (call.tool.run(call_ctx, call.args).await, record),
-                    Err(refusal) => (
-                        ToolOutcome::error(format!("Could not run {}", record.name), refusal),
-                        record,
-                    ),
-                }
+                let outcome = match footprint {
+                    Ok(_) => run_permitted(call_ctx, options, call).await,
+                    Err(refusal) => {
+                        ToolOutcome::error(format!("Could not run {}", record.name), refusal)
+                    }
+                };
+                (outcome, record)
             })
             .buffered(options.max_concurrent_calls.max(1))
             .collect::<Vec<_>>()
@@ -766,6 +771,59 @@ async fn run_batch<I: Send + 'static>(
             Either::Right((None, rest)) => return rest.await,
         }
     }
+}
+
+/// Runs one call as the permission policy allows (task 0391): refused, approved, or after the
+/// person's yes when the tool does not ask by itself.
+async fn run_permitted<I: Send + 'static>(
+    ctx: &ToolContext<'_>,
+    options: &TurnOptions,
+    call: ParsedCall<I>,
+) -> ToolOutcome<I> {
+    let Some(policy) = &options.policy else {
+        return call.tool.run(ctx, call.args).await;
+    };
+    let subjects = call.tool.subjects(&call.args);
+    let verdict = policy.decide(CallFacts {
+        tool: &call.name,
+        class: call.tool.class(),
+        effect: call.tool.effect(),
+        subjects: &subjects,
+    });
+    let approved = match verdict {
+        Verdict::Allow => true,
+        Verdict::Ask if call.tool.asks_person() => false,
+        Verdict::Ask => {
+            let request = PermissionRequest {
+                tool: &call.name,
+                subjects: &subjects,
+                arguments: &call.args,
+            };
+            let allowed = match ctx.permission_gate {
+                Some(gate) => gate.allow(ctx, request).await,
+                None => false,
+            };
+            if !allowed {
+                return ToolOutcome::error(
+                    format!("Not allowed: {}", call.name),
+                    format!(
+                        "the person did not allow {}. Do not try again. Stop and wait for their \
+                         next message.",
+                        call.name
+                    ),
+                );
+            }
+            true
+        }
+        Verdict::Deny(reason) => {
+            return ToolOutcome::error(
+                format!("Not allowed: {}", call.name),
+                format!("{} is not allowed: {reason}. Do not try again.", call.name),
+            );
+        }
+    };
+    let ctx = ToolContext { approved, ..*ctx };
+    call.tool.run(&ctx, call.args).await
 }
 
 /// A tool result as the model sees it: bounded, then filtered.

@@ -181,6 +181,10 @@ impl<I: Send + 'static> TypedTool<I> for WebFetch {
         ToolEffect::ReadOnly
     }
 
+    fn subject(&self, args: &WebFetchArgs) -> Option<String> {
+        Some(args.url.trim().to_owned())
+    }
+
     async fn run_typed(&self, ctx: &ToolContext<'_>, args: WebFetchArgs) -> ToolOutcome<I> {
         let url = args.url.trim();
         let failed = format!("Could not read {}", short(url));

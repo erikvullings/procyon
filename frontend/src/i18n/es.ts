@@ -1384,6 +1384,36 @@ export const es = {
       'Describe el archivo que necesitas. El asistente ve el nombre del archivo y este chat, no el contenido del archivo.',
     loadFailed: 'No se pudieron cargar los perfiles de LLM.',
   },
+  agentPermissions: {
+    title: 'Permisos de los asistentes',
+    hint: 'Lo que los asistentes pueden hacer sin preguntar. Consultar siempre se permite; las herramientas de servidores no fiables siempre preguntan.',
+    defaultMode: 'Modo predeterminado',
+    modePlan: 'Planificar (solo lectura)',
+    modeAsk: 'Preguntar antes de cambios',
+    modeAcceptEdits: 'Aceptar ediciones de archivos',
+    modeAuto: 'Automático',
+    modesHint:
+      'Planificar rechaza cambios y comandos. Preguntar pregunta antes de cada cambio o comando. Aceptar ediciones de archivos cambia archivos de la carpeta sin preguntar. Automático también ejecuta todo lo demás sin preguntar, salvo las herramientas externas a la aplicación.',
+    empty: 'Aún no hay reglas.',
+    add: 'Añadir regla',
+    tool: 'Herramienta',
+    pattern: 'Se aplica a (opcional)',
+    decision: 'Decisión',
+    allow: 'Permitir',
+    ask: 'Preguntar',
+    deny: 'Denegar',
+    remove: 'Quitar',
+    allowCommands: 'Permitir que los asistentes ejecuten comandos',
+    allowCommandsHint:
+      'Desactivado por defecto. Si se activa, los asistentes del chat y del terminal pueden ejecutar comandos en una carpeta de trabajo local (compilaciones, pruebas, scripts) y mantener algunos en segundo plano. Los comandos se ejecutan con tus permisos, sin entorno aislado: cada uno sigue el modo y las reglas de arriba, así que en modo Preguntar apruebas cada uno.',
+    off: 'Desactivado',
+    on: 'Activado',
+    rulesHint:
+      'Los patrones usan * para cualquier texto y ? para un carácter, y se comparan con las rutas, la línea de comandos o la dirección de una llamada. Denegar prevalece sobre Preguntar, Preguntar sobre Permitir y cualquier regla sobre el modo.',
+    modeShown: 'Modo de permisos: {mode}',
+    modeUnknown: 'Modo desconocido. Use plan, ask, edits, auto o default.',
+    modeDefault: 'el valor predeterminado de los ajustes',
+  },
   mcpServers: {
     title: 'Servidores de herramientas (MCP)',
     hint: 'Programas y servicios que dan herramientas adicionales a los asistentes. Un programa (stdio) se inicia en la máquina donde se ejecuta el backend de Procyon. Las herramientas de un servidor no confiable siempre preguntan antes.',
@@ -3033,6 +3063,8 @@ export const es = {
       'Nueva sesión desde antes de la pregunta {number}. La pregunta está en la entrada para volver a hacerla o cambiarla.',
     forkGone: 'No hay pregunta {number}.',
     resumeDeleted: '“{title}” eliminada.',
+    slashHelpMode:
+      'mostrar o establecer el modo de permisos de esta sesión (/mode plan, ask, edits, auto o default)',
     slashHelpEffort:
       'muestra o define el esfuerzo de razonamiento de esta sesión (/effort off, low, medium, high o default)',
     slashHelpWeb:

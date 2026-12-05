@@ -1,0 +1,158 @@
+//! What the assistants may do without asking (task 0391): the default permission mode of a new
+//! conversation and the person's allow/ask/deny rules. The agent harness decides with them before
+//! every tool call.
+
+use serde::{Deserialize, Serialize};
+
+/// Most rules kept.
+pub const MAX_AGENT_PERMISSION_RULES: usize = 200;
+/// Longest tool or subject pattern, in characters.
+pub const MAX_AGENT_PERMISSION_PATTERN_CHARS: usize = 512;
+
+/// How much the assistants may do without asking, before rules.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AgentPermissionMode {
+    /// Read-only: looking things up runs; changes and commands are refused.
+    Plan,
+    /// Looking things up runs; everything else asks.
+    #[default]
+    Ask,
+    /// Also changes files in the working folder without asking.
+    AcceptEdits,
+    /// Runs everything without asking, except tools from outside the app.
+    Auto,
+}
+
+/// What a rule decides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum AgentPermission {
+    /// Runs without asking.
+    Allow,
+    /// Asks the person.
+    Ask,
+    /// Does not run.
+    Deny,
+}
+
+/// One rule: a tool name glob, an optional subject glob (paths, command line, URL), a decision.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentPermissionRule {
+    /// The tool names it covers (`edit_file`, `github__*`, `*`).
+    pub tool: String,
+    /// The subjects it covers (`*.env`, `git status*`); none covers every call of the tool.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<String>,
+    /// What it decides.
+    pub permission: AgentPermission,
+}
+
+/// The default mode and the rules.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AgentPermissionSettings {
+    /// The mode a new conversation or terminal session starts in.
+    pub default_mode: AgentPermissionMode,
+    /// The rules, in the order the person wrote them.
+    pub rules: Vec<AgentPermissionRule>,
+    /// Whether the assistants may run commands themselves (`exec`, task 0392). Off by default:
+    /// commands run as the person, without an operating-system sandbox.
+    pub allow_commands: bool,
+}
+
+impl AgentPermissionSettings {
+    /// Trims patterns, drops rules without a tool, duplicates and overlong patterns, and keeps at
+    /// most [`MAX_AGENT_PERMISSION_RULES`].
+    pub fn sanitize(&mut self) {
+        let mut kept: Vec<AgentPermissionRule> = Vec::with_capacity(self.rules.len());
+        for mut rule in std::mem::take(&mut self.rules) {
+            rule.tool = rule.tool.trim().to_owned();
+            rule.pattern = rule
+                .pattern
+                .map(|pattern| pattern.trim().to_owned())
+                .filter(|pattern| !pattern.is_empty());
+            let too_long = |text: &str| text.chars().count() > MAX_AGENT_PERMISSION_PATTERN_CHARS;
+            if rule.tool.is_empty()
+                || too_long(&rule.tool)
+                || rule.pattern.as_deref().is_some_and(too_long)
+                || kept.contains(&rule)
+            {
+                continue;
+            }
+            kept.push(rule);
+            if kept.len() == MAX_AGENT_PERMISSION_RULES {
+                break;
+            }
+        }
+        self.rules = kept;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn rule(tool: &str, pattern: Option<&str>) -> AgentPermissionRule {
+        AgentPermissionRule {
+            tool: tool.to_owned(),
+            pattern: pattern.map(str::to_owned),
+            permission: AgentPermission::Deny,
+        }
+    }
+
+    #[test]
+    fn sanitize_trims_and_drops_empty_duplicate_and_overlong_rules() {
+        let mut settings = AgentPermissionSettings {
+            default_mode: AgentPermissionMode::Plan,
+            rules: vec![
+                rule(" edit_file ", Some(" *.env ")),
+                rule("edit_file", Some("*.env")),
+                rule("  ", None),
+                rule("web_fetch", Some("   ")),
+                rule(&"x".repeat(MAX_AGENT_PERMISSION_PATTERN_CHARS + 1), None),
+            ],
+            allow_commands: false,
+        };
+        settings.sanitize();
+        assert_eq!(
+            settings.rules,
+            [rule("edit_file", Some("*.env")), rule("web_fetch", None)]
+        );
+        assert_eq!(settings.default_mode, AgentPermissionMode::Plan);
+    }
+
+    #[test]
+    fn sanitize_keeps_at_most_the_rule_limit() {
+        let mut settings = AgentPermissionSettings {
+            default_mode: AgentPermissionMode::Ask,
+            rules: (0..MAX_AGENT_PERMISSION_RULES + 5)
+                .map(|index| rule(&format!("tool{index}"), None))
+                .collect(),
+            allow_commands: false,
+        };
+        settings.sanitize();
+        assert_eq!(settings.rules.len(), MAX_AGENT_PERMISSION_RULES);
+    }
+
+    #[test]
+    fn missing_settings_read_as_ask_without_rules_or_commands() {
+        let settings: AgentPermissionSettings = serde_json::from_str("{}").unwrap();
+        assert_eq!(settings, AgentPermissionSettings::default());
+        let json = serde_json::to_value(AgentPermissionSettings {
+            default_mode: AgentPermissionMode::AcceptEdits,
+            rules: vec![rule("run_command", Some("rm *"))],
+            allow_commands: true,
+        })
+        .unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "defaultMode": "acceptEdits",
+                "rules": [{"tool": "run_command", "pattern": "rm *", "permission": "deny"}],
+                "allowCommands": true
+            })
+        );
+    }
+}

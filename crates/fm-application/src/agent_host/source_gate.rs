@@ -1,14 +1,16 @@
-//! The person's yes before a tool from outside the app runs (task 0370), through the same
-//! approval card as file changes. A yes for "this session" is remembered for that tool; a plain
-//! yes covers this one call. Auto-approve does not cover these tools: they are code the person
-//! did not write.
+//! The person's yes before a tool from outside the app runs (task 0370), or before any other call
+//! the permission policy wants approved (task 0391), through the same approval card as file
+//! changes. A yes for "this session" is remembered for that tool; a plain yes covers this one
+//! call. Accepting edits does not cover tools from outside the app: they are code the person did
+//! not write.
 
 use async_trait::async_trait;
 use fm_agent::{
-    ApprovalKind, FileApproval, SourceCall, SourceGate, ToolContext, redact_secrets,
-    truncate_to_bytes,
+    ApprovalKind, FileApproval, PermissionGate, PermissionRequest, SourceCall, SourceGate,
+    ToolContext, redact_secrets, truncate_to_bytes,
 };
 use fm_transport_dto::FileApprovalDecisionDto;
+use serde_json::Value;
 
 use super::approver::{Answer, Approver};
 use super::changes::{GrantAccess, read};
@@ -26,28 +28,61 @@ pub(crate) struct SourceApprovals<'a> {
 impl SourceGate for SourceApprovals<'_> {
     async fn allow(&self, ctx: &ToolContext<'_>, call: SourceCall<'_>) -> bool {
         // The name the model knows, so the card and the grant say what the model called.
-        let tool = call.name.to_owned();
-        let shown = serde_json::to_string_pretty(call.arguments).unwrap_or_default();
-        let shown = redact_secrets(truncate_to_bytes(&shown, MAX_SHOWN_ARGUMENT_BYTES));
-        let approval = FileApproval {
-            id: String::new(),
-            kind: ApprovalKind::ToolCall,
-            path: tool.clone(),
-            bytes: shown.len(),
-            diff: shown,
-            added: 0,
-            removed: 0,
-        };
-        let granted = || read(self.grants, |grants| grants.tool_granted(&tool));
-        match self.approver.ask(ctx, approval, &granted).await {
-            Answer::AlreadyAllowed => true,
-            Answer::No => false,
-            Answer::Yes(decision) => {
-                if decision == FileApprovalDecisionDto::ThisSession {
-                    self.grants.with(&mut |grants| grants.grant_tool(&tool));
-                }
-                true
+        ask_for_call(self.approver, self.grants, ctx, call.name, call.arguments).await
+    }
+}
+
+/// Asks before a call the permission policy wants approved, for tools that do not ask by
+/// themselves (task 0391).
+pub(crate) struct PermissionApprovals<'a> {
+    pub(crate) approver: &'a Approver<'a>,
+    pub(crate) grants: &'a dyn GrantAccess,
+}
+
+#[async_trait]
+impl PermissionGate for PermissionApprovals<'_> {
+    async fn allow(&self, ctx: &ToolContext<'_>, request: PermissionRequest<'_>) -> bool {
+        ask_for_call(
+            self.approver,
+            self.grants,
+            ctx,
+            request.tool,
+            request.arguments,
+        )
+        .await
+    }
+}
+
+/// Shows the call of `tool` with its `arguments` on the approval card, unless the person already
+/// allowed the tool for the session, and remembers a yes for the session.
+async fn ask_for_call(
+    approver: &Approver<'_>,
+    grants: &dyn GrantAccess,
+    ctx: &ToolContext<'_>,
+    tool: &str,
+    arguments: &Value,
+) -> bool {
+    let tool = tool.to_owned();
+    let shown = serde_json::to_string_pretty(arguments).unwrap_or_default();
+    let shown = redact_secrets(truncate_to_bytes(&shown, MAX_SHOWN_ARGUMENT_BYTES));
+    let approval = FileApproval {
+        id: String::new(),
+        kind: ApprovalKind::ToolCall,
+        path: tool.clone(),
+        bytes: shown.len(),
+        diff: shown,
+        added: 0,
+        removed: 0,
+    };
+    let granted = || read(grants, |grants| grants.tool_granted(&tool));
+    match approver.ask(ctx, approval, &granted).await {
+        Answer::AlreadyAllowed => true,
+        Answer::No => false,
+        Answer::Yes(decision) => {
+            if decision == FileApprovalDecisionDto::ThisSession {
+                grants.with(&mut |grants| grants.grant_tool(&tool));
             }
+            true
         }
     }
 }

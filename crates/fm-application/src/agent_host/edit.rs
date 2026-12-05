@@ -1,5 +1,6 @@
-//! The terminal host's side of `edit_file` (task 0352): reads the file inside the working folder,
-//! applies the edit in memory, and shows the person a diff. The file is written only after they
+//! The host's side of `edit_file`, `multi_edit` and `write_file` with `overwrite` (tasks 0352,
+//! 0393): reads the file inside the working folder, applies the edits (or the new text) in memory,
+//! and shows the person a diff. The file is written only after they
 //! approve (or in auto-approve mode), and only when it has not changed since the diff was made.
 //!
 //! Writes go through the VFS provider like `write_file`'s, so a local and an SSH folder behave the
@@ -7,7 +8,7 @@
 //! text file the person approved, and the diff they saw is its record.
 
 use fm_agent::{
-    EditMatch, EditRequest, FileChange, MAX_EDITED_FILE_BYTES, fingerprint, match_edit,
+    EditMatch, EditRequest, FileChange, MAX_EDITED_FILE_BYTES, apply_edits, fingerprint,
 };
 use fm_domain::{EntryId, Location};
 use fm_vfs::{EntryRef, ProviderRegistry, WriteOptions};
@@ -23,7 +24,9 @@ pub(crate) struct PendingEdit {
     pub(crate) path: String,
     location: Location,
     after: String,
-    tier: EditMatch,
+    /// How the edits matched; `None` when the whole text was replaced.
+    tier: Option<EditMatch>,
+    edits: usize,
     /// What the person is shown, and what the host reports once it is written. Its `before`
     /// fingerprint is what the edit was made from.
     pub(crate) change: FileChange,
@@ -40,20 +43,40 @@ impl PendingEdit {
 
     /// The text for the model once it is written.
     pub(crate) fn result(&self) -> String {
-        format!(
-            "Edited {}: {} line(s) added, {} removed (matched {}).",
-            self.path, self.change.added, self.change.removed, self.tier
-        )
+        match self.tier {
+            Some(tier) if self.edits > 1 => format!(
+                "Edited {} with {} edits: {} line(s) added, {} removed (matched {tier}).",
+                self.path, self.edits, self.change.added, self.change.removed
+            ),
+            Some(tier) => format!(
+                "Edited {}: {} line(s) added, {} removed (matched {tier}).",
+                self.path, self.change.added, self.change.removed
+            ),
+            None => format!(
+                "Replaced the text of {}: {} line(s) added, {} removed.",
+                self.path, self.change.added, self.change.removed
+            ),
+        }
     }
 }
 
-/// Works out `request` against the file as it is now. The error is the text for the model.
+/// What changes in the file.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum NewText<'a> {
+    /// Replacements, applied in order, all or none.
+    Edits(&'a [EditRequest]),
+    /// The whole new text.
+    Whole(&'a str),
+}
+
+/// Works out the change to `path` against the file as it is now. The error is the text for the
+/// model.
 pub(crate) async fn prepare(
     host: Option<&ToolHost>,
     providers: &ProviderRegistry,
-    request: &EditRequest,
+    path: &str,
+    new: NewText<'_>,
 ) -> Result<PendingEdit, String> {
-    let path = request.path.as_str();
     if is_document(path) {
         return Err(format!(
             "{path} is a document the assistant reads by conversion; it cannot be edited."
@@ -65,13 +88,23 @@ pub(crate) async fn prepare(
         .await
         .map_err(|error| error.to_string())?;
     let before = read_text(providers, &location, path).await?;
-    let (after, tier) = match_edit(&before, request).map_err(|error| error.to_string())?;
+    let (after, tier, edits) = match new {
+        NewText::Edits(edits) => {
+            let (after, tier) = apply_edits(&before, edits)?;
+            (after, Some(tier), edits.len())
+        }
+        NewText::Whole(text) if text == before => {
+            return Err(format!("{path} already has exactly this text."));
+        }
+        NewText::Whole(text) => (text.to_owned(), None, 0),
+    };
     let change = FileChange::between(path, Some(&before), &after);
     Ok(PendingEdit {
         path: path.to_owned(),
         location,
         after,
         tier,
+        edits,
         change,
     })
 }

@@ -10,6 +10,7 @@ export const SLASH_COMMANDS = [
   'fork',
   'model',
   'effort',
+  'mode',
   'web',
   'auto',
   'help',

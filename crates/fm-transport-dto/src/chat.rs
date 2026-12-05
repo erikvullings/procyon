@@ -156,6 +156,10 @@ pub struct ChatReplyRequestDto {
     /// terminal's); only with `allow_file_writes`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub auto_approve: bool,
+    /// The conversation's permission mode (task 0391); absent uses the settings' default, or
+    /// accepting edits while `auto_approve` is on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission_mode: Option<crate::AgentPermissionModeDto>,
     /// The conversation's thinking effort (task 0361); absent uses the chat role's default.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub thinking: Option<crate::ThinkingEffortDto>,

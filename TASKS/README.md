@@ -535,6 +535,49 @@ previous pass stopped where it did.
 - [x] 0317 FTP upload completion and resume *(parent 0163; needs 0303; APPE)*
 - [x] 0318 F3 viewer: HTML preview and raw-source toggle *(frontend, low)*
 
+## 2026-12 review: fm-application and fm-agent
+
+From the 2026-12-05 code review. Three parents (0374, 0383, 0390) track no code of their own; tick
+each only when its subtasks close. Most subtasks are independently pickable — use `Priority`. 0381
+(unified agent session) unblocks 0386, 0399 and simplifies 0384; 0391 (permission policy) gates the
+harness features that change things.
+
+**fm-application deepening** — no behaviour change.
+
+- [ ] 0374 fm-application deepening after the 2026-12 review *(parent — tracks 0375–0382)*
+- [ ] 0375 Move logic and state out of the FileManagerService facade *(backend, high — RAG/summary/view logic and state into their coordinators)*
+- [ ] 0376 Split FileManagerService::from_config into per-area builders *(backend, medium — 451-line constructor; builds on 0293)*
+- [ ] 0377 Split llm_profiles; extract transport and thinking into fm-llm *(backend, llm, high)*
+- [ ] 0378 Extract the knowledge, semantic and RAG cluster into fm-knowledge *(backend, semantic, medium; needs 0375, 0377)*
+- [ ] 0379 Move evaluation modules out of the production build *(backend, eval, low)*
+- [x] 0380 Split operation_planner into submodules *(backend, operations, medium)*
+- [x] 0381 Unify chat and terminal agent sessions in agent_host *(backend, agent, high)*
+- [ ] 0382 Group fm-application modules into folders *(backend, low; needs 0378)*
+
+**fm-agent extensibility**
+
+- [ ] 0383 fm-agent extensibility: easy tools and plugins *(parent — tracks 0384–0389)*
+- [ ] 0384 Let tools own their capabilities instead of a fixed ToolContext *(backend, agent, high)*
+- [ ] 0385 Dynamic tool names and descriptions without interning *(backend, agent, medium)*
+- [ ] 0386 Declarative tool packs instead of registry string patching *(backend, agent, medium; needs 0381)*
+- [ ] 0387 Lua plugins contribute agent tools through ToolSource *(backend, agent, plugins, medium; needs 0385)*
+- [ ] 0388 ModelProfile: ship measured profiles or remove the stub *(backend, agent, low)*
+- [ ] 0389 Language-neutral continue nudge *(backend, agent, low)*
+
+**Self-contained agent harness** — ordered by impact.
+
+- [ ] 0390 Self-contained agent harness (Claude Code / OpenCode parity) *(parent — tracks 0391–0400)*
+- [x] 0391 Agent permission policy engine and modes *(backend, agent, frontend, high)*
+- [x] 0392 Agent runs shell commands itself in a sandbox *(backend, agent, high; needs 0391)*
+- [x] 0393 General file writes, multi-edit and glob for the agent *(backend, agent, medium; needs 0391)*
+- [ ] 0394 Agent lifecycle hooks *(backend, agent, plugins, medium; needs 0391)*
+- [ ] 0395 Sub-agents with isolated context *(backend, agent, medium; needs 0386)*
+- [ ] 0396 Plan mode and todo tool for long agent tasks *(backend, agent, frontend, medium; needs 0391)*
+- [ ] 0397 Agent checkpoints, rewind and session resume *(backend, agent, frontend, medium)*
+- [ ] 0398 Token usage and cost accounting for agent turns *(backend, agent, llm, frontend, medium)*
+- [ ] 0399 Headless agent mode in fm-cli *(backend, agent, cli, low; needs 0381)*
+- [ ] 0400 Custom agents and slash commands from Markdown *(backend, agent, frontend, low)*
+
 ## Proposed features (new backlog)
 
 Freshly proposed user-facing features, not yet picked up. Numbers 0306+ avoid the transfer-recovery

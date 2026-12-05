@@ -65,6 +65,10 @@ impl<I: Send + 'static> AgentTool<I> for OutputTool {
         self.schema.clone()
     }
 
+    fn class(&self) -> crate::policy::ToolClass {
+        crate::policy::ToolClass::Read
+    }
+
     async fn run(&self, _ctx: &ToolContext<'_>, _args: Value) -> ToolOutcome<I> {
         ToolOutcome::error("Final answer", "the final answer is read by the turn loop.")
     }

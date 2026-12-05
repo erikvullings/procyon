@@ -23,8 +23,14 @@ import {
 } from '../../components/tabler-icons';
 import { tooltip } from '../../components/tooltip';
 import { getLocale, t } from '../../i18n';
-import type { ChatConversationSummary, FileApprovalDecision, ThinkingEffort } from '../../models';
+import type {
+  AgentPermissionMode,
+  ChatConversationSummary,
+  FileApprovalDecision,
+  ThinkingEffort,
+} from '../../models';
 import { isThinkingEffort, THINKING_EFFORTS } from '../../models/llm-profile';
+import { AGENT_PERMISSION_MODES } from '../../models/settings';
 import { handleTextareaLineKey } from '../../utilities/textarea-line-key';
 import {
   applyEntry,
@@ -38,6 +44,7 @@ import {
 } from '../composer/composer-menu';
 import { safeMarkdownHtml } from '../editor/markdown-preview';
 import { diffView, fileApprovalCard } from '../file-approval/file-approval-card';
+import { isPermissionMode, permissionModeLabel } from '../settings/agent-permission-mode';
 import { thinkingLabel } from '../settings/llm-role-management';
 import { CHAT_IMAGE_MAX_COUNT, type PastedImage, pastedImageFiles } from './chat-image';
 import {
@@ -99,6 +106,8 @@ export interface ChatTabAttrs {
   readonly onToggleAutoApprove: () => void;
   /** Chooses this chat's thinking effort; `undefined` goes back to the chat role's default. */
   readonly onThinking: (effort: ThinkingEffort | undefined) => void;
+  /** Chooses the chat's permission mode; `undefined` uses the settings' default (task 0391). */
+  readonly onPermissionMode: (mode: AgentPermissionMode | undefined) => void;
   /** Returns the listing as text for the draft; the chat inserts it at the caret. */
   readonly onAttachFolder: () => ChatAttachment | undefined;
   /** Returns the selection as text for the draft; the chat inserts it at the caret. */
@@ -483,6 +492,35 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
       ),
     );
 
+  /**
+   * What the assistant may do without asking in the folder it reads (task 0391); unset follows
+   * the settings' default. Only shown while the chat reads a folder, where it may change files.
+   */
+  const permissionPicker = (attrs: ChatTabAttrs, pending: boolean) =>
+    attrs.folderAvailable
+      ? tooltip(
+          t('agentPermissions', 'title'),
+          m(
+            'select.browser-default.fm-chat-thinking',
+            {
+              'aria-label': t('agentPermissions', 'title'),
+              disabled: pending,
+              value: attrs.entry.permissionMode ?? '',
+              onchange: (event: Event) => {
+                const value = (event.target as HTMLSelectElement).value;
+                attrs.onPermissionMode(isPermissionMode(value) ? value : undefined);
+              },
+            },
+            [
+              m('option', { value: '' }, t('agentPermissions', 'modeDefault')),
+              ...AGENT_PERMISSION_MODES.map((mode) =>
+                m('option', { value: mode }, permissionModeLabel(mode)),
+              ),
+            ],
+          ),
+        )
+      : undefined;
+
   const currentTitle = (entry: ChatTabEntry): string | undefined => {
     const summary = entry.conversations.find((item) => item.id === entry.conversationId);
     if (summary === undefined) return undefined;
@@ -569,6 +607,7 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
             ? m('span.fm-chat-current', { title: current }, current)
             : undefined,
           thinkingPicker(attrs, pending),
+          permissionPicker(attrs, pending),
           // The pane's trailing actions, in the same order as the image pane's: a new chat, the AI
           // settings, a new tab. The favourites menu the file panes carry means nothing here.
           iconButton(

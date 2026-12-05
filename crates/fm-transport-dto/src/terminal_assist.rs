@@ -118,6 +118,10 @@ pub struct TerminalAssistRequestDto {
     /// without asking. Commands are approved by the terminal, which still asks for dangerous ones.
     #[serde(default)]
     pub auto_approve: bool,
+    /// The session's permission mode (task 0391); absent uses the settings' default, or accepting
+    /// edits while `auto_approve` is on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub permission_mode: Option<crate::AgentPermissionModeDto>,
     /// The active workspace, whose semantic consent lets `search_notes` use the notes index
     /// (task 0337). Without it notes are searched by text.
     #[serde(default, skip_serializing_if = "Option::is_none")]

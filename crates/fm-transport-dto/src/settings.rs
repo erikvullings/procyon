@@ -559,6 +559,62 @@ pub struct SettingsDto {
     /// MCP servers whose tools the agent may use (task 0370).
     #[serde(default)]
     pub mcp_servers: Vec<McpServerSettingsDto>,
+    /// What the assistants may do without asking (task 0391).
+    #[serde(default)]
+    pub agent_permissions: AgentPermissionSettingsDto,
+}
+
+/// How much an assistant may do without asking, before rules (task 0391).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum AgentPermissionModeDto {
+    /// Read-only: looking things up runs; changes and commands are refused.
+    Plan,
+    /// Looking things up runs; everything else asks.
+    #[default]
+    Ask,
+    /// Also changes files in the working folder without asking.
+    AcceptEdits,
+    /// Runs everything without asking, except tools from outside the app.
+    Auto,
+}
+
+/// What a permission rule decides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum AgentPermissionDto {
+    /// Runs without asking.
+    Allow,
+    /// Asks the person.
+    Ask,
+    /// Does not run.
+    Deny,
+}
+
+/// One permission rule: tool name glob, optional subject glob, decision. `*` matches any run of
+/// characters, `?` one. `deny` wins over `ask`, `ask` over `allow`, any rule over the mode.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentPermissionRuleDto {
+    /// The tool names it covers (`edit_file`, `github__*`, `*`).
+    pub tool: String,
+    /// The subjects it covers: paths, a command line or a URL (`*.env`, `git status*`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<String>,
+    /// What it decides.
+    pub permission: AgentPermissionDto,
+}
+
+/// The default permission mode and the rules (task 0391).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", default)]
+pub struct AgentPermissionSettingsDto {
+    /// The mode a new conversation or terminal session starts in.
+    pub default_mode: AgentPermissionModeDto,
+    /// The rules.
+    pub rules: Vec<AgentPermissionRuleDto>,
+    /// Whether the assistants may run commands themselves (task 0392).
+    pub allow_commands: bool,
 }
 
 /// A secret value of an MCP server: the variable or header it is for, and the credential store's

@@ -9,7 +9,11 @@ import { decodeViewerRequest } from '../features/preview/viewer-window';
 import type { DirectorySnapshot, EntrySummary, Location, Operation } from '../models';
 import { encodeDiskUsageTree } from '../models';
 import type { EditableFile } from '../models/requests';
-import { DEFAULT_DOCUMENT_HUB_SETTINGS, DEFAULT_PICTURE_INFO_SETTINGS } from '../models/settings';
+import {
+  DEFAULT_AGENT_PERMISSIONS,
+  DEFAULT_DOCUMENT_HUB_SETTINGS,
+  DEFAULT_PICTURE_INFO_SETTINGS,
+} from '../models/settings';
 import {
   AppShell,
   knowledgeEvidencePage,
@@ -6100,6 +6104,7 @@ describe('AppShell', () => {
       semanticMaxSourceMib: 64,
       pictureInfo: DEFAULT_PICTURE_INFO_SETTINGS,
       documentHub: DEFAULT_DOCUMENT_HUB_SETTINGS,
+      agentPermissions: DEFAULT_AGENT_PERMISSIONS,
       mcpServers: [],
       semanticThemeRootIds: [],
       quickFilterMatchMode: 'fuzzy',

@@ -4,6 +4,7 @@ import type { FileManagerClient } from '../../api/client/file-manager-client';
 import { MockFileManagerClient } from '../../api/client/mock-file-manager-client';
 import type { ActionDescriptor, PluginDescriptor, Settings } from '../../models';
 import {
+  DEFAULT_AGENT_PERMISSIONS,
   DEFAULT_DOCUMENT_HUB_SETTINGS,
   DEFAULT_PICTURE_INFO_SETTINGS,
 } from '../../models/settings';
@@ -28,6 +29,7 @@ function fixtureSettings(overrides: Partial<Settings> = {}): Settings {
     semanticMaxSourceMib: 64,
     pictureInfo: DEFAULT_PICTURE_INFO_SETTINGS,
     documentHub: DEFAULT_DOCUMENT_HUB_SETTINGS,
+    agentPermissions: DEFAULT_AGENT_PERMISSIONS,
     mcpServers: [],
     semanticThemeRootIds: [],
     quickFilterMatchMode: 'fuzzy',

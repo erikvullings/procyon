@@ -228,6 +228,55 @@ pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
             .into_iter()
             .map(mcp_server_to_dto)
             .collect(),
+        agent_permissions: agent_permissions_to_dto(settings.agent_permissions),
+    }
+}
+
+fn agent_permissions_to_dto(
+    permissions: fm_settings::AgentPermissionSettings,
+) -> fm_transport_dto::AgentPermissionSettingsDto {
+    use fm_settings::AgentPermission;
+    use fm_transport_dto::AgentPermissionDto;
+    fm_transport_dto::AgentPermissionSettingsDto {
+        default_mode: crate::agent_host::mode_to_dto(permissions.default_mode),
+        rules: permissions
+            .rules
+            .into_iter()
+            .map(|rule| fm_transport_dto::AgentPermissionRuleDto {
+                tool: rule.tool,
+                pattern: rule.pattern,
+                permission: match rule.permission {
+                    AgentPermission::Allow => AgentPermissionDto::Allow,
+                    AgentPermission::Ask => AgentPermissionDto::Ask,
+                    AgentPermission::Deny => AgentPermissionDto::Deny,
+                },
+            })
+            .collect(),
+        allow_commands: permissions.allow_commands,
+    }
+}
+
+fn agent_permissions_from_dto(
+    permissions: fm_transport_dto::AgentPermissionSettingsDto,
+) -> fm_settings::AgentPermissionSettings {
+    use fm_settings::AgentPermission;
+    use fm_transport_dto::AgentPermissionDto;
+    fm_settings::AgentPermissionSettings {
+        default_mode: crate::agent_host::mode_from_dto(permissions.default_mode),
+        rules: permissions
+            .rules
+            .into_iter()
+            .map(|rule| fm_settings::AgentPermissionRule {
+                tool: rule.tool,
+                pattern: rule.pattern,
+                permission: match rule.permission {
+                    AgentPermissionDto::Allow => AgentPermission::Allow,
+                    AgentPermissionDto::Ask => AgentPermission::Ask,
+                    AgentPermissionDto::Deny => AgentPermission::Deny,
+                },
+            })
+            .collect(),
+        allow_commands: permissions.allow_commands,
     }
 }
 
@@ -508,6 +557,7 @@ pub(crate) fn settings_from_dto(settings: SettingsDto) -> Settings {
             .into_iter()
             .map(mcp_server_from_dto)
             .collect(),
+        agent_permissions: agent_permissions_from_dto(settings.agent_permissions),
     }
 }
 

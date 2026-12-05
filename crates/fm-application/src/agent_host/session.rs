@@ -1,0 +1,274 @@
+//! One agent session (task 0381): what the chat and the terminal assistant share around a turn.
+//!
+//! Both build the same registry (the read-only tools, `read_file`'s document description, the MCP
+//! tools the person turned on, `web_fetch` only when allowed), look up the folder's skills and
+//! `AGENTS.md`/`CLAUDE.md` instructions, choose how the model calls tools, compose the system
+//! prompt, and assemble the same [`ToolContext`] (sandboxed folder, notes, skill documents, side
+//! model calls, web reader, file changes behind approvals, source gate). The hosts keep only what
+//! differs: their interrupts, their intro text, their conversation storage ([`TurnHost`]) and how
+//! they show events.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use fm_agent::{
+    CommandRunner, FileChanges, ModelProfile, NotesAccess, Policy, SkillIndex, SourceRegistry,
+    ToolCalling, ToolContext, ToolRegistry, ToolSpec, TurnEnd, TurnEvent, TurnHost, TurnOptions,
+    WebAccess, compose_system_prompt, redact_secrets, run_turn,
+};
+use fm_vfs::ProviderRegistry;
+use tokio_util::sync::CancellationToken;
+
+use super::{
+    ApprovalBroker, ApprovalOwner, Approver, ChangeScope, FolderChanges, FolderTools, GrantAccess,
+    ModelSideCalls, NamedHost, PermissionApprovals, ProcessRunner, ProcessTable, ProjectContext,
+    READ_FILE_DESCRIPTION, SkillFolderDocuments, SkillScope, SourceApprovals, ToolHost, WebReader,
+    project_context, tool_calling,
+};
+use crate::chat::ChatGenerator;
+
+/// The answer a host gives when the model kept calling tools until the step limit.
+pub(crate) const STEP_LIMIT_ANSWER: &str = "I stopped after many steps. Ask again to continue.";
+
+/// What the model is told when it may run commands itself (task 0392).
+const EXEC_NOTE: &str = "\n\nYou can run commands in the working folder with exec when you need \
+     their result: builds, tests, linters, scripts. Give each a plain explanation; the person may \
+     be asked to approve it. Use the file tools rather than commands to list, read or search \
+     files. For something that keeps running (a server, a watcher) set background, read it with \
+     process_output and stop it with process_stop when done.";
+
+/// What an agent session needs from the application, shared by every request.
+#[derive(Clone, Copy)]
+pub(crate) struct AgentTooling<'a> {
+    /// The providers the folder is opened through.
+    pub(crate) providers: &'a ProviderRegistry,
+    /// The notes folder, when one is set.
+    pub(crate) notes: Option<&'a dyn NotesAccess>,
+    /// The skill headers remembered between requests.
+    pub(crate) skills: &'a Arc<SkillIndex>,
+    /// The file changes waiting for the person's answer (task 0371).
+    pub(crate) approvals: &'a ApprovalBroker,
+    /// The tools of the running MCP servers (task 0370).
+    pub(crate) sources: &'a SourceRegistry,
+    /// The background processes the assistants started (task 0392).
+    pub(crate) processes: &'a ProcessTable,
+}
+
+/// Where and how one session works.
+pub(crate) struct SessionSetup<'a> {
+    /// The folder the tools read, as a location URL.
+    pub(crate) folder: &'a str,
+    /// The question the folder's note skills are matched against.
+    pub(crate) question: &'a str,
+    /// Which skill folders may be read.
+    pub(crate) skill_scope: SkillScope,
+    /// Whether `web_fetch` may read web pages (task 0363); off, the model is not told about it.
+    pub(crate) allow_web: bool,
+    /// Whether the model may run commands itself (`exec`, task 0392); off, it is not told about it.
+    pub(crate) allow_commands: bool,
+}
+
+/// The per-request part of a turn: who asks, what they allowed, and how they stop it.
+pub(crate) struct RunScope<'a> {
+    /// The folder new files go in when it is not the tools folder (a terminal inside its root).
+    pub(crate) working_directory: Option<&'a str>,
+    /// The person's question, for the approvals of file changes.
+    pub(crate) question: &'a str,
+    /// Whether the model may create and edit files, each after approval (task 0371).
+    pub(crate) allow_file_writes: bool,
+    /// What may run without asking (task 0391).
+    pub(crate) policy: Policy,
+    /// Local hosts the person named in messages they typed, which `web_fetch` may read (0365).
+    pub(crate) named_hosts: Vec<NamedHost>,
+    /// The request, which owns the approvals it waits for.
+    pub(crate) owner: &'a ApprovalOwner,
+    /// The conversation or terminal session, which owns the background processes (task 0392).
+    pub(crate) process_owner: &'a str,
+    /// What the person allowed for the conversation or session.
+    pub(crate) grants: &'a dyn GrantAccess,
+    /// Stops side model calls.
+    pub(crate) cancellation: CancellationToken,
+    /// Whether the person stopped the turn, for hosts that track it outside the token.
+    pub(crate) stopped: Option<Box<dyn Fn() -> bool + Send + Sync + 'a>>,
+}
+
+/// One session: its registry, its folder, its project context and how its model calls tools.
+pub(crate) struct AgentSession<'t, I> {
+    tooling: AgentTooling<'t>,
+    registry: ToolRegistry<I>,
+    files: FolderTools,
+    folder: String,
+    project: ProjectContext,
+    calling: ToolCalling,
+    profile: ModelProfile,
+    allow_web: bool,
+    allow_commands: bool,
+    source_tools: usize,
+    source_notes: Vec<String>,
+}
+
+impl<'t, I: Send + 'static> AgentSession<'t, I> {
+    /// Opens a session on `registry` (the host's tools, with its interrupt type): describes
+    /// `read_file`, drops `web_fetch` unless allowed, installs the MCP tools and reads the folder's
+    /// skills and instructions.
+    pub(crate) async fn open(
+        generator: &impl ChatGenerator,
+        tooling: AgentTooling<'t>,
+        mut registry: ToolRegistry<I>,
+        setup: SessionSetup<'_>,
+    ) -> Self {
+        registry.describe("read_file", READ_FILE_DESCRIPTION);
+        if !setup.allow_web {
+            registry.remove("web_fetch");
+        }
+        if setup.allow_commands {
+            fm_agent::register_exec(&mut registry);
+        }
+        let installed = tooling.sources.install(&mut registry);
+        let files = FolderTools::open(tooling.providers, setup.folder);
+        let project = project_context(
+            tooling.skills,
+            tooling.providers,
+            tooling.notes,
+            setup.folder,
+            setup.question,
+            setup.skill_scope,
+        )
+        .await;
+        let (calling, profile) = tool_calling(generator).await;
+        Self {
+            tooling,
+            registry,
+            files,
+            folder: setup.folder.to_owned(),
+            project,
+            calling,
+            profile,
+            allow_web: setup.allow_web,
+            allow_commands: setup.allow_commands,
+            source_tools: installed.tools,
+            source_notes: installed.notes,
+        }
+    }
+
+    /// How the model calls tools.
+    pub(crate) fn calling(&self) -> ToolCalling {
+        self.calling
+    }
+
+    /// The sandboxed folder, for hosts that read attachments before the turn.
+    pub(crate) fn files(&self) -> &FolderTools {
+        &self.files
+    }
+
+    /// The tool specs for a native endpoint (empty for the text protocol).
+    pub(crate) fn tool_specs(&self) -> Vec<ToolSpec> {
+        self.registry.specs_for(self.calling)
+    }
+
+    /// What the tool sources reported while installing (an out-of-date list, a source gone), for
+    /// the host to show as steps. Taken once.
+    pub(crate) fn take_source_notes(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.source_notes)
+    }
+
+    /// The system prompt: the host's `intro`, the folder's instructions, the untrusted-results
+    /// note when MCP tools are installed, the model's dialect notes, then the tools and skills.
+    pub(crate) fn system_prompt(&self, intro: &str, question: &str) -> String {
+        let mut base = intro.to_owned();
+        if !self.project.instructions.is_empty() {
+            base.push_str("\n\n");
+            base.push_str(&self.project.instructions);
+        }
+        if self.source_tools > 0 {
+            base.push_str("\n\n");
+            base.push_str(fm_agent::UNTRUSTED_RESULTS_NOTE);
+        }
+        if self.allow_commands {
+            base.push_str(EXEC_NOTE);
+        }
+        self.profile.append_prompt_notes(&mut base);
+        compose_system_prompt(
+            &base,
+            &self.registry,
+            self.calling,
+            &self.project.skills,
+            question,
+        )
+    }
+
+    /// Runs one turn on `host` with the session's tools, secret redaction of every result, and the
+    /// capabilities `scope` allows.
+    pub(crate) async fn run<G, H>(
+        &self,
+        generator: &G,
+        host: &mut H,
+        scope: RunScope<'_>,
+        on_event: &mut (dyn FnMut(TurnEvent) + Send),
+    ) -> Result<TurnEnd<I>, H::Error>
+    where
+        G: ChatGenerator,
+        H: TurnHost,
+    {
+        let providers = self.tooling.providers;
+        let skill_documents = SkillFolderDocuments::new(providers);
+        let stopped: Option<Arc<dyn Fn() -> bool + Send + Sync + '_>> =
+            scope.stopped.map(Arc::from);
+        let mut side_calls = ModelSideCalls::new(generator, scope.cancellation.clone()).await;
+        if let Some(stopped) = stopped.clone() {
+            side_calls = side_calls.stopped_when(move || stopped());
+        }
+        let web = WebReader::new(providers).allowing(scope.named_hosts);
+        let approver = Approver::new(self.tooling.approvals, scope.owner);
+        let changes = FolderChanges::new(ChangeScope {
+            providers,
+            host: self.files.host(),
+            working_directory: scope.working_directory,
+            tools_folder: &self.folder,
+            question: scope.question,
+            grants: scope.grants,
+            approver: &approver,
+        });
+        let source_approvals = SourceApprovals {
+            approver: &approver,
+            grants: scope.grants,
+        };
+        let permission_approvals = PermissionApprovals {
+            approver: &approver,
+            grants: scope.grants,
+        };
+        let commands = ProcessRunner::new(
+            self.tooling.processes,
+            scope.process_owner,
+            self.files
+                .host()
+                .and_then(ToolHost::local_root)
+                .map(Path::to_path_buf),
+            scope.cancellation,
+            stopped,
+        );
+        let ctx = ToolContext {
+            notes: self.tooling.notes,
+            files: Some(&self.files),
+            source_gate: Some(&source_approvals),
+            permission_gate: Some(&permission_approvals),
+            changes: scope
+                .allow_file_writes
+                .then_some(&changes as &dyn FileChanges),
+            documents: Some(&skill_documents),
+            side_model: Some(&side_calls),
+            web: self.allow_web.then_some(&web as &dyn WebAccess),
+            commands: self
+                .allow_commands
+                .then_some(&commands as &dyn CommandRunner),
+            ..ToolContext::new(&self.project.skills)
+        };
+        let options = TurnOptions {
+            profile: self.profile,
+            filter_result: Some(redact_secrets),
+            policy: Some(scope.policy),
+            ..TurnOptions::default()
+        };
+        run_turn(host, &self.registry, &ctx, &options, on_event).await
+    }
+}

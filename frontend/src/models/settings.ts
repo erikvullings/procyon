@@ -200,6 +200,45 @@ export interface DocumentHubSettings {
   readonly basePaths: readonly string[];
 }
 
+/** How much an assistant may do without asking, before rules (task 0391). */
+export type AgentPermissionMode = 'plan' | 'ask' | 'acceptEdits' | 'auto';
+
+/** Every permission mode, from the most to the least careful. */
+export const AGENT_PERMISSION_MODES: readonly AgentPermissionMode[] = [
+  'plan',
+  'ask',
+  'acceptEdits',
+  'auto',
+];
+
+/** What a permission rule decides. */
+export type AgentPermission = 'allow' | 'ask' | 'deny';
+
+/**
+ * One permission rule: a tool name glob, an optional subject glob (paths, command line, URL), and
+ * its decision. `*` matches any run of characters, `?` one; deny wins over ask, ask over allow.
+ */
+export interface AgentPermissionRule {
+  readonly tool: string;
+  readonly pattern?: string | undefined;
+  readonly permission: AgentPermission;
+}
+
+/** The default permission mode of new conversations and the person's rules (task 0391). */
+export interface AgentPermissionSettings {
+  readonly defaultMode: AgentPermissionMode;
+  readonly rules: readonly AgentPermissionRule[];
+  /** Whether the assistants may run commands themselves (task 0392); off by default. */
+  readonly allowCommands: boolean;
+}
+
+/** Mirrors the backend default: ask before anything but looking things up, no rules. */
+export const DEFAULT_AGENT_PERMISSIONS: AgentPermissionSettings = {
+  defaultMode: 'ask',
+  rules: [],
+  allowCommands: false,
+};
+
 /** Mirrors the backend default: common office and text documents under the home folder. */
 export const DEFAULT_DOCUMENT_HUB_SETTINGS: DocumentHubSettings = {
   showHidden: false,
@@ -307,6 +346,8 @@ export interface Settings {
   readonly showFunctionKeys: boolean;
   /** MCP servers whose tools the agent may use (task 0370). */
   readonly mcpServers: readonly McpServerSettings[];
+  /** What the assistants may do without asking (task 0391). */
+  readonly agentPermissions: AgentPermissionSettings;
   /** Remembers and restores the view (sort, columns, mode) chosen for each folder (task 0270). */
   readonly rememberFolderViews: boolean;
   /** Basemap of the shared map component (task 0275). */

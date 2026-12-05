@@ -44,6 +44,10 @@ impl RemoteSandbox {
                 format!("Searched for {pattern}"),
                 Err(ToolError::RemoteGrep),
             ),
+            FileCall::Glob { pattern, .. } => (
+                format!("Found files matching {pattern}"),
+                Err(ToolError::RemoteGlob),
+            ),
         };
         ToolOutput::new(step, result.unwrap_or_else(|error| error_text(&error)))
     }

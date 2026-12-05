@@ -108,6 +108,7 @@ futures = "0.3.31"
 git2 = {version = "0.21.0", default-features = false, features = ["vendored-libgit2"]}
 governor = "0.10.4"
 ignore = "0.4.23"
+globset = "0.4.22"
 image = {version = "0.25.10", default-features = false, features = [
   "jpeg",
   "png",

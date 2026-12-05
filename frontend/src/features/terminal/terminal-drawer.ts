@@ -23,6 +23,7 @@ import {
 } from '../../components/tabler-icons';
 import { t } from '../../i18n';
 import type {
+  AgentPermissionMode,
   DraftNoteRequest,
   FileApproval,
   FileApprovalDecision,
@@ -36,6 +37,7 @@ import { isThinkingEffort } from '../../models/llm-profile';
 import type { TerminalShellIntegration } from '../../models/settings';
 import { handleTextareaLineKey } from '../../utilities/textarea-line-key';
 import { approvalBody, approvalQuestion } from '../file-approval/file-approval-card';
+import { parsePermissionMode, permissionModeLabel } from '../settings/agent-permission-mode';
 import { thinkingLabel } from '../settings/llm-role-management';
 import {
   createAnswerStream,
@@ -229,6 +231,8 @@ function slashHelp(command: SlashCommandName): string {
       return t('terminal', 'slashHelpFork');
     case 'effort':
       return t('terminal', 'slashHelpEffort');
+    case 'mode':
+      return t('terminal', 'slashHelpMode');
     case 'web':
       return t('terminal', 'slashHelpWeb');
     case 'help':
@@ -448,6 +452,8 @@ type LiveTerminal = {
   webOff: boolean;
   /** The session's thinking effort (`/effort`, task 0361); unset uses the chat role's default. */
   thinking: ThinkingEffort | undefined;
+  /** The session's permission mode (`/mode`, task 0391); unset uses the settings' default. */
+  permissionMode: AgentPermissionMode | undefined;
 };
 
 export interface TerminalKeyHandlers {
@@ -970,6 +976,7 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
           allowWeb: attrs.allowWeb !== false && !live.webOff,
           ...(live.autoApprove ? { autoApprove: true } : {}),
           ...(live.thinking === undefined ? {} : { thinking: live.thinking }),
+          ...(live.permissionMode === undefined ? {} : { permissionMode: live.permissionMode }),
         },
         onEvent,
       )
@@ -2017,6 +2024,23 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
         showCommandOutput(live, question, infoAnsi([t('terminal', 'effortShown', { effort })]));
         return;
       }
+      case 'mode': {
+        // `/mode` shows the mode, `/mode <mode>` sets it, `/mode default` clears it (task 0391).
+        if (argument.trim() !== '') {
+          const choice = parsePermissionMode(argument);
+          if (choice === undefined) {
+            showCommandOutput(live, question, noticeAnsi(t('agentPermissions', 'modeUnknown')));
+            return;
+          }
+          live.permissionMode = choice ?? undefined;
+        }
+        const mode =
+          live.permissionMode === undefined
+            ? t('agentPermissions', 'modeDefault')
+            : permissionModeLabel(live.permissionMode);
+        showCommandOutput(live, question, infoAnsi([t('agentPermissions', 'modeShown', { mode })]));
+        return;
+      }
       case 'auto': {
         const choice = argument.toLowerCase();
         live.autoApprove = choice === 'on' ? true : choice === 'off' ? false : !live.autoApprove;
@@ -2327,6 +2351,7 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
         autoApprove: false,
         webOff: false,
         thinking: undefined,
+        permissionMode: undefined,
       };
       terminals.set(key, live);
       const current = live;

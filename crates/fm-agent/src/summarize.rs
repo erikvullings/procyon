@@ -80,6 +80,11 @@ impl<I: Send + 'static> TypedTool<I> for SummarizeFile {
         ToolEffect::Exclusive
     }
 
+    fn class(&self) -> crate::policy::ToolClass {
+        // It only reads a file and asks a model about it.
+        crate::policy::ToolClass::Read
+    }
+
     async fn run_typed(&self, ctx: &ToolContext<'_>, args: SummarizeFileArgs) -> ToolOutcome<I> {
         let path = args.path.trim();
         let step = format!("Summarised {path}");

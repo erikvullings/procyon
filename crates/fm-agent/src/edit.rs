@@ -15,6 +15,8 @@ use crate::tool::{ToolContext, ToolEffect, ToolOutcome, TypedTool};
 
 /// Longest replacement text, in bytes.
 pub const MAX_EDIT_TEXT_BYTES: usize = 64 * 1024;
+/// Most edits one `multi_edit` call makes.
+pub const MAX_EDITS_PER_CALL: usize = 50;
 /// Largest file an edit may change, in bytes.
 pub const MAX_EDITED_FILE_BYTES: usize = 1024 * 1024;
 
@@ -65,7 +67,7 @@ fn closest_hint(closest: Option<&(usize, String)>) -> String {
 }
 
 /// The tier that matched the requested text.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum EditMatch {
     /// Verbatim replacement.
     Exact,
@@ -318,6 +320,14 @@ impl<I: Send + 'static> TypedTool<I> for EditFile {
         ToolEffect::Exclusive
     }
 
+    fn class(&self) -> crate::policy::ToolClass {
+        crate::policy::ToolClass::Edit
+    }
+
+    fn asks_person(&self) -> bool {
+        true
+    }
+
     fn footprint(&self, args: &EditFileArgs) -> Footprint {
         Footprint::writing(args.path.trim())
     }
@@ -325,12 +335,8 @@ impl<I: Send + 'static> TypedTool<I> for EditFile {
     async fn run_typed(&self, ctx: &ToolContext<'_>, args: EditFileArgs) -> ToolOutcome<I> {
         let path = args.path.trim();
         let step = format!("Could not edit {path}");
-        if path.is_empty() {
-            return ToolOutcome::error("Edit a file", "path must not be empty.");
-        }
-        let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
-        if is_secret_name(name) {
-            return ToolOutcome::error(step, format!("{path} may hold secrets and is not edited."));
+        if let Err(error) = check_edited_path(path) {
+            return ToolOutcome::error(step, error);
         }
         let old_text = args.old_text.unwrap_or_default();
         let prepend = args.prepend.unwrap_or_default();
@@ -346,14 +352,8 @@ impl<I: Send + 'static> TypedTool<I> for EditFile {
                 "Supply old_text for replacement or prepend: true to insert at the start. To create a file, use write_file.",
             );
         }
-        if old_text.len() > MAX_EDIT_TEXT_BYTES || args.new_text.len() > MAX_EDIT_TEXT_BYTES {
-            return ToolOutcome::error(
-                step,
-                format!(
-                    "old_text and new_text may be at most {} KiB each; split the change.",
-                    MAX_EDIT_TEXT_BYTES / 1024
-                ),
-            );
+        if let Err(error) = check_edit_sizes(&old_text, &args.new_text) {
+            return ToolOutcome::error(step, error);
         }
         let Some(changes) = ctx.changes else {
             return ToolOutcome::error(step, "changing files is turned off.");
@@ -370,6 +370,140 @@ impl<I: Send + 'static> TypedTool<I> for EditFile {
             )
             .await
             .into()
+    }
+}
+
+/// Refuses an empty path and one whose name looks like it holds secrets.
+fn check_edited_path(path: &str) -> Result<(), String> {
+    if path.is_empty() {
+        return Err("path must not be empty.".to_owned());
+    }
+    let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
+    if is_secret_name(name) {
+        return Err(format!("{path} may hold secrets and is not edited."));
+    }
+    Ok(())
+}
+
+fn check_edit_sizes(old_text: &str, new_text: &str) -> Result<(), String> {
+    if old_text.len() > MAX_EDIT_TEXT_BYTES || new_text.len() > MAX_EDIT_TEXT_BYTES {
+        return Err(format!(
+            "old_text and new_text may be at most {} KiB each; split the change.",
+            MAX_EDIT_TEXT_BYTES / 1024
+        ));
+    }
+    Ok(())
+}
+
+/// Applies `edits` one after the other to `content`; the first that fails stops them all, so the
+/// file is changed by all of them or by none (task 0393). The error names the edit, counted from 1.
+pub fn apply_edits(content: &str, edits: &[EditRequest]) -> Result<(String, EditMatch), String> {
+    let mut text = content.to_owned();
+    let mut loosest = EditMatch::Exact;
+    for (index, edit) in edits.iter().enumerate() {
+        let (next, tier) = match_edit(&text, edit).map_err(|error| match edits.len() {
+            1 => error.to_string(),
+            count => format!("edit {} of {count}: {error}", index + 1),
+        })?;
+        text = next;
+        loosest = loosest.max(tier);
+    }
+    Ok((text, loosest))
+}
+
+/// One replacement of a `multi_edit` call.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub(crate) struct OneEdit {
+    /// The exact text to replace, as it reads after the edits before this one.
+    old_text: String,
+    /// The text that replaces it.
+    new_text: String,
+    /// Replace every occurrence instead of exactly one.
+    replace_all: Option<bool>,
+}
+
+/// The arguments of `multi_edit`.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct MultiEditArgs {
+    /// File relative to the working folder.
+    path: String,
+    /// The replacements, applied in order; each sees the text the ones before it left.
+    edits: Vec<OneEdit>,
+}
+
+/// Several replacements in one existing file, applied together or not at all; the host shows the
+/// combined change and asks the person once.
+pub struct MultiEdit;
+
+#[async_trait]
+impl<I: Send + 'static> TypedTool<I> for MultiEdit {
+    type Args = MultiEditArgs;
+
+    fn argument_aliases(&self) -> &'static [(&'static str, &'static [&'static str])] {
+        &[("path", &["file_path", "filename"])]
+    }
+
+    fn name(&self) -> &'static str {
+        "multi_edit"
+    }
+
+    fn description(&self) -> &'static str {
+        "Makes several replacements in one existing text file at once: send path and edits, a \
+         list of {old_text, new_text, replace_all?}. They apply in order, each to the text the \
+         ones before left, and either all apply or none does. Prefer it to several edit_file \
+         calls on the same file. The host may show the combined diff for approval."
+    }
+
+    fn effect(&self) -> ToolEffect {
+        ToolEffect::Exclusive
+    }
+
+    fn class(&self) -> crate::policy::ToolClass {
+        crate::policy::ToolClass::Edit
+    }
+
+    fn asks_person(&self) -> bool {
+        true
+    }
+
+    fn footprint(&self, args: &MultiEditArgs) -> Footprint {
+        Footprint::writing(args.path.trim())
+    }
+
+    async fn run_typed(&self, ctx: &ToolContext<'_>, args: MultiEditArgs) -> ToolOutcome<I> {
+        let path = args.path.trim();
+        let step = format!("Could not edit {path}");
+        if let Err(error) = check_edited_path(path) {
+            return ToolOutcome::error(step, error);
+        }
+        if args.edits.is_empty() || args.edits.len() > MAX_EDITS_PER_CALL {
+            return ToolOutcome::error(
+                step,
+                format!("send between 1 and {MAX_EDITS_PER_CALL} edits."),
+            );
+        }
+        let mut edits = Vec::with_capacity(args.edits.len());
+        for (index, edit) in args.edits.into_iter().enumerate() {
+            if edit.old_text.is_empty() {
+                return ToolOutcome::error(
+                    step,
+                    format!("edit {}: old_text must not be empty.", index + 1),
+                );
+            }
+            if let Err(error) = check_edit_sizes(&edit.old_text, &edit.new_text) {
+                return ToolOutcome::error(step, format!("edit {}: {error}", index + 1));
+            }
+            edits.push(EditRequest {
+                path: path.to_owned(),
+                old_text: edit.old_text,
+                new_text: edit.new_text,
+                replace_all: edit.replace_all.unwrap_or(false),
+            });
+        }
+        let Some(changes) = ctx.changes else {
+            return ToolOutcome::error(step, "changing files is turned off.");
+        };
+        changes.edit_many(ctx, path, edits).await.into()
     }
 }
 

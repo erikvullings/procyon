@@ -1268,3 +1268,180 @@ async fn calls_before_the_answer_in_one_reply_run_and_calls_after_it_do_not() {
         "{results:?}"
     );
 }
+
+/// File changes that only remember whether each call came approved by the policy (task 0391).
+#[derive(Default)]
+struct ApprovedEdits(std::sync::Mutex<Vec<(String, bool)>>);
+
+#[async_trait]
+impl crate::FileChanges for ApprovedEdits {
+    async fn edit(&self, ctx: &ToolContext<'_>, request: crate::EditRequest) -> ToolOutput {
+        self.0.lock().unwrap().push((request.path, ctx.approved));
+        ToolOutput::new("Edited", "Edited.")
+    }
+
+    async fn create(&self, ctx: &ToolContext<'_>, name: &str, _content: &str) -> ToolOutput {
+        self.0.lock().unwrap().push((name.to_owned(), ctx.approved));
+        ToolOutput::new("Created", format!("Created {name}."))
+    }
+}
+
+/// A gate that answers every question the same, and counts them.
+struct FixedGate(bool, AtomicUsize);
+
+#[async_trait]
+impl crate::PermissionGate for FixedGate {
+    async fn allow(&self, _ctx: &ToolContext<'_>, request: crate::PermissionRequest<'_>) -> bool {
+        assert_eq!(request.subjects, ["notes/plan.md"]);
+        self.1.fetch_add(1, Ordering::SeqCst);
+        self.0
+    }
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct LookArgs {
+    /// The file.
+    path: String,
+}
+
+/// A read-only tool that does not ask the person by itself.
+struct Look;
+
+#[async_trait]
+impl TypedTool<Approval> for Look {
+    type Args = LookArgs;
+    fn name(&self) -> &'static str {
+        "look"
+    }
+    fn description(&self) -> &'static str {
+        "Looks at a file."
+    }
+    fn effect(&self) -> ToolEffect {
+        ToolEffect::ReadOnly
+    }
+    fn footprint(&self, args: &LookArgs) -> Footprint {
+        Footprint::reading(&args.path)
+    }
+    async fn run_typed(&self, _: &ToolContext<'_>, args: LookArgs) -> ToolOutcome<Approval> {
+        ToolOutcome::output("Looked", format!("Saw {}.", args.path))
+    }
+}
+
+const EDIT_A: &str = r#"TOOL {"tool":"edit_file","path":"a.md","old_text":"x","new_text":"y"}"#;
+
+async fn edit_with(policy: crate::Policy) -> (ScriptedModel, Vec<(String, bool)>) {
+    let mut model = ScriptedModel::new(&[EDIT_A, "Done."]);
+    let mut registry = crate::ToolRegistry::<Approval>::new();
+    registry.register(Typed(crate::EditFile));
+    let skills = SkillCatalogue::default();
+    let edits = ApprovedEdits::default();
+    let ctx = ToolContext {
+        changes: Some(&edits),
+        ..ToolContext::new(&skills)
+    };
+    let options = TurnOptions {
+        policy: Some(policy),
+        ..TurnOptions::default()
+    };
+    let end = run_turn(&mut model, &registry, &ctx, &options, &mut |_| {}).await;
+    assert_eq!(end, Ok(TurnEnd::Answer("Done.".into())));
+    let seen = edits.0.lock().unwrap().clone();
+    (model, seen)
+}
+
+#[tokio::test]
+async fn plan_mode_refuses_edits_and_tells_the_model_why() {
+    let (model, seen) = edit_with(crate::Policy::with_mode(crate::PermissionMode::Plan)).await;
+    assert!(seen.is_empty(), "the edit never reached the host");
+    let results = model.results();
+    assert_eq!(results.len(), 1);
+    assert!(results[0].contains("plan mode is read-only"), "{results:?}");
+}
+
+#[tokio::test]
+async fn ask_mode_leaves_the_question_to_the_file_changes() {
+    let (_, seen) = edit_with(crate::Policy::with_mode(crate::PermissionMode::Ask)).await;
+    assert_eq!(seen, [("a.md".to_owned(), false)]);
+}
+
+#[tokio::test]
+async fn accept_edits_runs_edits_approved_unless_a_rule_asks() {
+    let (_, seen) = edit_with(crate::Policy::with_mode(crate::PermissionMode::AcceptEdits)).await;
+    assert_eq!(seen, [("a.md".to_owned(), true)]);
+    let (_, seen) = edit_with(crate::Policy {
+        mode: crate::PermissionMode::AcceptEdits,
+        rules: vec![crate::PermissionRule {
+            tool: "edit_file".to_owned(),
+            pattern: Some("*.md".to_owned()),
+            permission: crate::Permission::Ask,
+        }],
+    })
+    .await;
+    assert_eq!(seen, [("a.md".to_owned(), false)]);
+}
+
+#[tokio::test]
+async fn no_policy_leaves_every_decision_to_the_tools() {
+    let mut model = ScriptedModel::new(&[EDIT_A, "Done."]);
+    let mut registry = crate::ToolRegistry::<Approval>::new();
+    registry.register(Typed(crate::EditFile));
+    let skills = SkillCatalogue::default();
+    let edits = ApprovedEdits::default();
+    let ctx = ToolContext {
+        changes: Some(&edits),
+        ..ToolContext::new(&skills)
+    };
+    run_turn(
+        &mut model,
+        &registry,
+        &ctx,
+        &TurnOptions::default(),
+        &mut |_| {},
+    )
+    .await
+    .unwrap();
+    assert_eq!(*edits.0.lock().unwrap(), [("a.md".to_owned(), false)]);
+}
+
+async fn look_with(gate: Option<&FixedGate>) -> ScriptedModel {
+    let mut model =
+        ScriptedModel::new(&[r#"TOOL {"tool":"look","path":"notes/plan.md"}"#, "Done."]);
+    let mut registry = crate::ToolRegistry::<Approval>::new();
+    registry.register(Typed(Look));
+    let skills = SkillCatalogue::default();
+    let ctx = ToolContext {
+        permission_gate: gate.map(|gate| gate as &dyn crate::PermissionGate),
+        ..ToolContext::new(&skills)
+    };
+    let options = TurnOptions {
+        policy: Some(crate::Policy {
+            mode: crate::PermissionMode::Auto,
+            rules: vec![crate::PermissionRule {
+                tool: "look".to_owned(),
+                pattern: Some("notes/*".to_owned()),
+                permission: crate::Permission::Ask,
+            }],
+        }),
+        ..TurnOptions::default()
+    };
+    run_turn(&mut model, &registry, &ctx, &options, &mut |_| {})
+        .await
+        .unwrap();
+    model
+}
+
+#[tokio::test]
+async fn an_ask_rule_on_a_tool_that_does_not_ask_goes_through_the_gate() {
+    let yes = FixedGate(true, AtomicUsize::new(0));
+    assert_eq!(
+        look_with(Some(&yes)).await.results(),
+        ["Saw notes/plan.md."]
+    );
+    assert_eq!(yes.1.load(Ordering::SeqCst), 1);
+    let no = FixedGate(false, AtomicUsize::new(0));
+    let refused = look_with(Some(&no)).await;
+    assert!(refused.results()[0].contains("did not allow look"));
+    // Without a gate the call cannot be approved, so it does not run.
+    let without = look_with(None).await;
+    assert!(without.results()[0].contains("did not allow look"));
+}
