@@ -8,10 +8,15 @@ license.workspace = true
 
 [features]
 default = []
+# Evaluation and qualification harnesses (`knowledge_evaluation`, `semantic_evaluation`,
+# `semantic_production_evaluation`). Nothing at runtime uses them, so application and release
+# builds leave them out. Tests, examples and `clippy --all-targets` always enable them through
+# the self dev-dependency below; turn this on explicitly only to depend on them from elsewhere.
+evaluation = []
 # Runs the knowledge-retrieval evaluation over the real native Zvec dense and
 # full-text indexes. Off by default: the official SDK dynamically links Zvec and
 # downloads a native artifact at build time unless ZVEC_LIB_DIR is supplied.
-zvec = ["fm-semantic-worker/zvec"]
+zvec = ["evaluation", "fm-semantic-worker/zvec"]
 # Opt-in installed-worker integration probe; normal application builds stay E5-only.
 gemma-native = ["fm-semantic-worker/gemma-native"]
 
@@ -112,3 +117,7 @@ tempfile.workspace = true
 sysinfo = "0.39.6"
 tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 zip.workspace = true
+
+# Enables `evaluation` for tests, examples and `--all-targets` builds only, never for a plain
+# library or release build.
+fm-application = { path = ".", features = ["evaluation"] }

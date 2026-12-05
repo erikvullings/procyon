@@ -49,6 +49,7 @@ mod image_summary;
 pub mod knowledge;
 mod knowledge_answer;
 pub mod knowledge_dsl;
+#[cfg(feature = "evaluation")]
 pub mod knowledge_evaluation;
 mod knowledge_evidence_cache;
 mod knowledge_mapping;
@@ -94,6 +95,7 @@ mod search_comparison_coordinator;
 pub mod semantic;
 pub mod semantic_component_mapping;
 pub mod semantic_components;
+#[cfg(feature = "evaluation")]
 pub mod semantic_evaluation;
 pub mod semantic_hardening;
 pub mod semantic_indexing;
@@ -103,6 +105,7 @@ pub mod semantic_library_mapping;
 pub mod semantic_model_change;
 pub mod semantic_ocr;
 pub mod semantic_ocr_mapping;
+#[cfg(feature = "evaluation")]
 pub mod semantic_production_evaluation;
 mod semantic_residency;
 pub mod semantic_vocabulary;
