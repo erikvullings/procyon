@@ -1420,6 +1420,81 @@ mod tests {
         }
     }
 
+    /// A scripted model whose endpoint reports token counts: 100 in and 10 out per call.
+    struct Counting(Scripted);
+
+    #[async_trait]
+    impl ChatGenerator for Counting {
+        async fn accepts_images(&self, role: LlmRole) -> Result<bool, LlmProfileError> {
+            self.0.accepts_images(role).await
+        }
+
+        async fn generate_for_role(
+            &self,
+            role: LlmRole,
+            generation: LlmChatGeneration,
+            cancellation: &CancellationToken,
+            on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+        ) -> Result<String, LlmProfileError> {
+            self.0
+                .generate_for_role(role, generation, cancellation, on_delta)
+                .await
+        }
+
+        async fn generate_for_role_counted(
+            &self,
+            role: LlmRole,
+            generation: LlmChatGeneration,
+            cancellation: &CancellationToken,
+            on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+        ) -> Result<(String, Option<fm_agent::TokenUsage>), LlmProfileError> {
+            let calls = self.0.seen.lock().unwrap().len() as u64 + 1;
+            let text = self
+                .generate_for_role(role, generation, cancellation, on_delta)
+                .await?;
+            let usage = fm_agent::TokenUsage {
+                input: 100 * calls,
+                output: 10,
+                cached: 0,
+            };
+            Ok((text, Some(usage)))
+        }
+    }
+
+    #[tokio::test]
+    async fn the_tokens_a_reply_used_stay_with_its_steps() {
+        let (_directory, conversations) = store();
+        let workspace = Uuid::new_v4();
+        let id = conversations.create(workspace).unwrap().id;
+        let folder = tempdir().unwrap();
+        std::fs::write(folder.path().join("a.txt"), "alpha").unwrap();
+        let mut providers = fm_vfs::ProviderRegistry::new();
+        providers.register(std::sync::Arc::new(
+            fm_vfs_local::LocalFileSystemProvider::new(),
+        ));
+        let generator = Counting(scripted(&[
+            r#"TOOL {"tool":"read_file","path":"a.txt"}"#,
+            "Alpha.",
+        ]));
+        ChatService::default()
+            .stream(
+                &generator,
+                &conversations,
+                Some(&local_tooling(&providers)),
+                folder_request(workspace, id, folder.path()),
+                &mut |_| {},
+            )
+            .await;
+        let saved = conversations.get(workspace, id).unwrap();
+        assert_eq!(
+            saved.messages[1].steps,
+            vec![
+                "Read a.txt".to_owned(),
+                "Tokens: 300 in, 20 out; 2 model calls, context up to 200".to_owned()
+            ]
+        );
+    }
+
     fn scripted(answers: &[&'static str]) -> Scripted {
         Scripted {
             answers: StdMutex::new(answers.iter().copied().collect()),

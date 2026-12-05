@@ -227,11 +227,6 @@ pub enum TerminalAssistEventDto {
         /// Whether the file is new.
         created: bool,
     },
-    /// What the model calls of this request used so far (task 0398). Not part of the answer.
-    Usage {
-        /// The tokens.
-        usage: crate::UsageDto,
-    },
 }
 
 /// A saved assistant session, for `/resume` (task 0354).

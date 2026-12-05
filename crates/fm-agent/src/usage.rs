@@ -54,38 +54,78 @@ pub struct UsageReport {
     pub estimated: bool,
 }
 
+/// What the model calls of one turn used, for the line shown with the answer: how many calls,
+/// the tokens they used, and how full the context got at most.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct UsageTally {
+    /// Model calls so far.
+    pub calls: u32,
+    /// Their tokens, summed.
+    pub total: TokenUsage,
+    /// The largest conversation any call sent, as the provider counted it.
+    pub peak_input: u64,
+    /// Some call reported nothing, so `total` only estimates its output.
+    pub estimated: bool,
+}
+
+impl UsageTally {
+    /// Counts one more call.
+    pub fn add(&mut self, report: &UsageReport) {
+        self.calls += 1;
+        self.total = report.turn;
+        self.peak_input = self.peak_input.max(report.call.input);
+        self.estimated |= report.estimated;
+    }
+
+    /// The summary line, or `None` when no call ran or the provider reported nothing. For example `Tokens: 12,340 in (9,000
+    /// cached), 410 out; 3 model calls, context up to 5,100`.
+    #[must_use]
+    pub fn line(&self) -> Option<String> {
+        if self.calls == 0 {
+            return None;
+        }
+        let calls = format!(
+            "{} model call{}",
+            self.calls,
+            if self.calls == 1 { "" } else { "s" }
+        );
+        // Only the loop's own guess at the output: not worth a line.
+        if self.total.input == 0 {
+            return None;
+        }
+        let cached = if self.total.cached > 0 {
+            format!(" ({} cached)", grouped(self.total.cached))
+        } else {
+            String::new()
+        };
+        Some(format!(
+            "Tokens: {} in{cached}, {} out; {calls}, context up to {}",
+            grouped(self.total.input),
+            grouped(self.total.output),
+            grouped(self.peak_input)
+        ))
+    }
+}
+
+/// `12340` as `12,340`.
+fn grouped(value: u64) -> String {
+    let digits = value.to_string();
+    let mut out = String::new();
+    for (index, digit) in digits.chars().enumerate() {
+        if index > 0 && (digits.len() - index).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
+}
+
 /// Whether a prompt of `prompt_tokens` takes more than [`COMPACT_AT_PERCENT`] of `window`
 /// tokens: the same threshold as [`needs_compaction`](crate::needs_compaction), on the
 /// provider's own count.
 #[must_use]
 pub fn needs_compaction_by_tokens(prompt_tokens: u64, window: u64) -> bool {
     window > 0 && prompt_tokens > window / 100 * COMPACT_AT_PERCENT as u64
-}
-
-/// What a model call costs, from a per-profile price table (units per million tokens; the
-/// currency is the person's).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
-pub struct PriceTable {
-    /// Per million input tokens that were not cached.
-    pub input_per_million: f64,
-    /// Per million output tokens.
-    pub output_per_million: f64,
-    /// Per million cached input tokens; `None` charges them as input.
-    pub cached_per_million: Option<f64>,
-}
-
-impl PriceTable {
-    /// The cost of `usage`.
-    #[must_use]
-    pub fn cost(&self, usage: TokenUsage) -> f64 {
-        let cached = usage.cached.min(usage.input);
-        let cached_rate = self.cached_per_million.unwrap_or(self.input_per_million);
-        let per_million = 1_000_000.0;
-        ((usage.input - cached) as f64 * self.input_per_million
-            + cached as f64 * cached_rate
-            + usage.output as f64 * self.output_per_million)
-            / per_million
-    }
 }
 
 #[cfg(test)]
@@ -120,17 +160,44 @@ mod tests {
     }
 
     #[test]
-    fn the_price_table_charges_cached_input_at_its_own_rate() {
-        let table = PriceTable {
-            input_per_million: 3.0,
-            output_per_million: 15.0,
-            cached_per_million: Some(0.3),
+    fn the_tally_reads_as_one_line() {
+        let mut tally = UsageTally::default();
+        assert_eq!(tally.line(), None);
+        let first = TokenUsage {
+            input: 5_100,
+            output: 40,
+            cached: 0,
         };
-        let usage = TokenUsage {
-            input: 1_000_000,
-            output: 100_000,
-            cached: 500_000,
+        let second = TokenUsage {
+            input: 7_240,
+            output: 370,
+            cached: 5_000,
         };
-        assert!((table.cost(usage) - (1.5 + 0.15 + 1.5)).abs() < 1e-9);
+        tally.add(&UsageReport {
+            call: first,
+            turn: first,
+            estimated: false,
+        });
+        tally.add(&UsageReport {
+            call: second,
+            turn: first.plus(second),
+            estimated: false,
+        });
+        assert_eq!(
+            tally.line().unwrap(),
+            "Tokens: 12,340 in (5,000 cached), 410 out; 2 model calls, context up to 7,240"
+        );
+        let mut guessed = UsageTally::default();
+        let out = TokenUsage {
+            input: 0,
+            output: 12,
+            cached: 0,
+        };
+        guessed.add(&UsageReport {
+            call: out,
+            turn: out,
+            estimated: true,
+        });
+        assert_eq!(guessed.line(), None);
     }
 }

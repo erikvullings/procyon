@@ -499,9 +499,15 @@ async fn ask_turn(
         cancellation: CancellationToken::new(),
         stopped: Some(Box::new(|| sessions.is_cancelled(&id))),
     };
+    let mut tally = fm_agent::UsageTally::default();
     let end = session
         .run(generator, &mut turn, scope, &mut |event| {
             on_event(match event {
+                // Counted for the line shown after the turn; the terminal draws no live meter.
+                TurnEvent::Usage(report) => {
+                    tally.add(&report);
+                    return;
+                }
                 TurnEvent::Line(text) => TerminalAssistEventDto::Line { text },
                 TurnEvent::Step(text)
                 | TurnEvent::LoopStopped(text)
@@ -513,15 +519,17 @@ async fn ask_turn(
                 TurnEvent::Progress(text) => TerminalAssistEventDto::Progress { text },
                 TurnEvent::Steered(text) => TerminalAssistEventDto::Steered { text },
                 TurnEvent::FileChanged(change) => file_changed_event(&change),
-                TurnEvent::Usage(report) => TerminalAssistEventDto::Usage {
-                    usage: crate::chat_agent::usage_dto(report),
-                },
                 TurnEvent::Approval(approval) => TerminalAssistEventDto::Approval {
                     approval: approval_dto(&approval),
                 },
             });
         })
         .await?;
+    // What the turn used, kept with its steps: counts show where the context goes (task 0398).
+    if let Some(line) = tally.line() {
+        steps.push(line.clone());
+        on_event(TerminalAssistEventDto::Step { text: line });
+    }
     let interrupt = match end {
         TurnEnd::Answer(text) | TurnEnd::LoopStopped(text) => return Ok(stopped(text, steps)),
         TurnEnd::EmptyReply => return Err(ChatFailureDto::Empty),
@@ -1241,11 +1249,7 @@ mod tests {
             &sessions,
             None,
             ask_request("t1", "summarise paper.md", dir.path()),
-            &mut |event| {
-                if !matches!(event, TerminalAssistEventDto::Usage { .. }) {
-                    events.push(event);
-                }
-            },
+            &mut |event| events.push(event),
         )
         .await
         .unwrap();
@@ -1505,11 +1509,7 @@ mod tests {
             &sessions,
             None,
             follow,
-            &mut |event| {
-                if !matches!(event, TerminalAssistEventDto::Usage { .. }) {
-                    events.push(event);
-                }
-            },
+            &mut |event| events.push(event),
         )
         .await
         .unwrap();
@@ -1541,11 +1541,7 @@ mod tests {
             &sessions,
             None,
             ask_request("t", "and now?", dir.path()),
-            &mut |event| {
-                if !matches!(event, TerminalAssistEventDto::Usage { .. }) {
-                    events.push(event);
-                }
-            },
+            &mut |event| events.push(event),
         )
         .await
         .unwrap();
@@ -1925,11 +1921,7 @@ mod tests {
             &sessions,
             None,
             ask_request("t1", "what is here?", dir.path()),
-            &mut |event| {
-                if !matches!(event, TerminalAssistEventDto::Usage { .. }) {
-                    events.push(event);
-                }
-            },
+            &mut |event| events.push(event),
         )
         .await
         .unwrap();
@@ -1963,25 +1955,20 @@ mod tests {
             &sessions,
             None,
             ask_request("t1", "show", dir.path()),
-            &mut |event| {
-                if !matches!(event, TerminalAssistEventDto::Usage { .. }) {
-                    events.push(event);
-                }
-            },
+            &mut |event| events.push(event),
         )
         .await
         .unwrap();
 
         let texts: Vec<String> = events
             .into_iter()
-            .filter_map(|event| match event {
+            .map(|event| match event {
                 TerminalAssistEventDto::Line { text }
                 | TerminalAssistEventDto::Step { text }
                 | TerminalAssistEventDto::Progress { text }
-                | TerminalAssistEventDto::Steered { text } => Some(text),
-                TerminalAssistEventDto::FileChanged { path, .. } => Some(path),
-                TerminalAssistEventDto::Approval { approval } => Some(approval.path),
-                TerminalAssistEventDto::Usage { .. } => None,
+                | TerminalAssistEventDto::Steered { text } => text,
+                TerminalAssistEventDto::FileChanged { path, .. } => path,
+                TerminalAssistEventDto::Approval { approval } => approval.path,
             })
             .collect();
         assert_eq!(texts, ["Config:", "{\"name\": \"x\"}", "that is all"]);

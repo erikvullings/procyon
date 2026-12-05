@@ -174,7 +174,7 @@ pub use self::turn::{
     announces_more_work, run_structured_turn, run_turn,
 };
 pub use self::usage::{
-    PriceTable, TokenUsage, UsageReport, estimate_tokens, needs_compaction_by_tokens,
+    TokenUsage, UsageReport, UsageTally, estimate_tokens, needs_compaction_by_tokens,
 };
 pub use self::web::{MAX_PAGE_TEXT_BYTES, WebAccess, WebError, WebFetch, WebPage, url_problem};
 

@@ -5,7 +5,6 @@
 import type { ChatFailureDto } from './chatFailureDto.ts';
 import type { FileApprovalDto } from './fileApprovalDto.ts';
 import type { NoteProposalDto } from './noteProposalDto.ts';
-import type { UsageDto } from './usageDto.ts';
 
 /**
  * One event of a streamed chat reply: fragments as they arrive, then exactly one final event.
@@ -48,10 +47,6 @@ export type ChatReplyEventDto = {
      */
   removed: number;
   type: 'fileChanged';
-} | {
-  type: 'usage';
-  /** The tokens. */
-  usage: UsageDto;
 } | {
   /** Reply text. */
   text: string;

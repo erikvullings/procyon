@@ -10,11 +10,9 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use fm_agent::{
     Message, NotesAccess, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec, TurnEnd, TurnEvent,
-    TurnHost, UsageReport, fit_messages, truncate_to_bytes,
+    TurnHost, fit_messages, truncate_to_bytes,
 };
-use fm_transport_dto::{
-    ChatFailureDto, ChatReplyEventDto, NoteProposalDto, TokenUsageDto, UsageDto,
-};
+use fm_transport_dto::{ChatFailureDto, ChatReplyEventDto, NoteProposalDto};
 use fm_vfs::ProviderRegistry;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -212,6 +210,7 @@ pub(crate) async fn run(
         cancellation: input.cancellation.clone(),
         stopped: None,
     };
+    let mut tally = fm_agent::UsageTally::default();
     let end = session
         .run(generator, &mut turn, scope, &mut |event| {
             on_event(match event {
@@ -233,9 +232,11 @@ pub(crate) async fn run(
                 TurnEvent::Approval(approval) => ChatReplyEventDto::Approval {
                     approval: approval_dto(&approval),
                 },
-                TurnEvent::Usage(report) => ChatReplyEventDto::Usage {
-                    usage: usage_dto(report),
-                },
+                // Counted for the line saved with the reply (task 0398).
+                TurnEvent::Usage(report) => {
+                    tally.add(&report);
+                    return;
+                }
                 TurnEvent::FileChanged(change) => {
                     let (added, removed) = line_counts(&change);
                     ChatReplyEventDto::FileChanged {
@@ -249,6 +250,12 @@ pub(crate) async fn run(
             });
         })
         .await?;
+    // What the turn used, kept with the reply's steps: counts show where the context goes
+    // (task 0398).
+    if let Some(line) = tally.line() {
+        steps.push(line.clone());
+        on_event(ChatReplyEventDto::Step { text: line });
+    }
     let end = match end {
         TurnEnd::Answer(text) | TurnEnd::LoopStopped(text) => AgentEnd::Answer(text),
         TurnEnd::EmptyReply => return Err(ChatFailureDto::Empty),
@@ -261,20 +268,6 @@ pub(crate) async fn run(
         steps,
         exchanges: saved_exchanges(turn.exchanges),
     })
-}
-
-/// A usage report for the person (task 0398).
-pub(crate) fn usage_dto(report: UsageReport) -> UsageDto {
-    let tokens = |usage: fm_agent::TokenUsage| TokenUsageDto {
-        input: usage.input,
-        output: usage.output,
-        cached: usage.cached,
-    };
-    UsageDto {
-        call: tokens(report.call),
-        turn: tokens(report.turn),
-        estimated: report.estimated,
-    }
 }
 
 /// The exchanges worth saving with a reply: the calls and their results, without the final answer

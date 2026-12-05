@@ -202,31 +202,6 @@ pub enum ChatFailureDto {
     ReplyCutOff,
 }
 
-/// Tokens a model call or a turn used (task 0398).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct TokenUsageDto {
-    /// Tokens sent to the model (the whole conversation).
-    pub input: u64,
-    /// Tokens the model wrote.
-    pub output: u64,
-    /// Of `input`, the tokens the provider served from its prompt cache.
-    pub cached: u64,
-}
-
-/// What the model calls of a turn used so far (task 0398), sent after every call.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct UsageDto {
-    /// The call that just finished: its input is the size of the conversation now (the context
-    /// fill), when the provider reported it.
-    pub call: TokenUsageDto,
-    /// All calls of the turn so far.
-    pub turn: TokenUsageDto,
-    /// The provider reported nothing: only the output is estimated and the input is `0`.
-    pub estimated: bool,
-}
-
 /// One event of a streamed chat reply: fragments as they arrive, then exactly one final event.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -270,11 +245,6 @@ pub enum ChatReplyEventDto {
         removed: u32,
         /// Whether the file is new.
         created: bool,
-    },
-    /// What the model calls of this reply used so far (task 0398). Not saved with the reply.
-    Usage {
-        /// The tokens.
-        usage: UsageDto,
     },
     /// The whole reply, saved with the conversation. It replaces the fragments.
     Done {
