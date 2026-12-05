@@ -3,7 +3,7 @@ import type { ClipboardState } from '../features/clipboard/clipboard';
 import { emptyClipboard } from '../features/clipboard/clipboard';
 import { getSelectedEntriesOrCursor } from '../features/selection/selection';
 import { t } from '../i18n';
-import { type FunctionKeyModifiers, hasPrimaryModifier } from '../keybindings/dispatcher';
+import { type FunctionKeyModifiers, hasFunctionKeyLayerModifier } from '../keybindings/dispatcher';
 import type { Location, PaneId } from '../models';
 import { applyAppPatches, clipboardPatch } from '../state';
 import {
@@ -75,7 +75,7 @@ export function createMiscWiring(shellState: ShellState, core: MiscCore) {
 
   function updateFunctionKeyModifiers(event: KeyboardEvent): void {
     const next: FunctionKeyModifiers = {
-      primary: hasPrimaryModifier(event, shellState.platform),
+      primary: hasFunctionKeyLayerModifier(event, shellState.platform),
       alt: event.altKey,
       shift: event.shiftKey,
     };

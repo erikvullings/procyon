@@ -364,6 +364,7 @@ export const pl = {
     externalEdit: 'Edytuj zewnętrznie',
     openWith: 'Otwórz za pomocą…',
     quickLook: 'Quick Look',
+    lightbox: 'Lightbox',
     revealInSystemFileManager: 'Pokaż w systemowym menedżerze plików',
     openTerminal: 'Otwórz terminal tutaj',
     openTerminalWith: 'Otwórz terminal za pomocą…',
@@ -3058,6 +3059,7 @@ export const pl = {
       'wyświetl pytania tej sesji lub rozpocznij nową sesję przed jednym z nich (/fork 2)',
     forkList: 'Pytania w tej sesji:',
     forkNone: 'W tej sesji nie ma jeszcze pytań.',
+    rewindTooltip: 'Przywróć pliki zmienione przez asystenta',
     slashHelpRewind: 'przywraca pliki zmienione przez asystenta, od wybranego pytania (/rewind 2)',
     rewindNone: 'Asystent nie zmienił w tej sesji żadnych plików.',
     rewindList: 'Pytania, przy których asystent zmienił pliki; /rewind <n> je przywraca:',
@@ -4651,4 +4653,3 @@ export const pl = {
     applied: '„{name}”: rozpoczęto operacje ({count}).',
   },
 } as const satisfies LocalisedCatalogue<EnglishCatalogue>;
-    rewindTooltip: 'Przywróć pliki zmienione przez asystenta',

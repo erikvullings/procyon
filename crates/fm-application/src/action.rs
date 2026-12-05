@@ -263,6 +263,20 @@ fn core_actions(capabilities: PlatformCapabilities) -> Vec<ActionDescriptor> {
             ActionContextRequirements::single_selection(),
         ),
         core_action(
+            "core.lightbox",
+            "Lightbox",
+            "fileOperations",
+            vec![KeyChord {
+                key: "F3".to_owned(),
+                shift: true,
+                ..KeyChord::default()
+            }],
+            // Handled by the frontend (it opens the viewer as a full-window gallery of the
+            // folder's images and video), so like `core.view` it is never platform-gated and the
+            // generic backend invoke has no effect.
+            ActionContextRequirements::single_selection(),
+        ),
+        core_action(
             "core.calculateFolderSize",
             "Calculate Folder Size",
             "fileOperations",
@@ -339,14 +353,7 @@ fn core_actions(capabilities: PlatformCapabilities) -> Vec<ActionDescriptor> {
             "core.quickLook",
             "Quick Look",
             "fileOperations",
-            vec![
-                primary("y"),
-                KeyChord {
-                    key: "F3".to_owned(),
-                    shift: true,
-                    ..KeyChord::default()
-                },
-            ],
+            vec![primary("y")],
             capability_gated_single_selection(quick_look_available),
         ),
         core_action(
@@ -1083,6 +1090,7 @@ mod tests {
         for expected in [
             "core.open",
             "core.view",
+            "core.lightbox",
             "core.calculateFolderSize",
             "core.edit",
             "core.parent",
@@ -1511,7 +1519,7 @@ mod tests {
     }
 
     #[test]
-    fn quick_look_is_capability_gated_and_uses_finder_and_f3_shortcuts() {
+    fn quick_look_is_capability_gated_and_uses_the_finder_shortcut() {
         let unavailable = ActionRegistry::with_core_actions(PlatformCapabilities::empty());
         let action_id = ActionId::new("core.quickLook");
         let action = unavailable
@@ -1519,18 +1527,11 @@ mod tests {
             .expect("core.quickLook must be registered");
         assert_eq!(
             action.default_shortcuts,
-            vec![
-                KeyChord {
-                    key: "y".to_owned(),
-                    ctrl: true,
-                    ..KeyChord::default()
-                },
-                KeyChord {
-                    key: "F3".to_owned(),
-                    shift: true,
-                    ..KeyChord::default()
-                },
-            ]
+            vec![KeyChord {
+                key: "y".to_owned(),
+                ctrl: true,
+                ..KeyChord::default()
+            }]
         );
 
         let mut context = ActionInvocationContext::default();
@@ -1545,6 +1546,28 @@ mod tests {
         ActionRegistry::with_core_actions(PlatformCapabilities::QUICK_LOOK)
             .require_available(&action_id, &context)
             .expect("Quick Look must be available for one selection with its capability");
+    }
+
+    #[test]
+    fn lightbox_uses_shift_f3_and_is_never_platform_gated() {
+        let registry = ActionRegistry::with_core_actions(PlatformCapabilities::empty());
+        let action_id = ActionId::new("core.lightbox");
+        let action = registry
+            .get(&action_id)
+            .expect("core.lightbox must be registered");
+        assert_eq!(
+            action.default_shortcuts,
+            vec![KeyChord {
+                key: "F3".to_owned(),
+                shift: true,
+                ..KeyChord::default()
+            }]
+        );
+        let mut context = ActionInvocationContext::default();
+        context.selected_entry_ids.push(fm_domain::EntryId::new());
+        registry
+            .require_available(&action_id, &context)
+            .expect("the lightbox is an in-app feature available on every host");
     }
 
     #[test]

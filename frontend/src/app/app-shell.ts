@@ -2313,6 +2313,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.actionCommandController.invokeActionById(actionId, parameters, context),
     openViewer: (paneId, entry, initialSearch, openMetadata) =>
       previewWiring.openViewer(shellState.client, paneId, entry, initialSearch, openMetadata),
+    openLightbox: (paneId, entry) => previewWiring.openLightbox(shellState.client, paneId, entry),
     openEditor: (paneId, entry) => previewWiring.openEditor(shellState.client, paneId, entry),
     uninstallApplication: (paneId, entry) => uninstallApplication(shellState.client, paneId, entry),
     calculateFolderSize: (paneId, entry) => calculateFolderSize(shellState.client, paneId, entry),
@@ -2851,6 +2852,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       globalKeydownHandlerContext.uninstallApplication(paneId, entry),
     calculateFolderSize: (paneId, entry) =>
       globalKeydownHandlerContext.calculateFolderSize(paneId, entry),
+    openLightbox: (paneId, entry) => globalKeydownHandlerContext.openLightbox(paneId, entry),
     requestRename: (paneId, entryIds) => {
       const revision = (shellState.renameRequests.get(paneId)?.revision ?? 0) + 1;
       shellState.renameRequests.set(paneId, { revision, entryIds });

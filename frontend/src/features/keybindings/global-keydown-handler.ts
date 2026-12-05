@@ -77,9 +77,13 @@ export interface GlobalKeydownContext {
   getPlugins(): readonly PluginDescriptor[];
   clipboard(): ClipboardState;
   getFindFilesOpen(): boolean;
-  getViewer(
-    paneId: PaneId,
-  ): { readonly controller: FileViewerController; state: FileViewerState } | undefined;
+  getViewer(paneId: PaneId):
+    | {
+        readonly controller: FileViewerController;
+        readonly lightbox?: boolean;
+        state: FileViewerState;
+      }
+    | undefined;
   getArchiveCreateRequest(): ArchiveCreateRequest | undefined;
   getCreateDirectoryOpen(): boolean;
   getCreateFileOpen(): boolean;
@@ -142,6 +146,8 @@ export interface GlobalKeydownContext {
     openMetadata?: boolean,
     initialPage?: number,
   ): void;
+  /** Shift+F3: opens the entry in the gallery lightbox (task 0311). */
+  openLightbox(paneId: PaneId, entry: EntrySummary): void;
   openEditor(paneId: PaneId, entry: EntrySummary): void;
   /** Recursively sums a directory's total size and fills in its Size cell once known (task 0071's
    * Total Commander-style folder-size key, Ctrl+.). */
@@ -608,6 +614,7 @@ const ACTION_KEYDOWN_ROUTES = [
       const viewerPaneId = findOpenViewerPaneId(context);
       const viewer = viewerPaneId === undefined ? undefined : context.getViewer(viewerPaneId);
       if (viewerPaneId === undefined || viewer?.state.status !== 'ready') return false;
+      if (viewer.lightbox !== true) return false;
       const content = viewer.state.content;
       const media = content.kind === 'image' || content.kind === 'video';
       if (!media) return false;
@@ -635,7 +642,8 @@ const ACTION_KEYDOWN_ROUTES = [
         return false;
       const viewerPaneId = findOpenViewerPaneId(context);
       const viewer = viewerPaneId === undefined ? undefined : context.getViewer(viewerPaneId);
-      if (viewerPaneId === undefined || viewer === undefined) return false;
+      if (viewerPaneId === undefined || viewer === undefined || viewer.lightbox !== true)
+        return false;
       // Loading and failed items close too: the lightbox must never trap you.
       const kind =
         viewer.state.status === 'ready'
@@ -1919,7 +1927,19 @@ const ACTION_KEYDOWN_ROUTES = [
       return;
     },
   },
-  // Shift+F3 / Cmd+Y: the OS Quick Look panel for the cursor entry. The chord resolves to
+  // Shift+F3: the gallery lightbox for the cursor entry (images and videos page; others open as
+  // the plain viewer).
+  {
+    id: 'core.lightbox',
+    tryHandle: (context, event, state) => {
+      if (state.dispatchedAction !== 'core.lightbox') return false;
+      event.preventDefault();
+      const target = resolveViewTarget(context);
+      if (target !== undefined) context.openLightbox(target.paneId, target.entry);
+      return;
+    },
+  },
+  // Cmd+Y: the OS Quick Look panel for the cursor entry. The chord resolves to
   // core.quickLook, but nothing invoked it (it was only reachable from the viewer's button).
   {
     id: 'core.quick-look',

@@ -362,6 +362,7 @@ export const en = {
     externalEdit: 'External Edit',
     openWith: 'Open With…',
     quickLook: 'Quick Look',
+    lightbox: 'Lightbox',
     revealInSystemFileManager: 'Reveal in File Manager',
     openTerminal: 'Open Terminal Here',
     openTerminalWith: 'Open Terminal With…',
@@ -3003,6 +3004,7 @@ export const en = {
     slashHelpFork: "list this session's questions, or start a new session before one (/fork 2)",
     forkList: 'Questions in this session:',
     forkNone: 'No questions in this session yet.',
+    rewindTooltip: 'Put back files the assistant changed',
     slashHelpRewind: 'put back the files the assistant changed, from a question on (/rewind 2)',
     rewindNone: 'The assistant has not changed any files in this session.',
     rewindList: 'Questions where the assistant changed files; /rewind <n> puts them back:',
@@ -4561,4 +4563,3 @@ export const en = {
 
 /** Canonical translation groups and keys. Values remain locale-specific. */
 export type EnglishCatalogue = typeof en;
-    rewindTooltip: 'Put back files the assistant changed',

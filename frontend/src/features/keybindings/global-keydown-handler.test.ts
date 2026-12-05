@@ -249,6 +249,7 @@ function makeContext(overrides: Partial<GlobalKeydownContext> = {}): GlobalKeydo
     openViewer: vi.fn(),
     openEditor: vi.fn(),
     calculateFolderSize: vi.fn(),
+    openLightbox: vi.fn(),
     uninstallApplication: vi.fn(),
     openSettingsDialog: vi.fn(),
     actionContext: () => ({ selectedEntryIds: [] }),
@@ -928,7 +929,11 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
     function viewerWith(content: unknown): GlobalKeydownContext['getViewer'] {
       return (paneId) =>
         paneId === PANE_A
-          ? ({ controller: {} as never, state: { status: 'ready', content } as never } as never)
+          ? ({
+              controller: {} as never,
+              lightbox: true,
+              state: { status: 'ready', content } as never,
+            } as never)
           : undefined;
     }
 
@@ -1616,8 +1621,8 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
     expect(openViewer).toHaveBeenCalledWith(PANE_B, cursorLink, undefined);
   });
 
-  it('Shift+F3 invokes Quick Look on the cursor entry', () => {
-    const invokeActionById = vi.fn();
+  it('Shift+F3 opens the lightbox for the cursor entry in the other pane', () => {
+    const openLightbox = vi.fn();
     const image: EntrySummary = {
       id: 'img-1' as never,
       location: { providerId: 'local', uri: 'file:///a/b/photo.png' },
@@ -1627,32 +1632,47 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
       readOnly: false,
       metadataRevision: 0,
     };
-    const quickLook: ActionDescriptor = {
-      id: 'core.quickLook',
-      title: 'Quick Look',
+    const lightbox: ActionDescriptor = {
+      id: 'core.lightbox',
+      title: 'Lightbox',
       defaultShortcuts: [{ key: 'F3', shift: true }],
       category: 'test',
       contextRequirements: {},
       source: { kind: 'core' },
     };
     const context = makeContext({
-      getRegisteredActions: () => [...ACTIONS, quickLook],
-      actionsWithFavourites: () => [...ACTIONS, quickLook],
+      getRegisteredActions: () => [...ACTIONS, lightbox],
+      actionsWithFavourites: () => [...ACTIONS, lightbox],
       getViewer: () => undefined,
-      invokeActionById,
-      platformActionParameters: () => ({ uri: image.location.uri }),
+      openLightbox,
       getSelections: () =>
         new Map([['pane-a:tab', { selectedEntryIds: [], cursorEntryId: image.id }]]),
       getDirectories: () =>
         new Map([['pane-a:tab', { entries: [image] } as unknown as PaneDirectoryView]]),
     });
     const event = keydown('F3', { shiftKey: true });
-    expect(dispatchGlobalKeydown(context, event)).toBe('core.quick-look');
-    expect(invokeActionById).toHaveBeenCalledWith(
-      'core.quickLook',
-      { uri: image.location.uri },
-      expect.objectContaining({ selectedEntryIds: [image.id] }),
-    );
+    expect(dispatchGlobalKeydown(context, event)).toBe('core.lightbox');
+    expect(openLightbox).toHaveBeenCalledWith(PANE_B, image);
+  });
+
+  it('a plain viewer (F3) ignores J/K and Escape paging', () => {
+    const stepGallery = vi.fn(() => true);
+    const closeViewer = vi.fn();
+    const context = makeContext({
+      getViewer: (paneId) =>
+        paneId === PANE_A
+          ? ({
+              controller: {} as never,
+              state: { status: 'ready', content: { kind: 'image' } } as never,
+            } as never)
+          : undefined,
+      stepGallery,
+      closeViewer,
+    });
+    createGlobalKeydownHandler(context)(keydown('j'));
+    createGlobalKeydownHandler(context)(keydown('Escape'));
+    expect(stepGallery).not.toHaveBeenCalled();
+    expect(closeViewer).not.toHaveBeenCalled();
   });
 
   it('F3 on a folder calculates its size instead of opening the OS file manager', () => {

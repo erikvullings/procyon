@@ -365,6 +365,7 @@ export const nl = {
     externalEdit: 'Extern bewerken',
     openWith: 'Openen met…',
     quickLook: 'Quick Look',
+    lightbox: 'Lightbox',
     revealInSystemFileManager: 'Tonen in bestandsbeheer',
     openTerminal: 'Terminal hier openen',
     openTerminalWith: 'Terminal openen met…',
@@ -3059,6 +3060,7 @@ export const nl = {
       'toon de vragen van deze sessie, of begin een nieuwe sessie vóór één ervan (/fork 2)',
     forkList: 'Vragen in deze sessie:',
     forkNone: 'Nog geen vragen in deze sessie.',
+    rewindTooltip: 'Door de assistent gewijzigde bestanden terugzetten',
     slashHelpRewind:
       'zet de bestanden die de assistent wijzigde terug, vanaf een vraag (/rewind 2)',
     rewindNone: 'De assistent heeft in deze sessie geen bestanden gewijzigd.',
@@ -4689,4 +4691,3 @@ export const nl = {
     applied: '“{name}”: {count} bewerkingen gestart.',
   },
 } as const satisfies LocalisedCatalogue<EnglishCatalogue>;
-    rewindTooltip: 'Door de assistent gewijzigde bestanden terugzetten',

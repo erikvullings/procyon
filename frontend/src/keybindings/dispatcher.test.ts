@@ -177,6 +177,24 @@ describe('keybinding dispatcher', () => {
     expect(dispatchKeybinding(event('F2', { metaKey: true }), macos, actions, {})).toBeUndefined();
   });
 
+  it('reaches a Ctrl+F-key chord with either Cmd or physical Ctrl on macOS', () => {
+    const macos = { ...table, platform: 'macos' as const };
+    const sortByName: ActionDescriptor = {
+      id: 'core.sortByName',
+      title: 'Sort by name',
+      defaultShortcuts: [{ key: 'F3', ctrl: true }],
+      category: 'test',
+      contextRequirements: {},
+      source: { kind: 'core' },
+    };
+    for (const modifier of [{ metaKey: true }, { ctrlKey: true }]) {
+      expect(dispatchKeybinding(event('F3', modifier), macos, [sortByName], {})).toBe(
+        'core.sortByName',
+      );
+    }
+    expect(dispatchKeybinding(event('F3'), macos, [sortByName], {})).toBeUndefined();
+  });
+
   it('matches Alt+<letter> against the physical key (event.code), not event.key (task: Alt+Q quit fix)', () => {
     // macOS composes a dead-key/alternate character into `event.key` when Option is held with a
     // letter (e.g. Option+Q produces 'œ'), so a chord bound to Alt+Q must still match a keydown

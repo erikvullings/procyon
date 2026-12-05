@@ -370,6 +370,7 @@ export const de = {
     externalEdit: 'Extern bearbeiten',
     openWith: 'Öffnen mit…',
     quickLook: 'Quick Look',
+    lightbox: 'Lightbox',
     revealInSystemFileManager: 'Im Dateimanager anzeigen',
     openTerminal: 'Terminal hier öffnen',
     openTerminalWith: 'Terminal öffnen mit…',
@@ -3090,6 +3091,7 @@ export const de = {
       'Fragen dieser Sitzung auflisten oder eine neue Sitzung vor einer davon beginnen (/fork 2)',
     forkList: 'Fragen in dieser Sitzung:',
     forkNone: 'Noch keine Fragen in dieser Sitzung.',
+    rewindTooltip: 'Vom Assistenten geänderte Dateien zurücksetzen',
     slashHelpRewind:
       'stellt die vom Assistenten geänderten Dateien ab einer Frage wieder her (/rewind 2)',
     rewindNone: 'Der Assistent hat in dieser Sitzung keine Dateien geändert.',
@@ -4745,4 +4747,3 @@ export const de = {
     applied: '„{name}“: {count} Vorgänge gestartet.',
   },
 } as const satisfies LocalisedCatalogue<EnglishCatalogue>;
-    rewindTooltip: 'Vom Assistenten geänderte Dateien zurücksetzen',

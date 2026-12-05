@@ -365,6 +365,7 @@ export const pt = {
     externalEdit: 'Editar externamente',
     openWith: 'Abrir com…',
     quickLook: 'Quick Look',
+    lightbox: 'Lightbox',
     revealInSystemFileManager: 'Mostrar no gestor de ficheiros do sistema',
     openTerminal: 'Abrir terminal aqui',
     openTerminalWith: 'Abrir terminal com…',
@@ -3074,6 +3075,7 @@ export const pt = {
       'lista as perguntas desta sessão, ou inicia uma nova sessão antes de uma (/fork 2)',
     forkList: 'Perguntas nesta sessão:',
     forkNone: 'Ainda não há perguntas nesta sessão.',
+    rewindTooltip: 'Restaurar os arquivos alterados pelo assistente',
     slashHelpRewind:
       'repõe os ficheiros que o assistente alterou, a partir de uma pergunta (/rewind 2)',
     rewindNone: 'O assistente não alterou nenhum ficheiro nesta sessão.',
@@ -4687,4 +4689,3 @@ export const pt = {
     applied: '«{name}»: {count} operações iniciadas.',
   },
 } as const satisfies LocalisedCatalogue<EnglishCatalogue>;
-    rewindTooltip: 'Restaurar os arquivos alterados pelo assistente',

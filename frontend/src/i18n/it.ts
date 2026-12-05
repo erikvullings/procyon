@@ -363,6 +363,7 @@ export const it = {
     externalEdit: 'Modifica esternamente',
     openWith: 'Apri con…',
     quickLook: 'Quick Look',
+    lightbox: 'Lightbox',
     revealInSystemFileManager: 'Mostra nel gestore file di sistema',
     openTerminal: 'Apri terminale qui',
     openTerminalWith: 'Apri terminale con…',
@@ -3063,6 +3064,7 @@ export const it = {
       'elenca le domande di questa sessione, o avvia una nuova sessione prima di una (/fork 2)',
     forkList: 'Domande in questa sessione:',
     forkNone: 'Ancora nessuna domanda in questa sessione.',
+    rewindTooltip: "Ripristina i file modificati dall'assistente",
     slashHelpRewind:
       'ripristina i file modificati dall’assistente, da una domanda in poi (/rewind 2)',
     rewindNone: 'L’assistente non ha modificato file in questa sessione.',
@@ -4682,4 +4684,3 @@ export const it = {
     applied: '«{name}»: {count} operazioni avviate.',
   },
 } as const satisfies LocalisedCatalogue<EnglishCatalogue>;
-    rewindTooltip: "Ripristina i file modificati dall'assistente",

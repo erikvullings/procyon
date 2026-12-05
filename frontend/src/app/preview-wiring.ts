@@ -149,11 +149,18 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     openMetadata?: boolean,
     initialPage?: number,
     knowledgeSourceId?: string,
+    lightbox = false,
   ): void {
     const existingViewer = [...shellState.viewerByTab.entries()][0];
     if (existingViewer !== undefined) {
       const [key, viewer] = existingViewer;
       if (viewer.state.entry.location.uri === entry.location.uri) {
+        if (lightbox && viewer.lightbox !== true) {
+          // The plain viewer already shows this file: Shift+F3 turns it into the lightbox.
+          shellState.viewerByTab.set(key, { ...viewer, lightbox: true });
+          m.redraw();
+          return;
+        }
         if (initialPage === undefined) {
           closeViewer(viewer.paneId, viewer.tabId);
           return;
@@ -188,6 +195,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
         controller,
         ...(knowledgeSourceId === undefined ? {} : { knowledgeSourceId }),
         ...(viewer.restoreTabId === undefined ? {} : { restoreTabId: viewer.restoreTabId }),
+        ...(lightbox ? { lightbox } : {}),
         state: { status: 'loading', entry },
       });
       shellState.tabController.activateTab(viewer.paneId, viewer.tabId);
@@ -236,6 +244,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
           controller,
           ...(knowledgeSourceId === undefined ? {} : { knowledgeSourceId }),
           restoreTabId: activeTab.id,
+          ...(lightbox ? { lightbox } : {}),
           state: { status: 'loading', entry },
         });
         m.redraw();
@@ -319,7 +328,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
       pane === undefined ? undefined : shellState.viewerByTab.get(tabKey(paneId, pane.activeTabId));
     const viewerTab = pane?.tabsById[pane.activeTabId];
     if (pane === undefined || viewer === undefined || viewerTab === undefined) return undefined;
-    if (!isGalleryEntry(viewer.state.entry)) return undefined;
+    if (viewer.lightbox !== true || !isGalleryEntry(viewer.state.entry)) return undefined;
     const listing = listingTabOf(paneId, viewerTab, viewer.state.entry);
     return listing === undefined
       ? undefined
@@ -334,7 +343,16 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
 
   /** Jumps the pane's media viewer to any item of the gallery (thumbnail strip). */
   function openGalleryEntry(client: FileManagerClient, paneId: PaneId, target: EntrySummary): void {
-    openViewerInPane(client, paneId, target);
+    openViewerInPane(client, paneId, target, undefined, undefined, undefined, undefined, true);
+  }
+
+  /** Shift+F3: opens the entry in the gallery lightbox (images and videos; others as plain viewer). */
+  function openLightbox(client: FileManagerClient, paneId: PaneId, entry: EntrySummary): void {
+    if (!isGalleryEntry(entry)) {
+      openViewer(client, paneId, entry);
+      return;
+    }
+    openViewerInPane(client, paneId, entry, undefined, undefined, undefined, undefined, true);
   }
 
   /** Flips the pane's media viewer to the previous (-1) or next (1) item; false at either end. */
@@ -342,7 +360,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     const position = galleryOf(paneId);
     const target = delta < 0 ? position?.previous : position?.next;
     if (target === undefined) return false;
-    openViewerInPane(client, paneId, target);
+    openViewerInPane(client, paneId, target, undefined, undefined, undefined, undefined, true);
     return true;
   }
 
@@ -384,7 +402,8 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     const key = tabKey(paneId, resolvedTabId);
     const viewer = shellState.viewerByTab.get(key);
     if (viewer === undefined) return;
-    returnCursorToViewedEntry(paneId, resolvedTabId, viewer.state.entry);
+    if (viewer.lightbox === true)
+      returnCursorToViewedEntry(paneId, resolvedTabId, viewer.state.entry);
     viewer.controller.dispose();
     shellState.viewerByTab.delete(key);
     releasePreloadIfIdle();
@@ -687,6 +706,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     galleryOf,
     stepGallery,
     openGalleryEntry,
+    openLightbox,
     releasePreloadIfIdle,
     openEditor,
     editorIsDirty,

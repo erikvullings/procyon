@@ -52,5 +52,10 @@ arrow keys, zoom, and minimal chrome. Great for curation and a big usability win
   (it raced the close command and left the other pane empty). Audio is no longer part of the gallery
   (video + images only); arrows page video too; strip uses 'medium' thumbnails ('small' is capped at
   3 KB files) with full-name fallback labels. Shift+F3/Cmd+Y (core.quickLook) had no keyboard route;
-  added `core.quick-look`. Unverified: Tauri/macOS Quick Look panel. Open question: whether F3 should
-  stay the plain viewer and Shift+F3 open the lightbox.
+  added `core.quick-look`. Unverified: Tauri/macOS Quick Look panel.
+- 2026-12-05 claude: Decision: F3 stays the plain viewer in the other pane; Shift+F3 is the new
+  `core.lightbox` action (function bar's Shift layer shows "Lightbox"; Quick Look keeps Cmd+Y).
+  The gallery/strip/Esc/J/K only apply to viewers opened as lightbox (`viewerByTab[].lightbox`);
+  Shift+F3 on an open plain viewer of the same file converts it in place. On macOS the function-key
+  Ctrl layer (Ctrl+F3 = sort by name, bar included) now answers to physical Ctrl as well as Cmd.
+  Not verified in Tauri.

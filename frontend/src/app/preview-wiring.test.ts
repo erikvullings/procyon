@@ -29,6 +29,7 @@ describe('gallery listing (task 0311)', () => {
     const paneId = 'pane-1';
     const viewerByTab = new Map();
     viewerByTab.set(tabKey(paneId as never, 'tab-2' as never), {
+      lightbox: true,
       state: { status: 'loading', entry: entries[1] },
     });
     const shellState = {
@@ -67,6 +68,7 @@ describe('gallery listing (task 0311)', () => {
     const viewerTab = { id: 'tab-r2', location: otherFolder.location } as unknown as TabProjection;
     const viewerByTab = new Map();
     viewerByTab.set(tabKey('right' as never, 'tab-r2' as never), {
+      lightbox: true,
       state: { status: 'loading', entry: entries[0] },
     });
     const shellState = {
