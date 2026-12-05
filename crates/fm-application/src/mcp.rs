@@ -245,6 +245,59 @@ impl McpManager {
             .contains(&secret)
     }
 
+    /// Rejects a settings replacement whose servers refer to a secret that was not stored for
+    /// them: a server may refer only to MCP secrets, never to another credential.
+    pub(crate) fn validate_secret_references(
+        &self,
+        current: &[McpServerSettings],
+        replacement: &[McpServerSettings],
+    ) -> Result<(), crate::error::ApplicationError> {
+        let known: HashSet<Uuid> = current
+            .iter()
+            .flat_map(McpServerSettings::secrets)
+            .collect();
+        if replacement
+            .iter()
+            .flat_map(McpServerSettings::secrets)
+            .any(|secret| !known.contains(&secret) && !self.issued(secret))
+        {
+            return Err(crate::error::ApplicationError::InvalidRequest(
+                "an MCP server refers to a secret that was not stored for it".to_owned(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Follows a saved settings replacement: servers removed or changed lose the secrets nothing
+    /// refers to any more, and the running servers follow the new list (task 0370).
+    pub(crate) fn follow_settings_change(
+        self: &Arc<Self>,
+        current: &[McpServerSettings],
+        replacement: &[McpServerSettings],
+    ) {
+        let kept: HashSet<Uuid> = replacement
+            .iter()
+            .flat_map(McpServerSettings::secrets)
+            .collect();
+        let orphaned: Vec<Uuid> = current
+            .iter()
+            .flat_map(McpServerSettings::secrets)
+            .filter(|secret| !kept.contains(secret))
+            .collect();
+        // The list is recorded now and applied later, so the order of two quick saves does not
+        // matter: whichever task runs reads the latest list.
+        self.set_desired(replacement);
+        if replacement != current
+            && let Ok(runtime) = tokio::runtime::Handle::try_current()
+        {
+            let mcp = Arc::clone(self);
+            runtime.spawn(async move {
+                mcp.apply_latest().await;
+                mcp.delete_secrets(orphaned).await;
+            });
+        }
+    }
+
     /// Deletes secrets nothing refers to any more; one that is already gone is not an error.
     pub(crate) async fn delete_secrets(&self, secrets: impl IntoIterator<Item = Uuid>) {
         for secret in secrets {

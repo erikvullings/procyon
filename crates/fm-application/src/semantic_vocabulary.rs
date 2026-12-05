@@ -10,8 +10,13 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
 use crate::ApplicationError;
+use crate::rejection::{Rejection, reason};
+use crate::semantic_library::SemanticLibraryStatus;
 use fm_transport_dto::{
-    ConceptCandidateDto, ConceptCandidateStatusDto, SemanticVocabularyDto, SkosConceptDto,
+    AttachSemanticVocabularyRequestDto, ConceptCandidateDto, ConceptCandidateStatusDto,
+    DeleteSemanticVocabularyImpactDto, DeleteSemanticVocabularyRequestDto,
+    ReviewConceptCandidateActionDto, ReviewConceptCandidateRequestDto, SemanticVocabularyDto,
+    SkosConceptDto,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -189,6 +194,124 @@ struct VocabularyStoreDocument {
 pub(crate) struct VocabularyStore {
     path: PathBuf,
     document: Mutex<VocabularyStoreDocument>,
+}
+
+/// Where the semantic vocabularies of this installation are stored.
+#[derive(Debug, Clone)]
+pub(crate) struct VocabularyCatalog {
+    path: PathBuf,
+}
+
+impl VocabularyCatalog {
+    /// Places the vocabulary file inside the settings directory.
+    pub(crate) fn in_directory(settings_directory: &Path) -> Self {
+        Self {
+            path: settings_directory.join("semantic-vocabularies.json"),
+        }
+    }
+
+    /// Opens the vocabulary store, creating it empty when no file exists yet.
+    pub(crate) fn open(&self) -> Result<VocabularyStore, VocabularyError> {
+        VocabularyStore::open(&self.path)
+    }
+
+    /// Preferred SKOS labels by concept URI. Labels are cosmetic: an unreadable store leaves
+    /// the concept URIs unlabelled instead of failing the caller.
+    pub(crate) fn concept_labels(&self) -> HashMap<String, String> {
+        self.open()
+            .and_then(|store| store.list())
+            .map(|vocabularies| preferred_labels(&vocabularies))
+            .unwrap_or_default()
+    }
+
+    /// Attaches a vocabulary to a root or workspace that `status` shows the caller can see.
+    pub(crate) fn attach(
+        &self,
+        status: &SemanticLibraryStatus,
+        request: AttachSemanticVocabularyRequestDto,
+    ) -> Result<SemanticVocabularyDto, ApplicationError> {
+        if request
+            .root_id
+            .as_ref()
+            .is_some_and(|root_id| !status.roots.iter().any(|root| root.id == *root_id))
+            || request.workspace_id.as_ref().is_some_and(|workspace_id| {
+                !status.roots.iter().any(|root| {
+                    root.workspace_references.is_empty()
+                        || root
+                            .workspace_references
+                            .iter()
+                            .any(|id| id.to_string() == *workspace_id)
+                })
+            })
+        {
+            return Err(ApplicationError::PermissionDenied);
+        }
+        self.open()
+            .map_err(vocabulary_error)?
+            .update(&request.vocabulary_id, |vocabulary| {
+                vocabulary.attach(request.workspace_id, request.root_id)
+            })
+            .map(vocabulary_to_dto)
+            .map_err(vocabulary_error)
+    }
+
+    /// Applies an explicit accept/edit/reject decision to a review-only candidate.
+    pub(crate) fn review_candidate(
+        &self,
+        request: ReviewConceptCandidateRequestDto,
+    ) -> Result<SemanticVocabularyDto, ApplicationError> {
+        let decision = match request.action {
+            ReviewConceptCandidateActionDto::Accept => ReviewDecision::Accept,
+            ReviewConceptCandidateActionDto::Reject => ReviewDecision::Reject,
+            ReviewConceptCandidateActionDto::Edit => ReviewDecision::AcceptEdited {
+                concept_uri: request.concept_uri.ok_or_else(|| {
+                    ApplicationError::from(Rejection::new(
+                        reason::CONCEPT_URI_REQUIRED,
+                        "concept URI is required",
+                    ))
+                })?,
+                pref_label: request.preferred_label.ok_or_else(|| {
+                    ApplicationError::from(Rejection::new(
+                        reason::PREFERRED_LABEL_REQUIRED,
+                        "preferred label is required",
+                    ))
+                })?,
+            },
+        };
+        self.open()
+            .map_err(vocabulary_error)?
+            .update(&request.vocabulary_id, |vocabulary| {
+                vocabulary.review_candidate(&request.candidate_id, decision)
+            })
+            .map(vocabulary_to_dto)
+            .map_err(vocabulary_error)
+    }
+
+    /// Previews a deletion, or performs it once any affected attachment is confirmed.
+    pub(crate) fn delete(
+        &self,
+        request: DeleteSemanticVocabularyRequestDto,
+    ) -> Result<DeleteSemanticVocabularyImpactDto, ApplicationError> {
+        let store = self.open().map_err(vocabulary_error)?;
+        let vocabulary = store
+            .get(&request.vocabulary_id)
+            .map_err(vocabulary_error)?;
+        let requires_confirmation =
+            !vocabulary.workspace_ids.is_empty() || !vocabulary.root_ids.is_empty();
+        let impact = DeleteSemanticVocabularyImpactDto {
+            vocabulary_id: request.vocabulary_id.clone(),
+            affected_workspace_ids: vocabulary.workspace_ids.iter().cloned().collect(),
+            affected_root_ids: vocabulary.root_ids.iter().cloned().collect(),
+            requires_confirmation,
+            deleted: request.confirm_affected || !requires_confirmation,
+        };
+        if impact.deleted {
+            store
+                .delete(&request.vocabulary_id)
+                .map_err(vocabulary_error)?;
+        }
+        Ok(impact)
+    }
 }
 
 impl VocabularyStore {
