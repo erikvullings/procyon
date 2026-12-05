@@ -39,7 +39,7 @@ use crate::semantic::{
 use crate::semantic_library::{
     SemanticAccessContext, SemanticEligibilityReasonCount, SemanticFailedSource,
     SemanticFeedCandidate, SemanticIndexingObservation, SemanticLibraryError,
-    SemanticLibraryService, SemanticRootAvailability,
+    SemanticLibraryService, SemanticLibraryStatus, SemanticRootAvailability,
 };
 
 const PAGE_SIZE: usize = 128;
@@ -257,6 +257,89 @@ impl SemanticIndexingService {
                     .collect()
             })
             .unwrap_or_default()
+    }
+
+    /// Changes Gemma's optional media consent without replacing its text index.
+    ///
+    /// A running worker has its media encoders fixed at launch. Retire it after
+    /// the durable change so the next request launches with current consent, then
+    /// index the media kinds the change newly permits.
+    pub(crate) async fn apply_gemma_media_change(
+        &self,
+        library: Arc<SemanticLibraryService>,
+        access: &SemanticAccessContext,
+        media: fm_semantic_library::GemmaMediaSelection,
+        expected_revision: u64,
+        confirm_removal: bool,
+    ) -> Result<SemanticLibraryStatus, SemanticLibraryError> {
+        let previous = library
+            .status(access)?
+            .gemma_media
+            .ok_or(SemanticLibraryError::InvalidRequest)?;
+        let status =
+            library.update_gemma_media(access, media, expected_revision, confirm_removal)?;
+        if status.revision != expected_revision {
+            self.semantic_service()
+                .restart(Duration::from_secs(5))
+                .await
+                .map_err(|_| SemanticLibraryError::StateUnavailable)?;
+            if previous.images && !media.images
+                || previous.audio && !media.audio
+                || previous.video && !media.video
+            {
+                // Health opens the replacement worker. Its startup transaction
+                // removes revoked catalog records and drains the durable Zvec
+                // deletion ledger before it accepts queries. A failure must
+                // never return a success status while cleanup is still owed.
+                self.semantic_service()
+                    .health()
+                    .await
+                    .map_err(|_| SemanticLibraryError::Cleanup)?;
+            }
+        }
+        let added = fm_semantic_library::GemmaMediaSelection {
+            images: media.images && !previous.images,
+            audio: media.audio && !previous.audio,
+            video: media.video && !previous.video,
+        };
+        if added.images || added.audio || added.video {
+            for root in &status.roots {
+                if !matches!(
+                    root.availability,
+                    crate::semantic_library::SemanticRootAvailability::Available
+                ) {
+                    continue;
+                }
+                let root_id = root
+                    .id
+                    .parse()
+                    .map_err(|_| SemanticLibraryError::InvalidRequest)?;
+                let report = self
+                    .index_added_media(
+                        Arc::clone(&library),
+                        access,
+                        root_id,
+                        added,
+                        tokio_util::sync::CancellationToken::new(),
+                    )
+                    .await
+                    .map_err(|error| {
+                        tracing::warn!(%error, "newly permitted Gemma media indexing could not complete");
+                        SemanticLibraryError::StateUnavailable
+                    })?;
+                if report.failed_occurrences != 0 || report.unreadable_files != 0 {
+                    return Err(SemanticLibraryError::StateUnavailable);
+                }
+            }
+        }
+        Ok(status)
+    }
+
+    fn semantic_service(&self) -> SemanticService {
+        self.semantic
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     pub(crate) fn set_semantic(&self, semantic: SemanticService) {

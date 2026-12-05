@@ -31,15 +31,21 @@ use crate::rag_query_planning::{
     parse_planner_response,
 };
 pub use crate::rag_query_planning::{RagPlanningFallbackReason, RagRetrievalStrategy};
+use crate::rejection::{Rejection, reason};
 use crate::semantic::{
     LibraryId, SemanticError, SemanticOperationId, SemanticQuery, SemanticScope,
     SemanticSearchResult, SemanticService, TenantId,
 };
+use crate::semantic_library::{
+    RagScopeSelection, SemanticAccessContext, SemanticLibraryError, SemanticLibraryService,
+};
 use fm_llm::{LlmChatGeneration, ReplyFormat};
 use fm_transport_dto::{
-    RagAnswerDto, RagAnswerEventDto, RagCitationDto, RagCoverageDto, RagEvidenceDto,
-    RagPlanningFallbackReasonDto, RagPreviewDto, RagRetrievalStrategyDto, RagScopeDto,
-    RagScopeKindDto, SavedRagConversationDto, SavedRagTurnDto,
+    DeleteRagConversationRequestDto, GenerateRagAnswerRequestDto, GenerateRagAnswerResponseDto,
+    PreviewRagRequestDto, RagAnswerDto, RagAnswerEventDto, RagCitationDto, RagCoverageDto,
+    RagEvidenceDto, RagPlanningFallbackReasonDto, RagPreviewDto, RagRetrievalStrategyDto,
+    RagScopeDto, RagScopeKindDto, SaveRagConversationRequestDto, SavedRagConversationDto,
+    SavedRagTurnDto,
 };
 
 const PROMPT_VERSION: &str = "grounded-rag/2";
@@ -888,13 +894,33 @@ fn persist_json(path: &Path, document: &SavedRagDocument) -> Result<(), RagError
 /// Host coordinator that keeps retrieval separate from endpoint generation.
 pub struct RagCoordinator {
     retrieval: Arc<dyn RagRetrievalCapability>,
+    /// Where explicitly saved conversations are persisted.
+    conversation_path: PathBuf,
+    /// Conversations kept in memory until the person saves them.
+    ephemeral: Mutex<HashMap<Uuid, SavedRagConversation>>,
 }
 
 impl RagCoordinator {
     /// Creates a coordinator over an explicitly supplied local retrieval capability.
     #[must_use]
     pub fn new(retrieval: Arc<dyn RagRetrievalCapability>) -> Self {
-        Self { retrieval }
+        Self {
+            retrieval,
+            conversation_path: PathBuf::new(),
+            ephemeral: Mutex::new(HashMap::new()),
+        }
+    }
+
+    /// Sets the file explicitly saved conversations are persisted to.
+    #[must_use]
+    pub(crate) fn with_conversation_path(mut self, path: PathBuf) -> Self {
+        self.conversation_path = path;
+        self
+    }
+
+    /// Swaps the retrieval capability while keeping conversations and their path.
+    pub(crate) fn set_retrieval(&mut self, retrieval: Arc<dyn RagRetrievalCapability>) {
+        self.retrieval = retrieval;
     }
 
     /// Retrieves and exposes bounded evidence without contacting a provider.
@@ -1654,6 +1680,344 @@ pub(crate) fn rag_error_to_application(error: RagError) -> ApplicationError {
         | RagError::Persistence
         | RagError::Serialization(_) => ApplicationError::Internal,
     }
+}
+
+impl RagCoordinator {
+    /// Authorizes and previews one Ask request without contacting a provider.
+    pub(crate) async fn preview_request(
+        &self,
+        library: &SemanticLibraryService,
+        workspace_id: Uuid,
+        access: &SemanticAccessContext,
+        request: PreviewRagRequestDto,
+        profiles: &LlmProfileService,
+        cancellation: &CancellationToken,
+    ) -> Result<RagPreviewDto, ApplicationError> {
+        let scope = request.scope;
+        let authorized = resolve_rag_request(
+            library,
+            workspace_id,
+            access,
+            request.question,
+            &scope,
+            strategy_from_dto(request.retrieval_strategy),
+        )?;
+        self.preview(authorized, request.profile_id, profiles, cancellation)
+            .await
+            .map(|preview| preview_to_dto(preview, scope))
+            .map_err(rag_error_to_application)
+    }
+
+    /// Authorizes one Ask request, generates a grounded answer and keeps the turn in memory.
+    pub(crate) async fn answer_request(
+        &self,
+        library: &SemanticLibraryService,
+        workspace_id: Uuid,
+        access: &SemanticAccessContext,
+        request: GenerateRagAnswerRequestDto,
+        profiles: &LlmProfileService,
+        cancellation: &CancellationToken,
+    ) -> Result<GenerateRagAnswerResponseDto, ApplicationError> {
+        let scope = request.scope.clone();
+        let strategy = strategy_from_dto(request.retrieval_strategy);
+        let authorized = resolve_rag_request(
+            library,
+            workspace_id,
+            access,
+            request.question.clone(),
+            &scope,
+            strategy,
+        )?;
+        let tenant_id = authorized.retrieval.filters.tenant_id.clone();
+        let internal_scope = authorized.scope.clone();
+        let conversation_id = request.conversation_id.unwrap_or_else(Uuid::new_v4);
+        let existing = self
+            .ephemeral
+            .lock()
+            .map_err(|_| ApplicationError::Internal)?
+            .get(&conversation_id)
+            .cloned();
+        let history = match &existing {
+            Some(conversation) => {
+                check_conversation_unchanged(
+                    conversation,
+                    &tenant_id,
+                    &internal_scope,
+                    &request,
+                    strategy,
+                )?;
+                conversation
+                    .turns
+                    .iter()
+                    .map(|turn| RagHistoryTurn {
+                        question: turn.question.clone(),
+                        answer: turn.answer.text.clone(),
+                    })
+                    .collect()
+            }
+            None => Vec::new(),
+        };
+        let events = self
+            .generate(
+                GenerateRagAnswer {
+                    authorized,
+                    expected_retrieval_fingerprint: request.expected_retrieval_fingerprint,
+                    profile_id: request.profile_id,
+                    allow_model_knowledge: request.allow_model_knowledge,
+                    history,
+                },
+                profiles,
+                cancellation,
+            )
+            .await
+            .map_err(rag_error_to_application)?;
+        let answer = events.iter().find_map(|event| match event {
+            RagAnswerEvent::Done { answer } => Some(answer.clone()),
+            RagAnswerEvent::Retrieval { .. } | RagAnswerEvent::Token { .. } => None,
+        });
+        if let Some(answer) = answer {
+            let mut conversation = existing.unwrap_or(SavedRagConversation {
+                id: conversation_id,
+                tenant_id,
+                profile_id: request.profile_id,
+                scope: internal_scope,
+                model_knowledge_allowed: request.allow_model_knowledge,
+                retrieval_strategy: strategy,
+                turns: Vec::new(),
+                storage_bytes: 0,
+            });
+            conversation.turns.push(SavedRagTurn {
+                question: request.question,
+                answer,
+            });
+            self.ephemeral
+                .lock()
+                .map_err(|_| ApplicationError::Internal)?
+                .insert(conversation_id, conversation);
+        }
+        Ok(GenerateRagAnswerResponseDto {
+            conversation_id,
+            events: events_to_dto(events, &scope),
+        })
+    }
+
+    /// Persists a conversation this process authored for the caller's tenant.
+    pub(crate) fn save_conversation(
+        &self,
+        access: &SemanticAccessContext,
+        request: SaveRagConversationRequestDto,
+    ) -> Result<SavedRagConversationDto, ApplicationError> {
+        let tenant_id = access
+            .tenant_id()
+            .map_err(|_| ApplicationError::PermissionDenied)?;
+        let conversation = self
+            .ephemeral
+            .lock()
+            .map_err(|_| ApplicationError::Internal)?
+            .get(&request.conversation_id)
+            .filter(|conversation| conversation.tenant_id == tenant_id)
+            .cloned()
+            .ok_or(ApplicationError::NotFound)?;
+        RagConversationStore::open(&self.conversation_path)
+            .map_err(rag_error_to_application)?
+            .save(conversation)
+            .map(|saved| saved_to_dto(saved, request.workspace_id))
+            .map_err(rag_error_to_application)
+    }
+
+    /// Lists the saved conversations of the caller's tenant.
+    pub(crate) fn list_saved_conversations(
+        &self,
+        access: &SemanticAccessContext,
+        workspace_id: Uuid,
+    ) -> Result<Vec<SavedRagConversationDto>, ApplicationError> {
+        let tenant_id = access
+            .tenant_id()
+            .map_err(|_| ApplicationError::PermissionDenied)?;
+        RagConversationStore::open(&self.conversation_path)
+            .map_err(rag_error_to_application)?
+            .list(&tenant_id)
+            .map(|saved| {
+                saved
+                    .into_iter()
+                    .map(|conversation| saved_to_dto(conversation, workspace_id))
+                    .collect()
+            })
+            .map_err(rag_error_to_application)
+    }
+
+    /// Deletes one saved conversation owned by the caller's tenant.
+    pub(crate) fn delete_conversation(
+        &self,
+        access: &SemanticAccessContext,
+        request: DeleteRagConversationRequestDto,
+    ) -> Result<(), ApplicationError> {
+        let tenant_id = access
+            .tenant_id()
+            .map_err(|_| ApplicationError::PermissionDenied)?;
+        let removed = RagConversationStore::open(&self.conversation_path)
+            .map_err(rag_error_to_application)?
+            .delete(&tenant_id, request.conversation_id)
+            .map_err(rag_error_to_application)?;
+        if removed {
+            Ok(())
+        } else {
+            Err(ApplicationError::NotFound)
+        }
+    }
+}
+
+/// A saved conversation keeps its tenant, profile, scope, knowledge mode and strategy.
+fn check_conversation_unchanged(
+    conversation: &SavedRagConversation,
+    tenant_id: &str,
+    scope: &RagScope,
+    request: &GenerateRagAnswerRequestDto,
+    strategy: RagRetrievalStrategy,
+) -> Result<(), ApplicationError> {
+    if conversation.tenant_id != tenant_id {
+        return Err(ApplicationError::PermissionDenied);
+    }
+    if conversation.profile_id != request.profile_id
+        || &conversation.scope != scope
+        || conversation.model_knowledge_allowed != request.allow_model_knowledge
+        || conversation.retrieval_strategy != strategy
+    {
+        return Err(ApplicationError::from(Rejection::new(
+            reason::CONVERSATION_IMMUTABLE,
+            "conversation profile, scope, and knowledge mode cannot change",
+        )));
+    }
+    Ok(())
+}
+
+/// Re-authorizes a visible Ask scope into the exact sources retrieval may read.
+fn resolve_rag_request(
+    library: &SemanticLibraryService,
+    workspace_id: Uuid,
+    access: &SemanticAccessContext,
+    question: String,
+    scope: &RagScopeDto,
+    retrieval_strategy: RagRetrievalStrategy,
+) -> Result<AuthorizedRagRequest, ApplicationError> {
+    let selection = rag_scope_selection(scope)?;
+    let resolved = library
+        .resolve_rag_scope(
+            access,
+            workspace_id.into(),
+            &selection,
+            question.clone(),
+            fm_semantic_worker::rag_retrieval::RagRetrievalPolicy::default_ask(),
+        )
+        .map_err(library_error_to_application)?;
+    if resolved
+        .retrieval
+        .source_restriction
+        .allowed_source_ids
+        .is_empty()
+    {
+        return Err(ApplicationError::NotFound);
+    }
+    let indexed = resolved.eligible.saturating_sub(resolved.unavailable);
+    let media = library
+        .status(access)
+        .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?
+        .gemma_media;
+    Ok(AuthorizedRagRequest {
+        question,
+        scope: scope_from_dto(scope),
+        retrieval: resolved.retrieval,
+        coverage: RagCoverage {
+            eligible: resolved.eligible,
+            indexed,
+            unavailable: resolved.unavailable,
+            ..RagCoverage::default()
+        },
+        display: RagSourceDisplay {
+            titles: resolved.titles,
+        },
+        retrieval_strategy,
+        media,
+    })
+}
+
+fn library_error_to_application(error: SemanticLibraryError) -> ApplicationError {
+    match error {
+        SemanticLibraryError::Unavailable => ApplicationError::ProviderUnavailable,
+        SemanticLibraryError::AuthorityDenied { .. } => ApplicationError::PermissionDenied,
+        _ => ApplicationError::InvalidRequest(error.to_string()),
+    }
+}
+
+/// Maps a visible semantic scope to the host-side selection that is authorized.
+pub(crate) fn rag_scope_selection(
+    scope: &RagScopeDto,
+) -> Result<RagScopeSelection, ApplicationError> {
+    Ok(match scope.kind {
+        RagScopeKindDto::EntireLibrary => RagScopeSelection::EntireLibrary,
+        RagScopeKindDto::SelectedFiles => {
+            if scope.selected_files.is_empty()
+                || scope
+                    .selected_files
+                    .iter()
+                    .any(|target| target.workspace_id != scope.workspace_id)
+            {
+                return Err(ApplicationError::from(Rejection::new(
+                    reason::SCOPE_INVALID,
+                    "selected-file Ask scope is invalid",
+                )));
+            }
+            RagScopeSelection::SelectedFiles(
+                scope
+                    .selected_files
+                    .iter()
+                    .map(|target| (target.entry_id.into(), target.location.clone().into()))
+                    .collect(),
+            )
+        }
+        RagScopeKindDto::CurrentFolder => RagScopeSelection::CurrentFolder(
+            scope
+                .folder
+                .clone()
+                .ok_or_else(|| {
+                    ApplicationError::from(Rejection::new(
+                        reason::SCOPE_FOLDER_REQUIRED,
+                        "current-folder Ask scope requires a folder",
+                    ))
+                })?
+                .into(),
+        ),
+        RagScopeKindDto::SemanticResults => {
+            if scope.semantic_source_ids.is_empty() {
+                return Err(ApplicationError::from(Rejection::new(
+                    reason::SCOPE_EMPTY,
+                    "semantic-result Ask scope is empty",
+                )));
+            }
+            RagScopeSelection::SemanticResults(scope.semantic_source_ids.clone())
+        }
+        RagScopeKindDto::EnrolledRoots => {
+            if scope.enrolled_root_ids.is_empty() {
+                return Err(ApplicationError::from(Rejection::new(
+                    reason::SCOPE_EMPTY,
+                    "enrolled-root Ask scope is empty",
+                )));
+            }
+            RagScopeSelection::EnrolledRoots(
+                scope
+                    .enrolled_root_ids
+                    .iter()
+                    .map(|value| crate::semantic_library::parse_semantic_root_id(value))
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(|_| {
+                        ApplicationError::from(Rejection::new(
+                            reason::SCOPE_ROOT_INVALID,
+                            "invalid root id",
+                        ))
+                    })?,
+            )
+        }
+    })
 }
 
 #[cfg(test)]

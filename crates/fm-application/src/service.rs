@@ -1,8 +1,6 @@
 //! The `FileManagerService` facade (specification §7).
 
-use crate::rejection::{Rejection, reason};
 use std::collections::HashMap;
-use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
@@ -38,7 +36,7 @@ use fm_transport_dto::{
     ListDirectoryRequest, LlmEndpointLocalityDto, LlmModelLimitsDto, LlmProfileDto,
     LlmProfileExportDto, LlmProfilePresetDto, LlmProfileTestResultDto, LlmRoleDto, LlmRolesDto,
     NavigateRequest, OperationDto, PluginDescriptorDto, PluginLogEntryDto, PreviewRagRequestDto,
-    RagPreviewDto, RagScopeDto, RagScopeKindDto, ReadFileRangeRequestDto, ReadFileRangeResponseDto,
+    RagPreviewDto, RagScopeDto, ReadFileRangeRequestDto, ReadFileRangeResponseDto,
     RemoveApplicationDockIconRequestDto, RemoveApplicationDockIconResponseDto,
     RenderChecksumFileRequestDto, ResolveOperationConflictRequestDto, ResolveRagCitationRequestDto,
     ResolvedRagCitationDto, RuntimeCapabilitiesDto, RuntimeKindDto, SaveLlmProfileRequestDto,
@@ -64,10 +62,9 @@ use crate::content_streaming;
 use crate::disk_usage_coordinator::DiskUsageCoordinator;
 use crate::document_conversion::DocumentConversionService;
 use crate::document_summary::{
-    DocumentSummaryCapability, DocumentSummaryCoordinator, DocumentSummaryImages,
-    GenerateDocumentSummary, SummaryKind, UnavailableDocumentSummaryCapability,
+    DocumentSummaryCapability, DocumentSummaryCoordinator, SummaryContext,
+    UnavailableDocumentSummaryCapability,
 };
-use crate::document_summary::{preview_to_dto, summary_error_to_application, summary_to_dto};
 use crate::docx_preview::DocxPreviewService;
 use crate::error::ApplicationError;
 use crate::file_diff::FileDiffService;
@@ -95,13 +92,8 @@ use crate::platform_mapping::{
 use crate::plugin_manager::PluginManager;
 use crate::pptx_preview::PptxPreviewService;
 use crate::rag::{
-    AuthorizedRagRequest, GenerateRagAnswer, RagAnswerEvent, RagConversationStore, RagCoordinator,
-    RagCoverage, RagHistoryTurn, RagRetrievalCapability, RagSourceDisplay, SavedRagConversation,
-    SavedRagTurn, SemanticRagRetrievalCapability, UnavailableRagRetrievalCapability,
-};
-use crate::rag::{
-    events_to_dto, preview_to_dto as rag_preview_to_dto, rag_error_to_application, saved_to_dto,
-    scope_from_dto, strategy_from_dto,
+    RagCoordinator, RagRetrievalCapability, SemanticRagRetrievalCapability,
+    UnavailableRagRetrievalCapability,
 };
 use crate::remote_terminal::RemoteTerminalService;
 use crate::search_comparison_coordinator::SearchComparisonCoordinator;
@@ -127,10 +119,10 @@ use crate::semantic_indexing::{
 };
 use crate::semantic_library::SemanticLibraryComposition;
 use crate::semantic_library::{
-    RagScopeSelection, SemanticAccessContext, SemanticEnrolmentPreview, SemanticExclusionPlan,
-    SemanticFeedCandidate, SemanticFolderContext, SemanticFolderStatus,
-    SemanticLibraryCapabilities, SemanticLibraryError, SemanticLibraryOperation,
-    SemanticLibraryService, SemanticLibraryStatus, SemanticWorkerFeedPlan,
+    SemanticAccessContext, SemanticEnrolmentPreview, SemanticExclusionPlan, SemanticFeedCandidate,
+    SemanticFolderContext, SemanticFolderStatus, SemanticLibraryCapabilities, SemanticLibraryError,
+    SemanticLibraryOperation, SemanticLibraryService, SemanticLibraryStatus,
+    SemanticWorkerFeedPlan,
 };
 use crate::semantic_ocr::{
     OcrPolicyStore, OcrRemediationJob, OcrRemediationJobId, OcrRemediationScope,
@@ -143,16 +135,10 @@ use crate::sqlite_view::SqliteViewService;
 use crate::structured_view::StructuredViewService;
 use crate::thumbnails::ThumbnailService;
 use crate::workspace::{JsonFileWorkspaceRepository, WorkspaceService, WorkspaceSummary};
-use fm_llm::{LlmImageAttachment, ReqwestLlmProbeTransport};
+use fm_llm::ReqwestLlmProbeTransport;
 
 /// How often allowed OCR looks for newly reported scanned PDFs.
 const AUTOMATIC_OCR_INTERVAL: Duration = Duration::from_secs(30);
-const MAX_SUMMARY_IMAGES: usize = 8;
-const MAX_SUMMARY_SOURCE_IMAGE_BYTES: u64 = 4 * 1024 * 1024;
-const MAX_SUMMARY_TOTAL_IMAGE_BYTES: usize = 12 * 1024 * 1024;
-const MAX_SUMMARY_DECODED_PIXELS: u64 = 40_000_000;
-const MAX_SUMMARY_IMAGE_DIMENSION: u32 = 1_024;
-
 /// The percent-decoded last path segment of a location URI, without query or fragment.
 fn file_name_from_uri(uri: &str) -> String {
     let path = uri.split(['?', '#']).next().unwrap_or(uri);
@@ -169,48 +155,6 @@ fn file_extension(name: &str) -> String {
         Some(index) if index > 0 => name[index + 1..].to_ascii_lowercase(),
         _ => String::new(),
     }
-}
-
-fn prepare_summary_image(data: &[u8], media_type: &str) -> Option<Vec<u8>> {
-    if data.len() > MAX_SUMMARY_SOURCE_IMAGE_BYTES as usize {
-        return None;
-    }
-    let format = match media_type {
-        "image/png" => image::ImageFormat::Png,
-        "image/jpeg" => image::ImageFormat::Jpeg,
-        "image/webp" => image::ImageFormat::WebP,
-        _ => return None,
-    };
-    let reader = image::ImageReader::new(Cursor::new(data))
-        .with_guessed_format()
-        .ok()?;
-    let (width, height) = reader.into_dimensions().ok()?;
-    if u64::from(width).saturating_mul(u64::from(height)) > MAX_SUMMARY_DECODED_PIXELS {
-        return None;
-    }
-    if width <= MAX_SUMMARY_IMAGE_DIMENSION && height <= MAX_SUMMARY_IMAGE_DIMENSION {
-        return Some(data.to_vec());
-    }
-    let resized = image::ImageReader::new(Cursor::new(data))
-        .with_guessed_format()
-        .ok()?
-        .decode()
-        .ok()?
-        .thumbnail(MAX_SUMMARY_IMAGE_DIMENSION, MAX_SUMMARY_IMAGE_DIMENSION);
-    let mut output = Cursor::new(Vec::new());
-    resized.write_to(&mut output, format).ok()?;
-    (output.get_ref().len() <= MAX_SUMMARY_SOURCE_IMAGE_BYTES as usize).then(|| output.into_inner())
-}
-
-fn supports_summary_visual_evidence(uri: &str) -> bool {
-    let path = uri
-        .split(['?', '#'])
-        .next()
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    [".pdf", ".docx", ".pptx", ".epub", ".xlsx"]
-        .iter()
-        .any(|extension| path.ends_with(extension))
 }
 
 /// Central application service that every host (Axum, Tauri, CLI) calls into.
@@ -261,9 +205,7 @@ pub struct FileManagerService {
     knowledge: KnowledgeService,
     knowledge_release: KnowledgeReleaseAccess,
     rag: RagCoordinator,
-    rag_conversation_path: PathBuf,
-    semantic_vocabulary_path: PathBuf,
-    rag_ephemeral: Mutex<HashMap<Uuid, SavedRagConversation>>,
+    vocabularies: crate::semantic_vocabulary::VocabularyCatalog,
     pptx_preview: PptxPreviewService,
     structured_view: StructuredViewService,
     sqlite_view: SqliteViewService,
@@ -364,8 +306,6 @@ impl FileManagerService {
                     Ok(mut entries) => entries.next().is_none(),
                     Err(error) => error.kind() == std::io::ErrorKind::NotFound,
                 });
-        let rag_conversation_path = settings_directory.join("rag-conversations.json");
-        let semantic_vocabulary_path = settings_directory.join("semantic-vocabularies.json");
         let credential_store: Arc<dyn CredentialStore> =
             Arc::new(SessionCredentialStore::new(credential_store));
         let mcp = Arc::new(crate::mcp::McpManager::new(credential_store.clone()));
@@ -724,12 +664,13 @@ impl FileManagerService {
             corpus_themes: crate::corpus_themes::CorpusThemeCoordinator::new(Arc::new(
                 crate::corpus_themes::UnavailableCorpusThemeCapability,
             )),
-            rag: RagCoordinator::new(Arc::new(UnavailableRagRetrievalCapability)),
+            rag: RagCoordinator::new(Arc::new(UnavailableRagRetrievalCapability))
+                .with_conversation_path(settings_directory.join("rag-conversations.json")),
             knowledge: KnowledgeService::new(Arc::new(UnavailableKnowledgeRetrievalCapability)),
             knowledge_release: KnowledgeReleaseAccess::from_build(),
-            rag_conversation_path,
-            semantic_vocabulary_path,
-            rag_ephemeral: Mutex::new(HashMap::new()),
+            vocabularies: crate::semantic_vocabulary::VocabularyCatalog::in_directory(
+                &settings_directory,
+            ),
             pptx_preview: PptxPreviewService::new(providers.clone()),
             structured_view: StructuredViewService::new(providers.clone()),
             sqlite_view: SqliteViewService::new(providers.clone()),
@@ -827,7 +768,8 @@ impl FileManagerService {
             .await
             .status(access)
             .map_err(crate::semantic_vocabulary::library_error)?;
-        crate::semantic_vocabulary::VocabularyStore::open(&self.semantic_vocabulary_path)
+        self.vocabularies
+            .open()
             .map_err(crate::semantic_vocabulary::vocabulary_error)?
             .list()
             .map(|items| {
@@ -850,7 +792,8 @@ impl FileManagerService {
             .await
             .status(access)
             .map_err(crate::semantic_vocabulary::library_error)?;
-        crate::semantic_vocabulary::VocabularyStore::open(&self.semantic_vocabulary_path)
+        self.vocabularies
+            .open()
             .map_err(crate::semantic_vocabulary::vocabulary_error)?
             .import(&request.skos_json)
             .map(crate::semantic_vocabulary::vocabulary_to_dto)
@@ -867,11 +810,12 @@ impl FileManagerService {
             .await
             .status(access)
             .map_err(crate::semantic_vocabulary::library_error)?;
-        let vocabulary =
-            crate::semantic_vocabulary::VocabularyStore::open(&self.semantic_vocabulary_path)
-                .map_err(crate::semantic_vocabulary::vocabulary_error)?
-                .get(vocabulary_id)
-                .map_err(crate::semantic_vocabulary::vocabulary_error)?;
+        let vocabulary = self
+            .vocabularies
+            .open()
+            .map_err(crate::semantic_vocabulary::vocabulary_error)?
+            .get(vocabulary_id)
+            .map_err(crate::semantic_vocabulary::vocabulary_error)?;
         Ok(fm_transport_dto::ExportSemanticVocabularyResponseDto {
             skos_json: crate::semantic_vocabulary::export_skos_json(&vocabulary)
                 .map_err(crate::semantic_vocabulary::vocabulary_error)?,
@@ -885,34 +829,8 @@ impl FileManagerService {
         request: fm_transport_dto::AttachSemanticVocabularyRequestDto,
     ) -> Result<fm_transport_dto::SemanticVocabularyDto, ApplicationError> {
         self.ensure_semantic_shared_store_writable()?;
-        let status = self
-            .semantic_library()
-            .await
-            .status(access)
-            .map_err(crate::semantic_vocabulary::library_error)?;
-        if request
-            .root_id
-            .as_ref()
-            .is_some_and(|root_id| !status.roots.iter().any(|root| root.id == *root_id))
-            || request.workspace_id.as_ref().is_some_and(|workspace_id| {
-                !status.roots.iter().any(|root| {
-                    root.workspace_references.is_empty()
-                        || root
-                            .workspace_references
-                            .iter()
-                            .any(|id| id.to_string() == *workspace_id)
-                })
-            })
-        {
-            return Err(ApplicationError::PermissionDenied);
-        }
-        crate::semantic_vocabulary::VocabularyStore::open(&self.semantic_vocabulary_path)
-            .map_err(crate::semantic_vocabulary::vocabulary_error)?
-            .update(&request.vocabulary_id, |vocabulary| {
-                vocabulary.attach(request.workspace_id, request.root_id)
-            })
-            .map(crate::semantic_vocabulary::vocabulary_to_dto)
-            .map_err(crate::semantic_vocabulary::vocabulary_error)
+        let status = self.authorized_semantic_status(access).await?;
+        self.vocabularies.attach(&status, request)
     }
 
     /// Applies an explicit accept/edit/reject decision to a review-only candidate.
@@ -922,42 +840,8 @@ impl FileManagerService {
         request: fm_transport_dto::ReviewConceptCandidateRequestDto,
     ) -> Result<fm_transport_dto::SemanticVocabularyDto, ApplicationError> {
         self.ensure_semantic_shared_store_writable()?;
-        self.semantic_library()
-            .await
-            .status(access)
-            .map_err(crate::semantic_vocabulary::library_error)?;
-        use fm_transport_dto::ReviewConceptCandidateActionDto;
-        let decision = match request.action {
-            ReviewConceptCandidateActionDto::Accept => {
-                crate::semantic_vocabulary::ReviewDecision::Accept
-            }
-            ReviewConceptCandidateActionDto::Reject => {
-                crate::semantic_vocabulary::ReviewDecision::Reject
-            }
-            ReviewConceptCandidateActionDto::Edit => {
-                crate::semantic_vocabulary::ReviewDecision::AcceptEdited {
-                    concept_uri: request.concept_uri.ok_or_else(|| {
-                        ApplicationError::from(Rejection::new(
-                            reason::CONCEPT_URI_REQUIRED,
-                            "concept URI is required",
-                        ))
-                    })?,
-                    pref_label: request.preferred_label.ok_or_else(|| {
-                        ApplicationError::from(Rejection::new(
-                            reason::PREFERRED_LABEL_REQUIRED,
-                            "preferred label is required",
-                        ))
-                    })?,
-                }
-            }
-        };
-        crate::semantic_vocabulary::VocabularyStore::open(&self.semantic_vocabulary_path)
-            .map_err(crate::semantic_vocabulary::vocabulary_error)?
-            .update(&request.vocabulary_id, |vocabulary| {
-                vocabulary.review_candidate(&request.candidate_id, decision)
-            })
-            .map(crate::semantic_vocabulary::vocabulary_to_dto)
-            .map_err(crate::semantic_vocabulary::vocabulary_error)
+        self.authorized_semantic_status(access).await?;
+        self.vocabularies.review_candidate(request)
     }
 
     /// Previews or confirms vocabulary deletion, reporting every affected attachment.
@@ -967,31 +851,19 @@ impl FileManagerService {
         request: fm_transport_dto::DeleteSemanticVocabularyRequestDto,
     ) -> Result<fm_transport_dto::DeleteSemanticVocabularyImpactDto, ApplicationError> {
         self.ensure_semantic_shared_store_writable()?;
+        self.authorized_semantic_status(access).await?;
+        self.vocabularies.delete(request)
+    }
+
+    /// The library status the caller may see, which also proves the caller is authorized.
+    async fn authorized_semantic_status(
+        &self,
+        access: &SemanticAccessContext,
+    ) -> Result<SemanticLibraryStatus, ApplicationError> {
         self.semantic_library()
             .await
             .status(access)
-            .map_err(crate::semantic_vocabulary::library_error)?;
-        let store =
-            crate::semantic_vocabulary::VocabularyStore::open(&self.semantic_vocabulary_path)
-                .map_err(crate::semantic_vocabulary::vocabulary_error)?;
-        let vocabulary = store
-            .get(&request.vocabulary_id)
-            .map_err(crate::semantic_vocabulary::vocabulary_error)?;
-        let requires_confirmation =
-            !vocabulary.workspace_ids.is_empty() || !vocabulary.root_ids.is_empty();
-        let impact = fm_transport_dto::DeleteSemanticVocabularyImpactDto {
-            vocabulary_id: request.vocabulary_id.clone(),
-            affected_workspace_ids: vocabulary.workspace_ids.iter().cloned().collect(),
-            affected_root_ids: vocabulary.root_ids.iter().cloned().collect(),
-            requires_confirmation,
-            deleted: request.confirm_affected || !requires_confirmation,
-        };
-        if impact.deleted {
-            store
-                .delete(&request.vocabulary_id)
-                .map_err(crate::semantic_vocabulary::vocabulary_error)?;
-        }
-        Ok(impact)
+            .map_err(crate::semantic_vocabulary::library_error)
     }
 
     /// Vocabulary and saved-conversation stores live in this host's settings
@@ -1056,67 +928,9 @@ impl FileManagerService {
         confirm_removal: bool,
     ) -> Result<SemanticLibraryStatus, SemanticLibraryError> {
         let library = self.semantic_library().await;
-        let previous = library
-            .status(access)?
-            .gemma_media
-            .ok_or(SemanticLibraryError::InvalidRequest)?;
-        let status =
-            library.update_gemma_media(access, media, expected_revision, confirm_removal)?;
-        if status.revision != expected_revision {
-            self.semantic
-                .restart(Duration::from_secs(5))
-                .await
-                .map_err(|_| SemanticLibraryError::StateUnavailable)?;
-            if previous.images && !media.images
-                || previous.audio && !media.audio
-                || previous.video && !media.video
-            {
-                // Health opens the replacement worker. Its startup transaction
-                // removes revoked catalog records and drains the durable Zvec
-                // deletion ledger before it accepts queries. A failure must
-                // never return a success status while cleanup is still owed.
-                self.semantic
-                    .health()
-                    .await
-                    .map_err(|_| SemanticLibraryError::Cleanup)?;
-            }
-        }
-        let added = fm_semantic_library::GemmaMediaSelection {
-            images: media.images && !previous.images,
-            audio: media.audio && !previous.audio,
-            video: media.video && !previous.video,
-        };
-        if added.images || added.audio || added.video {
-            for root in &status.roots {
-                if !matches!(
-                    root.availability,
-                    crate::semantic_library::SemanticRootAvailability::Available
-                ) {
-                    continue;
-                }
-                let root_id = root
-                    .id
-                    .parse()
-                    .map_err(|_| SemanticLibraryError::InvalidRequest)?;
-                let report = self
-                    .semantic_indexing
-                    .index_added_media(
-                        Arc::clone(&library),
-                        access,
-                        root_id,
-                        added,
-                        tokio_util::sync::CancellationToken::new(),
-                    )
-                    .await
-                    .map_err(|error| {
-                        tracing::warn!(%error, "newly permitted Gemma media indexing could not complete");
-                        SemanticLibraryError::StateUnavailable
-                    })?;
-                if report.failed_occurrences != 0 || report.unreadable_files != 0 {
-                    return Err(SemanticLibraryError::StateUnavailable);
-                }
-            }
-        }
+        self.semantic_indexing
+            .apply_gemma_media_change(library, access, media, expected_revision, confirm_removal)
+            .await?;
         self.semantic_library_status(access).await
     }
 
@@ -1939,9 +1753,10 @@ impl FileManagerService {
         self.search_comparison.set_semantic(semantic.clone());
         self.semantic_indexing.set_semantic(semantic.clone());
         self.folder_filing.set_semantic(semantic.clone());
-        self.rag = RagCoordinator::new(Arc::new(SemanticRagRetrievalCapability::new(
-            semantic.clone(),
-        )));
+        self.rag
+            .set_retrieval(Arc::new(SemanticRagRetrievalCapability::new(
+                semantic.clone(),
+            )));
         self.knowledge = KnowledgeService::with_release_access(
             Arc::new(
                 crate::knowledge_search::SemanticKnowledgeRetrievalCapability::new(
@@ -2061,13 +1876,9 @@ impl FileManagerService {
         self.semantic_ocr.enable_automatic();
     }
 
-    /// Runs the single-consumer OCR remediation queue until host shutdown.
-    pub async fn run_semantic_ocr_remediation_jobs(
-        self: Arc<Self>,
-        shutdown: tokio_util::sync::CancellationToken,
-    ) {
-        // Allowing OCRmyPDF means scanned PDFs are queued as they are reported.
-        let scanner = Arc::clone(&self);
+    /// Allowing OCRmyPDF means scanned PDFs are queued as they are reported.
+    fn spawn_automatic_ocr_scan(self: &Arc<Self>, shutdown: &tokio_util::sync::CancellationToken) {
+        let scanner = Arc::clone(self);
         let scanner_shutdown = shutdown.clone();
         tokio::spawn(async move {
             loop {
@@ -2080,6 +1891,14 @@ impl FileManagerService {
                 }
             }
         });
+    }
+
+    /// Runs the single-consumer OCR remediation queue until host shutdown.
+    pub async fn run_semantic_ocr_remediation_jobs(
+        self: Arc<Self>,
+        shutdown: tokio_util::sync::CancellationToken,
+    ) {
+        self.spawn_automatic_ocr_scan(&shutdown);
         loop {
             let claimed = tokio::select! {
                 () = shutdown.cancelled() => break,
@@ -2217,7 +2036,7 @@ impl FileManagerService {
         mut self,
         capability: Arc<dyn RagRetrievalCapability>,
     ) -> Self {
-        self.rag = RagCoordinator::new(capability);
+        self.rag.set_retrieval(capability);
         self
     }
 
@@ -2275,15 +2094,6 @@ impl FileManagerService {
             .await
     }
 
-    /// Preferred SKOS labels by concept URI. Labels are cosmetic: an unreadable vocabulary store
-    /// leaves the concept URIs unlabelled instead of failing the analysis.
-    fn corpus_theme_concept_labels(&self) -> HashMap<String, String> {
-        crate::semantic_vocabulary::VocabularyStore::open(&self.semantic_vocabulary_path)
-            .and_then(|store| store.list())
-            .map(|vocabularies| crate::semantic_vocabulary::preferred_labels(&vocabularies))
-            .unwrap_or_default()
-    }
-
     /// Discovers labelled themes across the authorized chunks of a scope.
     pub async fn analyze_corpus_themes(
         &self,
@@ -2298,7 +2108,7 @@ impl FileManagerService {
                 scope,
                 request.max_themes,
                 &titles,
-                &self.corpus_theme_concept_labels(),
+                &self.vocabularies.concept_labels(),
                 &tokio_util::sync::CancellationToken::new(),
             )
             .await
@@ -2317,53 +2127,18 @@ impl FileManagerService {
         let (scope, titles) = self
             .resolve_corpus_theme_scope(access, &request.scope)
             .await?;
-        let response = self
-            .corpus_themes
-            .analyze(
+        self.corpus_themes
+            .export(
                 scope,
-                None,
                 &titles,
-                &self.corpus_theme_concept_labels(),
-                &tokio_util::sync::CancellationToken::new(),
+                &self.vocabularies.concept_labels(),
+                request,
+                &self.providers,
             )
-            .await?;
-        let themes = response.themes.ok_or_else(|| {
-            ApplicationError::InvalidRequest(format!(
-                "there are no themes to export ({:?})",
-                response.outcome
-            ))
-        })?;
-        let rendered = crate::corpus_theme_export::render(
-            request.format,
-            &themes,
-            &request.themes,
-            &request.labels,
-            &crate::corpus_theme_export::ExportOptions {
-                include_passages: request.include_passages,
-                include_documents: request.include_documents,
-                base_uri: request.base_uri,
-                scope_label: request.scope.label.clone(),
-                generated_on: chrono::Local::now().format("%Y-%m-%d").to_string(),
-            },
-        )?;
-        let destination: fm_domain::Location = request.destination.into();
-        crate::corpus_theme_export::write_export(
-            &self.providers,
-            &destination,
-            request.overwrite,
-            &rendered.bytes,
-        )
-        .await?;
-        Ok(fm_transport_dto::ExportCorpusThemesResponseDto {
-            location: destination.into(),
-            bytes_written: rendered.bytes.len() as u64,
-            theme_count: rendered.theme_count,
-        })
+            .await
     }
 
     /// Re-authorizes a visible scope into the exact sources the worker may read.
-    ///
-    /// An empty authorized set stays empty: it never widens to the whole library.
     async fn resolve_corpus_theme_scope(
         &self,
         access: &SemanticAccessContext,
@@ -2375,24 +2150,14 @@ impl FileManagerService {
         ),
         ApplicationError,
     > {
-        let selection = rag_scope_selection(scope)?;
+        let library = self.semantic_library().await;
         let workspace_id = self.semantic_workspace_uuid(scope.workspace_id).await;
-        let resolved = self
-            .semantic_library()
-            .await
-            .resolve_knowledge_scope(access, workspace_id.into(), &selection)
-            .map_err(crate::knowledge_service::library_error)?;
-        Ok((
-            fm_semantic_worker::corpus_theme_storage::CorpusScope {
-                tenant_id: resolved.filters.tenant_id,
-                library_id: resolved
-                    .filters
-                    .library_id
-                    .ok_or(ApplicationError::ProviderUnavailable)?,
-                source_ids: resolved.allowed_source_ids.into_iter().collect(),
-            },
-            resolved.titles,
-        ))
+        crate::corpus_themes::CorpusThemeCoordinator::resolve_scope(
+            &library,
+            workspace_id,
+            access,
+            scope,
+        )
     }
 
     /// Prepares bounded key passages and the disclosure required before generation.
@@ -2401,59 +2166,12 @@ impl FileManagerService {
         access: &SemanticAccessContext,
         request: fm_transport_dto::PreviewDocumentSummaryRequestDto,
     ) -> Result<fm_transport_dto::DocumentSummaryPreviewDto, ApplicationError> {
-        let cancellation = tokio_util::sync::CancellationToken::new();
-        let target = request.target;
-        let image_evidence = self
-            .prepare_document_summary_images(
-                &target,
-                request.profile_id,
-                request.include_images,
-                &cancellation,
-            )
-            .await?;
-        match self
-            .resolve_document_summary_request(access, target.clone(), request.input_token_budget)
+        let context = self
+            .summary_context(access, request.target.workspace_id)
+            .await;
+        self.document_summaries
+            .preview_request(&context, request)
             .await
-        {
-            Ok(worker_request) => match self
-                .document_summaries
-                .preview(
-                    worker_request,
-                    request.profile_id,
-                    &self.llm_profiles,
-                    &image_evidence,
-                    &cancellation,
-                )
-                .await
-            {
-                Ok(preview) => Ok(preview_to_dto(preview)),
-                Err(
-                    crate::document_summary::DocumentSummaryError::Unavailable
-                    | crate::document_summary::DocumentSummaryError::NotFound,
-                ) => {
-                    self.preview_ephemeral_document_summary(
-                        target,
-                        request.input_token_budget,
-                        request.profile_id,
-                        &image_evidence,
-                        &cancellation,
-                    )
-                    .await
-                }
-                Err(error) => Err(summary_error_to_application(error)),
-            },
-            Err(ApplicationError::NotFound) => {
-                self.preview_ephemeral_document_summary(
-                    target,
-                    request.input_token_budget,
-                    request.profile_id,
-                    &image_evidence,
-                    &cancellation,
-                )
-                .await
-            }
-            Err(error) => Err(error),
-        }
     }
 
     /// Generates a summary after revalidating the preview fingerprint.
@@ -2462,60 +2180,12 @@ impl FileManagerService {
         access: &SemanticAccessContext,
         request: fm_transport_dto::GenerateDocumentSummaryRequestDto,
     ) -> Result<fm_transport_dto::DocumentSummaryDto, ApplicationError> {
-        let cancellation = tokio_util::sync::CancellationToken::new();
-        let target = request.target;
-        let kind = SummaryKind::for_uri(&target.location.uri);
-        let image_evidence = self
-            .prepare_document_summary_images(
-                &target,
-                Some(request.profile_id),
-                request.include_images,
-                &cancellation,
-            )
-            .await?;
-        match self
-            .resolve_document_summary_request(access, target.clone(), request.input_token_budget)
+        let context = self
+            .summary_context(access, request.target.workspace_id)
+            .await;
+        self.document_summaries
+            .generate_request(&context, request)
             .await
-        {
-            Ok(worker_request) => {
-                match self
-                    .document_summaries
-                    .generate(
-                        GenerateDocumentSummary {
-                            request: worker_request,
-                            expected_selection_fingerprint: request
-                                .expected_selection_fingerprint
-                                .clone(),
-                            profile_id: request.profile_id,
-                            images: image_evidence.images.clone(),
-                            kind,
-                        },
-                        &self.llm_profiles,
-                        &cancellation,
-                    )
-                    .await
-                {
-                    Ok(summary) => return Ok(summary_to_dto(summary, false)),
-                    Err(
-                        crate::document_summary::DocumentSummaryError::Unavailable
-                        | crate::document_summary::DocumentSummaryError::NotFound,
-                    ) => {}
-                    Err(error) => return Err(summary_error_to_application(error)),
-                }
-            }
-            Err(ApplicationError::NotFound) => {}
-            Err(error) => return Err(error),
-        }
-
-        self.generate_ephemeral_document_summary(
-            target,
-            request.input_token_budget,
-            &request.expected_selection_fingerprint,
-            request.profile_id,
-            &image_evidence.images,
-            &cancellation,
-        )
-        .await
     }
 
     /// Returns the current generated summary, including stale-source state.
@@ -2524,255 +2194,27 @@ impl FileManagerService {
         access: &SemanticAccessContext,
         request: fm_transport_dto::GetDocumentSummaryRequestDto,
     ) -> Result<Option<fm_transport_dto::DocumentSummaryDto>, ApplicationError> {
-        let worker_request = match self
-            .resolve_document_summary_request(access, request.target, 1)
-            .await
-        {
-            Ok(request) => request,
-            Err(ApplicationError::NotFound) => return Ok(None),
-            Err(error) => return Err(error),
-        };
-        match self.document_summaries.current(&worker_request).await {
-            Ok(summary) => Ok(summary.map(|(stored, stale)| summary_to_dto(stored, stale))),
-            Err(
-                crate::document_summary::DocumentSummaryError::Unavailable
-                | crate::document_summary::DocumentSummaryError::NotFound,
-            ) => Ok(None),
-            Err(error) => Err(summary_error_to_application(error)),
-        }
-    }
-
-    async fn preview_ephemeral_document_summary(
-        &self,
-        target: fm_transport_dto::DocumentSummaryTargetDto,
-        input_token_budget: u32,
-        profile_id: Option<Uuid>,
-        image_evidence: &DocumentSummaryImages,
-        cancellation: &tokio_util::sync::CancellationToken,
-    ) -> Result<fm_transport_dto::DocumentSummaryPreviewDto, ApplicationError> {
-        let prepared = self
-            .prepare_ephemeral_document_summary(target, input_token_budget, cancellation)
-            .await?;
+        let context = self
+            .summary_context(access, request.target.workspace_id)
+            .await;
         self.document_summaries
-            .preview_ephemeral(
-                &prepared,
-                profile_id,
-                &self.llm_profiles,
-                image_evidence,
-                cancellation,
-            )
+            .current_request(&context, request)
             .await
-            .map(preview_to_dto)
-            .map_err(summary_error_to_application)
     }
 
-    async fn generate_ephemeral_document_summary(
-        &self,
-        target: fm_transport_dto::DocumentSummaryTargetDto,
-        input_token_budget: u32,
-        expected_selection_fingerprint: &str,
-        profile_id: Uuid,
-        images: &[LlmImageAttachment],
-        cancellation: &tokio_util::sync::CancellationToken,
-    ) -> Result<fm_transport_dto::DocumentSummaryDto, ApplicationError> {
-        let prepared = self
-            .prepare_ephemeral_document_summary(target, input_token_budget, cancellation)
-            .await?;
-        let generated = self
-            .document_summaries
-            .generate_ephemeral(
-                &prepared,
-                expected_selection_fingerprint,
-                profile_id,
-                &self.llm_profiles,
-                images,
-                cancellation,
-            )
-            .await
-            .map_err(summary_error_to_application)?;
-        Ok(fm_transport_dto::DocumentSummaryDto {
-            record_id: format!("ephemeral-{}", prepared.selection.fingerprint),
-            source_generation: 0,
-            profile_id: generated.profile_id,
-            model_id: generated.model_id,
-            supporting_chunk_ids: prepared
-                .source_chunks
-                .iter()
-                .map(|source| source.chunk_id.clone())
-                .collect(),
-            supporting_weights: vec![
-                1.0 / prepared.source_chunks.len() as f32;
-                prepared.source_chunks.len()
-            ],
-            created_at_ms: generated.created_at_ms,
-            brief: generated.brief_text,
-            full: generated.full_text,
-            title: generated
-                .title
-                .map(crate::document_summary::attribution_to_dto),
-            authors: generated
-                .authors
-                .into_iter()
-                .map(crate::document_summary::attribution_to_dto)
-                .collect(),
-            stale: false,
-        })
-    }
-
-    async fn prepare_document_summary_images(
-        &self,
-        target: &fm_transport_dto::DocumentSummaryTargetDto,
-        profile_id: Option<Uuid>,
-        include_images: bool,
-        cancellation: &tokio_util::sync::CancellationToken,
-    ) -> Result<DocumentSummaryImages, ApplicationError> {
-        if !supports_summary_visual_evidence(&target.location.uri) {
-            return Ok(DocumentSummaryImages::default());
+    /// Bundles what the summary coordinator needs from the facade for one request.
+    async fn summary_context<'a>(
+        &'a self,
+        access: &'a SemanticAccessContext,
+        workspace_id: Uuid,
+    ) -> SummaryContext<'a> {
+        SummaryContext {
+            library: self.semantic_library().await,
+            workspace_id: self.semantic_workspace_uuid(workspace_id).await,
+            access,
+            profiles: &self.llm_profiles,
+            conversion: &self.document_conversion,
         }
-        let Some(profile_id) = profile_id else {
-            return Ok(DocumentSummaryImages::default());
-        };
-        let supports_vision = self
-            .llm_profiles
-            .model_capabilities(profile_id, cancellation)
-            .await
-            .map(|capabilities| capabilities.vision)
-            .unwrap_or(false);
-        if !supports_vision {
-            return Ok(DocumentSummaryImages::default());
-        }
-        let outcome = self
-            .document_conversion
-            .convert_with_visual_evidence(
-                target.location.clone().into(),
-                cancellation.child_token(),
-            )
-            .await?;
-        let fm_semantic_conversion::ConversionOutcome::Converted(document) = outcome else {
-            return Ok(DocumentSummaryImages::default());
-        };
-        let mut evidence = DocumentSummaryImages {
-            available: !document.visuals().is_empty(),
-            ..DocumentSummaryImages::default()
-        };
-        if !include_images || !evidence.available {
-            return Ok(evidence);
-        }
-        evidence.omitted = u32::try_from(document.visual_omissions().len()).unwrap_or(u32::MAX);
-        let mut total_bytes = 0_usize;
-        for visual in document.visuals() {
-            if evidence.images.len() >= MAX_SUMMARY_IMAGES
-                || visual.data.len() > MAX_SUMMARY_SOURCE_IMAGE_BYTES as usize
-            {
-                evidence.omitted = evidence.omitted.saturating_add(1);
-                continue;
-            }
-            let Some(data) = prepare_summary_image(&visual.data, visual.media_type.as_str()) else {
-                evidence.omitted = evidence.omitted.saturating_add(1);
-                continue;
-            };
-            if total_bytes.saturating_add(data.len()) > MAX_SUMMARY_TOTAL_IMAGE_BYTES {
-                evidence.omitted = evidence.omitted.saturating_add(1);
-                continue;
-            }
-            total_bytes = total_bytes.saturating_add(data.len());
-            evidence.images.push(LlmImageAttachment {
-                media_type: visual.media_type.as_str().to_owned(),
-                data,
-            });
-        }
-        Ok(evidence)
-    }
-
-    async fn prepare_ephemeral_document_summary(
-        &self,
-        target: fm_transport_dto::DocumentSummaryTargetDto,
-        input_token_budget: u32,
-        cancellation: &tokio_util::sync::CancellationToken,
-    ) -> Result<crate::document_summary::EphemeralDocumentSummary, ApplicationError> {
-        const MAX_SUMMARY_INPUT_TOKENS: u32 = 131_072;
-        if input_token_budget == 0 || input_token_budget > MAX_SUMMARY_INPUT_TOKENS {
-            return Err(ApplicationError::from(Rejection::new(
-                reason::SUMMARY_TOKEN_BUDGET,
-                "summary input token budget is outside the supported range",
-            )));
-        }
-        let kind = SummaryKind::for_uri(&target.location.uri);
-        let outcome = self
-            .document_conversion
-            .convert(target.location.into(), cancellation.child_token())
-            .await?;
-        let document = match outcome {
-            fm_semantic_conversion::ConversionOutcome::Converted(document) => document,
-            fm_semantic_conversion::ConversionOutcome::Unsupported { detail, .. }
-            | fm_semantic_conversion::ConversionOutcome::Malformed { detail }
-            | fm_semantic_conversion::ConversionOutcome::Encrypted { detail }
-            | fm_semantic_conversion::ConversionOutcome::NoTextLayer { detail } => {
-                return Err(ApplicationError::InvalidRequest(detail));
-            }
-            fm_semantic_conversion::ConversionOutcome::Skipped { reason } => {
-                return Err(ApplicationError::InvalidRequest(reason.as_str().to_owned()));
-            }
-            fm_semantic_conversion::ConversionOutcome::OverBudget { budget, limit } => {
-                return Err(ApplicationError::InvalidRequest(format!(
-                    "document conversion exceeds the {budget:?} limit ({limit})"
-                )));
-            }
-            fm_semantic_conversion::ConversionOutcome::Cancelled => {
-                return Err(ApplicationError::OperationCancelled);
-            }
-        };
-        self.document_summaries
-            .prepare_ephemeral(&document, input_token_budget as usize, cancellation)
-            .map(|prepared| crate::document_summary::EphemeralDocumentSummary { kind, ..prepared })
-            .map_err(summary_error_to_application)
-    }
-
-    async fn resolve_document_summary_request(
-        &self,
-        access: &SemanticAccessContext,
-        target: fm_transport_dto::DocumentSummaryTargetDto,
-        input_token_budget: u32,
-    ) -> Result<fm_semantic_worker::document_summary::PrepareDocumentSummary, ApplicationError>
-    {
-        const MAX_SUMMARY_INPUT_TOKENS: u32 = 131_072;
-        if input_token_budget == 0 || input_token_budget > MAX_SUMMARY_INPUT_TOKENS {
-            return Err(ApplicationError::from(Rejection::new(
-                reason::SUMMARY_TOKEN_BUDGET,
-                "summary input token budget is outside the supported range",
-            )));
-        }
-        let library = self.semantic_library().await;
-        let workspace_id = self.semantic_workspace_uuid(target.workspace_id).await;
-        let resolved = library
-            .resolve_summary_document(
-                access,
-                workspace_id.into(),
-                target.entry_id.into(),
-                &target.location.into(),
-            )
-            .map_err(|error| match error {
-                SemanticLibraryError::Unavailable => ApplicationError::ProviderUnavailable,
-                SemanticLibraryError::AuthorityDenied { .. } => ApplicationError::PermissionDenied,
-                SemanticLibraryError::NotFound | SemanticLibraryError::NotEnrolled => {
-                    ApplicationError::NotFound
-                }
-                _ => ApplicationError::Internal,
-            })?
-            .ok_or(ApplicationError::NotFound)?;
-        Ok(
-            fm_semantic_worker::document_summary::PrepareDocumentSummary {
-                tenant_id: resolved.tenant_id,
-                library_id: resolved.library_id,
-                document_id: resolved.document_id,
-                input_token_budget: usize::try_from(input_token_budget).map_err(|_| {
-                    ApplicationError::from(Rejection::new(
-                        reason::SUMMARY_TOKEN_BUDGET,
-                        "invalid token budget",
-                    ))
-                })?,
-            },
-        )
     }
 
     /// Retrieves inspectable evidence before any generation request.
@@ -2796,25 +2238,20 @@ impl FileManagerService {
         request: PreviewRagRequestDto,
         cancellation: &tokio_util::sync::CancellationToken,
     ) -> Result<RagPreviewDto, ApplicationError> {
-        let scope = request.scope.clone();
-        let authorized = self
-            .resolve_rag_request(
-                access,
-                request.question,
-                &scope,
-                strategy_from_dto(request.retrieval_strategy),
-            )
-            .await?;
+        let library = self.semantic_library().await;
+        let workspace_id = self
+            .semantic_workspace_uuid(request.scope.workspace_id)
+            .await;
         self.rag
-            .preview(
-                authorized,
-                request.profile_id,
+            .preview_request(
+                &library,
+                workspace_id,
+                access,
+                request,
                 &self.llm_profiles,
                 cancellation,
             )
             .await
-            .map(|preview| rag_preview_to_dto(preview, scope))
-            .map_err(rag_error_to_application)
     }
 
     /// Generates one read-only answer after revalidating inspected evidence.
@@ -2838,92 +2275,20 @@ impl FileManagerService {
         request: GenerateRagAnswerRequestDto,
         cancellation: &tokio_util::sync::CancellationToken,
     ) -> Result<GenerateRagAnswerResponseDto, ApplicationError> {
-        let scope = request.scope.clone();
-        let authorized = self
-            .resolve_rag_request(
+        let library = self.semantic_library().await;
+        let workspace_id = self
+            .semantic_workspace_uuid(request.scope.workspace_id)
+            .await;
+        self.rag
+            .answer_request(
+                &library,
+                workspace_id,
                 access,
-                request.question.clone(),
-                &scope,
-                strategy_from_dto(request.retrieval_strategy),
-            )
-            .await?;
-        let tenant_id = authorized.retrieval.filters.tenant_id.clone();
-        let internal_scope = authorized.scope.clone();
-        let conversation_id = request.conversation_id.unwrap_or_else(Uuid::new_v4);
-        let existing = self
-            .rag_ephemeral
-            .lock()
-            .map_err(|_| ApplicationError::Internal)?
-            .get(&conversation_id)
-            .cloned();
-        let history = if let Some(conversation) = &existing {
-            if conversation.tenant_id != tenant_id {
-                return Err(ApplicationError::PermissionDenied);
-            }
-            if conversation.profile_id != request.profile_id
-                || conversation.scope != internal_scope
-                || conversation.model_knowledge_allowed != request.allow_model_knowledge
-                || conversation.retrieval_strategy != strategy_from_dto(request.retrieval_strategy)
-            {
-                return Err(ApplicationError::from(Rejection::new(
-                    reason::CONVERSATION_IMMUTABLE,
-                    "conversation profile, scope, and knowledge mode cannot change",
-                )));
-            }
-            conversation
-                .turns
-                .iter()
-                .map(|turn| RagHistoryTurn {
-                    question: turn.question.clone(),
-                    answer: turn.answer.text.clone(),
-                })
-                .collect()
-        } else {
-            Vec::new()
-        };
-        let events = self
-            .rag
-            .generate(
-                GenerateRagAnswer {
-                    authorized,
-                    expected_retrieval_fingerprint: request.expected_retrieval_fingerprint,
-                    profile_id: request.profile_id,
-                    allow_model_knowledge: request.allow_model_knowledge,
-                    history,
-                },
+                request,
                 &self.llm_profiles,
                 cancellation,
             )
             .await
-            .map_err(rag_error_to_application)?;
-        let answer = events.iter().find_map(|event| match event {
-            RagAnswerEvent::Done { answer } => Some(answer.clone()),
-            RagAnswerEvent::Retrieval { .. } | RagAnswerEvent::Token { .. } => None,
-        });
-        if let Some(answer) = answer {
-            let mut conversation = existing.unwrap_or(SavedRagConversation {
-                id: conversation_id,
-                tenant_id,
-                profile_id: request.profile_id,
-                scope: internal_scope,
-                model_knowledge_allowed: request.allow_model_knowledge,
-                retrieval_strategy: strategy_from_dto(request.retrieval_strategy),
-                turns: Vec::new(),
-                storage_bytes: 0,
-            });
-            conversation.turns.push(SavedRagTurn {
-                question: request.question,
-                answer,
-            });
-            self.rag_ephemeral
-                .lock()
-                .map_err(|_| ApplicationError::Internal)?
-                .insert(conversation_id, conversation);
-        }
-        Ok(GenerateRagAnswerResponseDto {
-            conversation_id,
-            events: events_to_dto(events, &scope),
-        })
     }
 
     /// Persists an explicitly saved, server-authored conversation.
@@ -2933,23 +2298,7 @@ impl FileManagerService {
         request: SaveRagConversationRequestDto,
     ) -> Result<SavedRagConversationDto, ApplicationError> {
         self.ensure_semantic_shared_store_writable()?;
-        let tenant_id = access
-            .tenant_id()
-            .map_err(|_| ApplicationError::PermissionDenied)?;
-        let conversation = self
-            .rag_ephemeral
-            .lock()
-            .map_err(|_| ApplicationError::Internal)?
-            .get(&request.conversation_id)
-            .filter(|conversation| conversation.tenant_id == tenant_id)
-            .cloned()
-            .ok_or(ApplicationError::NotFound)?;
-        let store = RagConversationStore::open(&self.rag_conversation_path)
-            .map_err(rag_error_to_application)?;
-        store
-            .save(conversation)
-            .map(|saved| saved_to_dto(saved, request.workspace_id))
-            .map_err(rag_error_to_application)
+        self.rag.save_conversation(access, request)
     }
 
     /// Lists explicitly saved conversations inside the caller's tenant.
@@ -2958,19 +2307,7 @@ impl FileManagerService {
         access: &SemanticAccessContext,
         workspace_id: Uuid,
     ) -> Result<Vec<SavedRagConversationDto>, ApplicationError> {
-        let tenant_id = access
-            .tenant_id()
-            .map_err(|_| ApplicationError::PermissionDenied)?;
-        RagConversationStore::open(&self.rag_conversation_path)
-            .map_err(rag_error_to_application)?
-            .list(&tenant_id)
-            .map(|saved| {
-                saved
-                    .into_iter()
-                    .map(|conversation| saved_to_dto(conversation, workspace_id))
-                    .collect()
-            })
-            .map_err(rag_error_to_application)
+        self.rag.list_saved_conversations(access, workspace_id)
     }
 
     /// Deletes one caller-owned saved conversation.
@@ -2980,18 +2317,7 @@ impl FileManagerService {
         request: DeleteRagConversationRequestDto,
     ) -> Result<(), ApplicationError> {
         self.ensure_semantic_shared_store_writable()?;
-        let tenant_id = access
-            .tenant_id()
-            .map_err(|_| ApplicationError::PermissionDenied)?;
-        let removed = RagConversationStore::open(&self.rag_conversation_path)
-            .map_err(rag_error_to_application)?
-            .delete(&tenant_id, request.conversation_id)
-            .map_err(rag_error_to_application)?;
-        if removed {
-            Ok(())
-        } else {
-            Err(ApplicationError::NotFound)
-        }
+        self.rag.delete_conversation(access, request)
     }
 
     /// Resolves a citation against current workspace authorization and availability.
@@ -3015,63 +2341,6 @@ impl FileManagerService {
             entry_id: occurrence.entry_id.into_inner(),
             location: occurrence.location.into(),
             available: occurrence.available,
-        })
-    }
-
-    async fn resolve_rag_request(
-        &self,
-        access: &SemanticAccessContext,
-        question: String,
-        scope: &RagScopeDto,
-        retrieval_strategy: crate::rag::RagRetrievalStrategy,
-    ) -> Result<AuthorizedRagRequest, ApplicationError> {
-        let selection = rag_scope_selection(scope)?;
-        let workspace_id = self.semantic_workspace_uuid(scope.workspace_id).await;
-        let resolved = self
-            .semantic_library()
-            .await
-            .resolve_rag_scope(
-                access,
-                workspace_id.into(),
-                &selection,
-                question.clone(),
-                fm_semantic_worker::rag_retrieval::RagRetrievalPolicy::default_ask(),
-            )
-            .map_err(|error| match error {
-                SemanticLibraryError::Unavailable => ApplicationError::ProviderUnavailable,
-                SemanticLibraryError::AuthorityDenied { .. } => ApplicationError::PermissionDenied,
-                _ => ApplicationError::InvalidRequest(error.to_string()),
-            })?;
-        if resolved
-            .retrieval
-            .source_restriction
-            .allowed_source_ids
-            .is_empty()
-        {
-            return Err(ApplicationError::NotFound);
-        }
-        let indexed = resolved.eligible.saturating_sub(resolved.unavailable);
-        let media = self
-            .semantic_library()
-            .await
-            .status(access)
-            .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?
-            .gemma_media;
-        Ok(AuthorizedRagRequest {
-            question,
-            scope: scope_from_dto(scope),
-            retrieval: resolved.retrieval,
-            coverage: RagCoverage {
-                eligible: resolved.eligible,
-                indexed,
-                unavailable: resolved.unavailable,
-                ..RagCoverage::default()
-            },
-            display: RagSourceDisplay {
-                titles: resolved.titles,
-            },
-            retrieval_strategy,
-            media,
         })
     }
 
@@ -3709,7 +2978,6 @@ impl FileManagerService {
         crate::terminal_assist::files(&self.providers, root).await
     }
 
-        self.plugin_manager.sync_agent_tools(self.mcp.sources());
     /// The skills (folder skills and notes) `/` can invoke in a terminal's folder (task 0343).
     pub async fn terminal_assist_skills(
         &self,
@@ -3963,6 +3231,56 @@ impl FileManagerService {
         })
     }
 
+    /// Adds the skill the person invoked with `/name` to the question's attached context.
+    async fn attach_invoked_skill(
+        &self,
+        access: &SemanticAccessContext,
+        request: &mut fm_transport_dto::ChatReplyRequestDto,
+    ) {
+        let Some(name) = request.skill.take().filter(|name| !name.trim().is_empty()) else {
+            return;
+        };
+        if request.retry {
+            return;
+        }
+        let notes = self
+            .assistant_notes(access, Some(request.workspace_id))
+            .await;
+        let text = crate::agent_host::invoked_skill_text(
+            &self.skill_index,
+            &self.providers,
+            Some(&notes),
+            request.tools_folder.as_deref(),
+            &name,
+            chat_skill_scope(access),
+        )
+        .await
+        .unwrap_or_else(|| format!("There is no skill called `{}`.", name.trim()));
+        request.context = Some(match request.context.take() {
+            Some(context) => format!("{context}\n\n{text}"),
+            None => text,
+        });
+    }
+
+    /// What the chat agent may use for one request, when the conversation has a tools folder.
+    fn chat_tooling<'a>(
+        &'a self,
+        access: &SemanticAccessContext,
+        notes: &'a crate::notes::AssistantNotes<'a>,
+    ) -> crate::chat_agent::ChatTooling<'a> {
+        crate::chat_agent::ChatTooling {
+            providers: &self.providers,
+            notes: Some(notes as &dyn fm_agent::NotesAccess),
+            skill_scope: chat_skill_scope(access),
+            skills: &self.skill_index,
+            approvals: &self.file_approvals,
+            grants: &self.chat_grants,
+            sources: self.mcp.sources(),
+            permissions: self.agent_permissions(),
+            processes: &self.agent_processes,
+        }
+    }
+
     /// Streams the next reply in a saved conversation through the chat role (task 0324): fragments
     /// as they arrive, then one final event. Nothing is written to disk except the conversation.
     pub async fn stream_chat_reply(
@@ -3972,28 +3290,7 @@ impl FileManagerService {
         on_event: &mut (dyn FnMut(fm_transport_dto::ChatReplyEventDto) + Send),
     ) {
         let mut request = request;
-        // A skill the person invoked with `/name` goes with the question, under its attached context.
-        if let Some(name) = request.skill.take().filter(|name| !name.trim().is_empty())
-            && !request.retry
-        {
-            let notes = self
-                .assistant_notes(access, Some(request.workspace_id))
-                .await;
-            let text = crate::agent_host::invoked_skill_text(
-                &self.skill_index,
-                &self.providers,
-                Some(&notes),
-                request.tools_folder.as_deref(),
-                &name,
-                chat_skill_scope(access),
-            )
-            .await
-            .unwrap_or_else(|| format!("There is no skill called `{}`.", name.trim()));
-            request.context = Some(match request.context.take() {
-                Some(context) => format!("{context}\n\n{text}"),
-                None => text,
-            });
-        }
+        self.attach_invoked_skill(access, &mut request).await;
         if request.tools_folder.is_some() {
             self.ensure_mcp_started().await;
         }
@@ -4004,17 +3301,7 @@ impl FileManagerService {
             ),
             None => None,
         };
-        let tooling = notes.as_ref().map(|notes| crate::chat_agent::ChatTooling {
-            providers: &self.providers,
-            notes: Some(notes as &dyn fm_agent::NotesAccess),
-            skill_scope: chat_skill_scope(access),
-            skills: &self.skill_index,
-            approvals: &self.file_approvals,
-            grants: &self.chat_grants,
-            sources: self.mcp.sources(),
-            permissions: self.agent_permissions(),
-            processes: &self.agent_processes,
-        });
+        let tooling = notes.as_ref().map(|notes| self.chat_tooling(access, notes));
         let records = self.session_records();
         self.chat
             .stream_with_records(
@@ -4414,26 +3701,23 @@ impl FileManagerService {
             .settings
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        // A server may refer only to secrets stored for MCP servers, never to another credential.
-        let known: std::collections::HashSet<uuid::Uuid> = current
-            .mcp_servers
-            .iter()
-            .flat_map(fm_settings::McpServerSettings::secrets)
-            .collect();
-        if settings
-            .mcp_servers
-            .iter()
-            .flat_map(fm_settings::McpServerSettings::secrets)
-            .any(|secret| !known.contains(&secret) && !self.mcp.issued(secret))
-        {
-            return Err(ApplicationError::InvalidRequest(
-                "an MCP server refers to a secret that was not stored for it".to_owned(),
-            ));
-        }
-        // Remembered folder views are backend-owned (task 0270): a client replaying an old
-        // settings document must not wipe them.
+        self.mcp
+            .validate_secret_references(&current.mcp_servers, &settings.mcp_servers)?;
+        self.keep_backend_owned_settings(&mut settings, &current);
+        self.settings_store
+            .save(&settings)
+            .map_err(|_| ApplicationError::Internal)?;
+        self.mcp
+            .follow_settings_change(&current.mcp_servers, &settings.mcp_servers);
+        *current = settings;
+        Ok(settings_to_dto(current.clone()))
+    }
+
+    /// Carries over what the backend owns, so a client replaying an old settings document cannot
+    /// wipe it: remembered folder views (task 0270), the notes folder (task 0337) and the
+    /// settings of plugin panels that save their own.
+    fn keep_backend_owned_settings(&self, settings: &mut Settings, current: &Settings) {
         settings.folder_views = current.folder_views.clone();
-        // The notes folder is set through the notes setup (task 0337), not the settings document.
         settings.notes_root = current.notes_root.clone();
         for (plugin_id, value) in &current.plugin_settings {
             if self.plugin_manager.owns_panel_settings(plugin_id) {
@@ -4442,40 +3726,12 @@ impl FileManagerService {
                     .insert(plugin_id.clone(), value.clone());
             }
         }
-        self.settings_store
-            .save(&settings)
-            .map_err(|_| ApplicationError::Internal)?;
-        // Servers removed or changed lose the secrets nothing refers to any more; the running
-        // servers follow the new list (task 0370).
-        let kept: std::collections::HashSet<uuid::Uuid> = settings
-            .mcp_servers
-            .iter()
-            .flat_map(fm_settings::McpServerSettings::secrets)
-            .collect();
-        let orphaned: Vec<uuid::Uuid> = current
-            .mcp_servers
-            .iter()
-            .flat_map(fm_settings::McpServerSettings::secrets)
-            .filter(|secret| !kept.contains(secret))
-            .collect();
-        let changed = settings.mcp_servers != current.mcp_servers;
-        // The list is recorded now and applied later, so the order of two quick saves does not
-        // matter: whichever task runs reads the latest list.
-        self.mcp.set_desired(&settings.mcp_servers);
-        *current = settings;
-        if changed && let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            let mcp = Arc::clone(&self.mcp);
-            runtime.spawn(async move {
-                mcp.apply_latest().await;
-                mcp.delete_secrets(orphaned).await;
-            });
-        }
-        Ok(settings_to_dto(current.clone()))
     }
 
     /// Starts the MCP servers the settings enable, the first time a request could use their tools
     /// (task 0370).
     async fn ensure_mcp_started(&self) {
+        self.plugin_manager.sync_agent_tools(self.mcp.sources());
         self.mcp.set_desired(&self.mcp_servers());
         self.mcp.ensure_started().await;
     }
@@ -4950,16 +4206,7 @@ impl FileManagerService {
         let related_files = plan
             .related_files
             .into_iter()
-            .map(|candidate| {
-                let location = Location::from_native_path(&candidate.path).map_err(|error| {
-                    ApplicationError::PlatformOperationFailed(error.to_string())
-                })?;
-                Ok(ApplicationUninstallCandidateDto {
-                    location: location.into(),
-                    size_bytes: candidate.size_bytes,
-                    removable: candidate.removable,
-                })
-            })
+            .map(uninstall_candidate_dto)
             .collect::<Result<Vec<_>, ApplicationError>>()?;
         Ok(DiscoverApplicationUninstallCandidatesResponseDto {
             bundle_identifier: plan.bundle_identifier,
@@ -5099,9 +4346,10 @@ impl FileManagerService {
         request: StartSearchRequestDto,
     ) -> Result<StartSearchResponseDto, ApplicationError> {
         let semantic_library = self.semantic_library().await;
-        let vocabulary_store =
-            crate::semantic_vocabulary::VocabularyStore::open(&self.semantic_vocabulary_path)
-                .map_err(crate::semantic_vocabulary::vocabulary_error)?;
+        let vocabulary_store = self
+            .vocabularies
+            .open()
+            .map_err(crate::semantic_vocabulary::vocabulary_error)?;
         self.search_comparison
             .start_search(request, Some(&semantic_library), Some(&vocabulary_store))
             .await
@@ -5701,85 +4949,18 @@ impl FileManagerService {
     ) -> Result<WorkspaceDto, ApplicationError> {
         let command = fm_domain::WorkspaceCommand::from(command);
         let hook = crate::folder_views::hook_for(&command);
-        let expected_workspace = command.workspace_id();
-        let mut workspace = self.workspaces.apply_command(command).await?;
-        match hook {
-            crate::folder_views::ViewMemoryHook::None => {}
-            crate::folder_views::ViewMemoryHook::Remember { pane_id, tab_id } => {
-                self.remember_tab_view(&workspace, pane_id, tab_id);
-            }
-            crate::folder_views::ViewMemoryHook::Restore { pane_id, tab_id } => {
-                if let Some(restored) = self
-                    .restore_remembered_view(&workspace, expected_workspace, pane_id, tab_id)
-                    .await
-                {
-                    workspace = restored;
-                }
-            }
-        }
+        let workspace_id = command.workspace_id();
+        let workspace = self.workspaces.apply_command(command).await?;
+        let workspace = crate::folder_views::apply_hook(
+            hook,
+            &self.settings,
+            &self.settings_store,
+            &self.workspaces,
+            workspace,
+            workspace_id,
+        )
+        .await;
         Ok(workspace.into())
-    }
-
-    /// Records the tab's current view as the remembered view of its folder (task 0270).
-    ///
-    /// Best effort: a failure to persist the memory never fails the view change itself.
-    fn remember_tab_view(
-        &self,
-        workspace: &fm_domain::Workspace,
-        pane_id: fm_domain::PaneId,
-        tab_id: fm_domain::TabId,
-    ) {
-        let Some((location, view)) = crate::folder_views::tab_view(workspace, pane_id, tab_id)
-        else {
-            return;
-        };
-        let mut settings = self
-            .settings
-            .lock()
-            .unwrap_or_else(|error| error.into_inner());
-        if !settings.remember_folder_views {
-            return;
-        }
-        let memory = crate::folder_views::memory_from_view(location, &view);
-        if settings.folder_views.first() == Some(&memory) {
-            return;
-        }
-        settings.remember_folder_view(memory);
-        if let Err(error) = self.settings_store.save(&settings) {
-            tracing::warn!(%error, "could not persist the remembered folder view");
-        }
-    }
-
-    /// Re-applies the remembered view of the folder a tab just navigated to, returning the
-    /// updated workspace when the view actually changed.
-    async fn restore_remembered_view(
-        &self,
-        workspace: &fm_domain::Workspace,
-        workspace_id: fm_domain::WorkspaceId,
-        pane_id: fm_domain::PaneId,
-        tab_id: fm_domain::TabId,
-    ) -> Option<fm_domain::Workspace> {
-        let (location, view) = crate::folder_views::tab_view(workspace, pane_id, tab_id)?;
-        let patch = {
-            let settings = self
-                .settings
-                .lock()
-                .unwrap_or_else(|error| error.into_inner());
-            if !settings.remember_folder_views {
-                return None;
-            }
-            crate::folder_views::patch_to_restore(settings.folder_view(&location)?, &view)?
-        };
-        self.workspaces
-            .apply_command(fm_domain::WorkspaceCommand::UpdateView {
-                workspace_id,
-                pane_id,
-                tab_id,
-                patch,
-                expected_revision: workspace.revision,
-            })
-            .await
-            .ok()
     }
 
     /// Forgets the remembered view of a folder; returns whether one existed (task 0270).
@@ -6131,77 +5312,6 @@ impl From<WorkspaceSummary> for WorkspaceSummaryDto {
     }
 }
 
-/// Maps a visible semantic scope to the host-side selection that is authorized.
-pub(crate) fn rag_scope_selection(
-    scope: &RagScopeDto,
-) -> Result<RagScopeSelection, ApplicationError> {
-    Ok(match scope.kind {
-        RagScopeKindDto::EntireLibrary => RagScopeSelection::EntireLibrary,
-        RagScopeKindDto::SelectedFiles => {
-            if scope.selected_files.is_empty()
-                || scope
-                    .selected_files
-                    .iter()
-                    .any(|target| target.workspace_id != scope.workspace_id)
-            {
-                return Err(ApplicationError::from(Rejection::new(
-                    reason::SCOPE_INVALID,
-                    "selected-file Ask scope is invalid",
-                )));
-            }
-            RagScopeSelection::SelectedFiles(
-                scope
-                    .selected_files
-                    .iter()
-                    .map(|target| (target.entry_id.into(), target.location.clone().into()))
-                    .collect(),
-            )
-        }
-        RagScopeKindDto::CurrentFolder => RagScopeSelection::CurrentFolder(
-            scope
-                .folder
-                .clone()
-                .ok_or_else(|| {
-                    ApplicationError::from(Rejection::new(
-                        reason::SCOPE_FOLDER_REQUIRED,
-                        "current-folder Ask scope requires a folder",
-                    ))
-                })?
-                .into(),
-        ),
-        RagScopeKindDto::SemanticResults => {
-            if scope.semantic_source_ids.is_empty() {
-                return Err(ApplicationError::from(Rejection::new(
-                    reason::SCOPE_EMPTY,
-                    "semantic-result Ask scope is empty",
-                )));
-            }
-            RagScopeSelection::SemanticResults(scope.semantic_source_ids.clone())
-        }
-        RagScopeKindDto::EnrolledRoots => {
-            if scope.enrolled_root_ids.is_empty() {
-                return Err(ApplicationError::from(Rejection::new(
-                    reason::SCOPE_EMPTY,
-                    "enrolled-root Ask scope is empty",
-                )));
-            }
-            RagScopeSelection::EnrolledRoots(
-                scope
-                    .enrolled_root_ids
-                    .iter()
-                    .map(|value| crate::semantic_library::parse_semantic_root_id(value))
-                    .collect::<Result<Vec<_>, _>>()
-                    .map_err(|_| {
-                        ApplicationError::from(Rejection::new(
-                            reason::SCOPE_ROOT_INVALID,
-                            "invalid root id",
-                        ))
-                    })?,
-            )
-        }
-    })
-}
-
 /// Opens the durable transfer journal beside settings (task 0299).
 ///
 /// Jobs a previous process left queued or running are only logged here: deciding
@@ -6272,6 +5382,18 @@ fn llm_loopback_opt_in(value: Option<&str>) -> bool {
 
 /// Which skill folders a chat may read: a desktop host's own, or only the followed folder's on a
 /// server, which must not see the host's home folder (task 0377).
+fn uninstall_candidate_dto(
+    candidate: fm_platform::UninstallCandidate,
+) -> Result<ApplicationUninstallCandidateDto, ApplicationError> {
+    let location = Location::from_native_path(&candidate.path)
+        .map_err(|error| ApplicationError::PlatformOperationFailed(error.to_string()))?;
+    Ok(ApplicationUninstallCandidateDto {
+        location: location.into(),
+        size_bytes: candidate.size_bytes,
+        removable: candidate.removable,
+    })
+}
+
 fn chat_skill_scope(access: &SemanticAccessContext) -> crate::agent_host::SkillScope {
     if matches!(access, SemanticAccessContext::Host) {
         crate::agent_host::SkillScope::HostWide
@@ -6442,38 +5564,6 @@ mod tests {
             browser.plugin_panel("procyon.svgo", "procyon.svgo.open", &location),
             Err(ApplicationError::ActionUnavailable(_))
         ));
-    }
-
-    #[test]
-    fn summary_images_are_downscaled_to_the_safe_dimension() {
-        let source = image::DynamicImage::new_rgba8(2_048, 512);
-        let mut encoded = Cursor::new(Vec::new());
-        source
-            .write_to(&mut encoded, image::ImageFormat::Png)
-            .expect("encode source image");
-
-        let prepared =
-            prepare_summary_image(encoded.get_ref(), "image/png").expect("prepare image");
-        let resized = image::load_from_memory(&prepared).expect("decode prepared image");
-
-        assert_eq!(resized.width(), MAX_SUMMARY_IMAGE_DIMENSION);
-        assert_eq!(resized.height(), 256);
-        assert!(prepare_summary_image(encoded.get_ref(), "image/svg+xml").is_none());
-    }
-
-    #[test]
-    fn summary_visual_discovery_is_limited_to_supported_formats() {
-        for uri in [
-            "sftp://host/report.PDF",
-            "file:///notes.docx",
-            "file:///deck.pptx?revision=2",
-            "file:///book.epub#chapter",
-            "file:///figures.xlsx",
-        ] {
-            assert!(supports_summary_visual_evidence(uri), "{uri}");
-        }
-        assert!(!supports_summary_visual_evidence("file:///notes.txt"));
-        assert!(!supports_summary_visual_evidence("file:///legacy.xls"));
     }
 
     #[test]
