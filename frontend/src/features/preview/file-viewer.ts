@@ -52,7 +52,9 @@ import { swipeDelta } from './gallery';
 import { formatHexDump } from './hex-preview';
 import { isHtmlPreviewExtension, sandboxedHtmlDocument } from './html-preview';
 import { searchHtml } from './html-search-highlight';
+import { imageNeedsLightBackdrop } from './image-backdrop';
 import { ImageMetadataView } from './image-metadata-view';
+import { leaveLightboxFullscreen, toggleLightboxFullscreen } from './lightbox-fullscreen';
 import { renderMarkdownWithHighlight } from './markdown-search-highlight';
 import {
   type PDFDocumentProxy,
@@ -139,6 +141,9 @@ export interface FileViewerAttrs {
     readonly count: number;
     readonly onPrevious: () => void;
     readonly onNext: () => void;
+    /** Items before / after the strip's window, shown as "+n" at its ends. */
+    readonly stripBefore?: number;
+    readonly stripAfter?: number;
     /** Thumbnails around the current item for the lightbox strip. */
     readonly strip?: readonly {
       readonly key: string;
@@ -1071,9 +1076,22 @@ function renderStructuredJson(state: Extract<FileViewerState, { status: 'ready' 
 /** Where the current touch began; module-level because Mithril re-runs the view between events. */
 let swipeStart: { x: number; y: number } | undefined;
 
+/** "+n" at an end of the thumbnail strip: how many items lie beyond the visible window. */
+function moreIndicator(side: 'before' | 'after', count: number | undefined): m.Vnode[] {
+  if (count === undefined || count <= 0) return [];
+  return [
+    m(
+      'span.fm-file-viewer-strip-more',
+      { key: `more-${side}`, 'aria-label': t('viewer', 'galleryMore', { count }) },
+      `+${count}`,
+    ),
+  ];
+}
+
 function renderImageBody(
   attrs: FileViewerAttrs,
   state: Extract<FileViewerState, { status: 'ready' }>,
+  onImageLoad: (image: HTMLImageElement, source: string) => void,
 ): m.Children {
   const content = state.content;
   if (content.kind !== 'image') return undefined;
@@ -1103,6 +1121,10 @@ function renderImageBody(
     },
     m('img', {
       src: content.dataUri,
+      onload: (event: Event & { redraw?: boolean }) => {
+        event.redraw = false;
+        if (event.target instanceof HTMLImageElement) onImageLoad(event.target, content.dataUri);
+      },
       alt: state.entry.name,
       class: content.fitToContainer ? 'fm-file-viewer-image-fit' : undefined,
       style: content.fitToContainer ? undefined : { width: `${content.zoom * 100}%` },
@@ -1781,6 +1803,26 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
   let pendingExternalLink: string | undefined;
   let viewerElement: HTMLElement | undefined;
   let lightboxOpen = false;
+  /** Source of the image detected as dark-and-transparent, and the person's own backdrop choice. */
+  let darkImageSource: string | undefined;
+  let backdropChoice: { readonly source: string; readonly light: boolean } | undefined;
+
+  function onImageLoad(image: HTMLImageElement, source: string): void {
+    const dark = imageNeedsLightBackdrop(image);
+    if (dark === (darkImageSource === source)) return;
+    darkImageSource = dark ? source : undefined;
+    m.redraw();
+  }
+
+  function toggleBackdrop(source: string): void {
+    backdropChoice = { source, light: !lightBackdropFor(source) };
+  }
+
+  /** Light backdrop for the current image: the person's toggle wins over the automatic guess. */
+  function lightBackdropFor(source: string | undefined): boolean {
+    if (source === undefined) return false;
+    return backdropChoice?.source === source ? backdropChoice.light : darkImageSource === source;
+  }
   let focusBeforeLightbox: HTMLElement | undefined;
 
   /** Moves focus into the lightbox when it opens and back to where it was when it closes. */
@@ -1794,6 +1836,7 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
       dom.focus();
       return;
     }
+    void leaveLightboxFullscreen(dom);
     const previous = focusBeforeLightbox;
     focusBeforeLightbox = undefined;
     if (previous?.isConnected) previous.focus();
@@ -1858,6 +1901,10 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
         searchOpen = initialQuery !== undefined && initialQuery !== '';
       }
       const outline = state.status === 'ready' ? viewerOutline(state) : [];
+      const imageSource =
+        state.status === 'ready' && state.content.kind === 'image'
+          ? state.content.dataUri
+          : undefined;
       const search =
         state.status === 'ready' && (state.content.kind === 'text' || state.content.kind === 'docx')
           ? state.search
@@ -1866,13 +1913,30 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
         'section.fm-file-viewer',
         {
           // A gallery item fills the window as a lightbox; Esc closes it (task 0311).
-          class: attrs.gallery === undefined ? undefined : 'fm-file-viewer-lightbox',
+          class:
+            attrs.gallery === undefined
+              ? undefined
+              : lightBackdropFor(imageSource)
+                ? 'fm-file-viewer-lightbox is-light-backdrop'
+                : 'fm-file-viewer-lightbox',
           ...(attrs.gallery === undefined
             ? {}
             : { role: 'dialog', 'aria-modal': 'true', tabindex: '-1' }),
           'aria-label': t('viewer', 'viewing', { name: state.entry.name }),
           onkeydown: (event: KeyboardEvent) => {
-            if (viewerElement !== undefined) trapTab(event, viewerElement);
+            if (viewerElement === undefined) return;
+            trapTab(event, viewerElement);
+            if (!lightboxOpen || event.ctrlKey || event.metaKey || event.altKey) return;
+            const typing =
+              event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement;
+            if (typing) return;
+            if (event.key === 'f' || event.key === 'F') {
+              event.preventDefault();
+              void toggleLightboxFullscreen(viewerElement);
+            } else if ((event.key === 'b' || event.key === 'B') && imageSource !== undefined) {
+              event.preventDefault();
+              toggleBackdrop(imageSource);
+            }
           },
           oncreate: ({ dom }) => {
             viewerElement = dom as HTMLElement;
@@ -1884,6 +1948,7 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
           },
           onbeforeremove: () => {
             if (viewerElement !== undefined) syncLightboxFocus(viewerElement, false);
+            void leaveLightboxFullscreen(viewerElement);
           },
           onremove: () => {
             viewerElement?.removeEventListener('fm-viewer-toggle-search', toggleSearch);
@@ -1959,6 +2024,32 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                       },
                       '›',
                     ),
+                  ),
+                  imageSource === undefined
+                    ? undefined
+                    : m(
+                        'button.fm-file-viewer-backdrop',
+                        {
+                          type: 'button',
+                          title: t('viewer', 'galleryBackdrop'),
+                          'aria-label': t('viewer', 'galleryBackdrop'),
+                          'aria-pressed': lightBackdropFor(imageSource) ? 'true' : 'false',
+                          onclick: () => toggleBackdrop(imageSource),
+                        },
+                        '◐',
+                      ),
+                  m(
+                    'button.fm-file-viewer-fullscreen',
+                    {
+                      type: 'button',
+                      title: t('viewer', 'galleryFullscreen'),
+                      'aria-label': t('viewer', 'galleryFullscreen'),
+                      onclick: () => {
+                        if (viewerElement !== undefined)
+                          void toggleLightboxFullscreen(viewerElement);
+                      },
+                    },
+                    '⛶',
                   ),
                 ]),
             state.status === 'ready' &&
@@ -2444,7 +2535,7 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                                                         ? {}
                                                         : { onPlay: attrs.onPlayTracks }),
                                                     })
-                                                  : renderImageBody(attrs, state),
+                                                  : renderImageBody(attrs, state, onImageLoad),
           state.status === 'ready' && state.metadataPanelOpen === true
             ? m(
                 // A plain text file's details fit one line: shown as a status bar, like the pane's.
@@ -2474,27 +2565,31 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
             : m(
                 '.fm-file-viewer-strip',
                 { role: 'group', 'aria-label': t('viewer', 'galleryStrip') },
-                attrs.gallery.strip.map((item) =>
-                  m(
-                    'button.fm-file-viewer-strip-item',
-                    {
-                      key: item.key,
-                      type: 'button',
-                      title: item.name,
-                      'aria-label': item.name,
-                      'aria-current': item.current ? 'true' : undefined,
-                      class: item.current ? 'is-current' : undefined,
-                      onclick: item.onSelect,
-                      oncreate: ({ dom }) => {
-                        if (item.current)
-                          (dom as HTMLElement).scrollIntoView?.({ inline: 'center' });
+                [
+                  ...moreIndicator('before', attrs.gallery.stripBefore),
+                  ...attrs.gallery.strip.map((item) =>
+                    m(
+                      'button.fm-file-viewer-strip-item',
+                      {
+                        key: item.key,
+                        type: 'button',
+                        title: item.name,
+                        'aria-label': item.name,
+                        'aria-current': item.current ? 'true' : undefined,
+                        class: item.current ? 'is-current' : undefined,
+                        onclick: item.onSelect,
+                        oncreate: ({ dom }) => {
+                          if (item.current)
+                            (dom as HTMLElement).scrollIntoView?.({ inline: 'center' });
+                        },
                       },
-                    },
-                    item.thumbnail === undefined
-                      ? m('span.fm-file-viewer-strip-fallback', item.name)
-                      : m('img', { src: item.thumbnail, alt: '', draggable: false }),
+                      item.thumbnail === undefined
+                        ? m('span.fm-file-viewer-strip-fallback', item.name)
+                        : m('img', { src: item.thumbnail, alt: '', draggable: false }),
+                    ),
                   ),
-                ),
+                  ...moreIndicator('after', attrs.gallery.stripAfter),
+                ],
               ),
           m(LazyModalPanel, {
             title: t('viewer', 'openExternalLinkTitle'),

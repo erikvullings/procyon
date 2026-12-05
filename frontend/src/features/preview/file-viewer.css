@@ -2078,10 +2078,18 @@ textarea.fm-sqlite-sql.browser-default {
   opacity: 0.7;
 }
 
+.fm-file-viewer-strip-item {
+  position: relative;
+}
+
+/* Absolutely sized so the thumbnail is centred and keeps its ratio inside the tile. */
 .fm-file-viewer-strip-item img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
 }
 
 .fm-file-viewer-strip-item.is-current {
@@ -2104,4 +2112,28 @@ textarea.fm-sqlite-sql.browser-default {
   text-align: center;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
+}
+
+.fm-file-viewer-lightbox.is-light-backdrop {
+  background: white;
+  color: black;
+}
+
+.fm-file-viewer-lightbox.is-light-backdrop > .fm-file-viewer-header,
+.fm-file-viewer-lightbox.is-light-backdrop .fm-file-viewer-strip {
+  background: rgb(255 255 255 / 0.7);
+}
+
+.fm-file-viewer-gallery button[aria-pressed="true"] {
+  color: var(--fm-accent);
+}
+
+.fm-file-viewer-strip-more {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  min-width: 2.5rem;
+  font-size: 0.85em;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
 }

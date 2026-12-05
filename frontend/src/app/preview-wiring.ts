@@ -187,6 +187,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
         tabId: viewer.tabId,
         controller,
         ...(knowledgeSourceId === undefined ? {} : { knowledgeSourceId }),
+        ...(viewer.restoreTabId === undefined ? {} : { restoreTabId: viewer.restoreTabId }),
         state: { status: 'loading', entry },
       });
       shellState.tabController.activateTab(viewer.paneId, viewer.tabId);
@@ -234,6 +235,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
           tabId,
           controller,
           ...(knowledgeSourceId === undefined ? {} : { knowledgeSourceId }),
+          restoreTabId: activeTab.id,
           state: { status: 'loading', entry },
         });
         m.redraw();
@@ -386,7 +388,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     viewer.controller.dispose();
     shellState.viewerByTab.delete(key);
     releasePreloadIfIdle();
-    shellState.tabController.performCloseTab(paneId, resolvedTabId);
+    shellState.tabController.performCloseTab(paneId, resolvedTabId, viewer.restoreTabId);
     // The lightbox hands focus back to the element that had it; activating the viewer's pane here
     // would race the close command's reload and make the other pane the active one.
     m.redraw();

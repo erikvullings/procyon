@@ -384,6 +384,8 @@ export function createShellState(client: FileManagerClient) {
         readonly tabId: TabId;
         readonly controller: FileViewerController;
         readonly knowledgeSourceId?: string;
+        /** The tab the pane showed before this viewer tab opened; closing the viewer returns to it. */
+        readonly restoreTabId?: TabId;
         state: FileViewerState;
       }
     >(),

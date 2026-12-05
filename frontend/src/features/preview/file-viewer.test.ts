@@ -240,6 +240,54 @@ describe('FileViewer', () => {
     expect(document.activeElement).toBe(buttons[0]);
   });
 
+  it('shows how many items lie beyond each end of the strip', () => {
+    mount(
+      baseAttrs(
+        { status: 'loading', entry: entry() },
+        {
+          gallery: {
+            index: 10,
+            count: 30,
+            onPrevious: vi.fn(),
+            onNext: vi.fn(),
+            stripBefore: 2,
+            stripAfter: 11,
+            strip: [{ key: 'a', name: 'a.png', current: true, onSelect: vi.fn() }],
+          },
+        },
+      ),
+    );
+    const more = [...root.querySelectorAll('.fm-file-viewer-strip-more')].map(
+      (node) => node.textContent,
+    );
+    expect(more).toEqual(['+2', '+11']);
+  });
+
+  it('toggles a light backdrop for an image from the lightbox header', () => {
+    mount(
+      baseAttrs(
+        {
+          status: 'ready',
+          entry: entry(),
+          content: {
+            kind: 'image',
+            dataUri: 'data:image/png;base64,AA==',
+            zoom: 1,
+            fitToContainer: true,
+          },
+        } as never,
+        { gallery: { index: 0, count: 2, onPrevious: vi.fn(), onNext: vi.fn() } },
+      ),
+    );
+    const lightbox = root.querySelector('.fm-file-viewer-lightbox');
+    expect(lightbox?.classList.contains('is-light-backdrop')).toBe(false);
+    root.querySelector<HTMLButtonElement>('.fm-file-viewer-backdrop')?.click();
+    m.redraw.sync();
+    expect(
+      root.querySelector('.fm-file-viewer-lightbox')?.classList.contains('is-light-backdrop'),
+    ).toBe(true);
+  });
+
   it('is not a lightbox without a gallery', () => {
     mount(baseAttrs({ status: 'loading', entry: entry() }));
     expect(root.querySelector('.fm-file-viewer-lightbox')).toBeNull();

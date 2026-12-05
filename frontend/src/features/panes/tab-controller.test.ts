@@ -190,6 +190,41 @@ describe('createTabController', () => {
     expect(navigate).toHaveBeenCalledWith('pane-1', result);
   });
 
+  it('returns to the requested tab after closing, not the closed tab’s neighbour', async () => {
+    const context = makeContext(projection({ activeTabIdByPane: { 'pane-1': 'tab-3' } }));
+    const load = vi.fn().mockResolvedValue(undefined);
+    context.getNavigation = () => ({ load, abort: vi.fn() }) as unknown as NavigationController;
+    const client = {
+      dispatchWorkspaceCommand: vi.fn((command) =>
+        Promise.resolve(
+          command.type === 'closeTab'
+            ? projection({
+                tabOrderByPane: { 'pane-1': ['tab-1', 'tab-2'] },
+                activeTabIdByPane: { 'pane-1': 'tab-2' },
+              })
+            : projection({ activeTabIdByPane: { 'pane-1': 'tab-1' } }),
+        ),
+      ),
+      getWorkspace: vi.fn(),
+    } as unknown as FileManagerClient;
+
+    createTabController(client, context).performCloseTab(
+      'pane-1' as PaneId,
+      'tab-3' as TabId,
+      'tab-1' as TabId,
+    );
+
+    await vi.waitFor(() =>
+      expect(
+        vi
+          .mocked(client.dispatchWorkspaceCommand)
+          .mock.calls.some(
+            ([command]) => command.type === 'activateTab' && command.tabId === 'tab-1',
+          ),
+      ).toBe(true),
+    );
+  });
+
   it('closeAllTabs closes every tab except the active one', async () => {
     const workspace = projection();
     const context = makeContext(workspace);

@@ -84,6 +84,10 @@ import { FileViewer } from '../preview/file-viewer';
 import { fileViewerAttrs } from '../preview/file-viewer-attrs';
 import type { FileViewerController, FileViewerState } from '../preview/file-viewer-controller';
 import { type GalleryPosition, galleryWindow } from '../preview/gallery';
+
+/** Thumbnails shown either side of the current lightbox item. */
+const STRIP_RADIUS = 8;
+
 import {
   type AdvancedFilterCriteria,
   advancedFilterNotices,
@@ -1583,27 +1587,34 @@ export function createPaneContentBuilder(
                                     count: gallery.count,
                                     onPrevious: () => context.stepGallery(paneId, -1),
                                     onNext: () => context.stepGallery(paneId, 1),
-                                    strip: galleryWindow(gallery.entries, gallery.index, 8).map(
-                                      (item) => {
-                                        const thumbnail = context
-                                          .getThumbnailLoader()
-                                          ?.thumbnailDataUri(item, 'medium');
-                                        const current =
-                                          item.location.providerId ===
-                                            viewer.state.entry.location.providerId &&
-                                          item.location.uri === viewer.state.entry.location.uri;
-                                        return {
-                                          key: item.id,
-                                          name: item.name,
-                                          current,
-                                          ...(thumbnail === undefined ? {} : { thumbnail }),
-                                          // Re-opening the open item would toggle the viewer shut.
-                                          onSelect: () => {
-                                            if (!current) context.openGalleryEntry(paneId, item);
-                                          },
-                                        };
-                                      },
+                                    stripBefore: Math.max(0, gallery.index - STRIP_RADIUS),
+                                    stripAfter: Math.max(
+                                      0,
+                                      gallery.count - (gallery.index + STRIP_RADIUS + 1),
                                     ),
+                                    strip: galleryWindow(
+                                      gallery.entries,
+                                      gallery.index,
+                                      STRIP_RADIUS,
+                                    ).map((item) => {
+                                      const thumbnail = context
+                                        .getThumbnailLoader()
+                                        ?.thumbnailDataUri(item, 'medium');
+                                      const current =
+                                        item.location.providerId ===
+                                          viewer.state.entry.location.providerId &&
+                                        item.location.uri === viewer.state.entry.location.uri;
+                                      return {
+                                        key: item.id,
+                                        name: item.name,
+                                        current,
+                                        ...(thumbnail === undefined ? {} : { thumbnail }),
+                                        // Re-opening the open item would toggle the viewer shut.
+                                        onSelect: () => {
+                                          if (!current) context.openGalleryEntry(paneId, item);
+                                        },
+                                      };
+                                    }),
                                   },
                                 }),
                           }),
