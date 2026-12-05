@@ -8,13 +8,9 @@
 
 use fm_domain::{
     DirectoryViewConfiguration, DirectoryViewPatch, Location, NavigationMode, PaneId, TabId,
-    Workspace, WorkspaceCommand, WorkspaceId,
+    Workspace, WorkspaceCommand,
 };
-use std::sync::{Mutex, PoisonError};
-
-use fm_settings::{FolderViewMemory, Settings, SettingsStore};
-
-use crate::workspace::{JsonFileWorkspaceRepository, WorkspaceService};
+use fm_settings::FolderViewMemory;
 
 /// What `apply_workspace_command` must do around a command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,92 +103,6 @@ pub(crate) fn patch_to_restore(
             .then_some(memory.folder_thumbnails),
     };
     touches_remembered_fields(&patch).then_some(patch)
-}
-
-/// Runs what a workspace command asked for around the folder-view memory, returning the
-/// workspace as it stands afterwards.
-pub(crate) async fn apply_hook(
-    hook: ViewMemoryHook,
-    settings: &Mutex<Settings>,
-    store: &SettingsStore,
-    workspaces: &WorkspaceService<JsonFileWorkspaceRepository>,
-    workspace: Workspace,
-    workspace_id: WorkspaceId,
-) -> Workspace {
-    match hook {
-        ViewMemoryHook::None => workspace,
-        ViewMemoryHook::Remember { pane_id, tab_id } => {
-            remember_tab_view(settings, store, &workspace, pane_id, tab_id);
-            workspace
-        }
-        ViewMemoryHook::Restore { pane_id, tab_id } => restore_remembered_view(
-            settings,
-            workspaces,
-            &workspace,
-            workspace_id,
-            pane_id,
-            tab_id,
-        )
-        .await
-        .unwrap_or(workspace),
-    }
-}
-
-/// Records the tab's current view as the remembered view of its folder (task 0270).
-///
-/// Best effort: a failure to persist the memory never fails the view change itself.
-pub(crate) fn remember_tab_view(
-    settings: &Mutex<Settings>,
-    store: &SettingsStore,
-    workspace: &Workspace,
-    pane_id: PaneId,
-    tab_id: TabId,
-) {
-    let Some((location, view)) = tab_view(workspace, pane_id, tab_id) else {
-        return;
-    };
-    let mut settings = settings.lock().unwrap_or_else(PoisonError::into_inner);
-    if !settings.remember_folder_views {
-        return;
-    }
-    let memory = memory_from_view(location, &view);
-    if settings.folder_views.first() == Some(&memory) {
-        return;
-    }
-    settings.remember_folder_view(memory);
-    if let Err(error) = store.save(&settings) {
-        tracing::warn!(%error, "could not persist the remembered folder view");
-    }
-}
-
-/// Re-applies the remembered view of the folder a tab just navigated to, returning the
-/// updated workspace when the view actually changed.
-pub(crate) async fn restore_remembered_view(
-    settings: &Mutex<Settings>,
-    workspaces: &WorkspaceService<JsonFileWorkspaceRepository>,
-    workspace: &Workspace,
-    workspace_id: WorkspaceId,
-    pane_id: PaneId,
-    tab_id: TabId,
-) -> Option<Workspace> {
-    let (location, view) = tab_view(workspace, pane_id, tab_id)?;
-    let patch = {
-        let settings = settings.lock().unwrap_or_else(PoisonError::into_inner);
-        if !settings.remember_folder_views {
-            return None;
-        }
-        patch_to_restore(settings.folder_view(&location)?, &view)?
-    };
-    workspaces
-        .apply_command(WorkspaceCommand::UpdateView {
-            workspace_id,
-            pane_id,
-            tab_id,
-            patch,
-            expected_revision: workspace.revision,
-        })
-        .await
-        .ok()
 }
 
 #[cfg(test)]

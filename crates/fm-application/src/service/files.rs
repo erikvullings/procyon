@@ -1,0 +1,585 @@
+//! The `FileManagerService` capabilities for files.
+
+use super::*;
+
+impl FileManagerService {
+    /// Generates (or reuses a cached) downscaled preview for an image or
+    /// CBZ/CBR comic archive entry (task 0134). `size` must be `"small"`,
+    /// `"medium"` or `"large"`. Every unsupported/oversized/undecodable
+    /// input is reported as [`ApplicationError::NotFound`], matching
+    /// [`Self::file_icon`]'s convention - the frontend falls back to the
+    /// generic type icon rather than treating it as a hard error.
+    pub async fn thumbnail(&self, uri: &str, size: &str) -> Result<Vec<u8>, ApplicationError> {
+        let location = Location::parse(uri)
+            .map_err(|error| ApplicationError::InvalidRequest(format!("invalid `uri`: {error}")))?;
+        let size = fm_metadata::ThumbnailSize::parse(size).ok_or_else(|| {
+            ApplicationError::InvalidRequest(format!(
+                "invalid `size`: must be `small`, `medium` or `large`, got {size:?}"
+            ))
+        })?;
+        let thumbnail = self
+            .thumbnails
+            .thumbnail(&self.providers, &location, size)
+            .await?;
+        Ok(thumbnail.bytes)
+    }
+
+    /// Templates for "New file from template" across app, folder and plugin sources (task 0312).
+    #[must_use]
+    pub fn list_file_templates(&self) -> Vec<fm_transport_dto::FileTemplateEntryDto> {
+        let (file_templates, template_folder) = {
+            let settings = self
+                .settings
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            (
+                settings.file_templates.clone(),
+                settings.template_folder.clone(),
+            )
+        };
+        crate::file_templates::catalog(
+            &file_templates,
+            template_folder.as_deref(),
+            self.plugin_manager.plugin_file_templates(),
+        )
+    }
+
+    /// Supplies an archive credential to the backend-session cache.
+    ///
+    /// The secret is passed directly to the provider and is never added to operation history or
+    /// an event payload.
+    pub fn cache_archive_password(
+        &self,
+        request: fm_transport_dto::ArchiveCredentialRequestDto,
+    ) -> Result<(), ApplicationError> {
+        self.archive_provider
+            .cache_password(&Location::from(request.location), request.password)
+            .map_err(ApplicationError::from)
+    }
+
+    /// Nested archives with changes that still have to be written back to their container.
+    pub fn archive_edits(&self) -> Vec<fm_transport_dto::ArchiveEditDto> {
+        self.archive_provider
+            .pending_edits()
+            .into_iter()
+            .map(|edit| fm_transport_dto::ArchiveEditDto {
+                location: edit.root.into(),
+                name: edit.name,
+            })
+            .collect()
+    }
+
+    /// Writes a nested archive's pending changes into its containing archive, or discards them.
+    pub async fn resolve_archive_edit(
+        &self,
+        request: fm_transport_dto::ResolveArchiveEditRequestDto,
+    ) -> Result<(), ApplicationError> {
+        let root = Location::from(request.location);
+        if request.commit {
+            self.archive_provider
+                .commit_edit(&root)
+                .await
+                .map_err(ApplicationError::from)
+        } else {
+            self.archive_provider.discard_edit(&root);
+            Ok(())
+        }
+    }
+
+    /// Lists one page of a directory.
+    ///
+    /// Listing deliberately reports *nothing* to the semantic library. A
+    /// successful listing proves only that a path can be read, and a path is
+    /// not an identity: after a directory is deleted and another one is
+    /// created at the same place, listing it succeeds exactly as before. A
+    /// quarantined root must therefore stay quarantined until a provider
+    /// capability supplies a verified stable entry and volume identity, which
+    /// the directory APIs do not yet expose. Task 0182 owns that scheduled
+    /// reconciliation and calls
+    /// [`semantic_library_observe_root_identity`](Self::semantic_library_observe_root_identity)
+    /// with real observations.
+    pub async fn list_directory(
+        &self,
+        request: ListDirectoryRequest,
+    ) -> Result<DirectorySnapshotDto, ApplicationError> {
+        let snapshot = self.directories.list(request).await?;
+        Ok(self.enrich_snapshot(snapshot).await)
+    }
+
+    /// Lists the immediate child directories of a location, for the directory-tree sidebar (task
+    /// 0139). Not bound to a pane, unlike [`list_directory`](Self::list_directory).
+    pub async fn list_directory_children(
+        &self,
+        request: fm_transport_dto::ListDirectoryChildrenRequest,
+    ) -> Result<Vec<fm_transport_dto::EntrySummaryDto>, ApplicationError> {
+        let location = request.location.into();
+        let entries = self
+            .directories
+            .list_children(&location, request.show_hidden)
+            .await?;
+        Ok(entries.into_iter().map(Into::into).collect())
+    }
+
+    /// Refreshes a directory using the same options as a listing.
+    pub async fn refresh_directory(
+        &self,
+        request: ListDirectoryRequest,
+    ) -> Result<DirectorySnapshotDto, ApplicationError> {
+        let snapshot = self.directories.refresh(request).await?;
+        Ok(self.enrich_snapshot(snapshot).await)
+    }
+
+    /// Navigates a pane and lists its first page.
+    pub async fn navigate_pane(
+        &self,
+        request: NavigateRequest,
+    ) -> Result<DirectorySnapshotDto, ApplicationError> {
+        let snapshot = self.directories.navigate(request).await?;
+        Ok(self.enrich_snapshot(snapshot).await)
+    }
+
+    /// Marks whether a pane is currently in the foreground, so a
+    /// poll-tracked directory watch can poll less often while backgrounded
+    /// (task 0109).
+    pub async fn set_pane_activity(
+        &self,
+        request: SetPaneActivityRequest,
+    ) -> Result<(), ApplicationError> {
+        self.directories
+            .set_pane_activity(PaneId::from(request.pane_id), request.active)
+            .await
+    }
+
+    /// Converts a domain snapshot to its wire DTO, attaching the backing
+    /// volume's total/available capacity (task 0096) when the platform
+    /// adapter and location support it.
+    pub(super) async fn enrich_snapshot(
+        &self,
+        snapshot: DirectorySnapshot,
+    ) -> DirectorySnapshotDto {
+        let volume_capacity = volume_capacity(&self.platform, &snapshot.location).await;
+        let view_remembered = {
+            let settings = self
+                .settings
+                .lock()
+                .unwrap_or_else(|error| error.into_inner());
+            settings.remember_folder_views && settings.folder_view(&snapshot.location).is_some()
+        };
+        DirectorySnapshotDto {
+            volume_capacity,
+            view_remembered,
+            ..DirectorySnapshotDto::from(snapshot)
+        }
+    }
+
+    /// Fetches detailed metadata for one entry.
+    pub async fn get_entry_metadata(
+        &self,
+        request: EntryMetadataRequest,
+    ) -> Result<EntryMetadata, ApplicationError> {
+        self.directories.metadata(request).await
+    }
+
+    /// Reads one bounded chunk of a file's raw bytes, for the in-app large
+    /// file viewer (task 0088).
+    pub async fn read_file_range(
+        &self,
+        request: ReadFileRangeRequestDto,
+    ) -> Result<ReadFileRangeResponseDto, ApplicationError> {
+        content_streaming::read_file_range(&self.providers, request).await
+    }
+
+    /// Opens a seekable byte range of a file for streaming to `<audio>`/`<video>` elements
+    /// (task 0260). Hosts translate the result into `206`/`200`/`416` responses.
+    pub async fn open_media_range(
+        &self,
+        request: crate::media_stream::MediaRangeRequest,
+    ) -> Result<crate::media_stream::MediaOutcome, ApplicationError> {
+        crate::media_stream::open_media_range(&self.providers, request).await
+    }
+
+    /// Opens a bounded, provider-neutral semantic DOCX preview session.
+    pub async fn open_docx_preview(
+        &self,
+        request: fm_transport_dto::OpenDocxPreviewRequestDto,
+    ) -> Result<fm_transport_dto::OpenDocxPreviewResponseDto, ApplicationError> {
+        self.docx_preview.open(request).await
+    }
+
+    /// Reads one bounded embedded image from a DOCX preview session.
+    pub async fn read_docx_preview_resource(
+        &self,
+        request: fm_transport_dto::ReadDocxPreviewResourceRequestDto,
+    ) -> Result<fm_transport_dto::ReadDocxPreviewResourceResponseDto, ApplicationError> {
+        self.docx_preview.read_resource(request).await
+    }
+
+    /// Cancels and releases a DOCX preview session.
+    pub async fn close_docx_preview(
+        &self,
+        request: fm_transport_dto::DocxPreviewSessionRequestDto,
+    ) -> Result<(), ApplicationError> {
+        self.docx_preview.close(request).await
+    }
+
+    /// Opens a bounded, provider-neutral rendered PowerPoint preview session.
+    pub async fn open_pptx_preview(
+        &self,
+        request: fm_transport_dto::OpenPptxPreviewRequestDto,
+    ) -> Result<fm_transport_dto::OpenPptxPreviewResponseDto, ApplicationError> {
+        self.pptx_preview.open(request).await
+    }
+
+    /// Reads one bounded byte range from a rendered PowerPoint PDF.
+    pub async fn read_pptx_preview_pdf(
+        &self,
+        request: fm_transport_dto::ReadPptxPreviewPdfRequestDto,
+    ) -> Result<fm_transport_dto::ReadFileRangeResponseDto, ApplicationError> {
+        self.pptx_preview.read_pdf(request).await
+    }
+
+    /// Cancels and releases a PPTX preview session.
+    pub async fn close_pptx_preview(
+        &self,
+        request: fm_transport_dto::PptxPreviewSessionRequestDto,
+    ) -> Result<(), ApplicationError> {
+        self.pptx_preview.close(request).await
+    }
+
+    /// Opens a bounded, provider-neutral read-only structured-data session.
+    pub async fn open_structured_view(
+        &self,
+        request: fm_transport_dto::OpenStructuredViewRequestDto,
+    ) -> Result<fm_transport_dto::OpenStructuredViewResponseDto, ApplicationError> {
+        self.structured_view.open(request).await
+    }
+
+    /// Returns incremental indexing progress for a structured-data session.
+    pub async fn structured_view_status(
+        &self,
+        request: fm_transport_dto::StructuredViewSessionRequestDto,
+    ) -> Result<fm_transport_dto::StructuredViewStatusDto, ApplicationError> {
+        self.structured_view.status(request).await
+    }
+
+    /// Applies delimiter/header overrides without reopening the source.
+    pub async fn update_structured_view(
+        &self,
+        request: fm_transport_dto::UpdateStructuredViewRequestDto,
+    ) -> Result<fm_transport_dto::OpenStructuredViewResponseDto, ApplicationError> {
+        self.structured_view.update(request).await
+    }
+
+    /// Reads one bounded logical-record page from a structured-data session.
+    pub async fn read_structured_rows(
+        &self,
+        request: fm_transport_dto::ReadStructuredRowsRequestDto,
+    ) -> Result<fm_transport_dto::ReadStructuredRowsResponseDto, ApplicationError> {
+        self.structured_view.read_rows(request).await
+    }
+
+    /// Reads one bounded raw JSON window and its token spans.
+    pub async fn read_structured_json_window(
+        &self,
+        request: fm_transport_dto::ReadStructuredJsonWindowRequestDto,
+    ) -> Result<fm_transport_dto::ReadStructuredJsonWindowResponseDto, ApplicationError> {
+        self.structured_view.read_json_window(request).await
+    }
+
+    /// Searches indexed table records with a bounded continuation cursor.
+    pub async fn search_structured_rows(
+        &self,
+        request: fm_transport_dto::SearchStructuredRowsRequestDto,
+    ) -> Result<fm_transport_dto::SearchStructuredRowsResponseDto, ApplicationError> {
+        self.structured_view.search_rows(request).await
+    }
+
+    /// Cancels indexing and drops every cache/checkpoint owned by the session.
+    pub async fn close_structured_view(
+        &self,
+        request: fm_transport_dto::StructuredViewSessionRequestDto,
+    ) -> Result<(), ApplicationError> {
+        self.structured_view.close(request).await
+    }
+
+    /// Opens a read-only SQLite database viewer session (task 0251).
+    pub async fn open_sqlite_view(
+        &self,
+        request: fm_transport_dto::OpenSqliteViewRequestDto,
+    ) -> Result<fm_transport_dto::OpenSqliteViewResponseDto, ApplicationError> {
+        self.sqlite_view.open(request).await
+    }
+
+    /// Reads one bounded page of a table, view or read-only SQL result.
+    pub async fn query_sqlite_view(
+        &self,
+        request: fm_transport_dto::QuerySqliteViewRequestDto,
+    ) -> Result<fm_transport_dto::QuerySqliteViewResponseDto, ApplicationError> {
+        self.sqlite_view.query(request).await
+    }
+
+    /// Closes a SQLite viewer session and deletes any temporary copy.
+    pub async fn close_sqlite_view(
+        &self,
+        request: fm_transport_dto::SqliteViewSessionRequestDto,
+    ) -> Result<(), ApplicationError> {
+        self.sqlite_view.close(request).await
+    }
+
+    /// Diffs two files read-only: a line diff for text, first differing offset for binary
+    /// (task 0256).
+    pub async fn diff_files(
+        &self,
+        request: fm_transport_dto::DiffFilesRequestDto,
+    ) -> Result<fm_transport_dto::DiffFilesResponseDto, ApplicationError> {
+        self.file_diff.diff(request).await
+    }
+
+    /// Loads a complete text file only when it fits the bounded editor budget.
+    pub async fn load_editable_file(
+        &self,
+        request: fm_transport_dto::LoadEditableFileRequestDto,
+    ) -> Result<fm_transport_dto::LoadEditableFileResponseDto, ApplicationError> {
+        self.editor.load(request).await
+    }
+
+    /// Safely replaces editable content through a sibling temporary file and optimistic revision.
+    pub async fn save_editable_file(
+        &self,
+        request: fm_transport_dto::SaveEditableFileRequestDto,
+    ) -> Result<fm_transport_dto::SaveEditableFileResponseDto, ApplicationError> {
+        self.editor.save(request).await
+    }
+
+    /// Searches a single file's content for a substring or regex, for the
+    /// in-app large file viewer (task 0088). Only requires
+    /// [`ProviderCapabilities::READ`], so it works for every provider.
+    pub async fn search_in_file(
+        &self,
+        request: SearchInFileRequestDto,
+    ) -> Result<SearchInFileResponseDto, ApplicationError> {
+        content_streaming::search_in_file(&self.providers, request).await
+    }
+
+    /// Recursively sums a directory's total size (task 0071), for the Total Commander-style
+    /// "press a key on a folder to see how much space it consumes" behaviour. Provider-agnostic -
+    /// works for any location whose provider reports `ProviderCapabilities::LIST`.
+    pub async fn calculate_folder_size(
+        &self,
+        request: fm_transport_dto::CalculateFolderSizeRequestDto,
+    ) -> Result<fm_transport_dto::CalculateFolderSizeResponseDto, ApplicationError> {
+        crate::folder_size::calculate_folder_size(&self.providers, request.location.into()).await
+    }
+
+    /// Summarizes an archive through its virtual root, reusing the provider-neutral directory
+    /// walker for entry counts and uncompressed bytes.
+    pub async fn archive_summary(
+        &self,
+        request: ArchiveSummaryRequestDto,
+    ) -> Result<ArchiveSummaryResponseDto, ApplicationError> {
+        crate::archive_summary::calculate_archive_summary(
+            &self.providers,
+            &self.archive_provider,
+            request.location.into(),
+        )
+        .await
+    }
+
+    /// Builds a bounded hierarchical disk-usage tree for one local directory on a blocking
+    /// worker, leaving the async host runtime responsive while the scan traverses. Delegates to
+    /// [`DiskUsageCoordinator`] so the scan is cancellable and its `scan_id` is rejected if
+    /// already running.
+    pub async fn scan_disk_usage(
+        &self,
+        request: fm_transport_dto::ScanDiskUsageRequestDto,
+    ) -> Result<fm_transport_dto::ScanDiskUsageResponseDto, ApplicationError> {
+        self.disk_usage.scan_disk_usage(request).await
+    }
+
+    /// Runs one event-driven disk-usage job. The host owns task spawning because Tauri and Axum
+    /// enter different async runtimes; progress, completion, and failure remain transport-neutral.
+    pub async fn run_disk_usage_job(&self, request: fm_transport_dto::ScanDiskUsageRequestDto) {
+        let workspace_id = request.workspace_id;
+        let scan_id = request.scan_id;
+        if let Err(error) = self.scan_disk_usage(request).await {
+            let error = error.into_dto(Uuid::new_v4());
+            let code = match serde_json::to_value(error.code) {
+                Ok(serde_json::Value::String(code)) => code,
+                _ => "internal".to_owned(),
+            };
+            self.events.publish(
+                EventAudience::Workspace(workspace_id.into()),
+                BackendEventPayload::DiskUsageFailed {
+                    scan_id,
+                    code,
+                    message: error.message,
+                    details: error.details,
+                },
+            );
+        }
+    }
+
+    /// Cancels a disk-usage scan idempotently, including when cancellation reaches the service just
+    /// before the matching scan registration.
+    pub fn cancel_disk_usage(&self, scan_id: Uuid) -> Result<(), ApplicationError> {
+        self.disk_usage.cancel_disk_usage(scan_id)
+    }
+
+    /// Scans a `.app` bundle's well-known related-file locations (task 0148:
+    /// `Application Support`, `Caches`, `Preferences`, `Saved Application
+    /// State`, `LaunchAgents`, `Logs`), for the user to review before
+    /// anything is deleted. Read-only - dispatched directly to the platform
+    /// adapter like `core.revealInSystemFileManager`/`core.openTerminal`
+    /// (task 0061), never through the operation engine. Deletion itself
+    /// reuses the existing `start_operation`/Trash path once the caller has
+    /// picked which discovered candidates to remove, alongside the bundle.
+    pub fn discover_application_uninstall_candidates(
+        &self,
+        request: DiscoverApplicationUninstallCandidatesRequestDto,
+    ) -> Result<DiscoverApplicationUninstallCandidatesResponseDto, ApplicationError> {
+        let bundle_location: Location = request.location.into();
+        let bundle_path = bundle_location.to_native_path().map_err(|error| {
+            ApplicationError::InvalidRequest(format!("invalid `location`: {error}"))
+        })?;
+        let plan = self
+            .platform
+            .plan_application_uninstall(&bundle_path)
+            .map_err(|error| match error {
+                fm_platform::PlatformError::NotFound { .. } => ApplicationError::NotFound,
+                other => map_platform_error(&ActionId::new("core.uninstallApplication"), other),
+            })?;
+        let related_files = plan
+            .related_files
+            .into_iter()
+            .map(uninstall_candidate_dto)
+            .collect::<Result<Vec<_>, ApplicationError>>()?;
+        Ok(DiscoverApplicationUninstallCandidatesResponseDto {
+            bundle_identifier: plan.bundle_identifier,
+            product_name: plan.product_name,
+            related_files,
+        })
+    }
+
+    /// Removes `request.location`'s pinned Dock icon, if it has one (task 0148 follow-up), so
+    /// confirming an uninstall doesn't leave a Dock icon pointing at a now-trashed bundle. Called
+    /// once the user confirms the uninstall checklist, alongside (not instead of) the Trash
+    /// operation. An adapter that doesn't implement this (`PlatformError::Unsupported`) reports
+    /// `removed: false` rather than an error - this is best-effort cleanup, not a required step.
+    pub fn remove_application_dock_icon(
+        &self,
+        request: RemoveApplicationDockIconRequestDto,
+    ) -> Result<RemoveApplicationDockIconResponseDto, ApplicationError> {
+        let bundle_location: Location = request.location.into();
+        let bundle_path = bundle_location.to_native_path().map_err(|error| {
+            ApplicationError::InvalidRequest(format!("invalid `location`: {error}"))
+        })?;
+        let removed = match self.platform.remove_application_dock_icon(&bundle_path) {
+            Ok(removed) => removed,
+            Err(fm_platform::PlatformError::Unsupported { .. }) => false,
+            Err(other) => {
+                return Err(map_platform_error(
+                    &ActionId::new("core.uninstallApplication"),
+                    other,
+                ));
+            }
+        };
+        Ok(RemoveApplicationDockIconResponseDto { removed })
+    }
+
+    /// Fetches a file's git commit history for the Alt+Space metadata panel's history section
+    /// (task 0135). Never errors: an empty commit list means the file has no history to show
+    /// (non-local provider, outside a git working tree, or not yet committed).
+    pub async fn git_file_history(
+        &self,
+        request: GetFileGitHistoryRequestDto,
+    ) -> GetFileGitHistoryResponseDto {
+        let location: Location = request.location.into();
+        let commits = self
+            .directories
+            .git_history(&location)
+            .await
+            .into_iter()
+            .map(Into::into)
+            .collect();
+        GetFileGitHistoryResponseDto { commits }
+    }
+
+    /// The tags the given entries carry (task 0330).
+    ///
+    /// # Errors
+    /// More entries than one call accepts.
+    pub fn file_tags(
+        &self,
+        request: fm_transport_dto::GetFileTagsRequestDto,
+    ) -> Result<fm_transport_dto::GetFileTagsResponseDto, ApplicationError> {
+        self.file_tags.get_tags(request)
+    }
+
+    /// Adds or removes one tag on entries (task 0330).
+    ///
+    /// # Errors
+    /// Too many entries, an unknown tag, or the tag store could not be saved.
+    pub fn assign_file_tag(
+        &self,
+        request: fm_transport_dto::AssignFileTagRequestDto,
+    ) -> Result<(), ApplicationError> {
+        self.file_tags.assign_tag(request)
+    }
+
+    /// Every tag with its entry count (task 0330).
+    #[must_use]
+    pub fn list_file_tags(&self) -> fm_transport_dto::ListFileTagsResponseDto {
+        self.file_tags.list_tags()
+    }
+
+    /// Creates a tag (task 0330).
+    ///
+    /// # Errors
+    /// A blank or duplicate name, too many tags, or the tag store could not be saved.
+    pub fn create_file_tag(
+        &self,
+        request: fm_transport_dto::CreateFileTagRequestDto,
+    ) -> Result<fm_transport_dto::FileTagDto, ApplicationError> {
+        self.file_tags.create_tag(request)
+    }
+
+    /// Renames and/or recolours a tag (task 0330).
+    ///
+    /// # Errors
+    /// An unknown tag, a blank or duplicate name, or the tag store could not be saved.
+    pub fn update_file_tag(
+        &self,
+        request: fm_transport_dto::UpdateFileTagRequestDto,
+    ) -> Result<(), ApplicationError> {
+        self.file_tags.update_tag(request)
+    }
+
+    /// Deletes a tag and takes it off every entry (task 0330).
+    ///
+    /// # Errors
+    /// An unknown tag, or the tag store could not be saved.
+    pub fn delete_file_tag(&self, id: &str) -> Result<(), ApplicationError> {
+        self.file_tags.delete_tag(id)
+    }
+
+    /// The git state of the working tree that owns a folder, for the status bar (task 0331).
+    /// Never errors: no repository (or a remote provider) is an absent `repository`.
+    pub async fn git_repository(
+        &self,
+        request: fm_transport_dto::GetGitRepositoryRequestDto,
+    ) -> fm_transport_dto::GetGitRepositoryResponseDto {
+        crate::git_repository::repository(request.location.into()).await
+    }
+
+    /// Checks out a local branch; refused, with the conflicting paths, when local changes
+    /// would be overwritten (task 0331).
+    ///
+    /// # Errors
+    /// An unknown branch, or a folder that is not in a git working tree.
+    pub async fn switch_git_branch(
+        &self,
+        request: fm_transport_dto::SwitchGitBranchRequestDto,
+    ) -> Result<fm_transport_dto::SwitchGitBranchResponseDto, ApplicationError> {
+        crate::git_repository::switch_branch(request.location.into(), request.branch).await
+    }
+}
