@@ -3111,6 +3111,28 @@ pub(crate) fn rewind_chat_conversation(
         .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 
+/// Lists the turns of a chat conversation or terminal session that changed files (task 0397).
+#[tauri::command]
+pub(crate) fn list_agent_checkpoints(
+    state: State<'_, AppState>,
+    key: String,
+) -> Vec<fm_transport_dto::AgentCheckpointDto> {
+    state.service.list_agent_checkpoints(&key)
+}
+
+/// Puts back the files an agent changed, from a turn on (task 0397).
+#[tauri::command]
+pub(crate) async fn rewind_agent_files(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::RewindAgentFilesRequestDto,
+) -> Result<fm_transport_dto::AgentRewindReportDto, ApplicationErrorDto> {
+    state
+        .service
+        .rewind_agent_files(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
 /// Deletes a chat conversation and everything saved in it.
 #[tauri::command]
 pub(crate) fn delete_chat_conversation(

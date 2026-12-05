@@ -131,6 +131,7 @@ impl FileManagerService {
             .delete(workspace_id, conversation_id)?;
         // What the person allowed in it goes with it.
         self.chat_grants.forget(conversation_id);
+        crate::agent_host::forget_checkpoints(&conversation_id.to_string());
         self.agent_processes
             .stop_owner(&conversation_id.to_string());
         Ok(())

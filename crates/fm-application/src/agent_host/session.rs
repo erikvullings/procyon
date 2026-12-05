@@ -116,6 +116,8 @@ pub(crate) struct AgentSession<'t, I> {
     allow_commands: bool,
     board: Arc<PlanBoard>,
     checkpoints: Arc<CheckpointLog>,
+    /// Names the checkpoints on disk.
+    board_key: String,
     /// The conversation's size as the provider last counted it (task 0398).
     prompt_tokens: Arc<std::sync::atomic::AtomicU64>,
     source_tools: usize,
@@ -178,6 +180,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             allow_commands: setup.allow_commands,
             board: super::plan_boards::plan_board(setup.board_key),
             checkpoints: super::plan_boards::checkpoint_log(setup.board_key),
+            board_key: setup.board_key.to_owned(),
             prompt_tokens: super::plan_boards::prompt_tokens(setup.board_key),
             source_tools: installed.tools,
             source_notes: installed.notes,
@@ -340,6 +343,8 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             after_plan_mode: Some(fm_agent::PermissionMode::Ask),
             ..TurnOptions::default()
         };
-        run_turn(host, &self.registry, &ctx, &options, on_event).await
+        let end = run_turn(host, &self.registry, &ctx, &options, on_event).await;
+        super::plan_boards::save_checkpoints(&self.board_key, &self.checkpoints);
+        end
     }
 }

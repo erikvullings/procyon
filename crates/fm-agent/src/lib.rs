@@ -107,7 +107,8 @@ pub use self::cassette::{
 };
 pub use self::change::{FileChange, fingerprint};
 pub use self::checkpoint::{
-    Checkpoint, CheckpointLog, FileSnapshot, RewindConflict, RewindFiles, RewindReport, rewind,
+    Checkpoint, CheckpointLog, FileSnapshot, MAX_CHECKPOINT_BYTES, MAX_CHECKPOINT_TURNS,
+    RewindConflict, RewindFiles, RewindReport, rewind,
 };
 pub use self::compact::{
     COMPACT_AT_PERCENT, COMPACTED_INTRO, Compaction, KEEP_AFTER_COMPACTING_PERCENT, compact,

@@ -23,7 +23,7 @@ pub trait SubAgents: Send + Sync {
     fn calling(&self) -> ToolCalling;
     /// The most steps a sub-agent may take, whatever it asks for.
     fn max_steps(&self) -> usize {
-        12
+        24
     }
     /// The instructions every sub-agent starts with, ahead of the tool section.
     fn system(&self) -> String;

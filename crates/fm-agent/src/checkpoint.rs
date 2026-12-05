@@ -52,6 +52,12 @@ struct Saved {
     next: usize,
 }
 
+/// Most turns a log keeps; the oldest go first.
+pub const MAX_CHECKPOINT_TURNS: usize = 50;
+
+/// Most bytes of earlier file text a log keeps; the oldest turns go first.
+pub const MAX_CHECKPOINT_BYTES: usize = 16 * 1024 * 1024;
+
 impl CheckpointLog {
     /// An empty log.
     pub fn new() -> Self {
@@ -67,12 +73,34 @@ impl CheckpointLog {
         let mut next = self.next.lock().unwrap_or_else(PoisonError::into_inner);
         let turn = *next;
         *next += 1;
-        self.turns().push(Checkpoint {
+        let mut turns = self.turns();
+        turns.push(Checkpoint {
             turn,
             question: question.to_owned(),
             files: Vec::new(),
         });
+        // A log the person never undoes must not grow without bound, in memory or on disk.
+        let size = |turns: &[Checkpoint]| -> usize {
+            turns
+                .iter()
+                .flat_map(|checkpoint| &checkpoint.files)
+                .filter_map(|file| file.before_text.as_ref())
+                .map(String::len)
+                .sum()
+        };
+        while turns.len() > 1
+            && (turns.len() > MAX_CHECKPOINT_TURNS || size(&turns) > MAX_CHECKPOINT_BYTES)
+        {
+            turns.remove(0);
+        }
         turn
+    }
+
+    /// Whether any turn changed a file, so there is something worth saving.
+    pub fn has_changes(&self) -> bool {
+        self.turns()
+            .iter()
+            .any(|checkpoint| !checkpoint.files.is_empty())
     }
 
     /// Records a change made in the current turn. The first change to a file in a turn keeps its
@@ -349,5 +377,33 @@ mod tests {
         assert_eq!(resumed.checkpoints(), log.checkpoints());
         assert_eq!(resumed.begin_turn("third"), 2);
         assert!(CheckpointLog::from_json("nonsense").is_none());
+    }
+
+    #[test]
+    fn an_old_log_is_trimmed_by_turns_and_by_size() {
+        let log = CheckpointLog::new();
+        for turn in 0..(MAX_CHECKPOINT_TURNS + 5) {
+            log.begin_turn(&format!("q{turn}"));
+        }
+        let kept = log.checkpoints();
+        assert_eq!(kept.len(), MAX_CHECKPOINT_TURNS);
+        assert_eq!(
+            kept[0].turn, 5,
+            "the oldest went first, numbers are not reused"
+        );
+        assert!(!log.has_changes());
+
+        let big = CheckpointLog::new();
+        for turn in 0..3 {
+            big.begin_turn("edit");
+            big.record(&FileChange::between(
+                "a.txt",
+                Some(&"x".repeat(MAX_CHECKPOINT_BYTES / 2 + turn)),
+                "new",
+            ));
+        }
+        big.begin_turn("next");
+        assert!(big.checkpoints().len() < 4, "{}", big.checkpoints().len());
+        assert!(big.has_changes());
     }
 }

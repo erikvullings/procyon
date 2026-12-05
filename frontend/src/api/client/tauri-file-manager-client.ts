@@ -8,6 +8,8 @@ import type {
   AcceptSemanticInstallationOfferRequest,
   ActionDescriptor,
   ActionResult,
+  AgentCheckpoint,
+  AgentRewindReport,
   AnalyzeCorpusThemesRequest,
   ApplySyncPlanRequest,
   ApplySyncPlanResult,
@@ -199,6 +201,7 @@ import type {
   ResolveRagCitationRequest,
   ResumeSemanticCleanupRequest,
   ReviewConceptCandidateRequest,
+  RewindAgentFilesRequest,
   RuntimeCapabilities,
   SaveChecksumFileRequest,
   SavedChecksumFile,
@@ -1922,6 +1925,17 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   chatSkills(folder: string | undefined, _signal?: AbortSignal): Promise<readonly ChatSkill[]> {
     return invoke<ChatSkill[]>('chat_skills', { folder: folder ?? null });
+  }
+
+  listAgentCheckpoints(key: string, _signal?: AbortSignal): Promise<readonly AgentCheckpoint[]> {
+    return invoke<AgentCheckpoint[]>('list_agent_checkpoints', { key });
+  }
+
+  rewindAgentFiles(
+    request: RewindAgentFilesRequest,
+    _signal?: AbortSignal,
+  ): Promise<AgentRewindReport> {
+    return invoke<AgentRewindReport>('rewind_agent_files', { request });
   }
 
   forkChatConversation(

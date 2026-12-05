@@ -1,5 +1,6 @@
 //! The `FileManagerService` facade (specification §7).
 
+mod agent_rewind;
 mod chat;
 mod connections;
 mod files;
@@ -321,6 +322,8 @@ impl FileManagerService {
             credential_store,
             search_accelerator,
         } = config;
+        // What the agents changed stays next to the settings, so a rewind survives a restart.
+        crate::agent_host::persist_checkpoints_in(settings_directory.join("agent-checkpoints"));
         let fresh_install =
             [&workspace_directory, &settings_directory]
                 .into_iter()

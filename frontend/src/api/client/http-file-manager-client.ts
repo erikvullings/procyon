@@ -2,6 +2,8 @@ import type {
   AcceptSemanticInstallationOfferRequest,
   ActionDescriptor,
   ActionResult,
+  AgentCheckpoint,
+  AgentRewindReport,
   AnalyzeCorpusThemesRequest,
   ApplySyncPlanRequest,
   ApplySyncPlanResult,
@@ -191,6 +193,7 @@ import type {
   ResolveRagCitationRequest,
   ResumeSemanticCleanupRequest,
   ReviewConceptCandidateRequest,
+  RewindAgentFilesRequest,
   RuntimeCapabilities,
   SaveChecksumFileRequest,
   SavedChecksumFile,
@@ -300,6 +303,8 @@ import {
 import {
   invokeAction as requestActionInvocation,
   listActions as requestActions,
+  listAgentCheckpoints as requestAgentCheckpoints,
+  rewindAgentFiles as requestAgentFilesRewind,
   removeApplicationDockIcon as requestApplicationDockIconRemoval,
   discoverApplicationUninstallCandidates as requestApplicationUninstallDiscovery,
   resolveArchiveEdit as requestArchiveEditResolution,
@@ -3085,6 +3090,34 @@ export class HttpFileManagerClient implements FileManagerClient {
     );
     if (response.status !== 200) {
       throw unexpectedResponseError('chatSkills', response.status);
+    }
+    return response.data;
+  }
+
+  async listAgentCheckpoints(
+    key: string,
+    signal?: AbortSignal,
+  ): Promise<readonly AgentCheckpoint[]> {
+    const response = await requestAgentCheckpoints(
+      { key },
+      signal === undefined ? undefined : { signal },
+    );
+    if (response.status !== 200) {
+      throw unexpectedResponseError('listAgentCheckpoints', response.status);
+    }
+    return response.data;
+  }
+
+  async rewindAgentFiles(
+    request: RewindAgentFilesRequest,
+    signal?: AbortSignal,
+  ): Promise<AgentRewindReport> {
+    const response = await requestAgentFilesRewind(
+      request,
+      signal === undefined ? undefined : { signal },
+    );
+    if (response.status !== 200) {
+      throw unexpectedResponseError('rewindAgentFiles', response.status);
     }
     return response.data;
   }

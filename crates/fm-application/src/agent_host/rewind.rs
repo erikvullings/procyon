@@ -1,14 +1,6 @@
 //! Undoing what the agent changed (task 0397): the checkpoints of a conversation or session
 //! applied to its working folder through the VFS, so a local and an SSH folder behave alike.
 
-#![cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "waiting for the service method and transport that expose it (task 0397)"
-    )
-)]
-
 use async_trait::async_trait;
 use fm_agent::{Checkpoint, RewindFiles, RewindReport, rewind};
 use fm_domain::EntryId;
