@@ -9,8 +9,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use fm_agent::{
-    Message, NoteProposal, NotesAccess, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec, TurnEnd,
-    TurnEvent, TurnHost, fit_messages, read_only_registry, truncate_to_bytes,
+    Message, NotesAccess, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec, TurnEnd, TurnEvent,
+    TurnHost, fit_messages, truncate_to_bytes,
 };
 use fm_transport_dto::{ChatFailureDto, ChatReplyEventDto, NoteProposalDto};
 use fm_vfs::ProviderRegistry;
@@ -141,18 +141,17 @@ pub(crate) async fn run(
     on_event: &mut (dyn FnMut(ChatReplyEventDto) + Send),
 ) -> Result<AgentReply, ChatFailureDto> {
     // The changing tools are always understood; the prompt describes them only when allowed.
-    let mut registry = read_only_registry::<NoteProposal>();
-    fm_agent::register_file_changes(&mut registry, input.allow_file_writes);
     let mut session = AgentSession::open(
         generator,
         tooling.agent(),
-        registry,
+        &[],
         SessionSetup {
             folder: input.folder,
             question: input.question,
             skill_scope: tooling.skill_scope,
             allow_web: input.allow_web,
             allow_commands: tooling.permissions.allow_commands,
+            allow_file_changes: input.allow_file_writes,
         },
     )
     .await;

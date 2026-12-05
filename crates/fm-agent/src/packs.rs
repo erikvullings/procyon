@@ -1,0 +1,218 @@
+//! Tool packs (task 0386): the groups of tools a host offers, each with its own rule for when it
+//! is installed. A host lists its packs and one [`PackPolicy`] instead of registering everything
+//! and then removing, hiding or re-describing tools by name.
+
+use std::borrow::Cow;
+
+use crate::exec::register_exec;
+use crate::file_changes::register_file_changes;
+use crate::registry::ToolRegistry;
+use crate::skill_tools::{ReadSkill, ReadSkillFile};
+use crate::source::{Installed, SourceRegistry};
+use crate::summarize::SummarizeFile;
+use crate::tool::Typed;
+use crate::tools::{
+    Glob, Grep, ListDir, ProposeNote, ProposeNoteUpdate, ReadFile, ReadNote, RunCommand,
+    SearchNotes,
+};
+use crate::web::WebFetch;
+use crate::{CommandRequest, NoteProposal};
+
+/// What the person and the host allow, which decides what each pack installs. A minimal set of
+/// switches; the permission [`Policy`](crate::Policy) decides separately what runs unasked.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct PackPolicy {
+    /// `web_fetch` may read web pages.
+    pub web: bool,
+    /// The model is told about the file-changing tools (they stay understood either way).
+    pub file_changes: bool,
+    /// The model may run commands itself (`exec`, `process_output`, `process_stop`).
+    pub exec: bool,
+}
+
+/// A group of tools installed together.
+pub trait ToolPack<I>: Send + Sync {
+    /// Adds the pack's tools to `registry` as `policy` allows. What a pack learned that the
+    /// person should hear about comes back in the [`Installed`] it returns.
+    fn install(&self, registry: &mut ToolRegistry<I>, policy: &PackPolicy) -> Installed;
+}
+
+impl<I> ToolRegistry<I> {
+    /// A registry holding what `packs` install under `policy`, with what they reported.
+    pub fn from_packs(packs: &[&dyn ToolPack<I>], policy: &PackPolicy) -> (Self, Installed) {
+        let mut registry = Self::new();
+        let mut total = Installed::default();
+        for pack in packs {
+            let installed = pack.install(&mut registry, policy);
+            total.notes.extend(installed.notes);
+            total.tools += installed.tools;
+        }
+        (registry, total)
+    }
+}
+
+/// `list_dir`, `read_file`, `summarize_file`, `grep` and `glob`.
+#[derive(Debug, Clone, Default)]
+pub struct FilesPack {
+    read_file_description: Option<Cow<'static, str>>,
+}
+
+impl FilesPack {
+    /// Tells the model what `read_file` does here, for a host that knows more (say, which
+    /// document formats it converts).
+    #[must_use]
+    pub fn describing_read_file(mut self, description: impl Into<Cow<'static, str>>) -> Self {
+        self.read_file_description = Some(description.into());
+        self
+    }
+}
+
+impl<I: Send + 'static> ToolPack<I> for FilesPack {
+    fn install(&self, registry: &mut ToolRegistry<I>, _: &PackPolicy) -> Installed {
+        registry
+            .register(Typed(ListDir))
+            .register(Typed(ReadFile))
+            .register(Typed(SummarizeFile))
+            .register(Typed(Grep))
+            .register(Typed(Glob));
+        if let Some(description) = &self.read_file_description {
+            registry.describe("read_file", description.clone());
+        }
+        Installed::default()
+    }
+}
+
+/// `search_notes`, `read_note` and the `propose_note*` drafts the person reviews.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NotesPack;
+
+impl<I: From<NoteProposal> + Send + 'static> ToolPack<I> for NotesPack {
+    fn install(&self, registry: &mut ToolRegistry<I>, _: &PackPolicy) -> Installed {
+        registry
+            .register(Typed(SearchNotes))
+            .register(Typed(ReadNote))
+            .register(Typed(ProposeNote))
+            .register(Typed(ProposeNoteUpdate));
+        Installed::default()
+    }
+}
+
+/// `read_skill` and `read_skill_file`.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SkillsPack;
+
+impl<I: Send + 'static> ToolPack<I> for SkillsPack {
+    fn install(&self, registry: &mut ToolRegistry<I>, _: &PackPolicy) -> Installed {
+        registry
+            .register(Typed(ReadSkill))
+            .register(Typed(ReadSkillFile));
+        Installed::default()
+    }
+}
+
+/// `web_fetch`, only when [`PackPolicy::web`].
+#[derive(Debug, Clone, Copy, Default)]
+pub struct WebPack;
+
+impl<I: Send + 'static> ToolPack<I> for WebPack {
+    fn install(&self, registry: &mut ToolRegistry<I>, policy: &PackPolicy) -> Installed {
+        if policy.web {
+            registry.register(Typed(WebFetch));
+        }
+        Installed::default()
+    }
+}
+
+/// `write_file`, `edit_file` and `multi_edit`: always registered, so a call is answered "changing
+/// files is turned off" rather than reported unknown, but described only when
+/// [`PackPolicy::file_changes`].
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FileChangesPack;
+
+impl<I: Send + 'static> ToolPack<I> for FileChangesPack {
+    fn install(&self, registry: &mut ToolRegistry<I>, policy: &PackPolicy) -> Installed {
+        register_file_changes(registry, policy.file_changes);
+        Installed::default()
+    }
+}
+
+/// `exec`, `process_output` and `process_stop`, only when [`PackPolicy::exec`].
+#[derive(Debug, Clone, Copy, Default)]
+pub struct ExecPack;
+
+impl<I: Send + 'static> ToolPack<I> for ExecPack {
+    fn install(&self, registry: &mut ToolRegistry<I>, policy: &PackPolicy) -> Installed {
+        if policy.exec {
+            register_exec(registry);
+        }
+        Installed::default()
+    }
+}
+
+/// `run_command`, which asks the person to run one line in their terminal.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RunCommandPack;
+
+impl<I: From<CommandRequest> + Send + 'static> ToolPack<I> for RunCommandPack {
+    fn install(&self, registry: &mut ToolRegistry<I>, _: &PackPolicy) -> Installed {
+        registry.register(Typed(RunCommand));
+        Installed::default()
+    }
+}
+
+/// The tools of the live [`SourceRegistry`] sources (MCP servers, plugins).
+#[derive(Clone, Copy)]
+pub struct SourcesPack<'a>(pub &'a SourceRegistry);
+
+impl<I: Send + 'static> ToolPack<I> for SourcesPack<'_> {
+    fn install(&self, registry: &mut ToolRegistry<I>, _: &PackPolicy) -> Installed {
+        self.0.install(registry)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn names<I>(registry: &ToolRegistry<I>) -> Vec<String> {
+        registry.names().map(str::to_owned).collect()
+    }
+
+    #[test]
+    fn packs_install_by_policy() {
+        let packs: [&dyn ToolPack<NoteProposal>; 4] =
+            [&FilesPack::default(), &WebPack, &ExecPack, &FileChangesPack];
+        let (off, _) = ToolRegistry::from_packs(&packs, &PackPolicy::default());
+        assert!(!off.contains("web_fetch") && !off.contains("exec"));
+        // Changing tools stay understood, but the model is not told about them.
+        assert!(off.contains("write_file"));
+        assert!(!off.prompt_section().contains("write_file"));
+
+        let all = PackPolicy {
+            web: true,
+            file_changes: true,
+            exec: true,
+        };
+        let (on, _) = ToolRegistry::from_packs(&packs, &all);
+        assert!(names(&on).contains(&"web_fetch".to_owned()));
+        assert!(names(&on).contains(&"exec".to_owned()));
+        assert!(on.prompt_section().contains("- write_file:"));
+    }
+
+    #[test]
+    fn files_pack_can_describe_read_file() {
+        let pack = FilesPack::default().describing_read_file("Reads anything.");
+        let packs: [&dyn ToolPack<()>; 1] = [&pack];
+        let (registry, _) = ToolRegistry::from_packs(&packs, &PackPolicy::default());
+        assert!(registry.prompt_section().contains("Reads anything."));
+    }
+
+    #[test]
+    fn sources_pack_reports_what_the_sources_say() {
+        let sources = SourceRegistry::new();
+        let packs: [&dyn ToolPack<()>; 1] = [&SourcesPack(&sources)];
+        let (registry, installed) = ToolRegistry::from_packs(&packs, &PackPolicy::default());
+        assert!(registry.is_empty());
+        assert_eq!(installed.tools, 0);
+    }
+}

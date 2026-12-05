@@ -56,6 +56,7 @@ mod instructions;
 mod message;
 mod notes;
 mod output;
+mod packs;
 mod paths;
 mod policy;
 mod protocol;
@@ -103,6 +104,10 @@ pub use self::message::{
 };
 pub use self::notes::{NoteKind, NoteProposal, NoteToolCall, NotesAccess};
 pub use self::output::{DEFAULT_OUTPUT_TOOL, OutputHandle, OutputNameTaken, extract_json_object};
+pub use self::packs::{
+    ExecPack, FileChangesPack, FilesPack, NotesPack, PackPolicy, RunCommandPack, SkillsPack,
+    SourcesPack, ToolPack, WebPack,
+};
 pub use self::paths::{is_credential_folder, is_secret_name};
 pub use self::policy::{
     CallFacts, Permission, PermissionGate, PermissionMode, PermissionRequest, PermissionRule,
@@ -137,36 +142,24 @@ pub use self::turn::{
 };
 pub use self::web::{MAX_PAGE_TEXT_BYTES, WebAccess, WebError, WebFetch, WebPage, url_problem};
 
-use self::skill_tools::{ReadSkill, ReadSkillFile};
-use self::summarize::SummarizeFile;
-use self::tools::{
-    Glob, Grep, ListDir, ProposeNote, ProposeNoteUpdate, ReadFile, ReadNote, RunCommand,
-    SearchNotes,
-};
-
 /// The read-only tools: files (`list_dir`, `read_file`, `grep`, `glob`, and `summarize_file`, which
 /// summarises a document in a model call of its own), notes (`search_notes`,
-/// `read_note`, and the `propose_note*` drafts the person reviews) and skills (`read_skill`,
-/// `read_skill_file`). Nothing here writes or runs anything.
+/// `read_note`, and the `propose_note*` drafts the person reviews), skills (`read_skill`,
+/// `read_skill_file`) and `web_fetch`. Nothing here writes or runs anything. Hosts build their
+/// registry from [`ToolPack`]s instead.
 pub fn read_only_registry<I>() -> ToolRegistry<I>
 where
     I: From<NoteProposal> + Send + 'static,
 {
-    let mut registry = ToolRegistry::new();
-    registry
-        .register(Typed(ListDir))
-        .register(Typed(ReadFile))
-        .register(Typed(SummarizeFile))
-        .register(Typed(Grep))
-        .register(Typed(Glob))
-        .register(Typed(SearchNotes))
-        .register(Typed(ReadNote))
-        .register(Typed(ProposeNote))
-        .register(Typed(ProposeNoteUpdate))
-        .register(Typed(ReadSkill))
-        .register(Typed(ReadSkillFile))
-        .register(Typed(WebFetch));
-    registry
+    let policy = PackPolicy {
+        web: true,
+        ..PackPolicy::default()
+    };
+    ToolRegistry::from_packs(
+        &[&FilesPack::default(), &NotesPack, &SkillsPack, &WebPack],
+        &policy,
+    )
+    .0
 }
 
 /// [`read_only_registry`] plus `run_command`, which asks the person to run one line in their
@@ -176,7 +169,7 @@ where
     I: From<NoteProposal> + From<CommandRequest> + Send + 'static,
 {
     let mut registry = read_only_registry();
-    registry.register(Typed(RunCommand));
+    RunCommandPack.install(&mut registry, &PackPolicy::default());
     registry
 }
 

@@ -12,9 +12,10 @@ use std::path::Path;
 use std::sync::Arc;
 
 use fm_agent::{
-    CommandRunner, FileChanges, ModelProfile, NotesAccess, Policy, SkillIndex, SourceRegistry,
-    ToolCalling, ToolContext, ToolRegistry, ToolSpec, TurnEnd, TurnEvent, TurnHost, TurnOptions,
-    WebAccess, compose_system_prompt, redact_secrets, run_turn,
+    CommandRunner, ExecPack, FileChanges, FileChangesPack, FilesPack, ModelProfile, NoteProposal,
+    NotesAccess, NotesPack, PackPolicy, Policy, SkillIndex, SkillsPack, SourceRegistry,
+    SourcesPack, ToolCalling, ToolContext, ToolPack, ToolRegistry, ToolSpec, TurnEnd, TurnEvent,
+    TurnHost, TurnOptions, WebAccess, WebPack, compose_system_prompt, redact_secrets, run_turn,
 };
 use fm_vfs::ProviderRegistry;
 use tokio_util::sync::CancellationToken;
@@ -66,6 +67,8 @@ pub(crate) struct SessionSetup<'a> {
     pub(crate) allow_web: bool,
     /// Whether the model may run commands itself (`exec`, task 0392); off, it is not told about it.
     pub(crate) allow_commands: bool,
+    /// Whether the model is told about the file-changing tools (they stay understood either way).
+    pub(crate) allow_file_changes: bool,
 }
 
 /// The per-request part of a turn: who asks, what they allowed, and how they stop it.
@@ -107,24 +110,35 @@ pub(crate) struct AgentSession<'t, I> {
     source_notes: Vec<String>,
 }
 
-impl<'t, I: Send + 'static> AgentSession<'t, I> {
-    /// Opens a session on `registry` (the host's tools, with its interrupt type): describes
-    /// `read_file`, drops `web_fetch` unless allowed, installs the MCP tools and reads the folder's
-    /// skills and instructions.
+impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
+    /// Opens a session whose registry is the standard tool packs (files with `read_file`'s
+    /// document description, notes, skills, `web_fetch` and `exec` when allowed, the file changes,
+    /// the MCP and plugin tools) plus the host's own `extra` packs, then reads the folder's skills
+    /// and instructions.
     pub(crate) async fn open(
         generator: &impl ChatGenerator,
         tooling: AgentTooling<'t>,
-        mut registry: ToolRegistry<I>,
+        extra: &[&dyn ToolPack<I>],
         setup: SessionSetup<'_>,
     ) -> Self {
-        registry.describe("read_file", READ_FILE_DESCRIPTION);
-        if !setup.allow_web {
-            registry.remove("web_fetch");
-        }
-        if setup.allow_commands {
-            fm_agent::register_exec(&mut registry);
-        }
-        let installed = tooling.sources.install(&mut registry);
+        let files = FilesPack::default().describing_read_file(READ_FILE_DESCRIPTION);
+        let sources = SourcesPack(tooling.sources);
+        let mut packs: Vec<&dyn ToolPack<I>> = vec![
+            &files,
+            &NotesPack,
+            &SkillsPack,
+            &WebPack,
+            &FileChangesPack,
+            &ExecPack,
+        ];
+        packs.extend_from_slice(extra);
+        packs.push(&sources);
+        let policy = PackPolicy {
+            web: setup.allow_web,
+            file_changes: setup.allow_file_changes,
+            exec: setup.allow_commands,
+        };
+        let (registry, installed) = ToolRegistry::from_packs(&packs, &policy);
         let files = FolderTools::open(tooling.providers, setup.folder);
         let project = project_context(
             tooling.skills,

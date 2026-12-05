@@ -363,13 +363,14 @@ async fn ask_turn(
     let mut session = AgentSession::open(
         generator,
         terminal.agent(),
-        agent_tools::registry(request.allow_file_writes),
+        &[&fm_agent::RunCommandPack],
         SessionSetup {
             folder,
             question: &skills_question,
             skill_scope: SkillScope::HostWide,
             allow_web: request.allow_web,
             allow_commands: terminal.permissions.allow_commands,
+            allow_file_changes: request.allow_file_writes,
         },
     )
     .await;

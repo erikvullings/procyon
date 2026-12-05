@@ -131,12 +131,7 @@ impl PluginManager {
             .agent_sources
             .lock()
             .unwrap_or_else(|error| error.into_inner());
-        crate::plugin_agent_tools::sync(
-            &self.plugin_runtime,
-            sources,
-            &mut registered,
-            wanted,
-        );
+        crate::plugin_agent_tools::sync(&self.plugin_runtime, sources, &mut registered, wanted);
     }
 
     /// See [`crate::FileManagerService::set_bundled_plugins_directory`].

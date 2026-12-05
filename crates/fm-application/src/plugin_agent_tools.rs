@@ -92,9 +92,9 @@ pub(crate) fn sync(
         keep
     });
     for ((manifest, directory), name) in wanted.into_iter().zip(names) {
-        let current = registered.get(&name).is_some_and(|version| {
-            version == &manifest.version && sources.names().contains(&name)
-        });
+        let current = registered
+            .get(&name)
+            .is_some_and(|version| version == &manifest.version && sources.names().contains(&name));
         if current || runtime.disabled_reason(&manifest.id).is_some() {
             continue;
         }

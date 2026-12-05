@@ -2,11 +2,7 @@
 //! interrupts that stop a turn for the person, and its registry. File changes run in the turn
 //! (see `agent_host::changes`) and are not interrupts.
 
-use fm_agent::{
-    CommandRequest, NoteProposal, ToolRegistry, command_registry, register_file_changes,
-};
-
-use crate::agent_host::READ_FILE_DESCRIPTION;
+use fm_agent::{CommandRequest, NoteProposal};
 
 /// Why an `ask` turn stopped for the person.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,14 +25,30 @@ impl From<CommandRequest> for TerminalInterrupt {
     }
 }
 
-/// The registry of the terminal assistant: the shared read-only tools, `run_command`,
-/// `write_file` and `edit_file`. The two writing tools are only described to the model when the
-/// person allows file changes; a call to either is still understood and answered when not.
-pub(super) fn registry(describe_write_file: bool) -> ToolRegistry<TerminalInterrupt> {
-    let mut registry = command_registry();
-    registry.describe("read_file", READ_FILE_DESCRIPTION);
-    register_file_changes(&mut registry, describe_write_file);
-    registry
+/// The registry of the terminal assistant as `AgentSession::open` builds it: the standard packs
+/// plus `run_command`. The writing tools are only described to the model when the person allows
+/// file changes; a call to one is still understood and answered when not.
+#[cfg(test)]
+pub(super) fn registry(describe_write_file: bool) -> fm_agent::ToolRegistry<TerminalInterrupt> {
+    use fm_agent::{
+        FileChangesPack, FilesPack, NotesPack, PackPolicy, RunCommandPack, SkillsPack, ToolPack,
+        ToolRegistry, WebPack,
+    };
+    let files = FilesPack::default().describing_read_file(crate::agent_host::READ_FILE_DESCRIPTION);
+    let packs: [&dyn ToolPack<TerminalInterrupt>; 6] = [
+        &files,
+        &NotesPack,
+        &SkillsPack,
+        &WebPack,
+        &FileChangesPack,
+        &RunCommandPack,
+    ];
+    let policy = PackPolicy {
+        web: true,
+        file_changes: describe_write_file,
+        exec: false,
+    };
+    ToolRegistry::from_packs(&packs, &policy).0
 }
 
 #[cfg(test)]
