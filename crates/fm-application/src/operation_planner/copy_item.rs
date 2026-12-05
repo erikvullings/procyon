@@ -1,0 +1,749 @@
+//! Executing one copy item: conflicts, resume from partials (task 0303), streaming
+//! and verification (task 0302).
+//!
+//! Locks: uses the `CopyExecutor` locks declared in `copy`; owns none of its own.
+
+use std::sync::atomic::Ordering;
+
+use fm_domain::{EntryId, EntryKind, Location};
+use fm_operations::{
+    ConflictResolution, ExecutionError, ExecutionOutcome, Operation, OperationProgressReporter,
+    PauseToken, PlanItem, journal::SourceRevision,
+};
+use fm_vfs::{CopyCommitOptions, EntryRef, ProviderCapabilities, RemoveOptions, WriteOptions};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio_util::sync::CancellationToken;
+use uuid::Uuid;
+
+use super::conflicts::{conflict_error, copy_name, effective_resolution};
+use super::copy::CopyExecutor;
+use super::copy_compare::{CopyComparison, compare_copy};
+use super::errors::{copy_stream_error, execution_entry_error};
+use super::transfer_plan::TransferStrategy;
+
+impl CopyExecutor {
+    /// Runs one plan item (the body of [`fm_operations::OperationExecutor::execute`]).
+    pub(super) async fn execute_item(
+        &self,
+        operation: &Operation,
+        item: &PlanItem,
+        resolution: Option<ConflictResolution>,
+        progress: &dyn OperationProgressReporter,
+        pause: &PauseToken,
+        cancellation: &CancellationToken,
+    ) -> Result<ExecutionOutcome, ExecutionError> {
+        let mut planned = self
+            .planned
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&item.entry.location.uri)
+            .cloned()
+            .ok_or_else(|| ExecutionError::Failed("copy plan entry is missing".into()))?;
+        let destination_entry = EntryRef {
+            id: EntryId::new(),
+            location: planned.destination.clone(),
+        };
+        let mut reuse_destination_directory = false;
+        if let Ok(destination) = self
+            .destination_provider
+            .inspect(&destination_entry, cancellation.clone())
+            .await
+        {
+            let source = self
+                .source_provider
+                .inspect(&planned.source, cancellation.clone())
+                .await?;
+            if source.kind != destination.kind {
+                return Err(ExecutionError::from(fm_operations::CodedFailure::new(
+                    fm_operations::codes::failure::KIND_MISMATCH,
+                    "a file and directory cannot replace one another",
+                )));
+            }
+            match effective_resolution(operation.conflict_policy, resolution) {
+                None => return Err(conflict_error(&source, &destination)),
+                Some(ConflictResolution::Skip) => return Ok(ExecutionOutcome::Skipped),
+                Some(ConflictResolution::Overwrite) => {
+                    self.replaced_existing.store(true, Ordering::Release);
+                    if planned.kind == EntryKind::Directory {
+                        reuse_destination_directory = true;
+                    }
+                    if planned.kind != EntryKind::File && !reuse_destination_directory {
+                        self.destination_provider
+                            .remove(
+                                &destination_entry,
+                                RemoveOptions {
+                                    recursive: planned.kind == EntryKind::Directory,
+                                    use_trash: false,
+                                },
+                                cancellation.clone(),
+                            )
+                            .await?;
+                    }
+                }
+                Some(ConflictResolution::RenameNew) => {
+                    let renamed = self
+                        .next_copy_destination(&planned.destination, cancellation)
+                        .await?;
+                    if planned.is_root && planned.kind == EntryKind::Directory {
+                        self.rebase_planned_destinations(&planned.destination, &renamed);
+                    }
+                    planned.destination = renamed;
+                }
+            }
+        }
+        let result = if reuse_destination_directory {
+            Ok(ExecutionOutcome::Completed)
+        } else if planned.kind == EntryKind::Directory {
+            let parent = planned
+                .destination
+                .parent()
+                .map_err(|error| ExecutionError::Failed(error.to_string()))?
+                .ok_or_else(|| ExecutionError::Failed("copy destination has no parent".into()))?;
+            let name = planned
+                .destination
+                .name()
+                .map_err(|error| ExecutionError::Failed(error.to_string()))?;
+            self.destination_provider
+                .create_directory(&parent, &name, cancellation.clone())
+                .await
+                .map(|_| ExecutionOutcome::Completed)
+                .map_err(ExecutionError::from)
+        } else if planned.kind == EntryKind::Symlink {
+            let copied = self
+                .destination_provider
+                .copy_symlink(&item.entry, &planned.destination, cancellation.clone())
+                .await;
+            if copied.is_ok() && operation.verify_transfer {
+                // A link has no content of its own to compare (task 0302).
+                progress.note_verification(fm_operations::VerificationOutcome::Skipped);
+            }
+            copied
+                .map(|_| ExecutionOutcome::Completed)
+                .map_err(ExecutionError::from)
+        } else {
+            let source_item = PlanItem::new(planned.source.clone(), item.bytes);
+            self.copy_file(
+                &source_item,
+                &planned.destination,
+                CopyFileOptions {
+                    effective: effective_resolution(operation.conflict_policy, resolution),
+                    verify: operation.verify_transfer,
+                },
+                progress,
+                pause,
+                cancellation,
+            )
+            .await
+        };
+        let outcome = match result {
+            Err(error) if self.continue_on_error && !planned.is_root => Err(
+                ExecutionError::warning(execution_entry_error(item.entry.clone(), &error)),
+            ),
+            other => other,
+        };
+        if matches!(&outcome, Ok(ExecutionOutcome::Completed)) && !reuse_destination_directory {
+            self.created_destinations
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .push(planned.destination.clone());
+        }
+
+        if outcome.is_ok() && planned.is_root {
+            *self
+                .completed_root_destination
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()) = Some(planned.destination);
+        }
+        outcome
+    }
+
+    fn rebase_planned_destinations(&self, old_root: &Location, new_root: &Location) {
+        let rebase = |location: &Location| {
+            location.uri.strip_prefix(&old_root.uri).map(|suffix| {
+                Location::new(
+                    location.provider_id.clone(),
+                    format!("{}{suffix}", new_root.uri),
+                )
+            })
+        };
+        for planned in self
+            .planned
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .values_mut()
+        {
+            if let Some(destination) = rebase(&planned.destination) {
+                planned.destination = destination;
+            }
+        }
+        for (_, destination) in self
+            .directories
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .iter_mut()
+        {
+            if let Some(location) = rebase(&destination.location) {
+                destination.location = location;
+            }
+        }
+    }
+
+    pub(super) async fn next_copy_destination(
+        &self,
+        original: &Location,
+        cancellation: &CancellationToken,
+    ) -> Result<Location, ExecutionError> {
+        let parent = original
+            .parent()
+            .map_err(|error| ExecutionError::Failed(error.to_string()))?
+            .ok_or_else(|| ExecutionError::Failed("copy destination has no parent".into()))?;
+        let name = original
+            .name()
+            .map_err(|error| ExecutionError::Failed(error.to_string()))?;
+        for suffix in 1_u32.. {
+            let candidate = parent
+                .join(&copy_name(&name, suffix))
+                .map_err(|error| ExecutionError::Failed(error.to_string()))?;
+            let probe = EntryRef {
+                id: EntryId::new(),
+                location: candidate.clone(),
+            };
+            match self
+                .destination_provider
+                .inspect(&probe, cancellation.clone())
+                .await
+            {
+                Err(fm_vfs::VfsError::NotFound { .. }) => return Ok(candidate),
+                Ok(_) => {}
+                Err(error) => return Err(error.into()),
+            }
+        }
+        unreachable!("u32 suffix iterator is non-empty")
+    }
+
+    /// Removes the partial hinted for `item` when this copy is not going to use it.
+    async fn discard_unused_hint(&self, item: &PlanItem) {
+        if let Some(partial) = self.resume_hints.get(&item.entry.location)
+            && let Err(error) = self
+                .destination_provider
+                .discard_copy(partial, CancellationToken::new())
+                .await
+            && !matches!(error, fm_vfs::VfsError::NotFound { .. })
+        {
+            tracing::warn!(%error, "an unused resume partial could not be removed");
+        }
+    }
+
+    /// Tries to continue an interrupted upload from the private partial a previous run left for
+    /// this source (task 0303). `Ok(None)` means copy from the start: there was no hint, or the
+    /// hint could not be proven (the partial is then discarded and the reason recorded).
+    async fn try_resume(
+        &self,
+        item: &PlanItem,
+        progress: &dyn OperationProgressReporter,
+        pause: &PauseToken,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<ResumedCopy>, ExecutionError> {
+        let Some(partial) = self.resume_hints.get(&item.entry.location).cloned() else {
+            return Ok(None);
+        };
+        match self
+            .prove_resume(item, &partial, pause, cancellation)
+            .await?
+        {
+            Ok(offset) => {
+                progress.note_resume(fm_operations::ResumeOutcome::Resumed { bytes: offset });
+                Ok(Some(ResumedCopy { partial, offset }))
+            }
+            Err(reason) => {
+                // Whatever is left there is not safe to build on: remove it and start over.
+                match self
+                    .destination_provider
+                    .discard_copy(&partial, CancellationToken::new())
+                    .await
+                {
+                    Ok(()) | Err(fm_vfs::VfsError::NotFound { .. }) => {}
+                    Err(error) => {
+                        tracing::warn!(%error, "an unprovable partial could not be removed");
+                    }
+                }
+                if let Some(reason) = reason {
+                    progress.note_resume(fm_operations::ResumeOutcome::FellBack(reason));
+                }
+                Ok(None)
+            }
+        }
+    }
+
+    /// Proves `partial` is the first `offset` bytes of the CURRENT source, and returns `offset`.
+    ///
+    /// Inner `Err(None)` is a silent fallback (an empty partial has nothing to continue);
+    /// `Err(Some(reason))` is reported. The proof does not trust the journal: it checks that the
+    /// provider can append, that the partial exists and is not longer than the source, and then
+    /// compares the partial with the source byte for byte, so a partial left by a different job,
+    /// replaced since, or written from an older version of the source is never extended.
+    async fn prove_resume(
+        &self,
+        item: &PlanItem,
+        partial: &Location,
+        pause: &PauseToken,
+        cancellation: &CancellationToken,
+    ) -> Result<Result<u64, Option<fm_operations::ResumeFallback>>, ExecutionError> {
+        use fm_operations::ResumeFallback as Why;
+        // A failure to CHECK the partial is not evidence against it. A transient one (a dropped
+        // connection) or a cancellation propagates, leaving a possibly-good partial in place for
+        // the retry; only a permanent one gives up on resuming.
+        let unproven = |error: fm_vfs::VfsError| -> Result<
+            Result<u64, Option<fm_operations::ResumeFallback>>,
+            ExecutionError,
+        > {
+            if matches!(error, fm_vfs::VfsError::Cancelled) || error.is_transient() {
+                Err(error.into())
+            } else {
+                Ok(Err(Some(Why::Unverifiable)))
+            }
+        };
+        let appendable = self
+            .destination_provider
+            .transfer_capabilities(partial)
+            .is_ok_and(|capabilities| capabilities.random_write);
+        if !appendable {
+            return Ok(Err(Some(Why::Unverifiable)));
+        }
+        let partial_entry = EntryRef {
+            id: EntryId::new(),
+            location: partial.clone(),
+        };
+        let partial_size = match self
+            .destination_provider
+            .inspect(&partial_entry, cancellation.clone())
+            .await
+        {
+            Ok(summary) => summary.size,
+            Err(fm_vfs::VfsError::NotFound { .. }) => return Ok(Err(Some(Why::PartialGone))),
+            Err(error) => return unproven(error),
+        };
+        let source_size = match self
+            .source_provider
+            .inspect(&item.entry, cancellation.clone())
+            .await
+        {
+            Ok(summary) => summary.size,
+            Err(fm_vfs::VfsError::NotFound { .. }) => return Ok(Err(Some(Why::SourceChanged))),
+            Err(error) => return unproven(error),
+        };
+        let (Some(partial_size), Some(source_size)) = (partial_size, source_size) else {
+            return Ok(Err(Some(Why::Unverifiable)));
+        };
+        if partial_size > source_size {
+            return Ok(Err(Some(Why::SourceChanged)));
+        }
+        if partial_size == 0 {
+            return Ok(Err(None));
+        }
+        match compare_copy(
+            self.source_provider.as_ref(),
+            &item.entry,
+            self.destination_provider.as_ref(),
+            &partial_entry,
+            Some(partial_size),
+            pause,
+            cancellation,
+        )
+        .await
+        {
+            Ok(CopyComparison::Identical) => Ok(Ok(partial_size)),
+            Ok(CopyComparison::Different { .. }) => Ok(Err(Some(Why::PartialMismatch))),
+            Ok(CopyComparison::Unreadable) => Ok(Err(Some(Why::Unverifiable))),
+            Err(ExecutionError::Provider(error)) => unproven(error),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Opens the source after `resumed.offset` and the partial for appending at it, and counts
+    /// the bytes that need not be sent again as already done.
+    async fn open_resumed_streams(
+        &self,
+        item: &PlanItem,
+        resumed: &ResumedCopy,
+        progress: &dyn OperationProgressReporter,
+        pause: &PauseToken,
+        cancellation: &CancellationToken,
+    ) -> Result<(fm_vfs::ProviderReadStream, fm_vfs::ProviderWriteStream), ExecutionError> {
+        let reader = match self
+            .source_provider
+            .read_range(&item.entry, resumed.offset, None, cancellation.clone())
+            .await
+        {
+            Ok(reader) => reader,
+            Err(fm_vfs::VfsError::UnsupportedCapability { .. }) => {
+                // The documented reduced-capability path: read and drop the already-sent prefix.
+                let mut reader = self
+                    .source_provider
+                    .open_read(&item.entry, cancellation.clone())
+                    .await?;
+                let mut skipped = 0_u64;
+                let mut chunk = vec![0_u8; 128 * 1024];
+                while skipped < resumed.offset {
+                    pause.checkpoint().await;
+                    if cancellation.is_cancelled() {
+                        return Err(fm_vfs::VfsError::Cancelled.into());
+                    }
+                    let wanted =
+                        usize::try_from((resumed.offset - skipped).min(chunk.len() as u64))
+                            .unwrap_or(chunk.len());
+                    let read = reader
+                        .read(&mut chunk[..wanted])
+                        .await
+                        .map_err(copy_stream_error)?;
+                    if read == 0 {
+                        return Err(fm_vfs::VfsError::Io {
+                            message: "source ended before the resume offset".into(),
+                        }
+                        .into());
+                    }
+                    skipped += read as u64;
+                }
+                reader
+            }
+            Err(error) => return Err(error.into()),
+        };
+        let writer = self
+            .destination_provider
+            .open_write_at(&resumed.partial, resumed.offset, cancellation.clone())
+            .await?;
+        progress.report_bytes(resumed.offset);
+        Ok((reader, writer))
+    }
+
+    async fn copy_file(
+        &self,
+        item: &PlanItem,
+        final_destination: &Location,
+        options: CopyFileOptions,
+        progress: &dyn OperationProgressReporter,
+        pause: &PauseToken,
+        cancellation: &CancellationToken,
+    ) -> Result<ExecutionOutcome, ExecutionError> {
+        let CopyFileOptions { effective, verify } = options;
+        let destination_directory = final_destination
+            .parent()
+            .map_err(|error| ExecutionError::Failed(error.to_string()))?
+            .ok_or_else(|| ExecutionError::Failed("copy destination has no parent".into()))?;
+        // Task 0303: continue an interrupted upload from its proven partial when there is one.
+        let resumed = if self.transfer.strategy == TransferStrategy::DirectStream {
+            self.try_resume(item, progress, pause, cancellation).await?
+        } else {
+            // A hinted partial this copy will never continue (a provider-native copy streams
+            // nothing) would otherwise stay behind with nothing referring to it.
+            self.discard_unused_hint(item).await;
+            None
+        };
+        // A resumed file is verified whatever the user chose: the prefix was proven against the
+        // source a moment ago, but the source is re-read for the tail, and only the comparison
+        // before publishing guarantees the two halves belong to one version of it.
+        let verify = verify || resumed.is_some();
+        let temporary = match &resumed {
+            Some(resumed) => resumed.partial.clone(),
+            None => self
+                .destination_directory
+                .join(&format!(".fm-copy-{}", Uuid::new_v4()))
+                .map_err(|error| ExecutionError::Failed(error.to_string()))?,
+        };
+        *self.temporary.lock().unwrap_or_else(|e| e.into_inner()) = Some(temporary.clone());
+        if progress.journaling() {
+            // Task 0299: leave a record that owns this private partial and says
+            // what the source looked like. A failed `stat` only costs the
+            // revision; it never fails the copy.
+            // Local sources are never resumed (a restart is always cheap and safe), so
+            // only remote ones pay for the revision `stat`.
+            let remote_source = item.entry.location.provider_id.as_str() != "local";
+            if remote_source
+                && let Ok(summary) = self
+                    .source_provider
+                    .inspect(&item.entry, cancellation.clone())
+                    .await
+            {
+                progress.note_source_revision(
+                    &item.entry.location,
+                    SourceRevision {
+                        size: summary.size,
+                        modified_at_ms: summary.modified_at.map(|at| at.timestamp_millis()),
+                        validator: None,
+                    },
+                );
+            }
+            progress.note_partial(&item.entry.location, &temporary, final_destination);
+        }
+        // Task 0108: the planner picked the strategy from both sides'
+        // capabilities and endpoints; execution never re-derives it.
+        let cloned = self.transfer.strategy == TransferStrategy::ServerSideCopy
+            && self
+                .source_provider
+                .server_side_copy(&item.entry, &temporary, cancellation.clone())
+                .await?;
+        pause.checkpoint().await;
+        if !cloned {
+            let (mut reader, mut writer) = match &resumed {
+                Some(resumed) => {
+                    self.open_resumed_streams(item, resumed, progress, pause, cancellation)
+                        .await?
+                }
+                None => {
+                    // `file_size` is only ever attempted when the destination
+                    // actually benefits from a declared size - its
+                    // `TransferCapabilities` advertised `resumable_upload`
+                    // (Microsoft Graph's resumable upload sessions are the only
+                    // such case in this workspace today). Every other destination
+                    // (local, SFTP, FTP, S3, WebDAV) never pays for, and can never
+                    // fail because of, a size lookup it has no use for.
+                    //
+                    // `item.bytes` is only a *plan-time* snapshot that can go stale
+                    // between planning and this specific item's execution (a batch
+                    // operation plans everything up front, then executes items one
+                    // at a time), so when a size is actually needed it is re-read
+                    // immediately before opening the reader, as close to the
+                    // actual transfer as possible (task 0110 review). A failure
+                    // here - the source vanished, or it simply does not support
+                    // `file_size` - is not fatal: this specific transfer just falls
+                    // back to the unknown-size `open_write` path rather than
+                    // guessing or refusing outright; if the source has genuinely
+                    // vanished, `open_read` right below reports that instead.
+                    let expected_size = if self.transfer.destination_resumable_upload {
+                        self.source_provider
+                            .file_size(&item.entry, cancellation.clone())
+                            .await
+                            .ok()
+                    } else {
+                        None
+                    };
+                    // Direct source -> destination streaming. Both handles belong to
+                    // their own provider, so `SFTP -> FTP` (and the reverse) never
+                    // stages bytes in a local temporary file: the reader pulls from
+                    // one server while the writer pushes to the other.
+                    let reader = self
+                        .source_provider
+                        .open_read(&item.entry, cancellation.clone())
+                        .await?;
+                    // Routing a known size through `open_write_sized` (task 0110)
+                    // rather than the unknown-size `open_write` lets a provider
+                    // whose native upload protocol needs the total declared
+                    // upfront drive a real bounded-memory, resumable transfer
+                    // instead of buffering the whole payload. Every provider that
+                    // does not override `open_write_sized` keeps working
+                    // unchanged, since its default forwards straight to
+                    // `open_write` and ignores the size hint.
+                    let writer = match expected_size {
+                        Some(expected_size) => {
+                            self.destination_provider
+                                .open_write_sized(
+                                    &temporary,
+                                    WriteOptions::default(),
+                                    expected_size,
+                                    cancellation.clone(),
+                                )
+                                .await?
+                        }
+                        None => {
+                            self.destination_provider
+                                .open_write(
+                                    &temporary,
+                                    WriteOptions::default(),
+                                    cancellation.clone(),
+                                )
+                                .await?
+                        }
+                    };
+                    (reader, writer)
+                }
+            };
+            let mut buffer = vec![0_u8; 128 * 1024];
+            let transferred = loop {
+                pause.checkpoint().await;
+                if cancellation.is_cancelled() {
+                    break Err(ExecutionError::from(fm_vfs::VfsError::Cancelled));
+                }
+                let read = tokio::select! {
+                    () = cancellation.cancelled() => break Err(fm_vfs::VfsError::Cancelled.into()),
+                    result = reader.read(&mut buffer) => match result {
+                        Ok(read) => read,
+                        Err(error) => break Err(copy_stream_error(error)),
+                    },
+                };
+                if read == 0 {
+                    break Ok(());
+                }
+                tokio::select! {
+                    () = cancellation.cancelled() => break Err(fm_vfs::VfsError::Cancelled.into()),
+                    result = writer.write_all(&buffer[..read]) => {
+                        if let Err(error) = result {
+                            break Err(copy_stream_error(error));
+                        }
+                    }
+                }
+                progress.report_bytes(read as u64);
+            };
+            // A successful transfer drains and closes the writer before
+            // publication. On cancellation or another transfer error, drop
+            // it instead: graceful shutdown waits for buffered remote writes
+            // and can keep a cancelled operation alive until the entire
+            // payload has reached the server.
+            drop(reader);
+            if let Err(error) = transferred {
+                drop(writer);
+                return Err(error);
+            }
+            let shutdown = writer.shutdown().await;
+            drop(writer);
+            shutdown.map_err(copy_stream_error)?;
+        }
+        pause.checkpoint().await;
+        if cancellation.is_cancelled() {
+            return Err(fm_vfs::VfsError::Cancelled.into());
+        }
+        let mut verified_outcome = None;
+        if verify {
+            // Task 0302: compare the finished private copy with its source BEFORE it can be
+            // published, so a mismatching file never appears at the destination.
+            let copy = EntryRef {
+                id: EntryId::new(),
+                location: temporary.clone(),
+            };
+            match compare_copy(
+                self.source_provider.as_ref(),
+                &item.entry,
+                self.destination_provider.as_ref(),
+                &copy,
+                None,
+                pause,
+                cancellation,
+            )
+            .await?
+            {
+                // Counted once the copy is published, so a retry after a failed publish does
+                // not count the same file twice.
+                CopyComparison::Identical => {
+                    verified_outcome = Some(fm_operations::VerificationOutcome::Verified);
+                }
+                CopyComparison::Unreadable => {
+                    verified_outcome = Some(fm_operations::VerificationOutcome::NotVerified);
+                }
+                CopyComparison::Different {
+                    source_size,
+                    copy_size,
+                    offset,
+                } => {
+                    progress.note_verification(fm_operations::VerificationOutcome::Mismatch);
+                    let discarded = self
+                        .destination_provider
+                        .discard_copy(&temporary, CancellationToken::new())
+                        .await;
+                    *self.temporary.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                    discarded?;
+                    let name = final_destination.name().unwrap_or_default();
+                    return Err(ExecutionError::warning(
+                        fm_operations::OperationEntryError::new(
+                            item.entry.clone(),
+                            format!(
+                                "The copy of {name} did not match its source ({source_size} vs {copy_size} bytes, first difference at byte {offset}) and was not saved."
+                            ),
+                        )
+                        .with_code(fm_operations::codes::entry_error::VERIFICATION_MISMATCH)
+                        .with_param("name", name)
+                        .with_param("sourceSize", source_size)
+                        .with_param("copySize", copy_size)
+                        .with_param("offset", offset),
+                    ));
+                }
+            }
+        }
+
+        let overwrite = effective == Some(ConflictResolution::Overwrite);
+        let mut destination = final_destination.clone();
+        let mut suffix = 1_u32;
+        loop {
+            match self
+                .destination_provider
+                .commit_copy(
+                    &item.entry,
+                    &temporary,
+                    &destination,
+                    CopyCommitOptions {
+                        // Only one backend can meaningfully carry its own
+                        // timestamps/permissions across (task 0108): between
+                        // two different backends the source's metadata is not
+                        // even expressible at the destination.
+                        overwrite,
+                        preserve_metadata: self.transfer.same_endpoint
+                            && self
+                                .destination_provider
+                                .capabilities_for(&destination)?
+                                .contains(ProviderCapabilities::SET_TIMESTAMPS),
+                    },
+                    cancellation.clone(),
+                )
+                .await
+            {
+                Ok(_) => break,
+                Err(fm_vfs::VfsError::AlreadyExists { .. })
+                    if effective == Some(ConflictResolution::RenameNew) =>
+                {
+                    let name = final_destination
+                        .name()
+                        .map_err(|error| ExecutionError::Failed(error.to_string()))?;
+                    destination = destination_directory
+                        .join(&copy_name(&name, suffix))
+                        .map_err(|error| ExecutionError::Failed(error.to_string()))?;
+                    suffix = suffix.saturating_add(1);
+                }
+                Err(fm_vfs::VfsError::AlreadyExists { .. }) if effective.is_none() => {
+                    self.destination_provider
+                        .discard_copy(&temporary, CancellationToken::new())
+                        .await?;
+                    *self.temporary.lock().unwrap_or_else(|e| e.into_inner()) = None;
+                    let source = self
+                        .source_provider
+                        .inspect(&item.entry, cancellation.clone())
+                        .await?;
+                    let destination_summary = self
+                        .destination_provider
+                        .inspect(
+                            &EntryRef {
+                                id: EntryId::new(),
+                                location: destination,
+                            },
+                            cancellation.clone(),
+                        )
+                        .await?;
+                    if source.kind != destination_summary.kind {
+                        return Err(ExecutionError::from(fm_operations::CodedFailure::new(
+                            fm_operations::codes::failure::KIND_MISMATCH,
+                            "a file and directory cannot replace one another",
+                        )));
+                    }
+                    return Err(conflict_error(&source, &destination_summary));
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
+        *self.temporary.lock().unwrap_or_else(|e| e.into_inner()) = None;
+        if let Some(outcome) = verified_outcome {
+            progress.note_verification(outcome);
+        }
+        Ok(ExecutionOutcome::Completed)
+    }
+}
+
+/// A private partial a copy proved it can continue from (task 0303).
+pub(super) struct ResumedCopy {
+    pub(super) partial: Location,
+    /// Bytes already in the partial, proven identical to the start of the source.
+    pub(super) offset: u64,
+}
+
+/// How one file copy resolves conflicts and whether its result is verified (task 0302).
+#[derive(Debug, Clone, Copy)]
+pub(super) struct CopyFileOptions {
+    pub(super) effective: Option<ConflictResolution>,
+    pub(super) verify: bool,
+}

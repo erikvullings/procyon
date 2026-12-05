@@ -1,0 +1,221 @@
+//! Verified copies and byte comparison (task 0302).
+
+use super::providers::{ChangingSourceProvider, LaterReads};
+use super::*;
+
+async fn verified_copy(
+    source_provider: Arc<dyn FileSystemProvider>,
+    content: &[u8],
+    reporter: &JournalingReporter,
+) -> (Result<ExecutionOutcome, ExecutionError>, std::path::PathBuf) {
+    let root = tempfile::tempdir().expect("temp root").keep();
+    let source_path = root.join("source.bin");
+    std::fs::write(&source_path, content).expect("write source");
+    let destination_path = root.join("destination");
+    std::fs::create_dir(&destination_path).expect("create destination dir");
+    let source_location = Location::from_native_path(&source_path).expect("source location");
+    let destination = Location::from_native_path(&destination_path).expect("destination location");
+    let executor = copy_only_executor(
+        source_provider,
+        Arc::new(fm_vfs_local::LocalFileSystemProvider::new()),
+        source_location,
+        destination.clone(),
+        false,
+    );
+    let operation = Operation::new(
+        fm_operations::OperationKind::Copy,
+        Vec::new(),
+        Some(destination),
+        fm_operations::ConflictPolicy::Ask,
+    )
+    .with_verification(true);
+    let cancellation = CancellationToken::new();
+    let plan = executor
+        .plan(&operation, &cancellation)
+        .await
+        .expect("plan succeeds");
+    let item = plan.items.first().cloned().expect("one planned item");
+    let result = executor
+        .execute(
+            &operation,
+            &item,
+            None,
+            reporter,
+            &PauseToken::default(),
+            &cancellation,
+        )
+        .await;
+    (result, destination_path)
+}
+
+/// Task 0302: a copy that matches its source is published and counted as verified.
+#[tokio::test]
+async fn verified_copy_publishes_an_identical_copy_and_counts_it() {
+    let reporter = JournalingReporter::default();
+    let (result, destination) = verified_copy(
+        Arc::new(fm_vfs_local::LocalFileSystemProvider::new()),
+        b"verified content",
+        &reporter,
+    )
+    .await;
+    result.expect("copy succeeds");
+    assert_eq!(
+        *reporter.verifications.lock().unwrap(),
+        vec![fm_operations::VerificationOutcome::Verified]
+    );
+    assert_eq!(
+        std::fs::read(destination.join("source.bin")).expect("published"),
+        b"verified content"
+    );
+    assert_eq!(leftover_partials(&destination), 0);
+}
+
+/// Task 0302: a copy that differs from its source fails the item, is never published, keeps
+/// its evidence in the entry error and leaves no private partial behind.
+#[tokio::test]
+async fn verified_copy_that_differs_is_not_published_and_reports_evidence() {
+    let reporter = JournalingReporter::default();
+    let source = Arc::new(ChangingSourceProvider {
+        opens: std::sync::atomic::AtomicUsize::new(0),
+        later_reads: LaterReads::FlippedLastByte,
+    });
+    let (result, destination) = verified_copy(source, b"abcdefghij", &reporter).await;
+    let error = result.expect_err("a mismatch fails the item");
+    let ExecutionError::Warning { error } = error else {
+        panic!("a mismatch is an entry-scoped warning, got {error:?}");
+    };
+    assert_eq!(error.code.as_deref(), Some("verificationMismatch"));
+    assert_eq!(
+        error.params.get("sourceSize").map(String::as_str),
+        Some("10")
+    );
+    assert_eq!(error.params.get("copySize").map(String::as_str), Some("10"));
+    assert_eq!(error.params.get("offset").map(String::as_str), Some("9"));
+    assert_eq!(
+        *reporter.verifications.lock().unwrap(),
+        vec![fm_operations::VerificationOutcome::Mismatch]
+    );
+    assert!(
+        !destination.join("source.bin").exists(),
+        "a copy that failed verification must never look complete"
+    );
+    assert_eq!(leftover_partials(&destination), 0);
+}
+
+/// Task 0302: when a provider cannot be read back, the copy is still published but honestly
+/// counted as not verified.
+#[tokio::test]
+async fn verified_copy_of_an_unreadable_source_is_published_but_not_verified() {
+    let reporter = JournalingReporter::default();
+    let source = Arc::new(ChangingSourceProvider {
+        opens: std::sync::atomic::AtomicUsize::new(0),
+        later_reads: LaterReads::Unsupported,
+    });
+    let (result, destination) = verified_copy(source, b"payload", &reporter).await;
+    result.expect("copy succeeds");
+    assert_eq!(
+        *reporter.verifications.lock().unwrap(),
+        vec![fm_operations::VerificationOutcome::NotVerified]
+    );
+    assert!(destination.join("source.bin").exists());
+}
+
+async fn compare_files(left: &[u8], right: &[u8]) -> CopyComparison {
+    let root = tempfile::tempdir().expect("temp root");
+    let left_path = root.path().join("left.bin");
+    let right_path = root.path().join("right.bin");
+    std::fs::write(&left_path, left).expect("write left");
+    std::fs::write(&right_path, right).expect("write right");
+    let provider = fm_vfs_local::LocalFileSystemProvider::new();
+    let entry = |path: &std::path::Path| EntryRef {
+        id: EntryId::new(),
+        location: Location::from_native_path(path).expect("location"),
+    };
+    compare_copy(
+        &provider,
+        &entry(&left_path),
+        &provider,
+        &entry(&right_path),
+        None,
+        &PauseToken::default(),
+        &CancellationToken::new(),
+    )
+    .await
+    .expect("comparison runs")
+}
+
+#[tokio::test]
+async fn comparison_finds_the_first_difference_across_chunk_boundaries() {
+    let left: Vec<u8> = (0..300_000_u32).map(|n| (n % 251) as u8).collect();
+    assert_eq!(compare_files(&left, &left).await, CopyComparison::Identical);
+    let mut late = left.clone();
+    late[200_001] ^= 1;
+    late[299_999] ^= 1;
+    assert_eq!(
+        compare_files(&left, &late).await,
+        CopyComparison::Different {
+            source_size: 300_000,
+            copy_size: 300_000,
+            offset: 200_001,
+        }
+    );
+}
+
+#[tokio::test]
+async fn comparison_reports_a_truncated_or_extended_copy_with_both_sizes() {
+    let full = vec![7_u8; 200_000];
+    assert_eq!(
+        compare_files(&full, &full[..131_072]).await,
+        CopyComparison::Different {
+            source_size: 200_000,
+            copy_size: 131_072,
+            offset: 131_072,
+        },
+        "a copy cut exactly on a chunk boundary is still caught"
+    );
+    assert_eq!(
+        compare_files(&full[..10], &full).await,
+        CopyComparison::Different {
+            source_size: 10,
+            copy_size: 200_000,
+            offset: 10,
+        }
+    );
+    assert_eq!(compare_files(b"", b"").await, CopyComparison::Identical);
+    assert_eq!(
+        compare_files(b"", b"x").await,
+        CopyComparison::Different {
+            source_size: 0,
+            copy_size: 1,
+            offset: 0,
+        }
+    );
+}
+
+#[tokio::test]
+async fn a_cancelled_comparison_stops_with_a_cancellation_error() {
+    let root = tempfile::tempdir().expect("temp root");
+    let path = root.path().join("file.bin");
+    std::fs::write(&path, vec![1_u8; 1024]).expect("write");
+    let provider = fm_vfs_local::LocalFileSystemProvider::new();
+    let entry = EntryRef {
+        id: EntryId::new(),
+        location: Location::from_native_path(&path).expect("location"),
+    };
+    let cancellation = CancellationToken::new();
+    cancellation.cancel();
+    let result = compare_copy(
+        &provider,
+        &entry,
+        &provider,
+        &entry,
+        None,
+        &PauseToken::default(),
+        &cancellation,
+    )
+    .await;
+    assert!(matches!(
+        result,
+        Err(ExecutionError::Provider(fm_vfs::VfsError::Cancelled))
+    ));
+}
