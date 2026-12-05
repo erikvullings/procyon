@@ -570,7 +570,7 @@ harness features that change things.
 - [x] 0391 Agent permission policy engine and modes *(backend, agent, frontend, high)*
 - [x] 0392 Agent runs shell commands itself in a sandbox *(backend, agent, high; needs 0391)*
 - [x] 0393 General file writes, multi-edit and glob for the agent *(backend, agent, medium; needs 0391)*
-- [ ] 0394 Agent lifecycle hooks *(backend, agent, plugins, medium; needs 0391)*
+- [x] 0394 Agent lifecycle hooks *(backend, agent, plugins, medium; needs 0391)*
 - [ ] 0395 Sub-agents with isolated context *(backend, agent, medium; needs 0386)*
 - [ ] 0396 Plan mode and todo tool for long agent tasks *(backend, agent, frontend, medium; needs 0391)*
 - [ ] 0397 Agent checkpoints, rewind and session resume *(backend, agent, frontend, medium)*

@@ -285,6 +285,8 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             profile: self.profile,
             filter_result: Some(redact_secrets),
             policy: Some(scope.policy),
+            hooks: self.tooling.sources.hooks(),
+            prompt: Some(scope.question.to_owned()),
             ..TurnOptions::default()
         };
         run_turn(host, &self.registry, &ctx, &options, on_event).await

@@ -74,6 +74,7 @@ mod exec;
 mod file_changes;
 mod footprint;
 mod frontmatter;
+mod hooks;
 mod instructions;
 mod message;
 mod notes;
@@ -117,6 +118,7 @@ pub use self::file_changes::{
     ApprovalKind, FileApproval, FileChanges, WriteFile, register_file_changes,
 };
 pub use self::footprint::{Footprint, Scope, normalize_footprint_path};
+pub use self::hooks::{AfterTool, BeforeTool, Hook, HookCall, HookError, OnPrompt, TurnEndInfo};
 pub use self::instructions::{
     INSTRUCTION_FILE_NAMES, InstructionFile, InstructionSource, MAX_INSTRUCTION_BYTES,
     instruction_candidates, instructions_section, read_instructions,

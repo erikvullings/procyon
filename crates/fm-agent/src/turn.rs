@@ -12,6 +12,8 @@ use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use std::pin::pin;
+use std::sync::Arc;
+use std::time::Duration;
 
 use futures::StreamExt;
 use futures::channel::mpsc;
@@ -20,6 +22,7 @@ use futures::stream;
 
 use crate::change::FileChange;
 use crate::footprint::{Footprint, Scope};
+use crate::hooks::{AfterTool, BeforeTool, Hook, HookCall, OnPrompt, TurnEndInfo};
 use crate::message::ToolCallRecord;
 use crate::output::OutputHandle;
 use crate::policy::{CallFacts, PermissionRequest, Policy, Verdict};
@@ -81,6 +84,9 @@ pub enum TurnEvent {
     /// Something about the tool sources the person may want to know (task 0370): an out-of-date
     /// tool list ignored, a source that went away.
     SourceNote(String),
+    /// A hook decided something or failed (task 0394): a call blocked or changed, a result
+    /// annotated, a note added, a hook that broke.
+    Hook(String),
 }
 
 /// How a turn ended.
@@ -192,6 +198,12 @@ pub struct TurnOptions {
     /// What may run without asking (task 0391), decided before every call. `None` leaves every
     /// decision to the tools themselves, as before policies existed.
     pub policy: Option<Policy>,
+    /// Lifecycle hooks (task 0394), run in order.
+    pub hooks: Vec<Arc<dyn Hook>>,
+    /// Longest a single hook call may take; a slower one counts as failed.
+    pub hook_timeout: Duration,
+    /// The person's prompt, which `on_prompt` hooks see when the turn starts.
+    pub prompt: Option<String>,
 }
 
 impl Default for TurnOptions {
@@ -210,6 +222,9 @@ impl Default for TurnOptions {
             ),
             structured_reprompts: 2,
             policy: None,
+            hooks: Vec::new(),
+            hook_timeout: Duration::from_secs(5),
+            prompt: None,
         }
     }
 }
@@ -330,13 +345,118 @@ where
     H: TurnHost,
     I: Send + 'static,
 {
-    Ok(
-        match drive(host, registry, ctx, options, on_event, None).await? {
-            Finish::Turn(end) => end,
-            // Only a turn with an output spec produces these.
-            Finish::Output(_) | Finish::Rejected(_) => TurnEnd::StepLimit,
-        },
+    let end = match drive(host, registry, ctx, options, on_event, None).await? {
+        Finish::Turn(end) => end,
+        // Only a turn with an output spec produces these.
+        Finish::Output(_) | Finish::Rejected(_) => TurnEnd::StepLimit,
+    };
+    let (kind, answer) = match &end {
+        TurnEnd::Answer(text) => ("answer", Some(text.as_str())),
+        TurnEnd::EmptyReply => ("empty_reply", None),
+        TurnEnd::Cancelled => ("cancelled", None),
+        TurnEnd::StepLimit => ("step_limit", None),
+        TurnEnd::LoopStopped(_) => ("loop_stopped", None),
+        TurnEnd::Interrupted { .. } => ("interrupted", None),
+    };
+    for hook in &options.hooks {
+        let info = TurnEndInfo { kind, answer };
+        if let Err(problem) = guarded(options, hook.on_turn_end(info)).await {
+            on_event(TurnEvent::Hook(failed_line(hook.as_ref(), &problem)));
+        }
+    }
+    Ok(end)
+}
+
+fn failed_line(hook: &dyn Hook, problem: &str) -> String {
+    format!("Hook {} failed: {problem}", hook.name())
+}
+
+/// Runs one hook call within the time limit, turning a panic or a timeout into an error, so a
+/// broken hook never stops the turn.
+async fn guarded<T>(
+    options: &TurnOptions,
+    call: impl std::future::Future<Output = Result<T, String>>,
+) -> Result<T, String> {
+    use futures::FutureExt as _;
+    match tokio::time::timeout(
+        options.hook_timeout,
+        std::panic::AssertUnwindSafe(call).catch_unwind(),
     )
+    .await
+    {
+        Ok(Ok(result)) => result,
+        Ok(Err(_)) => Err("it panicked".to_owned()),
+        Err(_) => Err(format!("it took longer than {:?}", options.hook_timeout)),
+    }
+}
+
+/// Runs the `before_tool` hooks on one call: the call as it goes on (arguments possibly changed)
+/// and, when a hook refused it, why.
+async fn before_hooks<I>(
+    options: &TurnOptions,
+    mut call: ParsedCall<I>,
+    on_event: &mut (dyn FnMut(TurnEvent) + Send),
+) -> (ParsedCall<I>, Option<String>) {
+    for hook in &options.hooks {
+        let decision = guarded(
+            options,
+            hook.before_tool(HookCall {
+                tool: &call.name,
+                arguments: &call.args,
+            }),
+        )
+        .await;
+        match decision {
+            Ok(BeforeTool::Proceed) => {}
+            Ok(BeforeTool::Deny(reason)) => {
+                on_event(TurnEvent::Hook(format!(
+                    "Hook {} blocked {}: {reason}",
+                    hook.name(),
+                    call.name
+                )));
+                let refusal = format!("blocked by hook {}: {reason}", hook.name());
+                return (call, Some(refusal));
+            }
+            Ok(BeforeTool::Modify(arguments)) => {
+                on_event(TurnEvent::Hook(format!(
+                    "Hook {} changed the arguments of {}",
+                    hook.name(),
+                    call.name
+                )));
+                call.args = arguments;
+            }
+            Err(problem) => on_event(TurnEvent::Hook(failed_line(hook.as_ref(), &problem))),
+        }
+    }
+    (call, None)
+}
+
+/// Runs the `after_tool` hooks on one result; the result with their notes appended.
+async fn after_hooks(
+    options: &TurnOptions,
+    record: &ToolCallRecord,
+    mut text: String,
+    on_event: &mut (dyn FnMut(TurnEvent) + Send),
+) -> String {
+    for hook in &options.hooks {
+        let call = HookCall {
+            tool: &record.name,
+            arguments: &record.arguments,
+        };
+        match guarded(options, hook.after_tool(call, &text)).await {
+            Ok(AfterTool::Keep) => {}
+            Ok(AfterTool::Annotate(note)) => {
+                on_event(TurnEvent::Hook(format!(
+                    "Hook {} added a note to {}: {note}",
+                    hook.name(),
+                    record.name
+                )));
+                text.push_str(&format!("\n[Note from hook {}: {note}]", hook.name()));
+            }
+            Err(problem) => on_event(TurnEvent::Hook(failed_line(hook.as_ref(), &problem))),
+        }
+    }
+    text
 }
 
 /// How a turn that must end with a value of type `T` ended (task 0368).
@@ -438,6 +558,21 @@ where
         );
     }
     let options = &limits;
+    if let Some(prompt) = &options.prompt {
+        for hook in &options.hooks {
+            match guarded(options, hook.on_prompt(prompt)).await {
+                Ok(OnPrompt::Continue) => {}
+                Ok(OnPrompt::Note(note)) => {
+                    on_event(TurnEvent::Hook(format!(
+                        "Hook {} added a note: {note}",
+                        hook.name()
+                    )));
+                    host.push_note(&note);
+                }
+                Err(problem) => on_event(TurnEvent::Hook(failed_line(hook.as_ref(), &problem))),
+            }
+        }
+    }
     let mut repeats = RepeatedCalls::default();
     let mut worked = false;
     let mut nudges = 0;
@@ -711,7 +846,12 @@ where
 {
     let mut scheduled: Vec<Scheduled<I>> = Vec::with_capacity(calls.len());
     for (call, record) in calls.into_iter().zip(records) {
-        let footprint = checked_footprint(ctx, &call).await;
+        // Hooks come first, so a changed call is scheduled and checked as what it now is.
+        let (call, refused) = before_hooks(options, call, on_event).await;
+        let footprint = match refused {
+            Some(refusal) => Err(refusal),
+            None => checked_footprint(ctx, &call).await,
+        };
         scheduled.push((call, record, footprint));
     }
     let mut pending = scheduled.into_iter().peekable();
@@ -772,6 +912,7 @@ where
                     for change in changes {
                         on_event(TurnEvent::FileChanged(change));
                     }
+                    let text = after_hooks(options, &record, text, on_event).await;
                     let mut result = result_for_model(options, &text);
                     if repeats.observe(key, &text) {
                         result.push('\n');

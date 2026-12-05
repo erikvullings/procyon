@@ -138,6 +138,8 @@ struct State {
     next_generation: u64,
     /// Things the person may want to know, delivered with the next request.
     notes: Vec<String>,
+    /// Lifecycle hooks of outside providers (task 0394), by owner.
+    hooks: BTreeMap<String, Vec<Arc<dyn crate::Hook>>>,
 }
 
 /// The sources of an app and their tools, shared by every request.
@@ -230,6 +232,22 @@ impl SourceRegistry {
     /// Removes a source and its tools; `true` when there was one.
     pub fn retire(&self, name: &str) -> bool {
         self.lock().sources.remove(name).is_some()
+    }
+
+    /// Replaces the hooks `owner` contributes (none removes them). Every turn of every request
+    /// runs the hooks of all owners.
+    pub fn set_hooks(&self, owner: &str, hooks: Vec<Arc<dyn crate::Hook>>) {
+        let mut state = self.lock();
+        if hooks.is_empty() {
+            state.hooks.remove(owner);
+        } else {
+            state.hooks.insert(owner.to_owned(), hooks);
+        }
+    }
+
+    /// The hooks of every owner, for a turn.
+    pub fn hooks(&self) -> Vec<Arc<dyn crate::Hook>> {
+        self.lock().hooks.values().flatten().cloned().collect()
     }
 
     /// The registered source names.

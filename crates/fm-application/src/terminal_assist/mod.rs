@@ -486,7 +486,8 @@ async fn ask_turn(
                 TurnEvent::Line(text) => TerminalAssistEventDto::Line { text },
                 TurnEvent::Step(text)
                 | TurnEvent::LoopStopped(text)
-                | TurnEvent::SourceNote(text) => {
+                | TurnEvent::SourceNote(text)
+                | TurnEvent::Hook(text) => {
                     steps.push(text.clone());
                     TerminalAssistEventDto::Step { text }
                 }

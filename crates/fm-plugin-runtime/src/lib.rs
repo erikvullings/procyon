@@ -12,9 +12,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use fm_plugin_api::{
-    ActionContribution, AgentToolContribution, ColumnContribution, FILE_TEMPLATES_FILE_NAME, FileTemplateContribution,
-    IconThemeManifest, Permission, PluginManifest, PluginRuntimeKind, PreviewOutput,
-    SelectedEntryContext, parse_file_templates,
+    ActionContribution, AgentToolContribution, ColumnContribution, FILE_TEMPLATES_FILE_NAME,
+    FileTemplateContribution, IconThemeManifest, Permission, PluginManifest, PluginRuntimeKind,
+    PreviewOutput, SelectedEntryContext, parse_file_templates,
 };
 use mlua::{Error as LuaError, HookTriggers, Lua, LuaOptions, LuaSerdeExt, StdLib, Table, VmState};
 use serde::de::DeserializeOwned;
@@ -307,6 +307,72 @@ impl PluginRuntime {
         }
     }
 
+    /// Runs the agent hook `hook` of the plugin with `input` (task 0394) and returns what the
+    /// Lua function returned as JSON (`null` for nothing). A plugin that does not define the
+    /// hook returns `null`. `input` is one value, or an array whose items are the function's
+    /// arguments. Failures count toward auto-disable.
+    pub fn run_agent_hook(
+        &self,
+        manifest: &PluginManifest,
+        directory: &Path,
+        hook: &str,
+        input: &serde_json::Value,
+        cancellation: &PluginCancellation,
+    ) -> Result<serde_json::Value, PluginRuntimeError> {
+        self.ensure_enabled(&manifest.id)?;
+        if !manifest.contributions.agent_hooks {
+            return Err(PluginRuntimeError::Execution {
+                plugin_id: manifest.id.clone(),
+                message: "plugin does not contribute agent hooks".to_owned(),
+            });
+        }
+        match self.execute_agent_hook(manifest, directory, hook, input, cancellation) {
+            Ok(value) => {
+                self.reset_failures(&manifest.id);
+                Ok(value)
+            }
+            Err(message) => Err(self.record_failure(&manifest.id, message)),
+        }
+    }
+
+    fn execute_agent_hook(
+        &self,
+        manifest: &PluginManifest,
+        directory: &Path,
+        hook: &str,
+        input: &serde_json::Value,
+        cancellation: &PluginCancellation,
+    ) -> Result<serde_json::Value, String> {
+        let source = read_plugin_source(manifest, directory)?;
+        let lua = self.new_sandboxed_lua(cancellation)?;
+        let module: Table = lua
+            .load(&source)
+            .eval()
+            .map_err(|error| error.to_string())?;
+        let Ok(function) = module.get::<mlua::Function>(hook) else {
+            return Ok(serde_json::Value::Null);
+        };
+        let arguments = match input {
+            serde_json::Value::Array(items) => items.clone(),
+            other => vec![other.clone()],
+        };
+        let mut values = mlua::MultiValue::new();
+        for item in &arguments {
+            values.push_back(lua.to_value(item).map_err(|error| error.to_string())?);
+        }
+        let returned: mlua::Value = function.call(values).map_err(|error| error.to_string())?;
+        let value: serde_json::Value = lua
+            .from_value(returned)
+            .map_err(|error| format!("malformed plugin result: {error}"))?;
+        let size = serde_json::to_vec(&value)
+            .map_err(|error| error.to_string())?
+            .len();
+        if size > MAX_OUTPUT_BYTES {
+            return Err("plugin output budget exceeded".to_owned());
+        }
+        Ok(value)
+    }
+
     /// Runs one agent tool with its arguments inside the usual budgets and returns its text
     /// result (task 0387). The VM has no host services. Failures count toward auto-disable.
     pub fn call_agent_tool(
@@ -350,9 +416,7 @@ impl PluginRuntime {
         let function = module
             .get::<mlua::Function>("call_tool")
             .map_err(|error| format!("malformed plugin result: {error}"))?;
-        let arguments = lua
-            .to_value(arguments)
-            .map_err(|error| error.to_string())?;
+        let arguments = lua.to_value(arguments).map_err(|error| error.to_string())?;
         let text: String = function
             .call((tool.to_owned(), arguments))
             .map_err(|error| error.to_string())?;

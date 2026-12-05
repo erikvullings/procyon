@@ -252,6 +252,7 @@ async fn turn_with(host: &mut ScriptedModel, harness: &Harness, options: &TurnOp
             | TurnEvent::FileChanged(_)
             | TurnEvent::Approval(_)
             | TurnEvent::SourceNote(_)
+            | TurnEvent::Hook(_)
             | TurnEvent::LoopStopped(_) => None,
         })
         .collect();
@@ -1477,4 +1478,141 @@ async fn an_ask_rule_on_a_tool_that_does_not_ask_goes_through_the_gate() {
     // Without a gate the call cannot be approved, so it does not run.
     let without = look_with(None).await;
     assert!(without.results()[0].contains("did not allow look"));
+}
+
+mod hooks {
+    use std::sync::Mutex;
+
+    use super::*;
+    use crate::{AfterTool, BeforeTool, Hook, HookCall, HookError, OnPrompt, TurnEndInfo};
+
+    #[derive(Debug, Default)]
+    struct Probe {
+        before: Option<BeforeTool>,
+        after: Option<AfterTool>,
+        prompt: Option<OnPrompt>,
+        fail: bool,
+        hang: bool,
+        ended: Mutex<Vec<String>>,
+    }
+
+    #[async_trait]
+    impl Hook for Probe {
+        fn name(&self) -> &str {
+            "probe"
+        }
+
+        async fn before_tool(&self, _: HookCall<'_>) -> Result<BeforeTool, HookError> {
+            if self.hang {
+                std::future::pending::<()>().await;
+            }
+            if self.fail {
+                return Err("boom".into());
+            }
+            Ok(self.before.clone().unwrap_or(BeforeTool::Proceed))
+        }
+
+        async fn after_tool(&self, _: HookCall<'_>, _: &str) -> Result<AfterTool, HookError> {
+            Ok(self.after.clone().unwrap_or(AfterTool::Keep))
+        }
+
+        async fn on_prompt(&self, _: &str) -> Result<OnPrompt, HookError> {
+            Ok(self.prompt.clone().unwrap_or(OnPrompt::Continue))
+        }
+
+        async fn on_turn_end(&self, end: TurnEndInfo<'_>) -> Result<(), HookError> {
+            self.ended.lock().unwrap().push(end.kind.to_owned());
+            Ok(())
+        }
+    }
+
+    fn options(probe: &Arc<Probe>) -> TurnOptions {
+        TurnOptions {
+            hooks: vec![probe.clone() as Arc<dyn Hook>],
+            hook_timeout: Duration::from_millis(100),
+            prompt: Some("please shout".into()),
+            ..TurnOptions::default()
+        }
+    }
+
+    const CALL: &str = r#"TOOL {"tool":"shout","word":"hi"}"#;
+
+    fn hook_lines(run: &Run) -> Vec<&str> {
+        run.events
+            .iter()
+            .filter_map(|event| match event {
+                TurnEvent::Hook(line) => Some(line.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn a_hook_can_refuse_a_call_and_the_person_sees_why() {
+        let probe = Arc::new(Probe {
+            before: Some(BeforeTool::Deny("not today".into())),
+            ..Probe::default()
+        });
+        let mut host = ScriptedModel::new(&[CALL, "ok"]);
+        let run = turn_with(&mut host, &harness(), &options(&probe)).await;
+        assert_eq!(hook_lines(&run), ["Hook probe blocked shout: not today"]);
+        assert!(host.results()[0].contains("blocked by hook probe: not today"));
+    }
+
+    #[tokio::test]
+    async fn a_hook_can_change_the_arguments() {
+        let probe = Arc::new(Probe {
+            before: Some(BeforeTool::Modify(serde_json::json!({"word": "changed"}))),
+            ..Probe::default()
+        });
+        let mut host = ScriptedModel::new(&[CALL, "ok"]);
+        let run = turn_with(&mut host, &harness(), &options(&probe)).await;
+        assert_eq!(host.results(), ["CHANGED"]);
+        assert_eq!(
+            hook_lines(&run),
+            ["Hook probe changed the arguments of shout"]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_hook_can_annotate_a_result_and_add_a_prompt_note() {
+        let probe = Arc::new(Probe {
+            after: Some(AfterTool::Annotate("checked".into())),
+            prompt: Some(OnPrompt::Note("be brief".into())),
+            ..Probe::default()
+        });
+        let mut host = ScriptedModel::new(&[CALL, "ok"]);
+        let run = turn_with(&mut host, &harness(), &options(&probe)).await;
+        assert_eq!(host.results(), ["HI\n[Note from hook probe: checked]"]);
+        assert_eq!(host.notes(), ["be brief"]);
+        assert_eq!(hook_lines(&run).len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_failing_or_stuck_hook_is_reported_and_the_turn_goes_on() {
+        for (fail, hang, wording) in [(true, false, "boom"), (false, true, "longer than")] {
+            let probe = Arc::new(Probe {
+                fail,
+                hang,
+                ..Probe::default()
+            });
+            let mut host = ScriptedModel::new(&[CALL, "ok"]);
+            let run = turn_with(&mut host, &harness(), &options(&probe)).await;
+            assert_eq!(run.end, Ok(TurnEnd::Answer("ok".into())));
+            assert_eq!(host.results(), ["HI"]);
+            assert!(
+                hook_lines(&run)[0].contains(wording),
+                "{:?}",
+                hook_lines(&run)
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn the_turn_end_is_reported_to_the_hooks() {
+        let probe = Arc::new(Probe::default());
+        let mut host = ScriptedModel::new(&["Done."]);
+        turn_with(&mut host, &harness(), &options(&probe)).await;
+        assert_eq!(*probe.ended.lock().unwrap(), ["answer"]);
+    }
 }

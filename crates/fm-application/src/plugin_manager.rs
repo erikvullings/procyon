@@ -125,7 +125,9 @@ impl PluginManager {
         let wanted: Vec<_> = self
             .enabled_plugin_manifests()
             .into_iter()
-            .filter(|(manifest, _)| manifest.contributions.agent_tools)
+            .filter(|(manifest, _)| {
+                manifest.contributions.agent_tools || manifest.contributions.agent_hooks
+            })
             .collect();
         let mut registered = self
             .agent_sources

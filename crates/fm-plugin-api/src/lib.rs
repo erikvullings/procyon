@@ -82,6 +82,7 @@ impl PluginManifest {
         let runs_code = self.contributions.actions
             || self.contributions.columns
             || self.contributions.agent_tools
+            || self.contributions.agent_hooks
             || self.contributions.preview.is_some();
         match &self.entrypoint {
             Some(entrypoint) if !is_safe_plugin_path(entrypoint) => {
@@ -142,7 +143,9 @@ impl PluginManifest {
                 ));
             }
         }
-        if self.contributions.agent_tools && self.runtime != PluginRuntimeKind::Lua {
+        if (self.contributions.agent_tools || self.contributions.agent_hooks)
+            && self.runtime != PluginRuntimeKind::Lua
+        {
             return Err(ManifestError::InvalidField("contributions.agent_tools"));
         }
         if let Some(preview) = &self.contributions.preview {
@@ -295,6 +298,11 @@ pub struct PluginContributions {
     /// lists them and `call_tool(name, args)` runs one. Requires the Lua runtime; a call gets no
     /// host services, so a tool cannot reach more than a plugin without grants can.
     pub agent_tools: bool,
+    /// Lifecycle hooks around the agent's turns (task 0394). The entrypoint may define any of
+    /// `before_tool(call)`, `after_tool(call, result)`, `on_prompt(text)` and
+    /// `on_turn_end(info)`; see the agent hooks documentation for what each may return. Requires
+    /// the Lua runtime; a hook gets no host services.
+    pub agent_hooks: bool,
 }
 
 /// One tool a plugin offers the agent (task 0387), as its `agent_tools()` function returns it.

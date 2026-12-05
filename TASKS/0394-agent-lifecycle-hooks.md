@@ -1,6 +1,6 @@
 # 0394 Agent lifecycle hooks
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, agent, plugins
 Depends on: 0391
@@ -19,4 +19,4 @@ veto agent actions.
 - Pairs with 0387 (plugin tools).
 
 ## Agent Notes
-- Created from the 2026-12-05 review; not started.
+- Done. `fm-agent/src/hooks.rs`: `Hook` trait (`before_tool` -> Proceed/Deny/Modify, `after_tool` -> Keep/Annotate, `on_prompt` -> Continue/Note, `on_turn_end`), all defaulted, failures as `Err(String)`. `TurnOptions` gains `hooks`, `hook_timeout` (5 s) and `prompt`; each hook call is time-bounded and panic-isolated (reported, treated as no opinion). `before_tool` runs before footprint checks and scheduling, so a changed call is checked as what it now is. Every decision is a `TurnEvent::Hook` step line (shown as a step in chat and terminal). Hosts: `SourceRegistry::set_hooks`/`hooks()` carry them to the session. Lua: manifest `contributions.agent_hooks`, entrypoint functions `before_tool(call)` (nil, `{deny=…}` or `{arguments=…}`), `after_tool(call, result)` and `on_prompt(text)` (nil or a string note), `on_turn_end(info)`; run in the budgeted VM on a blocking thread, failures count toward auto-disable, and a disabled plugin has no opinion. `run_structured_turn` does not fire `on_turn_end`. Not verified with a live model.

@@ -214,7 +214,8 @@ pub(crate) async fn run(
                 },
                 TurnEvent::Step(text)
                 | TurnEvent::LoopStopped(text)
-                | TurnEvent::SourceNote(text) => {
+                | TurnEvent::SourceNote(text)
+                | TurnEvent::Hook(text) => {
                     // Kept with the reply, short, so the lookups stay visible when the
                     // conversation is reopened.
                     steps.push(truncate_to_bytes(&text, MAX_STEP_BYTES).to_owned());
