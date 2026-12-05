@@ -154,6 +154,31 @@ pub(crate) fn forget_checkpoints(key: &str) {
     }
 }
 
+/// Tools an invoked agent limits the next turn of `key` to (task 0400).
+fn tool_limits() -> &'static Mutex<HashMap<String, Vec<String>>> {
+    static LIMITS: OnceLock<Mutex<HashMap<String, Vec<String>>>> = OnceLock::new();
+    LIMITS.get_or_init(Mutex::default)
+}
+
+/// Limits the next turn of `key` to `tools` (what an invoked agent may call); an empty list
+/// clears the limit.
+pub(crate) fn limit_tools_for_next_turn(key: &str, tools: Vec<String>) {
+    let mut limits = tool_limits().lock().unwrap_or_else(PoisonError::into_inner);
+    if tools.is_empty() {
+        limits.remove(key);
+    } else {
+        limits.insert(key.to_owned(), tools);
+    }
+}
+
+/// The limit set for `key`, once: the turn that takes it is the one it was set for.
+pub(crate) fn take_tool_limit(key: &str) -> Option<Vec<String>> {
+    tool_limits()
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .remove(key)
+}
+
 /// The size of the conversation `key` as the provider counted it on the last call (task 0398).
 pub(crate) fn prompt_tokens(key: &str) -> Arc<AtomicU64> {
     static COUNTS: OnceLock<Mutex<Keyed<AtomicU64>>> = OnceLock::new();
@@ -206,6 +231,20 @@ mod tests {
         );
         forget_checkpoints("saved-chat");
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn an_agents_tool_limit_applies_to_one_turn_only() {
+        assert_eq!(take_tool_limit("limit-a"), None);
+        limit_tools_for_next_turn("limit-a", vec!["read_file".into()]);
+        assert_eq!(
+            take_tool_limit("limit-a"),
+            Some(vec!["read_file".to_owned()])
+        );
+        assert_eq!(take_tool_limit("limit-a"), None, "taken once");
+        limit_tools_for_next_turn("limit-b", vec!["grep".into()]);
+        limit_tools_for_next_turn("limit-b", Vec::new());
+        assert_eq!(take_tool_limit("limit-b"), None, "an empty list clears it");
     }
 
     #[test]

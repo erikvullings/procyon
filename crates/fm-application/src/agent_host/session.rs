@@ -168,7 +168,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
         )
         .await;
         let (calling, profile) = tool_calling(generator).await;
-        Self {
+        let mut session = Self {
             tooling,
             registry,
             files,
@@ -184,6 +184,25 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             prompt_tokens: super::plan_boards::prompt_tokens(setup.board_key),
             source_tools: installed.tools,
             source_notes: installed.notes,
+        };
+        // An agent invoked before the session was made (a chat) limits this turn (task 0400).
+        if let Some(allowed) = super::plan_boards::take_tool_limit(setup.board_key) {
+            session.limit_tools(&allowed);
+        }
+        session
+    }
+
+    /// Limits the session to the tools named (case-insensitively), for an invoked agent (task
+    /// 0400). The session is made for one request, so the limit lasts as long as it does.
+    pub(crate) fn limit_tools(&mut self, allowed: &[String]) {
+        let drop: Vec<String> = self
+            .registry
+            .names()
+            .filter(|name| !allowed.iter().any(|tool| tool.eq_ignore_ascii_case(name)))
+            .map(str::to_owned)
+            .collect();
+        for name in drop {
+            self.registry.remove(&name);
         }
     }
 

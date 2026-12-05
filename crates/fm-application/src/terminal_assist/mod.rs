@@ -436,9 +436,28 @@ async fn ask_turn(
             .as_deref()
             .filter(|name| !name.trim().is_empty())
         {
-            Some(name) => commands::invoked_skill(terminal, folder, name)
-                .await
-                .unwrap_or_else(|| format!("There is no skill called `{}`.", name.trim())),
+            Some(name) => {
+                let invoked = commands::invoked_skill(
+                    terminal,
+                    folder,
+                    crate::agent_host::Invocation {
+                        name,
+                        arguments: &question_text,
+                    },
+                )
+                .await;
+                // An agent that lists its tools limits this turn to them (task 0400).
+                if let Some(tools) = invoked
+                    .as_ref()
+                    .and_then(|invoked| invoked.only_tools.clone())
+                {
+                    session.limit_tools(&tools);
+                }
+                invoked.map_or_else(
+                    || format!("There is no skill called `{}`.", name.trim()),
+                    |invoked| invoked.text,
+                )
+            }
             None => String::new(),
         };
         let context = [state, activity, skill]

@@ -442,14 +442,14 @@ async fn read_skill_header(store: &StoreHandle, folder: &str) -> Option<SkillHea
     Some(SkillHeader { name, description })
 }
 
-fn is_valid_name(name: &str) -> bool {
+pub(crate) fn is_valid_name(name: &str) -> bool {
     !name.is_empty()
         && name.chars().count() <= MAX_NAME_CHARS
         && !name.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
 /// The first plain paragraph of a Markdown body, on one line.
-fn first_paragraph(body: &str) -> Option<String> {
+pub(crate) fn first_paragraph(body: &str) -> Option<String> {
     let paragraph: Vec<&str> = body
         .lines()
         .map(str::trim)

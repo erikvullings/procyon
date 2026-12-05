@@ -70,6 +70,7 @@ mod cassette;
 mod change;
 mod checkpoint;
 mod compact;
+mod custom;
 mod edit;
 mod exec;
 mod file_changes;
@@ -114,6 +115,7 @@ pub use self::compact::{
     COMPACT_AT_PERCENT, COMPACTED_INTRO, Compaction, KEEP_AFTER_COMPACTING_PERCENT, compact,
     compact_when, compaction_cut, needs_compaction, summarize_conversation,
 };
+pub use self::custom::{CustomEntry, CustomKind, MAX_CUSTOM_BYTES, discover_custom};
 pub use self::edit::{
     EditError, EditFile, EditMatch, EditRequest, MAX_EDIT_TEXT_BYTES, MAX_EDITED_FILE_BYTES,
     MAX_EDITS_PER_CALL, MultiEdit, apply_edit, apply_edits, match_edit,
