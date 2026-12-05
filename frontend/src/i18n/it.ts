@@ -1508,6 +1508,8 @@ export const it = {
     rewind: 'Riavvolgi: elimina questo messaggio e i successivi',
     confirmRewind: 'Riavvolgi: clicca di nuovo per eliminare questo messaggio e i successivi',
     rewindFailed: 'La conversazione non ha potuto essere riavvolta.',
+    rewindFilesKept:
+      'Questi file sono stati modificati dopo l’assistente e sono stati lasciati così come sono: {files}',
     forkReply: 'Dirama: nuova chat fino a questa risposta',
     forkFailed: 'Impossibile diramare la conversazione.',
     thinkingEffort: 'Livello di ragionamento per questa chat',

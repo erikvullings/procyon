@@ -1506,6 +1506,7 @@ export const pl = {
     rewind: 'Cofnij: usuń tę wiadomość i późniejsze',
     confirmRewind: 'Cofnij: kliknij ponownie, aby usunąć tę wiadomość i późniejsze',
     rewindFailed: 'Nie udało się cofnąć rozmowy.',
+    rewindFilesKept: 'Te pliki zmieniono po asystencie, więc zostawiono je bez zmian: {files}',
     forkReply: 'Rozgałęź: nowy czat do tej odpowiedzi',
     forkFailed: 'Nie udało się rozgałęzić rozmowy.',
     thinkingEffort: 'Poziom rozumowania dla tego czatu',

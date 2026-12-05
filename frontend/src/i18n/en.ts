@@ -1886,6 +1886,8 @@ export const en = {
     rewind: 'Rewind: drop this and later messages',
     confirmRewind: 'Rewind: click again to delete this and later messages',
     rewindFailed: 'The conversation could not be rewound.',
+    rewindFilesKept:
+      'These files were changed after the assistant wrote them, so they were left as they are: {files}',
     forkReply: 'Fork: new chat up to this reply',
     forkFailed: 'The conversation could not be forked.',
     thinkingEffort: 'Thinking effort for this chat',

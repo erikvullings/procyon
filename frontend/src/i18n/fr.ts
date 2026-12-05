@@ -1515,6 +1515,8 @@ export const fr = {
     rewind: 'Revenir : supprimer ce message et les suivants',
     confirmRewind: 'Revenir : cliquer à nouveau pour supprimer ce message et les suivants',
     rewindFailed: 'La conversation n’a pas pu être rembobinée.',
+    rewindFilesKept:
+      'Ces fichiers ont été modifiés après l’assistant et ont donc été laissés tels quels : {files}',
     forkReply: 'Bifurquer : nouvelle discussion jusqu’à cette réponse',
     forkFailed: 'Impossible de bifurquer la conversation.',
     thinkingEffort: 'Effort de réflexion pour cette discussion',

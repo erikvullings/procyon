@@ -27,6 +27,7 @@ import { t } from '../i18n';
 import type {
   AgentPermissionMode,
   ChatFailure,
+  ChatMessage,
   FileApprovalDecision,
   PaneId,
   ThinkingEffort,
@@ -267,6 +268,8 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     const entry = entryOf(key);
     const id = entry?.conversationId;
     if (entry === undefined || id === undefined || entry.pendingRequestId !== undefined) return;
+    // The files the assistant changed after this point go back too (task 0397).
+    const keptFiles = await rewindAssistantFiles(client, key, id, entry.messages, keep);
     try {
       const rewound = await client.rewindChatConversation(entry.workspaceId, id, keep);
       entry.conversations = entry.conversations.map((summary) =>
@@ -283,10 +286,58 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
       entry.error = undefined;
       entry.partialReply = undefined;
       entry.streamedText = undefined;
+      if (keptFiles.length > 0) {
+        entry.error = t('chat', 'rewindFilesKept', { files: keptFiles.join(', ') });
+      }
     } catch {
       entry.error = t('chat', 'rewindFailed');
     }
     m.redraw();
+  }
+
+  /**
+   * Puts back the files the assistant changed in the questions from message `keep` on. Returns the
+   * files left alone because they were edited since: nothing is written then, so later edits are
+   * never overwritten. Without a followed folder or recorded changes it does nothing.
+   */
+  async function rewindAssistantFiles(
+    client: FileManagerClient,
+    key: string,
+    conversationId: string,
+    messages: readonly ChatMessage[],
+    keep: number,
+  ): Promise<readonly string[]> {
+    const folder = folderOf(key)?.view?.location?.uri;
+    if (folder === undefined) return [];
+    try {
+      const turns = await client.listAgentCheckpoints(conversationId);
+      const removed = new Set(
+        messages
+          .slice(keep)
+          .filter((message) => message.role === 'user')
+          .map((message) => message.content),
+      );
+      // A turn is named by its question; when one was asked twice the latest is meant.
+      const matching = turns.filter((turn) => removed.has(turn.question));
+      const first = Math.min(
+        ...[...removed].flatMap((question) =>
+          matching
+            .filter((turn) => turn.question === question)
+            .map((turn) => turn.turn)
+            .slice(-1),
+        ),
+      );
+      if (!Number.isFinite(first)) return [];
+      const report = await client.rewindAgentFiles({
+        key: conversationId,
+        folder,
+        turn: first,
+        force: false,
+      });
+      return [...report.conflicts, ...report.failed].map((problem) => problem.path);
+    } catch {
+      return [];
+    }
   }
 
   async function deleteConversation(

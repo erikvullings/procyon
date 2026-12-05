@@ -1527,6 +1527,8 @@ export const de = {
     rewind: 'Zurückspulen: diese und spätere Nachrichten entfernen',
     confirmRewind: 'Zurückspulen: erneut klicken, um diese und spätere Nachrichten zu löschen',
     rewindFailed: 'Die Unterhaltung konnte nicht zurückgespult werden.',
+    rewindFilesKept:
+      'Diese Dateien wurden nach dem Assistenten geändert und blieben deshalb unverändert: {files}',
     forkReply: 'Abzweigen: neuer Chat bis zu dieser Antwort',
     forkFailed: 'Die Unterhaltung konnte nicht abgezweigt werden.',
     thinkingEffort: 'Denkaufwand für diesen Chat',

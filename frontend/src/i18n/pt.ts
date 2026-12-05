@@ -1511,6 +1511,8 @@ export const pt = {
     rewind: 'Retroceder: eliminar esta mensagem e as seguintes',
     confirmRewind: 'Retroceder: clique de novo para eliminar esta mensagem e as seguintes',
     rewindFailed: 'Não foi possível retroceder a conversa.',
+    rewindFilesKept:
+      'Estes ficheiros foram alterados depois do assistente, por isso ficaram como estão: {files}',
     forkReply: 'Ramificar: novo chat até esta resposta',
     forkFailed: 'Não foi possível ramificar a conversa.',
     thinkingEffort: 'Esforço de raciocínio para este chat',

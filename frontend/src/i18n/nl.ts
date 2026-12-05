@@ -1919,6 +1919,8 @@ export const nl = {
     rewind: 'Terugspoelen: dit en latere berichten verwijderen',
     confirmRewind: 'Terugspoelen: klik nogmaals om dit en latere berichten te verwijderen',
     rewindFailed: 'Het gesprek kon niet worden teruggespoeld.',
+    rewindFilesKept:
+      'Deze bestanden zijn na de assistent gewijzigd en zijn daarom ongemoeid gelaten: {files}',
     forkReply: 'Splitsen: nieuwe chat tot en met dit antwoord',
     forkFailed: 'Het gesprek kon niet worden gesplitst.',
     thinkingEffort: 'Denkniveau voor deze chat',

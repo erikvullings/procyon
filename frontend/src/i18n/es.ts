@@ -1511,6 +1511,8 @@ export const es = {
     rewind: 'Rebobinar: eliminar este mensaje y los siguientes',
     confirmRewind: 'Rebobinar: haz clic de nuevo para eliminar este mensaje y los siguientes',
     rewindFailed: 'No se pudo rebobinar la conversación.',
+    rewindFilesKept:
+      'Estos archivos se cambiaron después del asistente, así que se dejaron como están: {files}',
     forkReply: 'Bifurcar: nuevo chat hasta esta respuesta',
     forkFailed: 'No se pudo bifurcar la conversación.',
     thinkingEffort: 'Esfuerzo de razonamiento para este chat',
