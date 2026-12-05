@@ -557,7 +557,7 @@ harness features that change things.
 **fm-agent extensibility**
 
 - [ ] 0383 fm-agent extensibility: easy tools and plugins *(parent — tracks 0384–0389)*
-- [ ] 0384 Let tools own their capabilities instead of a fixed ToolContext *(backend, agent, high)*
+- [x] 0384 Let tools own their capabilities instead of a fixed ToolContext *(backend, agent, high)*
 - [x] 0385 Dynamic tool names and descriptions without interning *(backend, agent, medium)*
 - [x] 0386 Declarative tool packs instead of registry string patching *(backend, agent, medium; needs 0381)*
 - [x] 0387 Lua plugins contribute agent tools through ToolSource *(backend, agent, plugins, medium; needs 0385)*

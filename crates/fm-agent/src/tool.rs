@@ -5,7 +5,10 @@
 //! interrupt; it ends the turn and gives it to the host. Built-in tools that interrupt ask for
 //! `I: From<TheirRequest>`, so a host enum with one variant per request works.
 
+use std::any::{Any, TypeId, type_name};
 use std::borrow::Cow;
+use std::collections::HashMap;
+use std::sync::Arc;
 
 use async_trait::async_trait;
 use schemars::JsonSchema;
@@ -168,6 +171,53 @@ pub trait SkillDocuments: Send + Sync {
     ) -> Option<Result<String, DocumentError>>;
 }
 
+/// Capabilities a host adds without the harness knowing them (task 0384): one value per type,
+/// read back with [`ToolContext::get`]. The slots of [`ToolContext`] stay for the capabilities
+/// the harness itself ships tools for (files, notes, skills, side model, changes, web, commands,
+/// sources); a new one (LSP, git, semantic search) goes here or, when only its own tools need it,
+/// straight into the tool's constructor (`Arc<dyn …>`, since registries are built per request).
+#[derive(Clone, Default)]
+pub struct Extensions {
+    values: HashMap<TypeId, Arc<dyn Any + Send + Sync>>,
+}
+
+impl Extensions {
+    /// An empty map.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Adds `value`, replacing one of the same type. Use a handle type of your own (`Arc<dyn
+    /// Lsp>` inside a newtype) so two capabilities of the same shape do not collide.
+    #[must_use]
+    pub fn with<T: Send + Sync + 'static>(mut self, value: T) -> Self {
+        self.values.insert(TypeId::of::<T>(), Arc::new(value));
+        self
+    }
+
+    /// The value of type `T`, when one was added.
+    pub fn get<T: 'static>(&self) -> Option<&T> {
+        self.values
+            .get(&TypeId::of::<T>())
+            .and_then(|value| value.downcast_ref())
+    }
+}
+
+/// A capability the host did not provide; the model hears which one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+#[error("{capability} is not available here.")]
+pub struct MissingCapability {
+    /// The type's name, as `std::any::type_name` gives it.
+    pub capability: &'static str,
+}
+
+impl MissingCapability {
+    /// The error outcome a tool returns to the model.
+    pub fn outcome<I>(self) -> ToolOutcome<I> {
+        ToolOutcome::error("Not available", self.to_string())
+    }
+}
+
 /// What tools may use during one request. Every capability is optional: a tool whose capability
 /// is missing tells the model so.
 #[derive(Clone, Copy)]
@@ -207,6 +257,9 @@ pub struct ToolContext<'a> {
     /// the person (a file change, a tool from outside the app) skips the question. Set by
     /// [`run_turn`](crate::run_turn) for each call.
     pub approved: bool,
+    /// Capabilities the host added beyond the slots above (task 0384); read with
+    /// [`get`](Self::get) or [`require`](Self::require).
+    pub extensions: Option<&'a Extensions>,
 }
 
 impl<'a> ToolContext<'a> {
@@ -226,7 +279,25 @@ impl<'a> ToolContext<'a> {
             approvals: None,
             permission_gate: None,
             approved: false,
+            extensions: None,
         }
+    }
+
+    /// The host-added capability of type `T`, when there is one.
+    pub fn get<T: 'static>(&self) -> Option<&'a T> {
+        self.extensions?.get::<T>()
+    }
+
+    /// The host-added capability of type `T`.
+    ///
+    /// # Errors
+    ///
+    /// [`MissingCapability`], which a tool turns into a clear error for the model with
+    /// [`outcome`](MissingCapability::outcome).
+    pub fn require<T: 'static>(&self) -> Result<&'a T, MissingCapability> {
+        self.get::<T>().ok_or(MissingCapability {
+            capability: type_name::<T>(),
+        })
     }
 
     /// Shows the person a change they must approve; nothing happens when no one listens.
@@ -558,5 +629,29 @@ fn normalize(schema: &mut Value) {
         }
         Value::Array(items) => items.iter_mut().for_each(normalize),
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod extension_tests {
+    use super::*;
+    use crate::skills::SkillCatalogue;
+
+    struct Lsp(u8);
+    struct Git;
+
+    #[test]
+    fn a_capability_is_found_by_type_and_a_missing_one_is_named() {
+        let skills = SkillCatalogue::default();
+        let extensions = Extensions::new().with(Lsp(7));
+        let mut ctx = ToolContext::new(&skills);
+        assert!(ctx.get::<Lsp>().is_none());
+        ctx.extensions = Some(&extensions);
+        assert_eq!(ctx.require::<Lsp>().unwrap().0, 7);
+        let missing = ctx.require::<Git>().err().unwrap();
+        assert!(missing.to_string().contains("Git"));
+        assert!(missing.to_string().ends_with("is not available here."));
+        let outcome: ToolOutcome<()> = missing.outcome();
+        assert!(format!("{outcome:?}").contains("not available"));
     }
 }

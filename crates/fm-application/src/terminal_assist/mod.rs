@@ -144,6 +144,7 @@ impl<'a> TerminalHost<'a> {
             approvals: self.approvals,
             sources: self.sources,
             processes: self.processes,
+            extensions: None,
         }
     }
 }

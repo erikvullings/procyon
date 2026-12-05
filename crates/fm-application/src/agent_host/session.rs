@@ -53,6 +53,9 @@ pub(crate) struct AgentTooling<'a> {
     pub(crate) sources: &'a SourceRegistry,
     /// The background processes the assistants started (task 0392).
     pub(crate) processes: &'a ProcessTable,
+    /// Capabilities beyond the built-in ones, for tools that read them from the context (task
+    /// 0384).
+    pub(crate) extensions: Option<&'a fm_agent::Extensions>,
 }
 
 /// Where and how one session works.
@@ -275,6 +278,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             commands: self
                 .allow_commands
                 .then_some(&commands as &dyn CommandRunner),
+            extensions: self.tooling.extensions,
             ..ToolContext::new(&self.project.skills)
         };
         let options = TurnOptions {

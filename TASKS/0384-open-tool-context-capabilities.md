@@ -1,6 +1,6 @@
 # 0384 Let tools own their capabilities instead of a fixed ToolContext
 
-Status: open
+Status: done
 Priority: high
 Subsystem: backend, agent
 Depends on: none
@@ -21,4 +21,4 @@ means editing the core struct and every host that builds it.
 - Coordinate with 0381 so hosts build the context in one place.
 
 ## Agent Notes
-- Created from the 2026-12-05 review; not started.
+- Done: `Extensions` (typed map, `with`/`get`) on `ToolContext.extensions`, read with `ctx.get::<T>()` or `ctx.require::<T>()` (a `MissingCapability` that becomes a clear error via `.outcome()`). Rule: the existing slots stay for capabilities of tools this crate ships (files, notes, skills, side model, changes, web, commands, sources, plus per-call progress/approvals); new capabilities use construction-time injection (`Arc<dyn …>` in the tool, installed by a `ToolPack`) or `Extensions`. `AgentTooling.extensions` carries them to the session context (hosts pass `None` today). Doc example in `lib.rs` added. Built-in tools were not migrated.

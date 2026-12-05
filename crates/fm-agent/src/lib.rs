@@ -37,6 +37,28 @@
 //! assert!(registry.prompt_section().contains("shout: Shouts the text."));
 //! ```
 //!
+//! # Giving a tool a capability
+//!
+//! The slots of [`ToolContext`] (files, notes, skills, side model, changes, web, commands,
+//! sources) belong to the tools this crate ships. A capability of your own needs no edit to it:
+//! pass it to the tool's constructor (registries are built per request), or add it to
+//! [`Extensions`], which hosts put on the context, and read it with [`ToolContext::require`]. A
+//! missing one gives the model a clear error.
+//!
+//! ```
+//! use fm_agent::{Extensions, MissingCapability, SkillCatalogue, ToolContext, ToolOutcome};
+//!
+//! struct Git(&'static str);
+//!
+//! let extensions = Extensions::new().with(Git("main"));
+//! let skills = SkillCatalogue::default();
+//! let mut ctx = ToolContext::new(&skills);
+//! assert!(ctx.require::<Git>().is_err());
+//! ctx.extensions = Some(&extensions);
+//! assert_eq!(ctx.require::<Git>().unwrap().0, "main");
+//! let _: ToolOutcome<()> = MissingCapability { capability: "Git" }.outcome();
+//! ```
+//!
 //! # Running a turn
 //!
 //! The host implements [`TurnHost`] (its model and its conversation) and calls [`run_turn`]. A turn
@@ -132,8 +154,8 @@ pub use self::store::{
 pub use self::summarize::{MAX_SUMMARY_PARTS, SideModel, SideModelError, WholeText};
 pub use self::text::{newest_bytes, truncate_to_bytes};
 pub use self::tool::{
-    AgentTool, ArgumentError, DocumentError, FileTools, SkillDocuments, ToolContext, ToolEffect,
-    ToolOutcome, ToolOutput, Typed, TypedTool, schema_for,
+    AgentTool, ArgumentError, DocumentError, Extensions, FileTools, MissingCapability,
+    SkillDocuments, ToolContext, ToolEffect, ToolOutcome, ToolOutput, Typed, TypedTool, schema_for,
 };
 pub use self::tools::CommandRequest;
 pub use self::turn::{

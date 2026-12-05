@@ -85,6 +85,7 @@ impl<'a> ChatTooling<'a> {
             approvals: self.approvals,
             sources: self.sources,
             processes: self.processes,
+            extensions: None,
         }
     }
 }
