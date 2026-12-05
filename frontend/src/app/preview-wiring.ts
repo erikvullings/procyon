@@ -253,41 +253,72 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     const listing = galleryListing(paneId);
     if (listing === undefined) return undefined;
     // Opened from a multi-selection: page through just those items.
-    const selected = shellState.selections.get(tabKey(paneId, listing.source.id))?.selectedEntryIds;
+    const selected = shellState.selections.get(
+      tabKey(listing.sourcePaneId, listing.source.id),
+    )?.selectedEntryIds;
     return galleryPosition(
-      core.visibleEntries(paneId, listing.source),
+      core.visibleEntries(listing.sourcePaneId, listing.source),
       listing.viewer.state.entry.location,
       selected === undefined ? undefined : new Set(selected),
     );
   }
 
-  /** The non-viewer tab of `pane` showing the folder `viewerTab` borrowed. */
+  /**
+   * The folder tab whose listing the viewer pages through: the sibling of `viewerTab` showing the
+   * folder it borrowed or, when the viewer tab was reused and no longer matches, any other
+   * non-viewer tab (this pane first) that lists the viewed entry.
+   */
   function listingTabOf(
-    pane: WorkspaceProjection['panesById'][PaneId],
+    paneId: PaneId,
     viewerTab: TabProjection,
-  ): TabProjection | undefined {
-    if (pane === undefined) return undefined;
-    return Object.values(pane.tabsById).find(
-      (tab) =>
-        tab.id !== viewerTab.id &&
-        !shellState.viewerByTab.has(tabKey(pane.id, tab.id)) &&
+    entry: EntrySummary,
+  ): { readonly paneId: PaneId; readonly tab: TabProjection } | undefined {
+    const workspace = shellState.workspace;
+    if (workspace === undefined) return undefined;
+    const candidates = [paneId, ...workspace.paneOrder.filter((id) => id !== paneId)].flatMap(
+      (id) =>
+        Object.values(workspace.panesById[id]?.tabsById ?? {})
+          .filter(
+            (tab) => tab.id !== viewerTab.id && !shellState.viewerByTab.has(tabKey(id, tab.id)),
+          )
+          .map((tab) => ({ paneId: id, tab })),
+    );
+    const sameFolder = candidates.find(
+      ({ paneId: id, tab }) =>
+        id === paneId &&
         tab.location.providerId === viewerTab.location.providerId &&
         tab.location.uri === viewerTab.location.uri,
     );
+    if (sameFolder !== undefined) return sameFolder;
+    return candidates.find(({ paneId: id, tab }) =>
+      core
+        .visibleEntries(id, tab)
+        .some(
+          (candidate) =>
+            candidate.location.providerId === entry.location.providerId &&
+            candidate.location.uri === entry.location.uri,
+        ),
+    );
   }
 
-  /** The pane's open media viewer and the sibling tab whose folder it borrowed. */
-  function galleryListing(
-    paneId: PaneId,
-  ): { readonly viewer: ShellViewer; readonly source: TabProjection } | undefined {
+  /** The pane's open media viewer and the folder tab it pages through. */
+  function galleryListing(paneId: PaneId):
+    | {
+        readonly viewer: ShellViewer;
+        readonly source: TabProjection;
+        readonly sourcePaneId: PaneId;
+      }
+    | undefined {
     const pane = shellState.workspace?.panesById[paneId];
     const viewer =
       pane === undefined ? undefined : shellState.viewerByTab.get(tabKey(paneId, pane.activeTabId));
     const viewerTab = pane?.tabsById[pane.activeTabId];
     if (pane === undefined || viewer === undefined || viewerTab === undefined) return undefined;
     if (!isGalleryEntry(viewer.state.entry)) return undefined;
-    const source = listingTabOf(pane, viewerTab);
-    return source === undefined ? undefined : { viewer, source };
+    const listing = listingTabOf(paneId, viewerTab, viewer.state.entry);
+    return listing === undefined
+      ? undefined
+      : { viewer, source: listing.tab, sourcePaneId: listing.paneId };
   }
 
   function warmNeighbours(paneId: PaneId): void {
@@ -327,12 +358,11 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     const pane = shellState.workspace?.panesById[paneId];
     const viewerTab = pane?.tabsById[viewerTabId];
     if (pane === undefined || viewerTab === undefined) return;
-    const source = listingTabOf(pane, viewerTab);
-    if (source === undefined) return;
     // Only a gallery item that the folder actually lists; other viewers leave the cursor alone.
     if (!isGalleryEntry(entry)) return;
-    if (!core.visibleEntries(paneId, source).some((candidate) => candidate.id === entry.id)) return;
-    const key = tabKey(paneId, source.id);
+    const listing = listingTabOf(paneId, viewerTab, entry);
+    if (listing === undefined) return;
+    const key = tabKey(listing.paneId, listing.tab.id);
     const existing = shellState.selections.get(key);
     const keepsSelection = (existing?.selectedEntryIds.length ?? 0) > 1;
     shellState.selections.set(key, {
