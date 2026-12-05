@@ -4687,3 +4687,4 @@ export const es = {
     applied: '«{name}»: {count} operaciones iniciadas.',
   },
 } as const satisfies LocalisedCatalogue<EnglishCatalogue>;
+    rewindTooltip: 'Restaurar los archivos que cambió el asistente',

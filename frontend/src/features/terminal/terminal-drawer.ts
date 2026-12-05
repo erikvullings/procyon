@@ -14,6 +14,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { type IDecoration, type IMarker, Terminal } from '@xterm/xterm';
 import m, { type FactoryComponent } from 'mithril';
 import {
+  arrowBackUpIcon,
   copyIcon,
   cornerDownLeftIcon,
   helpIcon,
@@ -3087,6 +3088,22 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
         : undefined,
       offerFix(live) && (chatting || live.markSeen)
         ? shortcutButton(t('terminal', 'blockFix'), chordLabel('F'), () => fix(live))
+        : undefined,
+      chatting || live.assistActive
+        ? m(
+            'button.fm-terminal-status-button',
+            {
+              type: 'button',
+              'aria-label': t('terminal', 'rewindTooltip'),
+              ...tooltipEvents(() => t('terminal', 'rewindTooltip'), 'above-left'),
+              // Lists the turns that changed files; `/rewind N` puts one back.
+              onclick: () => {
+                hideTip();
+                runAsyncCommand(live, '/rewind', () => rewindFiles(live, ''));
+              },
+            },
+            arrowBackUpIcon({ size: 14 }),
+          )
         : undefined,
       currentAttrs?.onSaveAsNote !== undefined && (chatting || live.assistActive)
         ? m(

@@ -4745,3 +4745,4 @@ export const de = {
     applied: '„{name}“: {count} Vorgänge gestartet.',
   },
 } as const satisfies LocalisedCatalogue<EnglishCatalogue>;
+    rewindTooltip: 'Vom Assistenten geänderte Dateien zurücksetzen',

@@ -4561,3 +4561,4 @@ export const en = {
 
 /** Canonical translation groups and keys. Values remain locale-specific. */
 export type EnglishCatalogue = typeof en;
+    rewindTooltip: 'Put back files the assistant changed',

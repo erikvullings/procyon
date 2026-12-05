@@ -4682,3 +4682,4 @@ export const it = {
     applied: '«{name}»: {count} operazioni avviate.',
   },
 } as const satisfies LocalisedCatalogue<EnglishCatalogue>;
+    rewindTooltip: "Ripristina i file modificati dall'assistente",

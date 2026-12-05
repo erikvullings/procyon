@@ -4689,3 +4689,4 @@ export const nl = {
     applied: '“{name}”: {count} bewerkingen gestart.',
   },
 } as const satisfies LocalisedCatalogue<EnglishCatalogue>;
+    rewindTooltip: 'Door de assistent gewijzigde bestanden terugzetten',

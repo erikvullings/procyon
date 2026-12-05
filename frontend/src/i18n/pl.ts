@@ -4651,3 +4651,4 @@ export const pl = {
     applied: '„{name}”: rozpoczęto operacje ({count}).',
   },
 } as const satisfies LocalisedCatalogue<EnglishCatalogue>;
+    rewindTooltip: 'Przywróć pliki zmienione przez asystenta',

@@ -4729,3 +4729,4 @@ export const fr = {
     applied: '« {name} » : {count} opérations lancées.',
   },
 } as const satisfies LocalisedCatalogue<EnglishCatalogue>;
+    rewindTooltip: "Rétablir les fichiers modifiés par l'assistant",
