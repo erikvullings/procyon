@@ -1,0 +1,60 @@
+[package]
+name = "fm-knowledge"
+description = "The optional semantic subsystem: library consent, indexing, OCR remediation, components, and knowledge models."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+default = []
+# Evaluation and qualification harnesses. Nothing at runtime uses them, so application and
+# release builds leave them out. Tests and examples enable them through the self
+# dev-dependency below.
+evaluation = []
+# Runs the knowledge-retrieval evaluation over the real native Zvec dense and full-text indexes.
+zvec = ["evaluation", "fm-semantic-worker/zvec"]
+
+[dependencies]
+async-trait.workspace = true
+fm-domain.workspace = true
+fm-events.workspace = true
+fm-llm.workspace = true
+fm-platform.workspace = true
+fm-semantic-components.workspace = true
+fm-semantic-conversion.workspace = true
+fm-semantic-docling.workspace = true
+fm-semantic-library.workspace = true
+fm-semantic-protocol.workspace = true
+fm-semantic-worker.workspace = true
+fm-settings.workspace = true
+fm-transport-dto.workspace = true
+fm-vcs-status.workspace = true
+fm-vfs.workspace = true
+fm-vfs-local.workspace = true
+lopdf.workspace = true
+serde.workspace = true
+chrono.workspace = true
+image.workspace = true
+quick-xml.workspace = true
+zip.workspace = true
+ferrodoc.workspace = true
+percent-encoding.workspace = true
+url.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "sync", "time"] }
+tokio-util = { workspace = true, features = ["io-util"] }
+tempfile.workspace = true
+tracing.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
+
+# Enables `evaluation` for tests and examples only, never for a plain library or release build.
+fm-knowledge = { path = ".", features = ["evaluation"] }
+
+[lints]
+workspace = true

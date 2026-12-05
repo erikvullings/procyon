@@ -1591,7 +1591,7 @@ pub fn release_candidate_fingerprint() -> String {
         ),
         (
             "application/evaluate_semantic_production.rs",
-            include_bytes!("../examples/evaluate_semantic_production.rs"),
+            include_bytes!("../../fm-application/examples/evaluate_semantic_production.rs"),
         ),
         (
             "components/catalog.rs",
@@ -2635,7 +2635,7 @@ mod tests {
     #[test]
     fn repository_corpus_is_current_but_historical_release_report_is_not() {
         let corpus = ProductionEvaluationCorpus::parse(include_str!(
-            "../tests/fixtures/semantic-evaluation-v1.json"
+            "../../fm-application/tests/fixtures/semantic-evaluation-v1.json"
         ))
         .expect("task-0188 production corpus");
         assert_eq!(corpus.cases.len(), 12);

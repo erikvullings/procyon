@@ -250,7 +250,7 @@ struct RegistryState {
 }
 
 /// A job claimed by the background processor for execution.
-pub(crate) struct ClaimedOcrJob {
+pub struct ClaimedOcrJob {
     pub(crate) id: OcrRemediationJobId,
     pub(crate) targets: Vec<OcrRemediationTarget>,
     pub(crate) cancellation: CancellationToken,

@@ -5,6 +5,16 @@
 //! primitives. Both the Axum host and the Tauri host are thin adapters over
 //! this crate, which is what guarantees the two behave identically.
 
+pub use fm_knowledge::{
+    KnowledgeError, Rejection, corpus_theme_export, corpus_themes, document_conversion,
+    document_summary, knowledge, knowledge_answer, knowledge_dsl, knowledge_evidence_cache,
+    knowledge_mapping, knowledge_release, knowledge_search, knowledge_service, rag,
+    rag_query_planning, rejection, semantic, semantic_components, semantic_hardening,
+    semantic_indexing, semantic_ingestion, semantic_library, semantic_model_change, semantic_ocr,
+    semantic_ocr_mapping, semantic_residency, semantic_vocabulary,
+};
+#[cfg(feature = "evaluation")]
+pub use fm_knowledge::{knowledge_evaluation, semantic_evaluation, semantic_production_evaluation};
 mod action;
 mod action_invoker;
 mod agent_host;
@@ -17,15 +27,11 @@ mod chat_conversations;
 mod checksum_coordinator;
 mod connection_facade;
 mod content_streaming;
-pub mod corpus_theme_export;
-pub mod corpus_themes;
 pub mod diagnostics;
 mod directory;
 mod disk_usage;
 mod disk_usage_cleanup;
 mod disk_usage_coordinator;
-mod document_conversion;
-pub mod document_summary;
 mod docx_preview;
 mod error;
 mod file_assistant;
@@ -46,15 +52,8 @@ mod image_metadata;
 mod image_metadata_edit;
 mod image_prompts;
 mod image_summary;
-pub mod knowledge;
-mod knowledge_answer;
-pub mod knowledge_dsl;
-pub mod knowledge_evaluation;
-mod knowledge_evidence_cache;
-mod knowledge_mapping;
-pub mod knowledge_release;
-pub mod knowledge_search;
-mod knowledge_service;
+#[cfg(test)]
+mod knowledge_service_tests;
 mod link_doctor;
 mod link_extract;
 mod link_operation;
@@ -63,7 +62,8 @@ mod map_tiles;
 mod mcp;
 pub mod media_stream;
 pub mod model_thinking;
-pub mod rejection;
+pub mod semantic_component_mapping;
+pub mod semantic_library_mapping;
 mod split_combine;
 mod split_manifest;
 mod toolbar_layout;
@@ -86,26 +86,9 @@ mod path_expansion;
 mod platform_mapping;
 mod plugin_manager;
 mod pptx_preview;
-pub mod rag;
-mod rag_query_planning;
 mod remote_terminal;
 mod s3;
 mod search_comparison_coordinator;
-pub mod semantic;
-pub mod semantic_component_mapping;
-pub mod semantic_components;
-pub mod semantic_evaluation;
-pub mod semantic_hardening;
-pub mod semantic_indexing;
-pub mod semantic_ingestion;
-pub mod semantic_library;
-pub mod semantic_library_mapping;
-pub mod semantic_model_change;
-pub mod semantic_ocr;
-pub mod semantic_ocr_mapping;
-pub mod semantic_production_evaluation;
-mod semantic_residency;
-pub mod semantic_vocabulary;
 mod service;
 mod service_config;
 mod settings_mapping;
@@ -126,10 +109,9 @@ pub mod workspace;
 
 pub use action::{ActionRegistry, DuplicateActionId};
 pub use directory::DirectoryService;
-pub use error::ApplicationError;
+pub use error::{ApplicationError, RejectionExt};
 pub use fm_ssh::{RemoteShellChannel, RemoteShellEvent, RemoteShellReader, RemoteShellWriter};
 pub use plugin_manager::PluginPanel;
-pub use rejection::Rejection;
 pub use service::FileManagerService;
 pub use service_config::ServiceConfig;
 pub use watched_folders::{CleanupMove, CleanupPreview};

@@ -11,6 +11,7 @@ use crate::image_generation::ImageGenerationError;
 use crate::llm_profiles::LlmProfileError;
 use crate::rejection::{Rejection, reason};
 use crate::workspace::WorkspaceError;
+use fm_knowledge::KnowledgeError;
 
 /// Failure modes the application service layer can report to a host.
 ///
@@ -304,60 +305,7 @@ impl From<ConnectionError> for ApplicationError {
 
 impl From<LlmProfileError> for ApplicationError {
     fn from(error: LlmProfileError) -> Self {
-        match error {
-            LlmProfileError::NotFound => Self::NotFound,
-            LlmProfileError::InvalidConfiguration => {
-                Rejection::new(reason::LLM_PROFILE_INVALID, "LLM profile failed validation").into()
-            }
-            LlmProfileError::PolicyDenied => Self::PermissionDenied,
-            LlmProfileError::RoleNotAssigned => Rejection::new(
-                reason::LLM_ROLE_NOT_ASSIGNED,
-                "no AI endpoint is assigned to this role",
-            )
-            .into(),
-            LlmProfileError::CloudEmbeddingNotAllowed => Rejection::new(
-                reason::LLM_CLOUD_EMBEDDING_NOT_ALLOWED,
-                "cloud use must be allowed for this role before its endpoint can be used",
-            )
-            .into(),
-            LlmProfileError::CloudImageNotAllowed => Rejection::new(
-                reason::LLM_CLOUD_IMAGE_NOT_ALLOWED,
-                "cloud use must be allowed for the image role before its endpoint can be used",
-            )
-            .into(),
-            LlmProfileError::ConsentRequired(host) => Rejection::new(
-                reason::CLOUD_CONSENT_REQUIRED,
-                format!("cloud consent is required before using {host}"),
-            )
-            .with("host", host)
-            .into(),
-            // Not `InvalidCredential`, whose message talks about an archive password.
-            LlmProfileError::Authentication => Rejection::new(
-                reason::LLM_AUTHENTICATION,
-                "the AI service requires a valid API key",
-            )
-            .into_platform(),
-            LlmProfileError::Cancelled => Self::OperationCancelled,
-            LlmProfileError::Credential => Self::CredentialRequired,
-            LlmProfileError::ModelUnavailable => Rejection::new(
-                reason::LLM_MODEL_UNAVAILABLE,
-                "the configured LLM model is unavailable",
-            )
-            .into(),
-            LlmProfileError::Timeout => {
-                Rejection::new(reason::LLM_TIMEOUT, error.to_string()).into_platform()
-            }
-            LlmProfileError::Tls => {
-                Rejection::new(reason::LLM_TLS, error.to_string()).into_platform()
-            }
-            LlmProfileError::MalformedResponse | LlmProfileError::ReplyCutOff => {
-                Rejection::new(reason::LLM_MALFORMED_RESPONSE, error.to_string()).into_platform()
-            }
-            LlmProfileError::Transport => {
-                Rejection::new(reason::LLM_TRANSPORT, error.to_string()).into_platform()
-            }
-            LlmProfileError::Persistence => Self::Internal,
-        }
+        KnowledgeError::from(error).into()
     }
 }
 
@@ -454,6 +402,47 @@ impl From<ImageGenerationError> for ApplicationError {
             .into(),
             ImageGenerationError::Cancelled => Self::OperationCancelled,
         }
+    }
+}
+
+impl From<Rejection> for ApplicationError {
+    fn from(rejection: Rejection) -> Self {
+        Self::Rejected(rejection)
+    }
+}
+
+impl From<KnowledgeError> for ApplicationError {
+    fn from(error: KnowledgeError) -> Self {
+        match error {
+            KnowledgeError::NotFound => Self::NotFound,
+            KnowledgeError::PermissionDenied => Self::PermissionDenied,
+            KnowledgeError::InvalidRequest(message) => Self::InvalidRequest(message),
+            KnowledgeError::Rejected(rejection) => Self::Rejected(rejection),
+            KnowledgeError::PlatformFailed(rejection) => Self::PlatformFailed(rejection),
+            KnowledgeError::ProviderUnavailable => Self::ProviderUnavailable,
+            KnowledgeError::OperationCancelled => Self::OperationCancelled,
+            KnowledgeError::KnowledgeEvidenceRefreshRequired {
+                evidence_fingerprint,
+            } => Self::KnowledgeEvidenceRefreshRequired {
+                evidence_fingerprint,
+            },
+            KnowledgeError::Provider(error) => Self::from(error),
+            KnowledgeError::CredentialRequired => Self::CredentialRequired,
+            KnowledgeError::Internal => Self::Internal,
+        }
+    }
+}
+
+/// Reports a [`Rejection`] as an application-level platform failure.
+pub trait RejectionExt {
+    /// Reports the rejection as a platform/provider failure (`platformOperationFailed`).
+    #[must_use]
+    fn into_platform(self) -> ApplicationError;
+}
+
+impl RejectionExt for Rejection {
+    fn into_platform(self) -> ApplicationError {
+        ApplicationError::PlatformFailed(self)
     }
 }
 

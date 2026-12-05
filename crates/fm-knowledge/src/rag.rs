@@ -1,4 +1,8 @@
 //! Host-owned grounded retrieval, generation, and conversation persistence.
+#![allow(
+    missing_docs,
+    reason = "records and errors moved verbatim from fm-application; documented where they are consumed"
+)]
 
 use std::collections::{BTreeSet, HashMap};
 use std::fmt::Write;
@@ -21,11 +25,9 @@ use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use crate::error::ApplicationError;
-use crate::llm_profiles::locality_to_dto;
-use crate::llm_profiles::{
-    EndpointLocality, LlmProfileError, LlmProfileService, normalize_endpoint_locality,
-};
+use crate::error::KnowledgeError;
+use crate::llm_gateway::KnowledgeLlm;
+use crate::llm_gateway::locality_to_dto;
 use crate::rag_query_planning::{
     FUSION_VERSION, QUERY_PLANNER_VERSION, RagQueryPlan, fuse_ranked_chunks, pack_ranked_chunks,
     parse_planner_response,
@@ -39,6 +41,7 @@ use crate::semantic::{
 use crate::semantic_library::{
     RagScopeSelection, SemanticAccessContext, SemanticLibraryError, SemanticLibraryService,
 };
+use fm_llm::{EndpointLocality, LlmProfileError};
 use fm_llm::{LlmChatGeneration, ReplyFormat};
 use fm_transport_dto::{
     DeleteRagConversationRequestDto, GenerateRagAnswerRequestDto, GenerateRagAnswerResponseDto,
@@ -913,13 +916,13 @@ impl RagCoordinator {
 
     /// Sets the file explicitly saved conversations are persisted to.
     #[must_use]
-    pub(crate) fn with_conversation_path(mut self, path: PathBuf) -> Self {
+    pub fn with_conversation_path(mut self, path: PathBuf) -> Self {
         self.conversation_path = path;
         self
     }
 
     /// Swaps the retrieval capability while keeping conversations and their path.
-    pub(crate) fn set_retrieval(&mut self, retrieval: Arc<dyn RagRetrievalCapability>) {
+    pub fn set_retrieval(&mut self, retrieval: Arc<dyn RagRetrievalCapability>) {
         self.retrieval = retrieval;
     }
 
@@ -928,7 +931,7 @@ impl RagCoordinator {
         &self,
         request: AuthorizedRagRequest,
         profile_id: Uuid,
-        profiles: &LlmProfileService,
+        profiles: &dyn KnowledgeLlm,
         cancellation: &CancellationToken,
     ) -> Result<RagPreview, RagError> {
         validate_question(&request.question)?;
@@ -997,7 +1000,7 @@ impl RagCoordinator {
         question: &str,
         strategy: RagRetrievalStrategy,
         profile_id: Uuid,
-        profiles: &LlmProfileService,
+        profiles: &dyn KnowledgeLlm,
         cancellation: &CancellationToken,
     ) -> Result<RagQueryPlan, RagError> {
         if strategy == RagRetrievalStrategy::SingleQuery {
@@ -1065,7 +1068,7 @@ impl RagCoordinator {
     pub async fn generate(
         &self,
         request: GenerateRagAnswer,
-        profiles: &LlmProfileService,
+        profiles: &dyn KnowledgeLlm,
         cancellation: &CancellationToken,
     ) -> Result<Vec<RagAnswerEvent>, RagError> {
         validate_question(&request.authorized.question)?;
@@ -1158,7 +1161,7 @@ impl RagCoordinator {
 fn preview_from_context(
     request: AuthorizedRagRequest,
     profile_id: Uuid,
-    profile: &crate::llm_profiles::LlmProfile,
+    profile: &crate::llm_gateway::GenerationProfile,
     mut context: RagContext,
     plan: RagQueryPlan,
 ) -> Result<RagPreview, RagError> {
@@ -1187,7 +1190,7 @@ fn preview_from_context(
         scope: request.scope,
         profile_id,
         profile_name: profile.name.clone(),
-        locality: normalize_endpoint_locality(&profile.base_url).map_err(map_profile_error)?,
+        locality: profile.locality,
         evidence_tokens: context.token_count,
         evidence,
         coverage: request.coverage,
@@ -1243,7 +1246,7 @@ struct PromptEvidence<'a> {
 /// capabilities (task 0207's optional knowledge answer) reuse it and append
 /// their own typed, non-user-authored framing rather than restating it, so the
 /// safety wording can never drift between generation paths.
-pub(crate) fn grounded_system_prompt(allow_model_knowledge: bool) -> String {
+pub fn grounded_system_prompt(allow_model_knowledge: bool) -> String {
     let grounding = if allow_model_knowledge {
         "You may use general model knowledge, but explicitly label every model-only claim as \
          [MODEL]. Library-backed claims must cite one or more supplied labels."
@@ -1267,7 +1270,7 @@ struct GeneratedRagResponse {
     answer: String,
 }
 
-pub(crate) fn parse_generated_answer(value: &str) -> Result<String, RagError> {
+pub fn parse_generated_answer(value: &str) -> Result<String, RagError> {
     if !value.trim_start().starts_with('{') {
         return Ok(value.to_owned());
     }
@@ -1279,7 +1282,7 @@ pub(crate) fn parse_generated_answer(value: &str) -> Result<String, RagError> {
     Ok(response.answer)
 }
 
-pub(crate) fn normalize_citation_references<'label>(
+pub fn normalize_citation_references<'label>(
     mut text: String,
     labels: impl IntoIterator<Item = &'label str>,
 ) -> String {
@@ -1483,7 +1486,7 @@ pub enum RagError {
     /// The model provider failed in a way the user can act on (model not installed, endpoint
     /// unreachable, timeout, ...).
     #[error("grounded Ask generation failed at the model provider")]
-    Provider(crate::llm_profiles::LlmTestErrorCategory),
+    Provider(fm_llm::LlmTestErrorCategory),
     /// Operation was cancelled.
     #[error("grounded Ask was cancelled")]
     Cancelled,
@@ -1497,7 +1500,7 @@ pub enum RagError {
 
 // --- Conversions (folded from `rag_mapping`) ---
 
-pub(crate) const fn strategy_from_dto(strategy: RagRetrievalStrategyDto) -> RagRetrievalStrategy {
+pub const fn strategy_from_dto(strategy: RagRetrievalStrategyDto) -> RagRetrievalStrategy {
     match strategy {
         RagRetrievalStrategyDto::SingleQuery => RagRetrievalStrategy::SingleQuery,
         RagRetrievalStrategyDto::MultiQuery => RagRetrievalStrategy::MultiQuery,
@@ -1523,7 +1526,7 @@ const fn fallback_to_dto(reason: RagPlanningFallbackReason) -> RagPlanningFallba
     }
 }
 
-pub(crate) fn scope_from_dto(scope: &RagScopeDto) -> RagScope {
+pub fn scope_from_dto(scope: &RagScopeDto) -> RagScope {
     match scope.kind {
         RagScopeKindDto::EntireLibrary => RagScope::EntireLibrary {
             label: scope.label.clone(),
@@ -1543,7 +1546,7 @@ pub(crate) fn scope_from_dto(scope: &RagScopeDto) -> RagScope {
     }
 }
 
-pub(crate) fn scope_to_dto(scope: RagScope, workspace_id: uuid::Uuid) -> RagScopeDto {
+pub fn scope_to_dto(scope: RagScope, workspace_id: uuid::Uuid) -> RagScopeDto {
     let (kind, label) = match scope {
         RagScope::EntireLibrary { label } => (RagScopeKindDto::EntireLibrary, label),
         RagScope::SelectedFiles { label } => (RagScopeKindDto::SelectedFiles, label),
@@ -1562,7 +1565,7 @@ pub(crate) fn scope_to_dto(scope: RagScope, workspace_id: uuid::Uuid) -> RagScop
     }
 }
 
-pub(crate) fn preview_to_dto(preview: RagPreview, scope: RagScopeDto) -> RagPreviewDto {
+pub fn preview_to_dto(preview: RagPreview, scope: RagScopeDto) -> RagPreviewDto {
     RagPreviewDto {
         retrieval_fingerprint: preview.retrieval_fingerprint,
         scope,
@@ -1605,7 +1608,7 @@ pub(crate) fn preview_to_dto(preview: RagPreview, scope: RagScopeDto) -> RagPrev
     }
 }
 
-pub(crate) fn answer_to_dto(answer: RagAnswer) -> RagAnswerDto {
+pub fn answer_to_dto(answer: RagAnswer) -> RagAnswerDto {
     RagAnswerDto {
         text: answer.text,
         citations: answer
@@ -1624,10 +1627,7 @@ pub(crate) fn answer_to_dto(answer: RagAnswer) -> RagAnswerDto {
     }
 }
 
-pub(crate) fn events_to_dto(
-    events: Vec<RagAnswerEvent>,
-    scope: &RagScopeDto,
-) -> Vec<RagAnswerEventDto> {
+pub fn events_to_dto(events: Vec<RagAnswerEvent>, scope: &RagScopeDto) -> Vec<RagAnswerEventDto> {
     events
         .into_iter()
         .map(|event| match event {
@@ -1642,7 +1642,7 @@ pub(crate) fn events_to_dto(
         .collect()
 }
 
-pub(crate) fn saved_to_dto(
+pub fn saved_to_dto(
     saved: SavedRagConversation,
     workspace_id: uuid::Uuid,
 ) -> SavedRagConversationDto {
@@ -1664,35 +1664,33 @@ pub(crate) fn saved_to_dto(
     }
 }
 
-pub(crate) fn rag_error_to_application(error: RagError) -> ApplicationError {
+pub fn rag_error_to_application(error: RagError) -> KnowledgeError {
     match error {
-        RagError::Unavailable | RagError::ProfileUnavailable => {
-            ApplicationError::ProviderUnavailable
-        }
+        RagError::Unavailable | RagError::ProfileUnavailable => KnowledgeError::ProviderUnavailable,
         RagError::InvalidRequest | RagError::StaleConfirmation => {
-            ApplicationError::InvalidRequest(error.to_string())
+            KnowledgeError::InvalidRequest(error.to_string())
         }
-        RagError::Cancelled => ApplicationError::OperationCancelled,
-        RagError::ConsentRequired => ApplicationError::PermissionDenied,
+        RagError::Cancelled => KnowledgeError::OperationCancelled,
+        RagError::ConsentRequired => KnowledgeError::PermissionDenied,
         RagError::Provider(category) => category.into_error().into(),
         RagError::RetrievalFailed
         | RagError::GenerationFailed
         | RagError::Persistence
-        | RagError::Serialization(_) => ApplicationError::Internal,
+        | RagError::Serialization(_) => KnowledgeError::Internal,
     }
 }
 
 impl RagCoordinator {
     /// Authorizes and previews one Ask request without contacting a provider.
-    pub(crate) async fn preview_request(
+    pub async fn preview_request(
         &self,
         library: &SemanticLibraryService,
         workspace_id: Uuid,
         access: &SemanticAccessContext,
         request: PreviewRagRequestDto,
-        profiles: &LlmProfileService,
+        profiles: &dyn KnowledgeLlm,
         cancellation: &CancellationToken,
-    ) -> Result<RagPreviewDto, ApplicationError> {
+    ) -> Result<RagPreviewDto, KnowledgeError> {
         let scope = request.scope;
         let authorized = resolve_rag_request(
             library,
@@ -1709,15 +1707,15 @@ impl RagCoordinator {
     }
 
     /// Authorizes one Ask request, generates a grounded answer and keeps the turn in memory.
-    pub(crate) async fn answer_request(
+    pub async fn answer_request(
         &self,
         library: &SemanticLibraryService,
         workspace_id: Uuid,
         access: &SemanticAccessContext,
         request: GenerateRagAnswerRequestDto,
-        profiles: &LlmProfileService,
+        profiles: &dyn KnowledgeLlm,
         cancellation: &CancellationToken,
-    ) -> Result<GenerateRagAnswerResponseDto, ApplicationError> {
+    ) -> Result<GenerateRagAnswerResponseDto, KnowledgeError> {
         let scope = request.scope.clone();
         let strategy = strategy_from_dto(request.retrieval_strategy);
         let authorized = resolve_rag_request(
@@ -1734,7 +1732,7 @@ impl RagCoordinator {
         let existing = self
             .ephemeral
             .lock()
-            .map_err(|_| ApplicationError::Internal)?
+            .map_err(|_| KnowledgeError::Internal)?
             .get(&conversation_id)
             .cloned();
         let history = match &existing {
@@ -1792,7 +1790,7 @@ impl RagCoordinator {
             });
             self.ephemeral
                 .lock()
-                .map_err(|_| ApplicationError::Internal)?
+                .map_err(|_| KnowledgeError::Internal)?
                 .insert(conversation_id, conversation);
         }
         Ok(GenerateRagAnswerResponseDto {
@@ -1802,22 +1800,22 @@ impl RagCoordinator {
     }
 
     /// Persists a conversation this process authored for the caller's tenant.
-    pub(crate) fn save_conversation(
+    pub fn save_conversation(
         &self,
         access: &SemanticAccessContext,
         request: SaveRagConversationRequestDto,
-    ) -> Result<SavedRagConversationDto, ApplicationError> {
+    ) -> Result<SavedRagConversationDto, KnowledgeError> {
         let tenant_id = access
             .tenant_id()
-            .map_err(|_| ApplicationError::PermissionDenied)?;
+            .map_err(|_| KnowledgeError::PermissionDenied)?;
         let conversation = self
             .ephemeral
             .lock()
-            .map_err(|_| ApplicationError::Internal)?
+            .map_err(|_| KnowledgeError::Internal)?
             .get(&request.conversation_id)
             .filter(|conversation| conversation.tenant_id == tenant_id)
             .cloned()
-            .ok_or(ApplicationError::NotFound)?;
+            .ok_or(KnowledgeError::NotFound)?;
         RagConversationStore::open(&self.conversation_path)
             .map_err(rag_error_to_application)?
             .save(conversation)
@@ -1826,14 +1824,14 @@ impl RagCoordinator {
     }
 
     /// Lists the saved conversations of the caller's tenant.
-    pub(crate) fn list_saved_conversations(
+    pub fn list_saved_conversations(
         &self,
         access: &SemanticAccessContext,
         workspace_id: Uuid,
-    ) -> Result<Vec<SavedRagConversationDto>, ApplicationError> {
+    ) -> Result<Vec<SavedRagConversationDto>, KnowledgeError> {
         let tenant_id = access
             .tenant_id()
-            .map_err(|_| ApplicationError::PermissionDenied)?;
+            .map_err(|_| KnowledgeError::PermissionDenied)?;
         RagConversationStore::open(&self.conversation_path)
             .map_err(rag_error_to_application)?
             .list(&tenant_id)
@@ -1847,14 +1845,14 @@ impl RagCoordinator {
     }
 
     /// Deletes one saved conversation owned by the caller's tenant.
-    pub(crate) fn delete_conversation(
+    pub fn delete_conversation(
         &self,
         access: &SemanticAccessContext,
         request: DeleteRagConversationRequestDto,
-    ) -> Result<(), ApplicationError> {
+    ) -> Result<(), KnowledgeError> {
         let tenant_id = access
             .tenant_id()
-            .map_err(|_| ApplicationError::PermissionDenied)?;
+            .map_err(|_| KnowledgeError::PermissionDenied)?;
         let removed = RagConversationStore::open(&self.conversation_path)
             .map_err(rag_error_to_application)?
             .delete(&tenant_id, request.conversation_id)
@@ -1862,7 +1860,7 @@ impl RagCoordinator {
         if removed {
             Ok(())
         } else {
-            Err(ApplicationError::NotFound)
+            Err(KnowledgeError::NotFound)
         }
     }
 }
@@ -1874,16 +1872,16 @@ fn check_conversation_unchanged(
     scope: &RagScope,
     request: &GenerateRagAnswerRequestDto,
     strategy: RagRetrievalStrategy,
-) -> Result<(), ApplicationError> {
+) -> Result<(), KnowledgeError> {
     if conversation.tenant_id != tenant_id {
-        return Err(ApplicationError::PermissionDenied);
+        return Err(KnowledgeError::PermissionDenied);
     }
     if conversation.profile_id != request.profile_id
         || &conversation.scope != scope
         || conversation.model_knowledge_allowed != request.allow_model_knowledge
         || conversation.retrieval_strategy != strategy
     {
-        return Err(ApplicationError::from(Rejection::new(
+        return Err(KnowledgeError::from(Rejection::new(
             reason::CONVERSATION_IMMUTABLE,
             "conversation profile, scope, and knowledge mode cannot change",
         )));
@@ -1899,7 +1897,7 @@ fn resolve_rag_request(
     question: String,
     scope: &RagScopeDto,
     retrieval_strategy: RagRetrievalStrategy,
-) -> Result<AuthorizedRagRequest, ApplicationError> {
+) -> Result<AuthorizedRagRequest, KnowledgeError> {
     let selection = rag_scope_selection(scope)?;
     let resolved = library
         .resolve_rag_scope(
@@ -1916,12 +1914,12 @@ fn resolve_rag_request(
         .allowed_source_ids
         .is_empty()
     {
-        return Err(ApplicationError::NotFound);
+        return Err(KnowledgeError::NotFound);
     }
     let indexed = resolved.eligible.saturating_sub(resolved.unavailable);
     let media = library
         .status(access)
-        .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?
+        .map_err(|error| KnowledgeError::InvalidRequest(error.to_string()))?
         .gemma_media;
     Ok(AuthorizedRagRequest {
         question,
@@ -1941,18 +1939,16 @@ fn resolve_rag_request(
     })
 }
 
-fn library_error_to_application(error: SemanticLibraryError) -> ApplicationError {
+fn library_error_to_application(error: SemanticLibraryError) -> KnowledgeError {
     match error {
-        SemanticLibraryError::Unavailable => ApplicationError::ProviderUnavailable,
-        SemanticLibraryError::AuthorityDenied { .. } => ApplicationError::PermissionDenied,
-        _ => ApplicationError::InvalidRequest(error.to_string()),
+        SemanticLibraryError::Unavailable => KnowledgeError::ProviderUnavailable,
+        SemanticLibraryError::AuthorityDenied { .. } => KnowledgeError::PermissionDenied,
+        _ => KnowledgeError::InvalidRequest(error.to_string()),
     }
 }
 
 /// Maps a visible semantic scope to the host-side selection that is authorized.
-pub(crate) fn rag_scope_selection(
-    scope: &RagScopeDto,
-) -> Result<RagScopeSelection, ApplicationError> {
+pub fn rag_scope_selection(scope: &RagScopeDto) -> Result<RagScopeSelection, KnowledgeError> {
     Ok(match scope.kind {
         RagScopeKindDto::EntireLibrary => RagScopeSelection::EntireLibrary,
         RagScopeKindDto::SelectedFiles => {
@@ -1962,7 +1958,7 @@ pub(crate) fn rag_scope_selection(
                     .iter()
                     .any(|target| target.workspace_id != scope.workspace_id)
             {
-                return Err(ApplicationError::from(Rejection::new(
+                return Err(KnowledgeError::from(Rejection::new(
                     reason::SCOPE_INVALID,
                     "selected-file Ask scope is invalid",
                 )));
@@ -1980,7 +1976,7 @@ pub(crate) fn rag_scope_selection(
                 .folder
                 .clone()
                 .ok_or_else(|| {
-                    ApplicationError::from(Rejection::new(
+                    KnowledgeError::from(Rejection::new(
                         reason::SCOPE_FOLDER_REQUIRED,
                         "current-folder Ask scope requires a folder",
                     ))
@@ -1989,7 +1985,7 @@ pub(crate) fn rag_scope_selection(
         ),
         RagScopeKindDto::SemanticResults => {
             if scope.semantic_source_ids.is_empty() {
-                return Err(ApplicationError::from(Rejection::new(
+                return Err(KnowledgeError::from(Rejection::new(
                     reason::SCOPE_EMPTY,
                     "semantic-result Ask scope is empty",
                 )));
@@ -1998,7 +1994,7 @@ pub(crate) fn rag_scope_selection(
         }
         RagScopeKindDto::EnrolledRoots => {
             if scope.enrolled_root_ids.is_empty() {
-                return Err(ApplicationError::from(Rejection::new(
+                return Err(KnowledgeError::from(Rejection::new(
                     reason::SCOPE_EMPTY,
                     "enrolled-root Ask scope is empty",
                 )));
@@ -2010,7 +2006,7 @@ pub(crate) fn rag_scope_selection(
                     .map(|value| crate::semantic_library::parse_semantic_root_id(value))
                     .collect::<Result<Vec<_>, _>>()
                     .map_err(|_| {
-                        ApplicationError::from(Rejection::new(
+                        KnowledgeError::from(Rejection::new(
                             reason::SCOPE_ROOT_INVALID,
                             "invalid root id",
                         ))
@@ -2024,16 +2020,14 @@ pub(crate) fn rag_scope_selection(
 mod tests {
     use std::collections::{BTreeMap, BTreeSet};
 
-    use fm_credentials::InMemoryCredentialStore;
     use fm_semantic_worker::rag_retrieval::{RagContextChunk, RagRetrievalPolicy};
     use fm_semantic_worker::semantic_storage::{QueryEvidence, QueryFilters};
-    use fm_settings::SettingsStore;
     use tempfile::tempdir;
 
-    use crate::llm_profiles::LlmHostPolicy;
     use crate::semantic::{
         DocumentId, DocumentIngestion, FakeSemanticCapability, SemanticCapability,
     };
+    use crate::test_llm::{TestProfile, TransportLlm};
     use fm_llm::{LlmProbeRequest, LlmProbeResponse, LlmProbeTransport};
 
     use super::*;
@@ -2198,17 +2192,11 @@ mod tests {
 
     #[tokio::test]
     async fn generated_json_answer_is_decoded_and_bare_citations_are_resolved() {
-        let directory = tempdir().unwrap();
-        let profiles = LlmProfileService::new(
-            SettingsStore::new(directory.path().join("settings")),
-            Arc::new(InMemoryCredentialStore::new()),
-            Arc::new(FixedAnswerTransport),
-            LlmHostPolicy::desktop(),
-        )
-        .unwrap();
-        let mut draft = LlmProfileService::presets().remove(0);
-        draft.model = "answer-model".into();
-        let profile = profiles.create(draft).await.unwrap();
+        let profiles = TransportLlm::new(Arc::new(FixedAnswerTransport));
+        let profile = profiles.add(TestProfile {
+            model: "answer-model",
+            ..TestProfile::default()
+        });
         let coordinator = RagCoordinator::new(Arc::new(FixedAnswerRetrieval));
         let question = "How do I compare two numbers greater than 10000?";
         let authorized = AuthorizedRagRequest {
@@ -2300,20 +2288,14 @@ mod tests {
 
     #[tokio::test]
     async fn multi_query_preview_plans_only_from_the_question_and_fuses_authorized_retrievals() {
-        let directory = tempdir().unwrap();
         let transport = Arc::new(PlannerTransport {
             generations: Mutex::new(Vec::new()),
         });
-        let profiles = LlmProfileService::new(
-            SettingsStore::new(directory.path().join("settings")),
-            Arc::new(InMemoryCredentialStore::new()),
-            transport.clone(),
-            LlmHostPolicy::desktop(),
-        )
-        .unwrap();
-        let mut draft = LlmProfileService::presets().remove(0);
-        draft.model = "planner-model".into();
-        let profile = profiles.create(draft).await.unwrap();
+        let profiles = TransportLlm::new(transport.clone());
+        let profile = profiles.add(TestProfile {
+            model: "planner-model",
+            ..TestProfile::default()
+        });
         let retrieval = Arc::new(RecordingRetrieval {
             questions: Mutex::new(Vec::new()),
         });

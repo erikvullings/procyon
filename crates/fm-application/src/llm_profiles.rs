@@ -56,7 +56,6 @@ use fm_transport_dto::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use thiserror::Error;
 use tokio_util::sync::CancellationToken;
 use url::{Host, Url};
 use uuid::Uuid;
@@ -68,6 +67,7 @@ use fm_llm::{
     ThinkingEndpoint, ThinkingRequest, cap_model_limits, strip_reasoning,
     supports_reasoning_switch, thinking_attempts_with, validate_streaming_chat,
 };
+pub use fm_llm::{EndpointLocality, LlmProfileError, LlmTestErrorCategory};
 
 use crate::image_generation_transport::{ImageApiStyle, ImageEndpointRequest};
 
@@ -91,15 +91,6 @@ pub enum LlmApiCapability {
     /// The model reads images sent in chat messages. Set by the person; providers do not disclose it
     /// reliably, so the endpoint is never sent image bytes without it.
     Vision,
-}
-
-/// Network locality visible wherever a profile is selected. `Loopback` is the local class: the
-/// loopback interface or a private LAN address. Everything else, including host names, is `Cloud`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum EndpointLocality {
-    Loopback,
-    Cloud,
 }
 
 /// TLS constraints. Disabling certificate validation is deliberately absent.
@@ -214,41 +205,6 @@ pub struct LlmProfileDraft {
 pub enum OrphanCredentialDisposition {
     Delete,
     Retain,
-}
-
-/// Stable normalized failure classes safe for diagnostics and UI.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub enum LlmTestErrorCategory {
-    InvalidConfiguration,
-    PolicyDenied,
-    ConsentRequired,
-    Authentication,
-    ModelUnavailable,
-    Timeout,
-    Tls,
-    MalformedResponse,
-    Cancelled,
-    Transport,
-}
-
-impl LlmTestErrorCategory {
-    /// The provider failure this category stands for, for callers that keep only the content-free
-    /// category (e.g. a `Copy` answer error) but must still report the reason to the user.
-    #[must_use]
-    pub(crate) const fn into_error(self) -> LlmProfileError {
-        match self {
-            Self::InvalidConfiguration => LlmProfileError::InvalidConfiguration,
-            Self::PolicyDenied => LlmProfileError::PolicyDenied,
-            Self::Authentication => LlmProfileError::Authentication,
-            Self::ModelUnavailable => LlmProfileError::ModelUnavailable,
-            Self::Timeout => LlmProfileError::Timeout,
-            Self::Tls => LlmProfileError::Tls,
-            Self::MalformedResponse => LlmProfileError::MalformedResponse,
-            Self::Cancelled => LlmProfileError::Cancelled,
-            Self::ConsentRequired | Self::Transport => LlmProfileError::Transport,
-        }
-    }
 }
 
 /// Content-free profile test outcome.
@@ -393,82 +349,46 @@ impl LlmProfileService {
     }
 }
 
-/// Typed generation-profile failure with no response or secret content.
-#[derive(Debug, Error, PartialEq)]
-pub enum LlmProfileError {
-    #[error("invalid LLM profile configuration")]
-    InvalidConfiguration,
-    #[error("LLM profile not found")]
-    NotFound,
-    #[error("LLM credential operation failed")]
-    Credential,
-    #[error("LLM profile persistence failed")]
-    Persistence,
-    #[error("LLM endpoint denied by administrator policy")]
-    PolicyDenied,
-    #[error("cloud consent required for host {0}")]
-    ConsentRequired(String),
-    #[error("no endpoint is assigned to this role")]
-    RoleNotAssigned,
-    #[error("this role may not use a cloud endpoint until cloud use is allowed")]
-    CloudEmbeddingNotAllowed,
-    #[error("the image role may not use a cloud endpoint until cloud use is allowed for it")]
-    CloudImageNotAllowed,
-    #[error("LLM authentication failed")]
-    Authentication,
-    #[error("LLM model is unavailable")]
-    ModelUnavailable,
-    #[error("LLM request timed out")]
-    Timeout,
-    #[error("LLM TLS policy failed")]
-    Tls,
-    #[error("LLM streaming response was malformed")]
-    MalformedResponse,
-    /// The model stopped at its token limit (`finish_reason: "length"`), so the reply is cut off.
-    /// A model that reasons first may spend the whole limit before it writes.
-    #[error("the model's reply was cut off at its token limit")]
-    ReplyCutOff,
-    #[error("LLM request was cancelled")]
-    Cancelled,
-    #[error("LLM transport failed")]
-    Transport,
-}
-
-impl From<LlmError> for LlmProfileError {
-    fn from(error: LlmError) -> Self {
-        match error {
-            LlmError::InvalidConfiguration => Self::InvalidConfiguration,
-            LlmError::Authentication => Self::Authentication,
-            LlmError::ModelUnavailable => Self::ModelUnavailable,
-            LlmError::Timeout => Self::Timeout,
-            LlmError::Tls => Self::Tls,
-            LlmError::MalformedResponse => Self::MalformedResponse,
-            LlmError::ReplyCutOff => Self::ReplyCutOff,
-            LlmError::Cancelled => Self::Cancelled,
-            LlmError::Transport => Self::Transport,
-        }
+#[async_trait::async_trait]
+impl fm_knowledge::llm_gateway::KnowledgeLlm for LlmProfileService {
+    fn generation_profile(
+        &self,
+        id: Uuid,
+    ) -> Result<fm_knowledge::llm_gateway::GenerationProfile, LlmProfileError> {
+        let profile = LlmProfileService::generation_profile(self, id)?;
+        Ok(fm_knowledge::llm_gateway::GenerationProfile {
+            id: profile.id,
+            locality: normalize_endpoint_locality(&profile.base_url)?,
+            ollama: profile.preset == LlmPreset::Ollama,
+            maximum_answer_tokens: profile.advanced.maximum_answer_tokens,
+            temperature: profile.advanced.temperature,
+            redact_filenames: profile.redact_filenames,
+            name: profile.name,
+            model: profile.model,
+        })
     }
-}
 
-impl LlmProfileError {
-    #[must_use]
-    pub const fn category(&self) -> LlmTestErrorCategory {
-        match self {
-            Self::InvalidConfiguration | Self::NotFound | Self::Credential | Self::Persistence => {
-                LlmTestErrorCategory::InvalidConfiguration
-            }
-            Self::PolicyDenied | Self::CloudEmbeddingNotAllowed | Self::CloudImageNotAllowed => {
-                LlmTestErrorCategory::PolicyDenied
-            }
-            Self::ConsentRequired(_) => LlmTestErrorCategory::ConsentRequired,
-            Self::RoleNotAssigned => LlmTestErrorCategory::InvalidConfiguration,
-            Self::Authentication => LlmTestErrorCategory::Authentication,
-            Self::ModelUnavailable => LlmTestErrorCategory::ModelUnavailable,
-            Self::Timeout => LlmTestErrorCategory::Timeout,
-            Self::Tls => LlmTestErrorCategory::Tls,
-            Self::MalformedResponse | Self::ReplyCutOff => LlmTestErrorCategory::MalformedResponse,
-            Self::Cancelled => LlmTestErrorCategory::Cancelled,
-            Self::Transport => LlmTestErrorCategory::Transport,
-        }
+    async fn summary_context_window(
+        &self,
+        id: Uuid,
+        cancellation: &CancellationToken,
+    ) -> Result<(u32, bool), LlmProfileError> {
+        LlmProfileService::summary_context_window(self, id, cancellation).await
+    }
+
+    async fn supports_vision(&self, id: Uuid, cancellation: &CancellationToken) -> bool {
+        self.model_capabilities(id, cancellation)
+            .await
+            .map(|capabilities| capabilities.vision)
+            .unwrap_or(false)
+    }
+
+    async fn generate(
+        &self,
+        id: Uuid,
+        generation: LlmChatGeneration,
+        cancellation: &CancellationToken,
+    ) -> Result<String, LlmProfileError> {
+        LlmProfileService::generate(self, id, generation, cancellation).await
     }
 }

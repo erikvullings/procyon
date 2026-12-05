@@ -548,8 +548,8 @@ harness features that change things.
 - [x] 0375 Move logic and state out of the FileManagerService facade *(backend, high — RAG/summary/view logic and state into their coordinators)*
 - [ ] 0376 Split FileManagerService::from_config into per-area builders *(backend, medium — 451-line constructor; builds on 0293)*
 - [x] 0377 Split llm_profiles; extract transport and thinking into fm-llm *(backend, llm, high)*
-- [ ] 0378 Extract the knowledge, semantic and RAG cluster into fm-knowledge *(backend, semantic, medium; needs 0375, 0377)*
-- [ ] 0379 Move evaluation modules out of the production build *(backend, eval, low)*
+- [x] 0378 Extract the knowledge, semantic and RAG cluster into fm-knowledge *(backend, semantic, medium; needs 0375, 0377)*
+- [x] 0379 Move evaluation modules out of the production build *(backend, eval, low)*
 - [x] 0380 Split operation_planner into submodules *(backend, operations, medium)*
 - [x] 0381 Unify chat and terminal agent sessions in agent_host *(backend, agent, high)*
 - [ ] 0382 Group fm-application modules into folders *(backend, low; needs 0378)*

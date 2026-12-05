@@ -23,9 +23,9 @@ use crate::knowledge::KnowledgeSearchPlan;
 use crate::semantic_library::RagScopeSelection;
 
 /// Maximum evidence sets retained across every binding.
-pub(crate) const MAX_CACHED_EVIDENCE_SETS: usize = 16;
+pub const MAX_CACHED_EVIDENCE_SETS: usize = 16;
 /// How long one evidence set stays answerable after it was displayed.
-pub(crate) const CACHED_EVIDENCE_TTL: Duration = Duration::from_secs(30 * 60);
+pub const CACHED_EVIDENCE_TTL: Duration = Duration::from_secs(30 * 60);
 
 /// Tenant, library, and workspace an evidence set belongs to.
 ///
@@ -34,32 +34,32 @@ pub(crate) const CACHED_EVIDENCE_TTL: Duration = Duration::from_secs(30 * 60);
 /// miss, so a fingerprint can never be replayed across an authorization
 /// boundary even if it is guessed or leaked.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct KnowledgeEvidenceBinding {
+pub struct KnowledgeEvidenceBinding {
     /// Opaque tenant identity that owned the search.
-    pub(crate) tenant_id: String,
+    pub tenant_id: String,
     /// Opaque library identity that was searched.
-    pub(crate) library_id: String,
+    pub library_id: String,
     /// Workspace through which access was authorized.
-    pub(crate) workspace_id: fm_domain::WorkspaceId,
+    pub workspace_id: fm_domain::WorkspaceId,
 }
 
 /// One retained evidence set exactly as it was displayed.
 #[derive(Debug, Clone)]
-pub(crate) struct CachedKnowledgeEvidence {
+pub struct CachedKnowledgeEvidence {
     /// Tenant/library/workspace this set may be answered from.
-    pub(crate) binding: KnowledgeEvidenceBinding,
+    pub binding: KnowledgeEvidenceBinding,
     /// Authorized scope selection, retained only to re-resolve authorization.
-    pub(crate) selection: RagScopeSelection,
+    pub selection: RagScopeSelection,
     /// Deterministic plan that produced the set, used for answer framing.
-    pub(crate) plan: KnowledgeSearchPlan,
+    pub plan: KnowledgeSearchPlan,
     /// Displayed evidence in displayed order, with identity and content intact.
-    pub(crate) evidence: Vec<fm_transport_dto::KnowledgeEvidenceDto>,
+    pub evidence: Vec<fm_transport_dto::KnowledgeEvidenceDto>,
     /// Indexed content fingerprints keyed by record identity.
     ///
     /// Retained because the displayed projection deliberately omits them, and
     /// freshness must be recomputed against a newer snapshot before an answer
     /// is generated.
-    pub(crate) indexed_content_hashes: HashMap<String, String>,
+    pub indexed_content_hashes: HashMap<String, String>,
 }
 
 struct Entry {
@@ -69,7 +69,7 @@ struct Entry {
 }
 
 /// Bounded, lifetime-limited store of displayed knowledge evidence sets.
-pub(crate) struct KnowledgeEvidenceCache {
+pub struct KnowledgeEvidenceCache {
     entries: Mutex<HashMap<String, Entry>>,
     next_sequence: Mutex<u64>,
     maximum_entries: usize,
@@ -84,7 +84,7 @@ impl Default for KnowledgeEvidenceCache {
 
 impl KnowledgeEvidenceCache {
     /// Creates a cache with explicit bounds, so tests can exercise eviction.
-    pub(crate) fn new(maximum_entries: usize, time_to_live: Duration) -> Self {
+    pub fn new(maximum_entries: usize, time_to_live: Duration) -> Self {
         Self {
             entries: Mutex::new(HashMap::new()),
             next_sequence: Mutex::new(0),
@@ -97,7 +97,7 @@ impl KnowledgeEvidenceCache {
     ///
     /// An empty fingerprint is refused rather than stored under a key that
     /// could later collide with a malformed request.
-    pub(crate) fn record(&self, fingerprint: &str, evidence: CachedKnowledgeEvidence) {
+    pub fn record(&self, fingerprint: &str, evidence: CachedKnowledgeEvidence) {
         if fingerprint.is_empty() {
             return;
         }
@@ -133,7 +133,7 @@ impl KnowledgeEvidenceCache {
     /// Returns `None` for a miss, an expired entry, or a binding mismatch;
     /// callers translate all three into the same refresh-required answer so
     /// nothing about another binding's cache is observable.
-    pub(crate) fn get(
+    pub fn get(
         &self,
         fingerprint: &str,
         binding: &KnowledgeEvidenceBinding,

@@ -9,6 +9,10 @@
 //! the host into an authorized source set before retrieval, and every returned
 //! evidence row is re-checked against that set afterwards, so a worker index
 //! that is stale relative to host consent can never widen visible results.
+#![allow(
+    missing_docs,
+    reason = "records and errors moved verbatim from fm-application; documented where they are consumed"
+)]
 
 use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::fmt::Write;
@@ -139,12 +143,12 @@ impl KnowledgeRetrievalCapability for KnowledgeRetrievalService {
 
 /// Knowledge retrieval over the same host-provided semantic capability used by
 /// indexing and search, so browser and desktop hosts behave identically.
-pub(crate) struct SemanticKnowledgeRetrievalCapability {
+pub struct SemanticKnowledgeRetrievalCapability {
     semantic: crate::semantic::SemanticService,
 }
 
 impl SemanticKnowledgeRetrievalCapability {
-    pub(crate) const fn new(semantic: crate::semantic::SemanticService) -> Self {
+    pub const fn new(semantic: crate::semantic::SemanticService) -> Self {
         Self { semantic }
     }
 }
@@ -400,7 +404,7 @@ struct ActiveSearch {
 /// [`crate::knowledge_answer`], so both honor the same duplicate-identifier,
 /// pre-cancellation, and bounded-retention semantics.
 #[derive(Default)]
-pub(crate) struct CancellationRegistry {
+pub struct CancellationRegistry {
     active: HashMap<Uuid, ActiveSearch>,
     /// Cancellations that arrived before their search registered, in arrival
     /// order so the oldest is evicted first.
@@ -413,11 +417,7 @@ impl CancellationRegistry {
     ///
     /// A duplicate identifier is rejected rather than silently taking over the
     /// running search's cancellation.
-    pub(crate) fn begin(
-        &mut self,
-        request_id: Uuid,
-        cancellation: &CancellationToken,
-    ) -> Option<u64> {
+    pub fn begin(&mut self, request_id: Uuid, cancellation: &CancellationToken) -> Option<u64> {
         self.expire_tombstones();
         if self.active.contains_key(&request_id) {
             return None;
@@ -438,7 +438,7 @@ impl CancellationRegistry {
     }
 
     /// Releases one registration, ignoring a newer claim on the same id.
-    pub(crate) fn finish(&mut self, request_id: Uuid, generation: u64) {
+    pub fn finish(&mut self, request_id: Uuid, generation: u64) {
         if self
             .active
             .get(&request_id)
@@ -449,7 +449,7 @@ impl CancellationRegistry {
     }
 
     /// Cancels a running request, or records a bounded pre-cancellation.
-    pub(crate) fn cancel(&mut self, request_id: Uuid) -> bool {
+    pub fn cancel(&mut self, request_id: Uuid) -> bool {
         self.expire_tombstones();
         if let Some(active) = self.active.get(&request_id) {
             active.cancellation.cancel();
@@ -486,7 +486,7 @@ impl CancellationRegistry {
 }
 
 /// Releases a registration even when the executing future is dropped.
-pub(crate) struct RegistrationGuard<'registry> {
+pub struct RegistrationGuard<'registry> {
     registry: &'registry Mutex<CancellationRegistry>,
     request_id: Uuid,
     generation: u64,
@@ -497,7 +497,7 @@ impl<'registry> RegistrationGuard<'registry> {
     ///
     /// Returns `None` when the identifier is already running, which callers
     /// reject rather than taking over the running request's cancellation.
-    pub(crate) fn claim(
+    pub fn claim(
         registry: &'registry Mutex<CancellationRegistry>,
         request_id: Uuid,
         cancellation: &CancellationToken,

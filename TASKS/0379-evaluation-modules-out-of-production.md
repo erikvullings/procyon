@@ -1,6 +1,6 @@
 # 0379 Move evaluation modules out of the production build
 
-Status: open
+Status: done
 Priority: low
 Subsystem: backend, eval
 Depends on: none
@@ -19,4 +19,10 @@ serve evaluation/qualification runs.
 - See docs/semantic-operations.md for the qualification flow.
 
 ## Agent Notes
-- Created from the 2026-12-05 review; not started.
+- Callers (`rg`): only `crates/fm-application/examples/*` (5), `tests/knowledge_retrieval_evaluation.rs`, and release scripts
+  that `cargo run --example ...`; no `apps/*` host and no production module uses them. None is needed at runtime.
+- `knowledge_evaluation`, `semantic_evaluation`, `semantic_production_evaluation` are now behind cargo feature `evaluation`
+  (off by default; `zvec` implies it). A self dev-dependency in `fm-application/Cargo.toml` turns it on for tests, examples and
+  `--all-targets` builds, so CI (`cargo nextest`, clippy `--all-targets`) and the release scripts that run the examples need no change.
+- Checked: a plain `cargo check -p fm-application --lib` builds with features `[]`; clippy `-D warnings` is clean with and without
+  `--all-targets`; the 57 evaluation tests still pass.

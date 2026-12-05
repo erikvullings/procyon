@@ -10,7 +10,7 @@
 //!
 //! - the grounded system prompt, evidence-is-untrusted rule, and explicit
 //!   model-knowledge distinction from [`crate::rag::grounded_system_prompt`];
-//! - [`crate::llm_profiles::LlmProfileService`] for endpoint normalization,
+//! - [`crate::llm_gateway::KnowledgeLlm`] for endpoint normalization,
 //!   TLS policy, cloud-host consent, bounded generation, and cancellation;
 //! - the profile's filename-redaction policy, applied to prompt evidence;
 //! - the narrow [`KnowledgeAuthorizationRefresh`] port used by search, so a
@@ -20,6 +20,10 @@
 //! the user payload, exactly like an Ask question, and never spliced into the
 //! trusted system instruction. Typed answer fields (action, depth, output) are
 //! host-owned enumerations, so they may shape the system instruction safely.
+#![allow(
+    missing_docs,
+    reason = "records and errors moved verbatim from fm-application; documented where they are consumed"
+)]
 
 use std::sync::Mutex;
 
@@ -34,15 +38,13 @@ use crate::knowledge_search::{
     CancellationRegistry, KnowledgeAuthorizationRefresh, KnowledgeAuthorizationSnapshot,
     KnowledgeSearchError, RegistrationGuard,
 };
-use crate::llm_profiles::{
-    EndpointLocality, LlmProfileError, LlmProfileService, LlmTestErrorCategory,
-    normalize_endpoint_locality,
-};
+use crate::llm_gateway::KnowledgeLlm;
 use crate::rag::{grounded_system_prompt, normalize_citation_references, parse_generated_answer};
+use fm_llm::{EndpointLocality, LlmProfileError, LlmTestErrorCategory};
 use fm_llm::{LlmChatGeneration, ReplyFormat};
 
 /// Answer contract identity retained in prompts for reproducibility.
-pub(crate) const KNOWLEDGE_ANSWER_PROMPT_VERSION: &str = "structured-knowledge-answer/2";
+pub const KNOWLEDGE_ANSWER_PROMPT_VERSION: &str = "structured-knowledge-answer/2";
 /// Sampling temperature used for evidence-grounded answers.
 const ANSWER_TEMPERATURE: f32 = 0.2;
 
@@ -51,7 +53,7 @@ const ANSWER_TEMPERATURE: f32 = 0.2;
 /// Every variant is actionable and carries no prompt, evidence, path, or
 /// provider response detail.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum KnowledgeAnswerError {
+pub enum KnowledgeAnswerError {
     /// The request violated a bounded answer contract.
     #[error("invalid knowledge answer request: {0}")]
     InvalidRequest(String),
@@ -99,37 +101,37 @@ impl From<KnowledgeRequestError> for KnowledgeAnswerError {
 /// Order and identity come from the search result, never from the model, so a
 /// citation always resolves through the existing knowledge source authority.
 #[derive(Debug, Clone)]
-pub(crate) struct KnowledgeAnswerEvidence {
+pub struct KnowledgeAnswerEvidence {
     /// Opaque label the model must copy to cite this row.
-    pub(crate) label: String,
+    pub label: String,
     /// Stable derived record identity.
-    pub(crate) record_id: String,
+    pub record_id: String,
     /// Source occurrence identity used for exact source navigation.
-    pub(crate) source_id: String,
+    pub source_id: String,
     /// Evidence modality retained for rechecking media consent at answer time.
-    pub(crate) media_type: Option<String>,
+    pub media_type: Option<String>,
     /// Distinguishes a PDF image from the PDF's consent-independent text.
-    pub(crate) chunk_kind: String,
+    pub chunk_kind: String,
     /// User-visible title, suppressed when the profile redacts filenames.
-    pub(crate) title: String,
+    pub title: String,
     /// Complete structurally bounded chunk content.
-    pub(crate) content: String,
+    pub content: String,
     /// Structural heading hierarchy.
-    pub(crate) section_path: Vec<String>,
+    pub section_path: Vec<String>,
     /// Serialized structural provenance.
-    pub(crate) provenance: String,
+    pub provenance: String,
     /// Content fingerprint indexed for this row, compared on refresh.
-    pub(crate) indexed_content_hash: String,
+    pub indexed_content_hash: String,
     /// Generated rather than extracted evidence.
-    pub(crate) generated: bool,
+    pub generated: bool,
     /// One-based final rank in the displayed set.
-    pub(crate) final_rank: u32,
+    pub final_rank: u32,
     /// Whether the row was adjacent structural context rather than a result.
-    pub(crate) adjacent: bool,
+    pub adjacent: bool,
     /// Freshness observed when the evidence was displayed.
-    pub(crate) stale: Option<bool>,
+    pub stale: Option<bool>,
     /// Availability observed when the evidence was displayed.
-    pub(crate) unavailable: bool,
+    pub unavailable: bool,
 }
 
 /// The exact evidence set an earlier search displayed.
@@ -137,15 +139,15 @@ pub(crate) struct KnowledgeAnswerEvidence {
 /// Passing it as one value keeps the "answer from this, and only this" contract
 /// visible at every call site: there is no argument through which a caller
 /// could ask for different or freshly retrieved evidence.
-pub(crate) struct InspectedKnowledgeEvidence<'inspected> {
+pub struct InspectedKnowledgeEvidence<'inspected> {
     /// Caller-owned identity used for cancellation and correlation.
-    pub(crate) request_id: Uuid,
+    pub request_id: Uuid,
     /// Fingerprint the search returned for this exact set.
-    pub(crate) fingerprint: &'inspected str,
+    pub fingerprint: &'inspected str,
     /// Deterministic plan that produced the set.
-    pub(crate) plan: &'inspected KnowledgeSearchPlan,
+    pub plan: &'inspected KnowledgeSearchPlan,
     /// Displayed rows in displayed order.
-    pub(crate) evidence: Vec<KnowledgeAnswerEvidence>,
+    pub evidence: Vec<KnowledgeAnswerEvidence>,
 }
 
 /// Answer-only intent captured at the transport boundary.
@@ -153,63 +155,63 @@ pub(crate) struct InspectedKnowledgeEvidence<'inspected> {
 /// Nothing here re-enters retrieval; the fields exist only to shape one answer
 /// over evidence that was already selected.
 #[derive(Debug, Clone)]
-pub(crate) struct KnowledgeAnswerIntent {
+pub struct KnowledgeAnswerIntent {
     /// Validated answer-only request fields.
-    pub(crate) request: KnowledgeAnswerRequest,
+    pub request: KnowledgeAnswerRequest,
     /// Explicitly selected generation profile.
-    pub(crate) profile_id: Uuid,
+    pub profile_id: Uuid,
     /// Explicit opt-in to distinguishable model-only knowledge.
-    pub(crate) allow_model_knowledge: bool,
+    pub allow_model_knowledge: bool,
 }
 
 /// One completed answer with locally resolved citations.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct KnowledgeAnswer {
+pub struct KnowledgeAnswer {
     /// Fingerprint of the evidence set the answer was generated from.
-    pub(crate) evidence_fingerprint: String,
+    pub evidence_fingerprint: String,
     /// Profile that produced the answer.
-    pub(crate) profile_id: Uuid,
+    pub profile_id: Uuid,
     /// User-visible profile name.
-    pub(crate) profile_name: String,
+    pub profile_name: String,
     /// Local or cloud endpoint classification.
-    pub(crate) locality: EndpointLocality,
+    pub locality: EndpointLocality,
     /// Answer text, potentially including opaque citation labels.
-    pub(crate) text: String,
+    pub text: String,
     /// Citations actually referenced by the answer.
-    pub(crate) citations: Vec<KnowledgeAnswerCitation>,
+    pub citations: Vec<KnowledgeAnswerCitation>,
     /// Whether general model knowledge was permitted and labelled.
-    pub(crate) model_knowledge_allowed: bool,
+    pub model_knowledge_allowed: bool,
     /// Whether the retained evidence could not support a grounded answer.
-    pub(crate) insufficient: bool,
+    pub insufficient: bool,
     /// Retained rows withheld by the fresh authorization snapshot.
-    pub(crate) withheld_unauthorized: u64,
+    pub withheld_unauthorized: u64,
     /// Retained rows indexed from content that has since changed.
-    pub(crate) stale_evidence: u64,
+    pub stale_evidence: u64,
     /// Retained rows whose source is currently unavailable.
-    pub(crate) unavailable_evidence: u64,
+    pub unavailable_evidence: u64,
 }
 
 /// One citation resolved locally against the displayed evidence set.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct KnowledgeAnswerCitation {
+pub struct KnowledgeAnswerCitation {
     /// Opaque label copied by the model.
-    pub(crate) label: String,
+    pub label: String,
     /// Stable derived record identity from the displayed evidence.
-    pub(crate) record_id: String,
+    pub record_id: String,
     /// Source occurrence identity used for exact source navigation.
-    pub(crate) source_id: String,
+    pub source_id: String,
     /// Serialized structural provenance.
-    pub(crate) provenance: String,
+    pub provenance: String,
     /// Structural heading hierarchy.
-    pub(crate) section_path: Vec<String>,
+    pub section_path: Vec<String>,
     /// One-based final rank in the displayed set.
-    pub(crate) final_rank: u32,
+    pub final_rank: u32,
     /// Source is currently unavailable, as of the fresh snapshot.
-    pub(crate) unavailable: bool,
+    pub unavailable: bool,
     /// Whether current source bytes differ from the indexed generation.
-    pub(crate) stale: Option<bool>,
+    pub stale: Option<bool>,
     /// Generated rather than extracted evidence.
-    pub(crate) generated: bool,
+    pub generated: bool,
 }
 
 /// Optional answer capability composed over one profile service.
@@ -217,13 +219,13 @@ pub(crate) struct KnowledgeAnswerCitation {
 /// It owns no retrieval capability at all, which is the structural guarantee
 /// that answering can never rerun a search.
 #[derive(Default)]
-pub(crate) struct KnowledgeAnswerCoordinator {
+pub struct KnowledgeAnswerCoordinator {
     cancellations: Mutex<CancellationRegistry>,
 }
 
 impl KnowledgeAnswerCoordinator {
     /// Requests cancellation of one running or not-yet-started answer.
-    pub(crate) fn cancel(&self, request_id: Uuid) -> bool {
+    pub fn cancel(&self, request_id: Uuid) -> bool {
         self.cancellations
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -242,12 +244,12 @@ impl KnowledgeAnswerCoordinator {
     /// Returns typed authorization, profile, consent, cancellation, or
     /// generation failures. Nothing here reruns retrieval on the caller's
     /// behalf: a caller whose evidence is gone must search again.
-    pub(crate) async fn generate(
+    pub async fn generate(
         &self,
         inspected: InspectedKnowledgeEvidence<'_>,
         intent: &KnowledgeAnswerIntent,
         refresh: &dyn KnowledgeAuthorizationRefresh,
-        profiles: &LlmProfileService,
+        profiles: &dyn KnowledgeLlm,
         cancellation: &CancellationToken,
     ) -> Result<KnowledgeAnswer, KnowledgeAnswerError> {
         let InspectedKnowledgeEvidence {
@@ -276,7 +278,7 @@ impl KnowledgeAnswerCoordinator {
         let profile = profiles
             .generation_profile(intent.profile_id)
             .map_err(map_profile_error)?;
-        let locality = normalize_endpoint_locality(&profile.base_url).map_err(map_profile_error)?;
+        let locality = profile.locality;
         let current = refresh.refresh().await.map_err(map_authorization_error)?;
         if cancellation.is_cancelled() {
             return Err(KnowledgeAnswerError::Cancelled);
@@ -534,7 +536,7 @@ fn map_authorization_error(error: KnowledgeSearchError) -> KnowledgeAnswerError 
 /// The label is derived from the position the row had in the displayed
 /// evidence set, so revoking one row never renumbers the others and a citation
 /// always names the same inspected evidence.
-pub(crate) fn citation_label(displayed_index: usize) -> String {
+pub fn citation_label(displayed_index: usize) -> String {
     format!("E{}", displayed_index.saturating_add(1))
 }
 
@@ -544,13 +546,11 @@ mod tests {
     use std::sync::Arc;
 
     use async_trait::async_trait;
-    use fm_credentials::InMemoryCredentialStore;
-    use fm_settings::SettingsStore;
     use tempfile::tempdir;
 
     use crate::knowledge::{KnowledgeSearchOptions, KnowledgeSubject, RetrievalMode};
     use crate::knowledge_search::StaticKnowledgeAuthorizationRefresh;
-    use crate::llm_profiles::LlmHostPolicy;
+    use crate::test_llm::{TestProfile, TransportLlm};
     use fm_llm::{LlmProbeRequest, LlmProbeResponse, LlmProbeTransport};
 
     use super::*;
@@ -629,23 +629,15 @@ mod tests {
 
     struct Fixture {
         _directory: tempfile::TempDir,
-        profiles: LlmProfileService,
+        profiles: TransportLlm,
         profile_id: Uuid,
         transport: Arc<RecordingTransport>,
     }
 
     async fn fixture(transport: Arc<RecordingTransport>) -> Fixture {
         let directory = tempdir().expect("temporary directory");
-        let profiles = LlmProfileService::new(
-            SettingsStore::new(directory.path().join("settings")),
-            Arc::new(InMemoryCredentialStore::new()),
-            transport.clone(),
-            LlmHostPolicy::desktop(),
-        )
-        .expect("profile service");
-        let mut draft = LlmProfileService::presets().remove(0);
-        draft.model = "answer-model".to_owned();
-        let profile = profiles.create(draft).await.expect("profile");
+        let profiles = TransportLlm::new(transport.clone());
+        let profile = profiles.add(TestProfile::default());
         Fixture {
             _directory: directory,
             profiles,
@@ -1115,13 +1107,13 @@ mod tests {
 
     #[test]
     fn a_missing_model_is_reported_as_a_localisable_reason_not_a_generic_failure() {
-        use crate::ApplicationError;
+        use crate::KnowledgeError;
         use crate::rejection::reason;
 
         let error = crate::knowledge_mapping::answer_error_to_application(map_profile_error(
             LlmProfileError::ModelUnavailable,
         ));
-        let ApplicationError::Rejected(rejection) = error else {
+        let KnowledgeError::Rejected(rejection) = error else {
             panic!("a missing model must be a rejection, got {error:?}");
         };
         assert_eq!(rejection.reason, reason::LLM_MODEL_UNAVAILABLE);
@@ -1131,7 +1123,7 @@ mod tests {
             (LlmProfileError::Transport, reason::LLM_TRANSPORT),
             (LlmProfileError::Authentication, reason::LLM_AUTHENTICATION),
         ] {
-            let ApplicationError::PlatformFailed(rejection) =
+            let KnowledgeError::PlatformFailed(rejection) =
                 crate::knowledge_mapping::answer_error_to_application(map_profile_error(failure))
             else {
                 panic!("expected a platform rejection for {expected}");
@@ -1201,15 +1193,11 @@ mod tests {
         let transport = Arc::new(RecordingTransport::new("Claim [E1]."));
         let fixture = fixture(transport).await;
         let coordinator = KnowledgeAnswerCoordinator::default();
-        let mut redacting = LlmProfileService::presets().remove(0);
-        redacting.name = "Redacting".to_owned();
-        redacting.model = "answer-model".to_owned();
-        redacting.redact_filenames = true;
-        let redacting = fixture
-            .profiles
-            .create(redacting)
-            .await
-            .expect("redacting profile");
+        let redacting = fixture.profiles.add(TestProfile {
+            name: "Redacting",
+            redact_filenames: true,
+            ..TestProfile::default()
+        });
 
         let answer = coordinator
             .generate(

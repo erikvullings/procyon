@@ -65,7 +65,10 @@ impl FileManagerService {
         let (scope, _titles) = self
             .resolve_corpus_theme_scope(access, &request.scope)
             .await?;
-        self.corpus_themes.status(scope).await
+        self.corpus_themes
+            .status(scope)
+            .await
+            .map_err(ApplicationError::from)
     }
 
     /// Lists the authorized sources contributing to one theme, for a theme-filtered search.
@@ -85,6 +88,7 @@ impl FileManagerService {
                 &tokio_util::sync::CancellationToken::new(),
             )
             .await
+            .map_err(ApplicationError::from)
     }
 
     /// Discovers labelled themes across the authorized chunks of a scope.
@@ -105,6 +109,7 @@ impl FileManagerService {
                 &tokio_util::sync::CancellationToken::new(),
             )
             .await
+            .map_err(ApplicationError::from)
     }
 
     /// Exports the themes of a re-authorized scope to a file (task 0298).
@@ -129,6 +134,7 @@ impl FileManagerService {
                 &self.providers,
             )
             .await
+            .map_err(ApplicationError::from)
     }
 
     /// Re-authorizes a visible scope into the exact sources the worker may read.
@@ -151,6 +157,7 @@ impl FileManagerService {
             access,
             scope,
         )
+        .map_err(ApplicationError::from)
     }
 
     /// Prepares bounded key passages and the disclosure required before generation.
@@ -165,6 +172,7 @@ impl FileManagerService {
         self.document_summaries
             .preview_request(&context, request)
             .await
+            .map_err(ApplicationError::from)
     }
 
     /// Generates a summary after revalidating the preview fingerprint.
@@ -179,6 +187,7 @@ impl FileManagerService {
         self.document_summaries
             .generate_request(&context, request)
             .await
+            .map_err(ApplicationError::from)
     }
 
     /// Returns the current generated summary, including stale-source state.
@@ -193,6 +202,7 @@ impl FileManagerService {
         self.document_summaries
             .current_request(&context, request)
             .await
+            .map_err(ApplicationError::from)
     }
 
     /// Bundles what the summary coordinator needs from the facade for one request.
@@ -245,6 +255,7 @@ impl FileManagerService {
                 cancellation,
             )
             .await
+            .map_err(ApplicationError::from)
     }
 
     /// Generates one read-only answer after revalidating inspected evidence.
@@ -282,6 +293,7 @@ impl FileManagerService {
                 cancellation,
             )
             .await
+            .map_err(ApplicationError::from)
     }
 
     /// Persists an explicitly saved, server-authored conversation.
@@ -291,7 +303,9 @@ impl FileManagerService {
         request: SaveRagConversationRequestDto,
     ) -> Result<SavedRagConversationDto, ApplicationError> {
         self.ensure_semantic_shared_store_writable()?;
-        self.rag.save_conversation(access, request)
+        self.rag
+            .save_conversation(access, request)
+            .map_err(ApplicationError::from)
     }
 
     /// Lists explicitly saved conversations inside the caller's tenant.
@@ -300,7 +314,9 @@ impl FileManagerService {
         access: &SemanticAccessContext,
         workspace_id: Uuid,
     ) -> Result<Vec<SavedRagConversationDto>, ApplicationError> {
-        self.rag.list_saved_conversations(access, workspace_id)
+        self.rag
+            .list_saved_conversations(access, workspace_id)
+            .map_err(ApplicationError::from)
     }
 
     /// Deletes one caller-owned saved conversation.
@@ -310,7 +326,9 @@ impl FileManagerService {
         request: DeleteRagConversationRequestDto,
     ) -> Result<(), ApplicationError> {
         self.ensure_semantic_shared_store_writable()?;
-        self.rag.delete_conversation(access, request)
+        self.rag
+            .delete_conversation(access, request)
+            .map_err(ApplicationError::from)
     }
 
     /// Resolves a citation against current workspace authorization and availability.
@@ -356,6 +374,7 @@ impl FileManagerService {
         request.workspace_id = self.semantic_workspace_uuid(request.workspace_id).await;
         self.knowledge
             .roots(self.semantic_library().await.as_ref(), access, request)
+            .map_err(ApplicationError::from)
     }
 
     /// Interprets DSL or natural-language composer text deterministically.
@@ -380,6 +399,7 @@ impl FileManagerService {
             .await;
         self.knowledge
             .plan(self.semantic_library().await.as_ref(), access, request)
+            .map_err(ApplicationError::from)
     }
 
     /// Executes a knowledge search with a fresh cancellation token.
@@ -418,6 +438,7 @@ impl FileManagerService {
                 cancellation,
             )
             .await
+            .map_err(ApplicationError::from)
     }
 
     /// Cancels one running or not-yet-started knowledge search.
@@ -467,6 +488,7 @@ impl FileManagerService {
                 cancellation,
             )
             .await
+            .map_err(ApplicationError::from)
     }
 
     /// Cancels one running or not-yet-started knowledge answer.
@@ -489,6 +511,7 @@ impl FileManagerService {
         request.workspace_id = self.semantic_workspace_uuid(request.workspace_id).await;
         self.knowledge
             .resolve_source(self.semantic_library().await.as_ref(), access, request)
+            .map_err(ApplicationError::from)
     }
 
     /// Whether any generation profile exists for optional answer generation.
