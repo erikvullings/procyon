@@ -298,8 +298,8 @@ impl LlmProfileService {
         let probe = LlmChatGeneration {
             followups: Vec::new(),
             tools: vec![ToolSpec {
-                name: "echo",
-                description: "Repeats the given text.",
+                name: "echo".into(),
+                description: "Repeats the given text.".into(),
                 schema: json!({
                     "type": "object",
                     "properties": {"text": {"type": "string"}},

@@ -53,7 +53,6 @@ mod file_changes;
 mod footprint;
 mod frontmatter;
 mod instructions;
-mod intern;
 mod message;
 mod notes;
 mod output;

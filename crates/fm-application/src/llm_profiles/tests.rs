@@ -1931,8 +1931,8 @@ async fn an_endpoint_without_native_tools_reads_the_exchanges_as_text() {
         .unwrap();
     let generation = LlmChatGeneration {
         tools: vec![ToolSpec {
-            name: "read_file",
-            description: "Reads.",
+            name: "read_file".into(),
+            description: "Reads.".into(),
             schema: json!({"type": "object"}),
         }],
         followups: conversation_with_a_call(),
@@ -1986,8 +1986,8 @@ async fn probe(service: &LlmProfileService, id: Uuid) -> bool {
 #[tokio::test]
 async fn tools_reach_the_endpoint_only_after_the_probe_found_the_model_takes_them() {
     let tool = || ToolSpec {
-        name: "read_file",
-        description: "reads",
+        name: "read_file".into(),
+        description: "reads".into(),
         schema: json!({"type": "object"}),
     };
     let (service, _, transport) = service(LlmHostPolicy::desktop());

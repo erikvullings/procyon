@@ -10,6 +10,7 @@
 //! [`SourceGate`] before each call the gate does not already allow. What comes back is capped,
 //! redacted and marked as data, not instructions.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
@@ -17,7 +18,6 @@ use async_trait::async_trait;
 use serde_json::Value;
 use thiserror::Error;
 
-use crate::intern::intern;
 use crate::redact::redact_secrets;
 use crate::registry::ToolRegistry;
 use crate::text::truncate_to_bytes;
@@ -268,8 +268,8 @@ impl SourceRegistry {
                     continue;
                 }
                 registry.register(SourceToolAdapter {
-                    name: intern(&full),
-                    description: intern(&tool.description),
+                    name: Cow::Owned(full),
+                    description: Cow::Owned(tool.description.clone()),
                     tool: tool.name.clone(),
                     schema: tool.schema.clone(),
                     read_only: tool.read_only_hint,
@@ -353,8 +353,8 @@ fn check_tools(tools: &[SourceTool]) -> Result<(), SourceRegistryError> {
 
 /// One source tool as a tool of the harness.
 struct SourceToolAdapter {
-    name: &'static str,
-    description: &'static str,
+    name: Cow<'static, str>,
+    description: Cow<'static, str>,
     tool: String,
     schema: Value,
     read_only: bool,
@@ -369,12 +369,12 @@ impl SourceToolAdapter {
 
 #[async_trait]
 impl<I: Send + 'static> AgentTool<I> for SourceToolAdapter {
-    fn name(&self) -> &'static str {
-        self.name
+    fn name(&self) -> Cow<'static, str> {
+        self.name.clone()
     }
 
-    fn description(&self) -> &'static str {
-        self.description
+    fn description(&self) -> Cow<'static, str> {
+        self.description.clone()
     }
 
     fn input_schema(&self) -> Value {
@@ -413,7 +413,7 @@ impl<I: Send + 'static> AgentTool<I> for SourceToolAdapter {
         crate::schema_check::whole_floats_to_integers(&self.schema, &mut args);
         if !self.is_read_only() {
             let call = SourceCall {
-                name: self.name,
+                name: &self.name,
                 source: self.source.name(),
                 tool: &self.tool,
                 arguments: &args,
@@ -436,7 +436,7 @@ impl<I: Send + 'static> AgentTool<I> for SourceToolAdapter {
             }
         }
         match self.source.call(&self.tool, args).await {
-            Ok(text) => ToolOutcome::output(step, untrusted(self.name, &text)),
+            Ok(text) => ToolOutcome::output(step, untrusted(&self.name, &text)),
             Err(error) => ToolOutcome::error(step, format!("{}: {error}", self.name)),
         }
     }

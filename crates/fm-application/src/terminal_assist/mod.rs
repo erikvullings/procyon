@@ -3191,7 +3191,12 @@ mod tests {
         assert_eq!(reply.text, "It says alpha.");
         assert_eq!(reply.steps, ["Read a.txt"]);
         let seen = fake.seen.lock().unwrap();
-        let names: Vec<&str> = seen[0].1.tools.iter().map(|tool| tool.name).collect();
+        let names: Vec<&str> = seen[0]
+            .1
+            .tools
+            .iter()
+            .map(|tool| tool.name.as_ref())
+            .collect();
         assert!(names.contains(&"read_file") && names.contains(&"run_command"));
         assert!(!names.contains(&"write_file"));
         assert!(

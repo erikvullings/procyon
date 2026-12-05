@@ -2255,7 +2255,11 @@ mod tests {
 
         let requests = generator.0.seen.lock().unwrap();
         assert!(!requests[0].system_prompt.contains("TOOL {json}"));
-        let names: Vec<&str> = requests[0].tools.iter().map(|tool| tool.name).collect();
+        let names: Vec<&str> = requests[0]
+            .tools
+            .iter()
+            .map(|tool| tool.name.as_ref())
+            .collect();
         assert!(names.contains(&"read_file") && names.contains(&"read_skill"));
         assert!(
             !names.contains(&"run_command"),

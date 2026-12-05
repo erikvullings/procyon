@@ -48,8 +48,8 @@ fn local_servers_are_asked_to_skip_thinking_only_when_enabled() {
     let with_tools = LlmChatGeneration {
         followups: Vec::new(),
         tools: vec![ToolSpec {
-            name: "read_file",
-            description: "reads a file",
+            name: "read_file".into(),
+            description: "reads a file".into(),
             schema: json!({"type": "object", "properties": {"path": {"type": "string"}}}),
         }],
         ..generation
@@ -168,8 +168,8 @@ fn ollama_bodies_carry_calls_and_results_by_tool_name() {
     let generation = LlmChatGeneration {
         followups: conversation_with_a_call(),
         tools: vec![ToolSpec {
-            name: "read_file",
-            description: "Reads.",
+            name: "read_file".into(),
+            description: "Reads.".into(),
             schema: json!({"type": "object"}),
         }],
         ..tiny_generation()
@@ -652,8 +652,8 @@ fn ollama_takes_tools_in_place_of_the_json_constraint_and_returns_a_call_line() 
         template_switch: None,
     };
     let tool = ToolSpec {
-        name: "read_file",
-        description: "reads",
+        name: "read_file".into(),
+        description: "reads".into(),
         schema: json!({"type": "object"}),
     };
     let with_tools = ollama_generation_body(

@@ -1,6 +1,6 @@
 # 0385 Dynamic tool names and descriptions without interning
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, agent
 Depends on: none
@@ -20,4 +20,4 @@ From the 2026-12-05 code review of `fm-application` and `fm-agent`. Parent 0383.
 - Prerequisite for 0387.
 
 ## Agent Notes
-- Created from the 2026-12-05 review; not started.
+- Done: `AgentTool::name/description` return `Cow<'static, str>` (`TypedTool` stays `&'static str`, wrapped as `Borrowed`); `ToolSpec` and registry keys are `Cow`; `describe` takes `impl Into<Cow>`; `intern.rs` removed. Static tools allocate nothing per request.

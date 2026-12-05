@@ -5,6 +5,8 @@
 //! interrupt; it ends the turn and gives it to the host. Built-in tools that interrupt ask for
 //! `I: From<TheirRequest>`, so a host enum with one variant per request works.
 
+use std::borrow::Cow;
+
 use async_trait::async_trait;
 use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;
@@ -263,10 +265,11 @@ pub enum ArgumentError {
 /// instead and are registered wrapped in [`Typed`].
 #[async_trait]
 pub trait AgentTool<I>: Send + Sync {
-    /// The tool's name, as the model calls it.
-    fn name(&self) -> &'static str;
+    /// The tool's name, as the model calls it. Static tools return a borrowed literal; tools
+    /// discovered at run time (MCP) return an owned string.
+    fn name(&self) -> Cow<'static, str>;
     /// One or two sentences for the model.
-    fn description(&self) -> &'static str;
+    fn description(&self) -> Cow<'static, str>;
     /// JSON Schema of the arguments: an object with `properties` and `required`.
     fn input_schema(&self) -> Value;
     /// Whether the tool may run alongside other read-only calls.
@@ -360,12 +363,12 @@ where
     T: TypedTool<I>,
     I: Send + 'static,
 {
-    fn name(&self) -> &'static str {
-        self.0.name()
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed(self.0.name())
     }
 
-    fn description(&self) -> &'static str {
-        self.0.description()
+    fn description(&self) -> Cow<'static, str> {
+        Cow::Borrowed(self.0.description())
     }
 
     fn input_schema(&self) -> Value {
