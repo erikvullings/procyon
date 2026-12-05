@@ -157,6 +157,20 @@ pub(crate) trait ChatGenerator: Send + Sync {
         cancellation: &CancellationToken,
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
     ) -> Result<String, LlmProfileError>;
+
+    /// Like [`generate_for_role`](Self::generate_for_role), with the token counts the endpoint
+    /// reported for the call (task 0398). The default reports none.
+    async fn generate_for_role_counted(
+        &self,
+        role: LlmRole,
+        generation: LlmChatGeneration,
+        cancellation: &CancellationToken,
+        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+    ) -> Result<(String, Option<fm_agent::TokenUsage>), LlmProfileError> {
+        self.generate_for_role(role, generation, cancellation, on_delta)
+            .await
+            .map(|text| (text, None))
+    }
 }
 
 #[async_trait]
@@ -181,6 +195,17 @@ impl ChatGenerator for LlmProfileService {
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
     ) -> Result<String, LlmProfileError> {
         self.generate_role_streamed(role, generation, cancellation, on_delta)
+            .await
+    }
+
+    async fn generate_for_role_counted(
+        &self,
+        role: LlmRole,
+        generation: LlmChatGeneration,
+        cancellation: &CancellationToken,
+        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+    ) -> Result<(String, Option<fm_agent::TokenUsage>), LlmProfileError> {
+        self.generate_role_counted(role, generation, cancellation, on_delta)
             .await
     }
 }
@@ -582,14 +607,20 @@ async fn compact_if_needed(
     on_event: &mut (dyn FnMut(ChatReplyEventDto) + Send),
 ) -> ChatConversation {
     let (messages, origins) = history_messages(&conversation);
-    if !fm_agent::needs_compaction(&messages, MAX_PROMPT_BYTES) {
+    // The provider's own count of the last call beats the size in bytes (task 0398).
+    let due = crate::agent_host::outgrew_window(
+        &id.to_string(),
+        generator.context_window(LlmRole::Chat).await,
+    );
+    if !due && !fm_agent::needs_compaction(&messages, MAX_PROMPT_BYTES) {
         return conversation;
     }
     on_event(ChatReplyEventDto::Progress {
         text: "Summarising the earlier conversation".to_owned(),
     });
     let side_calls = ModelSideCalls::new(generator, cancellation.clone()).await;
-    let outcome = fm_agent::compact(&messages, MAX_PROMPT_BYTES, &side_calls, &|_| {}).await;
+    let outcome =
+        fm_agent::compact_when(&messages, MAX_PROMPT_BYTES, due, &side_calls, &|_| {}).await;
     let step = match outcome {
         Ok(Some(compaction)) => {
             // The cut is at one of the person's messages; it maps to that saved message.

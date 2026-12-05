@@ -79,9 +79,28 @@ pub async fn compact(
     model: &dyn SideModel,
     report: &(dyn Fn(String) + Sync),
 ) -> Result<Option<Compaction>, SideModelError> {
-    if !needs_compaction(messages, budget) {
+    compact_when(messages, budget, false, model, report).await
+}
+
+/// Like [`compact`], and also when `due` says the provider's own token count (see
+/// [`needs_compaction_by_tokens`](crate::needs_compaction_by_tokens)) found the conversation
+/// too long although its size in bytes looks fine (task 0398). The kept tail is then measured
+/// against the conversation's size instead of `budget`, so something is always summarised.
+pub async fn compact_when(
+    messages: &[Message],
+    budget: usize,
+    due: bool,
+    model: &dyn SideModel,
+    report: &(dyn Fn(String) + Sync),
+) -> Result<Option<Compaction>, SideModelError> {
+    if !due && !needs_compaction(messages, budget) {
         return Ok(None);
     }
+    let budget = if due {
+        budget.min(size(messages))
+    } else {
+        budget
+    };
     let covered = compaction_cut(messages, budget / 100 * KEEP_AFTER_COMPACTING_PERCENT);
     if covered == 0 {
         return Ok(None);

@@ -116,6 +116,8 @@ pub(crate) struct AgentSession<'t, I> {
     allow_commands: bool,
     board: Arc<PlanBoard>,
     checkpoints: Arc<CheckpointLog>,
+    /// The conversation's size as the provider last counted it (task 0398).
+    prompt_tokens: Arc<std::sync::atomic::AtomicU64>,
     source_tools: usize,
     source_notes: Vec<String>,
 }
@@ -176,6 +178,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             allow_commands: setup.allow_commands,
             board: super::plan_boards::plan_board(setup.board_key),
             checkpoints: super::plan_boards::checkpoint_log(setup.board_key),
+            prompt_tokens: super::plan_boards::prompt_tokens(setup.board_key),
             source_tools: installed.tools,
             source_notes: installed.notes,
         }
@@ -315,9 +318,15 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
         // What the turn changes is kept, so the person can undo it (task 0397).
         self.checkpoints.begin_turn(scope.question);
         let log = &self.checkpoints;
+        let prompt_tokens = &self.prompt_tokens;
         let on_event = &mut |event: TurnEvent| {
-            if let TurnEvent::FileChanged(change) = &event {
-                log.record(change);
+            match &event {
+                TurnEvent::FileChanged(change) => log.record(change),
+                // Only a count the provider reported says how full the window is.
+                TurnEvent::Usage(report) if !report.estimated => {
+                    prompt_tokens.store(report.call.input, std::sync::atomic::Ordering::Relaxed)
+                }
+                _ => {}
             }
             on_event(event);
         };

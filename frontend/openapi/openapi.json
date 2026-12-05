@@ -12474,6 +12474,26 @@
           },
           {
             "type": "object",
+            "description": "What the model calls of this reply used so far (task 0398). Not saved with the reply.",
+            "required": [
+              "usage",
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": [
+                  "usage"
+                ]
+              },
+              "usage": {
+                "$ref": "#/components/schemas/UsageDto",
+                "description": "The tokens."
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "The whole reply, saved with the conversation. It replaces the fragments.",
             "required": [
               "text",
@@ -33195,6 +33215,35 @@
           }
         }
       },
+      "TokenUsageDto": {
+        "type": "object",
+        "description": "Tokens a model call or a turn used (task 0398).",
+        "required": [
+          "input",
+          "output",
+          "cached"
+        ],
+        "properties": {
+          "cached": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Of `input`, the tokens the provider served from its prompt cache.",
+            "minimum": 0
+          },
+          "input": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Tokens sent to the model (the whole conversation).",
+            "minimum": 0
+          },
+          "output": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Tokens the model wrote.",
+            "minimum": 0
+          }
+        }
+      },
       "ToolCallingProbeDto": {
         "type": "object",
         "description": "Whether a model answered the tool-calling probe with a tool call (task 0339).",
@@ -33647,6 +33696,29 @@
             "type": "string",
             "format": "uuid",
             "description": "Opaque backend session identifier."
+          }
+        }
+      },
+      "UsageDto": {
+        "type": "object",
+        "description": "What the model calls of a turn used so far (task 0398), sent after every call.",
+        "required": [
+          "call",
+          "turn",
+          "estimated"
+        ],
+        "properties": {
+          "call": {
+            "$ref": "#/components/schemas/TokenUsageDto",
+            "description": "The call that just finished: its input is the size of the conversation now (the context\nfill), when the provider reported it."
+          },
+          "estimated": {
+            "type": "boolean",
+            "description": "The provider reported nothing: only the output is estimated and the input is `0`."
+          },
+          "turn": {
+            "$ref": "#/components/schemas/TokenUsageDto",
+            "description": "All calls of the turn so far."
           }
         }
       },

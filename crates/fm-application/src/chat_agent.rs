@@ -10,9 +10,11 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use fm_agent::{
     Message, NotesAccess, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec, TurnEnd, TurnEvent,
-    TurnHost, fit_messages, truncate_to_bytes,
+    TurnHost, UsageReport, fit_messages, truncate_to_bytes,
 };
-use fm_transport_dto::{ChatFailureDto, ChatReplyEventDto, NoteProposalDto};
+use fm_transport_dto::{
+    ChatFailureDto, ChatReplyEventDto, NoteProposalDto, TokenUsageDto, UsageDto,
+};
 use fm_vfs::ProviderRegistry;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
@@ -188,6 +190,7 @@ pub(crate) async fn run(
         images: input.images,
         thinking: input.thinking,
         cancellation: input.cancellation,
+        usage: None,
     };
     let grants = tooling.grants.of(input.conversation);
     // A new question starts with fresh limits; only a conversation-wide grant survives.
@@ -230,6 +233,9 @@ pub(crate) async fn run(
                 TurnEvent::Approval(approval) => ChatReplyEventDto::Approval {
                     approval: approval_dto(&approval),
                 },
+                TurnEvent::Usage(report) => ChatReplyEventDto::Usage {
+                    usage: usage_dto(report),
+                },
                 TurnEvent::FileChanged(change) => {
                     let (added, removed) = line_counts(&change);
                     ChatReplyEventDto::FileChanged {
@@ -255,6 +261,20 @@ pub(crate) async fn run(
         steps,
         exchanges: saved_exchanges(turn.exchanges),
     })
+}
+
+/// A usage report for the person (task 0398).
+pub(crate) fn usage_dto(report: UsageReport) -> UsageDto {
+    let tokens = |usage: fm_agent::TokenUsage| TokenUsageDto {
+        input: usage.input,
+        output: usage.output,
+        cached: usage.cached,
+    };
+    UsageDto {
+        call: tokens(report.call),
+        turn: tokens(report.turn),
+        estimated: report.estimated,
+    }
 }
 
 /// The exchanges worth saving with a reply: the calls and their results, without the final answer
@@ -285,6 +305,8 @@ struct ChatTurn<'a, G> {
     images: Vec<LlmImageAttachment>,
     thinking: ThinkingRequest,
     cancellation: &'a CancellationToken,
+    /// What the last call used, until the loop takes it (task 0398).
+    usage: Option<fm_agent::TokenUsage>,
 }
 
 impl<G> ChatTurn<'_, G> {
@@ -307,8 +329,9 @@ impl<G: ChatGenerator> TurnHost for ChatTurn<'_, G> {
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
     ) -> Result<String, ChatFailureDto> {
         let (user_prompt, followups) = generation_parts(self.messages(), self.calling);
-        self.generator
-            .generate_for_role(
+        let (text, usage) = self
+            .generator
+            .generate_for_role_counted(
                 LlmRole::Chat,
                 LlmChatGeneration {
                     followups,
@@ -327,7 +350,13 @@ impl<G: ChatGenerator> TurnHost for ChatTurn<'_, G> {
                 on_delta,
             )
             .await
-            .map_err(chat_failure)
+            .map_err(chat_failure)?;
+        self.usage = usage;
+        Ok(text)
+    }
+
+    fn take_usage(&mut self) -> Option<fm_agent::TokenUsage> {
+        self.usage.take()
     }
 
     fn push_assistant(&mut self, text: &str, calls: &[ToolCallRecord]) {
@@ -372,6 +401,7 @@ mod tests {
             images: Vec::new(),
             thinking: ThinkingRequest::Background,
             cancellation: CANCEL.get_or_init(CancellationToken::new),
+            usage: None,
         }
     }
 

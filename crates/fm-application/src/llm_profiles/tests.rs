@@ -1170,6 +1170,7 @@ impl LlmProbeTransport for TemplateTransport {
         Ok(ChatOutcome::Generated {
             text: "fine".into(),
             reasoning_seen: false,
+            usage: None,
         })
     }
 }
@@ -1335,6 +1336,7 @@ impl LlmProbeTransport for EffortTransport {
             Ok(ChatOutcome::Generated {
                 text: "fine".into(),
                 reasoning_seen: false,
+                usage: None,
             })
         } else {
             Ok(ChatOutcome::Rejected)
@@ -2217,6 +2219,7 @@ impl LlmProbeTransport for SwitchTransport {
                 text: "{}".into(),
                 reasoning_seen: self.reasons_anyway
                     && request.reasoning_switch != ReasoningSwitch::Plain,
+                usage: None,
             })
         } else {
             Ok(ChatOutcome::Rejected)

@@ -99,6 +99,7 @@ mod text;
 mod tool;
 mod tools;
 mod turn;
+mod usage;
 mod web;
 
 pub use self::cassette::{
@@ -110,7 +111,7 @@ pub use self::checkpoint::{
 };
 pub use self::compact::{
     COMPACT_AT_PERCENT, COMPACTED_INTRO, Compaction, KEEP_AFTER_COMPACTING_PERCENT, compact,
-    compaction_cut, needs_compaction, summarize_conversation,
+    compact_when, compaction_cut, needs_compaction, summarize_conversation,
 };
 pub use self::edit::{
     EditError, EditFile, EditMatch, EditRequest, MAX_EDIT_TEXT_BYTES, MAX_EDITED_FILE_BYTES,
@@ -171,6 +172,9 @@ pub use self::tools::CommandRequest;
 pub use self::turn::{
     ContinueNudge, ModelProfile, StructuredEnd, TurnEnd, TurnEvent, TurnHost, TurnOptions,
     announces_more_work, run_structured_turn, run_turn,
+};
+pub use self::usage::{
+    PriceTable, TokenUsage, UsageReport, estimate_tokens, needs_compaction_by_tokens,
 };
 pub use self::web::{MAX_PAGE_TEXT_BYTES, WebAccess, WebError, WebFetch, WebPage, url_problem};
 

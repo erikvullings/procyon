@@ -42,6 +42,7 @@ pub(crate) use self::changes::{
 pub(crate) use self::documents::{Documents, SkillFolderDocuments, is_document};
 pub(crate) use self::exec::{ProcessRunner, ProcessTable};
 pub(crate) use self::permissions::{mode_from_dto, mode_to_dto, request_policy};
+pub(crate) use self::plan_boards::outgrew_window;
 use self::sandbox::continuation;
 pub(crate) use self::sandbox::{FileCall, ToolHost};
 pub(crate) use self::session::{

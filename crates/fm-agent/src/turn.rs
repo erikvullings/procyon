@@ -30,6 +30,7 @@ use crate::registry::{ParsedCall, ToolRegistry};
 use crate::stream::LineStreamer;
 use crate::text::truncate_to_bytes;
 use crate::tool::{ToolContext, ToolOutcome, ToolOutput};
+use crate::usage::{TokenUsage, UsageReport, estimate_tokens};
 
 /// The model and the conversation of one agent.
 #[async_trait]
@@ -59,6 +60,12 @@ pub trait TurnHost: Send {
     fn take_steering(&mut self) -> Vec<String> {
         Vec::new()
     }
+    /// What the call that [`generate`](Self::generate) just answered used, when the provider
+    /// reported it (task 0398). Asked once after every call; the default reports nothing, and
+    /// the loop then estimates the output.
+    fn take_usage(&mut self) -> Option<TokenUsage> {
+        None
+    }
 }
 
 /// Progress the person sees while the turn runs.
@@ -87,6 +94,8 @@ pub enum TurnEvent {
     /// A hook decided something or failed (task 0394): a call blocked or changed, a result
     /// annotated, a note added, a hook that broke.
     Hook(String),
+    /// A model call finished: its tokens and the turn's total so far (task 0398).
+    Usage(UsageReport),
 }
 
 /// How a turn ended.
@@ -609,6 +618,7 @@ where
     // Replies asked for so far, for call ids; `step` counts only those that count toward the limit.
     let mut round = 0;
     let mut step = 0;
+    let mut spent = TokenUsage::default();
     while step < options.max_steps {
         let this_round = round;
         round += 1;
@@ -625,6 +635,18 @@ where
             })
             .await?;
         streamer.finish(&mut |text| on_event(TurnEvent::Line(text.to_owned())));
+        let reported = host.take_usage();
+        let call = reported.unwrap_or(TokenUsage {
+            input: 0,
+            output: estimate_tokens(&raw),
+            cached: 0,
+        });
+        spent = spent.plus(call);
+        on_event(TurnEvent::Usage(UsageReport {
+            call,
+            turn: spent,
+            estimated: reported.is_none(),
+        }));
         let reply = raw.trim();
         let calls = registry.parse_turn(reply, options.max_calls_per_reply);
         // Held lines looked like a call; they are shown after all when the reply had none.

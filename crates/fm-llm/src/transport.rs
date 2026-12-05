@@ -88,6 +88,7 @@ pub trait LlmProbeTransport: Send + Sync {
             .map(|text| ChatOutcome::Generated {
                 text,
                 reasoning_seen: false,
+                usage: None,
             })
     }
 
@@ -181,9 +182,11 @@ impl ReqwestLlmProbeTransport {
             }
             Err(error) => return Err(error),
         };
+        let usage = reply.usage;
         Ok(ChatOutcome::Generated {
             text: finish_reply(reply)?,
             reasoning_seen: false,
+            usage,
         })
     }
 
@@ -436,9 +439,11 @@ impl LlmProbeTransport for ReqwestLlmProbeTransport {
         let bytes = read_streamed_body(response, cancellation, request.timeout, on_delta).await?;
         let reply = parse_streaming_chat_detailed(&bytes)?;
         let reasoning_seen = reply.reasoning_seen;
+        let usage = reply.usage;
         Ok(ChatOutcome::Generated {
             text: finish_reply(reply)?,
             reasoning_seen,
+            usage,
         })
     }
 }

@@ -1,6 +1,8 @@
 //! Generating with a profile or a role: bounding the request by the profile, trying thinking
 //! variants in order, and retrying a model that is still loading.
 
+use fm_agent::TokenUsage;
+
 use super::*;
 
 /// The tighter of two optional token caps; `None` when neither is set.
@@ -48,6 +50,20 @@ impl LlmProfileService {
         cancellation: &CancellationToken,
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
     ) -> Result<String, LlmProfileError> {
+        self.generate_role_counted(role, generation, cancellation, on_delta)
+            .await
+            .map(|(text, _)| text)
+    }
+
+    /// Like [`Self::generate_role_streamed`], with the token counts the endpoint reported
+    /// (task 0398).
+    pub async fn generate_role_counted(
+        &self,
+        role: LlmRole,
+        generation: LlmChatGeneration,
+        cancellation: &CancellationToken,
+        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+    ) -> Result<(String, Option<TokenUsage>), LlmProfileError> {
         let resolved = self.resolve_role(role)?;
         let profile = LlmProfile {
             model: resolved.model,
@@ -60,7 +76,7 @@ impl LlmProfileService {
             return Err(LlmProfileError::InvalidConfiguration);
         }
         let effort = generation.thinking.effort(resolved.thinking);
-        self.generate_profile_streamed(profile, generation, effort, cancellation, on_delta)
+        self.generate_profile_counted(profile, generation, effort, cancellation, on_delta)
             .await
     }
 
@@ -72,6 +88,19 @@ impl LlmProfileService {
         cancellation: &CancellationToken,
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
     ) -> Result<String, LlmProfileError> {
+        self.generate_profile_counted(profile, generation, effort, cancellation, on_delta)
+            .await
+            .map(|(text, _)| text)
+    }
+
+    pub(super) async fn generate_profile_counted(
+        &self,
+        profile: LlmProfile,
+        generation: LlmChatGeneration,
+        effort: ThinkingEffort,
+        cancellation: &CancellationToken,
+        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+    ) -> Result<(String, Option<TokenUsage>), LlmProfileError> {
         let id = profile.id;
         let endpoint = normalize_endpoint(&profile.base_url)?;
         self.enforce_policy(&endpoint, profile.advanced.tls_policy)?;
@@ -178,6 +207,7 @@ impl LlmProfileService {
             let ChatOutcome::Generated {
                 text,
                 reasoning_seen,
+                usage,
             } = outcome
             else {
                 continue;
@@ -201,7 +231,7 @@ impl LlmProfileService {
             } else if candidate.asks_anything() || effort != ThinkingEffort::Auto {
                 self.remember_thinking(key.clone(), candidate);
             }
-            return Ok(answer);
+            return Ok((answer, usage));
         }
         Err(LlmProfileError::Transport)
     }

@@ -2,6 +2,7 @@
 //! in memory between requests and handed to each request through the session.
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use fm_agent::{CheckpointLog, PlanBoard};
@@ -63,9 +64,34 @@ pub(crate) fn checkpoint_log(key: &str) -> Arc<CheckpointLog> {
     shared(&LOGS, key)
 }
 
+/// The size of the conversation `key` as the provider counted it on the last call (task 0398).
+pub(crate) fn prompt_tokens(key: &str) -> Arc<AtomicU64> {
+    static COUNTS: OnceLock<Mutex<Keyed<AtomicU64>>> = OnceLock::new();
+    shared(&COUNTS, key)
+}
+
+/// Whether the provider's count says the conversation `key` is too long for `window` tokens.
+pub(crate) fn outgrew_window(key: &str, window: Option<u32>) -> bool {
+    window.is_some_and(|window| {
+        fm_agent::needs_compaction_by_tokens(
+            prompt_tokens(key).load(Ordering::Relaxed),
+            u64::from(window),
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reported_prompt_size_marks_a_conversation_as_outgrowing_its_window() {
+        assert!(!outgrew_window("usage-a", Some(1000)));
+        prompt_tokens("usage-a").store(900, Ordering::Relaxed);
+        assert!(outgrew_window("usage-a", Some(1000)));
+        assert!(!outgrew_window("usage-a", None));
+        assert!(!outgrew_window("usage-b", Some(1000)));
+    }
 
     #[test]
     fn a_conversation_gets_the_same_board_every_time() {

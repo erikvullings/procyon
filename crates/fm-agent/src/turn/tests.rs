@@ -27,6 +27,8 @@ struct ScriptedModel {
     /// match, and the first difference found (task 0366).
     recording: Option<(crate::Cassette, String)>,
     mismatch: Option<String>,
+    /// What the provider reports for each call, in order.
+    usage: VecDeque<crate::TokenUsage>,
 }
 
 impl ScriptedModel {
@@ -40,6 +42,7 @@ impl ScriptedModel {
             generated: 0,
             recording: None,
             mismatch: None,
+            usage: VecDeque::new(),
         }
     }
 
@@ -92,6 +95,10 @@ impl TurnHost for ScriptedModel {
             on_delta(std::str::from_utf8(piece).unwrap_or(""));
         }
         Ok(reply)
+    }
+
+    fn take_usage(&mut self) -> Option<crate::TokenUsage> {
+        self.usage.pop_front()
     }
 
     fn push_assistant(&mut self, text: &str, calls: &[ToolCallRecord]) {
@@ -253,6 +260,7 @@ async fn turn_with(host: &mut ScriptedModel, harness: &Harness, options: &TurnOp
             | TurnEvent::Approval(_)
             | TurnEvent::SourceNote(_)
             | TurnEvent::Hook(_)
+            | TurnEvent::Usage(_)
             | TurnEvent::LoopStopped(_) => None,
         })
         .collect();
@@ -335,8 +343,14 @@ async fn a_tool_result_goes_back_to_the_model_until_it_answers() {
     let run = turn(&mut host).await;
 
     assert_eq!(run.end, Ok(TurnEnd::Answer("Done.\nBye.".into())));
+    let shown: Vec<_> = run
+        .events
+        .iter()
+        .filter(|event| !matches!(event, TurnEvent::Usage(_)))
+        .cloned()
+        .collect();
     assert_eq!(
-        run.events,
+        shown,
         [
             TurnEvent::Progress("Shouting hi".into()),
             TurnEvent::Step("Shouted".into()),
@@ -672,7 +686,7 @@ async fn what_a_running_tool_reports_is_shown_before_its_step() {
     let shown: Vec<&TurnEvent> = run
         .events
         .iter()
-        .filter(|event| !matches!(event, TurnEvent::Line(_)))
+        .filter(|event| !matches!(event, TurnEvent::Line(_) | TurnEvent::Usage(_)))
         .collect();
     // Both calls run together and report while running; their steps follow, in call order.
     let (reports, steps) = shown.split_at(2);
@@ -1698,4 +1712,64 @@ async fn an_approved_plan_ends_plan_mode_for_the_rest_of_the_turn() {
     // Without a mode to continue in, plan mode lasts the whole turn.
     let (_, seen) = plan_then_edit(None).await;
     assert!(seen.is_empty());
+}
+
+#[tokio::test]
+async fn every_model_call_reports_its_usage_and_the_turns_total() {
+    use crate::{TokenUsage, UsageReport};
+    // A host that reports nothing gets the loop's estimate of the output, flagged as such.
+    let mut estimated = ScriptedModel::new(&[r#"TOOL {"tool":"shout","word":"hi"}"#, "Done."]);
+    let run = turn(&mut estimated).await;
+    let reports: Vec<UsageReport> = run
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            TurnEvent::Usage(report) => Some(*report),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(reports.len(), 2);
+    assert!(
+        reports
+            .iter()
+            .all(|report| report.estimated && report.call.input == 0)
+    );
+    assert_eq!(
+        reports[1].turn.output,
+        reports[0].call.output + reports[1].call.output
+    );
+    // A provider's own count is used as is and summed.
+    let mut reported = ScriptedModel::new(&[r#"TOOL {"tool":"shout","word":"hi"}"#, "Done."]);
+    reported.usage = vec![
+        TokenUsage {
+            input: 100,
+            output: 7,
+            cached: 40,
+        },
+        TokenUsage {
+            input: 130,
+            output: 3,
+            cached: 90,
+        },
+    ]
+    .into();
+    let run = turn(&mut reported).await;
+    let last = run
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            TurnEvent::Usage(report) => Some(*report),
+            _ => None,
+        })
+        .next_back()
+        .unwrap();
+    assert!(!last.estimated);
+    assert_eq!(
+        last.turn,
+        TokenUsage {
+            input: 230,
+            output: 10,
+            cached: 130
+        }
+    );
 }

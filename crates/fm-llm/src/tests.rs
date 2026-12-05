@@ -390,6 +390,44 @@ fn no_cap_is_sent_unless_one_is_set() {
 }
 
 #[test]
+fn the_token_counts_the_endpoint_reports_are_read() {
+    use fm_agent::TokenUsage;
+    let stream = b"data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":120,\"completion_tokens\":5,\"prompt_tokens_details\":{\"cached_tokens\":100}}}\n\ndata: [DONE]\n\n";
+    let reply = parse_streaming_chat_detailed(stream).unwrap();
+    assert_eq!(reply.text, "Hi");
+    assert_eq!(
+        reply.usage,
+        Some(TokenUsage {
+            input: 120,
+            output: 5,
+            cached: 100
+        })
+    );
+    let ollama = parse_ollama_reply(
+        br#"{"message":{"role":"assistant","content":"Hi"},"done":true,"prompt_eval_count":42,"eval_count":3}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        ollama.usage,
+        Some(TokenUsage {
+            input: 42,
+            output: 3,
+            cached: 0
+        })
+    );
+    let silent =
+        parse_ollama_reply(br#"{"message":{"role":"assistant","content":"Hi"},"done":true}"#)
+            .unwrap();
+    assert_eq!(silent.usage, None);
+    let body = openai_generation_body(
+        &probe_request_for_tests(),
+        &tiny_generation(),
+        ReasoningSwitch::Plain,
+    );
+    assert_eq!(body["stream_options"]["include_usage"], true);
+}
+
+#[test]
 fn a_cut_off_reply_is_rejected_without_its_calls() {
     let stream = b"data: {\"choices\":[{\"delta\":{\"content\":\"Most of the answer\",\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"read_file\",\"arguments\":\"{\\\"pa\"}}]},\"finish_reason\":\"length\"}]}\n\n";
     let reply = parse_streaming_chat_detailed(stream).unwrap();

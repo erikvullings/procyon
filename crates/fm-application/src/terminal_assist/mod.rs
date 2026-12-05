@@ -272,14 +272,28 @@ fn conversation_thinking(request: &TerminalAssistRequestDto) -> ThinkingRequest 
 async fn generate(
     generator: &impl ChatGenerator,
     system_prompt: String,
-    (user_prompt, followups): (String, Vec<Message>),
+    parts: (String, Vec<Message>),
     tools: Vec<ToolSpec>,
     thinking: ThinkingRequest,
     on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
 ) -> Result<String, ChatFailureDto> {
+    generate_counted(generator, system_prompt, parts, tools, thinking, on_delta)
+        .await
+        .map(|(text, _)| text)
+}
+
+/// Like [`generate`], with the token counts the endpoint reported (task 0398).
+async fn generate_counted(
+    generator: &impl ChatGenerator,
+    system_prompt: String,
+    (user_prompt, followups): (String, Vec<Message>),
+    tools: Vec<ToolSpec>,
+    thinking: ThinkingRequest,
+    on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+) -> Result<(String, Option<fm_agent::TokenUsage>), ChatFailureDto> {
     let cancellation = CancellationToken::new();
     generator
-        .generate_for_role(
+        .generate_for_role_counted(
             LlmRole::Chat,
             LlmChatGeneration {
                 followups,
@@ -452,15 +466,17 @@ async fn ask_turn(
         calling: session.calling(),
         tools: session.tool_specs(),
         thinking: conversation_thinking(&request),
+        usage: None,
     };
     let compaction_model = ModelSideCalls::new(generator, CancellationToken::new())
         .await
         .stopped_when(|| sessions.is_cancelled(&id));
+    let due = crate::agent_host::outgrew_window(&id, generator.context_window(LlmRole::Chat).await);
     compact_if_needed(
         sessions,
         records,
         &id,
-        turn.budget,
+        (turn.budget, due),
         &compaction_model,
         on_event,
         &mut steps,
@@ -497,6 +513,9 @@ async fn ask_turn(
                 TurnEvent::Progress(text) => TerminalAssistEventDto::Progress { text },
                 TurnEvent::Steered(text) => TerminalAssistEventDto::Steered { text },
                 TurnEvent::FileChanged(change) => file_changed_event(&change),
+                TurnEvent::Usage(report) => TerminalAssistEventDto::Usage {
+                    usage: crate::chat_agent::usage_dto(report),
+                },
                 TurnEvent::Approval(approval) => TerminalAssistEventDto::Approval {
                     approval: approval_dto(&approval),
                 },
@@ -552,6 +571,8 @@ struct TerminalTurn<'a, G> {
     /// How many bytes of conversation the model's window allows.
     budget: usize,
     thinking: ThinkingRequest,
+    /// What the last call used, until the loop takes it (task 0398).
+    usage: Option<fm_agent::TokenUsage>,
 }
 
 #[async_trait]
@@ -563,7 +584,7 @@ impl<G: ChatGenerator> TurnHost for TerminalTurn<'_, G> {
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
     ) -> Result<String, ChatFailureDto> {
         let messages = self.sessions.messages_within(self.id, self.budget);
-        generate(
+        let (text, usage) = generate_counted(
             self.generator,
             self.system_prompt.clone(),
             generation_parts(messages, self.calling),
@@ -571,7 +592,13 @@ impl<G: ChatGenerator> TurnHost for TerminalTurn<'_, G> {
             self.thinking,
             on_delta,
         )
-        .await
+        .await?;
+        self.usage = usage;
+        Ok(text)
+    }
+
+    fn take_usage(&mut self) -> Option<fm_agent::TokenUsage> {
+        self.usage.take()
     }
 
     fn push_assistant(&mut self, text: &str, calls: &[ToolCallRecord]) {
@@ -602,19 +629,20 @@ async fn compact_if_needed(
     sessions: &Sessions,
     records: Option<&crate::notes::SessionRecords>,
     id: &str,
-    budget: usize,
+    (budget, due): (usize, bool),
     model: &dyn fm_agent::SideModel,
     on_event: &mut (dyn FnMut(TerminalAssistEventDto) + Send),
     steps: &mut Vec<String>,
 ) {
     let messages = sessions.messages(id);
-    if !fm_agent::needs_compaction(&messages, budget) {
+    // `due`: the provider's own token count says the window is crowded (task 0398).
+    if !due && !fm_agent::needs_compaction(&messages, budget) {
         return;
     }
     on_event(TerminalAssistEventDto::Progress {
         text: "Summarising the earlier conversation".to_owned(),
     });
-    let step = match fm_agent::compact(&messages, budget, model, &|_| {}).await {
+    let step = match fm_agent::compact_when(&messages, budget, due, model, &|_| {}).await {
         Ok(Some(compaction)) => {
             sessions.replace_prefix(id, compaction.covered, messages.len(), compaction.message());
             if let Some(records) = records {
@@ -1213,7 +1241,11 @@ mod tests {
             &sessions,
             None,
             ask_request("t1", "summarise paper.md", dir.path()),
-            &mut |event| events.push(event),
+            &mut |event| {
+                if !matches!(event, TerminalAssistEventDto::Usage { .. }) {
+                    events.push(event);
+                }
+            },
         )
         .await
         .unwrap();
@@ -1473,7 +1505,11 @@ mod tests {
             &sessions,
             None,
             follow,
-            &mut |event| events.push(event),
+            &mut |event| {
+                if !matches!(event, TerminalAssistEventDto::Usage { .. }) {
+                    events.push(event);
+                }
+            },
         )
         .await
         .unwrap();
@@ -1505,7 +1541,11 @@ mod tests {
             &sessions,
             None,
             ask_request("t", "and now?", dir.path()),
-            &mut |event| events.push(event),
+            &mut |event| {
+                if !matches!(event, TerminalAssistEventDto::Usage { .. }) {
+                    events.push(event);
+                }
+            },
         )
         .await
         .unwrap();
@@ -1885,7 +1925,11 @@ mod tests {
             &sessions,
             None,
             ask_request("t1", "what is here?", dir.path()),
-            &mut |event| events.push(event),
+            &mut |event| {
+                if !matches!(event, TerminalAssistEventDto::Usage { .. }) {
+                    events.push(event);
+                }
+            },
         )
         .await
         .unwrap();
@@ -1919,20 +1963,25 @@ mod tests {
             &sessions,
             None,
             ask_request("t1", "show", dir.path()),
-            &mut |event| events.push(event),
+            &mut |event| {
+                if !matches!(event, TerminalAssistEventDto::Usage { .. }) {
+                    events.push(event);
+                }
+            },
         )
         .await
         .unwrap();
 
         let texts: Vec<String> = events
             .into_iter()
-            .map(|event| match event {
+            .filter_map(|event| match event {
                 TerminalAssistEventDto::Line { text }
                 | TerminalAssistEventDto::Step { text }
                 | TerminalAssistEventDto::Progress { text }
-                | TerminalAssistEventDto::Steered { text } => text,
-                TerminalAssistEventDto::FileChanged { path, .. } => path,
-                TerminalAssistEventDto::Approval { approval } => approval.path,
+                | TerminalAssistEventDto::Steered { text } => Some(text),
+                TerminalAssistEventDto::FileChanged { path, .. } => Some(path),
+                TerminalAssistEventDto::Approval { approval } => Some(approval.path),
+                TerminalAssistEventDto::Usage { .. } => None,
             })
             .collect();
         assert_eq!(texts, ["Config:", "{\"name\": \"x\"}", "that is all"]);
