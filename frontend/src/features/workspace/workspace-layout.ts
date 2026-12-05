@@ -510,9 +510,16 @@ export const WorkspaceLayoutView: FactoryComponent<WorkspaceLayoutViewAttrs> = (
           // The pane's keyboard surface is the focus/active-pane authority. Ignore descendant
           // controls here: their click handler activates the pane, avoiding a competing
           // setActivePane request before a tab button dispatches its atomic activateTab command.
+          // Keyboard focus landing on an editor or viewer (Tab, or the app moving it there) makes
+          // its pane the active one too, like a click does.
           if (
             event.target === event.currentTarget ||
-            (event.target instanceof HTMLElement && event.target.classList.contains('fm-pane'))
+            (event.target instanceof HTMLElement &&
+              (event.target.classList.contains('fm-pane') ||
+                (!(event.target instanceof HTMLButtonElement) &&
+                  event.target.closest(
+                    '.cm-content, .fm-file-viewer-search-input, [data-viewer-focus-target]',
+                  ) !== null)))
           ) {
             attrs.onActivatePane(paneId);
           }
