@@ -30,6 +30,8 @@ pub struct PackPolicy {
     pub exec: bool,
     /// The model may start sub-agents (`task`).
     pub sub_agents: bool,
+    /// Plan mode is on: the model ends it with `exit_plan_mode`.
+    pub plan_mode: bool,
 }
 
 /// A group of tools installed together.
@@ -151,6 +153,20 @@ impl<I: Send + 'static> ToolPack<I> for ExecPack {
     }
 }
 
+/// `todo` always, and `exit_plan_mode` when [`PackPolicy::plan_mode`].
+#[derive(Debug, Clone, Copy, Default)]
+pub struct PlanPack;
+
+impl<I: Send + 'static> ToolPack<I> for PlanPack {
+    fn install(&self, registry: &mut ToolRegistry<I>, policy: &PackPolicy) -> Installed {
+        registry.register(Typed(crate::plan::Todo));
+        if policy.plan_mode {
+            registry.register(Typed(crate::plan::ExitPlanMode));
+        }
+        Installed::default()
+    }
+}
+
 /// `task`, only when [`PackPolicy::sub_agents`].
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SubAgentsPack;
@@ -208,6 +224,7 @@ mod tests {
             file_changes: true,
             exec: true,
             sub_agents: true,
+            plan_mode: true,
         };
         let (on, _) = ToolRegistry::from_packs(&packs, &all);
         assert!(names(&on).contains(&"web_fetch".to_owned()));

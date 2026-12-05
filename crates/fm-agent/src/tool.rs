@@ -255,6 +255,8 @@ pub struct ToolContext<'a> {
     pub permission_gate: Option<&'a dyn crate::policy::PermissionGate>,
     /// Nested turns for the `task` tool (task 0395), when the host offers them.
     pub sub_agents: Option<&'a dyn crate::subagent::SubAgents>,
+    /// The todo list and approved plan of the conversation (task 0396), when the host keeps one.
+    pub plan: Option<&'a crate::plan::PlanBoard>,
     /// Whether the permission policy already approved this call (task 0391): a tool that would ask
     /// the person (a file change, a tool from outside the app) skips the question. Set by
     /// [`run_turn`](crate::run_turn) for each call.
@@ -281,6 +283,7 @@ impl<'a> ToolContext<'a> {
             approvals: None,
             permission_gate: None,
             sub_agents: None,
+            plan: None,
             approved: false,
             extensions: None,
         }

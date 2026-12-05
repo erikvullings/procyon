@@ -204,6 +204,9 @@ pub struct TurnOptions {
     pub hook_timeout: Duration,
     /// The person's prompt, which `on_prompt` hooks see when the turn starts.
     pub prompt: Option<String>,
+    /// The mode the rest of the turn runs in once the person approves a plan in plan mode (task
+    /// 0396); `None` keeps plan mode for the whole turn.
+    pub after_plan_mode: Option<crate::policy::PermissionMode>,
 }
 
 impl Default for TurnOptions {
@@ -225,6 +228,7 @@ impl Default for TurnOptions {
             hooks: Vec::new(),
             hook_timeout: Duration::from_secs(5),
             prompt: None,
+            after_plan_mode: None,
         }
     }
 }
@@ -1025,6 +1029,20 @@ async fn run_permitted<I: Send + 'static>(
 ) -> ToolOutcome<I> {
     let Some(policy) = &options.policy else {
         return call.tool.run(ctx, call.args).await;
+    };
+    // A plan approved during this turn ends plan mode for the calls after it.
+    let continued;
+    let policy = match (options.after_plan_mode, ctx.plan) {
+        (Some(mode), Some(board))
+            if policy.mode == crate::policy::PermissionMode::Plan && board.is_approved() =>
+        {
+            continued = Policy {
+                mode,
+                ..policy.clone()
+            };
+            &continued
+        }
+        _ => policy,
     };
     let subjects = call.tool.subjects(&call.args);
     let verdict = policy.decide(CallFacts {

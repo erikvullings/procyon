@@ -81,6 +81,7 @@ mod notes;
 mod output;
 mod packs;
 mod paths;
+mod plan;
 mod policy;
 mod protocol;
 mod redact;
@@ -130,10 +131,11 @@ pub use self::message::{
 pub use self::notes::{NoteKind, NoteProposal, NoteToolCall, NotesAccess};
 pub use self::output::{DEFAULT_OUTPUT_TOOL, OutputHandle, OutputNameTaken, extract_json_object};
 pub use self::packs::{
-    ExecPack, FileChangesPack, FilesPack, NotesPack, PackPolicy, RunCommandPack, SkillsPack,
-    SourcesPack, SubAgentsPack, ToolPack, WebPack,
+    ExecPack, FileChangesPack, FilesPack, NotesPack, PackPolicy, PlanPack, RunCommandPack,
+    SkillsPack, SourcesPack, SubAgentsPack, ToolPack, WebPack,
 };
 pub use self::paths::{is_credential_folder, is_secret_name};
+pub use self::plan::{PlanBoard, TodoItem, TodoStatus};
 pub use self::policy::{
     CallFacts, Permission, PermissionGate, PermissionMode, PermissionRequest, PermissionRule,
     Policy, ToolClass, Verdict, glob_matches,

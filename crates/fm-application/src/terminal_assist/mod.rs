@@ -360,6 +360,11 @@ async fn ask_turn(
     } else {
         question_text.clone()
     };
+    let policy = request_policy(
+        &terminal.permissions,
+        request.permission_mode,
+        request.auto_approve,
+    );
     // Calls are understood for every tool; the prompt describes `write_file` only when allowed.
     let mut session = AgentSession::open(
         generator,
@@ -372,6 +377,8 @@ async fn ask_turn(
             allow_web: request.allow_web,
             allow_commands: terminal.permissions.allow_commands,
             allow_file_changes: request.allow_file_writes,
+            plan_mode: policy.mode == fm_agent::PermissionMode::Plan,
+            board_key: &id,
         },
     )
     .await;
@@ -465,11 +472,7 @@ async fn ask_turn(
         working_directory: Some(folder_key),
         question: &question_text,
         allow_file_writes: request.allow_file_writes,
-        policy: request_policy(
-            &terminal.permissions,
-            request.permission_mode,
-            request.auto_approve,
-        ),
+        policy,
         // Local pages are read only when the person named them in a question they typed (0365).
         named_hosts: crate::agent_host::named_hosts(
             sessions.questions(&id).iter().map(String::as_str),

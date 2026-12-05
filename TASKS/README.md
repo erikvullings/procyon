@@ -572,7 +572,7 @@ harness features that change things.
 - [x] 0393 General file writes, multi-edit and glob for the agent *(backend, agent, medium; needs 0391)*
 - [x] 0394 Agent lifecycle hooks *(backend, agent, plugins, medium; needs 0391)*
 - [x] 0395 Sub-agents with isolated context *(backend, agent, medium; needs 0386)*
-- [ ] 0396 Plan mode and todo tool for long agent tasks *(backend, agent, frontend, medium; needs 0391)*
+- [x] 0396 Plan mode and todo tool for long agent tasks *(backend, agent, frontend, medium; needs 0391)*
 - [ ] 0397 Agent checkpoints, rewind and session resume *(backend, agent, frontend, medium)*
 - [ ] 0398 Token usage and cost accounting for agent turns *(backend, agent, llm, frontend, medium)*
 - [ ] 0399 Headless agent mode in fm-cli *(backend, agent, cli, low; needs 0381)*

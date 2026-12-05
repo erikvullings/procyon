@@ -2015,6 +2015,89 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn plan_mode_ends_with_an_approved_plan_that_stays_in_the_prompt() {
+        use fm_transport_dto::{AgentPermissionModeDto, FileApprovalDecisionDto};
+        let folder = tempdir().unwrap();
+        let providers = local_providers();
+        let (_directory, conversations) = store();
+        let workspace = Uuid::new_v4();
+        let id = conversations.create(workspace).unwrap().id;
+        let generator = scripted(&[
+            r#"TOOL {"tool":"todo","todos":[{"content":"Read a.txt","status":"in_progress"}]}"#,
+            r#"TOOL {"tool":"exit_plan_mode","plan":"1. Edit a.txt"}"#,
+            "Plan approved, starting.",
+        ]);
+        let mut request = folder_request(workspace, id, folder.path());
+        request.permission_mode = Some(AgentPermissionModeDto::Plan);
+        let owner = request.request_id.to_string();
+        let tooling = local_tooling(&providers);
+        let mut seen = Vec::new();
+        ChatService::default()
+            .stream(
+                &generator,
+                &conversations,
+                Some(&tooling),
+                request,
+                &mut |event| {
+                    if let ChatReplyEventDto::Approval { approval } = &event {
+                        assert_eq!(approval.path, "exit_plan_mode");
+                        assert_eq!(approval.diff, "1. Edit a.txt");
+                        assert!(approvals().decide(
+                            &approval.id,
+                            &crate::agent_host::ApprovalOwner::new(owner.as_str()),
+                            FileApprovalDecisionDto::ThisQuestion,
+                        ));
+                    }
+                    seen.push(event);
+                },
+            )
+            .await;
+        let steps: Vec<&str> = seen
+            .iter()
+            .filter_map(|event| match event {
+                ChatReplyEventDto::Step { text } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            steps
+                .iter()
+                .any(|step| step.starts_with("Todo list: 0 of 1 done\n[~] Read a.txt"))
+        );
+        assert!(steps.contains(&"Plan approved"));
+        {
+            let requests = generator.seen.lock().unwrap();
+            assert!(requests[0].system_prompt.contains("exit_plan_mode"));
+            assert!(
+                !requests[0]
+                    .system_prompt
+                    .contains("The plan the person approved")
+            );
+        }
+
+        // The next question of the conversation starts from the plan and the list.
+        let generator = scripted(&["Carrying on."]);
+        let next = folder_request(workspace, id, folder.path());
+        ChatService::default()
+            .stream(
+                &generator,
+                &conversations,
+                Some(&tooling),
+                next,
+                &mut |_| {},
+            )
+            .await;
+        let requests = generator.seen.lock().unwrap();
+        assert!(
+            requests[0]
+                .system_prompt
+                .contains("The plan the person approved:\n1. Edit a.txt")
+        );
+        assert!(requests[0].system_prompt.contains("[~] Read a.txt"));
+        assert!(!requests[0].system_prompt.contains("exit_plan_mode"));
+    }
+
+    #[tokio::test]
     async fn a_tool_from_a_server_asks_once_per_session_and_its_result_is_marked_as_data() {
         use fm_transport_dto::{FileApprovalDecisionDto, FileApprovalKindDto};
         let folder = tempdir().unwrap();

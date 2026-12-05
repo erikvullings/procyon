@@ -1646,3 +1646,56 @@ mod hooks {
         assert_eq!(*probe.ended.lock().unwrap(), ["answer"]);
     }
 }
+
+struct YesGate;
+
+#[async_trait]
+impl crate::PermissionGate for YesGate {
+    async fn allow(&self, _: &ToolContext<'_>, _: crate::PermissionRequest<'_>) -> bool {
+        true
+    }
+}
+
+const EXIT_PLAN: &str = r#"TOOL {"tool":"exit_plan_mode","plan":"1. Edit a.md"}"#;
+
+async fn plan_then_edit(
+    after: Option<crate::PermissionMode>,
+) -> (ScriptedModel, Vec<(String, bool)>) {
+    let mut model = ScriptedModel::new(&[EDIT_A, EXIT_PLAN, EDIT_A, "Done."]);
+    let mut registry = crate::ToolRegistry::<Approval>::new();
+    registry
+        .register(Typed(crate::EditFile))
+        .register(Typed(crate::plan::ExitPlanMode));
+    let skills = SkillCatalogue::default();
+    let edits = ApprovedEdits::default();
+    let board = crate::PlanBoard::new();
+    let ctx = ToolContext {
+        changes: Some(&edits),
+        plan: Some(&board),
+        permission_gate: Some(&YesGate),
+        ..ToolContext::new(&skills)
+    };
+    let options = TurnOptions {
+        policy: Some(crate::Policy::with_mode(crate::PermissionMode::Plan)),
+        after_plan_mode: after,
+        ..TurnOptions::default()
+    };
+    run_turn(&mut model, &registry, &ctx, &options, &mut |_| {})
+        .await
+        .unwrap();
+    let seen = edits.0.lock().unwrap().clone();
+    (model, seen)
+}
+
+#[tokio::test]
+async fn an_approved_plan_ends_plan_mode_for_the_rest_of_the_turn() {
+    let (model, seen) = plan_then_edit(Some(crate::PermissionMode::AcceptEdits)).await;
+    // The first edit came before the plan and was refused; the second ran, approved.
+    assert_eq!(seen, [("a.md".to_owned(), true)]);
+    assert!(model.results()[0].contains("plan mode is read-only"));
+    assert!(model.results()[1].contains("approved the plan"));
+
+    // Without a mode to continue in, plan mode lasts the whole turn.
+    let (_, seen) = plan_then_edit(None).await;
+    assert!(seen.is_empty());
+}

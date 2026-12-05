@@ -13,9 +13,9 @@ use std::sync::Arc;
 
 use fm_agent::{
     CommandRunner, ExecPack, FileChanges, FileChangesPack, FilesPack, ModelProfile, NoteProposal,
-    NotesAccess, NotesPack, PackPolicy, Policy, SkillIndex, SkillsPack, SourceRegistry,
-    SourcesPack, SubAgentsPack, ToolCalling, ToolContext, ToolPack, ToolRegistry, ToolSpec,
-    TurnEnd, TurnEvent, TurnHost, TurnOptions, WebAccess, WebPack, compose_system_prompt,
+    NotesAccess, NotesPack, PackPolicy, PlanBoard, PlanPack, Policy, SkillIndex, SkillsPack,
+    SourceRegistry, SourcesPack, SubAgentsPack, ToolCalling, ToolContext, ToolPack, ToolRegistry,
+    ToolSpec, TurnEnd, TurnEvent, TurnHost, TurnOptions, WebAccess, WebPack, compose_system_prompt,
     redact_secrets, run_turn,
 };
 use fm_vfs::ProviderRegistry;
@@ -73,6 +73,10 @@ pub(crate) struct SessionSetup<'a> {
     pub(crate) allow_commands: bool,
     /// Whether the model is told about the file-changing tools (they stay understood either way).
     pub(crate) allow_file_changes: bool,
+    /// Whether plan mode is on: the model ends it with `exit_plan_mode` (task 0396).
+    pub(crate) plan_mode: bool,
+    /// The conversation or session whose todo list and plan this is.
+    pub(crate) board_key: &'a str,
 }
 
 /// The per-request part of a turn: who asks, what they allowed, and how they stop it.
@@ -110,6 +114,7 @@ pub(crate) struct AgentSession<'t, I> {
     profile: ModelProfile,
     allow_web: bool,
     allow_commands: bool,
+    board: Arc<PlanBoard>,
     source_tools: usize,
     source_notes: Vec<String>,
 }
@@ -135,6 +140,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             &FileChangesPack,
             &ExecPack,
             &SubAgentsPack,
+            &PlanPack,
         ];
         packs.extend_from_slice(extra);
         packs.push(&sources);
@@ -143,6 +149,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             file_changes: setup.allow_file_changes,
             exec: setup.allow_commands,
             sub_agents: true,
+            plan_mode: setup.plan_mode,
         };
         let (registry, installed) = ToolRegistry::from_packs(&packs, &policy);
         let files = FolderTools::open(tooling.providers, setup.folder);
@@ -166,6 +173,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             profile,
             allow_web: setup.allow_web,
             allow_commands: setup.allow_commands,
+            board: super::plan_boards::plan_board(setup.board_key),
             source_tools: installed.tools,
             source_notes: installed.notes,
         }
@@ -206,6 +214,13 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
         }
         if self.allow_commands {
             base.push_str(EXEC_NOTE);
+        }
+        // The plan and the todo list live here, not in the conversation, so compaction of the
+        // conversation cannot lose them.
+        let board = self.board.prompt_section();
+        if !board.is_empty() {
+            base.push_str("\n\n");
+            base.push_str(&board);
         }
         self.profile.append_prompt_notes(&mut base);
         compose_system_prompt(
@@ -277,6 +292,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
         );
         let ctx = ToolContext {
             sub_agents: Some(&sub_agents),
+            plan: Some(&self.board),
             notes: self.tooling.notes,
             files: Some(&self.files),
             source_gate: Some(&source_approvals),
@@ -293,12 +309,15 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             extensions: self.tooling.extensions,
             ..ToolContext::new(&self.project.skills)
         };
+        self.board.begin_turn();
         let options = TurnOptions {
             profile: self.profile,
             filter_result: Some(redact_secrets),
             policy: Some(scope.policy),
             hooks: self.tooling.sources.hooks(),
             prompt: Some(scope.question.to_owned()),
+            // An approved plan ends plan mode: the rest of the turn asks, as in the default mode.
+            after_plan_mode: Some(fm_agent::PermissionMode::Ask),
             ..TurnOptions::default()
         };
         run_turn(host, &self.registry, &ctx, &options, on_event).await

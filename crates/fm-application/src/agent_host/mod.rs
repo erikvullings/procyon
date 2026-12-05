@@ -10,6 +10,7 @@ mod documents;
 mod edit;
 mod exec;
 mod permissions;
+mod plan_boards;
 mod remote;
 mod sandbox;
 mod session;

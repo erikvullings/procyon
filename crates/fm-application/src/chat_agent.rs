@@ -142,6 +142,12 @@ pub(crate) async fn run(
     on_event: &mut (dyn FnMut(ChatReplyEventDto) + Send),
 ) -> Result<AgentReply, ChatFailureDto> {
     // The changing tools are always understood; the prompt describes them only when allowed.
+    let policy = request_policy(
+        &tooling.permissions,
+        input.permission_mode,
+        input.auto_approve,
+    );
+    let process_owner = input.conversation.to_string();
     let mut session = AgentSession::open(
         generator,
         tooling.agent(),
@@ -153,6 +159,8 @@ pub(crate) async fn run(
             allow_web: input.allow_web,
             allow_commands: tooling.permissions.allow_commands,
             allow_file_changes: input.allow_file_writes,
+            plan_mode: policy.mode == fm_agent::PermissionMode::Plan,
+            board_key: &process_owner,
         },
     )
     .await;
@@ -189,16 +197,11 @@ pub(crate) async fn run(
         steps.push(truncate_to_bytes(&note, MAX_STEP_BYTES).to_owned());
         on_event(ChatReplyEventDto::Step { text: note });
     }
-    let process_owner = input.conversation.to_string();
     let scope = RunScope {
         working_directory: None,
         question: input.question,
         allow_file_writes: input.allow_file_writes,
-        policy: request_policy(
-            &tooling.permissions,
-            input.permission_mode,
-            input.auto_approve,
-        ),
+        policy,
         named_hosts: input.named_hosts,
         owner: &input.owner,
         process_owner: &process_owner,

@@ -63,7 +63,11 @@ async fn ask_for_call(
     arguments: &Value,
 ) -> bool {
     let tool = tool.to_owned();
-    let shown = serde_json::to_string_pretty(arguments).unwrap_or_default();
+    // A plain text argument (a plan) is shown as written, not as an escaped JSON string.
+    let shown = match arguments {
+        Value::String(text) => text.clone(),
+        other => serde_json::to_string_pretty(other).unwrap_or_default(),
+    };
     let shown = redact_secrets(truncate_to_bytes(&shown, MAX_SHOWN_ARGUMENT_BYTES));
     let approval = FileApproval {
         id: String::new(),
