@@ -1,6 +1,6 @@
 # 0375 Move logic and state out of the FileManagerService facade
 
-Status: in-progress
+Status: done
 Priority: high
 Subsystem: backend
 Depends on: none
@@ -36,6 +36,6 @@ calls, but `crates/fm-application/src/service.rs` (9,775 lines, 6.3k before the 
   vocabulary path + attach/review/delete -> `VocabularyCatalog`; Gemma media change -> `SemanticIndexingService`;
   tab-view memory -> `folder_views`; `update_settings` split (MCP checks in `McpManager`).
   fm-application: clippy clean, 1718 tests pass. service.rs 9,794 -> 8,885 lines.
-- Left: tab-view memory is in `folder_views`, not the workspace service (needs settings); six public methods
-  are still 26-30 lines (mostly signature lines);
-  splitting `impl FileManagerService` across `service/*.rs` not started.
+- Done later: `impl FileManagerService` split across `service/*.rs` (22 topic modules; service.rs 9,794 -> ~4.3k incl. tests);
+  tab-view memory now `WorkspaceService::apply_command_remembering_views` (`workspace/view_memory.rs`).
+- Left: six public methods are 26-30 lines (mostly signature lines); service.rs tests were not split per module.
