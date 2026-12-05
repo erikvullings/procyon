@@ -130,7 +130,9 @@ impl Default for ContinueNudge {
     }
 }
 
-/// Measured model-specific adjustments. The neutral profile follows host defaults.
+/// Model-specific adjustments a host chooses for its model. The default is neutral and follows
+/// the host's other options; the harness ships no per-model table, because no measurement has
+/// shown one to help (task 0360's evaluation, task 0388).
 #[derive(Debug, Clone, Copy, Default)]
 pub struct ModelProfile {
     /// Short prompt notes for the model's tool dialect.
@@ -144,11 +146,6 @@ pub struct ModelProfile {
 }
 
 impl ModelProfile {
-    /// Selects a profile for the configured model ID. The measured profile list is empty.
-    pub fn for_model(_model_id: &str) -> Self {
-        Self::default()
-    }
-
     /// Adds the model dialect notes to the system prompt.
     pub fn append_prompt_notes(self, prompt: &mut String) {
         if !self.prompt_notes.is_empty() {
@@ -217,26 +214,106 @@ impl Default for TurnOptions {
     }
 }
 
-/// Whether the end of a reply promises further work ("I will continue with the remaining files").
-/// English phrases only; hosts for other languages supply their own [`ContinueNudge`].
+/// Phrases that announce further work, in the app's UI languages (en, nl, de, fr, es, it, pl,
+/// pt), lower case. Each is first-person and about going on, so "let me know" or "ik ga ervan
+/// uit" do not match.
+const PROMISES: &[&str] = &[
+    // en
+    "i will continue",
+    "i'll continue",
+    "let me continue",
+    "i will proceed",
+    "i'll proceed",
+    "i will now",
+    "i'll now",
+    "i will read the",
+    "i will start",
+    "next, i will",
+    "next, i'll",
+    // nl
+    "ik ga verder",
+    "ik ga door",
+    "ik zal verder",
+    "ik ga nu",
+    "ik zal nu",
+    "ik lees nu",
+    "ik begin met",
+    "ik begin nu",
+    "nu ga ik",
+    "vervolgens ga ik",
+    // de
+    "ich werde fortfahren",
+    "ich fahre fort",
+    "ich mache weiter",
+    "ich werde nun",
+    "ich werde jetzt",
+    "ich lese jetzt",
+    "ich lese nun",
+    "ich beginne mit",
+    "als nächstes werde ich",
+    "jetzt werde ich",
+    // fr
+    "je vais continuer",
+    "je continue avec",
+    "je vais poursuivre",
+    "je vais maintenant",
+    "je vais lire",
+    "je vais commencer",
+    "je commence par",
+    "ensuite, je vais",
+    // es
+    "voy a continuar",
+    "continuaré",
+    "procederé",
+    "ahora voy a",
+    "voy a leer",
+    "voy a empezar",
+    "empezaré",
+    "a continuación, voy a",
+    // it
+    "continuerò",
+    "procederò",
+    "ora leggo",
+    "ora procedo",
+    "inizierò",
+    "adesso leggo",
+    "vado avanti",
+    "passo ora",
+    // pl
+    "będę kontynuować",
+    "kontynuuję",
+    "teraz przeczytam",
+    "przejdę teraz",
+    "przechodzę do",
+    "zacznę od",
+    "teraz sprawdzę",
+    // pt
+    "vou continuar",
+    "continuarei",
+    "prosseguirei",
+    "agora vou",
+    "vou ler",
+    "vou começar",
+    "começarei",
+];
+
+/// Whether the end of a reply promises further work ("I will continue with the remaining files",
+/// "Ik ga nu de andere bestanden lezen"). Two signals, both in the last 240 characters: a
+/// promise in one of the app's UI languages, or a reply that ends with a colon, which introduces
+/// something that never came (a list, the next step) in any language. The loop asks only after
+/// the model used a tool in the turn, so a question answered with a colon-ended line is not at
+/// risk. Hosts with other needs supply their own [`ContinueNudge`].
 pub fn announces_more_work(reply: &str) -> bool {
-    const PROMISES: [&str; 9] = [
-        "i will continue",
-        "i'll continue",
-        "let me continue",
-        "i will proceed",
-        "i'll proceed",
-        "i will now",
-        "i'll now",
-        "i will read the",
-        "i will start",
-    ];
-    let start = reply
+    let trimmed = reply.trim_end();
+    if trimmed.ends_with(':') || trimmed.ends_with('：') {
+        return true;
+    }
+    let start = trimmed
         .char_indices()
         .rev()
         .nth(239)
         .map_or(0, |(index, _)| index);
-    let tail = reply[start..].to_lowercase().replace('\u{2019}', "'");
+    let tail = trimmed[start..].to_lowercase().replace('\u{2019}', "'");
     PROMISES.iter().any(|promise| tail.contains(promise))
 }
 

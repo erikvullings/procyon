@@ -590,6 +590,39 @@ async fn a_long_answer_is_kept_whole() {
 }
 
 #[test]
+fn promises_are_found_in_the_ui_languages() {
+    for reply in [
+        "Read the first file. I will now read the second one.",
+        "Het eerste bestand is gelezen. Ik ga nu de andere bestanden lezen.",
+        "Vervolgens ga ik de tests bekijken.",
+        "Die erste Datei ist gelesen. Als Nächstes werde ich die zweite lesen.",
+        "Ich mache weiter mit den restlichen Dateien.",
+        "J’ai lu le premier fichier. Je vais maintenant lire le second.",
+        "He leído el primero. Ahora voy a leer el segundo.",
+        "Ho letto il primo file. Ora leggo il secondo.",
+        "Przeczytałem pierwszy plik. Teraz przeczytam drugi.",
+        "Li o primeiro ficheiro. Agora vou ler o segundo.",
+        "These files still need a summary:",
+    ] {
+        assert!(announces_more_work(reply), "{reply}");
+    }
+}
+
+#[test]
+fn finished_answers_are_not_promises() {
+    for reply in [
+        "The summary is in summary.md. Let me know if you want changes.",
+        "Ik ga ervan uit dat dit klopt; het bestand is bijgewerkt.",
+        "Laat me weten of je nog iets wilt aanpassen.",
+        "Ich hoffe, das hilft. Die Datei ist fertig.",
+        "Voilà, le fichier est prêt.",
+        "Ratio 3:2 is kept.",
+    ] {
+        assert!(!announces_more_work(reply), "{reply}");
+    }
+}
+
+#[test]
 fn a_promise_is_found_only_at_the_end_of_a_reply() {
     assert!(announces_more_work(
         "Read one. I’ll continue with the next."

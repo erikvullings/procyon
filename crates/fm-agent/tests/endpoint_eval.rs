@@ -240,7 +240,7 @@ async fn endpoint_eval() {
         .map(str::trim)
         .filter(|model| !model.is_empty())
     {
-        let profile = ModelProfile::for_model(model);
+        let profile = ModelProfile::default();
         let options = TurnOptions {
             profile,
             max_steps: 8,
