@@ -1,0 +1,556 @@
+//! The [`LlmProbeTransport`] seam and its reqwest implementation: bounded, cancellable,
+//! streamed requests to OpenAI-compatible and Ollama endpoints.
+
+use std::time::Duration;
+
+use async_trait::async_trait;
+use futures::StreamExt;
+use serde_json::{Value, json};
+use tokio_util::sync::CancellationToken;
+
+use crate::error::LlmError;
+use crate::request::*;
+use crate::wire::*;
+
+/// Most bytes of one raw response body (server-sent events carry far more JSON than text). Only a
+/// runaway generation reaches it; it replaces an answer-token cap as the guard against one.
+/// The prompt of a connection test: the shortest one a model answers.
+pub const TEST_PROMPT: &str = "Reply with OK.";
+
+pub(crate) const MAX_STREAM_BODY_BYTES: usize = 64 * 1024 * 1024;
+
+#[async_trait]
+/// Sends requests to a model endpoint. [`ReqwestLlmProbeTransport`] is the real one; tests
+/// substitute fakes.
+pub trait LlmProbeTransport: Send + Sync {
+    /// The chat template an oMLX server on this machine uses for `request.model` (task 0362):
+    /// read from the model's folder, which `/v1/models/status` names. `None` for other servers
+    /// or when the template cannot be found.
+    async fn chat_template(
+        &self,
+        _request: &LlmProbeRequest,
+        _cancellation: &CancellationToken,
+    ) -> Result<Option<String>, LlmError> {
+        Ok(None)
+    }
+
+    /// The model's advertised context window and answer limit; empty when not disclosed.
+    async fn discover_model_limits(
+        &self,
+        _request: &LlmProbeRequest,
+        _cancellation: &CancellationToken,
+    ) -> Result<LlmModelLimits, LlmError> {
+        Ok(LlmModelLimits::default())
+    }
+
+    /// What the model takes beyond text (Ollama reports this per model).
+    async fn model_capabilities(
+        &self,
+        _request: &LlmProbeRequest,
+        _cancellation: &CancellationToken,
+    ) -> Result<LlmModelCapabilities, LlmError> {
+        Ok(LlmModelCapabilities::default())
+    }
+
+    /// The models the endpoint serves; `None` when it has no model list.
+    async fn discover_models(
+        &self,
+        request: &LlmProbeRequest,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<Vec<String>>, LlmError>;
+
+    /// A minimal streamed chat request, for a connection test.
+    async fn stream_chat(
+        &self,
+        request: &LlmProbeRequest,
+        cancellation: &CancellationToken,
+    ) -> Result<LlmProbeResponse, LlmError>;
+
+    /// Streams a bounded generation request and returns only validated content.
+    async fn generate_chat(
+        &self,
+        request: &LlmProbeRequest,
+        generation: &LlmChatGeneration,
+        cancellation: &CancellationToken,
+    ) -> Result<String, LlmError>;
+
+    /// Like [`Self::generate_chat`], but honours `request.reasoning_switch` and reports whether the
+    /// server rejected it or the model reasoned anyway. Transports without such a switch need not
+    /// override this.
+    async fn generate_chat_adaptive(
+        &self,
+        request: &LlmProbeRequest,
+        generation: &LlmChatGeneration,
+        cancellation: &CancellationToken,
+    ) -> Result<ChatOutcome, LlmError> {
+        self.generate_chat(request, generation, cancellation)
+            .await
+            .map(|text| ChatOutcome::Generated {
+                text,
+                reasoning_seen: false,
+            })
+    }
+
+    /// Like [`Self::generate_chat_adaptive`], but reports each content fragment through
+    /// `on_delta` as it arrives. Transports that cannot read incrementally report the whole text
+    /// once.
+    async fn generate_chat_streamed(
+        &self,
+        request: &LlmProbeRequest,
+        generation: &LlmChatGeneration,
+        cancellation: &CancellationToken,
+        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+    ) -> Result<ChatOutcome, LlmError> {
+        let outcome = self
+            .generate_chat_adaptive(request, generation, cancellation)
+            .await?;
+        if let ChatOutcome::Generated { text, .. } = &outcome {
+            on_delta(text);
+        }
+        Ok(outcome)
+    }
+}
+
+/// Reqwest implementation used by real hosts.
+pub struct ReqwestLlmProbeTransport {
+    client: reqwest::Client,
+}
+
+impl ReqwestLlmProbeTransport {
+    #[must_use]
+    /// A client that follows redirects only within the configured origin.
+    pub fn new() -> Self {
+        Self {
+            client: reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::custom(|attempt| {
+                    // Host consent applies to the configured origin, including after redirects.
+                    if attempt.previous().len() >= 10 {
+                        attempt.error("too many model endpoint redirects")
+                    } else if attempt
+                        .previous()
+                        .first()
+                        .is_some_and(|origin| origin.origin() == attempt.url().origin())
+                    {
+                        attempt.follow()
+                    } else {
+                        attempt.stop()
+                    }
+                }))
+                .build()
+                .expect("initialize model endpoint client"),
+        }
+    }
+
+    pub(crate) fn request(
+        &self,
+        method: reqwest::Method,
+        request: &LlmProbeRequest,
+        url: &str,
+    ) -> reqwest::RequestBuilder {
+        self.request_with_timeout(method, request, url, request.timeout)
+    }
+
+    /// One Ollama generation. A request asking to think that Ollama refuses (a model without the
+    /// thinking capability) is [`ChatOutcome::Rejected`], so the caller can ask without.
+    async fn generate_ollama(
+        &self,
+        request: &LlmProbeRequest,
+        url: &str,
+        generation: &LlmChatGeneration,
+        cancellation: &CancellationToken,
+    ) -> Result<ChatOutcome, LlmError> {
+        let body = ollama_generation_body(request, generation);
+        let response = send_generation(
+            self.generation_request(reqwest::Method::POST, request, url)
+                .json(&body),
+            request,
+            cancellation,
+        )
+        .await?;
+        if request.asks_thinking() && matches!(response.status().as_u16(), 400 | 422 | 500) {
+            return Ok(ChatOutcome::Rejected);
+        }
+        let response = refused_generation(response).await?;
+        let bytes = read_bounded_body(response, cancellation).await?;
+        let reply = match parse_ollama_reply(&bytes) {
+            Ok(reply) => reply,
+            // A thinking model can spend the whole reply on its reasoning and leave the answer
+            // empty; asking again without thinking gives it an answer.
+            Err(LlmError::MalformedResponse) if request.asks_thinking() => {
+                return Ok(ChatOutcome::Rejected);
+            }
+            Err(error) => return Err(error),
+        };
+        Ok(ChatOutcome::Generated {
+            text: finish_reply(reply)?,
+            reasoning_seen: false,
+        })
+    }
+
+    /// A generation request: its total wait is capped far above the idle timeout, because a local
+    /// model may take minutes to load and a reply may stream for a long time. Waits are enforced by
+    /// [`send_generation`] and [`read_streamed_body`] instead.
+    fn generation_request(
+        &self,
+        method: reqwest::Method,
+        request: &LlmProbeRequest,
+        url: &str,
+    ) -> reqwest::RequestBuilder {
+        self.request_with_timeout(method, request, url, GENERATION_MAX_WAIT)
+    }
+
+    fn request_with_timeout(
+        &self,
+        method: reqwest::Method,
+        request: &LlmProbeRequest,
+        url: &str,
+        timeout: Duration,
+    ) -> reqwest::RequestBuilder {
+        let mut builder = self.client.request(method, url).timeout(timeout);
+        if let Some(key) = &request.api_key {
+            builder = builder.header(request.api_key_header, key);
+        }
+        for (name, value) in &request.headers {
+            builder = builder.header(name, value);
+        }
+        builder
+    }
+}
+
+impl Default for ReqwestLlmProbeTransport {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[async_trait]
+impl LlmProbeTransport for ReqwestLlmProbeTransport {
+    async fn discover_model_limits(
+        &self,
+        request: &LlmProbeRequest,
+        cancellation: &CancellationToken,
+    ) -> Result<LlmModelLimits, LlmError> {
+        let (url, method) = if let Some(chat_url) = &request.ollama_generation_url {
+            let base = chat_url
+                .strip_suffix("/api/chat")
+                .ok_or(LlmError::InvalidConfiguration)?;
+            (format!("{base}/api/show"), reqwest::Method::POST)
+        } else {
+            let Some(url) = models_url(&request.url) else {
+                return Ok(LlmModelLimits::default());
+            };
+            (url, reqwest::Method::GET)
+        };
+        let mut builder = self.request(method.clone(), request, &url);
+        if method == reqwest::Method::POST {
+            builder = builder.json(&json!({ "model": request.model }));
+        }
+        let response = tokio::select! {
+            () = cancellation.cancelled() => return Err(LlmError::Cancelled),
+            response = builder.send() => response.map_err(map_reqwest)?
+        };
+        if response.status() == reqwest::StatusCode::NOT_FOUND {
+            return Ok(LlmModelLimits::default());
+        }
+        classify_http_status(response.status().as_u16())?;
+        let body = read_bounded_body(response, cancellation).await?;
+        let value: Value =
+            serde_json::from_slice(&body).map_err(|_| LlmError::MalformedResponse)?;
+        Ok(if method == reqwest::Method::POST {
+            parse_ollama_model_limits(&value)
+        } else {
+            parse_openai_model_limits(&value, &request.model)
+        })
+    }
+
+    async fn model_capabilities(
+        &self,
+        request: &LlmProbeRequest,
+        cancellation: &CancellationToken,
+    ) -> Result<LlmModelCapabilities, LlmError> {
+        let Some(chat_url) = &request.ollama_generation_url else {
+            return Ok(LlmModelCapabilities::default());
+        };
+        let Some(base_url) = chat_url.strip_suffix("/api/chat") else {
+            return Err(LlmError::InvalidConfiguration);
+        };
+        let response = tokio::select! {
+            () = cancellation.cancelled() => return Err(LlmError::Cancelled),
+            response = self
+                .request(reqwest::Method::POST, request, &format!("{base_url}/api/show"))
+                .json(&json!({ "model": request.model }))
+                .send() => {
+                response.map_err(map_reqwest)?
+            }
+        };
+        classify_http_status(response.status().as_u16())?;
+        let body = read_bounded_body(response, cancellation).await?;
+        parse_ollama_model_capabilities(&body)
+    }
+
+    async fn chat_template(
+        &self,
+        request: &LlmProbeRequest,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<String>, LlmError> {
+        let Some(url) = models_url(&request.url).map(|models| format!("{models}/status")) else {
+            return Ok(None);
+        };
+        let response = tokio::select! {
+            () = cancellation.cancelled() => return Err(LlmError::Cancelled),
+            response = self.request(reqwest::Method::GET, request, &url).send() => {
+                response.map_err(map_reqwest)?
+            }
+        };
+        if !response.status().is_success() {
+            return Ok(None);
+        }
+        let body = read_bounded_body(response, cancellation).await?;
+        let Some(folder) = model_folder(&body, &request.model) else {
+            return Ok(None);
+        };
+        Ok(read_chat_template(&folder).await)
+    }
+
+    async fn discover_models(
+        &self,
+        request: &LlmProbeRequest,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<Vec<String>>, LlmError> {
+        let Some(url) = models_url(&request.url) else {
+            return Ok(None);
+        };
+        let response = tokio::select! {
+            () = cancellation.cancelled() => return Err(LlmError::Cancelled),
+            response = self.request(reqwest::Method::GET, request, &url).send() => {
+                response.map_err(map_reqwest)?
+            }
+        };
+        if response.status() == reqwest::StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        classify_http_status(response.status().as_u16())?;
+        let body = read_bounded_body(response, cancellation).await?;
+        let value: Value =
+            serde_json::from_slice(&body).map_err(|_| LlmError::MalformedResponse)?;
+        let models = value
+            .get("data")
+            .and_then(Value::as_array)
+            .ok_or(LlmError::MalformedResponse)?
+            .iter()
+            .filter_map(|model| model.get("id").and_then(Value::as_str).map(str::to_owned))
+            .collect();
+        Ok(Some(models))
+    }
+
+    async fn stream_chat(
+        &self,
+        request: &LlmProbeRequest,
+        cancellation: &CancellationToken,
+    ) -> Result<LlmProbeResponse, LlmError> {
+        let body = json!({
+            "model": request.model,
+            "messages": [{"role": "user", "content": TEST_PROMPT}],
+            "stream": true,
+            "max_tokens": 1,
+            "temperature": 0,
+        });
+        let response = tokio::select! {
+            () = cancellation.cancelled() => return Err(LlmError::Cancelled),
+            response = self.request(reqwest::Method::POST, request, &request.url).json(&body).send() => {
+                response.map_err(map_reqwest)?
+            }
+        };
+        let status = response.status().as_u16();
+        classify_http_status(status)?;
+        let bytes = read_bounded_body(response, cancellation).await?;
+        Ok(LlmProbeResponse {
+            status,
+            body: bytes,
+        })
+    }
+
+    async fn generate_chat(
+        &self,
+        request: &LlmProbeRequest,
+        generation: &LlmChatGeneration,
+        cancellation: &CancellationToken,
+    ) -> Result<String, LlmError> {
+        if let Some(url) = &request.ollama_generation_url {
+            return match self
+                .generate_ollama(request, url, generation, cancellation)
+                .await?
+            {
+                ChatOutcome::Generated { text, .. } => Ok(text),
+                ChatOutcome::Rejected => Err(LlmError::Transport),
+            };
+        }
+        match self
+            .generate_chat_adaptive(request, generation, cancellation)
+            .await?
+        {
+            ChatOutcome::Generated { text, .. } => Ok(text),
+            ChatOutcome::Rejected => Err(LlmError::Transport),
+        }
+    }
+
+    async fn generate_chat_adaptive(
+        &self,
+        request: &LlmProbeRequest,
+        generation: &LlmChatGeneration,
+        cancellation: &CancellationToken,
+    ) -> Result<ChatOutcome, LlmError> {
+        self.generate_chat_streamed(request, generation, cancellation, &mut |_| {})
+            .await
+    }
+
+    async fn generate_chat_streamed(
+        &self,
+        request: &LlmProbeRequest,
+        generation: &LlmChatGeneration,
+        cancellation: &CancellationToken,
+        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+    ) -> Result<ChatOutcome, LlmError> {
+        if let Some(url) = &request.ollama_generation_url {
+            let outcome = self
+                .generate_ollama(request, url, generation, cancellation)
+                .await?;
+            if let ChatOutcome::Generated { text, .. } = &outcome {
+                on_delta(text);
+            }
+            return Ok(outcome);
+        }
+        let body = openai_generation_body(request, generation, request.reasoning_switch);
+        let response = send_generation(
+            self.generation_request(reqwest::Method::POST, request, &request.url)
+                .json(&body),
+            request,
+            cancellation,
+        )
+        .await?;
+        let status = response.status().as_u16();
+        if request.asks_thinking() && matches!(status, 400 | 422 | 500) {
+            return Ok(ChatOutcome::Rejected);
+        }
+        let response = refused_generation(response).await?;
+        let bytes = read_streamed_body(response, cancellation, request.timeout, on_delta).await?;
+        let reply = parse_streaming_chat_detailed(&bytes)?;
+        let reasoning_seen = reply.reasoning_seen;
+        Ok(ChatOutcome::Generated {
+            text: finish_reply(reply)?,
+            reasoning_seen,
+        })
+    }
+}
+
+/// Reads a response body, failing beyond the size bound or on cancellation.
+pub async fn read_bounded_body(
+    response: reqwest::Response,
+    cancellation: &CancellationToken,
+) -> Result<Vec<u8>, LlmError> {
+    read_streamed_body(response, cancellation, GENERATION_MAX_WAIT, &mut |_| {}).await
+}
+
+/// Longest total wait for one generation request; the first reply and each streamed chunk have
+/// their own, shorter limits.
+pub(crate) const GENERATION_MAX_WAIT: Duration = Duration::from_secs(2 * 60 * 60);
+
+/// Least time to wait for the first byte of a reply, so a model that is still loading gets time.
+pub const FIRST_REPLY_MIN_WAIT: Duration = Duration::from_secs(300);
+
+/// Sends a generation request. The first reply may take as long as a model load needs; after that
+/// the stream is limited by its idle timeout, not by its total length.
+pub(crate) async fn send_generation(
+    builder: reqwest::RequestBuilder,
+    request: &LlmProbeRequest,
+    cancellation: &CancellationToken,
+) -> Result<reqwest::Response, LlmError> {
+    let first_reply = request.timeout.max(FIRST_REPLY_MIN_WAIT);
+    tokio::select! {
+        () = cancellation.cancelled() => Err(LlmError::Cancelled),
+        sent = tokio::time::timeout(first_reply, builder.send()) => match sent {
+            Ok(response) => response.map_err(map_reqwest),
+            Err(_) => Err(LlmError::Timeout),
+        },
+    }
+}
+
+/// Reads a bounded response body and reports the content fragments of its `data:` events as they
+/// complete. The whole body is still returned for the strict final parse.
+pub(crate) async fn read_streamed_body(
+    response: reqwest::Response,
+    cancellation: &CancellationToken,
+    idle: Duration,
+    on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+) -> Result<Vec<u8>, LlmError> {
+    let mut stream = response.bytes_stream();
+    let mut bytes = Vec::new();
+    let mut events = StreamedContent {
+        pending: Vec::new(),
+        on_delta,
+    };
+    loop {
+        // A chunk must arrive within the idle time; a stream that keeps arriving may run on. Until
+        // the first chunk the first-reply wait applies: a server may send its headers at once and
+        // then read a long prompt for minutes before the first token.
+        let wait = if bytes.is_empty() {
+            idle.max(FIRST_REPLY_MIN_WAIT)
+        } else {
+            idle
+        };
+        let next = tokio::select! {
+            () = cancellation.cancelled() => return Err(LlmError::Cancelled),
+            next = tokio::time::timeout(wait, stream.next()) => {
+                next.map_err(|_| LlmError::Timeout)?
+            }
+        };
+        let Some(chunk) = next else {
+            // A final line without its newline still counts.
+            events.push(b"\n");
+            return Ok(bytes);
+        };
+        let chunk = chunk.map_err(map_reqwest)?;
+        if bytes.len().saturating_add(chunk.len()) > MAX_STREAM_BODY_BYTES {
+            return Err(LlmError::MalformedResponse);
+        }
+        events.push(&chunk);
+        bytes.extend_from_slice(&chunk);
+    }
+}
+
+/// Splits streamed SSE bytes into lines and reports each `choices[].delta.content` fragment.
+/// Lines that do not parse are skipped here; the strict parse of the whole body decides validity.
+pub(crate) struct StreamedContent<'a> {
+    pub(crate) pending: Vec<u8>,
+    pub(crate) on_delta: &'a mut (dyn for<'b> FnMut(&'b str) + Send),
+}
+
+impl StreamedContent<'_> {
+    pub(crate) fn push(&mut self, chunk: &[u8]) {
+        self.pending.extend_from_slice(chunk);
+        while let Some(end) = self.pending.iter().position(|byte| *byte == b'\n') {
+            let line: Vec<u8> = self.pending.drain(..=end).collect();
+            if let Ok(line) = std::str::from_utf8(&line) {
+                self.report(line);
+            }
+        }
+    }
+
+    fn report(&mut self, line: &str) {
+        let Some(data) = line.trim().strip_prefix("data:") else {
+            return;
+        };
+        let Ok(value) = serde_json::from_str::<Value>(data.trim()) else {
+            return;
+        };
+        let fragments = value
+            .get("choices")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|choice| choice.get("delta")?.get("content")?.as_str());
+        for fragment in fragments.filter(|fragment| !fragment.is_empty()) {
+            (self.on_delta)(fragment);
+        }
+    }
+}

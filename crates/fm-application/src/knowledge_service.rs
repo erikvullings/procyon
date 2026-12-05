@@ -2513,14 +2513,12 @@ mod answer_flow_tests {
     use super::tests::{RecordingCapability, evidence};
     use super::{KnowledgeAuthority, KnowledgeService};
     use crate::error::ApplicationError;
-    use crate::llm_profiles::{
-        LlmChatGeneration, LlmHostPolicy, LlmProbeRequest, LlmProbeResponse, LlmProbeTransport,
-        LlmProfileError, LlmProfileService,
-    };
+    use crate::llm_profiles::{LlmHostPolicy, LlmProfileService};
     use crate::semantic_library::{
         SemanticAccessContext, SemanticFolderContext, SemanticIndexingObservation,
         SemanticLibraryService,
     };
+    use fm_llm::{LlmChatGeneration, LlmProbeRequest, LlmProbeResponse, LlmProbeTransport};
 
     struct AnswerTransport {
         generations: Mutex<Vec<LlmChatGeneration>>,
@@ -2549,7 +2547,7 @@ mod answer_flow_tests {
             &self,
             _request: &LlmProbeRequest,
             _cancellation: &CancellationToken,
-        ) -> Result<Option<Vec<String>>, LlmProfileError> {
+        ) -> Result<Option<Vec<String>>, fm_llm::LlmError> {
             Ok(None)
         }
 
@@ -2557,7 +2555,7 @@ mod answer_flow_tests {
             &self,
             _request: &LlmProbeRequest,
             _cancellation: &CancellationToken,
-        ) -> Result<LlmProbeResponse, LlmProfileError> {
+        ) -> Result<LlmProbeResponse, fm_llm::LlmError> {
             Ok(LlmProbeResponse {
                 status: 200,
                 body: Vec::new(),
@@ -2569,9 +2567,9 @@ mod answer_flow_tests {
             _request: &LlmProbeRequest,
             generation: &LlmChatGeneration,
             cancellation: &CancellationToken,
-        ) -> Result<String, LlmProfileError> {
+        ) -> Result<String, fm_llm::LlmError> {
             if cancellation.is_cancelled() {
-                return Err(LlmProfileError::Cancelled);
+                return Err(fm_llm::LlmError::Cancelled);
             }
             self.generations
                 .lock()

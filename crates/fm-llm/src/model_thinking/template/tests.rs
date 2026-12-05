@@ -155,7 +155,7 @@ fn real_templates() {
             let template = match name {
                 "tokenizer_config.json" => std::fs::read(&path)
                     .ok()
-                    .and_then(|bytes| crate::llm_profiles::template_from_tokenizer_config(&bytes)),
+                    .and_then(|bytes| crate::template_from_tokenizer_config(&bytes)),
                 _ if name.ends_with(".jinja") || name.ends_with(".tpl") => {
                     std::fs::read_to_string(&path).ok()
                 }

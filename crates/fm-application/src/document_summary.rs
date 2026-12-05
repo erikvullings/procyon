@@ -24,10 +24,11 @@ use uuid::Uuid;
 use crate::error::ApplicationError;
 use crate::llm_profiles::locality_to_dto;
 use crate::llm_profiles::{
-    EndpointLocality, LlmChatGeneration, LlmImageAttachment, LlmProfileError, LlmProfileService,
-    LlmTestErrorCategory, ReplyFormat, normalize_endpoint_locality,
+    EndpointLocality, LlmProfileError, LlmProfileService, LlmTestErrorCategory,
+    normalize_endpoint_locality,
 };
 use crate::rejection::{Rejection, reason};
+use fm_llm::{LlmChatGeneration, LlmImageAttachment, ReplyFormat};
 use fm_transport_dto::document_summary::{SummaryAttributionDto, SummaryAttributionSourceDto};
 use fm_transport_dto::{
     DocumentSummaryDto, DocumentSummaryPreviewDto, DocumentSummarySelectionModeDto,
@@ -531,7 +532,7 @@ impl DocumentSummaryCoordinator {
             .summary_context_window(profile_id, cancellation)
             .await
             .map_err(|error| {
-                if profile.preset == crate::llm_profiles::LlmPreset::Ollama
+                if profile.preset == fm_llm::LlmPreset::Ollama
                     && matches!(error, LlmProfileError::InvalidConfiguration)
                 {
                     DocumentSummaryError::ContextUnavailable
@@ -643,7 +644,7 @@ impl DocumentSummaryCoordinator {
                     profile_id,
                     profiles,
                     &budget,
-                    profile.preset == crate::llm_profiles::LlmPreset::Ollama,
+                    profile.preset == fm_llm::LlmPreset::Ollama,
                     cancellation,
                 )
                 .await?
@@ -680,12 +681,11 @@ impl DocumentSummaryCoordinator {
                                 Vec::new()
                             },
                             maximum_tokens: budget.maximum_output_tokens,
-                            context_window: (profile.preset
-                                == crate::llm_profiles::LlmPreset::Ollama)
+                            context_window: (profile.preset == fm_llm::LlmPreset::Ollama)
                                 .then_some(budget.context_window),
                             temperature: Some(profile.advanced.temperature),
                             reply: ReplyFormat::Json,
-                            thinking: crate::llm_profiles::ThinkingRequest::Background,
+                            thinking: fm_llm::ThinkingRequest::Background,
                         },
                         cancellation,
                     )
@@ -798,7 +798,7 @@ async fn extract_attribution(
                 context_window: ollama.then_some(budget.context_window),
                 temperature: Some(0.0),
                 reply: ReplyFormat::Json,
-                thinking: crate::llm_profiles::ThinkingRequest::Background,
+                thinking: fm_llm::ThinkingRequest::Background,
             },
             cancellation,
         )
@@ -1171,13 +1171,13 @@ mod tests {
     }
 
     #[async_trait]
-    impl crate::llm_profiles::LlmProbeTransport for RecordingSummaryTransport {
+    impl fm_llm::LlmProbeTransport for RecordingSummaryTransport {
         async fn discover_model_limits(
             &self,
-            _request: &crate::llm_profiles::LlmProbeRequest,
+            _request: &fm_llm::LlmProbeRequest,
             _cancellation: &CancellationToken,
-        ) -> Result<crate::llm_profiles::LlmModelLimits, LlmProfileError> {
-            Ok(crate::llm_profiles::LlmModelLimits {
+        ) -> Result<fm_llm::LlmModelLimits, fm_llm::LlmError> {
+            Ok(fm_llm::LlmModelLimits {
                 context_window: Some(4_096),
                 maximum_answer_tokens: None,
             })
@@ -1185,26 +1185,26 @@ mod tests {
 
         async fn discover_models(
             &self,
-            _request: &crate::llm_profiles::LlmProbeRequest,
+            _request: &fm_llm::LlmProbeRequest,
             _cancellation: &CancellationToken,
-        ) -> Result<Option<Vec<String>>, LlmProfileError> {
+        ) -> Result<Option<Vec<String>>, fm_llm::LlmError> {
             Ok(None)
         }
 
         async fn stream_chat(
             &self,
-            _request: &crate::llm_profiles::LlmProbeRequest,
+            _request: &fm_llm::LlmProbeRequest,
             _cancellation: &CancellationToken,
-        ) -> Result<crate::llm_profiles::LlmProbeResponse, LlmProfileError> {
-            Err(LlmProfileError::InvalidConfiguration)
+        ) -> Result<fm_llm::LlmProbeResponse, fm_llm::LlmError> {
+            Err(fm_llm::LlmError::InvalidConfiguration)
         }
 
         async fn generate_chat(
             &self,
-            _request: &crate::llm_profiles::LlmProbeRequest,
+            _request: &fm_llm::LlmProbeRequest,
             generation: &LlmChatGeneration,
             _cancellation: &CancellationToken,
-        ) -> Result<String, LlmProfileError> {
+        ) -> Result<String, fm_llm::LlmError> {
             let mut generations = self.generations.lock().unwrap();
             generations.push(generation.clone());
             if generations.len() == 1
@@ -1462,8 +1462,9 @@ mod tests {
     #[tokio::test]
     async fn multipass_generation_reads_every_source_and_requests_negotiated_ollama_context() {
         use crate::llm_profiles::{
-            LlmAdvancedSettings, LlmApiCapability, LlmHostPolicy, LlmPreset, LlmProfileDraft,
+            LlmAdvancedSettings, LlmApiCapability, LlmHostPolicy, LlmProfileDraft,
         };
+        use fm_llm::LlmPreset;
 
         let directory = tempfile::tempdir().unwrap();
         let transport = Arc::new(RecordingSummaryTransport {
@@ -1647,7 +1648,7 @@ mod tests {
         let profiles = LlmProfileService::new(
             fm_settings::SettingsStore::new(directory.path().join("settings")),
             std::sync::Arc::new(fm_credentials::InMemoryCredentialStore::new()),
-            std::sync::Arc::new(crate::llm_profiles::ReqwestLlmProbeTransport::new()),
+            std::sync::Arc::new(fm_llm::ReqwestLlmProbeTransport::new()),
             crate::llm_profiles::LlmHostPolicy::desktop(),
         )
         .unwrap();
@@ -1693,8 +1694,9 @@ mod tests {
     #[tokio::test]
     async fn source_code_is_described_without_byline_extraction() {
         use crate::llm_profiles::{
-            LlmAdvancedSettings, LlmApiCapability, LlmHostPolicy, LlmPreset, LlmProfileDraft,
+            LlmAdvancedSettings, LlmApiCapability, LlmHostPolicy, LlmProfileDraft,
         };
+        use fm_llm::LlmPreset;
 
         let directory = tempfile::tempdir().unwrap();
         let transport = Arc::new(RecordingSummaryTransport {

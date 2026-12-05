@@ -37,6 +37,7 @@ fm-credentials.workspace = true
 fm-events.workspace = true
 fm-mcp.workspace = true
 fm-geo.workspace = true
+fm-llm.workspace = true
 fm-metadata.workspace = true
 fm-operations.workspace = true
 fm-platform.workspace = true

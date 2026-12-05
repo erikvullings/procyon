@@ -40,7 +40,8 @@ use crate::agent_host::{
     approval_dto, chat_failure, generation_parts, is_document, note_proposal_dto, request_policy,
 };
 use crate::chat::ChatGenerator;
-use crate::llm_profiles::{LlmChatGeneration, LlmRole, ReplyFormat, ThinkingRequest};
+use crate::llm_profiles::LlmRole;
+use fm_llm::{LlmChatGeneration, ReplyFormat, ThinkingRequest};
 
 use self::agent_tools::TerminalInterrupt;
 use self::context::{AttachedFile, render_activity, render_context, state_sections};

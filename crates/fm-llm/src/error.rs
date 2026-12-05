@@ -1,0 +1,36 @@
+//! Typed transport failures, free of response bodies and secrets.
+
+use thiserror::Error;
+
+/// Why a request to a model endpoint failed. Carries no response or secret content.
+#[derive(Debug, Clone, Copy, Error, PartialEq, Eq)]
+pub enum LlmError {
+    /// The request cannot be built from the given configuration.
+    #[error("invalid LLM endpoint configuration")]
+    InvalidConfiguration,
+    #[error("LLM authentication failed")]
+    /// The endpoint refused the credentials (HTTP 401 or 403).
+    Authentication,
+    #[error("LLM model is unavailable")]
+    /// The endpoint does not serve the requested model (HTTP 404).
+    ModelUnavailable,
+    #[error("LLM request timed out")]
+    /// No reply within the request's time limit.
+    Timeout,
+    #[error("LLM TLS policy failed")]
+    /// The TLS handshake or certificate check failed.
+    Tls,
+    #[error("LLM streaming response was malformed")]
+    /// The reply was not the protocol the endpoint claims to speak.
+    MalformedResponse,
+    /// The model stopped at its token limit (`finish_reason: "length"`), so the reply is cut off.
+    /// A model that reasons first may spend the whole limit before it writes.
+    #[error("the model's reply was cut off at its token limit")]
+    ReplyCutOff,
+    #[error("LLM request was cancelled")]
+    /// The caller cancelled the request.
+    Cancelled,
+    #[error("LLM transport failed")]
+    /// Any other connection or HTTP failure.
+    Transport,
+}

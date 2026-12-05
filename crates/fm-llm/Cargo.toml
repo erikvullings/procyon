@@ -1,0 +1,30 @@
+[package]
+name = "fm-llm"
+description = "Provider-neutral LLM requests, the HTTP transport with streaming, and thinking-effort negotiation."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+base64.workspace = true
+fm-agent.workspace = true
+futures.workspace = true
+minijinja.workspace = true
+minijinja-contrib.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+# Tool-call lines keep `name` before `arguments`, as the text protocol shows the model.
+serde_json = { workspace = true, features = ["preserve_order"] }
+thiserror.workspace = true
+tokio = { workspace = true, features = ["fs", "time"] }
+tokio-util.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
+
+[lints]
+workspace = true

@@ -23,9 +23,8 @@ use crate::agent_host::{
     chat_failure, generation_parts, line_counts, note_proposal_dto, request_policy,
 };
 use crate::chat::ChatGenerator;
-use crate::llm_profiles::{
-    LlmChatGeneration, LlmImageAttachment, LlmRole, ReplyFormat, ThinkingRequest,
-};
+use crate::llm_profiles::LlmRole;
+use fm_llm::{LlmChatGeneration, LlmImageAttachment, ReplyFormat, ThinkingRequest};
 
 /// Most bytes of tool exchanges kept while tools run; the oldest exchanges drop out first. The
 /// conversation itself (with the person's question) is bounded by the chat and always kept.

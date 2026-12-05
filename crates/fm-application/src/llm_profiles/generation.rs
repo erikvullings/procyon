@@ -1,0 +1,208 @@
+//! Generating with a profile or a role: bounding the request by the profile, trying thinking
+//! variants in order, and retrying a model that is still loading.
+
+use super::*;
+
+/// The tighter of two optional token caps; `None` when neither is set.
+pub(super) fn tightest(a: Option<u32>, b: Option<u32>) -> Option<u32> {
+    match (a, b) {
+        (Some(a), Some(b)) => Some(a.min(b)),
+        (a, b) => a.or(b),
+    }
+}
+
+impl LlmProfileService {
+    /// Generates bounded text through a saved profile after policy and consent checks.
+    pub async fn generate(
+        &self,
+        id: Uuid,
+        generation: LlmChatGeneration,
+        cancellation: &CancellationToken,
+    ) -> Result<String, LlmProfileError> {
+        self.generate_streamed(id, generation, cancellation, &mut |_| {})
+            .await
+    }
+
+    /// Like [`Self::generate`], but reports each fragment of the answer through `on_delta` as it
+    /// arrives. Fragments are raw model output; reasoning is removed only from the final text.
+    pub async fn generate_streamed(
+        &self,
+        id: Uuid,
+        generation: LlmChatGeneration,
+        cancellation: &CancellationToken,
+        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+    ) -> Result<String, LlmProfileError> {
+        let profile = self.profile(id)?;
+        let effort = generation.thinking.effort(ThinkingEffort::Auto);
+        self.generate_profile_streamed(profile, generation, effort, cancellation, on_delta)
+            .await
+    }
+
+    /// Like [`Self::generate_streamed`], but the endpoint and model come from a role assignment
+    /// (task 0322). Never prompts: a cloud endpoint without consent is reported as
+    /// [`LlmProfileError::ConsentRequired`].
+    pub async fn generate_role_streamed(
+        &self,
+        role: LlmRole,
+        generation: LlmChatGeneration,
+        cancellation: &CancellationToken,
+        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+    ) -> Result<String, LlmProfileError> {
+        let resolved = self.resolve_role(role)?;
+        let profile = LlmProfile {
+            model: resolved.model,
+            ..resolved.profile
+        };
+        if role == LlmRole::Chat
+            && !generation.images.is_empty()
+            && !profile.capabilities.contains(&LlmApiCapability::Vision)
+        {
+            return Err(LlmProfileError::InvalidConfiguration);
+        }
+        let effort = generation.thinking.effort(resolved.thinking);
+        self.generate_profile_streamed(profile, generation, effort, cancellation, on_delta)
+            .await
+    }
+
+    pub(super) async fn generate_profile_streamed(
+        &self,
+        profile: LlmProfile,
+        generation: LlmChatGeneration,
+        effort: ThinkingEffort,
+        cancellation: &CancellationToken,
+        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+    ) -> Result<String, LlmProfileError> {
+        let id = profile.id;
+        let endpoint = normalize_endpoint(&profile.base_url)?;
+        self.enforce_policy(&endpoint, profile.advanced.tls_policy)?;
+        if endpoint.locality == EndpointLocality::Cloud
+            && profile.consented_host.as_deref() != Some(endpoint.base_url.as_str())
+        {
+            return Err(LlmProfileError::ConsentRequired(endpoint.host));
+        }
+        let followup_bytes: usize = generation.followups.iter().map(Message::size).sum();
+        if generation.system_prompt.is_empty()
+            || (generation.user_prompt.is_empty() && generation.followups.is_empty())
+            || generation.system_prompt.len() > 64 * 1024
+            || generation.user_prompt.len() + followup_bytes > 1024 * 1024
+        {
+            return Err(LlmProfileError::InvalidConfiguration);
+        }
+        let request = self.probe_request(&profile).await?;
+        if !generation.images.is_empty()
+            && request.ollama_generation_url.is_none()
+            && !profile.capabilities.contains(&LlmApiCapability::Vision)
+        {
+            return Err(LlmProfileError::InvalidConfiguration);
+        }
+        let native = profile.takes_native_tools() && !generation.tools.is_empty();
+        let (user_prompt, followups) = if native || generation.followups.is_empty() {
+            (generation.user_prompt, generation.followups)
+        } else {
+            // An endpoint without native tools reads the tool exchanges as text after the prompt.
+            let mut text = generation.user_prompt;
+            if !text.is_empty() && !text.ends_with("\n\n") {
+                text.push_str(if text.ends_with('\n') { "\n" } else { "\n\n" });
+            }
+            text.push_str(&render_text(&generation.followups));
+            (text, Vec::new())
+        };
+        let bounded = LlmChatGeneration {
+            user_prompt,
+            followups,
+            tools: if native {
+                generation.tools.clone()
+            } else {
+                Vec::new()
+            },
+            maximum_tokens: tightest(
+                generation.maximum_tokens,
+                profile.advanced.maximum_answer_tokens,
+            ),
+            temperature: generation
+                .temperature
+                .map(|value| value.clamp(0.0, profile.advanced.temperature)),
+            ..generation
+        };
+        let known = self
+            .model_thinking(&profile, &endpoint, &request, cancellation)
+            .await;
+        // A known model is asked as its template expects; only an unknown one learns the switch.
+        let learns_switch = supports_reasoning_switch(profile.preset)
+            && effort.level().is_none()
+            && known.is_none();
+        let key = (id, profile.model.clone(), effort);
+        let mut candidates =
+            thinking_attempts_with(profile.thinking_endpoint(), known.as_ref(), effort);
+        // The variant that worked for this model and effort before goes first (this session).
+        if let Some(accepted) = self.accepted_thinking(&key)
+            && let Some(position) = candidates.iter().position(|attempt| *attempt == accepted)
+        {
+            let accepted = candidates.remove(position);
+            candidates.insert(0, accepted);
+        }
+        let request = if effort.level().is_some() {
+            // A thinking model may stay silent for long between chunks.
+            LlmProbeRequest {
+                timeout: request.timeout.max(FIRST_REPLY_MIN_WAIT),
+                ..request
+            }
+        } else {
+            request
+        };
+        let emitted = AtomicBool::new(false);
+        let mut report = |fragment: &str| {
+            emitted.store(true, Ordering::Relaxed);
+            on_delta(fragment);
+        };
+        let attempts = candidates.len();
+        for (index, candidate) in candidates.into_iter().enumerate() {
+            let attempt = request.with_thinking(candidate);
+            let outcome = match self
+                .transport
+                .generate_chat_streamed(&attempt, &bounded, cancellation, &mut report)
+                .await
+            {
+                // A model that is not loaded yet (local servers load it on first use, which can take
+                // longer than the request timeout) is usually ready by now; one more attempt spares
+                // the user from pressing the button twice. Only before any fragment was shown.
+                Err(LlmError::Timeout)
+                    if !cancellation.is_cancelled() && !emitted.load(Ordering::Relaxed) =>
+                {
+                    self.transport
+                        .generate_chat_streamed(&attempt, &bounded, cancellation, &mut report)
+                        .await?
+                }
+                other => other?,
+            };
+            let ChatOutcome::Generated {
+                text,
+                reasoning_seen,
+            } = outcome
+            else {
+                continue;
+            };
+            let answer = strip_reasoning(&text);
+            if answer.is_empty() {
+                // Only reasoning came back: try the next, plainer way of asking.
+                if index + 1 < attempts {
+                    continue;
+                }
+                return Err(LlmProfileError::MalformedResponse);
+            }
+
+            if learns_switch {
+                let learned = if reasoning_seen {
+                    candidate.switch.after_ineffective()
+                } else {
+                    candidate.switch
+                };
+                self.remember_reasoning_switch(id, learned);
+            } else if candidate.asks_anything() || effort != ThinkingEffort::Auto {
+                self.remember_thinking(key.clone(), candidate);
+            }
+            return Ok(answer);
+        }
+        Err(LlmProfileError::Transport)
+    }
+}

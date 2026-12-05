@@ -14,9 +14,8 @@ use fm_transport_dto::{
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use crate::llm_profiles::{
-    LlmChatGeneration, LlmProfileError, LlmProfileService, ReplyFormat, strip_reasoning,
-};
+use crate::llm_profiles::{LlmProfileError, LlmProfileService};
+use fm_llm::{LlmChatGeneration, ReplyFormat, strip_reasoning};
 
 /// Most messages kept in one request, so a long chat cannot grow without bound.
 const MAX_MESSAGES: usize = 40;
@@ -142,7 +141,7 @@ impl FileAssistantService {
                     context_window: None,
                     temperature: Some(REPLY_TEMPERATURE),
                     reply: ReplyFormat::Text,
-                    thinking: crate::llm_profiles::ThinkingRequest::Background,
+                    thinking: fm_llm::ThinkingRequest::Background,
                 },
                 &cancellation,
                 &mut |fragment: &str| visible.push(fragment),

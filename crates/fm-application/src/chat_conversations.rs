@@ -17,7 +17,7 @@ use std::sync::Mutex;
 use chrono::{SecondsFormat, Utc};
 use fm_agent::Message;
 
-use crate::llm_profiles::ThinkingEffort;
+use fm_llm::ThinkingEffort;
 use fm_settings::{SettingsStore, VersionedDocument};
 use fm_transport_dto::{
     ChatConversationDto, ChatConversationSummaryDto, ChatMessageDto, ChatRoleDto,

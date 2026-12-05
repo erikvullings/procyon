@@ -25,11 +25,9 @@ use crate::chat_conversations::{
     ChatRole,
 };
 use crate::file_assistant::VisibleText;
-use crate::llm_profiles::{
-    LlmChatGeneration, LlmImageAttachment, LlmProfileError, LlmProfileService, LlmRole,
-    ReplyFormat, ThinkingRequest,
-};
+use crate::llm_profiles::{LlmProfileError, LlmProfileService, LlmRole};
 use crate::notes::{SessionHost, SessionRecord, SessionRecords, touched_paths};
+use fm_llm::{LlmChatGeneration, LlmImageAttachment, ReplyFormat, ThinkingRequest};
 
 /// Longest message the person sends, in characters.
 const MAX_MESSAGE_CHARS: usize = 16 * 1024;
@@ -147,11 +145,6 @@ pub(crate) trait ChatGenerator: Send + Sync {
         false
     }
 
-    /// The ID of the model selected for this role.
-    fn model_id(&self, _role: LlmRole) -> Option<String> {
-        None
-    }
-
     /// The role's model context window in tokens, when known: how much conversation may be sent.
     async fn context_window(&self, _role: LlmRole) -> Option<u32> {
         None
@@ -174,10 +167,6 @@ impl ChatGenerator for LlmProfileService {
 
     async fn native_tool_calling(&self, role: LlmRole) -> bool {
         self.role_uses_native_tools(role).await
-    }
-
-    fn model_id(&self, role: LlmRole) -> Option<String> {
-        self.resolve_role(role).ok().map(|resolved| resolved.model)
     }
 
     async fn context_window(&self, role: LlmRole) -> Option<u32> {
@@ -937,7 +926,7 @@ mod tests {
             let seen = generator.seen.lock().unwrap();
             assert_eq!(
                 seen[0].1.thinking,
-                ThinkingRequest::Conversation(Some(crate::llm_profiles::ThinkingEffort::High))
+                ThinkingRequest::Conversation(Some(fm_llm::ThinkingEffort::High))
             );
             // Without a choice the chat role's default applies.
             assert_eq!(seen[1].1.thinking, ThinkingRequest::Conversation(None));

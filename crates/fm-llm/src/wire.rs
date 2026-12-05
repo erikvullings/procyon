@@ -1,0 +1,636 @@
+//! Wire formats: request bodies for OpenAI-compatible and Ollama endpoints, streamed and
+//! whole-reply parsing (native tool calls become text-protocol lines), limits and status mapping.
+
+use std::error::Error as _;
+use std::time::Duration;
+
+use fm_agent::{Message, ToolSpec};
+use serde_json::{Value, json};
+
+use crate::error::LlmError;
+use crate::request::*;
+use crate::thinking::*;
+
+/// The `/models` URL beside an OpenAI-compatible chat-completions URL.
+pub fn models_url(chat_url: &str) -> Option<String> {
+    chat_url
+        .strip_suffix("/chat/completions")
+        .map(|base| format!("{base}/models"))
+}
+
+/// The folder oMLX's `/v1/models/status` names for `model`.
+pub(crate) fn model_folder(status: &[u8], model: &str) -> Option<std::path::PathBuf> {
+    let value: Value = serde_json::from_slice(status).ok()?;
+    value
+        .get("models")?
+        .as_array()?
+        .iter()
+        .find(|entry| entry.get("id").and_then(Value::as_str) == Some(model))?
+        .get("model_path")?
+        .as_str()
+        .map(std::path::PathBuf::from)
+}
+
+/// Longest `tokenizer_config.json` read for its template (it may list many added tokens).
+pub(crate) const MAX_TOKENIZER_CONFIG_BYTES: u64 = 8 * 1024 * 1024;
+
+/// The chat template in a model folder: `chat_template.jinja`, else the one in
+/// `tokenizer_config.json`. Bounded in size; anything unreadable is `None`.
+pub(crate) async fn read_chat_template(folder: &std::path::Path) -> Option<String> {
+    let jinja = folder.join("chat_template.jinja");
+    if let Ok(metadata) = tokio::fs::metadata(&jinja).await
+        && metadata.is_file()
+        && metadata.len() <= crate::model_thinking::template::MAX_TEMPLATE_BYTES as u64
+    {
+        return tokio::fs::read_to_string(&jinja).await.ok();
+    }
+    let config = folder.join("tokenizer_config.json");
+    let metadata = tokio::fs::metadata(&config).await.ok()?;
+    if !metadata.is_file() || metadata.len() > MAX_TOKENIZER_CONFIG_BYTES {
+        return None;
+    }
+    template_from_tokenizer_config(&tokio::fs::read(&config).await.ok()?)
+}
+
+/// The `chat_template` of a `tokenizer_config.json`: a string, or the `default` of a named list.
+pub fn template_from_tokenizer_config(bytes: &[u8]) -> Option<String> {
+    let value: Value = serde_json::from_slice(bytes).ok()?;
+    match value.get("chat_template")? {
+        Value::String(template) => Some(template.clone()),
+        Value::Array(named) => named
+            .iter()
+            .find(|entry| entry.get("name").and_then(Value::as_str) == Some("default"))
+            .and_then(|entry| entry.get("template")?.as_str().map(str::to_owned)),
+        _ => None,
+    }
+}
+
+/// Removes the chain-of-thought a reasoning model may put inline in its answer
+/// (`<think>…</think>`, as emitted by Qwen, DeepSeek-R1, oMLX and LM Studio). A block that is never
+/// closed means the model ran out of tokens while thinking, so nothing after it is an answer.
+pub fn strip_reasoning(text: &str) -> String {
+    const OPEN: &str = "<think>";
+    const CLOSE: &str = "</think>";
+    let mut rest = text;
+    let mut answer = String::with_capacity(text.len());
+    while let Some(start) = rest.find(OPEN) {
+        answer.push_str(&rest[..start]);
+        let after = &rest[start + OPEN.len()..];
+        match after.find(CLOSE) {
+            Some(end) => rest = &after[end + CLOSE.len()..],
+            None => return answer.trim().to_owned(),
+        }
+    }
+    answer.push_str(rest);
+    // Some templates open the block in the prompt, so only the closing tag appears in the output.
+    let answer = answer
+        .rsplit_once(CLOSE)
+        .map_or(answer.as_str(), |(_, tail)| tail);
+    answer.trim().to_owned()
+}
+
+/// Body of an OpenAI-compatible streaming chat request, carrying the thinking-off parameters the
+/// given [`ReasoningSwitch`] stands for.
+pub(crate) fn openai_generation_body(
+    request: &LlmProbeRequest,
+    generation: &LlmChatGeneration,
+    switch: ReasoningSwitch,
+) -> Value {
+    let mut messages = vec![json!({"role": "system", "content": generation.system_prompt})];
+    if !generation.user_prompt.is_empty() || !generation.images.is_empty() {
+        messages.push(json!({"role": "user", "content": openai_user_content(generation)}));
+    }
+    messages.extend(generation.followups.iter().map(openai_message));
+    let mut body = json!({
+        "model": request.model,
+        "messages": messages,
+        "stream": true,
+    });
+    if let Some(maximum) = generation.maximum_tokens {
+        body["max_tokens"] = json!(maximum);
+    }
+    if let Some(temperature) = generation.temperature {
+        body["temperature"] = json!(temperature);
+    }
+    if !generation.tools.is_empty() {
+        body["tools"] = tool_definitions(&generation.tools);
+    }
+    if matches!(
+        switch,
+        ReasoningSwitch::Both | ReasoningSwitch::TemplateKwargs
+    ) {
+        body["chat_template_kwargs"] = json!({"enable_thinking": false});
+    }
+    if matches!(switch, ReasoningSwitch::Both | ReasoningSwitch::EffortNone) {
+        body["reasoning_effort"] = json!("none");
+    }
+    if let Some(effort) = request.reasoning_effort {
+        body["reasoning_effort"] = json!(effort);
+    }
+    if let Some((name, on)) = request.template_switch {
+        body["chat_template_kwargs"][name] = json!(on);
+    }
+    body
+}
+
+/// One conversation message in the OpenAI chat format: a reply carries its calls as `tool_calls`
+/// (arguments as a JSON string), a result is a `tool` message naming the call's id.
+pub(crate) fn openai_message(message: &Message) -> Value {
+    match message {
+        Message::User(text) | Message::Note(text) => json!({"role": "user", "content": text}),
+        Message::Assistant { text, calls } => {
+            let prose = Message::prose(text);
+            let mut value = json!({"role": "assistant", "content": prose});
+            if !calls.is_empty() {
+                if prose.is_empty() {
+                    value["content"] = Value::Null;
+                }
+                value["tool_calls"] = calls
+                    .iter()
+                    .map(|call| {
+                        json!({"id": call.id, "type": "function", "function": {
+                            "name": call.name,
+                            "arguments": call.arguments.to_string(),
+                        }})
+                    })
+                    .collect();
+            }
+            value
+        }
+        Message::ToolResult { call_id, text, .. } => {
+            json!({"role": "tool", "tool_call_id": call_id, "content": text})
+        }
+    }
+}
+
+/// One conversation message in Ollama's chat format: calls carry their arguments as an object,
+/// and a result names its tool (Ollama has no call ids).
+pub(crate) fn ollama_message(message: &Message) -> Value {
+    match message {
+        Message::User(text) | Message::Note(text) => json!({"role": "user", "content": text}),
+        Message::Assistant { text, calls } => {
+            let mut value = json!({"role": "assistant", "content": Message::prose(text)});
+            if !calls.is_empty() {
+                value["tool_calls"] = calls
+                    .iter()
+                    .map(|call| {
+                        json!({"function": {"name": call.name, "arguments": call.arguments}})
+                    })
+                    .collect();
+            }
+            value
+        }
+        Message::ToolResult { name, text, .. } => {
+            json!({"role": "tool", "content": text, "tool_name": name})
+        }
+    }
+}
+
+/// The `tools` list OpenAI-compatible endpoints and Ollama take.
+pub(crate) fn tool_definitions(tools: &[ToolSpec]) -> Value {
+    Value::Array(
+        tools
+            .iter()
+            .map(|tool| {
+                json!({"type": "function", "function": {
+                    "name": tool.name,
+                    "description": tool.description,
+                    "parameters": tool.schema,
+                }})
+            })
+            .collect(),
+    )
+}
+
+/// The user message: plain text, or a content array with each image as a data URL after the text.
+pub(crate) fn openai_user_content(generation: &LlmChatGeneration) -> Value {
+    use base64::Engine as _;
+
+    if generation.images.is_empty() {
+        return Value::from(generation.user_prompt.as_str());
+    }
+    let mut parts = vec![json!({"type": "text", "text": generation.user_prompt})];
+    parts.extend(generation.images.iter().map(|image| {
+        let encoded = base64::engine::general_purpose::STANDARD.encode(&image.data);
+        json!({
+            "type": "image_url",
+            "image_url": {"url": format!("data:{};base64,{encoded}", image.media_type)}
+        })
+    }));
+    Value::Array(parts)
+}
+
+pub(crate) fn ollama_generation_body(
+    request: &LlmProbeRequest,
+    generation: &LlmChatGeneration,
+) -> Value {
+    use base64::Engine as _;
+
+    let images = generation
+        .images
+        .iter()
+        .map(|image| base64::engine::general_purpose::STANDARD.encode(&image.data))
+        .collect::<Vec<_>>();
+    let mut options = json!({});
+    if let Some(maximum) = generation.maximum_tokens {
+        options["num_predict"] = json!(maximum);
+    }
+    if let Some(temperature) = generation.temperature {
+        options["temperature"] = json!(temperature);
+    }
+    if let Some(context_window) = generation.context_window {
+        options["num_ctx"] = Value::from(context_window);
+    }
+    let mut messages = vec![json!({"role": "system", "content": generation.system_prompt})];
+    if !generation.user_prompt.is_empty() || !images.is_empty() {
+        messages.push(json!({"role": "user", "content": generation.user_prompt, "images": images}));
+    }
+    messages.extend(generation.followups.iter().map(ollama_message));
+    let mut body = json!({
+        "model": request.model,
+        "messages": messages,
+        "stream": false,
+        "think": request.ollama_think.value(),
+        "options": options
+    });
+    if !generation.tools.is_empty() {
+        // A JSON-only reply could not be a tool call, so tools replace the JSON constraint.
+        body["tools"] = tool_definitions(&generation.tools);
+    } else if generation.reply == ReplyFormat::Json {
+        body["format"] = json!("json");
+    }
+    body
+}
+
+pub(crate) fn parse_ollama_model_capabilities(
+    body: &[u8],
+) -> Result<LlmModelCapabilities, LlmError> {
+    let value: Value = serde_json::from_slice(body).map_err(|_| LlmError::MalformedResponse)?;
+    let capabilities = value
+        .get("capabilities")
+        .and_then(Value::as_array)
+        .ok_or(LlmError::MalformedResponse)?;
+    Ok(LlmModelCapabilities {
+        vision: capabilities
+            .iter()
+            .any(|value| value.as_str() == Some("vision")),
+        tools: capabilities
+            .iter()
+            .any(|value| value.as_str() == Some("tools")),
+    })
+}
+
+pub(crate) fn positive_limit(value: &Value, keys: &[&str]) -> Option<u32> {
+    keys.iter().find_map(|key| {
+        value
+            .get(*key)
+            .and_then(Value::as_u64)
+            .and_then(|value| u32::try_from(value).ok())
+            .filter(|value| *value > 0)
+    })
+}
+
+/// Bounds advertised limits by [`crate::MAX_GENERATION_CONTEXT_WINDOW`].
+pub fn cap_model_limits(limits: LlmModelLimits) -> LlmModelLimits {
+    LlmModelLimits {
+        context_window: limits
+            .context_window
+            .map(|value| value.min(MAX_GENERATION_CONTEXT_WINDOW)),
+        maximum_answer_tokens: limits
+            .maximum_answer_tokens
+            .map(|value| value.min(MAX_GENERATION_CONTEXT_WINDOW)),
+    }
+}
+
+pub(crate) fn parse_openai_model_limits(value: &Value, model_id: &str) -> LlmModelLimits {
+    let model = value
+        .get("data")
+        .and_then(Value::as_array)
+        .and_then(|models| {
+            models
+                .iter()
+                .find(|model| model.get("id").and_then(Value::as_str) == Some(model_id))
+        });
+    let Some(model) = model else {
+        return LlmModelLimits::default();
+    };
+    LlmModelLimits {
+        context_window: positive_limit(
+            model,
+            &[
+                "context_length",
+                "max_context_length",
+                "context_window",
+                "max_model_len",
+            ],
+        ),
+        maximum_answer_tokens: positive_limit(
+            model,
+            &["max_output_tokens", "max_completion_tokens", "max_tokens"],
+        ),
+    }
+}
+
+pub(crate) fn parse_ollama_model_limits(value: &Value) -> LlmModelLimits {
+    let context_window = value
+        .get("model_info")
+        .and_then(Value::as_object)
+        .and_then(|info| {
+            info.get("general.context_length")
+                .and_then(Value::as_u64)
+                .or_else(|| {
+                    info.iter()
+                        .find(|(key, _)| key.ends_with(".context_length"))
+                        .and_then(|(_, value)| value.as_u64())
+                })
+        })
+        .and_then(|value| u32::try_from(value).ok())
+        .filter(|value| *value > 0);
+    LlmModelLimits {
+        context_window,
+        maximum_answer_tokens: None,
+    }
+}
+
+/// Checks that `bytes` are a complete, well-formed server-sent chat stream.
+pub fn validate_streaming_chat(bytes: &[u8]) -> Result<(), LlmError> {
+    parse_streaming_chat(bytes).map(|_| ())
+}
+
+/// A complete reply's text; a reply cut off at a token limit is an error here.
+pub fn parse_streaming_chat(bytes: &[u8]) -> Result<String, LlmError> {
+    let reply = parse_streaming_chat_detailed(bytes)?;
+    if reply.cut_off {
+        return Err(LlmError::ReplyCutOff);
+    }
+    Ok(reply.text)
+}
+
+/// A parsed reply, before the caller decides what a cut-off one is worth.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct ParsedReply {
+    pub(crate) text: String,
+    /// The model also produced reasoning (`reasoning_content`/`reasoning`, or `<think>` tags).
+    pub(crate) reasoning_seen: bool,
+    /// The model stopped at a token limit; `text` is what it wrote until then, without any
+    /// native call (a call's arguments may be incomplete).
+    pub(crate) cut_off: bool,
+}
+
+/// Rejects an unfinished generation before its partial text can be parsed as a command.
+pub(crate) fn finish_reply(reply: ParsedReply) -> Result<String, LlmError> {
+    if reply.cut_off {
+        return Err(LlmError::ReplyCutOff);
+    }
+    Ok(reply.text)
+}
+
+/// Parses a streamed completion: its content, whether the model also streamed reasoning, and
+/// whether it stopped at a token limit.
+pub(crate) fn parse_streaming_chat_detailed(bytes: &[u8]) -> Result<ParsedReply, LlmError> {
+    let text = std::str::from_utf8(bytes).map_err(|_| LlmError::MalformedResponse)?;
+    let mut valid_event = false;
+    let mut terminated = false;
+    let mut truncated = false;
+    let mut content = String::new();
+    let mut reasoning_seen = false;
+    // Native tool calls arrive in pieces: an id and a name, then argument fragments, by call index.
+    let mut tool_calls: Vec<StreamedCall> = Vec::new();
+    for line in text.lines() {
+        let Some(data) = line.strip_prefix("data:") else {
+            continue;
+        };
+        let data = data.trim();
+        if data == "[DONE]" {
+            terminated = true;
+            continue;
+        }
+        let value: Value = serde_json::from_str(data).map_err(|_| LlmError::MalformedResponse)?;
+        let choices = value
+            .get("choices")
+            .and_then(Value::as_array)
+            .ok_or(LlmError::MalformedResponse)?;
+        valid_event = true;
+        for choice in choices {
+            reasoning_seen |= ["reasoning_content", "reasoning"].iter().any(|key| {
+                choice
+                    .get("delta")
+                    .and_then(|delta| delta.get(*key))
+                    .and_then(Value::as_str)
+                    .is_some_and(|text| !text.is_empty())
+            });
+            if let Some(delta) = choice
+                .get("delta")
+                .and_then(|delta| delta.get("content"))
+                .and_then(Value::as_str)
+            {
+                content.push_str(delta);
+            }
+        }
+        for choice in choices {
+            let Some(calls) = choice
+                .get("delta")
+                .and_then(|delta| delta.get("tool_calls"))
+                .and_then(Value::as_array)
+            else {
+                continue;
+            };
+            for call in calls {
+                let index = call
+                    .get("index")
+                    .and_then(Value::as_u64)
+                    .and_then(|index| usize::try_from(index).ok())
+                    .unwrap_or(0)
+                    .min(MAX_TOOL_CALLS_PER_REPLY);
+                if tool_calls.len() <= index {
+                    tool_calls.resize_with(index + 1, StreamedCall::default);
+                }
+                if let Some(id) = call.get("id").and_then(Value::as_str)
+                    && tool_calls[index].id.is_empty()
+                {
+                    tool_calls[index].id = id.chars().take(MAX_CALL_ID_CHARS).collect();
+                }
+                let function = call.get("function");
+                if let Some(name) = function.and_then(|f| f.get("name")).and_then(Value::as_str) {
+                    tool_calls[index].name.push_str(name);
+                }
+                if let Some(arguments) = function
+                    .and_then(|f| f.get("arguments"))
+                    .and_then(Value::as_str)
+                {
+                    tool_calls[index].arguments.push_str(arguments);
+                }
+            }
+        }
+        for choice in choices {
+            if let Some(reason) = choice
+                .get("finish_reason")
+                .filter(|reason| !reason.is_null())
+            {
+                terminated = true;
+                truncated |= reason.as_str() == Some("length");
+            }
+        }
+    }
+    if valid_event && terminated {
+        // Every named call becomes a `TOOL {json}` line; the agent loop runs them in order. A
+        // cut-off reply runs none: its last call's arguments may be incomplete.
+        let lines: Vec<String> = tool_calls
+            .iter()
+            .filter(|_| !truncated)
+            .filter_map(|call| tool_call_line(Some(&call.id), &call.name, &call.arguments))
+            .collect();
+        if !lines.is_empty() {
+            let line = lines.join("\n");
+            if !content.is_empty() && !content.ends_with('\n') {
+                content.push('\n');
+            }
+            content.push_str(&line);
+        }
+        reasoning_seen |= content.contains("<think>") || content.contains("</think>");
+        Ok(ParsedReply {
+            text: content,
+            reasoning_seen,
+            cut_off: truncated,
+        })
+    } else {
+        Err(LlmError::MalformedResponse)
+    }
+}
+
+/// Most tool calls looked at in one streamed reply.
+pub(crate) const MAX_TOOL_CALLS_PER_REPLY: usize = 16;
+
+/// Longest call id kept from an endpoint.
+pub(crate) const MAX_CALL_ID_CHARS: usize = 128;
+
+/// One native call as it streams in.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct StreamedCall {
+    id: String,
+    name: String,
+    arguments: String,
+}
+
+/// A native tool call as a text-protocol line (`TOOL {"id":..,"name":..,"arguments":{..}}`), so
+/// the agent loop reads native and text calls the same way and can answer the call by its id.
+/// Malformed arguments are kept as a string so the harness reports the error to the model.
+pub(crate) fn tool_call_line(id: Option<&str>, name: &str, arguments: &str) -> Option<String> {
+    if name.is_empty() {
+        return None;
+    }
+    let arguments = fm_agent::repair_tool_arguments(arguments)
+        .unwrap_or_else(|| Value::String(arguments.to_owned()));
+    Some(fm_agent::tool_call_line(id, name, &arguments))
+}
+
+/// A complete Ollama reply's text; one cut off at a token limit is an error here.
+#[cfg(test)]
+pub(crate) fn parse_ollama_chat(bytes: &[u8]) -> Result<String, LlmError> {
+    let reply = parse_ollama_reply(bytes)?;
+    if reply.cut_off {
+        return Err(LlmError::ReplyCutOff);
+    }
+    Ok(reply.text)
+}
+
+pub(crate) fn parse_ollama_reply(bytes: &[u8]) -> Result<ParsedReply, LlmError> {
+    let value: Value = serde_json::from_slice(bytes).map_err(|_| LlmError::MalformedResponse)?;
+    if value.get("done").and_then(Value::as_bool) != Some(true) {
+        return Err(LlmError::MalformedResponse);
+    }
+    let cut_off = value.get("done_reason").and_then(Value::as_str) == Some("length");
+    let message = value.get("message");
+    // Native tool calls come back as text-protocol lines, one per call (task 0339).
+    let lines: Vec<String> = message
+        .and_then(|message| message.get("tool_calls"))
+        .and_then(Value::as_array)
+        // A cut-off reply runs no call: its arguments may be incomplete.
+        .filter(|_| !cut_off)
+        .map(|calls| {
+            calls
+                .iter()
+                .take(MAX_TOOL_CALLS_PER_REPLY)
+                .filter_map(|call| {
+                    let function = call.get("function")?;
+                    let name = function.get("name")?.as_str()?;
+                    let arguments = function
+                        .get("arguments")
+                        .map(Value::to_string)
+                        .unwrap_or_default();
+                    let id = call.get("id").and_then(Value::as_str);
+                    tool_call_line(id, name, &arguments)
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let text = if lines.is_empty() {
+        message
+            .and_then(|message| message.get("content"))
+            .and_then(Value::as_str)
+            .filter(|content| !content.trim().is_empty())
+            .map(str::to_owned)
+            .ok_or(if cut_off {
+                LlmError::ReplyCutOff
+            } else {
+                LlmError::MalformedResponse
+            })?
+    } else {
+        lines.join("\n")
+    };
+    Ok(ParsedReply {
+        text,
+        reasoning_seen: false,
+        cut_off,
+    })
+}
+
+/// Most bytes of a refusal's body written to the log.
+pub(crate) const MAX_LOGGED_REFUSAL: usize = 2048;
+
+/// The response when its status is a success. Otherwise the endpoint's own explanation (a context
+/// that is too long, an unsupported parameter) is logged, since the person only sees that the
+/// assistant is unavailable.
+pub(crate) async fn refused_generation(
+    mut response: reqwest::Response,
+) -> Result<reqwest::Response, LlmError> {
+    let status = response.status().as_u16();
+    let Err(error) = classify_http_status(status) else {
+        return Ok(response);
+    };
+    let mut body = Vec::new();
+    while body.len() < MAX_LOGGED_REFUSAL {
+        match tokio::time::timeout(Duration::from_secs(5), response.chunk()).await {
+            Ok(Ok(Some(chunk))) => body.extend_from_slice(&chunk),
+            _ => break,
+        }
+    }
+    body.truncate(MAX_LOGGED_REFUSAL);
+    let body = fm_agent::redact_secrets(&String::from_utf8_lossy(&body));
+    tracing::warn!(status, body = %body, "the chat endpoint refused the request");
+    Err(error)
+}
+
+pub(crate) fn classify_http_status(status: u16) -> Result<(), LlmError> {
+    match status {
+        200..=299 => Ok(()),
+        401 | 403 => Err(LlmError::Authentication),
+        404 => Err(LlmError::ModelUnavailable),
+        _ => Err(LlmError::Transport),
+    }
+}
+
+/// Classifies a reqwest failure without keeping its message.
+pub fn map_reqwest(error: reqwest::Error) -> LlmError {
+    if error.is_timeout() {
+        LlmError::Timeout
+    } else if error.is_connect()
+        && error
+            .source()
+            .is_some_and(|source| source.to_string().to_ascii_lowercase().contains("tls"))
+    {
+        LlmError::Tls
+    } else {
+        LlmError::Transport
+    }
+}

@@ -1,0 +1,30 @@
+//! Provider-neutral LLM access (task 0377): the request and response types, the reqwest transport
+//! for OpenAI-compatible and Ollama endpoints with bounded streaming, and thinking-effort
+//! negotiation (which parameters ask a model to think, from the model catalogue and its chat
+//! template).
+//!
+//! Saved profiles, roles, consent and host policy are the application's (`fm-application`'s
+//! `llm_profiles`); a host builds an [`LlmProbeRequest`] from a profile and hands it to an
+//! [`LlmProbeTransport`]. The conversation types (`Message`, `ToolSpec`) come from `fm-agent`,
+//! which stays free of workspace dependencies.
+
+mod error;
+pub mod model_thinking;
+mod preset;
+mod request;
+mod thinking;
+mod transport;
+mod wire;
+
+pub use error::LlmError;
+pub use preset::LlmPreset;
+pub use request::*;
+pub use thinking::*;
+pub use transport::*;
+pub use wire::{
+    cap_model_limits, map_reqwest, models_url, parse_streaming_chat, strip_reasoning,
+    template_from_tokenizer_config, validate_streaming_chat,
+};
+
+#[cfg(test)]
+mod tests;

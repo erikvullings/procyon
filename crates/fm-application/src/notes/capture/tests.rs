@@ -7,8 +7,9 @@ use fm_transport_dto::{ChatFailureDto, TerminalBlockDto};
 use tokio_util::sync::CancellationToken;
 
 use super::*;
-use crate::llm_profiles::{LlmChatGeneration, LlmProfileError, LlmRole};
+use crate::llm_profiles::{LlmProfileError, LlmRole};
 use crate::notes::format::split_note;
+use fm_llm::LlmChatGeneration;
 
 struct Fake {
     answers: Mutex<VecDeque<Result<String, LlmProfileError>>>,

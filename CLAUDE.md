@@ -131,6 +131,10 @@ skills, loaded on demand with `read_skill`/`read_skill_file`, and `AGENTS.md`/`C
 instructions, both read through a `SkillStore` (local disk, or a host-provided remote store);
 `fm-application`'s `agent_host` maps it to providers and DTOs; chat and terminal share one
 `agent_host::AgentSession`, task 0381),
+the `fm-llm` crate (layer 1, above `fm-agent`: provider-neutral LLM requests, the reqwest
+transport with bounded streaming, wire parsing and thinking-effort negotiation plus the
+`model_thinking` catalogue, task 0377; saved profiles, roles, consent and host policy stay in
+`fm-application`'s `llm_profiles`, which builds an `LlmProbeRequest` per call),
 `ConnectionFacade`, `PluginManager`, `SemanticService`, `SemanticComponentService`, and
 `SemanticLibraryService`. Semantic capabilities are optional and lazy: their fake, local-IPC, or
 managed capabilities are injected explicitly, while ordinary

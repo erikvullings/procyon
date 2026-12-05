@@ -11,10 +11,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use crate::llm_profiles::{
-    LlmChatGeneration, LlmProfileService, LlmRole, ReplyFormat, ThinkingRequest,
-};
+use crate::llm_profiles::{LlmProfileService, LlmRole};
 use crate::{ApplicationError, directory::list_all};
+use fm_llm::{LlmChatGeneration, ReplyFormat, ThinkingRequest};
 
 /// A proposed move from a watched folder into one of its immediate subdirectories.
 #[derive(Debug, Clone, PartialEq, Eq)]

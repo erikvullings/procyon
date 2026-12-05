@@ -51,7 +51,8 @@ pub(crate) use self::web::{NamedHost, WebReader, named_hosts};
 pub(crate) use self::write::MAX_FILES_PER_QUESTION;
 use crate::chat::ChatGenerator;
 use crate::file_assistant::truncate_to_bytes;
-use crate::llm_profiles::{LlmChatGeneration, LlmProfileError, LlmRole, ReplyFormat};
+use crate::llm_profiles::{LlmProfileError, LlmRole};
+use fm_llm::{LlmChatGeneration, ReplyFormat};
 
 /// The local path of a `file:` location, or `None` for any other location.
 pub(crate) fn path_from_location(uri: &str) -> Option<PathBuf> {
@@ -241,7 +242,7 @@ impl<G: ChatGenerator> SideModel for ModelSideCalls<'_, G> {
                     context_window: None,
                     temperature: None,
                     reply: ReplyFormat::Text,
-                    thinking: crate::llm_profiles::ThinkingRequest::Background,
+                    thinking: fm_llm::ThinkingRequest::Background,
                 },
                 &self.cancellation,
                 &mut |_| {},
@@ -514,16 +515,12 @@ fn home_instruction_candidates(local: &StoreHandle, home: &Path) -> Vec<Instruct
 }
 
 /// How the chat role's model calls tools: natively once a probe found it can, else the text
-/// protocol.
+/// protocol. The profile is the neutral one: no measurement has shown a model-specific one to
+/// help (task 0388).
 pub(crate) async fn tool_calling(
     generator: &impl ChatGenerator,
 ) -> (ToolCalling, fm_agent::ModelProfile) {
-    let profile = fm_agent::ModelProfile::for_model(
-        generator
-            .model_id(LlmRole::Chat)
-            .as_deref()
-            .unwrap_or_default(),
-    );
+    let profile = fm_agent::ModelProfile::default();
     (
         profile.calling(generator.native_tool_calling(LlmRole::Chat).await),
         profile,

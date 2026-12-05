@@ -77,9 +77,7 @@ use crate::knowledge_search::{
     KnowledgeRetrievalCapability, UnavailableKnowledgeRetrievalCapability,
 };
 use crate::knowledge_service::KnowledgeService;
-use crate::llm_profiles::{
-    LlmHostPolicy, LlmImageAttachment, LlmProfileService, ReqwestLlmProbeTransport,
-};
+use crate::llm_profiles::{LlmHostPolicy, LlmProfileService};
 use crate::llm_profiles::{
     disposition_from_dto, draft_from_dto, locality_to_dto, model_limits_to_dto,
     preset_to_profile_dto, profile_to_dto, profile_to_export_dto, role_from_dto,
@@ -145,6 +143,7 @@ use crate::sqlite_view::SqliteViewService;
 use crate::structured_view::StructuredViewService;
 use crate::thumbnails::ThumbnailService;
 use crate::workspace::{JsonFileWorkspaceRepository, WorkspaceService, WorkspaceSummary};
+use fm_llm::{LlmImageAttachment, ReqwestLlmProbeTransport};
 
 /// How often allowed OCR looks for newly reported scanned PDFs.
 const AUTOMATIC_OCR_INTERVAL: Duration = Duration::from_secs(30);

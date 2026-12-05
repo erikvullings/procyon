@@ -35,10 +35,11 @@ use crate::knowledge_search::{
     KnowledgeSearchError, RegistrationGuard,
 };
 use crate::llm_profiles::{
-    EndpointLocality, LlmChatGeneration, LlmProfileError, LlmProfileService, LlmTestErrorCategory,
-    ReplyFormat, normalize_endpoint_locality,
+    EndpointLocality, LlmProfileError, LlmProfileService, LlmTestErrorCategory,
+    normalize_endpoint_locality,
 };
 use crate::rag::{grounded_system_prompt, normalize_citation_references, parse_generated_answer};
+use fm_llm::{LlmChatGeneration, ReplyFormat};
 
 /// Answer contract identity retained in prompts for reproducibility.
 pub(crate) const KNOWLEDGE_ANSWER_PROMPT_VERSION: &str = "structured-knowledge-answer/2";
@@ -318,7 +319,7 @@ impl KnowledgeAnswerCoordinator {
                     context_window: None,
                     temperature: Some(ANSWER_TEMPERATURE),
                     reply: ReplyFormat::Json,
-                    thinking: crate::llm_profiles::ThinkingRequest::Background,
+                    thinking: fm_llm::ThinkingRequest::Background,
                 },
                 &cancellation,
             )
@@ -549,9 +550,8 @@ mod tests {
 
     use crate::knowledge::{KnowledgeSearchOptions, KnowledgeSubject, RetrievalMode};
     use crate::knowledge_search::StaticKnowledgeAuthorizationRefresh;
-    use crate::llm_profiles::{
-        LlmHostPolicy, LlmProbeRequest, LlmProbeResponse, LlmProbeTransport,
-    };
+    use crate::llm_profiles::LlmHostPolicy;
+    use fm_llm::{LlmProbeRequest, LlmProbeResponse, LlmProbeTransport};
 
     use super::*;
 
@@ -592,7 +592,7 @@ mod tests {
             &self,
             _request: &LlmProbeRequest,
             _cancellation: &CancellationToken,
-        ) -> Result<Option<Vec<String>>, LlmProfileError> {
+        ) -> Result<Option<Vec<String>>, fm_llm::LlmError> {
             Ok(None)
         }
 
@@ -600,7 +600,7 @@ mod tests {
             &self,
             _request: &LlmProbeRequest,
             _cancellation: &CancellationToken,
-        ) -> Result<LlmProbeResponse, LlmProfileError> {
+        ) -> Result<LlmProbeResponse, fm_llm::LlmError> {
             Ok(LlmProbeResponse {
                 status: 200,
                 body: Vec::new(),
@@ -612,16 +612,16 @@ mod tests {
             _request: &LlmProbeRequest,
             generation: &LlmChatGeneration,
             cancellation: &CancellationToken,
-        ) -> Result<String, LlmProfileError> {
+        ) -> Result<String, fm_llm::LlmError> {
             if cancellation.is_cancelled() {
-                return Err(LlmProfileError::Cancelled);
+                return Err(fm_llm::LlmError::Cancelled);
             }
             self.generations
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .push(generation.clone());
             if self.fails {
-                return Err(LlmProfileError::Transport);
+                return Err(fm_llm::LlmError::Transport);
             }
             Ok(self.answer.clone())
         }

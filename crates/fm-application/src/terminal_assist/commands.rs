@@ -14,7 +14,8 @@ use crate::agent_host::{
     MAX_NOTE_SKILLS, SkillScope, chat_failure, invoked_skill_text, project_context,
 };
 use crate::chat::ChatGenerator;
-use crate::llm_profiles::{LlmChatGeneration, LlmRole, ReplyFormat};
+use crate::llm_profiles::LlmRole;
+use fm_llm::{LlmChatGeneration, ReplyFormat};
 
 /// Most paths listed under a root.
 const MAX_FILES: usize = 5000;
@@ -171,7 +172,7 @@ pub(crate) async fn compact(
                 context_window: None,
                 temperature: None,
                 reply: ReplyFormat::Text,
-                thinking: crate::llm_profiles::ThinkingRequest::Background,
+                thinking: fm_llm::ThinkingRequest::Background,
             },
             &CancellationToken::new(),
             &mut |_| {},

@@ -42,6 +42,10 @@ const CRATE_LAYERS: &[(&str, u8)] = &[
     ("fm-auth-oauth", 1),
     ("fm-credentials", 1),
     ("fm-events", 1),
+    // `fm-llm` is provider-neutral LLM access (requests, the HTTP transport, thinking
+    // negotiation). It speaks the agent harness's conversation types, so it sits above
+    // `fm-agent`; `fm-agent` never depends on it.
+    ("fm-llm", 1),
     // `fm-mcp` is the MCP client: it offers a server's tools to the agent harness (`fm-agent`).
     ("fm-mcp", 1),
     ("fm-platform", 1),

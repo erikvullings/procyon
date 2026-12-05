@@ -9,8 +9,9 @@ use tokio_util::sync::CancellationToken;
 use super::format::{NoteMeta, render_note, slugify, split_note};
 use crate::chat::ChatGenerator;
 use crate::file_assistant::truncate_to_bytes;
-use crate::llm_profiles::{LlmChatGeneration, LlmProfileError, LlmRole, ReplyFormat};
+use crate::llm_profiles::{LlmProfileError, LlmRole};
 use crate::terminal_assist::redact_secrets;
+use fm_llm::{LlmChatGeneration, ReplyFormat};
 
 /// Most prompt bytes of conversation and commands together.
 pub(crate) const MAX_PROMPT_BYTES: usize = 32 * 1024;
@@ -79,7 +80,7 @@ pub(crate) async fn draft_note(
                 context_window: None,
                 temperature: None,
                 reply: ReplyFormat::Text,
-                thinking: crate::llm_profiles::ThinkingRequest::Background,
+                thinking: fm_llm::ThinkingRequest::Background,
             },
             &CancellationToken::new(),
             &mut |_: &str| {},

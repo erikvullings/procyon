@@ -1,6 +1,7 @@
 //! First-run discovery uses only predefined loopback model-list requests.
 
 use super::*;
+use fm_llm::{map_reqwest, read_bounded_body};
 use fm_transport_dto::{DetectedLlmServerDto, LlmDiscoveryChoiceDto, LlmDiscoveryStatusDto};
 
 const PROBE_TIMEOUT: Duration = Duration::from_millis(450);
@@ -232,6 +233,7 @@ impl LlmProfileService {
 mod tests {
     use super::*;
     use fm_credentials::InMemoryCredentialStore;
+    use fm_llm::ReqwestLlmProbeTransport;
     use std::net::Ipv4Addr;
     use tokio::{
         io::{AsyncBufReadExt, AsyncWriteExt, BufReader},

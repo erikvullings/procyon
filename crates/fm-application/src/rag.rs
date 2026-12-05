@@ -24,8 +24,7 @@ use uuid::Uuid;
 use crate::error::ApplicationError;
 use crate::llm_profiles::locality_to_dto;
 use crate::llm_profiles::{
-    EndpointLocality, LlmChatGeneration, LlmProfileError, LlmProfileService, ReplyFormat,
-    normalize_endpoint_locality,
+    EndpointLocality, LlmProfileError, LlmProfileService, normalize_endpoint_locality,
 };
 use crate::rag_query_planning::{
     FUSION_VERSION, QUERY_PLANNER_VERSION, RagQueryPlan, fuse_ranked_chunks, pack_ranked_chunks,
@@ -36,6 +35,7 @@ use crate::semantic::{
     LibraryId, SemanticError, SemanticOperationId, SemanticQuery, SemanticScope,
     SemanticSearchResult, SemanticService, TenantId,
 };
+use fm_llm::{LlmChatGeneration, ReplyFormat};
 use fm_transport_dto::{
     RagAnswerDto, RagAnswerEventDto, RagCitationDto, RagCoverageDto, RagEvidenceDto,
     RagPlanningFallbackReasonDto, RagPreviewDto, RagRetrievalStrategyDto, RagScopeDto,
@@ -1003,7 +1003,7 @@ impl RagCoordinator {
                     context_window: None,
                     temperature: Some(0.0),
                     reply: ReplyFormat::Json,
-                    thinking: crate::llm_profiles::ThinkingRequest::Background,
+                    thinking: fm_llm::ThinkingRequest::Background,
                 },
                 cancellation,
             )
@@ -1087,7 +1087,7 @@ impl RagCoordinator {
                     context_window: None,
                     temperature: Some(0.2),
                     reply: ReplyFormat::Json,
-                    thinking: crate::llm_profiles::ThinkingRequest::Background,
+                    thinking: fm_llm::ThinkingRequest::Background,
                 },
                 cancellation,
             )
@@ -1666,12 +1666,11 @@ mod tests {
     use fm_settings::SettingsStore;
     use tempfile::tempdir;
 
-    use crate::llm_profiles::{
-        LlmHostPolicy, LlmProbeRequest, LlmProbeResponse, LlmProbeTransport,
-    };
+    use crate::llm_profiles::LlmHostPolicy;
     use crate::semantic::{
         DocumentId, DocumentIngestion, FakeSemanticCapability, SemanticCapability,
     };
+    use fm_llm::{LlmProbeRequest, LlmProbeResponse, LlmProbeTransport};
 
     use super::*;
 
@@ -1716,7 +1715,7 @@ mod tests {
             &self,
             _request: &LlmProbeRequest,
             _cancellation: &CancellationToken,
-        ) -> Result<Option<Vec<String>>, LlmProfileError> {
+        ) -> Result<Option<Vec<String>>, fm_llm::LlmError> {
             Ok(None)
         }
 
@@ -1724,7 +1723,7 @@ mod tests {
             &self,
             _request: &LlmProbeRequest,
             _cancellation: &CancellationToken,
-        ) -> Result<LlmProbeResponse, LlmProfileError> {
+        ) -> Result<LlmProbeResponse, fm_llm::LlmError> {
             Ok(LlmProbeResponse {
                 status: 200,
                 body: Vec::new(),
@@ -1736,9 +1735,9 @@ mod tests {
             _request: &LlmProbeRequest,
             generation: &LlmChatGeneration,
             cancellation: &CancellationToken,
-        ) -> Result<String, LlmProfileError> {
+        ) -> Result<String, fm_llm::LlmError> {
             if cancellation.is_cancelled() {
-                return Err(LlmProfileError::Cancelled);
+                return Err(fm_llm::LlmError::Cancelled);
             }
             self.generations.lock().unwrap().push(generation.clone());
             Ok(r#"{"queries":["alpha evidence","beta evidence"]}"#.into())
@@ -1784,7 +1783,7 @@ mod tests {
             &self,
             _request: &LlmProbeRequest,
             _cancellation: &CancellationToken,
-        ) -> Result<Option<Vec<String>>, LlmProfileError> {
+        ) -> Result<Option<Vec<String>>, fm_llm::LlmError> {
             Ok(None)
         }
 
@@ -1792,7 +1791,7 @@ mod tests {
             &self,
             _request: &LlmProbeRequest,
             _cancellation: &CancellationToken,
-        ) -> Result<LlmProbeResponse, LlmProfileError> {
+        ) -> Result<LlmProbeResponse, fm_llm::LlmError> {
             Ok(LlmProbeResponse {
                 status: 200,
                 body: Vec::new(),
@@ -1804,7 +1803,7 @@ mod tests {
             _request: &LlmProbeRequest,
             _generation: &LlmChatGeneration,
             _cancellation: &CancellationToken,
-        ) -> Result<String, LlmProfileError> {
+        ) -> Result<String, fm_llm::LlmError> {
             Ok(r#"{"answer":"Compare the digits from left to right (C8, C12)."}"#.into())
         }
     }
