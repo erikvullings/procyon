@@ -94,7 +94,12 @@ import {
 import type { FileTagsLoader } from '../directory-table/file-tags-loader';
 import type { FinderTagsLoader } from '../directory-table/finder-tags-loader';
 import type { NativeIconLoader } from '../directory-table/native-icon-loader';
-import type { TimelineAxis, TimelineGranularity } from '../directory-table/photo-grouping';
+import {
+  displayStepOffset,
+  type TimelineAxis,
+  type TimelineGranularity,
+  timelineOrder,
+} from '../directory-table/photo-grouping';
 import type { GridPictureInfo } from '../directory-table/picture-info';
 import { pictureTooltip } from '../directory-table/picture-tooltip';
 import type { ThumbnailLoader, ThumbnailViewport } from '../directory-table/thumbnail-loader';
@@ -814,6 +819,34 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
     () => currentMatchMode,
   );
 
+  /** In photo mode the tiles sit bucket by bucket, not in the pane's sort order, so a cursor key
+   * moves along what is on screen: the same step or edge, expressed as an offset in pane order. */
+  function photoDisplayMove(
+    attrs: PaneAttrs,
+    target: { readonly steps: number } | { readonly edge: 'first' | 'last' },
+  ): { type: 'moveCursor'; offset: number } | undefined {
+    if (
+      attrs.cursorIndex === undefined ||
+      attrs.tableConfig.viewMode !== 'grid' ||
+      photoModeByTab.get(attrs.activeTabId) !== true
+    ) {
+      return undefined;
+    }
+    const timeline = timelineByTab.get(attrs.activeTabId);
+    const axis = timeline?.axis ?? 'modified';
+    const loader = attrs.tableConfig.pictureInfo?.summaryLoader;
+    const order = timelineOrder(
+      attrs.entries,
+      timeline?.granularity ?? 'day',
+      axis,
+      axis === 'taken' && loader !== undefined
+        ? (entry) => loader.summaryFor(entry)?.takenAt
+        : undefined,
+    );
+    const offset = displayStepOffset(order, attrs.cursorIndex, target);
+    return offset === undefined ? undefined : { type: 'moveCursor', offset };
+  }
+
   function moveVisibleSearchCursor(
     attrs: PaneAttrs,
     offset: number,
@@ -1320,7 +1353,9 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                 false,
               );
               if (taResult === false) {
-                attrs.onSelectionAction(command);
+                attrs.onSelectionAction(
+                  photoDisplayMove(attrs, { steps: command.offset }) ?? command,
+                );
               } else if (taResult !== undefined) {
                 attrs.onSelectionAction(taResult);
               }
@@ -1338,7 +1373,9 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                 false,
               );
               if (taResult === false) {
-                attrs.onSelectionAction({ type: 'moveCursor', offset });
+                attrs.onSelectionAction(
+                  photoDisplayMove(attrs, { steps: offset }) ?? { type: 'moveCursor', offset },
+                );
               } else if (taResult !== undefined) {
                 attrs.onSelectionAction(taResult);
               }
@@ -1355,7 +1392,7 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                 false,
               );
               if (taResult === false) {
-                attrs.onSelectionAction(command);
+                attrs.onSelectionAction(photoDisplayMove(attrs, { edge: command.edge }) ?? command);
               } else if (taResult !== undefined) {
                 attrs.onSelectionAction(taResult);
               }

@@ -65,3 +65,24 @@ the virtualized grid.
     case) that matches the bucket layout; under another sort, arrow keys can jump between
     buckets. The bar's buttons are focusable and labelled.
   - Not checked: Tauri host, or the bar against real dated photos (mock entries have no dates).
+- 2026-12-06 claude (follow-up): done since the entry above:
+  - EXIF axis: `TimelineAxis` gained `taken`. `timestampOf(entry, axis, takenAt)` reads the capture
+    time as UTC (it has no zone, so the camera's own day stays the day shown) and falls back to
+    `modifiedAt`. The grid fills `takenAt` lazily from the existing `ImageSummaryLoader` (0347/0273,
+    `ImageSummary.takenAt`), keeping results in `takenByKey` so a folder larger than the loader's
+    5000-entry cache is not re-read on every render. Tiles move into place as batches arrive.
+  - Calendar strip: `timeline-calendar.ts`, a Monday-first month grid. Days with entries are buttons
+    that jump to their bucket at the active granularity; the current bucket's days carry
+    `aria-current`; paging months is local state that resets on pick. Toggle button "Calendar" in
+    the bar.
+  - Keyboard: `timelineOrder` + `displayStepOffset` map arrow/page/Home/End to the next tile on
+    screen (`photoDisplayMove` in `pane.ts`); identity when the pane is date-sorted newest first.
+    Type-to-select is unchanged.
+  - Tests: photo-grouping (taken, order, calendar helpers), timeline-calendar, 2 grid tests, 2 pane
+    tests. i18n x8 (`axis_taken`, `calendar`, `previousMonth`, `nextMonth`).
+  Still open (task stays `in_progress`):
+  - Persistence across restarts (needs a settings slice; 0030 persists neither photo mode nor this).
+  - Not run in Tauri or against real camera photos; the `taken` axis was only tested with fakes.
+  - `taken` shows the fallback day until a file's summary has loaded; there is no loading indicator.
+  - The keyboard remap uses the loader's cache, so with more than 5000 photos an evicted summary can
+    briefly order a tile differently from the grid's own `takenByKey`.

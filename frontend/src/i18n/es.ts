@@ -1340,6 +1340,10 @@ export const es = {
     granularity_year: 'Año',
     axis_modified: 'Modificado',
     axis_created: 'Creado',
+    axis_taken: 'Tomada',
+    calendar: 'Calendario',
+    previousMonth: 'Mes anterior',
+    nextMonth: 'Mes siguiente',
   },
   imageMeta: {
     size: 'Tamaño',

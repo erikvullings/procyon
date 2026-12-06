@@ -1352,6 +1352,10 @@ export const de = {
     granularity_year: 'Jahr',
     axis_modified: 'Geändert',
     axis_created: 'Erstellt',
+    axis_taken: 'Aufgenommen',
+    calendar: 'Kalender',
+    previousMonth: 'Vorheriger Monat',
+    nextMonth: 'Nächster Monat',
   },
   imageMeta: {
     size: 'Größe',

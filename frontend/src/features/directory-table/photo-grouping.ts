@@ -19,11 +19,14 @@ export const TIMELINE_GRANULARITIES: readonly TimelineGranularity[] = [
   'year',
 ];
 
-/** Which timestamp places an entry on the timeline (task 0313). The photo's own "date taken" is a
- * later step: it needs image metadata the entry list does not carry. */
-export type TimelineAxis = 'modified' | 'created';
+/** Which timestamp places an entry on the timeline (task 0313): when the file last changed, when it
+ * was created, or when the photo was taken (EXIF; entries without one fall back to `modified`). */
+export type TimelineAxis = 'modified' | 'created' | 'taken';
 
-export const TIMELINE_AXES: readonly TimelineAxis[] = ['modified', 'created'];
+export const TIMELINE_AXES: readonly TimelineAxis[] = ['modified', 'created', 'taken'];
+
+/** The capture time of an entry (`YYYY-MM-DDTHH:MM:SS`, no zone), once it is known. */
+export type TakenAtLookup = (entry: EntrySummary) => string | null | undefined;
 
 /** The entries of one timeline bucket: every entry whose date falls in the same day, week,
  * month or year, wherever they sit in the given order. */
@@ -58,12 +61,25 @@ function mondayOf(date: Date): Date {
   return new Date(midnight - sinceMonday * 86_400_000);
 }
 
-function timestampOf(entry: EntrySummary, axis: TimelineAxis): string | undefined {
-  return axis === 'created' ? entry.createdAt : entry.modifiedAt;
+/** The timestamp that places `entry` on the timeline. A capture time carries no zone, so it is read
+ * as UTC: the camera's own wall-clock day stays the day shown. */
+export function timestampOf(
+  entry: EntrySummary,
+  axis: TimelineAxis,
+  takenAt?: TakenAtLookup,
+): string | undefined {
+  if (axis === 'created') return entry.createdAt;
+  if (axis === 'taken') {
+    const taken = takenAt?.(entry);
+    if (taken !== undefined && taken !== null && taken !== '') {
+      return /[zZ]|[+-]\d{2}:?\d{2}$/.test(taken) ? taken : `${taken}Z`;
+    }
+  }
+  return entry.modifiedAt;
 }
 
 /** The bucket of one timestamp, or `undefined` when it is missing or not a date. */
-function bucketOf(
+export function bucketOf(
   timestamp: string | undefined,
   granularity: TimelineGranularity,
 ): { key: string; label: string } | undefined {
@@ -98,12 +114,13 @@ export function bucketEntriesByDate(
   entries: readonly EntrySummary[],
   granularity: TimelineGranularity,
   axis: TimelineAxis,
+  takenAt?: TakenAtLookup,
 ): DateBucket[] {
   const byKey = new Map<string, { label: string; indices: number[] }>();
   for (let index = 0; index < entries.length; index += 1) {
     const entry = entries[index];
     if (entry === undefined) continue;
-    const bucket = bucketOf(timestampOf(entry, axis), granularity) ?? {
+    const bucket = bucketOf(timestampOf(entry, axis, takenAt), granularity) ?? {
       key: UNKNOWN_KEY,
       label: t('photoGrouping', 'unknownDate'),
     };
@@ -135,6 +152,7 @@ export function layoutPhotoLines(
   columnsPerRow: number,
   granularity: TimelineGranularity = 'day',
   axis: TimelineAxis = 'modified',
+  takenAt?: TakenAtLookup,
 ): GridLine[] {
   const lines: GridLine[] = [];
   let parentCount = 0;
@@ -147,9 +165,79 @@ export function layoutPhotoLines(
     }
   };
   rows(Array.from({ length: parentCount }, (_, index) => index));
-  for (const bucket of bucketEntriesByDate(entries.slice(parentCount), granularity, axis)) {
+  for (const bucket of bucketEntriesByDate(
+    entries.slice(parentCount),
+    granularity,
+    axis,
+    takenAt,
+  )) {
     lines.push({ kind: 'header', key: bucket.key, label: bucket.label });
     rows(bucket.indices.map((index) => parentCount + index));
   }
   return lines;
+}
+
+/** The positions of `entries` in the order photo mode shows them: parent-directory rows first, then
+ * bucket by bucket. It differs from the pane order whenever the pane is not sorted newest first,
+ * and keyboard movement has to follow what is on screen. */
+export function timelineOrder(
+  entries: readonly EntrySummary[],
+  granularity: TimelineGranularity,
+  axis: TimelineAxis,
+  takenAt?: TakenAtLookup,
+): number[] {
+  let parentCount = 0;
+  while (parentCount < entries.length && isParentEntryId(entries[parentCount]?.id)) {
+    parentCount += 1;
+  }
+  const order = Array.from({ length: parentCount }, (_, index) => index);
+  for (const bucket of bucketEntriesByDate(
+    entries.slice(parentCount),
+    granularity,
+    axis,
+    takenAt,
+  )) {
+    for (const index of bucket.indices) order.push(parentCount + index);
+  }
+  return order;
+}
+
+/** How far to move the cursor, in pane order, to go `steps` tiles (or to an `edge`) in display
+ * order. `undefined` when the cursor is not among the entries. */
+export function displayStepOffset(
+  order: readonly number[],
+  cursorIndex: number,
+  target: { readonly steps: number } | { readonly edge: 'first' | 'last' },
+): number | undefined {
+  const position = order.indexOf(cursorIndex);
+  if (position < 0 || order.length === 0) return undefined;
+  const last = order.length - 1;
+  const wanted =
+    'edge' in target
+      ? target.edge === 'first'
+        ? 0
+        : last
+      : Math.min(last, Math.max(0, position + target.steps));
+  const destination = order[wanted];
+  return destination === undefined ? undefined : destination - cursorIndex;
+}
+
+/** Every day (`YYYY-MM-DD`) that has at least one entry on the chosen axis. */
+export function occupiedDays(
+  entries: readonly EntrySummary[],
+  axis: TimelineAxis,
+  takenAt?: TakenAtLookup,
+): Set<string> {
+  const days = new Set<string>();
+  for (const entry of entries) {
+    if (isParentEntryId(entry.id)) continue;
+    const bucket = bucketOf(timestampOf(entry, axis, takenAt), 'day');
+    if (bucket !== undefined) days.add(bucket.key);
+  }
+  return days;
+}
+
+/** The key of the bucket that holds `day` (`YYYY-MM-DD`) at this granularity. */
+export function bucketKeyOfDay(day: string, granularity: TimelineGranularity): string | undefined {
+  return bucketOf(`${day}T00:00:00Z`, granularity)?.key;
 }

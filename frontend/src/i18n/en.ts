@@ -1717,6 +1717,10 @@ export const en = {
     granularity_year: 'Year',
     axis_modified: 'Modified',
     axis_created: 'Created',
+    axis_taken: 'Taken',
+    calendar: 'Calendar',
+    previousMonth: 'Previous month',
+    nextMonth: 'Next month',
   },
   imageMeta: {
     size: 'Size',

@@ -333,6 +333,57 @@ describe('DirectoryGrid', () => {
         );
       });
 
+      it('opens a calendar whose occupied days jump to their bucket', () => {
+        mount({
+          state: { type: 'loaded' },
+          source: entryArraySource(spread),
+          photoMode: true,
+          timelineGranularity: 'day',
+        });
+        expect(root.querySelector('.fm-timeline-calendar')).toBeNull();
+        const toggle = [...root.querySelectorAll<HTMLButtonElement>('.fm-timeline-option')].find(
+          (option) => option.textContent === 'Calendar',
+        );
+        toggle?.click();
+        m.redraw.sync();
+        // The newest bucket is 30 August, so August is shown with 1 and 30 as the occupied days.
+        const days = [...root.querySelectorAll('button.fm-timeline-day')].map((d) => d.textContent);
+        expect(days).toEqual(['1', '30']);
+        expect(root.querySelector('button.fm-timeline-day[aria-current="true"]')?.textContent).toBe(
+          '30',
+        );
+      });
+
+      it('places entries by capture time on the taken axis', () => {
+        const summaryFor = (e: EntrySummary) =>
+          e.name === 'b.png' ? { location: e.location, takenAt: '2026-09-15T12:00:00' } : undefined;
+        const pictureInfo = {
+          summaryLoader: {
+            createViewport: () => ({
+              beginFrame: vi.fn(),
+              summaryFor: () => undefined,
+              endFrame: vi.fn(),
+              dispose: vi.fn(),
+            }),
+            summaryFor,
+          },
+          captionFields: [],
+          tooltip: { enabled: false, delayMs: 0, fields: [] },
+          formatSettings: DEFAULT_ENTRY_FORMAT_SETTINGS,
+        } as unknown as GridPictureInfo;
+        mount({
+          state: { type: 'loaded' },
+          source: entryArraySource(spread),
+          photoMode: true,
+          timelineGranularity: 'month',
+          timelineAxis: 'taken',
+          pictureInfo,
+        });
+        const chips = [...root.querySelectorAll('.fm-timeline-chip')].map((c) => c.textContent);
+        // b.png moved from July (modified) to September (taken).
+        expect(chips).toEqual(['2026-09', '2026-08']);
+      });
+
       it('reports the new granularity and date when an option is pressed', () => {
         const onTimelineChange = vi.fn();
         mount({

@@ -21,11 +21,14 @@ import {
   captionLines,
   needsImageSummary,
 } from './image-caption';
-import type { ImageSummaryViewport } from './image-summary-loader';
+import { type ImageSummaryViewport, isMediaEntry, summaryKey } from './image-summary-loader';
 import type { NativeIconLoader } from './native-icon-loader';
 import {
+  bucketKeyOfDay,
   type GridLine,
   layoutPhotoLines,
+  occupiedDays,
+  type TakenAtLookup,
   TIMELINE_AXES,
   TIMELINE_GRANULARITIES,
   type TimelineAxis,
@@ -34,6 +37,7 @@ import {
 import type { GridPictureInfo } from './picture-info';
 import { pictureTooltip } from './picture-tooltip';
 import type { ThumbnailLoader, ThumbnailSize, ThumbnailViewport } from './thumbnail-loader';
+import { monthOfBucketKey, timelineCalendar } from './timeline-calendar';
 import { calculateVisibleWindow } from './windowing';
 import './directory-grid.css';
 
@@ -160,6 +164,13 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
   let element: HTMLElement | undefined;
   /** Where each timeline bucket starts in the scrolled content, from the last photo-mode layout. */
   let timelineStops: { key: string; label: string; top: number }[] = [];
+  /** Days with entries on the chosen axis, for the calendar. */
+  let timelineDays = new Set<string>();
+  let calendarOpen = false;
+  /** The month the calendar shows once the user paged it; follows the current bucket until then. */
+  let calendarMonth: string | undefined;
+  /** Capture times read so far by file version, `null` when a file has none (axis `taken`). */
+  const takenByKey = new Map<string, string | null>();
   let currentAttrs: DirectoryGridAttrs | undefined;
   let unregisterPointerDropTarget: (() => void) | undefined;
   let scrollTop = 0;
@@ -303,6 +314,29 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
     );
   }
 
+  /** Capture times for the `taken` axis, read lazily through the picture-summary loader the grid
+   * already uses for captions. Files not read yet (or without EXIF) fall back to their modification
+   * time and move into place as their summaries arrive. Results are kept here, not only in the
+   * loader's bounded cache, so a folder larger than that cache is not read over and over. */
+  function takenAtLookup(attrs: DirectoryGridAttrs, axis: TimelineAxis): TakenAtLookup | undefined {
+    const loader = attrs.pictureInfo?.summaryLoader;
+    if (axis !== 'taken' || loader === undefined) {
+      takenByKey.clear();
+      return undefined;
+    }
+    return (entry) => {
+      if (!isMediaEntry(entry)) return undefined;
+      const key = summaryKey(entry);
+      const known = takenByKey.get(key);
+      if (known !== undefined) return known;
+      const summary = loader.summaryFor(entry);
+      if (summary === undefined) return undefined;
+      const taken = summary.takenAt ?? null;
+      takenByKey.set(key, taken);
+      return taken;
+    };
+  }
+
   /** The bucket the top of the view is in: the last one that starts at or above it. */
   function currentStop(): number {
     let current = 0;
@@ -331,7 +365,7 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
       if (element !== undefined) element.scrollTop = 0;
       scrollTop = 0;
     };
-    return m(
+    const bar = m(
       '.fm-timeline-bar',
       { role: 'toolbar', 'aria-label': t('photoGrouping', 'timeline') },
       [
@@ -388,6 +422,18 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
           '›',
         ),
         m(
+          'button.fm-timeline-option',
+          {
+            type: 'button',
+            'aria-pressed': String(calendarOpen),
+            'aria-expanded': String(calendarOpen),
+            onclick: () => {
+              calendarOpen = !calendarOpen;
+            },
+          },
+          t('photoGrouping', 'calendar'),
+        ),
+        m(
           '.fm-timeline-strip',
           timelineStops.map((stop, index) =>
             m(
@@ -405,6 +451,27 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
         ),
       ],
     );
+    const currentKey = timelineStops[current]?.key;
+    const shownMonth =
+      calendarMonth ?? (currentKey === undefined ? undefined : monthOfBucketKey(currentKey));
+    if (!calendarOpen || shownMonth === undefined) return bar;
+    return [
+      bar,
+      timelineCalendar({
+        month: shownMonth,
+        occupied: timelineDays,
+        isCurrent: (day) => bucketKeyOfDay(day, granularity) === currentKey,
+        onMonthChange: (month) => {
+          calendarMonth = month;
+        },
+        onPick: (day) => {
+          const key = bucketKeyOfDay(day, granularity);
+          const index = timelineStops.findIndex((stop) => stop.key === key);
+          calendarMonth = undefined;
+          if (index >= 0) jumpToStop(index);
+        },
+      }),
+    ];
   }
 
   return {
@@ -460,7 +527,15 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
         }
         const granularity = attrs.timelineGranularity ?? 'day';
         const axis = attrs.timelineAxis ?? 'modified';
-        const lines: GridLine[] = layoutPhotoLines(loadedEntries, columnsPerRow, granularity, axis);
+        const takenAt = takenAtLookup(attrs, axis);
+        const lines: GridLine[] = layoutPhotoLines(
+          loadedEntries,
+          columnsPerRow,
+          granularity,
+          axis,
+          takenAt,
+        );
+        timelineDays = occupiedDays(loadedEntries, axis, takenAt);
         const lineHeights = lines.map((line) =>
           line.kind === 'header' ? DAY_HEADER_HEIGHT : tileHeight,
         );
