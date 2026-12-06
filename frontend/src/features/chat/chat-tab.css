@@ -594,11 +594,9 @@
   align-items: center;
 }
 
+/* Plain text like the status bar's icon buttons: no frame, the hover tint shows it is a button. */
 .fm-chat .btn-flat.fm-chat-mode-button {
   padding: 0 var(--fm-space-2);
-  border: 1px solid var(--fm-border);
-  border-radius: var(--fm-radius);
-  color: var(--fm-text);
 }
 
 .fm-chat .btn-flat.fm-chat-mode-button[aria-expanded="true"] {
