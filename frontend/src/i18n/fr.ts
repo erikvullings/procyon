@@ -1398,6 +1398,10 @@ export const fr = {
     modeAsk: 'Demander avant les modifications',
     modeAcceptEdits: 'Accepter les modifications de fichiers',
     modeAuto: 'Automatique',
+    modePlanHint: 'Refuse modifications et commandes ; lit et planifie seulement',
+    modeAskHint: 'Demande avant chaque modification ou commande',
+    modeAcceptEditsHint: 'Modifie les fichiers du dossier sans demander',
+    modeAutoHint: 'Exécute tout sans demander, sauf les outils extérieurs à l’application',
     modesHint:
       "Planifier refuse les modifications et les commandes. Demander demande avant chaque modification ou commande. Accepter les modifications de fichiers modifie les fichiers du dossier sans demander. Automatique exécute aussi tout le reste sans demander, sauf les outils extérieurs à l'application.",
     empty: "Aucune règle pour l'instant.",

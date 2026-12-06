@@ -16,7 +16,6 @@
 }
 
 /* Same geometry and background as `.fm-breadcrumb-row`: one 20px row, a hairline below. */
-.fm-chat-header,
 .fm-chat-model {
   flex: 0 1 auto;
   min-width: 0;
@@ -27,6 +26,7 @@
   white-space: nowrap;
 }
 
+.fm-chat-header,
 .fm-chat-status {
   display: flex;
   align-items: center;
@@ -41,6 +41,8 @@
 }
 
 .fm-chat-header {
+  /* As tall as the tab strip and the other pane's breadcrumb row, so the bars read as one band. */
+  height: var(--fm-header-height);
   border-bottom: 1px solid var(--fm-border);
   color: var(--fm-text);
 }
@@ -111,26 +113,26 @@
 
 /* Pushes the trailing actions (new chat, new tab, favourites) to the right edge, as in the
    breadcrumb bar. The current title grows into the space when the list is folded. */
-.fm-chat-toggle {
-  /* Header gap (4px) + button padding (4px) sit left of the chevron, so match them on the right. */
-  gap: var(--fm-space-3);
+/* The tooltip wrapper takes the space, so the trailing actions (new chat, new tab) stay at the right
+   edge, as in the breadcrumb bar; the title inside it shortens with an ellipsis. */
+.fm-chat-toggle-wrap {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
   margin-right: auto;
 }
 
-/* Equal gap on both sides of the chevron, so the toggle reads as one symmetric segment. */
-.fm-chat-chevron {
-  display: inline-flex;
-  align-items: center;
-  color: var(--fm-text-muted);
+.fm-chat-toggle {
+  gap: var(--fm-space-2);
+  min-width: 0;
+  max-width: 100%;
+  color: var(--fm-text);
+  font-weight: 600;
 }
 
 .fm-chat-current {
-  display: flex;
-  align-items: center;
-  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  color: var(--fm-text-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -202,7 +204,9 @@
   background: none;
 }
 
-.fm-chat-conversation-selected .fm-chat-chrome {
+/* Specific enough to beat the chrome button colour (`.fm-chat .btn-flat.fm-chat-chrome`), which is
+   light on a dark theme's bright cursor row. */
+.fm-chat .fm-chat-conversation-selected .btn-flat.fm-chat-chrome {
   color: var(--fm-cursor-row-text);
 }
 
@@ -289,6 +293,19 @@
 .fm-chat-pending {
   color: var(--fm-text-muted);
   margin: 0;
+}
+
+/* The report of a running tool lines up with the step list it will join (`.fm-chat-step-list`). */
+.fm-chat-pending {
+  padding-inline-start: 1.25rem;
+}
+
+/* The breadcrumb chevron between "Chat" and "Conversations". */
+.fm-chat-separator {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  color: var(--fm-text-muted);
 }
 
 .fm-chat-steps {
@@ -561,4 +578,53 @@
   color: var(--fm-text-muted);
   font-size: 11px;
   white-space: nowrap;
+}
+
+/* The mode button (like Claude Code's): the mode in use, a menu above it listing every mode with what
+   it allows. */
+.fm-chat-mode {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+/* Plain text like the status bar's icon buttons: no frame, the hover tint shows it is a button. */
+.fm-chat .btn-flat.fm-chat-mode-button {
+  padding: 0 var(--fm-space-2);
+}
+
+.fm-chat .btn-flat.fm-chat-mode-button[aria-expanded="true"] {
+  background: var(--fm-hover);
+}
+
+.fm-view-mode-menu.fm-chat-mode-menu {
+  top: auto;
+  right: 0;
+  bottom: calc(100% + 0.25rem);
+  min-width: 18rem;
+}
+
+.fm-chat-mode-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: var(--fm-space-3);
+  align-items: center;
+}
+
+.fm-chat-mode-name {
+  grid-column: 1;
+}
+
+.fm-chat-mode-hint {
+  grid-column: 1;
+  color: var(--fm-text-muted);
+  font-size: 0.85em;
+  font-weight: 400;
+}
+
+.fm-chat-mode-check {
+  display: inline-flex;
+  grid-column: 2;
+  grid-row: 1 / span 2;
 }

@@ -35,8 +35,6 @@ const DOCUMENT_SCHEMA_VERSION: u32 = 2;
 const STORE_DIRECTORY: &str = "chat-conversations";
 /// Longest title, in characters.
 pub(crate) const MAX_TITLE_CHARS: usize = 200;
-/// Characters of the first message that become the title when none was set.
-const AUTO_TITLE_CHARS: usize = 60;
 
 /// Failure of a conversation operation.
 #[derive(Debug, Clone, PartialEq, Eq, Error)]
@@ -268,6 +266,23 @@ impl ChatConversationService {
         })
     }
 
+    /// Names a conversation that has no title yet; a title the person set, or an earlier reply
+    /// produced, is kept.
+    pub(crate) fn set_title_if_empty(
+        &self,
+        workspace: Uuid,
+        id: Uuid,
+        title: &str,
+    ) -> Result<ChatConversation, ChatConversationError> {
+        let title: String = title.trim().chars().take(MAX_TITLE_CHARS).collect();
+        self.update(workspace, id, |conversation| {
+            if conversation.title.is_empty() {
+                conversation.title = title;
+            }
+            Ok(conversation.clone())
+        })
+    }
+
     /// Deletes a conversation and everything saved in it.
     pub(crate) fn delete(&self, workspace: Uuid, id: Uuid) -> Result<(), ChatConversationError> {
         self.require_writable()?;
@@ -289,7 +304,8 @@ impl ChatConversationService {
         Ok(())
     }
 
-    /// Appends one message. The first message of an untitled conversation sets its title.
+    /// Appends one message. A conversation stays untitled until the first reply has been saved,
+    /// when [`set_title_if_empty`](Self::set_title_if_empty) names it.
     pub(crate) fn append(
         &self,
         workspace: Uuid,
@@ -297,16 +313,6 @@ impl ChatConversationService {
         message: ChatMessage,
     ) -> Result<ChatConversation, ChatConversationError> {
         self.update(workspace, id, |conversation| {
-            if conversation.title.is_empty() && message.role == ChatRole::User {
-                conversation.title = message
-                    .content
-                    .lines()
-                    .next()
-                    .unwrap_or_default()
-                    .chars()
-                    .take(AUTO_TITLE_CHARS)
-                    .collect();
-            }
             let mut message = message;
             message.created_at.get_or_insert_with(now);
             conversation.messages.push(message);
@@ -601,20 +607,25 @@ mod tests {
     }
 
     #[test]
-    fn first_message_titles_an_untitled_conversation_and_renames_win() {
+    fn an_untitled_conversation_is_named_once_and_renames_win() {
         let directory = tempdir().unwrap();
         let service = store(directory.path());
         let workspace = Uuid::new_v4();
         let id = service.create(workspace).unwrap().id;
-        let long = format!("{}\nsecond line", "x".repeat(80));
-        let titled = service.append(workspace, id, user(&long)).unwrap();
-        assert_eq!(titled.title, "x".repeat(60));
+        let first = service
+            .append(workspace, id, user("How do I renew?"))
+            .unwrap();
+        assert_eq!(first.title, "", "a message alone does not name the chat");
+        let named = service
+            .set_title_if_empty(workspace, id, "  Renewing certificates ")
+            .unwrap();
+        assert_eq!(named.title, "Renewing certificates");
+        let kept = service
+            .set_title_if_empty(workspace, id, "Another")
+            .unwrap();
+        assert_eq!(kept.title, "Renewing certificates");
         let renamed = service.rename(workspace, id, "  Notes  ").unwrap();
         assert_eq!(renamed.title, "Notes");
-        let kept = service
-            .append(workspace, id, user("later question"))
-            .unwrap();
-        assert_eq!(kept.title, "Notes");
     }
 
     #[test]
@@ -810,6 +821,7 @@ mod tests {
             .set_compaction(workspace, id, summary.clone(), 4)
             .unwrap();
 
+        service.set_title_if_empty(workspace, id, "one").unwrap();
         let fork = service.fork(workspace, id, 2).unwrap();
         assert_ne!(fork.id, id);
         assert_eq!(fork.title, "one");
@@ -937,6 +949,9 @@ mod tests {
         let conversation = service.append(workspace, id, user("hello")).unwrap();
         let summary = summary_to_dto(&conversation);
         assert_eq!(summary.message_count, 1);
-        assert_eq!(summary.title, "hello");
+        assert_eq!(
+            summary.title, "",
+            "a first message alone does not name the chat"
+        );
     }
 }

@@ -553,6 +553,19 @@ img.fm-native-entry-icon {
   font-weight: 700;
 }
 
+/* On the cursor/selected background a fixed colour can vanish (red on gruvbox yellow). The match
+   keeps the row's own text colour and sits on a tint of that same colour, so it stands out on any
+   theme's selection colour, light or dark. */
+.fm-cursor-row .fm-typeahead-match,
+.fm-selected-row .fm-typeahead-match,
+.fm-cursor-tile .fm-typeahead-match,
+.fm-selected-tile .fm-typeahead-match {
+  color: inherit;
+  border-radius: 2px;
+  background: color-mix(in srgb, currentColor 22%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 35%, transparent);
+}
+
 .fm-directory-state {
   display: grid;
   place-content: center;

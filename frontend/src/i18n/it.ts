@@ -1391,6 +1391,10 @@ export const it = {
     modeAsk: 'Chiedi prima delle modifiche',
     modeAcceptEdits: 'Accetta modifiche ai file',
     modeAuto: 'Automatica',
+    modePlanHint: 'Rifiuta modifiche e comandi; legge e pianifica soltanto',
+    modeAskHint: 'Chiede prima di ogni modifica o comando',
+    modeAcceptEditsHint: 'Modifica i file della cartella senza chiedere',
+    modeAutoHint: 'Esegue tutto senza chiedere, tranne gli strumenti esterni all’app',
     modesHint:
       "Pianifica rifiuta modifiche e comandi. Chiedi chiede prima di ogni modifica o comando. Accetta modifiche ai file modifica i file della cartella senza chiedere. Automatica esegue anche tutto il resto senza chiedere, tranne gli strumenti esterni all'app.",
     empty: 'Ancora nessuna regola.',

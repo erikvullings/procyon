@@ -1397,6 +1397,10 @@ export const es = {
     modeAsk: 'Preguntar antes de cambios',
     modeAcceptEdits: 'Aceptar ediciones de archivos',
     modeAuto: 'Automático',
+    modePlanHint: 'Rechaza cambios y comandos; solo lee y planifica',
+    modeAskHint: 'Pregunta antes de cada cambio o comando',
+    modeAcceptEditsHint: 'Cambia archivos de la carpeta sin preguntar',
+    modeAutoHint: 'Ejecuta todo sin preguntar, salvo las herramientas externas a la aplicación',
     modesHint:
       'Planificar rechaza cambios y comandos. Preguntar pregunta antes de cada cambio o comando. Aceptar ediciones de archivos cambia archivos de la carpeta sin preguntar. Automático también ejecuta todo lo demás sin preguntar, salvo las herramientas externas a la aplicación.',
     empty: 'Aún no hay reglas.',

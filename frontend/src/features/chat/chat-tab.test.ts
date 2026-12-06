@@ -55,6 +55,7 @@ describe('ChatTab header', () => {
         onApprove: noop,
         onToggleAutoApprove: noop,
         onThinking: noop,
+        defaultPermissionMode: 'ask',
         onPermissionMode: noop,
         onAttachFolder: () => undefined,
         onAttachSelection: () => undefined,
@@ -75,6 +76,84 @@ describe('ChatTab header', () => {
       (node) => node.getAttribute('aria-label') ?? '',
     );
   }
+
+  it('reads Chat › <title> and opens the earlier conversations from the title', () => {
+    render();
+    const title = root.querySelector('.fm-chat-header .fm-chat-toggle') as HTMLButtonElement;
+    expect(root.querySelector('.fm-chat-header .fm-chat-title')?.textContent).toBe('Chat');
+    expect(title.textContent).toBe('Naming a folder');
+    expect(root.querySelector('.fm-chat-list')).toBeNull();
+    title.click();
+    render();
+    expect(root.querySelector('.fm-chat-list')?.textContent).toContain('Naming a folder');
+  });
+
+  it('shows the placeholder while a chat has no title yet', () => {
+    render({
+      entry: {
+        ...entry(),
+        conversations: [
+          { id: 'c1', title: '', updatedAt: '2026-11-15T09:00:00.000Z', messageCount: 4 },
+        ],
+      },
+    });
+    expect(root.querySelector('.fm-chat-header .fm-chat-current')?.textContent).toBe(
+      'Untitled chat',
+    );
+  });
+
+  it('names the mode in use on a button and lists every mode with what it allows', () => {
+    const onPermissionMode = vi.fn();
+    render({ folderAvailable: true, onPermissionMode });
+    const button = () =>
+      root.querySelector('.fm-chat-status .fm-chat-mode-button') as HTMLButtonElement;
+    // No "settings default" wording: the settings' default mode is simply shown.
+    expect(button().textContent).toBe('Ask before changes');
+    expect(root.querySelector('.fm-chat-mode-menu')).toBeNull();
+    button().click();
+    render({ folderAvailable: true, onPermissionMode });
+    const items = [...root.querySelectorAll<HTMLButtonElement>('.fm-chat-mode-item')];
+    expect(items.map((item) => item.querySelector('.fm-chat-mode-name')?.textContent)).toEqual([
+      'Plan (read-only)',
+      'Ask before changes',
+      'Accept file edits',
+      'Auto',
+    ]);
+    expect(items[1]?.getAttribute('aria-checked')).toBe('true');
+    expect(items[1]?.querySelector('.fm-chat-mode-hint')?.textContent).not.toBe('');
+    items[3]?.click();
+    expect(onPermissionMode).toHaveBeenLastCalledWith('auto');
+    // Choosing the settings' default again goes back to following it.
+    render({ folderAvailable: true, onPermissionMode });
+    button().click();
+    render({ folderAvailable: true, onPermissionMode });
+    (root.querySelectorAll('.fm-chat-mode-item')[1] as HTMLButtonElement).click();
+    expect(onPermissionMode).toHaveBeenLastCalledWith(undefined);
+  });
+
+  it('stays where the person scrolled to, and follows again from the bottom', () => {
+    render();
+    const box = root.querySelector('.fm-chat-messages') as HTMLElement;
+    // jsdom has no layout: give the box a height and a settable scroll position.
+    let top = 0;
+    Object.defineProperties(box, {
+      scrollHeight: { value: 1000, configurable: true },
+      clientHeight: { value: 100, configurable: true },
+      scrollTop: { get: () => top, set: (value: number) => (top = value), configurable: true },
+    });
+    // Reading back to the top: later redraws (hover, a toggled section) must not pull it down.
+    top = 0;
+    box.dispatchEvent(new Event('scroll'));
+    render();
+    render();
+    expect(top).toBe(0);
+    // Back at the bottom: the end stays in view as the reply grows.
+    top = 900;
+    box.dispatchEvent(new Event('scroll'));
+    top = 850;
+    render();
+    expect(top).toBe(1000);
+  });
 
   it('moves and extends the selection to the current chat line edges', () => {
     render();
@@ -326,6 +405,7 @@ describe('ChatTab fork from here', () => {
         onApprove: noop,
         onToggleAutoApprove: noop,
         onThinking: noop,
+        defaultPermissionMode: 'ask',
         onPermissionMode: noop,
         onAttachFolder: () => undefined,
         onAttachSelection: () => undefined,
@@ -339,52 +419,49 @@ describe('ChatTab fork from here', () => {
     );
   }
 
-  it('chooses a thinking effort for the chat, or goes back to the default', () => {
+  it('steps the thinking effort from the status bar, back to the default after the last', () => {
     const onThinking = vi.fn();
-    m.render(
-      root,
-      m(ChatTab, {
-        entry: entry(),
-        folderAvailable: false,
-        folderSelection: { selected: 0, selectedFiles: 0 },
-        onNew: noop,
-        onSelect: noop,
-        onRename: noop,
-        onDelete: noop,
-        onFork: noop,
-        onRewind: noop,
-        onSend: noop,
-        onStop: noop,
-        onRetry: noop,
-        onApprove: noop,
-        onToggleAutoApprove: noop,
-        onThinking,
-        onPermissionMode: () => undefined,
-        onAttachFolder: () => undefined,
-        onAttachSelection: () => undefined,
-        onAttachFileContents: noop,
-        onDetach: noop,
-        images: [],
-        onPrepareImagePaste: noop,
-        onPasteImages: noop,
-        onRemoveImage: noop,
-      }),
-    );
-    const select = root.querySelector(
-      'select[aria-label="Thinking effort for this chat"]',
-    ) as HTMLSelectElement;
-    expect([...select.options].map((option) => option.value)).toEqual([
-      '',
-      'off',
-      'low',
-      'medium',
-      'high',
-    ]);
-    select.value = 'high';
-    select.dispatchEvent(new Event('change'));
-    expect(onThinking).toHaveBeenLastCalledWith('high');
-    select.value = '';
-    select.dispatchEvent(new Event('change'));
+    const draw = (thinking?: 'high') =>
+      m.render(
+        root,
+        m(ChatTab, {
+          entry: { ...entry(), ...(thinking === undefined ? {} : { thinking }) },
+          folderAvailable: false,
+          folderSelection: { selected: 0, selectedFiles: 0 },
+          onNew: noop,
+          onSelect: noop,
+          onRename: noop,
+          onDelete: noop,
+          onFork: noop,
+          onRewind: noop,
+          onSend: noop,
+          onStop: noop,
+          onRetry: noop,
+          onApprove: noop,
+          onToggleAutoApprove: noop,
+          onThinking,
+          defaultPermissionMode: 'ask',
+          onPermissionMode: () => undefined,
+          onAttachFolder: () => undefined,
+          onAttachSelection: () => undefined,
+          onAttachFileContents: noop,
+          onDetach: noop,
+          images: [],
+          onPrepareImagePaste: noop,
+          onPasteImages: noop,
+          onRemoveImage: noop,
+        }),
+      );
+    const toggle = () =>
+      root.querySelector('.fm-chat-status .fm-chat-thinking-toggle') as HTMLButtonElement;
+    // No label in the chat: the status bar's button names the effort in its tooltip only.
+    expect(root.querySelector('select[aria-label="Thinking effort for this chat"]')).toBeNull();
+    draw();
+    expect(toggle().getAttribute('aria-label')).toBe('Thinking: default');
+    toggle().click();
+    expect(onThinking).toHaveBeenLastCalledWith('off');
+    draw('high');
+    toggle().click();
     expect(onThinking).toHaveBeenLastCalledWith(undefined);
   });
 

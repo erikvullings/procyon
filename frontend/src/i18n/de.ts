@@ -1410,6 +1410,10 @@ export const de = {
     modeAsk: 'Vor Änderungen fragen',
     modeAcceptEdits: 'Dateiänderungen annehmen',
     modeAuto: 'Automatisch',
+    modePlanHint: 'Lehnt Änderungen und Befehle ab; liest und plant nur',
+    modeAskHint: 'Fragt vor jeder Änderung oder jedem Befehl',
+    modeAcceptEditsHint: 'Ändert Dateien im Ordner ohne Rückfrage',
+    modeAutoHint: 'Führt alles ohne Rückfrage aus, außer Werkzeuge von außerhalb der App',
     modesHint:
       'Planen lehnt Änderungen und Befehle ab. Fragen fragt vor jeder Änderung oder jedem Befehl. Dateiänderungen annehmen ändert Dateien im Ordner ohne Nachfrage. Automatisch führt auch alles andere ohne Nachfrage aus, außer Werkzeugen von außerhalb der App.',
     empty: 'Noch keine Regeln.',

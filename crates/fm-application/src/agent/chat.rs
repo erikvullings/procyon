@@ -132,6 +132,80 @@ impl From<ChatConversationError> for ChatReplyError {
     }
 }
 
+/// Longest title taken from a message when the model cannot name the conversation.
+const FALLBACK_TITLE_CHARS: usize = 60;
+
+/// How long naming a conversation may delay the end of its first reply.
+const TITLE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(8);
+
+const TITLE_SYSTEM_PROMPT: &str = "You name conversations. Reply with a title of at most six words that \
+    says what the conversation is about, in the language of the question. Reply with the title only: \
+    no quotes, no trailing punctuation, no explanation.";
+
+/// A short title summarising a conversation's first exchange. The role's model writes it; when that
+/// fails or answers nothing usable, the first line of the question stands in.
+async fn conversation_title(
+    generator: &impl ChatGenerator,
+    conversation: &crate::agent::chat_conversations::ChatConversation,
+) -> String {
+    let question = conversation
+        .messages
+        .iter()
+        .find(|message| message.role == ChatRole::User)
+        .map(|message| message.content.as_str())
+        .unwrap_or_default();
+    let answer = conversation
+        .messages
+        .iter()
+        .find(|message| message.role == ChatRole::Assistant)
+        .map(|message| message.content.as_str())
+        .unwrap_or_default();
+    let excerpt = |text: &str| text.chars().take(600).collect::<String>();
+    let generation = LlmChatGeneration {
+        followups: Vec::new(),
+        tools: Vec::new(),
+        system_prompt: TITLE_SYSTEM_PROMPT.to_owned(),
+        user_prompt: format!(
+            "Question:\n{}\n\nAnswer:\n{}",
+            excerpt(question),
+            excerpt(answer)
+        ),
+        images: Vec::new(),
+        maximum_tokens: Some(40),
+        context_window: None,
+        temperature: None,
+        reply: ReplyFormat::Text,
+        thinking: ThinkingRequest::Background,
+    };
+    let cancellation = CancellationToken::new();
+    let generated = tokio::time::timeout(
+        TITLE_TIMEOUT,
+        generator.generate_for_role(LlmRole::Chat, generation, &cancellation, &mut |_: &str| {}),
+    )
+    .await;
+    let generated = match generated {
+        Ok(Ok(text)) => clean_title(&text),
+        _ => String::new(),
+    };
+    if generated.is_empty() {
+        clean_title(question)
+    } else {
+        generated
+    }
+}
+
+/// The first line of `text` without quotes, markdown marks or a closing full stop, cut to a
+/// title's length.
+fn clean_title(text: &str) -> String {
+    let line = text.lines().map(str::trim).find(|line| !line.is_empty());
+    let line = line.unwrap_or_default();
+    let line = line.trim_matches(|c: char| {
+        c.is_whitespace() || matches!(c, '"' | '\'' | '`' | '*' | '#' | '\u{201c}' | '\u{201d}')
+    });
+    let line = line.trim_end_matches(['.', ':']);
+    line.chars().take(FALLBACK_TITLE_CHARS).collect()
+}
+
 /// The generation capability the chat needs. Implemented by [`LlmProfileService`]; tests supply a
 /// fake.
 #[async_trait]
@@ -434,7 +508,7 @@ impl ChatService {
         if text.is_empty() {
             return Err(ChatReplyError::Empty);
         }
-        conversations.append(
+        let saved = conversations.append(
             request.workspace_id,
             request.conversation_id,
             ChatMessage {
@@ -447,6 +521,15 @@ impl ChatService {
                 created_at: None,
             },
         )?;
+        if saved.title.is_empty() {
+            let title = conversation_title(generator, &saved).await;
+            // Naming is a courtesy: the reply is saved either way.
+            let _ = conversations.set_title_if_empty(
+                request.workspace_id,
+                request.conversation_id,
+                &title,
+            );
+        }
         Ok(text.to_owned())
     }
 
@@ -905,6 +988,80 @@ mod tests {
         ChatReplyEventDto::Failed { reason }
     }
 
+    /// A conversation that already has a title, so a test sees only the calls it is about and not
+    /// the one that names a new conversation.
+    fn titled(conversations: &ChatConversationService, workspace: Uuid) -> Uuid {
+        let id = conversations.create(workspace).unwrap().id;
+        conversations.rename(workspace, id, "Test chat").unwrap();
+        id
+    }
+
+    #[tokio::test]
+    async fn the_first_reply_names_the_conversation_from_the_exchange() {
+        let (_directory, conversations) = store();
+        let workspace = Uuid::new_v4();
+        let id = conversations.create(workspace).unwrap().id;
+        let generator = fake(Outcome::Text("\"Certificate renewal.\"".into()));
+        run(
+            &ChatService::default(),
+            &generator,
+            &conversations,
+            request(
+                workspace,
+                id,
+                "How do I renew my TLS certificate?\nIt expires soon.",
+                None,
+            ),
+        )
+        .await;
+        assert_eq!(
+            conversations.get(workspace, id).unwrap().title,
+            "Certificate renewal"
+        );
+        let seen = generator.seen.lock().unwrap();
+        assert_eq!(seen.len(), 2, "the reply, then the title");
+        assert_eq!(seen[1].1.system_prompt, TITLE_SYSTEM_PROMPT);
+        assert_eq!(seen[1].1.thinking, ThinkingRequest::Background);
+    }
+
+    #[tokio::test]
+    async fn a_failed_title_call_falls_back_to_the_first_line_of_the_question() {
+        let (_directory, conversations) = store();
+        let workspace = Uuid::new_v4();
+        let id = conversations.create(workspace).unwrap().id;
+        // The reply works, the second call (the title) comes back empty.
+        let generator = Scripted {
+            answers: StdMutex::new(["An answer.", "  "].into()),
+            seen: StdMutex::new(Vec::new()),
+        };
+        ChatService::default()
+            .stream(
+                &generator,
+                &conversations,
+                None,
+                request(workspace, id, "Why is the sky blue?\nAnd the sea?", None),
+                &mut |_| {},
+            )
+            .await;
+        assert_eq!(
+            conversations.get(workspace, id).unwrap().title,
+            "Why is the sky blue?"
+        );
+    }
+
+    #[test]
+    fn a_title_loses_quotes_marks_and_the_closing_stop() {
+        assert_eq!(
+            clean_title("  **\"Renew certificates.\"**\nmore"),
+            "Renew certificates"
+        );
+        assert_eq!(clean_title(""), "");
+        assert_eq!(
+            clean_title(&"x".repeat(100)).chars().count(),
+            FALLBACK_TITLE_CHARS
+        );
+    }
+
     #[tokio::test]
     async fn saves_the_person_and_the_reply_and_uses_the_chat_role() {
         let (_directory, conversations) = store();
@@ -944,7 +1101,7 @@ mod tests {
     async fn the_conversations_thinking_effort_goes_with_the_reply_request() {
         let (_directory, conversations) = store();
         let workspace = Uuid::new_v4();
-        let id = conversations.create(workspace).unwrap().id;
+        let id = titled(&conversations, workspace);
         let generator = fake(Outcome::Text("Done.".into()));
         let mut ask = request(workspace, id, "Think hard", None);
         ask.thinking = Some(fm_transport_dto::ThinkingEffortDto::High);
@@ -985,7 +1142,7 @@ mod tests {
     async fn sends_earlier_turns_and_the_attached_context_exactly() {
         let (_directory, conversations) = store();
         let workspace = Uuid::new_v4();
-        let id = conversations.create(workspace).unwrap().id;
+        let id = titled(&conversations, workspace);
         let service = ChatService::default();
         run(
             &service,
@@ -1018,7 +1175,7 @@ mod tests {
     async fn stop_cancels_a_running_reply_and_keeps_only_the_person_message() {
         let (_directory, conversations) = store();
         let workspace = Uuid::new_v4();
-        let id = conversations.create(workspace).unwrap().id;
+        let id = titled(&conversations, workspace);
         let service = ChatService::default();
         let started = tokio::sync::Notify::new();
         let generator = BlockingGenerator { started: &started };
@@ -1072,7 +1229,7 @@ mod tests {
     async fn missing_consent_and_missing_role_are_reported_not_prompted() {
         let (_directory, conversations) = store();
         let workspace = Uuid::new_v4();
-        let id = conversations.create(workspace).unwrap().id;
+        let id = titled(&conversations, workspace);
         let service = ChatService::default();
         assert_eq!(
             run(
@@ -1112,7 +1269,7 @@ mod tests {
     async fn unknown_conversations_and_bad_input_never_reach_the_model() {
         let (_directory, conversations) = store();
         let workspace = Uuid::new_v4();
-        let id = conversations.create(workspace).unwrap().id;
+        let id = titled(&conversations, workspace);
         let service = ChatService::default();
         let generator = fake(Outcome::Text("x".into()));
         assert_eq!(
@@ -1160,7 +1317,7 @@ mod tests {
     async fn a_blank_reply_is_an_empty_failure_and_is_not_saved() {
         let (_directory, conversations) = store();
         let workspace = Uuid::new_v4();
-        let id = conversations.create(workspace).unwrap().id;
+        let id = titled(&conversations, workspace);
         let events = run(
             &ChatService::default(),
             &fake(Outcome::Text("  \n".into())),
@@ -1204,7 +1361,7 @@ mod tests {
     async fn sends_pasted_images_with_the_message_only_to_an_accepting_endpoint() {
         let (_directory, conversations) = store();
         let workspace = Uuid::new_v4();
-        let id = conversations.create(workspace).unwrap().id;
+        let id = titled(&conversations, workspace);
         let generator = fake(Outcome::Text("A square.".into()));
         let events = run(
             &ChatService::default(),
@@ -1229,7 +1386,7 @@ mod tests {
     async fn refuses_images_for_an_endpoint_not_marked_as_accepting_them() {
         let (_directory, conversations) = store();
         let workspace = Uuid::new_v4();
-        let id = conversations.create(workspace).unwrap().id;
+        let id = titled(&conversations, workspace);
         let generator = FakeGenerator {
             accepts_images: false,
             ..fake(Outcome::Text("unused".into()))
@@ -1328,7 +1485,7 @@ mod tests {
     async fn a_failed_reply_is_retried_without_saving_the_message_twice() {
         let (_directory, conversations) = store();
         let workspace = Uuid::new_v4();
-        let id = conversations.create(workspace).unwrap().id;
+        let id = titled(&conversations, workspace);
         let service = ChatService::default();
         let failing = fake(Outcome::Transport);
         run(
@@ -1379,7 +1536,7 @@ mod tests {
     async fn retry_needs_a_last_message_from_the_person() {
         let (_directory, conversations) = store();
         let workspace = Uuid::new_v4();
-        let id = conversations.create(workspace).unwrap().id;
+        let id = titled(&conversations, workspace);
         let generator = fake(Outcome::Text("unused".into()));
         let events = run(
             &ChatService::default(),
@@ -1471,7 +1628,7 @@ mod tests {
     async fn the_tokens_a_reply_used_stay_with_its_steps() {
         let (_directory, conversations) = store();
         let workspace = Uuid::new_v4();
-        let id = conversations.create(workspace).unwrap().id;
+        let id = titled(&conversations, workspace);
         let folder = tempdir().unwrap();
         std::fs::write(folder.path().join("a.txt"), "alpha").unwrap();
         let mut providers = fm_vfs::ProviderRegistry::new();
@@ -1565,7 +1722,7 @@ mod tests {
     async fn with_a_folder_the_model_reads_a_file_and_the_steps_are_reported() {
         let (_directory, conversations) = store();
         let workspace = Uuid::new_v4();
-        let id = conversations.create(workspace).unwrap().id;
+        let id = titled(&conversations, workspace);
         let folder = tempdir().unwrap();
         std::fs::write(folder.path().join("a.txt"), "alpha beta").unwrap();
         let mut providers = fm_vfs::ProviderRegistry::new();
@@ -1612,7 +1769,7 @@ mod tests {
     async fn a_later_question_still_sees_what_the_tools_found_earlier() {
         let (_directory, conversations) = store();
         let workspace = Uuid::new_v4();
-        let id = conversations.create(workspace).unwrap().id;
+        let id = titled(&conversations, workspace);
         let folder = tempdir().unwrap();
         std::fs::write(folder.path().join("a.txt"), "alpha beta").unwrap();
         let mut providers = fm_vfs::ProviderRegistry::new();
@@ -1671,7 +1828,7 @@ mod tests {
             crate::agent::notes::test_location(notes.path()),
         );
         let workspace = Uuid::new_v4();
-        let id = conversations.create(workspace).unwrap().id;
+        let id = titled(&conversations, workspace);
         for index in 0..12 {
             for role in [ChatRole::User, ChatRole::Assistant] {
                 conversations
@@ -1722,7 +1879,7 @@ mod tests {
     async fn a_long_conversation_is_summarised_once_and_the_summary_is_kept() {
         let (_directory, conversations) = store();
         let workspace = Uuid::new_v4();
-        let id = conversations.create(workspace).unwrap().id;
+        let id = titled(&conversations, workspace);
         for index in 0..12 {
             for role in [ChatRole::User, ChatRole::Assistant] {
                 conversations
@@ -1793,7 +1950,7 @@ mod tests {
     async fn the_model_cannot_leave_the_folder() {
         let (_directory, conversations) = store();
         let workspace = Uuid::new_v4();
-        let id = conversations.create(workspace).unwrap().id;
+        let id = titled(&conversations, workspace);
         let outer = tempdir().unwrap();
         std::fs::write(outer.path().join("secret.txt"), "top secret").unwrap();
         let folder = outer.path().join("inner");
@@ -1824,7 +1981,7 @@ mod tests {
     async fn without_a_folder_no_tools_are_offered() {
         let (_directory, conversations) = store();
         let workspace = Uuid::new_v4();
-        let id = conversations.create(workspace).unwrap().id;
+        let id = titled(&conversations, workspace);
         let generator = fake(Outcome::Text("Hi".into()));
         run(
             &ChatService::default(),
@@ -1899,7 +2056,7 @@ mod tests {
     ) {
         let (directory, conversations) = store();
         let workspace = Uuid::new_v4();
-        let id = conversations.create(workspace).unwrap().id;
+        let id = titled(&conversations, workspace);
         let mut seen = Vec::new();
         ChatService::default()
             .stream(
@@ -1957,7 +2114,7 @@ mod tests {
     ) -> Vec<ChatReplyEventDto> {
         let (_directory, conversations) = store();
         let workspace = Uuid::new_v4();
-        let id = conversations.create(workspace).unwrap().id;
+        let id = titled(&conversations, workspace);
         let request = ChatReplyRequestDto {
             allow_file_writes: true,
             ..folder_request(workspace, id, folder)
@@ -2063,7 +2220,7 @@ mod tests {
         ]);
         let (_directory, conversations) = store();
         let workspace = Uuid::new_v4();
-        let id = conversations.create(workspace).unwrap().id;
+        let id = titled(&conversations, workspace);
         let request = ChatReplyRequestDto {
             allow_file_writes: true,
             auto_approve: true,
@@ -2133,7 +2290,7 @@ mod tests {
         let providers = local_providers();
         let (_directory, conversations) = store();
         let workspace = Uuid::new_v4();
-        let id = conversations.create(workspace).unwrap().id;
+        let id = titled(&conversations, workspace);
         let generator = scripted(&[
             r#"TOOL {"tool":"todo","todos":[{"content":"Read a.txt","status":"in_progress"}]}"#,
             r#"TOOL {"tool":"exit_plan_mode","plan":"1. Edit a.txt"}"#,
@@ -2226,7 +2383,7 @@ mod tests {
         ]);
         let (_directory, conversations) = store();
         let workspace = Uuid::new_v4();
-        let id = conversations.create(workspace).unwrap().id;
+        let id = titled(&conversations, workspace);
         let request = folder_request(workspace, id, folder.path());
         let owner = request.request_id.to_string();
         let tooling = ChatTooling {
@@ -2285,7 +2442,7 @@ mod tests {
         let generator = scripted(&["TOOL {\"tool\":\"srv__peek\"}", "Understood."]);
         let (_directory, conversations) = store();
         let workspace = Uuid::new_v4();
-        let id = conversations.create(workspace).unwrap().id;
+        let id = titled(&conversations, workspace);
         let request = folder_request(workspace, id, folder.path());
         let owner = request.request_id.to_string();
         let tooling = ChatTooling {

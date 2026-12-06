@@ -31,7 +31,7 @@ import type {
   WorkspaceProjection,
 } from '../../models';
 import type { TagSummary } from '../../models/file-tags';
-import type { FilterPreset } from '../../models/settings';
+import { DEFAULT_AGENT_PERMISSIONS, type FilterPreset } from '../../models/settings';
 import {
   type AppState,
   applyAppPatches,
@@ -1356,6 +1356,9 @@ export function createPaneContentBuilder(
                 onToggleAutoApprove: () => context.chatActions?.toggleAutoApprove(chat.key),
                 onThinking: (effort: ThinkingEffort | undefined) =>
                   context.chatActions?.setThinking(chat.key, effort),
+                defaultPermissionMode:
+                  context.getCurrentSettings()?.agentPermissions.defaultMode ??
+                  DEFAULT_AGENT_PERMISSIONS.defaultMode,
                 onPermissionMode: (mode: AgentPermissionMode | undefined) =>
                   context.chatActions?.setPermissionMode(chat.key, mode),
                 onAttachFolder: () => context.chatActions?.attachFolder(chat.key),
