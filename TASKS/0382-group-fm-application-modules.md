@@ -1,6 +1,6 @@
 # 0382 Group fm-application modules into folders
 
-Status: open
+Status: done
 Priority: low
 Subsystem: backend
 Depends on: 0378
@@ -18,4 +18,5 @@ top level (110 `.rs` files directly in `src/`). Navigation by people and AI tool
 - Split into several mechanical commits, one per folder.
 
 ## Agent Notes
-- Created from the 2026-12-05 review; not started.
+- Created from the 2026-12-05 review.
+- 2026-12-06 claude: done. 93 top-level entries moved by `git mv` (no logic change) into `agent/`, `files/`, `media/`, `operations/`, `remote/`, `settings/` and `semantic_host/` (the name `semantic/` is taken by the `fm-knowledge` re-export). `lib.rs` now declares 11 top-level modules; the formerly `pub mod`s stay public through `pub use <area>::<name>;`, so external paths are unchanged. `crate::` paths (including grouped `use crate::{..}`) were rewritten mechanically; stale source-path references in the frontend and docs were updated. Task notes under `TASKS/` still cite the old paths as history.

@@ -14,7 +14,7 @@ impl FileManagerService {
         self.ensure_mcp_started().await;
         let notes = self.assistant_notes(access, request.workspace_id).await;
         let records = self.session_records();
-        crate::terminal_assist::reply(
+        crate::agent::terminal_assist::reply(
             &self.llm_profiles,
             &self.terminal_host(&notes, records.as_ref()),
             request,
@@ -33,7 +33,7 @@ impl FileManagerService {
         self.ensure_mcp_started().await;
         let notes = self.assistant_notes(access, request.workspace_id).await;
         let records = self.session_records();
-        crate::terminal_assist::reply_streaming(
+        crate::agent::terminal_assist::reply_streaming(
             &self.llm_profiles,
             &self.terminal_host(&notes, records.as_ref()),
             request,
@@ -44,10 +44,10 @@ impl FileManagerService {
 
     pub(super) fn terminal_host<'a>(
         &'a self,
-        notes: &'a crate::notes::AssistantNotes<'_>,
-        records: Option<&'a crate::notes::SessionRecords>,
-    ) -> crate::terminal_assist::TerminalHost<'a> {
-        crate::terminal_assist::TerminalHost {
+        notes: &'a crate::agent::notes::AssistantNotes<'_>,
+        records: Option<&'a crate::agent::notes::SessionRecords>,
+    ) -> crate::agent::terminal_assist::TerminalHost<'a> {
+        crate::agent::terminal_assist::TerminalHost {
             providers: &self.providers,
             sessions: &self.terminal_sessions,
             approvals: &self.file_approvals,
@@ -71,12 +71,12 @@ impl FileManagerService {
 
     /// The writer of session records, when the person turned them on and a notes folder is set
     /// (task 0358).
-    pub(super) fn session_records(&self) -> Option<crate::notes::SessionRecords> {
+    pub(super) fn session_records(&self) -> Option<crate::agent::notes::SessionRecords> {
         let settings = self
             .settings
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        crate::notes::SessionRecords::for_settings(&settings, &self.providers)
+        crate::agent::notes::SessionRecords::for_settings(&settings, &self.providers)
     }
 
     /// The files under a terminal session's root, for `@` completion (task 0343).
@@ -84,7 +84,7 @@ impl FileManagerService {
         &self,
         root: &str,
     ) -> fm_transport_dto::TerminalAssistFilesDto {
-        crate::terminal_assist::files(&self.providers, root).await
+        crate::agent::terminal_assist::files(&self.providers, root).await
     }
 
     /// The skills (folder skills and notes) `/` can invoke in a terminal's folder (task 0343).
@@ -94,7 +94,8 @@ impl FileManagerService {
         working_directory: &str,
     ) -> Vec<fm_transport_dto::TerminalAssistSkillDto> {
         let notes = self.assistant_notes(access, None).await;
-        crate::terminal_assist::skills(&self.terminal_host(&notes, None), working_directory).await
+        crate::agent::terminal_assist::skills(&self.terminal_host(&notes, None), working_directory)
+            .await
     }
 
     /// Replaces a terminal session's conversation with a model-written summary (`/compact`,
@@ -104,7 +105,7 @@ impl FileManagerService {
         session_id: &str,
     ) -> Result<(), fm_transport_dto::ChatFailureDto> {
         let records = self.session_records();
-        crate::terminal_assist::compact(
+        crate::agent::terminal_assist::compact(
             &self.llm_profiles,
             &self.terminal_sessions,
             session_id,
@@ -118,7 +119,7 @@ impl FileManagerService {
     /// 0358), so this returns at once; it must run inside the async runtime.
     pub fn terminal_assist_close(&self, session_id: &str) {
         self.agent_processes.stop_owner(session_id);
-        let _ = crate::terminal_assist::close(
+        let _ = crate::agent::terminal_assist::close(
             std::sync::Arc::new(self.llm_profiles.clone()),
             &self.terminal_sessions,
             session_id,
@@ -131,7 +132,7 @@ impl FileManagerService {
         self.terminal_sessions
             .saved()
             .into_iter()
-            .map(crate::terminal_assist::saved_session_dto)
+            .map(crate::agent::terminal_assist::saved_session_dto)
             .collect()
     }
 
@@ -144,7 +145,7 @@ impl FileManagerService {
     ) -> Option<fm_transport_dto::TerminalSavedSessionDto> {
         self.terminal_sessions
             .resume(saved_id, session_id)
-            .map(crate::terminal_assist::saved_session_dto)
+            .map(crate::agent::terminal_assist::saved_session_dto)
     }
 
     /// Deletes a saved terminal assistant session (`/resume delete`, task 0359).
@@ -176,7 +177,7 @@ impl FileManagerService {
         command: &str,
         working_directory: &str,
     ) -> Option<String> {
-        crate::terminal_assist::describe_command(
+        crate::agent::terminal_assist::describe_command(
             &self.llm_profiles,
             &self.providers,
             command,
@@ -188,13 +189,13 @@ impl FileManagerService {
     /// Gives a terminal tab's running request a message the person sent meanwhile; the model sees
     /// it after the current tool calls (task 0355). `false` when it was not queued.
     pub fn terminal_assist_steer(&self, session_id: &str, text: &str) -> bool {
-        crate::terminal_assist::steer(&self.terminal_sessions, session_id, text)
+        crate::agent::terminal_assist::steer(&self.terminal_sessions, session_id, text)
     }
 
     /// Takes back a message given to a terminal tab's running request before the model read it
     /// (task 0355). `false` when it was already read.
     pub fn terminal_assist_withdraw(&self, session_id: &str, text: &str) -> bool {
-        crate::terminal_assist::withdraw(&self.terminal_sessions, session_id, text)
+        crate::agent::terminal_assist::withdraw(&self.terminal_sessions, session_id, text)
     }
 
     /// Stops the request a terminal tab's assistant is running (its tool loop ends).
@@ -202,7 +203,7 @@ impl FileManagerService {
         self.terminal_sessions.cancel(session_id);
         // A change that waits for an answer is declined, so the loop can end.
         self.file_approvals
-            .decline_owner(&crate::agent_host::ApprovalOwner::new(session_id));
+            .decline_owner(&crate::agent::agent_host::ApprovalOwner::new(session_id));
     }
 
     /// Gives the person's answer to a file change a chat reply or terminal question waits for
@@ -210,7 +211,7 @@ impl FileManagerService {
     pub fn decide_file_approval(&self, answer: fm_transport_dto::FileApprovalAnswerDto) -> bool {
         self.file_approvals.decide(
             &answer.id,
-            &crate::agent_host::ApprovalOwner::new(answer.owner),
+            &crate::agent::agent_host::ApprovalOwner::new(answer.owner),
             answer.decision,
         )
     }

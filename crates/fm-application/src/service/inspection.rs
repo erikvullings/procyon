@@ -8,7 +8,7 @@ impl FileManagerService {
         &self,
         request: fm_transport_dto::ResolveMetadataTokensRequestDto,
     ) -> Result<fm_transport_dto::ResolveMetadataTokensResponseDto, ApplicationError> {
-        crate::metadata_tokens::resolve_metadata_tokens(&self.providers, request).await
+        crate::files::metadata_tokens::resolve_metadata_tokens(&self.providers, request).await
     }
 
     /// Returns one raster basemap tile from the configured provider (task 0275). The web view
@@ -18,7 +18,7 @@ impl FileManagerService {
         z: u8,
         x: u32,
         y: u32,
-    ) -> Result<crate::map_tiles::MapTile, ApplicationError> {
+    ) -> Result<crate::media::map_tiles::MapTile, ApplicationError> {
         self.map_tiles.tile(z, x, y).await
     }
 
@@ -27,7 +27,7 @@ impl FileManagerService {
         &self,
         request: fm_transport_dto::ReadGeoFileRequestDto,
     ) -> Result<fm_transport_dto::GeoDocumentDto, ApplicationError> {
-        crate::geo_files::read_geo_file(&self.providers, request).await
+        crate::media::geo_files::read_geo_file(&self.providers, request).await
     }
 
     /// Reports what converting geographic files to another format would lose (task 0281).
@@ -35,7 +35,7 @@ impl FileManagerService {
         &self,
         request: fm_transport_dto::PreviewGeoConversionRequestDto,
     ) -> Result<fm_transport_dto::PreviewGeoConversionResponseDto, ApplicationError> {
-        crate::geo_transform::preview_conversion(&self.providers, request).await
+        crate::media::geo_transform::preview_conversion(&self.providers, request).await
     }
 
     /// Reports sizes and statistics of a minification without writing anything (task 0282).
@@ -43,7 +43,7 @@ impl FileManagerService {
         &self,
         request: fm_transport_dto::PreviewGeoMinifyRequestDto,
     ) -> Result<fm_transport_dto::PreviewGeoMinifyResponseDto, ApplicationError> {
-        crate::geo_transform::preview_minify(&self.providers, request).await
+        crate::media::geo_transform::preview_minify(&self.providers, request).await
     }
 
     /// Converts GeoJSON text into another text format, for editor export (task 0281).
@@ -51,7 +51,7 @@ impl FileManagerService {
         &self,
         request: fm_transport_dto::ConvertGeoTextRequestDto,
     ) -> Result<fm_transport_dto::ConvertGeoTextResponseDto, ApplicationError> {
-        crate::geo_transform::convert_text(request).await
+        crate::media::geo_transform::convert_text(request).await
     }
 
     /// Parses GeoJSON text for live validation in editors (task 0278).
@@ -59,7 +59,7 @@ impl FileManagerService {
         &self,
         request: fm_transport_dto::ParseGeoTextRequestDto,
     ) -> Result<fm_transport_dto::GeoDocumentDto, ApplicationError> {
-        crate::geo_files::parse_geo_text(request).await
+        crate::media::geo_files::parse_geo_text(request).await
     }
 
     /// Reads the GPS position and capture time of up to 100 images from their leading bytes
@@ -68,7 +68,7 @@ impl FileManagerService {
         &self,
         request: fm_transport_dto::ReadImageGpsRequestDto,
     ) -> Result<fm_transport_dto::ReadImageGpsResponseDto, ApplicationError> {
-        crate::image_metadata::read_image_gps(&self.providers, request).await
+        crate::media::image_metadata::read_image_gps(&self.providers, request).await
     }
 
     /// Reads which permission, ownership and attribute edits a selection supports, plus the
@@ -77,7 +77,7 @@ impl FileManagerService {
         &self,
         request: fm_transport_dto::InspectAttributesRequestDto,
     ) -> Result<fm_transport_dto::InspectAttributesResponseDto, ApplicationError> {
-        crate::attribute_change::inspect_attributes(&self.providers, request).await
+        crate::operations::attribute_change::inspect_attributes(&self.providers, request).await
     }
 
     /// Detects the split set a selection of part files belongs to and whether it can be joined
@@ -86,7 +86,7 @@ impl FileManagerService {
         &self,
         request: fm_transport_dto::InspectSplitSetRequestDto,
     ) -> Result<fm_transport_dto::InspectSplitSetResponseDto, ApplicationError> {
-        crate::split_combine::inspect_split_set(&self.providers, request).await
+        crate::files::split_combine::inspect_split_set(&self.providers, request).await
     }
 
     /// Counts the entries a `changeAttributes` operation would touch (task 0258).
@@ -94,7 +94,8 @@ impl FileManagerService {
         &self,
         request: fm_transport_dto::PreviewAttributeChangeRequestDto,
     ) -> Result<fm_transport_dto::PreviewAttributeChangeResponseDto, ApplicationError> {
-        crate::attribute_change::preview_attribute_change(&self.providers, request).await
+        crate::operations::attribute_change::preview_attribute_change(&self.providers, request)
+            .await
     }
 
     /// Reads a short display summary (size, depth, camera, exposure, rating) of up to 64 images
@@ -103,7 +104,7 @@ impl FileManagerService {
         &self,
         request: fm_transport_dto::ReadImageSummariesRequestDto,
     ) -> Result<fm_transport_dto::ReadImageSummariesResponseDto, ApplicationError> {
-        crate::image_summary::read_image_summaries(&self.providers, request).await
+        crate::agent::image_summary::read_image_summaries(&self.providers, request).await
     }
 
     /// Reads every EXIF/GPS/IPTC/XMP/ICC tag of an image from its leading bytes (task 0273).
@@ -111,7 +112,7 @@ impl FileManagerService {
         &self,
         request: fm_transport_dto::ReadImageMetadataRequestDto,
     ) -> Result<fm_transport_dto::ImageMetadataDto, ApplicationError> {
-        crate::image_metadata::read_image_metadata(&self.providers, request).await
+        crate::media::image_metadata::read_image_metadata(&self.providers, request).await
     }
 
     /// Starts a cancellable duplicate and near-duplicate music scan (task 0265).
@@ -188,6 +189,6 @@ impl FileManagerService {
         &self,
         request: fm_transport_dto::FindLinkReplacementsRequestDto,
     ) -> Result<fm_transport_dto::FindLinkReplacementsResponseDto, ApplicationError> {
-        crate::link_doctor::find_replacements(&self.providers, request).await
+        crate::files::link_doctor::find_replacements(&self.providers, request).await
     }
 }

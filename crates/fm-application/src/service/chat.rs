@@ -32,7 +32,7 @@ impl FileManagerService {
             .chat_conversations
             .list(workspace_id)?
             .iter()
-            .map(crate::chat_conversations::summary_to_dto)
+            .map(crate::agent::chat_conversations::summary_to_dto)
             .collect())
     }
 
@@ -41,7 +41,7 @@ impl FileManagerService {
         &self,
         workspace_id: Uuid,
     ) -> Result<fm_transport_dto::ChatConversationDto, ApplicationError> {
-        Ok(crate::chat_conversations::conversation_to_dto(
+        Ok(crate::agent::chat_conversations::conversation_to_dto(
             self.chat_conversations.create(workspace_id)?,
         ))
     }
@@ -52,7 +52,7 @@ impl FileManagerService {
         workspace_id: Uuid,
         conversation_id: Uuid,
     ) -> Result<fm_transport_dto::ChatConversationDto, ApplicationError> {
-        Ok(crate::chat_conversations::conversation_to_dto(
+        Ok(crate::agent::chat_conversations::conversation_to_dto(
             self.chat_conversations.get(workspace_id, conversation_id)?,
         ))
     }
@@ -64,7 +64,7 @@ impl FileManagerService {
         conversation_id: Uuid,
         request: fm_transport_dto::RenameChatConversationRequestDto,
     ) -> Result<fm_transport_dto::ChatConversationDto, ApplicationError> {
-        Ok(crate::chat_conversations::conversation_to_dto(
+        Ok(crate::agent::chat_conversations::conversation_to_dto(
             self.chat_conversations
                 .rename(workspace_id, conversation_id, &request.title)?,
         ))
@@ -72,7 +72,7 @@ impl FileManagerService {
 
     /// The paths under a chat's folder, for `@` completion (task 0377).
     pub async fn chat_files(&self, folder: &str) -> fm_transport_dto::TerminalAssistFilesDto {
-        crate::terminal_assist::files(&self.providers, folder).await
+        crate::agent::terminal_assist::files(&self.providers, folder).await
     }
 
     /// The skills a chat in a folder can invoke with `/name` (task 0377).
@@ -82,7 +82,7 @@ impl FileManagerService {
         working_directory: Option<&str>,
     ) -> Vec<fm_transport_dto::ChatSkillDto> {
         let notes = self.assistant_notes(access, None).await;
-        crate::agent_host::list_skills(
+        crate::agent::agent_host::list_skills(
             &self.skill_index,
             &self.providers,
             Some(&notes),
@@ -101,7 +101,7 @@ impl FileManagerService {
         request: fm_transport_dto::ForkChatConversationRequestDto,
     ) -> Result<fm_transport_dto::ChatConversationDto, ApplicationError> {
         let keep = usize::try_from(request.keep).unwrap_or(usize::MAX);
-        Ok(crate::chat_conversations::conversation_to_dto(
+        Ok(crate::agent::chat_conversations::conversation_to_dto(
             self.chat_conversations
                 .fork(workspace_id, conversation_id, keep)?,
         ))
@@ -115,7 +115,7 @@ impl FileManagerService {
         request: fm_transport_dto::RewindChatConversationRequestDto,
     ) -> Result<fm_transport_dto::ChatConversationDto, ApplicationError> {
         let keep = usize::try_from(request.keep).unwrap_or(usize::MAX);
-        Ok(crate::chat_conversations::conversation_to_dto(
+        Ok(crate::agent::chat_conversations::conversation_to_dto(
             self.chat_conversations
                 .rewind(workspace_id, conversation_id, keep)?,
         ))
@@ -131,7 +131,7 @@ impl FileManagerService {
             .delete(workspace_id, conversation_id)?;
         // What the person allowed in it goes with it.
         self.chat_grants.forget(conversation_id);
-        crate::agent_host::forget_checkpoints(&conversation_id.to_string());
+        crate::agent::agent_host::forget_checkpoints(&conversation_id.to_string());
         self.agent_processes
             .stop_owner(&conversation_id.to_string());
         Ok(())
@@ -152,12 +152,12 @@ impl FileManagerService {
         let notes = self
             .assistant_notes(access, Some(request.workspace_id))
             .await;
-        let invoked = crate::agent_host::invoked_skill_text(
+        let invoked = crate::agent::agent_host::invoked_skill_text(
             &self.skill_index,
             &self.providers,
             Some(&notes),
             request.tools_folder.as_deref(),
-            crate::agent_host::Invocation {
+            crate::agent::agent_host::Invocation {
                 name: &name,
                 arguments: &request.content,
             },
@@ -171,7 +171,7 @@ impl FileManagerService {
             .and_then(|invoked| invoked.only_tools.clone())
             && request.tools_folder.is_some()
         {
-            crate::agent_host::limit_tools_for_next_turn(
+            crate::agent::agent_host::limit_tools_for_next_turn(
                 &request.conversation_id.to_string(),
                 tools,
             );
@@ -190,9 +190,9 @@ impl FileManagerService {
     pub(super) fn chat_tooling<'a>(
         &'a self,
         access: &SemanticAccessContext,
-        notes: &'a crate::notes::AssistantNotes<'a>,
-    ) -> crate::chat_agent::ChatTooling<'a> {
-        crate::chat_agent::ChatTooling {
+        notes: &'a crate::agent::notes::AssistantNotes<'a>,
+    ) -> crate::agent::chat_agent::ChatTooling<'a> {
+        crate::agent::chat_agent::ChatTooling {
             providers: &self.providers,
             notes: Some(notes as &dyn fm_agent::NotesAccess),
             skill_scope: chat_skill_scope(access),
@@ -241,7 +241,7 @@ impl FileManagerService {
     /// Stops one running chat reply. Returns whether it was still running.
     pub fn cancel_chat_reply(&self, request: fm_transport_dto::CancelChatReplyRequestDto) -> bool {
         self.file_approvals
-            .decline_owner(&crate::agent_host::ApprovalOwner::new(
+            .decline_owner(&crate::agent::agent_host::ApprovalOwner::new(
                 request.request_id.to_string(),
             ));
         self.chat.cancel(request)

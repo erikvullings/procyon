@@ -5,7 +5,7 @@ use super::*;
 impl FileManagerService {
     /// The turns of a conversation (its id) or terminal session that changed files, oldest first.
     pub fn list_agent_checkpoints(&self, key: &str) -> Vec<fm_transport_dto::AgentCheckpointDto> {
-        crate::agent_host::changed_turns(key)
+        crate::agent::agent_host::changed_turns(key)
             .into_iter()
             .map(|checkpoint| fm_transport_dto::AgentCheckpointDto {
                 turn: u32::try_from(checkpoint.turn).unwrap_or(u32::MAX),
@@ -30,7 +30,7 @@ impl FileManagerService {
                 })
                 .collect()
         };
-        let report = crate::agent_host::rewind_changes(
+        let report = crate::agent::agent_host::rewind_changes(
             &self.providers,
             &request.folder,
             &request.key,

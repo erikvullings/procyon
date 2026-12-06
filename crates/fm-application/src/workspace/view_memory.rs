@@ -10,7 +10,9 @@ use fm_domain::{PaneId, TabId, Workspace, WorkspaceCommand};
 use fm_settings::{Settings, SettingsStore};
 
 use super::{LastActiveWorkspaceStore, WorkspaceError, WorkspaceRepository, WorkspaceService};
-use crate::folder_views::{ViewMemoryHook, hook_for, memory_from_view, patch_to_restore, tab_view};
+use crate::files::folder_views::{
+    ViewMemoryHook, hook_for, memory_from_view, patch_to_restore, tab_view,
+};
 
 /// Where remembered folder views are kept: the shared settings and the store that persists them.
 pub(crate) struct ViewMemory<'a> {

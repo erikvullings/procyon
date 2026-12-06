@@ -37,7 +37,7 @@ impl FileManagerService {
                 settings.template_folder.clone(),
             )
         };
-        crate::file_templates::catalog(
+        crate::files::file_templates::catalog(
             &file_templates,
             template_folder.as_deref(),
             self.plugin_manager.plugin_file_templates(),
@@ -193,9 +193,9 @@ impl FileManagerService {
     /// (task 0260). Hosts translate the result into `206`/`200`/`416` responses.
     pub async fn open_media_range(
         &self,
-        request: crate::media_stream::MediaRangeRequest,
-    ) -> Result<crate::media_stream::MediaOutcome, ApplicationError> {
-        crate::media_stream::open_media_range(&self.providers, request).await
+        request: crate::media::media_stream::MediaRangeRequest,
+    ) -> Result<crate::media::media_stream::MediaOutcome, ApplicationError> {
+        crate::media::media_stream::open_media_range(&self.providers, request).await
     }
 
     /// Opens a bounded, provider-neutral semantic DOCX preview session.
@@ -368,7 +368,8 @@ impl FileManagerService {
         &self,
         request: fm_transport_dto::CalculateFolderSizeRequestDto,
     ) -> Result<fm_transport_dto::CalculateFolderSizeResponseDto, ApplicationError> {
-        crate::folder_size::calculate_folder_size(&self.providers, request.location.into()).await
+        crate::files::folder_size::calculate_folder_size(&self.providers, request.location.into())
+            .await
     }
 
     /// Summarizes an archive through its virtual root, reusing the provider-neutral directory
@@ -377,7 +378,7 @@ impl FileManagerService {
         &self,
         request: ArchiveSummaryRequestDto,
     ) -> Result<ArchiveSummaryResponseDto, ApplicationError> {
-        crate::archive_summary::calculate_archive_summary(
+        crate::media::archive_summary::calculate_archive_summary(
             &self.providers,
             &self.archive_provider,
             request.location.into(),
@@ -568,7 +569,7 @@ impl FileManagerService {
         &self,
         request: fm_transport_dto::GetGitRepositoryRequestDto,
     ) -> fm_transport_dto::GetGitRepositoryResponseDto {
-        crate::git_repository::repository(request.location.into()).await
+        crate::files::git_repository::repository(request.location.into()).await
     }
 
     /// Checks out a local branch; refused, with the conflicting paths, when local changes
@@ -580,6 +581,6 @@ impl FileManagerService {
         &self,
         request: fm_transport_dto::SwitchGitBranchRequestDto,
     ) -> Result<fm_transport_dto::SwitchGitBranchResponseDto, ApplicationError> {
-        crate::git_repository::switch_branch(request.location.into(), request.branch).await
+        crate::files::git_repository::switch_branch(request.location.into(), request.branch).await
     }
 }

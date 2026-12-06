@@ -10,14 +10,14 @@ impl FileManagerService {
         model: &dyn fm_agent::SideModel,
         cancellation: tokio_util::sync::CancellationToken,
     ) -> Result<crate::CleanupPreview, ApplicationError> {
-        crate::watched_folders::preview_cleanup(
+        crate::files::watched_folders::preview_cleanup(
             &self.providers,
             root,
             model.input_bytes(),
             cancellation,
             |prompt| async move {
                 model
-                    .complete(crate::watched_folders::CLEANUP_INSTRUCTIONS, &prompt)
+                    .complete(crate::files::watched_folders::CLEANUP_INSTRUCTIONS, &prompt)
                     .await
                     .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))
             },

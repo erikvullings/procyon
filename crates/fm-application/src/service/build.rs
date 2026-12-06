@@ -15,11 +15,11 @@ pub(super) struct Providers {
     /// provider (browsing) and the remote terminal, so a successful connect/test and a later
     /// browse reuse the same pooled session instead of dialing twice.
     pub(super) ssh_connections: Arc<fm_ssh::SshConnectionManager>,
-    pub(super) onedrive_config: crate::onedrive::OneDriveAuthorizationServiceConfig,
+    pub(super) onedrive_config: crate::remote::onedrive::OneDriveAuthorizationServiceConfig,
     /// One token cache and one per-connection refresh serialization, shared between the OneDrive
     /// provider (browsing), its dialer (connect/test) and the authorization service (re-verifying
     /// `/me/drive`), for every code path that needs a currently valid Graph bearer token.
-    pub(super) onedrive_tokens: Arc<crate::onedrive::OneDriveTokenResolver>,
+    pub(super) onedrive_tokens: Arc<crate::remote::onedrive::OneDriveTokenResolver>,
 }
 
 /// Registers every provider. `known_hosts` is a sibling of `connections` under the settings
@@ -43,25 +43,25 @@ pub(super) fn build_providers(
     let ssh_connections = Arc::new(fm_ssh::SshConnectionManager::new(known_hosts));
     registry.register(Arc::new(fm_vfs_sftp::SftpFileSystemProvider::new(
         ssh_connections.clone(),
-        Arc::new(crate::ssh::SshResolver::new(
+        Arc::new(crate::remote::ssh::SshResolver::new(
             connections(),
             credentials.clone(),
         )),
     )));
     registry.register(Arc::new(fm_vfs_ftp::FtpFileSystemProvider::new(Arc::new(
-        crate::ftp::FtpResolver::new(connections(), credentials.clone()),
+        crate::remote::ftp::FtpResolver::new(connections(), credentials.clone()),
     ))));
     registry.register(Arc::new(fm_vfs_s3::S3FileSystemProvider::new(Arc::new(
-        crate::s3::S3Resolver::new(connections(), credentials.clone()),
+        crate::remote::s3::S3Resolver::new(connections(), credentials.clone()),
     ))));
     registry.register(Arc::new(fm_vfs_webdav::WebDavFileSystemProvider::new(
-        Arc::new(crate::webdav::WebDavResolver::new(
+        Arc::new(crate::remote::webdav::WebDavResolver::new(
             connections(),
             credentials.clone(),
         )),
     )));
-    let onedrive_config = crate::onedrive::OneDriveAuthorizationServiceConfig::production();
-    let onedrive_tokens = crate::onedrive::token_resolver(
+    let onedrive_config = crate::remote::onedrive::OneDriveAuthorizationServiceConfig::production();
+    let onedrive_tokens = crate::remote::onedrive::token_resolver(
         Arc::new(connections()),
         credentials.clone(),
         onedrive_config.oauth.clone(),
@@ -90,7 +90,7 @@ pub(super) fn build_remote_terminals(
 ) -> RemoteTerminalService {
     RemoteTerminalService::new(
         ssh_connections.clone(),
-        Arc::new(crate::ssh::SshResolver::new(
+        Arc::new(crate::remote::ssh::SshResolver::new(
             JsonFileConnectionRepository::new(settings_directory.join("connections")),
             credentials.clone(),
         )),
@@ -102,7 +102,7 @@ pub(super) fn build_remote_terminals(
 pub(super) struct ConnectionServices {
     pub(super) service: Arc<ConnectionService<JsonFileConnectionRepository>>,
     pub(super) onedrive:
-        crate::onedrive::OneDriveAuthorizationService<JsonFileConnectionRepository>,
+        crate::remote::onedrive::OneDriveAuthorizationService<JsonFileConnectionRepository>,
 }
 
 pub(super) fn build_connections(
@@ -120,27 +120,30 @@ pub(super) fn build_connections(
         )
         .with_dialer(
             ConnectionKind::Ssh,
-            Arc::new(crate::ssh::SshDialer::new(
+            Arc::new(crate::remote::ssh::SshDialer::new(
                 providers.ssh_connections.clone(),
             )),
         )
-        .with_dialer(ConnectionKind::Ftp, Arc::new(crate::ftp::FtpDialer))
-        .with_dialer(ConnectionKind::Ftps, Arc::new(crate::ftp::FtpDialer))
-        .with_dialer(ConnectionKind::S3, Arc::new(crate::s3::S3Dialer))
+        .with_dialer(ConnectionKind::Ftp, Arc::new(crate::remote::ftp::FtpDialer))
+        .with_dialer(
+            ConnectionKind::Ftps,
+            Arc::new(crate::remote::ftp::FtpDialer),
+        )
+        .with_dialer(ConnectionKind::S3, Arc::new(crate::remote::s3::S3Dialer))
         .with_dialer(
             ConnectionKind::WebDav,
-            Arc::new(crate::webdav::WebDavDialer),
+            Arc::new(crate::remote::webdav::WebDavDialer),
         )
         .with_dialer(
             ConnectionKind::OneDrive,
-            crate::onedrive::dialer(
+            crate::remote::onedrive::dialer(
                 Arc::clone(&providers.onedrive_tokens),
                 providers.onedrive_config.graph_base_url.clone(),
                 providers.onedrive_config.http.clone(),
             ),
         ),
     );
-    let onedrive = crate::onedrive::OneDriveAuthorizationService::new(
+    let onedrive = crate::remote::onedrive::OneDriveAuthorizationService::new(
         Arc::clone(&service),
         Arc::clone(&providers.onedrive_tokens),
         providers.onedrive_config.clone(),
@@ -218,24 +221,26 @@ pub(super) fn build_llm_profiles(
 
 /// Stores that are read on their own, so a damaged file never blocks settings.
 pub(super) struct PersistedStores {
-    pub(super) chat_conversations: crate::chat_conversations::ChatConversationService,
-    pub(super) image_prompts: crate::image_prompts::ImagePromptService,
-    pub(super) toolbar_layout: crate::toolbar_layout::ToolbarLayoutService,
+    pub(super) chat_conversations: crate::agent::chat_conversations::ChatConversationService,
+    pub(super) image_prompts: crate::agent::image_prompts::ImagePromptService,
+    pub(super) toolbar_layout: crate::settings::toolbar_layout::ToolbarLayoutService,
 }
 
 pub(super) fn build_persisted_stores(settings_store: &SettingsStore) -> PersistedStores {
     PersistedStores {
-        chat_conversations: crate::chat_conversations::ChatConversationService::new(settings_store)
+        chat_conversations: crate::agent::chat_conversations::ChatConversationService::new(
+            settings_store,
+        )
+        .unwrap_or_else(|_| {
+            crate::agent::chat_conversations::ChatConversationService::unavailable(settings_store)
+        }),
+        image_prompts: crate::agent::image_prompts::ImagePromptService::new(settings_store)
             .unwrap_or_else(|_| {
-                crate::chat_conversations::ChatConversationService::unavailable(settings_store)
+                crate::agent::image_prompts::ImagePromptService::unavailable(settings_store)
             }),
-        image_prompts: crate::image_prompts::ImagePromptService::new(settings_store)
+        toolbar_layout: crate::settings::toolbar_layout::ToolbarLayoutService::new(settings_store)
             .unwrap_or_else(|_| {
-                crate::image_prompts::ImagePromptService::unavailable(settings_store)
-            }),
-        toolbar_layout: crate::toolbar_layout::ToolbarLayoutService::new(settings_store)
-            .unwrap_or_else(|_| {
-                crate::toolbar_layout::ToolbarLayoutService::unavailable(settings_store)
+                crate::settings::toolbar_layout::ToolbarLayoutService::unavailable(settings_store)
             }),
     }
 }
@@ -281,9 +286,9 @@ pub(super) fn load_settings(settings_store: &SettingsStore, events: &EventBus) -
 /// The operation engine and the services that observe or recover its jobs.
 pub(super) struct OperationServices {
     pub(super) directories: DirectoryService,
-    pub(super) file_tags: Arc<crate::file_tags::FileTagStore>,
+    pub(super) file_tags: Arc<crate::files::file_tags::FileTagStore>,
     pub(super) operations: Arc<OperationsCoordinator>,
-    pub(super) transfer_recovery: crate::transfer_recovery::TransferRecoveryCoordinator,
+    pub(super) transfer_recovery: crate::operations::transfer_recovery::TransferRecoveryCoordinator,
     pub(super) audit_log_path: PathBuf,
 }
 
@@ -301,7 +306,9 @@ pub(super) fn build_operations(
     let history = Arc::new(OperationHistory::load(settings_directory));
     let (journal, interrupted) = open_transfer_journal(settings_directory);
     let directories = DirectoryService::with_event_bus(providers.clone(), events.clone());
-    let file_tags = Arc::new(crate::file_tags::FileTagStore::load(settings_directory));
+    let file_tags = Arc::new(crate::files::file_tags::FileTagStore::load(
+        settings_directory,
+    ));
     let observer = Arc::new(ApplicationOperationObserver::new(
         history.clone(),
         directories.clone(),
@@ -316,7 +323,7 @@ pub(super) fn build_operations(
         audit_log_path.clone(),
         Arc::clone(&force_cross_volume_moves),
     );
-    let transfer_recovery = crate::transfer_recovery::TransferRecoveryCoordinator::new(
+    let transfer_recovery = crate::operations::transfer_recovery::TransferRecoveryCoordinator::new(
         providers.clone(),
         journal.clone(),
         interrupted,
@@ -403,7 +410,7 @@ pub(super) fn build_scans(
     providers: &Providers,
     accelerator: Arc<dyn fm_search_acceleration::SearchAcceleration>,
     semantic: &SemanticService,
-    file_tags: &Arc<crate::file_tags::FileTagStore>,
+    file_tags: &Arc<crate::files::file_tags::FileTagStore>,
     events: &EventBus,
 ) -> ScanServices {
     let registry = &providers.registry;
