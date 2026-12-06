@@ -14,6 +14,7 @@ import { readFullImageDataUri } from '../features/preview/content-preview';
 import { createFileViewerController } from '../features/preview/file-viewer-controller';
 import { type GalleryPosition, galleryPosition, isGalleryEntry } from '../features/preview/gallery';
 import { createImagePreloader } from '../features/preview/image-preloader';
+import { leaveLightboxFullscreen } from '../features/preview/lightbox-fullscreen';
 import { previewPluginRoutes } from '../features/preview/plugin-preview';
 import { openViewerWindow } from '../features/preview/viewer-window';
 import { dispatchWorkspaceCommand } from '../features/workspace/dispatch-workspace-command';
@@ -402,8 +403,11 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     const key = tabKey(paneId, resolvedTabId);
     const viewer = shellState.viewerByTab.get(key);
     if (viewer === undefined) return;
-    if (viewer.lightbox === true)
+    if (viewer.lightbox === true) {
+      // Esc must give the window back its normal size, whatever tears the view down.
+      void leaveLightboxFullscreen(undefined);
       returnCursorToViewedEntry(paneId, resolvedTabId, viewer.state.entry);
+    }
     viewer.controller.dispose();
     shellState.viewerByTab.delete(key);
     releasePreloadIfIdle();
