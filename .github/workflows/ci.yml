@@ -3,7 +3,9 @@ name: CI
 on:
   push:
     branches: [main]
+  # `labeled`: adding the full-ci label starts the macOS and Windows jobs for that pull request.
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -26,6 +28,10 @@ jobs:
       frontend: ${{ steps.filter.outputs.frontend }}
       desktop: ${{ steps.filter.outputs.desktop }}
       reuse: ${{ steps.reuse.outputs.reuse }}
+      # Pull requests are checked on Linux only, which keeps the wait for a merge short. Every
+      # push to main runs the macOS and Windows jobs too, and so does a pull request that carries
+      # the full-ci label (use it for platform-specific changes: paths, packaging, native code).
+      full: ${{ github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'full-ci') }}
     steps:
       - uses: actions/checkout@v7
       # A squash merge whose tree is identical to a fully green PR run reuses that result
@@ -99,7 +105,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(needs.changes.outputs.full == 'true' && '["ubuntu-latest","macos-latest","windows-latest"]' || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2
@@ -158,7 +164,7 @@ jobs:
   desktop:
     name: Tauri build (${{ matrix.os }})
     needs: changes
-    if: needs.changes.outputs.reuse != 'true' && (github.event_name == 'push' || needs.changes.outputs.desktop == 'true')
+    if: needs.changes.outputs.reuse != 'true' && needs.changes.outputs.full == 'true' && (github.event_name == 'push' || needs.changes.outputs.desktop == 'true')
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -194,7 +200,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-22.04, ubuntu-24.04-arm]
+        os: ${{ fromJSON(needs.changes.outputs.full == 'true' && '["macos-latest","windows-latest","ubuntu-22.04","ubuntu-24.04-arm"]' || '["ubuntu-22.04"]') }}
     env:
       GEMMA_DESKTOP_EXPERIMENTAL: "true"
     steps:
@@ -229,7 +235,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(needs.changes.outputs.full == 'true' && '["ubuntu-latest","macos-latest","windows-latest"]' || '["ubuntu-latest"]') }}
     steps:
       - uses: actions/checkout@v7
       - uses: Swatinem/rust-cache@v2

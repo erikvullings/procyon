@@ -222,6 +222,7 @@ when either checked-in HTTP artifact is stale relative to the backend.
 - No React/Vue/Svelte/Angular libraries, and no generic state framework without demonstrated need.
 - Don't render large directories without virtualization; don't silently overwrite files or follow
   symlinks.
+- CI: pull requests run Linux only; every push to `main` runs the macOS and Windows jobs too. Add the `full-ci` label to a PR that touches paths, packaging or native code, to run them before merging.
 - Before finishing: run `pnpm run lint` and the relevant tests; report incomplete or
   platform-untested behaviour explicitly rather than silently.
 - Tests must not hardcode Unix paths or `file:///` literals. `file:///tmp/...` has no drive letter,
