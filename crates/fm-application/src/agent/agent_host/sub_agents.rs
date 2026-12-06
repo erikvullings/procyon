@@ -13,7 +13,7 @@ use fm_llm::{LlmChatGeneration, ReplyFormat, ThinkingRequest};
 use tokio_util::sync::CancellationToken;
 
 use super::{READ_FILE_DESCRIPTION, generation_parts};
-use crate::agent::chat::ChatGenerator;
+use crate::agent::chat_generator::ChatGenerator;
 use crate::agent::llm_profiles::LlmRole;
 
 const SYSTEM: &str = "You are a sub-agent. You were given one self-contained job by another \
