@@ -665,6 +665,6 @@ From the second architecture review of the agent cluster. Its other candidates a
 0403; 1 mostly, as 0402) or deferred (4, an image-generation crate: 3.8k lines of transport, but
 nothing is churning there yet).
 
-- [ ] 0405 Absorb the turn shell into `AgentSession::run` *(backend, agent, medium — one event mapper and neutral turn result instead of two ~150-line host shells; a third host, the CLI, inherits it; needs 0381, 0401)*
-- [ ] 0406 Compaction: one "summarised N messages" wording and count *(backend, agent, low — what 0402 left; needs 0402)*
-- [ ] 0407 Local-server discovery through the probe transport seam *(backend, llm, low — `detect()` stops building its own reqwest client, so it is testable with the existing fake)*
+- [x] 0405 Absorb the turn shell into `AgentSession::run` *(backend, agent, medium — one event mapper and neutral turn result instead of two ~150-line host shells; a third host, the CLI, inherits it; needs 0381, 0401)*
+- [x] 0406 Compaction: one "summarised N messages" wording and count *(backend, agent, low — what 0402 left; needs 0402)*
+- [x] 0407 Local-server discovery through the probe transport seam *(backend, llm, low — `detect()` stops building its own reqwest client, so it is testable with the existing fake)*

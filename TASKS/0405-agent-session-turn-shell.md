@@ -1,6 +1,6 @@
 # 0405 Absorb the turn shell into AgentSession::run
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, agent
 Depends on: 0381, 0401
@@ -43,4 +43,16 @@ the two copies drift. The headless CLI (0399) is a third host and would need a t
   why not.
 
 ## Agent Notes
-- Not started. Review rated this "worth exploring"; the first step is the diff above.
+- Done. New `agent_host/turn_report.rs`: `TurnSink` (line, step, progress, steered, approval,
+  file_changed; each host implements it in its own DTOs: `ChatSink`, `TerminalSink`), `StepLog`
+  (steps kept with the reply; chat limits lines to 200 bytes, the terminal keeps them whole),
+  `TurnOutcome` (`Answered`, `Empty`, `Cancelled`, `Interrupted`; the step limit and the
+  repetition guard become `Answered`) and `AgentSession::announce_source_notes` /
+  `run_reporting`, which also adds the usage line.
+- What truly differed, as the review expected: the DTO family, the interrupt type, how each host
+  reacts to the outcome (chat turns `Cancelled` into an error, the terminal into an empty reply
+  and holds an interrupted call). The host still matches `TurnOutcome` for that, but no longer
+  `TurnEvent` or `TurnEnd`.
+- Line counts barely moved (the sinks are DTO mapping); the gain is that the event fan-out, step
+  accumulation, usage tally and end reduction exist once. Existing chat and terminal tests pass
+  unchanged. `fm-cli` (0399) does not use `AgentSession`, so it has no shell to migrate.

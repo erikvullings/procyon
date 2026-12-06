@@ -209,3 +209,27 @@ async fn a_failed_summary_is_an_outcome_not_an_error_for_hosts() {
     let outcome = compact_history(&messages, size(&messages), false, &model, &mut || {}).await;
     assert_eq!(outcome, CompactionOutcome::Failed);
 }
+
+#[test]
+fn a_summarised_step_counts_what_the_person_would_recognise() {
+    // Each exchange is a question, a call, its result and an answer: two visible messages.
+    let messages = exchanges(3);
+    assert_eq!(visible_messages(&messages), 6);
+    assert_eq!(visible_messages(&messages[..4]), 2);
+    // A summary note is not a message the person wrote or received.
+    let mut with_summary = vec![
+        Compaction {
+            summary: "earlier".into(),
+            covered: 0,
+        }
+        .message(),
+    ];
+    with_summary.extend(exchanges(1));
+    assert_eq!(visible_messages(&with_summary), 2);
+}
+
+#[test]
+fn the_summarised_step_is_worded_the_same_for_every_host() {
+    assert_eq!(summarised_step(1), "Summarised 1 earlier message");
+    assert_eq!(summarised_step(6), "Summarised 6 earlier messages");
+}

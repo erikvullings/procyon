@@ -1,6 +1,6 @@
 # 0406 Compaction: one "summarised N messages" wording and one count
 
-Status: open
+Status: done
 Priority: low
 Subsystem: backend, agent
 Depends on: 0402
@@ -31,4 +31,9 @@ progress and failure texts live in `fm-agent`). What is left:
   messages" vs "N earlier exchanges") and record that in Agent Notes.
 
 ## Agent Notes
-- Not started.
+- Done. `fm_agent::summarised_step(n)` words the success step ("Summarised 1 earlier message" /
+  "Summarised N earlier messages") for both hosts; `fm_agent::visible_messages` counts what the
+  person would recognise (their messages and the assistant's replies, not calls, results or the
+  summary note). The terminal counts `visible_messages(&messages[..covered])`; chat keeps its
+  exact count over saved messages (which are the same thing there) because its history parts
+  flatten earlier tool lookups into replies and would be over-counted.

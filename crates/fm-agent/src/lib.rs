@@ -114,7 +114,8 @@ pub use self::checkpoint::{
 pub use self::compact::{
     COMPACT_AT_PERCENT, COMPACTED_INTRO, COMPACTION_FAILED, COMPACTION_PROGRESS, Compaction,
     CompactionOutcome, KEEP_AFTER_COMPACTING_PERCENT, compact, compact_history, compact_when,
-    compaction_cut, compaction_due, needs_compaction, summarize_conversation,
+    compaction_cut, compaction_due, needs_compaction, summarised_step, summarize_conversation,
+    visible_messages,
 };
 pub use self::custom::{CustomEntry, CustomKind, MAX_CUSTOM_BYTES, discover_custom};
 pub use self::edit::{

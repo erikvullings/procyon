@@ -43,6 +43,19 @@ pub trait LlmProbeTransport: Send + Sync {
         Ok(LlmModelLimits::default())
     }
 
+    /// A short GET of `url` when looking for model servers on this machine (task 0407): no proxy,
+    /// no redirects, `timeout` for the whole request. The body when the server answers with a
+    /// success status; `None` when nothing listens, it refuses, answers late or too much. A
+    /// transport without HTTP finds nothing.
+    async fn probe_local(
+        &self,
+        _url: &str,
+        _timeout: Duration,
+        _cancellation: &CancellationToken,
+    ) -> Option<Vec<u8>> {
+        None
+    }
+
     /// What the model takes beyond text (Ollama reports this per model).
     async fn model_capabilities(
         &self,
@@ -115,6 +128,9 @@ pub trait LlmProbeTransport: Send + Sync {
 /// Reqwest implementation used by real hosts.
 pub struct ReqwestLlmProbeTransport {
     client: reqwest::Client,
+    /// For [`LlmProbeTransport::probe_local`]: no proxy and no redirects, so a probe of a loopback
+    /// port can neither leave the machine nor be sent elsewhere.
+    local_client: reqwest::Client,
 }
 
 impl ReqwestLlmProbeTransport {
@@ -139,6 +155,11 @@ impl ReqwestLlmProbeTransport {
                 }))
                 .build()
                 .expect("initialize model endpoint client"),
+            local_client: reqwest::Client::builder()
+                .no_proxy()
+                .redirect(reqwest::redirect::Policy::none())
+                .build()
+                .expect("initialize local discovery client"),
         }
     }
 
@@ -228,6 +249,25 @@ impl Default for ReqwestLlmProbeTransport {
 
 #[async_trait]
 impl LlmProbeTransport for ReqwestLlmProbeTransport {
+    async fn probe_local(
+        &self,
+        url: &str,
+        timeout: Duration,
+        cancellation: &CancellationToken,
+    ) -> Option<Vec<u8>> {
+        let response = self
+            .local_client
+            .get(url)
+            .timeout(timeout)
+            .send()
+            .await
+            .ok()?;
+        if !response.status().is_success() {
+            return None;
+        }
+        read_bounded_body(response, cancellation).await.ok()
+    }
+
     async fn discover_model_limits(
         &self,
         request: &LlmProbeRequest,

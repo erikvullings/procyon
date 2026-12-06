@@ -18,6 +18,7 @@ mod session;
 mod skill_store;
 mod source_gate;
 mod sub_agents;
+mod turn_report;
 mod web;
 mod write;
 
@@ -52,6 +53,7 @@ pub(crate) use self::session::{
 };
 use self::skill_store::ProviderStore;
 pub(crate) use self::source_gate::{PermissionApprovals, SourceApprovals};
+pub(crate) use self::turn_report::{StepLog, TurnOutcome, TurnSink};
 pub(crate) use self::web::{NamedHost, WebReader, named_hosts};
 #[cfg(test)]
 pub(crate) use self::write::MAX_FILES_PER_QUESTION;

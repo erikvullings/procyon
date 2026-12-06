@@ -664,7 +664,7 @@ async fn compact_if_needed(
                 return conversation;
             };
             on_event(ChatReplyEventDto::Step {
-                text: format!("Summarised {summarised} earlier messages"),
+                text: fm_agent::summarised_step(summarised),
             });
             return updated;
         }

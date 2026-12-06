@@ -32,6 +32,30 @@ pub const COMPACTION_PROGRESS: &str = "Summarising the earlier conversation";
 pub const COMPACTION_FAILED: &str =
     "Could not summarise the earlier conversation; its oldest part is left out";
 
+/// The step a host shows once a compaction is done: `messages` is how many messages the person
+/// wrote or received that the summary now stands for (see [`visible_messages`]).
+pub fn summarised_step(messages: usize) -> String {
+    if messages == 1 {
+        "Summarised 1 earlier message".to_owned()
+    } else {
+        format!("Summarised {messages} earlier messages")
+    }
+}
+
+/// How many of `messages` the person would recognise as messages: their own and the assistant's
+/// replies, not the calls and results between them or a summary note. The count behind
+/// [`summarised_step`] in a host that keeps tool exchanges as messages.
+pub fn visible_messages(messages: &[Message]) -> usize {
+    messages
+        .iter()
+        .filter(|message| match message {
+            Message::User(_) => true,
+            Message::Assistant { calls, .. } => calls.is_empty(),
+            _ => false,
+        })
+        .count()
+}
+
 /// A compaction: `summary` replaces the first `covered` messages.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Compaction {

@@ -9,8 +9,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use fm_agent::{
-    Message, NotesAccess, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec, TurnEnd, TurnEvent,
-    TurnHost, fit_messages, truncate_to_bytes,
+    Message, NotesAccess, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec, TurnHost,
+    fit_messages, truncate_to_bytes,
 };
 use fm_transport_dto::{ChatFailureDto, ChatReplyEventDto, NoteProposalDto};
 use fm_vfs::ProviderRegistry;
@@ -19,8 +19,8 @@ use uuid::Uuid;
 
 use crate::agent::agent_host::{
     AgentSession, AgentTooling, ApprovalBroker, ApprovalOwner, ConversationGrants,
-    ConversationLedger, GrantAccess, NamedHost, ProcessTable, RunScope, STEP_LIMIT_ANSWER,
-    SessionSetup, SkillScope, approval_dto, chat_failure, generation_parts, line_counts,
+    ConversationLedger, GrantAccess, NamedHost, ProcessTable, RunScope, SessionSetup, SkillScope,
+    StepLog, TurnOutcome, TurnSink, approval_dto, chat_failure, generation_parts, line_counts,
     note_proposal_dto, request_policy,
 };
 use crate::agent::chat_generator::ChatGenerator;
@@ -197,11 +197,8 @@ pub(crate) async fn run(
     let grants = tooling.grants.of(input.conversation);
     // A new question starts with fresh limits; only a conversation-wide grant survives.
     grants.with(&mut |grants| grants.new_question());
-    let mut steps = Vec::new();
-    for note in session.take_source_notes() {
-        steps.push(truncate_to_bytes(&note, MAX_STEP_BYTES).to_owned());
-        on_event(ChatReplyEventDto::Step { text: note });
-    }
+    let mut log = StepLog::new(Some(MAX_STEP_BYTES));
+    session.announce_source_notes(&mut log, &mut ChatSink(&mut *on_event));
     let scope = RunScope {
         working_directory: None,
         question: input.question,
@@ -214,64 +211,68 @@ pub(crate) async fn run(
         cancellation: input.cancellation.clone(),
         stopped: None,
     };
-    let mut tally = fm_agent::UsageTally::default();
-    let end = session
-        .run(generator, &mut turn, scope, &mut |event| {
-            on_event(match event {
-                TurnEvent::Line(text) => ChatReplyEventDto::Delta {
-                    text: format!("{text}\n"),
-                },
-                TurnEvent::Step(text)
-                | TurnEvent::LoopStopped(text)
-                | TurnEvent::SourceNote(text)
-                | TurnEvent::Hook(text) => {
-                    // Kept with the reply, short, so the lookups stay visible when the
-                    // conversation is reopened.
-                    steps.push(truncate_to_bytes(&text, MAX_STEP_BYTES).to_owned());
-                    ChatReplyEventDto::Step { text }
-                }
-                TurnEvent::Progress(text) => ChatReplyEventDto::Progress { text },
-                // Chat sends no messages during a reply, so nothing is ever steered here.
-                TurnEvent::Steered(text) => ChatReplyEventDto::Step { text },
-                TurnEvent::Approval(approval) => ChatReplyEventDto::Approval {
-                    approval: approval_dto(&approval),
-                },
-                // Counted for the line saved with the reply (task 0398).
-                TurnEvent::Usage(report) => {
-                    tally.add(&report);
-                    return;
-                }
-                TurnEvent::FileChanged(change) => {
-                    let (added, removed) = line_counts(&change);
-                    ChatReplyEventDto::FileChanged {
-                        path: change.path.clone(),
-                        diff: change.diff.clone(),
-                        added,
-                        removed,
-                        created: change.before.is_none(),
-                    }
-                }
-            });
-        })
+    let outcome = session
+        .run_reporting(
+            generator,
+            &mut turn,
+            scope,
+            &mut log,
+            &mut ChatSink(&mut *on_event),
+        )
         .await?;
-    // What the turn used, kept with the reply's steps: counts show where the context goes
-    // (task 0398).
-    if let Some(line) = tally.line() {
-        steps.push(line.clone());
-        on_event(ChatReplyEventDto::Step { text: line });
-    }
-    let end = match end {
-        TurnEnd::Answer(text) | TurnEnd::LoopStopped(text) => AgentEnd::Answer(text),
-        TurnEnd::EmptyReply => return Err(ChatFailureDto::Empty),
-        TurnEnd::Cancelled => return Err(ChatFailureDto::Cancelled),
-        TurnEnd::StepLimit => AgentEnd::Answer(STEP_LIMIT_ANSWER.to_owned()),
-        TurnEnd::Interrupted { interrupt, .. } => AgentEnd::Proposal(note_proposal_dto(interrupt)),
+    let end = match outcome {
+        TurnOutcome::Answered(text) => AgentEnd::Answer(text),
+        TurnOutcome::Empty => return Err(ChatFailureDto::Empty),
+        TurnOutcome::Cancelled => return Err(ChatFailureDto::Cancelled),
+        TurnOutcome::Interrupted { interrupt, .. } => {
+            AgentEnd::Proposal(note_proposal_dto(interrupt))
+        }
     };
     Ok(AgentReply {
         end,
-        steps,
+        steps: log.into_steps(),
         exchanges: saved_exchanges(turn.exchanges),
     })
+}
+
+/// Draws a chat turn's events as chat reply events.
+struct ChatSink<'a>(&'a mut (dyn FnMut(ChatReplyEventDto) + Send));
+
+impl TurnSink for ChatSink<'_> {
+    fn line(&mut self, text: &str) {
+        (self.0)(ChatReplyEventDto::Delta {
+            text: format!("{text}\n"),
+        });
+    }
+    fn step(&mut self, text: &str) {
+        (self.0)(ChatReplyEventDto::Step {
+            text: text.to_owned(),
+        });
+    }
+    fn progress(&mut self, text: &str) {
+        (self.0)(ChatReplyEventDto::Progress {
+            text: text.to_owned(),
+        });
+    }
+    // Chat sends no messages during a reply, so nothing is ever steered here.
+    fn steered(&mut self, text: &str) {
+        self.step(text);
+    }
+    fn approval(&mut self, approval: &fm_agent::FileApproval) {
+        (self.0)(ChatReplyEventDto::Approval {
+            approval: approval_dto(approval),
+        });
+    }
+    fn file_changed(&mut self, change: &fm_agent::FileChange) {
+        let (added, removed) = line_counts(change);
+        (self.0)(ChatReplyEventDto::FileChanged {
+            path: change.path.clone(),
+            diff: change.diff.clone(),
+            added,
+            removed,
+            created: change.before.is_none(),
+        });
+    }
 }
 
 /// The exchanges worth saving with a reply: the calls and their results, without the final answer
