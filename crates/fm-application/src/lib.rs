@@ -5,6 +5,41 @@
 //! primitives. Both the Axum host and the Tauri host are thin adapters over
 //! this crate, which is what guarantees the two behave identically.
 
+mod agent;
+mod files;
+mod media;
+mod operations;
+mod remote;
+mod settings;
+// The modules keep their `crate::name` paths after being grouped into folders.
+use agent::{
+    action, action_invoker, agent_host, chat, chat_agent, chat_conversations, mcp, notes,
+    plugin_manager, terminal_assist,
+};
+pub use agent::{llm_profiles, model_thinking};
+use files::{
+    archive_summary, attribute_change, checksum_coordinator, content_streaming, directory,
+    disk_usage, disk_usage_cleanup, disk_usage_coordinator, file_assistant, file_diff, file_editor,
+    file_tags, file_templates, folder_filing, folder_size, folder_views, geo_files, geo_transform,
+    git_repository, git_sync, link_doctor, link_extract, link_operation, music_duplicates,
+    os_file_clipboard, path_expansion, snapshot_format, snapshots, split_combine, split_manifest,
+    sqlite_view, structured_view, tree_walk, viewer_warning, watched_folders,
+};
+use media::{
+    docx_preview, image_metadata, image_metadata_edit, image_prompts, image_summary, map_tiles,
+    metadata_tokens, pptx_preview, thumbnails,
+};
+pub use media::{image_generation, image_generation_transport, media_stream};
+use operations::{
+    operation_history, operation_planner, operations_coordinator, search_comparison_coordinator,
+    transfer_conflicts, transfer_recovery,
+};
+use remote::{connection_facade, ftp, onedrive, remote_terminal, s3, ssh, webdav};
+pub use settings::{app_data, semantic_component_mapping, semantic_library_mapping};
+use settings::{
+    platform_mapping, service_config, settings_mapping, sync_profile_mapping, toolbar_layout,
+};
+
 pub use fm_knowledge::{
     KnowledgeError, Rejection, corpus_theme_export, corpus_themes, document_conversion,
     document_summary, knowledge, knowledge_answer, knowledge_dsl, knowledge_evidence_cache,
@@ -15,96 +50,16 @@ pub use fm_knowledge::{
 };
 #[cfg(feature = "evaluation")]
 pub use fm_knowledge::{knowledge_evaluation, semantic_evaluation, semantic_production_evaluation};
-mod action;
-mod action_invoker;
-mod agent_host;
-pub mod app_data;
-mod archive_summary;
-mod attribute_change;
-mod chat;
-mod chat_agent;
-mod chat_conversations;
-mod checksum_coordinator;
-mod connection_facade;
-mod content_streaming;
 pub mod diagnostics;
-mod directory;
-mod disk_usage;
-mod disk_usage_cleanup;
-mod disk_usage_coordinator;
-mod docx_preview;
 mod error;
-mod file_assistant;
-mod file_diff;
-mod file_editor;
-mod file_tags;
-mod file_templates;
-mod folder_size;
-mod folder_views;
-mod ftp;
-mod geo_files;
-mod geo_transform;
-mod git_repository;
-mod git_sync;
-pub mod image_generation;
-pub mod image_generation_transport;
-mod image_metadata;
-mod image_metadata_edit;
-mod image_prompts;
-mod image_summary;
 #[cfg(test)]
 mod knowledge_service_tests;
-mod link_doctor;
-mod link_extract;
-mod link_operation;
-pub mod llm_profiles;
-mod map_tiles;
-mod mcp;
-pub mod media_stream;
-pub mod model_thinking;
-pub mod semantic_component_mapping;
-pub mod semantic_library_mapping;
-mod split_combine;
-mod split_manifest;
-mod toolbar_layout;
-mod viewer_warning;
 /// MIME type of generated thumbnail bytes (PNG for icons, JPEG otherwise).
 pub use fm_metadata::thumbnail_content_type;
 pub use map_tiles::MapTile;
 #[cfg(test)]
 mod appendable_test_provider;
-mod folder_filing;
-mod metadata_tokens;
-mod music_duplicates;
-mod notes;
-mod onedrive;
-mod operation_history;
-mod operation_planner;
-mod operations_coordinator;
-mod os_file_clipboard;
-mod path_expansion;
-mod platform_mapping;
-mod plugin_manager;
-mod pptx_preview;
-mod remote_terminal;
-mod s3;
-mod search_comparison_coordinator;
 mod service;
-mod service_config;
-mod settings_mapping;
-mod snapshot_format;
-mod snapshots;
-mod sqlite_view;
-mod ssh;
-mod structured_view;
-mod sync_profile_mapping;
-mod terminal_assist;
-mod thumbnails;
-mod transfer_conflicts;
-mod transfer_recovery;
-mod tree_walk;
-mod watched_folders;
-mod webdav;
 pub mod workspace;
 
 pub use action::{ActionRegistry, DuplicateActionId};

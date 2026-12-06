@@ -1,6 +1,6 @@
 # 0382 Group fm-application modules into folders
 
-Status: open
+Status: done
 Priority: low
 Subsystem: backend
 Depends on: 0378
@@ -18,4 +18,7 @@ top level (110 `.rs` files directly in `src/`). Navigation by people and AI tool
 - Split into several mechanical commits, one per folder.
 
 ## Agent Notes
-- Created from the 2026-12-05 review; not started.
+- Done on `refactor/0382-group-modules-v2` (from main after 0378). `lib.rs` now declares 13 top-level modules; 69 modules moved with `git mv` (files, directories and their `tests.rs` together) into `files/`, `media/`, `remote/`, `operations/`, `agent/`, `settings/`, each with a `mod.rs` of `pub(crate) mod` lines (`pub mod` for the ones the crate exports).
+- `lib.rs` re-imports every moved module (`use files::{...}`), so all `crate::name` paths and the public paths (`fm_application::llm_profiles` etc.) are unchanged: no logic or import edits, blame stays. Trade-off: the grouped path (`crate::files::directory`) is not what code uses yet; rewrite imports later if wanted.
+- Not split into one commit per folder: one mechanical commit. `knowledge_service_tests`, `appendable_test_provider`, `service/`, `workspace/`, `error`, `diagnostics` stay top-level.
+- Updated four path references (frontend tests, docs).

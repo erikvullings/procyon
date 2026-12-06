@@ -35,7 +35,7 @@ is `auto`.
 1. Add the id to `THEME_IDS` and a `NAMED_PALETTES` entry in `theme-registry.ts`.
 2. Add the same variant to `Theme` in `crates/fm-settings/src/lib.rs`, `ThemeDto` in
    `crates/fm-transport-dto/src/settings.rs`, and both maps in
-   `crates/fm-application/src/settings_mapping.rs`.
+   `crates/fm-application/src/settings/settings_mapping.rs`.
 3. Run `pnpm run api:export && pnpm run api:generate`.
 4. Run the theme tests. They check WCAG AA for text on surfaces, selections, the cursor row and
    the editor selection in every theme.

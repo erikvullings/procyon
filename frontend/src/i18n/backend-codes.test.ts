@@ -143,7 +143,7 @@ describe('backend message codes have translations', () => {
       ),
     ).toEqual([]);
     expect(
-      constsIn(rust('crates/fm-application/src/viewer_warning.rs'), 'codes').filter(
+      constsIn(rust('crates/fm-application/src/files/viewer_warning.rs'), 'codes').filter(
         (code) => !Object.hasOwn(en.viewerWarning, code),
       ),
     ).toEqual([]);

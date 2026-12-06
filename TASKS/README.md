@@ -552,7 +552,7 @@ harness features that change things.
 - [x] 0379 Move evaluation modules out of the production build *(backend, eval, low)*
 - [x] 0380 Split operation_planner into submodules *(backend, operations, medium)*
 - [x] 0381 Unify chat and terminal agent sessions in agent_host *(backend, agent, high)*
-- [ ] 0382 Group fm-application modules into folders *(backend, low; needs 0378)*
+- [x] 0382 Group fm-application modules into folders *(backend, low; needs 0378)*
 
 **fm-agent extensibility**
 

@@ -1,0 +1,37 @@
+//! The files area of the application services.
+
+pub(crate) mod archive_summary;
+pub(crate) mod attribute_change;
+pub(crate) mod checksum_coordinator;
+pub(crate) mod content_streaming;
+pub(crate) mod directory;
+pub(crate) mod disk_usage;
+pub(crate) mod disk_usage_cleanup;
+pub(crate) mod disk_usage_coordinator;
+pub(crate) mod file_assistant;
+pub(crate) mod file_diff;
+pub(crate) mod file_editor;
+pub(crate) mod file_tags;
+pub(crate) mod file_templates;
+pub(crate) mod folder_filing;
+pub(crate) mod folder_size;
+pub(crate) mod folder_views;
+pub(crate) mod geo_files;
+pub(crate) mod geo_transform;
+pub(crate) mod git_repository;
+pub(crate) mod git_sync;
+pub(crate) mod link_doctor;
+pub(crate) mod link_extract;
+pub(crate) mod link_operation;
+pub(crate) mod music_duplicates;
+pub(crate) mod os_file_clipboard;
+pub(crate) mod path_expansion;
+pub(crate) mod snapshot_format;
+pub(crate) mod snapshots;
+pub(crate) mod split_combine;
+pub(crate) mod split_manifest;
+pub(crate) mod sqlite_view;
+pub(crate) mod structured_view;
+pub(crate) mod tree_walk;
+pub(crate) mod viewer_warning;
+pub(crate) mod watched_folders;
