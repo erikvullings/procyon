@@ -794,8 +794,11 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
                   dom.scrollTop = dom.scrollHeight;
                 },
                 // Reading back up stops the follow; reaching the bottom resumes it.
-                onscroll: ({ dom }: { dom: Element }) => {
-                  const box = dom as HTMLElement;
+                // An event handler gets the event, not the vnode: `dom` is only on lifecycle hooks.
+                // No redraw: scrolling changes no view state, only whether the next redraw follows.
+                onscroll: (event: Event & { redraw?: boolean }) => {
+                  event.redraw = false;
+                  const box = event.currentTarget as HTMLElement;
                   followReply = box.scrollHeight - box.scrollTop - box.clientHeight < 48;
                 },
                 // New text streams in after the last render: keep the end in view while following.

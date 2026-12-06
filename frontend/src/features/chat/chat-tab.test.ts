@@ -131,6 +131,30 @@ describe('ChatTab header', () => {
     expect(onPermissionMode).toHaveBeenLastCalledWith(undefined);
   });
 
+  it('stays where the person scrolled to, and follows again from the bottom', () => {
+    render();
+    const box = root.querySelector('.fm-chat-messages') as HTMLElement;
+    // jsdom has no layout: give the box a height and a settable scroll position.
+    let top = 0;
+    Object.defineProperties(box, {
+      scrollHeight: { value: 1000, configurable: true },
+      clientHeight: { value: 100, configurable: true },
+      scrollTop: { get: () => top, set: (value: number) => (top = value), configurable: true },
+    });
+    // Reading back to the top: later redraws (hover, a toggled section) must not pull it down.
+    top = 0;
+    box.dispatchEvent(new Event('scroll'));
+    render();
+    render();
+    expect(top).toBe(0);
+    // Back at the bottom: the end stays in view as the reply grows.
+    top = 900;
+    box.dispatchEvent(new Event('scroll'));
+    top = 850;
+    render();
+    expect(top).toBe(1000);
+  });
+
   it('moves and extends the selection to the current chat line edges', () => {
     render();
     const input = root.querySelector('textarea') as HTMLTextAreaElement;
