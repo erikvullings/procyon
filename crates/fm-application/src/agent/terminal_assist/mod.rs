@@ -673,24 +673,22 @@ async fn compact_if_needed(
 ) {
     let messages = sessions.messages(id);
     // `due`: the provider's own token count says the window is crowded (task 0398).
-    if !due && !fm_agent::needs_compaction(&messages, budget) {
-        return;
-    }
-    on_event(TerminalAssistEventDto::Progress {
-        text: "Summarising the earlier conversation".to_owned(),
-    });
-    let step = match fm_agent::compact_when(&messages, budget, due, model, &|_| {}).await {
-        Ok(Some(compaction)) => {
+    let outcome = fm_agent::compact_history(&messages, budget, due, model, &mut || {
+        on_event(TerminalAssistEventDto::Progress {
+            text: fm_agent::COMPACTION_PROGRESS.to_owned(),
+        });
+    })
+    .await;
+    let step = match outcome {
+        fm_agent::CompactionOutcome::Compacted(compaction) => {
             sessions.replace_prefix(id, compaction.covered, messages.len(), compaction.message());
             if let Some(records) = records {
                 records::record_session(records, sessions, id, &compaction.summary).await;
             }
             format!("Summarised {} earlier messages", compaction.covered)
         }
-        Ok(None) => return,
-        Err(_) => {
-            "Could not summarise the earlier conversation; its oldest part is left out".to_owned()
-        }
+        fm_agent::CompactionOutcome::NotNeeded => return,
+        fm_agent::CompactionOutcome::Failed => fm_agent::COMPACTION_FAILED.to_owned(),
     };
     on_event(TerminalAssistEventDto::Step { text: step.clone() });
     steps.push(step);
