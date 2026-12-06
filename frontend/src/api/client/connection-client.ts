@@ -16,7 +16,7 @@ import type {
   WorkspaceProjection,
 } from '../../models';
 import type { EventStreamStatusObservable } from '../events/event-stream';
-import type { NativeFileDrop, OpenWithApplication, WindowChrome } from './client-types';
+import type { NativeFileDrop, OpenWithApplication } from './client-types';
 
 /**
  * Transport, host-lifecycle, platform and event-stream concerns (spec §12).
@@ -106,12 +106,6 @@ export interface ConnectionClient {
     ephemeralWorkspaceId: WorkspaceId,
     targetWorkspaceId?: WorkspaceId,
   ): Promise<WorkspaceProjection>;
-
-  /** Applies theme-derived chrome colours to the host window. Desktop-only; absent elsewhere. */
-  setWindowChrome?(chrome: WindowChrome): Promise<void>;
-
-  /** Sets the host window title (what the macOS Dock menu lists). Never rejects. */
-  setWindowTitle?(title: string): Promise<void>;
 
   /** Opens the native Services (macOS) or Send To (Windows) submenu for a local selection. */
   showPlatformContextMenu(locations: readonly Location[], signal?: AbortSignal): Promise<void>;

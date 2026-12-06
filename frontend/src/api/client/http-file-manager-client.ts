@@ -556,6 +556,7 @@ import type { ActionDescriptorDto } from '../generated/models/actionDescriptorDt
 import type { InvokeActionRequestDtoParameters } from '../generated/models/invokeActionRequestDtoParameters';
 import type { PluginIconThemeDto } from '../generated/models/pluginIconThemeDto';
 import { getSessionToken } from '../session-token';
+import { BrowserWindowHost, unsupportedTerminalClient } from './browser-window-host';
 import type { FileManagerClient, NativeFileDrop } from './file-manager-client';
 import { buildMediaUrl } from './media-url';
 import { trustedOneDriveAuthorizationUrl } from './onedrive-authorization-url';
@@ -576,10 +577,8 @@ import { toolbarLayoutFromDto, toolbarLayoutToDto } from './toolbar-layout-mappi
 export class HttpFileManagerClient implements FileManagerClient {
   readonly supportsAppUpdates = false;
   readonly supportsAppDataRemoval = false;
-  async setWindowTitle(title: string): Promise<void> {
-    document.title = title;
-  }
-
+  readonly windowHost = new BrowserWindowHost();
+  readonly terminal = unsupportedTerminalClient;
   async openExternalUrl(url: string): Promise<void> {
     const opened = globalThis.open(url, '_blank', 'noopener,noreferrer');
     if (opened === null)

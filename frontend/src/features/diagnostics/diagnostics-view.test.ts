@@ -32,7 +32,9 @@ describe('DiagnosticsViewComponent', () => {
     });
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });
-    m.mount(root, { view: () => m(DiagnosticsViewComponent, { client }) });
+    m.mount(root, {
+      view: () => m(DiagnosticsViewComponent, { client, windowHost: client.windowHost }),
+    });
     await settle();
 
     const button = [...root.querySelectorAll('button')].find(

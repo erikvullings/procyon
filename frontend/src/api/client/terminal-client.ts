@@ -1,24 +1,32 @@
-import { Channel, invoke } from '@tauri-apps/api/core';
 import type {
-  AgentCheckpoint,
-  AgentRewindReport,
-  FileApprovalAnswer,
   Location,
-  RewindAgentFilesRequest,
-} from '../../models';
-import type {
   TerminalAssistEvent,
   TerminalAssistFiles,
   TerminalAssistReply,
   TerminalAssistRequest,
   TerminalAssistSkill,
   TerminalSavedSession,
-} from './terminal-assist';
+} from '../../models';
+import type { SemanticClient } from './semantic-client';
 
 export type TerminalEvent =
   | { readonly type: 'output'; readonly data: number[] }
   | { readonly type: 'exited' };
 
+/**
+ * The agent calls the terminal drawer shares with the chat. They live on {@link SemanticClient}
+ * and are not repeated on {@link TerminalClient}.
+ */
+export type TerminalAgentFilesClient = Pick<
+  SemanticClient,
+  'decideFileApproval' | 'listAgentCheckpoints' | 'rewindAgentFiles'
+>;
+
+/**
+ * The embedded terminal: PTY sessions plus the terminal assistant (task 0333). `FileManagerClient`
+ * exposes it as `terminal`. The browser host has no PTY: its `open` rejects with
+ * `desktopHostRequiredError` and the drawer is not offered there.
+ */
 export interface TerminalClient {
   /** Starts (or reuses) the location's shell. `shellIntegration` wraps zsh and bash with the
    * command-block hooks (task 0333); it only applies when the shell starts. */
@@ -42,11 +50,6 @@ export interface TerminalClient {
     request: TerminalAssistRequest,
     onEvent?: (event: TerminalAssistEvent) => void,
   ): Promise<TerminalAssistReply>;
-  /**
-   * Answers a file change the running request waits for (task 0371); `false` when nothing waits
-   * for it any more. The chat uses the same call.
-   */
-  decideFileApproval?(answer: FileApprovalAnswer): Promise<boolean>;
   /** Forgets one tab's assistant conversation when the tab closes (task 0336). */
   assistClose(sessionId: string): Promise<void>;
   /** Stops the request the tab's assistant is running (ESC while it works). */
@@ -78,10 +81,6 @@ export interface TerminalClient {
    * (1-based) and returns that question; `null` when there is no such question.
    */
   assistFork?(sessionId: string, question: number, into: string): Promise<string | null>;
-  /** The questions of a session where the assistant changed files, oldest first (`/rewind`). */
-  assistCheckpoints?(sessionId: string): Promise<readonly AgentCheckpoint[]>;
-  /** Puts back the files the assistant changed from a question on (`/rewind <n>`, task 0397). */
-  assistRewindFiles?(request: RewindAgentFilesRequest): Promise<AgentRewindReport>;
   /** The paths under a session's root, for `@` completion (task 0343). */
   assistFiles?(root: string): Promise<TerminalAssistFiles>;
   /** The skills `/` can invoke in a folder: folder skills and notes (task 0343). */
@@ -89,51 +88,3 @@ export interface TerminalClient {
   /** Replaces a session's conversation with a model-written summary (`/compact`). */
   assistCompact?(sessionId: string): Promise<void>;
 }
-
-/** Desktop PTY IPC boundary; the browser host deliberately has no PTY implementation. */
-export const tauriTerminalClient: TerminalClient = {
-  open: async (location, columns, rows, output, shellIntegration) => {
-    const channel = new Channel<TerminalEvent>();
-    channel.onmessage = output;
-    return invoke<string>('open_embedded_terminal', {
-      location,
-      columns,
-      rows,
-      shellIntegration,
-      channel,
-    });
-  },
-  close: (sessionId) => invoke<boolean>('close_embedded_terminal', { sessionId }),
-  write: (sessionId, data) => invoke('write_embedded_terminal', { sessionId, data: [...data] }),
-  resize: (sessionId, columns, rows) =>
-    invoke('resize_embedded_terminal', { sessionId, columns, rows }),
-  assist: (request, onEvent) => {
-    if (onEvent === undefined) return invoke<TerminalAssistReply>('terminal_assist', { request });
-    const events = new Channel<TerminalAssistEvent>();
-    events.onmessage = onEvent;
-    return invoke<TerminalAssistReply>('terminal_assist_stream', { request, events });
-  },
-  decideFileApproval: (answer) => invoke<boolean>('decide_file_approval', { answer }),
-  assistClose: (sessionId) => invoke<void>('terminal_assist_close', { sessionId }),
-  assistCancel: (sessionId) => invoke<void>('terminal_assist_cancel', { sessionId }),
-  assistSteer: (sessionId, text) => invoke<boolean>('terminal_assist_steer', { sessionId, text }),
-  assistWithdraw: (sessionId, text) =>
-    invoke<boolean>('terminal_assist_withdraw', { sessionId, text }),
-  shellHistory: () => invoke<string[]>('terminal_shell_history'),
-  assistSaved: () => invoke<TerminalSavedSession[]>('terminal_assist_saved_sessions'),
-  assistResume: (savedId, sessionId) =>
-    invoke<TerminalSavedSession | null>('terminal_assist_resume', { savedId, sessionId }),
-  assistDeleteSaved: (savedId) => invoke<boolean>('terminal_assist_delete_saved', { savedId }),
-  assistDescribe: (command, workingDirectory) =>
-    invoke<string | null>('terminal_assist_describe_command', { command, workingDirectory }),
-  assistQuestions: (sessionId) => invoke<string[]>('terminal_assist_questions', { sessionId }),
-  assistFork: (sessionId, question, into) =>
-    invoke<string | null>('terminal_assist_fork', { sessionId, question, into }),
-  assistCheckpoints: (sessionId) =>
-    invoke<AgentCheckpoint[]>('list_agent_checkpoints', { key: sessionId }),
-  assistRewindFiles: (request) => invoke<AgentRewindReport>('rewind_agent_files', { request }),
-  assistFiles: (root) => invoke<TerminalAssistFiles>('terminal_assist_files', { root }),
-  assistSkills: (workingDirectory) =>
-    invoke<TerminalAssistSkill[]>('terminal_assist_skills', { workingDirectory }),
-  assistCompact: (sessionId) => invoke<void>('terminal_assist_compact', { sessionId }),
-};

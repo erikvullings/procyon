@@ -1,5 +1,3 @@
-import { Channel, invoke } from '@tauri-apps/api/core';
-import { getCurrentWindow } from '@tauri-apps/api/window';
 import m, { type FactoryComponent, type Vnode, type VnodeDOM } from 'mithril';
 import { IconButton, ThemeManager, toast } from 'mithril-materialized';
 import packageJson from '../../package.json' with { type: 'json' };
@@ -189,7 +187,6 @@ import {
   type SyncProfileControllerContext,
 } from '../features/sync-profiles/sync-profile-controller';
 import { SyncProfilesDialog } from '../features/sync-profiles/sync-profiles-dialog';
-import { tauriTerminalClient } from '../features/terminal/terminal-client';
 import {
   TerminalDrawer,
   type TerminalModels,
@@ -685,9 +682,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     const serialized = JSON.stringify(spec);
     if (serialized === shellState.lastSentNativeMenuSpecJson) return;
     shellState.lastSentNativeMenuSpecJson = serialized;
-    void invoke('set_native_menu', { spec }).catch(() => {
-      // The native menu bar is cosmetic desktop chrome; a failed push shouldn't surface an error.
-    });
+    void shellState.client.windowHost.setNativeMenu(spec);
   }
 
   const nativeMenuDispatchContext: NativeMenuDispatchContext = {
@@ -791,7 +786,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     },
     performEditCommand: (command) => {
       replayEditCommand(command, document.activeElement, (unhandled) => {
-        void invoke('perform_native_edit_command', { command: unhandled }).catch(() => undefined);
+        void shellState.client.windowHost.performNativeEditCommand(unhandled);
       });
     },
   };
@@ -806,10 +801,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     if (event.buttons !== 1) return;
     event.preventDefault();
     if (event.detail === 2) {
-      void getCurrentWindow().toggleMaximize();
+      void shellState.client.windowHost.toggleMaximizeWindow();
       return;
     }
-    void getCurrentWindow().startDragging();
+    void shellState.client.windowHost.startWindowDragging();
   }
 
   const DEFAULT_SORT: readonly SortDescriptor[] = [
@@ -3797,7 +3792,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       disposeShellControllers = shellControllers.dispose;
       shellState.keybindingRuntime = attrs.runtime === 'http' ? 'browser' : 'desktop';
       shellState.runtimeKind = attrs.runtime;
-      shellState.windowTitleSink = dedupeWindowTitleSink(createWindowTitleSink(attrs.client));
+      shellState.windowTitleSink = dedupeWindowTitleSink(
+        createWindowTitleSink(attrs.client.windowHost),
+      );
       shellState.systemThemeQuery?.addEventListener(
         'change',
         settingsWiring.handleSystemThemeChange,
@@ -3840,31 +3837,22 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         })
         .catch(() => undefined);
       if (attrs.runtime === 'tauri') {
-        void invoke('set_window_decorations', { decorations: false }).catch(() => undefined);
-        if (!isWindowsTauriHost())
-          void invoke('initialize_window_handle')
-            .then(() => {
-              try {
-                // `new Channel()` synchronously reaches for `window.__TAURI_INTERNALS__` (unlike
-                // plain `invoke()` calls, which are async and turn a missing host into a rejected
-                // promise), so this needs its own guard for runtime:'tauri' test mounts with no
-                // real Tauri host behind them.
-                const nativeMenuActions = new Channel<{ id: string }>();
-                nativeMenuActions.onmessage = (event) => {
-                  dispatchNativeMenuAction(nativeMenuDispatchContext, event.id);
-                  m.redraw();
-                };
-                void invoke('subscribe_native_menu_actions', { channel: nativeMenuActions })
-                  .then(() => {
-                    shellState.nativeMenuChannelReady = true;
-                    m.redraw();
-                  })
-                  .catch(() => undefined);
-              } catch {
-                // No Tauri host available; the native menu bar is cosmetic desktop chrome.
-              }
-            })
-            .catch(() => undefined);
+        const windowHost = attrs.client.windowHost;
+        void windowHost
+          .initializeNativeWindow({ nativeMenuBar: !isWindowsTauriHost() })
+          .then(() => {
+            if (isWindowsTauriHost()) return undefined;
+            return windowHost
+              .subscribeNativeMenuActions((id) => {
+                dispatchNativeMenuAction(nativeMenuDispatchContext, id);
+                m.redraw();
+              })
+              .then(() => {
+                shellState.nativeMenuChannelReady = true;
+                m.redraw();
+              });
+          })
+          .catch(() => undefined);
       }
       void attrs.client
         .listPlugins()
@@ -4446,10 +4434,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                   spec: shellState.windowsNativeMenuSpec,
                   onAction: (id) => dispatchNativeMenuAction(nativeMenuDispatchContext, id),
                   onRole: (role) => {
-                    const win = getCurrentWindow();
-                    if (role === 'minimize') void win.minimize();
-                    if (role === 'zoom') void win.toggleMaximize();
-                    if (role === 'quit') void win.close();
+                    const windowHost = shellState.client.windowHost;
+                    if (role === 'minimize') void windowHost.minimizeWindow();
+                    if (role === 'zoom') void windowHost.toggleMaximizeWindow();
+                    if (role === 'quit') void windowHost.closeWindow();
                     if (role === 'about') {
                       shellState.aboutDialogOpen = true;
                       m.redraw();
@@ -4467,7 +4455,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                     {
                       type: 'button',
                       'aria-label': t('shell', 'minimize'),
-                      onclick: () => void getCurrentWindow().minimize(),
+                      onclick: () => void shellState.client.windowHost.minimizeWindow(),
                     },
                     windowControlIcon('M1 6.5h10'),
                   ),
@@ -4476,7 +4464,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                     {
                       type: 'button',
                       'aria-label': t('shell', 'maximize'),
-                      onclick: () => void getCurrentWindow().toggleMaximize(),
+                      onclick: () => void shellState.client.windowHost.toggleMaximizeWindow(),
                     },
                     windowControlIcon('M1.5 1.5h9v9h-9z'),
                   ),
@@ -4485,7 +4473,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                     {
                       type: 'button',
                       'aria-label': t('button', 'close'),
-                      onclick: () => void getCurrentWindow().close(),
+                      onclick: () => void shellState.client.windowHost.closeWindow(),
                     },
                     windowControlIcon('M1.5 1.5l9 9M10.5 1.5l-9 9'),
                   ),
@@ -5661,7 +5649,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 ),
                 tabKey: treeWiring.activeTerminalTabKey(),
                 location: activeDirectory()?.location,
-                client: tauriTerminalClient,
+                client: shellState.client.terminal,
+                agentFiles: shellState.client,
                 shellIntegration: shellState.currentSettings?.terminalShellIntegration ?? 'unset',
                 paneContext: terminalPaneContext,
                 listFolder: terminalFolderNames,

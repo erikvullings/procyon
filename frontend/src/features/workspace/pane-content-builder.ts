@@ -1522,6 +1522,7 @@ export function createPaneContentBuilder(
                             openExternalUrl: (url) => void client.openExternalUrl(url),
                             onNewTab: () => context.openNewTab?.(paneId),
                             mapClient: client,
+                            windowHost: client.windowHost,
                             ...(videoPosterDataUri === undefined ? {} : { videoPosterDataUri }),
                             quickLookAvailable,
                             onQuickLook: () =>

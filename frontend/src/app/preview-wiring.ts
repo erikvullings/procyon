@@ -405,7 +405,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     if (viewer === undefined) return;
     if (viewer.lightbox === true) {
       // Esc must give the window back its normal size, whatever tears the view down.
-      void leaveLightboxFullscreen(undefined);
+      void leaveLightboxFullscreen(undefined, shellState.client.windowHost);
       returnCursorToViewedEntry(paneId, resolvedTabId, viewer.state.entry);
     }
     viewer.controller.dispose();

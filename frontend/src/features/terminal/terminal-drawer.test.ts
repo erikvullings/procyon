@@ -1,8 +1,11 @@
 import m from 'mithril';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type {
+  TerminalAgentFilesClient,
+  TerminalClient,
+} from '../../api/client/file-manager-client';
 import type { FileApproval, LlmProfile } from '../../models';
 import type { TerminalAssistEvent } from './terminal-assist';
-import type { TerminalClient } from './terminal-client';
 import {
   folderLabel,
   handleTerminalKeyEvent,
@@ -930,9 +933,7 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
   let write: ReturnType<typeof vi.fn<TerminalClient['write']>>;
   let assist: ReturnType<typeof vi.fn<TerminalClient['assist']>>;
   let assistClose: ReturnType<typeof vi.fn<TerminalClient['assistClose']>>;
-  let decideFileApproval: ReturnType<
-    typeof vi.fn<NonNullable<TerminalClient['decideFileApproval']>>
-  >;
+  let decideFileApproval: ReturnType<typeof vi.fn<TerminalAgentFilesClient['decideFileApproval']>>;
   /** Resolves when the person has answered the approval the running request waits for. */
   let answered: Promise<void>;
   let echo: ((event: { type: 'output'; data: number[] }) => void) | undefined;
@@ -999,7 +1000,11 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
             close: vi.fn(async () => true),
             assist,
             assistClose,
+          },
+          agentFiles: {
             decideFileApproval,
+            listAgentCheckpoints: vi.fn(async () => []),
+            rewindAgentFiles: vi.fn(),
           },
           onToggle: vi.fn(),
           shellIntegration: 'disabled',
@@ -1035,7 +1040,7 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
     autoRunReadOnly = true;
     write = vi.fn<TerminalClient['write']>(async () => undefined);
     answered = new Promise<void>((resolve) => {
-      decideFileApproval = vi.fn<NonNullable<TerminalClient['decideFileApproval']>>(async () => {
+      decideFileApproval = vi.fn<TerminalAgentFilesClient['decideFileApproval']>(async () => {
         resolve();
         return true;
       });

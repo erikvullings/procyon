@@ -169,7 +169,7 @@ describe('TauriFileManagerClient', () => {
   it('sets the native window title and document title', async () => {
     setTitle.mockResolvedValue(undefined);
 
-    await new TauriFileManagerClient().setWindowTitle('Main · docs — Procyon');
+    await new TauriFileManagerClient().windowHost.setWindowTitle('Main · docs — Procyon');
 
     expect(setTitle).toHaveBeenCalledWith('Main · docs — Procyon');
     expect(document.title).toBe('Main · docs — Procyon');
@@ -180,7 +180,7 @@ describe('TauriFileManagerClient', () => {
     setTheme.mockResolvedValue(undefined);
     invoke.mockResolvedValue(undefined);
 
-    await new TauriFileManagerClient().setWindowChrome({
+    await new TauriFileManagerClient().windowHost.setWindowChrome({
       background: '#101010',
       foreground: '#eeeeee',
       theme: null,

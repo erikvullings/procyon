@@ -295,6 +295,8 @@ import { MockOperationClient } from './mock-operation-client';
 import { MockPluginClient } from './mock-plugin-client';
 import { MockSemanticClient } from './mock-semantic-client';
 import { directories, type MockFileManagerClientOptions } from './mock-shared';
+import { MockTerminalClient } from './mock-terminal-client';
+import { MockWindowHost } from './mock-window-host';
 import { MockWorkspaceClient } from './mock-workspace-client';
 
 export type {
@@ -313,6 +315,8 @@ export class MockFileManagerClient implements FileManagerClient {
   private readonly pluginClient: MockPluginClient;
   private readonly notesClient: MockNotesClient;
   private toolbarLayout: ToolbarLayout | undefined;
+  readonly windowHost = new MockWindowHost();
+  readonly terminal = new MockTerminalClient();
   constructor(options?: MockFileManagerClientOptions) {
     this.ctx = new MockContext(options);
     this.connectionClient = new MockConnectionClient(this.ctx);
@@ -335,9 +339,6 @@ export class MockFileManagerClient implements FileManagerClient {
   }
   get supportsAppDataRemoval(): boolean {
     return this.ctx.supportsAppDataRemoval;
-  }
-  setWindowTitle(title: string): Promise<void> {
-    return this.connectionClient.setWindowTitle(title);
   }
   openExternalUrl(url: string): Promise<void> {
     return this.connectionClient.openExternalUrl(url);

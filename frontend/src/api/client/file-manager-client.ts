@@ -4,7 +4,9 @@ import type { NotesClient } from './notes-client';
 import type { OperationClient } from './operation-client';
 import type { PluginClient } from './plugin-client';
 import type { SemanticClient } from './semantic-client';
+import type { TerminalClient } from './terminal-client';
 import type { ToolbarLayoutClient } from './toolbar-layout-client';
+import type { WindowHostClient } from './window-host-client';
 import type { WorkspaceClient } from './workspace-client';
 
 export type {
@@ -19,7 +21,9 @@ export type { NotesClient } from './notes-client';
 export type { OperationClient } from './operation-client';
 export type { PluginClient } from './plugin-client';
 export type { SemanticClient } from './semantic-client';
+export type { TerminalAgentFilesClient, TerminalClient, TerminalEvent } from './terminal-client';
 export type { ToolbarLayoutClient } from './toolbar-layout-client';
+export type { WindowHostClient } from './window-host-client';
 export type { WorkspaceClient } from './workspace-client';
 
 /**
@@ -41,5 +45,9 @@ export interface FileManagerClient
     PluginClient,
     NotesClient,
     ToolbarLayoutClient {
+  /** The host window (title, chrome, native menu, controls, full screen); see {@link WindowHostClient}. */
+  readonly windowHost: WindowHostClient;
+  /** The embedded terminal and its assistant; see {@link TerminalClient}. */
+  readonly terminal: TerminalClient;
   manageWatchedFolders(request: OrganizerRequest): Promise<OrganizerResponse>;
 }

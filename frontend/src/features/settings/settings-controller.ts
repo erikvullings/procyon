@@ -206,7 +206,7 @@ export function createSettingsController(context: SettingsControllerContext): Se
       if (background.length === 0) return;
       // 'auto' -> null lets the OS decide, matching the CSS @media fallback.
       const theme = context.getCurrentSettings()?.theme;
-      void context.getClient().setWindowChrome?.({
+      void context.getClient().windowHost.setWindowChrome({
         background,
         foreground: styles.getPropertyValue('--fm-text').trim(),
         theme: theme === undefined || theme === 'auto' ? null : THEMES[theme].base,
