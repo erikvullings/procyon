@@ -704,17 +704,19 @@ async fn compact_if_needed(
         ),
         None => false,
     };
-    if !due && !fm_agent::needs_compaction(&messages, MAX_PROMPT_BYTES) {
+    if !fm_agent::compaction_due(&messages, MAX_PROMPT_BYTES, due) {
         return conversation;
     }
-    on_event(ChatReplyEventDto::Progress {
-        text: "Summarising the earlier conversation".to_owned(),
-    });
     let side_calls = ModelSideCalls::new(generator, cancellation.clone()).await;
     let outcome =
-        fm_agent::compact_when(&messages, MAX_PROMPT_BYTES, due, &side_calls, &|_| {}).await;
+        fm_agent::compact_history(&messages, MAX_PROMPT_BYTES, due, &side_calls, &mut || {
+            on_event(ChatReplyEventDto::Progress {
+                text: fm_agent::COMPACTION_PROGRESS.to_owned(),
+            });
+        })
+        .await;
     let step = match outcome {
-        Ok(Some(compaction)) => {
+        fm_agent::CompactionOutcome::Compacted(compaction) => {
             // The cut is at one of the person's messages; it maps to that saved message.
             let Some(&covered) = origins.get(compaction.covered) else {
                 return conversation;
@@ -744,9 +746,11 @@ async fn compact_if_needed(
             });
             return updated;
         }
-        Ok(None) => return conversation,
-        Err(_) if cancellation.is_cancelled() => return conversation,
-        Err(_) => "Could not summarise the earlier conversation; its oldest part is left out",
+        fm_agent::CompactionOutcome::NotNeeded => return conversation,
+        fm_agent::CompactionOutcome::Failed if cancellation.is_cancelled() => {
+            return conversation;
+        }
+        fm_agent::CompactionOutcome::Failed => fm_agent::COMPACTION_FAILED,
     };
     on_event(ChatReplyEventDto::Step {
         text: step.to_owned(),

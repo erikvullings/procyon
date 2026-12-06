@@ -112,8 +112,9 @@ pub use self::checkpoint::{
     RewindConflict, RewindFiles, RewindReport, rewind,
 };
 pub use self::compact::{
-    COMPACT_AT_PERCENT, COMPACTED_INTRO, Compaction, KEEP_AFTER_COMPACTING_PERCENT, compact,
-    compact_when, compaction_cut, needs_compaction, summarize_conversation,
+    COMPACT_AT_PERCENT, COMPACTED_INTRO, COMPACTION_FAILED, COMPACTION_PROGRESS, Compaction,
+    CompactionOutcome, KEEP_AFTER_COMPACTING_PERCENT, compact, compact_history, compact_when,
+    compaction_cut, compaction_due, needs_compaction, summarize_conversation,
 };
 pub use self::custom::{CustomEntry, CustomKind, MAX_CUSTOM_BYTES, discover_custom};
 pub use self::edit::{
