@@ -18,8 +18,10 @@ use serde_json::Value;
 use thiserror::Error;
 
 use crate::change::FileChange;
+use crate::edit::EditMatch;
 use crate::footprint::{Footprint, Scope, normalize_footprint_path};
 use crate::notes::NotesAccess;
+use crate::outcome::CallOutcome;
 use crate::policy::ToolClass;
 use crate::skills::SkillCatalogue;
 use crate::store::StoreHandle;
@@ -36,6 +38,10 @@ pub struct ToolOutput {
     /// [`TurnEvent::FileChanged`](crate::TurnEvent::FileChanged) and never shows them to the
     /// model, whose view of the change is `text`.
     pub changes: Vec<FileChange>,
+    /// How the call ended, for the host (task 0408); the model sees only `text`.
+    pub kind: CallOutcome,
+    /// How an applied edit matched, for the host.
+    pub edit_tier: Option<EditMatch>,
 }
 
 impl ToolOutput {
@@ -45,7 +51,23 @@ impl ToolOutput {
             step: step.into(),
             text: text.into(),
             changes: Vec::new(),
+            kind: CallOutcome::Ok,
+            edit_tier: None,
         }
+    }
+
+    /// The same output, classified as `kind`.
+    #[must_use]
+    pub fn with_kind(mut self, kind: CallOutcome) -> Self {
+        self.kind = kind;
+        self
+    }
+
+    /// The same output, reporting that an edit matched at `tier`.
+    #[must_use]
+    pub fn with_edit_tier(mut self, tier: EditMatch) -> Self {
+        self.edit_tier = Some(tier);
+        self
     }
 
     /// The same output reporting that it changed `change`.
@@ -57,7 +79,16 @@ impl ToolOutput {
 
     /// An error for the model, prefixed so it reads as one.
     pub fn error(step: impl Into<String>, message: impl std::fmt::Display) -> Self {
-        Self::new(step, format!("Error: {message}"))
+        Self::new(step, format!("Error: {message}")).with_kind(CallOutcome::Failed)
+    }
+
+    /// An error for the model that the host can tell from other failures.
+    pub fn error_of(
+        kind: CallOutcome,
+        step: impl Into<String>,
+        message: impl std::fmt::Display,
+    ) -> Self {
+        Self::error(step, message).with_kind(kind)
     }
 }
 
@@ -79,6 +110,15 @@ impl<I> ToolOutcome<I> {
     /// An error for the model.
     pub fn error(step: impl Into<String>, message: impl std::fmt::Display) -> Self {
         Self::Output(ToolOutput::error(step, message))
+    }
+
+    /// An error for the model that the host can tell from other failures.
+    pub fn error_of(
+        kind: CallOutcome,
+        step: impl Into<String>,
+        message: impl std::fmt::Display,
+    ) -> Self {
+        Self::Output(ToolOutput::error_of(kind, step, message))
     }
 
     /// The same outcome with its interrupt converted.
@@ -543,7 +583,8 @@ where
         });
         match decoded {
             Ok(args) => self.0.run_typed(ctx, args).await,
-            Err(error) => ToolOutcome::error(
+            Err(error) => ToolOutcome::error_of(
+                CallOutcome::InvalidArguments,
                 format!("Could not call {}", self.0.name()),
                 format!(
                     "invalid arguments for {}: {error}. Arguments: {}",

@@ -261,6 +261,7 @@ async fn turn_with(host: &mut ScriptedModel, harness: &Harness, options: &TurnOp
             | TurnEvent::SourceNote(_)
             | TurnEvent::Hook(_)
             | TurnEvent::Usage(_)
+            | TurnEvent::Call(_)
             | TurnEvent::LoopStopped(_) => None,
         })
         .collect();
@@ -346,7 +347,7 @@ async fn a_tool_result_goes_back_to_the_model_until_it_answers() {
     let shown: Vec<_> = run
         .events
         .iter()
-        .filter(|event| !matches!(event, TurnEvent::Usage(_)))
+        .filter(|event| !matches!(event, TurnEvent::Usage(_) | TurnEvent::Call(_)))
         .cloned()
         .collect();
     assert_eq!(
@@ -686,7 +687,12 @@ async fn what_a_running_tool_reports_is_shown_before_its_step() {
     let shown: Vec<&TurnEvent> = run
         .events
         .iter()
-        .filter(|event| !matches!(event, TurnEvent::Line(_) | TurnEvent::Usage(_)))
+        .filter(|event| {
+            !matches!(
+                event,
+                TurnEvent::Line(_) | TurnEvent::Usage(_) | TurnEvent::Call(_)
+            )
+        })
         .collect();
     // Both calls run together and report while running; their steps follow, in call order.
     let (reports, steps) = shown.split_at(2);
@@ -1773,3 +1779,5 @@ async fn every_model_call_reports_its_usage_and_the_turns_total() {
         }
     );
 }
+
+mod call_outcomes;

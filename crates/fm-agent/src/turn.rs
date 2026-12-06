@@ -24,6 +24,7 @@ use crate::change::FileChange;
 use crate::footprint::{Footprint, Scope};
 use crate::hooks::{AfterTool, BeforeTool, Hook, HookCall, OnPrompt, TurnEndInfo};
 use crate::message::ToolCallRecord;
+use crate::outcome::{CallOutcome, CallReport};
 use crate::output::OutputHandle;
 use crate::policy::{CallFacts, PermissionRequest, Policy, Verdict};
 use crate::registry::{ParsedCall, ToolRegistry};
@@ -75,6 +76,9 @@ pub enum TurnEvent {
     Line(String),
     /// A tool ran; its step line.
     Step(String),
+    /// A call finished, or was skipped, with its typed outcome (task 0408). Reported for every
+    /// call the model made, beside the [`Step`](Self::Step) line of those that ran.
+    Call(CallReport),
     /// What a tool that is still running is doing (see [`ToolContext::report`]). Each report
     /// replaces the one before; the tool's [`Step`](Self::Step) replaces the last.
     Progress(String),
@@ -733,26 +737,35 @@ where
             .await
             {
                 for skipped in std::iter::once(&record).chain(&after_records) {
-                    host.push_result(skipped, &options.skipped_calls_message);
+                    push_skipped(host, on_event, skipped, &options.skipped_calls_message);
                 }
                 return Ok(Finish::Turn(end));
             }
             match (output.check)(&call.args) {
                 Ok(value) => {
-                    host.push_result(&record, "Final answer received.");
+                    push_result(
+                        host,
+                        on_event,
+                        &record,
+                        "Final answer received.",
+                        CallOutcome::Ok,
+                    );
                     for skipped in &after_records {
-                        host.push_result(skipped, crate::message::NOT_RUN_RESULT);
+                        push_skipped(host, on_event, skipped, crate::message::NOT_RUN_RESULT);
                     }
                     return Ok(Finish::Output(value));
                 }
                 Err(problem) => {
-                    host.push_result(
+                    push_result(
+                        host,
+                        on_event,
                         &record,
                         &format!(
                             "Error: invalid final answer: {problem}. Call {} again with the \
                              problem fixed ({}).",
                             output.name, output.hint
                         ),
+                        CallOutcome::InvalidArguments,
                     );
                     reprompts += 1;
                     if let Some(end) = run_calls(
@@ -783,6 +796,35 @@ where
         deliver_steering(host, on_event);
     }
     Ok(Finish::Turn(TurnEnd::StepLimit))
+}
+
+/// Records `text` as the result of `record` and reports the call.
+fn push_result<H: TurnHost>(
+    host: &mut H,
+    on_event: &mut (dyn FnMut(TurnEvent) + Send),
+    record: &ToolCallRecord,
+    text: &str,
+    outcome: CallOutcome,
+) {
+    host.push_result(record, text);
+    on_event(TurnEvent::Call(CallReport {
+        call: record.clone(),
+        outcome,
+        duration: Duration::ZERO,
+        result: text.to_owned(),
+        result_bytes: text.len(),
+        edit_tier: None,
+    }));
+}
+
+/// Records `text` as the result of a call that never ran, and reports it as skipped.
+fn push_skipped<H: TurnHost>(
+    host: &mut H,
+    on_event: &mut (dyn FnMut(TurnEvent) + Send),
+    record: &ToolCallRecord,
+    text: &str,
+) {
+    push_result(host, on_event, record, text, CallOutcome::Skipped);
 }
 
 /// Gives the model what the person sent meanwhile; whether there was anything.
@@ -911,7 +953,7 @@ where
         if host.is_cancelled() {
             // The calls that never ran still need their results.
             for (_, record, _) in std::iter::once(first).chain(pending) {
-                host.push_result(&record, crate::message::NOT_RUN_RESULT);
+                push_skipped(host, on_event, &record, crate::message::NOT_RUN_RESULT);
             }
             return Some(TurnEnd::Cancelled);
         }
@@ -921,8 +963,16 @@ where
                 "Stopped after repeated calls to {} returned the same result.",
                 first.1.name
             );
-            for (_, record, _) in std::iter::once(first).chain(pending) {
-                host.push_result(&record, crate::message::NOT_RUN_RESULT);
+            let (_, refused, _) = first;
+            push_result(
+                host,
+                on_event,
+                &refused,
+                crate::message::NOT_RUN_RESULT,
+                CallOutcome::RepeatLimit,
+            );
+            for (_, record, _) in pending {
+                push_skipped(host, on_event, &record, crate::message::NOT_RUN_RESULT);
             }
             host.push_note(&note);
             on_event(TurnEvent::LoopStopped(note.clone()));
@@ -952,12 +1002,14 @@ where
             }
         }
         let outcomes = run_batch(ctx, options, batch, on_event).await;
-        for ((outcome, record), key) in outcomes.into_iter().zip(keys) {
+        for ((outcome, record, duration), key) in outcomes.into_iter().zip(keys) {
             match outcome {
                 ToolOutcome::Output(ToolOutput {
                     step,
                     text,
                     changes,
+                    kind,
+                    edit_tier,
                 }) => {
                     on_event(TurnEvent::Step(step));
                     for change in changes {
@@ -970,19 +1022,35 @@ where
                         result.push_str(REPEAT_WARNING);
                     }
                     host.push_result(&record, &result);
+                    on_event(TurnEvent::Call(CallReport {
+                        call: record,
+                        outcome: kind,
+                        duration,
+                        result_bytes: result.len(),
+                        result,
+                        edit_tier,
+                    }));
                 }
                 ToolOutcome::Interrupt(interrupt) if stop.is_none() => {
+                    on_event(TurnEvent::Call(CallReport {
+                        call: record.clone(),
+                        outcome: CallOutcome::Interrupted,
+                        duration,
+                        result: String::new(),
+                        result_bytes: 0,
+                        edit_tier: None,
+                    }));
                     stop = Some((record, interrupt));
                 }
                 // Only one call stops the turn; a second one is skipped.
                 ToolOutcome::Interrupt(_) => {
-                    host.push_result(&record, &options.skipped_calls_message);
+                    push_skipped(host, on_event, &record, &options.skipped_calls_message);
                 }
             }
         }
         if let Some((call, interrupt)) = stop {
             for (_, record, _) in pending {
-                host.push_result(&record, &options.skipped_calls_message);
+                push_skipped(host, on_event, &record, &options.skipped_calls_message);
             }
             return Some(TurnEnd::Interrupted { call, interrupt });
         }
@@ -997,7 +1065,7 @@ async fn run_batch<I: Send + 'static>(
     options: &TurnOptions,
     batch: Vec<Scheduled<I>>,
     on_event: &mut (dyn FnMut(TurnEvent) + Send),
-) -> Vec<(ToolOutcome<I>, ToolCallRecord)> {
+) -> Vec<(ToolOutcome<I>, ToolCallRecord, Duration)> {
     let (sender, mut reports) = mpsc::unbounded::<Report>();
     let progress_sender = sender.clone();
     let report = move |text: String| {
@@ -1016,13 +1084,16 @@ async fn run_batch<I: Send + 'static>(
     let mut work = pin!(
         stream::iter(batch)
             .map(|(call, record, footprint)| async move {
+                let started = std::time::Instant::now();
                 let outcome = match footprint {
                     Ok(_) => run_permitted(call_ctx, options, call).await,
-                    Err(refusal) => {
-                        ToolOutcome::error(format!("Could not run {}", record.name), refusal)
-                    }
+                    Err(refusal) => ToolOutcome::error_of(
+                        CallOutcome::Denied,
+                        format!("Could not run {}", record.name),
+                        refusal,
+                    ),
                 };
-                (outcome, record)
+                (outcome, record, started.elapsed())
             })
             .buffered(options.max_concurrent_calls.max(1))
             .collect::<Vec<_>>()
@@ -1087,7 +1158,8 @@ async fn run_permitted<I: Send + 'static>(
                 None => false,
             };
             if !allowed {
-                return ToolOutcome::error(
+                return ToolOutcome::error_of(
+                    CallOutcome::Declined,
                     format!("Not allowed: {}", call.name),
                     format!(
                         "the person did not allow {}. Do not try again. Stop and wait for their \
@@ -1099,7 +1171,8 @@ async fn run_permitted<I: Send + 'static>(
             true
         }
         Verdict::Deny(reason) => {
-            return ToolOutcome::error(
+            return ToolOutcome::error_of(
+                CallOutcome::Denied,
                 format!("Not allowed: {}", call.name),
                 format!("{} is not allowed: {reason}. Do not try again.", call.name),
             );

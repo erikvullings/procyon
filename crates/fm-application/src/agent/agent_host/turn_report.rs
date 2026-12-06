@@ -3,7 +3,9 @@
 //! reduced to what a host decides on. A host supplies a [`TurnSink`] that draws events in its own
 //! DTOs and matches [`TurnOutcome`]; it no longer matches [`TurnEvent`] or [`TurnEnd`] itself.
 
-use fm_agent::{FileApproval, FileChange, ToolCallRecord, TurnEnd, TurnEvent, TurnHost};
+use fm_agent::{
+    CallReport, FileApproval, FileChange, ToolCallRecord, TurnEnd, TurnEvent, TurnHost, UsageReport,
+};
 
 use super::{AgentSession, RunScope, STEP_LIMIT_ANSWER};
 use crate::agent::chat_generator::ChatGenerator;
@@ -23,6 +25,11 @@ pub(crate) trait TurnSink: Send {
     fn approval(&mut self, approval: &FileApproval);
     /// A file the turn changed.
     fn file_changed(&mut self, change: &FileChange);
+    /// A tool call finished with its typed outcome (task 0408). Hosts that only show step lines
+    /// ignore it.
+    fn call(&mut self, _report: &CallReport) {}
+    /// A model call finished: what it used (task 0398).
+    fn usage(&mut self, _report: &UsageReport) {}
 }
 
 /// The step lines of a turn, kept with its reply.
@@ -125,7 +132,11 @@ impl<'t, I: From<fm_agent::NoteProposal> + Send + 'static> AgentSession<'t, I> {
                 TurnEvent::Approval(approval) => sink.approval(&approval),
                 TurnEvent::FileChanged(change) => sink.file_changed(&change),
                 // Counted for the line kept with the reply (task 0398).
-                TurnEvent::Usage(report) => tally.add(&report),
+                TurnEvent::Usage(report) => {
+                    tally.add(&report);
+                    sink.usage(&report);
+                }
+                TurnEvent::Call(report) => sink.call(&report),
             })
             .await?;
         if let Some(line) = tally.line() {
