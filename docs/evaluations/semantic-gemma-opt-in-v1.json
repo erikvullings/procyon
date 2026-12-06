@@ -2,30 +2,30 @@
   "schemaVersion": 1,
   "decision": "go",
   "repository": "erikvullings/procyon",
-  "releaseTag": "semantic-v0.7.11-auto.121",
-  "qualificationRunId": 46318880383,
-  "sourceRevision": "41f23a6dbf64a93925b26b16d4823cf972e1c97e",
-  "releaseCandidateFingerprint": "sha256:b5c09e7a91dedac900098b967fb48cc9e7b709e02d074b8edd92f8eab002a632",
+  "releaseTag": "semantic-v0.7.12-auto.141",
+  "qualificationRunId": 47681696351,
+  "sourceRevision": "abc56bad213221d4a3d6468983cf164776f24f74",
+  "releaseCandidateFingerprint": "sha256:5b31a42bede3a5a42e395f685fe7933d32519a0a8bd83142f86574f4b36fd77c",
   "targets": {
     "linux-aarch64": {
-      "catalogRevision": "procyon-linux-aarch64-0.8.0-4-7fe6e708243f1b65e869325b353b4e37",
-      "catalogSha256": "ff3880cfa9870d5d3bdd119edec2abd7e030afc434822f5eee1f94435b89e96f",
-      "signatureSha256": "e4e9f3f06b8d71d8769fb27e9777742e31df54ff2c3c5b68724baf96ea599cdc"
+      "catalogRevision": "procyon-linux-aarch64-0.8.0-11-2f228a6b520333384c14677532202b3e",
+      "catalogSha256": "4f81191e58c08c5019ec06d4203c706b3bf88dbf5bf45454cbd6829d1993828f",
+      "signatureSha256": "9a2b739c8c58f44c7b71110e0aa6b01da33358a4de1a55e5ab57313f76e74d9a"
     },
     "linux-x86_64": {
-      "catalogRevision": "procyon-linux-x86_64-0.8.0-4-6f976ebe6f6f036559c1462f8e68ccf0",
-      "catalogSha256": "538dbb9d09c37273e3d9fe7b030c558c3225c672db980305ce900e9d15bc20d0",
-      "signatureSha256": "a74b2b1173625afe38f7249868b8fee4163c26f689d8900d3c6bd31b3abaf85e"
+      "catalogRevision": "procyon-linux-x86_64-0.8.0-11-8819366537a359c8113341dc7c997119",
+      "catalogSha256": "c8bf6854ffbe98b9daba6c65d142b6b81f2049d1c4c8be41feb2c2a163d1263a",
+      "signatureSha256": "c18ebf9be8cbb6322ea4089721ddc75bd92756c9b789d9503463d94901391a8e"
     },
     "macos-aarch64": {
-      "catalogRevision": "procyon-macos-aarch64-0.8.0-4-20cf6ed03ba6615d34a28a76c96e1d4b",
-      "catalogSha256": "2627243a2b8eb9ff05a52dee4ec573d1b5ad34a1534046d0f43917abedf381db",
-      "signatureSha256": "be7dfbd603a693b8c88b87a1ff9a596fcdcb99eb0c484e9429e92f17cd7d7694"
+      "catalogRevision": "procyon-macos-aarch64-0.8.0-11-5fdc2f65a18aa23c0cbc28062ca96b4e",
+      "catalogSha256": "fdeef7962bc065a3055e933f80f843e92b8ff27d8e124a94da15a743f19a4927",
+      "signatureSha256": "d4438c48fbaf6872654d3e298fa8baada00e1deedb60cc35babc0db0c454667b"
     },
     "windows-x86_64": {
-      "catalogRevision": "procyon-windows-x86_64-0.8.0-4-1ff11367247b32f51db5a363c62c5efa",
-      "catalogSha256": "e99457992bc9567cf4e0c7e57310f4618fb123570fbe3d2bd66fc556ac1ebe31",
-      "signatureSha256": "ea8dcfa0a7948d42ec078a9a097ee694401114da4b63372cef0992fbcb45a3ac"
+      "catalogRevision": "procyon-windows-x86_64-0.8.0-11-26b262fbb24f2f43338641fc44bb762e",
+      "catalogSha256": "c0cec2bf9d44b5a0c60fd08ba424b176f0929cfbc69c87822647f29d460588d5",
+      "signatureSha256": "beb5fcf00822735d5386119107ba3390154e03fb9b8472e585825aa12eca51df"
     }
   },
   "optInGemma": {
@@ -33,7 +33,7 @@
     "candidateDecision": "noGo",
     "qualificationStatus": "not-five-gate-qualified",
     "modelRevision": "914f7f89142e33e77833254d9c9b90c3cef7303b",
-    "candidateManifestSha256": "6f724626e233790f6b02f697a063ccce282ad92fa651fe84d1eaa90e7b6694c1",
+    "candidateManifestSha256": "a57a46f88673f916acdbde62545e9ee01001a563ea35513773700c2210088ad4",
     "approvedBy": "erikvullings",
     "approvedAt": "2026-11-19T19:17:50Z",
     "acceptedLimitations": [
