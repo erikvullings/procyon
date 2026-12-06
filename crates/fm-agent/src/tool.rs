@@ -172,10 +172,11 @@ pub trait SkillDocuments: Send + Sync {
 }
 
 /// Capabilities a host adds without the harness knowing them (task 0384): one value per type,
-/// read back with [`ToolContext::get`]. The slots of [`ToolContext`] stay for the capabilities
-/// the harness itself ships tools for (files, notes, skills, side model, changes, web, commands,
-/// sources); a new one (LSP, git, semantic search) goes here or, when only its own tools need it,
-/// straight into the tool's constructor (`Arc<dyn …>`, since registries are built per request).
+/// read back with [`ToolContext::get`]. This is where every new capability goes (LSP, git,
+/// semantic search); [`ToolContext`] keeps typed slots only for what the loop or the permission
+/// policy must read before a call (ADR 0013). When only one tool pack needs a capability, it can
+/// go straight into the pack's constructor (`Arc<dyn …>`, since registries are built per
+/// request).
 #[derive(Clone, Default)]
 pub struct Extensions {
     values: HashMap<TypeId, Arc<dyn Any + Send + Sync>>,
@@ -220,6 +221,11 @@ impl MissingCapability {
 
 /// What tools may use during one request. Every capability is optional: a tool whose capability
 /// is missing tells the model so.
+///
+/// **Do not add a slot for a new capability.** Put it in [`Extensions`]. A typed slot is only for
+/// what [`run_turn`](crate::run_turn) or the permission policy must read before a call (a gate,
+/// or a channel the loop sets for each call); see `docs/decisions/0013-tool-capability-
+/// injection.md`. The slots below are a closed set, which a test enforces.
 #[derive(Clone, Copy)]
 pub struct ToolContext<'a> {
     /// The skills of this request.
@@ -659,5 +665,62 @@ mod extension_tests {
         assert!(missing.to_string().ends_with("is not available here."));
         let outcome: ToolOutcome<()> = missing.outcome();
         assert!(format!("{outcome:?}").contains("not available"));
+    }
+}
+
+#[cfg(test)]
+mod slot_tests {
+    /// The slots of `ToolContext`, by kind (ADR 0013). A new capability is an `Extensions` value,
+    /// not a slot: add to this list only when the loop or the policy must read it before a call.
+    const SLOTS: &[&str] = &[
+        // Loop-owned: set by `run_turn` for each call.
+        "progress",
+        "approvals",
+        "approved",
+        // Gates the policy decides on.
+        "permission_gate",
+        "source_gate",
+        "changes",
+        "web",
+        "commands",
+        // Core capabilities the harness ships tools for.
+        "skills",
+        "notes",
+        "files",
+        "documents",
+        "side_model",
+        // Grandfathered; they move to `Extensions` when something else touches them.
+        "sub_agents",
+        "plan",
+        // The escape hatch.
+        "extensions",
+    ];
+
+    fn declared_slots() -> Vec<String> {
+        let source = include_str!("tool.rs");
+        let start = source.find("pub struct ToolContext<'a> {").unwrap();
+        let body = &source[start..];
+        let body = &body[..body.find("\n}\n").unwrap()];
+        body.lines()
+            .map(str::trim)
+            .filter(|line| !line.starts_with("//"))
+            .skip(1)
+            .filter_map(|line| line.strip_prefix("pub "))
+            .filter_map(|line| line.split(':').next())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    #[test]
+    fn tool_context_slots_are_a_closed_set() {
+        let mut declared = declared_slots();
+        declared.sort();
+        let mut expected: Vec<String> = SLOTS.iter().map(|slot| (*slot).to_owned()).collect();
+        expected.sort();
+        assert_eq!(
+            declared, expected,
+            "ToolContext slots changed. A new capability belongs in `Extensions`, not in a slot; \
+             see docs/decisions/0013-tool-capability-injection.md before editing this list."
+        );
     }
 }

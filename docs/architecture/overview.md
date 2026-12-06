@@ -127,6 +127,10 @@ and pure planner, emits at most eight stable source searches, and reports expans
 bounds. See
 [ADR 0012](../decisions/0012-structured-knowledge-search.md).
 
+Tools reach capabilities through `fm_agent::ToolContext`: a new capability is an `Extensions`
+value, and a typed slot is only for what the loop or the permission policy must read before a call
+([ADR 0013](../decisions/0013-tool-capability-injection.md)).
+
 `fm-application::knowledge_dsl` is a pure, LLM-free rule-based layer above those canonical models.
 It parses a small `field: value` DSL (multiline or compact, quoted values, repeated fields, and
 documented aliases) into a typed `KnowledgeQueryDraft`, and separately recognizes common
