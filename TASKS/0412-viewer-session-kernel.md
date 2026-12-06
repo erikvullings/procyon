@@ -1,6 +1,6 @@
 # 0412 Viewer-session kernel and structured-source readers
 
-Status: in progress
+Status: done
 Priority: medium
 Subsystem: backend
 Depends on: none
@@ -31,4 +31,17 @@ enforced by a semaphore in docx/pptx and a pending counter in sqlite. `structure
 - Dropping the last clone of a viewer's registry cancels the sessions it still holds.
 
 ## Agent Notes
-- Part 1 (kernel and migration of all four viewers) done; see below for part 2.
+- Done. Part 1: kernel and migration of all four viewers (tests: cap, close-and-cancel, drop-cancel,
+  slot reservation, `CancelGuard`; structured cap test). Part 2: `StructuredSource` (async trait:
+  `open`, `index`, `read_rows`, `update`) with `DelimitedSource`, `NdjsonSource`, `JsonSource`,
+  `SpreadsheetSource` in `structured_view/{delimited,json,spreadsheet}.rs`; `source_for` is the
+  single `match` on the format (was four, plus ad hoc `== Excel` checks). The workbook fallback
+  (over budget) is a `SpreadsheetSource` open that returns `ExternalFallback`.
+- New tests open each format through the service (CSV rows past the sample, TSV default, NDJSON
+  line count, JSON windows, update rejected for NDJSON); none existed before for open/read.
+- Not moved: per-session mutable state (`delimiter`, `has_header`, `workbook`, `progress`) still
+  lives in `Session`, so the sources read it from there. A fuller split would put that state in
+  each source; deferred as it touches every indexer.
+- Behaviour changes: structured view cap 16 (new); a `delimiter` on a non-delimited open is now
+  ignored instead of echoed in the response; rejection text for the caps is uniform.
+- Windows CI not run; the new tests derive paths from a temp dir.
