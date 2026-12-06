@@ -178,3 +178,66 @@
 .fm-grid-tile.fm-selected-tile .fm-grid-tile-caption {
   color: var(--fm-selected-row-text);
 }
+
+.fm-timeline-bar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--fm-border);
+  background: var(--fm-surface-muted, var(--fm-surface));
+  font-size: 12px;
+}
+
+.fm-timeline-group {
+  display: inline-flex;
+  flex: 0 0 auto;
+}
+
+.fm-timeline-option,
+.fm-timeline-step,
+.fm-timeline-chip {
+  padding: 2px 8px;
+  border: 1px solid var(--fm-border);
+  background: transparent;
+  color: var(--fm-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.fm-timeline-option + .fm-timeline-option {
+  border-inline-start: 0;
+}
+
+.fm-timeline-option[aria-pressed="true"],
+.fm-timeline-chip[aria-current="true"] {
+  background: var(--fm-cursor-row-background, var(--fm-accent));
+  color: var(--fm-cursor-row-text, var(--fm-text));
+}
+
+.fm-timeline-step:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.fm-timeline-option:focus-visible,
+.fm-timeline-step:focus-visible,
+.fm-timeline-chip:focus-visible {
+  outline: 2px solid var(--fm-focus-ring, currentColor);
+  outline-offset: 1px;
+}
+
+/* One chip per occupied bucket, scrolled sideways when there are many. */
+.fm-timeline-strip {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.fm-timeline-chip {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}

@@ -1733,6 +1733,18 @@ export const nl = {
   },
   photoGrouping: {
     unknownDate: 'Onbekende datum',
+    weekOf: 'Week van {date}',
+    timeline: 'Tijdlijn',
+    groupBy: 'Groeperen op',
+    dateUsed: 'Gebruikte datum',
+    previousPeriod: 'Vorige periode',
+    nextPeriod: 'Volgende periode',
+    granularity_day: 'Dag',
+    granularity_week: 'Week',
+    granularity_month: 'Maand',
+    granularity_year: 'Jaar',
+    axis_modified: 'Gewijzigd',
+    axis_created: 'Aangemaakt',
   },
   imageMeta: {
     size: 'Grootte',

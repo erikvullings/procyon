@@ -94,6 +94,7 @@ import {
 import type { FileTagsLoader } from '../directory-table/file-tags-loader';
 import type { FinderTagsLoader } from '../directory-table/finder-tags-loader';
 import type { NativeIconLoader } from '../directory-table/native-icon-loader';
+import type { TimelineAxis, TimelineGranularity } from '../directory-table/photo-grouping';
 import type { GridPictureInfo } from '../directory-table/picture-info';
 import { pictureTooltip } from '../directory-table/picture-tooltip';
 import type { ThumbnailLoader, ThumbnailViewport } from '../directory-table/thumbnail-loader';
@@ -793,6 +794,8 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
   let selectionMask = DEFAULT_SELECTION_MASK;
   let selectionMaskNeedsFocus = false;
   let photoModeByTab = new Map<TabId, boolean>();
+  /** Photo mode's grouping and date per tab (task 0313); a tab with no entry groups by modified day. */
+  let timelineByTab = new Map<TabId, { granularity: TimelineGranularity; axis: TimelineAxis }>();
   let typeaheadPath: string | undefined;
   let visibleSearchEntryIndices: readonly number[] | undefined;
   /** The pane's own `section.fm-pane` DOM node - the actual keyboard target (`onkeydown` is bound
@@ -2484,6 +2487,14 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                   iconSize: attrs.tableConfig.iconSize ?? 'medium',
                   folderThumbnails: attrs.tableConfig.folderThumbnails ?? 'off',
                   photoMode: photoModeByTab.get(attrs.activeTabId) === true,
+                  timelineGranularity: timelineByTab.get(attrs.activeTabId)?.granularity ?? 'day',
+                  timelineAxis: timelineByTab.get(attrs.activeTabId)?.axis ?? 'modified',
+                  onTimelineChange: (granularity: TimelineGranularity, axis: TimelineAxis) => {
+                    const next = new Map(timelineByTab);
+                    next.set(attrs.activeTabId, { granularity, axis });
+                    timelineByTab = next;
+                    m.redraw();
+                  },
                 })
               : m(DirectoryTable, {
                   ...sharedListAttrs,

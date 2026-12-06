@@ -20,6 +20,7 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'git.pull': 'all',
   'git.push': 'all',
   'git.branches': ['nl', 'de', 'fr'],
+  'photoGrouping.granularity_week': ['nl'],
   'operation.kindGitPull': 'all',
   'operation.kindGitPush': 'all',
   'advancedFilter.namePlaceholder': 'all',

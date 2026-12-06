@@ -305,5 +305,62 @@ describe('DirectoryGrid', () => {
       expect(headers).toHaveLength(1);
       expect(headers[0]?.textContent).toBe('Unknown date');
     });
+
+    describe('timeline bar (task 0313)', () => {
+      const spread = [
+        entry({ id: 'a', name: 'a.png', modifiedAt: '2026-08-30T09:00:00.000Z' }),
+        entry({ id: 'b', name: 'b.png', modifiedAt: '2026-07-02T09:00:00.000Z' }),
+        entry({ id: 'c', name: 'c.png', modifiedAt: '2026-08-01T09:00:00.000Z' }),
+      ];
+
+      it('has no bar outside photo mode', () => {
+        mount({ state: { type: 'loaded' }, source: entryArraySource(spread) });
+        expect(root.querySelector('.fm-timeline-bar')).toBeNull();
+      });
+
+      it('groups by the chosen granularity and offers one chip per occupied bucket', () => {
+        mount({
+          state: { type: 'loaded' },
+          source: entryArraySource(spread),
+          photoMode: true,
+          timelineGranularity: 'month',
+        });
+        expect(root.querySelectorAll('.fm-grid-day-header')).toHaveLength(2);
+        const chips = [...root.querySelectorAll('.fm-timeline-chip')].map((c) => c.textContent);
+        expect(chips).toEqual(['2026-08', '2026-07']);
+        expect(root.querySelector('.fm-timeline-chip[aria-current="true"]')?.textContent).toBe(
+          '2026-08',
+        );
+      });
+
+      it('reports the new granularity and date when an option is pressed', () => {
+        const onTimelineChange = vi.fn();
+        mount({
+          state: { type: 'loaded' },
+          source: entryArraySource(spread),
+          photoMode: true,
+          onTimelineChange,
+        });
+        const options = [...root.querySelectorAll<HTMLButtonElement>('.fm-timeline-option')];
+        options.find((option) => option.textContent === 'Year')?.click();
+        expect(onTimelineChange).toHaveBeenCalledWith('year', 'modified');
+        options.find((option) => option.textContent === 'Created')?.click();
+        expect(onTimelineChange).toHaveBeenCalledWith('day', 'created');
+      });
+
+      it('marks the active granularity and date as pressed', () => {
+        mount({
+          state: { type: 'loaded' },
+          source: entryArraySource(spread),
+          photoMode: true,
+          timelineGranularity: 'week',
+          timelineAxis: 'created',
+        });
+        const pressed = [...root.querySelectorAll('.fm-timeline-option[aria-pressed="true"]')].map(
+          (option) => option.textContent,
+        );
+        expect(pressed).toEqual(['Week', 'Created']);
+      });
+    });
   });
 });
