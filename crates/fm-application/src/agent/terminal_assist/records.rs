@@ -11,7 +11,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::session::{SessionInfo, Sessions};
 use crate::agent::agent_host::ModelSideCalls;
-use crate::agent::chat::ChatGenerator;
+use crate::agent::chat_generator::ChatGenerator;
 use crate::agent::notes::{SessionHost, SessionRecord, SessionRecords};
 
 /// Longest wait for the summary of a closed session; after it the record is skipped.

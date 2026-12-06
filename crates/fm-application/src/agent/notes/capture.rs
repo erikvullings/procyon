@@ -7,7 +7,7 @@ use fm_transport_dto::{ChatFailureDto, NoteDraftDto, TerminalBlockDto};
 use tokio_util::sync::CancellationToken;
 
 use super::format::{NoteMeta, render_note, slugify, split_note};
-use crate::agent::chat::ChatGenerator;
+use crate::agent::chat_generator::ChatGenerator;
 use crate::agent::file_assistant::truncate_to_bytes;
 use crate::agent::llm_profiles::{LlmProfileError, LlmRole};
 use crate::agent::terminal_assist::redact_secrets;

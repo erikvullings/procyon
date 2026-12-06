@@ -27,7 +27,7 @@ use super::{
     ProcessTable, ProjectContext, READ_FILE_DESCRIPTION, SkillFolderDocuments, SkillScope,
     SourceApprovals, ToolHost, WebReader, project_context, tool_calling,
 };
-use crate::agent::chat::ChatGenerator;
+use crate::agent::chat_generator::ChatGenerator;
 
 /// The answer a host gives when the model kept calling tools until the step limit.
 pub(crate) const STEP_LIMIT_ANSWER: &str = "I stopped after many steps. Ask again to continue.";

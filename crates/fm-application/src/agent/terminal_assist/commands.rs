@@ -13,7 +13,7 @@ use super::{Sessions, TerminalHost};
 use crate::agent::agent_host::{
     MAX_NOTE_SKILLS, SkillScope, chat_failure, invoked_skill_text, project_context,
 };
-use crate::agent::chat::ChatGenerator;
+use crate::agent::chat_generator::ChatGenerator;
 use crate::agent::llm_profiles::LlmRole;
 use fm_llm::{LlmChatGeneration, ReplyFormat};
 

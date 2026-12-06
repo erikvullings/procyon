@@ -23,7 +23,7 @@ use crate::agent::agent_host::{
     SessionSetup, SkillScope, approval_dto, chat_failure, generation_parts, line_counts,
     note_proposal_dto, request_policy,
 };
-use crate::agent::chat::ChatGenerator;
+use crate::agent::chat_generator::ChatGenerator;
 use crate::agent::llm_profiles::LlmRole;
 use fm_llm::{LlmChatGeneration, LlmImageAttachment, ReplyFormat, ThinkingRequest};
 
