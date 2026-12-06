@@ -553,6 +553,18 @@ img.fm-native-entry-icon {
   font-weight: 700;
 }
 
+/* On the cursor/selected background the error colour can vanish (e.g. red on gruvbox yellow), so
+   keep the row's own text colour and mark the match with an underline instead. */
+.fm-cursor-row .fm-typeahead-match,
+.fm-selected-row .fm-typeahead-match,
+.fm-cursor-tile .fm-typeahead-match,
+.fm-selected-tile .fm-typeahead-match {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 2px;
+}
+
 .fm-directory-state {
   display: grid;
   place-content: center;
