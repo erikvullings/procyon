@@ -18,9 +18,10 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::agent::agent_host::{
-    AgentSession, AgentTooling, ApprovalBroker, ApprovalOwner, ConversationGrants, GrantAccess,
-    NamedHost, ProcessTable, RunScope, STEP_LIMIT_ANSWER, SessionSetup, SkillScope, approval_dto,
-    chat_failure, generation_parts, line_counts, note_proposal_dto, request_policy,
+    AgentSession, AgentTooling, ApprovalBroker, ApprovalOwner, ConversationGrants,
+    ConversationLedger, GrantAccess, NamedHost, ProcessTable, RunScope, STEP_LIMIT_ANSWER,
+    SessionSetup, SkillScope, approval_dto, chat_failure, generation_parts, line_counts,
+    note_proposal_dto, request_policy,
 };
 use crate::agent::chat::ChatGenerator;
 use crate::agent::llm_profiles::LlmRole;
@@ -73,6 +74,8 @@ pub(crate) struct ChatTooling<'a> {
     pub(crate) permissions: fm_settings::AgentPermissionSettings,
     /// The background processes the assistants started (task 0392).
     pub(crate) processes: &'a ProcessTable,
+    /// What each conversation and session remembers between requests (task 0401).
+    pub(crate) ledger: &'a ConversationLedger,
 }
 
 impl<'a> ChatTooling<'a> {
@@ -85,6 +88,7 @@ impl<'a> ChatTooling<'a> {
             approvals: self.approvals,
             sources: self.sources,
             processes: self.processes,
+            ledger: self.ledger,
             extensions: None,
         }
     }

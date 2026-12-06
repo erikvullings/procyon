@@ -57,6 +57,7 @@ impl FileManagerService {
             records,
             permissions: self.agent_permissions(),
             processes: &self.agent_processes,
+            ledger: &self.agent_ledger,
         }
     }
 

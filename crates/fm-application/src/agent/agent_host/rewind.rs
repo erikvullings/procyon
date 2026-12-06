@@ -2,14 +2,14 @@
 //! applied to its working folder through the VFS, so a local and an SSH folder behave alike.
 
 use async_trait::async_trait;
-use fm_agent::{Checkpoint, RewindFiles, RewindReport, rewind};
+use fm_agent::{RewindFiles, RewindReport, rewind};
 use fm_domain::EntryId;
 use fm_vfs::{EntryRef, ProviderRegistry, RemoveOptions, WriteOptions};
 use tokio::io::AsyncWriteExt as _;
 use tokio_util::sync::CancellationToken;
 
+use super::ConversationLedger;
 use super::edit::read_text;
-use super::plan_boards::checkpoint_log;
 use super::{FolderTools, ToolHost};
 
 /// The working folder as a rewind sees it.
@@ -71,18 +71,10 @@ impl RewindFiles for FolderFiles<'_> {
     }
 }
 
-/// The turns of the conversation or session `key` that changed files, oldest first.
-pub(crate) fn changed_turns(key: &str) -> Vec<Checkpoint> {
-    checkpoint_log(key)
-        .checkpoints()
-        .into_iter()
-        .filter(|checkpoint| !checkpoint.files.is_empty())
-        .collect()
-}
-
 /// Undoes the changes of `key` from `turn` on in `folder`. A file edited since is a conflict and
 /// nothing is written, unless `force`. `None` when the folder cannot be reached.
 pub(crate) async fn rewind_changes(
+    ledger: &ConversationLedger,
     providers: &ProviderRegistry,
     folder: &str,
     key: &str,
@@ -94,7 +86,7 @@ pub(crate) async fn rewind_changes(
         providers,
         host: folder.host()?,
     };
-    Some(rewind(&checkpoint_log(key), &files, turn, force).await)
+    Some(rewind(&ledger.checkpoint_log(key), &files, turn, force).await)
 }
 
 #[cfg(test)]
@@ -119,18 +111,19 @@ mod tests {
             .to_string();
         let providers = providers();
         let key = "rewind-test-conversation";
-        let log = checkpoint_log(key);
+        let ledger = ConversationLedger::default();
+        let log = ledger.checkpoint_log(key);
         // The agent edited a.md and created b.md in one turn.
         std::fs::write(dir.path().join("a.md"), "after").unwrap();
         std::fs::write(dir.path().join("b.md"), "new").unwrap();
         let turn = log.begin_turn("edit things");
         log.record(&FileChange::between("a.md", Some("before"), "after"));
         log.record(&FileChange::between("b.md", None, "new"));
-        assert_eq!(changed_turns(key).len(), 1);
+        assert_eq!(ledger.changed_turns(key).len(), 1);
 
         // The person edited a.md afterwards: a conflict, nothing is touched.
         std::fs::write(dir.path().join("a.md"), "mine").unwrap();
-        let report = rewind_changes(&providers, &folder, key, turn, false)
+        let report = rewind_changes(&ledger, &providers, &folder, key, turn, false)
             .await
             .unwrap();
         assert_eq!(report.conflicts.len(), 1);
@@ -140,7 +133,7 @@ mod tests {
         );
         assert!(dir.path().join("b.md").exists());
 
-        let report = rewind_changes(&providers, &folder, key, turn, true)
+        let report = rewind_changes(&ledger, &providers, &folder, key, turn, true)
             .await
             .unwrap();
         assert!(report.is_complete(), "{report:?}");
@@ -149,6 +142,6 @@ mod tests {
             "before"
         );
         assert!(!dir.path().join("b.md").exists());
-        assert!(changed_turns(key).is_empty());
+        assert!(ledger.changed_turns(key).is_empty());
     }
 }

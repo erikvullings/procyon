@@ -393,6 +393,7 @@ impl ChatService {
         let saved = compact_if_needed(
             generator,
             conversations,
+            tooling.map(|tooling| tooling.ledger),
             (request.workspace_id, request.conversation_id),
             saved,
             &cancellation,
@@ -688,6 +689,7 @@ async fn record_chat(
 async fn compact_if_needed(
     generator: &impl ChatGenerator,
     conversations: &ChatConversationService,
+    ledger: Option<&crate::agent::agent_host::ConversationLedger>,
     (workspace, id): (Uuid, Uuid),
     conversation: ChatConversation,
     cancellation: &CancellationToken,
@@ -695,10 +697,13 @@ async fn compact_if_needed(
 ) -> ChatConversation {
     let (messages, origins) = history_messages(&conversation);
     // The provider's own count of the last call beats the size in bytes (task 0398).
-    let due = crate::agent::agent_host::outgrew_window(
-        &id.to_string(),
-        generator.context_window(LlmRole::Chat).await,
-    );
+    let due = match ledger {
+        Some(ledger) => ledger.outgrew_window(
+            &id.to_string(),
+            generator.context_window(LlmRole::Chat).await,
+        ),
+        None => false,
+    };
     if !due && !fm_agent::needs_compaction(&messages, MAX_PROMPT_BYTES) {
         return conversation;
     }
@@ -1694,6 +1699,11 @@ mod tests {
         PROCESSES.get_or_init(crate::agent::agent_host::ProcessTable::default)
     }
 
+    /// A fresh ledger for each case, so no test sees another's conversations.
+    fn ledger() -> &'static crate::agent::agent_host::ConversationLedger {
+        Box::leak(Box::default())
+    }
+
     fn local_tooling(providers: &fm_vfs::ProviderRegistry) -> ChatTooling<'_> {
         ChatTooling {
             providers,
@@ -1705,6 +1715,7 @@ mod tests {
             sources: sources(),
             permissions: fm_settings::AgentPermissionSettings::default(),
             processes: processes(),
+            ledger: ledger(),
         }
     }
 
