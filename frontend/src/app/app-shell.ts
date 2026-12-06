@@ -35,7 +35,6 @@ import {
   createActionCommandController,
 } from '../features/actions/action-command-controller';
 import { oppositePaneId } from '../features/assistant/assistant-tab-state';
-import { ChangeAttributesDialog } from '../features/attributes/change-attributes-dialog';
 import {
   type ChecksumControllerContext,
   createChecksumController,
@@ -67,7 +66,6 @@ import {
   createComparisonController,
 } from '../features/comparison/comparison-controller';
 import { differingEntryIds } from '../features/comparison/comparison-state';
-import { SyncPlanDialog } from '../features/comparison/sync-plan-dialog';
 import { type AppDialogsContext, renderAppDialogs } from '../features/dialogs/app-dialogs';
 import { DirectoryTree, type DirectoryTreeAttrs } from '../features/directory-tree/directory-tree';
 import {
@@ -81,11 +79,7 @@ import {
   createBackendEventHandler,
 } from '../features/events/backend-event-handler';
 import { recordRecentLocation } from '../features/favourites/favourites';
-import { FileDiffDialog } from '../features/file-diff/file-diff-dialog';
-import { ConvertGeoDialog } from '../features/geo/convert-geo-dialog';
-import { MinifyGeoDialog } from '../features/geo/minify-geo-dialog';
 import { mapThumbnailStats } from '../features/image-map/thumbnail-image';
-import { EditImageMetadataDialog } from '../features/image-metadata/edit-image-metadata-dialog';
 import {
   createGlobalKeydownHandler,
   type GlobalKeydownContext,
@@ -96,12 +90,8 @@ import { LinkDoctorView } from '../features/link-doctor/link-doctor-view';
 import { createMusicDuplicatesController } from '../features/music-duplicates/music-duplicates-controller';
 import { MusicDuplicatesView } from '../features/music-duplicates/music-duplicates-view';
 import { replayEditCommand } from '../features/native-menu/edit-command';
-import {
-  dispatchNativeMenuAction,
-  type NativeMenuDispatchContext,
-} from '../features/native-menu/native-menu-dispatch';
+import type { NativeMenuDispatchContext } from '../features/native-menu/native-menu-dispatch';
 import { buildNativeMenuSpec, type NativeMenuTab } from '../features/native-menu/native-menu-spec';
-import { WindowsNativeMenu } from '../features/native-menu/windows-native-menu';
 import {
   createNavigationController,
   type NavigationController,
@@ -139,14 +129,10 @@ import { createMediaAccess, type PrepareMedia } from '../features/player/media-a
 import { MiniPlayer } from '../features/player/mini-player';
 import { createPlayerController } from '../features/player/player-controller';
 import type { PlayerState } from '../features/player/player-state';
-import { SavePlaylistDialog } from '../features/playlist/save-playlist-dialog';
-import { filterEntriesAdvanced } from '../features/quick-filter/advanced-filter';
 import {
   DEFAULT_QUICK_FILTER_MATCH_MODE,
-  filterEntries,
   type QuickFilterMatchMode,
 } from '../features/quick-filter/quick-filter';
-import { collectRecursiveQuickFilterEntries } from '../features/quick-filter/recursive-quick-filter';
 import {
   createFindFilesController,
   type FindFilesControllerContext,
@@ -169,24 +155,13 @@ import {
   type SettingsControllerContext,
 } from '../features/settings/settings-controller';
 import { SettingsEditor } from '../features/settings/settings-editor';
-import { SaveSnapshotDialog } from '../features/snapshots/save-snapshot-dialog';
 import { createSnapshotController } from '../features/snapshots/snapshot-controller';
-import { childLocation } from '../features/snapshots/snapshot-state';
 import { SnapshotView } from '../features/snapshots/snapshot-view';
-import {
-  type SortColumn,
-  type SortModel,
-  sortEntries,
-  sortEntriesResponsive,
-} from '../features/sorting/sorting';
-import { CombineFilesDialog } from '../features/split/combine-files-dialog';
-import { SplitFileDialog } from '../features/split/split-file-dialog';
 import { SYNC_SCHEDULE_TICK_MS } from '../features/sync-profiles/sync-profile-actions';
 import {
   createSyncProfileController,
   type SyncProfileControllerContext,
 } from '../features/sync-profiles/sync-profile-controller';
-import { SyncProfilesDialog } from '../features/sync-profiles/sync-profiles-dialog';
 import {
   TerminalDrawer,
   type TerminalModels,
@@ -264,7 +239,6 @@ import {
   createInitialAppState,
   deleteQuickFilterDraftPatch,
   playerPatch,
-  setQuickFilterDraftPatch,
 } from '../state';
 import {
   hasPerfSink,
@@ -282,6 +256,14 @@ import { createBasketWiring } from './basket-wiring';
 import { createChatWiring } from './chat-wiring';
 import { buildControllers } from './controller-registry';
 import { createDialogWiring } from './dialogs-wiring';
+import {
+  applyEntryDelta,
+  createDirectoryViewModel,
+  frontendSort,
+  reconcileSelectionAfterEntryChange,
+  type SelectionReconcileContext,
+  sortLabel,
+} from './directory-view-model';
 import { createGitWiring } from './git-wiring';
 import { createImageMapWiring } from './image-map-wiring';
 import { createImageWiring } from './image-wiring';
@@ -291,15 +273,13 @@ import { createOperationsWiring } from './operations-wiring';
 import { isOverlayOpen, setOverlay } from './overlays';
 import { createPreviewWiring } from './preview-wiring';
 import { createSettingsWiring } from './settings-wiring';
-import {
-  locationForPath,
-  respectSystemLocationReadOnly,
-  sameFileLocation,
-  windowControlIcon,
-} from './shell-helpers';
+import { renderShellDialogs, requestDialogs } from './shell-chrome';
+import { locationForPath, respectSystemLocationReadOnly, sameFileLocation } from './shell-helpers';
 import type { DiskUsageTabEntry, KnowledgeSearchTabEntry, ThemesTabEntry } from './shell-state';
 import { createShellState } from './shell-state';
+import { moveTabState as moveTabStateImpl } from './tab-state-move';
 import { createTreeWiring } from './tree-wiring';
+import { createWindowHost } from './window-host';
 
 export { knowledgeEvidencePage } from '../features/semantic/evidence-provenance';
 export {
@@ -327,6 +307,25 @@ export interface AppShellAttrs {
 export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   let openFirstRunCloudEndpoint = false;
   const shellState = createShellState(vnode.attrs.client);
+  const directoryView = createDirectoryViewModel({
+    caches: shellState,
+    quickFilterDraft: (key) => shellState.appState?.quickFilterDrafts.byTabKey[key],
+    matchMode: () => quickFilterMatchMode(),
+    showHiddenFiles: () => shellState.currentSettings?.showHiddenFiles === true,
+    listChildren: (location, showHidden, signal) =>
+      vnode.attrs.client.listDirectoryChildren(location, showHidden, signal),
+    redraw: () => m.redraw(),
+  });
+  const {
+    entriesSortedFor,
+    entriesFilteredFor,
+    quickFilterQueryFor,
+    quickFilterOpenFor,
+    quickFilterRecursiveFor,
+    runRecursiveQuickFilter,
+    toggleQuickFilterScope,
+  } = directoryView;
+
   // Footer decisions for the checksum dialog: Cancel and the confirming verb last.
   // Records checksum job state; a finished job either opens the dialog (auto-open) or
   // announces itself, so a background job is never silently done.
@@ -681,12 +680,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       systemLocations: shellState.systemLocations,
       unavailableLocations: shellState.unavailableLocations,
     });
-    shellState.windowsNativeMenuSpec = spec;
-    if (isWindowsTauriHost() || !shellState.nativeMenuChannelReady) return;
-    const serialized = JSON.stringify(spec);
-    if (serialized === shellState.lastSentNativeMenuSpecJson) return;
-    shellState.lastSentNativeMenuSpecJson = serialized;
-    void shellState.client.windowHost.setNativeMenu(spec);
+    windowHost.publishMenu(spec);
   }
 
   const nativeMenuDispatchContext: NativeMenuDispatchContext = {
@@ -794,22 +788,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       });
     },
   };
-  const isWindowsTauriHost = (): boolean =>
-    shellState.runtimeKind === 'tauri' && /Windows/i.test(navigator.userAgent);
-  /** Manual drag start (Tauri's "Manual Implementation of data-tauri-drag-region" pattern)
-   * instead of the declarative attribute: the declarative form left WebView2's mouse/pointer
-   * capture in a bad state after a drag, so titlebar menu clicks stopped registering until a
-   * second click. Starting the OS drag ourselves on primary-button mousedown (and toggling
-   * maximize on double-click, standard titlebar UX) avoids that stuck capture. */
-  function startWindowTitlebarDrag(event: MouseEvent): void {
-    if (event.buttons !== 1) return;
-    event.preventDefault();
-    if (event.detail === 2) {
-      void shellState.client.windowHost.toggleMaximizeWindow();
-      return;
-    }
-    void shellState.client.windowHost.startWindowDragging();
-  }
+  const windowHost = createWindowHost({
+    host: shellState.client.windowHost,
+    state: shellState,
+    menuContext: () => nativeMenuDispatchContext,
+    openAbout: () => setOverlay(shellState, 'about', true),
+    redraw: () => m.redraw(),
+  });
+  const startWindowTitlebarDrag = windowHost.startTitlebarDrag;
 
   const DEFAULT_SORT: readonly SortDescriptor[] = [
     { columnId: 'core.name', direction: 'ascending' },
@@ -907,177 +893,6 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   function activeTabKey(paneId: PaneId): string {
     const pane = shellState.workspace?.panesById[paneId];
     return tabKey(paneId, pane?.activeTabId ?? '');
-  }
-
-  function frontendSort(sort: readonly SortDescriptor[]): SortModel {
-    const descriptor = sort[0];
-    if (descriptor === undefined) return [];
-    const columns: Readonly<Record<string, SortColumn>> = {
-      'core.name': 'name',
-      'core.extension': 'extension',
-      'core.size': 'size',
-      'core.modified': 'modified',
-      'sample.fileAge': 'modified',
-    };
-    const column = columns[descriptor.columnId];
-    return column === undefined ? [] : [{ column, direction: descriptor.direction }];
-  }
-
-  function sortLabel(sort: readonly SortDescriptor[]): string {
-    const descriptor = sort[0];
-    if (descriptor === undefined) return t('shell', 'unsorted');
-    const labels: Readonly<Record<string, string>> = {
-      'core.name': t('table', 'name'),
-      'core.extension': t('pane', 'extension'),
-      'core.size': t('table', 'size'),
-      'core.modified': t('table', 'modified'),
-      'sample.fileAge': t('table', 'age'),
-    };
-    return `${labels[descriptor.columnId] ?? descriptor.columnId} ${descriptor.direction}`;
-  }
-
-  function entriesSortedFor(
-    key: string,
-    entries: readonly EntrySummary[],
-    sort: readonly SortDescriptor[],
-    foldersFirst: boolean,
-    groupByParentPath = false,
-    groupByExtension = false,
-  ): readonly EntrySummary[] {
-    const cacheKey = JSON.stringify([sort, foldersFirst, groupByParentPath, groupByExtension]);
-    const cached = shellState.sortedEntries.get(key);
-    if (cached?.input === entries && cached.key === cacheKey) {
-      return cached.entries;
-    }
-    const model = frontendSort(sort);
-    if (entries.length < 10_000) {
-      const sorted = sortEntries(entries, model, foldersFirst, {
-        groupByParentPath,
-        groupByExtension,
-      });
-      shellState.sortedEntries.set(key, { input: entries, key: cacheKey, entries: sorted });
-      return sorted;
-    }
-    const request = {};
-    shellState.sortRequests.set(key, request);
-    void sortEntriesResponsive(entries, model, foldersFirst, {
-      groupByParentPath,
-      groupByExtension,
-    }).then((sorted) => {
-      if (shellState.sortRequests.get(key) === request) {
-        shellState.sortedEntries.set(key, { input: entries, key: cacheKey, entries: sorted });
-        shellState.sortRequests.delete(key);
-        m.redraw();
-      }
-    });
-    return cached?.entries ?? entries;
-  }
-
-  function entriesFilteredFor(
-    key: string,
-    entries: readonly EntrySummary[],
-    query: string,
-  ): readonly EntrySummary[] {
-    const criteria = shellState.advancedFilters.criteriaFor(key);
-    // Task 0310: when the recursive "this folder + subfolders" scope is on and a query is present,
-    // filter the walk's collected results instead of just the current folder's entries.
-    const source =
-      quickFilterRecursiveFor(key) && query.trim() !== ''
-        ? (recursiveQuickFilterResultsFor(key) ?? entries)
-        : entries;
-    const cached = shellState.filteredEntries.get(key);
-    if (cached?.input === source && cached.query === query && cached.criteria === criteria) {
-      return cached.entries;
-    }
-    const filtered = filterEntriesAdvanced(
-      filterEntries(source, query, quickFilterMatchMode()),
-      criteria,
-    );
-    shellState.filteredEntries.set(key, { input: source, query, criteria, entries: filtered });
-    return filtered;
-  }
-
-  function quickFilterQueryFor(key: string, tab: TabProjection | undefined): string {
-    return (
-      shellState.appState?.quickFilterDrafts.byTabKey[key] ?? tab?.view.quickFilter?.query ?? ''
-    );
-  }
-
-  function quickFilterOpenFor(key: string, tab: TabProjection | undefined): boolean {
-    return (
-      shellState.quickFilterOpen.get(key) === true ||
-      (tab?.view.quickFilter ?? null) !== null ||
-      shellState.advancedFilters.isActive(key)
-    );
-  }
-
-  /** Task 0310: is the recursive "this folder + subfolders" quick-filter scope on for this tab? */
-  function quickFilterRecursiveFor(key: string): boolean {
-    return shellState.quickFilterRecursive.get(key)?.recursive === true;
-  }
-
-  function setQuickFilterRecursive(key: string, recursive: boolean): void {
-    const state = shellState.quickFilterRecursive.get(key) ?? {
-      recursive: false,
-      controller: undefined,
-      results: undefined,
-      base: [],
-    };
-    state.recursive = recursive;
-    shellState.quickFilterRecursive.set(key, state);
-  }
-
-  function recursiveQuickFilterResultsFor(key: string): readonly EntrySummary[] | undefined {
-    return shellState.quickFilterRecursive.get(key)?.results;
-  }
-
-  /** Task 0310: (re)run the bounded recursive walk for `key`'s current query over `baseEntries`.
-   * A no-op for tabs that have never toggled the recursive scope on. */
-  function runRecursiveQuickFilter(
-    key: string,
-    query: string,
-    baseEntries: readonly EntrySummary[],
-  ): void {
-    const state = shellState.quickFilterRecursive.get(key);
-    if (state === undefined) return;
-    state.base = baseEntries;
-    state.controller?.abort();
-    if (!state.recursive || query.trim() === '') {
-      state.results = undefined;
-      m.redraw();
-      return;
-    }
-    const controller = new AbortController();
-    state.controller = controller;
-    state.results = undefined;
-    const showHidden = shellState.currentSettings?.showHiddenFiles === true;
-    void collectRecursiveQuickFilterEntries(
-      baseEntries,
-      query,
-      (location, signal) => vnode.attrs.client.listDirectoryChildren(location, showHidden, signal),
-      { signal: controller.signal, matchMode: quickFilterMatchMode() },
-    )
-      .then((results) => {
-        if (controller.signal.aborted) return;
-        state.results = results;
-        m.redraw();
-      })
-      .catch(() => undefined);
-  }
-
-  /** Task 0310: flip the recursive scope for a tab and immediately re-search the current query. */
-  function toggleQuickFilterScope(key: string): void {
-    const next = !quickFilterRecursiveFor(key);
-    setQuickFilterRecursive(key, next);
-    const state = shellState.quickFilterRecursive.get(key);
-    if (next) {
-      const draft = shellState.appState?.quickFilterDrafts.byTabKey[key] ?? '';
-      runRecursiveQuickFilter(key, draft, state?.base ?? []);
-    } else {
-      state?.controller?.abort();
-      if (state) state.results = undefined;
-    }
-    m.redraw();
   }
 
   /** Task 0314: the app-wide quick-filter match mode (fuzzy | contains), read from persisted
@@ -1285,92 +1100,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
 
   /** Preserves tab-owned UI state when the authoritative tab moves to another pane. */
   function moveTabState(sourcePaneId: PaneId, targetPaneId: PaneId, tabId: TabId): void {
-    if (sourcePaneId === targetPaneId) return;
-    if (shellState.pluginByPane.get(sourcePaneId)?.tabId === tabId)
-      shellState.pluginByPane.delete(sourcePaneId);
-    const sourceKey = tabKey(sourcePaneId, tabId);
-    const targetKey = tabKey(targetPaneId, tabId);
-    const rekey = <T>(values: Map<string, T>): void => {
-      const value = values.get(sourceKey);
-      if (value === undefined) return;
-      values.delete(sourceKey);
-      values.set(targetKey, value);
-    };
-    rekey(shellState.directories);
-    rekey(shellState.selections);
-    rekey(shellState.pendingCursorRestorations);
-    rekey(shellState.sortedEntries);
-    rekey(shellState.sortRequests);
-    rekey(shellState.cursorLoadTokens);
-    rekey(shellState.quickFilterOpen);
-    shellState.advancedFilters.rekey(sourceKey, targetKey);
-    rekey(shellState.filteredEntries);
-    const viewer = shellState.viewerByTab.get(sourceKey);
-    if (viewer !== undefined) {
-      shellState.viewerByTab.delete(sourceKey);
-      shellState.viewerByTab.set(targetKey, { ...viewer, paneId: targetPaneId });
-    }
-    const editor = shellState.editorByTab.get(sourceKey);
-    if (editor !== undefined) {
-      shellState.editorByTab.delete(sourceKey);
-      shellState.editorByTab.set(targetKey, { ...editor, paneId: targetPaneId });
-    }
-    const diskUsage = shellState.diskUsageByTab.get(sourceKey);
-    if (diskUsage !== undefined) {
-      shellState.diskUsageByTab.delete(sourceKey);
-      diskUsage.key = targetKey;
-      diskUsage.paneId = targetPaneId;
-      shellState.diskUsageByTab.set(targetKey, diskUsage);
-    }
-    if (shellState.imageMapTab?.paneId === sourcePaneId && shellState.imageMapTab.tabId === tabId) {
-      shellState.imageMapTab = { paneId: targetPaneId, tabId };
-    }
-    const knowledgeSearch = shellState.knowledgeSearchByTab.get(sourceKey);
-    if (knowledgeSearch !== undefined) {
-      shellState.knowledgeSearchByTab.delete(sourceKey);
-      knowledgeSearch.key = targetKey;
-      knowledgeSearch.paneId = targetPaneId;
-      shellState.knowledgeSearchByTab.set(targetKey, knowledgeSearch);
-    }
-    const themesTab = shellState.themesByTab.get(sourceKey);
-    if (themesTab !== undefined) {
-      shellState.themesByTab.delete(sourceKey);
-      themesTab.key = targetKey;
-      themesTab.paneId = targetPaneId;
-      shellState.themesByTab.set(targetKey, themesTab);
-    }
-    const assistantTab = shellState.assistantByTab.get(sourceKey);
-    if (assistantTab !== undefined) {
-      shellState.assistantByTab.delete(sourceKey);
-      assistantTab.key = targetKey;
-      assistantTab.paneId = targetPaneId;
-      shellState.assistantByTab.set(targetKey, assistantTab);
-    }
-    const chatTab = shellState.chatByTab.get(sourceKey);
-    if (chatTab !== undefined) {
-      shellState.chatByTab.delete(sourceKey);
-      chatTab.key = targetKey;
-      chatTab.paneId = targetPaneId;
-      shellState.chatByTab.set(targetKey, chatTab);
-    }
-    const imageTab = shellState.imageByTab.get(sourceKey);
-    if (imageTab !== undefined) {
-      shellState.imageByTab.delete(sourceKey);
-      imageTab.key = targetKey;
-      imageTab.paneId = targetPaneId;
-      shellState.imageByTab.set(targetKey, imageTab);
-    }
-    shellState.navigation.moveTab(sourcePaneId, targetPaneId, tabId);
-    const quickFilterDraft = shellState.appState?.quickFilterDrafts.byTabKey[sourceKey];
-    if (shellState.appState !== undefined && quickFilterDraft !== undefined) {
-      shellState.appState = applyAppPatches(
-        shellState.appState,
-        deleteQuickFilterDraftPatch(sourceKey),
-        setQuickFilterDraftPatch(targetKey, quickFilterDraft),
-      );
-    }
-    if (shellState.openTerminalTabKeys.delete(sourceKey))
-      shellState.openTerminalTabKeys.add(targetKey);
+    moveTabStateImpl(shellState, sourcePaneId, targetPaneId, tabId);
   }
 
   /** Releases every per-tab cache belonging to a workspace being switched away from. */
@@ -1538,145 +1268,56 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       m.redraw();
       return;
     }
-    const entries = [...current.entries];
-    const byId = new Map(entries.map((entry) => [entry.id, entry]));
-    if (delta.type === 'entriesRemoved') {
-      if (!Array.isArray(delta.entryIds)) {
-        refetchAffectedPanes(paneId);
-        return;
-      }
-      const gone = new Set<string>(delta.entryIds);
-      closeEditorsOfRemovedFiles(current.entries.filter((entry) => gone.has(entry.id)));
-      for (const id of delta.entryIds) byId.delete(id);
-    } else {
-      if (!Array.isArray(delta.entries)) {
-        refetchAffectedPanes(paneId);
-        return;
-      }
-      for (const entry of delta.entries) byId.set(entry.id, entry);
+    const applied = applyEntryDelta(current.entries, delta);
+    if (applied === undefined) {
+      refetchAffectedPanes(paneId);
+      return;
     }
-    const ordered = entries.flatMap((entry) => {
-      const next = byId.get(entry.id);
-      if (next === undefined) return [];
-      byId.delete(entry.id);
-      return [next];
-    });
-    const nextEntries = [...ordered, ...byId.values()];
-    shellState.directories.set(key, { ...current, revision, entries: nextEntries });
-    reconcileSelectionAfterEntryChange(
-      paneId,
-      shellState.workspace?.panesById[paneId]?.activeTabId,
-      current.entries,
-      nextEntries,
-    );
+    closeEditorsOfRemovedFiles(applied.removed);
+    shellState.directories.set(key, { ...current, revision, entries: [...applied.entries] });
+    const tabId = shellState.workspace?.panesById[paneId]?.activeTabId;
+    if (tabId !== undefined) {
+      reconcileTabSelection(paneId, tabId, current.entries, applied.entries);
+    }
     m.redraw();
   }
 
-  function reconcileSelectionAfterEntryChange(
+  /** What `reconcileSelectionAfterEntryChange` needs from the shell: its selection caches and the
+   * pane's visible-entry derivation. */
+  const selectionReconcileContext: SelectionReconcileContext = {
+    selections: shellState.selections,
+    pendingCursorRestorations: shellState.pendingCursorRestorations,
+    pendingCreatedLocation: () => shellState.dialogs.getState().pendingCreatedLocation,
+    clearPendingCreatedLocation: () => shellState.dialogs.setPendingCreatedLocation(undefined),
+    visibleEntries: (key, tab, entries) =>
+      entriesFilteredFor(
+        key,
+        entriesSortedFor(
+          key,
+          entries,
+          effectiveSort(tab?.view.sort ?? []),
+          tab?.view.foldersFirst ?? false,
+          tab?.location.uri.startsWith('search://') === true,
+          shellState.findFilesController.isDocumentHub(tab?.location.uri ?? ''),
+        ),
+        quickFilterQueryFor(key, tab),
+      ),
+    now: () => Date.now(),
+  };
+
+  function reconcileTabSelection(
     paneId: PaneId,
-    tabId: TabId | undefined,
+    tabId: TabId,
     previousEntries: readonly EntrySummary[],
     nextEntries: readonly EntrySummary[],
   ): void {
-    if (tabId === undefined) return;
-    const key = tabKey(paneId, tabId);
-    const pendingCreatedLocation = shellState.dialogs.getState().pendingCreatedLocation;
-    const created =
-      pendingCreatedLocation === undefined
-        ? undefined
-        : nextEntries.find((entry) => entry.location.uri === pendingCreatedLocation);
-    if (created !== undefined) {
-      shellState.pendingCursorRestorations.delete(key);
-      shellState.selections.set(
-        key,
-        reduceSelection(emptySelection, { type: 'selectOnly', entryId: created.id }, [created.id]),
-      );
-      shellState.dialogs.setPendingCreatedLocation(undefined);
-      return;
-    }
-
-    const selection = shellState.selections.get(key);
-    if (selection === undefined) return;
-    const pending = shellState.pendingCursorRestorations.get(key);
-    if (
-      pending !== undefined &&
-      (Date.now() > pending.expiresAt || selection.cursorEntryId !== pending.fallbackCursorId)
-    ) {
-      shellState.pendingCursorRestorations.delete(key);
-    }
-    const nextIds = new Set(nextEntries.map((entry) => entry.id));
-    const removedEntryIds = previousEntries
-      .filter((entry) => !nextIds.has(entry.id))
-      .map((entry) => entry.id);
-    const removedCursor = previousEntries.find(
-      (entry) => entry.id === selection.cursorEntryId && removedEntryIds.includes(entry.id),
+    reconcileSelectionAfterEntryChange(
+      selectionReconcileContext,
+      tabKey(paneId, tabId),
+      shellState.workspace?.panesById[paneId]?.tabsById[tabId],
+      previousEntries,
+      nextEntries,
     );
-    const restoration = shellState.pendingCursorRestorations.get(key);
-    const candidate =
-      removedCursor === undefined && restoration === undefined
-        ? undefined
-        : nextEntries.find(
-            (entry) =>
-              entry.location.providerId ===
-                (removedCursor?.location.providerId ?? restoration?.providerId) &&
-              entry.location.uri === (removedCursor?.location.uri ?? restoration?.uri) &&
-              entry.kind === (removedCursor?.kind ?? restoration?.kind),
-          );
-    if (removedEntryIds.length === 0 && candidate === undefined) return;
-
-    const tab = shellState.workspace?.panesById[paneId]?.tabsById[tabId];
-    const previousVisibleEntries = entriesFilteredFor(
-      key,
-      entriesSortedFor(
-        key,
-        previousEntries,
-        effectiveSort(tab?.view.sort ?? []),
-        tab?.view.foldersFirst ?? false,
-        tab?.location.uri.startsWith('search://') === true,
-        shellState.findFilesController.isDocumentHub(tab?.location.uri ?? ''),
-      ),
-      quickFilterQueryFor(key, tab),
-    );
-    const nextSelection =
-      removedEntryIds.length === 0
-        ? selection
-        : reduceSelection(
-            selection,
-            { type: 'prune', removedEntryIds },
-            previousVisibleEntries.map((entry) => entry.id),
-          );
-    if (candidate !== undefined) {
-      shellState.pendingCursorRestorations.delete(key);
-      const wasSelected =
-        removedCursor !== undefined
-          ? selection.selectedEntryIds.includes(removedCursor.id)
-          : restoration?.wasSelected;
-      const wasAnchor =
-        removedCursor !== undefined
-          ? selection.anchorEntryId === removedCursor.id
-          : restoration?.wasAnchor;
-      shellState.selections.set(key, {
-        ...nextSelection,
-        cursorEntryId: candidate.id,
-        ...(wasSelected
-          ? { selectedEntryIds: [...nextSelection.selectedEntryIds, candidate.id] }
-          : {}),
-        ...(wasAnchor ? { anchorEntryId: candidate.id } : {}),
-      });
-      return;
-    }
-    if (removedCursor !== undefined) {
-      shellState.pendingCursorRestorations.set(key, {
-        providerId: removedCursor.location.providerId,
-        uri: removedCursor.location.uri,
-        kind: removedCursor.kind,
-        fallbackCursorId: nextSelection.cursorEntryId,
-        wasSelected: selection.selectedEntryIds.includes(removedCursor.id),
-        wasAnchor: selection.anchorEntryId === removedCursor.id,
-        expiresAt: Date.now() + 3000,
-      });
-    }
-    shellState.selections.set(key, nextSelection);
   }
 
   function activeDirectory(): { paneId: PaneId; location: Location } | undefined {
@@ -3713,12 +3354,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                     respectSystemLocationReadOnly(view, shellState.systemLocations),
                   );
                   if (previous !== undefined && previous.location?.uri === view.location?.uri) {
-                    reconcileSelectionAfterEntryChange(
-                      paneId,
-                      tabId,
-                      previous.entries,
-                      view.entries,
-                    );
+                    reconcileTabSelection(paneId, tabId, previous.entries, view.entries);
                   }
                   if (view.entries.length === 0) {
                     // Keep the synthetic ".." navigation row out of cursor/selection state. This
@@ -3840,24 +3476,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           m.redraw();
         })
         .catch(() => undefined);
-      if (attrs.runtime === 'tauri') {
-        const windowHost = attrs.client.windowHost;
-        void windowHost
-          .initializeNativeWindow({ nativeMenuBar: !isWindowsTauriHost() })
-          .then(() => {
-            if (isWindowsTauriHost()) return undefined;
-            return windowHost
-              .subscribeNativeMenuActions((id) => {
-                dispatchNativeMenuAction(nativeMenuDispatchContext, id);
-                m.redraw();
-              })
-              .then(() => {
-                shellState.nativeMenuChannelReady = true;
-                m.redraw();
-              });
-          })
-          .catch(() => undefined);
-      }
+      if (attrs.runtime === 'tauri') void windowHost.initialize();
       void attrs.client
         .listPlugins()
         .then((listed) => {
@@ -3937,7 +3556,6 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     },
 
     view: ({ attrs }) => {
-      const syncReview = shellState.syncProfileController.pendingReview();
       syncNativeMenu();
       syncWindowTitle();
       knowledgeWiring.refreshThemesForWorkspaceChange();
@@ -4424,66 +4042,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           'data-mm-preset': 'compact-minimal',
         },
         [
-          isWindowsTauriHost()
-            ? m('.fm-windows-titlebar', [
-                m('span.fm-windows-titlebar-label', { onmousedown: startWindowTitlebarDrag }, [
-                  m('img.fm-windows-titlebar-icon', {
-                    src: '/favicon-96x96.png',
-                    alt: '',
-                    'aria-hidden': 'true',
-                  }),
-                  t('shell', 'title'),
-                ]),
-                m(WindowsNativeMenu, {
-                  spec: shellState.windowsNativeMenuSpec,
-                  onAction: (id) => dispatchNativeMenuAction(nativeMenuDispatchContext, id),
-                  onRole: (role) => {
-                    const windowHost = shellState.client.windowHost;
-                    if (role === 'minimize') void windowHost.minimizeWindow();
-                    if (role === 'zoom') void windowHost.toggleMaximizeWindow();
-                    if (role === 'quit') void windowHost.closeWindow();
-                    if (role === 'about') {
-                      setOverlay(shellState, 'about', true);
-                      m.redraw();
-                    }
-                  },
-                }),
-                // Fills the flex gap left by the menu bar's natural width so most of the bar is
-                // draggable, without tagging the whole titlebar - which would make the menu's
-                // absolutely-positioned dropdown popups (its DOM descendants) draggable too and
-                // swallow clicks on their items into a window-drag gesture instead.
-                m('.fm-windows-titlebar-spacer', { onmousedown: startWindowTitlebarDrag }),
-                m('.fm-windows-titlebar-controls', [
-                  m(
-                    'button',
-                    {
-                      type: 'button',
-                      'aria-label': t('shell', 'minimize'),
-                      onclick: () => void shellState.client.windowHost.minimizeWindow(),
-                    },
-                    windowControlIcon('M1 6.5h10'),
-                  ),
-                  m(
-                    'button',
-                    {
-                      type: 'button',
-                      'aria-label': t('shell', 'maximize'),
-                      onclick: () => void shellState.client.windowHost.toggleMaximizeWindow(),
-                    },
-                    windowControlIcon('M1.5 1.5h9v9h-9z'),
-                  ),
-                  m(
-                    'button.fm-windows-titlebar-close',
-                    {
-                      type: 'button',
-                      'aria-label': t('button', 'close'),
-                      onclick: () => void shellState.client.windowHost.closeWindow(),
-                    },
-                    windowControlIcon('M1.5 1.5l9 9M10.5 1.5l-9 9'),
-                  ),
-                ]),
-              ])
-            : undefined,
+          windowHost.windowsTitlebar(),
           m('.fm-workspace-toolbar', { 'data-tauri-drag-region': isMacOverlay ? '' : undefined }, [
             isMacOverlay
               ? m('.fm-mac-toolbar-brand', { onmousedown: startWindowTitlebarDrag }, [
@@ -6096,111 +5655,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             }),
             buttons: duplicateDialogButtons(),
           }),
-          m(SaveSnapshotDialog, {
-            request: shellState.saveSnapshotRequest,
-            onConfirm: (fileName, withChecksums) => {
-              const request = shellState.saveSnapshotRequest;
-              shellState.saveSnapshotRequest = undefined;
-              if (request === undefined) return;
-              void shellState.snapshotController?.start({
-                type: 'create',
-                root: request.root,
-                destination: childLocation(request.directory, fileName),
-                withChecksums,
-              });
-            },
-            onCancel: () => {
-              shellState.saveSnapshotRequest = undefined;
-            },
-          }),
-          m(MinifyGeoDialog, {
-            request: shellState.minifyGeoRequest,
-            client: attrs.client,
-            onApply: dialogWiring.confirmMinifyGeo,
-            onCancel: () => {
-              shellState.minifyGeoRequest = undefined;
-              m.redraw();
-            },
-          }),
-          m(FileDiffDialog, {
-            request: shellState.fileDiffRequest,
-            client: attrs.client,
-            onClose: () => {
-              shellState.fileDiffRequest = undefined;
-              m.redraw();
-            },
-          }),
-          m(SyncProfilesDialog, {
-            open: isOverlayOpen(shellState, 'syncProfiles'),
-            controller: shellState.syncProfileController,
-            paneLocations: paneFolderLocations,
-            onClose: () => {
-              setOverlay(shellState, 'syncProfiles', false);
-              m.redraw();
-            },
-          }),
-          m(SyncPlanDialog, {
-            open: syncReview?.open === true,
-            items: syncReview?.plan.items ?? [],
-            applying: syncReview?.applying === true,
-            ...(syncReview?.error === undefined ? {} : { error: syncReview.error }),
-            onApply: (items) => {
-              void shellState.syncProfileController.confirmReview(items);
-            },
-            onCancel: () => {
-              void shellState.syncProfileController.dismissReview();
-            },
-          }),
-          m(SplitFileDialog, {
-            request: shellState.splitFileRequest,
-            onSplit: dialogWiring.confirmSplitFile,
-            onCancel: () => {
-              shellState.splitFileRequest = undefined;
-              m.redraw();
-            },
-          }),
-          m(CombineFilesDialog, {
-            request: shellState.combineFilesRequest,
-            client: attrs.client,
-            onCombine: dialogWiring.confirmCombineFiles,
-            onCancel: () => {
-              shellState.combineFilesRequest = undefined;
-              m.redraw();
-            },
-          }),
-          m(ConvertGeoDialog, {
-            request: shellState.convertGeoRequest,
-            client: attrs.client,
-            onConvert: dialogWiring.confirmConvertGeo,
-            onCancel: () => {
-              shellState.convertGeoRequest = undefined;
-              m.redraw();
-            },
-          }),
-          m(ChangeAttributesDialog, {
-            request: shellState.changeAttributesRequest,
-            client: attrs.client,
-            onApply: dialogWiring.confirmChangeAttributes,
-            onCancel: () => {
-              shellState.changeAttributesRequest = undefined;
-              m.redraw();
-            },
-          }),
-          m(EditImageMetadataDialog, {
-            request: shellState.editImageMetadataRequest,
-            onApply: dialogWiring.confirmEditImageMetadata,
-            onCancel: () => {
-              shellState.editImageMetadataRequest = undefined;
-              m.redraw();
-            },
-          }),
-          m(SavePlaylistDialog, {
-            request: shellState.savePlaylistRequest,
-            onConfirm: dialogWiring.confirmSavePlaylist,
-            onCancel: () => {
-              shellState.savePlaylistRequest = undefined;
-            },
-          }),
+          ...renderShellDialogs(
+            requestDialogs({
+              shellState,
+              client: attrs.client,
+              dialogWiring,
+              paneFolderLocations,
+            }),
+          ),
           shellState.appState !== undefined && shellState.playerController !== undefined
             ? m(MiniPlayer, {
                 state: shellState.appState.player,
