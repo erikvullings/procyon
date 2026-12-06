@@ -20,6 +20,7 @@ import {
   notificationPatch,
   operationPatch,
   operationProgressPatch,
+  overlayPatch,
   playerPatch,
   pluginPatch,
   runtimePatch,
@@ -281,5 +282,19 @@ describe('playerPatch', () => {
     const next = applyAppPatches(initial, playerPatch(player));
     expect(next.player.currentId).toBe('a');
     expect(next.clipboard).toBe(initial.clipboard);
+  });
+});
+
+describe('overlay patches', () => {
+  it('opens and closes one overlay without touching the others', () => {
+    const initial = createInitialAppState('mock');
+
+    const open = applyAppPatches(initial, overlayPatch('about', true));
+    expect(open.overlays.about).toBe(true);
+    expect(open.overlays.commandPalette).toBe(false);
+
+    const both = applyAppPatches(open, overlayPatch('commandPalette', true));
+    const closed = applyAppPatches(both, overlayPatch('about', false));
+    expect(closed.overlays).toEqual({ ...initial.overlays, commandPalette: true });
   });
 });

@@ -288,6 +288,7 @@ import { createImageWiring } from './image-wiring';
 import { createKnowledgeWiring } from './knowledge-wiring';
 import { createMiscWiring } from './misc-wiring';
 import { createOperationsWiring } from './operations-wiring';
+import { isOverlayOpen, setOverlay } from './overlays';
 import { createPreviewWiring } from './preview-wiring';
 import { createSettingsWiring } from './settings-wiring';
 import {
@@ -333,8 +334,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     const previous = shellState.checksumState;
     const finished = next.isComplete && !previous.isComplete && next.jobId !== undefined;
     if (completesWhileAutoOpen(previous, next, shellState.checksumAutoOpen)) {
-      shellState.checksumDialogOpen = true;
-    } else if (finished && !shellState.checksumDialogOpen) {
+      setOverlay(shellState, 'checksum', true);
+    } else if (finished && !isOverlayOpen(shellState, 'checksum')) {
       const text = document.createElement('span');
       text.textContent = t('checksums', 'readyToast');
       toast({ html: text.outerHTML });
@@ -344,7 +345,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   const duplicateDialogButtons = (): { label: string; onclick: () => void }[] => {
     const { scanId, isComplete } = shellState.duplicateState;
     const close = (): void => {
-      shellState.duplicateDialogOpen = false;
+      setOverlay(shellState, 'duplicates', false);
     };
     if (scanId !== undefined && !isComplete)
       return [
@@ -369,7 +370,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   const checksumDialogButtons = (): { label: string; onclick: () => void }[] => {
     const { jobId, isComplete } = shellState.checksumState;
     const close = (): void => {
-      shellState.checksumDialogOpen = false;
+      setOverlay(shellState, 'checksum', false);
     };
     // Closing a running job keeps it going (see the activity popover); Cancel stops it.
     if (jobId !== undefined && !isComplete)
@@ -541,16 +542,19 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   miscWiring = createMiscWiring(shellState, core);
   // The shell's own popups: background activity and the workspace switcher.
   registerMenus(shellState, () => {
-    shellState.activityOpen = false;
+    setOverlay(shellState, 'activity', false);
     if (shellState.workspaceDisclosureElement !== undefined) {
       shellState.workspaceDisclosureElement.open = false;
     }
   });
   installModalMenuCloser();
   function closeActivityOnOutsidePointer(event: PointerEvent): void {
-    if (!shellState.activityOpen || (event.target as Element).closest('.fm-activity-anchor'))
+    if (
+      !isOverlayOpen(shellState, 'activity') ||
+      (event.target as Element).closest('.fm-activity-anchor')
+    )
       return;
-    shellState.activityOpen = false;
+    setOverlay(shellState, 'activity', false);
     m.redraw();
   }
 
@@ -695,11 +699,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       settingsWiring.openSettingsDialog('diagnostics');
     },
     openShortcutsHelp: () => {
-      shellState.shortcutsHelpOpen = true;
+      setOverlay(shellState, 'shortcutsHelp', true);
       m.redraw();
     },
     openWalkthroughs: () => {
-      shellState.walkthroughsOpen = true;
+      setOverlay(shellState, 'walkthroughs', true);
       m.redraw();
     },
     activateTabByKey: (key) => {
@@ -1815,7 +1819,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     setOperations: (next) => {
       shellState.operations = next;
       if (summariseActiveOperations(next) === undefined && shellState.semanticJobs.size === 0) {
-        shellState.activityOpen = false;
+        setOverlay(shellState, 'activity', false);
       }
     },
     onSemanticIngestionProgress: (progress) => {
@@ -1825,7 +1829,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           shellState.semanticJobs.size === 0 &&
           summariseActiveOperations(shellState.operations) === undefined
         ) {
-          shellState.activityOpen = false;
+          setOverlay(shellState, 'activity', false);
         }
       } else {
         shellState.semanticJobs.set(progress.jobId, progress);
@@ -2182,7 +2186,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   };
 
   const globalKeydownHandlerContext: GlobalKeydownContext = {
-    getCommandPaletteOpen: () => shellState.commandPaletteOpen,
+    getCommandPaletteOpen: () => isOverlayOpen(shellState, 'commandPalette'),
     getPlatform: () => shellState.platform,
     getKeybindingRuntime: () => shellState.keybindingRuntime,
     getCurrentSettings: () => shellState.currentSettings,
@@ -2224,9 +2228,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     getAppState: () => shellState.appState,
     getLastQuickFilterQuery: (paneId) =>
       shellState.lastQuickFilterQueryByTabKey.get(activeTabKey(paneId)),
-    getShortcutsHelpOpen: () => shellState.shortcutsHelpOpen,
+    getShortcutsHelpOpen: () => isOverlayOpen(shellState, 'shortcutsHelp'),
     setCommandPaletteOpen: (open) => {
-      shellState.commandPaletteOpen = open;
+      setOverlay(shellState, 'commandPalette', open);
     },
     setClipboardMessage: (msg) => {
       shellState.clipboardMessage = msg;
@@ -2287,10 +2291,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       ).catch(() => undefined);
     },
     setConnectionsManagerOpen: (open) => {
-      shellState.connectionsManagerOpen = open;
+      setOverlay(shellState, 'connectionsManager', open);
     },
     setShortcutsHelpOpen: (open) => {
-      shellState.shortcutsHelpOpen = open;
+      setOverlay(shellState, 'shortcutsHelp', open);
     },
     getTabController: () => shellState.tabController,
     getOpsController: () => shellState.opsController,
@@ -2568,11 +2572,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     },
     startComparison: () => shellState.comparisonController.startComparison('sizeAndTimestamp'),
     calculateChecksums: () => {
-      shellState.checksumDialogOpen = true;
+      setOverlay(shellState, 'checksum', true);
       shellState.checksumController.calculateChecksums(CHECKSUM_ALGORITHMS);
     },
     findDuplicates: () => {
-      shellState.duplicateDialogOpen = true;
+      setOverlay(shellState, 'duplicates', true);
       shellState.checksumController.findDuplicates();
     },
     openDiskUsage: opsWiring.openDiskUsage,
@@ -2772,9 +2776,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     );
   };
   const actionCommandControllerContext: ActionCommandControllerContext = {
-    getCommandPaletteOpen: () => shellState.commandPaletteOpen,
+    getCommandPaletteOpen: () => isOverlayOpen(shellState, 'commandPalette'),
     setCommandPaletteOpen: (open) => {
-      shellState.commandPaletteOpen = open;
+      setOverlay(shellState, 'commandPalette', open);
     },
     getContextMenu: () => shellState.contextMenu,
     setContextMenu: (menu) => {
@@ -2817,11 +2821,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     openTerminalPickerDialog: (request) => shellState.dialogs.openTerminalPickerDialog(request),
     setArchiveCreateRequest: (request) => shellState.dialogs.openArchiveCreate(request),
     calculateChecksums: () => {
-      shellState.checksumDialogOpen = true;
+      setOverlay(shellState, 'checksum', true);
       shellState.checksumController.calculateChecksums(CHECKSUM_ALGORITHMS);
     },
     findDuplicates: () => {
-      shellState.duplicateDialogOpen = true;
+      setOverlay(shellState, 'duplicates', true);
       shellState.checksumController.findDuplicates();
     },
     openDiskUsage: opsWiring.openDiskUsage,
@@ -2976,7 +2980,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.connections = conns;
     },
     setConnectionsManagerOpen: (open) => {
-      shellState.connectionsManagerOpen = open;
+      setOverlay(shellState, 'connectionsManager', open);
     },
     setAppState: (state) => {
       shellState.appState = state;
@@ -3346,9 +3350,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     setConnections: (conns) => {
       shellState.connections = conns;
     },
-    getConnectionsManagerOpen: () => shellState.connectionsManagerOpen,
+    getConnectionsManagerOpen: () => isOverlayOpen(shellState, 'connectionsManager'),
     setConnectionsManagerOpen: (open) => {
-      shellState.connectionsManagerOpen = open;
+      setOverlay(shellState, 'connectionsManager', open);
     },
     getFindFilesOpen: () => shellState.findFilesOpen,
     getFindFilesRoot: () => shellState.findFilesRoot,
@@ -3956,9 +3960,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         (job) => job.stage === 'failed',
       );
       const duplicateInBackground =
-        shellState.duplicateState.scanId !== undefined && !shellState.duplicateDialogOpen;
+        shellState.duplicateState.scanId !== undefined && !isOverlayOpen(shellState, 'duplicates');
       const checksumInBackground =
-        shellState.checksumState.jobId !== undefined && !shellState.checksumDialogOpen;
+        shellState.checksumState.jobId !== undefined && !isOverlayOpen(shellState, 'checksum');
       const checksumRunning = checksumInBackground && !shellState.checksumState.isComplete;
       const activityCount =
         activeOperations.length +
@@ -4070,7 +4074,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             disabled: shellState.registeredActions.length === 0,
             'aria-label': t('shell', 'commandPalette'),
             onclick: () => {
-              shellState.commandPaletteOpen = true;
+              setOverlay(shellState, 'commandPalette', true);
             },
           },
           commandIcon(),
@@ -4223,7 +4227,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               className: 'fm-command-palette-trigger',
               disabled: shellState.registeredActions.length === 0,
               onclick: () => {
-                shellState.commandPaletteOpen = true;
+                setOverlay(shellState, 'commandPalette', true);
               },
             };
           default:
@@ -4392,7 +4396,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           disabled: shellState.workspace === undefined,
           pressed: shellState.workspace?.operationCentre.visible === true,
           onclick: () => {
-            shellState.activityOpen = false;
+            setOverlay(shellState, 'activity', false);
             opsWiring.toggleOperationCentre();
           },
         },
@@ -4407,7 +4411,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           label: t('menu', 'help'),
           icon: helpIcon(),
           onclick: () => {
-            shellState.walkthroughsOpen = true;
+            setOverlay(shellState, 'walkthroughs', true);
           },
         },
       );
@@ -4439,7 +4443,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                     if (role === 'zoom') void windowHost.toggleMaximizeWindow();
                     if (role === 'quit') void windowHost.closeWindow();
                     if (role === 'about') {
-                      shellState.aboutDialogOpen = true;
+                      setOverlay(shellState, 'about', true);
                       m.redraw();
                     }
                   },
@@ -4741,9 +4745,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               '.fm-activity-anchor',
               {
                 onkeydown: (event: KeyboardEvent) => {
-                  if (event.key !== 'Escape' || !shellState.activityOpen) return;
+                  if (event.key !== 'Escape' || !isOverlayOpen(shellState, 'activity')) return;
                   event.preventDefault();
-                  shellState.activityOpen = false;
+                  setOverlay(shellState, 'activity', false);
                   document.querySelector<HTMLButtonElement>('.fm-activity-count')?.focus();
                 },
               },
@@ -4765,7 +4769,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                             shellState.workspace?.operationCentre.visible === true,
                           ),
                           onclick: () => {
-                            shellState.activityOpen = false;
+                            setOverlay(shellState, 'activity', false);
                             opsWiring.toggleOperationCentre();
                           },
                         },
@@ -4784,13 +4788,13 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                           .filter(Boolean)
                           .join(' '),
                         'aria-label': activityStatusLabel,
-                        'aria-expanded': String(shellState.activityOpen),
+                        'aria-expanded': String(isOverlayOpen(shellState, 'activity')),
                         'aria-controls': 'fm-activity-popover',
                         title: activityStatusLabel,
                         onclick: () => {
-                          const opening = !shellState.activityOpen;
+                          const opening = !isOverlayOpen(shellState, 'activity');
                           if (opening) closeAllMenus();
-                          shellState.activityOpen = opening;
+                          setOverlay(shellState, 'activity', opening);
                         },
                       },
                       [
@@ -4799,7 +4803,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                       ],
                     )
                   : undefined,
-                shellState.activityOpen && activityCount > 0
+                isOverlayOpen(shellState, 'activity') && activityCount > 0
                   ? m(
                       '.fm-activity-popover#fm-activity-popover',
                       {
@@ -4815,7 +4819,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                               type: 'button',
                               key: operation.id,
                               onclick: () => {
-                                shellState.activityOpen = false;
+                                setOverlay(shellState, 'activity', false);
                                 opsWiring.setOperationCentreVisible(true);
                                 requestAnimationFrame(() => {
                                   document
@@ -4841,8 +4845,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                                   type: 'button',
                                   key: 'duplicates',
                                   onclick: () => {
-                                    shellState.activityOpen = false;
-                                    shellState.duplicateDialogOpen = true;
+                                    setOverlay(shellState, 'activity', false);
+                                    setOverlay(shellState, 'duplicates', true);
                                   },
                                 },
                                 [
@@ -4866,8 +4870,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                                   type: 'button',
                                   key: 'checksums',
                                   onclick: () => {
-                                    shellState.activityOpen = false;
-                                    shellState.checksumDialogOpen = true;
+                                    setOverlay(shellState, 'activity', false);
+                                    setOverlay(shellState, 'checksum', true);
                                   },
                                 },
                                 [
@@ -4895,7 +4899,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                               type: 'button',
                               key: failed ? undefined : job.jobId,
                               onclick: () => {
-                                shellState.activityOpen = false;
+                                setOverlay(shellState, 'activity', false);
                                 if (failed) {
                                   shellState.semanticJobs.delete(job.jobId);
                                   acknowledgedJobs.acknowledge(job.jobId);
@@ -4942,7 +4946,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                                         summariseActiveOperations(shellState.operations) ===
                                           undefined
                                       ) {
-                                        shellState.activityOpen = false;
+                                        setOverlay(shellState, 'activity', false);
                                       }
                                     },
                                   },
@@ -5111,7 +5115,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                         className: 'fm-settings-button fm-help-trigger',
                         'aria-label': t('walkthroughs', 'title'),
                         onclick: () => {
-                          shellState.walkthroughsOpen = true;
+                          setOverlay(shellState, 'walkthroughs', true);
                         },
                       },
                       helpIcon(),
@@ -5298,14 +5302,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               void knowledgeWiring.refreshSemanticAssistantAvailability();
             },
           }),
-          shellState.walkthroughsOpen
+          isOverlayOpen(shellState, 'walkthroughs')
             ? m(WalkthroughPanel, {
                 selected: shellState.selectedWalkthrough,
                 onSelect: (id) => {
                   shellState.selectedWalkthrough = id;
                 },
                 onClose: () => {
-                  shellState.walkthroughsOpen = false;
+                  setOverlay(shellState, 'walkthroughs', false);
                   document.querySelector<HTMLButtonElement>('.fm-help-trigger')?.focus();
                 },
               })
@@ -5323,7 +5327,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                       onclick: () => {
                         shellState.walkthroughInvitationVisible = false;
                         shellState.selectedWalkthrough = 'basics';
-                        shellState.walkthroughsOpen = true;
+                        setOverlay(shellState, 'walkthroughs', true);
                       },
                     },
                     t('walkthroughs', 'watch'),
@@ -5732,14 +5736,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 ),
               ]),
           m(CommandPalette, {
-            open: shellState.commandPaletteOpen,
+            open: isOverlayOpen(shellState, 'commandPalette'),
             actions: actionsWiring.actionsWithFavourites(),
             recency: shellState.commandPaletteRecency,
             context: shellState.actionCommandController.actionContext(),
             availabilityContext: shellState.actionCommandController.commandAvailabilityContext(),
             platform: shellState.platform,
             onClose: () => {
-              shellState.commandPaletteOpen = false;
+              setOverlay(shellState, 'commandPalette', false);
             },
             onInvoke: shellState.actionCommandController.invokePaletteAction,
           }),
@@ -5921,13 +5925,13 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               : {}),
           }),
           m(ShortcutsHelpDialog, {
-            open: shellState.shortcutsHelpOpen,
+            open: isOverlayOpen(shellState, 'shortcutsHelp'),
             actions: actionsWiring.localisedRegisteredActions(),
             keybindings: shellState.currentSettings?.keybindings ?? {},
             platform: shellState.platform,
             runtime: shellState.keybindingRuntime,
             onClose: () => {
-              shellState.shortcutsHelpOpen = false;
+              setOverlay(shellState, 'shortcutsHelp', false);
             },
           }),
           m(LazyModalPanel, {
@@ -5958,10 +5962,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 ),
               ),
             ]),
-            isOpen: shellState.aboutDialogOpen,
+            isOpen: isOverlayOpen(shellState, 'about'),
             closeOnEsc: true,
             onToggle: (open: boolean) => {
-              if (!open) shellState.aboutDialogOpen = false;
+              if (!open) setOverlay(shellState, 'about', false);
             },
           }),
           m(AppUpdateDialog, {
@@ -6004,11 +6008,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           m(LazyModalPanel, {
             title: t('checksums', 'title'),
             className: 'fm-results-modal fm-checksum-modal',
-            isOpen: shellState.checksumDialogOpen,
+            isOpen: isOverlayOpen(shellState, 'checksum'),
             closeOnEsc: true,
             // Closing keeps a running job alive; it stays reachable from the activity popover.
             onToggle: (open: boolean) => {
-              if (!open) shellState.checksumDialogOpen = false;
+              if (!open) setOverlay(shellState, 'checksum', false);
             },
             description: m(ChecksumResultsView, {
               algorithms:
@@ -6048,7 +6052,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               },
               onVerify: (content) => shellState.checksumController.verifyAgainst(content),
               onCancel: () => {
-                shellState.checksumDialogOpen = false;
+                setOverlay(shellState, 'checksum', false);
                 shellState.checksumController.cancelChecksums();
               },
               hasJob: shellState.checksumState.jobId !== undefined,
@@ -6063,11 +6067,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           m(LazyModalPanel, {
             title: t('checksums', 'duplicateFiles'),
             className: 'fm-results-modal fm-duplicate-modal',
-            isOpen: shellState.duplicateDialogOpen,
+            isOpen: isOverlayOpen(shellState, 'duplicates'),
             closeOnEsc: true,
             // Closing keeps a running scan alive; it stays reachable from the activity popover.
             onToggle: (open: boolean) => {
-              if (!open) shellState.duplicateDialogOpen = false;
+              if (!open) setOverlay(shellState, 'duplicates', false);
             },
             description: m(DuplicateReviewView, {
               groups: shellState.duplicateState.groups,
@@ -6127,11 +6131,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             },
           }),
           m(SyncProfilesDialog, {
-            open: shellState.syncProfilesDialogOpen,
+            open: isOverlayOpen(shellState, 'syncProfiles'),
             controller: shellState.syncProfileController,
             paneLocations: paneFolderLocations,
             onClose: () => {
-              shellState.syncProfilesDialogOpen = false;
+              setOverlay(shellState, 'syncProfiles', false);
               m.redraw();
             },
           }),

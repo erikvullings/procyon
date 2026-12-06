@@ -89,6 +89,23 @@ export interface ContentMatchesState {
   >;
 }
 
+/**
+ * The shell's modal dialogs and floating panels that are plain open/closed switches (ADR 0007
+ * amendment, task 0416). Dialogs that carry a request payload stay with their controller.
+ */
+export type OverlayId =
+  | 'about'
+  | 'activity'
+  | 'checksum'
+  | 'commandPalette'
+  | 'connectionsManager'
+  | 'duplicates'
+  | 'shortcutsHelp'
+  | 'syncProfiles'
+  | 'walkthroughs';
+
+export type OverlaysState = Readonly<Record<OverlayId, boolean>>;
+
 /** Complete readonly frontend application snapshot. */
 export interface AppState {
   readonly runtime: RuntimeState;
@@ -104,6 +121,8 @@ export interface AppState {
   readonly quickFilterDrafts: QuickFilterDraftsState;
   readonly closedTabStacks: ClosedTabStacksState;
   readonly contentMatches: ContentMatchesState;
+  /** Which shell overlays are open. */
+  readonly overlays: OverlaysState;
   /** Audio queue and transport state (task 0262). */
   readonly player: PlayerState;
 }
@@ -123,6 +142,17 @@ export function createInitialAppState(kind: RuntimeKind): AppState {
     quickFilterDrafts: { byTabKey: {} },
     closedTabStacks: { byPaneId: {} },
     contentMatches: { byEntryUri: {} },
+    overlays: {
+      about: false,
+      activity: false,
+      checksum: false,
+      commandPalette: false,
+      connectionsManager: false,
+      duplicates: false,
+      shortcutsHelp: false,
+      syncProfiles: false,
+      walkthroughs: false,
+    },
     player: createInitialPlayerState(),
   };
 }

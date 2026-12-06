@@ -38,3 +38,17 @@ selection, settings, connection status).
 Revisit if the state tree grows large enough that patch-based updates become a performance problem
 (e.g. very large directory listings held directly in state rather than referenced), or if a real
 requirement (e.g. cross-tab sync) needs machinery this minimal model doesn't provide.
+
+## Note, 2026-12-06: the shell bag moves into the tree
+
+`app/shell-state.ts` had grown into a second state mechanism (about 200 mutable fields, written from
+`app-shell.ts` and nine `*-wiring.ts` files, read by controllers through getter lambdas). We chose
+option (a): migrate shell UI state into the Meiosis tree slice by slice (task 0416), not to legitimise
+the bag. The first slice, `AppState.overlays` (dialog and panel open/closed switches), is done.
+
+What may stay local to the shell or a controller: DOM refs, timers, in-flight `AbortController`s,
+animation-frame handles, subscription disposers, controller instances and per-tab derivation caches.
+Nobody renders these, so they are not "state" in the sense of this ADR. Anything that more than one
+module reads, or that decides what is drawn, belongs in the tree. Shell updates are applied
+synchronously with `applyAppPatches` (not through the frame-batched store) because dialog code reads
+back what it just opened.

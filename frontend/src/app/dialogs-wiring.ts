@@ -62,6 +62,7 @@ import type {
   WorkspaceProjection,
 } from '../models';
 /** Sets up the dialogWiring feature wiring and returns its functions. */
+import { setOverlay } from './overlays';
 import type { ShellState } from './shell-state';
 
 /** The narrow cross-cutting surface dialog/action wiring needs from the shell. */
@@ -675,7 +676,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       return true;
     }
     if (actionId === SYNC_PROFILES_ACTION_ID) {
-      shellState.syncProfilesDialogOpen = true;
+      setOverlay(shellState, 'syncProfiles', true);
       return true;
     }
     if (actionId === COMPARE_BY_CONTENT_ACTION_ID) {

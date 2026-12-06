@@ -199,14 +199,12 @@ export function createShellState(client: FileManagerClient) {
     semanticInstallation: undefined as unknown as
       | { state: 'installing' | 'succeeded' | 'failed'; message: string }
       | undefined,
-    activityOpen: false,
     semanticJobs: new Map<
       string,
       Extract<BackendEvent['payload'], { type: 'semantic.ingestionProgress' }>
     >(),
     settingsInitialSection: 'appearance' as SettingsSection,
     availableAppUpdate: undefined as unknown as AppUpdateInfo | undefined,
-    aboutDialogOpen: false,
     /** The running build's version as reported by the host; `package.json` is only a fallback. */
     appVersion: undefined as unknown as string | undefined,
     workspaceDisclosureElement: undefined as unknown as HTMLDetailsElement | undefined,
@@ -220,9 +218,6 @@ export function createShellState(client: FileManagerClient) {
     unavailableLocations: new Set<string>(),
     plugins: [] as readonly PluginDescriptor[],
     connections: [] as readonly Connection[],
-    connectionsManagerOpen: false,
-    shortcutsHelpOpen: false,
-    walkthroughsOpen: false,
     walkthroughInvitationVisible: false,
     selectedWalkthrough: 'basics' as WalkthroughId,
     semanticAssistantAvailable: false,
@@ -293,9 +288,7 @@ export function createShellState(client: FileManagerClient) {
     /** Live checksum-job and duplicate-scan state (spec §18, task 0077). */
     checksumState: initialChecksumState() as ChecksumState,
     /** Whether the checksum results modal is showing; a running job continues when it is closed. */
-    checksumDialogOpen: false,
     /** Whether the duplicate-review modal is showing; a running scan continues when it is closed. */
-    duplicateDialogOpen: false,
     checksumAutoOpen: readChecksumAutoOpen(),
     duplicateState: initialDuplicateState() as DuplicateState,
     /** Registered by `WorkspaceLayoutView` (task 0089): moves DOM focus into a pane so keyboard
@@ -308,7 +301,6 @@ export function createShellState(client: FileManagerClient) {
     saveTerminalNote: undefined as (() => boolean) | undefined,
     /** Registered by `DirectoryTree` (task 0139): moves DOM focus into the tree sidebar. */
     focusDirectoryTree: undefined as unknown as (() => boolean) | undefined,
-    commandPaletteOpen: false,
     /** Composite `paneId:tabId` keys of tabs with an open terminal drawer; a terminal stays bound
      * to the tab that opened it, not the folder it happened to be showing at the time. */
     openTerminalTabKeys: new Set<string>(),
@@ -480,7 +472,6 @@ export function createShellState(client: FileManagerClient) {
     convertGeoRequest: undefined as unknown as ConvertGeoRequest | undefined,
     splitFileRequest: undefined as unknown as SplitFileRequest | undefined,
     fileDiffRequest: undefined as unknown as FileDiffRequest | undefined,
-    syncProfilesDialogOpen: false,
     combineFilesRequest: undefined as unknown as CombineFilesRequest | undefined,
     minifyGeoRequest: undefined as unknown as MinifyGeoRequest | undefined,
     imageMapState: INITIAL_IMAGE_MAP_STATE as ImageMapState,

@@ -23,6 +23,7 @@ import type {
   ConnectionState,
   DeepReadonly,
   DirectoryState,
+  OverlayId,
   RuntimeState,
   WorkspaceState,
 } from './model';
@@ -266,4 +267,9 @@ export function cacheContentMatchesPatch(
   matches: readonly ContentMatchSummary[],
 ): AppPatch {
   return { contentMatches: (s) => ({ byEntryUri: { ...s.byEntryUri, [uri]: matches } }) };
+}
+
+/** Opens or closes one shell overlay. */
+export function overlayPatch(id: OverlayId, open: boolean): AppPatch {
+  return { overlays: { [id]: open } };
 }
