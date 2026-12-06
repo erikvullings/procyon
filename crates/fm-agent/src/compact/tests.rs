@@ -170,3 +170,42 @@ async fn the_providers_count_can_make_a_conversation_due_that_looks_small() {
     assert!(compaction.covered > 0);
     assert!(matches!(messages[compaction.covered], Message::User(_)));
 }
+
+#[tokio::test]
+async fn the_history_helper_announces_a_compaction_only_when_one_is_due() {
+    let started = std::sync::atomic::AtomicUsize::new(0);
+    let mut on_start = || {
+        started.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    };
+    let short = exchanges(2);
+    let model = Recorder::new();
+    let roomy = size(&short) * 100 / COMPACT_AT_PERCENT + 100;
+    let outcome = compact_history(&short, roomy, false, &model, &mut on_start).await;
+    assert_eq!(outcome, CompactionOutcome::NotNeeded);
+    assert_eq!(started.load(std::sync::atomic::Ordering::Relaxed), 0);
+
+    let long = exchanges(10);
+    let outcome = compact_history(&long, size(&long), false, &model, &mut on_start).await;
+    assert!(matches!(outcome, CompactionOutcome::Compacted(_)));
+    assert_eq!(started.load(std::sync::atomic::Ordering::Relaxed), 1);
+}
+
+#[tokio::test]
+async fn the_providers_token_count_makes_a_short_looking_history_due() {
+    let messages = exchanges(10);
+    let model = Recorder::new();
+    let roomy = size(&messages) * 10;
+    assert!(!compaction_due(&messages, roomy, false));
+    assert!(compaction_due(&messages, roomy, true));
+    let outcome = compact_history(&messages, roomy, true, &model, &mut || {}).await;
+    assert!(matches!(outcome, CompactionOutcome::Compacted(_)));
+}
+
+#[tokio::test]
+async fn a_failed_summary_is_an_outcome_not_an_error_for_hosts() {
+    let messages = exchanges(10);
+    let mut model = Recorder::new();
+    model.fail = true;
+    let outcome = compact_history(&messages, size(&messages), false, &model, &mut || {}).await;
+    assert_eq!(outcome, CompactionOutcome::Failed);
+}

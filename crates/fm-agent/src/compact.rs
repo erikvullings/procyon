@@ -25,6 +25,13 @@ const COMPACT_SYSTEM: &str = "You summarise the earlier part of a conversation b
      work. Drop greetings and repetition. Add nothing that is not in the text. Write plain text \
      or simple Markdown, at most 400 words, and answer with the summary only.";
 
+/// What a host tells the person while a compaction runs.
+pub const COMPACTION_PROGRESS: &str = "Summarising the earlier conversation";
+
+/// What a host tells the person when the summary could not be made.
+pub const COMPACTION_FAILED: &str =
+    "Could not summarise the earlier conversation; its oldest part is left out";
+
 /// A compaction: `summary` replaces the first `covered` messages.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Compaction {
@@ -44,6 +51,12 @@ impl Compaction {
 /// Whether `messages` take more than [`COMPACT_AT_PERCENT`] of `budget` bytes.
 pub fn needs_compaction(messages: &[Message], budget: usize) -> bool {
     size(messages) > budget / 100 * COMPACT_AT_PERCENT
+}
+
+/// Whether a compaction is due: `messages` take too much of `budget` bytes, or `due` says the
+/// provider's own token count found the conversation too long (task 0398).
+pub fn compaction_due(messages: &[Message], budget: usize, due: bool) -> bool {
+    due || needs_compaction(messages, budget)
 }
 
 fn size(messages: &[Message]) -> usize {
@@ -93,7 +106,7 @@ pub async fn compact_when(
     model: &dyn SideModel,
     report: &(dyn Fn(String) + Sync),
 ) -> Result<Option<Compaction>, SideModelError> {
-    if !due && !needs_compaction(messages, budget) {
+    if !compaction_due(messages, budget, due) {
         return Ok(None);
     }
     let budget = if due {
@@ -123,6 +136,38 @@ pub async fn compact_when(
         summary: summary.to_owned(),
         covered,
     }))
+}
+
+/// How [`compact_history`] ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CompactionOutcome {
+    /// The conversation is short enough, or nothing before the newest question can be summarised.
+    NotNeeded,
+    /// The oldest messages were summarised; the host stores the summary in its own way.
+    Compacted(Compaction),
+    /// The summary could not be made (the model failed or wrote nothing).
+    Failed,
+}
+
+/// The whole decision for a host: is a compaction due, if so `on_start` runs (the host shows
+/// [`COMPACTION_PROGRESS`]), then the oldest messages are summarised. Hosts map the outcome to
+/// their own storage and events, and tell a cancelled request from a failure themselves.
+pub async fn compact_history(
+    messages: &[Message],
+    budget: usize,
+    due: bool,
+    model: &dyn SideModel,
+    on_start: &mut (dyn FnMut() + Send),
+) -> CompactionOutcome {
+    if !compaction_due(messages, budget, due) {
+        return CompactionOutcome::NotNeeded;
+    }
+    on_start();
+    match compact_when(messages, budget, due, model, &|_| {}).await {
+        Ok(Some(compaction)) => CompactionOutcome::Compacted(compaction),
+        Ok(None) => CompactionOutcome::NotNeeded,
+        Err(_) => CompactionOutcome::Failed,
+    }
 }
 
 /// A summary of a whole conversation, for a record of it (task 0358): the same instructions as a

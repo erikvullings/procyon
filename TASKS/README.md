@@ -578,6 +578,7 @@ harness features that change things.
 - [x] 0399 Headless agent mode in fm-cli *(backend, agent, cli, low; needs 0381)*
 - [x] 0400 Custom agents and slash commands from Markdown *(backend, agent, frontend, low)*
 - [x] 0401 Conversation ledger *(backend, agent, medium — per-conversation board, checkpoints, token count and tool limit in one injected `ConversationLedger` instead of five global maps; needs 0396-0400)*
+- [x] 0402 Shared compaction decision *(backend, agent, low — `compact_history`/`CompactionOutcome` and the progress and failure texts in fm-agent; chat and terminal keep only storage mapping; needs 0353, 0398)*
 
 ## Proposed features (new backlog)
 
