@@ -1,6 +1,6 @@
 # 0387 Lua plugins contribute agent tools through ToolSource
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, agent, plugins
 Depends on: 0385
@@ -22,4 +22,4 @@ the untrusted-results note.
 - Read 0370 Agent Notes for the source registry contract.
 
 ## Agent Notes
-- Created from the 2026-12-05 review; not started.
+- Done. Manifest `contributions.agent_tools = true` (Lua only, needs an entrypoint). The entrypoint returns `agent_tools()` (array of `{name, description, schema, read_only}`) and `call_tool(name, args)` (returns a string). `PluginRuntime::agent_tools`/`call_agent_tool` run in the usual budgeted VM with no host services and count failures toward auto-disable. `plugin_agent_tools.rs` turns each enabled plugin into one `ToolSource` (`plugin_<id>`) in the shared registry; `PluginManager::sync_agent_tools` runs from `ensure_mcp_started` before every chat and terminal request and retires sources of disabled or auto-disabled plugins. Trusted source: read-only tools skip approval, all others ask through `SourceGate`. Same code path in http and tauri hosts. Not verified with a live model.

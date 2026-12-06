@@ -156,3 +156,17 @@ async fn a_whole_conversation_is_summarised_for_a_record() {
             .is_err()
     );
 }
+
+#[tokio::test]
+async fn the_providers_count_can_make_a_conversation_due_that_looks_small() {
+    let messages = exchanges(10);
+    let model = Recorder::new();
+    let roomy = size(&messages) * 10;
+    assert_eq!(run(&messages, roomy, &model).await, None);
+    let compaction = compact_when(&messages, roomy, true, &model, &|_| {})
+        .await
+        .unwrap()
+        .expect("due by the provider's count");
+    assert!(compaction.covered > 0);
+    assert!(matches!(messages[compaction.covered], Message::User(_)));
+}

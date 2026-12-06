@@ -9,8 +9,17 @@ license.workspace = true
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
+dirs.workspace = true
+fm-application.workspace = true
+fm-events.workspace = true
+fm-transport-dto.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 rand.workspace = true
 tempfile.workspace = true
+tokio.workspace = true
+url.workspace = true
+uuid.workspace = true
 walkdir.workspace = true
 
 [lints]

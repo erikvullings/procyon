@@ -1,6 +1,7 @@
 //! The tools one agent offers, and what the model is told about them: either a generated prompt
 //! section (text protocol) or a list of specs for an endpoint that calls tools natively.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -23,9 +24,9 @@ pub enum ToolCalling {
 #[derive(Debug, Clone, PartialEq)]
 pub struct ToolSpec {
     /// The tool's name.
-    pub name: &'static str,
+    pub name: Cow<'static, str>,
     /// What it does.
-    pub description: &'static str,
+    pub description: Cow<'static, str>,
     /// JSON Schema of its arguments.
     pub schema: Value,
 }
@@ -47,9 +48,9 @@ impl<I> Clone for Entry<I> {
 
 /// The tools one agent offers, by name.
 pub struct ToolRegistry<I> {
-    tools: BTreeMap<&'static str, Entry<I>>,
+    tools: BTreeMap<Cow<'static, str>, Entry<I>>,
     /// Tools the model is not told about; a call to one is still understood and run.
-    hidden: BTreeSet<&'static str>,
+    hidden: BTreeSet<Cow<'static, str>>,
 }
 
 impl<I> Default for ToolRegistry<I> {
@@ -100,7 +101,7 @@ impl<I> ToolRegistry<I> {
             schema: tool.input_schema(),
         };
         self.tools.insert(
-            spec.name,
+            spec.name.clone(),
             Entry {
                 tool: Arc::new(tool),
                 spec,
@@ -111,10 +112,10 @@ impl<I> ToolRegistry<I> {
 
     /// Replaces what the model is told a tool does, for a host that knows more (say, which
     /// document formats its file reader converts); `false` when no such tool is registered.
-    pub fn describe(&mut self, name: &str, description: &'static str) -> bool {
+    pub fn describe(&mut self, name: &str, description: impl Into<Cow<'static, str>>) -> bool {
         match self.tools.get_mut(name) {
             Some(entry) => {
-                entry.spec.description = description;
+                entry.spec.description = description.into();
                 true
             }
             None => false,
@@ -125,13 +126,13 @@ impl<I> ToolRegistry<I> {
     /// call to it is still understood and answered by the tool (for example "changing files is
     /// turned off") rather than reported as unknown. `false` when no such tool is registered.
     pub fn set_hidden(&mut self, name: &str, hidden: bool) -> bool {
-        let Some(registered) = self.tools.get_key_value(name).map(|(key, _)| *key) else {
+        let Some(registered) = self.tools.get_key_value(name).map(|(key, _)| key.clone()) else {
             return false;
         };
         if hidden {
             self.hidden.insert(registered);
         } else {
-            self.hidden.remove(registered);
+            self.hidden.remove(name);
         }
         true
     }
@@ -140,7 +141,7 @@ impl<I> ToolRegistry<I> {
     fn visible(&self) -> impl Iterator<Item = &Entry<I>> {
         self.tools
             .iter()
-            .filter(|(name, _)| !self.hidden.contains(*name))
+            .filter(|(name, _)| !self.hidden.contains(name.as_ref()))
             .map(|(_, entry)| entry)
     }
 
@@ -155,8 +156,8 @@ impl<I> ToolRegistry<I> {
     }
 
     /// The registered tool names, sorted.
-    pub fn names(&self) -> impl Iterator<Item = &'static str> + '_ {
-        self.tools.keys().copied()
+    pub fn names(&self) -> impl Iterator<Item = &str> + '_ {
+        self.tools.keys().map(AsRef::as_ref)
     }
 
     /// Whether no tool is registered.
@@ -388,11 +389,11 @@ struct UnknownTool(String);
 
 #[async_trait::async_trait]
 impl<I> AgentTool<I> for UnknownTool {
-    fn name(&self) -> &'static str {
-        "unknown"
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed("unknown")
     }
-    fn description(&self) -> &'static str {
-        ""
+    fn description(&self) -> Cow<'static, str> {
+        Cow::Borrowed("")
     }
     fn input_schema(&self) -> Value {
         Value::Null

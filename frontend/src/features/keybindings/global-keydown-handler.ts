@@ -34,6 +34,7 @@ import type { OperationsController } from '../operations/operations-controller';
 import { canUseSystemTrash } from '../operations/system-trash';
 import { isParentEntry } from '../panes/parent-entry';
 import type { TabController } from '../panes/tab-controller';
+import { resolvePreviewKind } from '../preview/content-preview';
 import type { FileViewerController, FileViewerState } from '../preview/file-viewer-controller';
 import { FILE_CLIPBOARD_PASSTHROUGH_ATTRIBUTE } from '../quick-filter/quick-filter';
 import type { SelectionPlatform } from '../selection/keybindings';
@@ -76,9 +77,13 @@ export interface GlobalKeydownContext {
   getPlugins(): readonly PluginDescriptor[];
   clipboard(): ClipboardState;
   getFindFilesOpen(): boolean;
-  getViewer(
-    paneId: PaneId,
-  ): { readonly controller: FileViewerController; state: FileViewerState } | undefined;
+  getViewer(paneId: PaneId):
+    | {
+        readonly controller: FileViewerController;
+        readonly lightbox?: boolean;
+        state: FileViewerState;
+      }
+    | undefined;
   getArchiveCreateRequest(): ArchiveCreateRequest | undefined;
   getCreateDirectoryOpen(): boolean;
   getCreateFileOpen(): boolean;
@@ -94,6 +99,8 @@ export interface GlobalKeydownContext {
   setArchiveCreateRequest(req: ArchiveCreateRequest | undefined): void;
   /** Flips the pane's open media viewer to the previous/next item of its folder (task 0311). */
   stepGallery(paneId: PaneId, delta: -1 | 1): boolean;
+  /** Closes the pane's open viewer tab; the folder cursor lands on the last viewed item. */
+  closeViewer(paneId: PaneId): void;
   setCreateDirectoryOpen(open: boolean): void;
   setCreateFileOpen(open: boolean): void;
   /** Opens the Create link dialog for `target`, creating the link in `destination`. */
@@ -139,6 +146,8 @@ export interface GlobalKeydownContext {
     openMetadata?: boolean,
     initialPage?: number,
   ): void;
+  /** Shift+F3: opens the entry in the gallery lightbox (task 0311). */
+  openLightbox(paneId: PaneId, entry: EntrySummary): void;
   openEditor(paneId: PaneId, entry: EntrySummary): void;
   /** Recursively sums a directory's total size and fills in its Size cell once known (task 0071's
    * Total Commander-style folder-size key, Ctrl+.). */
@@ -259,8 +268,19 @@ function hasSelectedPageText(): boolean {
   return element != null && getComputedStyle(element).userSelect !== 'none';
 }
 
-function isWithinModal(target: EventTarget | null): boolean {
-  return target instanceof HTMLElement && target.closest('[role="dialog"]') !== null;
+const LIGHTBOX_KEYS = new Set(['Escape', 'j', 'J', 'k', 'K', 'ArrowLeft', 'ArrowRight']);
+
+/**
+ * Whether the key was pressed inside a modal dialog. The gallery lightbox is a dialog for assistive
+ * tech but still takes its own keys (Esc, J/K, arrows); every other key stays blocked so it cannot
+ * act on the folder hidden behind it.
+ */
+function isWithinModal(event: KeyboardEvent): boolean {
+  const target = event.target;
+  if (!(target instanceof HTMLElement)) return false;
+  const dialog = target.closest('[role="dialog"]');
+  if (dialog === null) return false;
+  return !(dialog.classList.contains('fm-file-viewer-lightbox') && LIGHTBOX_KEYS.has(event.key));
 }
 
 function hasOpenModal(): boolean {
@@ -465,7 +485,7 @@ const EARLY_KEYDOWN_ROUTES = [
   {
     id: 'modal-blocker',
     tryHandle: (_context, event) => {
-      if (hasOpenModal() || isWithinModal(event.target)) return;
+      if (hasOpenModal() || isWithinModal(event)) return;
       return false;
     },
   },
@@ -574,8 +594,8 @@ const ACTION_KEYDOWN_ROUTES = [
       return false;
     },
   },
-  // Lightbox (task 0311): J/K page the open media viewer through its folder; ArrowLeft/Right do
-  // too for an image that is fitted (zoomed images keep arrows for panning).
+  // Lightbox (task 0311): J/K page the open image/video viewer through its folder; ArrowLeft/Right
+  // do too, except for a zoomed image (which keeps arrows for panning).
   {
     id: 'viewer-gallery',
     tryHandle: (context, event) => {
@@ -594,14 +614,44 @@ const ACTION_KEYDOWN_ROUTES = [
       const viewerPaneId = findOpenViewerPaneId(context);
       const viewer = viewerPaneId === undefined ? undefined : context.getViewer(viewerPaneId);
       if (viewerPaneId === undefined || viewer?.state.status !== 'ready') return false;
+      if (viewer.lightbox !== true) return false;
       const content = viewer.state.content;
-      const media =
-        content.kind === 'image' || content.kind === 'video' || content.kind === 'audio';
+      const media = content.kind === 'image' || content.kind === 'video';
       if (!media) return false;
-      if (isArrow && !(content.kind === 'image' && content.fitToContainer)) return false;
+      // Arrows page a fitted image or a video; a zoomed image keeps them for panning.
+      if (isArrow && content.kind === 'image' && !content.fitToContainer) return false;
       const delta = key === 'ArrowLeft' || key === 'k' || key === 'K' ? -1 : 1;
       event.preventDefault();
       context.stepGallery(viewerPaneId, delta);
+      return;
+    },
+  },
+  // Esc closes the lightbox, returning to the folder where the cursor was left (task 0311).
+  {
+    id: 'viewer-gallery-close',
+    tryHandle: (context, event) => {
+      if (
+        event.key !== 'Escape' ||
+        event.defaultPrevented ||
+        isEditableEvent(event) ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey
+      )
+        return false;
+      const viewerPaneId = findOpenViewerPaneId(context);
+      const viewer = viewerPaneId === undefined ? undefined : context.getViewer(viewerPaneId);
+      if (viewerPaneId === undefined || viewer === undefined || viewer.lightbox !== true)
+        return false;
+      // Loading and failed items close too: the lightbox must never trap you.
+      const kind =
+        viewer.state.status === 'ready'
+          ? viewer.state.content.kind
+          : resolvePreviewKind(viewer.state.entry);
+      if (kind !== 'image' && kind !== 'video') return false;
+      event.preventDefault();
+      context.closeViewer(viewerPaneId);
       return;
     },
   },
@@ -1874,6 +1924,51 @@ const ACTION_KEYDOWN_ROUTES = [
         return;
       }
       context.invokeActionById(actionId, undefined, context.actionContext());
+      return;
+    },
+  },
+  // Shift+F3: the gallery lightbox for the cursor entry (images and videos page; others open as
+  // the plain viewer).
+  {
+    id: 'core.lightbox',
+    tryHandle: (context, event, state) => {
+      if (state.dispatchedAction !== 'core.lightbox') return false;
+      event.preventDefault();
+      const target = resolveViewTarget(context);
+      if (target !== undefined) context.openLightbox(target.paneId, target.entry);
+      return;
+    },
+  },
+  // Cmd+Y: the OS Quick Look panel for the cursor entry. The chord resolves to
+  // core.quickLook, but nothing invoked it (it was only reachable from the viewer's button).
+  {
+    id: 'core.quick-look',
+    tryHandle: (context, event, state) => {
+      if (state.dispatchedAction !== 'core.quickLook') return false;
+      const action = context
+        .getRegisteredActions()
+        .find((candidate) => candidate.id === 'core.quickLook');
+      event.preventDefault();
+      if (action?.contextRequirements.featureAvailable === false) {
+        toast({ html: t('availability', 'browserUnavailable', { action: action.title }) });
+        return;
+      }
+      const active = context.activeDirectory();
+      if (active === undefined) return;
+      const selection = context.getSelections().get(context.activeTabKey(active.paneId));
+      const entries = context.getDirectories().get(context.activeTabKey(active.paneId))?.entries;
+      const selected = cursorOnlyEntry(selection, entries ?? []);
+      const entry = selected?.length === 1 ? selected[0] : undefined;
+      const parameters = context.platformActionParameters(
+        'core.quickLook',
+        selected ?? [],
+        undefined,
+      );
+      if (entry === undefined || parameters === undefined) return;
+      context.invokeActionById('core.quickLook', parameters, {
+        ...context.actionContext(),
+        selectedEntryIds: [entry.id],
+      });
       return;
     },
   },

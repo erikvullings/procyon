@@ -12,9 +12,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use fm_agent::{
-    CommandRunner, FileChanges, ModelProfile, NotesAccess, Policy, SkillIndex, SourceRegistry,
-    ToolCalling, ToolContext, ToolRegistry, ToolSpec, TurnEnd, TurnEvent, TurnHost, TurnOptions,
-    WebAccess, compose_system_prompt, redact_secrets, run_turn,
+    CheckpointLog, CommandRunner, ExecPack, FileChanges, FileChangesPack, FilesPack, ModelProfile,
+    NoteProposal, NotesAccess, NotesPack, PackPolicy, PlanBoard, PlanPack, Policy, SkillIndex,
+    SkillsPack, SourceRegistry, SourcesPack, SubAgentsPack, ToolCalling, ToolContext, ToolPack,
+    ToolRegistry, ToolSpec, TurnEnd, TurnEvent, TurnHost, TurnOptions, WebAccess, WebPack,
+    compose_system_prompt, redact_secrets, run_turn,
 };
 use fm_vfs::ProviderRegistry;
 use tokio_util::sync::CancellationToken;
@@ -52,6 +54,9 @@ pub(crate) struct AgentTooling<'a> {
     pub(crate) sources: &'a SourceRegistry,
     /// The background processes the assistants started (task 0392).
     pub(crate) processes: &'a ProcessTable,
+    /// Capabilities beyond the built-in ones, for tools that read them from the context (task
+    /// 0384).
+    pub(crate) extensions: Option<&'a fm_agent::Extensions>,
 }
 
 /// Where and how one session works.
@@ -66,6 +71,12 @@ pub(crate) struct SessionSetup<'a> {
     pub(crate) allow_web: bool,
     /// Whether the model may run commands itself (`exec`, task 0392); off, it is not told about it.
     pub(crate) allow_commands: bool,
+    /// Whether the model is told about the file-changing tools (they stay understood either way).
+    pub(crate) allow_file_changes: bool,
+    /// Whether plan mode is on: the model ends it with `exit_plan_mode` (task 0396).
+    pub(crate) plan_mode: bool,
+    /// The conversation or session whose todo list and plan this is.
+    pub(crate) board_key: &'a str,
 }
 
 /// The per-request part of a turn: who asks, what they allowed, and how they stop it.
@@ -103,28 +114,49 @@ pub(crate) struct AgentSession<'t, I> {
     profile: ModelProfile,
     allow_web: bool,
     allow_commands: bool,
+    board: Arc<PlanBoard>,
+    checkpoints: Arc<CheckpointLog>,
+    /// Names the checkpoints on disk.
+    board_key: String,
+    /// The conversation's size as the provider last counted it (task 0398).
+    prompt_tokens: Arc<std::sync::atomic::AtomicU64>,
     source_tools: usize,
     source_notes: Vec<String>,
 }
 
-impl<'t, I: Send + 'static> AgentSession<'t, I> {
-    /// Opens a session on `registry` (the host's tools, with its interrupt type): describes
-    /// `read_file`, drops `web_fetch` unless allowed, installs the MCP tools and reads the folder's
-    /// skills and instructions.
+impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
+    /// Opens a session whose registry is the standard tool packs (files with `read_file`'s
+    /// document description, notes, skills, `web_fetch` and `exec` when allowed, the file changes,
+    /// the MCP and plugin tools) plus the host's own `extra` packs, then reads the folder's skills
+    /// and instructions.
     pub(crate) async fn open(
         generator: &impl ChatGenerator,
         tooling: AgentTooling<'t>,
-        mut registry: ToolRegistry<I>,
+        extra: &[&dyn ToolPack<I>],
         setup: SessionSetup<'_>,
     ) -> Self {
-        registry.describe("read_file", READ_FILE_DESCRIPTION);
-        if !setup.allow_web {
-            registry.remove("web_fetch");
-        }
-        if setup.allow_commands {
-            fm_agent::register_exec(&mut registry);
-        }
-        let installed = tooling.sources.install(&mut registry);
+        let files = FilesPack::default().describing_read_file(READ_FILE_DESCRIPTION);
+        let sources = SourcesPack(tooling.sources);
+        let mut packs: Vec<&dyn ToolPack<I>> = vec![
+            &files,
+            &NotesPack,
+            &SkillsPack,
+            &WebPack,
+            &FileChangesPack,
+            &ExecPack,
+            &SubAgentsPack,
+            &PlanPack,
+        ];
+        packs.extend_from_slice(extra);
+        packs.push(&sources);
+        let policy = PackPolicy {
+            web: setup.allow_web,
+            file_changes: setup.allow_file_changes,
+            exec: setup.allow_commands,
+            sub_agents: true,
+            plan_mode: setup.plan_mode,
+        };
+        let (registry, installed) = ToolRegistry::from_packs(&packs, &policy);
         let files = FolderTools::open(tooling.providers, setup.folder);
         let project = project_context(
             tooling.skills,
@@ -136,7 +168,7 @@ impl<'t, I: Send + 'static> AgentSession<'t, I> {
         )
         .await;
         let (calling, profile) = tool_calling(generator).await;
-        Self {
+        let mut session = Self {
             tooling,
             registry,
             files,
@@ -146,8 +178,31 @@ impl<'t, I: Send + 'static> AgentSession<'t, I> {
             profile,
             allow_web: setup.allow_web,
             allow_commands: setup.allow_commands,
+            board: super::plan_boards::plan_board(setup.board_key),
+            checkpoints: super::plan_boards::checkpoint_log(setup.board_key),
+            board_key: setup.board_key.to_owned(),
+            prompt_tokens: super::plan_boards::prompt_tokens(setup.board_key),
             source_tools: installed.tools,
             source_notes: installed.notes,
+        };
+        // An agent invoked before the session was made (a chat) limits this turn (task 0400).
+        if let Some(allowed) = super::plan_boards::take_tool_limit(setup.board_key) {
+            session.limit_tools(&allowed);
+        }
+        session
+    }
+
+    /// Limits the session to the tools named (case-insensitively), for an invoked agent (task
+    /// 0400). The session is made for one request, so the limit lasts as long as it does.
+    pub(crate) fn limit_tools(&mut self, allowed: &[String]) {
+        let drop: Vec<String> = self
+            .registry
+            .names()
+            .filter(|name| !allowed.iter().any(|tool| tool.eq_ignore_ascii_case(name)))
+            .map(str::to_owned)
+            .collect();
+        for name in drop {
+            self.registry.remove(&name);
         }
     }
 
@@ -186,6 +241,13 @@ impl<'t, I: Send + 'static> AgentSession<'t, I> {
         }
         if self.allow_commands {
             base.push_str(EXEC_NOTE);
+        }
+        // The plan and the todo list live here, not in the conversation, so compaction of the
+        // conversation cannot lose them.
+        let board = self.board.prompt_section();
+        if !board.is_empty() {
+            base.push_str("\n\n");
+            base.push_str(&board);
         }
         self.profile.append_prompt_notes(&mut base);
         compose_system_prompt(
@@ -237,6 +299,14 @@ impl<'t, I: Send + 'static> AgentSession<'t, I> {
             approver: &approver,
             grants: scope.grants,
         };
+        let sub_agents = super::sub_agents::SessionSubAgents {
+            generator,
+            calling: self.calling,
+            profile: self.profile,
+            allow_web: self.allow_web,
+            cancellation: scope.cancellation.clone(),
+            stopped: stopped.clone(),
+        };
         let commands = ProcessRunner::new(
             self.tooling.processes,
             scope.process_owner,
@@ -248,6 +318,8 @@ impl<'t, I: Send + 'static> AgentSession<'t, I> {
             stopped,
         );
         let ctx = ToolContext {
+            sub_agents: Some(&sub_agents),
+            plan: Some(&self.board),
             notes: self.tooling.notes,
             files: Some(&self.files),
             source_gate: Some(&source_approvals),
@@ -261,14 +333,37 @@ impl<'t, I: Send + 'static> AgentSession<'t, I> {
             commands: self
                 .allow_commands
                 .then_some(&commands as &dyn CommandRunner),
+            extensions: self.tooling.extensions,
             ..ToolContext::new(&self.project.skills)
+        };
+        self.board.begin_turn();
+        // What the turn changes is kept, so the person can undo it (task 0397).
+        self.checkpoints.begin_turn(scope.question);
+        let log = &self.checkpoints;
+        let prompt_tokens = &self.prompt_tokens;
+        let on_event = &mut |event: TurnEvent| {
+            match &event {
+                TurnEvent::FileChanged(change) => log.record(change),
+                // Only a count the provider reported says how full the window is.
+                TurnEvent::Usage(report) if !report.estimated => {
+                    prompt_tokens.store(report.call.input, std::sync::atomic::Ordering::Relaxed)
+                }
+                _ => {}
+            }
+            on_event(event);
         };
         let options = TurnOptions {
             profile: self.profile,
             filter_result: Some(redact_secrets),
             policy: Some(scope.policy),
+            hooks: self.tooling.sources.hooks(),
+            prompt: Some(scope.question.to_owned()),
+            // An approved plan ends plan mode: the rest of the turn asks, as in the default mode.
+            after_plan_mode: Some(fm_agent::PermissionMode::Ask),
             ..TurnOptions::default()
         };
-        run_turn(host, &self.registry, &ctx, &options, on_event).await
+        let end = run_turn(host, &self.registry, &ctx, &options, on_event).await;
+        super::plan_boards::save_checkpoints(&self.board_key, &self.checkpoints);
+        end
     }
 }

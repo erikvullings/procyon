@@ -65,6 +65,10 @@ export interface ChatTabEntry {
   /** Files the reply changed after approval, as diffs; kept until the next message. */
   changes?: ChatFileChange[] | undefined;
   pendingRequestId?: string | undefined;
+  /** A message written while a reply was being made: sent once that reply is done (like the terminal's). */
+  queued?: { readonly content: string; readonly skill?: string | undefined } | undefined;
+  /** A queued message handed back to the field, because it will not be sent after all. */
+  restoredDraft?: string | undefined;
   streamedText?: string | undefined;
   /** The text a failed reply had streamed before it stopped; kept on screen for the person. */
   partialReply?: string | undefined;
@@ -142,7 +146,35 @@ export function canSendMessage(entry: ChatTabEntry, draft: string): boolean {
   );
 }
 
+/** Whether a message written now waits for the reply being made, instead of going out at once. */
+export function canQueueMessage(entry: ChatTabEntry, draft: string): boolean {
+  return (
+    draft.trim() !== '' &&
+    !entry.pendingImagePastes &&
+    entry.conversationId !== undefined &&
+    entry.pendingRequestId !== undefined &&
+    entry.queued === undefined
+  );
+}
+
 /** Whether a failure is fixed in Settings, so the chat links there. */
 export function failureNeedsSettings(failure: ChatFailure | undefined): boolean {
   return failure === 'consentRequired' || failure === 'roleNotAssigned';
+}
+
+/** One line of the tool-call list: what was done, and how many times in a row. */
+export interface GroupedStep {
+  readonly text: string;
+  readonly count: number;
+}
+
+/** Collapses identical calls in a row (a long file read in parts) into one line with a count. */
+export function groupSteps(steps: readonly string[]): GroupedStep[] {
+  const grouped: { text: string; count: number }[] = [];
+  for (const text of steps) {
+    const last = grouped[grouped.length - 1];
+    if (last?.text === text) last.count += 1;
+    else grouped.push({ text, count: 1 });
+  }
+  return grouped;
 }

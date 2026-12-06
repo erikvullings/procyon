@@ -81,6 +81,8 @@ impl PluginManifest {
         }
         let runs_code = self.contributions.actions
             || self.contributions.columns
+            || self.contributions.agent_tools
+            || self.contributions.agent_hooks
             || self.contributions.preview.is_some();
         match &self.entrypoint {
             Some(entrypoint) if !is_safe_plugin_path(entrypoint) => {
@@ -140,6 +142,11 @@ impl PluginManifest {
                     "contributions.spa_panel.extensions",
                 ));
             }
+        }
+        if (self.contributions.agent_tools || self.contributions.agent_hooks)
+            && self.runtime != PluginRuntimeKind::Lua
+        {
+            return Err(ManifestError::InvalidField("contributions.agent_tools"));
         }
         if let Some(preview) = &self.contributions.preview {
             if self.runtime != PluginRuntimeKind::Lua {
@@ -287,6 +294,45 @@ pub struct PluginContributions {
     /// A sandboxed F3 preview renderer for file extensions no built-in renderer claims
     /// (task 0142). Requires the Lua runtime and `selected_entry_content_read`.
     pub preview: Option<PreviewContribution>,
+    /// Tools for the chat and terminal agents (task 0387): the entrypoint's `agent_tools()`
+    /// lists them and `call_tool(name, args)` runs one. Requires the Lua runtime; a call gets no
+    /// host services, so a tool cannot reach more than a plugin without grants can.
+    pub agent_tools: bool,
+    /// Lifecycle hooks around the agent's turns (task 0394). The entrypoint may define any of
+    /// `before_tool(call)`, `after_tool(call, result)`, `on_prompt(text)` and
+    /// `on_turn_end(info)`; see the agent hooks documentation for what each may return. Requires
+    /// the Lua runtime; a hook gets no host services.
+    pub agent_hooks: bool,
+}
+
+/// One tool a plugin offers the agent (task 0387), as its `agent_tools()` function returns it.
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct AgentToolContribution {
+    /// The tool's name within the plugin: letters, digits, `_` and `-`, at most 64.
+    pub name: String,
+    /// What the model is told it does.
+    pub description: String,
+    /// JSON Schema of the arguments: an object.
+    pub schema: serde_json::Value,
+    /// Whether the tool only reads, so it may run alongside other read-only calls.
+    #[serde(default)]
+    pub read_only: bool,
+}
+
+impl AgentToolContribution {
+    /// Whether the name, description and schema are usable.
+    #[must_use]
+    pub fn is_valid(&self) -> bool {
+        !self.name.is_empty()
+            && self.name.len() <= 64
+            && self
+                .name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+            && !self.description.trim().is_empty()
+            && self.schema.is_object()
+    }
 }
 
 /// How the host renders a plugin preview's `body`.

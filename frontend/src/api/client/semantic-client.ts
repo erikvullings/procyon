@@ -1,5 +1,7 @@
 import type {
   AcceptSemanticInstallationOfferRequest,
+  AgentCheckpoint,
+  AgentRewindReport,
   AnalyzeCorpusThemesRequest,
   AttachSemanticVocabularyRequest,
   CancelKnowledgeAnswerRequest,
@@ -81,6 +83,7 @@ import type {
   ResolveRagCitationRequest,
   ResumeSemanticCleanupRequest,
   ReviewConceptCandidateRequest,
+  RewindAgentFilesRequest,
   SavedRagConversation,
   SaveGeneratedImageRequest,
   SaveGeneratedImageResponse,
@@ -383,6 +386,21 @@ export interface SemanticClient {
 
   /** The skills a chat can invoke with `/name`: the folder's, the person's own and the notes (task 0377). */
   chatSkills(folder: string | undefined, signal?: AbortSignal): Promise<readonly ChatSkill[]>;
+
+  /**
+   * The turns of a chat conversation (its id) or terminal session that changed files, oldest
+   * first (task 0397).
+   */
+  listAgentCheckpoints(key: string, signal?: AbortSignal): Promise<readonly AgentCheckpoint[]>;
+
+  /**
+   * Puts back the files the agent changed from a turn on. A file edited since is reported and
+   * nothing is written, unless `force` is set (task 0397).
+   */
+  rewindAgentFiles(
+    request: RewindAgentFilesRequest,
+    signal?: AbortSignal,
+  ): Promise<AgentRewindReport>;
 
   /** The paths under a chat's folder, for `@` completion (task 0377). */
   chatFiles(folder: string, signal?: AbortSignal): Promise<ChatFiles>;

@@ -209,6 +209,7 @@ function makeContext(overrides: Partial<GlobalKeydownContext> = {}): GlobalKeydo
     setClipboardMessage: vi.fn(),
     setArchiveCreateRequest: vi.fn(),
     stepGallery: vi.fn(() => false),
+    closeViewer: vi.fn(),
     setCreateDirectoryOpen: vi.fn(),
     setCreateFileOpen: vi.fn(),
     openCreateLink: vi.fn(),
@@ -248,6 +249,7 @@ function makeContext(overrides: Partial<GlobalKeydownContext> = {}): GlobalKeydo
     openViewer: vi.fn(),
     openEditor: vi.fn(),
     calculateFolderSize: vi.fn(),
+    openLightbox: vi.fn(),
     uninstallApplication: vi.fn(),
     openSettingsDialog: vi.fn(),
     actionContext: () => ({ selectedEntryIds: [] }),
@@ -927,15 +929,18 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
     function viewerWith(content: unknown): GlobalKeydownContext['getViewer'] {
       return (paneId) =>
         paneId === PANE_A
-          ? ({ controller: {} as never, state: { status: 'ready', content } as never } as never)
+          ? ({
+              controller: {} as never,
+              lightbox: true,
+              state: { status: 'ready', content } as never,
+            } as never)
           : undefined;
     }
 
-    it('pages with K and J for every media kind', () => {
+    it('pages with K and J for images and video', () => {
       for (const content of [
         { kind: 'image', fitToContainer: false, zoom: 3 },
         { kind: 'video', src: 'x' },
-        { kind: 'audio', src: 'x' },
       ]) {
         const stepGallery = vi.fn(() => true);
         const context = makeContext({ getViewer: viewerWith(content), stepGallery });
@@ -964,6 +969,60 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
       });
       createGlobalKeydownHandler(zoomed)(keydown('ArrowRight'));
       expect(stepGallery).not.toHaveBeenCalled();
+    });
+
+    it('closes the lightbox with Escape, but not a non-media viewer or an editable target', () => {
+      const closeViewer = vi.fn();
+      const media = makeContext({
+        getViewer: viewerWith({ kind: 'image', fitToContainer: true, zoom: 1 }),
+        closeViewer,
+      });
+      const event = keydown('Escape');
+      createGlobalKeydownHandler(media)(event);
+      expect(closeViewer).toHaveBeenCalledWith(PANE_A);
+      expect(event.defaultPrevented).toBe(true);
+
+      closeViewer.mockClear();
+      createGlobalKeydownHandler(
+        makeContext({ getViewer: viewerWith({ kind: 'text', text: '' }), closeViewer }),
+      )(keydown('Escape'));
+      expect(closeViewer).not.toHaveBeenCalled();
+    });
+
+    it('keeps Esc and J/K working while focus is inside the lightbox dialog', () => {
+      const closeViewer = vi.fn();
+      const stepGallery = vi.fn(() => true);
+      const context = makeContext({
+        getViewer: viewerWith({ kind: 'image', fitToContainer: true, zoom: 1 }),
+        closeViewer,
+        stepGallery,
+      });
+      const lightbox = document.createElement('section');
+      lightbox.setAttribute('role', 'dialog');
+      lightbox.className = 'fm-file-viewer-lightbox';
+      document.body.append(lightbox);
+      const dispatchFrom = (key: string) => {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+        Object.defineProperty(event, 'target', { value: lightbox });
+        createGlobalKeydownHandler(context)(event);
+      };
+      dispatchFrom('Escape');
+      dispatchFrom('j');
+      expect(closeViewer).toHaveBeenCalledWith(PANE_A);
+      expect(stepGallery).toHaveBeenCalledWith(PANE_A, 1);
+      lightbox.remove();
+    });
+
+    it('leaves audio alone, and pages a video with the arrows', () => {
+      const stepGallery = vi.fn(() => true);
+      createGlobalKeydownHandler(
+        makeContext({ getViewer: viewerWith({ kind: 'audio', src: 'x' }), stepGallery }),
+      )(keydown('j'));
+      expect(stepGallery).not.toHaveBeenCalled();
+      createGlobalKeydownHandler(
+        makeContext({ getViewer: viewerWith({ kind: 'video', src: 'x' }), stepGallery }),
+      )(keydown('ArrowRight'));
+      expect(stepGallery).toHaveBeenCalledWith(PANE_A, 1);
     });
 
     it('leaves J/K alone for non-media viewers', () => {
@@ -1560,6 +1619,60 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
 
     createGlobalKeydownHandler(context)(keydown('F3'));
     expect(openViewer).toHaveBeenCalledWith(PANE_B, cursorLink, undefined);
+  });
+
+  it('Shift+F3 opens the lightbox for the cursor entry in the other pane', () => {
+    const openLightbox = vi.fn();
+    const image: EntrySummary = {
+      id: 'img-1' as never,
+      location: { providerId: 'local', uri: 'file:///a/b/photo.png' },
+      name: 'photo.png',
+      kind: 'file',
+      hidden: false,
+      readOnly: false,
+      metadataRevision: 0,
+    };
+    const lightbox: ActionDescriptor = {
+      id: 'core.lightbox',
+      title: 'Lightbox',
+      defaultShortcuts: [{ key: 'F3', shift: true }],
+      category: 'test',
+      contextRequirements: {},
+      source: { kind: 'core' },
+    };
+    const context = makeContext({
+      getRegisteredActions: () => [...ACTIONS, lightbox],
+      actionsWithFavourites: () => [...ACTIONS, lightbox],
+      getViewer: () => undefined,
+      openLightbox,
+      getSelections: () =>
+        new Map([['pane-a:tab', { selectedEntryIds: [], cursorEntryId: image.id }]]),
+      getDirectories: () =>
+        new Map([['pane-a:tab', { entries: [image] } as unknown as PaneDirectoryView]]),
+    });
+    const event = keydown('F3', { shiftKey: true });
+    expect(dispatchGlobalKeydown(context, event)).toBe('core.lightbox');
+    expect(openLightbox).toHaveBeenCalledWith(PANE_B, image);
+  });
+
+  it('a plain viewer (F3) ignores J/K and Escape paging', () => {
+    const stepGallery = vi.fn(() => true);
+    const closeViewer = vi.fn();
+    const context = makeContext({
+      getViewer: (paneId) =>
+        paneId === PANE_A
+          ? ({
+              controller: {} as never,
+              state: { status: 'ready', content: { kind: 'image' } } as never,
+            } as never)
+          : undefined,
+      stepGallery,
+      closeViewer,
+    });
+    createGlobalKeydownHandler(context)(keydown('j'));
+    createGlobalKeydownHandler(context)(keydown('Escape'));
+    expect(stepGallery).not.toHaveBeenCalled();
+    expect(closeViewer).not.toHaveBeenCalled();
   });
 
   it('F3 on a folder calculates its size instead of opening the OS file manager', () => {

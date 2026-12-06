@@ -365,6 +365,7 @@ export const nl = {
     externalEdit: 'Extern bewerken',
     openWith: 'Openen met…',
     quickLook: 'Quick Look',
+    lightbox: 'Lightbox',
     revealInSystemFileManager: 'Tonen in bestandsbeheer',
     openTerminal: 'Terminal hier openen',
     openTerminalWith: 'Terminal openen met…',
@@ -876,6 +877,10 @@ export const nl = {
     zoomPercent: 'Zoompercentage',
     galleryPrevious: 'Vorig item (K)',
     galleryNext: 'Volgend item (J)',
+    galleryStrip: 'Miniaturen',
+    galleryMore: '{count} meer',
+    galleryBackdrop: 'Lichte achtergrond wisselen (B)',
+    galleryFullscreen: 'Volledig scherm (F)',
     galleryPosition: '{index} van {count}',
     fit: 'Passend',
     fitToWindow: 'Aan venster aanpassen',
@@ -1867,6 +1872,10 @@ export const nl = {
     decline: 'Weigeren',
   },
   chat: {
+    interrupted: 'Het antwoord is onderbroken. Probeer opnieuw om het nogmaals te vragen.',
+    stepsOne: '1 hulpmiddel gebruikt',
+    stepsMany: '{count} hulpmiddelen gebruikt',
+    modelTitle: 'Het model dat in deze chat antwoordt',
     retry: 'Opnieuw proberen',
     copy: 'Kopiëren',
     waitingForModel:
@@ -1914,6 +1923,8 @@ export const nl = {
     rewind: 'Terugspoelen: dit en latere berichten verwijderen',
     confirmRewind: 'Terugspoelen: klik nogmaals om dit en latere berichten te verwijderen',
     rewindFailed: 'Het gesprek kon niet worden teruggespoeld.',
+    rewindFilesKept:
+      'Deze bestanden zijn na de assistent gewijzigd en zijn daarom ongemoeid gelaten: {files}',
     forkReply: 'Splitsen: nieuwe chat tot en met dit antwoord',
     forkFailed: 'Het gesprek kon niet worden gesplitst.',
     thinkingEffort: 'Denkniveau voor deze chat',
@@ -3049,6 +3060,15 @@ export const nl = {
       'toon de vragen van deze sessie, of begin een nieuwe sessie vóór één ervan (/fork 2)',
     forkList: 'Vragen in deze sessie:',
     forkNone: 'Nog geen vragen in deze sessie.',
+    rewindTooltip: 'Door de assistent gewijzigde bestanden terugzetten',
+    slashHelpRewind:
+      'zet de bestanden die de assistent wijzigde terug, vanaf een vraag (/rewind 2)',
+    rewindNone: 'De assistent heeft in deze sessie geen bestanden gewijzigd.',
+    rewindList: 'Vragen waarbij de assistent bestanden wijzigde; /rewind <n> zet ze terug:',
+    rewindDone: '{count} bestand(en) teruggezet vanaf vraag {number}.',
+    rewindKept:
+      'Ongemoeid gelaten omdat je ze sindsdien wijzigde: {files}. /rewind {number} force overschrijft ze.',
+    rewindFailed: 'De bestanden konden niet worden teruggezet.',
     forked:
       'Nieuwe sessie van vóór vraag {number}. De vraag staat in de invoer om opnieuw te stellen of aan te passen.',
     forkGone: 'Er is geen vraag {number}.',

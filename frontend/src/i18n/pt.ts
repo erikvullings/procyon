@@ -365,6 +365,7 @@ export const pt = {
     externalEdit: 'Editar externamente',
     openWith: 'Abrir com…',
     quickLook: 'Quick Look',
+    lightbox: 'Lightbox',
     revealInSystemFileManager: 'Mostrar no gestor de ficheiros do sistema',
     openTerminal: 'Abrir terminal aqui',
     openTerminalWith: 'Abrir terminal com…',
@@ -877,6 +878,10 @@ export const pt = {
     zoomPercent: 'Percentagem de zoom',
     galleryPrevious: 'Item anterior (K)',
     galleryNext: 'Item seguinte (J)',
+    galleryStrip: 'Miniaturas',
+    galleryMore: 'mais {count}',
+    galleryBackdrop: 'Alternar fundo claro (B)',
+    galleryFullscreen: 'Ecrã inteiro (F)',
     galleryPosition: '{index} de {count}',
     fit: 'Ajustar',
     fitToWindow: 'Ajustar à janela',
@@ -1460,6 +1465,10 @@ export const pt = {
     decline: 'Recusar',
   },
   chat: {
+    interrupted: 'A resposta foi interrompida. Tente novamente para perguntar outra vez.',
+    stepsOne: '1 chamada de ferramenta executada',
+    stepsMany: '{count} chamadas de ferramentas executadas',
+    modelTitle: 'O modelo que responde neste chat',
     retry: 'Tentar novamente',
     copy: 'Copiar',
     waitingForModel:
@@ -1506,6 +1515,8 @@ export const pt = {
     rewind: 'Retroceder: eliminar esta mensagem e as seguintes',
     confirmRewind: 'Retroceder: clique de novo para eliminar esta mensagem e as seguintes',
     rewindFailed: 'Não foi possível retroceder a conversa.',
+    rewindFilesKept:
+      'Estes ficheiros foram alterados depois do assistente, por isso ficaram como estão: {files}',
     forkReply: 'Ramificar: novo chat até esta resposta',
     forkFailed: 'Não foi possível ramificar a conversa.',
     thinkingEffort: 'Esforço de raciocínio para este chat',
@@ -3064,6 +3075,15 @@ export const pt = {
       'lista as perguntas desta sessão, ou inicia uma nova sessão antes de uma (/fork 2)',
     forkList: 'Perguntas nesta sessão:',
     forkNone: 'Ainda não há perguntas nesta sessão.',
+    rewindTooltip: 'Restaurar os arquivos alterados pelo assistente',
+    slashHelpRewind:
+      'repõe os ficheiros que o assistente alterou, a partir de uma pergunta (/rewind 2)',
+    rewindNone: 'O assistente não alterou nenhum ficheiro nesta sessão.',
+    rewindList: 'Perguntas em que o assistente alterou ficheiros; /rewind <n> repõe-nos:',
+    rewindDone: 'Repostos {count} ficheiro(s) desde a pergunta {number}.',
+    rewindKept:
+      'Deixados como estão porque os alterou depois: {files}. /rewind {number} force substitui-os.',
+    rewindFailed: 'Não foi possível repor os ficheiros.',
     forked:
       'Nova sessão a partir de antes da pergunta {number}. A pergunta está na entrada para a repetir ou alterar.',
     forkGone: 'Não existe a pergunta {number}.',

@@ -6,6 +6,7 @@
 //! byte-for-byte compatible.
 
 pub mod action;
+pub mod agent_checkpoint;
 pub mod application_uninstall;
 pub mod attributes;
 pub mod chat;
@@ -64,6 +65,9 @@ pub mod workspace_command;
 pub use action::{
     ActionContextRequirementsDto, ActionDescriptorDto, ActionInvocationContextDto, ActionResultDto,
     ActionSourceDto, InvokeActionRequestDto, KeyChordDto,
+};
+pub use agent_checkpoint::{
+    AgentCheckpointDto, AgentRewindProblemDto, AgentRewindReportDto, RewindAgentFilesRequestDto,
 };
 pub use application_uninstall::{
     ApplicationUninstallCandidateDto, DiscoverApplicationUninstallCandidatesRequestDto,

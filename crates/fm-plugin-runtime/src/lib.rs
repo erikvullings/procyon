@@ -12,9 +12,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use fm_plugin_api::{
-    ActionContribution, ColumnContribution, FILE_TEMPLATES_FILE_NAME, FileTemplateContribution,
-    IconThemeManifest, Permission, PluginManifest, PluginRuntimeKind, PreviewOutput,
-    SelectedEntryContext, parse_file_templates,
+    ActionContribution, AgentToolContribution, ColumnContribution, FILE_TEMPLATES_FILE_NAME,
+    FileTemplateContribution, IconThemeManifest, Permission, PluginManifest, PluginRuntimeKind,
+    PreviewOutput, SelectedEntryContext, parse_file_templates,
 };
 use mlua::{Error as LuaError, HookTriggers, Lua, LuaOptions, LuaSerdeExt, StdLib, Table, VmState};
 use serde::de::DeserializeOwned;
@@ -269,6 +269,161 @@ impl PluginRuntime {
             }
             Err(message) => Err(self.record_failure(&manifest.id, message)),
         }
+    }
+
+    /// Lists the agent tools the plugin's `agent_tools()` function declares (task 0387). Failures
+    /// count toward auto-disable like any other contribution call.
+    pub fn agent_tools(
+        &self,
+        manifest: &PluginManifest,
+        directory: &Path,
+        cancellation: &PluginCancellation,
+    ) -> Result<Vec<AgentToolContribution>, PluginRuntimeError> {
+        self.ensure_enabled(&manifest.id)?;
+        if !manifest.contributions.agent_tools {
+            return Ok(Vec::new());
+        }
+        let listed = self
+            .execute_contribution::<AgentToolContribution>(
+                manifest,
+                directory,
+                "agent_tools",
+                cancellation,
+            )
+            .and_then(|tools| {
+                if tools.iter().all(AgentToolContribution::is_valid) {
+                    Ok(tools)
+                } else {
+                    Err("malformed plugin result: an agent tool has a bad name, description or schema"
+                        .to_owned())
+                }
+            });
+        match listed {
+            Ok(tools) => {
+                self.reset_failures(&manifest.id);
+                Ok(tools)
+            }
+            Err(message) => Err(self.record_failure(&manifest.id, message)),
+        }
+    }
+
+    /// Runs the agent hook `hook` of the plugin with `input` (task 0394) and returns what the
+    /// Lua function returned as JSON (`null` for nothing). A plugin that does not define the
+    /// hook returns `null`. `input` is one value, or an array whose items are the function's
+    /// arguments. Failures count toward auto-disable.
+    pub fn run_agent_hook(
+        &self,
+        manifest: &PluginManifest,
+        directory: &Path,
+        hook: &str,
+        input: &serde_json::Value,
+        cancellation: &PluginCancellation,
+    ) -> Result<serde_json::Value, PluginRuntimeError> {
+        self.ensure_enabled(&manifest.id)?;
+        if !manifest.contributions.agent_hooks {
+            return Err(PluginRuntimeError::Execution {
+                plugin_id: manifest.id.clone(),
+                message: "plugin does not contribute agent hooks".to_owned(),
+            });
+        }
+        match self.execute_agent_hook(manifest, directory, hook, input, cancellation) {
+            Ok(value) => {
+                self.reset_failures(&manifest.id);
+                Ok(value)
+            }
+            Err(message) => Err(self.record_failure(&manifest.id, message)),
+        }
+    }
+
+    fn execute_agent_hook(
+        &self,
+        manifest: &PluginManifest,
+        directory: &Path,
+        hook: &str,
+        input: &serde_json::Value,
+        cancellation: &PluginCancellation,
+    ) -> Result<serde_json::Value, String> {
+        let source = read_plugin_source(manifest, directory)?;
+        let lua = self.new_sandboxed_lua(cancellation)?;
+        let module: Table = lua
+            .load(&source)
+            .eval()
+            .map_err(|error| error.to_string())?;
+        let Ok(function) = module.get::<mlua::Function>(hook) else {
+            return Ok(serde_json::Value::Null);
+        };
+        let arguments = match input {
+            serde_json::Value::Array(items) => items.clone(),
+            other => vec![other.clone()],
+        };
+        let mut values = mlua::MultiValue::new();
+        for item in &arguments {
+            values.push_back(lua.to_value(item).map_err(|error| error.to_string())?);
+        }
+        let returned: mlua::Value = function.call(values).map_err(|error| error.to_string())?;
+        let value: serde_json::Value = lua
+            .from_value(returned)
+            .map_err(|error| format!("malformed plugin result: {error}"))?;
+        let size = serde_json::to_vec(&value)
+            .map_err(|error| error.to_string())?
+            .len();
+        if size > MAX_OUTPUT_BYTES {
+            return Err("plugin output budget exceeded".to_owned());
+        }
+        Ok(value)
+    }
+
+    /// Runs one agent tool with its arguments inside the usual budgets and returns its text
+    /// result (task 0387). The VM has no host services. Failures count toward auto-disable.
+    pub fn call_agent_tool(
+        &self,
+        manifest: &PluginManifest,
+        directory: &Path,
+        tool: &str,
+        arguments: &serde_json::Value,
+        cancellation: &PluginCancellation,
+    ) -> Result<String, PluginRuntimeError> {
+        self.ensure_enabled(&manifest.id)?;
+        if !manifest.contributions.agent_tools {
+            return Err(PluginRuntimeError::Execution {
+                plugin_id: manifest.id.clone(),
+                message: "plugin does not contribute agent tools".to_owned(),
+            });
+        }
+        match self.execute_agent_call(manifest, directory, tool, arguments, cancellation) {
+            Ok(text) => {
+                self.reset_failures(&manifest.id);
+                Ok(text)
+            }
+            Err(message) => Err(self.record_failure(&manifest.id, message)),
+        }
+    }
+
+    fn execute_agent_call(
+        &self,
+        manifest: &PluginManifest,
+        directory: &Path,
+        tool: &str,
+        arguments: &serde_json::Value,
+        cancellation: &PluginCancellation,
+    ) -> Result<String, String> {
+        let source = read_plugin_source(manifest, directory)?;
+        let lua = self.new_sandboxed_lua(cancellation)?;
+        let module: Table = lua
+            .load(&source)
+            .eval()
+            .map_err(|error| error.to_string())?;
+        let function = module
+            .get::<mlua::Function>("call_tool")
+            .map_err(|error| format!("malformed plugin result: {error}"))?;
+        let arguments = lua.to_value(arguments).map_err(|error| error.to_string())?;
+        let text: String = function
+            .call((tool.to_owned(), arguments))
+            .map_err(|error| error.to_string())?;
+        if text.len() > MAX_OUTPUT_BYTES {
+            return Err("plugin output budget exceeded".to_owned());
+        }
+        Ok(text)
     }
 
     /// Renders `input` with the plugin's `preview` function (task 0142).

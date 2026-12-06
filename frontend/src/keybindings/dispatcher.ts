@@ -77,6 +77,24 @@ export function hasPrimaryModifier(event: KeyboardEvent, platform: SelectionPlat
   return platform === 'macos' ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey;
 }
 
+/** Function keys (F1-F24); their Ctrl layer is the Total Commander one (Ctrl+F3 sorts by name). */
+function isFunctionKey(key: string): boolean {
+  return /^F(?:[1-9]|1\d|2[0-4])$/u.test(key);
+}
+
+/**
+ * Whether the event holds the modifier of the Ctrl layer of the function-key row. On macOS the
+ * "primary" modifier is Cmd, but a physical Ctrl is the natural way to reach the Ctrl+F3 layer
+ * (Total Commander muscle memory), so either one counts there.
+ */
+export function hasFunctionKeyLayerModifier(
+  event: KeyboardEvent,
+  platform: SelectionPlatform,
+): boolean {
+  if (hasPrimaryModifier(event, platform)) return true;
+  return platform === 'macos' && event.ctrlKey && !event.metaKey;
+}
+
 /** A single letter/digit chord key must be matched against `event.code` (the physical key),
  * never `event.key`: macOS's Option modifier composes a dead-key/alternate character for most
  * letters when held (e.g. Option+Q produces `event.key === 'œ'`, not `'q'`), so any Alt+<letter>
@@ -108,7 +126,9 @@ function matches(event: KeyboardEvent, chord: KeyChord, platform: SelectionPlatf
   const modifierMatches = LITERAL_CONTROL_KEYS.has(chord.key.toUpperCase())
     ? event.ctrlKey === wantsModifier && !event.metaKey
     : wantsModifier
-      ? hasPrimaryModifier(event, platform)
+      ? isFunctionKey(chord.key)
+        ? hasFunctionKeyLayerModifier(event, platform)
+        : hasPrimaryModifier(event, platform)
       : // A bare chord must reject literal Control on macOS too, not just Command:
         // `hasPrimaryModifier` only recognises Cmd there, so without this check a
         // Ctrl-held keypress would look identical to an unmodified one and silently

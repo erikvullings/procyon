@@ -14,6 +14,7 @@ import { FitAddon } from '@xterm/addon-fit';
 import { type IDecoration, type IMarker, Terminal } from '@xterm/xterm';
 import m, { type FactoryComponent } from 'mithril';
 import {
+  arrowBackUpIcon,
   copyIcon,
   cornerDownLeftIcon,
   helpIcon,
@@ -36,6 +37,7 @@ import type {
 import { isThinkingEffort } from '../../models/llm-profile';
 import type { TerminalShellIntegration } from '../../models/settings';
 import { handleTextareaLineKey } from '../../utilities/textarea-line-key';
+import { chatModelName } from '../chat/chat-model-name';
 import { approvalBody, approvalQuestion } from '../file-approval/file-approval-card';
 import { parsePermissionMode, permissionModeLabel } from '../settings/agent-permission-mode';
 import { thinkingLabel } from '../settings/llm-role-management';
@@ -229,6 +231,8 @@ function slashHelp(command: SlashCommandName): string {
       return t('terminal', 'slashHelpResume');
     case 'fork':
       return t('terminal', 'slashHelpFork');
+    case 'rewind':
+      return t('terminal', 'slashHelpRewind');
     case 'effort':
       return t('terminal', 'slashHelpEffort');
     case 'mode':
@@ -1994,6 +1998,9 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
       case 'fork':
         runAsyncCommand(live, question, () => forkSession(live, argument));
         return;
+      case 'rewind':
+        runAsyncCommand(live, question, () => rewindFiles(live, argument));
+        return;
       case 'web': {
         // `/web` toggles, `/web on|off` sets; the setting must allow it at all.
         const choice = argument.trim().toLowerCase();
@@ -2145,6 +2152,57 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
     live.composer = asked;
     live.composerFocus = true;
     return infoAnsi([t('terminal', 'forked', { number })]);
+  }
+
+  /**
+   * `/rewind`: lists the questions where the assistant changed files; `/rewind <n>` puts those
+   * files back as they were before question n, and later ones too (task 0397). A file you changed
+   * since is left alone and named; `/rewind <n> force` overwrites those as well. The conversation
+   * is not cut: `/fork` does that.
+   */
+  async function rewindFiles(live: LiveTerminal, argument: string): Promise<string> {
+    const attrs = currentAttrs;
+    const client = attrs?.client;
+    if (client?.assistCheckpoints === undefined || client.assistRewindFiles === undefined) {
+      return noticeAnsi(t('terminal', 'slashUnsupported'));
+    }
+    try {
+      const turns = await client.assistCheckpoints(live.assistSession);
+      if (turns.length === 0) return infoAnsi([t('terminal', 'rewindNone')]);
+      const [first = '', option = ''] = argument.trim().split(/\s+/);
+      const number = Number.parseInt(first, 10);
+      const chosen = Number.isInteger(number) ? turns[number - 1] : undefined;
+      if (chosen === undefined) {
+        return infoAnsi([
+          t('terminal', 'rewindList'),
+          ...turns.map(
+            (turn, index) =>
+              `${index + 1}. ${turn.question.split('\n')[0] ?? ''} (${turn.files.join(', ')})`,
+          ),
+        ]);
+      }
+      // The files are named relative to the folder the assistant worked in.
+      const folder = live.assistRoot?.uri ?? live.shellDirectory ?? attrs?.location?.uri;
+      if (folder === undefined) return noticeAnsi(t('terminal', 'slashUnsupported'));
+      const report = await client.assistRewindFiles({
+        key: live.assistSession,
+        folder,
+        turn: chosen.turn,
+        force: option.toLowerCase() === 'force',
+      });
+      const kept = [...report.conflicts, ...report.failed].map((problem) => problem.path);
+      if (kept.length > 0) {
+        return noticeAnsi(t('terminal', 'rewindKept', { files: kept.join(', '), number }));
+      }
+      return infoAnsi([
+        t('terminal', 'rewindDone', {
+          count: report.restored.length + report.removed.length,
+          number,
+        }),
+      ]);
+    } catch {
+      return noticeAnsi(t('terminal', 'rewindFailed'));
+    }
   }
 
   /** Makes `into` this tab's assistant session; the earlier one stays saved, not in memory. */
@@ -2487,11 +2545,15 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
     chatting: boolean,
   ): m.Children {
     const folder = attrs.location === undefined ? '' : folderLabel(attrs.location);
+    const model = chatting ? chatModelName() : undefined;
     return m('.fm-terminal-statusbar', [
       live !== undefined && chatting
         ? contextRow(live, composerLine(live.composer ?? ''))
         : // Isolated, so the right-to-left trick that ellipsises the start leaves the path as is.
           m('span.fm-terminal-status-folder', { title: folder }, m('bdi', folder)),
+      model !== undefined
+        ? m('span.fm-terminal-status-model', { title: t('chat', 'modelTitle') }, model)
+        : undefined,
       m('.fm-terminal-assist-buttons', [
         live !== undefined && assistantOn() ? assistActions(live, shown, chatting) : undefined,
         assistantOn() && attrs.location !== undefined && attrs.tabKey !== undefined
@@ -3031,6 +3093,22 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
         : undefined,
       offerFix(live) && (chatting || live.markSeen)
         ? shortcutButton(t('terminal', 'blockFix'), chordLabel('F'), () => fix(live))
+        : undefined,
+      chatting || live.assistActive
+        ? m(
+            'button.fm-terminal-status-button',
+            {
+              type: 'button',
+              'aria-label': t('terminal', 'rewindTooltip'),
+              ...tooltipEvents(() => t('terminal', 'rewindTooltip'), 'above-left'),
+              // Lists the turns that changed files; `/rewind N` puts one back.
+              onclick: () => {
+                hideTip();
+                runAsyncCommand(live, '/rewind', () => rewindFiles(live, ''));
+              },
+            },
+            arrowBackUpIcon({ size: 14 }),
+          )
         : undefined,
       currentAttrs?.onSaveAsNote !== undefined && (chatting || live.assistActive)
         ? m(

@@ -361,6 +361,7 @@ export const es = {
     externalEdit: 'Editar externamente',
     openWith: 'Abrir con…',
     quickLook: 'Quick Look',
+    lightbox: 'Lightbox',
     revealInSystemFileManager: 'Mostrar en el explorador de archivos',
     openTerminal: 'Abrir terminal aquí',
     openTerminalWith: 'Abrir terminal con…',
@@ -877,6 +878,10 @@ export const es = {
     zoomPercent: 'Porcentaje de zoom',
     galleryPrevious: 'Elemento anterior (K)',
     galleryNext: 'Elemento siguiente (J)',
+    galleryStrip: 'Miniaturas',
+    galleryMore: '{count} más',
+    galleryBackdrop: 'Alternar fondo claro (B)',
+    galleryFullscreen: 'Pantalla completa (F)',
     galleryPosition: '{index} de {count}',
     fit: 'Ajustar',
     fitToWindow: 'Ajustar a la ventana',
@@ -1461,6 +1466,10 @@ export const es = {
     decline: 'Rechazar',
   },
   chat: {
+    interrupted: 'La respuesta se interrumpió. Reintenta para preguntar de nuevo.',
+    stepsOne: '1 llamada a herramienta ejecutada',
+    stepsMany: '{count} llamadas a herramientas ejecutadas',
+    modelTitle: 'El modelo que responde en este chat',
     retry: 'Reintentar',
     copy: 'Copiar',
     waitingForModel:
@@ -1506,6 +1515,8 @@ export const es = {
     rewind: 'Rebobinar: eliminar este mensaje y los siguientes',
     confirmRewind: 'Rebobinar: haz clic de nuevo para eliminar este mensaje y los siguientes',
     rewindFailed: 'No se pudo rebobinar la conversación.',
+    rewindFilesKept:
+      'Estos archivos se cambiaron después del asistente, así que se dejaron como están: {files}',
     forkReply: 'Bifurcar: nuevo chat hasta esta respuesta',
     forkFailed: 'No se pudo bifurcar la conversación.',
     thinkingEffort: 'Esfuerzo de razonamiento para este chat',
@@ -3059,6 +3070,15 @@ export const es = {
       'lista las preguntas de esta sesión, o empieza una nueva sesión antes de una (/fork 2)',
     forkList: 'Preguntas de esta sesión:',
     forkNone: 'Todavía no hay preguntas en esta sesión.',
+    rewindTooltip: 'Restaurar los archivos que cambió el asistente',
+    slashHelpRewind:
+      'devuelve los archivos que cambió el asistente, desde una pregunta (/rewind 2)',
+    rewindNone: 'El asistente no ha cambiado ningún archivo en esta sesión.',
+    rewindList: 'Preguntas en las que el asistente cambió archivos; /rewind <n> los devuelve:',
+    rewindDone: 'Se devolvieron {count} archivo(s) desde la pregunta {number}.',
+    rewindKept:
+      'Se dejaron como están porque los cambiaste después: {files}. /rewind {number} force los sobrescribe.',
+    rewindFailed: 'No se pudieron devolver los archivos.',
     forked:
       'Nueva sesión desde antes de la pregunta {number}. La pregunta está en la entrada para volver a hacerla o cambiarla.',
     forkGone: 'No hay pregunta {number}.',

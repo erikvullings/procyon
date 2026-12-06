@@ -105,6 +105,8 @@ pub(crate) fn openai_generation_body(
         "model": request.model,
         "messages": messages,
         "stream": true,
+        // The final chunk then carries the token counts (task 0398).
+        "stream_options": {"include_usage": true},
     });
     if let Some(maximum) = generation.maximum_tokens {
         body["max_tokens"] = json!(maximum);
@@ -375,6 +377,36 @@ pub(crate) struct ParsedReply {
     /// The model stopped at a token limit; `text` is what it wrote until then, without any
     /// native call (a call's arguments may be incomplete).
     pub(crate) cut_off: bool,
+    /// What the endpoint reported the call used (task 0398).
+    pub(crate) usage: Option<fm_agent::TokenUsage>,
+}
+
+/// The usage block of an OpenAI-compatible chunk (`usage` with `prompt_tokens`,
+/// `completion_tokens` and, for a cache hit, `prompt_tokens_details.cached_tokens`).
+pub(crate) fn openai_usage(value: &Value) -> Option<fm_agent::TokenUsage> {
+    let usage = value.get("usage").filter(|usage| !usage.is_null())?;
+    let count = |value: Option<&Value>| value.and_then(Value::as_u64);
+    let input = count(usage.get("prompt_tokens"))?;
+    Some(fm_agent::TokenUsage {
+        input,
+        output: count(usage.get("completion_tokens")).unwrap_or(0),
+        cached: count(
+            usage
+                .get("prompt_tokens_details")
+                .and_then(|details| details.get("cached_tokens")),
+        )
+        .unwrap_or(0),
+    })
+}
+
+/// The counters of Ollama's final message (`prompt_eval_count`, `eval_count`).
+pub(crate) fn ollama_usage(value: &Value) -> Option<fm_agent::TokenUsage> {
+    let input = value.get("prompt_eval_count").and_then(Value::as_u64)?;
+    Some(fm_agent::TokenUsage {
+        input,
+        output: value.get("eval_count").and_then(Value::as_u64).unwrap_or(0),
+        cached: 0,
+    })
 }
 
 /// Rejects an unfinished generation before its partial text can be parsed as a command.
@@ -394,6 +426,7 @@ pub(crate) fn parse_streaming_chat_detailed(bytes: &[u8]) -> Result<ParsedReply,
     let mut truncated = false;
     let mut content = String::new();
     let mut reasoning_seen = false;
+    let mut usage = None;
     // Native tool calls arrive in pieces: an id and a name, then argument fragments, by call index.
     let mut tool_calls: Vec<StreamedCall> = Vec::new();
     for line in text.lines() {
@@ -411,6 +444,7 @@ pub(crate) fn parse_streaming_chat_detailed(bytes: &[u8]) -> Result<ParsedReply,
             .and_then(Value::as_array)
             .ok_or(LlmError::MalformedResponse)?;
         valid_event = true;
+        usage = openai_usage(&value).or(usage);
         for choice in choices {
             reasoning_seen |= ["reasoning_content", "reasoning"].iter().any(|key| {
                 choice
@@ -492,6 +526,7 @@ pub(crate) fn parse_streaming_chat_detailed(bytes: &[u8]) -> Result<ParsedReply,
             text: content,
             reasoning_seen,
             cut_off: truncated,
+            usage,
         })
     } else {
         Err(LlmError::MalformedResponse)
@@ -582,6 +617,7 @@ pub(crate) fn parse_ollama_reply(bytes: &[u8]) -> Result<ParsedReply, LlmError> 
         text,
         reasoning_seen: false,
         cut_off,
+        usage: ollama_usage(&value),
     })
 }
 

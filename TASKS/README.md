@@ -556,27 +556,27 @@ harness features that change things.
 
 **fm-agent extensibility**
 
-- [ ] 0383 fm-agent extensibility: easy tools and plugins *(parent — tracks 0384–0389)*
-- [ ] 0384 Let tools own their capabilities instead of a fixed ToolContext *(backend, agent, high)*
-- [ ] 0385 Dynamic tool names and descriptions without interning *(backend, agent, medium)*
-- [ ] 0386 Declarative tool packs instead of registry string patching *(backend, agent, medium; needs 0381)*
-- [ ] 0387 Lua plugins contribute agent tools through ToolSource *(backend, agent, plugins, medium; needs 0385)*
+- [x] 0383 fm-agent extensibility: easy tools and plugins *(parent — tracks 0384–0389)*
+- [x] 0384 Let tools own their capabilities instead of a fixed ToolContext *(backend, agent, high)*
+- [x] 0385 Dynamic tool names and descriptions without interning *(backend, agent, medium)*
+- [x] 0386 Declarative tool packs instead of registry string patching *(backend, agent, medium; needs 0381)*
+- [x] 0387 Lua plugins contribute agent tools through ToolSource *(backend, agent, plugins, medium; needs 0385)*
 - [x] 0388 ModelProfile: ship measured profiles or remove the stub *(backend, agent, low)*
 - [x] 0389 Language-neutral continue nudge *(backend, agent, low)*
 
 **Self-contained agent harness** — ordered by impact.
 
-- [ ] 0390 Self-contained agent harness (Claude Code / OpenCode parity) *(parent — tracks 0391–0400)*
+- [x] 0390 Self-contained agent harness (Claude Code / OpenCode parity) *(parent — tracks 0391–0400)*
 - [x] 0391 Agent permission policy engine and modes *(backend, agent, frontend, high)*
 - [x] 0392 Agent runs shell commands itself in a sandbox *(backend, agent, high; needs 0391)*
 - [x] 0393 General file writes, multi-edit and glob for the agent *(backend, agent, medium; needs 0391)*
-- [ ] 0394 Agent lifecycle hooks *(backend, agent, plugins, medium; needs 0391)*
-- [ ] 0395 Sub-agents with isolated context *(backend, agent, medium; needs 0386)*
-- [ ] 0396 Plan mode and todo tool for long agent tasks *(backend, agent, frontend, medium; needs 0391)*
-- [ ] 0397 Agent checkpoints, rewind and session resume *(backend, agent, frontend, medium)*
-- [ ] 0398 Token usage and cost accounting for agent turns *(backend, agent, llm, frontend, medium)*
-- [ ] 0399 Headless agent mode in fm-cli *(backend, agent, cli, low; needs 0381)*
-- [ ] 0400 Custom agents and slash commands from Markdown *(backend, agent, frontend, low)*
+- [x] 0394 Agent lifecycle hooks *(backend, agent, plugins, medium; needs 0391)*
+- [x] 0395 Sub-agents with isolated context *(backend, agent, medium; needs 0386)*
+- [x] 0396 Plan mode and todo tool for long agent tasks *(backend, agent, frontend, medium; needs 0391)*
+- [x] 0397 Agent checkpoints, rewind and session resume *(backend, agent, frontend, medium)*
+- [x] 0398 Token usage and cost accounting for agent turns *(backend, agent, llm, frontend, medium)*
+- [x] 0399 Headless agent mode in fm-cli *(backend, agent, cli, low; needs 0381)*
+- [x] 0400 Custom agents and slash commands from Markdown *(backend, agent, frontend, low)*
 
 ## Proposed features (new backlog)
 

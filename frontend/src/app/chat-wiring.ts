@@ -17,6 +17,7 @@ import {
 import {
   type ChatAttachment,
   type ChatTabEntry,
+  canQueueMessage,
   canSendMessage,
   chatFolderPaneId,
   chatPlacementPaneId,
@@ -27,6 +28,7 @@ import { t } from '../i18n';
 import type {
   AgentPermissionMode,
   ChatFailure,
+  ChatMessage,
   FileApprovalDecision,
   PaneId,
   ThinkingEffort,
@@ -152,6 +154,11 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
       entry.messages = [...conversation.messages];
       // The effort the conversation was last asked with (task 0361).
       entry.thinking = conversation.thinking ?? undefined;
+      // A conversation that ends on the person's message lost its reply (the app closed or crashed
+      // while it was written): say so, and offer Retry, instead of leaving it looking unanswered.
+      if (lastIsPersonsMessage(entry) && entry.pendingRequestId === undefined) {
+        entry.error = t('chat', 'interrupted');
+      }
     } catch {
       if (entry.conversationId === conversationId) entry.error = t('chat', 'loadFailed');
     }
@@ -267,6 +274,8 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     const entry = entryOf(key);
     const id = entry?.conversationId;
     if (entry === undefined || id === undefined || entry.pendingRequestId !== undefined) return;
+    // The files the assistant changed after this point go back too (task 0397).
+    const keptFiles = await rewindAssistantFiles(client, key, id, entry.messages, keep);
     try {
       const rewound = await client.rewindChatConversation(entry.workspaceId, id, keep);
       entry.conversations = entry.conversations.map((summary) =>
@@ -283,10 +292,58 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
       entry.error = undefined;
       entry.partialReply = undefined;
       entry.streamedText = undefined;
+      if (keptFiles.length > 0) {
+        entry.error = t('chat', 'rewindFilesKept', { files: keptFiles.join(', ') });
+      }
     } catch {
       entry.error = t('chat', 'rewindFailed');
     }
     m.redraw();
+  }
+
+  /**
+   * Puts back the files the assistant changed in the questions from message `keep` on. Returns the
+   * files left alone because they were edited since: nothing is written then, so later edits are
+   * never overwritten. Without a followed folder or recorded changes it does nothing.
+   */
+  async function rewindAssistantFiles(
+    client: FileManagerClient,
+    key: string,
+    conversationId: string,
+    messages: readonly ChatMessage[],
+    keep: number,
+  ): Promise<readonly string[]> {
+    const folder = folderOf(key)?.view?.location?.uri;
+    if (folder === undefined) return [];
+    try {
+      const turns = await client.listAgentCheckpoints(conversationId);
+      const removed = new Set(
+        messages
+          .slice(keep)
+          .filter((message) => message.role === 'user')
+          .map((message) => message.content),
+      );
+      // A turn is named by its question; when one was asked twice the latest is meant.
+      const matching = turns.filter((turn) => removed.has(turn.question));
+      const first = Math.min(
+        ...[...removed].flatMap((question) =>
+          matching
+            .filter((turn) => turn.question === question)
+            .map((turn) => turn.turn)
+            .slice(-1),
+        ),
+      );
+      if (!Number.isFinite(first)) return [];
+      const report = await client.rewindAgentFiles({
+        key: conversationId,
+        folder,
+        turn: first,
+        force: false,
+      });
+      return [...report.conflicts, ...report.failed].map((problem) => problem.path);
+    } catch {
+      return [];
+    }
   }
 
   async function deleteConversation(
@@ -324,7 +381,14 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     skill?: string,
   ): Promise<void> {
     const entry = entryOf(key);
-    if (entry === undefined || !canSendMessage(entry, draft)) return;
+    if (entry === undefined) return;
+    // While a reply is written the message waits for its end, as in the terminal's chat.
+    if (canQueueMessage(entry, draft)) {
+      entry.queued = { content: draft.trim(), ...(skill === undefined ? {} : { skill }) };
+      m.redraw();
+      return;
+    }
+    if (!canSendMessage(entry, draft)) return;
     const content = draft.trim();
     const context = contextForMessage(entry.attachments);
     entry.messages = [...entry.messages, { role: 'user', content, context }];
@@ -334,6 +398,15 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
       retry: false,
       ...(skill === undefined ? {} : { skill }),
     });
+  }
+
+  /** Hands a queued message back to the field (Esc), so it is not sent after the reply. */
+  function takeBackQueued(key: string): void {
+    const entry = entryOf(key);
+    if (entry?.queued === undefined) return;
+    entry.restoredDraft = entry.queued.content;
+    entry.queued = undefined;
+    m.redraw();
   }
 
   /** Asks again for the reply to the last message, after a failure. The message is not saved twice. */
@@ -474,6 +547,17 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
       }
     } finally {
       if (isCurrent()) finish();
+      // A message written meanwhile goes out after a reply that ended well; after a failure or a
+      // stop it returns to the field, to be sent or changed.
+      const waiting = entry.queued;
+      if (waiting !== undefined) {
+        entry.queued = undefined;
+        if (entry.failure === undefined && entry.error === undefined) {
+          void send(client, key, waiting.content, waiting.skill);
+        } else {
+          entry.restoredDraft = waiting.content;
+        }
+      }
       m.redraw();
       void refreshList(client, key);
     }
@@ -540,6 +624,11 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     entry.progress = undefined;
     entry.pendingRequestId = undefined;
     entry.streamedText = undefined;
+    // What was written meanwhile is not sent after a stopped reply; it goes back to the field.
+    if (entry.queued !== undefined) {
+      entry.restoredDraft = entry.queued.content;
+      entry.queued = undefined;
+    }
     m.redraw();
     void client.cancelChatReply(requestId).catch(() => undefined);
   }
@@ -760,6 +849,7 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     toggleAutoApprove,
     setThinking,
     setPermissionMode,
+    takeBackQueued,
     attachSelection,
     attachFileContents: (client: FileManagerClient, key: string) =>
       void attachFileContents(client, key),

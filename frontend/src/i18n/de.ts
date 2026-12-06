@@ -370,6 +370,7 @@ export const de = {
     externalEdit: 'Extern bearbeiten',
     openWith: 'Öffnen mit…',
     quickLook: 'Quick Look',
+    lightbox: 'Lightbox',
     revealInSystemFileManager: 'Im Dateimanager anzeigen',
     openTerminal: 'Terminal hier öffnen',
     openTerminalWith: 'Terminal öffnen mit…',
@@ -884,6 +885,10 @@ export const de = {
     zoomPercent: 'Zoomstufe',
     galleryPrevious: 'Vorheriges Element (K)',
     galleryNext: 'Nächstes Element (J)',
+    galleryStrip: 'Miniaturansichten',
+    galleryMore: '{count} weitere',
+    galleryBackdrop: 'Helle Hintergrundfarbe umschalten (B)',
+    galleryFullscreen: 'Vollbild (F)',
     galleryPosition: '{index} von {count}',
     fit: 'Einpassen',
     fitToWindow: 'An Fenster anpassen',
@@ -1475,6 +1480,10 @@ export const de = {
     decline: 'Ablehnen',
   },
   chat: {
+    interrupted: 'Die Antwort wurde unterbrochen. Mit „Erneut versuchen“ erneut fragen.',
+    stepsOne: '1 Werkzeugaufruf ausgeführt',
+    stepsMany: '{count} Werkzeugaufrufe ausgeführt',
+    modelTitle: 'Das Modell, das in diesem Chat antwortet',
     retry: 'Erneut versuchen',
     copy: 'Kopieren',
     waitingForModel:
@@ -1522,6 +1531,8 @@ export const de = {
     rewind: 'Zurückspulen: diese und spätere Nachrichten entfernen',
     confirmRewind: 'Zurückspulen: erneut klicken, um diese und spätere Nachrichten zu löschen',
     rewindFailed: 'Die Unterhaltung konnte nicht zurückgespult werden.',
+    rewindFilesKept:
+      'Diese Dateien wurden nach dem Assistenten geändert und blieben deshalb unverändert: {files}',
     forkReply: 'Abzweigen: neuer Chat bis zu dieser Antwort',
     forkFailed: 'Die Unterhaltung konnte nicht abgezweigt werden.',
     thinkingEffort: 'Denkaufwand für diesen Chat',
@@ -3080,6 +3091,16 @@ export const de = {
       'Fragen dieser Sitzung auflisten oder eine neue Sitzung vor einer davon beginnen (/fork 2)',
     forkList: 'Fragen in dieser Sitzung:',
     forkNone: 'Noch keine Fragen in dieser Sitzung.',
+    rewindTooltip: 'Vom Assistenten geänderte Dateien zurücksetzen',
+    slashHelpRewind:
+      'stellt die vom Assistenten geänderten Dateien ab einer Frage wieder her (/rewind 2)',
+    rewindNone: 'Der Assistent hat in dieser Sitzung keine Dateien geändert.',
+    rewindList:
+      'Fragen, bei denen der Assistent Dateien geändert hat; /rewind <n> stellt sie wieder her:',
+    rewindDone: '{count} Datei(en) ab Frage {number} wiederhergestellt.',
+    rewindKept:
+      'Unverändert gelassen, weil du sie seitdem geändert hast: {files}. /rewind {number} force überschreibt sie.',
+    rewindFailed: 'Die Dateien konnten nicht wiederhergestellt werden.',
     forked:
       'Neue Sitzung ab vor Frage {number}. Die Frage steht in der Eingabe, um sie erneut zu stellen oder zu ändern.',
     forkGone: 'Es gibt keine Frage {number}.',

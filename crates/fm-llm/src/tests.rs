@@ -48,8 +48,8 @@ fn local_servers_are_asked_to_skip_thinking_only_when_enabled() {
     let with_tools = LlmChatGeneration {
         followups: Vec::new(),
         tools: vec![ToolSpec {
-            name: "read_file",
-            description: "reads a file",
+            name: "read_file".into(),
+            description: "reads a file".into(),
             schema: json!({"type": "object", "properties": {"path": {"type": "string"}}}),
         }],
         ..generation
@@ -168,8 +168,8 @@ fn ollama_bodies_carry_calls_and_results_by_tool_name() {
     let generation = LlmChatGeneration {
         followups: conversation_with_a_call(),
         tools: vec![ToolSpec {
-            name: "read_file",
-            description: "Reads.",
+            name: "read_file".into(),
+            description: "Reads.".into(),
             schema: json!({"type": "object"}),
         }],
         ..tiny_generation()
@@ -387,6 +387,44 @@ fn no_cap_is_sent_unless_one_is_set() {
 
     let capped = openai_generation_body(&request, &tiny_generation(), ReasoningSwitch::Plain);
     assert_eq!(capped["max_tokens"], 16);
+}
+
+#[test]
+fn the_token_counts_the_endpoint_reports_are_read() {
+    use fm_agent::TokenUsage;
+    let stream = b"data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\ndata: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\ndata: {\"choices\":[],\"usage\":{\"prompt_tokens\":120,\"completion_tokens\":5,\"prompt_tokens_details\":{\"cached_tokens\":100}}}\n\ndata: [DONE]\n\n";
+    let reply = parse_streaming_chat_detailed(stream).unwrap();
+    assert_eq!(reply.text, "Hi");
+    assert_eq!(
+        reply.usage,
+        Some(TokenUsage {
+            input: 120,
+            output: 5,
+            cached: 100
+        })
+    );
+    let ollama = parse_ollama_reply(
+        br#"{"message":{"role":"assistant","content":"Hi"},"done":true,"prompt_eval_count":42,"eval_count":3}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        ollama.usage,
+        Some(TokenUsage {
+            input: 42,
+            output: 3,
+            cached: 0
+        })
+    );
+    let silent =
+        parse_ollama_reply(br#"{"message":{"role":"assistant","content":"Hi"},"done":true}"#)
+            .unwrap();
+    assert_eq!(silent.usage, None);
+    let body = openai_generation_body(
+        &probe_request_for_tests(),
+        &tiny_generation(),
+        ReasoningSwitch::Plain,
+    );
+    assert_eq!(body["stream_options"]["include_usage"], true);
 }
 
 #[test]
@@ -652,8 +690,8 @@ fn ollama_takes_tools_in_place_of_the_json_constraint_and_returns_a_call_line() 
         template_switch: None,
     };
     let tool = ToolSpec {
-        name: "read_file",
-        description: "reads",
+        name: "read_file".into(),
+        description: "reads".into(),
         schema: json!({"type": "object"}),
     };
     let with_tools = ollama_generation_body(

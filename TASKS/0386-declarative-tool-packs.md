@@ -1,6 +1,6 @@
 # 0386 Declarative tool packs instead of registry string patching
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, agent
 Depends on: 0381
@@ -20,4 +20,4 @@ Typos fail silently; enablement rules are scattered across hosts.
 - Policy type should be the one introduced by 0391 if that lands first; otherwise a minimal struct that 0391 extends.
 
 ## Agent Notes
-- Created from the 2026-12-05 review; not started.
+- Done. `fm-agent/src/packs.rs`: `ToolPack<I>::install(registry, &PackPolicy) -> Installed`; packs: `FilesPack` (optional `read_file` description), `NotesPack`, `SkillsPack`, `WebPack`, `FileChangesPack`, `ExecPack`, `RunCommandPack`, `SourcesPack`. `ToolRegistry::from_packs` builds the registry. `AgentSession::open` takes the host's extra packs and builds the standard list itself from `SessionSetup`, so no host removes, hides or re-describes tools by name any more. `read_only_registry`/`command_registry` stay as thin pack lists for tests and evals. `PackPolicy` is deliberately only enablement switches; the permission `Policy` (0391) stays separate.

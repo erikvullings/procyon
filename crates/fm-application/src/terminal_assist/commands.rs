@@ -102,7 +102,8 @@ pub(crate) async fn list_files(providers: &ProviderRegistry, root: &str) -> Term
     TerminalAssistFilesDto { files, truncated }
 }
 
-/// The skills `/` can invoke in `working_directory`: folder skills, then notes.
+/// The skills `/` can invoke in `working_directory`: folder skills, notes, then commands and
+/// agents (task 0400).
 pub(crate) async fn list_skills(
     terminal: &TerminalHost<'_>,
     working_directory: &str,
@@ -120,7 +121,7 @@ pub(crate) async fn list_skills(
     if let Some(notes) = terminal.notes {
         catalogue.add_notes(notes.list_skills(MAX_NOTE_SKILLS).await);
     }
-    catalogue
+    let mut listed: Vec<TerminalAssistSkillDto> = catalogue
         .skills()
         .iter()
         .map(|skill| TerminalAssistSkillDto {
@@ -128,7 +129,17 @@ pub(crate) async fn list_skills(
             description: skill.description.clone(),
             source: skill.source.label().to_owned(),
         })
-        .collect()
+        .collect();
+    listed.extend(
+        crate::agent_host::custom_listing(&project.custom, &catalogue)
+            .into_iter()
+            .map(|skill| TerminalAssistSkillDto {
+                name: skill.name,
+                description: skill.description,
+                source: skill.source,
+            }),
+    );
+    listed
 }
 
 /// The instructions of the skill invoked with `/name`, worded for the person's context; `None`
@@ -136,14 +147,14 @@ pub(crate) async fn list_skills(
 pub(crate) async fn invoked_skill(
     terminal: &TerminalHost<'_>,
     working_directory: &str,
-    name: &str,
-) -> Option<String> {
+    invocation: crate::agent_host::Invocation<'_>,
+) -> Option<crate::agent_host::Invoked> {
     invoked_skill_text(
         terminal.skills,
         terminal.providers,
         terminal.notes,
         Some(working_directory),
-        name,
+        invocation,
         SkillScope::HostWide,
     )
     .await

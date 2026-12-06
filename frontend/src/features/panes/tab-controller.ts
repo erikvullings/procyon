@@ -37,7 +37,11 @@ export interface TabController {
   /** Opens a new tab at an arbitrary location rather than duplicating the active tab. */
   openTabAt(paneId: PaneId, location: Location, historyOrigin?: Location): void;
   activateTab(paneId: PaneId, tabId: TabId): void;
-  performCloseTab(paneId: PaneId, tabId: TabId): void;
+  /**
+   * Closes the tab. `activateAfter` names the tab to show afterwards (e.g. the one a transient
+   * viewer tab was opened from) instead of the closed tab's left neighbour, when it still exists.
+   */
+  performCloseTab(paneId: PaneId, tabId: TabId, activateAfter?: TabId): void;
   requestCloseTab(paneId: PaneId, tabId: TabId): void;
   /** Closes every tab in `paneId` except the active one (Ctrl+Shift+W). */
   closeAllTabs(paneId: PaneId): void;
@@ -168,7 +172,7 @@ export function createTabController(
       });
     },
 
-    performCloseTab(paneId: PaneId, tabId: TabId): void {
+    performCloseTab(paneId: PaneId, tabId: TabId, activateAfter?: TabId): void {
       const workspace = context.getWorkspace();
       if (workspace === undefined) return;
       const closedTab = workspace.panesById[paneId]?.tabsById[tabId];
@@ -189,6 +193,15 @@ export function createTabController(
         (next) => {
           context.clearTabState(paneId, tabId);
           replaceWorkspace(next);
+          const nextPane = next.panesById[paneId];
+          if (
+            activateAfter !== undefined &&
+            nextPane?.tabsById[activateAfter] !== undefined &&
+            nextPane.activeTabId !== activateAfter
+          ) {
+            this.activateTab(paneId, activateAfter);
+            return;
+          }
           void context.getNavigation().load(paneId);
         },
       ).catch(() => undefined);

@@ -3,6 +3,8 @@
 //! read as JSON when it is a bare object or one inside a fenced block. The loop validates what
 //! arrives and asks again, a bounded number of times, when it does not fit.
 
+use std::borrow::Cow;
+
 use async_trait::async_trait;
 use schemars::JsonSchema;
 use serde_json::Value;
@@ -53,12 +55,14 @@ struct OutputTool {
 
 #[async_trait]
 impl<I: Send + 'static> AgentTool<I> for OutputTool {
-    fn name(&self) -> &'static str {
-        self.name
+    fn name(&self) -> Cow<'static, str> {
+        Cow::Borrowed(self.name)
     }
 
-    fn description(&self) -> &'static str {
-        "Gives the final answer. Call it once, when the work is done, with every required field."
+    fn description(&self) -> Cow<'static, str> {
+        Cow::Borrowed(
+            "Gives the final answer. Call it once, when the work is done, with every required field.",
+        )
     }
 
     fn input_schema(&self) -> Value {

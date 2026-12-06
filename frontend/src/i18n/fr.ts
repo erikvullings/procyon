@@ -365,6 +365,7 @@ export const fr = {
     externalEdit: 'Modifier en externe',
     openWith: 'Ouvrir avec…',
     quickLook: 'Quick Look',
+    lightbox: 'Lightbox',
     revealInSystemFileManager: 'Révéler dans le gestionnaire de fichiers',
     openTerminal: 'Ouvrir un terminal ici',
     openTerminalWith: 'Ouvrir un terminal avec…',
@@ -880,6 +881,10 @@ export const fr = {
     zoomPercent: 'Pourcentage de zoom',
     galleryPrevious: 'Élément précédent (K)',
     galleryNext: 'Élément suivant (J)',
+    galleryStrip: 'Miniatures',
+    galleryMore: '{count} de plus',
+    galleryBackdrop: 'Basculer le fond clair (B)',
+    galleryFullscreen: 'Plein écran (F)',
     galleryPosition: '{index} sur {count}',
     fit: 'Ajuster',
     fitToWindow: 'Ajuster à la fenêtre',
@@ -1463,6 +1468,10 @@ export const fr = {
     decline: 'Refuser',
   },
   chat: {
+    interrupted: 'La réponse a été interrompue. Réessayez pour redemander.',
+    stepsOne: '1 appel d’outil exécuté',
+    stepsMany: '{count} appels d’outils exécutés',
+    modelTitle: 'Le modèle qui répond dans ce chat',
     retry: 'Réessayer',
     copy: 'Copier',
     waitingForModel:
@@ -1510,6 +1519,8 @@ export const fr = {
     rewind: 'Revenir : supprimer ce message et les suivants',
     confirmRewind: 'Revenir : cliquer à nouveau pour supprimer ce message et les suivants',
     rewindFailed: 'La conversation n’a pas pu être rembobinée.',
+    rewindFilesKept:
+      'Ces fichiers ont été modifiés après l’assistant et ont donc été laissés tels quels : {files}',
     forkReply: 'Bifurquer : nouvelle discussion jusqu’à cette réponse',
     forkFailed: 'Impossible de bifurquer la conversation.',
     thinkingEffort: 'Effort de réflexion pour cette discussion',
@@ -3078,6 +3089,15 @@ export const fr = {
       'lister les questions de cette session, ou démarrer une nouvelle session avant l’une d’elles (/fork 2)',
     forkList: 'Questions de cette session :',
     forkNone: 'Aucune question dans cette session pour l’instant.',
+    rewindTooltip: "Rétablir les fichiers modifiés par l'assistant",
+    slashHelpRewind:
+      'remet les fichiers modifiés par l’assistant, à partir d’une question (/rewind 2)',
+    rewindNone: 'L’assistant n’a modifié aucun fichier dans cette session.',
+    rewindList: 'Questions où l’assistant a modifié des fichiers ; /rewind <n> les remet :',
+    rewindDone: '{count} fichier(s) remis depuis la question {number}.',
+    rewindKept:
+      'Laissés tels quels car vous les avez modifiés depuis : {files}. /rewind {number} force les écrase.',
+    rewindFailed: 'Les fichiers n’ont pas pu être remis.',
     forked:
       'Nouvelle session à partir d’avant la question {number}. La question est dans la saisie pour la reposer ou la modifier.',
     forkGone: 'Il n’y a pas de question {number}.',

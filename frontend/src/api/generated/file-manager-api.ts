@@ -8,6 +8,8 @@ import type {
   ActionDescriptorDto,
   ActionResultDto,
   ActivateLlmProfileRequestDto,
+  AgentCheckpointDto,
+  AgentRewindReportDto,
   AnalyzeCorpusThemesRequestDto,
   ApplicationErrorDto,
   ApplySyncPlanRequestDto,
@@ -143,6 +145,7 @@ import type {
   LinkDoctorPageDto,
   LinkOptionsDto,
   LinkOptionsRequestDto,
+  ListAgentCheckpointsParams,
   ListChatFilesParams,
   ListChatSkillsParams,
   ListDirectoryChildrenRequest,
@@ -236,6 +239,7 @@ import type {
   RestartInterruptedTransferParams,
   ResumeSemanticCleanupRequestDto,
   ReviewConceptCandidateRequestDto,
+  RewindAgentFilesRequestDto,
   RewindChatConversationRequestDto,
   RuntimeCapabilitiesDto,
   SaveChecksumFileRequestDto,
@@ -434,6 +438,93 @@ export const invokeAction = async (actionId: string,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(invokeActionRequestDto)
+  }
+);}
+
+
+
+export type listAgentCheckpointsResponse200 = {
+  data: AgentCheckpointDto[]
+  status: 200
+}
+
+export type listAgentCheckpointsResponseSuccess = (listAgentCheckpointsResponse200) & {
+  headers: Headers;
+};
+;
+
+export type listAgentCheckpointsResponse = (listAgentCheckpointsResponseSuccess)
+
+export const getListAgentCheckpointsUrl = (params: ListAgentCheckpointsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/agent/checkpoints?${stringifiedParams}` : `/api/v1/agent/checkpoints`
+}
+
+/**
+ * @summary Lists the turns of a chat conversation or terminal session that changed files (task 0397).
+ */
+export const listAgentCheckpoints = async (params: ListAgentCheckpointsParams, options?: Parameters<typeof fetchMutator>[1]): Promise<listAgentCheckpointsResponse> => {
+
+  return fetchMutator<listAgentCheckpointsResponse>(getListAgentCheckpointsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type rewindAgentFilesResponse200 = {
+  data: AgentRewindReportDto
+  status: 200
+}
+
+export type rewindAgentFilesResponse503 = {
+  data: ApplicationErrorDto
+  status: 503
+}
+
+export type rewindAgentFilesResponseSuccess = (rewindAgentFilesResponse200) & {
+  headers: Headers;
+};
+export type rewindAgentFilesResponseError = (rewindAgentFilesResponse503) & {
+  headers: Headers;
+};
+
+export type rewindAgentFilesResponse = (rewindAgentFilesResponseSuccess | rewindAgentFilesResponseError)
+
+export const getRewindAgentFilesUrl = () => {
+
+
+
+
+  return `/api/v1/agent/rewind-files`
+}
+
+/**
+ * @summary Puts back the files an agent changed, from a turn on; a file edited since is reported and
+nothing is written unless forced (task 0397).
+ */
+export const rewindAgentFiles = async (rewindAgentFilesRequestDto: RewindAgentFilesRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<rewindAgentFilesResponse> => {
+
+  return fetchMutator<rewindAgentFilesResponse>(getRewindAgentFilesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rewindAgentFilesRequestDto)
   }
 );}
 

@@ -363,6 +363,7 @@ export const it = {
     externalEdit: 'Modifica esternamente',
     openWith: 'Apri con…',
     quickLook: 'Quick Look',
+    lightbox: 'Lightbox',
     revealInSystemFileManager: 'Mostra nel gestore file di sistema',
     openTerminal: 'Apri terminale qui',
     openTerminalWith: 'Apri terminale con…',
@@ -877,6 +878,10 @@ export const it = {
     zoomPercent: 'Percentuale di zoom',
     galleryPrevious: 'Elemento precedente (K)',
     galleryNext: 'Elemento successivo (J)',
+    galleryStrip: 'Miniature',
+    galleryMore: '{count} altri',
+    galleryBackdrop: 'Attiva/disattiva sfondo chiaro (B)',
+    galleryFullscreen: 'Schermo intero (F)',
     galleryPosition: '{index} di {count}',
     fit: 'Adatta',
     fitToWindow: 'Adatta alla finestra',
@@ -1456,6 +1461,10 @@ export const it = {
     decline: 'Rifiuta',
   },
   chat: {
+    interrupted: 'La risposta è stata interrotta. Riprova per chiedere di nuovo.',
+    stepsOne: '1 chiamata a strumento eseguita',
+    stepsMany: '{count} chiamate a strumenti eseguite',
+    modelTitle: 'Il modello che risponde in questa chat',
     retry: 'Riprova',
     copy: 'Copia',
     waitingForModel:
@@ -1503,6 +1512,8 @@ export const it = {
     rewind: 'Riavvolgi: elimina questo messaggio e i successivi',
     confirmRewind: 'Riavvolgi: clicca di nuovo per eliminare questo messaggio e i successivi',
     rewindFailed: 'La conversazione non ha potuto essere riavvolta.',
+    rewindFilesKept:
+      'Questi file sono stati modificati dopo l’assistente e sono stati lasciati così come sono: {files}',
     forkReply: 'Dirama: nuova chat fino a questa risposta',
     forkFailed: 'Impossibile diramare la conversazione.',
     thinkingEffort: 'Livello di ragionamento per questa chat',
@@ -3053,6 +3064,15 @@ export const it = {
       'elenca le domande di questa sessione, o avvia una nuova sessione prima di una (/fork 2)',
     forkList: 'Domande in questa sessione:',
     forkNone: 'Ancora nessuna domanda in questa sessione.',
+    rewindTooltip: "Ripristina i file modificati dall'assistente",
+    slashHelpRewind:
+      'ripristina i file modificati dall’assistente, da una domanda in poi (/rewind 2)',
+    rewindNone: 'L’assistente non ha modificato file in questa sessione.',
+    rewindList: 'Domande in cui l’assistente ha modificato file; /rewind <n> li ripristina:',
+    rewindDone: 'Ripristinati {count} file dalla domanda {number}.',
+    rewindKept:
+      'Lasciati così perché li hai modificati dopo: {files}. /rewind {number} force li sovrascrive.',
+    rewindFailed: 'I file non hanno potuto essere ripristinati.',
     forked:
       'Nuova sessione da prima della domanda {number}. La domanda è nell’input per riproporla o modificarla.',
     forkGone: 'Non c’è una domanda {number}.',

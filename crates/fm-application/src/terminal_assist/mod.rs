@@ -144,6 +144,7 @@ impl<'a> TerminalHost<'a> {
             approvals: self.approvals,
             sources: self.sources,
             processes: self.processes,
+            extensions: None,
         }
     }
 }
@@ -271,14 +272,28 @@ fn conversation_thinking(request: &TerminalAssistRequestDto) -> ThinkingRequest 
 async fn generate(
     generator: &impl ChatGenerator,
     system_prompt: String,
-    (user_prompt, followups): (String, Vec<Message>),
+    parts: (String, Vec<Message>),
     tools: Vec<ToolSpec>,
     thinking: ThinkingRequest,
     on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
 ) -> Result<String, ChatFailureDto> {
+    generate_counted(generator, system_prompt, parts, tools, thinking, on_delta)
+        .await
+        .map(|(text, _)| text)
+}
+
+/// Like [`generate`], with the token counts the endpoint reported (task 0398).
+async fn generate_counted(
+    generator: &impl ChatGenerator,
+    system_prompt: String,
+    (user_prompt, followups): (String, Vec<Message>),
+    tools: Vec<ToolSpec>,
+    thinking: ThinkingRequest,
+    on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+) -> Result<(String, Option<fm_agent::TokenUsage>), ChatFailureDto> {
     let cancellation = CancellationToken::new();
     generator
-        .generate_for_role(
+        .generate_for_role_counted(
             LlmRole::Chat,
             LlmChatGeneration {
                 followups,
@@ -359,17 +374,25 @@ async fn ask_turn(
     } else {
         question_text.clone()
     };
+    let policy = request_policy(
+        &terminal.permissions,
+        request.permission_mode,
+        request.auto_approve,
+    );
     // Calls are understood for every tool; the prompt describes `write_file` only when allowed.
     let mut session = AgentSession::open(
         generator,
         terminal.agent(),
-        agent_tools::registry(request.allow_file_writes),
+        &[&fm_agent::RunCommandPack],
         SessionSetup {
             folder,
             question: &skills_question,
             skill_scope: SkillScope::HostWide,
             allow_web: request.allow_web,
             allow_commands: terminal.permissions.allow_commands,
+            allow_file_changes: request.allow_file_writes,
+            plan_mode: policy.mode == fm_agent::PermissionMode::Plan,
+            board_key: &id,
         },
     )
     .await;
@@ -413,9 +436,28 @@ async fn ask_turn(
             .as_deref()
             .filter(|name| !name.trim().is_empty())
         {
-            Some(name) => commands::invoked_skill(terminal, folder, name)
-                .await
-                .unwrap_or_else(|| format!("There is no skill called `{}`.", name.trim())),
+            Some(name) => {
+                let invoked = commands::invoked_skill(
+                    terminal,
+                    folder,
+                    crate::agent_host::Invocation {
+                        name,
+                        arguments: &question_text,
+                    },
+                )
+                .await;
+                // An agent that lists its tools limits this turn to them (task 0400).
+                if let Some(tools) = invoked
+                    .as_ref()
+                    .and_then(|invoked| invoked.only_tools.clone())
+                {
+                    session.limit_tools(&tools);
+                }
+                invoked.map_or_else(
+                    || format!("There is no skill called `{}`.", name.trim()),
+                    |invoked| invoked.text,
+                )
+            }
             None => String::new(),
         };
         let context = [state, activity, skill]
@@ -443,15 +485,17 @@ async fn ask_turn(
         calling: session.calling(),
         tools: session.tool_specs(),
         thinking: conversation_thinking(&request),
+        usage: None,
     };
     let compaction_model = ModelSideCalls::new(generator, CancellationToken::new())
         .await
         .stopped_when(|| sessions.is_cancelled(&id));
+    let due = crate::agent_host::outgrew_window(&id, generator.context_window(LlmRole::Chat).await);
     compact_if_needed(
         sessions,
         records,
         &id,
-        turn.budget,
+        (turn.budget, due),
         &compaction_model,
         on_event,
         &mut steps,
@@ -463,11 +507,7 @@ async fn ask_turn(
         working_directory: Some(folder_key),
         question: &question_text,
         allow_file_writes: request.allow_file_writes,
-        policy: request_policy(
-            &terminal.permissions,
-            request.permission_mode,
-            request.auto_approve,
-        ),
+        policy,
         // Local pages are read only when the person named them in a question they typed (0365).
         named_hosts: crate::agent_host::named_hosts(
             sessions.questions(&id).iter().map(String::as_str),
@@ -478,13 +518,20 @@ async fn ask_turn(
         cancellation: CancellationToken::new(),
         stopped: Some(Box::new(|| sessions.is_cancelled(&id))),
     };
+    let mut tally = fm_agent::UsageTally::default();
     let end = session
         .run(generator, &mut turn, scope, &mut |event| {
             on_event(match event {
+                // Counted for the line shown after the turn; the terminal draws no live meter.
+                TurnEvent::Usage(report) => {
+                    tally.add(&report);
+                    return;
+                }
                 TurnEvent::Line(text) => TerminalAssistEventDto::Line { text },
                 TurnEvent::Step(text)
                 | TurnEvent::LoopStopped(text)
-                | TurnEvent::SourceNote(text) => {
+                | TurnEvent::SourceNote(text)
+                | TurnEvent::Hook(text) => {
                     steps.push(text.clone());
                     TerminalAssistEventDto::Step { text }
                 }
@@ -497,6 +544,11 @@ async fn ask_turn(
             });
         })
         .await?;
+    // What the turn used, kept with its steps: counts show where the context goes (task 0398).
+    if let Some(line) = tally.line() {
+        steps.push(line.clone());
+        on_event(TerminalAssistEventDto::Step { text: line });
+    }
     let interrupt = match end {
         TurnEnd::Answer(text) | TurnEnd::LoopStopped(text) => return Ok(stopped(text, steps)),
         TurnEnd::EmptyReply => return Err(ChatFailureDto::Empty),
@@ -546,6 +598,8 @@ struct TerminalTurn<'a, G> {
     /// How many bytes of conversation the model's window allows.
     budget: usize,
     thinking: ThinkingRequest,
+    /// What the last call used, until the loop takes it (task 0398).
+    usage: Option<fm_agent::TokenUsage>,
 }
 
 #[async_trait]
@@ -557,7 +611,7 @@ impl<G: ChatGenerator> TurnHost for TerminalTurn<'_, G> {
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
     ) -> Result<String, ChatFailureDto> {
         let messages = self.sessions.messages_within(self.id, self.budget);
-        generate(
+        let (text, usage) = generate_counted(
             self.generator,
             self.system_prompt.clone(),
             generation_parts(messages, self.calling),
@@ -565,7 +619,13 @@ impl<G: ChatGenerator> TurnHost for TerminalTurn<'_, G> {
             self.thinking,
             on_delta,
         )
-        .await
+        .await?;
+        self.usage = usage;
+        Ok(text)
+    }
+
+    fn take_usage(&mut self) -> Option<fm_agent::TokenUsage> {
+        self.usage.take()
     }
 
     fn push_assistant(&mut self, text: &str, calls: &[ToolCallRecord]) {
@@ -596,19 +656,20 @@ async fn compact_if_needed(
     sessions: &Sessions,
     records: Option<&crate::notes::SessionRecords>,
     id: &str,
-    budget: usize,
+    (budget, due): (usize, bool),
     model: &dyn fm_agent::SideModel,
     on_event: &mut (dyn FnMut(TerminalAssistEventDto) + Send),
     steps: &mut Vec<String>,
 ) {
     let messages = sessions.messages(id);
-    if !fm_agent::needs_compaction(&messages, budget) {
+    // `due`: the provider's own token count says the window is crowded (task 0398).
+    if !due && !fm_agent::needs_compaction(&messages, budget) {
         return;
     }
     on_event(TerminalAssistEventDto::Progress {
         text: "Summarising the earlier conversation".to_owned(),
     });
-    let step = match fm_agent::compact(&messages, budget, model, &|_| {}).await {
+    let step = match fm_agent::compact_when(&messages, budget, due, model, &|_| {}).await {
         Ok(Some(compaction)) => {
             sessions.replace_prefix(id, compaction.covered, messages.len(), compaction.message());
             if let Some(records) = records {
@@ -3191,7 +3252,12 @@ mod tests {
         assert_eq!(reply.text, "It says alpha.");
         assert_eq!(reply.steps, ["Read a.txt"]);
         let seen = fake.seen.lock().unwrap();
-        let names: Vec<&str> = seen[0].1.tools.iter().map(|tool| tool.name).collect();
+        let names: Vec<&str> = seen[0]
+            .1
+            .tools
+            .iter()
+            .map(|tool| tool.name.as_ref())
+            .collect();
         assert!(names.contains(&"read_file") && names.contains(&"run_command"));
         assert!(!names.contains(&"write_file"));
         assert!(

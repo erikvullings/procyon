@@ -384,6 +384,10 @@ export function createShellState(client: FileManagerClient) {
         readonly tabId: TabId;
         readonly controller: FileViewerController;
         readonly knowledgeSourceId?: string;
+        /** The tab the pane showed before this viewer tab opened; closing the viewer returns to it. */
+        readonly restoreTabId?: TabId;
+        /** Opened as the gallery lightbox (Shift+F3) rather than the plain viewer (F3). */
+        readonly lightbox?: boolean;
         state: FileViewerState;
       }
     >(),

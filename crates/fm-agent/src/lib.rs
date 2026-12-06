@@ -37,6 +37,28 @@
 //! assert!(registry.prompt_section().contains("shout: Shouts the text."));
 //! ```
 //!
+//! # Giving a tool a capability
+//!
+//! The slots of [`ToolContext`] (files, notes, skills, side model, changes, web, commands,
+//! sources) belong to the tools this crate ships. A capability of your own needs no edit to it:
+//! pass it to the tool's constructor (registries are built per request), or add it to
+//! [`Extensions`], which hosts put on the context, and read it with [`ToolContext::require`]. A
+//! missing one gives the model a clear error.
+//!
+//! ```
+//! use fm_agent::{Extensions, MissingCapability, SkillCatalogue, ToolContext, ToolOutcome};
+//!
+//! struct Git(&'static str);
+//!
+//! let extensions = Extensions::new().with(Git("main"));
+//! let skills = SkillCatalogue::default();
+//! let mut ctx = ToolContext::new(&skills);
+//! assert!(ctx.require::<Git>().is_err());
+//! ctx.extensions = Some(&extensions);
+//! assert_eq!(ctx.require::<Git>().unwrap().0, "main");
+//! let _: ToolOutcome<()> = MissingCapability { capability: "Git" }.outcome();
+//! ```
+//!
 //! # Running a turn
 //!
 //! The host implements [`TurnHost`] (its model and its conversation) and calls [`run_turn`]. A turn
@@ -46,18 +68,22 @@
 
 mod cassette;
 mod change;
+mod checkpoint;
 mod compact;
+mod custom;
 mod edit;
 mod exec;
 mod file_changes;
 mod footprint;
 mod frontmatter;
+mod hooks;
 mod instructions;
-mod intern;
 mod message;
 mod notes;
 mod output;
+mod packs;
 mod paths;
+mod plan;
 mod policy;
 mod protocol;
 mod redact;
@@ -68,21 +94,28 @@ mod skills;
 mod source;
 mod store;
 mod stream;
+mod subagent;
 mod summarize;
 mod text;
 mod tool;
 mod tools;
 mod turn;
+mod usage;
 mod web;
 
 pub use self::cassette::{
     CASSETTE_VERSION, Cassette, CassetteError, Exchange, Recorder, ReplayError, ReplayHost,
 };
 pub use self::change::{FileChange, fingerprint};
+pub use self::checkpoint::{
+    Checkpoint, CheckpointLog, FileSnapshot, MAX_CHECKPOINT_BYTES, MAX_CHECKPOINT_TURNS,
+    RewindConflict, RewindFiles, RewindReport, rewind,
+};
 pub use self::compact::{
     COMPACT_AT_PERCENT, COMPACTED_INTRO, Compaction, KEEP_AFTER_COMPACTING_PERCENT, compact,
-    compaction_cut, needs_compaction, summarize_conversation,
+    compact_when, compaction_cut, needs_compaction, summarize_conversation,
 };
+pub use self::custom::{CustomEntry, CustomKind, MAX_CUSTOM_BYTES, discover_custom};
 pub use self::edit::{
     EditError, EditFile, EditMatch, EditRequest, MAX_EDIT_TEXT_BYTES, MAX_EDITED_FILE_BYTES,
     MAX_EDITS_PER_CALL, MultiEdit, apply_edit, apply_edits, match_edit,
@@ -95,6 +128,7 @@ pub use self::file_changes::{
     ApprovalKind, FileApproval, FileChanges, WriteFile, register_file_changes,
 };
 pub use self::footprint::{Footprint, Scope, normalize_footprint_path};
+pub use self::hooks::{AfterTool, BeforeTool, Hook, HookCall, HookError, OnPrompt, TurnEndInfo};
 pub use self::instructions::{
     INSTRUCTION_FILE_NAMES, InstructionFile, InstructionSource, MAX_INSTRUCTION_BYTES,
     instruction_candidates, instructions_section, read_instructions,
@@ -104,7 +138,12 @@ pub use self::message::{
 };
 pub use self::notes::{NoteKind, NoteProposal, NoteToolCall, NotesAccess};
 pub use self::output::{DEFAULT_OUTPUT_TOOL, OutputHandle, OutputNameTaken, extract_json_object};
+pub use self::packs::{
+    ExecPack, FileChangesPack, FilesPack, NotesPack, PackPolicy, PlanPack, RunCommandPack,
+    SkillsPack, SourcesPack, SubAgentsPack, ToolPack, WebPack,
+};
 pub use self::paths::{is_credential_folder, is_secret_name};
+pub use self::plan::{PlanBoard, TodoItem, TodoStatus};
 pub use self::policy::{
     CallFacts, Permission, PermissionGate, PermissionMode, PermissionRequest, PermissionRule,
     Policy, ToolClass, Verdict, glob_matches,
@@ -125,49 +164,41 @@ pub use self::store::{
     LOCAL_STORE_ID, LocalStore, SkillStore, StoreEntry, StoreEntryKind, StoreHandle, StoreMetadata,
     file_name, join_path, relative_to,
 };
+pub use self::subagent::SubAgents;
 pub use self::summarize::{MAX_SUMMARY_PARTS, SideModel, SideModelError, WholeText};
 pub use self::text::{newest_bytes, truncate_to_bytes};
 pub use self::tool::{
-    AgentTool, ArgumentError, DocumentError, FileTools, SkillDocuments, ToolContext, ToolEffect,
-    ToolOutcome, ToolOutput, Typed, TypedTool, schema_for,
+    AgentTool, ArgumentError, DocumentError, Extensions, FileTools, MissingCapability,
+    SkillDocuments, ToolContext, ToolEffect, ToolOutcome, ToolOutput, Typed, TypedTool, schema_for,
 };
 pub use self::tools::CommandRequest;
 pub use self::turn::{
     ContinueNudge, ModelProfile, StructuredEnd, TurnEnd, TurnEvent, TurnHost, TurnOptions,
     announces_more_work, run_structured_turn, run_turn,
 };
-pub use self::web::{MAX_PAGE_TEXT_BYTES, WebAccess, WebError, WebFetch, WebPage, url_problem};
-
-use self::skill_tools::{ReadSkill, ReadSkillFile};
-use self::summarize::SummarizeFile;
-use self::tools::{
-    Glob, Grep, ListDir, ProposeNote, ProposeNoteUpdate, ReadFile, ReadNote, RunCommand,
-    SearchNotes,
+pub use self::usage::{
+    TokenUsage, UsageReport, UsageTally, estimate_tokens, needs_compaction_by_tokens,
 };
+pub use self::web::{MAX_PAGE_TEXT_BYTES, WebAccess, WebError, WebFetch, WebPage, url_problem};
 
 /// The read-only tools: files (`list_dir`, `read_file`, `grep`, `glob`, and `summarize_file`, which
 /// summarises a document in a model call of its own), notes (`search_notes`,
-/// `read_note`, and the `propose_note*` drafts the person reviews) and skills (`read_skill`,
-/// `read_skill_file`). Nothing here writes or runs anything.
+/// `read_note`, and the `propose_note*` drafts the person reviews), skills (`read_skill`,
+/// `read_skill_file`) and `web_fetch`. Nothing here writes or runs anything. Hosts build their
+/// registry from [`ToolPack`]s instead.
 pub fn read_only_registry<I>() -> ToolRegistry<I>
 where
     I: From<NoteProposal> + Send + 'static,
 {
-    let mut registry = ToolRegistry::new();
-    registry
-        .register(Typed(ListDir))
-        .register(Typed(ReadFile))
-        .register(Typed(SummarizeFile))
-        .register(Typed(Grep))
-        .register(Typed(Glob))
-        .register(Typed(SearchNotes))
-        .register(Typed(ReadNote))
-        .register(Typed(ProposeNote))
-        .register(Typed(ProposeNoteUpdate))
-        .register(Typed(ReadSkill))
-        .register(Typed(ReadSkillFile))
-        .register(Typed(WebFetch));
-    registry
+    let policy = PackPolicy {
+        web: true,
+        ..PackPolicy::default()
+    };
+    ToolRegistry::from_packs(
+        &[&FilesPack::default(), &NotesPack, &SkillsPack, &WebPack],
+        &policy,
+    )
+    .0
 }
 
 /// [`read_only_registry`] plus `run_command`, which asks the person to run one line in their
@@ -177,7 +208,7 @@ where
     I: From<NoteProposal> + From<CommandRequest> + Send + 'static,
 {
     let mut registry = read_only_registry();
-    registry.register(Typed(RunCommand));
+    RunCommandPack.install(&mut registry, &PackPolicy::default());
     registry
 }
 

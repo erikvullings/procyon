@@ -97,6 +97,7 @@ function fakeContext(
     openThemes: () => {},
     uninstallApplication: () => {},
     calculateFolderSize: () => {},
+    openLightbox: () => {},
     toggleDirectoryTree: () => {},
     toggleOperationCentre: () => {},
     redraw: () => {},

@@ -6,6 +6,7 @@ impl FileManagerService {
     /// Starts the MCP servers the settings enable, the first time a request could use their tools
     /// (task 0370).
     pub(super) async fn ensure_mcp_started(&self) {
+        self.plugin_manager.sync_agent_tools(self.mcp.sources());
         self.mcp.set_desired(&self.mcp_servers());
         self.mcp.ensure_started().await;
     }

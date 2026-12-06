@@ -8,6 +8,7 @@ export const SLASH_COMMANDS = [
   'compact',
   'resume',
   'fork',
+  'rewind',
   'model',
   'effort',
   'mode',

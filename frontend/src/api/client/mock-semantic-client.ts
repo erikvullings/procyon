@@ -1,5 +1,7 @@
 import type {
   AcceptSemanticInstallationOfferRequest,
+  AgentCheckpoint,
+  AgentRewindReport,
   AnalyzeCorpusThemesRequest,
   AttachSemanticVocabularyRequest,
   CancelKnowledgeAnswerRequest,
@@ -82,6 +84,7 @@ import type {
   ResolveRagCitationRequest,
   ResumeSemanticCleanupRequest,
   ReviewConceptCandidateRequest,
+  RewindAgentFilesRequest,
   SavedRagConversation,
   SaveGeneratedImageRequest,
   SaveGeneratedImageResponse,
@@ -1415,6 +1418,23 @@ export class MockSemanticClient implements SemanticClient {
       conversation.updatedAt = new Date().toISOString();
       return structuredClone(conversation);
     });
+  }
+
+  listAgentCheckpoints(_key: string, signal?: AbortSignal): Promise<readonly AgentCheckpoint[]> {
+    return this.ctx.perform('listAgentCheckpoints', signal, () => []);
+  }
+
+  rewindAgentFiles(
+    _request: RewindAgentFilesRequest,
+    signal?: AbortSignal,
+  ): Promise<AgentRewindReport> {
+    return this.ctx.perform('rewindAgentFiles', signal, () => ({
+      restored: [],
+      removed: [],
+      conflicts: [],
+      failed: [],
+      complete: true,
+    }));
   }
 
   chatFiles(_folder: string, signal?: AbortSignal): Promise<ChatFiles> {

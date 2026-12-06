@@ -31,7 +31,31 @@ arrow keys, zoom, and minimal chrome. Great for curation and a big usability win
   filtered like the pane via `visibleEntries`), key route `viewer-gallery` (J/K for every media kind;
   ArrowLeft/Right only for a fitted image, zoomed images keep panning), header "‹ 3 of 12 ›" with
   disabled ends (i18n x8). Tests: gallery.test.ts (3), keydown routes (3), viewer header (2).
-  **Not done (criteria still open):** true full-screen overlay/minimal chrome, swipe, lazy preloading
-  of the neighbour, thumbnail strip, entering from a multi-selection (only flips over the whole
-  folder's media), focus/scroll return on Esc beyond the existing viewer close, survival in tab
-  memory (0270). Not verified visually or in a real host.
+- 2026-12-05 claude: Swipe paging: `swipeDelta` (gallery.ts, tested) + touch handlers on the fitted
+  image body in file-viewer.ts (zoomed images keep touch for panning).
+- 2026-12-05 claude: Remaining criteria. Lightbox = the viewer section gets `.fm-file-viewer-lightbox`
+  (fixed full-window, black, role=dialog) whenever a gallery is in play; Esc (`viewer-gallery-close`
+  route) closes it and `closeViewer` moves the source tab's cursor to the last viewed item (selection
+  of 2+ kept), so the pane scrolls back to it. Multi-selection: `galleryPosition(..., selectedIds)`
+  limits paging to 2+ selected media incl. the viewed one (selection read live from the source tab,
+  so it survives tab switches; no extra state). Neighbour preload: `image-preloader.ts` (bounded,
+  abortable cache, prev+next warmed on every ready state; controller `takePreloadedImage`).
+  Thumbnail strip: `galleryWindow` ±8 around current, thumbnails from the grid's ThumbnailLoader
+  ('small'), click jumps (`openGalleryEntry`); i18n `galleryStrip` x8. Tests: gallery.test.ts,
+  controller preload, viewer lightbox/strip, Esc route.
+  **Not verified visually or in a real host/touch device.** Video/audio are not preloaded (streamed
+  by URL). Overlay covers the tab bar while open (Esc/close returns).
+- 2026-12-05 claude: Verified in the browser host (fm-server + vite) on a real Downloads folder: F3 ->
+  lightbox, J/K, strip, Esc + cursor return. Fixes from that: the global key handler's modal
+  blocker swallowed Esc/J/K inside the role=dialog lightbox (now exempt for those keys); folder lookup
+  prefers the tab that lists the file (F3 opens the viewer in the other pane); no `focusPane` on close
+  (it raced the close command and left the other pane empty). Audio is no longer part of the gallery
+  (video + images only); arrows page video too; strip uses 'medium' thumbnails ('small' is capped at
+  3 KB files) with full-name fallback labels. Shift+F3/Cmd+Y (core.quickLook) had no keyboard route;
+  added `core.quick-look`. Unverified: Tauri/macOS Quick Look panel.
+- 2026-12-05 claude: Decision: F3 stays the plain viewer in the other pane; Shift+F3 is the new
+  `core.lightbox` action (function bar's Shift layer shows "Lightbox"; Quick Look keeps Cmd+Y).
+  The gallery/strip/Esc/J/K only apply to viewers opened as lightbox (`viewerByTab[].lightbox`);
+  Shift+F3 on an open plain viewer of the same file converts it in place. On macOS the function-key
+  Ctrl layer (Ctrl+F3 = sort by name, bar included) now answers to physical Ctrl as well as Cmd.
+  Not verified in Tauri.

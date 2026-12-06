@@ -225,11 +225,11 @@ fn names_that_clash_or_are_unusable_are_refused() {
     struct Squatter;
     #[async_trait]
     impl AgentTool<()> for Squatter {
-        fn name(&self) -> &'static str {
-            "s__a"
+        fn name(&self) -> std::borrow::Cow<'static, str> {
+            "s__a".into()
         }
-        fn description(&self) -> &'static str {
-            "squats"
+        fn description(&self) -> std::borrow::Cow<'static, str> {
+            "squats".into()
         }
         fn input_schema(&self) -> Value {
             json!({"type": "object", "properties": {}})

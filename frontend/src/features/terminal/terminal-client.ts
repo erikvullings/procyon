@@ -1,5 +1,11 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
-import type { FileApprovalAnswer, Location } from '../../models';
+import type {
+  AgentCheckpoint,
+  AgentRewindReport,
+  FileApprovalAnswer,
+  Location,
+  RewindAgentFilesRequest,
+} from '../../models';
 import type {
   TerminalAssistEvent,
   TerminalAssistFiles,
@@ -72,6 +78,10 @@ export interface TerminalClient {
    * (1-based) and returns that question; `null` when there is no such question.
    */
   assistFork?(sessionId: string, question: number, into: string): Promise<string | null>;
+  /** The questions of a session where the assistant changed files, oldest first (`/rewind`). */
+  assistCheckpoints?(sessionId: string): Promise<readonly AgentCheckpoint[]>;
+  /** Puts back the files the assistant changed from a question on (`/rewind <n>`, task 0397). */
+  assistRewindFiles?(request: RewindAgentFilesRequest): Promise<AgentRewindReport>;
   /** The paths under a session's root, for `@` completion (task 0343). */
   assistFiles?(root: string): Promise<TerminalAssistFiles>;
   /** The skills `/` can invoke in a folder: folder skills and notes (task 0343). */
@@ -119,6 +129,9 @@ export const tauriTerminalClient: TerminalClient = {
   assistQuestions: (sessionId) => invoke<string[]>('terminal_assist_questions', { sessionId }),
   assistFork: (sessionId, question, into) =>
     invoke<string | null>('terminal_assist_fork', { sessionId, question, into }),
+  assistCheckpoints: (sessionId) =>
+    invoke<AgentCheckpoint[]>('list_agent_checkpoints', { key: sessionId }),
+  assistRewindFiles: (request) => invoke<AgentRewindReport>('rewind_agent_files', { request }),
   assistFiles: (root) => invoke<TerminalAssistFiles>('terminal_assist_files', { root }),
   assistSkills: (workingDirectory) =>
     invoke<TerminalAssistSkill[]>('terminal_assist_skills', { workingDirectory }),

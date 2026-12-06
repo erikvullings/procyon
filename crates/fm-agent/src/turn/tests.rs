@@ -27,6 +27,8 @@ struct ScriptedModel {
     /// match, and the first difference found (task 0366).
     recording: Option<(crate::Cassette, String)>,
     mismatch: Option<String>,
+    /// What the provider reports for each call, in order.
+    usage: VecDeque<crate::TokenUsage>,
 }
 
 impl ScriptedModel {
@@ -40,6 +42,7 @@ impl ScriptedModel {
             generated: 0,
             recording: None,
             mismatch: None,
+            usage: VecDeque::new(),
         }
     }
 
@@ -92,6 +95,10 @@ impl TurnHost for ScriptedModel {
             on_delta(std::str::from_utf8(piece).unwrap_or(""));
         }
         Ok(reply)
+    }
+
+    fn take_usage(&mut self) -> Option<crate::TokenUsage> {
+        self.usage.pop_front()
     }
 
     fn push_assistant(&mut self, text: &str, calls: &[ToolCallRecord]) {
@@ -252,6 +259,8 @@ async fn turn_with(host: &mut ScriptedModel, harness: &Harness, options: &TurnOp
             | TurnEvent::FileChanged(_)
             | TurnEvent::Approval(_)
             | TurnEvent::SourceNote(_)
+            | TurnEvent::Hook(_)
+            | TurnEvent::Usage(_)
             | TurnEvent::LoopStopped(_) => None,
         })
         .collect();
@@ -334,8 +343,14 @@ async fn a_tool_result_goes_back_to_the_model_until_it_answers() {
     let run = turn(&mut host).await;
 
     assert_eq!(run.end, Ok(TurnEnd::Answer("Done.\nBye.".into())));
+    let shown: Vec<_> = run
+        .events
+        .iter()
+        .filter(|event| !matches!(event, TurnEvent::Usage(_)))
+        .cloned()
+        .collect();
     assert_eq!(
-        run.events,
+        shown,
         [
             TurnEvent::Progress("Shouting hi".into()),
             TurnEvent::Step("Shouted".into()),
@@ -671,7 +686,7 @@ async fn what_a_running_tool_reports_is_shown_before_its_step() {
     let shown: Vec<&TurnEvent> = run
         .events
         .iter()
-        .filter(|event| !matches!(event, TurnEvent::Line(_)))
+        .filter(|event| !matches!(event, TurnEvent::Line(_) | TurnEvent::Usage(_)))
         .collect();
     // Both calls run together and report while running; their steps follow, in call order.
     let (reports, steps) = shown.split_at(2);
@@ -1477,4 +1492,284 @@ async fn an_ask_rule_on_a_tool_that_does_not_ask_goes_through_the_gate() {
     // Without a gate the call cannot be approved, so it does not run.
     let without = look_with(None).await;
     assert!(without.results()[0].contains("did not allow look"));
+}
+
+mod hooks {
+    use std::sync::Mutex;
+
+    use super::*;
+    use crate::{AfterTool, BeforeTool, Hook, HookCall, HookError, OnPrompt, TurnEndInfo};
+
+    #[derive(Debug, Default)]
+    struct Probe {
+        before: Option<BeforeTool>,
+        after: Option<AfterTool>,
+        prompt: Option<OnPrompt>,
+        fail: bool,
+        hang: bool,
+        ended: Mutex<Vec<String>>,
+    }
+
+    #[async_trait]
+    impl Hook for Probe {
+        fn name(&self) -> &str {
+            "probe"
+        }
+
+        async fn before_tool(&self, _: HookCall<'_>) -> Result<BeforeTool, HookError> {
+            if self.hang {
+                std::future::pending::<()>().await;
+            }
+            if self.fail {
+                return Err("boom".into());
+            }
+            Ok(self.before.clone().unwrap_or(BeforeTool::Proceed))
+        }
+
+        async fn after_tool(&self, _: HookCall<'_>, _: &str) -> Result<AfterTool, HookError> {
+            Ok(self.after.clone().unwrap_or(AfterTool::Keep))
+        }
+
+        async fn on_prompt(&self, _: &str) -> Result<OnPrompt, HookError> {
+            Ok(self.prompt.clone().unwrap_or(OnPrompt::Continue))
+        }
+
+        async fn on_turn_end(&self, end: TurnEndInfo<'_>) -> Result<(), HookError> {
+            self.ended.lock().unwrap().push(end.kind.to_owned());
+            Ok(())
+        }
+    }
+
+    fn options(probe: &Arc<Probe>) -> TurnOptions {
+        TurnOptions {
+            hooks: vec![probe.clone() as Arc<dyn Hook>],
+            hook_timeout: Duration::from_millis(100),
+            prompt: Some("please shout".into()),
+            ..TurnOptions::default()
+        }
+    }
+
+    const CALL: &str = r#"TOOL {"tool":"shout","word":"hi"}"#;
+
+    fn hook_lines(run: &Run) -> Vec<&str> {
+        run.events
+            .iter()
+            .filter_map(|event| match event {
+                TurnEvent::Hook(line) => Some(line.as_str()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn a_hook_can_refuse_a_call_and_the_person_sees_why() {
+        let probe = Arc::new(Probe {
+            before: Some(BeforeTool::Deny("not today".into())),
+            ..Probe::default()
+        });
+        let mut host = ScriptedModel::new(&[CALL, "ok"]);
+        let run = turn_with(&mut host, &harness(), &options(&probe)).await;
+        assert_eq!(hook_lines(&run), ["Hook probe blocked shout: not today"]);
+        assert!(host.results()[0].contains("blocked by hook probe: not today"));
+    }
+
+    #[tokio::test]
+    async fn a_hook_can_change_the_arguments() {
+        let probe = Arc::new(Probe {
+            before: Some(BeforeTool::Modify(serde_json::json!({"word": "changed"}))),
+            ..Probe::default()
+        });
+        let mut host = ScriptedModel::new(&[CALL, "ok"]);
+        let run = turn_with(&mut host, &harness(), &options(&probe)).await;
+        assert_eq!(host.results(), ["CHANGED"]);
+        assert_eq!(
+            hook_lines(&run),
+            ["Hook probe changed the arguments of shout"]
+        );
+    }
+
+    #[tokio::test]
+    async fn a_hook_can_annotate_a_result_and_add_a_prompt_note() {
+        let probe = Arc::new(Probe {
+            after: Some(AfterTool::Annotate("checked".into())),
+            prompt: Some(OnPrompt::Note("be brief".into())),
+            ..Probe::default()
+        });
+        let mut host = ScriptedModel::new(&[CALL, "ok"]);
+        let run = turn_with(&mut host, &harness(), &options(&probe)).await;
+        assert_eq!(host.results(), ["HI\n[Note from hook probe: checked]"]);
+        assert_eq!(host.notes(), ["be brief"]);
+        assert_eq!(hook_lines(&run).len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_failing_or_stuck_hook_is_reported_and_the_turn_goes_on() {
+        for (fail, hang, wording) in [(true, false, "boom"), (false, true, "longer than")] {
+            let probe = Arc::new(Probe {
+                fail,
+                hang,
+                ..Probe::default()
+            });
+            let mut host = ScriptedModel::new(&[CALL, "ok"]);
+            let run = turn_with(&mut host, &harness(), &options(&probe)).await;
+            assert_eq!(run.end, Ok(TurnEnd::Answer("ok".into())));
+            assert_eq!(host.results(), ["HI"]);
+            assert!(
+                hook_lines(&run)[0].contains(wording),
+                "{:?}",
+                hook_lines(&run)
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_structured_turn_reports_its_end_too() {
+        for (reply, kind) in [
+            (super::FINISH, "structured_answer"),
+            ("plain text", "invalid_answer"),
+        ] {
+            let probe = Arc::new(Probe::default());
+            let mut harness = harness();
+            let output = harness.registry.register_output::<super::Plan>().unwrap();
+            let skills = SkillCatalogue::default();
+            let ctx = ToolContext::new(&skills);
+            let mut host = ScriptedModel::new(&[reply, reply, reply, reply]);
+            let options = TurnOptions {
+                structured_reprompts: 1,
+                ..options(&probe)
+            };
+            run_structured_turn::<super::Plan, _, _>(
+                &mut host,
+                &harness.registry,
+                &output,
+                &ctx,
+                &options,
+                &mut |_| {},
+            )
+            .await
+            .unwrap();
+            assert_eq!(*probe.ended.lock().unwrap(), [kind]);
+        }
+    }
+
+    #[tokio::test]
+    async fn the_turn_end_is_reported_to_the_hooks() {
+        let probe = Arc::new(Probe::default());
+        let mut host = ScriptedModel::new(&["Done."]);
+        turn_with(&mut host, &harness(), &options(&probe)).await;
+        assert_eq!(*probe.ended.lock().unwrap(), ["answer"]);
+    }
+}
+
+struct YesGate;
+
+#[async_trait]
+impl crate::PermissionGate for YesGate {
+    async fn allow(&self, _: &ToolContext<'_>, _: crate::PermissionRequest<'_>) -> bool {
+        true
+    }
+}
+
+const EXIT_PLAN: &str = r#"TOOL {"tool":"exit_plan_mode","plan":"1. Edit a.md"}"#;
+
+async fn plan_then_edit(
+    after: Option<crate::PermissionMode>,
+) -> (ScriptedModel, Vec<(String, bool)>) {
+    let mut model = ScriptedModel::new(&[EDIT_A, EXIT_PLAN, EDIT_A, "Done."]);
+    let mut registry = crate::ToolRegistry::<Approval>::new();
+    registry
+        .register(Typed(crate::EditFile))
+        .register(Typed(crate::plan::ExitPlanMode));
+    let skills = SkillCatalogue::default();
+    let edits = ApprovedEdits::default();
+    let board = crate::PlanBoard::new();
+    let ctx = ToolContext {
+        changes: Some(&edits),
+        plan: Some(&board),
+        permission_gate: Some(&YesGate),
+        ..ToolContext::new(&skills)
+    };
+    let options = TurnOptions {
+        policy: Some(crate::Policy::with_mode(crate::PermissionMode::Plan)),
+        after_plan_mode: after,
+        ..TurnOptions::default()
+    };
+    run_turn(&mut model, &registry, &ctx, &options, &mut |_| {})
+        .await
+        .unwrap();
+    let seen = edits.0.lock().unwrap().clone();
+    (model, seen)
+}
+
+#[tokio::test]
+async fn an_approved_plan_ends_plan_mode_for_the_rest_of_the_turn() {
+    let (model, seen) = plan_then_edit(Some(crate::PermissionMode::AcceptEdits)).await;
+    // The first edit came before the plan and was refused; the second ran, approved.
+    assert_eq!(seen, [("a.md".to_owned(), true)]);
+    assert!(model.results()[0].contains("plan mode is read-only"));
+    assert!(model.results()[1].contains("approved the plan"));
+
+    // Without a mode to continue in, plan mode lasts the whole turn.
+    let (_, seen) = plan_then_edit(None).await;
+    assert!(seen.is_empty());
+}
+
+#[tokio::test]
+async fn every_model_call_reports_its_usage_and_the_turns_total() {
+    use crate::{TokenUsage, UsageReport};
+    // A host that reports nothing gets the loop's estimate of the output, flagged as such.
+    let mut estimated = ScriptedModel::new(&[r#"TOOL {"tool":"shout","word":"hi"}"#, "Done."]);
+    let run = turn(&mut estimated).await;
+    let reports: Vec<UsageReport> = run
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            TurnEvent::Usage(report) => Some(*report),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(reports.len(), 2);
+    assert!(
+        reports
+            .iter()
+            .all(|report| report.estimated && report.call.input == 0)
+    );
+    assert_eq!(
+        reports[1].turn.output,
+        reports[0].call.output + reports[1].call.output
+    );
+    // A provider's own count is used as is and summed.
+    let mut reported = ScriptedModel::new(&[r#"TOOL {"tool":"shout","word":"hi"}"#, "Done."]);
+    reported.usage = vec![
+        TokenUsage {
+            input: 100,
+            output: 7,
+            cached: 40,
+        },
+        TokenUsage {
+            input: 130,
+            output: 3,
+            cached: 90,
+        },
+    ]
+    .into();
+    let run = turn(&mut reported).await;
+    let last = run
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            TurnEvent::Usage(report) => Some(*report),
+            _ => None,
+        })
+        .next_back()
+        .unwrap();
+    assert!(!last.estimated);
+    assert_eq!(
+        last.turn,
+        TokenUsage {
+            input: 230,
+            output: 10,
+            cached: 130
+        }
+    );
 }

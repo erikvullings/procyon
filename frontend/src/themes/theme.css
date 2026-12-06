@@ -704,6 +704,16 @@ main.fm-workspace {
   min-width: 0;
 }
 
+.fm-terminal-status-model {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--fm-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .fm-terminal-status-folder {
   flex: 1 1 auto;
   min-width: 0;

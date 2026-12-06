@@ -97,6 +97,80 @@ describe('ChatTab header', () => {
     expect(input.value).toBe('first\nsecond\nthird');
   });
 
+  it('steps back through earlier messages with ArrowUp and forward again with ArrowDown', () => {
+    const withHistory: Partial<ChatTabAttrs> = {
+      entry: {
+        ...entry(),
+        messages: [
+          { role: 'user', content: 'first question' },
+          { role: 'assistant', content: 'answer' },
+          { role: 'user', content: 'second question' },
+        ],
+      },
+    };
+    render(withHistory);
+    const input = root.querySelector('textarea') as HTMLTextAreaElement;
+    input.value = 'half typed';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.setSelectionRange(0, 0);
+    const press = (key: string) => {
+      input.dispatchEvent(new KeyboardEvent('keydown', { key, cancelable: true }));
+      render(withHistory);
+      return (root.querySelector('textarea') as HTMLTextAreaElement).value;
+    };
+    expect(press('ArrowUp')).toBe('second question');
+    expect(press('ArrowUp')).toBe('first question');
+    expect(press('ArrowUp')).toBe('first question');
+    expect(press('ArrowDown')).toBe('second question');
+    expect(press('ArrowDown')).toBe('half typed');
+  });
+
+  it('hands a message written during a reply to the wiring, which queues it', () => {
+    const onSend = vi.fn();
+    render({ entry: { ...entry(), pendingRequestId: 'r1' }, onSend });
+    const input = root.querySelector('textarea') as HTMLTextAreaElement;
+    expect(input.disabled).toBe(false);
+    input.value = 'an answer for later';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }));
+    expect(onSend).toHaveBeenCalledExactlyOnceWith('an answer for later', undefined);
+  });
+
+  it('shows the queued hint and takes the message back with Esc', () => {
+    const onTakeBackQueued = vi.fn();
+    render({
+      entry: { ...entry(), pendingRequestId: 'r1', queued: { content: 'later' } },
+      onTakeBackQueued,
+    });
+    expect(root.querySelector('.fm-chat-queued-hint')?.textContent).toContain('Esc');
+    const input = root.querySelector('textarea') as HTMLTextAreaElement;
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    expect(onTakeBackQueued).toHaveBeenCalledOnce();
+  });
+
+  it('folds the tool calls of a reply into a collapsed summary that counts repeats', () => {
+    render({
+      entry: {
+        ...entry(),
+        messages: [
+          { role: 'user', content: 'check it' },
+          {
+            role: 'assistant',
+            content: 'done',
+            steps: ['Read a.json', 'Read a.json', 'Read a.json', 'Search b'],
+          },
+        ],
+      },
+    });
+    const steps = root.querySelector('details.fm-chat-steps') as HTMLDetailsElement;
+    expect(steps.open).toBe(false);
+    expect(steps.querySelector('summary')?.textContent).toBe('Ran 4 tool calls');
+    expect([...steps.querySelectorAll('li')].map((item) => item.textContent)).toEqual([
+      'Read a.json ×3',
+      'Search b',
+    ]);
+  });
+
   it('routes image items to attachment handling and keeps native text paste available', () => {
     const onPrepareImagePaste = vi.fn();
     const onPasteImages = vi.fn();

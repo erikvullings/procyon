@@ -10,9 +10,10 @@ use axum::{
     response::Response,
 };
 use fm_transport_dto::{
-    CancelChatReplyRequestDto, ChatConversationDto, ChatConversationSummaryDto, ChatReplyEventDto,
-    ChatReplyRequestDto, ChatSkillDto, FileApprovalAnswerDto, ForkChatConversationRequestDto,
-    RenameChatConversationRequestDto, RewindChatConversationRequestDto, TerminalAssistFilesDto,
+    AgentCheckpointDto, AgentRewindReportDto, CancelChatReplyRequestDto, ChatConversationDto,
+    ChatConversationSummaryDto, ChatReplyEventDto, ChatReplyRequestDto, ChatSkillDto,
+    FileApprovalAnswerDto, ForkChatConversationRequestDto, RenameChatConversationRequestDto,
+    RewindAgentFilesRequestDto, RewindChatConversationRequestDto, TerminalAssistFilesDto,
 };
 use tokio::sync::mpsc;
 use tower_http::request_id::RequestId;
@@ -227,6 +228,52 @@ pub(crate) async fn rewind_chat_conversation(
     state
         .service
         .rewind_chat_conversation(workspace_id, conversation_id, request)
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+#[derive(Debug, serde::Deserialize)]
+pub(crate) struct AgentCheckpointsQuery {
+    key: String,
+}
+
+/// Lists the turns of a chat conversation or terminal session that changed files (task 0397).
+#[utoipa::path(
+    get,
+    path = "/api/v1/agent/checkpoints",
+    operation_id = "listAgentCheckpoints",
+    params(("key" = String, Query, description = "The conversation id or terminal session id")),
+    responses((status = 200, description = "Turns that changed files, oldest first", body = Vec<AgentCheckpointDto>))
+)]
+pub(crate) async fn list_agent_checkpoints(
+    State(state): State<AppState>,
+    Query(query): Query<AgentCheckpointsQuery>,
+) -> Json<Vec<AgentCheckpointDto>> {
+    Json(state.service.list_agent_checkpoints(&query.key))
+}
+
+/// Puts back the files an agent changed, from a turn on; a file edited since is reported and
+/// nothing is written unless forced (task 0397).
+#[utoipa::path(
+    post,
+    path = "/api/v1/agent/rewind-files",
+    operation_id = "rewindAgentFiles",
+    request_body = RewindAgentFilesRequestDto,
+    responses(
+        (status = 200, description = "What the rewind did", body = AgentRewindReportDto),
+        (status = 503, description = "The folder cannot be reached", body = fm_transport_dto::ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn rewind_agent_files(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<RewindAgentFilesRequestDto>,
+) -> Result<Json<AgentRewindReportDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    state
+        .service
+        .rewind_agent_files(request)
+        .await
         .map(Json)
         .map_err(|error| ApiError::new(error, request_id))
 }

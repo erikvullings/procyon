@@ -136,7 +136,7 @@ pub(crate) async fn apply(providers: &ProviderRegistry, edit: &PendingEdit) -> R
 }
 
 /// The file's text, refused when it is too large or not UTF-8.
-async fn read_text(
+pub(super) async fn read_text(
     providers: &ProviderRegistry,
     location: &Location,
     path: &str,

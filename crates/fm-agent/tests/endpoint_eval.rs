@@ -220,9 +220,10 @@ async fn endpoint_eval() {
     let remove: Vec<_> = registry
         .names()
         .filter(|name| *name != "read_file")
+        .map(str::to_owned)
         .collect();
     for name in remove {
-        registry.remove(name);
+        registry.remove(&name);
     }
     registry.register(Typed(EditFile));
     let tools = registry.specs().into_iter().map(|spec| json!({

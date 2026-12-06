@@ -9,8 +9,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use fm_agent::{
-    Message, NoteProposal, NotesAccess, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec, TurnEnd,
-    TurnEvent, TurnHost, fit_messages, read_only_registry, truncate_to_bytes,
+    Message, NotesAccess, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec, TurnEnd, TurnEvent,
+    TurnHost, fit_messages, truncate_to_bytes,
 };
 use fm_transport_dto::{ChatFailureDto, ChatReplyEventDto, NoteProposalDto};
 use fm_vfs::ProviderRegistry;
@@ -85,6 +85,7 @@ impl<'a> ChatTooling<'a> {
             approvals: self.approvals,
             sources: self.sources,
             processes: self.processes,
+            extensions: None,
         }
     }
 }
@@ -141,18 +142,25 @@ pub(crate) async fn run(
     on_event: &mut (dyn FnMut(ChatReplyEventDto) + Send),
 ) -> Result<AgentReply, ChatFailureDto> {
     // The changing tools are always understood; the prompt describes them only when allowed.
-    let mut registry = read_only_registry::<NoteProposal>();
-    fm_agent::register_file_changes(&mut registry, input.allow_file_writes);
+    let policy = request_policy(
+        &tooling.permissions,
+        input.permission_mode,
+        input.auto_approve,
+    );
+    let process_owner = input.conversation.to_string();
     let mut session = AgentSession::open(
         generator,
         tooling.agent(),
-        registry,
+        &[],
         SessionSetup {
             folder: input.folder,
             question: input.question,
             skill_scope: tooling.skill_scope,
             allow_web: input.allow_web,
             allow_commands: tooling.permissions.allow_commands,
+            allow_file_changes: input.allow_file_writes,
+            plan_mode: policy.mode == fm_agent::PermissionMode::Plan,
+            board_key: &process_owner,
         },
     )
     .await;
@@ -180,6 +188,7 @@ pub(crate) async fn run(
         images: input.images,
         thinking: input.thinking,
         cancellation: input.cancellation,
+        usage: None,
     };
     let grants = tooling.grants.of(input.conversation);
     // A new question starts with fresh limits; only a conversation-wide grant survives.
@@ -189,16 +198,11 @@ pub(crate) async fn run(
         steps.push(truncate_to_bytes(&note, MAX_STEP_BYTES).to_owned());
         on_event(ChatReplyEventDto::Step { text: note });
     }
-    let process_owner = input.conversation.to_string();
     let scope = RunScope {
         working_directory: None,
         question: input.question,
         allow_file_writes: input.allow_file_writes,
-        policy: request_policy(
-            &tooling.permissions,
-            input.permission_mode,
-            input.auto_approve,
-        ),
+        policy,
         named_hosts: input.named_hosts,
         owner: &input.owner,
         process_owner: &process_owner,
@@ -206,6 +210,7 @@ pub(crate) async fn run(
         cancellation: input.cancellation.clone(),
         stopped: None,
     };
+    let mut tally = fm_agent::UsageTally::default();
     let end = session
         .run(generator, &mut turn, scope, &mut |event| {
             on_event(match event {
@@ -214,7 +219,8 @@ pub(crate) async fn run(
                 },
                 TurnEvent::Step(text)
                 | TurnEvent::LoopStopped(text)
-                | TurnEvent::SourceNote(text) => {
+                | TurnEvent::SourceNote(text)
+                | TurnEvent::Hook(text) => {
                     // Kept with the reply, short, so the lookups stay visible when the
                     // conversation is reopened.
                     steps.push(truncate_to_bytes(&text, MAX_STEP_BYTES).to_owned());
@@ -226,6 +232,11 @@ pub(crate) async fn run(
                 TurnEvent::Approval(approval) => ChatReplyEventDto::Approval {
                     approval: approval_dto(&approval),
                 },
+                // Counted for the line saved with the reply (task 0398).
+                TurnEvent::Usage(report) => {
+                    tally.add(&report);
+                    return;
+                }
                 TurnEvent::FileChanged(change) => {
                     let (added, removed) = line_counts(&change);
                     ChatReplyEventDto::FileChanged {
@@ -239,6 +250,12 @@ pub(crate) async fn run(
             });
         })
         .await?;
+    // What the turn used, kept with the reply's steps: counts show where the context goes
+    // (task 0398).
+    if let Some(line) = tally.line() {
+        steps.push(line.clone());
+        on_event(ChatReplyEventDto::Step { text: line });
+    }
     let end = match end {
         TurnEnd::Answer(text) | TurnEnd::LoopStopped(text) => AgentEnd::Answer(text),
         TurnEnd::EmptyReply => return Err(ChatFailureDto::Empty),
@@ -281,6 +298,8 @@ struct ChatTurn<'a, G> {
     images: Vec<LlmImageAttachment>,
     thinking: ThinkingRequest,
     cancellation: &'a CancellationToken,
+    /// What the last call used, until the loop takes it (task 0398).
+    usage: Option<fm_agent::TokenUsage>,
 }
 
 impl<G> ChatTurn<'_, G> {
@@ -303,8 +322,9 @@ impl<G: ChatGenerator> TurnHost for ChatTurn<'_, G> {
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
     ) -> Result<String, ChatFailureDto> {
         let (user_prompt, followups) = generation_parts(self.messages(), self.calling);
-        self.generator
-            .generate_for_role(
+        let (text, usage) = self
+            .generator
+            .generate_for_role_counted(
                 LlmRole::Chat,
                 LlmChatGeneration {
                     followups,
@@ -323,7 +343,13 @@ impl<G: ChatGenerator> TurnHost for ChatTurn<'_, G> {
                 on_delta,
             )
             .await
-            .map_err(chat_failure)
+            .map_err(chat_failure)?;
+        self.usage = usage;
+        Ok(text)
+    }
+
+    fn take_usage(&mut self) -> Option<fm_agent::TokenUsage> {
+        self.usage.take()
     }
 
     fn push_assistant(&mut self, text: &str, calls: &[ToolCallRecord]) {
@@ -368,6 +394,7 @@ mod tests {
             images: Vec::new(),
             thinking: ThinkingRequest::Background,
             cancellation: CANCEL.get_or_init(CancellationToken::new),
+            usage: None,
         }
     }
 

@@ -166,6 +166,8 @@ pub enum ChatOutcome {
         text: String,
         /// The model produced reasoning tokens although a switch was sent.
         reasoning_seen: bool,
+        /// What the call used, when the endpoint reported it (task 0398).
+        usage: Option<fm_agent::TokenUsage>,
     },
     /// The server rejected the request because of the thinking-off parameters.
     Rejected,

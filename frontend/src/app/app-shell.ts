@@ -206,6 +206,7 @@ import {
   installModalMenuCloser,
   registerMenus,
 } from '../components/menu-coordinator';
+import { configureChatModelName, loadChatModelName } from '../features/chat/chat-model-name';
 import { createColorTagsWiring } from '../features/entry-metadata/color-tags-wiring';
 import { GitRepositoryLoader } from '../features/git/git-repository-loader';
 import {
@@ -1249,6 +1250,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     const key = tabKey(paneId, tabId);
     shellState.viewerByTab.get(key)?.controller.dispose();
     shellState.viewerByTab.delete(key);
+    previewWiring.releasePreloadIfIdle();
     shellState.editorByTab.get(key)?.controller.dispose();
     shellState.editorByTab.delete(key);
     const diskUsage = shellState.diskUsageByTab.get(key);
@@ -1709,6 +1711,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
    * pane follow each other); any other folder is listed in a session of its own.
    */
   /** The chat models the terminal's `/model` lists and switches between (task 0343). */
+  configureChatModelName(() => loadChatModelName(shellState.client));
   const terminalModels: TerminalModels = {
     list: async () => {
       const [profiles, roles] = await Promise.all([
@@ -2218,6 +2221,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       return tabId === undefined ? undefined : shellState.viewerByTab.get(tabKey(paneId, tabId));
     },
     stepGallery: (paneId, delta) => previewWiring.stepGallery(shellState.client, paneId, delta),
+    closeViewer: (paneId) => previewWiring.closeViewer(paneId),
     getArchiveCreateRequest: () => shellState.dialogs.getState().archiveCreateRequest,
     getCreateDirectoryOpen: () => shellState.dialogs.getState().createDirectoryOpen,
     getCreateFileOpen: () => shellState.dialogs.getState().createFileOpen,
@@ -2309,6 +2313,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.actionCommandController.invokeActionById(actionId, parameters, context),
     openViewer: (paneId, entry, initialSearch, openMetadata) =>
       previewWiring.openViewer(shellState.client, paneId, entry, initialSearch, openMetadata),
+    openLightbox: (paneId, entry) => previewWiring.openLightbox(shellState.client, paneId, entry),
     openEditor: (paneId, entry) => previewWiring.openEditor(shellState.client, paneId, entry),
     uninstallApplication: (paneId, entry) => uninstallApplication(shellState.client, paneId, entry),
     calculateFolderSize: (paneId, entry) => calculateFolderSize(shellState.client, paneId, entry),
@@ -2847,6 +2852,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       globalKeydownHandlerContext.uninstallApplication(paneId, entry),
     calculateFolderSize: (paneId, entry) =>
       globalKeydownHandlerContext.calculateFolderSize(paneId, entry),
+    openLightbox: (paneId, entry) => globalKeydownHandlerContext.openLightbox(paneId, entry),
     requestRename: (paneId, entryIds) => {
       const revision = (shellState.renameRequests.get(paneId)?.revision ?? 0) + 1;
       shellState.renameRequests.set(paneId, { revision, entryIds });
@@ -2950,6 +2956,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       setThinking: (key, effort) => chatWiring.setThinking(key, effort),
       setPermissionMode: (key, mode) => chatWiring.setPermissionMode(key, mode),
       send: (key, draft, skill) => chatWiring.send(shellState.client, key, draft, skill),
+      takeBackQueued: (key) => chatWiring.takeBackQueued(key),
       loadMenu: (key) => void chatWiring.loadMenu(shellState.client, key),
       retry: (key) => chatWiring.retry(shellState.client, key),
       stop: (key) => chatWiring.stop(shellState.client, key),
@@ -3050,6 +3057,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       ),
     closeViewer: previewWiring.closeViewer,
     getGallery: previewWiring.galleryOf,
+    openGalleryEntry: (paneId, entry) =>
+      previewWiring.openGalleryEntry(shellState.client, paneId, entry),
     stepGallery: (paneId, delta) => previewWiring.stepGallery(shellState.client, paneId, delta),
     isDocumentSummaryAvailable: () => shellState.semanticAssistantAvailable,
     showEntryOnMap: imageMapWiring.showEntryOnMap,

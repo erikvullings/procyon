@@ -157,6 +157,20 @@ pub(crate) trait ChatGenerator: Send + Sync {
         cancellation: &CancellationToken,
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
     ) -> Result<String, LlmProfileError>;
+
+    /// Like [`generate_for_role`](Self::generate_for_role), with the token counts the endpoint
+    /// reported for the call (task 0398). The default reports none.
+    async fn generate_for_role_counted(
+        &self,
+        role: LlmRole,
+        generation: LlmChatGeneration,
+        cancellation: &CancellationToken,
+        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+    ) -> Result<(String, Option<fm_agent::TokenUsage>), LlmProfileError> {
+        self.generate_for_role(role, generation, cancellation, on_delta)
+            .await
+            .map(|text| (text, None))
+    }
 }
 
 #[async_trait]
@@ -181,6 +195,17 @@ impl ChatGenerator for LlmProfileService {
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
     ) -> Result<String, LlmProfileError> {
         self.generate_role_streamed(role, generation, cancellation, on_delta)
+            .await
+    }
+
+    async fn generate_for_role_counted(
+        &self,
+        role: LlmRole,
+        generation: LlmChatGeneration,
+        cancellation: &CancellationToken,
+        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+    ) -> Result<(String, Option<fm_agent::TokenUsage>), LlmProfileError> {
+        self.generate_role_counted(role, generation, cancellation, on_delta)
             .await
     }
 }
@@ -582,14 +607,20 @@ async fn compact_if_needed(
     on_event: &mut (dyn FnMut(ChatReplyEventDto) + Send),
 ) -> ChatConversation {
     let (messages, origins) = history_messages(&conversation);
-    if !fm_agent::needs_compaction(&messages, MAX_PROMPT_BYTES) {
+    // The provider's own count of the last call beats the size in bytes (task 0398).
+    let due = crate::agent_host::outgrew_window(
+        &id.to_string(),
+        generator.context_window(LlmRole::Chat).await,
+    );
+    if !due && !fm_agent::needs_compaction(&messages, MAX_PROMPT_BYTES) {
         return conversation;
     }
     on_event(ChatReplyEventDto::Progress {
         text: "Summarising the earlier conversation".to_owned(),
     });
     let side_calls = ModelSideCalls::new(generator, cancellation.clone()).await;
-    let outcome = fm_agent::compact(&messages, MAX_PROMPT_BYTES, &side_calls, &|_| {}).await;
+    let outcome =
+        fm_agent::compact_when(&messages, MAX_PROMPT_BYTES, due, &side_calls, &|_| {}).await;
     let step = match outcome {
         Ok(Some(compaction)) => {
             // The cut is at one of the person's messages; it maps to that saved message.
@@ -1389,6 +1420,81 @@ mod tests {
         }
     }
 
+    /// A scripted model whose endpoint reports token counts: 100 in and 10 out per call.
+    struct Counting(Scripted);
+
+    #[async_trait]
+    impl ChatGenerator for Counting {
+        async fn accepts_images(&self, role: LlmRole) -> Result<bool, LlmProfileError> {
+            self.0.accepts_images(role).await
+        }
+
+        async fn generate_for_role(
+            &self,
+            role: LlmRole,
+            generation: LlmChatGeneration,
+            cancellation: &CancellationToken,
+            on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+        ) -> Result<String, LlmProfileError> {
+            self.0
+                .generate_for_role(role, generation, cancellation, on_delta)
+                .await
+        }
+
+        async fn generate_for_role_counted(
+            &self,
+            role: LlmRole,
+            generation: LlmChatGeneration,
+            cancellation: &CancellationToken,
+            on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+        ) -> Result<(String, Option<fm_agent::TokenUsage>), LlmProfileError> {
+            let calls = self.0.seen.lock().unwrap().len() as u64 + 1;
+            let text = self
+                .generate_for_role(role, generation, cancellation, on_delta)
+                .await?;
+            let usage = fm_agent::TokenUsage {
+                input: 100 * calls,
+                output: 10,
+                cached: 0,
+            };
+            Ok((text, Some(usage)))
+        }
+    }
+
+    #[tokio::test]
+    async fn the_tokens_a_reply_used_stay_with_its_steps() {
+        let (_directory, conversations) = store();
+        let workspace = Uuid::new_v4();
+        let id = conversations.create(workspace).unwrap().id;
+        let folder = tempdir().unwrap();
+        std::fs::write(folder.path().join("a.txt"), "alpha").unwrap();
+        let mut providers = fm_vfs::ProviderRegistry::new();
+        providers.register(std::sync::Arc::new(
+            fm_vfs_local::LocalFileSystemProvider::new(),
+        ));
+        let generator = Counting(scripted(&[
+            r#"TOOL {"tool":"read_file","path":"a.txt"}"#,
+            "Alpha.",
+        ]));
+        ChatService::default()
+            .stream(
+                &generator,
+                &conversations,
+                Some(&local_tooling(&providers)),
+                folder_request(workspace, id, folder.path()),
+                &mut |_| {},
+            )
+            .await;
+        let saved = conversations.get(workspace, id).unwrap();
+        assert_eq!(
+            saved.messages[1].steps,
+            vec![
+                "Read a.txt".to_owned(),
+                "Tokens: 300 in, 20 out; 2 model calls, context up to 200".to_owned()
+            ]
+        );
+    }
+
     fn scripted(answers: &[&'static str]) -> Scripted {
         Scripted {
             answers: StdMutex::new(answers.iter().copied().collect()),
@@ -2015,6 +2121,89 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn plan_mode_ends_with_an_approved_plan_that_stays_in_the_prompt() {
+        use fm_transport_dto::{AgentPermissionModeDto, FileApprovalDecisionDto};
+        let folder = tempdir().unwrap();
+        let providers = local_providers();
+        let (_directory, conversations) = store();
+        let workspace = Uuid::new_v4();
+        let id = conversations.create(workspace).unwrap().id;
+        let generator = scripted(&[
+            r#"TOOL {"tool":"todo","todos":[{"content":"Read a.txt","status":"in_progress"}]}"#,
+            r#"TOOL {"tool":"exit_plan_mode","plan":"1. Edit a.txt"}"#,
+            "Plan approved, starting.",
+        ]);
+        let mut request = folder_request(workspace, id, folder.path());
+        request.permission_mode = Some(AgentPermissionModeDto::Plan);
+        let owner = request.request_id.to_string();
+        let tooling = local_tooling(&providers);
+        let mut seen = Vec::new();
+        ChatService::default()
+            .stream(
+                &generator,
+                &conversations,
+                Some(&tooling),
+                request,
+                &mut |event| {
+                    if let ChatReplyEventDto::Approval { approval } = &event {
+                        assert_eq!(approval.path, "exit_plan_mode");
+                        assert_eq!(approval.diff, "1. Edit a.txt");
+                        assert!(approvals().decide(
+                            &approval.id,
+                            &crate::agent_host::ApprovalOwner::new(owner.as_str()),
+                            FileApprovalDecisionDto::ThisQuestion,
+                        ));
+                    }
+                    seen.push(event);
+                },
+            )
+            .await;
+        let steps: Vec<&str> = seen
+            .iter()
+            .filter_map(|event| match event {
+                ChatReplyEventDto::Step { text } => Some(text.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            steps
+                .iter()
+                .any(|step| step.starts_with("Todo list: 0 of 1 done\n[~] Read a.txt"))
+        );
+        assert!(steps.contains(&"Plan approved"));
+        {
+            let requests = generator.seen.lock().unwrap();
+            assert!(requests[0].system_prompt.contains("exit_plan_mode"));
+            assert!(
+                !requests[0]
+                    .system_prompt
+                    .contains("The plan the person approved")
+            );
+        }
+
+        // The next question of the conversation starts from the plan and the list.
+        let generator = scripted(&["Carrying on."]);
+        let next = folder_request(workspace, id, folder.path());
+        ChatService::default()
+            .stream(
+                &generator,
+                &conversations,
+                Some(&tooling),
+                next,
+                &mut |_| {},
+            )
+            .await;
+        let requests = generator.seen.lock().unwrap();
+        assert!(
+            requests[0]
+                .system_prompt
+                .contains("The plan the person approved:\n1. Edit a.txt")
+        );
+        assert!(requests[0].system_prompt.contains("[~] Read a.txt"));
+        assert!(!requests[0].system_prompt.contains("exit_plan_mode"));
+    }
+
+    #[tokio::test]
     async fn a_tool_from_a_server_asks_once_per_session_and_its_result_is_marked_as_data() {
         use fm_transport_dto::{FileApprovalDecisionDto, FileApprovalKindDto};
         let folder = tempdir().unwrap();
@@ -2255,7 +2444,11 @@ mod tests {
 
         let requests = generator.0.seen.lock().unwrap();
         assert!(!requests[0].system_prompt.contains("TOOL {json}"));
-        let names: Vec<&str> = requests[0].tools.iter().map(|tool| tool.name).collect();
+        let names: Vec<&str> = requests[0]
+            .tools
+            .iter()
+            .map(|tool| tool.name.as_ref())
+            .collect();
         assert!(names.contains(&"read_file") && names.contains(&"read_skill"));
         assert!(
             !names.contains(&"run_command"),

@@ -2,6 +2,8 @@ import type {
   AcceptSemanticInstallationOfferRequest,
   ActionDescriptor,
   ActionResult,
+  AgentCheckpoint,
+  AgentRewindReport,
   AnalyzeCorpusThemesRequest,
   ApplySyncPlanRequest,
   ApplySyncPlanResult,
@@ -188,6 +190,7 @@ import type {
   ResolveRagCitationRequest,
   ResumeSemanticCleanupRequest,
   ReviewConceptCandidateRequest,
+  RewindAgentFilesRequest,
   RuntimeCapabilities,
   SaveChecksumFileRequest,
   SavedChecksumFile,
@@ -1373,6 +1376,17 @@ export class MockFileManagerClient implements FileManagerClient {
 
   chatSkills(folder: string | undefined, signal?: AbortSignal): Promise<readonly ChatSkill[]> {
     return this.semanticClient.chatSkills(folder, signal);
+  }
+
+  listAgentCheckpoints(key: string, signal?: AbortSignal): Promise<readonly AgentCheckpoint[]> {
+    return this.semanticClient.listAgentCheckpoints(key, signal);
+  }
+
+  rewindAgentFiles(
+    request: RewindAgentFilesRequest,
+    signal?: AbortSignal,
+  ): Promise<AgentRewindReport> {
+    return this.semanticClient.rewindAgentFiles(request, signal);
   }
 
   forkChatConversation(

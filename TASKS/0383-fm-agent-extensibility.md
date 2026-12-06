@@ -1,6 +1,6 @@
 # 0383 fm-agent extensibility: easy tools and plugins
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, agent
 Depends on: none
@@ -17,4 +17,4 @@ core edits or string patching. This parent tracks the fixes; no code of its own.
 - Subtasks: 0384 open `ToolContext`, 0385 dynamic tool names, 0386 tool packs, 0387 Lua plugin tools, 0388 `ModelProfile`, 0389 language-neutral nudge.
 
 ## Agent Notes
-- Created from the 2026-12-05 review; not started.
+- Closed: 0384–0389 are all done (0384 extension map, 0385 Cow names, 0386 tool packs, 0387 Lua plugin tools, 0388 ModelProfile stub removed, 0389 neutral nudge). No code of its own.

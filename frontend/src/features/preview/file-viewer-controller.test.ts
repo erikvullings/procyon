@@ -107,6 +107,29 @@ function textOf(state: FileViewerState | undefined): string | undefined {
 }
 
 describe('file viewer controller', () => {
+  it('shows an image the gallery preloaded without reading the file again', async () => {
+    const context = setup();
+    const imageEntry = entry({
+      id: 'warm',
+      location: { providerId: 'local', uri: 'file:///library/warm.png' },
+      name: 'warm.png',
+      mimeType: 'image/png',
+    });
+    createFileViewerController({
+      client: context.client,
+      entry: imageEntry,
+      takePreloadedImage: () => Promise.resolve('data:image/png;base64,WARM'),
+      update: (state) => context.states.push(state),
+    });
+    await vi.waitFor(() =>
+      expect(context.states.at(-1)).toMatchObject({
+        status: 'ready',
+        content: { kind: 'image', dataUri: 'data:image/png;base64,WARM' },
+      }),
+    );
+    expect(context.client.readFileRange).not.toHaveBeenCalled();
+  });
+
   it('previews a materialized PNG hit whose metadata omitted the extension', async () => {
     const context = setup();
     const location = { providerId: 'local', uri: 'file:///library/page_000.png' };

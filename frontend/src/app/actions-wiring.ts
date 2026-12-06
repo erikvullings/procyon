@@ -298,7 +298,7 @@ export function createActionsWiring(shellState: ShellState) {
         title: t('chat', 'title'),
         description: t('chat', 'openDescription'),
         category: 'tools',
-        defaultShortcuts: [],
+        defaultShortcuts: [{ key: 'a', ctrl: true, shift: true }],
         contextRequirements: {},
         source: { kind: 'core' as const },
       },

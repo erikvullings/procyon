@@ -131,6 +131,7 @@ impl FileManagerService {
             .delete(workspace_id, conversation_id)?;
         // What the person allowed in it goes with it.
         self.chat_grants.forget(conversation_id);
+        crate::agent_host::forget_checkpoints(&conversation_id.to_string());
         self.agent_processes
             .stop_owner(&conversation_id.to_string());
         Ok(())
@@ -151,16 +152,34 @@ impl FileManagerService {
         let notes = self
             .assistant_notes(access, Some(request.workspace_id))
             .await;
-        let text = crate::agent_host::invoked_skill_text(
+        let invoked = crate::agent_host::invoked_skill_text(
             &self.skill_index,
             &self.providers,
             Some(&notes),
             request.tools_folder.as_deref(),
-            &name,
+            crate::agent_host::Invocation {
+                name: &name,
+                arguments: &request.content,
+            },
             chat_skill_scope(access),
         )
-        .await
-        .unwrap_or_else(|| format!("There is no skill called `{}`.", name.trim()));
+        .await;
+        // An agent that lists its tools limits this turn to them (task 0400); only a
+        // conversation with tools runs an agent turn.
+        if let Some(tools) = invoked
+            .as_ref()
+            .and_then(|invoked| invoked.only_tools.clone())
+            && request.tools_folder.is_some()
+        {
+            crate::agent_host::limit_tools_for_next_turn(
+                &request.conversation_id.to_string(),
+                tools,
+            );
+        }
+        let text = invoked.map_or_else(
+            || format!("There is no skill called `{}`.", name.trim()),
+            |invoked| invoked.text,
+        );
         request.context = Some(match request.context.take() {
             Some(context) => format!("{context}\n\n{text}"),
             None => text,

@@ -244,6 +244,8 @@ export type MockClientMethod =
   | 'chatSkills'
   | 'chatFiles'
   | 'rewindChatConversation'
+  | 'listAgentCheckpoints'
+  | 'rewindAgentFiles'
   | 'deleteChatConversation'
   | 'streamChatReply'
   | 'generateImages'
