@@ -6,7 +6,7 @@
 use fm_agent::{FileApproval, FileChange, ToolCallRecord, TurnEnd, TurnEvent, TurnHost};
 
 use super::{AgentSession, RunScope, STEP_LIMIT_ANSWER};
-use crate::agent::chat::ChatGenerator;
+use crate::agent::chat_generator::ChatGenerator;
 
 /// Where a host shows what a turn does, in its own event type.
 pub(crate) trait TurnSink: Send {
