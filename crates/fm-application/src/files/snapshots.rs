@@ -9,7 +9,7 @@
 
 use crate::rejection::{Rejection, reason};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
 use fm_checksum::{ChecksumAlgorithm, hash_entry};
 use fm_domain::{EntryId, EntryKind, EntrySummary, Location};
@@ -25,6 +25,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::error::ApplicationError;
+use crate::files::job_registry::{Job, JobRegistry, JobState};
 use crate::files::snapshot_format::{
     Comparison, CurrentState, SNAPSHOT_FORMAT_NAME, SNAPSHOT_FORMAT_VERSION, SnapshotEntry,
     SnapshotHeader, compare_entry, parse_snapshot, render_snapshot,
@@ -35,7 +36,7 @@ use crate::files::tree_walk::walk;
 const MAX_SNAPSHOT_BYTES: u64 = 256 * 1024 * 1024;
 
 #[derive(Debug)]
-struct JobState {
+struct SnapshotJobState {
     phase: SnapshotJobPhaseDto,
     entries_found: u64,
     files_processed: u64,
@@ -49,35 +50,43 @@ struct JobState {
     error: Option<String>,
 }
 
-struct JobHandle {
-    kind: SnapshotJobKindDto,
-    root: Location,
-    cancellation: CancellationToken,
-    state: Mutex<JobState>,
+impl JobState for SnapshotJobState {
+    type Item = SnapshotDiffEntryDto;
+
+    fn items(&self) -> &[SnapshotDiffEntryDto] {
+        &self.diffs
+    }
+
+    fn is_finished(&self) -> bool {
+        self.complete
+    }
 }
 
-impl JobHandle {
-    fn update(&self, change: impl FnOnce(&mut JobState)) {
-        change(&mut self.state.lock().unwrap_or_else(PoisonError::into_inner));
-    }
+/// Immutable parameters of a snapshot job.
+struct JobParams {
+    kind: SnapshotJobKindDto,
+    root: Location,
+}
 
-    fn finish(&self, error: Option<String>) {
-        let cancelled = self.cancellation.is_cancelled();
-        self.update(|state| {
-            state.phase = SnapshotJobPhaseDto::Done;
-            state.complete = true;
-            state.cancelled = cancelled;
-            if error.is_some() {
-                state.error = error;
-            }
-        });
-    }
+type JobHandle = Job<JobParams, SnapshotJobState>;
+
+/// Marks the job done, recording whether it was cancelled and an optional error.
+fn finish(handle: &JobHandle, error: Option<String>) {
+    let cancelled = handle.cancellation().is_cancelled();
+    handle.update(|state| {
+        state.phase = SnapshotJobPhaseDto::Done;
+        state.complete = true;
+        state.cancelled = cancelled;
+        if error.is_some() {
+            state.error = error;
+        }
+    });
 }
 
 /// Owns running and finished snapshot jobs.
 #[derive(Default)]
 pub(crate) struct SnapshotCoordinator {
-    jobs: Mutex<HashMap<Uuid, Arc<JobHandle>>>,
+    jobs: JobRegistry<JobParams, SnapshotJobState>,
 }
 
 /// The path of `entry` relative to `root`, decoded, with `/` separators.
@@ -125,11 +134,11 @@ async fn run_create(
     with_checksums: bool,
     show_hidden: bool,
 ) {
-    let cancellation = handle.cancellation.clone();
+    let cancellation = handle.cancellation().clone();
     handle.update(|state| state.phase = SnapshotJobPhaseDto::Listing);
     let (listed, _) = walk(
         &providers,
-        std::slice::from_ref(&handle.root),
+        std::slice::from_ref(&handle.params().root),
         show_hidden,
         &cancellation,
         usize::MAX,
@@ -138,7 +147,12 @@ async fn run_create(
     let mut recorded: Vec<(String, EntrySummary)> = listed
         .into_iter()
         .filter(|entry| entry.kind != EntryKind::Symlink && entry.location.uri != destination.uri)
-        .filter_map(|entry| Some((relative_path(&handle.root, &entry.location)?, entry)))
+        .filter_map(|entry| {
+            Some((
+                relative_path(&handle.params().root, &entry.location)?,
+                entry,
+            ))
+        })
         .collect();
     recorded.sort_by(|left, right| left.0.cmp(&right.0));
     handle.update(|state| {
@@ -154,7 +168,7 @@ async fn run_create(
     let mut entries = Vec::with_capacity(recorded.len());
     for (path, entry) in &recorded {
         if cancellation.is_cancelled() {
-            handle.finish(None);
+            finish(&handle, None);
             return;
         }
         let is_directory = entry.kind == EntryKind::Directory;
@@ -184,7 +198,7 @@ async fn run_create(
     let header = SnapshotHeader {
         format: SNAPSHOT_FORMAT_NAME.to_owned(),
         version: SNAPSHOT_FORMAT_VERSION,
-        root: handle.root.uri.clone(),
+        root: handle.params().root.uri.clone(),
         created_at: chrono::Utc::now().to_rfc3339(),
         algorithm: with_checksums.then(|| "sha256".to_owned()),
         entry_count: entries.len() as u64,
@@ -194,9 +208,9 @@ async fn run_create(
     match outcome {
         Ok(()) => {
             handle.update(|state| state.snapshot = Some(destination));
-            handle.finish(None);
+            finish(&handle, None);
         }
-        Err(error) => handle.finish(Some(error.to_string())),
+        Err(error) => finish(&handle, Some(error.to_string())),
     }
 }
 
@@ -294,15 +308,15 @@ async fn run_compare(
     verify_checksums: bool,
     show_hidden: bool,
 ) {
-    let cancellation = handle.cancellation.clone();
+    let cancellation = handle.cancellation().clone();
     handle.update(|state| state.phase = SnapshotJobPhaseDto::Loading);
     let text = match read_snapshot_text(&providers, &snapshot, &cancellation).await {
         Ok(text) => text,
-        Err(error) => return handle.finish(Some(error.to_string())),
+        Err(error) => return finish(&handle, Some(error.to_string())),
     };
     let (header, recorded) = match parse_snapshot(&text) {
         Ok(parsed) => parsed,
-        Err(error) => return handle.finish(Some(error.to_string())),
+        Err(error) => return finish(&handle, Some(error.to_string())),
     };
     let has_checksums = header.algorithm.is_some();
     handle.update(|state| {
@@ -313,7 +327,7 @@ async fn run_compare(
 
     let (listed, _) = walk(
         &providers,
-        std::slice::from_ref(&handle.root),
+        std::slice::from_ref(&handle.params().root),
         show_hidden,
         &cancellation,
         usize::MAX,
@@ -322,7 +336,12 @@ async fn run_compare(
     let mut current: HashMap<String, EntrySummary> = listed
         .into_iter()
         .filter(|entry| entry.kind != EntryKind::Symlink && entry.location.uri != snapshot.uri)
-        .filter_map(|entry| Some((relative_path(&handle.root, &entry.location)?, entry)))
+        .filter_map(|entry| {
+            Some((
+                relative_path(&handle.params().root, &entry.location)?,
+                entry,
+            ))
+        })
         .collect();
 
     handle.update(|state| state.phase = SnapshotJobPhaseDto::Hashing);
@@ -330,7 +349,7 @@ async fn run_compare(
     let mut counts = SnapshotDiffCountsDto::default();
     for entry in &recorded {
         if cancellation.is_cancelled() {
-            return handle.finish(None);
+            return finish(&handle, None);
         }
         let Some(now) = current.remove(&entry.path) else {
             counts.removed += 1;
@@ -405,7 +424,7 @@ async fn run_compare(
         state.counts = counts;
         state.diffs = diffs;
     });
-    handle.finish(None);
+    finish(&handle, None);
 }
 
 impl SnapshotCoordinator {
@@ -415,83 +434,69 @@ impl SnapshotCoordinator {
         providers: ProviderRegistry,
         request: StartSnapshotJobRequestDto,
     ) -> StartSnapshotJobResponseDto {
-        let job_id = Uuid::new_v4();
-        let (kind, root) = match &request {
-            StartSnapshotJobRequestDto::Create { root, .. } => {
-                (SnapshotJobKindDto::Create, root.clone().into())
-            }
-            StartSnapshotJobRequestDto::Compare { target, .. } => {
-                (SnapshotJobKindDto::Compare, target.clone().into())
-            }
+        let params = match &request {
+            StartSnapshotJobRequestDto::Create { root, .. } => JobParams {
+                kind: SnapshotJobKindDto::Create,
+                root: root.clone().into(),
+            },
+            StartSnapshotJobRequestDto::Compare { target, .. } => JobParams {
+                kind: SnapshotJobKindDto::Compare,
+                root: target.clone().into(),
+            },
         };
-        let handle = Arc::new(JobHandle {
-            kind,
-            root,
-            cancellation: CancellationToken::new(),
-            state: Mutex::new(JobState {
-                phase: SnapshotJobPhaseDto::Listing,
-                entries_found: 0,
-                files_processed: 0,
-                bytes_hashed: 0,
-                has_checksums: false,
-                snapshot: None,
-                counts: SnapshotDiffCountsDto::default(),
-                diffs: Vec::new(),
-                complete: false,
-                cancelled: false,
-                error: None,
-            }),
-        });
-        self.jobs
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(job_id, Arc::clone(&handle));
-        match request {
-            StartSnapshotJobRequestDto::Create {
-                destination,
-                with_checksums,
-                show_hidden,
-                ..
-            } => {
-                tokio::spawn(run_create(
-                    handle,
-                    providers,
-                    destination.into(),
+        let state = SnapshotJobState {
+            phase: SnapshotJobPhaseDto::Listing,
+            entries_found: 0,
+            files_processed: 0,
+            bytes_hashed: 0,
+            has_checksums: false,
+            snapshot: None,
+            counts: SnapshotDiffCountsDto::default(),
+            diffs: Vec::new(),
+            complete: false,
+            cancelled: false,
+            error: None,
+        };
+        let job_id = self.jobs.start(params, state, move |handle| async move {
+            match request {
+                StartSnapshotJobRequestDto::Create {
+                    destination,
                     with_checksums,
                     show_hidden,
-                ));
-            }
-            StartSnapshotJobRequestDto::Compare {
-                snapshot,
-                verify_checksums,
-                show_hidden,
-                ..
-            } => {
-                tokio::spawn(run_compare(
-                    handle,
-                    providers,
-                    snapshot.into(),
+                    ..
+                } => {
+                    run_create(
+                        handle,
+                        providers,
+                        destination.into(),
+                        with_checksums,
+                        show_hidden,
+                    )
+                    .await;
+                }
+                StartSnapshotJobRequestDto::Compare {
+                    snapshot,
                     verify_checksums,
                     show_hidden,
-                ));
+                    ..
+                } => {
+                    run_compare(
+                        handle,
+                        providers,
+                        snapshot.into(),
+                        verify_checksums,
+                        show_hidden,
+                    )
+                    .await;
+                }
             }
-        }
+        });
         StartSnapshotJobResponseDto { job_id }
-    }
-
-    fn handle(&self, job_id: Uuid) -> Result<Arc<JobHandle>, ApplicationError> {
-        self.jobs
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&job_id)
-            .cloned()
-            .ok_or(ApplicationError::NotFound)
     }
 
     /// Requests prompt cancellation of a running job.
     pub(crate) fn cancel(&self, job_id: Uuid) -> Result<(), ApplicationError> {
-        self.handle(job_id)?.cancellation.cancel();
-        Ok(())
+        self.jobs.cancel(job_id)
     }
 
     /// A bounded page of a job's differences plus its progress.
@@ -501,33 +506,29 @@ impl SnapshotCoordinator {
         offset: u64,
         limit: u16,
     ) -> Result<SnapshotJobPageDto, ApplicationError> {
-        let handle = self.handle(job_id)?;
-        let limit = limit.clamp(1, 500);
-        let state = handle.state.lock().unwrap_or_else(PoisonError::into_inner);
-        let start = usize::try_from(offset)
-            .unwrap_or(usize::MAX)
-            .min(state.diffs.len());
-        let end = (start + usize::from(limit)).min(state.diffs.len());
-        Ok(SnapshotJobPageDto {
-            job_id,
-            kind: handle.kind,
-            phase: state.phase,
-            entries_found: state.entries_found,
-            files_processed: state.files_processed,
-            bytes_hashed: state.bytes_hashed,
-            has_checksums: state.has_checksums,
-            snapshot: state.snapshot.clone().map(Into::into),
-            root: handle.root.clone().into(),
-            counts: state.counts,
-            offset,
-            limit,
-            total: state.diffs.len() as u64,
-            entries: state.diffs[start..end].to_vec(),
-            is_complete: state.complete,
-            is_cancelled: state.cancelled,
-            has_more: end < state.diffs.len(),
-            error: state.error.clone(),
-        })
+        self.jobs
+            .page(job_id, offset, limit, |params, state, window| {
+                SnapshotJobPageDto {
+                    job_id,
+                    kind: params.kind,
+                    phase: state.phase,
+                    entries_found: state.entries_found,
+                    files_processed: state.files_processed,
+                    bytes_hashed: state.bytes_hashed,
+                    has_checksums: state.has_checksums,
+                    snapshot: state.snapshot.clone().map(Into::into),
+                    root: params.root.clone().into(),
+                    counts: state.counts,
+                    offset: window.offset,
+                    limit: window.limit,
+                    total: window.total,
+                    entries: window.items,
+                    is_complete: state.complete,
+                    is_cancelled: state.cancelled,
+                    has_more: window.has_more,
+                    error: state.error.clone(),
+                }
+            })
     }
 }
 

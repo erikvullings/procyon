@@ -694,7 +694,7 @@ impl SearchComparisonCoordinator {
         limit: u16,
         differences_only: bool,
     ) -> Result<ComparisonPageDto, ApplicationError> {
-        let limit = limit.clamp(1, 500);
+        let limit = crate::files::job_registry::clamp_page_limit(limit);
         let page = self
             .comparison_store
             .page(

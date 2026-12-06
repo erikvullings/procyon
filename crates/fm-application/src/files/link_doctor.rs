@@ -7,9 +7,8 @@
 //! operation owned by the operation engine.
 
 use crate::rejection::{Rejection, reason};
-use std::collections::HashMap;
 use std::path::Path;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
 use fm_domain::{EntryId, EntryKind, EntrySummary, Location};
 use fm_transport_dto::{
@@ -23,6 +22,7 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::error::ApplicationError;
+use crate::files::job_registry::{Job, JobRegistry, JobState, require_roots};
 use crate::files::link_extract::{
     ExtractedLink, PlaylistKind, html_links, markdown_links, playlist_links, relative_path_target,
     shortcut_target,
@@ -43,22 +43,24 @@ struct ScanState {
     cancelled: bool,
 }
 
-struct ScanHandle {
-    roots: Vec<Location>,
-    cancellation: CancellationToken,
-    state: Mutex<ScanState>,
-}
+impl JobState for ScanState {
+    type Item = LinkProblemDto;
 
-impl ScanHandle {
-    fn update(&self, change: impl FnOnce(&mut ScanState)) {
-        change(&mut self.state.lock().unwrap_or_else(PoisonError::into_inner));
+    fn items(&self) -> &[LinkProblemDto] {
+        &self.problems
+    }
+
+    fn is_finished(&self) -> bool {
+        self.complete
     }
 }
+
+type ScanHandle = Job<Vec<Location>, ScanState>;
 
 /// Owns running and finished link-doctor scans.
 #[derive(Default)]
 pub(crate) struct LinkDoctorCoordinator {
-    scans: Mutex<HashMap<Uuid, Arc<ScanHandle>>>,
+    scans: JobRegistry<Vec<Location>, ScanState>,
 }
 
 /// `Some(true)`: present; `Some(false)`: definitely missing; `None`: could not be determined
@@ -181,7 +183,7 @@ async fn check_links(
     backslashes: bool,
 ) {
     for link in links {
-        if handle.cancellation.is_cancelled() {
+        if handle.cancellation().is_cancelled() {
             return;
         }
         let Some(relative) = relative_path_target(&link.target) else {
@@ -191,7 +193,7 @@ async fn check_links(
             continue;
         };
         handle.update(|state| state.links_checked += 1);
-        if target_exists(providers, &resolved, &handle.cancellation).await == Some(false) {
+        if target_exists(providers, &resolved, handle.cancellation()).await == Some(false) {
             record(
                 handle,
                 LinkProblemDto {
@@ -215,7 +217,7 @@ fn record(handle: &ScanHandle, problem: LinkProblemDto) {
 }
 
 async fn check_entry(providers: &ProviderRegistry, handle: &ScanHandle, entry: &EntrySummary) {
-    let cancellation = &handle.cancellation;
+    let cancellation = handle.cancellation();
     match entry.kind {
         EntryKind::Symlink => {
             if entry.location.provider_id.as_str() != "local" {
@@ -304,20 +306,20 @@ async fn check_entry(providers: &ProviderRegistry, handle: &ScanHandle, entry: &
 async fn run_scan(handle: Arc<ScanHandle>, providers: ProviderRegistry, show_hidden: bool) {
     let (entries, _) = walk(
         &providers,
-        &handle.roots,
+        handle.params(),
         show_hidden,
-        &handle.cancellation,
+        handle.cancellation(),
         usize::MAX,
     )
     .await;
     for entry in &entries {
-        if handle.cancellation.is_cancelled() {
+        if handle.cancellation().is_cancelled() {
             break;
         }
         handle.update(|state| state.entries_scanned += 1);
         check_entry(&providers, &handle, entry).await;
     }
-    let cancelled = handle.cancellation.is_cancelled();
+    let cancelled = handle.cancellation().is_cancelled();
     handle.update(|state| {
         state.complete = true;
         state.cancelled = cancelled;
@@ -331,45 +333,25 @@ impl LinkDoctorCoordinator {
         providers: ProviderRegistry,
         request: StartLinkDoctorScanRequestDto,
     ) -> Result<StartLinkDoctorScanResponseDto, ApplicationError> {
-        if request.roots.is_empty() {
-            return Err(ApplicationError::from(Rejection::new(
-                reason::ROOT_REQUIRED,
-                "at least one root must be supplied",
-            )));
-        }
-        let scan_id = Uuid::new_v4();
-        let handle = Arc::new(ScanHandle {
-            roots: request.roots.into_iter().map(Into::into).collect(),
-            cancellation: CancellationToken::new(),
-            state: Mutex::new(ScanState {
-                entries_scanned: 0,
-                links_checked: 0,
-                problems: Vec::new(),
-                complete: false,
-                cancelled: false,
-            }),
+        require_roots(&request.roots)?;
+        let roots: Vec<Location> = request.roots.into_iter().map(Into::into).collect();
+        let state = ScanState {
+            entries_scanned: 0,
+            links_checked: 0,
+            problems: Vec::new(),
+            complete: false,
+            cancelled: false,
+        };
+        let show_hidden = request.show_hidden;
+        let scan_id = self.scans.start(roots, state, move |handle| {
+            run_scan(handle, providers, show_hidden)
         });
-        self.scans
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(scan_id, Arc::clone(&handle));
-        tokio::spawn(run_scan(handle, providers, request.show_hidden));
         Ok(StartLinkDoctorScanResponseDto { scan_id })
-    }
-
-    fn handle(&self, scan_id: Uuid) -> Result<Arc<ScanHandle>, ApplicationError> {
-        self.scans
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&scan_id)
-            .cloned()
-            .ok_or(ApplicationError::NotFound)
     }
 
     /// Requests prompt cancellation of a running scan.
     pub(crate) fn cancel(&self, scan_id: Uuid) -> Result<(), ApplicationError> {
-        self.handle(scan_id)?.cancellation.cancel();
-        Ok(())
+        self.scans.cancel(scan_id)
     }
 
     /// A bounded page of a scan's problems plus its progress.
@@ -379,26 +361,22 @@ impl LinkDoctorCoordinator {
         offset: u64,
         limit: u16,
     ) -> Result<LinkDoctorPageDto, ApplicationError> {
-        let handle = self.handle(scan_id)?;
-        let limit = limit.clamp(1, 500);
-        let state = handle.state.lock().unwrap_or_else(PoisonError::into_inner);
-        let start = usize::try_from(offset)
-            .unwrap_or(usize::MAX)
-            .min(state.problems.len());
-        let end = (start + usize::from(limit)).min(state.problems.len());
-        Ok(LinkDoctorPageDto {
-            scan_id,
-            roots: handle.roots.iter().cloned().map(Into::into).collect(),
-            entries_scanned: state.entries_scanned,
-            links_checked: state.links_checked,
-            offset,
-            limit,
-            total: state.problems.len() as u64,
-            problems: state.problems[start..end].to_vec(),
-            is_complete: state.complete,
-            is_cancelled: state.cancelled,
-            has_more: end < state.problems.len(),
-        })
+        self.scans
+            .page(scan_id, offset, limit, |roots, state, window| {
+                LinkDoctorPageDto {
+                    scan_id,
+                    roots: roots.iter().cloned().map(Into::into).collect(),
+                    entries_scanned: state.entries_scanned,
+                    links_checked: state.links_checked,
+                    offset: window.offset,
+                    limit: window.limit,
+                    total: window.total,
+                    problems: window.items,
+                    is_complete: state.complete,
+                    is_cancelled: state.cancelled,
+                    has_more: window.has_more,
+                }
+            })
     }
 }
 
