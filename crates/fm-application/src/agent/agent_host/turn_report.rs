@@ -3,9 +3,7 @@
 //! reduced to what a host decides on. A host supplies a [`TurnSink`] that draws events in its own
 //! DTOs and matches [`TurnOutcome`]; it no longer matches [`TurnEvent`] or [`TurnEnd`] itself.
 
-use fm_agent::{
-    CallReport, FileApproval, FileChange, ToolCallRecord, TurnEnd, TurnEvent, TurnHost, UsageReport,
-};
+use fm_agent::{FileApproval, FileChange, ToolCallRecord, TurnEnd, TurnEvent, TurnHost};
 
 use super::{AgentSession, RunScope, STEP_LIMIT_ANSWER};
 use crate::agent::chat_generator::ChatGenerator;
@@ -25,11 +23,10 @@ pub(crate) trait TurnSink: Send {
     fn approval(&mut self, approval: &FileApproval);
     /// A file the turn changed.
     fn file_changed(&mut self, change: &FileChange);
-    /// A tool call finished with its typed outcome (task 0408). Hosts that only show step lines
+    /// Every event of the loop as it happens, before it is drawn by the methods above: typed call
+    /// outcomes, per-call usage and the rest (tasks 0398, 0408). Hosts that only show step lines
     /// ignore it.
-    fn call(&mut self, _report: &CallReport) {}
-    /// A model call finished: what it used (task 0398).
-    fn usage(&mut self, _report: &UsageReport) {}
+    fn event(&mut self, _event: &TurnEvent) {}
 }
 
 /// The step lines of a turn, kept with its reply.
@@ -121,22 +118,23 @@ impl<'t, I: From<fm_agent::NoteProposal> + Send + 'static> AgentSession<'t, I> {
     {
         let mut tally = fm_agent::UsageTally::default();
         let end = self
-            .run(generator, host, scope, &mut |event| match event {
-                TurnEvent::Line(text) => sink.line(&text),
-                TurnEvent::Step(text)
-                | TurnEvent::LoopStopped(text)
-                | TurnEvent::SourceNote(text)
-                | TurnEvent::Hook(text) => log.record(sink, &text),
-                TurnEvent::Progress(text) => sink.progress(&text),
-                TurnEvent::Steered(text) => sink.steered(&text),
-                TurnEvent::Approval(approval) => sink.approval(&approval),
-                TurnEvent::FileChanged(change) => sink.file_changed(&change),
-                // Counted for the line kept with the reply (task 0398).
-                TurnEvent::Usage(report) => {
-                    tally.add(&report);
-                    sink.usage(&report);
+            .run(generator, host, scope, &mut |event| {
+                sink.event(&event);
+                match event {
+                    TurnEvent::Line(text) => sink.line(&text),
+                    TurnEvent::Step(text)
+                    | TurnEvent::LoopStopped(text)
+                    | TurnEvent::SourceNote(text)
+                    | TurnEvent::Hook(text) => log.record(sink, &text),
+                    TurnEvent::Progress(text) => sink.progress(&text),
+                    TurnEvent::Steered(text) => sink.steered(&text),
+                    TurnEvent::Approval(approval) => sink.approval(&approval),
+                    TurnEvent::FileChanged(change) => sink.file_changed(&change),
+                    // Counted for the line kept with the reply (task 0398).
+                    TurnEvent::Usage(report) => tally.add(&report),
+                    // Typed outcomes are for hosts that take `event`.
+                    TurnEvent::Call(_) => {}
                 }
-                TurnEvent::Call(report) => sink.call(&report),
             })
             .await?;
         if let Some(line) = tally.line() {

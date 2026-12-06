@@ -13,6 +13,30 @@ pub(super) fn tightest(a: Option<u32>, b: Option<u32>) -> Option<u32> {
     }
 }
 
+/// `generation` shaped for an endpoint: with native tool calling the tools and structured
+/// follow-ups are sent as they are; otherwise the tools are left out and the tool exchanges are
+/// read as text after the prompt.
+pub(crate) fn shape_tools(generation: LlmChatGeneration, takes_native: bool) -> LlmChatGeneration {
+    let native = takes_native && !generation.tools.is_empty();
+    if native || generation.followups.is_empty() {
+        return LlmChatGeneration {
+            tools: if native { generation.tools } else { Vec::new() },
+            ..generation
+        };
+    }
+    let mut text = generation.user_prompt;
+    if !text.is_empty() && !text.ends_with("\n\n") {
+        text.push_str(if text.ends_with('\n') { "\n" } else { "\n\n" });
+    }
+    text.push_str(&render_text(&generation.followups));
+    LlmChatGeneration {
+        user_prompt: text,
+        followups: Vec::new(),
+        tools: Vec::new(),
+        ..generation
+    }
+}
+
 impl LlmProfileService {
     /// Generates bounded text through a saved profile after policy and consent checks.
     pub async fn generate(
@@ -124,26 +148,9 @@ impl LlmProfileService {
         {
             return Err(LlmProfileError::InvalidConfiguration);
         }
-        let native = profile.takes_native_tools() && !generation.tools.is_empty();
-        let (user_prompt, followups) = if native || generation.followups.is_empty() {
-            (generation.user_prompt, generation.followups)
-        } else {
-            // An endpoint without native tools reads the tool exchanges as text after the prompt.
-            let mut text = generation.user_prompt;
-            if !text.is_empty() && !text.ends_with("\n\n") {
-                text.push_str(if text.ends_with('\n') { "\n" } else { "\n\n" });
-            }
-            text.push_str(&render_text(&generation.followups));
-            (text, Vec::new())
-        };
+        // An endpoint without native tools reads the tool exchanges as text after the prompt.
+        let generation = shape_tools(generation, profile.takes_native_tools());
         let bounded = LlmChatGeneration {
-            user_prompt,
-            followups,
-            tools: if native {
-                generation.tools.clone()
-            } else {
-                Vec::new()
-            },
             maximum_tokens: tightest(
                 generation.maximum_tokens,
                 profile.advanced.maximum_answer_tokens,

@@ -24,36 +24,10 @@ enum Commands {
     /// Run one agent turn in a folder and print the answer
     ///
     /// Read-only unless --allow-edits is given. Steps go to stderr, the answer to stdout; the
-    /// exit code is non-zero when the turn does not end with an answer.
-    Agent {
-        /// The folder the agent works in
-        #[arg(long)]
-        folder: PathBuf,
-
-        /// The question or task
-        #[arg(long)]
-        prompt: String,
-
-        /// Profile (name or id) to use for the chat role; sets the role like the settings screen
-        #[arg(long)]
-        profile: Option<String>,
-
-        /// Let the agent create and edit files in the folder
-        #[arg(long)]
-        allow_edits: bool,
-
-        /// Let the agent read public web pages
-        #[arg(long)]
-        allow_web: bool,
-
-        /// Print one JSON object (ok, answer, steps, changes, error) instead of text
-        #[arg(long)]
-        json: bool,
-
-        /// Where the app keeps its settings and profiles (default: the app's own directory)
-        #[arg(long)]
-        config_dir: Option<PathBuf>,
-    },
+    /// exit code is non-zero when the turn does not end with an answer. The model is the app's
+    /// chat role, a saved --profile used as it is, or an --endpoint named for this run; none of
+    /// them changes the app's settings.
+    Agent(Box<agent::AgentCommand>),
 
     /// Generate performance benchmark fixtures
     Fixture {
@@ -127,25 +101,10 @@ fn main() -> Result<std::process::ExitCode> {
     let cli = Cli::parse();
 
     match cli.command {
-        Commands::Agent {
-            folder,
-            prompt,
-            profile,
-            allow_edits,
-            allow_web,
-            json,
-            config_dir,
-        } => {
-            let args = agent::AgentArgs {
-                folder,
-                prompt,
-                profile,
-                allow_edits,
-                allow_web,
-                config_dir,
-            };
+        Commands::Agent(command) => {
+            let json = command.json;
             let runtime = tokio::runtime::Runtime::new()?;
-            let outcome = runtime.block_on(agent::run(&args, &mut |step| {
+            let outcome = runtime.block_on(agent::run(&command, &mut |step| {
                 if !json {
                     eprintln!("• {step}");
                 }

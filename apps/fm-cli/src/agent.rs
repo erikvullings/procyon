@@ -1,33 +1,134 @@
-//! `fm-cli agent`: one agent turn without the desktop app (task 0399), for scripts, CI and
-//! cassette evals. It is a thin adapter over the chat reply of `fm-application`, which runs the
-//! shared agent session; the loop, tools, permissions and token counts are not copied here.
+//! `fm-cli agent`: one agent turn without the desktop app (tasks 0399, 0409), for scripts, CI and
+//! evaluations. It is flag parsing and printing over the headless agent of `fm-application`,
+//! which runs the shared agent session; the loop, tools, permissions and token counts are not
+//! copied here, and nothing a run is told changes the app's saved settings.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
-use anyhow::{Context, Result, bail};
-use fm_application::{FileManagerService, ServiceConfig};
-use fm_transport_dto::{
-    AgentPermissionModeDto, CancelChatReplyRequestDto, ChatFailureDto, ChatReplyEventDto,
-    ChatReplyRequestDto, LlmRoleDto, SaveLlmRoleRequestDto,
+use anyhow::{Context, Result};
+use clap::Args;
+use fm_application::headless::{
+    HeadlessModel, HeadlessReport, HeadlessRequest, PermissionMode, Policy,
 };
+use fm_application::llm_profiles::EndpointSettings;
+use fm_application::{FileManagerService, ServiceConfig};
 use serde::Serialize;
-use uuid::Uuid;
 
-/// What the person asked for.
-#[derive(Debug, Clone)]
-pub(crate) struct AgentArgs {
-    /// The folder the agent works in.
+/// How long an endpoint may stay silent before the run gives up on it.
+const ENDPOINT_IDLE_SECONDS: u64 = 300;
+
+/// The flags of `fm-cli agent`.
+#[derive(Debug, Clone, Args)]
+pub(crate) struct AgentCommand {
+    /// The folder the agent works in
+    #[arg(long)]
     pub folder: PathBuf,
-    /// The question or task.
+
+    /// The question or task
+    #[arg(long)]
     pub prompt: String,
-    /// Name or id of the profile to use for the chat role; the role's current one when absent.
+
+    /// An OpenAI-compatible endpoint for this run only (base URL, with or without /v1); nothing
+    /// about it is saved
+    #[arg(long, requires = "model", conflicts_with = "profile")]
+    pub endpoint: Option<String>,
+
+    /// The model to ask at --endpoint
+    #[arg(long, requires = "endpoint")]
+    pub model: Option<String>,
+
+    /// The environment variable that holds the endpoint's API key (the key is never printed or
+    /// written)
+    #[arg(long, requires = "endpoint")]
+    pub api_key_env: Option<String>,
+
+    /// The endpoint takes tool calls natively
+    #[arg(long, requires = "endpoint", conflicts_with = "text_tools")]
+    pub native_tools: bool,
+
+    /// The endpoint gets tools in the prompt (the default for --endpoint)
+    #[arg(long, requires = "endpoint")]
+    pub text_tools: bool,
+
+    /// Saved profile (name or id) to use as it is; the settings are not changed. Without
+    /// --endpoint or --profile the app's chat role is used
+    #[arg(long)]
     pub profile: Option<String>,
-    /// Let the agent create and edit files in the folder (otherwise the turn is read-only).
+
+    /// Let the agent create and edit files in the folder
+    #[arg(long)]
     pub allow_edits: bool,
-    /// Let the agent read public web pages.
+
+    /// Let the agent run commands (each as the permission mode allows)
+    #[arg(long)]
+    pub allow_exec: bool,
+
+    /// Let the agent read public web pages
+    #[arg(long)]
     pub allow_web: bool,
-    /// Where the app keeps its settings and profiles; the app's own directory when absent.
+
+    /// Answer every approval the agent asks for with yes; without it each is declined, so the run
+    /// never waits for a person
+    #[arg(long)]
+    pub auto_approve: bool,
+
+    /// Most model calls before the run stops
+    #[arg(long)]
+    pub max_steps: Option<usize>,
+
+    /// Longest the whole run may take, in seconds
+    #[arg(long)]
+    pub timeout: Option<u64>,
+
+    /// Write what the run did as JSON lines (one event per line)
+    #[arg(long)]
+    pub trajectory: Option<PathBuf>,
+
+    /// Write what the run did as a Harbor ATIF v1.8 document
+    #[arg(long)]
+    pub atif: Option<PathBuf>,
+
+    /// Print one JSON object (ok, answer, steps, changes, usage, wall_ms, error) instead of text
+    #[arg(long)]
+    pub json: bool,
+
+    /// Where the app keeps its settings and profiles (default: the app's own directory)
+    #[arg(long)]
     pub config_dir: Option<PathBuf>,
+}
+
+impl AgentCommand {
+    /// What the flags ask the headless agent to do.
+    pub(crate) fn request(&self) -> HeadlessRequest {
+        let model = match (&self.endpoint, &self.profile) {
+            (Some(base_url), _) => HeadlessModel::Endpoint(EndpointSettings {
+                base_url: base_url.clone(),
+                model: self.model.clone().unwrap_or_default(),
+                api_key_env: self.api_key_env.clone(),
+                native_tools: self.native_tools,
+                context_window: None,
+                timeout: Duration::from_secs(ENDPOINT_IDLE_SECONDS),
+            }),
+            (None, Some(profile)) => HeadlessModel::SavedProfile(profile.clone()),
+            (None, None) => HeadlessModel::ChatRole,
+        };
+        HeadlessRequest {
+            folder: self.folder.clone(),
+            prompt: self.prompt.clone(),
+            model,
+            policy: Policy::with_mode(if self.allow_edits {
+                PermissionMode::AcceptEdits
+            } else {
+                PermissionMode::Plan
+            }),
+            allow_web: self.allow_web,
+            allow_commands: self.allow_exec,
+            auto_approve: self.auto_approve,
+            max_steps: self.max_steps,
+            timeout: self.timeout.map(Duration::from_secs),
+        }
+    }
 }
 
 /// How a run ended, for printing and for the exit code.
@@ -42,168 +143,81 @@ pub(crate) struct AgentOutcome {
     pub steps: Vec<String>,
     /// Files the agent changed, relative to the folder.
     pub changes: Vec<String>,
+    /// The tokens the model calls used.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub usage: Option<Usage>,
+    /// How long the run took, in milliseconds.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub wall_ms: Option<u64>,
     /// Why the turn did not end with an answer.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
 }
 
-/// The reason shown for a failed reply.
-fn failure_text(reason: &ChatFailureDto) -> &'static str {
-    match reason {
-        ChatFailureDto::InvalidRequest => "the request was invalid",
-        ChatFailureDto::NotFound => "the conversation was not found",
-        ChatFailureDto::RoleNotAssigned => {
-            "no model is assigned to the chat role; pick one with --profile or in the app's settings"
+/// Token counts as printed in JSON.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub(crate) struct Usage {
+    pub input: u64,
+    pub output: u64,
+    pub cached: u64,
+}
+
+impl From<&HeadlessReport> for AgentOutcome {
+    fn from(report: &HeadlessReport) -> Self {
+        Self {
+            ok: report.ok(),
+            answer: report.answer.clone(),
+            steps: report.steps.clone(),
+            changes: report.changes.clone(),
+            usage: Some(Usage {
+                input: report.usage.input,
+                output: report.usage.output,
+                cached: report.usage.cached,
+            }),
+            wall_ms: Some(u64::try_from(report.wall.as_millis()).unwrap_or(u64::MAX)),
+            error: report.failure.clone(),
         }
-        ChatFailureDto::ConsentRequired => {
-            "the chat endpoint is a cloud host that needs consent in the app's settings"
-        }
-        ChatFailureDto::Unavailable => "the model endpoint failed or is unreachable",
-        ChatFailureDto::Empty => "the model returned no text",
-        ChatFailureDto::Cancelled => "the request was stopped",
-        ChatFailureDto::ImagesNotSupported => "the chat endpoint does not take images",
-        ChatFailureDto::Timeout => "the model did not answer in time",
-        ChatFailureDto::ReplyCutOff => "the model stopped at its output limit",
     }
 }
 
-/// The request for one turn: read-only unless edits are allowed.
-fn reply_request(
-    args: &AgentArgs,
-    folder: &Path,
-    workspace: Uuid,
-    conversation: Uuid,
-    request_id: Uuid,
-) -> Result<ChatReplyRequestDto> {
-    let folder_url = url::Url::from_directory_path(folder)
-        .map_err(|()| anyhow::anyhow!("{} is not an absolute folder path", folder.display()))?;
-    Ok(ChatReplyRequestDto {
-        request_id,
-        workspace_id: workspace,
-        conversation_id: conversation,
-        content: args.prompt.clone(),
-        context: None,
-        images: Vec::new(),
-        retry: false,
-        tools_folder: Some(folder_url.to_string()),
-        skill: None,
-        allow_web: args.allow_web,
-        allow_file_writes: args.allow_edits,
-        auto_approve: false,
-        permission_mode: Some(if args.allow_edits {
-            AgentPermissionModeDto::AcceptEdits
-        } else {
-            AgentPermissionModeDto::Plan
-        }),
-        thinking: None,
-    })
-}
-
-/// Chooses the profile for the chat role, as the settings screen does.
-fn assign_profile(service: &FileManagerService, wanted: &str) -> Result<()> {
-    let profiles = service.list_llm_profiles()?;
-    let profile = profiles
-        .iter()
-        .find(|profile| {
-            profile.id.to_string() == wanted || profile.name.eq_ignore_ascii_case(wanted)
-        })
-        .with_context(|| {
-            let names: Vec<&str> = profiles
-                .iter()
-                .map(|profile| profile.name.as_str())
-                .collect();
-            format!("no profile named {wanted:?} (have: {})", names.join(", "))
-        })?;
-    service.set_llm_role(
-        LlmRoleDto::Chat,
-        SaveLlmRoleRequestDto {
-            profile_id: profile.id,
-            model: profile.model.clone(),
-            allow_cloud: false,
-            thinking: None,
-        },
-    )?;
+/// Writes the trajectory files the flags ask for.
+fn write_trajectories(command: &AgentCommand, report: &HeadlessReport) -> Result<()> {
+    let write = |path: &Path, text: String| {
+        std::fs::write(path, text).with_context(|| format!("cannot write {}", path.display()))
+    };
+    if let Some(path) = &command.trajectory {
+        write(path, report.trajectory.to_jsonl())?;
+    }
+    if let Some(path) = &command.atif {
+        write(path, report.trajectory.to_atif().to_json_pretty() + "\n")?;
+    }
     Ok(())
 }
 
 /// Runs one turn on `service`. `on_step` sees each step as it happens.
 pub(crate) async fn run_with(
     service: &FileManagerService,
-    args: &AgentArgs,
+    command: &AgentCommand,
     on_step: &mut (dyn FnMut(&str) + Send),
 ) -> Result<AgentOutcome> {
-    let folder = args
-        .folder
-        .canonicalize()
-        .with_context(|| format!("cannot open the folder {}", args.folder.display()))?;
-    if !folder.is_dir() {
-        bail!("{} is not a folder", folder.display());
-    }
-    if args.prompt.trim().is_empty() {
-        bail!("the prompt is empty");
-    }
-    if let Some(profile) = &args.profile {
-        assign_profile(service, profile)?;
-    }
-    // A scratch workspace: nothing the person keeps refers to it, and it is deleted afterwards.
-    let workspace = Uuid::new_v4();
-    let conversation = service.create_chat_conversation(workspace)?.id;
-    let request_id = Uuid::new_v4();
-    let request = reply_request(args, &folder, workspace, conversation, request_id)?;
-    let mut outcome = AgentOutcome::default();
-    let mut waiting: Option<String> = None;
-    service
-        .stream_chat_reply(
-            &fm_application::semantic_library::SemanticAccessContext::Host,
-            request,
-            &mut |event| match event {
-                ChatReplyEventDto::Step { text } => {
-                    on_step(&text);
-                    outcome.steps.push(text);
-                }
-                ChatReplyEventDto::FileChanged { path, .. } => outcome.changes.push(path),
-                ChatReplyEventDto::Approval { approval } => {
-                    // Nobody is here to answer: stop the turn and say what it wanted.
-                    waiting = Some(approval.path);
-                    service.cancel_chat_reply(CancelChatReplyRequestDto { request_id });
-                }
-                ChatReplyEventDto::Done { text } => {
-                    outcome.ok = true;
-                    outcome.answer = Some(text);
-                }
-                ChatReplyEventDto::Failed { reason } => {
-                    outcome.error = Some(failure_text(&reason).to_owned());
-                }
-                ChatReplyEventDto::Delta { .. }
-                | ChatReplyEventDto::Progress { .. }
-                | ChatReplyEventDto::NoteProposal { .. } => {}
-            },
-        )
-        .await;
-    if let Some(path) = waiting {
-        outcome.ok = false;
-        outcome.answer = None;
-        outcome.error = Some(format!(
-            "the agent needs approval for {path}; run again with --allow-edits, or approve in the app"
-        ));
-    }
-    if let Err(error) = service.delete_chat_conversation(workspace, conversation) {
-        eprintln!("warning: the scratch conversation was not removed: {error}");
-    }
-    Ok(outcome)
+    let report = service
+        .run_headless_agent(command.request(), on_step)
+        .await?;
+    write_trajectories(command, &report)?;
+    Ok(AgentOutcome::from(&report))
 }
 
 /// Runs one turn against the app's own settings (or `--config-dir`).
 pub(crate) async fn run(
-    args: &AgentArgs,
+    command: &AgentCommand,
     on_step: &mut (dyn FnMut(&str) + Send),
 ) -> Result<AgentOutcome> {
-    let config_dir = args.config_dir.clone().unwrap_or_else(|| {
+    let config_dir = command.config_dir.clone().unwrap_or_else(|| {
         dirs::config_dir()
             .unwrap_or_else(|| PathBuf::from(".procyon-config"))
             .join("procyon")
     });
-    let workspace_dir = args.config_dir.as_ref().map_or_else(
+    let workspace_dir = command.config_dir.as_ref().map_or_else(
         fm_application::workspace::JsonFileWorkspaceRepository::default_directory,
         |dir| dir.join("workspaces"),
     );
@@ -215,46 +229,101 @@ pub(crate) async fn run(
         )
         .events(fm_events::EventBus::default()),
     );
-    run_with(&service, args, on_step).await
+    run_with(&service, command, on_step).await
 }
 
 #[cfg(test)]
 mod tests {
+    use clap::Parser;
+
     use super::*;
 
-    fn args(folder: &Path) -> AgentArgs {
-        AgentArgs {
-            folder: folder.to_owned(),
-            prompt: "what is here?".to_owned(),
-            profile: None,
-            allow_edits: false,
-            allow_web: false,
-            config_dir: None,
-        }
+    #[derive(Parser)]
+    struct Cli {
+        #[command(flatten)]
+        agent: AgentCommand,
+    }
+
+    fn parse(flags: &[&str]) -> Result<AgentCommand, clap::Error> {
+        let mut args = vec!["agent", "--folder", ".", "--prompt", "what is here?"];
+        args.extend_from_slice(flags);
+        Cli::try_parse_from(args).map(|cli| cli.agent)
+    }
+
+    fn command(folder: &Path) -> AgentCommand {
+        let mut command = parse(&[]).unwrap();
+        command.folder = folder.to_owned();
+        command
     }
 
     #[test]
-    fn a_turn_is_read_only_unless_edits_are_allowed() {
-        let dir = tempfile::tempdir().unwrap();
-        let ids = (Uuid::nil(), Uuid::nil(), Uuid::nil());
-        let read_only = reply_request(&args(dir.path()), dir.path(), ids.0, ids.1, ids.2).unwrap();
-        assert_eq!(
-            read_only.permission_mode,
-            Some(AgentPermissionModeDto::Plan)
-        );
-        assert!(!read_only.allow_file_writes);
-        assert!(read_only.tools_folder.unwrap().starts_with("file://"));
-        let editing = AgentArgs {
-            allow_edits: true,
-            ..args(dir.path())
+    fn a_turn_is_read_only_and_asks_nobody_unless_told_otherwise() {
+        let request = parse(&[]).unwrap().request();
+        assert_eq!(request.policy.mode, PermissionMode::Plan);
+        assert!(!request.allow_commands && !request.allow_web && !request.auto_approve);
+        assert_eq!(request.model, HeadlessModel::ChatRole);
+        let editing = parse(&[
+            "--allow-edits",
+            "--allow-exec",
+            "--auto-approve",
+            "--max-steps",
+            "5",
+            "--timeout",
+            "30",
+        ])
+        .unwrap()
+        .request();
+        assert_eq!(editing.policy.mode, PermissionMode::AcceptEdits);
+        assert!(editing.allow_commands && editing.auto_approve);
+        assert_eq!(editing.max_steps, Some(5));
+        assert_eq!(editing.timeout, Some(Duration::from_secs(30)));
+    }
+
+    #[test]
+    fn an_endpoint_is_named_for_the_run_and_the_key_stays_in_its_variable() {
+        let request = parse(&[
+            "--endpoint",
+            "http://localhost:11434/v1",
+            "--model",
+            "qwen",
+            "--api-key-env",
+            "MY_KEY",
+            "--native-tools",
+        ])
+        .unwrap()
+        .request();
+        let HeadlessModel::Endpoint(settings) = request.model else {
+            panic!("{:?}", request.model);
         };
-        let request = reply_request(&editing, dir.path(), ids.0, ids.1, ids.2).unwrap();
-        assert_eq!(
-            request.permission_mode,
-            Some(AgentPermissionModeDto::AcceptEdits)
+        assert_eq!(settings.base_url, "http://localhost:11434/v1");
+        assert_eq!(settings.model, "qwen");
+        assert_eq!(settings.api_key_env.as_deref(), Some("MY_KEY"));
+        assert!(settings.native_tools);
+    }
+
+    #[test]
+    fn a_profile_is_used_as_it_is() {
+        let request = parse(&["--profile", "local"]).unwrap().request();
+        assert_eq!(request.model, HeadlessModel::SavedProfile("local".into()));
+    }
+
+    #[test]
+    fn flags_that_do_not_fit_together_are_refused() {
+        assert!(parse(&["--endpoint", "http://x"]).is_err(), "needs --model");
+        assert!(parse(&["--model", "m"]).is_err(), "needs --endpoint");
+        assert!(parse(&["--endpoint", "http://x", "--model", "m", "--profile", "p"]).is_err());
+        assert!(
+            parse(&[
+                "--endpoint",
+                "http://x",
+                "--model",
+                "m",
+                "--native-tools",
+                "--text-tools"
+            ])
+            .is_err()
         );
-        assert!(request.allow_file_writes);
-        assert!(!request.auto_approve, "approvals are never skipped");
+        assert!(parse(&["--api-key-env", "K"]).is_err());
     }
 
     #[tokio::test]
@@ -266,7 +335,7 @@ mod tests {
             data.path().join("workspaces"),
             data.path().join("settings"),
         ));
-        let outcome = run_with(&service, &args(folder.path()), &mut |_| {})
+        let outcome = run_with(&service, &command(folder.path()), &mut |_| {})
             .await
             .unwrap();
         assert!(!outcome.ok);
@@ -282,16 +351,16 @@ mod tests {
             data.path().join("workspaces"),
             data.path().join("settings"),
         ));
-        let missing = args(&data.path().join("nope"));
+        let missing = command(&data.path().join("nope"));
         assert!(run_with(&service, &missing, &mut |_| {}).await.is_err());
-        let empty = AgentArgs {
+        let empty = AgentCommand {
             prompt: "  ".into(),
-            ..args(data.path())
+            ..command(data.path())
         };
         assert!(run_with(&service, &empty, &mut |_| {}).await.is_err());
-        let unknown = AgentArgs {
+        let unknown = AgentCommand {
             profile: Some("nobody".into()),
-            ..args(data.path())
+            ..command(data.path())
         };
         let error = run_with(&service, &unknown, &mut |_| {}).await.unwrap_err();
         assert!(error.to_string().contains("no profile named"));

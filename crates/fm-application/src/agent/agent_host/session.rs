@@ -124,6 +124,8 @@ pub(crate) struct AgentSession<'t, I> {
     prompt_tokens: Arc<std::sync::atomic::AtomicU64>,
     source_tools: usize,
     source_notes: Vec<String>,
+    /// Model calls a turn may make; the loop's default when `None`.
+    max_steps: Option<usize>,
 }
 
 impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
@@ -186,6 +188,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             prompt_tokens: tooling.ledger.prompt_tokens(setup.board_key),
             source_tools: installed.tools,
             source_notes: installed.notes,
+            max_steps: None,
         };
         // An agent invoked before the session was made (a chat) limits this turn (task 0400).
         if let Some(allowed) = tooling.ledger.take_tool_limit(setup.board_key) {
@@ -206,6 +209,11 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
         for name in drop {
             self.registry.remove(&name);
         }
+    }
+
+    /// Bounds the model calls of every turn of this session (task 0409).
+    pub(crate) fn limit_steps(&mut self, steps: usize) {
+        self.max_steps = Some(steps);
     }
 
     /// How the model calls tools.
@@ -362,6 +370,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             prompt: Some(scope.question.to_owned()),
             // An approved plan ends plan mode: the rest of the turn asks, as in the default mode.
             after_plan_mode: Some(fm_agent::PermissionMode::Ask),
+            max_steps: self.max_steps.unwrap_or(TurnOptions::default().max_steps),
             ..TurnOptions::default()
         };
         let end = run_turn(host, &self.registry, &ctx, &options, on_event).await;

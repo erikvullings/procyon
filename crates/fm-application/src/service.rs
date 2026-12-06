@@ -5,6 +5,7 @@ mod build;
 mod chat;
 mod connections;
 mod files;
+mod headless;
 mod images;
 mod inspection;
 mod knowledge;

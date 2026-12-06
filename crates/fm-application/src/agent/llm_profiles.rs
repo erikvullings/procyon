@@ -21,6 +21,7 @@
 
 #![allow(missing_docs)]
 
+mod direct;
 mod discovery;
 mod endpoint;
 mod generation;
@@ -32,6 +33,8 @@ mod store;
 mod tests;
 mod thinking;
 
+pub(crate) use self::direct::EndpointGenerator;
+pub use self::direct::EndpointSettings;
 pub use self::endpoint::*;
 pub(crate) use self::mapping::*;
 use self::probe::*;

@@ -143,11 +143,16 @@ pub(super) fn chat_completions_url(
             percent_encoding::utf8_percent_encode(api_version, percent_encoding::NON_ALPHANUMERIC)
         ));
     }
+    Ok(openai_chat_url(endpoint))
+}
+
+/// The chat-completions URL of an OpenAI-compatible endpoint, whether its base URL ends in `/v1`.
+pub(super) fn openai_chat_url(endpoint: &NormalizedEndpoint) -> String {
     let base = endpoint
         .base_url
         .strip_suffix("/v1")
         .unwrap_or(&endpoint.base_url);
-    Ok(format!("{base}/v1/chat/completions"))
+    format!("{base}/v1/chat/completions")
 }
 
 /// The header a profile's key travels in.

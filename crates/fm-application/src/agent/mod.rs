@@ -6,6 +6,7 @@ pub(crate) mod chat_agent;
 pub(crate) mod chat_conversations;
 pub(crate) mod chat_generator;
 pub(crate) mod file_assistant;
+pub mod headless;
 pub mod image_generation;
 pub mod image_generation_transport;
 pub(crate) mod image_prompts;
