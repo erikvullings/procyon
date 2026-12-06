@@ -1397,3 +1397,36 @@ describe('TauriFileManagerClient', () => {
     });
   });
 });
+
+describe('AbortSignal handling', () => {
+  it('rejects before sending the command when the signal is already aborted', async () => {
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(new TauriFileManagerClient().getSettings(controller.signal)).rejects.toMatchObject(
+      {
+        name: 'AbortError',
+      },
+    );
+
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('stops waiting with an AbortError when the signal aborts while the command runs', async () => {
+    invoke.mockReturnValue(new Promise(() => undefined));
+    const controller = new AbortController();
+
+    const pending = new TauriFileManagerClient().getSettings(controller.signal);
+    controller.abort();
+
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('still resolves normally when the signal never aborts', async () => {
+    invoke.mockResolvedValue(null);
+
+    await expect(
+      new TauriFileManagerClient().getToolbarLayout(new AbortController().signal),
+    ).resolves.toBeUndefined();
+  });
+});

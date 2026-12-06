@@ -34,8 +34,9 @@ export type { WorkspaceClient } from './workspace-client';
  * It is a **composite**: the capability sub-interfaces ({@link ConnectionClient},
  * {@link WorkspaceClient}, {@link OperationClient}, {@link SemanticClient}, {@link PluginClient})
  * partition the surface by domain so new callers import only the focused sub-interface they need,
- * rather than learning all 200+ methods. Adapters implement the composite; `createFileManagerClient`
- * assembles each adapter's sub-clients into it.
+ * rather than learning all 200+ methods. Adapters implement the composite: the HTTP and Tauri
+ * adapters as one class each, the mock adapter by composing per-capability mock clients with
+ * `delegateMethods` (`compose-clients.ts`). `createFileManagerClient` only selects the adapter.
  */
 export interface FileManagerClient
   extends ConnectionClient,
