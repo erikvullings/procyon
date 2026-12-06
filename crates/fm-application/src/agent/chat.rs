@@ -8,7 +8,6 @@ use std::sync::Mutex;
 
 use std::io::Cursor;
 
-use async_trait::async_trait;
 use base64::Engine as _;
 use fm_transport_dto::{
     CancelChatReplyRequestDto, ChatFailureDto, ChatImageDto, ChatReplyEventDto, ChatReplyRequestDto,
@@ -24,8 +23,9 @@ use crate::agent::chat_conversations::{
     ChatCompaction, ChatConversation, ChatConversationError, ChatConversationService, ChatMessage,
     ChatRole,
 };
+use crate::agent::chat_generator::ChatGenerator;
 use crate::agent::file_assistant::VisibleText;
-use crate::agent::llm_profiles::{LlmProfileError, LlmProfileService, LlmRole};
+use crate::agent::llm_profiles::{LlmProfileError, LlmRole};
 use crate::agent::notes::{SessionHost, SessionRecord, SessionRecords, touched_paths};
 use fm_llm::{LlmChatGeneration, LlmImageAttachment, ReplyFormat, ThinkingRequest};
 
@@ -204,84 +204,6 @@ fn clean_title(text: &str) -> String {
     });
     let line = line.trim_end_matches(['.', ':']);
     line.chars().take(FALLBACK_TITLE_CHARS).collect()
-}
-
-/// The generation capability the chat needs. Implemented by [`LlmProfileService`]; tests supply a
-/// fake.
-#[async_trait]
-pub(crate) trait ChatGenerator: Send + Sync {
-    /// Whether the role's model accepts images.
-    async fn accepts_images(&self, role: LlmRole) -> Result<bool, LlmProfileError>;
-
-    /// Whether the role's endpoint calls tools natively (task 0339); otherwise tools use the text
-    /// protocol.
-    async fn native_tool_calling(&self, _role: LlmRole) -> bool {
-        false
-    }
-
-    /// The role's model context window in tokens, when known: how much conversation may be sent.
-    async fn context_window(&self, _role: LlmRole) -> Option<u32> {
-        None
-    }
-
-    async fn generate_for_role(
-        &self,
-        role: LlmRole,
-        generation: LlmChatGeneration,
-        cancellation: &CancellationToken,
-        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
-    ) -> Result<String, LlmProfileError>;
-
-    /// Like [`generate_for_role`](Self::generate_for_role), with the token counts the endpoint
-    /// reported for the call (task 0398). The default reports none.
-    async fn generate_for_role_counted(
-        &self,
-        role: LlmRole,
-        generation: LlmChatGeneration,
-        cancellation: &CancellationToken,
-        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
-    ) -> Result<(String, Option<fm_agent::TokenUsage>), LlmProfileError> {
-        self.generate_for_role(role, generation, cancellation, on_delta)
-            .await
-            .map(|text| (text, None))
-    }
-}
-
-#[async_trait]
-impl ChatGenerator for LlmProfileService {
-    async fn accepts_images(&self, role: LlmRole) -> Result<bool, LlmProfileError> {
-        self.role_accepts_images(role)
-    }
-
-    async fn native_tool_calling(&self, role: LlmRole) -> bool {
-        self.role_uses_native_tools(role).await
-    }
-
-    async fn context_window(&self, role: LlmRole) -> Option<u32> {
-        self.role_context_window(role)
-    }
-
-    async fn generate_for_role(
-        &self,
-        role: LlmRole,
-        generation: LlmChatGeneration,
-        cancellation: &CancellationToken,
-        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
-    ) -> Result<String, LlmProfileError> {
-        self.generate_role_streamed(role, generation, cancellation, on_delta)
-            .await
-    }
-
-    async fn generate_for_role_counted(
-        &self,
-        role: LlmRole,
-        generation: LlmChatGeneration,
-        cancellation: &CancellationToken,
-        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
-    ) -> Result<(String, Option<fm_agent::TokenUsage>), LlmProfileError> {
-        self.generate_role_counted(role, generation, cancellation, on_delta)
-            .await
-    }
 }
 
 /// Owns the cancellation handles of replies in flight.
@@ -871,6 +793,7 @@ fn build_prompts(conversation: &ChatConversation) -> String {
 
 #[cfg(test)]
 mod tests {
+    use async_trait::async_trait;
     use std::sync::Mutex as StdMutex;
 
     use fm_settings::SettingsStore;
