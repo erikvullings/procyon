@@ -13,8 +13,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use fm_agent::{
-    AgentInfo, NoteProposal, TokenUsage, Trajectory, TrajectoryEnd, TrajectoryRecorder, TurnEnd,
-    TurnEvent, UsageTally,
+    AgentInfo, CassetteError, NoteProposal, TokenUsage, Trajectory, TrajectoryEnd,
+    TrajectoryRecorder, TurnEnd, TurnEvent, UsageTally,
 };
 pub use fm_agent::{PermissionMode, Policy};
 use fm_transport_dto::{ChatFailureDto, FileApprovalDecisionDto};
@@ -29,6 +29,7 @@ use crate::agent::agent_host::{
 use crate::agent::chat_agent::ChatTurn;
 use crate::agent::chat_generator::ChatGenerator;
 use crate::agent::llm_profiles::{EndpointSettings, LlmProfileError};
+use crate::agent::model_cassette::RecordingGenerator;
 
 /// What the model is told about its job and its limits in a headless run.
 const HEADLESS_INTRO: &str = "You are an assistant working in a folder on the person's \
@@ -58,6 +59,9 @@ pub enum HeadlessModel {
     /// A saved profile (its name or id), used as it is. No role is assigned and no setting
     /// changes.
     SavedProfile(String),
+    /// No model: the replies recorded in a cassette file (task 0410). Every request must match a
+    /// recorded one, or the run fails with where it differs.
+    Replay(PathBuf),
 }
 
 /// What a headless run is asked to do.
@@ -82,6 +86,10 @@ pub struct HeadlessRequest {
     pub max_steps: Option<usize>,
     /// Longest the whole run may take; it is stopped when the time is up.
     pub timeout: Option<Duration>,
+    /// Write every model call of the run (side calls, sub-agents and compaction included) to this
+    /// cassette file, to replay later with [`HeadlessModel::Replay`]. Nothing is written when the
+    /// recording holds something that looks like a secret.
+    pub record: Option<PathBuf>,
 }
 
 /// Why a headless run did not start.
@@ -107,6 +115,9 @@ pub enum HeadlessError {
     /// The endpoint settings cannot be used.
     #[error("the endpoint settings are not valid: {0}")]
     Endpoint(LlmProfileError),
+    /// The cassette to replay cannot be read.
+    #[error("cannot use the cassette: {0}")]
+    Cassette(CassetteError),
 }
 
 /// What a headless run did.
@@ -126,6 +137,8 @@ pub struct HeadlessReport {
     pub usage: TokenUsage,
     /// How long the run took.
     pub wall: Duration,
+    /// Why the recording asked for with `record` was not written, when it was not.
+    pub recording_error: Option<String>,
 }
 
 impl HeadlessReport {
@@ -179,8 +192,25 @@ fn folder_location(folder: &Path) -> Result<String, HeadlessError> {
         .map_err(|()| invalid())
 }
 
-/// Runs one turn on `generator`. `on_step` sees each step line as it happens.
+/// Runs one turn on `generator`, recording its model calls when the request asks for it.
+/// `on_step` sees each step line as it happens.
 pub(crate) async fn run_with<G: ChatGenerator>(
+    providers: &ProviderRegistry,
+    generator: &G,
+    request: &HeadlessRequest,
+    model_name: &str,
+    on_step: &mut (dyn FnMut(&str) + Send),
+) -> Result<HeadlessReport, HeadlessError> {
+    let Some(path) = &request.record else {
+        return run_session(providers, generator, request, model_name, on_step).await;
+    };
+    let recording = RecordingGenerator::new(generator);
+    let mut report = run_session(providers, &recording, request, model_name, on_step).await?;
+    report.recording_error = recording.write(path).err().map(|error| error.to_string());
+    Ok(report)
+}
+
+async fn run_session<G: ChatGenerator>(
     providers: &ProviderRegistry,
     generator: &G,
     request: &HeadlessRequest,
@@ -358,6 +388,12 @@ pub(crate) async fn run_with<G: ChatGenerator>(
             (TrajectoryEnd::Failed(text.clone()), None, Some(text))
         }
     };
+    // A replay that was sent something it has no recording of fails the run, even when the
+    // request was only a tool's side call that the agent worked around.
+    let (end, answer, failure) = match generator.failure_detail() {
+        Some(detail) => (TrajectoryEnd::Failed(detail.clone()), None, Some(detail)),
+        None => (end, answer, failure),
+    };
     let trajectory = recorder.finish(end);
     Ok(HeadlessReport {
         usage: trajectory.totals().usage,
@@ -366,6 +402,7 @@ pub(crate) async fn run_with<G: ChatGenerator>(
         steps,
         changes,
         wall: started.elapsed(),
+        recording_error: None,
         trajectory,
     })
 }

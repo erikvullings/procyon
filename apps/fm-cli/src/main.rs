@@ -123,6 +123,9 @@ fn main() -> Result<std::process::ExitCode> {
             } else if let Some(error) = &outcome.error {
                 eprintln!("error: {error}");
             }
+            if let (false, Some(error)) = (json, &outcome.recording_error) {
+                eprintln!("warning: the recording was not written: {error}");
+            }
             return Ok(if outcome.ok {
                 std::process::ExitCode::SUCCESS
             } else {

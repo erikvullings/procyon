@@ -107,6 +107,7 @@ mod web;
 
 pub use self::cassette::{
     CASSETTE_VERSION, Cassette, CassetteError, Exchange, Recorder, ReplayError, ReplayHost,
+    RequestKey,
 };
 pub use self::change::{FileChange, fingerprint};
 pub use self::checkpoint::{

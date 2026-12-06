@@ -81,6 +81,15 @@ pub(crate) struct AgentCommand {
     #[arg(long)]
     pub timeout: Option<u64>,
 
+    /// Record every model call of the run to this cassette file, to replay later with --replay
+    #[arg(long)]
+    pub record: Option<PathBuf>,
+
+    /// Answer from a cassette recorded with --record instead of a model; a request that was not
+    /// recorded fails the run, saying where it differs
+    #[arg(long, conflicts_with_all = ["endpoint", "profile"])]
+    pub replay: Option<PathBuf>,
+
     /// Write what the run did as JSON lines (one event per line)
     #[arg(long)]
     pub trajectory: Option<PathBuf>,
@@ -101,8 +110,9 @@ pub(crate) struct AgentCommand {
 impl AgentCommand {
     /// What the flags ask the headless agent to do.
     pub(crate) fn request(&self) -> HeadlessRequest {
-        let model = match (&self.endpoint, &self.profile) {
-            (Some(base_url), _) => HeadlessModel::Endpoint(EndpointSettings {
+        let model = match (&self.replay, &self.endpoint, &self.profile) {
+            (Some(cassette), _, _) => HeadlessModel::Replay(cassette.clone()),
+            (None, Some(base_url), _) => HeadlessModel::Endpoint(EndpointSettings {
                 base_url: base_url.clone(),
                 model: self.model.clone().unwrap_or_default(),
                 api_key_env: self.api_key_env.clone(),
@@ -110,8 +120,8 @@ impl AgentCommand {
                 context_window: None,
                 timeout: Duration::from_secs(ENDPOINT_IDLE_SECONDS),
             }),
-            (None, Some(profile)) => HeadlessModel::SavedProfile(profile.clone()),
-            (None, None) => HeadlessModel::ChatRole,
+            (None, None, Some(profile)) => HeadlessModel::SavedProfile(profile.clone()),
+            (None, None, None) => HeadlessModel::ChatRole,
         };
         HeadlessRequest {
             folder: self.folder.clone(),
@@ -127,6 +137,7 @@ impl AgentCommand {
             auto_approve: self.auto_approve,
             max_steps: self.max_steps,
             timeout: self.timeout.map(Duration::from_secs),
+            record: self.record.clone(),
         }
     }
 }
@@ -152,6 +163,9 @@ pub(crate) struct AgentOutcome {
     /// Why the turn did not end with an answer.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// Why the cassette asked for with --record was not written; the run then counts as failed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recording_error: Option<String>,
 }
 
 /// Token counts as printed in JSON.
@@ -165,7 +179,7 @@ pub(crate) struct Usage {
 impl From<&HeadlessReport> for AgentOutcome {
     fn from(report: &HeadlessReport) -> Self {
         Self {
-            ok: report.ok(),
+            ok: report.ok() && report.recording_error.is_none(),
             answer: report.answer.clone(),
             steps: report.steps.clone(),
             changes: report.changes.clone(),
@@ -176,6 +190,7 @@ impl From<&HeadlessReport> for AgentOutcome {
             }),
             wall_ms: Some(u64::try_from(report.wall.as_millis()).unwrap_or(u64::MAX)),
             error: report.failure.clone(),
+            recording_error: report.recording_error.clone(),
         }
     }
 }
@@ -277,6 +292,22 @@ mod tests {
         assert!(editing.allow_commands && editing.auto_approve);
         assert_eq!(editing.max_steps, Some(5));
         assert_eq!(editing.timeout, Some(Duration::from_secs(30)));
+    }
+
+    #[test]
+    fn record_and_replay_are_flags_and_replay_excludes_a_live_model() {
+        let recording = parse(&["--record", "run.json"]).unwrap().request();
+        assert_eq!(recording.record, Some(PathBuf::from("run.json")));
+        assert_eq!(recording.model, HeadlessModel::ChatRole);
+        let replaying = parse(&["--replay", "run.json", "--record", "again.json"])
+            .unwrap()
+            .request();
+        assert_eq!(
+            replaying.model,
+            HeadlessModel::Replay(PathBuf::from("run.json"))
+        );
+        assert!(parse(&["--replay", "run.json", "--profile", "x"]).is_err());
+        assert!(parse(&["--replay", "run.json", "--endpoint", "http://localhost:1"]).is_err());
     }
 
     #[test]

@@ -13,6 +13,7 @@ pub(crate) mod image_prompts;
 pub(crate) mod image_summary;
 pub mod llm_profiles;
 pub(crate) mod mcp;
+pub(crate) mod model_cassette;
 pub mod model_thinking;
 pub(crate) mod notes;
 pub(crate) mod plugin_agent_tools;

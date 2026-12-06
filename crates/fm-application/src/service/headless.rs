@@ -44,6 +44,11 @@ impl FileManagerService {
                 )
                 .await
             }
+            HeadlessModel::Replay(path) => {
+                let cassette = fm_agent::Cassette::read(path).map_err(HeadlessError::Cassette)?;
+                let generator = crate::agent::model_cassette::ReplayGenerator::new(cassette);
+                run_with(&self.providers, &generator, &request, "replay", on_step).await
+            }
             HeadlessModel::SavedProfile(wanted) => {
                 let profiles = &self.llm_profiles;
                 let generator = profiles

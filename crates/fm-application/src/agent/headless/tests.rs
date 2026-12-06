@@ -8,6 +8,7 @@ use tempfile::tempdir;
 
 use super::*;
 use crate::agent::llm_profiles::LlmRole;
+use crate::agent::model_cassette::ReplayGenerator;
 
 /// A model that replies from a script, and keeps what it was sent.
 struct Scripted {
@@ -107,6 +108,7 @@ fn request(folder: &Path, mode: PermissionMode) -> HeadlessRequest {
         auto_approve: false,
         max_steps: None,
         timeout: None,
+        record: None,
     }
 }
 
@@ -368,4 +370,99 @@ fn the_api_key_comes_from_the_named_variable_and_a_missing_one_is_named() {
         ..settings("unused")
     };
     assert_eq!(api_key_of(&none).unwrap(), None);
+}
+
+const SUMMARIZE: &str = r#"TOOL {"tool":"summarize_file","path":"a.txt"}"#;
+
+#[tokio::test]
+async fn a_recorded_session_with_a_side_call_replays_without_a_model() {
+    let folder = folder_with_a();
+    let saved = tempdir().unwrap();
+    let first_file = saved.path().join("first.json");
+    let second_file = saved.path().join("second.json");
+    let recording = HeadlessRequest {
+        record: Some(first_file.clone()),
+        ..request(folder.path(), PermissionMode::Plan)
+    };
+    // The second reply is the answer to the side call, not to the conversation.
+    let model = Scripted::new(&[SUMMARIZE, "It holds alpha.", READ, "Summarised and read."]);
+    let recorded = run(&model, &recording).await.unwrap();
+    assert!(recorded.ok(), "{:?}", recorded.failure);
+    assert_eq!(recorded.recording_error, None);
+
+    let cassette = fm_agent::Cassette::read(&first_file).unwrap();
+    assert_eq!(cassette.exchanges.len(), 4, "side call included");
+    assert!(
+        cassette
+            .exchanges
+            .iter()
+            .any(|exchange| exchange.reply == "It holds alpha."),
+        "the side call is in the cassette"
+    );
+
+    let replay = ReplayGenerator::new(cassette);
+    let replaying = HeadlessRequest {
+        record: Some(second_file.clone()),
+        ..request(folder.path(), PermissionMode::Plan)
+    };
+    let replayed = run_with(
+        &local_providers(),
+        &replay,
+        &replaying,
+        "replay",
+        &mut |_| {},
+    )
+    .await
+    .unwrap();
+    assert!(replay.is_finished());
+    assert_eq!(replayed.answer, recorded.answer);
+    assert_eq!(replayed.steps, recorded.steps);
+    assert_eq!(replayed.usage, recorded.usage);
+    assert_eq!(calls(&replayed), calls(&recorded));
+    assert_eq!(
+        std::fs::read_to_string(&second_file).unwrap(),
+        std::fs::read_to_string(&first_file).unwrap(),
+        "re-recording the replay gives the same cassette byte for byte"
+    );
+}
+
+#[tokio::test]
+async fn a_replay_of_a_changed_task_fails_loudly_with_where_it_differs() {
+    let folder = folder_with_a();
+    let saved = tempdir().unwrap();
+    let file = saved.path().join("cassette.json");
+    let recording = HeadlessRequest {
+        record: Some(file.clone()),
+        ..request(folder.path(), PermissionMode::Plan)
+    };
+    run(&Scripted::new(&[READ, "Done."]), &recording)
+        .await
+        .unwrap();
+    let replay = ReplayGenerator::new(fm_agent::Cassette::read(&file).unwrap());
+    let changed = HeadlessRequest {
+        prompt: "Something else entirely".to_owned(),
+        ..request(folder.path(), PermissionMode::Plan)
+    };
+    let report = run_with(&local_providers(), &replay, &changed, "replay", &mut |_| {})
+        .await
+        .unwrap();
+    assert!(!report.ok());
+    let failure = report.failure.unwrap();
+    assert!(failure.contains("message 0 changed"), "{failure}");
+    assert!(failure.contains("Something else entirely"), "{failure}");
+}
+
+#[tokio::test]
+async fn a_recording_that_holds_a_secret_is_reported_and_not_written() {
+    let folder = folder_with_a();
+    let saved = tempdir().unwrap();
+    let file = saved.path().join("cassette.json");
+    let recording = HeadlessRequest {
+        record: Some(file.clone()),
+        ..request(folder.path(), PermissionMode::Plan)
+    };
+    let model = Scripted::new(&["Key sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789"]);
+    let report = run(&model, &recording).await.unwrap();
+    assert!(report.recording_error.is_some());
+    assert!(!file.exists());
 }
