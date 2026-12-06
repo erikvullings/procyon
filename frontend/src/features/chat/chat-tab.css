@@ -41,6 +41,8 @@
 }
 
 .fm-chat-header {
+  /* As tall as the tab strip and the other pane's breadcrumb row, so the bars read as one band. */
+  height: var(--fm-header-height);
   border-bottom: 1px solid var(--fm-border);
   color: var(--fm-text);
 }
@@ -581,4 +583,55 @@
   color: var(--fm-text-muted);
   font-size: 11px;
   white-space: nowrap;
+}
+
+/* The mode button (like Claude Code's): the mode in use, a menu above it listing every mode with what
+   it allows. */
+.fm-chat-mode {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.fm-chat .btn-flat.fm-chat-mode-button {
+  padding: 0 var(--fm-space-2);
+  border: 1px solid var(--fm-border);
+  border-radius: var(--fm-radius);
+  color: var(--fm-text);
+}
+
+.fm-chat .btn-flat.fm-chat-mode-button[aria-expanded="true"] {
+  background: var(--fm-hover);
+}
+
+.fm-view-mode-menu.fm-chat-mode-menu {
+  top: auto;
+  right: 0;
+  bottom: calc(100% + 0.25rem);
+  min-width: 18rem;
+}
+
+.fm-chat-mode-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: var(--fm-space-3);
+  align-items: center;
+}
+
+.fm-chat-mode-name {
+  grid-column: 1;
+}
+
+.fm-chat-mode-hint {
+  grid-column: 1;
+  color: var(--fm-text-muted);
+  font-size: 0.85em;
+  font-weight: 400;
+}
+
+.fm-chat-mode-check {
+  display: inline-flex;
+  grid-column: 2;
+  grid-row: 1 / span 2;
 }

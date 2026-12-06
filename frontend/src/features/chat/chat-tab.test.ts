@@ -55,6 +55,7 @@ describe('ChatTab header', () => {
         onApprove: noop,
         onToggleAutoApprove: noop,
         onThinking: noop,
+        defaultPermissionMode: 'ask',
         onPermissionMode: noop,
         onAttachFolder: () => undefined,
         onAttachSelection: () => undefined,
@@ -99,6 +100,35 @@ describe('ChatTab header', () => {
     expect(root.querySelector('.fm-chat-header .fm-chat-current')?.textContent).toBe(
       'Untitled chat',
     );
+  });
+
+  it('names the mode in use on a button and lists every mode with what it allows', () => {
+    const onPermissionMode = vi.fn();
+    render({ folderAvailable: true, onPermissionMode });
+    const button = () =>
+      root.querySelector('.fm-chat-status .fm-chat-mode-button') as HTMLButtonElement;
+    // No "settings default" wording: the settings' default mode is simply shown.
+    expect(button().textContent).toBe('Ask before changes');
+    expect(root.querySelector('.fm-chat-mode-menu')).toBeNull();
+    button().click();
+    render({ folderAvailable: true, onPermissionMode });
+    const items = [...root.querySelectorAll<HTMLButtonElement>('.fm-chat-mode-item')];
+    expect(items.map((item) => item.querySelector('.fm-chat-mode-name')?.textContent)).toEqual([
+      'Plan (read-only)',
+      'Ask before changes',
+      'Accept file edits',
+      'Auto',
+    ]);
+    expect(items[1]?.getAttribute('aria-checked')).toBe('true');
+    expect(items[1]?.querySelector('.fm-chat-mode-hint')?.textContent).not.toBe('');
+    items[3]?.click();
+    expect(onPermissionMode).toHaveBeenLastCalledWith('auto');
+    // Choosing the settings' default again goes back to following it.
+    render({ folderAvailable: true, onPermissionMode });
+    button().click();
+    render({ folderAvailable: true, onPermissionMode });
+    (root.querySelectorAll('.fm-chat-mode-item')[1] as HTMLButtonElement).click();
+    expect(onPermissionMode).toHaveBeenLastCalledWith(undefined);
   });
 
   it('moves and extends the selection to the current chat line edges', () => {
@@ -351,6 +381,7 @@ describe('ChatTab fork from here', () => {
         onApprove: noop,
         onToggleAutoApprove: noop,
         onThinking: noop,
+        defaultPermissionMode: 'ask',
         onPermissionMode: noop,
         onAttachFolder: () => undefined,
         onAttachSelection: () => undefined,
@@ -385,6 +416,7 @@ describe('ChatTab fork from here', () => {
           onApprove: noop,
           onToggleAutoApprove: noop,
           onThinking,
+          defaultPermissionMode: 'ask',
           onPermissionMode: () => undefined,
           onAttachFolder: () => undefined,
           onAttachSelection: () => undefined,

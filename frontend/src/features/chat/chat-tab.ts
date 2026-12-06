@@ -1,5 +1,6 @@
 import m, { type FactoryComponent, type VnodeDOM } from 'mithril';
 import { MaterialBox } from 'mithril-materialized';
+import { closeAllMenus, registerMenus } from '../../components/menu-coordinator';
 import {
   arrowBackUpIcon,
   arrowBearLeft2Icon,
@@ -45,7 +46,7 @@ import {
 } from '../composer/composer-menu';
 import { safeMarkdownHtml } from '../editor/markdown-preview';
 import { diffView, fileApprovalCard } from '../file-approval/file-approval-card';
-import { isPermissionMode, permissionModeLabel } from '../settings/agent-permission-mode';
+import { permissionModeLabel } from '../settings/agent-permission-mode';
 import { thinkingLabel } from '../settings/llm-role-management';
 import { CHAT_IMAGE_MAX_COUNT, type PastedImage, pastedImageFiles } from './chat-image';
 import {
@@ -113,6 +114,8 @@ export interface ChatTabAttrs {
   /** Chooses this chat's thinking effort; `undefined` goes back to the chat role's default. */
   readonly onThinking: (effort: ThinkingEffort | undefined) => void;
   /** Chooses the chat's permission mode; `undefined` uses the settings' default (task 0391). */
+  /** The settings' default mode: what a chat without its own choice runs in, shown on the button. */
+  readonly defaultPermissionMode: AgentPermissionMode;
   readonly onPermissionMode: (mode: AgentPermissionMode | undefined) => void;
   /** Returns the listing as text for the draft; the chat inserts it at the caret. */
   readonly onAttachFolder: () => ChatAttachment | undefined;
@@ -139,6 +142,11 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
   let draft = '';
   /** The conversation list is folded away until the person opens it. */
   let listOpen = false;
+  let modeMenuOpen = false;
+  const menuOwner = {};
+  const unregisterMenus = registerMenus(menuOwner, () => {
+    modeMenuOpen = false;
+  });
   let renaming: { readonly id: string; title: string } | undefined;
   let confirmingDelete: string | undefined;
   /** The message whose rewind waits for a second click; rewinding deletes what follows it. */
@@ -574,34 +582,84 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
     );
   };
 
+  const MODE_HINTS = {
+    plan: 'modePlanHint',
+    ask: 'modeAskHint',
+    acceptEdits: 'modeAcceptEditsHint',
+    auto: 'modeAutoHint',
+  } as const;
+
   /**
-   * What the assistant may do without asking in the folder it reads (task 0391); unset follows
-   * the settings' default. Only shown while the chat reads a folder, where it may change files.
+   * What the assistant may do without asking in the folder it reads (task 0391), as a button in the
+   * status bar that names the mode in use and opens a list of the modes with what each allows. A
+   * chat without a choice of its own follows the settings' default, so choosing that mode goes back
+   * to following it. Only shown while the chat reads a folder, where it may change files.
    */
-  const permissionPicker = (attrs: ChatTabAttrs, pending: boolean) =>
-    attrs.folderAvailable
-      ? tooltip(
-          t('agentPermissions', 'title'),
-          m(
-            'select.browser-default.fm-chat-thinking',
-            {
-              'aria-label': t('agentPermissions', 'title'),
-              disabled: pending,
-              value: attrs.entry.permissionMode ?? '',
-              onchange: (event: Event) => {
-                const value = (event.target as HTMLSelectElement).value;
-                attrs.onPermissionMode(isPermissionMode(value) ? value : undefined);
-              },
+  const permissionButton = (attrs: ChatTabAttrs, pending: boolean) => {
+    if (!attrs.folderAvailable) return undefined;
+    const current = attrs.entry.permissionMode ?? attrs.defaultPermissionMode;
+    const close = (): void => {
+      modeMenuOpen = false;
+    };
+    return m('.fm-chat-mode', [
+      tooltip(
+        t('agentPermissions', 'title'),
+        m(
+          'button.btn-flat.fm-chat-chrome.fm-chat-mode-button',
+          {
+            type: 'button',
+            disabled: pending,
+            'aria-haspopup': 'menu',
+            'aria-expanded': String(modeMenuOpen),
+            'aria-label': `${t('agentPermissions', 'title')}: ${permissionModeLabel(current)}`,
+            onclick: () => {
+              const opening = !modeMenuOpen;
+              if (opening) closeAllMenus();
+              modeMenuOpen = opening;
             },
-            [
-              m('option', { value: '' }, t('agentPermissions', 'modeDefault')),
-              ...AGENT_PERMISSION_MODES.map((mode) =>
-                m('option', { value: mode }, permissionModeLabel(mode)),
+          },
+          permissionModeLabel(current),
+        ),
+      ),
+      modeMenuOpen
+        ? [
+            m('.fm-view-mode-menu-backdrop', { onclick: close }),
+            m(
+              '.fm-view-mode-menu.fm-chat-mode-menu',
+              { role: 'menu', 'aria-label': t('agentPermissions', 'title') },
+              AGENT_PERMISSION_MODES.map((mode) =>
+                m(
+                  'button.fm-view-mode-menu-item.fm-chat-mode-item',
+                  {
+                    key: mode,
+                    type: 'button',
+                    role: 'menuitemradio',
+                    'aria-checked': String(mode === current),
+                    onclick: () => {
+                      close();
+                      attrs.onPermissionMode(
+                        mode === attrs.defaultPermissionMode ? undefined : mode,
+                      );
+                    },
+                  },
+                  [
+                    m('span.fm-chat-mode-name', permissionModeLabel(mode)),
+                    m('span.fm-chat-mode-hint', t('agentPermissions', MODE_HINTS[mode])),
+                    mode === current
+                      ? m(
+                          'span.fm-chat-mode-check',
+                          { 'aria-hidden': 'true' },
+                          checkIcon({ size: 14 }),
+                        )
+                      : undefined,
+                  ],
+                ),
               ),
-            ],
-          ),
-        )
-      : undefined;
+            ),
+          ]
+        : undefined,
+    ]);
+  };
 
   const currentTitle = (entry: ChatTabEntry): string | undefined => {
     const summary = entry.conversations.find((item) => item.id === entry.conversationId);
@@ -659,6 +717,9 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
   };
 
   return {
+    onremove: () => {
+      unregisterMenus();
+    },
     view: ({ attrs }) => {
       const { entry } = attrs;
       const pending = entry.pendingRequestId !== undefined;
@@ -698,7 +759,6 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
             ),
             { class: 'fm-chat-toggle-wrap' },
           ),
-          permissionPicker(attrs, pending),
           // The pane's trailing actions, in the same order as the image pane's: a new chat, the AI
           // settings, a new tab. The favourites menu the file panes carry means nothing here.
           iconButton(
@@ -1036,6 +1096,7 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
             : m('span.fm-chat-model', { title: t('chat', 'modelTitle') }, modelName),
           thinkingToggle(attrs, entry.pendingRequestId !== undefined),
           ...attachCommands(attrs),
+          permissionButton(attrs, entry.pendingRequestId !== undefined),
         ]),
       ]);
     },

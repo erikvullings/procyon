@@ -1773,6 +1773,10 @@ export const en = {
     modeAsk: 'Ask before changes',
     modeAcceptEdits: 'Accept file edits',
     modeAuto: 'Auto',
+    modePlanHint: 'Refuses changes and commands; only reads and plans',
+    modeAskHint: 'Asks before each change or command',
+    modeAcceptEditsHint: 'Changes files in the folder without asking',
+    modeAutoHint: 'Runs everything without asking, except tools from outside the app',
     modesHint:
       'Plan refuses changes and commands. Ask asks before each change or command. Accept file edits changes files in the folder without asking. Auto also runs everything else without asking, except tools from outside the app.',
     empty: 'No rules yet.',

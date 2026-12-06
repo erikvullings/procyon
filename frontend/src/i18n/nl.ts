@@ -1802,6 +1802,10 @@ export const nl = {
     modeAsk: 'Vragen vóór wijzigingen',
     modeAcceptEdits: 'Bestandswijzigingen accepteren',
     modeAuto: 'Automatisch',
+    modePlanHint: 'Weigert wijzigingen en opdrachten; leest en plant alleen',
+    modeAskHint: 'Vraagt vóór elke wijziging of opdracht',
+    modeAcceptEditsHint: 'Wijzigt bestanden in de map zonder te vragen',
+    modeAutoHint: 'Voert alles uit zonder te vragen, behalve hulpmiddelen van buiten de app',
     modesHint:
       'Plannen weigert wijzigingen en opdrachten. Vragen vraagt vóór elke wijziging of opdracht. Bestandswijzigingen accepteren wijzigt bestanden in de map zonder te vragen. Automatisch voert ook al het andere uit zonder te vragen, behalve tools van buiten de app.',
     empty: 'Nog geen regels.',

@@ -1391,6 +1391,10 @@ export const pl = {
     modeAsk: 'Pytaj przed zmianami',
     modeAcceptEdits: 'Akceptuj zmiany plików',
     modeAuto: 'Automatyczny',
+    modePlanHint: 'Odmawia zmian i poleceń; tylko czyta i planuje',
+    modeAskHint: 'Pyta przed każdą zmianą lub poleceniem',
+    modeAcceptEditsHint: 'Zmienia pliki w folderze bez pytania',
+    modeAutoHint: 'Wykonuje wszystko bez pytania, poza narzędziami spoza aplikacji',
     modesHint:
       'Planowanie odrzuca zmiany i polecenia. Pytaj pyta przed każdą zmianą lub poleceniem. Akceptuj zmiany plików zmienia pliki w folderze bez pytania. Automatyczny uruchamia też wszystko inne bez pytania, z wyjątkiem narzędzi spoza aplikacji.',
     empty: 'Brak reguł.',
