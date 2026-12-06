@@ -35,9 +35,10 @@ use tokio_util::sync::CancellationToken;
 use fm_agent::newest_bytes;
 
 use crate::agent::agent_host::{
-    AgentSession, AgentTooling, ApprovalBroker, ApprovalOwner, Documents, GrantAccess, Grants,
-    ModelSideCalls, ProcessTable, RunScope, STEP_LIMIT_ANSWER, SessionSetup, SkillScope, ToolHost,
-    approval_dto, chat_failure, generation_parts, is_document, note_proposal_dto, request_policy,
+    AgentSession, AgentTooling, ApprovalBroker, ApprovalOwner, ConversationLedger, Documents,
+    GrantAccess, Grants, ModelSideCalls, ProcessTable, RunScope, STEP_LIMIT_ANSWER, SessionSetup,
+    SkillScope, ToolHost, approval_dto, chat_failure, generation_parts, is_document,
+    note_proposal_dto, request_policy,
 };
 use crate::agent::chat::ChatGenerator;
 use crate::agent::llm_profiles::LlmRole;
@@ -132,6 +133,8 @@ pub(crate) struct TerminalHost<'a> {
     pub(crate) permissions: fm_settings::AgentPermissionSettings,
     /// The background processes the assistants started (task 0392).
     pub(crate) processes: &'a ProcessTable,
+    /// What each conversation and session remembers between requests (task 0401).
+    pub(crate) ledger: &'a ConversationLedger,
 }
 
 impl<'a> TerminalHost<'a> {
@@ -144,6 +147,7 @@ impl<'a> TerminalHost<'a> {
             approvals: self.approvals,
             sources: self.sources,
             processes: self.processes,
+            ledger: self.ledger,
             extensions: None,
         }
     }
@@ -494,10 +498,9 @@ async fn ask_turn(
     let compaction_model = ModelSideCalls::new(generator, CancellationToken::new())
         .await
         .stopped_when(|| sessions.is_cancelled(&id));
-    let due = crate::agent::agent_host::outgrew_window(
-        &id,
-        generator.context_window(LlmRole::Chat).await,
-    );
+    let due = terminal
+        .ledger
+        .outgrew_window(&id, generator.context_window(LlmRole::Chat).await);
     compact_if_needed(
         sessions,
         records,
@@ -850,6 +853,11 @@ mod tests {
         PROCESSES.get_or_init(crate::agent::agent_host::ProcessTable::default)
     }
 
+    /// A fresh ledger for each case, so no test sees another's conversations.
+    fn ledger() -> &'static crate::agent::agent_host::ConversationLedger {
+        Box::leak(Box::default())
+    }
+
     fn host<'a>(
         providers: &'a ProviderRegistry,
         sessions: &'a Sessions,
@@ -865,6 +873,7 @@ mod tests {
             records: None,
             permissions: fm_settings::AgentPermissionSettings::default(),
             processes: processes(),
+            ledger: ledger(),
         }
     }
 

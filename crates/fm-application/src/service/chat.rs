@@ -131,7 +131,7 @@ impl FileManagerService {
             .delete(workspace_id, conversation_id)?;
         // What the person allowed in it goes with it.
         self.chat_grants.forget(conversation_id);
-        crate::agent::agent_host::forget_checkpoints(&conversation_id.to_string());
+        self.agent_ledger.forget(&conversation_id.to_string());
         self.agent_processes
             .stop_owner(&conversation_id.to_string());
         Ok(())
@@ -171,10 +171,8 @@ impl FileManagerService {
             .and_then(|invoked| invoked.only_tools.clone())
             && request.tools_folder.is_some()
         {
-            crate::agent::agent_host::limit_tools_for_next_turn(
-                &request.conversation_id.to_string(),
-                tools,
-            );
+            self.agent_ledger
+                .limit_tools_for_next_turn(&request.conversation_id.to_string(), tools);
         }
         let text = invoked.map_or_else(
             || format!("There is no skill called `{}`.", name.trim()),
@@ -202,6 +200,7 @@ impl FileManagerService {
             sources: self.mcp.sources(),
             permissions: self.agent_permissions(),
             processes: &self.agent_processes,
+            ledger: &self.agent_ledger,
         }
     }
 

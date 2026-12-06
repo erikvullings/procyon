@@ -206,6 +206,9 @@ pub struct FileManagerService {
     file_approvals: crate::agent::agent_host::ApprovalBroker,
     /// The background processes the assistants started (task 0392), stopped with the service.
     agent_processes: crate::agent::agent_host::ProcessTable,
+    /// What each conversation and terminal session remembers between requests: todo list,
+    /// checkpoints, token count and tool limit (task 0401).
+    agent_ledger: crate::agent::agent_host::ConversationLedger,
     /// What the person allowed for the file changes of each chat conversation (task 0371).
     chat_grants: crate::agent::agent_host::ConversationGrants,
     /// The MCP servers of the agent and their tools (task 0370).
@@ -326,7 +329,7 @@ impl FileManagerService {
             search_accelerator,
         } = config;
         // What the agents changed stays next to the settings, so a rewind survives a restart.
-        crate::agent::agent_host::persist_checkpoints_in(
+        let agent_ledger = crate::agent::agent_host::ConversationLedger::persisting_in(
             settings_directory.join("agent-checkpoints"),
         );
         let fresh_install =
@@ -401,6 +404,7 @@ impl FileManagerService {
             ),
             file_approvals: crate::agent::agent_host::ApprovalBroker::default(),
             agent_processes: crate::agent::agent_host::ProcessTable::default(),
+            agent_ledger,
             chat_grants: crate::agent::agent_host::ConversationGrants::default(),
             mcp: Arc::new(crate::agent::mcp::McpManager::new(credentials.clone())),
             skill_index: Arc::new(fm_agent::SkillIndex::new()),

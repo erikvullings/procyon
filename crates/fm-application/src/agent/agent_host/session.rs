@@ -22,10 +22,10 @@ use fm_vfs::ProviderRegistry;
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    ApprovalBroker, ApprovalOwner, Approver, ChangeScope, FolderChanges, FolderTools, GrantAccess,
-    ModelSideCalls, NamedHost, PermissionApprovals, ProcessRunner, ProcessTable, ProjectContext,
-    READ_FILE_DESCRIPTION, SkillFolderDocuments, SkillScope, SourceApprovals, ToolHost, WebReader,
-    project_context, tool_calling,
+    ApprovalBroker, ApprovalOwner, Approver, ChangeScope, ConversationLedger, FolderChanges,
+    FolderTools, GrantAccess, ModelSideCalls, NamedHost, PermissionApprovals, ProcessRunner,
+    ProcessTable, ProjectContext, READ_FILE_DESCRIPTION, SkillFolderDocuments, SkillScope,
+    SourceApprovals, ToolHost, WebReader, project_context, tool_calling,
 };
 use crate::agent::chat::ChatGenerator;
 
@@ -54,6 +54,8 @@ pub(crate) struct AgentTooling<'a> {
     pub(crate) sources: &'a SourceRegistry,
     /// The background processes the assistants started (task 0392).
     pub(crate) processes: &'a ProcessTable,
+    /// What each conversation and session remembers between requests (task 0401).
+    pub(crate) ledger: &'a ConversationLedger,
     /// Capabilities beyond the built-in ones, for tools that read them from the context (task
     /// 0384).
     pub(crate) extensions: Option<&'a fm_agent::Extensions>,
@@ -178,15 +180,15 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             profile,
             allow_web: setup.allow_web,
             allow_commands: setup.allow_commands,
-            board: super::plan_boards::plan_board(setup.board_key),
-            checkpoints: super::plan_boards::checkpoint_log(setup.board_key),
+            board: tooling.ledger.plan_board(setup.board_key),
+            checkpoints: tooling.ledger.checkpoint_log(setup.board_key),
             board_key: setup.board_key.to_owned(),
-            prompt_tokens: super::plan_boards::prompt_tokens(setup.board_key),
+            prompt_tokens: tooling.ledger.prompt_tokens(setup.board_key),
             source_tools: installed.tools,
             source_notes: installed.notes,
         };
         // An agent invoked before the session was made (a chat) limits this turn (task 0400).
-        if let Some(allowed) = super::plan_boards::take_tool_limit(setup.board_key) {
+        if let Some(allowed) = tooling.ledger.take_tool_limit(setup.board_key) {
             session.limit_tools(&allowed);
         }
         session
@@ -363,7 +365,9 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             ..TurnOptions::default()
         };
         let end = run_turn(host, &self.registry, &ctx, &options, on_event).await;
-        super::plan_boards::save_checkpoints(&self.board_key, &self.checkpoints);
+        self.tooling
+            .ledger
+            .save_checkpoints(&self.board_key, &self.checkpoints);
         end
     }
 }
