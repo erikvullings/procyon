@@ -7,7 +7,6 @@ import {
   boltIcon,
   brainIcon,
   checkIcon,
-  chevronDownIcon,
   chevronRightIcon,
   closeIcon,
   cornerDownLeftIcon,
@@ -748,14 +747,7 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
                   listOpen = !listOpen;
                 },
               },
-              [
-                m('span.fm-chat-current', current ?? t('chat', 'untitled')),
-                m(
-                  'span.fm-chat-chevron',
-                  { 'aria-hidden': 'true' },
-                  listOpen ? chevronDownIcon({ size: 12 }) : chevronRightIcon({ size: 12 }),
-                ),
-              ],
+              [m('span.fm-chat-current', current ?? t('chat', 'untitled'))],
             ),
             { class: 'fm-chat-toggle-wrap' },
           ),

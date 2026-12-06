@@ -130,13 +130,6 @@
   font-weight: 600;
 }
 
-.fm-chat-chevron {
-  display: inline-flex;
-  align-items: center;
-  flex: 0 0 auto;
-  color: var(--fm-text-muted);
-}
-
 .fm-chat-current {
   min-width: 0;
   overflow: hidden;
@@ -211,7 +204,9 @@
   background: none;
 }
 
-.fm-chat-conversation-selected .fm-chat-chrome {
+/* Specific enough to beat the chrome button colour (`.fm-chat .btn-flat.fm-chat-chrome`), which is
+   light on a dark theme's bright cursor row. */
+.fm-chat .fm-chat-conversation-selected .btn-flat.fm-chat-chrome {
   color: var(--fm-cursor-row-text);
 }
 
