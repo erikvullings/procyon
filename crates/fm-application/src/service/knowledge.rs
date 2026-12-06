@@ -296,6 +296,40 @@ impl FileManagerService {
             .map_err(ApplicationError::from)
     }
 
+    /// Previews grounded Ask evidence as a cancellable operation named by the caller.
+    ///
+    /// A cancel by `operation_id` reaches the preview whether it arrives before or after it starts;
+    /// a duplicate id is rejected while the first operation runs.
+    pub async fn preview_rag_operation(
+        &self,
+        access: &SemanticAccessContext,
+        request: PreviewRagRequestDto,
+        operation_id: Uuid,
+    ) -> Result<RagPreviewDto, ApplicationError> {
+        let operation = self.rag_operations.begin(operation_id)?;
+        self.preview_rag_with_cancellation(access, request, &operation.cancellation)
+            .await
+    }
+
+    /// Generates a grounded Ask answer as a cancellable operation named by the caller.
+    pub async fn generate_rag_answer_operation(
+        &self,
+        access: &SemanticAccessContext,
+        request: GenerateRagAnswerRequestDto,
+        operation_id: Uuid,
+    ) -> Result<GenerateRagAnswerResponseDto, ApplicationError> {
+        let operation = self.rag_operations.begin(operation_id)?;
+        self.generate_rag_answer_with_cancellation(access, request, &operation.cancellation)
+            .await
+    }
+
+    /// Cancels one grounded Ask operation, or remembers the cancel for one that has not started.
+    ///
+    /// Returns whether a running operation was cancelled.
+    pub fn cancel_rag_operation(&self, operation_id: Uuid) -> bool {
+        self.rag_operations.cancel(operation_id)
+    }
+
     /// Persists an explicitly saved, server-authored conversation.
     pub fn save_rag_conversation(
         &self,

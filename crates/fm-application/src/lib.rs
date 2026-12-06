@@ -36,6 +36,7 @@ pub use agent::llm_profiles;
 pub use agent::model_thinking;
 pub use media::media_stream;
 pub use semantic_host::semantic_component_mapping;
+pub use semantic_host::semantic_indexing_policy::SemanticIndexingPolicy;
 pub use semantic_host::semantic_library_mapping;
 pub use settings::app_data;
 pub use settings::diagnostics;

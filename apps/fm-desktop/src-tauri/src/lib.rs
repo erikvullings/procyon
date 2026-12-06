@@ -29,7 +29,6 @@ mod terminal;
 mod tile_protocol;
 mod window_session;
 
-use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -49,9 +48,6 @@ use tracing_subscriber::util::SubscriberInitExt;
 pub struct AppState {
     pub(crate) service: Arc<FileManagerService>,
     pub(crate) diagnostic_errors: fm_application::diagnostics::DiagnosticErrorBuffer,
-    pub(crate) rag_cancellations: Mutex<HashMap<uuid::Uuid, Option<CancellationToken>>>,
-    pub(crate) semantic_managed_components: bool,
-    pub(crate) semantic_reindex_pending_marker: Option<std::path::PathBuf>,
     pub(crate) semantic_ocr_shutdown: CancellationToken,
 }
 
@@ -398,6 +394,13 @@ pub fn run() {
                     .map_err(|error| std::io::Error::other(error.to_string()))?;
             }
             stamp("semantic-and-plugin-config-done");
+            if semantic_managed_components {
+                service = service.with_semantic_indexing_policy(
+                    fm_application::SemanticIndexingPolicy::managed(
+                        semantic_reindex_pending_marker,
+                    ),
+                );
+            }
             let service = Arc::new(service);
             let filing_service = service.clone();
             tauri::async_runtime::spawn(async move {
@@ -407,9 +410,6 @@ pub fn run() {
             app.manage(AppState {
                 service: Arc::clone(&service),
                 diagnostic_errors: fm_application::diagnostics::DiagnosticErrorBuffer::default(),
-                rag_cancellations: Mutex::new(HashMap::new()),
-                semantic_managed_components,
-                semantic_reindex_pending_marker: semantic_reindex_pending_marker.clone(),
                 semantic_ocr_shutdown: semantic_ocr_shutdown.clone(),
             });
             let panel_app = app.handle().clone();
@@ -434,27 +434,9 @@ pub fn run() {
                 ocr_service.verify_semantic_ocr_on_startup().await;
             });
             if semantic_managed_components {
-                // Reconciliation must follow the restore: until the remembered model is active
-                // the service resolves the default library, which has no enrolled roots, so an
-                // earlier pass would index nothing and leave the restored library's index empty.
-                let restore_service = Arc::clone(&service);
-                let restore_marker = semantic_reindex_pending_marker
-                    .clone()
-                    .filter(|marker| marker.is_file());
+                let startup_service = Arc::clone(&service);
                 tauri::async_runtime::spawn(async move {
-                    match restore_service.restore_remembered_semantic_model().await {
-                        Ok(true) => tracing::info!("restored the remembered semantic model"),
-                        Ok(false) => {}
-                        Err(error) => {
-                            tracing::warn!(%error, "restoring the remembered semantic model failed");
-                        }
-                    }
-                    if let Some(marker) = restore_marker {
-                        commands::resume_pending_semantic_model_reindex(restore_service, marker)
-                            .await;
-                    } else {
-                        commands::reconcile_semantic_library_on_startup(restore_service).await;
-                    }
+                    startup_service.resume_semantic_indexing_on_startup().await;
                 });
                 let residency_service = Arc::clone(&service);
                 let residency_shutdown = semantic_ocr_shutdown.clone();
@@ -1208,12 +1190,14 @@ mod tests {
                     ))
                     .with_semantic_library_service(
                         fm_application::semantic_library::SemanticLibraryService::deterministic_mock(),
-                    ),
+                    )
+                    .with_semantic_indexing_policy(if semantic_developer_bundle {
+                        fm_application::SemanticIndexingPolicy::managed(None)
+                    } else {
+                        fm_application::SemanticIndexingPolicy::Unmanaged
+                    }),
                 ),
                 diagnostic_errors: fm_application::diagnostics::DiagnosticErrorBuffer::default(),
-                rag_cancellations: Mutex::new(HashMap::new()),
-                semantic_managed_components: semantic_developer_bundle,
-                semantic_reindex_pending_marker: None,
                 semantic_ocr_shutdown: CancellationToken::new(),
             })
             .manage(event_stream::EventSubscriptionRegistry::default())

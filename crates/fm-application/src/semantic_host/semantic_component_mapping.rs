@@ -308,9 +308,32 @@ impl FileManagerService {
         request: AcceptSemanticInstallationOfferRequestDto,
     ) -> Result<SemanticInstallReceiptDto, SemanticComponentError> {
         let offer_id = InstallationOfferId::new(request.offer_id)?;
-        self.semantic_component_install_or_enable(SemanticInstallationConsent::accept(offer_id))
-            .await
-            .map(semantic_install_receipt_to_dto)
+        let managed = self.semantic_indexing_policy().is_managed();
+        let previous_model = if managed {
+            self.semantic_component_status()
+                .await?
+                .active_model()
+                .cloned()
+        } else {
+            None
+        };
+        let receipt = self
+            .semantic_component_install_or_enable(SemanticInstallationConsent::accept(offer_id))
+            .await?;
+        if managed {
+            // A model that became active owns an empty index: rebuild every enrolled root for it.
+            let active_model = self
+                .semantic_component_status()
+                .await?
+                .active_model()
+                .cloned();
+            self.reindex_after_install_if_model_changed(
+                previous_model.as_ref(),
+                active_model.as_ref(),
+            )
+            .await?;
+        }
+        Ok(semantic_install_receipt_to_dto(receipt))
     }
 
     /// Installs the newest compatible signed worker patch.
@@ -428,9 +451,15 @@ impl FileManagerService {
         request: CompleteSemanticModelMigrationRequestDto,
     ) -> Result<SemanticModelSelectionDto, SemanticComponentError> {
         let migration_id = semantic_model_migration_id_from_transport(request.migration_id)?;
-        self.semantic_component_complete_model_migration(migration_id)
-            .await
-            .map(|selection| semantic_model_selection_to_dto(&selection))
+        // Written before activation, so a restart in between resumes the rebuild.
+        self.mark_reindex_pending()?;
+        let selection = self
+            .semantic_component_complete_model_migration(migration_id)
+            .await?;
+        if self.semantic_indexing_policy().is_managed() {
+            self.reindex_enrolled_roots_for_the_new_model().await;
+        }
+        Ok(semantic_model_selection_to_dto(&selection))
     }
 }
 
