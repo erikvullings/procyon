@@ -15,10 +15,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 
-use fm_agent::{
-    FileChange, Message, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec, TurnEnd, TurnEvent,
-    TurnHost,
-};
+use fm_agent::{FileChange, Message, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec, TurnHost};
 
 pub(crate) use fm_agent::{NotesAccess, redact_secrets};
 pub(crate) use saved::STORE_DIRECTORY as SAVED_SESSIONS_DIRECTORY;
@@ -36,8 +33,8 @@ use fm_agent::newest_bytes;
 
 use crate::agent::agent_host::{
     AgentSession, AgentTooling, ApprovalBroker, ApprovalOwner, ConversationLedger, Documents,
-    GrantAccess, Grants, ModelSideCalls, ProcessTable, RunScope, STEP_LIMIT_ANSWER, SessionSetup,
-    SkillScope, ToolHost, approval_dto, chat_failure, generation_parts, is_document,
+    GrantAccess, Grants, ModelSideCalls, ProcessTable, RunScope, SessionSetup, SkillScope, StepLog,
+    ToolHost, TurnOutcome, TurnSink, approval_dto, chat_failure, generation_parts, is_document,
     note_proposal_dto, request_policy,
 };
 use crate::agent::chat::ChatGenerator;
@@ -404,11 +401,8 @@ async fn ask_turn(
         },
     )
     .await;
-    let mut steps = Vec::new();
-    for note in session.take_source_notes() {
-        steps.push(note.clone());
-        on_event(TerminalAssistEventDto::Step { text: note });
-    }
+    let mut log = StepLog::new(None);
+    session.announce_source_notes(&mut log, &mut TerminalSink(&mut *on_event));
 
     let folder_key = request.working_directory.as_str();
     if let Some(result) = &request.tool_result {
@@ -423,11 +417,11 @@ async fn ask_turn(
                     redact_secrets(&result.command)
                 ),
             );
-            return Ok(stopped(String::new(), steps));
+            return Ok(stopped(String::new(), log.into_steps()));
         }
         sessions.push_tool(&id, &command_result_text(result));
         if sessions.is_cancelled(&id) {
-            return Ok(stopped(String::new(), steps));
+            return Ok(stopped(String::new(), log.into_steps()));
         }
     } else {
         let files = session.files();
@@ -508,7 +502,7 @@ async fn ask_turn(
         (turn.budget, due),
         &compaction_model,
         on_event,
-        &mut steps,
+        &mut log,
     )
     .await;
     let owner = ApprovalOwner::new(id.as_str());
@@ -528,45 +522,21 @@ async fn ask_turn(
         cancellation: CancellationToken::new(),
         stopped: Some(Box::new(|| sessions.is_cancelled(&id))),
     };
-    let mut tally = fm_agent::UsageTally::default();
-    let end = session
-        .run(generator, &mut turn, scope, &mut |event| {
-            on_event(match event {
-                // Counted for the line shown after the turn; the terminal draws no live meter.
-                TurnEvent::Usage(report) => {
-                    tally.add(&report);
-                    return;
-                }
-                TurnEvent::Line(text) => TerminalAssistEventDto::Line { text },
-                TurnEvent::Step(text)
-                | TurnEvent::LoopStopped(text)
-                | TurnEvent::SourceNote(text)
-                | TurnEvent::Hook(text) => {
-                    steps.push(text.clone());
-                    TerminalAssistEventDto::Step { text }
-                }
-                TurnEvent::Progress(text) => TerminalAssistEventDto::Progress { text },
-                TurnEvent::Steered(text) => TerminalAssistEventDto::Steered { text },
-                TurnEvent::FileChanged(change) => file_changed_event(&change),
-                TurnEvent::Approval(approval) => TerminalAssistEventDto::Approval {
-                    approval: approval_dto(&approval),
-                },
-            });
-        })
+    let outcome = session
+        .run_reporting(
+            generator,
+            &mut turn,
+            scope,
+            &mut log,
+            &mut TerminalSink(&mut *on_event),
+        )
         .await?;
-    // What the turn used, kept with its steps: counts show where the context goes (task 0398).
-    if let Some(line) = tally.line() {
-        steps.push(line.clone());
-        on_event(TerminalAssistEventDto::Step { text: line });
-    }
-    let interrupt = match end {
-        TurnEnd::Answer(text) | TurnEnd::LoopStopped(text) => return Ok(stopped(text, steps)),
-        TurnEnd::EmptyReply => return Err(ChatFailureDto::Empty),
-        TurnEnd::Cancelled => return Ok(stopped(String::new(), steps)),
-        TurnEnd::StepLimit => {
-            return Ok(stopped(STEP_LIMIT_ANSWER.to_owned(), steps));
-        }
-        TurnEnd::Interrupted { call, interrupt } => {
+    let steps = log.into_steps();
+    let interrupt = match outcome {
+        TurnOutcome::Answered(text) => return Ok(stopped(text, steps)),
+        TurnOutcome::Empty => return Err(ChatFailureDto::Empty),
+        TurnOutcome::Cancelled => return Ok(stopped(String::new(), steps)),
+        TurnOutcome::Interrupted { call, interrupt } => {
             // What the person decides becomes this call's result.
             sessions.hold_call(&id, call);
             interrupt
@@ -594,6 +564,40 @@ async fn ask_turn(
                 ..stopped(String::new(), steps)
             })
         }
+    }
+}
+
+/// Draws a terminal turn's events as terminal assistant events.
+struct TerminalSink<'a>(&'a mut (dyn FnMut(TerminalAssistEventDto) + Send));
+
+impl TurnSink for TerminalSink<'_> {
+    fn line(&mut self, text: &str) {
+        (self.0)(TerminalAssistEventDto::Line {
+            text: text.to_owned(),
+        });
+    }
+    fn step(&mut self, text: &str) {
+        (self.0)(TerminalAssistEventDto::Step {
+            text: text.to_owned(),
+        });
+    }
+    fn progress(&mut self, text: &str) {
+        (self.0)(TerminalAssistEventDto::Progress {
+            text: text.to_owned(),
+        });
+    }
+    fn steered(&mut self, text: &str) {
+        (self.0)(TerminalAssistEventDto::Steered {
+            text: text.to_owned(),
+        });
+    }
+    fn approval(&mut self, approval: &fm_agent::FileApproval) {
+        (self.0)(TerminalAssistEventDto::Approval {
+            approval: approval_dto(approval),
+        });
+    }
+    fn file_changed(&mut self, change: &FileChange) {
+        (self.0)(file_changed_event(change));
     }
 }
 
@@ -669,7 +673,7 @@ async fn compact_if_needed(
     (budget, due): (usize, bool),
     model: &dyn fm_agent::SideModel,
     on_event: &mut (dyn FnMut(TerminalAssistEventDto) + Send),
-    steps: &mut Vec<String>,
+    log: &mut StepLog,
 ) {
     let messages = sessions.messages(id);
     // `due`: the provider's own token count says the window is crowded (task 0398).
@@ -685,13 +689,12 @@ async fn compact_if_needed(
             if let Some(records) = records {
                 records::record_session(records, sessions, id, &compaction.summary).await;
             }
-            format!("Summarised {} earlier messages", compaction.covered)
+            fm_agent::summarised_step(fm_agent::visible_messages(&messages[..compaction.covered]))
         }
         fm_agent::CompactionOutcome::NotNeeded => return,
         fm_agent::CompactionOutcome::Failed => fm_agent::COMPACTION_FAILED.to_owned(),
     };
-    on_event(TerminalAssistEventDto::Step { text: step.clone() });
-    steps.push(step);
+    log.record(&mut TerminalSink(&mut *on_event), &step);
 }
 
 /// The grants of one terminal session, which the shared file changes read and update.

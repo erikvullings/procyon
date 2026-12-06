@@ -1,6 +1,6 @@
 # 0407 Local-server discovery through the probe transport seam
 
-Status: open
+Status: done
 Priority: low
 Subsystem: backend, llm
 Depends on: none
@@ -26,4 +26,9 @@ and fakes in tests. Detection can therefore not be tested without real local por
   review's scope caution on candidate 4).
 
 ## Agent Notes
-- Not started.
+- Done. `LlmProbeTransport::probe_local(url, timeout, cancellation)` (default: finds nothing),
+  implemented by `ReqwestLlmProbeTransport` with a second client (no proxy, no redirects) and the
+  existing bounded body read. `detect()` takes the service's transport and no longer builds a
+  client or returns a `Result`. Tests through a fake: a server found, one refusing, a body that is
+  not a model list, and a transport that cannot probe. The oversized-body bound lives in
+  `read_bounded_body` and is not exercised through the fake.

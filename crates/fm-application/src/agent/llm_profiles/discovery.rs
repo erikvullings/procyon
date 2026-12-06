@@ -1,7 +1,6 @@
 //! First-run discovery uses only predefined loopback model-list requests.
 
 use super::*;
-use fm_llm::{map_reqwest, read_bounded_body};
 use fm_transport_dto::{DetectedLlmServerDto, LlmDiscoveryChoiceDto, LlmDiscoveryStatusDto};
 
 const PROBE_TIMEOUT: Duration = Duration::from_millis(450);
@@ -97,26 +96,18 @@ async fn detect(
     presets: &[DiscoveryPreset<'_>],
     os: &str,
     policy: &LlmHostPolicy,
-) -> Result<Vec<DetectedLlmServerDto>, LlmProfileError> {
-    let client = reqwest::Client::builder()
-        .no_proxy()
-        .redirect(reqwest::redirect::Policy::none())
-        .timeout(PROBE_TIMEOUT)
-        .build()
-        .map_err(map_reqwest)?;
+    transport: &dyn LlmProbeTransport,
+) -> Vec<DetectedLlmServerDto> {
+    let cancellation = CancellationToken::new();
     let results = futures::future::join_all(presets.iter().map(|preset| async {
         let url = preset.probe_url(os, policy)?;
-        let response = client.get(url).send().await.ok()?;
-        if !response.status().is_success() {
-            return None;
-        }
-        let body = read_bounded_body(response, &CancellationToken::new())
-            .await
-            .ok()?;
+        let body = transport
+            .probe_local(url.as_str(), PROBE_TIMEOUT, &cancellation)
+            .await?;
         preset.result(&body)
     }))
     .await;
-    Ok(results.into_iter().flatten().collect())
+    results.into_iter().flatten().collect()
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -143,7 +134,13 @@ impl LlmProfileService {
     pub(crate) async fn detect_local_servers(
         &self,
     ) -> Result<Vec<DetectedLlmServerDto>, LlmProfileError> {
-        detect(PRESETS, std::env::consts::OS, &self.host_policy).await
+        Ok(detect(
+            PRESETS,
+            std::env::consts::OS,
+            &self.host_policy,
+            self.transport.as_ref(),
+        )
+        .await)
     }
 
     pub(crate) fn choose_discovery(
@@ -240,6 +237,95 @@ mod tests {
         net::TcpListener,
     };
 
+    /// A transport that answers the probe URLs it was given and refuses everything else.
+    struct Answers(Vec<(String, Vec<u8>)>);
+
+    #[async_trait::async_trait]
+    impl LlmProbeTransport for Answers {
+        async fn probe_local(
+            &self,
+            url: &str,
+            timeout: Duration,
+            _cancellation: &CancellationToken,
+        ) -> Option<Vec<u8>> {
+            assert_eq!(timeout, PROBE_TIMEOUT);
+            self.0
+                .iter()
+                .find(|(known, _)| known == url)
+                .map(|(_, body)| body.clone())
+        }
+
+        async fn discover_models(
+            &self,
+            _: &fm_llm::LlmProbeRequest,
+            _: &CancellationToken,
+        ) -> Result<Option<Vec<String>>, fm_llm::LlmError> {
+            Err(fm_llm::LlmError::Transport)
+        }
+
+        async fn stream_chat(
+            &self,
+            _: &fm_llm::LlmProbeRequest,
+            _: &CancellationToken,
+        ) -> Result<fm_llm::LlmProbeResponse, fm_llm::LlmError> {
+            Err(fm_llm::LlmError::Transport)
+        }
+
+        async fn generate_chat(
+            &self,
+            _: &fm_llm::LlmProbeRequest,
+            _: &fm_llm::LlmChatGeneration,
+            _: &CancellationToken,
+        ) -> Result<String, fm_llm::LlmError> {
+            Err(fm_llm::LlmError::Transport)
+        }
+    }
+
+    fn fixture<'a>(name: &'a str, base_url: &'a str) -> DiscoveryPreset<'a> {
+        DiscoveryPreset {
+            kind: LlmPreset::Vllm,
+            name,
+            base_url,
+            path: "/models",
+            os: None,
+            list_field: "data",
+            model_field: "id",
+        }
+    }
+
+    #[tokio::test]
+    async fn detection_goes_through_the_transport_and_keeps_only_servers_that_answer() {
+        let (up, down, garbled) = (
+            fixture("Up", "http://127.0.0.1:1"),
+            fixture("Down", "http://127.0.0.1:2"),
+            fixture("Garbled", "http://127.0.0.1:3"),
+        );
+        let policy = LlmHostPolicy::desktop();
+        let url = |preset: &DiscoveryPreset<'_>| {
+            preset.probe_url("test-os", &policy).unwrap().to_string()
+        };
+        let transport = Answers(vec![
+            (url(&up), br#"{"data":[{"id":"m1"},{"id":"m2"}]}"#.to_vec()),
+            (url(&garbled), b"not json".to_vec()),
+        ]);
+        let found = detect(&[up, down, garbled], "test-os", &policy, &transport).await;
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].name, "Up");
+        assert_eq!(found[0].models, ["m1", "m2"]);
+    }
+
+    #[tokio::test]
+    async fn a_transport_that_cannot_probe_finds_nothing() {
+        let found = detect(
+            &[fixture("Up", "http://127.0.0.1:1")],
+            "test-os",
+            &LlmHostPolicy::desktop(),
+            &Answers(Vec::new()),
+        )
+        .await;
+        assert!(found.is_empty());
+    }
+
     #[test]
     fn built_in_presets_are_unique_and_only_numeric_loopback_is_eligible() {
         let policy = LlmHostPolicy::desktop();
@@ -308,9 +394,13 @@ mod tests {
                 .await
                 .unwrap();
         });
-        let found = detect(&[fixture], "fixture-os", &LlmHostPolicy::desktop())
-            .await
-            .unwrap();
+        let found = detect(
+            &[fixture],
+            "fixture-os",
+            &LlmHostPolicy::desktop(),
+            &ReqwestLlmProbeTransport::new(),
+        )
+        .await;
         upstream.await.unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].name, "Fixture AI");
