@@ -578,6 +578,7 @@ harness features that change things.
 - [x] 0399 Headless agent mode in fm-cli *(backend, agent, cli, low; needs 0381)*
 - [x] 0400 Custom agents and slash commands from Markdown *(backend, agent, frontend, low)*
 - [x] 0401 Conversation ledger *(backend, agent, medium — per-conversation board, checkpoints, token count and tool limit in one injected `ConversationLedger` instead of five global maps; needs 0396-0400)*
+- [x] 0402 Shared compaction decision *(backend, agent, low — `compact_history`/`CompactionOutcome` and the progress and failure texts in fm-agent; chat and terminal keep only storage mapping; needs 0353, 0398)*
 - [x] 0403 ChatGenerator seam out of chat.rs *(backend, agent, low — the model-call trait and its LlmProfileService impl move to `agent/chat_generator.rs`; pure relocation)*
 
 ## Proposed features (new backlog)
@@ -657,3 +658,13 @@ subtask block (0299–0303) and the earlier corpus-themes follow-ups.
 - [x] 0368 Structured final answers from agent turns *(backend, agent, medium — output schema with reprompts and no unvalidated answers; 0326 adopts it; needs 0341)*
 - [x] 0369 Full JSON Schema validation of tool arguments *(backend, agent, low — validate after alias and repair, before the tool runs; needs 0360)*
 - [x] 0370 Refreshable tool sources for the agent, including MCP *(backend, agent, settings, medium — generation tokens and liveness; MCP client with per-server trust and approval; needs 0339)*
+
+### Review follow-ups (2026-12-14, tasks 0405–0407)
+
+From the second architecture review of the agent cluster. Its other candidates are done (3, as
+0403; 1 mostly, as 0402) or deferred (4, an image-generation crate: 3.8k lines of transport, but
+nothing is churning there yet).
+
+- [ ] 0405 Absorb the turn shell into `AgentSession::run` *(backend, agent, medium — one event mapper and neutral turn result instead of two ~150-line host shells; a third host, the CLI, inherits it; needs 0381, 0401)*
+- [ ] 0406 Compaction: one "summarised N messages" wording and count *(backend, agent, low — what 0402 left; needs 0402)*
+- [ ] 0407 Local-server discovery through the probe transport seam *(backend, llm, low — `detect()` stops building its own reqwest client, so it is testable with the existing fake)*
