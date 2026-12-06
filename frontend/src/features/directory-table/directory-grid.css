@@ -212,7 +212,7 @@
 
 .fm-timeline-option[aria-pressed="true"],
 .fm-timeline-chip[aria-current="true"] {
-  background: var(--fm-cursor-row-bg, var(--fm-accent));
+  background: var(--fm-cursor-row-background, var(--fm-accent));
   color: var(--fm-cursor-row-text, var(--fm-text));
 }
 
@@ -224,7 +224,7 @@
 .fm-timeline-option:focus-visible,
 .fm-timeline-step:focus-visible,
 .fm-timeline-chip:focus-visible {
-  outline: 2px solid var(--fm-focus, currentColor);
+  outline: 2px solid var(--fm-focus-ring, currentColor);
   outline-offset: 1px;
 }
 
