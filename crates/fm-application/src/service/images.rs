@@ -16,9 +16,10 @@ impl FileManagerService {
     ) -> Result<fm_transport_dto::ImageBatchDto, ApplicationError> {
         let endpoint = self
             .llm_profiles
-            .image_request(crate::llm_profiles::LlmRole::Image)
+            .image_request(crate::agent::llm_profiles::LlmRole::Image)
             .await?;
-        let provider = crate::image_generation_transport::ImageEndpointTransport::new(endpoint);
+        let provider =
+            crate::agent::image_generation_transport::ImageEndpointTransport::new(endpoint);
         Ok(self
             .image_generation
             .generate(&provider, &self.providers, request)
@@ -37,7 +38,7 @@ impl FileManagerService {
             .image_prompts
             .list()?
             .into_iter()
-            .map(crate::image_prompts::to_dto)
+            .map(crate::agent::image_prompts::to_dto)
             .collect())
     }
 
@@ -50,9 +51,9 @@ impl FileManagerService {
         &self,
         prompt: fm_transport_dto::ImagePromptDto,
     ) -> Result<fm_transport_dto::ImagePromptDto, ApplicationError> {
-        Ok(crate::image_prompts::to_dto(
+        Ok(crate::agent::image_prompts::to_dto(
             self.image_prompts
-                .save(crate::image_prompts::from_dto(prompt))?,
+                .save(crate::agent::image_prompts::from_dto(prompt))?,
         ))
     }
 
@@ -83,7 +84,7 @@ impl FileManagerService {
         generation_id: Uuid,
         image_id: Uuid,
         original: bool,
-    ) -> Result<crate::image_generation::ImageBytes, ApplicationError> {
+    ) -> Result<crate::agent::image_generation::ImageBytes, ApplicationError> {
         self.image_generation
             .bytes(generation_id, image_id, original)
             .ok_or(ApplicationError::NotFound)

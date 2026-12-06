@@ -78,49 +78,44 @@ use fm_vfs_local::LocalFileSystemProvider;
 use uuid::Uuid;
 
 use crate::DirectoryService;
-use crate::action::ActionRegistry;
-use crate::action_invoker::ActionInvoker;
-use crate::checksum_coordinator::ChecksumCoordinator;
-use crate::connection_facade::ConnectionFacade;
-use crate::content_streaming;
-use crate::disk_usage_coordinator::DiskUsageCoordinator;
+use crate::agent::llm_profiles::{LlmHostPolicy, LlmProfileService};
+use crate::agent::llm_profiles::{
+    disposition_from_dto, draft_from_dto, locality_to_dto, model_limits_to_dto,
+    preset_to_profile_dto, profile_to_dto, profile_to_export_dto, role_from_dto,
+    role_input_from_dto, test_result_to_dto,
+};
 use crate::document_conversion::DocumentConversionService;
 use crate::document_summary::{
     DocumentSummaryCapability, DocumentSummaryCoordinator, SummaryContext,
     UnavailableDocumentSummaryCapability,
 };
-use crate::docx_preview::DocxPreviewService;
 use crate::error::ApplicationError;
-use crate::file_diff::FileDiffService;
-use crate::file_editor::FileEditorService;
+use crate::files::disk_usage_coordinator::DiskUsageCoordinator;
+use crate::files::file_diff::FileDiffService;
+use crate::files::file_editor::FileEditorService;
+use crate::files::search_comparison_coordinator::SearchComparisonCoordinator;
 use crate::knowledge_release::KnowledgeReleaseAccess;
 use crate::knowledge_search::{
     KnowledgeRetrievalCapability, UnavailableKnowledgeRetrievalCapability,
 };
 use crate::knowledge_service::KnowledgeService;
-use crate::llm_profiles::{LlmHostPolicy, LlmProfileService};
-use crate::llm_profiles::{
-    disposition_from_dto, draft_from_dto, locality_to_dto, model_limits_to_dto,
-    preset_to_profile_dto, profile_to_dto, profile_to_export_dto, role_from_dto,
-    role_input_from_dto, test_result_to_dto,
-};
-use crate::operation_history::{ApplicationOperationObserver, OperationHistory};
-use crate::operation_planner::OperationPlanner;
-use crate::operations_coordinator::OperationsCoordinator;
-use crate::operations_coordinator::map_scheduler_error;
-use crate::platform_mapping::{
-    self, action_capabilities_for_runtime, discover_system_locations, discover_volumes,
-    map_platform_error, runtime_capabilities_dto, runtime_capabilities_dto_with_semantic,
-    volume_capacity,
-};
-use crate::plugin_manager::PluginManager;
-use crate::pptx_preview::PptxPreviewService;
+use crate::media::content_streaming;
+use crate::media::docx_preview::DocxPreviewService;
+use crate::media::pptx_preview::PptxPreviewService;
+use crate::media::sqlite_view::SqliteViewService;
+use crate::media::structured_view::StructuredViewService;
+use crate::media::thumbnails::ThumbnailService;
+use crate::operations::checksum_coordinator::ChecksumCoordinator;
+use crate::operations::operation_history::{ApplicationOperationObserver, OperationHistory};
+use crate::operations::operation_planner::OperationPlanner;
+use crate::operations::operations_coordinator::OperationsCoordinator;
+use crate::operations::operations_coordinator::map_scheduler_error;
 use crate::rag::{
     RagCoordinator, RagRetrievalCapability, SemanticRagRetrievalCapability,
     UnavailableRagRetrievalCapability,
 };
-use crate::remote_terminal::RemoteTerminalService;
-use crate::search_comparison_coordinator::SearchComparisonCoordinator;
+use crate::remote::connection_facade::ConnectionFacade;
+use crate::remote::remote_terminal::RemoteTerminalService;
 use crate::semantic::{
     DocumentIngestion, SemanticCapability, SemanticError, SemanticHealth, SemanticIngestionJob,
     SemanticJobId, SemanticOperationId, SemanticProgressEvent, SemanticQuery, SemanticScope,
@@ -154,10 +149,15 @@ use crate::semantic_ocr::{
     UnavailableOcrExecutableProbe,
 };
 use crate::service_config::ServiceConfig;
-use crate::settings_mapping::{settings_from_dto, settings_to_dto};
-use crate::sqlite_view::SqliteViewService;
-use crate::structured_view::StructuredViewService;
-use crate::thumbnails::ThumbnailService;
+use crate::settings::action::ActionRegistry;
+use crate::settings::action_invoker::ActionInvoker;
+use crate::settings::platform_mapping::{
+    self, action_capabilities_for_runtime, discover_system_locations, discover_volumes,
+    map_platform_error, runtime_capabilities_dto, runtime_capabilities_dto_with_semantic,
+    volume_capacity,
+};
+use crate::settings::plugin_manager::PluginManager;
+use crate::settings::settings_mapping::{settings_from_dto, settings_to_dto};
 use crate::workspace::{JsonFileWorkspaceRepository, WorkspaceService, WorkspaceSummary};
 use fm_llm::ReqwestLlmProbeTransport;
 
@@ -199,25 +199,25 @@ pub struct FileManagerService {
     workspaces: WorkspaceService<JsonFileWorkspaceRepository>,
     connections: ConnectionFacade,
     llm_profiles: LlmProfileService,
-    file_assistant: crate::file_assistant::FileAssistantService,
-    chat: crate::chat::ChatService,
-    terminal_sessions: crate::terminal_assist::Sessions,
+    file_assistant: crate::agent::file_assistant::FileAssistantService,
+    chat: crate::agent::chat::ChatService,
+    terminal_sessions: crate::agent::terminal_assist::Sessions,
     /// File changes waiting for the person's answer, for the chat and the terminal (task 0371).
-    file_approvals: crate::agent_host::ApprovalBroker,
+    file_approvals: crate::agent::agent_host::ApprovalBroker,
     /// The background processes the assistants started (task 0392), stopped with the service.
-    agent_processes: crate::agent_host::ProcessTable,
+    agent_processes: crate::agent::agent_host::ProcessTable,
     /// What the person allowed for the file changes of each chat conversation (task 0371).
-    chat_grants: crate::agent_host::ConversationGrants,
+    chat_grants: crate::agent::agent_host::ConversationGrants,
     /// The MCP servers of the agent and their tools (task 0370).
-    mcp: Arc<crate::mcp::McpManager>,
+    mcp: Arc<crate::agent::mcp::McpManager>,
     /// Skill headers remembered between agent requests (task 0339).
     skill_index: Arc<fm_agent::SkillIndex>,
-    notes: crate::notes::NotesService,
-    chat_conversations: crate::chat_conversations::ChatConversationService,
-    image_prompts: crate::image_prompts::ImagePromptService,
-    toolbar_layout: crate::toolbar_layout::ToolbarLayoutService,
-    image_generation: crate::image_generation::ImageGenerationService,
-    onedrive: crate::onedrive::OneDriveAuthorizationService<JsonFileConnectionRepository>,
+    notes: crate::agent::notes::NotesService,
+    chat_conversations: crate::agent::chat_conversations::ChatConversationService,
+    image_prompts: crate::agent::image_prompts::ImagePromptService,
+    toolbar_layout: crate::settings::toolbar_layout::ToolbarLayoutService,
+    image_generation: crate::agent::image_generation::ImageGenerationService,
+    onedrive: crate::remote::onedrive::OneDriveAuthorizationService<JsonFileConnectionRepository>,
     remote_terminals: RemoteTerminalService,
     directories: DirectoryService,
     editor: FileEditorService,
@@ -236,21 +236,21 @@ pub struct FileManagerService {
     providers: ProviderRegistry,
     archive_provider: Arc<ArchiveFileSystemProvider>,
     events: EventBus,
-    cleanup_jobs: crate::watched_folders::CleanupJobs,
+    cleanup_jobs: crate::files::watched_folders::CleanupJobs,
     settings_store: SettingsStore,
     settings: Arc<Mutex<Settings>>,
     plugin_manager: PluginManager,
     operations: Arc<OperationsCoordinator>,
-    folder_filing: Arc<crate::folder_filing::FolderFiling>,
-    transfer_recovery: crate::transfer_recovery::TransferRecoveryCoordinator,
+    folder_filing: Arc<crate::files::folder_filing::FolderFiling>,
+    transfer_recovery: crate::operations::transfer_recovery::TransferRecoveryCoordinator,
     action_invoker: ActionInvoker,
     search_comparison: SearchComparisonCoordinator,
-    file_tags: Arc<crate::file_tags::FileTagStore>,
+    file_tags: Arc<crate::files::file_tags::FileTagStore>,
     checksums: ChecksumCoordinator,
-    music_duplicates: crate::music_duplicates::MusicDuplicateCoordinator,
-    link_doctor: crate::link_doctor::LinkDoctorCoordinator,
-    snapshots: crate::snapshots::SnapshotCoordinator,
-    map_tiles: crate::map_tiles::MapTileService,
+    music_duplicates: crate::files::music_duplicates::MusicDuplicateCoordinator,
+    link_doctor: crate::files::link_doctor::LinkDoctorCoordinator,
+    snapshots: crate::files::snapshots::SnapshotCoordinator,
+    map_tiles: crate::media::map_tiles::MapTileService,
     disk_usage: DiskUsageCoordinator,
     thumbnails: ThumbnailService,
     semantic: SemanticService,
@@ -292,7 +292,9 @@ impl FileManagerService {
     /// bar; any other text, or an unknown variable, comes back unchanged.
     #[must_use]
     pub fn expand_environment_path(&self, input: &str) -> String {
-        crate::path_expansion::expand_leading_variable(input, |name| std::env::var(name).ok())
+        crate::files::path_expansion::expand_leading_variable(input, |name| {
+            std::env::var(name).ok()
+        })
     }
 
     /// Builds a service for the given host runtime with the default (fallback)
@@ -324,7 +326,9 @@ impl FileManagerService {
             search_accelerator,
         } = config;
         // What the agents changed stays next to the settings, so a rewind survives a restart.
-        crate::agent_host::persist_checkpoints_in(settings_directory.join("agent-checkpoints"));
+        crate::agent::agent_host::persist_checkpoints_in(
+            settings_directory.join("agent-checkpoints"),
+        );
         let fresh_install =
             [&workspace_directory, &settings_directory]
                 .into_iter()
@@ -388,22 +392,22 @@ impl FileManagerService {
                 providers.ssh_connections.clone(),
             ),
             llm_profiles: llm_profiles.clone(),
-            file_assistant: crate::file_assistant::FileAssistantService::default(),
-            chat: crate::chat::ChatService::default(),
-            terminal_sessions: crate::terminal_assist::Sessions::persistent(
+            file_assistant: crate::agent::file_assistant::FileAssistantService::default(),
+            chat: crate::agent::chat::ChatService::default(),
+            terminal_sessions: crate::agent::terminal_assist::Sessions::persistent(
                 settings_store
                     .directory()
-                    .join(crate::terminal_assist::SAVED_SESSIONS_DIRECTORY),
+                    .join(crate::agent::terminal_assist::SAVED_SESSIONS_DIRECTORY),
             ),
-            file_approvals: crate::agent_host::ApprovalBroker::default(),
-            agent_processes: crate::agent_host::ProcessTable::default(),
-            chat_grants: crate::agent_host::ConversationGrants::default(),
-            mcp: Arc::new(crate::mcp::McpManager::new(credentials.clone())),
+            file_approvals: crate::agent::agent_host::ApprovalBroker::default(),
+            agent_processes: crate::agent::agent_host::ProcessTable::default(),
+            chat_grants: crate::agent::agent_host::ConversationGrants::default(),
+            mcp: Arc::new(crate::agent::mcp::McpManager::new(credentials.clone())),
             skill_index: Arc::new(fm_agent::SkillIndex::new()),
             chat_conversations: stores.chat_conversations,
             image_prompts: stores.image_prompts,
             toolbar_layout: stores.toolbar_layout,
-            image_generation: crate::image_generation::ImageGenerationService::new(),
+            image_generation: crate::agent::image_generation::ImageGenerationService::new(),
             onedrive: connections.onedrive,
             remote_terminals,
             directories: operations.directories.clone(),
@@ -427,7 +431,7 @@ impl FileManagerService {
             pptx_preview: PptxPreviewService::new(registry.clone()),
             structured_view: StructuredViewService::new(registry.clone()),
             sqlite_view: SqliteViewService::new(registry.clone()),
-            notes: crate::notes::NotesService::new(
+            notes: crate::agent::notes::NotesService::new(
                 registry.clone(),
                 settings.clone(),
                 settings_store.clone(),
@@ -435,11 +439,11 @@ impl FileManagerService {
                     // A server guesses no folder on its host; the person chooses one.
                     RuntimeKindDto::BrowserServer => None,
                     RuntimeKindDto::Tauri | RuntimeKindDto::Mock => {
-                        crate::notes::NotesService::desktop_suggested_root()
+                        crate::agent::notes::NotesService::desktop_suggested_root()
                     }
                 },
             ),
-            folder_filing: Arc::new(crate::folder_filing::FolderFiling::new(
+            folder_filing: Arc::new(crate::files::folder_filing::FolderFiling::new(
                 settings_store.clone(),
                 registry.clone(),
                 operations.directories,
@@ -449,12 +453,12 @@ impl FileManagerService {
             )),
             archive_provider: providers.archive,
             providers: providers.registry,
-            cleanup_jobs: crate::watched_folders::CleanupJobs::default(),
-            map_tiles: crate::map_tiles::MapTileService::new(settings.clone()),
+            cleanup_jobs: crate::files::watched_folders::CleanupJobs::default(),
+            map_tiles: crate::media::map_tiles::MapTileService::new(settings.clone()),
             thumbnails: ThumbnailService::new(settings_directory.join("thumbnails")),
-            music_duplicates: crate::music_duplicates::MusicDuplicateCoordinator::default(),
-            link_doctor: crate::link_doctor::LinkDoctorCoordinator::default(),
-            snapshots: crate::snapshots::SnapshotCoordinator::default(),
+            music_duplicates: crate::files::music_duplicates::MusicDuplicateCoordinator::default(),
+            link_doctor: crate::files::link_doctor::LinkDoctorCoordinator::default(),
+            snapshots: crate::files::snapshots::SnapshotCoordinator::default(),
             transfer_recovery: operations.transfer_recovery,
             operations: operations.operations,
             file_tags: operations.file_tags,
@@ -576,11 +580,11 @@ fn uninstall_candidate_dto(
     })
 }
 
-fn chat_skill_scope(access: &SemanticAccessContext) -> crate::agent_host::SkillScope {
+fn chat_skill_scope(access: &SemanticAccessContext) -> crate::agent::agent_host::SkillScope {
     if matches!(access, SemanticAccessContext::Host) {
-        crate::agent_host::SkillScope::HostWide
+        crate::agent::agent_host::SkillScope::HostWide
     } else {
-        crate::agent_host::SkillScope::WorkingFolder
+        crate::agent::agent_host::SkillScope::WorkingFolder
     }
 }
 
@@ -624,9 +628,9 @@ mod tests {
 
     use fm_platform::PlatformCapabilities;
 
-    use crate::content_streaming::MAX_RANGE_LENGTH;
-    use crate::file_editor::MAX_EDITABLE_FILE_BYTES;
-    use crate::platform_mapping::detect_platform;
+    use crate::files::file_editor::MAX_EDITABLE_FILE_BYTES;
+    use crate::media::content_streaming::MAX_RANGE_LENGTH;
+    use crate::settings::platform_mapping::detect_platform;
 
     fn service() -> (tempfile::TempDir, FileManagerService) {
         let dir = tempfile::tempdir().expect("must create a temp dir");
@@ -1105,7 +1109,8 @@ mod tests {
             .transition(fm_operations::OperationState::Planning)
             .expect("queued operation starts planning");
         std::fs::write(
-            settings_directory.join(crate::operation_history::OPERATION_HISTORY_FILE_NAME),
+            settings_directory
+                .join(crate::operations::operation_history::OPERATION_HISTORY_FILE_NAME),
             serde_json::to_vec(&vec![operation]).expect("history serializes"),
         )
         .expect("must write persisted history");
@@ -1335,17 +1340,17 @@ mod tests {
         path: &std::path::Path,
         range: Option<&str>,
         cap: Option<u64>,
-    ) -> (Option<crate::media_stream::ByteSpan>, u64, Vec<u8>) {
+    ) -> (Option<crate::media::media_stream::ByteSpan>, u64, Vec<u8>) {
         use tokio::io::AsyncReadExt;
         let outcome = service
-            .open_media_range(crate::media_stream::MediaRangeRequest {
+            .open_media_range(crate::media::media_stream::MediaRangeRequest {
                 location: location_dto_for(path).into(),
                 range_header: range.map(str::to_owned),
                 max_response_bytes: cap,
             })
             .await
             .expect("media request must open");
-        let crate::media_stream::MediaOutcome::Content(mut content) = outcome else {
+        let crate::media::media_stream::MediaOutcome::Content(mut content) = outcome else {
             panic!("expected content");
         };
         let mut bytes = Vec::new();
@@ -1395,7 +1400,7 @@ mod tests {
         let target = dir.path().join("song.mp3");
         std::fs::write(&target, b"0123456789").expect("write fixture file");
         let outcome = service
-            .open_media_range(crate::media_stream::MediaRangeRequest {
+            .open_media_range(crate::media::media_stream::MediaRangeRequest {
                 location: location_dto_for(&target).into(),
                 range_header: Some("bytes=10-".to_owned()),
                 max_response_bytes: None,
@@ -1404,7 +1409,7 @@ mod tests {
             .expect("request resolves");
         assert!(matches!(
             outcome,
-            crate::media_stream::MediaOutcome::Unsatisfiable { total_size: 10 }
+            crate::media::media_stream::MediaOutcome::Unsatisfiable { total_size: 10 }
         ));
     }
 
@@ -1552,7 +1557,7 @@ mod tests {
         let (dir, service) = service();
         let oversized = dir.path().join("oversized.xls");
         let file = std::fs::File::create(&oversized).expect("create oversized workbook");
-        file.set_len(crate::structured_view::WORKBOOK_SOURCE_BYTES + 1)
+        file.set_len(crate::media::structured_view::WORKBOOK_SOURCE_BYTES + 1)
             .expect("size oversized workbook");
         let source_fallback = service
             .open_structured_view(fm_transport_dto::OpenStructuredViewRequestDto {
@@ -2366,7 +2371,7 @@ mod tests {
                     ..
                 } => (
                     scan_id,
-                    crate::disk_usage::node_from_event_tree(tree),
+                    crate::files::disk_usage::node_from_event_tree(tree),
                     is_complete,
                 ),
                 BackendEventPayload::DiskUsageFinalizing {

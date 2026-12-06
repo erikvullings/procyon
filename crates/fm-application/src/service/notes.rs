@@ -16,7 +16,7 @@ impl FileManagerService {
         self.notes
             .set_root(request.location.into())
             .await
-            .map_err(crate::notes::notes_error)
+            .map_err(crate::agent::notes::notes_error)
     }
 
     /// Searches the notes folder: through its semantic index when a workspace's consent covers
@@ -30,7 +30,7 @@ impl FileManagerService {
             .notes
             .store()
             .await
-            .map_err(crate::notes::notes_error)?;
+            .map_err(crate::agent::notes::notes_error)?;
         let semantic = self
             .notes_index(access, request.workspace_id, store.root())
             .await;
@@ -40,7 +40,7 @@ impl FileManagerService {
                 &store,
                 semantic
                     .as_ref()
-                    .map(|index| index as &dyn crate::notes::SemanticNotes),
+                    .map(|index| index as &dyn crate::agent::notes::SemanticNotes),
                 &request,
             )
             .await)
@@ -55,11 +55,11 @@ impl FileManagerService {
             .notes
             .store()
             .await
-            .map_err(crate::notes::notes_error)?;
+            .map_err(crate::agent::notes::notes_error)?;
         let location = store
             .locate(&request.path)
             .await
-            .map_err(crate::notes::notes_error)?;
+            .map_err(crate::agent::notes::notes_error)?;
         let path = store.path_of(&location).await.unwrap_or(request.path);
         let loaded = self
             .editor
@@ -96,16 +96,16 @@ impl FileManagerService {
         &'a self,
         access: &'a SemanticAccessContext,
         workspace_id: Option<uuid::Uuid>,
-    ) -> crate::notes::AssistantNotes<'a> {
+    ) -> crate::agent::notes::AssistantNotes<'a> {
         let store = self.notes.store().await.ok();
         let semantic = match &store {
             Some(store) => self
                 .notes_index(access, workspace_id, store.root())
                 .await
-                .map(|index| Box::new(index) as Box<dyn crate::notes::SemanticNotes + 'a>),
+                .map(|index| Box::new(index) as Box<dyn crate::agent::notes::SemanticNotes + 'a>),
             None => None,
         };
-        crate::notes::AssistantNotes { store, semantic }
+        crate::agent::notes::AssistantNotes { store, semantic }
     }
 
     /// The notes folder's semantic index for a workspace's consent; `None` without a workspace.
@@ -114,9 +114,9 @@ impl FileManagerService {
         access: &'a SemanticAccessContext,
         workspace_id: Option<uuid::Uuid>,
         folder: &Location,
-    ) -> Option<crate::notes::KnowledgeNotesIndex<'a>> {
+    ) -> Option<crate::agent::notes::KnowledgeNotesIndex<'a>> {
         let workspace_id = self.semantic_workspace_uuid(workspace_id?).await;
-        Some(crate::notes::KnowledgeNotesIndex {
+        Some(crate::agent::notes::KnowledgeNotesIndex {
             knowledge: &self.knowledge,
             library: self.semantic_library().await,
             access,

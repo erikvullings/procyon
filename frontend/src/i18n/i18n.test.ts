@@ -379,7 +379,10 @@ describe('i18n', () => {
 
 describe('core action titles', () => {
   const source = readFileSync(
-    join(dirname(fileURLToPath(import.meta.url)), '../../../crates/fm-application/src/action.rs'),
+    join(
+      dirname(fileURLToPath(import.meta.url)),
+      '../../../crates/fm-application/src/settings/action.rs',
+    ),
     'utf8',
   );
   const coreIds = [

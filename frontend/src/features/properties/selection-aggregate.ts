@@ -13,7 +13,7 @@ export interface SelectionAggregate {
 }
 
 /** Sums size and partitions by kind across the given entries, mirroring the backend's
- * `aggregate_totals` (`crates/fm-application/src/directory.rs`) and the frontend's
+ * `aggregate_totals` (`crates/fm-application/src/files/directory.rs`) and the frontend's
  * `listingSummary` (`frontend/src/features/panes/pane.ts`) kind-partitioning shape. */
 export function computeSelectionAggregate(entries: readonly EntrySummary[]): SelectionAggregate {
   let fileCount = 0;

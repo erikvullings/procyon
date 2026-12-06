@@ -7,8 +7,8 @@ use fm_transport_dto::{ApplicationErrorCode, ApplicationErrorDto};
 use fm_vfs::VfsError;
 use uuid::Uuid;
 
-use crate::image_generation::ImageGenerationError;
-use crate::llm_profiles::LlmProfileError;
+use crate::agent::image_generation::ImageGenerationError;
+use crate::agent::llm_profiles::LlmProfileError;
 use crate::rejection::{Rejection, reason};
 use crate::workspace::WorkspaceError;
 use fm_knowledge::KnowledgeError;

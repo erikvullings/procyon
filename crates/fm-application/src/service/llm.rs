@@ -94,9 +94,9 @@ impl FileManagerService {
         &self,
         base_url: &str,
     ) -> Result<LlmEndpointLocalityDto, ApplicationError> {
-        Ok(locality_to_dto(crate::llm_profiles::classify_endpoint(
-            base_url,
-        )?))
+        Ok(locality_to_dto(
+            crate::agent::llm_profiles::classify_endpoint(base_url)?,
+        ))
     }
 
     /// Lists the role bindings (chat, embeddings).

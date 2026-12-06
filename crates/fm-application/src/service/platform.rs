@@ -41,14 +41,14 @@ impl FileManagerService {
         &self,
         locations: &[Location],
     ) -> Result<bool, ApplicationError> {
-        crate::os_file_clipboard::write(self.runtime, &self.platform, locations).await
+        crate::files::os_file_clipboard::write(self.runtime, &self.platform, locations).await
     }
 
     /// Reads the local files referenced on the operating system's clipboard,
     /// e.g. copied in Finder or Explorer (task 0247). Empty when the host has
     /// no OS file clipboard or the clipboard holds no files.
     pub async fn read_os_clipboard_files(&self) -> Result<Vec<Location>, ApplicationError> {
-        crate::os_file_clipboard::read(self.runtime, &self.platform).await
+        crate::files::os_file_clipboard::read(self.runtime, &self.platform).await
     }
 
     /// Names of a planned copy/move's sources that already exist in its destination, so the
@@ -57,7 +57,7 @@ impl FileManagerService {
         &self,
         request: fm_transport_dto::TransferConflictsRequestDto,
     ) -> Result<fm_transport_dto::TransferConflictsDto, ApplicationError> {
-        crate::transfer_conflicts::transfer_conflicts(&self.providers, request).await
+        crate::operations::transfer_conflicts::transfer_conflicts(&self.providers, request).await
     }
 
     /// Lists the link kinds that can be created for `target` inside the
@@ -67,7 +67,7 @@ impl FileManagerService {
         &self,
         request: LinkOptionsRequestDto,
     ) -> Result<LinkOptionsDto, ApplicationError> {
-        crate::link_operation::link_options(
+        crate::files::link_operation::link_options(
             &self.providers,
             &self.platform,
             &request.target.into(),
@@ -82,7 +82,7 @@ impl FileManagerService {
         &self,
         request: fm_transport_dto::ResolveLinkTargetRequestDto,
     ) -> Result<fm_transport_dto::EntrySummaryDto, ApplicationError> {
-        crate::link_operation::resolve_link_target(&self.providers, &request.location.into())
+        crate::files::link_operation::resolve_link_target(&self.providers, &request.location.into())
             .await
             .map(fm_transport_dto::EntrySummaryDto::from)
     }
