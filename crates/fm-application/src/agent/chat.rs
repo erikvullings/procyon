@@ -146,7 +146,7 @@ const TITLE_SYSTEM_PROMPT: &str = "You name conversations. Reply with a title of
 /// fails or answers nothing usable, the first line of the question stands in.
 async fn conversation_title(
     generator: &impl ChatGenerator,
-    conversation: &crate::chat_conversations::ChatConversation,
+    conversation: &crate::agent::chat_conversations::ChatConversation,
 ) -> String {
     let question = conversation
         .messages
