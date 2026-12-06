@@ -1338,6 +1338,10 @@ export const pt = {
     granularity_year: 'Ano',
     axis_modified: 'Modificado',
     axis_created: 'Criado',
+    axis_taken: 'Tirada',
+    calendar: 'Calendário',
+    previousMonth: 'Mês anterior',
+    nextMonth: 'Mês seguinte',
   },
   imageMeta: {
     size: 'Tamanho',

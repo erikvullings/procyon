@@ -841,6 +841,43 @@ describe('Pane photo mode toggle', () => {
   });
 });
 
+describe('Pane photo mode keyboard order (task 0313)', () => {
+  // Pane order: a (Aug 3), b (Aug 5), c (Aug 3). Photo mode shows b first, then a, c.
+  const dated: readonly EntrySummary[] = ['a', 'b', 'c'].map((name, index) => ({
+    ...(entries[0] as EntrySummary),
+    id: name as EntryId,
+    name: `${name}.png`,
+    extension: 'png',
+    location: { providerId: 'file', uri: `file:///home/erik/${name}.png` },
+    modifiedAt: index === 1 ? '2026-08-05T09:00:00.000Z' : '2026-08-03T09:00:00.000Z',
+  }));
+
+  function keys(cursorIndex: number, ...pressed: string[]) {
+    const onSelectionAction = vi.fn();
+    mount(attrs({ viewMode: 'grid', entries: dated, cursorIndex, onSelectionAction }));
+    root.querySelector<HTMLButtonElement>('.fm-pane-photo-mode')?.click();
+    m.redraw.sync();
+    const pane = root.querySelector<HTMLElement>('.fm-pane');
+    for (const key of pressed) {
+      pane?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    }
+    return onSelectionAction.mock.calls.map(([action]) => action);
+  }
+
+  it('moves to the next tile on screen, not the next entry in pane order', () => {
+    // From b (index 1) the next tile is a (index 0); from a it is c (index 2).
+    expect(keys(1, 'ArrowDown')).toEqual([{ type: 'moveCursor', offset: -1 }]);
+    expect(keys(0, 'ArrowDown')).toEqual([{ type: 'moveCursor', offset: 2 }]);
+  });
+
+  it('Home and End go to the first and last tile on screen', () => {
+    expect(keys(0, 'Home', 'End')).toEqual([
+      { type: 'moveCursor', offset: 1 },
+      { type: 'moveCursor', offset: 2 },
+    ]);
+  });
+});
+
 describe('Pane grid view type-to-select and quick filter', () => {
   // task 0134: type-to-select and the quick filter are handled entirely at the pane level
   // (`onkeydown` on `.fm-pane`, and `attrs.filter` in the breadcrumb row) with no branch on

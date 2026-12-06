@@ -1,6 +1,6 @@
 # 0311 Gallery lightbox
 
-Status: in_progress
+Status: done
 Priority: low
 Subsystem: frontend
 Depends on: 0134
@@ -59,3 +59,4 @@ arrow keys, zoom, and minimal chrome. Great for curation and a big usability win
   Shift+F3 on an open plain viewer of the same file converts it in place. On macOS the function-key
   Ctrl layer (Ctrl+F3 = sort by name, bar included) now answers to physical Ctrl as well as Cmd.
   Not verified in Tauri.
+- 2026-12-06 erik: verified on Tauri; marked done.

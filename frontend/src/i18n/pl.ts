@@ -1335,6 +1335,10 @@ export const pl = {
     granularity_year: 'Rok',
     axis_modified: 'Zmodyfikowano',
     axis_created: 'Utworzono',
+    axis_taken: 'Wykonano',
+    calendar: 'Kalendarz',
+    previousMonth: 'Poprzedni miesiąc',
+    nextMonth: 'Następny miesiąc',
   },
   imageMeta: {
     size: 'Rozmiar',

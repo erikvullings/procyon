@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { EntrySummary } from '../../models';
-import { bucketEntriesByDate, layoutPhotoLines } from './photo-grouping';
+import {
+  bucketEntriesByDate,
+  bucketKeyOfDay,
+  displayStepOffset,
+  layoutPhotoLines,
+  occupiedDays,
+  timelineOrder,
+} from './photo-grouping';
 
 function entry(name: string, modifiedAt: string, createdAt?: string): EntrySummary {
   return {
@@ -187,5 +194,72 @@ describe('layoutPhotoLines', () => {
 
   it('returns an empty array for no entries', () => {
     expect(layoutPhotoLines([], 4)).toEqual([]);
+  });
+});
+
+describe('the taken axis (task 0313)', () => {
+  const taken: Record<string, string> = {
+    'a.png': '2026-07-01T23:30:00',
+    'b.png': '2026-07-02T00:10:00',
+  };
+  const lookup = (e: EntrySummary) => taken[e.name];
+
+  it('places entries by capture time, read as the camera clock', () => {
+    const entries = [
+      entry('a.png', '2026-08-10T09:00:00.000Z'),
+      entry('b.png', '2026-08-10T09:00:00.000Z'),
+    ];
+    const buckets = bucketEntriesByDate(entries, 'day', 'taken', lookup);
+    expect(buckets.map((b) => [b.key, b.indices])).toEqual([
+      ['2026-07-02', [1]],
+      ['2026-07-01', [0]],
+    ]);
+  });
+
+  it('falls back to the modification time without a capture time', () => {
+    const entries = [entry('c.png', '2026-08-10T09:00:00.000Z')];
+    expect(bucketEntriesByDate(entries, 'day', 'taken', lookup).map((b) => b.key)).toEqual([
+      '2026-08-10',
+    ]);
+    expect(bucketEntriesByDate(entries, 'day', 'taken').map((b) => b.key)).toEqual(['2026-08-10']);
+  });
+});
+
+describe('display order and calendar helpers (task 0313)', () => {
+  // Name order puts the days out of sequence: a=Aug 3, b=Aug 5, c=Aug 3, d=Aug 5.
+  const entries = [
+    entry('a.png', '2026-08-03T09:00:00.000Z'),
+    entry('b.png', '2026-08-05T09:00:00.000Z'),
+    entry('c.png', '2026-08-03T10:00:00.000Z'),
+    entry('d.png', '2026-08-05T10:00:00.000Z'),
+  ];
+
+  it('lists positions bucket by bucket, newest bucket first', () => {
+    expect(timelineOrder(entries, 'day', 'modified')).toEqual([1, 3, 0, 2]);
+  });
+
+  it('keeps parent-directory rows first', () => {
+    const withParent = [{ ...entry('..', '2026-01-01T00:00:00Z'), id: 'fm:parent:x' }, ...entries];
+    expect(timelineOrder(withParent, 'day', 'modified')).toEqual([0, 2, 4, 1, 3]);
+  });
+
+  it('turns display steps into pane-order offsets', () => {
+    const order = timelineOrder(entries, 'day', 'modified'); // [1, 3, 0, 2]
+    expect(displayStepOffset(order, 1, { steps: 1 })).toBe(2); // b -> d
+    expect(displayStepOffset(order, 3, { steps: 1 })).toBe(-3); // d -> a
+    expect(displayStepOffset(order, 2, { steps: 1 })).toBe(0); // already last
+    expect(displayStepOffset(order, 0, { steps: -10 })).toBe(1); // clamps to b
+    expect(displayStepOffset(order, 2, { edge: 'first' })).toBe(-1);
+    expect(displayStepOffset(order, 9, { steps: 1 })).toBeUndefined();
+  });
+
+  it('lists occupied days and maps a day to its bucket key', () => {
+    expect([...occupiedDays(entries, 'modified')].sort()).toEqual(['2026-08-03', '2026-08-05']);
+    expect(bucketKeyOfDay('2026-08-05', 'day')).toBe('2026-08-05');
+    expect(bucketKeyOfDay('2026-08-05', 'month')).toBe('2026-08');
+    expect(bucketKeyOfDay('2026-08-05', 'year')).toBe('2026');
+    expect(bucketKeyOfDay('2026-08-05', 'week')).toBe(
+      bucketEntriesByDate([entries[1] as EntrySummary], 'week', 'modified')[0]?.key,
+    );
   });
 });

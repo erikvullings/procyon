@@ -197,7 +197,8 @@
 
 .fm-timeline-option,
 .fm-timeline-step,
-.fm-timeline-chip {
+.fm-timeline-chip,
+.fm-timeline-day.is-occupied {
   padding: 2px 8px;
   border: 1px solid var(--fm-border);
   background: transparent;
@@ -211,7 +212,8 @@
 }
 
 .fm-timeline-option[aria-pressed="true"],
-.fm-timeline-chip[aria-current="true"] {
+.fm-timeline-chip[aria-current="true"],
+.fm-timeline-day[aria-current="true"] {
   background: var(--fm-cursor-row-background, var(--fm-accent));
   color: var(--fm-cursor-row-text, var(--fm-text));
 }
@@ -223,7 +225,8 @@
 
 .fm-timeline-option:focus-visible,
 .fm-timeline-step:focus-visible,
-.fm-timeline-chip:focus-visible {
+.fm-timeline-chip:focus-visible,
+.fm-timeline-day:focus-visible {
   outline: 2px solid var(--fm-focus-ring, currentColor);
   outline-offset: 1px;
 }
@@ -240,4 +243,49 @@
 .fm-timeline-chip {
   flex: 0 0 auto;
   white-space: nowrap;
+}
+
+/* Month grid under the bar: days with entries are buttons, the rest are inert. */
+.fm-timeline-calendar {
+  display: grid;
+  gap: 4px;
+  width: max-content;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--fm-border);
+  background: var(--fm-surface);
+}
+
+.fm-timeline-calendar-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.fm-timeline-calendar-title {
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+.fm-timeline-calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 2.2em);
+  gap: 2px;
+  text-align: center;
+}
+
+.fm-timeline-weekday {
+  opacity: 0.6;
+  font-size: 0.85em;
+}
+
+.fm-timeline-day {
+  padding: 2px 0;
+  color: var(--fm-text);
+  opacity: 0.45;
+}
+
+.fm-timeline-day.is-occupied {
+  opacity: 1;
+  font-weight: 600;
 }

@@ -1745,6 +1745,10 @@ export const nl = {
     granularity_year: 'Jaar',
     axis_modified: 'Gewijzigd',
     axis_created: 'Aangemaakt',
+    axis_taken: 'Opgenomen',
+    calendar: 'Kalender',
+    previousMonth: 'Vorige maand',
+    nextMonth: 'Volgende maand',
   },
   imageMeta: {
     size: 'Grootte',
