@@ -111,26 +111,33 @@
 
 /* Pushes the trailing actions (new chat, new tab, favourites) to the right edge, as in the
    breadcrumb bar. The current title grows into the space when the list is folded. */
-.fm-chat-toggle {
-  /* Header gap (4px) + button padding (4px) sit left of the chevron, so match them on the right. */
-  gap: var(--fm-space-3);
+/* The tooltip wrapper takes the space, so the trailing actions (new chat, new tab) stay at the right
+   edge, as in the breadcrumb bar; the title inside it shortens with an ellipsis. */
+.fm-chat-toggle-wrap {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
   margin-right: auto;
 }
 
-/* Equal gap on both sides of the chevron, so the toggle reads as one symmetric segment. */
+.fm-chat-toggle {
+  gap: var(--fm-space-2);
+  min-width: 0;
+  max-width: 100%;
+  color: var(--fm-text);
+  font-weight: 600;
+}
+
 .fm-chat-chevron {
   display: inline-flex;
   align-items: center;
+  flex: 0 0 auto;
   color: var(--fm-text-muted);
 }
 
 .fm-chat-current {
-  display: flex;
-  align-items: center;
-  flex: 1 1 auto;
   min-width: 0;
   overflow: hidden;
-  color: var(--fm-text-muted);
   text-overflow: ellipsis;
   white-space: nowrap;
 }

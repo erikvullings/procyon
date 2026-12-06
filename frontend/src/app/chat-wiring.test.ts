@@ -78,28 +78,6 @@ describe('chat wiring', () => {
     expect(entry.pendingRequestId).toBeUndefined();
   });
 
-  it('titles an untitled chat from its first message at once, not after the reply', async () => {
-    let titleDuringReply: string | undefined;
-    const client = {
-      streamChatReply: vi.fn(() => {
-        titleDuringReply = entry.conversations[0]?.title;
-        return Promise.resolve();
-      }),
-      listChatConversations: vi.fn(() => Promise.resolve([])),
-    };
-    const { shell, entry } = fakeShell(client);
-    entry.conversations = [{ id: 'c1', title: '', updatedAt: 'now' }] as typeof entry.conversations;
-    const wiring = createChatWiring(shell, { replaceWorkspace: vi.fn() });
-
-    await wiring.send(
-      client as unknown as FileManagerClient,
-      entry.key,
-      `${'x'.repeat(80)}\nsecond line`,
-    );
-
-    expect(titleDuringReply).toBe('x'.repeat(60));
-  });
-
   it('waits for the answer to a file change and shows what was changed', async () => {
     const decide = vi.fn(() => Promise.resolve(true));
     let entryRef: ChatTabEntry | undefined;

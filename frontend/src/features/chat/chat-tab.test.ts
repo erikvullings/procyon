@@ -76,6 +76,31 @@ describe('ChatTab header', () => {
     );
   }
 
+  it('reads Chat › <title> and opens the earlier conversations from the title', () => {
+    render();
+    const title = root.querySelector('.fm-chat-header .fm-chat-toggle') as HTMLButtonElement;
+    expect(root.querySelector('.fm-chat-header .fm-chat-title')?.textContent).toBe('Chat');
+    expect(title.textContent).toBe('Naming a folder');
+    expect(root.querySelector('.fm-chat-list')).toBeNull();
+    title.click();
+    render();
+    expect(root.querySelector('.fm-chat-list')?.textContent).toContain('Naming a folder');
+  });
+
+  it('shows the placeholder while a chat has no title yet', () => {
+    render({
+      entry: {
+        ...entry(),
+        conversations: [
+          { id: 'c1', title: '', updatedAt: '2026-11-15T09:00:00.000Z', messageCount: 4 },
+        ],
+      },
+    });
+    expect(root.querySelector('.fm-chat-header .fm-chat-current')?.textContent).toBe(
+      'Untitled chat',
+    );
+  });
+
   it('moves and extends the selection to the current chat line edges', () => {
     render();
     const input = root.querySelector('textarea') as HTMLTextAreaElement;

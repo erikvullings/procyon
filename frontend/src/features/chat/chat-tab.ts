@@ -673,28 +673,31 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
         m('header.fm-chat-header', [
           m('span.fm-chat-title', t('chat', 'title')),
           m('span.fm-chat-separator', { 'aria-hidden': 'true' }, chevronRightIcon({ size: 12 })),
-          m(
-            'button.btn-flat.fm-chat-chrome.fm-chat-toggle',
-            {
-              type: 'button',
-              'aria-expanded': String(listOpen),
-              'aria-controls': listOpen ? 'fm-chat-list' : undefined,
-              onclick: () => {
-                listOpen = !listOpen;
+          // Chat › <title>: the title opens the list of earlier conversations.
+          tooltip(
+            t('chat', 'conversations'),
+            m(
+              'button.btn-flat.fm-chat-chrome.fm-chat-toggle',
+              {
+                type: 'button',
+                'aria-expanded': String(listOpen),
+                'aria-controls': listOpen ? 'fm-chat-list' : undefined,
+                'aria-label': `${t('chat', 'conversations')}: ${current ?? t('chat', 'untitled')}`,
+                onclick: () => {
+                  listOpen = !listOpen;
+                },
               },
-            },
-            [
-              m(
-                'span.fm-chat-chevron',
-                { 'aria-hidden': 'true' },
-                listOpen ? chevronDownIcon({ size: 12 }) : chevronRightIcon({ size: 12 }),
-              ),
-              t('chat', 'conversations'),
-            ],
+              [
+                m('span.fm-chat-current', current ?? t('chat', 'untitled')),
+                m(
+                  'span.fm-chat-chevron',
+                  { 'aria-hidden': 'true' },
+                  listOpen ? chevronDownIcon({ size: 12 }) : chevronRightIcon({ size: 12 }),
+                ),
+              ],
+            ),
+            { class: 'fm-chat-toggle-wrap' },
           ),
-          !listOpen && current !== undefined
-            ? m('span.fm-chat-current', { title: current }, current)
-            : undefined,
           permissionPicker(attrs, pending),
           // The pane's trailing actions, in the same order as the image pane's: a new chat, the AI
           // settings, a new tab. The favourites menu the file panes carry means nothing here.
