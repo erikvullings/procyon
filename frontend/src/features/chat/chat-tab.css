@@ -17,6 +17,16 @@
 
 /* Same geometry and background as `.fm-breadcrumb-row`: one 20px row, a hairline below. */
 .fm-chat-header,
+.fm-chat-model {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--fm-text-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .fm-chat-status {
   display: flex;
   align-items: center;
@@ -282,17 +292,29 @@
 }
 
 .fm-chat-steps {
+  color: var(--fm-text-muted);
+  font-size: 0.8125rem;
+}
+
+.fm-chat-steps > summary {
+  cursor: pointer;
+  list-style: revert;
+  user-select: none;
+}
+
+.fm-chat-step-list {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0 0 0 1.25rem;
+  list-style: none;
 }
 
 .fm-chat-step {
-  border: 1px solid var(--fm-border);
-  border-radius: 999px;
-  color: var(--fm-text-muted);
-  font-size: 0.8125rem;
-  padding: 1px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* Replies sit on the plain background; no label, frame or card around them. */
@@ -531,4 +553,12 @@
 /* The composer is the anchor of its "/" and "@" menu. */
 .fm-chat-composer {
   position: relative;
+}
+
+.fm-chat-queued-hint {
+  align-self: center;
+  margin-right: var(--fm-space-2);
+  color: var(--fm-text-muted);
+  font-size: 11px;
+  white-space: nowrap;
 }

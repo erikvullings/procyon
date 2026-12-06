@@ -17,6 +17,7 @@ import {
 import {
   type ChatAttachment,
   type ChatTabEntry,
+  canQueueMessage,
   canSendMessage,
   chatFolderPaneId,
   chatPlacementPaneId,
@@ -153,6 +154,11 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
       entry.messages = [...conversation.messages];
       // The effort the conversation was last asked with (task 0361).
       entry.thinking = conversation.thinking ?? undefined;
+      // A conversation that ends on the person's message lost its reply (the app closed or crashed
+      // while it was written): say so, and offer Retry, instead of leaving it looking unanswered.
+      if (lastIsPersonsMessage(entry) && entry.pendingRequestId === undefined) {
+        entry.error = t('chat', 'interrupted');
+      }
     } catch {
       if (entry.conversationId === conversationId) entry.error = t('chat', 'loadFailed');
     }
@@ -375,7 +381,14 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     skill?: string,
   ): Promise<void> {
     const entry = entryOf(key);
-    if (entry === undefined || !canSendMessage(entry, draft)) return;
+    if (entry === undefined) return;
+    // While a reply is written the message waits for its end, as in the terminal's chat.
+    if (canQueueMessage(entry, draft)) {
+      entry.queued = { content: draft.trim(), ...(skill === undefined ? {} : { skill }) };
+      m.redraw();
+      return;
+    }
+    if (!canSendMessage(entry, draft)) return;
     const content = draft.trim();
     const context = contextForMessage(entry.attachments);
     entry.messages = [...entry.messages, { role: 'user', content, context }];
@@ -385,6 +398,15 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
       retry: false,
       ...(skill === undefined ? {} : { skill }),
     });
+  }
+
+  /** Hands a queued message back to the field (Esc), so it is not sent after the reply. */
+  function takeBackQueued(key: string): void {
+    const entry = entryOf(key);
+    if (entry?.queued === undefined) return;
+    entry.restoredDraft = entry.queued.content;
+    entry.queued = undefined;
+    m.redraw();
   }
 
   /** Asks again for the reply to the last message, after a failure. The message is not saved twice. */
@@ -525,6 +547,17 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
       }
     } finally {
       if (isCurrent()) finish();
+      // A message written meanwhile goes out after a reply that ended well; after a failure or a
+      // stop it returns to the field, to be sent or changed.
+      const waiting = entry.queued;
+      if (waiting !== undefined) {
+        entry.queued = undefined;
+        if (entry.failure === undefined && entry.error === undefined) {
+          void send(client, key, waiting.content, waiting.skill);
+        } else {
+          entry.restoredDraft = waiting.content;
+        }
+      }
       m.redraw();
       void refreshList(client, key);
     }
@@ -591,6 +624,11 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     entry.progress = undefined;
     entry.pendingRequestId = undefined;
     entry.streamedText = undefined;
+    // What was written meanwhile is not sent after a stopped reply; it goes back to the field.
+    if (entry.queued !== undefined) {
+      entry.restoredDraft = entry.queued.content;
+      entry.queued = undefined;
+    }
     m.redraw();
     void client.cancelChatReply(requestId).catch(() => undefined);
   }
@@ -811,6 +849,7 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     toggleAutoApprove,
     setThinking,
     setPermissionMode,
+    takeBackQueued,
     attachSelection,
     attachFileContents: (client: FileManagerClient, key: string) =>
       void attachFileContents(client, key),

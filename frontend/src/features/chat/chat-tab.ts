@@ -54,13 +54,16 @@ import {
   draftToMarkdown,
   markdownToDraft,
 } from './chat-input-lists';
+import { chatModelName } from './chat-model-name';
 import { parseSkillInvocation } from './chat-slash';
 import {
   type ChatAttachment,
   type ChatTabEntry,
+  canQueueMessage,
   canSendMessage,
   expandPastes,
   failureNeedsSettings,
+  groupSteps,
   isLongPaste,
   type PastedText,
   pastePlaceholder,
@@ -96,6 +99,8 @@ export interface ChatTabAttrs {
   readonly onRewind: (keep: number) => void;
   /** Sends the message; `skill` is the skill the message starts with, when it names one. */
   readonly onSend: (draft: string, skill?: string) => void;
+  /** Hands the message waiting for the reply back to the field (Esc). */
+  readonly onTakeBackQueued?: () => void;
   /** Loads the skills the "/" menu offers for the folder the chat follows. */
   readonly onLoadMenu?: () => void;
   readonly onStop: () => void;
@@ -144,6 +149,10 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
   let followReply = true;
   /** The "/" menu: the highlighted entry, and whether the person closed it with Escape. */
   let slashIndex = 0;
+  /** Which earlier message the arrow keys recalled (0 = the newest); unset while typing afresh. */
+  let recalled: number | undefined;
+  /** What was typed before the first recall, restored when the arrows come back past it. */
+  let draftBeforeRecall = '';
   let slashDismissed = false;
   /** Where the caret is in the draft, as the menu last saw it; the DOM caret lags a redraw. */
   let composerCaret = 0;
@@ -321,8 +330,73 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
     );
   };
 
+  /** The person's earlier messages in this conversation, newest first, without repeats in a row. */
+  const sentMessages = (entry: ChatTabEntry): string[] =>
+    entry.messages
+      .filter((message) => message.role === 'user')
+      .map((message) => message.content)
+      .reverse()
+      .filter((text, index, all) => text.trim() !== '' && text !== all[index - 1]);
+
+  /**
+   * ArrowUp on the first line steps back through earlier messages and ArrowDown on the last line
+   * forward again, ending on what was typed before; so a question can be sent once more, say to
+   * another model. Returns whether the key was used.
+   */
+  const recallMessage = (event: KeyboardEvent, attrs: ChatTabAttrs): boolean => {
+    if (event.shiftKey || event.altKey || event.ctrlKey || event.metaKey || event.isComposing)
+      return false;
+    const field = event.currentTarget as HTMLTextAreaElement;
+    if (field.selectionStart !== field.selectionEnd) return false;
+    const caret = field.selectionStart ?? 0;
+    const history = sentMessages(attrs.entry);
+    let next: number | undefined;
+    if (event.key === 'ArrowUp') {
+      if (draft.slice(0, caret).includes('\n')) return false;
+      next = recalled === undefined ? 0 : recalled + 1;
+      if (next >= history.length) return false;
+      if (recalled === undefined) draftBeforeRecall = draft;
+    } else if (event.key === 'ArrowDown') {
+      if (recalled === undefined || draft.slice(caret).includes('\n')) return false;
+      next = recalled === 0 ? undefined : recalled - 1;
+    } else {
+      return false;
+    }
+    event.preventDefault();
+    recalled = next;
+    const text = next === undefined ? draftBeforeRecall : (history[next] ?? '');
+    pastes = [];
+    // The caret goes to the start going back, so the next ArrowUp keeps stepping; to the end coming
+    // forward, so the next ArrowDown does.
+    applyDraftEdit({ text, caret: event.key === 'ArrowUp' ? 0 : text.length });
+    return true;
+  };
+
+  /**
+   * The tool calls of a reply, folded into one line ("Ran 9 tool calls") that opens to the list,
+   * where identical calls in a row count once, like Claude Code's.
+   */
+  const stepsView = (steps: readonly string[] | undefined): m.Children => {
+    if (steps === undefined || steps.length === 0) return undefined;
+    return m('details.fm-chat-steps', { 'aria-label': t('chat', 'steps') }, [
+      m(
+        'summary',
+        steps.length === 1
+          ? t('chat', 'stepsOne')
+          : t('chat', 'stepsMany', { count: String(steps.length) }),
+      ),
+      m(
+        'ul.fm-chat-step-list',
+        groupSteps(steps).map((step) =>
+          m('li.fm-chat-step', step.count > 1 ? `${step.text} ×${step.count}` : step.text),
+        ),
+      ),
+    ]);
+  };
+
   const submit = (attrs: ChatTabAttrs): void => {
-    if (!canSendMessage(attrs.entry, draft)) return;
+    if (!canSendMessage(attrs.entry, draft) && !canQueueMessage(attrs.entry, draft)) return;
+    recalled = undefined;
     const { skill, text } = parseSkillInvocation(
       draftToMarkdown(expandPastes(draft, pastes)),
       (attrs.entry.skills ?? []).map((item) => item.name),
@@ -581,6 +655,12 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
       const { entry } = attrs;
       const pending = entry.pendingRequestId !== undefined;
       const current = currentTitle(entry);
+      const modelName = chatModelName();
+      // A queued message that will not be sent comes back into the field.
+      if (entry.restoredDraft !== undefined) {
+        applyDraftEdit({ text: entry.restoredDraft, caret: entry.restoredDraft.length });
+        entry.restoredDraft = undefined;
+      }
       return m('section.fm-chat', [
         m('header.fm-chat-header', [
           m('span.fm-chat-title', t('chat', 'title')),
@@ -662,13 +742,7 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
               },
               entry.messages.map((message, index) =>
                 m(`.fm-chat-message.fm-chat-message-${message.role}`, [
-                  message.steps && message.steps.length > 0
-                    ? m(
-                        '.fm-chat-steps',
-                        { 'aria-label': t('chat', 'steps') },
-                        message.steps.map((step) => m('span.fm-chat-step', step)),
-                      )
-                    : undefined,
+                  stepsView(message.steps),
                   message.role === 'assistant'
                     ? reply(message.content)
                     : m('.fm-chat-text', markdownToDraft(message.content)),
@@ -681,13 +755,7 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
                   messageActions(attrs, message, index),
                 ]),
               ),
-              entry.steps && entry.steps.length > 0
-                ? m(
-                    '.fm-chat-steps',
-                    { 'aria-label': t('chat', 'steps') },
-                    entry.steps.map((step) => m('span.fm-chat-step', step)),
-                  )
-                : undefined,
+              stepsView(entry.steps),
               // What the reply changed, and what it waits to change (task 0371).
               entry.changes?.map((change) =>
                 m('details.fm-chat-change', [
@@ -804,7 +872,9 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
                     'aria-label': t('chat', 'placeholder'),
                     placeholder: t('chat', 'placeholder'),
                     value: draft,
-                    disabled: pending || entry.conversationId === undefined,
+                    // Typing stays possible while a reply is written (the question may be answered
+                    // next); only sending waits for the reply to end.
+                    disabled: entry.conversationId === undefined,
                     rows: 1,
                     oncreate: ({ dom }: VnodeDOM) => {
                       textarea = dom as HTMLTextAreaElement;
@@ -822,6 +892,7 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
                     oninput: (event: Event) => {
                       const field = event.target as HTMLTextAreaElement;
                       draft = field.value;
+                      recalled = undefined;
                       composerCaret = field.selectionStart ?? draft.length;
                       // A dash typed at the start of a line becomes a bullet, in place.
                       const bullet = convertTypedBullet(
@@ -869,6 +940,12 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
                           return;
                         }
                       }
+                      if (event.key === 'Escape' && attrs.entry.queued !== undefined) {
+                        event.preventDefault();
+                        attrs.onTakeBackQueued?.();
+                        return;
+                      }
+                      if (recallMessage(event, attrs)) return;
                       if (handleTextareaLineKey(event, event.currentTarget as HTMLTextAreaElement))
                         return;
                       if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
@@ -905,6 +982,9 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
                   }),
                   // Trailing controls: the send key is the Enter glyph; a microphone joins here later.
                   m('.fm-chat-composer-actions', [
+                    entry.queued === undefined
+                      ? undefined
+                      : m('span.fm-chat-queued-hint', t('terminal', 'composerQueued')),
                     pending
                       ? tooltip(
                           t('chat', 'stop'),
@@ -940,6 +1020,9 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
           attrs.followedFolder === undefined
             ? undefined
             : m('span.fm-chat-folder', { title: attrs.followedFolder }, attrs.followedFolder),
+          modelName === undefined
+            ? undefined
+            : m('span.fm-chat-model', { title: t('chat', 'modelTitle') }, modelName),
           ...attachCommands(attrs),
         ]),
       ]);

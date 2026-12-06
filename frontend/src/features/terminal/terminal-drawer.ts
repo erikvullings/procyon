@@ -37,6 +37,7 @@ import type {
 import { isThinkingEffort } from '../../models/llm-profile';
 import type { TerminalShellIntegration } from '../../models/settings';
 import { handleTextareaLineKey } from '../../utilities/textarea-line-key';
+import { chatModelName } from '../chat/chat-model-name';
 import { approvalBody, approvalQuestion } from '../file-approval/file-approval-card';
 import { parsePermissionMode, permissionModeLabel } from '../settings/agent-permission-mode';
 import { thinkingLabel } from '../settings/llm-role-management';
@@ -2544,11 +2545,15 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
     chatting: boolean,
   ): m.Children {
     const folder = attrs.location === undefined ? '' : folderLabel(attrs.location);
+    const model = chatting ? chatModelName() : undefined;
     return m('.fm-terminal-statusbar', [
       live !== undefined && chatting
         ? contextRow(live, composerLine(live.composer ?? ''))
         : // Isolated, so the right-to-left trick that ellipsises the start leaves the path as is.
           m('span.fm-terminal-status-folder', { title: folder }, m('bdi', folder)),
+      model !== undefined
+        ? m('span.fm-terminal-status-model', { title: t('chat', 'modelTitle') }, model)
+        : undefined,
       m('.fm-terminal-assist-buttons', [
         live !== undefined && assistantOn() ? assistActions(live, shown, chatting) : undefined,
         assistantOn() && attrs.location !== undefined && attrs.tabKey !== undefined

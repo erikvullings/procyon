@@ -8,6 +8,7 @@ import {
   contextForMessage,
   expandPastes,
   failureNeedsSettings,
+  groupSteps,
   isLongPaste,
   pastePlaceholder,
 } from './chat-tab-state';
@@ -96,5 +97,16 @@ describe('long pastes', () => {
     expect(expandPastes('only [4 lines pasted #2] left', pastes.slice(0, 1))).toBe(
       'only [4 lines pasted #2] left',
     );
+  });
+});
+
+describe('groupSteps', () => {
+  it('counts identical calls in a row once and keeps the order of the rest', () => {
+    expect(groupSteps(['Read a', 'Read a', 'Read a', 'Search b', 'Read a'])).toEqual([
+      { text: 'Read a', count: 3 },
+      { text: 'Search b', count: 1 },
+      { text: 'Read a', count: 1 },
+    ]);
+    expect(groupSteps([])).toEqual([]);
   });
 });
