@@ -1,6 +1,6 @@
 # 0374 fm-application deepening after the 2026-12 review
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend
 Depends on: none
@@ -21,4 +21,5 @@ structural follow-ups; it has no code of its own.
 - No behaviour change; `pnpm lint`, `cargo nextest run --workspace`, `pnpm api:check` stay green.
 
 ## Agent Notes
-- Created from the 2026-12-05 review; not started.
+- Created from the 2026-12-05 review.
+- 2026-12-06 claude: done. 0375-0382 are all done (PRs #152, #153, #155, #158, plus 0377/0380/0381 earlier). `lib.rs` declares 11 top-level modules instead of 114; the knowledge/semantic cluster is its own crate (`fm-knowledge`, with `fm-llm` beneath it), the facade delegates to `service/*.rs` builders and capability services, and incremental `cargo check -p fm-application` went from about 18 s to about 7 s. Left over, recorded in 0375/0376: six facade methods still at 26-30 lines, and `from_config` is 159 lines because of the flat struct literal.

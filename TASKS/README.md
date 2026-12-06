@@ -544,7 +544,7 @@ harness features that change things.
 
 **fm-application deepening** — no behaviour change.
 
-- [ ] 0374 fm-application deepening after the 2026-12 review *(parent — tracks 0375–0382)*
+- [x] 0374 fm-application deepening after the 2026-12 review *(parent — tracks 0375–0382)*
 - [x] 0375 Move logic and state out of the FileManagerService facade *(backend, high — RAG/summary/view logic and state into their coordinators)*
 - [x] 0376 Split FileManagerService::from_config into per-area builders *(backend, medium — 451-line constructor; builds on 0293)*
 - [x] 0377 Split llm_profiles; extract transport and thinking into fm-llm *(backend, llm, high)*
