@@ -23,7 +23,14 @@ import {
 } from './image-caption';
 import type { ImageSummaryViewport } from './image-summary-loader';
 import type { NativeIconLoader } from './native-icon-loader';
-import { type GridLine, layoutPhotoLines } from './photo-grouping';
+import {
+  type GridLine,
+  layoutPhotoLines,
+  TIMELINE_AXES,
+  TIMELINE_GRANULARITIES,
+  type TimelineAxis,
+  type TimelineGranularity,
+} from './photo-grouping';
 import type { GridPictureInfo } from './picture-info';
 import { pictureTooltip } from './picture-tooltip';
 import type { ThumbnailLoader, ThumbnailSize, ThumbnailViewport } from './thumbnail-loader';
@@ -68,6 +75,12 @@ export interface DirectoryGridAttrs {
    * each entry's `modifiedAt`. Only the entries already loaded into `source` can be grouped -
    * exactly like the plain grid, an unloaded tail triggers `onEndReached` rather than guessing. */
   readonly photoMode?: boolean;
+  /** How coarsely photo mode groups (task 0313); `day` when unset. */
+  readonly timelineGranularity?: TimelineGranularity;
+  /** Which date places an entry on the timeline (task 0313); `modified` when unset. */
+  readonly timelineAxis?: TimelineAxis;
+  /** The person picked another granularity or date; the host keeps the choice per tab. */
+  readonly onTimelineChange?: (granularity: TimelineGranularity, axis: TimelineAxis) => void;
   readonly nativeIconLoader?: NativeIconLoader;
   readonly thumbnailLoader?: ThumbnailLoader;
   readonly thumbnailAllowed?: (entry: EntrySummary) => boolean;
@@ -145,6 +158,8 @@ function stateView(attrs: DirectoryGridAttrs): m.Children | undefined {
  * tiles fit across the measured viewport width. */
 export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
   let element: HTMLElement | undefined;
+  /** Where each timeline bucket starts in the scrolled content, from the last photo-mode layout. */
+  let timelineStops: { key: string; label: string; top: number }[] = [];
   let currentAttrs: DirectoryGridAttrs | undefined;
   let unregisterPointerDropTarget: (() => void) | undefined;
   let scrollTop = 0;
@@ -288,6 +303,110 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
     );
   }
 
+  /** The bucket the top of the view is in: the last one that starts at or above it. */
+  function currentStop(): number {
+    let current = 0;
+    timelineStops.forEach((stop, index) => {
+      if (stop.top <= scrollTop + 1) current = index;
+    });
+    return current;
+  }
+
+  function jumpToStop(index: number): void {
+    const stop = timelineStops[index];
+    if (stop === undefined || element === undefined) return;
+    element.scrollTop = stop.top;
+    scrollTop = element.scrollTop;
+    m.redraw();
+  }
+
+  /** Photo mode's timeline bar (task 0313): granularity and date choice, previous and next
+   * bucket, and one chip per occupied bucket that jumps there and marks where you are. */
+  function timelineBar(attrs: DirectoryGridAttrs): m.Children {
+    const granularity = attrs.timelineGranularity ?? 'day';
+    const axis = attrs.timelineAxis ?? 'modified';
+    const current = currentStop();
+    const choose = (nextGranularity: TimelineGranularity, nextAxis: TimelineAxis) => () => {
+      attrs.onTimelineChange?.(nextGranularity, nextAxis);
+      if (element !== undefined) element.scrollTop = 0;
+      scrollTop = 0;
+    };
+    return m(
+      '.fm-timeline-bar',
+      { role: 'toolbar', 'aria-label': t('photoGrouping', 'timeline') },
+      [
+        m(
+          '.fm-timeline-group',
+          { role: 'group', 'aria-label': t('photoGrouping', 'groupBy') },
+          TIMELINE_GRANULARITIES.map((option) =>
+            m(
+              'button.fm-timeline-option',
+              {
+                type: 'button',
+                'aria-pressed': String(option === granularity),
+                onclick: choose(option, axis),
+              },
+              t('photoGrouping', `granularity_${option}`),
+            ),
+          ),
+        ),
+        m(
+          '.fm-timeline-group',
+          { role: 'group', 'aria-label': t('photoGrouping', 'dateUsed') },
+          TIMELINE_AXES.map((option) =>
+            m(
+              'button.fm-timeline-option',
+              {
+                type: 'button',
+                'aria-pressed': String(option === axis),
+                onclick: choose(granularity, option),
+              },
+              t('photoGrouping', `axis_${option}`),
+            ),
+          ),
+        ),
+        m(
+          'button.fm-timeline-step',
+          {
+            type: 'button',
+            title: t('photoGrouping', 'previousPeriod'),
+            'aria-label': t('photoGrouping', 'previousPeriod'),
+            disabled: current <= 0,
+            onclick: () => jumpToStop(current - 1),
+          },
+          '‹',
+        ),
+        m(
+          'button.fm-timeline-step',
+          {
+            type: 'button',
+            title: t('photoGrouping', 'nextPeriod'),
+            'aria-label': t('photoGrouping', 'nextPeriod'),
+            disabled: current >= timelineStops.length - 1,
+            onclick: () => jumpToStop(current + 1),
+          },
+          '›',
+        ),
+        m(
+          '.fm-timeline-strip',
+          timelineStops.map((stop, index) =>
+            m(
+              'button.fm-timeline-chip',
+              {
+                key: stop.key,
+                type: 'button',
+                title: stop.label,
+                'aria-current': index === current ? 'true' : undefined,
+                onclick: () => jumpToStop(index),
+              },
+              stop.key,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
   return {
     onremove: () => {
       thumbnailViewport?.dispose();
@@ -339,7 +458,9 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
             loadedEntries.push(entry);
           }
         }
-        const lines: GridLine[] = layoutPhotoLines(loadedEntries, columnsPerRow);
+        const granularity = attrs.timelineGranularity ?? 'day';
+        const axis = attrs.timelineAxis ?? 'modified';
+        const lines: GridLine[] = layoutPhotoLines(loadedEntries, columnsPerRow, granularity, axis);
         const lineHeights = lines.map((line) =>
           line.kind === 'header' ? DAY_HEADER_HEIGHT : tileHeight,
         );
@@ -350,6 +471,13 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
           cursorY += height;
         }
         contentHeight = cursorY;
+        timelineStops = [];
+        lines.forEach((line, lineIndex) => {
+          const top = lineOffsets[lineIndex];
+          if (line.kind === 'header' && top !== undefined) {
+            timelineStops.push({ key: line.key, label: line.label, top });
+          }
+        });
         const overscanPx = (attrs.overscan ?? DEFAULT_OVERSCAN) * tileHeight;
         const viewStart = scrollTop - overscanPx;
         const viewEnd = scrollTop + viewportHeight + overscanPx;
@@ -372,14 +500,13 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
               ),
             );
           } else {
-            for (let col = 0; col < line.count; col += 1) {
-              const index = line.startIndex + col;
+            line.indices.forEach((index, col) => {
               const entry = loadedEntries[index];
-              if (entry === undefined) continue;
+              if (entry === undefined) return;
               tiles.push(
                 renderTile(attrs, size, tileWidth, tileHeight, index, entry, col * tileWidth, top),
               );
-            }
+            });
           }
         }
       } else {
@@ -427,6 +554,7 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
 
       return m('.fm-directory-grid', { class: `fm-grid-icon-size-${size}` }, [
         state,
+        attrs.photoMode === true && state === undefined ? timelineBar(attrs) : undefined,
         m(
           '.fm-directory-grid-viewport',
           {

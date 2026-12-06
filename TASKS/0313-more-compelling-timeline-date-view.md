@@ -1,6 +1,6 @@
 # 0313 More compelling timeline / date view
 
-Status: open
+Status: in_progress
 Priority: medium
 Subsystem: frontend
 Depends on: 0134
@@ -42,4 +42,26 @@ the virtualized grid.
   the current default so nothing regresses for existing photo-mode users.
 
 ## Agent Notes
-- (none yet)
+- 2026-12-06 claude: Built and checked in the mock runtime (grid, photo mode on). Done:
+  - `bucketEntriesByDate(entries, granularity, axis)` in `photo-grouping.ts`: day / week (keyed by
+    its Monday) / month / year, newest first, "unknown" last, independent of the pane's sort; one
+    bucket per occupied period. `layoutPhotoLines` now emits rows as explicit `indices` (a bucket's
+    entries need not be contiguous in the pane order) and headers with a `key`. This also merges a
+    day that a non-date sort used to split into several runs; the old contiguous-run behaviour is
+    gone on purpose, since the task asks for buckets regardless of sort.
+  - Date axis: `modified` (default) or `created`.
+  - Timeline bar in `directory-grid.ts` (photo mode only): granularity and date buttons
+    (`aria-pressed`), previous/next bucket, and one chip per occupied bucket that jumps there and
+    marks the current one (`aria-current`). The grid stays virtualized: it windows over header and
+    row lines. i18n x8 (`photoGrouping.*`). Choice kept per tab in `pane.ts` `timelineByTab`.
+  - Tests: photo-grouping.test.ts (rewritten for the new contract), 4 grid tests for the bar.
+  Not done, so the task stays `in_progress`:
+  - EXIF "date taken" axis: `EntrySummary` carries no EXIF date; it needs the image-metadata path
+    (0273) per entry, which is an async fetch per tile. Left out rather than faked.
+  - Persistence: the choice lives in the pane like photo mode itself, so it is per tab but not
+    saved across restarts (0030 persists neither).
+  - The strip is a row of chips, not a month grid/calendar.
+  - Keyboard: tile cursor moves in the pane's order. When the pane is date-sorted (the common
+    case) that matches the bucket layout; under another sort, arrow keys can jump between
+    buckets. The bar's buttons are focusable and labelled.
+  - Not checked: Tauri host, or the bar against real dated photos (mock entries have no dates).

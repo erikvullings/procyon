@@ -1326,6 +1326,18 @@ export const pt = {
   },
   photoGrouping: {
     unknownDate: 'Data desconhecida',
+    weekOf: 'Semana de {date}',
+    timeline: 'Linha do tempo',
+    groupBy: 'Agrupar por',
+    dateUsed: 'Data usada',
+    previousPeriod: 'Período anterior',
+    nextPeriod: 'Período seguinte',
+    granularity_day: 'Dia',
+    granularity_week: 'Semana',
+    granularity_month: 'Mês',
+    granularity_year: 'Ano',
+    axis_modified: 'Modificado',
+    axis_created: 'Criado',
   },
   imageMeta: {
     size: 'Tamanho',

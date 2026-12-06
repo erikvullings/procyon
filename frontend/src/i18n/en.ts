@@ -1705,6 +1705,18 @@ export const en = {
   },
   photoGrouping: {
     unknownDate: 'Unknown date',
+    weekOf: 'Week of {date}',
+    timeline: 'Timeline',
+    groupBy: 'Group by',
+    dateUsed: 'Date used',
+    previousPeriod: 'Previous period',
+    nextPeriod: 'Next period',
+    granularity_day: 'Day',
+    granularity_week: 'Week',
+    granularity_month: 'Month',
+    granularity_year: 'Year',
+    axis_modified: 'Modified',
+    axis_created: 'Created',
   },
   imageMeta: {
     size: 'Size',
