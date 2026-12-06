@@ -11,9 +11,7 @@
 
 use crate::media::viewer_warning::{ViewerWarning, codes as viewer_codes};
 use crate::rejection::{Rejection, reason};
-use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -31,13 +29,13 @@ use rusqlite::limits::Limit;
 use rusqlite::types::{Value, ValueRef};
 use rusqlite::{Connection, OpenFlags};
 use tokio::io::AsyncReadExt;
-use tokio::sync::RwLock;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::error::ApplicationError;
 use crate::files::file_editor::read_stream_error;
 use crate::media::structured_view::read_source_range;
+use crate::media::viewer_session::{SessionSlot, ViewerSession, ViewerSessions};
 
 const SQLITE_MAGIC: &[u8; 16] = b"SQLite format 3\0";
 const MAX_SESSIONS: usize = 16;
@@ -92,32 +90,26 @@ struct Session {
     objects: Vec<SqliteObjectDto>,
     /// Keeps a remote file's local copy alive; deleted on drop.
     _temp: Option<tempfile::TempPath>,
+    _slot: SessionSlot,
+}
+
+impl ViewerSession for Session {
+    /// Nothing runs in the background for a database view; closing drops the connection.
+    fn cancel(&self) {}
 }
 
 /// Shared session owner used by both HTTP and Tauri adapters.
 #[derive(Clone)]
 pub(crate) struct SqliteViewService {
     providers: ProviderRegistry,
-    sessions: Arc<RwLock<HashMap<Uuid, Arc<Session>>>>,
-    /// Opens still copying or reading their schema; they count towards [`MAX_SESSIONS`].
-    pending: Arc<AtomicUsize>,
-}
-
-/// Releases an in-flight open's reservation when the open finishes or fails.
-struct PendingSlot(Arc<AtomicUsize>);
-
-impl Drop for PendingSlot {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::AcqRel);
-    }
+    sessions: ViewerSessions<Session>,
 }
 
 impl SqliteViewService {
     pub(crate) fn new(providers: ProviderRegistry) -> Self {
         Self {
             providers,
-            sessions: Arc::new(RwLock::new(HashMap::new())),
-            pending: Arc::new(AtomicUsize::new(0)),
+            sessions: ViewerSessions::new(MAX_SESSIONS, "database views"),
         }
     }
 
@@ -125,7 +117,7 @@ impl SqliteViewService {
         &self,
         request: OpenSqliteViewRequestDto,
     ) -> Result<OpenSqliteViewResponseDto, ApplicationError> {
-        let _slot = self.reserve_slot().await?;
+        let slot = self.sessions.reserve()?;
         let location: Location = request.location.into();
         let provider = self
             .providers
@@ -196,8 +188,9 @@ impl SqliteViewService {
             connection: Mutex::new(connection),
             objects: objects.clone(),
             _temp: temp,
+            _slot: slot,
         });
-        self.sessions.write().await.insert(session_id, session);
+        self.sessions.insert(session_id, session).await;
         Ok(OpenSqliteViewResponseDto {
             session_id,
             source_bytes,
@@ -228,38 +221,12 @@ impl SqliteViewService {
         &self,
         request: SqliteViewSessionRequestDto,
     ) -> Result<(), ApplicationError> {
-        self.sessions
-            .write()
-            .await
-            .remove(&request.session_id)
-            .map(|_| ())
-            .ok_or(ApplicationError::NotFound)
-    }
-
-    /// Counts this open against the session cap from the start, so concurrent opens (which may
-    /// each hold a large temporary copy) cannot all pass a check made before any of them finishes.
-    async fn reserve_slot(&self) -> Result<PendingSlot, ApplicationError> {
-        let pending = self.pending.fetch_add(1, Ordering::AcqRel) + 1;
-        let slot = PendingSlot(Arc::clone(&self.pending));
-        if self.sessions.read().await.len() + pending > MAX_SESSIONS {
-            return Err(ApplicationError::from(
-                Rejection::new(
-                    reason::TOO_MANY_PREVIEWS,
-                    "too many open database views; close one first",
-                )
-                .with("max", MAX_SESSIONS),
-            ));
-        }
-        Ok(slot)
+        self.sessions.close(request.session_id).await?;
+        Ok(())
     }
 
     async fn session(&self, id: Uuid) -> Result<Arc<Session>, ApplicationError> {
-        self.sessions
-            .read()
-            .await
-            .get(&id)
-            .cloned()
-            .ok_or(ApplicationError::NotFound)
+        self.sessions.get(id).await
     }
 }
 

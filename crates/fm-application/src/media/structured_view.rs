@@ -6,7 +6,7 @@
 
 use crate::media::viewer_warning::{ViewerWarning, codes as viewer_codes};
 use crate::rejection::{Rejection, reason};
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 use std::io::Cursor;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -34,7 +34,12 @@ use uuid::Uuid;
 
 use crate::error::ApplicationError;
 use crate::files::file_editor::read_stream_error;
+use crate::media::viewer_session::{
+    SessionSlot, SourceBinding, ViewerSession, ViewerSessions, source_revision,
+};
 
+/// Open structured views allowed at once; matches the SQLite viewer.
+const MAX_SESSIONS: usize = 16;
 const SAMPLE_BYTES: u64 = 64 * 1024;
 const INITIAL_ROWS: usize = 200;
 const MAX_ROWS_PER_REQUEST: u16 = 500;
@@ -126,9 +131,7 @@ struct SpreadsheetWorkbook {
 }
 
 struct Session {
-    provider: Arc<dyn FileSystemProvider>,
-    entry: EntryRef,
-    revision: String,
+    source: SourceBinding,
     source_bytes: u64,
     format: StructuredViewFormatDto,
     kind: StructuredViewKindDto,
@@ -141,22 +144,28 @@ struct Session {
     workbook: Option<RwLock<SpreadsheetWorkbook>>,
     progress: RwLock<Progress>,
     hot_pages: Mutex<VecDeque<HotPage>>,
-    cancellation: CancellationToken,
     configuration_generation: AtomicU64,
+    _slot: SessionSlot,
+}
+
+impl ViewerSession for Session {
+    fn cancel(&self) {
+        self.source.cancellation().cancel();
+    }
 }
 
 /// Shared session owner used by both HTTP and Tauri adapters.
 #[derive(Clone)]
 pub(crate) struct StructuredViewService {
     providers: ProviderRegistry,
-    sessions: Arc<RwLock<HashMap<Uuid, Arc<Session>>>>,
+    sessions: ViewerSessions<Session>,
 }
 
 impl StructuredViewService {
     pub(crate) fn new(providers: ProviderRegistry) -> Self {
         Self {
             providers,
-            sessions: Arc::new(RwLock::new(HashMap::new())),
+            sessions: ViewerSessions::new(MAX_SESSIONS, "structured views"),
         }
     }
 
@@ -164,6 +173,7 @@ impl StructuredViewService {
         &self,
         request: OpenStructuredViewRequestDto,
     ) -> Result<OpenStructuredViewResponseDto, ApplicationError> {
+        let slot = self.sessions.reserve()?;
         let location: Location = request.location.clone().into();
         let provider = self
             .providers
@@ -280,9 +290,7 @@ impl StructuredViewService {
             |workbook| workbook.sheets[workbook.selected].metadata.row_count,
         );
         let session = Arc::new(Session {
-            provider,
-            entry,
-            revision: revision.clone(),
+            source: SourceBinding::new(provider, entry, revision.clone(), cancellation),
             source_bytes,
             format: request.format,
             kind,
@@ -315,13 +323,10 @@ impl StructuredViewService {
                 }],
             }),
             hot_pages: Mutex::new(VecDeque::new()),
-            cancellation,
             configuration_generation: AtomicU64::new(0),
+            _slot: slot,
         });
-        self.sessions
-            .write()
-            .await
-            .insert(session_id, Arc::clone(&session));
+        self.sessions.insert(session_id, Arc::clone(&session)).await;
         if !session.progress.read().await.complete {
             spawn_indexer(Arc::clone(&session), 0);
         }
@@ -361,7 +366,7 @@ impl StructuredViewService {
         request: StructuredViewSessionRequestDto,
     ) -> Result<StructuredViewStatusDto, ApplicationError> {
         let session = self.session(request.session_id).await?;
-        validate_revision(&session).await?;
+        session.source.validate().await?;
         let progress = session.progress.read().await;
         Ok(StructuredViewStatusDto {
             indexed_bytes: progress.indexed_bytes,
@@ -387,13 +392,7 @@ impl StructuredViewService {
         &self,
         request: StructuredViewSessionRequestDto,
     ) -> Result<(), ApplicationError> {
-        let session = self
-            .sessions
-            .write()
-            .await
-            .remove(&request.session_id)
-            .ok_or(ApplicationError::NotFound)?;
-        session.cancellation.cancel();
+        self.sessions.close(request.session_id).await?;
         Ok(())
     }
 
@@ -402,7 +401,7 @@ impl StructuredViewService {
         request: UpdateStructuredViewRequestDto,
     ) -> Result<OpenStructuredViewResponseDto, ApplicationError> {
         let session = self.session(request.session_id).await?;
-        validate_revision(&session).await?;
+        session.source.validate().await?;
         if session.format == StructuredViewFormatDto::Excel {
             let selected_sheet = request.selected_sheet.ok_or_else(|| {
                 ApplicationError::from(Rejection::new(
@@ -457,7 +456,7 @@ impl StructuredViewService {
             return Ok(OpenStructuredViewResponseDto {
                 session_id: request.session_id,
                 kind: StructuredViewKindDto::Table,
-                source_revision: session.revision.clone(),
+                source_revision: session.source.revision().to_owned(),
                 source_bytes: session.source_bytes,
                 random_access: session.random_access,
                 delimiter: None,
@@ -492,12 +491,12 @@ impl StructuredViewService {
             .header_mode
             .unwrap_or(*session.header_mode.read().await);
         let sample = read_source_range(
-            &session.provider,
-            &session.entry,
+            session.source.provider(),
+            session.source.entry(),
             session.random_access,
             0,
             session.source_bytes.min(SAMPLE_BYTES),
-            session.cancellation.child_token(),
+            session.source.cancellation().child_token(),
         )
         .await?;
         let (headers, rows, has_header) = parse_initial_delimited_rows(
@@ -530,7 +529,7 @@ impl StructuredViewService {
         Ok(OpenStructuredViewResponseDto {
             session_id: request.session_id,
             kind: session.kind,
-            source_revision: session.revision.clone(),
+            source_revision: session.source.revision().to_owned(),
             source_bytes: session.source_bytes,
             random_access: session.random_access,
             delimiter: delimiter.map(|value| char::from(value).to_string()),
@@ -572,7 +571,7 @@ impl StructuredViewService {
             ));
         }
         let session = self.session(request.session_id).await?;
-        validate_revision(&session).await?;
+        session.source.validate().await?;
         if session.kind != StructuredViewKindDto::Table {
             return Err(ApplicationError::from(Rejection::new(
                 reason::NO_TABLE_ROWS,
@@ -607,7 +606,7 @@ impl StructuredViewService {
         request: ReadStructuredJsonWindowRequestDto,
     ) -> Result<ReadStructuredJsonWindowResponseDto, ApplicationError> {
         let session = self.session(request.session_id).await?;
-        validate_revision(&session).await?;
+        session.source.validate().await?;
         if session.kind != StructuredViewKindDto::JsonText {
             return Err(ApplicationError::from(Rejection::new(
                 reason::NO_JSON_TEXT,
@@ -654,12 +653,12 @@ impl StructuredViewService {
             .saturating_add(u64::from(request.length))
             .saturating_add(4);
         let scanned = read_source_range(
-            &session.provider,
-            &session.entry,
+            session.source.provider(),
+            session.source.entry(),
             session.random_access,
             checkpoint.byte,
             read_length,
-            session.cancellation.child_token(),
+            session.source.cancellation().child_token(),
         )
         .await?;
         let mut visible_start = usize::try_from(prefix)
@@ -708,7 +707,7 @@ impl StructuredViewService {
             )));
         }
         let session = self.session(request.session_id).await?;
-        validate_revision(&session).await?;
+        session.source.validate().await?;
         let progress = session.progress.read().await;
         let search_end = progress.indexed_rows;
         let complete = progress.complete;
@@ -717,7 +716,7 @@ impl StructuredViewService {
         let query = request.query.to_lowercase();
         let mut matches = Vec::new();
         while cursor < search_end && matches.len() < usize::from(request.limit) {
-            if session.cancellation.is_cancelled() {
+            if session.source.cancellation().is_cancelled() {
                 return Err(ApplicationError::OperationCancelled);
             }
             let page = self
@@ -752,12 +751,7 @@ impl StructuredViewService {
     }
 
     async fn session(&self, id: Uuid) -> Result<Arc<Session>, ApplicationError> {
-        self.sessions
-            .read()
-            .await
-            .get(&id)
-            .cloned()
-            .ok_or(ApplicationError::NotFound)
+        self.sessions.get(id).await
     }
 }
 
@@ -1086,39 +1080,6 @@ fn parse_excel_cell_reference(reference: &str) -> Result<(u64, u32), String> {
     Ok((row, column))
 }
 
-fn source_revision(summary: &fm_domain::EntrySummary, size: u64) -> String {
-    format!(
-        "{size}:{}:{}",
-        summary
-            .modified_at
-            .and_then(|value| value.timestamp_nanos_opt())
-            .unwrap_or_default(),
-        summary.metadata_revision
-    )
-}
-
-async fn validate_revision(session: &Session) -> Result<(), ApplicationError> {
-    let summary = session
-        .provider
-        .inspect(&session.entry, session.cancellation.child_token())
-        .await
-        .map_err(ApplicationError::from)?;
-    let size = session
-        .provider
-        .file_size(&session.entry, session.cancellation.child_token())
-        .await
-        .map_err(ApplicationError::from)?;
-    let actual = source_revision(&summary, size);
-    if actual != session.revision {
-        session.cancellation.cancel();
-        return Err(ApplicationError::FileRevisionConflict {
-            expected_revision: session.revision.clone(),
-            actual_revision: actual,
-        });
-    }
-    Ok(())
-}
-
 fn delimiter_for(
     request: &OpenStructuredViewRequestDto,
     sample: &[u8],
@@ -1307,7 +1268,7 @@ fn spawn_indexer(session: Arc<Session>, generation: u64) {
         };
         if let Err(error) = result {
             let mut progress = session.progress.write().await;
-            if !session.cancellation.is_cancelled()
+            if !session.source.cancellation().is_cancelled()
                 && session.configuration_generation.load(Ordering::Acquire) == generation
             {
                 progress.warning = Some(
@@ -1321,8 +1282,12 @@ fn spawn_indexer(session: Arc<Session>, generation: u64) {
 
 async fn index_delimited(session: Arc<Session>, generation: u64) -> Result<(), ApplicationError> {
     let reader = session
-        .provider
-        .open_read(&session.entry, session.cancellation.child_token())
+        .source
+        .provider()
+        .open_read(
+            session.source.entry(),
+            session.source.cancellation().child_token(),
+        )
         .await
         .map_err(ApplicationError::from)?;
     let delimiter = session.delimiter.read().await.expect("CSV delimiter");
@@ -1335,7 +1300,7 @@ async fn index_delimited(session: Arc<Session>, generation: u64) -> Result<(), A
     let mut records = parser.byte_records();
     let mut physical_row = 0_u64;
     while let Some(record) = records.next().await {
-        if session.cancellation.is_cancelled()
+        if session.source.cancellation().is_cancelled()
             || session.configuration_generation.load(Ordering::Acquire) != generation
         {
             return Err(ApplicationError::OperationCancelled);
@@ -1374,15 +1339,19 @@ async fn index_ndjson(session: Arc<Session>) -> Result<(), ApplicationError> {
 
 async fn index_json(session: Arc<Session>) -> Result<(), ApplicationError> {
     let mut reader = session
-        .provider
-        .open_read(&session.entry, session.cancellation.child_token())
+        .source
+        .provider()
+        .open_read(
+            session.source.entry(),
+            session.source.cancellation().child_token(),
+        )
         .await
         .map_err(ApplicationError::from)?;
     let mut buffer = vec![0_u8; 64 * 1024];
     let mut bytes = 0_u64;
     let mut state = JsonLexerState::default();
     loop {
-        if session.cancellation.is_cancelled() {
+        if session.source.cancellation().is_cancelled() {
             return Err(ApplicationError::OperationCancelled);
         }
         let read = reader.read(&mut buffer).await.map_err(read_stream_error)?;
@@ -1416,15 +1385,19 @@ async fn index_lines_or_bytes(
     count_lines: bool,
 ) -> Result<(), ApplicationError> {
     let mut reader = session
-        .provider
-        .open_read(&session.entry, session.cancellation.child_token())
+        .source
+        .provider()
+        .open_read(
+            session.source.entry(),
+            session.source.cancellation().child_token(),
+        )
         .await
         .map_err(ApplicationError::from)?;
     let mut buffer = vec![0_u8; 64 * 1024];
     let mut bytes = 0_u64;
     let mut rows = 0_u64;
     loop {
-        if session.cancellation.is_cancelled() {
+        if session.source.cancellation().is_cancelled() {
             return Err(ApplicationError::OperationCancelled);
         }
         let read = reader.read(&mut buffer).await.map_err(read_stream_error)?;
@@ -1513,12 +1486,13 @@ async fn read_rows_from_source(
             .unwrap_or(CsvCheckpoint { row: 0, byte: 0 })
     };
     let mut reader = session
-        .provider
+        .source
+        .provider()
         .read_range(
-            &session.entry,
+            session.source.entry(),
             checkpoint.byte,
             None,
-            session.cancellation.child_token(),
+            session.source.cancellation().child_token(),
         )
         .await
         .map_err(ApplicationError::from)?;
@@ -1527,8 +1501,14 @@ async fn read_rows_from_source(
         let read = reader.read(&mut bom).await.map_err(read_stream_error)?;
         if read != 3 || bom != [0xef, 0xbb, 0xbf] {
             reader = session
-                .provider
-                .read_range(&session.entry, 0, None, session.cancellation.child_token())
+                .source
+                .provider()
+                .read_range(
+                    session.source.entry(),
+                    0,
+                    None,
+                    session.source.cancellation().child_token(),
+                )
                 .await
                 .map_err(ApplicationError::from)?;
         }
@@ -1591,12 +1571,13 @@ async fn read_ndjson_rows(
             .unwrap_or(CsvCheckpoint { row: 0, byte: 0 })
     };
     let reader = session
-        .provider
+        .source
+        .provider()
         .read_range(
-            &session.entry,
+            session.source.entry(),
             checkpoint.byte,
             None,
-            session.cancellation.child_token(),
+            session.source.cancellation().child_token(),
         )
         .await
         .map_err(ApplicationError::from)?;
@@ -1909,5 +1890,46 @@ mod tests {
             malformed,
             Err(ApplicationError::InvalidRequest(_) | ApplicationError::Rejected(_))
         ));
+    }
+
+    #[tokio::test]
+    async fn refuses_opens_beyond_the_session_cap_until_one_is_closed() {
+        let directory = tempfile::tempdir().expect("create temp directory");
+        let path = directory.path().join("rows.csv");
+        std::fs::write(&path, "a,b\n1,2\n").expect("write fixture");
+        let mut providers = ProviderRegistry::new();
+        providers.register(Arc::new(fm_vfs_local::LocalFileSystemProvider::new()));
+        let service = StructuredViewService::new(providers);
+        let request = || OpenStructuredViewRequestDto {
+            location: Location::from_native_path(&path)
+                .expect("fixture path must be a location")
+                .into(),
+            format: StructuredViewFormatDto::Csv,
+            delimiter: None,
+            header_mode: StructuredHeaderModeDto::Auto,
+        };
+
+        let mut opened = Vec::new();
+        for _ in 0..MAX_SESSIONS {
+            opened.push(service.open(request()).await.expect("open under the cap"));
+        }
+        assert!(service.open(request()).await.is_err());
+
+        service
+            .close(StructuredViewSessionRequestDto {
+                session_id: opened[0].session_id,
+            })
+            .await
+            .expect("close");
+        // The closed session's slot frees once its background indexer lets go of it.
+        let mut reopened = false;
+        for _ in 0..100 {
+            if service.open(request()).await.is_ok() {
+                reopened = true;
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert!(reopened, "a slot is free after close");
     }
 }

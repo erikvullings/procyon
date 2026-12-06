@@ -1,7 +1,6 @@
 //! Bounded, provider-neutral PPTX-to-PDF conversion for the F3 viewer.
 
 use crate::rejection::{Rejection, reason, resource_key};
-use std::collections::HashMap;
 use std::io::Read;
 use std::sync::Arc;
 
@@ -11,16 +10,19 @@ use fm_transport_dto::{
     OpenPptxPreviewRequestDto, OpenPptxPreviewResponseDto, PptxPreviewSessionRequestDto,
     ReadFileRangeResponseDto, ReadPptxPreviewPdfRequestDto,
 };
-use fm_vfs::{EntryRef, FileSystemProvider, ProviderCapabilities, ProviderRegistry};
+use fm_vfs::{EntryRef, ProviderCapabilities, ProviderRegistry};
 use quick_xml::events::Event;
 use tokio::io::AsyncReadExt;
-use tokio::sync::{Notify, OwnedSemaphorePermit, RwLock, Semaphore};
+use tokio::sync::{Notify, RwLock};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::ApplicationError;
 use crate::files::file_editor::read_stream_error;
 use crate::media::content_streaming::MAX_RANGE_LENGTH;
+use crate::media::viewer_session::{
+    SessionSlot, SourceBinding, ViewerSession, ViewerSessions, source_revision,
+};
 
 pub(crate) const MAX_PPTX_SOURCE_BYTES: u64 = 64 * 1024 * 1024;
 pub(crate) const MAX_PPTX_EXPANDED_BYTES: u64 = 256 * 1024 * 1024;
@@ -41,13 +43,17 @@ pub(crate) const MAX_PPTX_TOTAL_IMAGE_PIXELS: u64 = 512 * 1024 * 1024;
 const MAX_PPTX_SESSIONS: usize = 8;
 
 struct Session {
-    provider: Arc<dyn FileSystemProvider>,
-    entry: EntryRef,
-    revision: String,
-    cancellation: CancellationToken,
+    source: SourceBinding,
     pdf: RwLock<PdfState>,
     pdf_ready: Notify,
-    slot: RwLock<Option<OwnedSemaphorePermit>>,
+    /// Released on close even while the render task still holds the session.
+    slot: RwLock<Option<SessionSlot>>,
+}
+
+impl ViewerSession for Session {
+    fn cancel(&self) {
+        self.source.cancellation().cancel();
+    }
 }
 
 enum PdfState {
@@ -89,8 +95,7 @@ fn render_error(error: fm_pptx_renderer::PptxRenderError) -> ApplicationError {
 #[derive(Clone)]
 pub(crate) struct PptxPreviewService {
     providers: ProviderRegistry,
-    sessions: Arc<RwLock<HashMap<Uuid, Arc<Session>>>>,
-    session_slots: Arc<Semaphore>,
+    sessions: ViewerSessions<Session>,
     converter: Arc<dyn PptxConverter>,
 }
 
@@ -98,8 +103,7 @@ impl PptxPreviewService {
     pub(crate) fn new(providers: ProviderRegistry) -> Self {
         Self {
             providers,
-            sessions: Arc::new(RwLock::new(HashMap::new())),
-            session_slots: Arc::new(Semaphore::new(MAX_PPTX_SESSIONS)),
+            sessions: ViewerSessions::new(MAX_PPTX_SESSIONS, "PowerPoint previews"),
             converter: Arc::new(NativePptxConverter),
         }
     }
@@ -108,13 +112,7 @@ impl PptxPreviewService {
         &self,
         request: OpenPptxPreviewRequestDto,
     ) -> Result<OpenPptxPreviewResponseDto, ApplicationError> {
-        let slot = self
-            .session_slots
-            .clone()
-            .try_acquire_owned()
-            .map_err(|_| {
-                ApplicationError::from(Rejection::new(reason::TOO_MANY_PREVIEWS, format!("at most {MAX_PPTX_SESSIONS} PowerPoint previews may be open; close another preview first")).with("max", MAX_PPTX_SESSIONS))
-            })?;
+        let slot = self.sessions.reserve()?;
         let location: Location = request.location.into();
         let provider = self
             .providers
@@ -177,18 +175,12 @@ impl PptxPreviewService {
 
         let session_id = Uuid::new_v4();
         let session = Arc::new(Session {
-            provider,
-            entry,
-            revision: revision.clone(),
-            cancellation,
+            source: SourceBinding::new(provider, entry, revision.clone(), cancellation),
             pdf: RwLock::new(PdfState::Rendering),
             pdf_ready: Notify::new(),
             slot: RwLock::new(Some(slot)),
         });
-        self.sessions
-            .write()
-            .await
-            .insert(session_id, Arc::clone(&session));
+        self.sessions.insert(session_id, Arc::clone(&session)).await;
         let converter = Arc::clone(&self.converter);
         tokio::spawn(async move {
             let rendered = tokio::task::spawn_blocking(move || converter.render_all(&bytes)).await;
@@ -197,7 +189,7 @@ impl PptxPreviewService {
                 Ok(Err(error)) => PdfState::Failed(error.to_string()),
                 Err(_) => PdfState::Failed("PowerPoint renderer stopped unexpectedly".to_owned()),
             };
-            if !session.cancellation.is_cancelled() {
+            if !session.source.cancellation().is_cancelled() {
                 *session.pdf.write().await = next;
                 session.pdf_ready.notify_waiters();
             }
@@ -225,7 +217,7 @@ impl PptxPreviewService {
             ));
         }
         let session = self.session(request.session_id).await?;
-        validate_revision(&session).await?;
+        session.source.validate().await?;
         loop {
             let notified = session.pdf_ready.notified();
             tokio::pin!(notified);
@@ -262,13 +254,7 @@ impl PptxPreviewService {
         &self,
         request: PptxPreviewSessionRequestDto,
     ) -> Result<(), ApplicationError> {
-        let session = self
-            .sessions
-            .write()
-            .await
-            .remove(&request.session_id)
-            .ok_or(ApplicationError::NotFound)?;
-        session.cancellation.cancel();
+        let session = self.sessions.close(request.session_id).await?;
         *session.pdf.write().await = PdfState::Failed("PowerPoint preview was closed".to_owned());
         session.slot.write().await.take();
         session.pdf_ready.notify_waiters();
@@ -276,46 +262,8 @@ impl PptxPreviewService {
     }
 
     async fn session(&self, id: Uuid) -> Result<Arc<Session>, ApplicationError> {
-        self.sessions
-            .read()
-            .await
-            .get(&id)
-            .cloned()
-            .ok_or(ApplicationError::NotFound)
+        self.sessions.get(id).await
     }
-}
-
-fn source_revision(summary: &fm_domain::EntrySummary, size: u64) -> String {
-    format!(
-        "{size}:{}:{}",
-        summary
-            .modified_at
-            .and_then(|value| value.timestamp_nanos_opt())
-            .unwrap_or_default(),
-        summary.metadata_revision
-    )
-}
-
-async fn validate_revision(session: &Session) -> Result<(), ApplicationError> {
-    let summary = session
-        .provider
-        .inspect(&session.entry, session.cancellation.child_token())
-        .await
-        .map_err(ApplicationError::from)?;
-    let size = session
-        .provider
-        .file_size(&session.entry, session.cancellation.child_token())
-        .await
-        .map_err(ApplicationError::from)?;
-    let actual = source_revision(&summary, size);
-    if actual != session.revision {
-        session.cancellation.cancel();
-        return Err(ApplicationError::FileRevisionConflict {
-            expected_revision: session.revision.clone(),
-            actual_revision: actual,
-        });
-    }
-    Ok(())
 }
 
 fn preflight_package(
@@ -605,8 +553,7 @@ mod tests {
         providers.register(Arc::new(LocalFileSystemProvider::new()));
         PptxPreviewService {
             providers,
-            sessions: Arc::new(RwLock::new(HashMap::new())),
-            session_slots: Arc::new(Semaphore::new(MAX_PPTX_SESSIONS)),
+            sessions: ViewerSessions::new(MAX_PPTX_SESSIONS, "PowerPoint previews"),
             converter,
         }
     }
@@ -696,7 +643,7 @@ mod tests {
             .await
             .expect("close preview");
 
-        assert_eq!(service.session_slots.available_permits(), MAX_PPTX_SESSIONS);
+        assert_eq!(service.sessions.available_slots(), MAX_PPTX_SESSIONS);
         let (lock, wake) = &*release;
         *lock.lock().expect("lock full-render gate") = true;
         wake.notify_all();
