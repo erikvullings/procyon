@@ -166,7 +166,8 @@ impl Drop for ReconciliationGuard<'_> {
 }
 
 impl SemanticIndexingService {
-    pub(crate) fn new(providers: ProviderRegistry, events: EventBus) -> Self {
+    /// Builds an indexing service over the provider registry and event bus.
+    pub fn new(providers: ProviderRegistry, events: EventBus) -> Self {
         Self {
             providers,
             events,
@@ -187,7 +188,7 @@ impl SemanticIndexingService {
     }
 
     /// Sets the user's source-size limit in MiB; `0` removes it.
-    pub(crate) fn set_max_source_mib(&self, mib: u32) {
+    pub fn set_max_source_mib(&self, mib: u32) {
         self.source_limit
             .store(u64::from(mib) * 1024 * 1024, Ordering::Relaxed);
     }
@@ -201,7 +202,7 @@ impl SemanticIndexingService {
     }
 
     /// Overrides the byte and line limits of one JSON Lines window.
-    pub(crate) fn set_jsonl_windows(&self, bytes: usize, lines: u32) {
+    pub fn set_jsonl_windows(&self, bytes: usize, lines: u32) {
         *self
             .jsonl_windows
             .write()
@@ -216,7 +217,8 @@ impl SemanticIndexingService {
         JsonlWindower::new(bytes, lines)
     }
 
-    pub(crate) fn ocr_required_files(&self, root_id: RootId) -> Vec<Location> {
+    /// The files of a root that need OCR before they can be indexed.
+    pub fn ocr_required_files(&self, root_id: RootId) -> Vec<Location> {
         self.ocr_required_files
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -226,7 +228,7 @@ impl SemanticIndexingService {
     }
 
     /// Files the last reconciliation failed to index.
-    pub(crate) fn failed_sources(&self, root_id: RootId) -> Vec<SemanticFailedSource> {
+    pub fn failed_sources(&self, root_id: RootId) -> Vec<SemanticFailedSource> {
         self.failed_sources
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -237,7 +239,7 @@ impl SemanticIndexingService {
 
     /// Forgets the recorded failures of a root so the user can accept them; the next
     /// reconciliation records any file that still fails.
-    pub(crate) fn dismiss_failed_sources(&self, root_id: RootId) {
+    pub fn dismiss_failed_sources(&self, root_id: RootId) {
         self.failed_sources
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -245,7 +247,7 @@ impl SemanticIndexingService {
     }
 
     /// Files the last reconciliation skipped, per reason, capped per reason.
-    pub(crate) fn skipped_files(&self, root_id: RootId) -> Vec<(EligibilityReason, Vec<Location>)> {
+    pub fn skipped_files(&self, root_id: RootId) -> Vec<(EligibilityReason, Vec<Location>)> {
         self.skipped_files
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -264,7 +266,7 @@ impl SemanticIndexingService {
     /// A running worker has its media encoders fixed at launch. Retire it after
     /// the durable change so the next request launches with current consent, then
     /// index the media kinds the change newly permits.
-    pub(crate) async fn apply_gemma_media_change(
+    pub async fn apply_gemma_media_change(
         &self,
         library: Arc<SemanticLibraryService>,
         access: &SemanticAccessContext,
@@ -342,7 +344,8 @@ impl SemanticIndexingService {
             .clone()
     }
 
-    pub(crate) fn set_semantic(&self, semantic: SemanticService) {
+    /// Points indexing at a replacement semantic service.
+    pub fn set_semantic(&self, semantic: SemanticService) {
         *self
             .semantic
             .write()
@@ -350,19 +353,20 @@ impl SemanticIndexingService {
     }
 
     /// Replaces the persistent workspaces that receive all-workspace roots.
-    pub(crate) fn set_all_workspaces(&self, workspaces: Vec<WorkspaceId>) {
+    pub fn set_all_workspaces(&self, workspaces: Vec<WorkspaceId>) {
         *self
             .all_workspaces
             .write()
             .unwrap_or_else(std::sync::PoisonError::into_inner) = workspaces;
     }
 
-    pub(crate) fn is_reconciling(&self) -> bool {
+    /// Whether a reconciliation run is in progress.
+    pub fn is_reconciling(&self) -> bool {
         self.reconciling.load(Ordering::SeqCst)
     }
 
     /// Enumerates, feeds, waits for, and commits one enrolled root.
-    pub(crate) async fn reconcile(
+    pub async fn reconcile(
         &self,
         library: Arc<SemanticLibraryService>,
         access: &SemanticAccessContext,

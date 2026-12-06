@@ -3,6 +3,10 @@
 //! The semantic worker clusters indexed chunk embeddings; this module only
 //! carries an already-authorized scope to it and projects the result into
 //! transport DTOs. Vectors never cross this boundary.
+#![allow(
+    missing_docs,
+    reason = "records and errors moved verbatim from fm-application; documented where they are consumed"
+)]
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -21,7 +25,7 @@ use fm_transport_dto::{
 };
 use tokio_util::sync::CancellationToken;
 
-use crate::error::ApplicationError;
+use crate::error::KnowledgeError;
 use crate::rejection::{Rejection, reason};
 use crate::semantic_library::{SemanticAccessContext, SemanticLibraryService};
 use fm_transport_dto::{ExportCorpusThemesRequestDto, ExportCorpusThemesResponseDto, RagScopeDto};
@@ -154,12 +158,12 @@ impl CorpusThemeCapability for CorpusThemeService {
 
 /// Corpus themes over the host-provided semantic capability, so desktop and
 /// server hosts reach the same worker route as indexing and knowledge search.
-pub(crate) struct SemanticCorpusThemeCapability {
+pub struct SemanticCorpusThemeCapability {
     semantic: crate::semantic::SemanticService,
 }
 
 impl SemanticCorpusThemeCapability {
-    pub(crate) const fn new(semantic: crate::semantic::SemanticService) -> Self {
+    pub const fn new(semantic: crate::semantic::SemanticService) -> Self {
         Self { semantic }
     }
 
@@ -270,10 +274,7 @@ impl CorpusThemeCoordinator {
     }
 
     /// Current facts about an authorized scope.
-    pub(crate) async fn status(
-        &self,
-        scope: CorpusScope,
-    ) -> Result<CorpusThemeStatusDto, ApplicationError> {
+    pub async fn status(&self, scope: CorpusScope) -> Result<CorpusThemeStatusDto, KnowledgeError> {
         self.capability
             .status(scope)
             .await
@@ -282,13 +283,13 @@ impl CorpusThemeCoordinator {
     }
 
     /// Sources contributing to one theme, to scope a follow-up search.
-    pub(crate) async fn sources(
+    pub async fn sources(
         &self,
         scope: CorpusScope,
         theme: Option<u32>,
         fingerprint: String,
         cancellation: &CancellationToken,
-    ) -> Result<CorpusThemeSourcesDto, ApplicationError> {
+    ) -> Result<CorpusThemeSourcesDto, KnowledgeError> {
         self.capability
             .theme_sources(
                 scope,
@@ -306,18 +307,18 @@ impl CorpusThemeCoordinator {
     }
 
     /// Themes of an authorized scope, or the typed reason there are none.
-    pub(crate) async fn analyze(
+    pub async fn analyze(
         &self,
         scope: CorpusScope,
         max_themes: Option<u32>,
         titles: &HashMap<String, String>,
         concept_labels: &HashMap<String, String>,
         cancellation: &CancellationToken,
-    ) -> Result<CorpusThemesResponseDto, ApplicationError> {
+    ) -> Result<CorpusThemesResponseDto, KnowledgeError> {
         let mut config = CorpusThemeConfig::default();
         if let Some(max_themes) = max_themes {
             if !(2..=24).contains(&max_themes) {
-                return Err(ApplicationError::InvalidRequest(
+                return Err(KnowledgeError::InvalidRequest(
                     "maxThemes must be between 2 and 24".to_owned(),
                 ));
             }
@@ -356,12 +357,12 @@ impl CorpusThemeCoordinator {
     /// Re-authorizes a visible scope into the exact sources the worker may read.
     ///
     /// An empty authorized set stays empty: it never widens to the whole library.
-    pub(crate) fn resolve_scope(
+    pub fn resolve_scope(
         library: &SemanticLibraryService,
         workspace_id: Uuid,
         access: &SemanticAccessContext,
         scope: &RagScopeDto,
-    ) -> Result<(CorpusScope, HashMap<String, String>), ApplicationError> {
+    ) -> Result<(CorpusScope, HashMap<String, String>), KnowledgeError> {
         let selection = crate::rag::rag_scope_selection(scope)?;
         let resolved = library
             .resolve_knowledge_scope(access, workspace_id.into(), &selection)
@@ -372,7 +373,7 @@ impl CorpusThemeCoordinator {
                 library_id: resolved
                     .filters
                     .library_id
-                    .ok_or(ApplicationError::ProviderUnavailable)?,
+                    .ok_or(KnowledgeError::ProviderUnavailable)?,
                 source_ids: resolved.allowed_source_ids.into_iter().collect(),
             },
             resolved.titles,
@@ -381,14 +382,14 @@ impl CorpusThemeCoordinator {
 
     /// Analyzes an authorized scope and writes the rendered themes through the destination's
     /// audited `WRITE` path.
-    pub(crate) async fn export(
+    pub async fn export(
         &self,
         scope: CorpusScope,
         titles: &HashMap<String, String>,
         concept_labels: &HashMap<String, String>,
         request: ExportCorpusThemesRequestDto,
         providers: &ProviderRegistry,
-    ) -> Result<ExportCorpusThemesResponseDto, ApplicationError> {
+    ) -> Result<ExportCorpusThemesResponseDto, KnowledgeError> {
         let response = self
             .analyze(
                 scope,
@@ -399,7 +400,7 @@ impl CorpusThemeCoordinator {
             )
             .await?;
         let themes = response.themes.ok_or_else(|| {
-            ApplicationError::InvalidRequest(format!(
+            KnowledgeError::InvalidRequest(format!(
                 "there are no themes to export ({:?})",
                 response.outcome
             ))
@@ -443,10 +444,10 @@ fn status_to_dto(status: CorpusThemeStatus) -> CorpusThemeStatusDto {
     }
 }
 
-fn theme_failed(detail: impl Into<String>) -> ApplicationError {
+fn theme_failed(detail: impl Into<String>) -> KnowledgeError {
     let detail = detail.into();
     tracing::error!(%detail, "corpus themes failed");
-    ApplicationError::from(
+    KnowledgeError::from(
         Rejection::new(
             reason::CORPUS_THEMES_FAILED,
             "the corpus themes could not be computed",
@@ -455,30 +456,30 @@ fn theme_failed(detail: impl Into<String>) -> ApplicationError {
     )
 }
 
-pub(crate) fn theme_error_to_application(error: CorpusThemeCapabilityError) -> ApplicationError {
+pub fn theme_error_to_application(error: CorpusThemeCapabilityError) -> KnowledgeError {
     match error {
-        CorpusThemeCapabilityError::Unavailable => ApplicationError::ProviderUnavailable,
+        CorpusThemeCapabilityError::Unavailable => KnowledgeError::ProviderUnavailable,
         CorpusThemeCapabilityError::Transport(detail) => theme_failed(detail),
         CorpusThemeCapabilityError::Worker(error) => match error {
-            CorpusThemeError::Cancelled => ApplicationError::OperationCancelled,
-            CorpusThemeError::ProfileMismatch => ApplicationError::from(Rejection::new(
+            CorpusThemeError::Cancelled => KnowledgeError::OperationCancelled,
+            CorpusThemeError::ProfileMismatch => KnowledgeError::from(Rejection::new(
                 reason::CORPUS_THEME_PROFILE_MISMATCH,
                 "the indexed vectors belong to a different embedding model; rebuild the index",
             )),
-            CorpusThemeError::IndexNotBuilt => ApplicationError::from(Rejection::new(
+            CorpusThemeError::IndexNotBuilt => KnowledgeError::from(Rejection::new(
                 reason::CORPUS_THEME_INDEX_NOT_BUILT,
                 "the semantic index is empty or still being built",
             )),
-            CorpusThemeError::ThemesStale => ApplicationError::from(Rejection::new(
+            CorpusThemeError::ThemesStale => KnowledgeError::from(Rejection::new(
                 reason::CORPUS_THEMES_STALE,
                 "the corpus themes are out of date; analyse again",
             )),
             CorpusThemeError::InvalidConfiguration => {
-                ApplicationError::InvalidRequest(error.to_string())
+                KnowledgeError::InvalidRequest(error.to_string())
             }
             CorpusThemeError::ProfileTooWeak { .. }
             | CorpusThemeError::EmptyScope
-            | CorpusThemeError::InsufficientContent { .. } => ApplicationError::Internal,
+            | CorpusThemeError::InsufficientContent { .. } => KnowledgeError::Internal,
             CorpusThemeError::Remote
             | CorpusThemeError::InvalidEmbeddings
             | CorpusThemeError::CorruptRun

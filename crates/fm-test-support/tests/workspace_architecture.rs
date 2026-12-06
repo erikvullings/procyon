@@ -81,3 +81,45 @@ fn workspace_crates_respect_the_documented_layering() {
             .join("\n")
     );
 }
+
+/// Workspace crates `fm-knowledge` may depend on (task 0378). It stays below `fm-application`:
+/// no host and no application service. Language-model access goes through the `KnowledgeLlm` trait, which
+/// the application implements; `fm-llm` is allowed only for its provider-neutral request and error types.
+const FM_KNOWLEDGE_ALLOWED_DEPENDENCIES: [&str; 15] = [
+    "fm-domain",
+    "fm-events",
+    "fm-llm",
+    "fm-platform",
+    "fm-semantic-components",
+    "fm-semantic-conversion",
+    "fm-semantic-docling",
+    "fm-semantic-library",
+    "fm-semantic-protocol",
+    "fm-semantic-worker",
+    "fm-settings",
+    "fm-transport-dto",
+    "fm-vcs-status",
+    "fm-vfs",
+    "fm-vfs-local",
+];
+
+#[test]
+fn fm_knowledge_depends_only_on_the_semantic_and_contract_crates() {
+    let graph = load_workspace_graph(Path::new(env!("CARGO_MANIFEST_DIR")));
+    let knowledge = graph
+        .crates
+        .iter()
+        .find(|node| node.name == "fm-knowledge")
+        .expect("fm-knowledge is a workspace member");
+    let workspace: Vec<&str> = graph.crates.iter().map(|node| node.name.as_str()).collect();
+    let unexpected: Vec<&String> = knowledge
+        .dependencies
+        .iter()
+        .filter(|dependency| workspace.contains(&dependency.as_str()))
+        .filter(|dependency| !FM_KNOWLEDGE_ALLOWED_DEPENDENCIES.contains(&dependency.as_str()))
+        .collect();
+    assert!(
+        unexpected.is_empty(),
+        "fm-knowledge may not depend on {unexpected:?}"
+    );
+}

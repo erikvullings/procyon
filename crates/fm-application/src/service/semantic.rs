@@ -17,6 +17,7 @@ impl FileManagerService {
         self.document_conversion
             .convert(location, cancellation)
             .await
+            .map_err(ApplicationError::from)
     }
 
     /// Reports semantic-library authority and the operations this caller may
@@ -48,6 +49,7 @@ impl FileManagerService {
                     .collect()
             })
             .map_err(crate::semantic_vocabulary::vocabulary_error)
+            .map_err(ApplicationError::from)
     }
 
     /// Imports one validated deterministic SKOS JSON source.
@@ -67,6 +69,7 @@ impl FileManagerService {
             .import(&request.skos_json)
             .map(crate::semantic_vocabulary::vocabulary_to_dto)
             .map_err(crate::semantic_vocabulary::vocabulary_error)
+            .map_err(ApplicationError::from)
     }
 
     /// Exports the authoritative source and accepted edits without derived annotations.
@@ -99,7 +102,9 @@ impl FileManagerService {
     ) -> Result<fm_transport_dto::SemanticVocabularyDto, ApplicationError> {
         self.ensure_semantic_shared_store_writable()?;
         let status = self.authorized_semantic_status(access).await?;
-        self.vocabularies.attach(&status, request)
+        self.vocabularies
+            .attach(&status, request)
+            .map_err(ApplicationError::from)
     }
 
     /// Applies an explicit accept/edit/reject decision to a review-only candidate.
@@ -110,7 +115,9 @@ impl FileManagerService {
     ) -> Result<fm_transport_dto::SemanticVocabularyDto, ApplicationError> {
         self.ensure_semantic_shared_store_writable()?;
         self.authorized_semantic_status(access).await?;
-        self.vocabularies.review_candidate(request)
+        self.vocabularies
+            .review_candidate(request)
+            .map_err(ApplicationError::from)
     }
 
     /// Previews or confirms vocabulary deletion, reporting every affected attachment.
@@ -121,7 +128,9 @@ impl FileManagerService {
     ) -> Result<fm_transport_dto::DeleteSemanticVocabularyImpactDto, ApplicationError> {
         self.ensure_semantic_shared_store_writable()?;
         self.authorized_semantic_status(access).await?;
-        self.vocabularies.delete(request)
+        self.vocabularies
+            .delete(request)
+            .map_err(ApplicationError::from)
     }
 
     /// The library status the caller may see, which also proves the caller is authorized.
@@ -133,6 +142,7 @@ impl FileManagerService {
             .await
             .status(access)
             .map_err(crate::semantic_vocabulary::library_error)
+            .map_err(ApplicationError::from)
     }
 
     /// Vocabulary and saved-conversation stores live in this host's settings

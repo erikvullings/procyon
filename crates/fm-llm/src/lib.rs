@@ -11,6 +11,7 @@
 mod error;
 pub mod model_thinking;
 mod preset;
+mod profile_error;
 mod request;
 mod thinking;
 mod transport;
@@ -18,6 +19,7 @@ mod wire;
 
 pub use error::LlmError;
 pub use preset::LlmPreset;
+pub use profile_error::{EndpointLocality, LlmProfileError, LlmTestErrorCategory};
 pub use request::*;
 pub use thinking::*;
 pub use transport::*;

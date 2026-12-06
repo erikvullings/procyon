@@ -67,7 +67,7 @@ impl SemanticModelChangeReindexReport {
 /// serves the previous model, so ingesting into it would populate the index
 /// that was just superseded. A restart failure is recorded and the pass
 /// continues, because the next operation reconnects anyway.
-pub(crate) async fn reindex_after_model_change(
+pub async fn reindex_after_model_change(
     semantic: &SemanticService,
     indexing: &SemanticIndexingService,
     library: Arc<SemanticLibraryService>,
@@ -97,7 +97,7 @@ pub(crate) async fn reindex_after_model_change(
 /// This is used on host startup to repair work missed while the semantic
 /// capability was unavailable. Unlike model-change reindexing, it must not
 /// restart an already compatible worker.
-pub(crate) async fn reconcile_enrolled_roots(
+pub async fn reconcile_enrolled_roots(
     indexing: &SemanticIndexingService,
     library: Arc<SemanticLibraryService>,
     access: &SemanticAccessContext,

@@ -728,7 +728,8 @@ impl SemanticAccessContext {
         )?))
     }
 
-    pub(crate) fn tenant_id(&self) -> Result<String, SemanticLibraryError> {
+    /// The tenant this caller is authorized for, or why there is none.
+    pub fn tenant_id(&self) -> Result<String, SemanticLibraryError> {
         match self {
             Self::Host => Ok(DEVICE_LOCAL_TENANT_ID.to_owned()),
             Self::Server(identity) => Ok(identity.tenant_id.to_string()),
@@ -2230,7 +2231,7 @@ impl SemanticLibraryService {
     /// the physical occurrence retains all authorization scopes. Content and
     /// locations remain host-side; only a later worker feed decision may
     /// authorize streaming the bytes.
-    pub(crate) fn record_indexing_observation(
+    pub fn record_indexing_observation(
         &self,
         access: &SemanticAccessContext,
         observation: SemanticIndexingObservation,
@@ -2321,7 +2322,7 @@ impl SemanticLibraryService {
     ///
     /// Authorization and consent are rechecked at activation time so a stale
     /// derived index cannot disclose or open a revoked occurrence.
-    pub(crate) fn resolve_occurrence(
+    pub fn resolve_occurrence(
         &self,
         access: &SemanticAccessContext,
         workspace_id: WorkspaceId,
@@ -2384,7 +2385,7 @@ impl SemanticLibraryService {
     }
 
     /// Resolves one exact host-authorized entry to its opaque worker scope.
-    pub(crate) fn resolve_summary_document(
+    pub fn resolve_summary_document(
         &self,
         access: &SemanticAccessContext,
         workspace_id: WorkspaceId,
@@ -2419,7 +2420,7 @@ impl SemanticLibraryService {
     }
 
     /// Resolves a user-visible Ask scope into current worker authorization.
-    pub(crate) fn resolve_rag_scope(
+    pub fn resolve_rag_scope(
         &self,
         access: &SemanticAccessContext,
         workspace_id: WorkspaceId,
@@ -2456,7 +2457,7 @@ impl SemanticLibraryService {
     /// Knowledge search stays within the requested workspace, including an
     /// explicit whole-library selection; roots in other workspaces remain
     /// available to those workspaces without joining this search.
-    pub(crate) fn resolve_knowledge_scope(
+    pub fn resolve_knowledge_scope(
         &self,
         access: &SemanticAccessContext,
         workspace_id: WorkspaceId,
@@ -2730,16 +2731,22 @@ pub struct SemanticFeedCandidate {
 }
 
 /// Complete host-side input for one catalog occurrence.
-pub(crate) struct SemanticIndexingObservation {
-    pub(crate) entry_id: fm_domain::EntryId,
-    pub(crate) location: Location,
-    pub(crate) content_fingerprint: core::ContentFingerprint,
-    pub(crate) root_id: core::RootId,
-    pub(crate) workspace_ids: Vec<WorkspaceId>,
-    pub(crate) source_bytes: u64,
+pub struct SemanticIndexingObservation {
+    /// The catalog entry the observation is about.
+    pub entry_id: fm_domain::EntryId,
+    /// Where the source currently lives.
+    pub location: Location,
+    /// Fingerprint of the source content, independent of its name and path.
+    pub content_fingerprint: core::ContentFingerprint,
+    /// The enrolled root that covers the source.
+    pub root_id: core::RootId,
+    /// Workspaces the source is visible in.
+    pub workspace_ids: Vec<WorkspaceId>,
+    /// Size of the source in bytes.
+    pub source_bytes: u64,
     /// The source is consumed in bounded windows, so the per-document source
     /// ceiling (a memory bound) does not apply to it.
-    pub(crate) streamed_source: bool,
+    pub streamed_source: bool,
 }
 
 /// Provider-neutral feed plan produced from durable consent.
@@ -2759,24 +2766,31 @@ pub struct SemanticWorkerFeedPlan {
 
 /// Host-only location resolved from an opaque worker evidence source.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ResolvedSemanticOccurrence {
-    pub(crate) entry_id: fm_domain::EntryId,
-    pub(crate) location: Location,
-    pub(crate) root_id: core::RootId,
-    pub(crate) available: bool,
+pub struct ResolvedSemanticOccurrence {
+    /// The entry the occurrence belongs to.
+    pub entry_id: fm_domain::EntryId,
+    /// Where the occurrence currently lives.
+    pub location: Location,
+    /// The enrolled root that covers it.
+    pub root_id: core::RootId,
+    /// Whether the file can currently be read.
+    pub available: bool,
 }
 
 /// Opaque worker identity resolved from an exact authorized host occurrence.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct ResolvedSummaryDocument {
-    pub(crate) tenant_id: String,
-    pub(crate) library_id: String,
-    pub(crate) document_id: String,
+pub struct ResolvedSummaryDocument {
+    /// Tenant that owns the document.
+    pub tenant_id: String,
+    /// Library that holds the document.
+    pub library_id: String,
+    /// Stable identity of the document.
+    pub document_id: String,
 }
 
 /// Host-side inputs for resolving one visible Ask scope.
 #[derive(Debug, Clone)]
-pub(crate) enum RagScopeSelection {
+pub enum RagScopeSelection {
     /// Every occurrence authorized through the workspace.
     EntireLibrary,
     /// Exact entry/location pairs.
@@ -2790,11 +2804,15 @@ pub(crate) enum RagScopeSelection {
 }
 
 /// Worker request and host-only display data derived from current authorization.
-pub(crate) struct ResolvedRagScope {
-    pub(crate) retrieval: RagRetrievalRequest,
-    pub(crate) titles: HashMap<String, String>,
-    pub(crate) eligible: u64,
-    pub(crate) unavailable: u64,
+pub struct ResolvedRagScope {
+    /// The retrieval request limited to the authorized sources.
+    pub retrieval: RagRetrievalRequest,
+    /// Display titles by source id.
+    pub titles: HashMap<String, String>,
+    /// Documents in scope that are eligible for the library.
+    pub eligible: u64,
+    /// Eligible documents that cannot currently be read.
+    pub unavailable: u64,
 }
 
 /// Exact authorized occurrences of one visible scope, shared by Ask and
@@ -2817,23 +2835,27 @@ pub(crate) struct ResolvedScopeSources {
 /// This is a snapshot of *current* authorization: it is re-resolved before
 /// evidence is projected so that consent revoked during retrieval cannot leak
 /// into a result.
-pub(crate) struct ResolvedKnowledgeScope {
-    pub(crate) filters: QueryFilters,
+pub struct ResolvedKnowledgeScope {
+    /// Tenant and library filters for the query.
+    pub filters: QueryFilters,
     /// Additional desktop workspace tenants included by a host-wide library search.
-    pub(crate) additional_tenant_ids: BTreeSet<String>,
+    pub additional_tenant_ids: BTreeSet<String>,
     /// Whether [`Self::filters`] alone describe exactly the authorized scope.
-    pub(crate) filters_are_exact: bool,
-    pub(crate) allowed_source_ids: BTreeSet<String>,
+    pub filters_are_exact: bool,
+    /// The only sources the query may read; empty never widens to the whole library.
+    pub allowed_source_ids: BTreeSet<String>,
     /// Authorized sources grouped by the enrolled root that authorizes them.
-    pub(crate) sources_by_root: BTreeMap<String, BTreeSet<String>>,
+    pub sources_by_root: BTreeMap<String, BTreeSet<String>>,
     /// Authorized sources that cannot currently be opened.
-    pub(crate) unavailable_source_ids: BTreeSet<String>,
+    pub unavailable_source_ids: BTreeSet<String>,
     /// Current host content fingerprints keyed by opaque source identity.
-    pub(crate) fingerprints: HashMap<String, String>,
-    pub(crate) titles: HashMap<String, String>,
-    pub(crate) eligible: u64,
+    pub fingerprints: HashMap<String, String>,
+    /// Display titles by source id.
+    pub titles: HashMap<String, String>,
+    /// Documents in scope that are eligible for the library.
+    pub eligible: u64,
     /// Current optional media permissions for evidence projection.
-    pub(crate) media: Option<core::GemmaMediaSelection>,
+    pub media: Option<core::GemmaMediaSelection>,
 }
 
 fn semantic_worker_tenant(
@@ -4129,7 +4151,7 @@ pub fn parse_semantic_deletion_plan_id(
 /// and catalog records to the previous root or under the previous embedding
 /// identity.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct DesktopCompositionKey {
+pub struct DesktopCompositionKey {
     data_root: PathBuf,
     model_id: String,
     model_revision: String,
@@ -4145,18 +4167,25 @@ pub(crate) struct DesktopCompositionKey {
 /// it, so installing, uninstalling, moving, or migrating components turns the
 /// capability on, off, or over without a restart — and construction itself
 /// stays completely inert.
-pub(crate) enum SemanticLibraryComposition {
+pub enum SemanticLibraryComposition {
+    /// A library supplied ready-made, as hosts and tests do.
     Fixed(Arc<SemanticLibraryService>),
+    /// A desktop library composed from managed components once they report a data root.
     DesktopManagedComponents {
+        /// Where the component settings live.
         configuration_directory: PathBuf,
+        /// The composition last built, with the inputs it was built from.
         resolved: tokio::sync::Mutex<Option<(DesktopCompositionKey, Arc<SemanticLibraryService>)>>,
     },
     /// The desktop host's library, opened read-only by another process from
     /// the desktop profile's durable component state (no catalog, worker
     /// launch, or component authority is needed or granted).
     AttachedDesktop {
+        /// The desktop profile the attached host shares.
         profile_directory: PathBuf,
+        /// Folders the attached host may read.
         accessible_roots: Vec<PathBuf>,
+        /// The composition last built, with the inputs it was built from.
         resolved: tokio::sync::Mutex<Option<(DesktopCompositionKey, Arc<SemanticLibraryService>)>>,
     },
 }
@@ -4175,7 +4204,8 @@ pub struct GemmaLibrarySetup {
 }
 
 impl SemanticLibraryComposition {
-    pub(crate) async fn gemma_setup(
+    /// Reports whether a separate Gemma library can be set up.
+    pub async fn gemma_setup(
         &self,
         components: &crate::semantic_components::SemanticComponentService,
     ) -> Result<Option<GemmaLibrarySetup>, SemanticLibraryError> {
@@ -4231,7 +4261,8 @@ impl SemanticLibraryComposition {
             .transpose()
     }
 
-    pub(crate) async fn initialize_gemma(
+    /// Starts an empty Gemma library after the person confirmed a fresh index.
+    pub async fn initialize_gemma(
         &self,
         components: &crate::semantic_components::SemanticComponentService,
         dimensions: u32,
@@ -4310,7 +4341,8 @@ impl SemanticLibraryComposition {
         }
     }
 
-    pub(crate) fn new(
+    /// Builds the composition for a host runtime and its settings directory.
+    pub fn new(
         runtime: fm_transport_dto::RuntimeKindDto,
         configuration_directory: impl Into<PathBuf>,
     ) -> Self {
@@ -4331,16 +4363,18 @@ impl SemanticLibraryComposition {
         }
     }
 
-    pub(crate) fn fixed(service: SemanticLibraryService) -> Self {
+    /// Wraps a ready-made library service.
+    pub fn fixed(service: SemanticLibraryService) -> Self {
         Self::Fixed(Arc::new(service))
     }
 
     /// Whether this host is read-only attached to a desktop app's library.
-    pub(crate) const fn is_attached_desktop(&self) -> bool {
+    pub const fn is_attached_desktop(&self) -> bool {
         matches!(self, Self::AttachedDesktop { .. })
     }
 
-    pub(crate) fn attached_desktop(
+    /// Composes the library of a host attached to a running desktop app.
+    pub fn attached_desktop(
         profile_directory: impl Into<PathBuf>,
         accessible_roots: Vec<PathBuf>,
     ) -> Self {
@@ -4351,7 +4385,8 @@ impl SemanticLibraryComposition {
         }
     }
 
-    pub(crate) async fn resolve(
+    /// Resolves the library to use now, rebuilding it when the components changed.
+    pub async fn resolve(
         &self,
         components: &crate::semantic_components::SemanticComponentService,
     ) -> Arc<SemanticLibraryService> {
@@ -4463,7 +4498,7 @@ fn attached_desktop_composition_key(
 /// Returns the desktop worker runtime directory below the profile's configured
 /// semantic-data root, defaulting like the desktop host when no component
 /// state has been persisted yet.
-pub(crate) fn attached_desktop_runtime_directory(profile_directory: &std::path::Path) -> PathBuf {
+pub fn attached_desktop_runtime_directory(profile_directory: &std::path::Path) -> PathBuf {
     attached_desktop_composition_key(profile_directory).map_or_else(
         || {
             fm_semantic_components::SemanticDataRoot::from_app_data(profile_directory)

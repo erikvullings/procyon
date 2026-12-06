@@ -67,6 +67,7 @@ pub(crate) fn platform_action_kind(id: &ActionId) -> Option<PlatformActionKind> 
 /// Maps a platform adapter failure to a coded, localisable application error. The adapter's
 /// sanitized text is kept as the English fallback and, for generic failures, as `detail`.
 pub(crate) fn platform_failure(error: fm_platform::PlatformError) -> ApplicationError {
+    use crate::error::RejectionExt;
     use crate::rejection::{Rejection, reason};
     let message = error.to_string();
     match error {

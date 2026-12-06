@@ -24,7 +24,7 @@ use crate::semantic_library::{SemanticAccessContext, SemanticLibraryService};
 const WORKER_RESTART_GRACE: Duration = Duration::from_secs(5);
 
 /// Deep application coordinator for OCR policy, scope expansion, and jobs.
-pub(crate) struct SemanticOcrCoordinator {
+pub struct SemanticOcrCoordinator {
     jobs: Arc<SemanticOcrService>,
     indexing: Arc<SemanticIndexingService>,
     trash: Arc<dyn OcrOriginalTrash>,
@@ -40,7 +40,8 @@ struct ReplacementPlan {
 }
 
 impl SemanticOcrCoordinator {
-    pub(crate) fn new(
+    /// Builds a coordinator over the OCR job store, the indexing service and the original-file trash.
+    pub fn new(
         jobs: Arc<SemanticOcrService>,
         indexing: Arc<SemanticIndexingService>,
         platform: Arc<dyn PlatformAdapter>,
@@ -53,7 +54,8 @@ impl SemanticOcrCoordinator {
         }
     }
 
-    pub(crate) fn with_jobs(&self, jobs: SemanticOcrService) -> Self {
+    /// Replaces the job store, keeping every other collaborator.
+    pub fn with_jobs(&self, jobs: SemanticOcrService) -> Self {
         Self {
             jobs: Arc::new(jobs),
             indexing: Arc::clone(&self.indexing),
@@ -95,13 +97,14 @@ impl SemanticOcrCoordinator {
         }
     }
 
-    pub(crate) fn status(&self) -> SemanticOcrStatus {
+    /// The OCR consent, replacement choice and job counts as they stand now.
+    pub fn status(&self) -> SemanticOcrStatus {
         self.jobs.status(self.reported_targets())
     }
 
     /// Verifies once at startup that enabled OCR still has an OCRmyPDF, withdrawing consent if it
     /// vanished. The check may launch a subprocess, so it runs on a blocking thread.
-    pub(crate) async fn verify_on_startup(&self) -> Option<super::OcrUnavailableReason> {
+    pub async fn verify_on_startup(&self) -> Option<super::OcrUnavailableReason> {
         let jobs = Arc::clone(&self.jobs);
         tokio::task::spawn_blocking(move || jobs.verify_on_startup())
             .await
@@ -109,7 +112,8 @@ impl SemanticOcrCoordinator {
             .flatten()
     }
 
-    pub(crate) async fn set_consent(
+    /// Records whether the person allows OCR to run on scanned PDFs.
+    pub async fn set_consent(
         &self,
         semantic: &SemanticService,
         enabled: bool,
@@ -130,7 +134,8 @@ impl SemanticOcrCoordinator {
         Ok(self.status())
     }
 
-    pub(crate) async fn set_replace_original(
+    /// Chooses whether a finished OCR copy replaces the original file.
+    pub async fn set_replace_original(
         &self,
         semantic: &SemanticService,
         enabled: bool,
@@ -146,10 +151,8 @@ impl SemanticOcrCoordinator {
         Ok(self.status())
     }
 
-    pub(crate) fn start(
-        &self,
-        scope: OcrRemediationScope,
-    ) -> Result<OcrRemediationJob, SemanticOcrError> {
+    /// Queues remediation for the files in an authorized scope.
+    pub fn start(&self, scope: OcrRemediationScope) -> Result<OcrRemediationJob, SemanticOcrError> {
         let reported = self.reported_targets();
         let targets = match scope {
             OcrRemediationScope::File(target) => {
@@ -176,7 +179,7 @@ impl SemanticOcrCoordinator {
 
     /// Queues OCR for the reported files no job has handled yet, when the user allowed OCRmyPDF
     /// and no job is running. Returns the job, or `None` when there was nothing to do.
-    pub(crate) fn auto_enqueue(&self) -> Result<Option<OcrRemediationJob>, SemanticOcrError> {
+    pub fn auto_enqueue(&self) -> Result<Option<OcrRemediationJob>, SemanticOcrError> {
         if !self.automatic.load(Ordering::Relaxed)
             || !self.jobs.consent()
             || self.jobs.has_active_job()
@@ -191,27 +194,29 @@ impl SemanticOcrCoordinator {
         Ok(self.jobs.job(&id))
     }
 
-    pub(crate) fn cancel(
-        &self,
-        id: &OcrRemediationJobId,
-    ) -> Result<OcrRemediationJob, SemanticOcrError> {
+    /// Cancels a queued or running remediation job; returns whether it was still active.
+    pub fn cancel(&self, id: &OcrRemediationJobId) -> Result<OcrRemediationJob, SemanticOcrError> {
         self.jobs.cancel(id)?;
         self.jobs.job(id).ok_or(SemanticOcrError::NotFound)
     }
 
-    pub(crate) fn enable_automatic(&self) {
+    /// Queues scanned PDFs as they are reported, once the person has allowed OCR.
+    pub fn enable_automatic(&self) {
         self.automatic.store(true, Ordering::Relaxed);
     }
 
-    pub(crate) fn recover(&self) -> Result<(), SemanticOcrError> {
+    /// Re-queues jobs a previous process left running.
+    pub fn recover(&self) -> Result<(), SemanticOcrError> {
         self.jobs.recover()
     }
 
-    pub(crate) async fn claim_next(&self) -> Result<ClaimedOcrJob, SemanticOcrError> {
+    /// Waits for the next queued job and marks it running.
+    pub async fn claim_next(&self) -> Result<ClaimedOcrJob, SemanticOcrError> {
         self.jobs.claim_next().await
     }
 
-    pub(crate) async fn process(
+    /// Runs one claimed job to completion and records its outcome.
+    pub async fn process(
         &self,
         library: Arc<SemanticLibraryService>,
         claimed: ClaimedOcrJob,

@@ -1007,7 +1007,7 @@ mod tests {
     #[test]
     fn repository_fixture_covers_the_release_gate_scenarios() {
         let document: EvaluationDocument = serde_json::from_str(include_str!(
-            "../tests/fixtures/semantic-evaluation-v1.json"
+            "../../fm-application/tests/fixtures/semantic-evaluation-v1.json"
         ))
         .expect("evaluation fixture");
         assert_eq!(document.schema_version, EVALUATION_SCHEMA_VERSION);
@@ -1038,11 +1038,11 @@ mod tests {
     #[test]
     fn repository_multi_query_fixture_records_no_go_without_production_measurement() {
         let evaluation: EvaluationDocument = serde_json::from_str(include_str!(
-            "../tests/fixtures/semantic-evaluation-v1.json"
+            "../../fm-application/tests/fixtures/semantic-evaluation-v1.json"
         ))
         .expect("evaluation fixture");
         let benchmark: BenchmarkFixture = serde_json::from_str(include_str!(
-            "../tests/fixtures/multi-query-rag-benchmark-v1.json"
+            "../../fm-application/tests/fixtures/multi-query-rag-benchmark-v1.json"
         ))
         .expect("benchmark fixture");
 

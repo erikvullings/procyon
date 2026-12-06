@@ -130,7 +130,8 @@ impl SemanticComponentCapabilities {
         )
     }
 
-    pub(crate) fn administrator_provisioned() -> Self {
+    /// A policy for installs the device administrator already provisioned.
+    pub fn administrator_provisioned() -> Self {
         Self::new(
             SemanticComponentAuthority::AdministratorProvisioned,
             vec![

@@ -15,7 +15,7 @@ use crate::semantic::SemanticService;
 
 /// Timing of the background warm-up and keepalive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct SemanticResidencyPolicy {
+pub struct SemanticResidencyPolicy {
     /// Interval between health requests; must stay below the protocol's
     /// stream deadline so the worker never closes the idle connection.
     pub(crate) keepalive_interval: Duration,
@@ -37,7 +37,7 @@ impl Default for SemanticResidencyPolicy {
 /// `enabled` is consulted before every health request so a library without
 /// enrolled roots never starts a worker. Failures are logged and retried on
 /// the next tick only.
-pub(crate) async fn keep_resident<Enabled, EnabledFuture>(
+pub async fn keep_resident<Enabled, EnabledFuture>(
     semantic: &SemanticService,
     policy: SemanticResidencyPolicy,
     mut enabled: Enabled,

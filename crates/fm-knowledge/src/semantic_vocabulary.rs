@@ -1,5 +1,9 @@
 //! Device-local SKOS vocabularies and reviewed concept labelling.
 #![allow(
+    missing_docs,
+    reason = "self-describing plan and vocabulary records; behaviour is documented on the owning services"
+)]
+#![allow(
     dead_code,
     reason = "worker-facing labelling primitives are consumed by injected semantic capabilities"
 )]
@@ -9,7 +13,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
-use crate::ApplicationError;
+use crate::error::KnowledgeError;
 use crate::rejection::{Rejection, reason};
 use crate::semantic_library::SemanticLibraryStatus;
 use fm_transport_dto::{
@@ -31,7 +35,7 @@ const MAX_EXTENSION_BYTES: usize = 256 * 1024;
 /// Stable device-local vocabulary identity.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
-pub(crate) struct VocabularyId(String);
+pub struct VocabularyId(String);
 
 impl VocabularyId {
     fn parse(value: String) -> Result<Self, VocabularyError> {
@@ -46,7 +50,7 @@ impl VocabularyId {
         Ok(Self(value))
     }
 
-    pub(crate) fn as_str(&self) -> &str {
+    pub fn as_str(&self) -> &str {
         &self.0
     }
 }
@@ -54,31 +58,31 @@ impl VocabularyId {
 /// One authoritative SKOS concept.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct SkosConcept {
-    pub(crate) uri: String,
+pub struct SkosConcept {
+    pub uri: String,
     #[serde(rename = "prefLabels")]
-    pub(crate) pref_labels: BTreeMap<String, String>,
+    pub pref_labels: BTreeMap<String, String>,
     #[serde(rename = "altLabels", default)]
-    pub(crate) alt_labels: BTreeMap<String, Vec<String>>,
+    pub alt_labels: BTreeMap<String, Vec<String>>,
     #[serde(default)]
-    pub(crate) definitions: BTreeMap<String, String>,
+    pub definitions: BTreeMap<String, String>,
     #[serde(rename = "scopeNotes", default)]
-    pub(crate) scope_notes: BTreeMap<String, String>,
+    pub scope_notes: BTreeMap<String, String>,
     #[serde(default)]
-    pub(crate) broader: BTreeSet<String>,
+    pub broader: BTreeSet<String>,
     #[serde(default)]
-    pub(crate) narrower: BTreeSet<String>,
+    pub narrower: BTreeSet<String>,
     #[serde(default)]
-    pub(crate) related: BTreeSet<String>,
+    pub related: BTreeSet<String>,
     /// Unknown safe fields are retained only in this explicit namespaced map.
     #[serde(default)]
-    pub(crate) extensions: BTreeMap<String, Value>,
+    pub extensions: BTreeMap<String, Value>,
 }
 
 /// Provenance for a review-only candidate.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) enum CandidateProvenance {
+pub enum CandidateProvenance {
     Statistical,
     Embedding,
     Llm {
@@ -90,7 +94,7 @@ pub(crate) enum CandidateProvenance {
 /// Review status; only accepted candidates become authoritative concepts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) enum CandidateStatus {
+pub enum CandidateStatus {
     Pending,
     Accepted,
     Rejected,
@@ -99,19 +103,19 @@ pub(crate) enum CandidateStatus {
 /// One derived concept proposal with bounded local evidence.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ConceptCandidate {
-    pub(crate) id: String,
-    pub(crate) label: String,
-    pub(crate) synonyms: Vec<String>,
-    pub(crate) supporting_chunk_ids: Vec<String>,
-    pub(crate) confidence: f32,
-    pub(crate) corpus_frequency: u64,
-    pub(crate) provenance: CandidateProvenance,
-    pub(crate) status: CandidateStatus,
+pub struct ConceptCandidate {
+    pub id: String,
+    pub label: String,
+    pub synonyms: Vec<String>,
+    pub supporting_chunk_ids: Vec<String>,
+    pub confidence: f32,
+    pub corpus_frequency: u64,
+    pub provenance: CandidateProvenance,
+    pub status: CandidateStatus,
 }
 
 impl ConceptCandidate {
-    pub(crate) fn new(
+    pub fn new(
         id: impl Into<String>,
         label: impl Into<String>,
         mut synonyms: Vec<String>,
@@ -154,7 +158,7 @@ impl ConceptCandidate {
 }
 
 /// Explicit review action.
-pub(crate) enum ReviewDecision {
+pub enum ReviewDecision {
     Accept,
     AcceptEdited {
         concept_uri: String,
@@ -166,20 +170,20 @@ pub(crate) enum ReviewDecision {
 /// Authoritative vocabulary plus its durable review queue and attachments.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Vocabulary {
-    pub(crate) id: VocabularyId,
-    pub(crate) name: String,
-    pub(crate) concepts: BTreeMap<String, SkosConcept>,
+pub struct Vocabulary {
+    pub id: VocabularyId,
+    pub name: String,
+    pub concepts: BTreeMap<String, SkosConcept>,
     #[serde(default)]
-    pub(crate) extensions: BTreeMap<String, Value>,
+    pub extensions: BTreeMap<String, Value>,
     #[serde(default)]
-    pub(crate) workspace_ids: BTreeSet<String>,
+    pub workspace_ids: BTreeSet<String>,
     #[serde(default)]
-    pub(crate) root_ids: BTreeSet<String>,
+    pub root_ids: BTreeSet<String>,
     #[serde(default)]
-    pub(crate) review_queue: BTreeMap<String, ConceptCandidate>,
+    pub review_queue: BTreeMap<String, ConceptCandidate>,
     #[serde(default)]
-    pub(crate) revision: u64,
+    pub revision: u64,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -191,33 +195,33 @@ struct VocabularyStoreDocument {
 
 /// Durable authoritative vocabulary/review store. Derived vectors and labels are deliberately
 /// absent so ordinary settings backup contains only sources and user decisions.
-pub(crate) struct VocabularyStore {
+pub struct VocabularyStore {
     path: PathBuf,
     document: Mutex<VocabularyStoreDocument>,
 }
 
 /// Where the semantic vocabularies of this installation are stored.
 #[derive(Debug, Clone)]
-pub(crate) struct VocabularyCatalog {
+pub struct VocabularyCatalog {
     path: PathBuf,
 }
 
 impl VocabularyCatalog {
     /// Places the vocabulary file inside the settings directory.
-    pub(crate) fn in_directory(settings_directory: &Path) -> Self {
+    pub fn in_directory(settings_directory: &Path) -> Self {
         Self {
             path: settings_directory.join("semantic-vocabularies.json"),
         }
     }
 
     /// Opens the vocabulary store, creating it empty when no file exists yet.
-    pub(crate) fn open(&self) -> Result<VocabularyStore, VocabularyError> {
+    pub fn open(&self) -> Result<VocabularyStore, VocabularyError> {
         VocabularyStore::open(&self.path)
     }
 
     /// Preferred SKOS labels by concept URI. Labels are cosmetic: an unreadable store leaves
     /// the concept URIs unlabelled instead of failing the caller.
-    pub(crate) fn concept_labels(&self) -> HashMap<String, String> {
+    pub fn concept_labels(&self) -> HashMap<String, String> {
         self.open()
             .and_then(|store| store.list())
             .map(|vocabularies| preferred_labels(&vocabularies))
@@ -225,11 +229,11 @@ impl VocabularyCatalog {
     }
 
     /// Attaches a vocabulary to a root or workspace that `status` shows the caller can see.
-    pub(crate) fn attach(
+    pub fn attach(
         &self,
         status: &SemanticLibraryStatus,
         request: AttachSemanticVocabularyRequestDto,
-    ) -> Result<SemanticVocabularyDto, ApplicationError> {
+    ) -> Result<SemanticVocabularyDto, KnowledgeError> {
         if request
             .root_id
             .as_ref()
@@ -244,7 +248,7 @@ impl VocabularyCatalog {
                 })
             })
         {
-            return Err(ApplicationError::PermissionDenied);
+            return Err(KnowledgeError::PermissionDenied);
         }
         self.open()
             .map_err(vocabulary_error)?
@@ -256,22 +260,22 @@ impl VocabularyCatalog {
     }
 
     /// Applies an explicit accept/edit/reject decision to a review-only candidate.
-    pub(crate) fn review_candidate(
+    pub fn review_candidate(
         &self,
         request: ReviewConceptCandidateRequestDto,
-    ) -> Result<SemanticVocabularyDto, ApplicationError> {
+    ) -> Result<SemanticVocabularyDto, KnowledgeError> {
         let decision = match request.action {
             ReviewConceptCandidateActionDto::Accept => ReviewDecision::Accept,
             ReviewConceptCandidateActionDto::Reject => ReviewDecision::Reject,
             ReviewConceptCandidateActionDto::Edit => ReviewDecision::AcceptEdited {
                 concept_uri: request.concept_uri.ok_or_else(|| {
-                    ApplicationError::from(Rejection::new(
+                    KnowledgeError::from(Rejection::new(
                         reason::CONCEPT_URI_REQUIRED,
                         "concept URI is required",
                     ))
                 })?,
                 pref_label: request.preferred_label.ok_or_else(|| {
-                    ApplicationError::from(Rejection::new(
+                    KnowledgeError::from(Rejection::new(
                         reason::PREFERRED_LABEL_REQUIRED,
                         "preferred label is required",
                     ))
@@ -288,10 +292,10 @@ impl VocabularyCatalog {
     }
 
     /// Previews a deletion, or performs it once any affected attachment is confirmed.
-    pub(crate) fn delete(
+    pub fn delete(
         &self,
         request: DeleteSemanticVocabularyRequestDto,
-    ) -> Result<DeleteSemanticVocabularyImpactDto, ApplicationError> {
+    ) -> Result<DeleteSemanticVocabularyImpactDto, KnowledgeError> {
         let store = self.open().map_err(vocabulary_error)?;
         let vocabulary = store
             .get(&request.vocabulary_id)
@@ -315,7 +319,7 @@ impl VocabularyCatalog {
 }
 
 impl VocabularyStore {
-    pub(crate) fn open(path: impl Into<PathBuf>) -> Result<Self, VocabularyError> {
+    pub fn open(path: impl Into<PathBuf>) -> Result<Self, VocabularyError> {
         let path = path.into();
         let document = match fs::read(&path) {
             Ok(bytes) => {
@@ -340,7 +344,7 @@ impl VocabularyStore {
         })
     }
 
-    pub(crate) fn import(&self, source: &str) -> Result<Vocabulary, VocabularyError> {
+    pub fn import(&self, source: &str) -> Result<Vocabulary, VocabularyError> {
         let vocabulary = import_skos_json(source)?;
         let mut document = self.lock()?;
         if document.vocabularies.contains_key(vocabulary.id.as_str()) {
@@ -355,11 +359,11 @@ impl VocabularyStore {
         Ok(vocabulary)
     }
 
-    pub(crate) fn list(&self) -> Result<Vec<Vocabulary>, VocabularyError> {
+    pub fn list(&self) -> Result<Vec<Vocabulary>, VocabularyError> {
         Ok(self.lock()?.vocabularies.values().cloned().collect())
     }
 
-    pub(crate) fn get(&self, id: &str) -> Result<Vocabulary, VocabularyError> {
+    pub fn get(&self, id: &str) -> Result<Vocabulary, VocabularyError> {
         self.lock()?
             .vocabularies
             .get(id)
@@ -367,7 +371,7 @@ impl VocabularyStore {
             .ok_or_else(|| VocabularyError::UnknownVocabulary(id.to_owned()))
     }
 
-    pub(crate) fn update(
+    pub fn update(
         &self,
         id: &str,
         update: impl FnOnce(&mut Vocabulary) -> Result<(), VocabularyError>,
@@ -383,7 +387,7 @@ impl VocabularyStore {
         Ok(updated)
     }
 
-    pub(crate) fn delete(&self, id: &str) -> Result<Vocabulary, VocabularyError> {
+    pub fn delete(&self, id: &str) -> Result<Vocabulary, VocabularyError> {
         let mut document = self.lock()?;
         let removed = document
             .vocabularies
@@ -424,14 +428,14 @@ fn temporary_path(path: &Path) -> PathBuf {
 }
 
 /// One locally extracted label occurrence used to build review-only candidates.
-pub(crate) struct ExtractedConceptLabel {
-    pub(crate) chunk_id: String,
-    pub(crate) label: String,
-    pub(crate) synonyms: Vec<String>,
+pub struct ExtractedConceptLabel {
+    pub chunk_id: String,
+    pub label: String,
+    pub synonyms: Vec<String>,
 }
 
 /// Groups unsorted extracted labels deterministically without publishing them.
-pub(crate) fn extract_concept_candidates(
+pub fn extract_concept_candidates(
     labels: &[ExtractedConceptLabel],
     maximum_candidates: usize,
 ) -> Result<Vec<ConceptCandidate>, VocabularyError> {
@@ -494,7 +498,7 @@ fn hex_prefix(bytes: &[u8], length: usize) -> String {
 }
 
 impl Vocabulary {
-    pub(crate) fn attach(
+    pub fn attach(
         &mut self,
         workspace_id: Option<String>,
         root_id: Option<String>,
@@ -514,7 +518,7 @@ impl Vocabulary {
         Ok(())
     }
 
-    pub(crate) fn expanded_concept_uris(
+    pub fn expanded_concept_uris(
         &self,
         concept_uri: &str,
         include_broader: bool,
@@ -541,10 +545,7 @@ impl Vocabulary {
         Ok(selected.into_iter().collect())
     }
 
-    pub(crate) fn queue_candidate(
-        &mut self,
-        candidate: ConceptCandidate,
-    ) -> Result<(), VocabularyError> {
+    pub fn queue_candidate(&mut self, candidate: ConceptCandidate) -> Result<(), VocabularyError> {
         if self.review_queue.contains_key(&candidate.id) {
             return Err(VocabularyError::DuplicateCandidate(candidate.id));
         }
@@ -553,7 +554,7 @@ impl Vocabulary {
         Ok(())
     }
 
-    pub(crate) fn review_candidate(
+    pub fn review_candidate(
         &mut self,
         candidate_id: &str,
         decision: ReviewDecision,
@@ -620,7 +621,7 @@ struct VocabularyDocument {
 }
 
 /// Imports the documented deterministic JSON representation of Procyon's SKOS subset.
-pub(crate) fn import_skos_json(source: &str) -> Result<Vocabulary, VocabularyError> {
+pub fn import_skos_json(source: &str) -> Result<Vocabulary, VocabularyError> {
     if source.len() > 16 * 1024 * 1024 {
         return Err(VocabularyError::DocumentTooLarge);
     }
@@ -657,7 +658,7 @@ pub(crate) fn import_skos_json(source: &str) -> Result<Vocabulary, VocabularyErr
 }
 
 /// Exports stable authoritative content without derived embeddings or annotations.
-pub(crate) fn export_skos_json(vocabulary: &Vocabulary) -> Result<String, VocabularyError> {
+pub fn export_skos_json(vocabulary: &Vocabulary) -> Result<String, VocabularyError> {
     let document = VocabularyDocument {
         format: SKOS_FORMAT.into(),
         id: vocabulary.id.as_str().to_owned(),
@@ -805,16 +806,13 @@ fn validate_extensions(extensions: &BTreeMap<String, Value>) -> Result<(), Vocab
 }
 
 /// Concept embedding retained independently from source chunk vectors.
-pub(crate) struct EmbeddedConcept {
+pub struct EmbeddedConcept {
     concept_uri: String,
     vector: Vec<f32>,
 }
 
 impl EmbeddedConcept {
-    pub(crate) fn new(
-        concept_uri: impl Into<String>,
-        vector: Vec<f32>,
-    ) -> Result<Self, VocabularyError> {
+    pub fn new(concept_uri: impl Into<String>, vector: Vec<f32>) -> Result<Self, VocabularyError> {
         let concept_uri = concept_uri.into();
         validate_short_identifier(&concept_uri)?;
         validate_vector(&vector)?;
@@ -826,14 +824,14 @@ impl EmbeddedConcept {
 }
 
 /// Existing source-chunk embedding used without mutation.
-pub(crate) struct EmbeddedChunk {
+pub struct EmbeddedChunk {
     chunk_id: String,
     document_id: String,
     vector: Vec<f32>,
 }
 
 impl EmbeddedChunk {
-    pub(crate) fn new(
+    pub fn new(
         chunk_id: impl Into<String>,
         document_id: impl Into<String>,
         vector: Vec<f32>,
@@ -852,28 +850,28 @@ impl EmbeddedChunk {
 }
 
 /// Explicit, bounded matching thresholds.
-pub(crate) struct LabellingPolicy {
-    pub(crate) active_threshold: f32,
-    pub(crate) suggestion_threshold: f32,
-    pub(crate) maximum_candidates_per_chunk: usize,
+pub struct LabellingPolicy {
+    pub active_threshold: f32,
+    pub suggestion_threshold: f32,
+    pub maximum_candidates_per_chunk: usize,
 }
 
 /// Replaceable active annotation or review suggestion.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct ConceptMatch {
-    pub(crate) chunk_id: String,
-    pub(crate) document_id: String,
-    pub(crate) concept_uri: String,
-    pub(crate) confidence: f32,
+pub struct ConceptMatch {
+    pub chunk_id: String,
+    pub document_id: String,
+    pub concept_uri: String,
+    pub confidence: f32,
 }
 
-pub(crate) struct LabellingResult {
-    pub(crate) active: Vec<ConceptMatch>,
-    pub(crate) suggestions: Vec<ConceptMatch>,
+pub struct LabellingResult {
+    pub active: Vec<ConceptMatch>,
+    pub suggestions: Vec<ConceptMatch>,
 }
 
 /// Matches existing chunk vectors without changing or recomputing them.
-pub(crate) fn label_chunks(
+pub fn label_chunks(
     chunks: &[EmbeddedChunk],
     concepts: &[EmbeddedConcept],
     policy: LabellingPolicy,
@@ -958,7 +956,7 @@ fn cosine_similarity(left: &[f32], right: &[f32]) -> f32 {
 }
 
 #[derive(Debug, Error, PartialEq)]
-pub(crate) enum VocabularyError {
+pub enum VocabularyError {
     #[error("vocabulary JSON is malformed: {0}")]
     Malformed(String),
     #[error("unsupported SKOS interchange format `{0}`")]
@@ -1023,7 +1021,7 @@ pub(crate) enum VocabularyError {
 
 /// Preferred label per concept URI across vocabularies. English wins, then any language; the first
 /// vocabulary naming a URI decides, so the result is deterministic for a given store.
-pub(crate) fn preferred_labels(vocabularies: &[Vocabulary]) -> HashMap<String, String> {
+pub fn preferred_labels(vocabularies: &[Vocabulary]) -> HashMap<String, String> {
     let mut labels = HashMap::new();
     for vocabulary in vocabularies {
         for concept in vocabulary.concepts.values() {
@@ -1042,7 +1040,7 @@ pub(crate) fn preferred_labels(vocabularies: &[Vocabulary]) -> HashMap<String, S
     labels
 }
 
-pub(crate) fn vocabulary_to_dto(vocabulary: Vocabulary) -> SemanticVocabularyDto {
+pub fn vocabulary_to_dto(vocabulary: Vocabulary) -> SemanticVocabularyDto {
     SemanticVocabularyDto {
         id: vocabulary.id.as_str().to_owned(),
         name: vocabulary.name,
@@ -1084,21 +1082,19 @@ pub(crate) fn vocabulary_to_dto(vocabulary: Vocabulary) -> SemanticVocabularyDto
     }
 }
 
-pub(crate) fn vocabulary_error(error: VocabularyError) -> ApplicationError {
-    ApplicationError::InvalidRequest(error.to_string())
+pub fn vocabulary_error(error: VocabularyError) -> KnowledgeError {
+    KnowledgeError::InvalidRequest(error.to_string())
 }
 
-pub(crate) fn library_error(
-    error: crate::semantic_library::SemanticLibraryError,
-) -> ApplicationError {
+pub fn library_error(error: crate::semantic_library::SemanticLibraryError) -> KnowledgeError {
     use crate::semantic_library::SemanticLibraryError;
     match error {
-        SemanticLibraryError::Unavailable => ApplicationError::ProviderUnavailable,
-        SemanticLibraryError::AuthorityDenied { .. } => ApplicationError::PermissionDenied,
+        SemanticLibraryError::Unavailable => KnowledgeError::ProviderUnavailable,
+        SemanticLibraryError::AuthorityDenied { .. } => KnowledgeError::PermissionDenied,
         SemanticLibraryError::NotFound | SemanticLibraryError::NotEnrolled => {
-            ApplicationError::NotFound
+            KnowledgeError::NotFound
         }
-        _ => ApplicationError::InvalidRequest(error.to_string()),
+        _ => KnowledgeError::InvalidRequest(error.to_string()),
     }
 }
 

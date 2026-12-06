@@ -15,7 +15,7 @@ use fm_transport_dto::{
 };
 use uuid::Uuid;
 
-use crate::ApplicationError;
+use crate::error::KnowledgeError;
 
 /// Most documents listed under one theme.
 const MAX_DOCUMENTS_PER_THEME: usize = 25;
@@ -91,8 +91,8 @@ struct ExportModel {
     themes: Vec<ExportTheme>,
 }
 
-fn invalid(message: impl Into<String>) -> ApplicationError {
-    ApplicationError::InvalidRequest(message.into())
+fn invalid(message: impl Into<String>) -> KnowledgeError {
+    KnowledgeError::InvalidRequest(message.into())
 }
 
 /// Renders `themes` (restricted to `selected` ids, or all when empty) in `format`.
@@ -107,7 +107,7 @@ pub fn render(
     selected: &[u32],
     labels: &[ThemeExportLabelDto],
     options: &ExportOptions,
-) -> Result<RenderedExport, ApplicationError> {
+) -> Result<RenderedExport, KnowledgeError> {
     let model = build_model(themes, selected, labels, options)?;
     let bytes = match format {
         CorpusThemeExportFormatDto::Markdown => markdown(&model).into_bytes(),
@@ -127,7 +127,7 @@ fn build_model(
     selected: &[u32],
     labels: &[ThemeExportLabelDto],
     options: &ExportOptions,
-) -> Result<ExportModel, ApplicationError> {
+) -> Result<ExportModel, KnowledgeError> {
     let base = normalized_base(options.base_uri.as_deref())?;
     for id in selected {
         if !themes.themes.iter().any(|theme| theme.id == *id) {
@@ -210,7 +210,7 @@ fn build_model(
 }
 
 /// A base URI normalised to end with `/` or `#`, or an error if it is not an absolute URI.
-fn normalized_base(base: Option<&str>) -> Result<Option<String>, ApplicationError> {
+fn normalized_base(base: Option<&str>) -> Result<Option<String>, KnowledgeError> {
     let Some(raw) = base.map(str::trim).filter(|value| !value.is_empty()) else {
         return Ok(None);
     };
@@ -328,22 +328,22 @@ fn documents_for(mixtures: &[DocumentThemeMixtureDto], theme: u32) -> Vec<Export
 ///
 /// Returns an error if the provider cannot be resolved, lacks `WRITE`, the file exists and
 /// `overwrite` is false, or the write fails.
-pub(crate) async fn write_export(
+pub async fn write_export(
     providers: &fm_vfs::ProviderRegistry,
     destination: &fm_domain::Location,
     overwrite: bool,
     bytes: &[u8],
-) -> Result<(), ApplicationError> {
+) -> Result<(), KnowledgeError> {
     use tokio::io::AsyncWriteExt as _;
 
     let provider = providers
         .resolve(destination)
-        .map_err(ApplicationError::from)?;
+        .map_err(KnowledgeError::from)?;
     provider
         .capabilities_for(destination)
-        .map_err(ApplicationError::from)?
+        .map_err(KnowledgeError::from)?
         .require(fm_vfs::ProviderCapabilities::WRITE)
-        .map_err(ApplicationError::from)?;
+        .map_err(KnowledgeError::from)?;
     let mut writer = provider
         .open_write(
             destination,
@@ -351,7 +351,7 @@ pub(crate) async fn write_export(
             tokio_util::sync::CancellationToken::new(),
         )
         .await
-        .map_err(ApplicationError::from)?;
+        .map_err(KnowledgeError::from)?;
     writer
         .write_all(bytes)
         .await
@@ -602,7 +602,7 @@ fn html(model: &ExportModel) -> String {
     out
 }
 
-fn docx(model: &ExportModel) -> Result<Vec<u8>, ApplicationError> {
+fn docx(model: &ExportModel) -> Result<Vec<u8>, KnowledgeError> {
     let document = ferrodoc::parse(html(model).as_bytes(), ferrodoc::Format::Html)
         .map_err(|error| invalid(format!("could not build the Word document: {error}")))?;
     ferrodoc::render(&document, ferrodoc::Format::Docx)
@@ -776,7 +776,7 @@ fn rdf_xml(model: &ExportModel) -> String {
     out
 }
 
-fn json_ld(model: &ExportModel) -> Result<Vec<u8>, ApplicationError> {
+fn json_ld(model: &ExportModel) -> Result<Vec<u8>, KnowledgeError> {
     use serde_json::{Value, json};
 
     let mut graph = vec![json!({
