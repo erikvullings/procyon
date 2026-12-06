@@ -1,6 +1,7 @@
 //! The `FileManagerService` facade (specification §7).
 
 mod agent_rewind;
+mod build;
 mod chat;
 mod connections;
 mod files;
@@ -331,334 +332,61 @@ impl FileManagerService {
                     Ok(mut entries) => entries.next().is_none(),
                     Err(error) => error.kind() == std::io::ErrorKind::NotFound,
                 });
-        let credential_store: Arc<dyn CredentialStore> =
+        let credentials: Arc<dyn CredentialStore> =
             Arc::new(SessionCredentialStore::new(credential_store));
-        let mcp = Arc::new(crate::mcp::McpManager::new(credential_store.clone()));
-        let mut providers = ProviderRegistry::new();
-        providers.register(Arc::new(LocalFileSystemProvider));
-        let archive_provider = Arc::new(ArchiveFileSystemProvider::new());
-        providers.register(archive_provider.clone());
-        let search_store = Arc::new(SearchResultsStore::new());
-        providers.register(Arc::new(SearchFileSystemProvider::new(Arc::clone(
-            &search_store,
-        ))));
-        // SSH/SFTP (task 0104, spec §6). `known_hosts` is a sibling of
-        // `connections` under the same settings directory, following that
-        // repository's own convention; `ssh_connections` is shared between
-        // the dialer (connect/test from the Connections UI) and the SFTP
-        // provider (browsing), so a successful connect/test and a later
-        // browse reuse the same pooled session instead of dialing twice.
-        let ssh_known_hosts = Arc::new(fm_ssh::JsonFileKnownHostsStore::new(
-            settings_directory.join("ssh-known-hosts.json"),
-        ));
-        let ssh_connections = Arc::new(fm_ssh::SshConnectionManager::new(ssh_known_hosts));
-        providers.register(Arc::new(fm_vfs_sftp::SftpFileSystemProvider::new(
-            ssh_connections.clone(),
-            Arc::new(crate::ssh::SshResolver::new(
-                JsonFileConnectionRepository::new(settings_directory.join("connections")),
-                credential_store.clone(),
-            )),
-        )));
-        providers.register(Arc::new(fm_vfs_ftp::FtpFileSystemProvider::new(Arc::new(
-            crate::ftp::FtpResolver::new(
-                JsonFileConnectionRepository::new(settings_directory.join("connections")),
-                credential_store.clone(),
-            ),
-        ))));
-        providers.register(Arc::new(fm_vfs_s3::S3FileSystemProvider::new(Arc::new(
-            crate::s3::S3Resolver::new(
-                JsonFileConnectionRepository::new(settings_directory.join("connections")),
-                credential_store.clone(),
-            ),
-        ))));
-        providers.register(Arc::new(fm_vfs_webdav::WebDavFileSystemProvider::new(
-            Arc::new(crate::webdav::WebDavResolver::new(
-                JsonFileConnectionRepository::new(settings_directory.join("connections")),
-                credential_store.clone(),
-            )),
-        )));
-        // Native OneDrive (task 0110). `onedrive_token_resolver` is shared
-        // between the `FileSystemProvider` (browsing), the `ConnectionDialer`
-        // registered below (connect/test) and `OneDriveAuthorizationService`
-        // (authorization completion re-verifying `/me/drive`) - one cache,
-        // one per-connection refresh serialization, for every code path that
-        // needs a currently valid Graph bearer token for a given connection.
-        let onedrive_config = crate::onedrive::OneDriveAuthorizationServiceConfig::production();
-        let onedrive_token_resolver = crate::onedrive::token_resolver(
-            Arc::new(JsonFileConnectionRepository::new(
-                settings_directory.join("connections"),
-            )),
-            credential_store.clone(),
-            onedrive_config.oauth.clone(),
-            onedrive_config.http.clone(),
-        );
-        providers.register(Arc::new(fm_vfs_onedrive::OneDriveFileSystemProvider::new(
-            onedrive_token_resolver.clone(),
-        )));
-        // A second, independently-constructed `SshResolver` for the embedded
-        // terminal's remote shell channel (task 0105) - safe to construct
-        // separately for the same reason `SshResolver::new` above is: a
-        // stateless, file-per-connection repository with no in-memory cache
-        // to desynchronize.
-        let remote_terminals = RemoteTerminalService::new(
-            ssh_connections.clone(),
-            Arc::new(crate::ssh::SshResolver::new(
-                JsonFileConnectionRepository::new(settings_directory.join("connections")),
-                credential_store.clone(),
-            )),
-        );
         let settings_store = SettingsStore::new(&settings_directory);
-        let llm_transport = Arc::new(ReqwestLlmProbeTransport::new());
-        let llm_policy = match runtime {
-            RuntimeKindDto::BrowserServer => {
-                let allowed_hosts: Vec<String> = std::env::var("PROCYON_LLM_ALLOWED_HOSTS")
-                    .unwrap_or_default()
-                    .split(',')
-                    .map(str::trim)
-                    .filter(|host| !host.is_empty())
-                    .map(str::to_owned)
-                    .collect();
-                let allow_loopback = llm_loopback_opt_in(
-                    std::env::var("PROCYON_LLM_ALLOW_LOOPBACK").ok().as_deref(),
-                );
-                if allow_loopback {
-                    // Said out loud, because the host list is what normally keeps this server's own
-                    // localhost away from whoever can reach the API (README: AI endpoints).
-                    events.publish(
-                        EventAudience::Global,
-                        BackendEventPayload::NotificationCreated {
-                            notification: NotificationPayload::new(
-                                NotificationLevelPayload::Warning,
-                                "This server may reach AI models on its own machine (PROCYON_LLM_ALLOW_LOOPBACK). Anyone who can use it can make it contact its own localhost.",
-                            )
-                            .with_code(fm_events::notification_codes::LLM_LOOPBACK_ALLOWED),
-                        },
-                    );
-                }
-                LlmHostPolicy::server_with_loopback(allowed_hosts, allow_loopback)
-            }
-            RuntimeKindDto::Tauri | RuntimeKindDto::Mock => LlmHostPolicy::desktop(),
-        };
-        let llm_profiles = LlmProfileService::new(
-            settings_store.clone(),
-            credential_store.clone(),
-            llm_transport.clone(),
-            llm_policy.clone(),
-        )
-        .unwrap_or_else(|_| {
-            events.publish(
-                EventAudience::Global,
-                BackendEventPayload::NotificationCreated {
-                    notification: NotificationPayload::new(
-                        NotificationLevelPayload::Warning,
-                        "LLM profiles could not be read. No generation profiles were loaded.",
-                    )
-                    .with_code(fm_events::notification_codes::LLM_PROFILES_UNREADABLE),
-                },
-            );
-            LlmProfileService::empty(
-                settings_store.clone(),
-                credential_store.clone(),
-                llm_transport,
-                llm_policy,
-            )
-        });
-        // Saved conversations are read on their own, so a damaged file never blocks settings.
-        let chat_conversations =
-            crate::chat_conversations::ChatConversationService::new(&settings_store)
-                .unwrap_or_else(|_| {
-                    crate::chat_conversations::ChatConversationService::unavailable(&settings_store)
-                });
-        let image_prompts = crate::image_prompts::ImagePromptService::new(&settings_store)
-            .unwrap_or_else(|_| {
-                crate::image_prompts::ImagePromptService::unavailable(&settings_store)
-            });
-        let toolbar_layout = crate::toolbar_layout::ToolbarLayoutService::new(&settings_store)
-            .unwrap_or_else(|_| {
-                crate::toolbar_layout::ToolbarLayoutService::unavailable(&settings_store)
-            });
-        let loaded = match settings_store.load() {
-            Ok(loaded) => loaded,
-            Err(error @ SettingsError::NewerSchema { .. }) => fm_settings::LoadOutcome {
-                settings: Settings::default(),
-                warning: Some(fm_settings::LoadWarning {
-                    code: fm_events::notification_codes::SETTINGS_NEWER_SCHEMA,
-                    message: format!(
-                        "{error}. The settings file was left unchanged; close this older Procyon version before changing settings."
-                    ),
-                    backup_path: None,
-                }),
-            },
-            Err(_) => fm_settings::LoadOutcome {
-                settings: Settings::default(),
-                warning: Some(fm_settings::LoadWarning {
-                    code: fm_events::notification_codes::SETTINGS_UNREADABLE,
-                    message: "Settings could not be read. Application defaults were loaded.".into(),
-                    backup_path: None,
-                }),
-            },
-        };
-        if let Some(warning) = loaded.warning {
-            let mut notification =
-                NotificationPayload::new(NotificationLevelPayload::Warning, warning.message)
-                    .with_code(warning.code);
-            if let Some(path) = warning.backup_path {
-                notification = notification.with_param("path", path);
-            }
-            events.publish(
-                EventAudience::Global,
-                BackendEventPayload::NotificationCreated { notification },
-            );
-        }
-        let operation_concurrency = loaded.settings.operation_concurrency;
-        let operation_history = Arc::new(OperationHistory::load(&settings_directory));
-        let (transfer_journal, interrupted_transfers) = open_transfer_journal(&settings_directory);
-        let directories = DirectoryService::with_event_bus(providers.clone(), events.clone());
-        let file_tags = Arc::new(crate::file_tags::FileTagStore::load(&settings_directory));
-        let operation_observer = Arc::new(ApplicationOperationObserver::new(
-            operation_history.clone(),
-            directories.clone(),
-            file_tags.clone(),
-        ));
-        let platform_capabilities =
-            action_capabilities_for_runtime(runtime, platform.capabilities());
-        let search = SearchEngine::with_accelerator(
-            search_store,
-            events.clone(),
-            providers.clone(),
+        let settings = Arc::new(Mutex::new(build::load_settings(&settings_store, &events)));
+
+        let providers = build::build_providers(&settings_directory, &credentials);
+        let connections = build::build_connections(
+            &providers,
+            &settings_directory,
+            credentials.clone(),
+            &events,
+        );
+        let remote_terminals = build::build_remote_terminals(
+            &providers.ssh_connections,
+            &settings_directory,
+            &credentials,
+        );
+        let llm_profiles =
+            build::build_llm_profiles(runtime, &settings_store, &credentials, &events);
+        let stores = build::build_persisted_stores(&settings_store);
+        let operations = build::build_operations(
+            &providers.registry,
+            &platform,
+            &settings,
+            &settings_directory,
+            &events,
+        );
+        let semantic =
+            build::build_semantic(&providers.registry, &platform, &settings_directory, &events);
+        let scans = build::build_scans(
+            &providers,
             search_accelerator,
+            &semantic.semantic,
+            &operations.file_tags,
+            &events,
         );
-        let comparison_store = Arc::new(ComparisonResultsStore::new());
-        let comparison = ComparisonEngine::new(
-            Arc::clone(&comparison_store),
-            events.clone(),
-            providers.clone(),
+        let (plugin_manager, action_invoker) = build::build_plugins_and_actions(
+            &platform,
+            runtime,
+            &settings,
+            &settings_store,
+            &settings_directory,
+            &events,
         );
-        let semantic = SemanticService::unavailable();
-        let semantic_indexing = Arc::new(SemanticIndexingService::new(
-            providers.clone(),
-            events.clone(),
-        ));
-        let semantic_ocr_directory = settings_directory.join("semantic-ocr");
-        let semantic_ocr_policy = Arc::new(OcrPolicyStore::load(&semantic_ocr_directory));
-        let semantic_ocr = SemanticOcrCoordinator::new(
-            Arc::new(SemanticOcrService::load(
-                semantic_ocr_directory,
-                semantic_ocr_policy,
-                Arc::new(UnavailableOcrExecutableProbe),
-            )),
-            Arc::clone(&semantic_indexing),
-            Arc::clone(&platform),
-        );
-        let search_comparison = SearchComparisonCoordinator::new(
-            search,
-            comparison,
-            comparison_store,
-            events.clone(),
-            semantic.clone(),
-            providers.clone(),
-            Arc::clone(&file_tags),
-        );
-        let checksum_store = Arc::new(ChecksumResultsStore::new());
-        let duplicate_store = Arc::new(DuplicateResultsStore::new());
-        let checksum = ChecksumEngine::new(
-            Arc::clone(&checksum_store),
-            Arc::clone(&duplicate_store),
-            events.clone(),
-            providers.clone(),
-        );
-        let checksums =
-            ChecksumCoordinator::new(checksum, checksum_store, duplicate_store, events.clone());
-        let disk_usage = DiskUsageCoordinator::new(events.clone());
-        let audit_log_path = settings_directory.join("audit.jsonl");
-        let settings_mutex = Arc::new(Mutex::new(loaded.settings));
-        let force_cross_volume_moves = Arc::new(AtomicBool::new(false));
-        let planner = OperationPlanner::new(
-            providers.clone(),
-            Arc::clone(&platform),
-            Arc::clone(&settings_mutex),
-            audit_log_path.clone(),
-            Arc::clone(&force_cross_volume_moves),
-        );
-        let plugin_manager = PluginManager::new(
-            PluginDiscovery::new(settings_directory.join("plugins")).with_bundled_directory(
-                PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../plugins"),
-            ),
-            PluginRuntime::default(),
-            Arc::clone(&settings_mutex),
-            settings_store.clone(),
-            events.clone(),
-        );
-        let action_invoker = ActionInvoker::new(
-            ActionRegistry::with_core_actions(platform_capabilities),
-            Arc::clone(&platform),
-            Arc::clone(&settings_mutex),
-        );
-        let connection_service = Arc::new(
-            ConnectionService::new(
-                JsonFileConnectionRepository::new(settings_directory.join("connections")),
-                credential_store,
-                events.clone(),
-            )
-            .with_dialer(
-                fm_connections::ConnectionKind::Ssh,
-                Arc::new(crate::ssh::SshDialer::new(ssh_connections.clone())),
-            )
-            .with_dialer(
-                fm_connections::ConnectionKind::Ftp,
-                Arc::new(crate::ftp::FtpDialer),
-            )
-            .with_dialer(
-                fm_connections::ConnectionKind::Ftps,
-                Arc::new(crate::ftp::FtpDialer),
-            )
-            .with_dialer(
-                fm_connections::ConnectionKind::S3,
-                Arc::new(crate::s3::S3Dialer),
-            )
-            .with_dialer(
-                fm_connections::ConnectionKind::WebDav,
-                Arc::new(crate::webdav::WebDavDialer),
-            )
-            .with_dialer(
-                fm_connections::ConnectionKind::OneDrive,
-                crate::onedrive::dialer(
-                    Arc::clone(&onedrive_token_resolver),
-                    onedrive_config.graph_base_url.clone(),
-                    onedrive_config.http.clone(),
-                ),
-            ),
-        );
-        let onedrive = crate::onedrive::OneDriveAuthorizationService::new(
-            Arc::clone(&connection_service),
-            onedrive_token_resolver,
-            onedrive_config,
-        );
-        let transfer_recovery = crate::transfer_recovery::TransferRecoveryCoordinator::new(
-            providers.clone(),
-            transfer_journal.clone(),
-            interrupted_transfers,
-        );
-        let operations = Arc::new(OperationsCoordinator::new(
-            with_transfer_journal(
-                Scheduler::new(operation_concurrency, events.clone())
-                    .with_observer(operation_observer),
-                transfer_journal,
-            ),
-            operation_history,
-            planner,
-            force_cross_volume_moves,
-        ));
-        let filing_providers = providers.clone();
-        let filing_directories = directories.clone();
+        let registry = &providers.registry;
         Self {
             runtime,
             fresh_install,
-            platform,
             workspaces: WorkspaceService::new(JsonFileWorkspaceRepository::new(
                 workspace_directory,
             )),
-            connections: ConnectionFacade::new(connection_service, ssh_connections),
+            connections: ConnectionFacade::new(
+                connections.service,
+                providers.ssh_connections.clone(),
+            ),
             llm_profiles: llm_profiles.clone(),
             file_assistant: crate::file_assistant::FileAssistantService::default(),
             chat: crate::chat::ChatService::default(),
@@ -670,19 +398,19 @@ impl FileManagerService {
             file_approvals: crate::agent_host::ApprovalBroker::default(),
             agent_processes: crate::agent_host::ProcessTable::default(),
             chat_grants: crate::agent_host::ConversationGrants::default(),
-            mcp,
+            mcp: Arc::new(crate::mcp::McpManager::new(credentials.clone())),
             skill_index: Arc::new(fm_agent::SkillIndex::new()),
-            chat_conversations,
-            image_prompts,
-            toolbar_layout,
+            chat_conversations: stores.chat_conversations,
+            image_prompts: stores.image_prompts,
+            toolbar_layout: stores.toolbar_layout,
             image_generation: crate::image_generation::ImageGenerationService::new(),
-            onedrive,
+            onedrive: connections.onedrive,
             remote_terminals,
-            directories,
-            editor: FileEditorService::new(providers.clone(), audit_log_path.clone()),
-            file_diff: FileDiffService::new(providers.clone()),
-            docx_preview: DocxPreviewService::new(providers.clone()),
-            document_conversion: DocumentConversionService::new(providers.clone()),
+            directories: operations.directories.clone(),
+            editor: FileEditorService::new(registry.clone(), operations.audit_log_path),
+            file_diff: FileDiffService::new(registry.clone()),
+            docx_preview: DocxPreviewService::new(registry.clone()),
+            document_conversion: DocumentConversionService::new(registry.clone()),
             document_summaries: DocumentSummaryCoordinator::new(Arc::new(
                 UnavailableDocumentSummaryCapability,
             )),
@@ -696,12 +424,12 @@ impl FileManagerService {
             vocabularies: crate::semantic_vocabulary::VocabularyCatalog::in_directory(
                 &settings_directory,
             ),
-            pptx_preview: PptxPreviewService::new(providers.clone()),
-            structured_view: StructuredViewService::new(providers.clone()),
-            sqlite_view: SqliteViewService::new(providers.clone()),
+            pptx_preview: PptxPreviewService::new(registry.clone()),
+            structured_view: StructuredViewService::new(registry.clone()),
+            sqlite_view: SqliteViewService::new(registry.clone()),
             notes: crate::notes::NotesService::new(
-                providers.clone(),
-                settings_mutex.clone(),
+                registry.clone(),
+                settings.clone(),
                 settings_store.clone(),
                 match runtime {
                     // A server guesses no folder on its host; the person chooses one.
@@ -711,51 +439,39 @@ impl FileManagerService {
                     }
                 },
             ),
-            providers,
-            archive_provider,
-            events: events.clone(),
-            cleanup_jobs: crate::watched_folders::CleanupJobs::default(),
-            settings_store: settings_store.clone(),
-            settings: settings_mutex.clone(),
-            plugin_manager,
-            transfer_recovery,
-            operations: operations.clone(),
             folder_filing: Arc::new(crate::folder_filing::FolderFiling::new(
                 settings_store.clone(),
-                filing_providers,
-                filing_directories,
-                operations,
+                registry.clone(),
+                operations.directories,
+                operations.operations.clone(),
                 events.clone(),
-                llm_profiles.clone(),
+                llm_profiles,
             )),
-            action_invoker,
-            search_comparison,
-            file_tags,
-            checksums,
+            archive_provider: providers.archive,
+            providers: providers.registry,
+            cleanup_jobs: crate::watched_folders::CleanupJobs::default(),
+            map_tiles: crate::map_tiles::MapTileService::new(settings.clone()),
+            thumbnails: ThumbnailService::new(settings_directory.join("thumbnails")),
             music_duplicates: crate::music_duplicates::MusicDuplicateCoordinator::default(),
             link_doctor: crate::link_doctor::LinkDoctorCoordinator::default(),
             snapshots: crate::snapshots::SnapshotCoordinator::default(),
-            map_tiles: crate::map_tiles::MapTileService::new(settings_mutex.clone()),
-            disk_usage,
-            thumbnails: ThumbnailService::new(settings_directory.join("thumbnails")),
-            semantic,
-            semantic_indexing,
-            semantic_ocr,
-            semantic_components: match runtime {
-                RuntimeKindDto::BrowserServer => SemanticComponentService::new(Arc::new(
-                    AdministratorProvisionedSemanticComponentCapability::new(
-                        SemanticComponentStatus::absent(None),
-                        Vec::new(),
-                    ),
-                )),
-                RuntimeKindDto::Mock => {
-                    SemanticComponentService::new(Arc::new(FakeSemanticComponentCapability::new()))
-                }
-                // Desktop management is injection-ready, but remains unavailable
-                // until the host supplies an evaluated signed catalog and real adapters.
-                RuntimeKindDto::Tauri => SemanticComponentService::unavailable(),
-            },
+            transfer_recovery: operations.transfer_recovery,
+            operations: operations.operations,
+            file_tags: operations.file_tags,
+            search_comparison: scans.search_comparison,
+            checksums: scans.checksums,
+            disk_usage: scans.disk_usage,
+            plugin_manager,
+            action_invoker,
+            semantic: semantic.semantic,
+            semantic_indexing: semantic.indexing,
+            semantic_ocr: semantic.ocr,
+            semantic_components: build::build_semantic_components(runtime),
             semantic_library: SemanticLibraryComposition::new(runtime, settings_directory),
+            settings_store,
+            settings,
+            platform,
+            events,
         }
     }
 
