@@ -42,6 +42,8 @@ export interface ChatCore {
 }
 
 /** Opens, drives and closes the chat tabs (task 0324). Replies never prompt for consent. */
+const AUTO_TITLE_CHARS = 60;
+
 export function createChatWiring(shellState: ShellState, core: ChatCore) {
   const preparedImageCapability = new WeakMap<FileManagerClient, Promise<boolean | undefined>>();
 
@@ -422,6 +424,25 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     await streamReply(client, key, { content: '', context: undefined, retry: true });
   }
 
+  /**
+   * The backend titles an untitled chat from its first message once it saves it; a long agent reply
+   * would leave the header on "Untitled chat" until it ends, so show the same title right away. The
+   * list refresh after the reply replaces it with the stored one.
+   */
+  function titleFromFirstMessage(
+    entry: ChatTabEntry,
+    conversationId: string,
+    content: string,
+  ): void {
+    const title = Array.from(content.split('\n')[0] ?? '')
+      .slice(0, AUTO_TITLE_CHARS)
+      .join('');
+    if (title === '') return;
+    entry.conversations = entry.conversations.map((summary) =>
+      summary.id === conversationId && summary.title === '' ? { ...summary, title } : summary,
+    );
+  }
+
   /** Streams one reply. On failure the person's message stays, with the attachments and images
    * restored and any partial reply kept on screen. */
   async function streamReply(
@@ -456,6 +477,7 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     entry.approvals = undefined;
     entry.changes = undefined;
     entry.pendingRequestId = requestId;
+    if (!request.retry) titleFromFirstMessage(entry, conversationId, request.content);
     entry.streamedText = undefined;
     entry.partialReply = undefined;
     entry.failure = undefined;

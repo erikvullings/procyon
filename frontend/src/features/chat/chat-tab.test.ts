@@ -339,52 +339,48 @@ describe('ChatTab fork from here', () => {
     );
   }
 
-  it('chooses a thinking effort for the chat, or goes back to the default', () => {
+  it('steps the thinking effort from the status bar, back to the default after the last', () => {
     const onThinking = vi.fn();
-    m.render(
-      root,
-      m(ChatTab, {
-        entry: entry(),
-        folderAvailable: false,
-        folderSelection: { selected: 0, selectedFiles: 0 },
-        onNew: noop,
-        onSelect: noop,
-        onRename: noop,
-        onDelete: noop,
-        onFork: noop,
-        onRewind: noop,
-        onSend: noop,
-        onStop: noop,
-        onRetry: noop,
-        onApprove: noop,
-        onToggleAutoApprove: noop,
-        onThinking,
-        onPermissionMode: () => undefined,
-        onAttachFolder: () => undefined,
-        onAttachSelection: () => undefined,
-        onAttachFileContents: noop,
-        onDetach: noop,
-        images: [],
-        onPrepareImagePaste: noop,
-        onPasteImages: noop,
-        onRemoveImage: noop,
-      }),
-    );
-    const select = root.querySelector(
-      'select[aria-label="Thinking effort for this chat"]',
-    ) as HTMLSelectElement;
-    expect([...select.options].map((option) => option.value)).toEqual([
-      '',
-      'off',
-      'low',
-      'medium',
-      'high',
-    ]);
-    select.value = 'high';
-    select.dispatchEvent(new Event('change'));
-    expect(onThinking).toHaveBeenLastCalledWith('high');
-    select.value = '';
-    select.dispatchEvent(new Event('change'));
+    const draw = (thinking?: 'high') =>
+      m.render(
+        root,
+        m(ChatTab, {
+          entry: { ...entry(), ...(thinking === undefined ? {} : { thinking }) },
+          folderAvailable: false,
+          folderSelection: { selected: 0, selectedFiles: 0 },
+          onNew: noop,
+          onSelect: noop,
+          onRename: noop,
+          onDelete: noop,
+          onFork: noop,
+          onRewind: noop,
+          onSend: noop,
+          onStop: noop,
+          onRetry: noop,
+          onApprove: noop,
+          onToggleAutoApprove: noop,
+          onThinking,
+          onPermissionMode: () => undefined,
+          onAttachFolder: () => undefined,
+          onAttachSelection: () => undefined,
+          onAttachFileContents: noop,
+          onDetach: noop,
+          images: [],
+          onPrepareImagePaste: noop,
+          onPasteImages: noop,
+          onRemoveImage: noop,
+        }),
+      );
+    const toggle = () =>
+      root.querySelector('.fm-chat-status .fm-chat-thinking-toggle') as HTMLButtonElement;
+    // No label in the chat: the status bar's button names the effort in its tooltip only.
+    expect(root.querySelector('select[aria-label="Thinking effort for this chat"]')).toBeNull();
+    draw();
+    expect(toggle().getAttribute('aria-label')).toBe('Thinking: default');
+    toggle().click();
+    expect(onThinking).toHaveBeenLastCalledWith('off');
+    draw('high');
+    toggle().click();
     expect(onThinking).toHaveBeenLastCalledWith(undefined);
   });
 

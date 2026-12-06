@@ -16,7 +16,6 @@
 }
 
 /* Same geometry and background as `.fm-breadcrumb-row`: one 20px row, a hairline below. */
-.fm-chat-header,
 .fm-chat-model {
   flex: 0 1 auto;
   min-width: 0;
@@ -27,6 +26,7 @@
   white-space: nowrap;
 }
 
+.fm-chat-header,
 .fm-chat-status {
   display: flex;
   align-items: center;
@@ -289,6 +289,19 @@
 .fm-chat-pending {
   color: var(--fm-text-muted);
   margin: 0;
+}
+
+/* The report of a running tool lines up with the step list it will join (`.fm-chat-step-list`). */
+.fm-chat-pending {
+  padding-inline-start: 1.25rem;
+}
+
+/* The breadcrumb chevron between "Chat" and "Conversations". */
+.fm-chat-separator {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  color: var(--fm-text-muted);
 }
 
 .fm-chat-steps {

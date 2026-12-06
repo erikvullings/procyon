@@ -4,6 +4,7 @@ import {
   arrowBackUpIcon,
   arrowBearLeft2Icon,
   boltIcon,
+  brainIcon,
   checkIcon,
   chevronDownIcon,
   chevronRightIcon,
@@ -29,7 +30,7 @@ import type {
   FileApprovalDecision,
   ThinkingEffort,
 } from '../../models';
-import { isThinkingEffort, THINKING_EFFORTS } from '../../models/llm-profile';
+import { THINKING_EFFORTS } from '../../models/llm-profile';
 import { AGENT_PERMISSION_MODES } from '../../models/settings';
 import { handleTextareaLineKey } from '../../utilities/textarea-line-key';
 import {
@@ -542,29 +543,36 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
     );
   };
 
-  /** How long the model may think; unset follows the chat role's default (task 0361). */
-  const thinkingPicker = (attrs: ChatTabAttrs, pending: boolean) =>
-    tooltip(
-      t('chat', 'thinkingEffort'),
+  /**
+   * How long the model may think; unset follows the chat role's default (task 0361). Sits after the
+   * model name in the status bar with no label: the delayed tooltip names the current effort and a
+   * click moves to the next one, wrapping back to the role's default.
+   */
+  const thinkingToggle = (attrs: ChatTabAttrs, pending: boolean) => {
+    const efforts = THINKING_EFFORTS.filter((effort) => effort !== 'auto');
+    const current = attrs.entry.thinking === 'auto' ? undefined : attrs.entry.thinking;
+    const label =
+      current === undefined
+        ? t('chat', 'thinkingDefault')
+        : `${t('chat', 'thinkingEffort')}: ${thinkingLabel(current)}`;
+    // Default, then each effort in turn, then back to the role's default.
+    const next = (): ThinkingEffort | undefined =>
+      current === undefined ? efforts[0] : efforts[efforts.indexOf(current) + 1];
+    return tooltip(
+      label,
       m(
-        'select.browser-default.fm-chat-thinking',
+        'button.btn-flat.fm-chat-chrome.fm-chat-chrome-icon.fm-chat-thinking-toggle',
         {
-          'aria-label': t('chat', 'thinkingEffort'),
+          type: 'button',
+          'aria-label': label,
+          'aria-pressed': current === undefined ? 'false' : 'true',
           disabled: pending,
-          value: attrs.entry.thinking ?? '',
-          onchange: (event: Event) => {
-            const value = (event.target as HTMLSelectElement).value;
-            attrs.onThinking(isThinkingEffort(value) ? value : undefined);
-          },
+          onclick: () => attrs.onThinking(next()),
         },
-        [
-          m('option', { value: '' }, t('chat', 'thinkingDefault')),
-          ...THINKING_EFFORTS.filter((effort) => effort !== 'auto').map((effort) =>
-            m('option', { value: effort }, thinkingLabel(effort)),
-          ),
-        ],
+        brainIcon({ size: 14 }),
       ),
     );
+  };
 
   /**
    * What the assistant may do without asking in the folder it reads (task 0391); unset follows
@@ -664,6 +672,7 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
       return m('section.fm-chat', [
         m('header.fm-chat-header', [
           m('span.fm-chat-title', t('chat', 'title')),
+          m('span.fm-chat-separator', { 'aria-hidden': 'true' }, chevronRightIcon({ size: 12 })),
           m(
             'button.btn-flat.fm-chat-chrome.fm-chat-toggle',
             {
@@ -686,7 +695,6 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
           !listOpen && current !== undefined
             ? m('span.fm-chat-current', { title: current }, current)
             : undefined,
-          thinkingPicker(attrs, pending),
           permissionPicker(attrs, pending),
           // The pane's trailing actions, in the same order as the image pane's: a new chat, the AI
           // settings, a new tab. The favourites menu the file panes carry means nothing here.
@@ -1023,6 +1031,7 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
           modelName === undefined
             ? undefined
             : m('span.fm-chat-model', { title: t('chat', 'modelTitle') }, modelName),
+          thinkingToggle(attrs, entry.pendingRequestId !== undefined),
           ...attachCommands(attrs),
         ]),
       ]);
