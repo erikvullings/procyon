@@ -179,6 +179,7 @@ pub(crate) fn token_resolver(
 /// to - injected so tests point every network call at in-process loopback
 /// fixtures with short timeouts, never at a real Microsoft endpoint (task
 /// 0110's testing requirement).
+#[derive(Clone)]
 pub(crate) struct OneDriveAuthorizationServiceConfig {
     pub(crate) oauth: PublicClientConfig,
     pub(crate) graph_base_url: Url,
