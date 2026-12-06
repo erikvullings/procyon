@@ -4,6 +4,7 @@ pub(crate) mod agent_host;
 pub(crate) mod chat;
 pub(crate) mod chat_agent;
 pub(crate) mod chat_conversations;
+pub(crate) mod chat_generator;
 pub(crate) mod file_assistant;
 pub mod image_generation;
 pub mod image_generation_transport;

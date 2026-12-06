@@ -40,7 +40,7 @@ use crate::agent::agent_host::{
     SkillScope, ToolHost, approval_dto, chat_failure, generation_parts, is_document,
     note_proposal_dto, request_policy,
 };
-use crate::agent::chat::ChatGenerator;
+use crate::agent::chat_generator::ChatGenerator;
 use crate::agent::llm_profiles::LlmRole;
 use fm_llm::{LlmChatGeneration, ReplyFormat, ThinkingRequest};
 

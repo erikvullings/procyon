@@ -55,7 +55,7 @@ pub(crate) use self::source_gate::{PermissionApprovals, SourceApprovals};
 pub(crate) use self::web::{NamedHost, WebReader, named_hosts};
 #[cfg(test)]
 pub(crate) use self::write::MAX_FILES_PER_QUESTION;
-use crate::agent::chat::ChatGenerator;
+use crate::agent::chat_generator::ChatGenerator;
 use crate::agent::file_assistant::truncate_to_bytes;
 use crate::agent::llm_profiles::{LlmProfileError, LlmRole};
 use fm_llm::{LlmChatGeneration, ReplyFormat};

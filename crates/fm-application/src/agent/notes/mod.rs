@@ -26,7 +26,7 @@ use fm_transport_dto::{
 use fm_vfs::ProviderRegistry;
 use tokio_util::sync::CancellationToken;
 
-use crate::agent::chat::ChatGenerator;
+use crate::agent::chat_generator::ChatGenerator;
 use crate::error::ApplicationError;
 use crate::rejection::{Rejection, reason};
 
