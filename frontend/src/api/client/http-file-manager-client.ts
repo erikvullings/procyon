@@ -3,6 +3,7 @@ import type {
   ActionDescriptor,
   ActionResult,
   AgentCheckpoint,
+  AgentFrictionReport,
   AgentRewindReport,
   AnalyzeCorpusThemesRequest,
   ApplySyncPlanRequest,
@@ -305,6 +306,7 @@ import {
   listActions as requestActions,
   listAgentCheckpoints as requestAgentCheckpoints,
   rewindAgentFiles as requestAgentFilesRewind,
+  getAgentFriction as requestAgentFriction,
   removeApplicationDockIcon as requestApplicationDockIconRemoval,
   discoverApplicationUninstallCandidates as requestApplicationUninstallDiscovery,
   resolveArchiveEdit as requestArchiveEditResolution,
@@ -2644,6 +2646,14 @@ export class HttpFileManagerClient implements FileManagerClient {
       200,
       requestAgentCheckpoints({ key }, init(signal)),
     );
+  }
+
+  async getAgentFriction(signal?: AbortSignal): Promise<AgentFrictionReport> {
+    const response = await requestAgentFriction(signal === undefined ? undefined : { signal });
+    if (response.status !== 200) {
+      throw unexpectedResponseError('getAgentFriction', response.status);
+    }
+    return response.data;
   }
 
   async rewindAgentFiles(

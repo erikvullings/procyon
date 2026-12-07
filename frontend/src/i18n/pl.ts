@@ -512,6 +512,8 @@ export const pl = {
     terminalAllowFileWrites: 'Pozwól asystentom tworzyć i edytować pliki (po zatwierdzeniu)',
     assistantWebAccess: 'Pozwól asystentom czytać publiczne strony internetowe',
     assistantSessionMemory: 'Zapamiętuj sesje asystenta w moim folderze notatek',
+    agentFrictionStats:
+      'Zliczaj, jak przebiegają wywołania narzędzi asystentów (tylko nazwy i liczby, na tym urządzeniu)',
     showFunctionKeys: 'Pokaż pasek klawiszy funkcyjnych (F1–F8)',
     terminalHideFunctionKeys: 'Ukryj pasek klawiszy funkcyjnych, gdy terminal jest otwarty',
     toolCalling: 'Natywne wywołania narzędzi',

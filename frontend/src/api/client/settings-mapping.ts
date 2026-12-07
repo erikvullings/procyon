@@ -82,6 +82,7 @@ export function settingsFromDto(settings: SettingsDto): Settings {
     terminalAllowFileWrites: settings.terminalAllowFileWrites ?? true,
     assistantWebAccess: settings.assistantWebAccess ?? true,
     assistantSessionMemory: settings.assistantSessionMemory ?? false,
+    agentFrictionStats: settings.agentFrictionStats ?? true,
     terminalHideFunctionKeys: settings.terminalHideFunctionKeys ?? true,
     showFunctionKeys: settings.showFunctionKeys ?? true,
     mcpServers: (settings.mcpServers ?? []).map(mcpServerFromDto),

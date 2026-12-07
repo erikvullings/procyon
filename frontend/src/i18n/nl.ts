@@ -507,6 +507,8 @@ export const nl = {
     terminalAllowFileWrites: 'Assistenten mogen bestanden maken en wijzigen (na goedkeuring)',
     assistantWebAccess: 'Assistenten mogen openbare webpagina’s lezen',
     assistantSessionMemory: 'Assistentsessies onthouden in mijn notitiemap',
+    agentFrictionStats:
+      'Bijhouden hoe de toolaanroepen van de assistenten verlopen (alleen namen en aantallen, op dit apparaat)',
     showFunctionKeys: 'Functietoetsenbalk (F1–F8) tonen',
     terminalHideFunctionKeys: 'Functietoetsenbalk verbergen zolang de terminal open is',
     toolCalling: 'Native tool-aanroepen',

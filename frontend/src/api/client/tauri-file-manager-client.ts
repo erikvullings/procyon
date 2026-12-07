@@ -14,6 +14,7 @@ import type {
   ActionDescriptor,
   ActionResult,
   AgentCheckpoint,
+  AgentFrictionReport,
   AgentRewindReport,
   AnalyzeCorpusThemesRequest,
   ApplySyncPlanRequest,
@@ -2124,6 +2125,10 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   listAgentCheckpoints(key: string, signal?: AbortSignal): Promise<readonly AgentCheckpoint[]> {
     return invoke<AgentCheckpoint[]>('list_agent_checkpoints', { key }, signal);
+  }
+
+  getAgentFriction(_signal?: AbortSignal): Promise<AgentFrictionReport> {
+    return invoke<AgentFrictionReport>('get_agent_friction');
   }
 
   rewindAgentFiles(

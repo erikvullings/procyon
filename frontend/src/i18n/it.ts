@@ -512,6 +512,8 @@ export const it = {
       'Consenti agli assistenti di creare e modificare file (dopo approvazione)',
     assistantWebAccess: 'Consenti agli assistenti di leggere pagine web pubbliche',
     assistantSessionMemory: 'Ricorda le sessioni dell’assistente nella mia cartella di note',
+    agentFrictionStats:
+      'Conta come vanno le chiamate agli strumenti degli assistenti (solo nomi e numeri, su questo dispositivo)',
     showFunctionKeys: 'Mostra la barra dei tasti funzione (F1–F8)',
     terminalHideFunctionKeys: 'Nascondi la barra dei tasti funzione quando il terminale è aperto',
     toolCalling: 'Chiamata nativa degli strumenti',

@@ -510,6 +510,8 @@ export const es = {
       'Permitir que los asistentes creen y editen archivos (tras aprobación)',
     assistantWebAccess: 'Permitir que los asistentes lean páginas web públicas',
     assistantSessionMemory: 'Recordar las sesiones del asistente en mi carpeta de notas',
+    agentFrictionStats:
+      'Contar cómo van las llamadas a herramientas de los asistentes (solo nombres y cifras, en este dispositivo)',
     showFunctionKeys: 'Mostrar la barra de teclas de función (F1–F8)',
     terminalHideFunctionKeys:
       'Ocultar la barra de teclas de función mientras el terminal está abierto',

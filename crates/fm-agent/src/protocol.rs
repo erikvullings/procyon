@@ -17,6 +17,8 @@ pub(crate) struct RawCall {
     pub(crate) id: Option<String>,
     pub(crate) name: String,
     pub(crate) args: Value,
+    /// Whether the arguments were not valid JSON and needed repair (task 0408).
+    pub(crate) repaired_json: bool,
 }
 
 /// Openers a model may put before a call on its line.
@@ -142,12 +144,14 @@ fn trailing_call(reply: &str, known: &dyn Fn(&str) -> bool) -> Option<RawCall> {
 /// `{"tool": "x", ...}` or `{"name": "x", "arguments": {...}}` at the start of `text`.
 fn object_call(text: &str, known: &dyn Fn(&str) -> bool) -> Option<RawCall> {
     let object = balanced_object(text)?;
-    let Value::Object(mut fields) = repair_json(object)? else {
+    let (Value::Object(mut fields), mut repaired_json) = repair_json_flagged(object)? else {
         return None;
     };
     let (id, name, args) = match fields.remove("tool") {
         Some(Value::String(name)) => (None, name, Value::Object(fields)),
         _ => {
+            // A host that repaired native arguments itself says so (`native_tool_call_line`).
+            repaired_json |= fields.remove(REPAIRED_FIELD).is_some();
             let name = fields.remove("name")?.as_str()?.to_owned();
             let id = match fields.remove("id") {
                 Some(Value::String(id)) if !id.is_empty() => Some(id),
@@ -158,16 +162,25 @@ fn object_call(text: &str, known: &dyn Fn(&str) -> bool) -> Option<RawCall> {
                 .or_else(|| fields.remove("parameters"))
             {
                 // Some endpoints send the arguments as a JSON string.
-                Some(Value::String(encoded)) => {
-                    repair_tool_arguments(&encoded).unwrap_or(Value::String(encoded))
-                }
+                Some(Value::String(encoded)) => match repair_arguments_flagged(&encoded) {
+                    Some((args, repaired)) => {
+                        repaired_json |= repaired;
+                        args
+                    }
+                    None => Value::String(encoded),
+                },
                 Some(args) => args,
                 None => Value::Object(Map::new()),
             };
             (id, name, args)
         }
     };
-    known(&name).then_some(RawCall { id, name, args })
+    known(&name).then_some(RawCall {
+        id,
+        name,
+        args,
+        repaired_json,
+    })
 }
 
 /// `call:NAME{key:"value"}` at the start of `text` (Gemma writes
@@ -182,11 +195,13 @@ fn tag_call(text: &str, known: &dyn Fn(&str) -> bool) -> Option<RawCall> {
     }
     let body = after[name_end..].replace("<|\"|>", "\"");
     let object = balanced_object(&body)?;
-    let args: Value = repair_json(object)?;
+    let (args, _) = repair_json_flagged(object)?;
     args.is_object().then(|| RawCall {
         id: None,
         name: name.to_owned(),
         args,
+        // Bare keys and the tag's own quotes are this form's syntax, not a repair.
+        repaired_json: false,
     })
 }
 
@@ -227,16 +242,28 @@ pub(crate) fn balanced_object(text: &str) -> Option<&str> {
 
 /// Parses native arguments with the same repairs as explicit text calls.
 pub fn repair_tool_arguments(input: &str) -> Option<Value> {
-    match repair_json(input)? {
-        Value::String(encoded) => repair_json(&encoded).filter(|value| value.is_object()),
-        value => Some(value),
+    repair_arguments_flagged(input).map(|(value, _)| value)
+}
+
+/// [`repair_tool_arguments`], and whether the input was not valid JSON as it stood.
+fn repair_arguments_flagged(input: &str) -> Option<(Value, bool)> {
+    match repair_json_flagged(input)? {
+        (Value::String(encoded), repaired) => {
+            let (value, inner) = repair_json_flagged(&encoded)?;
+            value.is_object().then_some((value, repaired | inner))
+        }
+        found => Some(found),
     }
 }
 
-fn repair_json(input: &str) -> Option<Value> {
-    serde_json::from_str(input)
-        .or_else(|_| serde_json::from_str(&repair_json_syntax(input)))
-        .ok()
+/// The input as JSON, and whether it needed its syntax repaired to be.
+fn repair_json_flagged(input: &str) -> Option<(Value, bool)> {
+    match serde_json::from_str(input) {
+        Ok(value) => Some((value, false)),
+        Err(_) => serde_json::from_str(&repair_json_syntax(input))
+            .ok()
+            .map(|value| (value, true)),
+    }
 }
 
 /// Quotes bare keys and single-quoted strings, and drops trailing commas outside strings.
@@ -311,12 +338,33 @@ fn repair_json_syntax(input: &str) -> String {
 /// id, so an argument may be called `tool` or `name` without clashing. Invalid arguments
 /// remain in their original shape for the tool's validator.
 pub fn tool_call_line(id: Option<&str>, name: &str, arguments: &Value) -> String {
+    call_line(id, name, arguments, false)
+}
+
+/// The field a host adds to a call line when it repaired the arguments' JSON itself.
+const REPAIRED_FIELD: &str = "repaired";
+
+/// [`tool_call_line`] for a native call whose arguments arrive as the endpoint's raw text: they
+/// are repaired as [`repair_tool_arguments`] does, and the line says so, so the loop can report
+/// the repair (task 0408). Arguments that cannot be repaired stay a string for the tool's
+/// validator.
+pub fn native_tool_call_line(id: Option<&str>, name: &str, arguments: &str) -> String {
+    match repair_arguments_flagged(arguments) {
+        Some((value, repaired)) => call_line(id, name, &value, repaired),
+        None => call_line(id, name, &Value::String(arguments.to_owned()), false),
+    }
+}
+
+fn call_line(id: Option<&str>, name: &str, arguments: &Value, repaired: bool) -> String {
     let mut object = Map::new();
     if let Some(id) = id.filter(|id| !id.is_empty()) {
         object.insert("id".to_owned(), Value::String(id.to_owned()));
     }
     object.insert("name".to_owned(), Value::String(name.to_owned()));
     object.insert("arguments".to_owned(), arguments.clone());
+    if repaired {
+        object.insert(REPAIRED_FIELD.to_owned(), Value::String("json".to_owned()));
+    }
     format!("TOOL {}", Value::Object(object))
 }
 

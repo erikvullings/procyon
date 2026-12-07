@@ -145,6 +145,10 @@ const fn terminal_allow_file_writes_default() -> bool {
     true
 }
 
+const fn agent_friction_stats_default() -> bool {
+    true
+}
+
 const fn assistant_web_access_default() -> bool {
     true
 }
@@ -544,6 +548,10 @@ pub struct SettingsDto {
     /// Whether summaries of assistant sessions are kept in the notes folder (task 0358).
     #[serde(default)]
     pub assistant_session_memory: bool,
+    /// Whether the assistants count how their tool calls go (task 0408): names and counts only,
+    /// kept on this device.
+    #[serde(default = "agent_friction_stats_default")]
+    pub agent_friction_stats: bool,
     /// Whether the function-key bar is hidden while the terminal is open.
     #[serde(default = "terminal_hide_function_keys_default")]
     pub terminal_hide_function_keys: bool,

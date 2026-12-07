@@ -31,6 +31,12 @@ pub(crate) trait ChatGenerator: Send + Sync {
         None
     }
 
+    /// The name of the role's model, which tool statistics are kept by (task 0408); `None` when
+    /// the host does not know it.
+    async fn model_label(&self, _role: LlmRole) -> Option<String> {
+        None
+    }
+
     async fn generate_for_role(
         &self,
         role: LlmRole,
@@ -66,6 +72,10 @@ impl ChatGenerator for LlmProfileService {
 
     async fn context_window(&self, role: LlmRole) -> Option<u32> {
         self.role_context_window(role)
+    }
+
+    async fn model_label(&self, role: LlmRole) -> Option<String> {
+        self.resolve_role(role).ok().map(|resolved| resolved.model)
     }
 
     async fn generate_for_role(

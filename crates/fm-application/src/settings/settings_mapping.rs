@@ -208,6 +208,7 @@ pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
         terminal_allow_file_writes: settings.terminal_allow_file_writes,
         assistant_web_access: settings.assistant_web_access,
         assistant_session_memory: settings.assistant_session_memory,
+        agent_friction_stats: settings.agent_friction_stats,
         terminal_hide_function_keys: settings.terminal_hide_function_keys,
         show_function_keys: settings.show_function_keys,
         picture_info: PictureInfoSettingsDto {
@@ -537,6 +538,7 @@ pub(crate) fn settings_from_dto(settings: SettingsDto) -> Settings {
         terminal_allow_file_writes: settings.terminal_allow_file_writes,
         assistant_web_access: settings.assistant_web_access,
         assistant_session_memory: settings.assistant_session_memory,
+        agent_friction_stats: settings.agent_friction_stats,
         terminal_hide_function_keys: settings.terminal_hide_function_keys,
         show_function_keys: settings.show_function_keys,
         picture_info: PictureInfoSettings {

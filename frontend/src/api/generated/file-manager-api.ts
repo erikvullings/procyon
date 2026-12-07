@@ -9,6 +9,7 @@ import type {
   ActionResultDto,
   ActivateLlmProfileRequestDto,
   AgentCheckpointDto,
+  AgentFrictionReportDto,
   AgentRewindReportDto,
   AnalyzeCorpusThemesRequestDto,
   ApplicationErrorDto,
@@ -476,6 +477,43 @@ export const getListAgentCheckpointsUrl = (params: ListAgentCheckpointsParams,) 
 export const listAgentCheckpoints = async (params: ListAgentCheckpointsParams, options?: Parameters<typeof fetchMutator>[1]): Promise<listAgentCheckpointsResponse> => {
 
   return fetchMutator<listAgentCheckpointsResponse>(getListAgentCheckpointsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type getAgentFrictionResponse200 = {
+  data: AgentFrictionReportDto
+  status: 200
+}
+
+export type getAgentFrictionResponseSuccess = (getAgentFrictionResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getAgentFrictionResponse = (getAgentFrictionResponseSuccess)
+
+export const getGetAgentFrictionUrl = () => {
+
+
+
+
+  return `/api/v1/agent/friction`
+}
+
+/**
+ * @summary Ranks the agent's tools by how often their calls fail, are repaired or repeat (task 0408):
+counts over the last 30 days, names and error categories only.
+ */
+export const getAgentFriction = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<getAgentFrictionResponse> => {
+
+  return fetchMutator<getAgentFrictionResponse>(getGetAgentFrictionUrl(),
   {
     ...options,
     method: 'GET'

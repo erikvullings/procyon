@@ -504,6 +504,8 @@ export const en = {
     terminalAllowFileWrites: 'Let the assistants create and edit files (after approval)',
     assistantWebAccess: 'Let the assistants read public web pages',
     assistantSessionMemory: 'Remember assistant sessions in my notes folder',
+    agentFrictionStats:
+      "Count how the assistants' tool calls go (names and counts only, on this device)",
     showFunctionKeys: 'Show the function-key bar (F1–F8)',
     terminalHideFunctionKeys: 'Hide the function-key bar while the terminal is open',
     toolCalling: 'Native tool calling',

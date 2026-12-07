@@ -1,6 +1,7 @@
 import type {
   AcceptSemanticInstallationOfferRequest,
   AgentCheckpoint,
+  AgentFrictionReport,
   AgentRewindReport,
   AnalyzeCorpusThemesRequest,
   AttachSemanticVocabularyRequest,
@@ -392,6 +393,8 @@ export interface SemanticClient {
    * first (task 0397).
    */
   listAgentCheckpoints(key: string, signal?: AbortSignal): Promise<readonly AgentCheckpoint[]>;
+  /** Which agent tools lose the most time, over the last 30 days (task 0408): counts only. */
+  getAgentFriction(signal?: AbortSignal): Promise<AgentFrictionReport>;
 
   /**
    * Puts back the files the agent changed from a turn on. A file edited since is reported and

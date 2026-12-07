@@ -271,6 +271,7 @@ export class MockContext {
     mcpServers: [],
     agentPermissions: DEFAULT_AGENT_PERMISSIONS,
     assistantSessionMemory: false,
+    agentFrictionStats: true,
     terminalHideFunctionKeys: true,
     showFunctionKeys: true,
     semanticMaxSourceMib: 64,

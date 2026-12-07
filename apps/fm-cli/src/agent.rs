@@ -227,24 +227,32 @@ pub(crate) async fn run(
     command: &AgentCommand,
     on_step: &mut (dyn FnMut(&str) + Send),
 ) -> Result<AgentOutcome> {
-    let config_dir = command.config_dir.clone().unwrap_or_else(|| {
-        dirs::config_dir()
-            .unwrap_or_else(|| PathBuf::from(".procyon-config"))
-            .join("procyon")
-    });
-    let workspace_dir = command.config_dir.as_ref().map_or_else(
+    let service = open_service(command.config_dir.as_deref());
+    run_with(&service, command, on_step).await
+}
+
+/// The service on the app's own settings and profiles, or on `config_dir`.
+pub(crate) fn open_service(config_dir: Option<&Path>) -> FileManagerService {
+    let settings_dir = config_dir.map_or_else(
+        || {
+            dirs::config_dir()
+                .unwrap_or_else(|| PathBuf::from(".procyon-config"))
+                .join("procyon")
+        },
+        Path::to_path_buf,
+    );
+    let workspace_dir = config_dir.map_or_else(
         fm_application::workspace::JsonFileWorkspaceRepository::default_directory,
         |dir| dir.join("workspaces"),
     );
-    let service = FileManagerService::from_config(
+    FileManagerService::from_config(
         ServiceConfig::new(
             fm_transport_dto::RuntimeKindDto::Mock,
             workspace_dir,
-            config_dir,
+            settings_dir,
         )
         .events(fm_events::EventBus::default()),
-    );
-    run_with(&service, command, on_step).await
+    )
 }
 
 #[cfg(test)]

@@ -10,10 +10,11 @@ use axum::{
     response::Response,
 };
 use fm_transport_dto::{
-    AgentCheckpointDto, AgentRewindReportDto, CancelChatReplyRequestDto, ChatConversationDto,
-    ChatConversationSummaryDto, ChatReplyEventDto, ChatReplyRequestDto, ChatSkillDto,
-    FileApprovalAnswerDto, ForkChatConversationRequestDto, RenameChatConversationRequestDto,
-    RewindAgentFilesRequestDto, RewindChatConversationRequestDto, TerminalAssistFilesDto,
+    AgentCheckpointDto, AgentFrictionReportDto, AgentRewindReportDto, CancelChatReplyRequestDto,
+    ChatConversationDto, ChatConversationSummaryDto, ChatReplyEventDto, ChatReplyRequestDto,
+    ChatSkillDto, FileApprovalAnswerDto, ForkChatConversationRequestDto,
+    RenameChatConversationRequestDto, RewindAgentFilesRequestDto, RewindChatConversationRequestDto,
+    TerminalAssistFilesDto,
 };
 use tokio::sync::mpsc;
 use tower_http::request_id::RequestId;
@@ -250,6 +251,20 @@ pub(crate) async fn list_agent_checkpoints(
     Query(query): Query<AgentCheckpointsQuery>,
 ) -> Json<Vec<AgentCheckpointDto>> {
     Json(state.service.list_agent_checkpoints(&query.key))
+}
+
+/// Ranks the agent's tools by how often their calls fail, are repaired or repeat (task 0408):
+/// counts over the last 30 days, names and error categories only.
+#[utoipa::path(
+    get,
+    path = "/api/v1/agent/friction",
+    operation_id = "getAgentFriction",
+    responses((status = 200, description = "Tool friction, worst first", body = AgentFrictionReportDto))
+)]
+pub(crate) async fn get_agent_friction(
+    State(state): State<AppState>,
+) -> Json<AgentFrictionReportDto> {
+    Json(state.service.agent_friction_report())
 }
 
 /// Puts back the files an agent changed, from a turn on; a file edited since is reported and

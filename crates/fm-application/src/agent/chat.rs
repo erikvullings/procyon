@@ -1643,6 +1643,7 @@ mod tests {
             permissions: fm_settings::AgentPermissionSettings::default(),
             processes: processes(),
             ledger: ledger(),
+            friction: None,
         }
     }
 
@@ -1654,6 +1655,51 @@ mod tests {
         let mut request = request(workspace, conversation, "What is in a.txt?", None);
         request.tools_folder = Some(url::Url::from_directory_path(folder).unwrap().to_string());
         request
+    }
+
+    #[tokio::test]
+    async fn a_turn_with_tools_counts_its_signals_without_their_content() {
+        let (_directory, conversations) = store();
+        let workspace = Uuid::new_v4();
+        let id = titled(&conversations, workspace);
+        let folder = tempdir().unwrap();
+        std::fs::write(folder.path().join("secret-name.txt"), "alpha").unwrap();
+        let providers = local_providers();
+        let data = tempdir().unwrap();
+        let stats = crate::agent::friction::FrictionStats::in_directory(data.path());
+        let generator = scripted(&[
+            r#"TOOL {"tool":"read_file","path":"secret-name.txt"}"#,
+            r#"TOOL {"tool":"read_file","file":"secret-name.txt","bogus":1}"#,
+            "Done.",
+        ]);
+        let tooling = ChatTooling {
+            friction: Some(&stats),
+            ..local_tooling(&providers)
+        };
+        ChatService::default()
+            .stream(
+                &generator,
+                &conversations,
+                Some(&tooling),
+                folder_request(workspace, id, folder.path()),
+                &mut |_| {},
+            )
+            .await;
+        let report = stats.report(true);
+        let read = report
+            .tools
+            .iter()
+            .find(|tool| tool.tool == "read_file")
+            .unwrap_or_else(|| panic!("{report:?}"));
+        assert_eq!((read.calls, read.ok, read.schema_rejected), (2, 1, 1));
+        assert_eq!(
+            read.profiles[0].profile, "unknown",
+            "the test model has no name"
+        );
+        assert_eq!(report.turn_ends[0].kind, "answer");
+        let stored = std::fs::read_to_string(data.path().join("agent-friction.json")).unwrap();
+        assert!(!stored.contains("secret-name"), "{stored}");
+        assert!(!stored.contains("bogus"), "{stored}");
     }
 
     #[tokio::test]

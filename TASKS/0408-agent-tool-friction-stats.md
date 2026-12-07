@@ -1,6 +1,6 @@
 # 0408 Agent tool friction statistics
 
-Status: open
+Status: in_progress
 Priority: medium
 Subsystem: backend, agent, cli
 Depends on: none
@@ -51,3 +51,44 @@ measures and reports; editing descriptions remains a manual, reviewed step.
 ## Agent Notes
 - 2026-12-07 claude: drafted from the self-improvement discussion (ideas: friction stats,
   learned permissions, lessons store, offline A/B eval → 0408–0411).
+- 2026-12-07 claude (implementation, awaiting review):
+  - fm-agent: new `signal.rs` (`TurnSignal`, `Repair`, `ToolFailure`); `TurnEvent::Signal` is the
+    observer seam, emitted live in call order: `Repaired{alias|json}*`, `RepeatedCall`, then one
+    outcome (`Ok`/`SchemaRejected`/`ToolError`/`PolicyDenied`/`PersonDenied`/`HookDenied`), and
+    `TurnEnd{kind}` from `fire_turn_end`. Signals carry the tool's registered name (a made-up name is
+    `unknown`) and a `&'static str` category, never arguments/results/messages. `ToolOutput` gained
+    `failure: Option<ToolFailure>` (`ToolOutput::error` sets category `error`; `with_category`,
+    `ToolOutcome::failure` set a specific one). `Typed::run` reports `Arguments(ArgumentError::category())`
+    (new `Schema` variant split from `FieldNames`); unknown tool, hook, policy, person and sandbox-path
+    refusals are categorised in the loop (`Refusal`). Alias repair = argument keys changed by
+    `normalize_arguments`; json repair = `RawCall.repaired_json` (text calls and encoded argument
+    strings) plus a `"repaired"` marker that the new `native_tool_call_line` writes for native calls
+    (fm-llm `wire.rs` now uses it).
+  - fm-application: `agent/friction.rs` (+ `friction/tests.rs`): versioned `agent-friction.json` in the
+    settings directory, per UTC day > model > tool counts, read-merge-write with temp+rename per turn,
+    30-day window, name/category caps, newer-version file left alone. Ranking: `score` = weighted
+    (failure 1, repeat 1.5, repair 0.5, denial 0.25) per call; `non_ok_share` also reported; ties by
+    calls then name. `AgentSession::run` collects the turn's signals and records them (so chat, terminal
+    and `fm-cli` all count); model label comes from new `ChatGenerator::model_label` (the chat role's
+    model name, `unknown` otherwise). Gate: new setting `agent_friction_stats` (default true) via
+    `FileManagerService::friction_stats()`; `service/agent_friction.rs` holds the thin
+    `agent_friction_report()`.
+  - Surfaces: `fm-cli agent stats [--json] [--top N] [--config-dir]`; HTTP `GET /api/v1/agent/friction`
+    (`getAgentFriction`) and Tauri `get_agent_friction`, one `AgentFrictionReportDto`; frontend client
+    method on all three adapters, plus a Settings switch (en/nl/de/fr/es/it/pl/pt).
+  - Limits: calls that interrupt the turn get no outcome signal (the host settles them later); a person
+    declining a file-change approval inside a tool is not yet `PersonDenied`; most tool errors still use
+    the generic `error` category (only argument, unknown-tool, hook/policy/person and path refusals are
+    categorised); sub-agent turns and structured-output turns are not counted; no Settings report panel.
+
+- 2026-12-08 claude (rebased onto 0412's `CallOutcome`): the loop no longer emits its own
+  signals. `TurnEvent::Signal`, `ToolOutput.failure`, `ToolFailure` and `GENERIC_ERROR_CATEGORY`
+  are gone; `CallReport` gained `repairs: Vec<Repair>` and `repeats_previous: bool`, and
+  `TurnSignal::of_call(&CallReport)` derives the content-free signals (category = the outcome's
+  stable name, e.g. `edit_no_match`, `unknown_tool`, `repeat_limit`). `AgentSession::run` adds
+  `TurnEnd { kind }` from the new `TurnEnd::kind()`. `Denied` covers policy, hook and sandbox,
+  so `hook_denied` was dropped from the counts and the DTO; `Declined` is `PersonDenied`, which
+  closes the file-approval gap. Interrupted calls still have no outcome signal; skipped calls none.
+  Headless runs (`fm-cli agent`, evaluations) do not count (`friction: None`), so eval traffic
+  stays out of the device's statistics. The CLI report moved to `fm-cli agent-stats` because
+  `fm-cli agent` is now a flat flag set (0413).

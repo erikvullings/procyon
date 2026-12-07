@@ -90,6 +90,7 @@ mod protocol;
 mod redact;
 mod registry;
 mod schema_check;
+mod signal;
 mod skill_tools;
 mod skills;
 mod source;
@@ -155,10 +156,11 @@ pub use self::policy::{
     CallFacts, Permission, PermissionGate, PermissionMode, PermissionRequest, PermissionRule,
     Policy, ToolClass, Verdict, glob_matches,
 };
-pub use self::protocol::{repair_tool_arguments, tool_call_line};
+pub use self::protocol::{native_tool_call_line, repair_tool_arguments, tool_call_line};
 pub use self::redact::redact_secrets;
 pub use self::registry::{ParsedCall, ToolCalling, ToolRegistry, ToolSpec, compose_system_prompt};
 pub use self::schema_check::UNSUPPORTED_KEYWORDS;
+pub use self::signal::{Repair, TurnSignal, UNKNOWN_TOOL};
 pub use self::skills::{
     NoteSkill, Skill, SkillCatalogue, SkillFileError, SkillIndex, SkillLocation, SkillRoots,
     SkillSource,

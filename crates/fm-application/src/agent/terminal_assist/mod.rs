@@ -132,6 +132,8 @@ pub(crate) struct TerminalHost<'a> {
     pub(crate) processes: &'a ProcessTable,
     /// What each conversation and session remembers between requests (task 0401).
     pub(crate) ledger: &'a ConversationLedger,
+    /// Where tool-call statistics are counted; `None` when the person turned them off (0408).
+    pub(crate) friction: Option<&'a crate::agent::friction::FrictionStats>,
 }
 
 impl<'a> TerminalHost<'a> {
@@ -146,6 +148,7 @@ impl<'a> TerminalHost<'a> {
             processes: self.processes,
             ledger: self.ledger,
             extensions: None,
+            friction: self.friction,
         }
     }
 }
@@ -875,6 +878,7 @@ mod tests {
             permissions: fm_settings::AgentPermissionSettings::default(),
             processes: processes(),
             ledger: ledger(),
+            friction: None,
         }
     }
 

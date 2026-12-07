@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::edit::EditMatch;
 use crate::message::ToolCallRecord;
+use crate::signal::Repair;
 
 /// How a call ended.
 #[derive(
@@ -89,4 +90,10 @@ pub struct CallReport {
     pub result_bytes: usize,
     /// How an edit matched, when the call was an edit that was applied.
     pub edit_tier: Option<EditMatch>,
+    /// What the harness repaired in the model's call before it ran (task 0408); empty for a call
+    /// that never ran.
+    pub repairs: Vec<Repair>,
+    /// Whether the call has the same tool and (normalised) arguments as the call before it
+    /// (task 0408).
+    pub repeats_previous: bool,
 }

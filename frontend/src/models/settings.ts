@@ -340,6 +340,8 @@ export interface Settings {
   readonly assistantWebAccess: boolean;
   /** Whether summaries of assistant sessions are kept in the notes folder (task 0358). */
   readonly assistantSessionMemory: boolean;
+  /** Whether the assistants count how their tool calls go (names and counts only, task 0408). */
+  readonly agentFrictionStats: boolean;
   /** Whether the function-key bar is hidden while the terminal is open. */
   readonly terminalHideFunctionKeys: boolean;
   /** Whether the function-key bar (F1-F8) is shown. */

@@ -513,6 +513,8 @@ export const fr = {
       'Autoriser les assistants à créer et modifier des fichiers (après approbation)',
     assistantWebAccess: 'Autoriser les assistants à lire des pages web publiques',
     assistantSessionMemory: 'Mémoriser les sessions de l’assistant dans mon dossier de notes',
+    agentFrictionStats:
+      'Compter le déroulement des appels d’outils des assistants (noms et nombres uniquement, sur cet appareil)',
     showFunctionKeys: 'Afficher la barre des touches de fonction (F1–F8)',
     terminalHideFunctionKeys:
       'Masquer la barre des touches de fonction quand le terminal est ouvert',

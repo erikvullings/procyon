@@ -129,6 +129,24 @@
         }
       }
     },
+    "/api/v1/agent/friction": {
+      "get": {
+        "summary": "Ranks the agent's tools by how often their calls fail, are repaired or repeat (task 0408):\ncounts over the last 30 days, names and error categories only.",
+        "operationId": "getAgentFriction",
+        "responses": {
+          "200": {
+            "description": "Tool friction, worst first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentFrictionReportDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/agent/rewind-files": {
       "post": {
         "summary": "Puts back the files an agent changed, from a turn on; a file edited since is reported and\nnothing is written unless forced (task 0397).",
@@ -11484,6 +11502,95 @@
           }
         }
       },
+      "AgentFrictionCategoryDto": {
+        "type": "object",
+        "description": "How often a tool failed in one way, by a stable category code (never a message).",
+        "required": [
+          "category",
+          "count"
+        ],
+        "properties": {
+          "category": {
+            "type": "string",
+            "description": "The category code, such as `unknown_tool` or `field_names`."
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many calls failed with it.",
+            "minimum": 0
+          }
+        }
+      },
+      "AgentFrictionProfileDto": {
+        "type": "object",
+        "description": "One model profile's share of a tool's calls.",
+        "required": [
+          "profile",
+          "calls",
+          "score"
+        ],
+        "properties": {
+          "calls": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Calls with a result or a refusal.",
+            "minimum": 0
+          },
+          "profile": {
+            "type": "string",
+            "description": "The model profile the calls were made with."
+          },
+          "score": {
+            "type": "number",
+            "format": "double",
+            "description": "The friction score of these calls alone."
+          }
+        }
+      },
+      "AgentFrictionReportDto": {
+        "type": "object",
+        "description": "The ranked friction of the agent's tools over the rolling window.",
+        "required": [
+          "windowDays",
+          "collecting",
+          "totalCalls",
+          "tools",
+          "turnEnds"
+        ],
+        "properties": {
+          "collecting": {
+            "type": "boolean",
+            "description": "Whether new calls are being counted (the setting is on)."
+          },
+          "tools": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentToolFrictionDto"
+            },
+            "description": "The tools, highest friction first."
+          },
+          "totalCalls": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Calls with a result or a refusal, over all tools.",
+            "minimum": 0
+          },
+          "turnEnds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentTurnEndCountDto"
+            },
+            "description": "How the turns ended, most frequent first."
+          },
+          "windowDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many days the counts cover at most.",
+            "minimum": 0
+          }
+        }
+      },
       "AgentPermissionDto": {
         "type": "string",
         "description": "What a permission rule decides.",
@@ -11612,6 +11719,130 @@
               "type": "string"
             },
             "description": "Files put back to their earlier text."
+          }
+        }
+      },
+      "AgentToolFrictionDto": {
+        "type": "object",
+        "description": "The friction of one tool over the window.",
+        "required": [
+          "tool",
+          "calls",
+          "ok",
+          "repairedAlias",
+          "repairedJson",
+          "schemaRejected",
+          "toolErrors",
+          "policyDenied",
+          "personDenied",
+          "repeated",
+          "nonOkShare",
+          "score",
+          "topErrors",
+          "profiles"
+        ],
+        "properties": {
+          "calls": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Calls with a result or a refusal (the sum of the six outcomes below).",
+            "minimum": 0
+          },
+          "nonOkShare": {
+            "type": "number",
+            "format": "double",
+            "description": "The share of calls that did not return a result, 0 to 1."
+          },
+          "ok": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Calls that ran and returned a result.",
+            "minimum": 0
+          },
+          "personDenied": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Calls the person declined.",
+            "minimum": 0
+          },
+          "policyDenied": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Calls the permission policy, a hook or the sandbox refused.",
+            "minimum": 0
+          },
+          "profiles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentFrictionProfileDto"
+            },
+            "description": "The same tool by model profile, highest score first."
+          },
+          "repairedAlias": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Calls whose argument names were repaired (aliases, letter case); not an outcome.",
+            "minimum": 0
+          },
+          "repairedJson": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Calls whose JSON was repaired; not an outcome.",
+            "minimum": 0
+          },
+          "repeated": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Calls identical to the call before; not an outcome.",
+            "minimum": 0
+          },
+          "schemaRejected": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Calls whose arguments did not fit the schema.",
+            "minimum": 0
+          },
+          "score": {
+            "type": "number",
+            "format": "double",
+            "description": "The weighted friction per call: higher is worse. Repeats and repairs count too."
+          },
+          "tool": {
+            "type": "string",
+            "description": "The tool's name."
+          },
+          "toolErrors": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Calls where the tool reported an error.",
+            "minimum": 0
+          },
+          "topErrors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentFrictionCategoryDto"
+            },
+            "description": "The most common failure categories, most frequent first."
+          }
+        }
+      },
+      "AgentTurnEndCountDto": {
+        "type": "object",
+        "description": "How many turns ended in one way.",
+        "required": [
+          "kind",
+          "count"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many turns.",
+            "minimum": 0
+          },
+          "kind": {
+            "type": "string",
+            "description": "`answer`, `step_limit`, `loop_stopped`, ..."
           }
         }
       },
@@ -30587,6 +30818,10 @@
           "viewerInSeparateWindow"
         ],
         "properties": {
+          "agentFrictionStats": {
+            "type": "boolean",
+            "description": "Whether the assistants count how their tool calls go (task 0408): names and counts only,\nkept on this device."
+          },
           "agentPermissions": {
             "$ref": "#/components/schemas/AgentPermissionSettingsDto",
             "description": "What the assistants may do without asking (task 0391)."

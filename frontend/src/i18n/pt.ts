@@ -513,6 +513,8 @@ export const pt = {
     terminalAllowFileWrites: 'Permitir que os assistentes criem e editem arquivos (após aprovação)',
     assistantWebAccess: 'Permitir que os assistentes leiam páginas web públicas',
     assistantSessionMemory: 'Lembrar as sessões do assistente na minha pasta de notas',
+    agentFrictionStats:
+      'Contar como correm as chamadas de ferramentas dos assistentes (apenas nomes e números, neste dispositivo)',
     showFunctionKeys: 'Mostrar a barra de teclas de função (F1–F8)',
     terminalHideFunctionKeys: 'Ocultar a barra de teclas de função enquanto o terminal está aberto',
     toolCalling: 'Chamada nativa de ferramentas',

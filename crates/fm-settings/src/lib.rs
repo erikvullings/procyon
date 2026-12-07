@@ -978,6 +978,10 @@ pub struct Settings {
     /// Whether summaries of assistant sessions are kept as notes in `sessions/` of the notes
     /// folder, where `search_notes` finds them (task 0358). Off by default.
     pub assistant_session_memory: bool,
+    /// Whether the assistants count how their tool calls go (task 0408): per tool and model
+    /// profile, names and counts only, kept for 30 days in app data. On by default, since nothing
+    /// leaves the device and no content is recorded.
+    pub agent_friction_stats: bool,
     /// Whether the function-key bar is hidden while the terminal is open.
     pub terminal_hide_function_keys: bool,
     /// Whether the function-key bar (F1-F8) is shown at all.
@@ -1093,6 +1097,7 @@ impl Default for Settings {
             terminal_allow_file_writes: true,
             assistant_web_access: true,
             assistant_session_memory: false,
+            agent_friction_stats: true,
             terminal_hide_function_keys: true,
             show_function_keys: true,
             picture_info: PictureInfoSettings::default(),

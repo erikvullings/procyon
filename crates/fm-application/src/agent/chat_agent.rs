@@ -76,6 +76,8 @@ pub(crate) struct ChatTooling<'a> {
     pub(crate) processes: &'a ProcessTable,
     /// What each conversation and session remembers between requests (task 0401).
     pub(crate) ledger: &'a ConversationLedger,
+    /// Where tool-call statistics are counted; `None` when the person turned them off (0408).
+    pub(crate) friction: Option<&'a crate::agent::friction::FrictionStats>,
 }
 
 impl<'a> ChatTooling<'a> {
@@ -90,6 +92,7 @@ impl<'a> ChatTooling<'a> {
             processes: self.processes,
             ledger: self.ledger,
             extensions: None,
+            friction: self.friction,
         }
     }
 }

@@ -201,6 +201,7 @@ impl FileManagerService {
             permissions: self.agent_permissions(),
             processes: &self.agent_processes,
             ledger: &self.agent_ledger,
+            friction: self.friction_stats(),
         }
     }
 

@@ -28,6 +28,8 @@ use super::{
     SourceApprovals, ToolHost, WebReader, project_context, tool_calling,
 };
 use crate::agent::chat_generator::ChatGenerator;
+use crate::agent::friction::{FrictionStats, UNKNOWN_PROFILE};
+use crate::agent::llm_profiles::LlmRole;
 
 /// The answer a host gives when the model kept calling tools until the step limit.
 pub(crate) const STEP_LIMIT_ANSWER: &str = "I stopped after many steps. Ask again to continue.";
@@ -59,6 +61,9 @@ pub(crate) struct AgentTooling<'a> {
     /// Capabilities beyond the built-in ones, for tools that read them from the context (task
     /// 0384).
     pub(crate) extensions: Option<&'a fm_agent::Extensions>,
+    /// Where the signals of each turn are counted (task 0408); `None` when the person turned the
+    /// statistics off.
+    pub(crate) friction: Option<&'a FrictionStats>,
 }
 
 /// Where and how one session works.
@@ -114,6 +119,8 @@ pub(crate) struct AgentSession<'t, I> {
     project: ProjectContext,
     calling: ToolCalling,
     profile: ModelProfile,
+    /// The model the turns run on, which their statistics are kept by.
+    model_label: String,
     allow_web: bool,
     allow_commands: bool,
     board: Arc<PlanBoard>,
@@ -180,6 +187,10 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             project,
             calling,
             profile,
+            model_label: generator
+                .model_label(LlmRole::Chat)
+                .await
+                .unwrap_or_else(|| UNKNOWN_PROFILE.to_owned()),
             allow_web: setup.allow_web,
             allow_commands: setup.allow_commands,
             board: tooling.ledger.plan_board(setup.board_key),
@@ -351,9 +362,12 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
         self.checkpoints.begin_turn(scope.question);
         let log = &self.checkpoints;
         let prompt_tokens = &self.prompt_tokens;
+        // Content-free signals of the turn, counted once it ends, whatever way it ends (task 0408).
+        let mut signals = Vec::new();
         let on_event = &mut |event: TurnEvent| {
             match &event {
                 TurnEvent::FileChanged(change) => log.record(change),
+                TurnEvent::Call(report) => signals.extend(fm_agent::TurnSignal::of_call(report)),
                 // Only a count the provider reported says how full the window is.
                 TurnEvent::Usage(report) if !report.estimated => {
                     prompt_tokens.store(report.call.input, std::sync::atomic::Ordering::Relaxed)
@@ -374,6 +388,12 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             ..TurnOptions::default()
         };
         let end = run_turn(host, &self.registry, &ctx, &options, on_event).await;
+        if let Ok(end) = &end {
+            signals.push(fm_agent::TurnSignal::TurnEnd { kind: end.kind() });
+        }
+        if let Some(friction) = self.tooling.friction {
+            friction.record_turn(&self.model_label, &signals);
+        }
         self.tooling
             .ledger
             .save_checkpoints(&self.board_key, &self.checkpoints);

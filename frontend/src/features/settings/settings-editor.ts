@@ -988,6 +988,16 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                               onchange: (checked: boolean) =>
                                 update(current, { assistantSessionMemory: checked }),
                             }),
+                            // Content-free counts per tool and model, kept on this device (0408).
+                            m(Switch, {
+                              className: 'col s12 m6',
+                              label: t('settings', 'agentFrictionStats'),
+                              checked: activeDraft.agentFrictionStats,
+                              left: t('settings', 'off'),
+                              right: t('settings', 'on'),
+                              onchange: (checked: boolean) =>
+                                update(current, { agentFrictionStats: checked }),
+                            }),
                             m(Switch, {
                               className: 'col s12 m6',
                               label: t('settings', 'terminalHideFunctionKeys'),

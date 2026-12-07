@@ -1,6 +1,8 @@
 import type {
   AgentCheckpointDto,
+  AgentFrictionReportDto,
   AgentRewindReportDto,
+  AgentToolFrictionDto,
   ChatConversationDto,
   ChatConversationSummaryDto,
   ChatFailureDto,
@@ -20,7 +22,9 @@ import type {
 /** Saved chat conversations and replies (task 0324). Conversations stay on this machine. */
 export type {
   AgentCheckpointDto as AgentCheckpoint,
+  AgentFrictionReportDto as AgentFrictionReport,
   AgentRewindReportDto as AgentRewindReport,
+  AgentToolFrictionDto as AgentToolFriction,
   ChatConversationDto as ChatConversation,
   ChatConversationSummaryDto as ChatConversationSummary,
   ChatFailureDto as ChatFailure,

@@ -1,6 +1,7 @@
 import type {
   AcceptSemanticInstallationOfferRequest,
   AgentCheckpoint,
+  AgentFrictionReport,
   AgentRewindReport,
   AnalyzeCorpusThemesRequest,
   AttachSemanticVocabularyRequest,
@@ -1422,6 +1423,16 @@ export class MockSemanticClient implements SemanticClient {
 
   listAgentCheckpoints(_key: string, signal?: AbortSignal): Promise<readonly AgentCheckpoint[]> {
     return this.ctx.perform('listAgentCheckpoints', signal, () => []);
+  }
+
+  getAgentFriction(signal?: AbortSignal): Promise<AgentFrictionReport> {
+    return this.ctx.perform('getAgentFriction', signal, () => ({
+      windowDays: 30,
+      collecting: true,
+      totalCalls: 0,
+      tools: [],
+      turnEnds: [],
+    }));
   }
 
   rewindAgentFiles(

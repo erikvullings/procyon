@@ -461,6 +461,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(routes::chat::fork_chat_conversation))
         .routes(utoipa_axum::routes!(routes::chat::rewind_chat_conversation))
         .routes(utoipa_axum::routes!(routes::chat::list_agent_checkpoints))
+        .routes(utoipa_axum::routes!(routes::chat::get_agent_friction))
         .routes(utoipa_axum::routes!(routes::chat::rewind_agent_files))
         .routes(utoipa_axum::routes!(routes::chat::list_chat_skills))
         .routes(utoipa_axum::routes!(routes::chat::list_chat_files))

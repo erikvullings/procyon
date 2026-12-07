@@ -518,6 +518,8 @@ export const de = {
     terminalAllowFileWrites: 'Assistenten dürfen Dateien erstellen und ändern (nach Freigabe)',
     assistantWebAccess: 'Assistenten dürfen öffentliche Webseiten lesen',
     assistantSessionMemory: 'Assistenten-Sitzungen in meinem Notizordner merken',
+    agentFrictionStats:
+      'Erfassen, wie die Werkzeugaufrufe der Assistenten verlaufen (nur Namen und Anzahlen, auf diesem Gerät)',
     showFunctionKeys: 'Funktionstastenleiste (F1–F8) anzeigen',
     terminalHideFunctionKeys: 'Funktionstastenleiste ausblenden, solange das Terminal offen ist',
     toolCalling: 'Native Werkzeugaufrufe',

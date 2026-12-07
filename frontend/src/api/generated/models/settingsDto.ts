@@ -31,6 +31,11 @@ import type { ThemeDto } from './themeDto.ts';
  * Versioned global settings. Live workspace content is deliberately absent.
  */
 export interface SettingsDto {
+  /**
+     * Whether the assistants count how their tool calls go (task 0408): names and counts only,
+     * kept on this device.
+     */
+  agentFrictionStats?: boolean;
   /** What the assistants may do without asking (task 0391). */
   agentPermissions?: AgentPermissionSettingsDto;
   /** Whether summaries of assistant sessions are kept in the notes folder (task 0358). */

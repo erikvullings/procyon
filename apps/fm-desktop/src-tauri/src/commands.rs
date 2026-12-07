@@ -2871,6 +2871,14 @@ pub(crate) fn list_agent_checkpoints(
     state.service.list_agent_checkpoints(&key)
 }
 
+/// Ranks the agent's tools by how often their calls fail, are repaired or repeat (task 0408).
+#[tauri::command]
+pub(crate) fn get_agent_friction(
+    state: State<'_, AppState>,
+) -> fm_transport_dto::AgentFrictionReportDto {
+    state.service.agent_friction_report()
+}
+
 /// Puts back the files an agent changed, from a turn on (task 0397).
 #[tauri::command]
 pub(crate) async fn rewind_agent_files(

@@ -33,6 +33,7 @@ function fixtureSettings(overrides: Partial<Settings> = {}): Settings {
     terminalAllowFileWrites: true,
     assistantWebAccess: true,
     assistantSessionMemory: false,
+    agentFrictionStats: true,
     terminalHideFunctionKeys: true,
     showFunctionKeys: true,
     schemaVersion: 2,

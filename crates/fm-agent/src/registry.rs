@@ -81,6 +81,8 @@ pub struct ParsedCall<I> {
     pub tool: Arc<dyn AgentTool<I>>,
     /// Its arguments as the model wrote them.
     pub args: Value,
+    /// Whether the arguments were not valid JSON and the parser repaired them (task 0408).
+    pub repaired_json: bool,
 }
 
 /// The instruction for the text protocol, ahead of the tool list.
@@ -179,23 +181,33 @@ impl<I> ToolRegistry<I> {
         let known = |name: &str| self.tools.contains_key(name);
         parse_calls(reply, &known, max, report_unknown)
             .into_iter()
-            .filter_map(|RawCall { id, name, args }| {
-                let tool = if let Some(entry) = self.tools.get(name.as_str()) {
-                    Arc::clone(&entry.tool)
-                } else if report_unknown {
-                    let suggestion = closest_name(&name, self.names())
-                        .map_or_else(String::new, |closest| format!(" Did you mean {closest:?}?"));
-                    Arc::new(UnknownTool(format!("unknown tool {name:?}.{suggestion}")))
-                } else {
-                    return None;
-                };
-                Some(ParsedCall {
-                    id,
-                    name,
-                    tool,
-                    args,
-                })
-            })
+            .filter_map(
+                |RawCall {
+                     id,
+                     name,
+                     args,
+                     repaired_json,
+                 }| {
+                    let tool = if let Some(entry) = self.tools.get(name.as_str()) {
+                        Arc::clone(&entry.tool)
+                    } else if report_unknown {
+                        let suggestion = closest_name(&name, self.names())
+                            .map_or_else(String::new, |closest| {
+                                format!(" Did you mean {closest:?}?")
+                            });
+                        Arc::new(UnknownTool(format!("unknown tool {name:?}.{suggestion}")))
+                    } else {
+                        return None;
+                    };
+                    Some(ParsedCall {
+                        id,
+                        name,
+                        tool,
+                        args,
+                        repaired_json,
+                    })
+                },
+            )
             .collect()
     }
 
