@@ -1,9 +1,9 @@
-# 0409 HeadlessAgent capability in fm-application
+# 0413 HeadlessAgent capability in fm-application
 
 Status: done
 Priority: medium
 Subsystem: backend, agent, cli
-Depends on: 0399, 0405, 0408
+Depends on: 0399, 0405, 0412
 
 ## Context
 Architecture review of 2026-12-06 (agent harness). `fm-cli agent` (0399) drove `stream_chat_reply`
@@ -14,7 +14,7 @@ auto-approval, a trajectory) lived in no capability a test or another host could
 
 ## Acceptance Criteria
 - A public headless entry point in `fm-application` that runs the shared `AgentSession` (no third
-  copy of the loop) and returns the 0408 `Trajectory`, the answer, summed usage and wall time
+  copy of the loop) and returns the 0412 `Trajectory`, the answer, summed usage and wall time
 - The model is the chat role, a saved profile used as it is, or an endpoint named for the run
   (base URL, model id, API key read from a named environment variable); nothing is persisted
 - Policy mode, step limit, wall-clock timeout, auto-approve, commands and web are request fields
@@ -41,7 +41,7 @@ auto-approval, a trajectory) lived in no capability a test or another host could
 - Done and unit-tested against scripted models (read-only run, denied edit, edit with tier,
   no-match edit, declined and auto-approved approvals, step limit, timeout, native vs text tools,
   bad folder or prompt) and the endpoint adapter against a fake transport.
-- Not verified here: the real reqwest path against a live endpoint (see 0410's notes for the smoke
+- Not verified here: the real reqwest path against a live endpoint (see 0414's notes for the smoke
   run), `--allow-exec` end to end (the command runner is the app's shared one; only the policy gate
   is exercised by the tool-call tests of 0392), and a saved profile through the keychain (`fm-cli`
   builds the service with the in-memory credential store, as in 0399, so cloud profiles that keep

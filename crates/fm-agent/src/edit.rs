@@ -61,7 +61,7 @@ pub enum EditError {
 }
 
 impl EditError {
-    /// How a call that failed with this error is classified (task 0408).
+    /// How a call that failed with this error is classified (task 0412).
     #[must_use]
     pub fn outcome(&self) -> crate::CallOutcome {
         match self {
@@ -436,7 +436,7 @@ impl std::fmt::Display for EditsError {
 impl std::error::Error for EditsError {}
 
 impl EditsError {
-    /// How a call that failed with this error is classified (task 0408).
+    /// How a call that failed with this error is classified (task 0412).
     #[must_use]
     pub fn outcome(&self) -> crate::CallOutcome {
         self.error.outcome()

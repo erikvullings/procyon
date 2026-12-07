@@ -38,7 +38,7 @@ pub struct ToolOutput {
     /// [`TurnEvent::FileChanged`](crate::TurnEvent::FileChanged) and never shows them to the
     /// model, whose view of the change is `text`.
     pub changes: Vec<FileChange>,
-    /// How the call ended, for the host (task 0408); the model sees only `text`.
+    /// How the call ended, for the host (task 0412); the model sees only `text`.
     pub kind: CallOutcome,
     /// How an applied edit matched, for the host.
     pub edit_tier: Option<EditMatch>,

@@ -1,4 +1,4 @@
-//! The headless agent (task 0409): one agent turn in a folder without the desktop app, for
+//! The headless agent (task 0413): one agent turn in a folder without the desktop app, for
 //! scripts, CI and evaluations.
 //!
 //! It runs the shared [`AgentSession`], the same loop, tools and permissions as the chat and the
@@ -59,7 +59,7 @@ pub enum HeadlessModel {
     /// A saved profile (its name or id), used as it is. No role is assigned and no setting
     /// changes.
     SavedProfile(String),
-    /// No model: the replies recorded in a cassette file (task 0410). Every request must match a
+    /// No model: the replies recorded in a cassette file (task 0414). Every request must match a
     /// recorded one, or the run fails with where it differs.
     Replay(PathBuf),
 }

@@ -1,4 +1,4 @@
-//! The `FileManagerService` capability for headless agent runs (task 0409).
+//! The `FileManagerService` capability for headless agent runs (task 0413).
 
 use std::sync::Arc;
 
@@ -9,7 +9,7 @@ use crate::agent::headless::{
 };
 
 impl FileManagerService {
-    /// Runs one agent turn without a person, as the request says (task 0409). The shared agent
+    /// Runs one agent turn without a person, as the request says (task 0413). The shared agent
     /// session does the work; this only chooses the model and keeps the run out of the settings.
     pub async fn run_headless_agent(
         &self,

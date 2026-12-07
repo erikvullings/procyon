@@ -211,7 +211,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
         }
     }
 
-    /// Bounds the model calls of every turn of this session (task 0409).
+    /// Bounds the model calls of every turn of this session (task 0413).
     pub(crate) fn limit_steps(&mut self, steps: usize) {
         self.max_steps = Some(steps);
     }

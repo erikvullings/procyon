@@ -1,4 +1,4 @@
-//! Recording and replaying a whole agent session at the model-call seam (task 0410).
+//! Recording and replaying a whole agent session at the model-call seam (task 0414).
 //!
 //! The turn-level [`fm_agent::Recorder`] only sees the main turn's `generate`. A real session also
 //! reaches the model through [`ChatGenerator`] for `summarize_file`, sub-agents and compaction, so

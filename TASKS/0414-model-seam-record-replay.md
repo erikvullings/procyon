@@ -1,9 +1,9 @@
-# 0410 Record and replay a whole agent session at the model-call seam
+# 0414 Record and replay a whole agent session at the model-call seam
 
 Status: done
 Priority: medium
 Subsystem: backend, agent, cli, testing
-Depends on: 0366, 0408, 0409
+Depends on: 0366, 0412, 0413
 
 ## Context
 Architecture review of 2026-12-06 (agent harness). The 0366 cassette records the main turn's

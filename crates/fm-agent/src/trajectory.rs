@@ -1,4 +1,4 @@
-//! What an agent run did, as a neutral record (task 0408).
+//! What an agent run did, as a neutral record (task 0412).
 //!
 //! A [`TrajectoryRecorder`] watches the [`TurnEvent`]s of a run (plus what only the host knows:
 //! the person's message, a compaction, how the turn ended) and produces a [`Trajectory`]: model

@@ -76,7 +76,7 @@ pub enum TurnEvent {
     Line(String),
     /// A tool ran; its step line.
     Step(String),
-    /// A call finished, or was skipped, with its typed outcome (task 0408). Reported for every
+    /// A call finished, or was skipped, with its typed outcome (task 0412). Reported for every
     /// call the model made, beside the [`Step`](Self::Step) line of those that ran.
     Call(CallReport),
     /// What a tool that is still running is doing (see [`ToolContext::report`]). Each report

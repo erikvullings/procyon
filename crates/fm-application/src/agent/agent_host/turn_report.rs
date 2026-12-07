@@ -24,7 +24,7 @@ pub(crate) trait TurnSink: Send {
     /// A file the turn changed.
     fn file_changed(&mut self, change: &FileChange);
     /// Every event of the loop as it happens, before it is drawn by the methods above: typed call
-    /// outcomes, per-call usage and the rest (tasks 0398, 0408). Hosts that only show step lines
+    /// outcomes, per-call usage and the rest (tasks 0398, 0412). Hosts that only show step lines
     /// ignore it.
     fn event(&mut self, _event: &TurnEvent) {}
 }

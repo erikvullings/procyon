@@ -1,4 +1,4 @@
-//! How one tool call ended, as typed metadata for the host (task 0408).
+//! How one tool call ended, as typed metadata for the host (task 0412).
 //!
 //! The model still gets only the call's text. The outcome is what a host, an evaluation or a
 //! trajectory needs without parsing that text: an `Error: ` prefix is wording, not a contract.

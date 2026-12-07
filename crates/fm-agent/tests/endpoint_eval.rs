@@ -293,7 +293,7 @@ async fn endpoint_eval() {
                 format!("{prompt}\n\nNative tools: {}", json!(tools)),
                 vec![Message::User(question.to_owned())],
             );
-            // How each call ended, by the loop's typed outcome (task 0408), not by result text.
+            // How each call ended, by the loop's typed outcome (task 0412), not by result text.
             let mut failed: BTreeMap<&'static str, usize> = BTreeMap::new();
             let success = 'run: {
                 let remaining = options.max_steps.saturating_sub(host.inner().rounds);

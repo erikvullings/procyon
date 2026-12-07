@@ -1,4 +1,4 @@
-# 0408 Typed tool-call outcome and a neutral trajectory
+# 0412 Typed tool-call outcome and a neutral trajectory
 
 Status: done
 Priority: medium

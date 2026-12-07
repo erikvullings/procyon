@@ -1,4 +1,4 @@
-//! `fm-cli agent`: one agent turn without the desktop app (tasks 0399, 0409), for scripts, CI and
+//! `fm-cli agent`: one agent turn without the desktop app (tasks 0399, 0413), for scripts, CI and
 //! evaluations. It is flag parsing and printing over the headless agent of `fm-application`,
 //! which runs the shared agent session; the loop, tools, permissions and token counts are not
 //! copied here, and nothing a run is told changes the app's saved settings.
