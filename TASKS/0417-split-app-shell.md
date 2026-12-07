@@ -36,7 +36,7 @@ and the table of request dialogs in `view()`.
 
 ## Agent Notes
 
-- Status: partial. `app-shell.ts` 6,248 -> 5,703 lines (target in 0290 was < 4,800; not reached).
+- Status: partial, no further F2 work after the first pass. `app-shell.ts` 6,248 -> 5,747 lines (slices 2-5 of 0416 added accessor calls) (target in 0290 was < 4,800; not reached).
 - Done: directory view model (+delta, selection reconcile), `moveTabState`, window host, and the
   request-dialog group of the dialog host.
 - Not done: the other ~22 inline dialogs/views in `view()` (command palette, context menu, about,

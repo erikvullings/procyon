@@ -50,6 +50,6 @@ globally to observe them.
 - Not verified: behaviour inside a real Tauri window (no desktop run); the Tauri paths are covered
   only by the adapter unit tests and unchanged `invoke` command names. The native-menu
   initialisation order (decorations, window handle, subscribe) was preserved.
-- `terminal-drawer.test.ts` still builds partial `TerminalClient` fakes with `vi.fn()` (needed to
-  assert on individual calls); the mock adapter is covered by `window-host-client.test.ts`. Moving
-  the drawer tests wholesale to `MockTerminalClient` was not done.
+- `terminal-drawer.test.ts`: the tests that assert nothing on fakes use `MockTerminalClient`; the rest keep
+  small `vi.fn()` fakes because they assert on individual calls (the mock adapter is covered by
+  `window-host-client.test.ts`).

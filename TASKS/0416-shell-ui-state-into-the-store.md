@@ -45,23 +45,38 @@ Updates stay synchronous: the shell applies patches with `applyAppPatches` to `s
 `setOverlay` over the shell's `appState`. Nine `shellState.*Open` fields and ~70 reads/writes
 (`app-shell.ts`, `dialogs-wiring.ts`) were migrated by script.
 
+### Slices 2-5 (done)
+
+Each is a typed `AppState` slice, a patch creator in `reducers.ts` (value-replacing, `() => value`,
+so Maps, arrays and payloads never merge) and a `app/*.ts` accessor/setter pair over the shell's
+`appState` (sync, no-op when the value is identical). `createShellState` now creates a placeholder
+tree; `oninit` re-keys it (`runtimePatch`) instead of replacing it.
+
+- `capabilities` (`app/capabilities.ts`): the ten availability/support flags.
+- `requests` (`app/requests.ts`): the plain-data dialog/menu payloads (`*Request`, `pendingConflict`,
+  `closeTabConfirmation`, `contextMenu`, `clipboardMessage`).
+- `environment` and `panels` (`app/panels.ts`): host lists (volumes, connections, locations, actions,
+  workspace summaries, errors, tag summary); find-files, comparison, checksum, duplicate, snapshot,
+  link-doctor, music-duplicates, notes, interrupted transfers and the operations centre.
+- `ui` (`app/panels.ts`): theme, settings, settings dialog, toolbar, app update, walkthroughs,
+  keybinding/runtime kind, platform, runtime capabilities, entry-format settings, tree sidebar state,
+  drag session.
+
 ## Agent Notes
 
-- Done: slice 1 only. Everything else in `createShellState` is still in the bag.
-- Not done, in suggested order (each is its own green commit):
-  1. Availability flags: `semanticAssistantAvailable`, `knowledgeSearchAvailable/Checked`,
-     `themesAvailable/WorkspaceIndexed`, `imageGenerationAvailable/Checked`,
-     `openTerminalSupported`, `platformContextMenuSupported`, `nativeDragOutSupported` (~70 sites;
-     `image-wiring.test.ts` builds a fake shell object, so it needs a small test harness change).
-  2. Modal request payloads: `*Request` fields (`savePlaylistRequest`, `splitFileRequest`, ...,
-     `pendingConflict`, `pendingPermanentDelete`, `closeTabConfirmation`, `contextMenu`).
-  3. Find-files (`findFiles*`), checksum/duplicate/comparison state, notes/snapshot/link-doctor
-     panel state (each already has its own state object; the work is to hang it off the tree).
-  4. Workspace/volumes/connections lists (`workspace`, `volumes`, `connections`,
-     `workspaceSummaries`, `systemLocations`).
-  5. Replace getter walls (`getX: () => shellState.x`) with `state()` plus `update`, controller by
-     controller, once its fields are in the tree. Not started: slice 1 only changed the shell's
-     own reads, so the getter lambdas still exist but now read the tree.
-- `createShellState` does not initialise `appState`; `setOverlay` is a no-op before `oninit`
-  creates the tree. The first view runs after that, so no user action is lost, but a test that
-  builds a bare `ShellState` must create the tree first.
+- Status: in progress. `shellState` went from ~190 to 118 fields; slices 1-5 are in the tree.
+- Narrowing gotcha: `if (ui(s).x !== undefined) ui(s).x.y` does not narrow. Hoist
+  `const x = ui(s).x` first (done at every site; the view hoists once at its top).
+- NOT done, in order:
+  1. `workspace` (the projection, ~220 reads over 13 files, 77 type errors from narrowing when
+     migrated by script; attempted and reverted). Add it to `ShellUiState`, then hoist per function.
+  2. Keep-local candidates that still decide what is drawn: `unavailableLocations`,
+     `dismissedOperationIds`, `answeredSpaceShortfalls` (in-place mutated Sets), `imageMapState`,
+     `pendingOperationConfirmation` / `pendingPermanentDelete` (hold promise resolvers, allowed to
+     stay local), the per-tab Maps (`directories`, `selections`, `*ByTab`, `quickFilter*`,
+     `advancedFilters`, `filteredEntries`) which are per-tab derivation caches the ADR note allows.
+  3. Getter walls: the controller context objects in `app-shell.ts` (`getX: () => ...`,
+     `globalKeydownHandlerContext`) still exist and now read the tree through accessors. Replace
+     per controller with `state()` plus update/actions. Not started.
+- Full-suite note: under heavy machine load (load average ~28) timing tests (million-entry mock
+  directory, benchmarks, quick-filter, large-directory type-to-select) time out; they pass alone.
