@@ -685,3 +685,15 @@ against Pi and OpenCode in mind). Agent track first: it makes the harness measur
 - [x] 0419 One call path per client adapter *(frontend, high — `compose-clients`, `http-call` (`expectStatus`), abortable Tauri invoke; mock adapter 1,756 → 197 lines; needs 0418)*
 - [x] 0420 Move the shell's UI state into the store *(frontend, high — overlays, capabilities, requests, environment, panels, ui and workspace slices; controllers read one `state()` snapshot; per-tab directory caches stay local by design; needs 0290)*
 - [x] 0421 Split AppShell: directory view model, window host, dialog host *(frontend, medium — app-shell.ts 6,248 → 4,739 lines; backend-event, window activity, workspace sync and terminal bridge extracted with direct tests; needs 0418, 0420)*
+
+### Self-improving agent harness (tasks 0408–0411)
+
+Cheap improvement loops instead of reflect-rerun-compare on every session. Deterministic signals
+come first (0408, 0409); LLM reflection runs only at error-then-recovery moments (0410); offline
+A/B evaluation (0411) gates learned changes when live scoring is not enough. 0409 and 0411 are
+independent of 0408.
+
+- [ ] 0408 Agent tool friction statistics *(backend, agent, cli, medium — content-free per-call signals from the loop, aggregated per tool and model; `fm-cli agent stats`)*
+- [ ] 0409 Propose permission rules from repeated approvals *(backend, agent, frontend, settings, medium — "approve and always allow `git status*`" after N approvals; never widens rules by itself)*
+- [ ] 0410 Lessons store: learn from recoveries, scored by outcome *(backend, agent, frontend, semantic, medium — one-line lessons as notes, opt-in, budgeted injection, retired when they don't help; needs 0408)*
+- [ ] 0411 Offline A/B evaluation with replayed tool results *(backend, agent, low — live model against a recorded world; "keep if not worse" for prompts, descriptions, skills, lessons; needs 0366)*
