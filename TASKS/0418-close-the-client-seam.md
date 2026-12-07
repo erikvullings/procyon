@@ -1,4 +1,4 @@
-# 0414 Close the client seam: window host and terminal behind FileManagerClient
+# 0418 Close the client seam: window host and terminal behind FileManagerClient
 
 Status: done
 Priority: high

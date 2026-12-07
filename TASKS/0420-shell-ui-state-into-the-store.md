@@ -1,4 +1,4 @@
-# 0416 Move the shell's UI state into the store (one state mechanism)
+# 0420 Move the shell's UI state into the store (one state mechanism)
 
 Status: done
 Priority: high

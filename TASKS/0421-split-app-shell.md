@@ -1,9 +1,9 @@
-# 0417 Split AppShell: directory view model, window host, dialog host
+# 0421 Split AppShell: directory view model, window host, dialog host
 
 Status: done
 Priority: medium
 Subsystem: frontend
-Depends on: 0414, 0416
+Depends on: 0418, 0420
 
 ## Context
 
@@ -17,7 +17,7 @@ and the table of request dialogs in `view()`.
 
 - A `directory-view-model` module with direct unit tests (sorting, quick filter incl. recursive,
   directory delta application, selection reconciliation) and `moveTabState` out of the shell.
-- A `window-host` module over `WindowHostClient` (0414) with tests.
+- A `window-host` module over `WindowHostClient` (0418) with tests.
 - A dialog host (`{ id, when?, render }` table) for the shell's dialogs, with a test.
 - `app-shell.ts` composes these; coverage is moved or added, not deleted.
 

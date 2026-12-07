@@ -148,7 +148,7 @@ export interface ContentMatchesState {
 
 /**
  * The shell's modal dialogs and floating panels that are plain open/closed switches (ADR 0007
- * amendment, task 0416). Dialogs that carry a request payload stay with their controller.
+ * amendment, task 0420). Dialogs that carry a request payload stay with their controller.
  */
 export type OverlayId =
   | 'about'
@@ -165,7 +165,7 @@ export type OverlaysState = Readonly<Record<OverlayId, boolean>>;
 
 /**
  * What this host and backend can do, probed once and read by the menus, the command registry and
- * the drag code (task 0416). The `*Checked` flags tell "not probed yet" from "probed, unavailable".
+ * the drag code (task 0420). The `*Checked` flags tell "not probed yet" from "probed, unavailable".
  */
 export interface CapabilitiesState {
   readonly semanticAssistantAvailable: boolean;
@@ -216,7 +216,7 @@ export interface RequestsState {
 
 /**
  * What the host and backend report about the environment: lists the shell loads once and the
- * sidebar, menus and dialogs read (task 0416).
+ * sidebar, menus and dialogs read (task 0420).
  */
 export interface EnvironmentState {
   readonly registeredActions: readonly ActionDescriptor[];

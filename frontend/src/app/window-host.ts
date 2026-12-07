@@ -43,9 +43,9 @@ export interface WindowHostShell {
 }
 
 /**
- * The shell's window chrome over the `WindowHostClient` (task 0417): title bar drag, the Windows
+ * The shell's window chrome over the `WindowHostClient` (task 0421): title bar drag, the Windows
  * in-page title bar, and keeping the native menu bar in step. The Tauri calls themselves live in
- * the client adapter (task 0414).
+ * the client adapter (task 0418).
  */
 export function createWindowHost(deps: WindowHostDeps): WindowHostShell {
   const { host, state } = deps;

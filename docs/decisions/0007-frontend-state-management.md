@@ -43,7 +43,7 @@ requirement (e.g. cross-tab sync) needs machinery this minimal model doesn't pro
 
 `app/shell-state.ts` had grown into a second state mechanism (about 200 mutable fields, written from
 `app-shell.ts` and nine `*-wiring.ts` files, read by controllers through getter lambdas). We chose
-option (a): migrate shell UI state into the Meiosis tree slice by slice (task 0416), not to legitimise
+option (a): migrate shell UI state into the Meiosis tree slice by slice (task 0420), not to legitimise
 the bag. The first slice, `AppState.overlays` (dialog and panel open/closed switches), is done.
 
 What may stay local to the shell or a controller: DOM refs, timers, in-flight `AbortController`s,
