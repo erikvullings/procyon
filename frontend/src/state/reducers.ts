@@ -24,7 +24,9 @@ import type {
   ConnectionState,
   DeepReadonly,
   DirectoryState,
+  EnvironmentState,
   OverlayId,
+  PanelsState,
   RequestsState,
   RuntimeState,
   WorkspaceState,
@@ -287,4 +289,17 @@ export function requestPatch<K extends keyof RequestsState>(
   value: RequestsState[K],
 ): AppPatch {
   return { requests: { [key]: () => value } };
+}
+
+/** Replaces one environment list or error; the value replaces, never merges. */
+export function environmentPatch<K extends keyof EnvironmentState>(
+  key: K,
+  value: EnvironmentState[K],
+): AppPatch {
+  return { environment: { [key]: () => value } };
+}
+
+/** Replaces one panel's state; the value replaces, never merges. */
+export function panelPatch<K extends keyof PanelsState>(key: K, value: PanelsState[K]): AppPatch {
+  return { panels: { [key]: () => value } };
 }

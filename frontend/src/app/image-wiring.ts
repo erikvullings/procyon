@@ -21,6 +21,7 @@ import { t } from '../i18n';
 import type { GeneratedImage, ImagePrompt, Location, PaneId } from '../models';
 import { qualityIdOf } from '../models';
 import { capabilities, setCapability } from './capabilities';
+import { environment } from './panels';
 import { activeEditorOf, tabKey } from './shell-helpers';
 import type { ShellState } from './shell-state';
 
@@ -612,7 +613,7 @@ export function createImageWiring(shellState: ShellState, core: ImageWiringCore)
 
   /** Where a picture goes when no pane is looking at a folder: the OS pictures folder. */
   function picturesFolder(): Location | undefined {
-    const home = shellState.homeDirectory;
+    const home = environment(shellState).homeDirectory;
     if (home === undefined || home === '') return undefined;
     return { providerId: 'local', uri: `file://${home.replace(/\/+$/u, '')}/Pictures/` };
   }

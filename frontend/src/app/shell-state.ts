@@ -17,18 +17,9 @@ import type { ActionCommandController } from '../features/actions/action-command
 import type { AssistantTabEntry } from '../features/assistant/assistant-tab-state';
 import type { ChatTabEntry } from '../features/chat/chat-tab-state';
 import type { ChecksumController } from '../features/checksums/checksum-controller';
-import type { ChecksumState, DuplicateState } from '../features/checksums/checksum-state';
-import {
-  initialChecksumState,
-  initialDuplicateState,
-  readChecksumAutoOpen,
-} from '../features/checksums/checksum-state';
+import { readChecksumAutoOpen } from '../features/checksums/checksum-state';
 import { createOsFileClipboard } from '../features/clipboard/os-file-clipboard';
 import type { ComparisonController } from '../features/comparison/comparison-controller';
-import {
-  type ComparisonState,
-  initialComparisonState,
-} from '../features/comparison/comparison-state';
 import { createDialogUIController } from '../features/dialogs/dialog-ui-controller';
 import type { FileTagsLoader } from '../features/directory-table/file-tags-loader';
 import type { FinderTagsLoader } from '../features/directory-table/finder-tags-loader';
@@ -49,19 +40,10 @@ import type { ImagePaneEntry } from '../features/image-generation/image-pane-sta
 import type { ImageMapController } from '../features/image-map/image-map-controller';
 import { type ImageMapState, INITIAL_IMAGE_MAP_STATE } from '../features/image-map/image-map-state';
 import type { LinkDoctorController } from '../features/link-doctor/link-doctor-controller';
-import {
-  INITIAL_LINK_DOCTOR_STATE,
-  type LinkDoctorState,
-} from '../features/link-doctor/link-doctor-state';
 import type { MusicDuplicatesController } from '../features/music-duplicates/music-duplicates-controller';
-import {
-  INITIAL_MUSIC_DUPLICATES_STATE,
-  type MusicDuplicatesState,
-} from '../features/music-duplicates/music-duplicates-state';
 import type { NavigationController, PaneDirectoryView } from '../features/navigation/navigation';
 import type { SyncedBrowsingController } from '../features/navigation/synced-browsing';
 import type { NotesController } from '../features/notes/notes-controller';
-import { INITIAL_NOTES_STATE, type NotesState } from '../features/notes/notes-state';
 import { createOperationsState } from '../features/operations/operation-state';
 import type {
   OperationConfirmationDecision,
@@ -87,22 +69,15 @@ import type { SelectionAction, SelectionState } from '../features/selection/sele
 import type { SettingsController } from '../features/settings/settings-controller';
 import type { SettingsSection } from '../features/settings/settings-editor';
 import type { SnapshotController } from '../features/snapshots/snapshot-controller';
-import {
-  INITIAL_SNAPSHOT_PANEL_STATE,
-  type SnapshotPanelState,
-} from '../features/snapshots/snapshot-state';
 import type { SyncProfileController } from '../features/sync-profiles/sync-profile-controller';
 import type { WalkthroughId } from '../features/walkthroughs/walkthroughs';
 import type { WorkspaceController } from '../features/workspace/workspace-controller';
 import type { WorkspacePaneContent } from '../features/workspace/workspace-layout';
 import type { FunctionKeyModifiers, KeybindingRuntime } from '../keybindings/dispatcher';
 import type {
-  ActionDescriptor,
   AppUpdateInfo,
   BackendEvent,
-  Connection,
   EntrySummary,
-  InterruptedTransfer,
   Location,
   NativeMenuSpec,
   OperationId,
@@ -114,14 +89,10 @@ import type {
   SearchExecutionMode,
   SearchQuery,
   Settings,
-  SystemLocation,
   TabId,
-  Volume,
   WorkspaceId,
   WorkspaceProjection,
-  WorkspaceSummary,
 } from '../models';
-import type { TagSummary } from '../models/file-tags';
 import type { ToolbarLayout } from '../models/toolbar-layout';
 import type { AppState } from '../state';
 import type { ThemeSetting } from '../themes/theme-registry';
@@ -198,16 +169,9 @@ export function createShellState(client: FileManagerClient) {
     /** The running build's version as reported by the host; `package.json` is only a fallback. */
     appVersion: undefined as unknown as string | undefined,
     workspaceDisclosureElement: undefined as unknown as HTMLDetailsElement | undefined,
-    registeredActions: [] as readonly ActionDescriptor[],
-    systemLocations: [] as readonly SystemLocation[],
-    systemLocationsError: undefined as unknown as string | undefined,
-    volumes: [] as readonly Volume[],
-    volumesError: undefined as unknown as string | undefined,
     /** Native home-directory path, for expanding a leading `~` typed into an address bar. */
-    homeDirectory: undefined as unknown as string | undefined,
     unavailableLocations: new Set<string>(),
     plugins: [] as readonly PluginDescriptor[],
-    connections: [] as readonly Connection[],
     walkthroughInvitationVisible: false,
     selectedWalkthrough: 'basics' as WalkthroughId,
     /** Themes cluster embeddings, so full-text alone cannot serve them. */
@@ -243,16 +207,9 @@ export function createShellState(client: FileManagerClient) {
     loadedEntryFormatSettings: DEFAULT_ENTRY_FORMAT_SETTINGS as EntryFormatSettings,
     currentEntryFormatSettings: DEFAULT_ENTRY_FORMAT_SETTINGS as EntryFormatSettings,
     workspace: undefined as unknown as WorkspaceProjection | undefined,
-    workspaceError: undefined as unknown as string | undefined,
-    workspaceSummaries: [] as readonly WorkspaceSummary[],
-    workspaceActionError: undefined as unknown as string | undefined,
     flushPendingLayoutUpdate: undefined as unknown as (() => void) | undefined,
     dialogs: createDialogUIController(),
-    findFilesOpen: false,
-    findFilesRoot: undefined as unknown as Location | undefined,
-    findFilesSearchId: undefined as unknown as string | undefined,
     findFilesTargetPaneBySearchId: new Map<string, PaneId>(),
-    findFilesError: undefined as unknown as string | undefined,
     findFilesGeneration: 0,
     findFilesRootsByLocationUri: new Map<string, Location>(),
     /** Friendly kind and term for each search location's tab and breadcrumb labels. */
@@ -266,13 +223,10 @@ export function createShellState(client: FileManagerClient) {
     /** Live directory-comparison overlay state (task 0075). Marks differing entries selected in
      * both panes once a comparison completes, Total-Commander-style, rather than surfacing a
      * separate review dialog. */
-    comparisonState: initialComparisonState() as ComparisonState,
     /** Live checksum-job and duplicate-scan state (spec §18, task 0077). */
-    checksumState: initialChecksumState() as ChecksumState,
     /** Whether the checksum results modal is showing; a running job continues when it is closed. */
     /** Whether the duplicate-review modal is showing; a running scan continues when it is closed. */
     checksumAutoOpen: readChecksumAutoOpen(),
-    duplicateState: initialDuplicateState() as DuplicateState,
     /** Registered by `WorkspaceLayoutView` (task 0089): moves DOM focus into a pane so keyboard
      * cursor navigation works immediately, e.g. right after a filename search closes its dialog. */
     focusPane: undefined as unknown as ((paneId: PaneId) => void) | undefined,
@@ -308,7 +262,6 @@ export function createShellState(client: FileManagerClient) {
     /** Procyon colour tags of the rows being drawn (task 0330). */
     fileTagsLoader: undefined as unknown as FileTagsLoader | undefined,
     /** Every tag colour with its count and name, for the sidebar (task 0330). */
-    fileTagSummary: [] as readonly TagSummary[],
     /** Git state of the panes' folders, loaded lazily for the status bar (task 0331). */
     gitRepositoryLoader: undefined as unknown as GitRepositoryLoader | undefined,
     /** Runtime capabilities discovered once at bootstrap (task 0145), used to capability-gate
@@ -441,18 +394,11 @@ export function createShellState(client: FileManagerClient) {
     musicDuplicatesController: undefined as unknown as MusicDuplicatesController | undefined,
     linkDoctorController: undefined as unknown as LinkDoctorController | undefined,
     snapshotController: undefined as unknown as SnapshotController | undefined,
-    snapshotState: INITIAL_SNAPSHOT_PANEL_STATE as SnapshotPanelState,
-    linkDoctorState: INITIAL_LINK_DOCTOR_STATE as LinkDoctorState,
-    musicDuplicatesState: INITIAL_MUSIC_DUPLICATES_STATE as MusicDuplicatesState,
     /** Notes setup and review (task 0337). */
-    notesState: INITIAL_NOTES_STATE as NotesState,
     notesController: undefined as unknown as NotesController | undefined,
     emptyPlayerState: createInitialPlayerState(),
     operations: createOperationsState(),
     /** Transfers the previous session left interrupted, awaiting a decision (task 0300). */
-    interruptedTransfers: [] as readonly InterruptedTransfer[],
-    interruptedTransferBusyId: undefined as unknown as OperationId | undefined,
-    interruptedTransferError: undefined as unknown as string | undefined,
     /** Failed operations whose low-space dialog was already answered (task 0272). */
     answeredSpaceShortfalls: new Set<OperationId>(),
     pendingOperationEvents: [] as BackendEvent[],

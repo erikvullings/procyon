@@ -19,6 +19,7 @@ import type {
   TabId,
   WorkspaceProjection,
 } from '../models';
+import { panels, setPanel } from './panels';
 import {
   persistDismissedOperationIds,
   removeDiskUsageNodes,
@@ -434,7 +435,7 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
       .listInterruptedTransfers()
       .then(({ transfers }) => {
         if (state.removed) return;
-        state.interruptedTransfers = transfers;
+        setPanel(state, 'interruptedTransfers', transfers);
         if (announce && transfers.length > 0) {
           toast({ html: t('operation', 'interruptedToast') });
         }
@@ -444,23 +445,25 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
   }
 
   function withoutInterruptedTransfer(operationId: OperationId): readonly InterruptedTransfer[] {
-    return state.interruptedTransfers.filter((transfer) => transfer.operationId !== operationId);
+    return panels(state).interruptedTransfers.filter(
+      (transfer) => transfer.operationId !== operationId,
+    );
   }
 
   async function settleInterruptedTransfer(
     operationId: OperationId,
     act: () => Promise<unknown>,
   ): Promise<void> {
-    state.interruptedTransferBusyId = operationId;
-    state.interruptedTransferError = undefined;
+    setPanel(state, 'interruptedTransferBusyId', operationId);
+    setPanel(state, 'interruptedTransferError', undefined);
     try {
       await act();
-      state.interruptedTransfers = withoutInterruptedTransfer(operationId);
+      setPanel(state, 'interruptedTransfers', withoutInterruptedTransfer(operationId));
     } catch {
-      state.interruptedTransferError = t('operation', 'interruptedActionFailed');
+      setPanel(state, 'interruptedTransferError', t('operation', 'interruptedActionFailed'));
       loadInterruptedTransfers(false);
     } finally {
-      state.interruptedTransferBusyId = undefined;
+      setPanel(state, 'interruptedTransferBusyId', undefined);
       m.redraw();
     }
   }

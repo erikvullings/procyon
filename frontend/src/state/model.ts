@@ -1,20 +1,42 @@
 import type { ChangeAttributesRequest } from '../features/attributes/change-attributes-dialog';
 import type { BasketState } from '../features/basket/basket';
+import type { ChecksumState, DuplicateState } from '../features/checksums/checksum-state';
+import { initialChecksumState, initialDuplicateState } from '../features/checksums/checksum-state';
+import {
+  type ComparisonState,
+  initialComparisonState,
+} from '../features/comparison/comparison-state';
 import type { FileDiffRequest } from '../features/file-diff/file-diff-dialog';
 import type { ConvertGeoRequest } from '../features/geo/convert-geo-dialog';
 import type { MinifyGeoRequest } from '../features/geo/minify-geo-dialog';
 import type { EditImageMetadataRequest } from '../features/image-metadata/edit-image-metadata-dialog';
+import {
+  INITIAL_LINK_DOCTOR_STATE,
+  type LinkDoctorState,
+} from '../features/link-doctor/link-doctor-state';
+import {
+  INITIAL_MUSIC_DUPLICATES_STATE,
+  type MusicDuplicatesState,
+} from '../features/music-duplicates/music-duplicates-state';
+import { INITIAL_NOTES_STATE, type NotesState } from '../features/notes/notes-state';
 import { createInitialPlayerState, type PlayerState } from '../features/player/player-state';
 import type { SavePlaylistRequest } from '../features/playlist/save-playlist-dialog';
 import type { SaveSnapshotRequest } from '../features/snapshots/save-snapshot-dialog';
+import {
+  INITIAL_SNAPSHOT_PANEL_STATE,
+  type SnapshotPanelState,
+} from '../features/snapshots/snapshot-state';
 import type { CombineFilesRequest } from '../features/split/combine-files-dialog';
 import type { SplitFileRequest } from '../features/split/split-file-dialog';
 import type {
+  ActionDescriptor,
   BackendNotification,
   ClipboardState,
+  Connection,
   ContentMatchSummary,
   EntryId,
   EntrySummary,
+  InterruptedTransfer,
   Location,
   Operation,
   OperationConflict,
@@ -23,12 +45,16 @@ import type {
   PluginDescriptor,
   PluginId,
   RuntimeCapabilities,
+  SystemLocation,
   TabId,
   TabProjection,
+  Volume,
   WorkspaceId,
   WorkspaceProjection,
+  WorkspaceSummary,
   WorkspaceViewState,
 } from '../models';
+import type { TagSummary } from '../models/file-tags';
 import type { RuntimeKind } from '../utilities/runtime';
 
 /** Recursively readonly representation used by application-state snapshots. */
@@ -166,6 +192,43 @@ export interface RequestsState {
   readonly clipboardMessage?: string;
 }
 
+/**
+ * What the host and backend report about the environment: lists the shell loads once and the
+ * sidebar, menus and dialogs read (task 0416).
+ */
+export interface EnvironmentState {
+  readonly registeredActions: readonly ActionDescriptor[];
+  readonly systemLocations: readonly SystemLocation[];
+  readonly systemLocationsError?: string | undefined;
+  readonly volumes: readonly Volume[];
+  readonly volumesError?: string | undefined;
+  /** Native home-directory path, for expanding a leading `~` typed into an address bar. */
+  readonly homeDirectory?: string | undefined;
+  readonly connections: readonly Connection[];
+  readonly workspaceSummaries: readonly WorkspaceSummary[];
+  readonly workspaceError?: string | undefined;
+  readonly workspaceActionError?: string | undefined;
+  readonly fileTagSummary: readonly TagSummary[];
+}
+
+/** Live state of the long-running panels: find files, comparison, checksums, scans, notes. */
+export interface PanelsState {
+  readonly findFilesOpen: boolean;
+  readonly findFilesRoot?: Location | undefined;
+  readonly findFilesSearchId?: string | undefined;
+  readonly findFilesError?: string | undefined;
+  readonly comparisonState: ComparisonState;
+  readonly checksumState: ChecksumState;
+  readonly duplicateState: DuplicateState;
+  readonly snapshotState: SnapshotPanelState;
+  readonly linkDoctorState: LinkDoctorState;
+  readonly musicDuplicatesState: MusicDuplicatesState;
+  readonly notesState: NotesState;
+  readonly interruptedTransfers: readonly InterruptedTransfer[];
+  readonly interruptedTransferBusyId?: OperationId | undefined;
+  readonly interruptedTransferError?: string | undefined;
+}
+
 /** Complete readonly frontend application snapshot. */
 export interface AppState {
   readonly runtime: RuntimeState;
@@ -183,6 +246,10 @@ export interface AppState {
   readonly contentMatches: ContentMatchesState;
   /** Which shell overlays are open. */
   readonly overlays: OverlaysState;
+  /** Lists the host and backend report about the environment. */
+  readonly environment: EnvironmentState;
+  /** Long-running panels' live state. */
+  readonly panels: PanelsState;
   /** Open dialogs' request payloads. */
   readonly requests: RequestsState;
   /** Probed host and backend capabilities. */
@@ -216,6 +283,25 @@ export function createInitialAppState(kind: RuntimeKind): AppState {
       shortcutsHelp: false,
       syncProfiles: false,
       walkthroughs: false,
+    },
+    environment: {
+      registeredActions: [],
+      systemLocations: [],
+      volumes: [],
+      connections: [],
+      workspaceSummaries: [],
+      fileTagSummary: [],
+    },
+    panels: {
+      findFilesOpen: false,
+      comparisonState: initialComparisonState(),
+      checksumState: initialChecksumState(),
+      duplicateState: initialDuplicateState(),
+      snapshotState: INITIAL_SNAPSHOT_PANEL_STATE,
+      linkDoctorState: INITIAL_LINK_DOCTOR_STATE,
+      musicDuplicatesState: INITIAL_MUSIC_DUPLICATES_STATE,
+      notesState: INITIAL_NOTES_STATE,
+      interruptedTransfers: [],
     },
     requests: {},
     capabilities: {

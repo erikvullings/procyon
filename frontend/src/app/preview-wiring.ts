@@ -28,6 +28,7 @@ import type {
   TabProjection,
   WorkspaceProjection,
 } from '../models';
+import { environment } from './panels';
 import { activeEditorOf, type EditorTab, tabKey, workspaceErrorMessage } from './shell-helpers';
 import type { ShellState } from './shell-state';
 
@@ -74,7 +75,9 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
         .then((resolved) => {
           if (resolved.kind !== 'file') {
             // A link to a folder opens with the OS default application, as the folder itself would.
-            const osOpen = shellState.registeredActions.find((action) => action.id === 'core.open');
+            const osOpen = environment(shellState).registeredActions.find(
+              (action) => action.id === 'core.open',
+            );
             const parameters = shellState.actionCommandController.platformActionParameters(
               'core.view',
               [entry],

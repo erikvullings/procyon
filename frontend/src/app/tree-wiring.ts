@@ -14,6 +14,7 @@ import { parentLocation } from '../features/navigation/navigation';
 import { rootLocationFor } from '../features/navigation/root-location';
 import { t } from '../i18n';
 import type { Location } from '../models';
+import { environment } from './panels';
 import { setRequest } from './requests';
 import { treeRootName } from './shell-helpers';
 /** Sets up the treeWiring feature wiring and returns its functions. */
@@ -89,7 +90,7 @@ export function createTreeWiring(shellState: ShellState, core: TreeCore) {
     if (
       location.providerId === 'archive' ||
       shellState.unavailableLocations.has(`${location.providerId}:${location.uri}`) ||
-      shellState.systemLocations.some(
+      environment(shellState).systemLocations.some(
         (system) =>
           system.readOnly === true &&
           system.location.providerId === location.providerId &&

@@ -28,6 +28,7 @@ import { SYNC_PROFILES_ACTION_ID } from '../features/sync-profiles/sync-profile-
 import { actionTitle, t } from '../i18n';
 import type { ActionDescriptor } from '../models';
 import { capabilities } from './capabilities';
+import { environment } from './panels';
 /** Sets up the actionsWiring feature wiring and returns its functions. */
 import { activeEditorOf } from './shell-helpers';
 import type { ShellState } from './shell-state';
@@ -114,7 +115,7 @@ export function createActionsWiring(shellState: ShellState) {
   }
 
   function localisedRegisteredActions(): readonly ActionDescriptor[] {
-    return shellState.registeredActions.map((action) => ({
+    return environment(shellState).registeredActions.map((action) => ({
       ...action,
       title: actionTitle(action.id, action.title),
     }));

@@ -1102,7 +1102,13 @@ describe('choosing where a picture lands', () => {
           },
         },
       },
-      homeDirectory: options.homeDirectory,
+      appState: {
+        ...createInitialAppState('mock'),
+        environment: {
+          ...createInitialAppState('mock').environment,
+          homeDirectory: options.homeDirectory,
+        },
+      },
     } as unknown as ShellState;
     return { shell, entry };
   }

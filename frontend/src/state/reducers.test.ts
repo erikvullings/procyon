@@ -18,10 +18,12 @@ import {
   deleteQuickFilterDraftPatch,
   directoryDeltaPatch,
   directorySnapshotPatch,
+  environmentPatch,
   notificationPatch,
   operationPatch,
   operationProgressPatch,
   overlayPatch,
+  panelPatch,
   playerPatch,
   pluginPatch,
   requestPatch,
@@ -323,5 +325,16 @@ describe('request patches', () => {
     expect(second.requests.contextMenu).toEqual({ paneId: 'right', entries: [], x: 3, y: 4 });
     const cleared = applyAppPatches(second, requestPatch('contextMenu', undefined));
     expect(cleared.requests.contextMenu).toBeUndefined();
+  });
+});
+
+describe('environment and panel patches', () => {
+  it('replaces one list or panel and leaves the rest', () => {
+    const initial = createInitialAppState('mock');
+    const withHome = applyAppPatches(initial, environmentPatch('homeDirectory', '/home/a'));
+    expect(withHome.environment.homeDirectory).toBe('/home/a');
+    expect(withHome.environment.volumes).toBe(initial.environment.volumes);
+    const open = applyAppPatches(withHome, panelPatch('findFilesOpen', true));
+    expect(open.panels).toEqual({ ...initial.panels, findFilesOpen: true });
   });
 });
