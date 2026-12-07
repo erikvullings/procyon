@@ -73,10 +73,34 @@ function shouldRefreshOnTerminalOperation(operation: Operation): boolean {
  * registry creation time. Keeping this interface narrow lets each handler be tested
  * with a plain mock object — no DOM, no Mithril, no real client required.
  */
-export interface BackendEventContext {
+/** The live values the backend event handler reads; read through `state()` at the moment of use. */
+export interface BackendEventState {
   // Workspace
-  getWorkspaceId(): WorkspaceId | undefined;
-  getWorkspaceRevision(): number | undefined;
+  readonly workspaceId: WorkspaceId | undefined;
+  readonly workspaceRevision: number | undefined;
+  // Operations
+  readonly pendingOperationEvents: BackendEvent[];
+  readonly operationFrame: number | undefined;
+  readonly operations: OperationCentreState;
+  readonly dismissedOperationIds: ReadonlySet<OperationId>;
+  // Plugins
+  readonly plugins: readonly PluginDescriptor[];
+  /** Returns `currentSettings?.iconTheme`, used to re-apply the theme after a plugin update. */
+  readonly currentIconThemeSetting: string | undefined;
+  // Connections
+  readonly connections: readonly Connection[];
+  // Comparison
+  readonly comparisonState: ComparisonState;
+  // Checksums and duplicate detection (task 0077)
+  readonly checksumState: ChecksumState;
+  readonly duplicateState: DuplicateState;
+  // Search
+  readonly findFilesSearchId: string | undefined;
+}
+
+export interface BackendEventContext {
+  state(): BackendEventState;
+
   replaceWorkspace(next: WorkspaceProjection): void;
   refreshWorkspaceSummaries(): void;
   setWorkspaceSummaries(summaries: readonly WorkspaceSummary[]): void;
@@ -88,19 +112,14 @@ export interface BackendEventContext {
   // Conflict
   setPendingConflict(conflict: OperationConflict): void;
 
-  // Operations
-  getPendingOperationEvents(): BackendEvent[];
   pushPendingOperationEvent(event: BackendEvent): void;
   /** Returns and atomically empties the pending event queue. */
   clearPendingOperationEvents(): BackendEvent[];
-  getOperationFrame(): number | undefined;
   setOperationFrame(frame: number | undefined): void;
-  getOperations(): OperationCentreState;
   setOperations(next: OperationCentreState): void;
   onSemanticIngestionProgress?(
     progress: Extract<BackendEvent['payload'], { type: 'semantic.ingestionProgress' }>,
   ): void;
-  getDismissedOperationIds(): ReadonlySet<OperationId>;
   clearDismissedOperation(id: OperationId): void;
   scheduleAutoDismiss(id: OperationId, delayMs: number): void;
   clearOperationSourceSelections(operation: Operation): void;
@@ -122,35 +141,22 @@ export interface BackendEventContext {
     },
   ): void;
 
-  // Plugins
-  getPlugins(): readonly PluginDescriptor[];
   setPlugins(plugins: readonly PluginDescriptor[]): void;
   listPlugins(): Promise<readonly PluginDescriptor[]>;
-  /** Returns `currentSettings?.iconTheme`, used to re-apply the theme after a plugin update. */
-  getCurrentIconThemeSetting(): string | undefined;
   applyIconTheme(themeId: string): void;
 
-  // Connections
-  getConnections(): readonly Connection[];
   setConnections(next: readonly Connection[]): void;
   getConnection(id: ConnectionId): Promise<Connection>;
 
-  // Comparison
-  getComparisonState(): ComparisonState;
   setComparisonState(next: ComparisonState): void;
   /** Selects, in both compared panes, every currently loaded entry whose comparison outcome
    * isn't `identical` (Total-Commander-style "Compare directories"). Called once a comparison
    * finishes streaming. */
   markComparisonDifferences(state: ComparisonState): void;
 
-  // Checksums and duplicate detection (task 0077)
-  getChecksumState(): ChecksumState;
   setChecksumState(next: ChecksumState): void;
-  getDuplicateState(): DuplicateState;
   setDuplicateState(next: DuplicateState): void;
 
-  // Search
-  getFindFilesSearchId(): string | undefined;
   /** Returns the pane reserved for a started search before its first result is visible. */
   getFindFilesTargetPane?(searchId: string): PaneId | undefined;
   clearFindFilesTargetPane?(searchId: string): void;
@@ -250,7 +256,7 @@ export function createBackendEventHandler(ctx: BackendEventContext): (event: Bac
       payload.type === 'workspace.deleted'
     ) {
       ctx.refreshWorkspaceSummaries();
-      if (payload.type === 'workspace.deleted' && event.workspaceId === ctx.getWorkspaceId()) {
+      if (payload.type === 'workspace.deleted' && event.workspaceId === ctx.state().workspaceId) {
         void ctx
           .listWorkspaces()
           .then((summaries) => {
@@ -267,7 +273,7 @@ export function createBackendEventHandler(ctx: BackendEventContext): (event: Bac
       }
     }
 
-    if (event.workspaceId !== undefined && event.workspaceId !== ctx.getWorkspaceId()) return;
+    if (event.workspaceId !== undefined && event.workspaceId !== ctx.state().workspaceId) return;
 
     if (payload.type === 'operation.conflict') {
       ctx.setPendingConflict(payload);
@@ -276,12 +282,12 @@ export function createBackendEventHandler(ctx: BackendEventContext): (event: Bac
 
     if (payload.type.startsWith('operation.')) {
       ctx.pushPendingOperationEvent(event);
-      if (ctx.getOperationFrame() === undefined) {
+      if (ctx.state().operationFrame === undefined) {
         ctx.setOperationFrame(
           requestAnimationFrame(() => {
             ctx.setOperationFrame(undefined);
             const events = ctx.clearPendingOperationEvents();
-            const previous = ctx.getOperations();
+            const previous = ctx.state().operations;
             let next = reduceOperationEvents(previous, events);
             let panesNeedRefresh = false;
             let forceRefresh = false;
@@ -331,7 +337,7 @@ export function createBackendEventHandler(ctx: BackendEventContext): (event: Bac
                 ctx.scheduleAutoDismiss(id, AUTO_DISMISS_DELAY_MS);
               }
             }
-            for (const dismissedId of ctx.getDismissedOperationIds()) {
+            for (const dismissedId of ctx.state().dismissedOperationIds) {
               if (next.byId[dismissedId] !== undefined) {
                 next = dismissOperation(next, dismissedId);
               }
@@ -371,7 +377,7 @@ export function createBackendEventHandler(ctx: BackendEventContext): (event: Bac
 
     if (payload.type === 'plugin.changed') {
       const changed = payload.plugin;
-      const current = ctx.getPlugins();
+      const current = ctx.state().plugins;
       ctx.setPlugins(
         current.some((plugin) => plugin.id === changed.id)
           ? current.map((plugin) => (plugin.id === changed.id ? { ...plugin, ...changed } : plugin))
@@ -382,7 +388,7 @@ export function createBackendEventHandler(ctx: BackendEventContext): (event: Bac
         .listPlugins()
         .then((listed) => {
           ctx.setPlugins(listed);
-          const themeId = ctx.getCurrentIconThemeSetting();
+          const themeId = ctx.state().currentIconThemeSetting;
           if (themeId !== undefined) ctx.applyIconTheme(themeId);
           ctx.redraw();
         })
@@ -397,14 +403,14 @@ export function createBackendEventHandler(ctx: BackendEventContext): (event: Bac
       payload.type === 'connection.deleted'
     ) {
       if (payload.type === 'connection.deleted') {
-        ctx.setConnections(withoutConnection(ctx.getConnections(), payload.connectionId));
+        ctx.setConnections(withoutConnection(ctx.state().connections, payload.connectionId));
         ctx.redraw();
         return;
       }
       void ctx
         .getConnection(payload.connectionId)
         .then((updated) => {
-          ctx.setConnections(upsertConnection(ctx.getConnections(), updated));
+          ctx.setConnections(upsertConnection(ctx.state().connections, updated));
           ctx.redraw();
         })
         .catch(() => undefined);
@@ -415,7 +421,7 @@ export function createBackendEventHandler(ctx: BackendEventContext): (event: Bac
       const searchUri = `search://local/${payload.searchId}`;
       ctx.setSearchExecutionMode?.(searchUri, payload.executionMode);
       if (
-        payload.searchId !== ctx.getFindFilesSearchId() &&
+        payload.searchId !== ctx.state().findFilesSearchId &&
         ctx.getFindFilesTargetPane?.(payload.searchId) === undefined
       ) {
         if (ctx.hasPendingFindFilesStart?.()) ctx.deferSearchResultBatch?.(event);
@@ -457,7 +463,7 @@ export function createBackendEventHandler(ctx: BackendEventContext): (event: Bac
 
     if (payload.type === 'comparison.resultsBatch') {
       const next = withComparisonBatch(
-        ctx.getComparisonState(),
+        ctx.state().comparisonState,
         payload.comparisonId,
         payload.entries,
         payload.isComplete,
@@ -475,7 +481,7 @@ export function createBackendEventHandler(ctx: BackendEventContext): (event: Bac
     if (payload.type === 'duplicates.resultsReady') {
       ctx.setDuplicateState(
         withDuplicateResults(
-          ctx.getDuplicateState(),
+          ctx.state().duplicateState,
           payload.scanId,
           payload.groups,
           payload.isCancelled,
@@ -523,8 +529,8 @@ export function createBackendEventHandler(ctx: BackendEventContext): (event: Bac
     }
 
     if ('revision' in payload) {
-      const workspaceId = ctx.getWorkspaceId();
-      const currentRevision = ctx.getWorkspaceRevision();
+      const workspaceId = ctx.state().workspaceId;
+      const currentRevision = ctx.state().workspaceRevision;
       if (workspaceId === undefined || currentRevision === undefined) return;
       if (payload.revision <= currentRevision) return;
       void ctx.getWorkspace(workspaceId).then((next) => ctx.replaceWorkspace(next));

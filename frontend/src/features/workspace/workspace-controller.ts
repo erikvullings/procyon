@@ -21,26 +21,39 @@ import type { SelectionPlatform } from '../selection/keybindings';
 import { isWorkspaceRevisionConflict } from './dispatch-workspace-command';
 import { firstAvailableWorkspaceId } from './workspace-manager';
 
+/** The live values the workspace controller reads; read through `state()` at the moment of use. */
+export interface WorkspaceControllerState {
+  readonly workspace: WorkspaceProjection | undefined;
+  readonly workspaceError: string | undefined;
+  readonly workspaceSummaries: readonly WorkspaceSummary[];
+  readonly workspaceActionError: string | undefined;
+  readonly workspaceRequest: AbortController | undefined;
+  readonly platform: SelectionPlatform;
+  readonly nativeDragOutSupported: boolean;
+  readonly unsubscribeNativeFileDrops: (() => void) | undefined;
+  readonly draggedLocations: readonly Location[];
+  readonly nativeDragSourceInternal: boolean;
+  readonly runtimeCapabilities: RuntimeCapabilities | undefined;
+  readonly systemLocations: readonly SystemLocation[];
+  readonly volumes: readonly Volume[];
+  readonly connections: readonly Connection[];
+  readonly nativeDropInProgress: boolean;
+  readonly navigation: NavigationController;
+  readonly flushPendingLayoutUpdate: (() => void) | undefined;
+}
+
 export interface WorkspaceControllerContext {
-  getWorkspace(): WorkspaceProjection | undefined;
+  state(): WorkspaceControllerState;
+
   setWorkspace(ws: WorkspaceProjection | undefined): void;
-  getWorkspaceError(): string | undefined;
   setWorkspaceError(msg?: string): void;
-  getWorkspaceSummaries(): readonly WorkspaceSummary[];
   setWorkspaceSummaries(summaries: readonly WorkspaceSummary[]): void;
-  getWorkspaceActionError(): string | undefined;
   setWorkspaceActionError(msg?: string): void;
-  getWorkspaceRequest(): AbortController | undefined;
   setWorkspaceRequest(ac?: AbortController): void;
-  getPlatform(): SelectionPlatform;
   setPlatform(p: SelectionPlatform): void;
-  getNativeDragOutSupported(): boolean;
   setNativeDragOutSupported(v: boolean): void;
-  getUnsubscribeNativeFileDrops(): (() => void) | undefined;
   setUnsubscribeNativeFileDrops(fn?: () => void): void;
   subscribeNativeFileDrops(callback: (drop: NativeFileDrop) => void): Promise<() => void>;
-  getDraggedLocations(): readonly Location[];
-  getNativeDragSourceInternal(): boolean;
   setNativeDragSourceInternal(v: boolean): void;
   setOpenTerminalSupported(v: boolean): void;
   setPlatformContextMenuSupported(v: boolean): void;
@@ -49,23 +62,16 @@ export interface WorkspaceControllerContext {
   setImageSummaryLoader(loader?: ImageSummaryLoader): void;
   setFinderTagsLoader(loader?: FinderTagsLoader): void;
   setFileTagsLoader(loader?: FileTagsLoader): void;
-  getRuntimeCapabilities(): RuntimeCapabilities | undefined;
   setRuntimeCapabilities(capabilities?: RuntimeCapabilities): void;
-  getSystemLocations(): readonly SystemLocation[];
   setSystemLocations(locs: readonly SystemLocation[]): void;
   setSystemLocationsError(msg?: string): void;
-  getVolumes(): readonly Volume[];
   setVolumes(volumes: readonly Volume[]): void;
   setVolumesError(msg?: string): void;
   setHomeDirectory(path: string | undefined): void;
-  getConnections(): readonly Connection[];
   setConnections(conns: readonly Connection[]): void;
   setDraggedLocations(locs: readonly Location[]): void;
-  getNativeDropInProgress(): boolean;
   setNativeDropInProgress(v: boolean): void;
   setClipboardMessage(msg?: string): void;
-  getNavigation(): NavigationController;
-  getFlushPendingLayoutUpdate(): (() => void) | undefined;
   redraw(): void;
   releaseWorkspaceTabState(outgoing: WorkspaceProjection): void;
   loadPanesActiveFirst(ws: WorkspaceProjection): void;
@@ -124,8 +130,8 @@ export function createWorkspaceController(
   context: WorkspaceControllerContext,
 ): WorkspaceController {
   function activateWorkspace(loaded: WorkspaceProjection): void {
-    context.getFlushPendingLayoutUpdate()?.();
-    const current = context.getWorkspace();
+    context.state().flushPendingLayoutUpdate?.();
+    const current = context.state().workspace;
     if (current !== undefined) {
       context.releaseWorkspaceTabState(current);
     }
@@ -186,7 +192,7 @@ export function createWorkspaceController(
   async function refreshVolumes(): Promise<void> {
     try {
       const next = await client.getVolumes();
-      const same = JSON.stringify(next) === JSON.stringify(context.getVolumes());
+      const same = JSON.stringify(next) === JSON.stringify(context.state().volumes);
       if (same) return;
       context.setVolumes(next);
       context.setVolumesError(undefined);
@@ -225,15 +231,15 @@ export function createWorkspaceController(
       await loadConnectionsList(request.signal);
       context.setPlatform(capabilities.platform);
       context.setNativeDragOutSupported(capabilities.nativeDragOut);
-      if (capabilities.nativeDragOut && context.getUnsubscribeNativeFileDrops() === undefined) {
+      if (capabilities.nativeDragOut && context.state().unsubscribeNativeFileDrops === undefined) {
         const unsub = await context.subscribeNativeFileDrops((drop) => {
           // A drag started in this window (dragging a selection between panes/tabs) still goes
           // through the OS-level native drag session when `nativeDragOut` is on, so it round-trips
           // through this same "native file drop" handler. Only a drop whose locations don't match
           // what we ourselves started dragging is a genuine external drop (from Finder/Explorer),
           // which forces `copy`; an in-app drag defaults to `move` like any other drag here.
-          const previousLocations = context.getDraggedLocations();
-          const wasInternalOrigin = context.getNativeDragSourceInternal();
+          const previousLocations = context.state().draggedLocations;
+          const wasInternalOrigin = context.state().nativeDragSourceInternal;
           context.setNativeDragSourceInternal(false);
           const isInternalDrop =
             wasInternalOrigin && locationsMatch(previousLocations, drop.locations);
@@ -286,8 +292,8 @@ export function createWorkspaceController(
   }
 
   async function switchWorkspace(workspaceId: WorkspaceId): Promise<void> {
-    if (context.getWorkspace()?.id === workspaceId) return;
-    context.getWorkspaceRequest()?.abort();
+    if (context.state().workspace?.id === workspaceId) return;
+    context.state().workspaceRequest?.abort();
     const request = new AbortController();
     context.setWorkspaceRequest(request);
     context.setWorkspaceActionError(undefined);
@@ -315,10 +321,11 @@ export function createWorkspaceController(
   }
 
   function revisionForWorkspace(workspaceId: WorkspaceId): number {
-    const ws = context.getWorkspace();
+    const ws = context.state().workspace;
     if (ws?.id === workspaceId) return ws.revision;
     return (
-      context.getWorkspaceSummaries().find((summary) => summary.id === workspaceId)?.revision ?? 0
+      context.state().workspaceSummaries.find((summary) => summary.id === workspaceId)?.revision ??
+      0
     );
   }
 
@@ -344,14 +351,14 @@ export function createWorkspaceController(
     void client
       .renameWorkspace(workspaceId, name, revisionForWorkspace(workspaceId))
       .then(async (updated) => {
-        if (context.getWorkspace()?.id === workspaceId) context.setWorkspace(updated);
+        if (context.state().workspace?.id === workspaceId) context.setWorkspace(updated);
         context.setWorkspaceSummaries(await client.listWorkspaces());
         context.redraw();
       })
       .catch(async (error: unknown) => {
         if (isWorkspaceRevisionConflict(error)) {
           context.setWorkspaceSummaries(
-            await client.listWorkspaces().catch(() => context.getWorkspaceSummaries()),
+            await client.listWorkspaces().catch(() => context.state().workspaceSummaries),
           );
           context.setWorkspaceActionError(t('workspace', 'renameConflict'));
         } else {
@@ -365,7 +372,7 @@ export function createWorkspaceController(
 
   function deleteWorkspaceAction(workspaceId: WorkspaceId): void {
     context.setWorkspaceActionError(undefined);
-    const wasActive = context.getWorkspace()?.id === workspaceId;
+    const wasActive = context.state().workspace?.id === workspaceId;
     void client
       .deleteWorkspace(workspaceId, revisionForWorkspace(workspaceId))
       .then(async () => {

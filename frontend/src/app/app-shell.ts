@@ -1436,8 +1436,21 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   }
 
   const backendEventContext: BackendEventContext = {
-    getWorkspaceId: () => ui(shellState).workspace?.id,
-    getWorkspaceRevision: () => ui(shellState).workspace?.revision,
+    state: () => ({
+      workspaceId: ui(shellState).workspace?.id,
+      workspaceRevision: ui(shellState).workspace?.revision,
+      pendingOperationEvents: shellState.pendingOperationEvents,
+      operationFrame: shellState.operationFrame,
+      operations: panels(shellState).operations,
+      dismissedOperationIds: panels(shellState).dismissedOperationIds,
+      plugins: shellState.plugins,
+      currentIconThemeSetting: ui(shellState).currentSettings?.iconTheme,
+      connections: environment(shellState).connections,
+      comparisonState: panels(shellState).comparisonState,
+      checksumState: panels(shellState).checksumState,
+      duplicateState: panels(shellState).duplicateState,
+      findFilesSearchId: panels(shellState).findFilesSearchId,
+    }),
     replaceWorkspace: applyRemoteWorkspaceSnapshot,
     refreshWorkspaceSummaries: () => shellState.workspaceController.refreshWorkspaceSummaries(),
     setWorkspaceSummaries: (summaries) => {
@@ -1453,7 +1466,6 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     setPendingConflict: (conflict) => {
       setRequest(shellState, 'pendingConflict', conflict);
     },
-    getPendingOperationEvents: () => shellState.pendingOperationEvents,
     pushPendingOperationEvent: (event) => {
       shellState.pendingOperationEvents.push(event);
     },
@@ -1462,11 +1474,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.pendingOperationEvents = [];
       return events;
     },
-    getOperationFrame: () => shellState.operationFrame,
     setOperationFrame: (frame) => {
       shellState.operationFrame = frame;
     },
-    getOperations: () => panels(shellState).operations,
     setOperations: (next) => {
       setPanel(shellState, 'operations', next);
       if (summariseActiveOperations(next) === undefined && shellState.semanticJobs.size === 0) {
@@ -1486,7 +1496,6 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         shellState.semanticJobs.set(progress.jobId, progress);
       }
     },
-    getDismissedOperationIds: () => panels(shellState).dismissedOperationIds,
     clearDismissedOperation: opsWiring.clearDismissedOperation,
     scheduleAutoDismiss: opsWiring.scheduleAutoDismiss,
     clearOperationSourceSelections: opsWiring.clearOperationSourceSelections,
@@ -1501,7 +1510,6 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.directories.get(activeTabKey(paneId))?.revision,
     applyDelta,
     refetchAffectedPanes,
-    getPlugins: () => shellState.plugins,
     setPlugins: (next) => {
       shellState.plugins = next;
       for (const [paneId, panel] of shellState.pluginByPane) {
@@ -1520,20 +1528,15 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         });
     },
     listPlugins: () => shellState.client.listPlugins(),
-    getCurrentIconThemeSetting: () => ui(shellState).currentSettings?.iconTheme,
     applyIconTheme: settingsWiring.applyIconTheme,
-    getConnections: () => environment(shellState).connections,
     setConnections: (next) => {
       setEnvironment(shellState, 'connections', next);
     },
     getConnection: (id) => shellState.client.getConnection(id),
-    getComparisonState: () => panels(shellState).comparisonState,
     setComparisonState: (next) => {
       setPanel(shellState, 'comparisonState', next);
     },
-    getChecksumState: () => panels(shellState).checksumState,
     setChecksumState: applyChecksumState,
-    getDuplicateState: () => panels(shellState).duplicateState,
     setDuplicateState: (next) => {
       setPanel(shellState, 'duplicateState', next);
     },
@@ -1556,7 +1559,6 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         );
       }
     },
-    getFindFilesSearchId: () => panels(shellState).findFilesSearchId,
     getFindFilesTargetPane: (searchId) => shellState.findFilesTargetPaneBySearchId.get(searchId),
     clearFindFilesTargetPane: (searchId) => {
       shellState.findFilesTargetPaneBySearchId.delete(searchId);
@@ -1647,7 +1649,25 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   const VOLUME_POLL_INTERVAL_MS = 10_000;
 
   const workspaceControllerContext: WorkspaceControllerContext = {
-    getWorkspace: () => ui(shellState).workspace,
+    state: () => ({
+      workspace: ui(shellState).workspace,
+      workspaceError: environment(shellState).workspaceError,
+      workspaceSummaries: environment(shellState).workspaceSummaries,
+      workspaceActionError: environment(shellState).workspaceActionError,
+      workspaceRequest: shellState.workspaceRequest,
+      platform: ui(shellState).platform,
+      nativeDragOutSupported: capabilities(shellState).nativeDragOutSupported,
+      unsubscribeNativeFileDrops: shellState.unsubscribeNativeFileDrops,
+      draggedLocations: ui(shellState).draggedLocations,
+      nativeDragSourceInternal: shellState.nativeDragSourceInternal,
+      runtimeCapabilities: ui(shellState).runtimeCapabilities,
+      systemLocations: environment(shellState).systemLocations,
+      volumes: environment(shellState).volumes,
+      connections: environment(shellState).connections,
+      nativeDropInProgress: ui(shellState).nativeDropInProgress,
+      navigation: shellState.navigation,
+      flushPendingLayoutUpdate: shellState.flushPendingLayoutUpdate,
+    }),
     onInitialWorkspaceReady: (freshInstall) => {
       if (!freshInstall) return;
       try {
@@ -1662,37 +1682,28 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     setWorkspace: (ws) => {
       setUi(shellState, 'workspace', ws);
     },
-    getWorkspaceError: () => environment(shellState).workspaceError,
     setWorkspaceError: (msg) => {
       setEnvironment(shellState, 'workspaceError', msg);
     },
-    getWorkspaceSummaries: () => environment(shellState).workspaceSummaries,
     setWorkspaceSummaries: (summaries) => {
       setEnvironment(shellState, 'workspaceSummaries', summaries);
     },
-    getWorkspaceActionError: () => environment(shellState).workspaceActionError,
     setWorkspaceActionError: (msg) => {
       setEnvironment(shellState, 'workspaceActionError', msg);
     },
-    getWorkspaceRequest: () => shellState.workspaceRequest,
     setWorkspaceRequest: (ac) => {
       shellState.workspaceRequest = ac;
     },
-    getPlatform: () => ui(shellState).platform,
     setPlatform: (p) => {
       setUi(shellState, 'platform', p);
     },
-    getNativeDragOutSupported: () => capabilities(shellState).nativeDragOutSupported,
     setNativeDragOutSupported: (v) => {
       setCapability(shellState, 'nativeDragOutSupported', v);
     },
-    getUnsubscribeNativeFileDrops: () => shellState.unsubscribeNativeFileDrops,
     setUnsubscribeNativeFileDrops: (fn) => {
       shellState.unsubscribeNativeFileDrops = fn;
     },
     subscribeNativeFileDrops: (callback) => shellState.client.subscribeNativeFileDrops(callback),
-    getDraggedLocations: () => ui(shellState).draggedLocations,
-    getNativeDragSourceInternal: () => shellState.nativeDragSourceInternal,
     setNativeDragSourceInternal: (v) => {
       shellState.nativeDragSourceInternal = v;
     },
@@ -1724,18 +1735,15 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         void refreshTagSummary();
       }
     },
-    getRuntimeCapabilities: () => ui(shellState).runtimeCapabilities,
     setRuntimeCapabilities: (capabilities) => {
       setUi(shellState, 'runtimeCapabilities', capabilities);
     },
-    getSystemLocations: () => environment(shellState).systemLocations,
     setSystemLocations: (locs) => {
       setEnvironment(shellState, 'systemLocations', locs);
     },
     setSystemLocationsError: (msg) => {
       setEnvironment(shellState, 'systemLocationsError', msg);
     },
-    getVolumes: () => environment(shellState).volumes,
     setVolumes: (vols) => {
       setEnvironment(shellState, 'volumes', vols);
     },
@@ -1745,22 +1753,18 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     setHomeDirectory: (path) => {
       setEnvironment(shellState, 'homeDirectory', path);
     },
-    getConnections: () => environment(shellState).connections,
     setConnections: (conns) => {
       setEnvironment(shellState, 'connections', conns);
     },
     setDraggedLocations: (locs) => {
       setUi(shellState, 'draggedLocations', locs);
     },
-    getNativeDropInProgress: () => ui(shellState).nativeDropInProgress,
     setNativeDropInProgress: (v) => {
       setUi(shellState, 'nativeDropInProgress', v);
     },
     setClipboardMessage: (msg) => {
       setRequest(shellState, 'clipboardMessage', msg);
     },
-    getNavigation: () => shellState.navigation,
-    getFlushPendingLayoutUpdate: () => shellState.flushPendingLayoutUpdate,
     redraw: () => m.redraw(),
     releaseWorkspaceTabState: (outgoing) => releaseWorkspaceTabState(outgoing),
     loadPanesActiveFirst: (ws) => loadPanesActiveFirst(ws),
@@ -2445,43 +2449,45 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     );
   };
   const actionCommandControllerContext: ActionCommandControllerContext = {
-    getCommandPaletteOpen: () => isOverlayOpen(shellState, 'commandPalette'),
+    state: () => ({
+      commandPaletteOpen: isOverlayOpen(shellState, 'commandPalette'),
+      contextMenu: requests(shellState).contextMenu,
+      commandPaletteRecency: shellState.commandPaletteRecency,
+      activeDirectory: activeDirectory(),
+      selections: shellState.selections,
+      directories: shellState.directories,
+      currentSettings: ui(shellState).currentSettings,
+      client: shellState.client,
+      registeredActions: [
+        ...environment(shellState).registeredActions,
+        ...actionsWiring.mediaQueueActions(),
+      ],
+      plugins: shellState.plugins,
+      workspace: ui(shellState).workspace,
+      navigation: shellState.navigation,
+      opsController: shellState.opsController,
+      getSelectedEntries: getSelectedEntriesOrCursor,
+      clipboard: miscWiring.clipboard(),
+      openTerminalSupported: capabilities(shellState).openTerminalSupported,
+    }),
     setCommandPaletteOpen: (open) => {
       setOverlay(shellState, 'commandPalette', open);
     },
-    getContextMenu: () => requests(shellState).contextMenu,
     setContextMenu: (menu) => {
       setRequest(shellState, 'contextMenu', menu);
     },
-    getCommandPaletteRecency: () => shellState.commandPaletteRecency,
-    getActiveDirectory: () => activeDirectory(),
     getActiveTabKey: (paneId) => activeTabKey(paneId),
-    getSelections: () => shellState.selections,
     dispatchSelectionAction: (paneId, action) => {
       const dispatch = shellState.selectionDispatchers.get(paneId);
       if (dispatch === undefined) return false;
       dispatch(action);
       return true;
     },
-    getDirectories: () => shellState.directories,
-    getCurrentSettings: () => ui(shellState).currentSettings,
-    getClient: () => shellState.client,
     openPluginPane: previewWiring.openPluginPane,
-    getRegisteredActions: () => [
-      ...environment(shellState).registeredActions,
-      ...actionsWiring.mediaQueueActions(),
-    ],
-    getPlugins: () => shellState.plugins,
-    getWorkspace: () => ui(shellState).workspace,
-    getNavigation: () => shellState.navigation,
-    getOpsController: () => shellState.opsController,
-    getGetSelectedEntries: () => getSelectedEntriesOrCursor,
     prepareFileOperationEntries: basketWiring.prepareFileOperationEntries,
-    getClipboard: () => miscWiring.clipboard(),
     replaceClipboard: (next) => miscWiring.replaceClipboard(next),
     resolvePasteClipboard: miscWiring.resolvePasteClipboard,
     toast: (options) => toast(options),
-    getOpenTerminalSupported: () => capabilities(shellState).openTerminalSupported,
     openCreateDirectory: (location) => shellState.dialogs.openCreateDirectory(location),
     openNewFromTemplate: (location) => openNewFromTemplate(location),
     openFinderTagsDialog: (request) => shellState.dialogs.openFinderTagsDialog(request),

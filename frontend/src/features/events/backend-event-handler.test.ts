@@ -21,7 +21,11 @@ import {
   withComparisonStarted,
 } from '../comparison/comparison-state';
 import { createOperationsState } from '../operations/operation-state';
-import { type BackendEventContext, createBackendEventHandler } from './backend-event-handler';
+import {
+  type BackendEventContext,
+  type BackendEventState,
+  createBackendEventHandler,
+} from './backend-event-handler';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -43,26 +47,57 @@ function makeEvent(payload: BackendEvent['payload'], workspaceId?: string): Back
   };
 }
 
-function makeContext(overrides: Partial<BackendEventContext> = {}): BackendEventContext {
-  let comparisonState = initialComparisonState();
-  let checksumState = initialChecksumState();
-  let duplicateState = initialDuplicateState();
+type ContextOverrides = Partial<Omit<BackendEventContext, 'state'>> & Partial<BackendEventState>;
+
+const STATE_KEYS: readonly string[] = [
+  'workspaceId',
+  'workspaceRevision',
+  'pendingOperationEvents',
+  'operationFrame',
+  'operations',
+  'dismissedOperationIds',
+  'plugins',
+  'currentIconThemeSetting',
+  'connections',
+  'comparisonState',
+  'checksumState',
+  'duplicateState',
+  'findFilesSearchId',
+];
+
+function makeContext(overrides: ContextOverrides = {}): BackendEventContext {
+  const state: { -readonly [K in keyof BackendEventState]: BackendEventState[K] } = {
+    workspaceId: WS_ID,
+    workspaceRevision: 5,
+    pendingOperationEvents: [],
+    operationFrame: undefined,
+    operations: createOperationsState(),
+    dismissedOperationIds: new Set<string>(),
+    plugins: [],
+    currentIconThemeSetting: undefined,
+    connections: [],
+    comparisonState: initialComparisonState(),
+    checksumState: initialChecksumState(),
+    duplicateState: initialDuplicateState(),
+    findFilesSearchId: undefined,
+  };
+  const contextOverrides: Partial<BackendEventContext> = {};
+  for (const [key, descriptor] of Object.entries(Object.getOwnPropertyDescriptors(overrides))) {
+    if (STATE_KEYS.includes(key)) Object.defineProperty(state, key, descriptor);
+    else Object.defineProperty(contextOverrides, key, descriptor);
+  }
   return {
-    getComparisonState: vi.fn(() => comparisonState),
+    state: () => state,
     setComparisonState: vi.fn((next: ComparisonState) => {
-      comparisonState = next;
+      state.comparisonState = next;
     }),
     markComparisonDifferences: vi.fn(),
-    getChecksumState: vi.fn(() => checksumState),
     setChecksumState: vi.fn((next: ChecksumState) => {
-      checksumState = next;
+      state.checksumState = next;
     }),
-    getDuplicateState: vi.fn(() => duplicateState),
     setDuplicateState: vi.fn((next: DuplicateState) => {
-      duplicateState = next;
+      state.duplicateState = next;
     }),
-    getWorkspaceId: vi.fn(() => WS_ID),
-    getWorkspaceRevision: vi.fn(() => 5),
     replaceWorkspace: vi.fn(),
     refreshWorkspaceSummaries: vi.fn(),
     setWorkspaceSummaries: vi.fn(),
@@ -71,14 +106,10 @@ function makeContext(overrides: Partial<BackendEventContext> = {}): BackendEvent
     listWorkspaces: vi.fn(() => Promise.resolve([])),
     getWorkspace: vi.fn(() => Promise.resolve({} as WorkspaceProjection)),
     setPendingConflict: vi.fn(),
-    getPendingOperationEvents: vi.fn(() => []),
     pushPendingOperationEvent: vi.fn(),
     clearPendingOperationEvents: vi.fn(() => []),
-    getOperationFrame: vi.fn(() => undefined),
     setOperationFrame: vi.fn(),
-    getOperations: vi.fn(() => createOperationsState()),
     setOperations: vi.fn(),
-    getDismissedOperationIds: vi.fn(() => new Set<string>()),
     clearDismissedOperation: vi.fn(),
     scheduleAutoDismiss: vi.fn(),
     clearOperationSourceSelections: vi.fn(),
@@ -87,15 +118,11 @@ function makeContext(overrides: Partial<BackendEventContext> = {}): BackendEvent
     getActiveDirectoryRevision: vi.fn(() => undefined),
     applyDelta: vi.fn(),
     refetchAffectedPanes: vi.fn(),
-    getPlugins: vi.fn(() => []),
     setPlugins: vi.fn(),
     listPlugins: vi.fn(() => Promise.resolve([])),
-    getCurrentIconThemeSetting: vi.fn(() => undefined),
     applyIconTheme: vi.fn(),
-    getConnections: vi.fn(() => []),
     setConnections: vi.fn(),
     getConnection: vi.fn(() => Promise.resolve({} as Connection)),
-    getFindFilesSearchId: vi.fn(() => undefined),
     setSearchExecutionMode: vi.fn(),
     cacheContentMatches: vi.fn(),
     findPanesWithUri: vi.fn(() => []),
@@ -107,7 +134,7 @@ function makeContext(overrides: Partial<BackendEventContext> = {}): BackendEvent
     applyDiskUsageFinalizing: vi.fn(),
     applyDiskUsageFailure: vi.fn(),
     redraw: vi.fn(),
-    ...overrides,
+    ...contextOverrides,
   };
 }
 
@@ -344,7 +371,7 @@ describe('createBackendEventHandler', () => {
       const existing = [
         { id: 'plug-a', name: 'Plug A', version: '1.0.0', enabled: true, description: '' },
       ];
-      const ctx = makeContext({ getPlugins: vi.fn(() => existing) });
+      const ctx = makeContext({ plugins: existing });
       const handler = createBackendEventHandler(ctx);
 
       handler(
@@ -368,9 +395,9 @@ describe('createBackendEventHandler', () => {
         { id: 'plug-a', name: 'Plug A', version: '1.1.0', enabled: true, description: '' },
       ];
       const ctx = makeContext({
-        getPlugins: vi.fn(() => []),
+        plugins: [],
         listPlugins: vi.fn(() => Promise.resolve(listed)),
-        getCurrentIconThemeSetting: vi.fn(() => 'plug-a'),
+        currentIconThemeSetting: 'plug-a',
       });
       const handler = createBackendEventHandler(ctx);
 
@@ -394,7 +421,7 @@ describe('createBackendEventHandler', () => {
   describe('connection.deleted', () => {
     it('removes the connection from the list and redraws', () => {
       const conn = { id: 'conn-1', name: 'My Server' } as unknown as Connection;
-      const ctx = makeContext({ getConnections: vi.fn(() => [conn]) });
+      const ctx = makeContext({ connections: [conn] });
       const handler = createBackendEventHandler(ctx);
 
       handler(
@@ -412,7 +439,7 @@ describe('createBackendEventHandler', () => {
     it('caches content matches, triggers a reload, and reports completion for the matching pane', async () => {
       const searchId = 'search-42';
       const ctx = makeContext({
-        getFindFilesSearchId: vi.fn(() => searchId),
+        findFilesSearchId: searchId,
         findPanesWithUri: vi.fn(() => [PANE_ID]),
         loadPane: vi.fn(() => Promise.resolve()),
       });
@@ -465,7 +492,7 @@ describe('createBackendEventHandler', () => {
     it('loads every page when a Document Hub scan completes', async () => {
       const searchId = 'hub';
       const ctx = makeContext({
-        getFindFilesSearchId: vi.fn(() => searchId),
+        findFilesSearchId: searchId,
         findPanesWithUri: vi.fn(() => [PANE_ID]),
         isDocumentHub: (uri) => uri === 'search://local/hub',
       });
@@ -491,7 +518,7 @@ describe('createBackendEventHandler', () => {
     it('does not report completion for a batch that is not yet complete', async () => {
       const searchId = 'search-42';
       const ctx = makeContext({
-        getFindFilesSearchId: vi.fn(() => searchId),
+        findFilesSearchId: searchId,
         findPanesWithUri: vi.fn(() => [PANE_ID]),
       });
       const handler = createBackendEventHandler(ctx);
@@ -518,7 +545,7 @@ describe('createBackendEventHandler', () => {
     it('opens the results pane only after the first non-empty batch', async () => {
       const searchId = 'search-42';
       const ctx = makeContext({
-        getFindFilesSearchId: vi.fn(() => searchId),
+        findFilesSearchId: searchId,
         revealSearchResults: vi.fn(() => Promise.resolve([PANE_ID])),
       });
       const handler = createBackendEventHandler(ctx);
@@ -568,7 +595,7 @@ describe('createBackendEventHandler', () => {
     it('reports an empty completed search without opening a results pane', () => {
       const searchId = 'search-42';
       const ctx = makeContext({
-        getFindFilesSearchId: vi.fn(() => searchId),
+        findFilesSearchId: searchId,
       });
       const handler = createBackendEventHandler(ctx);
 
@@ -597,7 +624,7 @@ describe('createBackendEventHandler', () => {
         resolveFirst = resolve;
       });
       const ctx = makeContext({
-        getFindFilesSearchId: vi.fn(() => searchId),
+        findFilesSearchId: searchId,
         findPanesWithUri: vi.fn(() => [PANE_ID]),
         loadPane: vi.fn().mockReturnValueOnce(firstLoad).mockResolvedValue(undefined),
       });
@@ -643,7 +670,7 @@ describe('createBackendEventHandler', () => {
         resolveReveal = resolve;
       });
       const ctx = makeContext({
-        getFindFilesSearchId: vi.fn(() => searchId),
+        findFilesSearchId: searchId,
         revealSearchResults: vi.fn(() => reveal),
       });
       const handler = createBackendEventHandler(ctx);
@@ -696,7 +723,7 @@ describe('createBackendEventHandler', () => {
 
     it('ignores batches belonging to a different search', () => {
       const ctx = makeContext({
-        getFindFilesSearchId: vi.fn(() => 'search-other'),
+        findFilesSearchId: 'search-other',
       });
       const handler = createBackendEventHandler(ctx);
 
@@ -738,7 +765,7 @@ describe('createBackendEventHandler', () => {
       );
 
       expect(ctx.setComparisonState).toHaveBeenCalledOnce();
-      expect(ctx.getComparisonState().statusByRelativePath.size).toBe(0);
+      expect(ctx.state().comparisonState.statusByRelativePath.size).toBe(0);
       expect(ctx.redraw).toHaveBeenCalled();
     });
 
@@ -783,9 +810,9 @@ describe('createBackendEventHandler', () => {
           WS_ID,
         ),
       );
-      expect(ctx.getDuplicateState().isComplete).toBe(true);
-      expect(ctx.getDuplicateState().isCancelled).toBe(true);
-      expect(ctx.getDuplicateState().warningsCount).toBe(2);
+      expect(ctx.state().duplicateState.isComplete).toBe(true);
+      expect(ctx.state().duplicateState.isCancelled).toBe(true);
+      expect(ctx.state().duplicateState.warningsCount).toBe(2);
     });
 
     it('marks differing entries selected once the tracked comparison completes', () => {
@@ -798,7 +825,9 @@ describe('createBackendEventHandler', () => {
         rightPaneId: 'pane-2' as PaneId,
       });
       const ctx = makeContext({
-        getComparisonState: vi.fn(() => comparisonState),
+        get comparisonState() {
+          return comparisonState;
+        },
         setComparisonState: vi.fn((next: ComparisonState) => {
           comparisonState = next;
         }),
@@ -834,7 +863,9 @@ describe('createBackendEventHandler', () => {
         rightPaneId: 'pane-2' as PaneId,
       });
       const ctx = makeContext({
-        getComparisonState: vi.fn(() => comparisonState),
+        get comparisonState() {
+          return comparisonState;
+        },
         setComparisonState: vi.fn((next: ComparisonState) => {
           comparisonState = next;
         }),
@@ -919,8 +950,8 @@ describe('createBackendEventHandler', () => {
       };
       const pending: BackendEvent[] = [];
       const ctx = makeContext({
-        getOperations: vi.fn(() => previous),
-        getOperationFrame: vi.fn(() => undefined),
+        operations: previous,
+        operationFrame: undefined,
         pushPendingOperationEvent: vi.fn((event: BackendEvent) => {
           pending.push(event);
         }),
@@ -972,8 +1003,8 @@ describe('createBackendEventHandler', () => {
       };
       const pending: BackendEvent[] = [];
       const ctx = makeContext({
-        getOperations: vi.fn(() => previous),
-        getOperationFrame: vi.fn(() => undefined),
+        operations: previous,
+        operationFrame: undefined,
         pushPendingOperationEvent: vi.fn((event: BackendEvent) => {
           pending.push(event);
         }),
@@ -1147,7 +1178,7 @@ describe('createBackendEventHandler', () => {
       };
       const pending: BackendEvent[] = [];
       const ctx = makeContext({
-        getOperations: vi.fn(() => createOperationsState([runningOperation])),
+        operations: createOperationsState([runningOperation]),
         pushPendingOperationEvent: vi.fn((event: BackendEvent) => pending.push(event)),
         clearPendingOperationEvents: vi.fn(() => pending.splice(0)),
       });

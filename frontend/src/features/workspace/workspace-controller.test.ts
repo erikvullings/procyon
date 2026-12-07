@@ -43,7 +43,9 @@ describe('refreshVolumes', () => {
     let volumes: readonly Volume[] = [];
     const redraw = vi.fn();
     const context = {
-      getVolumes: () => volumes,
+      state: () => ({
+        volumes,
+      }),
       setVolumes: (next: readonly Volume[]) => {
         volumes = next;
       },
