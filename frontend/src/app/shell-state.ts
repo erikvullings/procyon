@@ -26,15 +26,12 @@ import type { FinderTagsLoader } from '../features/directory-table/finder-tags-l
 import type { ImageSummaryLoader } from '../features/directory-table/image-summary-loader';
 import type { NativeIconLoader } from '../features/directory-table/native-icon-loader';
 import type { ThumbnailLoader } from '../features/directory-table/thumbnail-loader';
-import type { TreeChildrenState } from '../features/directory-tree/directory-tree-state';
-import { createTreeChildrenState } from '../features/directory-tree/directory-tree-state';
 import type { DiskUsageViewState } from '../features/disk-usage/disk-usage-view';
 import type {
   FileEditorController,
   FileEditorState,
 } from '../features/editor/file-editor-controller';
 import type { EntryFormatSettings } from '../features/entry-formatting/entry-formatting';
-import { DEFAULT_ENTRY_FORMAT_SETTINGS } from '../features/entry-formatting/entry-formatting';
 import type { GitRepositoryLoader } from '../features/git/git-repository-loader';
 import type { ImagePaneEntry } from '../features/image-generation/image-pane-state';
 import type { ImageMapController } from '../features/image-map/image-map-controller';
@@ -44,7 +41,6 @@ import type { MusicDuplicatesController } from '../features/music-duplicates/mus
 import type { NavigationController, PaneDirectoryView } from '../features/navigation/navigation';
 import type { SyncedBrowsingController } from '../features/navigation/synced-browsing';
 import type { NotesController } from '../features/notes/notes-controller';
-import { createOperationsState } from '../features/operations/operation-state';
 import type {
   OperationConfirmationDecision,
   OperationConfirmationRequest,
@@ -64,18 +60,14 @@ import { AdvancedFilterStore } from '../features/quick-filter/advanced-filter-st
 import type { FindFilesController } from '../features/search/find-files-controller';
 import type { FindFilesSearchParams } from '../features/search/find-files-dialog';
 import type { SearchPresentation } from '../features/search/search-presentation';
-import type { SelectionPlatform } from '../features/selection/keybindings';
 import type { SelectionAction, SelectionState } from '../features/selection/selection';
 import type { SettingsController } from '../features/settings/settings-controller';
-import type { SettingsSection } from '../features/settings/settings-editor';
 import type { SnapshotController } from '../features/snapshots/snapshot-controller';
 import type { SyncProfileController } from '../features/sync-profiles/sync-profile-controller';
-import type { WalkthroughId } from '../features/walkthroughs/walkthroughs';
 import type { WorkspaceController } from '../features/workspace/workspace-controller';
 import type { WorkspacePaneContent } from '../features/workspace/workspace-layout';
-import type { FunctionKeyModifiers, KeybindingRuntime } from '../keybindings/dispatcher';
+import type { FunctionKeyModifiers } from '../keybindings/dispatcher';
 import type {
-  AppUpdateInfo,
   BackendEvent,
   EntrySummary,
   Location,
@@ -84,21 +76,16 @@ import type {
   PaneId,
   PluginDescriptor,
   RagScope,
-  RuntimeCapabilities,
   ScanDiskUsageResult,
   SearchExecutionMode,
   SearchQuery,
-  Settings,
   TabId,
   WorkspaceId,
   WorkspaceProjection,
 } from '../models';
-import type { ToolbarLayout } from '../models/toolbar-layout';
-import type { AppState } from '../state';
-import type { ThemeSetting } from '../themes/theme-registry';
-import type { RuntimeKind } from '../utilities/runtime';
+import { type AppState, createInitialAppState } from '../state';
 import { dedupeWindowTitleSink } from '../utilities/window-title-sink';
-import { DEFAULT_THEME, loadDismissedOperationIds } from './shell-helpers';
+import { loadDismissedOperationIds } from './shell-helpers';
 
 /** A `Scan Disk Usage` tab session: the scan it owns, its progress and its expansion context. */
 export interface DiskUsageTabEntry {
@@ -146,37 +133,22 @@ export function createShellState(client: FileManagerClient) {
     /** The transport-neutral client this shell instance talks to. */
     client,
     /* STATE */
-    theme: DEFAULT_THEME as ThemeSetting,
-    currentSettings: undefined as unknown as Settings | undefined,
     settingsUpdateQueue: Promise.resolve(),
     settingsDisclosureElement: undefined as unknown as HTMLDetailsElement | undefined,
-    settingsDialogOpen: false,
     /** Whether the compact toolbar's overflow menu is open. */
-    toolbarOverflowOpen: false,
     /** The user's saved toolbar layout; `undefined` while the shipped default applies. */
-    toolbarLayout: undefined as ToolbarLayout | undefined,
     /** Inline action count while the custom toolbar fits; `undefined` shows every action. */
-    toolbarVisibleCount: undefined as number | undefined,
-    semanticInstallation: undefined as unknown as
-      | { state: 'installing' | 'succeeded' | 'failed'; message: string }
-      | undefined,
     semanticJobs: new Map<
       string,
       Extract<BackendEvent['payload'], { type: 'semantic.ingestionProgress' }>
     >(),
-    settingsInitialSection: 'appearance' as SettingsSection,
-    availableAppUpdate: undefined as unknown as AppUpdateInfo | undefined,
     /** The running build's version as reported by the host; `package.json` is only a fallback. */
-    appVersion: undefined as unknown as string | undefined,
     workspaceDisclosureElement: undefined as unknown as HTMLDetailsElement | undefined,
     /** Native home-directory path, for expanding a leading `~` typed into an address bar. */
     unavailableLocations: new Set<string>(),
     plugins: [] as readonly PluginDescriptor[],
-    walkthroughInvitationVisible: false,
-    selectedWalkthrough: 'basics' as WalkthroughId,
     /** Themes cluster embeddings, so full-text alone cannot serve them. */
     knowledgeAnswerRevision: 0,
-    semanticEnrolmentReturnToAsk: false,
     functionKeyModifiers: {} as FunctionKeyModifiers,
     /** Last non-empty Quick Filter query per tab key, for the Ctrl+Shift+S "reactivate" shortcut. */
     lastQuickFilterQueryByTabKey: new Map<string, string>(),
@@ -201,11 +173,6 @@ export function createShellState(client: FileManagerClient) {
     /** Re-derives the native window title (the Dock menu entry) from the workspace each render;
      * the sink only fires when the formatted title changes. */
     windowTitleSink: dedupeWindowTitleSink(() => undefined),
-    installedIconThemeId: undefined as unknown as string | undefined,
-    keybindingRuntime: 'browser' as KeybindingRuntime,
-    runtimeKind: 'http' as RuntimeKind,
-    loadedEntryFormatSettings: DEFAULT_ENTRY_FORMAT_SETTINGS as EntryFormatSettings,
-    currentEntryFormatSettings: DEFAULT_ENTRY_FORMAT_SETTINGS as EntryFormatSettings,
     workspace: undefined as unknown as WorkspaceProjection | undefined,
     flushPendingLayoutUpdate: undefined as unknown as (() => void) | undefined,
     dialogs: createDialogUIController(),
@@ -248,12 +215,7 @@ export function createShellState(client: FileManagerClient) {
      * synced to (so `syncDirectoryTreeToActiveLocation` only does work when that location
      * actually changes, regardless of which action changed it - navigate, breadcrumb, favourite,
      * history, tab switch, or pane switch). */
-    treeSidebarOpen: false,
-    treeState: createTreeChildrenState() as TreeChildrenState,
     treeLoadGeneration: 0,
-    treeNeedsRefresh: false,
-    treeRootLocation: undefined as unknown as Location | undefined,
-    treeSyncedLocationUri: undefined as unknown as string | undefined,
     nativeIconLoader: undefined as unknown as NativeIconLoader | undefined,
     nativeIconLoaderSource: undefined as unknown as NativeIconLoader | undefined,
     thumbnailLoader: undefined as unknown as ThumbnailLoader | undefined,
@@ -266,7 +228,6 @@ export function createShellState(client: FileManagerClient) {
     gitRepositoryLoader: undefined as unknown as GitRepositoryLoader | undefined,
     /** Runtime capabilities discovered once at bootstrap (task 0145), used to capability-gate
      * affordances like the Properties dialog's Tags/Comment sections. */
-    runtimeCapabilities: undefined as RuntimeCapabilities | undefined,
     commandPaletteRecency: new Map<string, number>(),
     /**
      * Every per-tab runtime cache below is keyed by a composite `${paneId}:${tabId}`
@@ -374,16 +335,14 @@ export function createShellState(client: FileManagerClient) {
       }
     >(),
     /** Pending confirmation for closing a pane's only remaining tab (spec §37). */
-    platform: 'unknown' as SelectionPlatform,
-    nativeDropInProgress: false,
     nativeDragSourceInternal: false,
-    draggedLocations: [] as readonly Location[],
     workspaceRequest: undefined as unknown as AbortController | undefined,
     unsubscribeEvents: undefined as unknown as (() => void) | undefined,
     unsubscribeNativeFileDrops: undefined as unknown as (() => void) | undefined,
     unsubscribeConnection: undefined as unknown as (() => void) | undefined,
     unsubscribeResynchronise: undefined as unknown as (() => void) | undefined,
-    appState: undefined as unknown as AppState | undefined,
+    /** The state tree; a placeholder until `oninit` re-keys it to the host's runtime. */
+    appState: createInitialAppState('http') as AppState | undefined,
     playerController: undefined as unknown as PlayerController | undefined,
     imageMapState: INITIAL_IMAGE_MAP_STATE as ImageMapState,
     imageMapController: undefined as unknown as ImageMapController | undefined,
@@ -397,7 +356,6 @@ export function createShellState(client: FileManagerClient) {
     /** Notes setup and review (task 0337). */
     notesController: undefined as unknown as NotesController | undefined,
     emptyPlayerState: createInitialPlayerState(),
-    operations: createOperationsState(),
     /** Transfers the previous session left interrupted, awaiting a decision (task 0300). */
     /** Failed operations whose low-space dialog was already answered (task 0272). */
     answeredSpaceShortfalls: new Set<OperationId>(),

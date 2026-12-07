@@ -22,6 +22,6 @@ export function setRequest<K extends keyof RequestsState>(
   key: K,
   value: RequestsState[K],
 ): void {
-  if (host.appState === undefined) return;
+  if (host.appState === undefined || host.appState.requests[key] === value) return;
   host.appState = applyAppPatches(host.appState, requestPatch(key, value));
 }

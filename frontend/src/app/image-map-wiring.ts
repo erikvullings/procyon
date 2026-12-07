@@ -17,6 +17,7 @@ import type {
   WorkspaceProjection,
 } from '../models';
 import { resolvedTheme } from '../utilities/resolved-theme';
+import { ui } from './panels';
 import { workspaceErrorMessage } from './shell-helpers';
 /** Sets up the imageMapWiring feature wiring and returns its functions. */
 import type { ShellState } from './shell-state';
@@ -70,10 +71,11 @@ export function createImageMapWiring(state: ShellState, core: ImageMapCore) {
 
   function imageMapPane(paneId: PaneId): { tabId: TabId; content: m.Children } | undefined {
     const tab = state.imageMapTab;
+    const settings = ui(state).currentSettings;
     if (
       !state.imageMapState.open ||
       state.imageMapController === undefined ||
-      state.currentSettings === undefined ||
+      settings === undefined ||
       tab === undefined ||
       tab.paneId !== paneId
     ) {
@@ -84,7 +86,7 @@ export function createImageMapWiring(state: ShellState, core: ImageMapCore) {
       content: m(ImageMapPanel, {
         state: state.imageMapState,
         client: state.client,
-        settings: state.currentSettings.map,
+        settings: settings.map,
         dark: resolvedTheme() === 'dark',
         selectedIds: new Set(
           (state.imageMapPaneId === undefined

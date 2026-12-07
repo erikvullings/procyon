@@ -2,15 +2,17 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { MockWindowHost } from '../api/client/mock-window-host';
 import type { NativeMenuDispatchContext } from '../features/native-menu/native-menu-dispatch';
+import { createInitialAppState } from '../state';
+import type { RuntimeKind } from '../utilities/runtime';
 import { createWindowHost, type WindowHostState } from './window-host';
 
 const WINDOWS_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)';
 const MAC_UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)';
 
-function setup(options: { userAgent: string; runtimeKind?: WindowHostState['runtimeKind'] }) {
+function setup(options: { userAgent: string; runtimeKind?: RuntimeKind }) {
   const host = new MockWindowHost();
   const state: WindowHostState = {
-    runtimeKind: options.runtimeKind ?? 'tauri',
+    appState: createInitialAppState(options.runtimeKind ?? 'tauri'),
     nativeMenuChannelReady: false,
     lastSentNativeMenuSpecJson: undefined,
     windowsNativeMenuSpec: { menus: [] },

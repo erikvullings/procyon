@@ -28,7 +28,7 @@ import type {
   TabProjection,
   WorkspaceProjection,
 } from '../models';
-import { environment } from './panels';
+import { environment, ui } from './panels';
 import { activeEditorOf, type EditorTab, tabKey, workspaceErrorMessage } from './shell-helpers';
 import type { ShellState } from './shell-state';
 
@@ -114,7 +114,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     // in-pane state (knowledge sources, the Alt+Space panel preset) stay in a pane tab, and so does
     // the fallback when no window could be opened (e.g. a blocked browser popup).
     if (
-      shellState.currentSettings?.viewerInSeparateWindow === true &&
+      ui(shellState).currentSettings?.viewerInSeparateWindow === true &&
       knowledgeSourceId === undefined &&
       openMetadata !== true
     ) {
@@ -616,7 +616,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     actionId: string,
     entry: EntrySummary,
   ): 'opened' | 'blocked' | 'unavailable' {
-    if (shellState.runtimeKind !== 'tauri') return 'unavailable';
+    if (ui(shellState).runtimeKind !== 'tauri') return 'unavailable';
     const target = shellState.workspace?.paneOrder.find((paneId) => paneId !== sourcePaneId);
     if (target === undefined) return 'unavailable';
     if (shellState.openingPluginPanes.has(target)) return 'blocked';

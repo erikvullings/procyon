@@ -55,9 +55,9 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
       operationId,
       setTimeout(() => {
         state.autoDismissTimers.delete(operationId);
-        const current = state.operations.byId[operationId];
+        const current = panels(state).operations.byId[operationId];
         if (current !== undefined && shouldAutoDismissOperation(current)) {
-          state.operations = dismissOperation(state.operations, operationId);
+          setPanel(state, 'operations', dismissOperation(panels(state).operations, operationId));
           m.redraw();
         }
       }, delayMs),
@@ -471,7 +471,7 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
   function restartInterruptedTransfer(operationId: OperationId, resume = false): void {
     void settleInterruptedTransfer(operationId, async () => {
       const restarted = await state.client.restartInterruptedTransfer(operationId, { resume });
-      state.operations = mergeOperationHistory(state.operations, [restarted]);
+      setPanel(state, 'operations', mergeOperationHistory(panels(state).operations, [restarted]));
     });
   }
 
@@ -491,7 +491,7 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
       .then((listed) => {
         state.dismissedOperationIds.clear();
         persistDismissedOperationIds(state.dismissedOperationIds);
-        state.operations = mergeOperationHistory(state.operations, listed);
+        setPanel(state, 'operations', mergeOperationHistory(panels(state).operations, listed));
         m.redraw();
       })
       .catch((error: unknown) => {

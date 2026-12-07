@@ -28,14 +28,14 @@ import { SYNC_PROFILES_ACTION_ID } from '../features/sync-profiles/sync-profile-
 import { actionTitle, t } from '../i18n';
 import type { ActionDescriptor } from '../models';
 import { capabilities } from './capabilities';
-import { environment } from './panels';
+import { environment, ui } from './panels';
 /** Sets up the actionsWiring feature wiring and returns its functions. */
 import { activeEditorOf } from './shell-helpers';
 import type { ShellState } from './shell-state';
 
 export function createActionsWiring(shellState: ShellState) {
   function favouriteActions(): readonly ActionDescriptor[] {
-    const favourites = shellState.currentSettings?.favouriteLocations ?? [];
+    const favourites = ui(shellState).currentSettings?.favouriteLocations ?? [];
     return [
       {
         id: 'core.favourites',
@@ -208,7 +208,7 @@ export function createActionsWiring(shellState: ShellState) {
         contextRequirements: {},
         source: { kind: 'core' as const },
       },
-      ...(shellState.runtimeKind === 'tauri'
+      ...(ui(shellState).runtimeKind === 'tauri'
         ? [
             {
               id: SAVE_TERMINAL_NOTE_ACTION_ID,

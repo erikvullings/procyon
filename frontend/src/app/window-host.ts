@@ -6,13 +6,14 @@ import { dispatchNativeMenuAction } from '../features/native-menu/native-menu-di
 import { WindowsNativeMenu } from '../features/native-menu/windows-native-menu';
 import { t } from '../i18n';
 import type { NativeMenuSpec } from '../models';
+import { ui } from './panels';
 import { windowControlIcon } from './shell-helpers';
 import type { ShellState } from './shell-state';
 
 /** What the shell's window chrome reads and updates (the native-menu sync bookkeeping). */
 export type WindowHostState = Pick<
   ShellState,
-  'runtimeKind' | 'nativeMenuChannelReady' | 'lastSentNativeMenuSpecJson' | 'windowsNativeMenuSpec'
+  'appState' | 'nativeMenuChannelReady' | 'lastSentNativeMenuSpecJson' | 'windowsNativeMenuSpec'
 >;
 
 export interface WindowHostDeps {
@@ -51,7 +52,7 @@ export function createWindowHost(deps: WindowHostDeps): WindowHostShell {
   const userAgent = deps.userAgent ?? navigator.userAgent;
 
   const isWindowsTauriHost = (): boolean =>
-    state.runtimeKind === 'tauri' && /Windows/i.test(userAgent);
+    ui(state).runtimeKind === 'tauri' && /Windows/i.test(userAgent);
 
   /**
    * Manual drag start (Tauri's "Manual Implementation of data-tauri-drag-region" pattern) instead of

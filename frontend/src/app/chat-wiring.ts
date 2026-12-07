@@ -34,6 +34,7 @@ import type {
   ThinkingEffort,
   WorkspaceProjection,
 } from '../models';
+import { ui } from './panels';
 import { activeEditorOf, tabKey } from './shell-helpers';
 import type { ShellState } from './shell-state';
 
@@ -474,11 +475,13 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
           ...(request.skill === undefined ? {} : { skill: request.skill }),
           ...(entry.thinking === undefined ? {} : { thinking: entry.thinking }),
           // Reading public pages is on unless the setting turns it off (task 0363).
-          ...((shellState.currentSettings?.assistantWebAccess ?? true) ? { allowWeb: true } : {}),
+          ...((ui(shellState).currentSettings?.assistantWebAccess ?? true)
+            ? { allowWeb: true }
+            : {}),
           // Creating and editing files in that folder, each after approval, follows the same
           // setting as the terminal assistant (task 0371).
           ...(toolsFolder !== undefined &&
-          (shellState.currentSettings?.terminalAllowFileWrites ?? true)
+          (ui(shellState).currentSettings?.terminalAllowFileWrites ?? true)
             ? {
                 allowFileWrites: true,
                 ...(entry.autoApprove === true ? { autoApprove: true } : {}),

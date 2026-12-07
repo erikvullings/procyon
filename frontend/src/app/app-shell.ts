@@ -239,6 +239,8 @@ import {
   createInitialAppState,
   deleteQuickFilterDraftPatch,
   playerPatch,
+  runtimePatch,
+  runtimeState,
 } from '../state';
 import {
   hasPerfSink,
@@ -272,7 +274,7 @@ import { createKnowledgeWiring } from './knowledge-wiring';
 import { createMiscWiring } from './misc-wiring';
 import { createOperationsWiring } from './operations-wiring';
 import { isOverlayOpen, setOverlay } from './overlays';
-import { environment, panels, setEnvironment, setPanel } from './panels';
+import { environment, panels, setEnvironment, setPanel, setUi, ui } from './panels';
 import { createPreviewWiring } from './preview-wiring';
 import { requests, setRequest } from './requests';
 import { createSettingsWiring } from './settings-wiring';
@@ -314,7 +316,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     caches: shellState,
     quickFilterDraft: (key) => shellState.appState?.quickFilterDrafts.byTabKey[key],
     matchMode: () => quickFilterMatchMode(),
-    showHiddenFiles: () => shellState.currentSettings?.showHiddenFiles === true,
+    showHiddenFiles: () => ui(shellState).currentSettings?.showHiddenFiles === true,
     listChildren: (location, showHidden, signal) =>
       vnode.attrs.client.listDirectoryChildren(location, showHidden, signal),
     redraw: () => m.redraw(),
@@ -481,7 +483,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   void shellState.client
     .getAppVersion()
     .then((version) => {
-      shellState.appVersion = version;
+      setUi(shellState, 'appVersion', version);
       m.redraw();
     })
     .catch(() => undefined);
@@ -501,7 +503,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     client: () => shellState.client,
     loader: gitRepositoryLoader,
     operations: () =>
-      Object.values(shellState.operations.byId).filter(
+      Object.values(panels(shellState).operations.byId).filter(
         (operation): operation is Operation => operation !== undefined,
       ),
     reloadPane: (paneId) => {
@@ -664,7 +666,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   }
 
   function syncNativeMenu(): void {
-    if (shellState.runtimeKind !== 'tauri') return;
+    if (ui(shellState).runtimeKind !== 'tauri') return;
     const spec: NativeMenuSpec = buildNativeMenuSpec({
       // Client-only actions (Search Knowledge, disk usage, ...) have no backend
       // registry entry, so the menu builder can only find them when they are
@@ -677,7 +679,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       favouriteActions: actionsWiring.favouriteActions(),
       tabs: nativeMenuWindowTabs(),
       canOpenNewWindow: shellState.client.openWorkspaceWindow !== undefined,
-      macEditCommands: shellState.platform === 'macos',
+      macEditCommands: ui(shellState).platform === 'macos',
       workspaces: sortWorkspaceSummaries(environment(shellState).workspaceSummaries),
       currentWorkspaceId: shellState.workspace?.id,
       volumes: environment(shellState).volumes,
@@ -903,7 +905,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   /** Task 0314: the app-wide quick-filter match mode (fuzzy | contains), read from persisted
    * settings so it is global and survives restarts. */
   function quickFilterMatchMode(): QuickFilterMatchMode {
-    return shellState.currentSettings?.quickFilterMatchMode ?? DEFAULT_QUICK_FILTER_MATCH_MODE;
+    return ui(shellState).currentSettings?.quickFilterMatchMode ?? DEFAULT_QUICK_FILTER_MATCH_MODE;
   }
 
   /** Task 0314: flip the global match mode and persist it; every open tab re-filters once the
@@ -1461,9 +1463,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     setOperationFrame: (frame) => {
       shellState.operationFrame = frame;
     },
-    getOperations: () => shellState.operations,
+    getOperations: () => panels(shellState).operations,
     setOperations: (next) => {
-      shellState.operations = next;
+      setPanel(shellState, 'operations', next);
       if (summariseActiveOperations(next) === undefined && shellState.semanticJobs.size === 0) {
         setOverlay(shellState, 'activity', false);
       }
@@ -1473,7 +1475,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         shellState.semanticJobs.delete(progress.jobId);
         if (
           shellState.semanticJobs.size === 0 &&
-          summariseActiveOperations(shellState.operations) === undefined
+          summariseActiveOperations(panels(shellState).operations) === undefined
         ) {
           setOverlay(shellState, 'activity', false);
         }
@@ -1515,7 +1517,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         });
     },
     listPlugins: () => shellState.client.listPlugins(),
-    getCurrentIconThemeSetting: () => shellState.currentSettings?.iconTheme,
+    getCurrentIconThemeSetting: () => ui(shellState).currentSettings?.iconTheme,
     applyIconTheme: settingsWiring.applyIconTheme,
     getConnections: () => environment(shellState).connections,
     setConnections: (next) => {
@@ -1647,7 +1649,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         const key = 'procyon.walkthroughInvitationShown';
         if (localStorage.getItem(key) !== null) return;
         localStorage.setItem(key, '1');
-        shellState.walkthroughInvitationVisible = true;
+        setUi(shellState, 'walkthroughInvitationVisible', true);
       } catch (error: unknown) {
         console.warn('Could not persist the walkthrough invitation; it will not be shown.', error);
       }
@@ -1671,9 +1673,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     setWorkspaceRequest: (ac) => {
       shellState.workspaceRequest = ac;
     },
-    getPlatform: () => shellState.platform,
+    getPlatform: () => ui(shellState).platform,
     setPlatform: (p) => {
-      shellState.platform = p;
+      setUi(shellState, 'platform', p);
     },
     getNativeDragOutSupported: () => capabilities(shellState).nativeDragOutSupported,
     setNativeDragOutSupported: (v) => {
@@ -1684,7 +1686,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.unsubscribeNativeFileDrops = fn;
     },
     subscribeNativeFileDrops: (callback) => shellState.client.subscribeNativeFileDrops(callback),
-    getDraggedLocations: () => shellState.draggedLocations,
+    getDraggedLocations: () => ui(shellState).draggedLocations,
     getNativeDragSourceInternal: () => shellState.nativeDragSourceInternal,
     setNativeDragSourceInternal: (v) => {
       shellState.nativeDragSourceInternal = v;
@@ -1698,7 +1700,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     setNativeIconLoader: (loader) => {
       shellState.nativeIconLoaderSource = loader;
       shellState.nativeIconLoader =
-        shellState.currentSettings?.iconTheme === 'native' ? loader : undefined;
+        ui(shellState).currentSettings?.iconTheme === 'native' ? loader : undefined;
     },
     setThumbnailLoader: (loader) => {
       shellState.thumbnailLoader = loader;
@@ -1717,9 +1719,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         void refreshTagSummary();
       }
     },
-    getRuntimeCapabilities: () => shellState.runtimeCapabilities,
+    getRuntimeCapabilities: () => ui(shellState).runtimeCapabilities,
     setRuntimeCapabilities: (capabilities) => {
-      shellState.runtimeCapabilities = capabilities;
+      setUi(shellState, 'runtimeCapabilities', capabilities);
     },
     getSystemLocations: () => environment(shellState).systemLocations,
     setSystemLocations: (locs) => {
@@ -1743,11 +1745,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       setEnvironment(shellState, 'connections', conns);
     },
     setDraggedLocations: (locs) => {
-      shellState.draggedLocations = locs;
+      setUi(shellState, 'draggedLocations', locs);
     },
-    getNativeDropInProgress: () => shellState.nativeDropInProgress,
+    getNativeDropInProgress: () => ui(shellState).nativeDropInProgress,
     setNativeDropInProgress: (v) => {
-      shellState.nativeDropInProgress = v;
+      setUi(shellState, 'nativeDropInProgress', v);
     },
     setClipboardMessage: (msg) => {
       setRequest(shellState, 'clipboardMessage', msg);
@@ -1758,10 +1760,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     releaseWorkspaceTabState: (outgoing) => releaseWorkspaceTabState(outgoing),
     loadPanesActiveFirst: (ws) => loadPanesActiveFirst(ws),
     syncWorkspaceViewSettings: () => {
-      if (shellState.currentSettings !== undefined) {
+      const settings = ui(shellState).currentSettings;
+      if (settings !== undefined) {
         void shellState.settingsController.applyShowHiddenFilesToAllTabs(
           shellState.client,
-          shellState.currentSettings.showHiddenFiles,
+          settings.showHiddenFiles,
         );
       }
     },
@@ -1798,29 +1801,29 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
 
   const settingsControllerContext: SettingsControllerContext = {
     setTheme: (t) => {
-      shellState.theme = t;
+      setUi(shellState, 'theme', t);
     },
     setLoadedEntryFormatSettings: (s) => {
-      shellState.loadedEntryFormatSettings = s;
+      setUi(shellState, 'loadedEntryFormatSettings', s);
     },
-    getSettingsDialogOpen: () => shellState.settingsDialogOpen,
+    getSettingsDialogOpen: () => ui(shellState).settingsDialogOpen,
     setSettingsDialogOpen: (open) => {
-      shellState.settingsDialogOpen = open;
+      setUi(shellState, 'settingsDialogOpen', open);
     },
     getSettingsDisclosureElement: () => shellState.settingsDisclosureElement,
-    getCurrentSettings: () => shellState.currentSettings,
+    getCurrentSettings: () => ui(shellState).currentSettings,
     setCurrentSettings: (s) => {
-      shellState.currentSettings = s;
+      setUi(shellState, 'currentSettings', s);
     },
     getPlugins: () => shellState.plugins,
-    getInstalledIconThemeId: () => shellState.installedIconThemeId,
+    getInstalledIconThemeId: () => ui(shellState).installedIconThemeId,
     setInstalledIconThemeId: (id) => {
-      shellState.installedIconThemeId = id;
+      setUi(shellState, 'installedIconThemeId', id);
     },
     setNativeIconLoaderEnabled: (enabled) => {
       shellState.nativeIconLoader = enabled ? shellState.nativeIconLoaderSource : undefined;
     },
-    getRuntimeKind: () => shellState.runtimeKind,
+    getRuntimeKind: () => ui(shellState).runtimeKind,
     getWorkspace: () => shellState.workspace,
     setWorkspace: (ws) => {
       shellState.workspace = ws;
@@ -1833,9 +1836,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
 
   const globalKeydownHandlerContext: GlobalKeydownContext = {
     getCommandPaletteOpen: () => isOverlayOpen(shellState, 'commandPalette'),
-    getPlatform: () => shellState.platform,
-    getKeybindingRuntime: () => shellState.keybindingRuntime,
-    getCurrentSettings: () => shellState.currentSettings,
+    getPlatform: () => ui(shellState).platform,
+    getKeybindingRuntime: () => ui(shellState).keybindingRuntime,
+    getCurrentSettings: () => ui(shellState).currentSettings,
     getWorkspace: () => shellState.workspace,
     getSelections: () => shellState.selections,
     getDirectories: () => shellState.directories,
@@ -1983,7 +1986,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     focusViewerSearch: miscWiring.focusViewerSearch,
     scrollViewer: miscWiring.scrollViewer,
     toggleTerminal: () => {
-      if (shellState.runtimeKind !== 'tauri') return;
+      if (ui(shellState).runtimeKind !== 'tauri') return;
       const key = treeWiring.activeTerminalTabKey();
       if (key === undefined) return;
       if (shellState.openTerminalTabKeys.has(key)) {
@@ -2213,7 +2216,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       m.redraw();
     },
     quitApplication: () => {
-      if (shellState.keybindingRuntime !== 'desktop') return;
+      if (ui(shellState).keybindingRuntime !== 'desktop') return;
       void shellState.client.quit?.();
     },
     startComparison: () => shellState.comparisonController.startComparison('sizeAndTimestamp'),
@@ -2309,7 +2312,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       toast({ html: text.outerHTML });
     },
     getDocumentHubSettings: () =>
-      shellState.currentSettings?.documentHub ?? DEFAULT_DOCUMENT_HUB_SETTINGS,
+      ui(shellState).currentSettings?.documentHub ?? DEFAULT_DOCUMENT_HUB_SETTINGS,
     resolveHubRoot: (path) => {
       const active = activeDirectory()?.location;
       // Resolve against the active folder when it is on the local file system (or the mock one),
@@ -2337,7 +2340,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
 
   const syncProfileControllerContext: SyncProfileControllerContext = {
     getClient: () => shellState.client,
-    getSettings: () => shellState.currentSettings,
+    getSettings: () => ui(shellState).currentSettings,
     updateSettings: (update) => updateLocationSettings(shellState.client, update),
     getRunTarget: () =>
       shellState.workspace === undefined
@@ -2392,7 +2395,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       if (locations.length === 0) return;
       void shellState.opsController.delete(
         [...locations],
-        shellState.currentSettings?.confirmPermanentDelete === false,
+        ui(shellState).currentSettings?.confirmPermanentDelete === false,
         false,
       );
     },
@@ -2442,7 +2445,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       return true;
     },
     getDirectories: () => shellState.directories,
-    getCurrentSettings: () => shellState.currentSettings,
+    getCurrentSettings: () => ui(shellState).currentSettings,
     getClient: () => shellState.client,
     openPluginPane: previewWiring.openPluginPane,
     getRegisteredActions: () => [
@@ -2514,7 +2517,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
 
   const paneContentBuilderContext: PaneContentContext = {
     getWorkspace: () => shellState.workspace,
-    getCurrentSettings: () => shellState.currentSettings,
+    getCurrentSettings: () => ui(shellState).currentSettings,
     getSystemLocations: () => environment(shellState).systemLocations,
     getSystemLocationsError: () => environment(shellState).systemLocationsError,
     getVolumes: () => environment(shellState).volumes,
@@ -2530,17 +2533,17 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     switchGitBranch: gitWiring.switchBranch,
     syncGit: gitWiring.sync,
     getPlugins: () => shellState.plugins,
-    getPlatform: () => shellState.platform,
-    getKeybindingRuntime: () => shellState.keybindingRuntime,
+    getPlatform: () => ui(shellState).platform,
+    getKeybindingRuntime: () => ui(shellState).keybindingRuntime,
     getRegisteredActions: () => environment(shellState).registeredActions,
-    getDraggedLocations: () => shellState.draggedLocations,
+    getDraggedLocations: () => ui(shellState).draggedLocations,
     getNativeDragOutSupported: () => capabilities(shellState).nativeDragOutSupported,
-    getNativeDropInProgress: () => shellState.nativeDropInProgress,
+    getNativeDropInProgress: () => ui(shellState).nativeDropInProgress,
     getRenameRequest: (paneId) => shellState.renameRequests.get(paneId),
     getLocationEditRequest: (paneId) => shellState.locationEditRequests.get(paneId),
     getAppState: () => shellState.appState,
     getOperations: () =>
-      Object.values(shellState.operations.byId).filter(
+      Object.values(panels(shellState).operations.byId).filter(
         (operation): operation is Operation => operation !== undefined,
       ),
     getContextMenu: () => requests(shellState).contextMenu,
@@ -2636,7 +2639,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.quickFilterOpen.set(key, open);
     },
     setDraggedLocations: (locs) => {
-      shellState.draggedLocations = locs;
+      setUi(shellState, 'draggedLocations', locs);
     },
     setNativeDragSourceInternal: (v) => {
       shellState.nativeDragSourceInternal = v;
@@ -2821,13 +2824,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     update: (settings: Settings) => Settings,
   ): Promise<void> {
     const pending = shellState.settingsUpdateQueue.then(async () => {
-      if (shellState.currentSettings === undefined) {
+      const current = ui(shellState).currentSettings;
+      if (current === undefined) {
         throw new ApiError(0, {
           code: 'settingsNotLoaded',
           message: 'Cannot update settings: settings have not loaded yet.',
         });
       }
-      shellState.currentSettings = await client.updateSettings(update(shellState.currentSettings));
+      setUi(shellState, 'currentSettings', await client.updateSettings(update(current)));
     });
     shellState.settingsUpdateQueue = pending.catch(() => undefined);
     return pending
@@ -2991,9 +2995,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     getHomeDirectory: () => environment(shellState).homeDirectory,
     getOperationCentreVisible: () => shellState.workspace?.operationCentre.visible === true,
     toggleOperationCentre: opsWiring.toggleOperationCentre,
-    getOperations: () => shellState.operations,
+    getOperations: () => panels(shellState).operations,
     setOperations: (next) => {
-      shellState.operations = next;
+      setPanel(shellState, 'operations', next);
     },
     getPendingConflict: () => requests(shellState).pendingConflict,
     setPendingConflict: (conflict) => {
@@ -3030,7 +3034,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       pending?.resolve(confirmed);
       m.redraw();
     },
-    getFormatSettings: () => shellState.currentEntryFormatSettings,
+    getFormatSettings: () => ui(shellState).currentEntryFormatSettings,
     getFindFilesController: () => shellState.findFilesController,
     getTabController: () => shellState.tabController,
     getOpsController: () => shellState.rawOpsController,
@@ -3056,12 +3060,12 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         await shellState.navigation.navigate(paneId, location, preferredCursorName);
     },
     getFocusPane: () => shellState.focusPane,
-    getSettings: () => shellState.currentSettings,
+    getSettings: () => ui(shellState).currentSettings,
     getWorkspaceId: () => shellState.workspace?.id,
     updateSettings: (update) => updateLocationSettings(shellState.client, update),
     includeCurrentSemanticFolder: (workspaceId, location) => {
       setRequest(shellState, 'semanticEnrolmentRequest', { workspaceId, location });
-      shellState.semanticEnrolmentReturnToAsk = true;
+      setUi(shellState, 'semanticEnrolmentReturnToAsk', true);
       m.redraw();
     },
     openEditorForCreatedFile: (location, name) => openEditorForCreatedFileInPane(location, name),
@@ -3087,7 +3091,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     createColorTag: (name, color) => colorTagsWiring.create(name, color),
     updateColorTag: (tagId, name, color) => colorTagsWiring.update(tagId, name, color),
     deleteColorTag: (tagId) => colorTagsWiring.remove(tagId),
-    getRuntimeCapabilities: () => shellState.runtimeCapabilities,
+    getRuntimeCapabilities: () => ui(shellState).runtimeCapabilities,
     cancelAutoDismiss: opsWiring.cancelAutoDismiss,
     rememberDismissedOperation: opsWiring.rememberDismissedOperation,
     hasDismissedOperations: () => shellState.dismissedOperationIds.size > 0,
@@ -3147,7 +3151,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               withPermanentDeleteConfirmation(
                 withOperationConfirmation(
                   shellState.rawOpsController,
-                  () => shellState.currentSettings?.confirmFileOperations !== false,
+                  () => ui(shellState).currentSettings?.confirmFileOperations !== false,
                   (request) => {
                     shellState.pendingOperationConfirmation?.resolve(undefined);
                     return new Promise<OperationConfirmationDecision>((resolve) => {
@@ -3167,7 +3171,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 },
               ),
               () =>
-                Object.values(shellState.operations.byId).filter(
+                Object.values(panels(shellState).operations.byId).filter(
                   (operation) => operation !== undefined,
                 ),
             );
@@ -3349,7 +3353,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 // column costs nothing server-side either. Read fresh on every request rather than
                 // snapshotted, since `currentSettings` can change between navigations.
                 getShowGitStatusColumn: () =>
-                  shellState.currentSettings?.defaultColumns.includes('core.gitStatus') ?? false,
+                  ui(shellState).currentSettings?.defaultColumns.includes('core.gitStatus') ??
+                  false,
                 updatePane: (paneId, tabId, view, preferredCursorName) => {
                   if (shellState.basketTabIds.has(tabId)) return;
                   const key = tabKey(paneId, tabId);
@@ -3442,8 +3447,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.snapshotController = shellControllers.instances.snapshots;
       shellState.navigation = shellControllers.instances.navigation;
       disposeShellControllers = shellControllers.dispose;
-      shellState.keybindingRuntime = attrs.runtime === 'http' ? 'browser' : 'desktop';
-      shellState.runtimeKind = attrs.runtime;
+      setUi(shellState, 'keybindingRuntime', attrs.runtime === 'http' ? 'browser' : 'desktop');
+      setUi(shellState, 'runtimeKind', attrs.runtime);
       shellState.windowTitleSink = dedupeWindowTitleSink(
         createWindowTitleSink(attrs.client.windowHost),
       );
@@ -3463,21 +3468,24 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       document.addEventListener('keydown', miscWiring.updateFunctionKeyModifiers);
       document.addEventListener('keyup', miscWiring.updateFunctionKeyModifiers);
       window.addEventListener('blur', miscWiring.resetFunctionKeyModifiers);
+      // Keep what the shell already recorded (runtime kind, keybinding runtime) and re-key the
+      // placeholder tree to this host's runtime.
       shellState.appState = applyAppPatches(
-        createInitialAppState(attrs.runtime),
+        shellState.appState ?? createInitialAppState(attrs.runtime),
+        runtimePatch(runtimeState(attrs.runtime)),
         connectionPatch({ status: attrs.client.connection.get() }),
       );
       // Specification §26 keeps settings on the backend rather than in browser
       // storage, so the theme manager's own localStorage persistence stays off;
       // task 0030 restores the theme from the settings service instead.
       ThemeManager.setUseLocalStorage(false);
-      applyActiveTheme(shellState.theme);
+      applyActiveTheme(ui(shellState).theme);
       void settingsWiring.loadSettings(attrs.client);
       // A layout that cannot be read leaves the shipped toolbar in place rather than an empty bar.
       void attrs.client
         .getToolbarLayout()
         .then((layout) => {
-          shellState.toolbarLayout = layout;
+          setUi(shellState, 'toolbarLayout', layout);
           m.redraw();
         })
         .catch(() => undefined);
@@ -3493,8 +3501,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         .listPlugins()
         .then((listed) => {
           shellState.plugins = listed;
-          if (shellState.currentSettings !== undefined)
-            settingsWiring.applyIconTheme(shellState.currentSettings.iconTheme);
+          const loaded = ui(shellState).currentSettings;
+          if (loaded !== undefined) settingsWiring.applyIconTheme(loaded.iconTheme);
           m.redraw();
         })
         .catch(() => undefined);
@@ -3513,7 +3521,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 !shouldAutoDismissOperation(operation) &&
                 !shellState.dismissedOperationIds.has(operation.id),
             );
-            shellState.operations = createOperationsState(relevant);
+            setPanel(shellState, 'operations', createOperationsState(relevant));
             m.redraw();
           }
         })
@@ -3570,17 +3578,22 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     view: ({ attrs }) => {
       syncNativeMenu();
       const { contextMenu, semanticEnrolmentRequest } = requests(shellState);
+      const { currentSettings, semanticInstallation, availableAppUpdate, treeRootLocation } =
+        ui(shellState);
       syncWindowTitle();
       knowledgeWiring.refreshThemesForWorkspaceChange();
-      if (shellState.treeSidebarOpen) treeWiring.syncDirectoryTreeToActiveLocation();
-      shellState.currentEntryFormatSettings =
-        attrs.entryFormatSettings ?? shellState.loadedEntryFormatSettings;
-      const pendingDelete = Object.values(shellState.operations.byId).find(
+      if (ui(shellState).treeSidebarOpen) treeWiring.syncDirectoryTreeToActiveLocation();
+      setUi(
+        shellState,
+        'currentEntryFormatSettings',
+        attrs.entryFormatSettings ?? ui(shellState).loadedEntryFormatSettings,
+      );
+      const pendingDelete = Object.values(panels(shellState).operations.byId).find(
         (operation) =>
           operation?.kind === 'delete' && operation.state === 'waitingForConflictResolution',
       );
       // A checksum job is shown once, as its own activity item (see checksumInBackground).
-      const activeOperations = Object.values(shellState.operations.byId).filter(
+      const activeOperations = Object.values(panels(shellState).operations.byId).filter(
         (operation): operation is Operation =>
           operation !== undefined &&
           isActiveOperation(operation) &&
@@ -3629,21 +3642,22 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           : `${activityLabel}: ${activityKinds.join(', ')}`;
       // The macOS overlay keeps native traffic lights while the toolbar draws the title.
       // The browser tab already provides a title; Windows has its own menu/title row.
-      const isMacOverlay = shellState.runtimeKind === 'tauri' && shellState.platform === 'macos';
+      const isMacOverlay =
+        ui(shellState).runtimeKind === 'tauri' && ui(shellState).platform === 'macos';
       const localisedActions = actionsWiring.keybindingActions();
       const keybindingContext = {
         scope: 'table' as const,
-        platform: shellState.platform,
+        platform: ui(shellState).platform,
         runtime: attrs.runtime === 'http' ? ('browser' as const) : ('desktop' as const),
       };
       // The terminal gets the room of the function-key bar while it is open (a setting).
       const hideFunctionKeys =
-        shellState.runtimeKind === 'tauri' &&
-        (shellState.currentSettings?.terminalHideFunctionKeys ?? true) &&
+        ui(shellState).runtimeKind === 'tauri' &&
+        (currentSettings?.terminalHideFunctionKeys ?? true) &&
         isTerminalVisible(shellState.openTerminalTabKeys, treeWiring.activeTerminalTabKey());
       const footerBindings = footerFunctionKeyBindings(
         localisedActions,
-        shellState.currentSettings?.keybindings ?? {},
+        currentSettings?.keybindings ?? {},
         keybindingContext,
         (action) =>
           evaluateActionAvailability(
@@ -3662,14 +3676,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       );
       const liveShortcuts = getLiveBindings(
         localisedActions,
-        shellState.currentSettings?.keybindings ?? {},
+        currentSettings?.keybindings ?? {},
         keybindingContext,
       );
       const shortcutFor = (actionId: string): string | undefined =>
         liveShortcuts.find((binding) => binding.actionId === actionId)?.shortcut;
       configureTooltipShortcuts({
         bindingFor: shortcutFor,
-        platform: () => shellState.platform,
+        platform: () => ui(shellState).platform,
       });
       const basketFocused =
         shellState.workspace !== undefined &&
@@ -3680,18 +3694,18 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         basketWiring.basketVisible() && !basketFocused && shortcutFor('core.copy') === 'F5';
       const menuShortcut = (shortcut: string | undefined): string | undefined =>
         shortcut === undefined ? undefined : miscWiring.displayShortcut(shortcut);
-      const compactToolbar = shellState.currentSettings?.compactToolbar === true;
+      const compactToolbar = currentSettings?.compactToolbar === true;
       const toggleSettingsFromToolbar = (): void => {
         if (shellState.settingsDisclosureElement === undefined) return;
         const openStarted = perfStart();
-        shellState.settingsInitialSection = 'appearance';
+        setUi(shellState, 'settingsInitialSection', 'appearance');
         shellState.settingsDisclosureElement.open = !shellState.settingsDisclosureElement.open;
-        shellState.settingsDialogOpen = shellState.settingsDisclosureElement.open;
-        if (shellState.settingsDialogOpen) {
+        setUi(shellState, 'settingsDialogOpen', shellState.settingsDisclosureElement.open);
+        if (ui(shellState).settingsDialogOpen) {
           perfEndAfterRender('settings-open', openStarted, { via: 'button' });
         }
-        if (!shellState.settingsDialogOpen && shellState.currentSettings !== undefined) {
-          settingsWiring.applyAppearance(shellState.currentSettings);
+        if (!ui(shellState).settingsDialogOpen && currentSettings !== undefined) {
+          settingsWiring.applyAppearance(currentSettings);
           settingsWiring.settingsClosed();
         }
         m.redraw();
@@ -3727,7 +3741,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         shellState.syncedBrowsing === undefined ||
         (shellState.workspace?.paneOrder.length ?? 0) < 2;
       // The saved layout replaces the middle of the bar; `undefined` keeps the shipped toolbar.
-      const customLayout = shellState.toolbarLayout;
+      const customLayout = ui(shellState).toolbarLayout;
       const toolbarControlFor = (actionId: string): ToolbarControl | undefined => {
         const paneId = shellState.workspace?.activePaneId ?? '';
         const activePane = shellState.workspace?.panesById[paneId];
@@ -3900,7 +3914,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       const customFit =
         customSplit === undefined
           ? undefined
-          : limitInlineActions(customCandidates, shellState.toolbarVisibleCount);
+          : limitInlineActions(customCandidates, ui(shellState).toolbarVisibleCount);
       const customOverflowIds = customFit?.overflowed ?? [];
       const customHasOverflow = customOverflowIds.length > 0;
       const customToolbarEntries: Vnode[] =
@@ -3913,19 +3927,19 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                   oncreate: ({ dom }: VnodeDOM) =>
                     watchToolbarResize(dom as HTMLElement, () => {
                       // Every resize re-renders the bar, which re-measures it from the full set.
-                      shellState.toolbarVisibleCount = undefined;
+                      setUi(shellState, 'toolbarVisibleCount', undefined);
                       m.redraw();
                     }),
                   onremove: ({ dom }: VnodeDOM) => unwatchToolbarResize(dom as HTMLElement),
                   onupdate: ({ dom }: VnodeDOM) => {
                     const group = dom as HTMLElement;
                     const next = nextVisibleCount(
-                      shellState.toolbarVisibleCount,
+                      ui(shellState).toolbarVisibleCount,
                       customCandidates.filter((item) => item.kind === 'action').length,
                       overflowsToolbar(group),
                     );
-                    if (next === shellState.toolbarVisibleCount) return;
-                    shellState.toolbarVisibleCount = next;
+                    if (next === ui(shellState).toolbarVisibleCount) return;
+                    setUi(shellState, 'toolbarVisibleCount', next);
                     m.redraw();
                   },
                 },
@@ -3936,12 +3950,12 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                         t('shell', 'moreActions'),
                         m(ToolbarOverflow, {
                           label: t('shell', 'moreActions'),
-                          open: shellState.toolbarOverflowOpen,
+                          open: ui(shellState).toolbarOverflowOpen,
                           items: customOverflowIds.map((id) =>
                             overflowItemFor(id, toolbarControlFor(id) ?? missingToolbarControl(id)),
                           ),
                           onToggle: (open: boolean) => {
-                            shellState.toolbarOverflowOpen = open;
+                            setUi(shellState, 'toolbarOverflowOpen', open);
                           },
                         }),
                       )
@@ -4065,8 +4079,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         '.fm-app-shell',
         {
           'data-mac-titlebar-overlay': isMacOverlay ? 'true' : undefined,
-          'data-function-keys':
-            shellState.currentSettings?.showFunctionKeys === false ? 'hidden' : undefined,
+          'data-function-keys': currentSettings?.showFunctionKeys === false ? 'hidden' : undefined,
           'data-mm-preset': 'compact-minimal',
         },
         [
@@ -4230,10 +4243,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                           t('shell', 'moreActions'),
                           m(ToolbarOverflow, {
                             label: t('shell', 'moreActions'),
-                            open: shellState.toolbarOverflowOpen,
+                            open: ui(shellState).toolbarOverflowOpen,
                             items: overflowItems,
                             onToggle: (open) => {
-                              shellState.toolbarOverflowOpen = open;
+                              setUi(shellState, 'toolbarOverflowOpen', open);
                             },
                           }),
                         )
@@ -4533,7 +4546,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                                       acknowledgedJobs.acknowledge(job.jobId);
                                       if (
                                         shellState.semanticJobs.size === 0 &&
-                                        summariseActiveOperations(shellState.operations) ===
+                                        summariseActiveOperations(panels(shellState).operations) ===
                                           undefined
                                       ) {
                                         setOverlay(shellState, 'activity', false);
@@ -4662,15 +4675,15 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 ),
               ],
             ),
-            shellState.semanticInstallation === undefined
+            semanticInstallation === undefined
               ? undefined
               : m(
                   'button.fm-semantic-install-status',
                   {
                     type: 'button',
-                    className: `fm-semantic-install-${shellState.semanticInstallation.state}`,
-                    title: shellState.semanticInstallation.message,
-                    'aria-label': shellState.semanticInstallation.message,
+                    className: `fm-semantic-install-${semanticInstallation.state}`,
+                    title: semanticInstallation.message,
+                    'aria-label': semanticInstallation.message,
                     onclick: () => settingsWiring.openSettingsDialog('semantic'),
                   },
                   activityIcon({ size: 16 }),
@@ -4685,7 +4698,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                   tooltip(
                     miscWiring.labelWithShortcut(
                       t('shell', 'openSettings'),
-                      `${shellState.platform === 'macos' ? 'Cmd' : 'Ctrl'}+,`,
+                      `${ui(shellState).platform === 'macos' ? 'Cmd' : 'Ctrl'}+,`,
                     ),
                     m(
                       IconButton,
@@ -4723,10 +4736,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 },
                 ontoggle: (event: Event) => {
                   const open = (event.currentTarget as HTMLDetailsElement).open;
-                  if (shellState.settingsDialogOpen === open) return;
-                  shellState.settingsDialogOpen = open;
-                  if (!open && shellState.currentSettings !== undefined) {
-                    settingsWiring.applyAppearance(shellState.currentSettings);
+                  if (ui(shellState).settingsDialogOpen === open) return;
+                  setUi(shellState, 'settingsDialogOpen', open);
+                  if (!open && currentSettings !== undefined) {
+                    settingsWiring.applyAppearance(currentSettings);
                     settingsWiring.settingsClosed();
                   }
                   m.redraw();
@@ -4766,13 +4779,13 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                           closeIcon(),
                         ),
                       ]),
-                      shellState.currentSettings === undefined
+                      currentSettings === undefined
                         ? m('p', t('shell', 'loading'))
-                        : shellState.settingsDialogOpen
+                        : ui(shellState).settingsDialogOpen
                           ? m(SettingsEditor, {
                               client: attrs.client,
-                              settings: shellState.currentSettings,
-                              initialSection: shellState.settingsInitialSection,
+                              settings: currentSettings,
+                              initialSection: ui(shellState).settingsInitialSection,
                               openCloudEndpoint: () => {
                                 const requested = openFirstRunCloudEndpoint;
                                 openFirstRunCloudEndpoint = false;
@@ -4786,18 +4799,18 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                                 : { activeLocation: activeDirectory()?.location }),
                               paneFolderLocations: paneFolderLocations(),
                               actions: actionsWiring.localisedRegisteredActions(),
-                              platform: shellState.platform,
-                              runtime: shellState.keybindingRuntime,
+                              platform: ui(shellState).platform,
+                              runtime: ui(shellState).keybindingRuntime,
                               plugins: shellState.plugins,
                               onOpenNotesSetup: () => {
                                 settingsWiring.closeSettingsDialog();
                                 void shellState.notesController?.openSetup();
                               },
                               onToolbarLayoutChange: (layout) => {
-                                shellState.toolbarLayout = layout;
+                                setUi(shellState, 'toolbarLayout', layout);
                                 m.redraw();
                               },
-                              toolbarVisibleCount: shellState.toolbarVisibleCount,
+                              toolbarVisibleCount: ui(shellState).toolbarVisibleCount,
                               toolbarActions: actionsWiring.placeableCommands(),
                               ...(shellState.workspace === undefined
                                 ? {}
@@ -4825,9 +4838,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                               },
                               onSave: async (draft: Settings) => {
                                 const showHiddenChanged =
-                                  shellState.currentSettings !== undefined &&
-                                  shellState.currentSettings.showHiddenFiles !==
-                                    draft.showHiddenFiles;
+                                  currentSettings !== undefined &&
+                                  currentSettings.showHiddenFiles !== draft.showHiddenFiles;
                                 await updateLocationSettings(attrs.client, (latest) => ({
                                   ...draft,
                                   multiRenamePresets: latest.multiRenamePresets,
@@ -4844,8 +4856,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                                 }
                               },
                               onCancel: () => {
-                                if (shellState.currentSettings !== undefined)
-                                  settingsWiring.applyAppearance(shellState.currentSettings);
+                                if (currentSettings !== undefined)
+                                  settingsWiring.applyAppearance(currentSettings);
                                 settingsWiring.closeSettingsDialog();
                               },
                               onTogglePlugin: (pluginId: PluginId, enabled: boolean) =>
@@ -4859,9 +4871,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                                 void knowledgeWiring.refreshKnowledgeSearchAvailability();
                               },
                               semanticInstallInProgress:
-                                shellState.semanticInstallation?.state === 'installing',
+                                semanticInstallation?.state === 'installing',
                               onSemanticInstallationChange: (state, message) => {
-                                shellState.semanticInstallation = { state, message };
+                                setUi(shellState, 'semanticInstallation', { state, message });
                                 if (state !== 'installing') {
                                   const text = document.createElement('span');
                                   text.textContent = message;
@@ -4883,7 +4895,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           m(LlmDiscovery, {
             client: attrs.client,
             firstRun: true,
-            settingsOpen: shellState.settingsDialogOpen,
+            settingsOpen: ui(shellState).settingsDialogOpen,
             onConnectCloud: () => {
               openFirstRunCloudEndpoint = true;
               settingsWiring.openSettingsDialog('llm');
@@ -4894,9 +4906,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           }),
           isOverlayOpen(shellState, 'walkthroughs')
             ? m(WalkthroughPanel, {
-                selected: shellState.selectedWalkthrough,
+                selected: ui(shellState).selectedWalkthrough,
                 onSelect: (id) => {
-                  shellState.selectedWalkthrough = id;
+                  setUi(shellState, 'selectedWalkthrough', id);
                 },
                 onClose: () => {
                   setOverlay(shellState, 'walkthroughs', false);
@@ -4904,7 +4916,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 },
               })
             : undefined,
-          shellState.walkthroughInvitationVisible
+          ui(shellState).walkthroughInvitationVisible
             ? m(
                 'aside.fm-walkthrough-invitation',
                 { 'aria-label': t('walkthroughs', 'invitation') },
@@ -4915,8 +4927,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                     {
                       type: 'button',
                       onclick: () => {
-                        shellState.walkthroughInvitationVisible = false;
-                        shellState.selectedWalkthrough = 'basics';
+                        setUi(shellState, 'walkthroughInvitationVisible', false);
+                        setUi(shellState, 'selectedWalkthrough', 'basics');
                         setOverlay(shellState, 'walkthroughs', true);
                       },
                     },
@@ -4928,7 +4940,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                       type: 'button',
                       'aria-label': t('walkthroughs', 'dismiss'),
                       onclick: () => {
-                        shellState.walkthroughInvitationVisible = false;
+                        setUi(shellState, 'walkthroughInvitationVisible', false);
                       },
                     },
                     m(
@@ -4950,9 +4962,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             : undefined,
           m('main.fm-workspace', [
             (() => {
-              const entries = visibleSidebarEntries(shellState.toolbarLayout?.sidebar ?? []);
+              const entries = visibleSidebarEntries(ui(shellState).toolbarLayout?.sidebar ?? []);
               if (entries.length === 0) return undefined;
-              const favourites = shellState.currentSettings?.favouriteLocations ?? [];
+              const favourites = currentSettings?.favouriteLocations ?? [];
               return m(
                 'nav.fm-command-sidebar',
                 { 'aria-label': t('settings', 'toolbarEditorSidebarTitle') },
@@ -5007,9 +5019,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               );
             })(),
             (() => {
-              if (!shellState.treeSidebarOpen || shellState.treeRootLocation === undefined)
+              if (!ui(shellState).treeSidebarOpen || treeRootLocation === undefined)
                 return undefined;
-              const treeRoot = shellState.treeRootLocation;
+              const treeRoot = treeRootLocation;
               const activeLocationUri = activeDirectory()?.location.uri;
               return m.fragment({}, [
                 m('button.fm-directory-tree-backdrop', {
@@ -5033,7 +5045,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                   ]),
                   m(DirectoryTree, {
                     root: { location: treeRoot, name: treeRootName(treeRoot) },
-                    state: shellState.treeState,
+                    state: ui(shellState).treeState,
                     ...(activeLocationUri === undefined ? {} : { activeLocationUri }),
                     onToggleExpand: (location: Location) => {
                       treeWiring.toggleTreeNode(location);
@@ -5045,30 +5057,30 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                       void shellState.navigation?.navigate(active.paneId, location);
                     },
                     onDragStart: (location, event) => {
-                      shellState.draggedLocations = [location];
+                      setUi(shellState, 'draggedLocations', [location]);
                       event.dataTransfer?.setData('application/x-fm-locations', 'internal');
                       if (event.dataTransfer != null) event.dataTransfer.effectAllowed = 'copyMove';
                     },
                     onDragEnd: () => {
-                      shellState.draggedLocations = [];
+                      setUi(shellState, 'draggedLocations', []);
                     },
                     ...(capabilities(shellState).nativeDragOutSupported
                       ? {
                           onPointerDragStart: (location: Location) => {
-                            shellState.draggedLocations = [location];
+                            setUi(shellState, 'draggedLocations', [location]);
                           },
                           onPointerDragCancel: () => {
-                            shellState.draggedLocations = [];
+                            setUi(shellState, 'draggedLocations', []);
                           },
                           pointerDragEffect: (event: DropModifiers) =>
-                            operationForDrop(shellState.platform, event),
+                            operationForDrop(ui(shellState).platform, event),
                           onPointerDragOut: (location: Location) => {
-                            shellState.draggedLocations = [location];
+                            setUi(shellState, 'draggedLocations', [location]);
                             shellState.nativeDragSourceInternal = true;
                             return shellState.client
                               .startNativeDrag([location])
                               .catch((error: unknown) => {
-                                shellState.draggedLocations = [];
+                                setUi(shellState, 'draggedLocations', []);
                                 shellState.nativeDragSourceInternal = false;
                                 setRequest(
                                   shellState,
@@ -5082,14 +5094,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                       : {}),
                     onDragOver: (location, event) => {
                       const validation = validateDropTarget(
-                        shellState.draggedLocations,
+                        ui(shellState).draggedLocations,
                         location,
                         treeWiring.treeDropWritable(location),
                       );
                       if (!validation.ok) return false;
                       if (event.dataTransfer != null)
                         event.dataTransfer.dropEffect = operationForDrop(
-                          shellState.platform,
+                          ui(shellState).platform,
                           event,
                         );
                       return true;
@@ -5129,7 +5141,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                     }
                     const content = shellState.paneContentBuilder(
                       attrs.client,
-                      attrs.entryFormatSettings ?? shellState.loadedEntryFormatSettings,
+                      attrs.entryFormatSettings ?? ui(shellState).loadedEntryFormatSettings,
                       paneId,
                     );
                     const basketTabs = currentWorkspace?.panesById[paneId]?.tabOrder.filter((id) =>
@@ -5184,7 +5196,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                     return true;
                   },
                   onPaneCycleBoundary: () => {
-                    if (!shellState.treeSidebarOpen) return false;
+                    if (!ui(shellState).treeSidebarOpen) return false;
                     shellState.focusDirectoryTree?.();
                     return true;
                   },
@@ -5239,7 +5251,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 onClose: () => shellState.musicDuplicatesController?.close(),
               }),
           ]),
-          shellState.runtimeKind === 'tauri'
+          ui(shellState).runtimeKind === 'tauri'
             ? m(TerminalDrawer, {
                 open: isTerminalVisible(
                   shellState.openTerminalTabKeys,
@@ -5249,17 +5261,17 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 location: activeDirectory()?.location,
                 client: shellState.client.terminal,
                 agentFiles: shellState.client,
-                shellIntegration: shellState.currentSettings?.terminalShellIntegration ?? 'unset',
+                shellIntegration: currentSettings?.terminalShellIntegration ?? 'unset',
                 paneContext: terminalPaneContext,
                 listFolder: terminalFolderNames,
                 models: terminalModels,
-                followPane: shellState.currentSettings?.terminalFollowPane ?? true,
-                autoRunReadOnly: shellState.currentSettings?.terminalAutoRunReadOnly ?? true,
-                allowFileWrites: shellState.currentSettings?.terminalAllowFileWrites ?? true,
-                allowWeb: shellState.currentSettings?.assistantWebAccess ?? true,
+                followPane: currentSettings?.terminalFollowPane ?? true,
+                autoRunReadOnly: currentSettings?.terminalAutoRunReadOnly ?? true,
+                allowFileWrites: currentSettings?.terminalAllowFileWrites ?? true,
+                allowWeb: currentSettings?.assistantWebAccess ?? true,
                 homeDirectory: environment(shellState).homeDirectory,
                 onFollowFolder: followTerminalFolder,
-                assistantEnabled: shellState.currentSettings?.terminalAssistant ?? true,
+                assistantEnabled: currentSettings?.terminalAssistant ?? true,
                 registerInsert: (insert) => {
                   shellState.insertIntoTerminal = insert;
                 },
@@ -5278,7 +5290,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                   }));
                   // A host built before this setting existed drops the field and answers
                   // `unset`; say so instead of asking again silently.
-                  if (shellState.currentSettings?.terminalShellIntegration !== choice) {
+                  if (currentSettings?.terminalShellIntegration !== choice) {
                     throw new Error('The desktop host did not store the terminal setting.');
                   }
                 },
@@ -5335,7 +5347,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             recency: shellState.commandPaletteRecency,
             context: shellState.actionCommandController.actionContext(),
             availabilityContext: shellState.actionCommandController.commandAvailabilityContext(),
-            platform: shellState.platform,
+            platform: ui(shellState).platform,
             onClose: () => {
               setOverlay(shellState, 'commandPalette', false);
             },
@@ -5348,9 +5360,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             closeOnEsc: true,
             onToggle: (open: boolean) => {
               if (!open) {
-                const returnToAsk = shellState.semanticEnrolmentReturnToAsk;
+                const returnToAsk = ui(shellState).semanticEnrolmentReturnToAsk;
                 setRequest(shellState, 'semanticEnrolmentRequest', undefined);
-                shellState.semanticEnrolmentReturnToAsk = false;
+                setUi(shellState, 'semanticEnrolmentReturnToAsk', false);
                 if (returnToAsk) knowledgeWiring.openRagAsk();
               }
             },
@@ -5365,7 +5377,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                       location: semanticEnrolmentRequest.location,
                       onEnrolled: () => {
                         setRequest(shellState, 'semanticEnrolmentRequest', undefined);
-                        shellState.semanticEnrolmentReturnToAsk = false;
+                        setUi(shellState, 'semanticEnrolmentReturnToAsk', false);
                         knowledgeWiring.openRagAsk();
                       },
                       onCancel: () => {
@@ -5409,7 +5421,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 }
               : {}),
             onInvoke: shellState.actionCommandController.invokeContextMenuAction,
-            platform: shellState.platform,
+            platform: ui(shellState).platform,
             ...(contextMenu !== undefined
               ? {
                   newSubmenu: {
@@ -5442,8 +5454,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                   },
                 }
               : {}),
-            ...(shellState.platform === 'macos' &&
-            shellState.runtimeKind === 'tauri' &&
+            ...(ui(shellState).platform === 'macos' &&
+            ui(shellState).runtimeKind === 'tauri' &&
             contextMenu?.entries.length === 1 &&
             contextMenu.entries[0]?.location.providerId === 'local' &&
             contextMenu.entries[0]?.kind === 'file'
@@ -5496,11 +5508,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             contextMenu !== undefined &&
             contextMenu.entries.length > 0 &&
             contextMenu.entries.every((entry) => entry.location.providerId === 'local') &&
-            (shellState.platform === 'macos' || shellState.platform === 'windows')
+            (ui(shellState).platform === 'macos' || ui(shellState).platform === 'windows')
               ? {
                   platformSubmenu: {
                     title:
-                      shellState.platform === 'macos'
+                      ui(shellState).platform === 'macos'
                         ? t('contextMenu', 'services')
                         : t('contextMenu', 'sendTo'),
                     onOpen: () => {
@@ -5516,9 +5528,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           m(ShortcutsHelpDialog, {
             open: isOverlayOpen(shellState, 'shortcutsHelp'),
             actions: actionsWiring.localisedRegisteredActions(),
-            keybindings: shellState.currentSettings?.keybindings ?? {},
-            platform: shellState.platform,
-            runtime: shellState.keybindingRuntime,
+            keybindings: currentSettings?.keybindings ?? {},
+            platform: ui(shellState).platform,
+            runtime: ui(shellState).keybindingRuntime,
             onClose: () => {
               setOverlay(shellState, 'shortcutsHelp', false);
             },
@@ -5531,7 +5543,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               m(
                 'p.fm-about-version',
                 t('shell', 'aboutVersion', {
-                  version: shellState.appVersion ?? packageJson.version,
+                  version: ui(shellState).appVersion ?? packageJson.version,
                 }),
               ),
               m(
@@ -5559,19 +5571,20 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           }),
           m(AppUpdateDialog, {
             client: attrs.client,
-            ...(shellState.availableAppUpdate === undefined
-              ? {}
-              : { update: shellState.availableAppUpdate }),
+            ...(availableAppUpdate === undefined ? {} : { update: availableAppUpdate }),
             onLater: () => {
-              shellState.availableAppUpdate = undefined;
+              setUi(shellState, 'availableAppUpdate', undefined);
             },
           }),
           m(InsufficientSpaceDialog, {
-            shortfall: Object.values(shellState.operations.byId)
+            shortfall: Object.values(panels(shellState).operations.byId)
               .filter((operation): operation is Operation => operation !== undefined)
               .filter((operation) => !shellState.answeredSpaceShortfalls.has(operation.id))
               .map((operation) =>
-                spaceShortfallOf(operation, shellState.operations.failuresById[operation.id]),
+                spaceShortfallOf(
+                  operation,
+                  panels(shellState).operations.failuresById[operation.id],
+                ),
               )
               .find((shortfall) => shortfall !== undefined),
             onCancel: (shortfall) => {
@@ -5582,9 +5595,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               void attrs.client
                 .startOperation(requestSkippingSpaceCheck(shortfall.operation))
                 .then(() => {
-                  shellState.operations = dismissOperation(
-                    shellState.operations,
-                    shortfall.operation.id,
+                  setPanel(
+                    shellState,
+                    'operations',
+                    dismissOperation(panels(shellState).operations, shortfall.operation.id),
                   );
                   m.redraw();
                 })
@@ -5681,7 +5695,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               onSelectKeeping: (rule) =>
                 shellState.checksumController.selectDuplicatesKeeping(rule),
               onClearSelection: () => shellState.checksumController.clearDuplicateSelection(),
-              formatSettings: attrs.entryFormatSettings ?? shellState.loadedEntryFormatSettings,
+              formatSettings: attrs.entryFormatSettings ?? ui(shellState).loadedEntryFormatSettings,
             }),
             buttons: duplicateDialogButtons(),
           }),
@@ -5699,7 +5713,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 controller: shellState.playerController,
               })
             : undefined,
-          hideFunctionKeys || shellState.currentSettings?.showFunctionKeys === false
+          hideFunctionKeys || currentSettings?.showFunctionKeys === false
             ? undefined
             : m(
                 '.fm-function-key-bar',

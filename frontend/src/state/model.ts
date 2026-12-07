@@ -6,6 +6,12 @@ import {
   type ComparisonState,
   initialComparisonState,
 } from '../features/comparison/comparison-state';
+import type { TreeChildrenState } from '../features/directory-tree/directory-tree-state';
+import { createTreeChildrenState } from '../features/directory-tree/directory-tree-state';
+import {
+  DEFAULT_ENTRY_FORMAT_SETTINGS,
+  type EntryFormatSettings,
+} from '../features/entry-formatting/entry-formatting';
 import type { FileDiffRequest } from '../features/file-diff/file-diff-dialog';
 import type { ConvertGeoRequest } from '../features/geo/convert-geo-dialog';
 import type { MinifyGeoRequest } from '../features/geo/minify-geo-dialog';
@@ -19,8 +25,12 @@ import {
   type MusicDuplicatesState,
 } from '../features/music-duplicates/music-duplicates-state';
 import { INITIAL_NOTES_STATE, type NotesState } from '../features/notes/notes-state';
+import type { OperationCentreState } from '../features/operations/operation-state';
+import { createOperationsState } from '../features/operations/operation-state';
 import { createInitialPlayerState, type PlayerState } from '../features/player/player-state';
 import type { SavePlaylistRequest } from '../features/playlist/save-playlist-dialog';
+import type { SelectionPlatform } from '../features/selection/keybindings';
+import type { SettingsSection } from '../features/settings/settings-editor';
 import type { SaveSnapshotRequest } from '../features/snapshots/save-snapshot-dialog';
 import {
   INITIAL_SNAPSHOT_PANEL_STATE,
@@ -28,8 +38,11 @@ import {
 } from '../features/snapshots/snapshot-state';
 import type { CombineFilesRequest } from '../features/split/combine-files-dialog';
 import type { SplitFileRequest } from '../features/split/split-file-dialog';
+import type { WalkthroughId } from '../features/walkthroughs/walkthroughs';
+import type { KeybindingRuntime } from '../keybindings/dispatcher';
 import type {
   ActionDescriptor,
+  AppUpdateInfo,
   BackendNotification,
   ClipboardState,
   Connection,
@@ -45,6 +58,7 @@ import type {
   PluginDescriptor,
   PluginId,
   RuntimeCapabilities,
+  Settings,
   SystemLocation,
   TabId,
   TabProjection,
@@ -55,6 +69,8 @@ import type {
   WorkspaceViewState,
 } from '../models';
 import type { TagSummary } from '../models/file-tags';
+import type { ToolbarLayout } from '../models/toolbar-layout';
+import type { ThemeSetting } from '../themes/theme-registry';
 import type { RuntimeKind } from '../utilities/runtime';
 
 /** Recursively readonly representation used by application-state snapshots. */
@@ -224,9 +240,50 @@ export interface PanelsState {
   readonly linkDoctorState: LinkDoctorState;
   readonly musicDuplicatesState: MusicDuplicatesState;
   readonly notesState: NotesState;
+  /** The operations centre: running and finished operations, failures and dismissals. */
+  readonly operations: OperationCentreState;
   readonly interruptedTransfers: readonly InterruptedTransfer[];
   readonly interruptedTransferBusyId?: OperationId | undefined;
   readonly interruptedTransferError?: string | undefined;
+}
+
+/**
+ * Shell chrome and settings-derived values more than one module reads: the theme, the loaded
+ * settings, the settings dialog, the toolbar, the directory tree sidebar and the drag session.
+ */
+export interface ShellUiState {
+  readonly theme: ThemeSetting;
+  readonly currentSettings?: Settings | undefined;
+  readonly settingsDialogOpen: boolean;
+  readonly settingsInitialSection: SettingsSection;
+  readonly toolbarOverflowOpen: boolean;
+  /** The user's saved toolbar layout; `undefined` while the shipped default applies. */
+  readonly toolbarLayout?: ToolbarLayout | undefined;
+  /** Inline action count while the custom toolbar fits; `undefined` shows every action. */
+  readonly toolbarVisibleCount?: number | undefined;
+  readonly semanticInstallation?:
+    | { readonly state: 'installing' | 'succeeded' | 'failed'; readonly message: string }
+    | undefined;
+  readonly availableAppUpdate?: AppUpdateInfo | undefined;
+  /** The running build's version as reported by the host; `package.json` is only a fallback. */
+  readonly appVersion?: string | undefined;
+  readonly walkthroughInvitationVisible: boolean;
+  readonly selectedWalkthrough: WalkthroughId;
+  readonly semanticEnrolmentReturnToAsk: boolean;
+  readonly installedIconThemeId?: string | undefined;
+  readonly keybindingRuntime: KeybindingRuntime;
+  readonly runtimeKind: RuntimeKind;
+  readonly loadedEntryFormatSettings: EntryFormatSettings;
+  readonly currentEntryFormatSettings: EntryFormatSettings;
+  readonly platform: SelectionPlatform;
+  readonly runtimeCapabilities?: RuntimeCapabilities | undefined;
+  readonly nativeDropInProgress: boolean;
+  readonly draggedLocations: readonly Location[];
+  readonly treeSidebarOpen: boolean;
+  readonly treeState: TreeChildrenState;
+  readonly treeNeedsRefresh: boolean;
+  readonly treeRootLocation?: Location | undefined;
+  readonly treeSyncedLocationUri?: string | undefined;
 }
 
 /** Complete readonly frontend application snapshot. */
@@ -246,6 +303,8 @@ export interface AppState {
   readonly contentMatches: ContentMatchesState;
   /** Which shell overlays are open. */
   readonly overlays: OverlaysState;
+  /** Shell chrome and settings-derived values. */
+  readonly ui: ShellUiState;
   /** Lists the host and backend report about the environment. */
   readonly environment: EnvironmentState;
   /** Long-running panels' live state. */
@@ -301,7 +360,27 @@ export function createInitialAppState(kind: RuntimeKind): AppState {
       linkDoctorState: INITIAL_LINK_DOCTOR_STATE,
       musicDuplicatesState: INITIAL_MUSIC_DUPLICATES_STATE,
       notesState: INITIAL_NOTES_STATE,
+      operations: createOperationsState(),
       interruptedTransfers: [],
+    },
+    ui: {
+      theme: 'auto',
+      settingsDialogOpen: false,
+      settingsInitialSection: 'appearance',
+      toolbarOverflowOpen: false,
+      walkthroughInvitationVisible: false,
+      selectedWalkthrough: 'basics',
+      semanticEnrolmentReturnToAsk: false,
+      keybindingRuntime: 'browser',
+      runtimeKind: kind,
+      loadedEntryFormatSettings: DEFAULT_ENTRY_FORMAT_SETTINGS,
+      currentEntryFormatSettings: DEFAULT_ENTRY_FORMAT_SETTINGS,
+      platform: 'unknown',
+      nativeDropInProgress: false,
+      draggedLocations: [],
+      treeSidebarOpen: false,
+      treeState: createTreeChildrenState(),
+      treeNeedsRefresh: false,
     },
     requests: {},
     capabilities: {

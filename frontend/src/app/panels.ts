@@ -6,6 +6,8 @@ import {
   environmentPatch,
   type PanelsState,
   panelPatch,
+  type ShellUiState,
+  uiPatch,
 } from '../state';
 
 /** The part of the shell's state these helpers read and write: the state tree. */
@@ -26,7 +28,7 @@ export function setPanel<K extends keyof PanelsState>(
   key: K,
   value: PanelsState[K],
 ): void {
-  if (host.appState === undefined) return;
+  if (host.appState === undefined || host.appState.panels[key] === value) return;
   host.appState = applyAppPatches(host.appState, panelPatch(key, value));
 }
 
@@ -41,6 +43,21 @@ export function setEnvironment<K extends keyof EnvironmentState>(
   key: K,
   value: EnvironmentState[K],
 ): void {
-  if (host.appState === undefined) return;
+  if (host.appState === undefined || host.appState.environment[key] === value) return;
   host.appState = applyAppPatches(host.appState, environmentPatch(key, value));
+}
+
+/** Shell chrome and settings-derived values; their initial state before the tree exists. */
+export function ui(host: Pick<TreeHost, 'appState'>): ShellUiState {
+  return host.appState?.ui ?? INITIAL.ui;
+}
+
+/** Replaces one shell chrome value through the state tree, applied synchronously. */
+export function setUi<K extends keyof ShellUiState>(
+  host: TreeHost,
+  key: K,
+  value: ShellUiState[K],
+): void {
+  if (host.appState === undefined || host.appState.ui[key] === value) return;
+  host.appState = applyAppPatches(host.appState, uiPatch(key, value));
 }
