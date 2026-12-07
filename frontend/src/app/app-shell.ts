@@ -1,7 +1,11 @@
 import m, { type FactoryComponent, type Vnode, type VnodeDOM } from 'mithril';
+
 import { IconButton, ThemeManager, toast } from 'mithril-materialized';
+
 import type { FileManagerClient } from '../api/client/file-manager-client';
+
 import { ApiError } from '../api/fetch-mutator';
+
 import {
   activityIcon,
   arrowLeftIcon,
@@ -27,71 +31,99 @@ import {
   themeMapIcon,
   trashIcon,
 } from '../components/tabler-icons';
+
 import { configureTooltipShortcuts, tooltip } from '../components/tooltip';
+
 import {
   type ActionCommandControllerContext,
   createActionCommandController,
 } from '../features/actions/action-command-controller';
+
 import { oppositePaneId } from '../features/assistant/assistant-tab-state';
+
 import {
   type ChecksumControllerContext,
   createChecksumController,
 } from '../features/checksums/checksum-controller';
+
 import {
   type ChecksumResultsViewAttrs,
   progressLabel,
 } from '../features/checksums/checksum-results-view';
+
 import { type ChecksumState, completesWhileAutoOpen } from '../features/checksums/checksum-state';
+
 import { duplicateProgressLabel } from '../features/checksums/duplicate-review-view';
+
 import { evaluateActionAvailability } from '../features/commands/availability';
+
 import {
   type ComparisonControllerContext,
   createComparisonController,
 } from '../features/comparison/comparison-controller';
+
 import type { AppDialogsContext } from '../features/dialogs/app-dialogs';
+
 import { DirectoryTree, type DirectoryTreeAttrs } from '../features/directory-tree/directory-tree';
+
 import {
   type DropModifiers,
   operationForDrop,
   validateDropTarget,
 } from '../features/drag-drop/drag-drop';
+
 import type { EntryFormatSettings } from '../features/entry-formatting/entry-formatting';
+
 import {
   type BackendEventContext,
   createBackendEventHandler,
 } from '../features/events/backend-event-handler';
+
 import { recordRecentLocation } from '../features/favourites/favourites';
-import { mapThumbnailStats } from '../features/image-map/thumbnail-image';
+
 import {
   createGlobalKeydownHandler,
   type GlobalKeydownContext,
 } from '../features/keybindings/global-keydown-handler';
+
 import { createLinkDoctorController } from '../features/link-doctor/link-doctor-controller';
+
 import { LinkDoctorView } from '../features/link-doctor/link-doctor-view';
+
 import { createMusicDuplicatesController } from '../features/music-duplicates/music-duplicates-controller';
+
 import { MusicDuplicatesView } from '../features/music-duplicates/music-duplicates-view';
+
 import { replayEditCommand } from '../features/native-menu/edit-command';
+
 import type { NativeMenuDispatchContext } from '../features/native-menu/native-menu-dispatch';
+
 import { buildNativeMenuSpec, type NativeMenuTab } from '../features/native-menu/native-menu-spec';
+
 import {
   createNavigationController,
   type NavigationController,
   parentLocation,
 } from '../features/navigation/navigation';
+
 import {
   createLocalStorageSyncStore,
   createSyncedBrowsing,
 } from '../features/navigation/synced-browsing';
+
 import { createNotesController } from '../features/notes/notes-controller';
+
 import { NotesDialogs } from '../features/notes/notes-dialogs';
 
 import { itemProgressSummary, operationKindLabel } from '../features/operations/operation-centre';
+
 import {
   createOperationsState,
   isActiveOperation,
   shouldAutoDismissOperation,
   summariseActiveOperations,
 } from '../features/operations/operation-state';
+
 import {
   createOperationsController,
   type OperationConfirmationDecision,
@@ -99,56 +131,83 @@ import {
   withOperationConfirmation,
   withPermanentDeleteConfirmation,
 } from '../features/operations/operations-controller';
+
 import { isParentEntry } from '../features/panes/parent-entry';
+
 import { createTabController, type TabControllerContext } from '../features/panes/tab-controller';
+
 import { createMediaAccess, type PrepareMedia } from '../features/player/media-access';
+
 import { MiniPlayer } from '../features/player/mini-player';
+
 import { createPlayerController } from '../features/player/player-controller';
+
 import type { PlayerState } from '../features/player/player-state';
+
 import {
   DEFAULT_QUICK_FILTER_MATCH_MODE,
   type QuickFilterMatchMode,
 } from '../features/quick-filter/quick-filter';
+
 import {
   createFindFilesController,
   type FindFilesControllerContext,
 } from '../features/search/find-files-controller';
+
 import { getSelectedEntries, getSelectedEntriesOrCursor } from '../features/selection/selection';
+
 import {
   pdfImageProvenance,
   pdfPageRenderProvenance,
 } from '../features/semantic/evidence-provenance';
+
 import { LlmDiscovery } from '../features/settings/llm-discovery';
+
 import {
   createSettingsController,
   type SettingsControllerContext,
 } from '../features/settings/settings-controller';
+
 import { SettingsEditor } from '../features/settings/settings-editor';
+
 import { createSnapshotController } from '../features/snapshots/snapshot-controller';
+
 import { SnapshotView } from '../features/snapshots/snapshot-view';
+
 import { SYNC_SCHEDULE_TICK_MS } from '../features/sync-profiles/sync-profile-actions';
+
 import {
   createSyncProfileController,
   type SyncProfileControllerContext,
 } from '../features/sync-profiles/sync-profile-controller';
+
 import {
   type TerminalModels,
   type TerminalPaneContext,
   terminalHost,
 } from '../features/terminal/terminal-drawer';
+
 import { absolutePathOf, fileUriOfPath, shellQuote } from '../features/terminal/terminal-paths';
+
 import { focusOpenedTerminal, isTerminalVisible } from '../features/terminal/terminal-state';
+
 import { applyActiveTheme } from '../themes/apply-theme';
+
 import '../features/toolbar/command-sidebar.css';
 import { actionIcon } from '../components/action-icons';
+
 import {
   closeAllMenus,
   installModalMenuCloser,
   registerMenus,
 } from '../components/menu-coordinator';
+
 import { configureChatModelName, loadChatModelName } from '../features/chat/chat-model-name';
+
 import { createColorTagsWiring } from '../features/entry-metadata/color-tags-wiring';
+
 import { GitRepositoryLoader } from '../features/git/git-repository-loader';
+
 import {
   limitInlineActions,
   missingToolbarControl,
@@ -160,23 +219,35 @@ import {
   unwatchToolbarResize,
   watchToolbarResize,
 } from '../features/toolbar/toolbar-controls';
+
 import { ToolbarOverflow, type ToolbarOverflowItem } from '../features/toolbar/toolbar-overflow.ts';
+
 import { WalkthroughPanel } from '../features/walkthroughs/walkthrough-panel';
+
 import { formatWindowTitle } from '../features/window-title/window-title';
+
 import { dispatchWorkspaceCommand } from '../features/workspace/dispatch-workspace-command';
+
 import {
   createPaneContentBuilder,
   type PaneContentContext,
 } from '../features/workspace/pane-content-builder';
+
 import {
   createWorkspaceController,
   type WorkspaceControllerContext,
 } from '../features/workspace/workspace-controller';
+
 import { WorkspaceLayoutView } from '../features/workspace/workspace-layout';
+
 import { sortWorkspaceSummaries } from '../features/workspace/workspace-manager';
+
 import { WorkspaceSwitcher } from '../features/workspace/workspace-switcher';
+
 import { errorText, t } from '../i18n';
+
 import { footerFunctionKeyBindings, getLiveBindings } from '../keybindings/dispatcher';
+
 import type {
   ActionInvocationContext,
   ArchiveEdit,
@@ -197,9 +268,13 @@ import type {
   WorkspaceLayout,
   WorkspaceProjection,
 } from '../models';
+
 import { CHECKSUM_ALGORITHMS } from '../models';
+
 import { DEFAULT_DOCUMENT_HUB_SETTINGS } from '../models/settings';
+
 import { splitToolbarLayout, visibleSidebarEntries } from '../models/toolbar-layout';
+
 import {
   applyAppPatches,
   connectionPatch,
@@ -209,24 +284,30 @@ import {
   runtimePatch,
   runtimeState,
 } from '../state';
-import {
-  hasPerfSink,
-  perfEndAfterPaint,
-  perfEndAfterRender,
-  perfStart,
-  perfStat,
-} from '../utilities/perf';
+
+import { perfEndAfterPaint, perfEndAfterRender, perfStart } from '../utilities/perf';
 import type { RuntimeKind } from '../utilities/runtime';
+
 import { createWindowTitleSink, dedupeWindowTitleSink } from '../utilities/window-title-sink';
+
 import { openAcknowledgedJobsChannel } from './acknowledged-jobs-channel';
+
 import { createActionsWiring } from './actions-wiring';
+
 import { createAssistantWiring } from './assistant-wiring';
+
 import { createBackendEventContext } from './backend-event-context';
+
 import { createBasketWiring } from './basket-wiring';
+
 import { capabilities, setCapability } from './capabilities';
+
 import { createChatWiring } from './chat-wiring';
+
 import { buildControllers } from './controller-registry';
+
 import { createDialogWiring } from './dialogs-wiring';
+
 import {
   applyEntryDelta,
   createDirectoryViewModel,
@@ -235,24 +316,47 @@ import {
   type SelectionReconcileContext,
   sortLabel,
 } from './directory-view-model';
+
 import { createGitWiring } from './git-wiring';
+
 import { createImageMapWiring } from './image-map-wiring';
+
 import { createImageWiring } from './image-wiring';
+
 import { createKnowledgeWiring } from './knowledge-wiring';
+
 import { createMiscWiring } from './misc-wiring';
+
 import { createOperationsWiring } from './operations-wiring';
+
 import { isOverlayOpen, setOverlay } from './overlays';
+
 import { environment, panels, setEnvironment, setPanel, setUi, ui } from './panels';
+
 import { createPreviewWiring } from './preview-wiring';
+
 import { requests, setRequest } from './requests';
+
 import { createSettingsWiring } from './settings-wiring';
+
 import { renderShellDialogs, requestDialogs } from './shell-chrome';
+
 import { locationForPath, respectSystemLocationReadOnly, sameFileLocation } from './shell-helpers';
+
 import { shellOverlays } from './shell-overlays';
+
 import { createShellState } from './shell-state';
+
 import { moveTabState as moveTabStateImpl, swapPaneTabSets } from './tab-state-move';
+
 import { createTreeWiring } from './tree-wiring';
+import { createWindowActivity } from './window-activity';
 import { createWindowHost } from './window-host';
+import {
+  applyRemoteWorkspaceSnapshot as applyRemoteWorkspaceSnapshotIn,
+  replaceWorkspace as replaceWorkspaceIn,
+  resyncWorkspace as resyncWorkspaceIn,
+} from './workspace-sync';
 
 export { knowledgeEvidencePage } from '../features/semantic/evidence-provenance';
 export {
@@ -776,88 +880,15 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   });
   const startWindowTitlebarDrag = windowHost.startTitlebarDrag;
 
+  const windowActivity = createWindowActivity({
+    shellState,
+    refetchAffectedPanes,
+    activatePane,
+  });
+
   const DEFAULT_SORT: readonly SortDescriptor[] = [
     { columnId: 'core.name', direction: 'ascending' },
   ];
-
-  /** Minimum gap between focus-triggered revalidations (focus can fire in bursts). */
-  const FOCUS_REVALIDATE_MIN_INTERVAL_MS = 2_000;
-
-  /**
-   * Safety net behind the filesystem watchers: events can be missed (coalesced FSEvents, a watcher
-   * that died, a stream that lagged), and the user returning to the window is the moment they would
-   * notice a stale folder. A background reload is cheap and publishes nothing visible if unchanged.
-   */
-  function revalidateDirectoriesOnReturn(): void {
-    const now = Date.now();
-    if (now - shellState.lastFocusRevalidation < FOCUS_REVALIDATE_MIN_INTERVAL_MS) return;
-    shellState.lastFocusRevalidation = now;
-    refetchAffectedPanes(undefined, { background: true });
-  }
-
-  /** Restores real DOM keyboard focus to the active pane whenever the OS window regains it (e.g.
-   * alt-tabbing back into the app). Without this, `document.activeElement` is left wherever it was
-   * before the app lost focus (often nowhere useful), so the cursor row still *looks* highlighted
-   * but arrow keys silently do nothing until the user clicks a row to re-establish focus manually. */
-  function handleWindowFocus(): void {
-    void shellState.workspaceController.refreshVolumes();
-    const openModals = document.querySelectorAll<HTMLElement>('.modal.active[aria-modal="true"]');
-    const openModal = openModals.item(openModals.length - 1);
-    if (openModal !== null) {
-      if (!openModal.contains(document.activeElement)) {
-        const defaultAction =
-          openModal.querySelector<HTMLElement>('.mm-dialog-primary-action:not([disabled])') ??
-          openModal.querySelector<HTMLElement>('.fm-permanent-delete-confirm:not([disabled])');
-        const firstControl = openModal.querySelector<HTMLElement>(
-          'button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled])',
-        );
-        (defaultAction ?? firstControl ?? openModal).focus();
-      }
-      return;
-    }
-    revalidateDirectoriesOnReturn();
-    const activePaneId = ui(shellState).workspace?.activePaneId;
-    if (activePaneId === undefined) return;
-    if (shellState.focusPane !== undefined) shellState.focusPane(activePaneId);
-    else void activatePane(shellState.client, activePaneId);
-  }
-
-  /** Periodic cache-size statistics for memory diagnostics (desktop log, `stat-cache` entries). */
-  function reportCacheStats(): void {
-    if (!hasPerfSink() || document.hidden) return;
-    const sum = (arrays: Iterable<{ readonly length: number }>): number => {
-      let total = 0;
-      for (const array of arrays) total += array.length;
-      return total;
-    };
-    const thumbnails = shellState.thumbnailLoader?.stats();
-    const icons = shellState.nativeIconLoader?.stats();
-    const mapThumbnails = mapThumbnailStats();
-    perfStat('cache', {
-      directorySessions: shellState.directories.size,
-      directoryEntries: sum([...shellState.directories.values()].map((view) => view.entries)),
-      sortedCopies: shellState.sortedEntries.size,
-      sortedEntries: sum([...shellState.sortedEntries.values()].map((cached) => cached.entries)),
-      filteredCopies: shellState.filteredEntries.size,
-      filteredEntries: sum(
-        [...shellState.filteredEntries.values()].map((cached) => cached.entries),
-      ),
-      viewers: shellState.viewerByTab.size,
-      thumbnails: thumbnails?.count ?? 0,
-      thumbnailMChars: Math.round((thumbnails?.chars ?? 0) / 1_000_000),
-      icons: icons?.count ?? 0,
-      iconKChars: Math.round((icons?.chars ?? 0) / 1_000),
-      mapThumbnails: mapThumbnails.count,
-      mapThumbnailMChars: Math.round(mapThumbnails.chars / 1_000_000),
-    });
-  }
-
-  function handleVisibilityChange(): void {
-    if (document.visibilityState === 'visible') {
-      revalidateDirectoriesOnReturn();
-      void shellState.workspaceController.refreshVolumes();
-    }
-  }
 
   function effectiveSort(sort: readonly SortDescriptor[]): readonly SortDescriptor[] {
     return sort.length === 0 ? DEFAULT_SORT : sort;
@@ -1420,10 +1451,6 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
 
   /** `dispose()` of the `buildControllers` registry set up in `oninit` (controller-registry.ts). */
   let disposeShellControllers: (() => void) | undefined;
-  let volumePollTimer: number | undefined;
-  let cacheStatsTimer: number | undefined;
-  const CACHE_STATS_INTERVAL_MS = 30_000;
-  const VOLUME_POLL_INTERVAL_MS = 10_000;
 
   const workspaceControllerContext: WorkspaceControllerContext = {
     state: () => ({
@@ -2457,42 +2484,16 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   };
 
   function replaceWorkspace(next: WorkspaceProjection): void {
-    setUi(shellState, 'workspace', next);
-    m.redraw();
+    replaceWorkspaceIn(shellState, next);
   }
-
-  /**
-   * Applies a workspace projection fetched in reaction to a bare revision-bump notification from
-   * the event stream (`backend-event-handler.ts`'s `'revision' in payload` branch) - the one path
-   * that can carry *another* window's changes, since fm lets the same workspace be open in more
-   * than one window at once and every window shares one event stream. `activePaneId` and each
-   * pane's `activeTabId` describe which pane/tab has keyboard focus, which is inherently local to
-   * a window, not something the other window's focus should override here - so this window's own
-   * values are carried forward across the merge (falling back to the fetched ones only if the
-   * fetched snapshot no longer has that pane/tab, e.g. the other window closed it).
-   */
   function applyRemoteWorkspaceSnapshot(next: WorkspaceProjection): void {
-    const currentWorkspace = ui(shellState).workspace;
-    if (currentWorkspace === undefined || currentWorkspace.id !== next.id) {
-      replaceWorkspace(next);
-      return;
-    }
-    const localWorkspace = currentWorkspace;
-    const activePaneId =
-      next.panesById[localWorkspace.activePaneId] !== undefined
-        ? localWorkspace.activePaneId
-        : next.activePaneId;
-    const panesById = Object.fromEntries(
-      Object.entries(next.panesById).map(([paneId, pane]) => {
-        const localActiveTabId = localWorkspace.panesById[paneId]?.activeTabId;
-        const activeTabId =
-          localActiveTabId !== undefined && pane.tabsById[localActiveTabId] !== undefined
-            ? localActiveTabId
-            : pane.activeTabId;
-        return [paneId, activeTabId === pane.activeTabId ? pane : { ...pane, activeTabId }];
-      }),
-    );
-    replaceWorkspace({ ...next, activePaneId, panesById });
+    applyRemoteWorkspaceSnapshotIn(shellState, next);
+  }
+  function resyncWorkspace(
+    client: FileManagerClient,
+    targetWorkspaceId?: WorkspaceId,
+  ): Promise<void> {
+    return resyncWorkspaceIn(shellState, client, targetWorkspaceId);
   }
 
   async function updateLocationSettings(
@@ -2541,37 +2542,6 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         replaceWorkspace(previousWorkspace);
       throw error;
     }
-  }
-
-  /** Writes this window's ephemeral workspace back into `targetWorkspaceId` - or, if omitted,
-   * the named workspace it was forked from (creating one, on the first resync of a from-scratch
-   * default session) - the only way a named workspace's tabs/panes/layout ever change, since
-   * ephemeral windows are never kept in sync (ephemeral per-window workspaces spec follow-up).
-   * Explicit action only: no autosave, no prompt on close. An explicit `targetWorkspaceId` (the
-   * workspace switcher's per-row "Update" button) lets any saved workspace be replaced with this
-   * session's current tabs, keeping that workspace's own name - not just the one this window
-   * originally forked from. */
-  async function resyncWorkspace(
-    client: FileManagerClient,
-    targetWorkspaceId?: WorkspaceId,
-  ): Promise<void> {
-    const resyncing = ui(shellState).workspace;
-    if (resyncing === undefined) return;
-    const target = await client
-      .resyncWorkspace?.(resyncing.id, targetWorkspaceId)
-      .catch(() => undefined);
-    if (target === undefined || ui(shellState).workspace === undefined) return;
-    // Any resync - the default source, a from-scratch session's first sync, or an explicit
-    // "Update" onto a different saved workspace - relinks this window to whichever named
-    // workspace it just synced into, mirroring what the backend already did to the persisted
-    // ephemeral record, so a later default resync (or "New Window" from this window) keeps
-    // targeting that same workspace.
-    const synced = ui(shellState).workspace;
-    if (synced !== undefined && synced.forkedFrom !== target.id) {
-      setUi(shellState, 'workspace', { ...synced, forkedFrom: target.id });
-    }
-    shellState.workspaceController.refreshWorkspaceSummaries();
-    m.redraw();
   }
 
   function selectTab(client: FileManagerClient, paneId: PaneId, tabId: TabId): void {
@@ -3151,15 +3121,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         'change',
         settingsWiring.handleSystemThemeChange,
       );
-      window.addEventListener('focus', handleWindowFocus);
-      // A drive plugged in while Procyon stays focused raises no window event, so poll gently.
-      cacheStatsTimer = window.setInterval(reportCacheStats, CACHE_STATS_INTERVAL_MS);
-      volumePollTimer = window.setInterval(() => {
-        if (document.visibilityState === 'visible') {
-          void shellState.workspaceController.refreshVolumes();
-        }
-      }, VOLUME_POLL_INTERVAL_MS);
-      document.addEventListener('visibilitychange', handleVisibilityChange);
+      windowActivity.start();
       document.addEventListener('keydown', miscWiring.updateFunctionKeyModifiers);
       document.addEventListener('keyup', miscWiring.updateFunctionKeyModifiers);
       window.addEventListener('blur', miscWiring.resetFunctionKeyModifiers);
@@ -3249,10 +3211,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         'change',
         settingsWiring.handleSystemThemeChange,
       );
-      window.removeEventListener('focus', handleWindowFocus);
-      if (volumePollTimer !== undefined) window.clearInterval(volumePollTimer);
-      if (cacheStatsTimer !== undefined) window.clearInterval(cacheStatsTimer);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      windowActivity.stop();
       document.removeEventListener('keydown', miscWiring.updateFunctionKeyModifiers);
       document.removeEventListener('keyup', miscWiring.updateFunctionKeyModifiers);
       window.removeEventListener('blur', miscWiring.resetFunctionKeyModifiers);
