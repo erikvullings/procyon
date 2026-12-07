@@ -101,7 +101,7 @@ export function createTreeWiring(shellState: ShellState, core: TreeCore) {
   function treeDropWritable(location: Location): boolean {
     if (
       location.providerId === 'archive' ||
-      shellState.unavailableLocations.has(`${location.providerId}:${location.uri}`) ||
+      environment(shellState).unavailableLocations.has(`${location.providerId}:${location.uri}`) ||
       environment(shellState).systemLocations.some(
         (system) =>
           system.readOnly === true &&

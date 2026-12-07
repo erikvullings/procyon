@@ -686,7 +686,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       volumes: environment(shellState).volumes,
       connections: environment(shellState).connections,
       systemLocations: environment(shellState).systemLocations,
-      unavailableLocations: shellState.unavailableLocations,
+      unavailableLocations: environment(shellState).unavailableLocations,
     });
     windowHost.publishMenu(spec);
   }
@@ -1486,7 +1486,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         shellState.semanticJobs.set(progress.jobId, progress);
       }
     },
-    getDismissedOperationIds: () => shellState.dismissedOperationIds,
+    getDismissedOperationIds: () => panels(shellState).dismissedOperationIds,
     clearDismissedOperation: opsWiring.clearDismissedOperation,
     scheduleAutoDismiss: opsWiring.scheduleAutoDismiss,
     clearOperationSourceSelections: opsWiring.clearOperationSourceSelections,
@@ -2533,7 +2533,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     getVolumes: () => environment(shellState).volumes,
     getVolumesError: () => environment(shellState).volumesError,
     getConnections: () => environment(shellState).connections,
-    getUnavailableLocations: () => shellState.unavailableLocations,
+    getUnavailableLocations: () => environment(shellState).unavailableLocations,
     getNativeIconLoader: () => shellState.nativeIconLoader,
     getThumbnailLoader: () => shellState.thumbnailLoader,
     getImageSummaryLoader: () => shellState.imageSummaryLoader,
@@ -3110,7 +3110,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     getRuntimeCapabilities: () => ui(shellState).runtimeCapabilities,
     cancelAutoDismiss: opsWiring.cancelAutoDismiss,
     rememberDismissedOperation: opsWiring.rememberDismissedOperation,
-    hasDismissedOperations: () => shellState.dismissedOperationIds.size > 0,
+    hasDismissedOperations: () => panels(shellState).dismissedOperationIds.size > 0,
     showAllOperations: opsWiring.showAllOperations,
     getInterruptedTransfers: () => panels(shellState).interruptedTransfers,
     getInterruptedTransferBusyId: () => panels(shellState).interruptedTransferBusyId,
@@ -3342,7 +3342,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 replaceWorkspace: (next) => replaceWorkspace(next),
                 onLocationVisited: (workspaceId, location) => {
                   void reviewArchiveEdits();
-                  shellState.unavailableLocations.delete(`${location.providerId}:${location.uri}`);
+                  const visited = new Set(environment(shellState).unavailableLocations);
+                  if (visited.delete(`${location.providerId}:${location.uri}`)) {
+                    setEnvironment(shellState, 'unavailableLocations', visited);
+                  }
                   void updateLocationSettings(attrs.client, (settings) => ({
                     ...settings,
                     recentLocationsByWorkspace: {
@@ -3355,7 +3358,13 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                   }));
                 },
                 onLocationUnavailable: (_workspaceId, location) => {
-                  shellState.unavailableLocations.add(`${location.providerId}:${location.uri}`);
+                  setEnvironment(
+                    shellState,
+                    'unavailableLocations',
+                    new Set(environment(shellState).unavailableLocations).add(
+                      `${location.providerId}:${location.uri}`,
+                    ),
+                  );
                   m.redraw();
                 },
                 requestArchivePassword,
@@ -3535,7 +3544,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             const relevant = listed.filter(
               (operation) =>
                 !shouldAutoDismissOperation(operation) &&
-                !shellState.dismissedOperationIds.has(operation.id),
+                !panels(shellState).dismissedOperationIds.has(operation.id),
             );
             setPanel(shellState, 'operations', createOperationsState(relevant));
             m.redraw();
@@ -5586,7 +5595,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           m(InsufficientSpaceDialog, {
             shortfall: Object.values(panels(shellState).operations.byId)
               .filter((operation): operation is Operation => operation !== undefined)
-              .filter((operation) => !shellState.answeredSpaceShortfalls.has(operation.id))
+              .filter((operation) => !panels(shellState).answeredSpaceShortfalls.has(operation.id))
               .map((operation) =>
                 spaceShortfallOf(
                   operation,
@@ -5595,10 +5604,18 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               )
               .find((shortfall) => shortfall !== undefined),
             onCancel: (shortfall) => {
-              shellState.answeredSpaceShortfalls.add(shortfall.operation.id);
+              setPanel(
+                shellState,
+                'answeredSpaceShortfalls',
+                new Set(panels(shellState).answeredSpaceShortfalls).add(shortfall.operation.id),
+              );
             },
             onProceed: (shortfall) => {
-              shellState.answeredSpaceShortfalls.add(shortfall.operation.id);
+              setPanel(
+                shellState,
+                'answeredSpaceShortfalls',
+                new Set(panels(shellState).answeredSpaceShortfalls).add(shortfall.operation.id),
+              );
               void attrs.client
                 .startOperation(requestSkippingSpaceCheck(shortfall.operation))
                 .then(() => {

@@ -82,7 +82,7 @@ import type {
   TabId,
   WorkspaceId,
 } from '../models';
-import { type AppState, createInitialAppState } from '../state';
+import { type AppState, applyAppPatches, createInitialAppState, panelPatch } from '../state';
 import { dedupeWindowTitleSink } from '../utilities/window-title-sink';
 import { loadDismissedOperationIds } from './shell-helpers';
 
@@ -144,7 +144,6 @@ export function createShellState(client: FileManagerClient) {
     /** The running build's version as reported by the host; `package.json` is only a fallback. */
     workspaceDisclosureElement: undefined as unknown as HTMLDetailsElement | undefined,
     /** Native home-directory path, for expanding a leading `~` typed into an address bar. */
-    unavailableLocations: new Set<string>(),
     plugins: [] as readonly PluginDescriptor[],
     /** Themes cluster embeddings, so full-text alone cannot serve them. */
     knowledgeAnswerRevision: 0,
@@ -340,7 +339,10 @@ export function createShellState(client: FileManagerClient) {
     unsubscribeConnection: undefined as unknown as (() => void) | undefined,
     unsubscribeResynchronise: undefined as unknown as (() => void) | undefined,
     /** The state tree; a placeholder until `oninit` re-keys it to the host's runtime. */
-    appState: createInitialAppState('http') as AppState | undefined,
+    appState: applyAppPatches(
+      createInitialAppState('http'),
+      panelPatch('dismissedOperationIds', loadDismissedOperationIds()),
+    ) as AppState | undefined,
     playerController: undefined as unknown as PlayerController | undefined,
     imageMapState: INITIAL_IMAGE_MAP_STATE as ImageMapState,
     imageMapController: undefined as unknown as ImageMapController | undefined,
@@ -354,13 +356,9 @@ export function createShellState(client: FileManagerClient) {
     /** Notes setup and review (task 0337). */
     notesController: undefined as unknown as NotesController | undefined,
     emptyPlayerState: createInitialPlayerState(),
-    /** Transfers the previous session left interrupted, awaiting a decision (task 0300). */
-    /** Failed operations whose low-space dialog was already answered (task 0272). */
-    answeredSpaceShortfalls: new Set<OperationId>(),
     pendingOperationEvents: [] as BackendEvent[],
     operationFrame: undefined as unknown as number | undefined,
     autoDismissTimers: new Map<OperationId, ReturnType<typeof setTimeout>>(),
-    dismissedOperationIds: loadDismissedOperationIds(),
     removed: false,
     systemThemeQuery: (typeof window.matchMedia === 'function'
       ? window.matchMedia('(prefers-color-scheme: dark)')

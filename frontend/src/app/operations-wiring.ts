@@ -39,13 +39,16 @@ export interface OperationsCore {
 /** Sets up the opsWiring feature wiring and returns its functions. */
 export function createOperationsWiring(state: ShellState, core: OperationsCore) {
   function rememberDismissedOperation(operationId: OperationId): void {
-    state.dismissedOperationIds.add(operationId);
-    persistDismissedOperationIds(state.dismissedOperationIds);
+    const dismissed = new Set(panels(state).dismissedOperationIds).add(operationId);
+    setPanel(state, 'dismissedOperationIds', dismissed);
+    persistDismissedOperationIds(dismissed);
   }
 
   function clearDismissedOperation(operationId: OperationId): void {
-    if (!state.dismissedOperationIds.delete(operationId)) return;
-    persistDismissedOperationIds(state.dismissedOperationIds);
+    const dismissed = new Set(panels(state).dismissedOperationIds);
+    if (!dismissed.delete(operationId)) return;
+    setPanel(state, 'dismissedOperationIds', dismissed);
+    persistDismissedOperationIds(dismissed);
   }
 
   function scheduleAutoDismiss(operationId: OperationId, delayMs: number): void {
@@ -490,8 +493,8 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
     void state.client
       .listOperations()
       .then((listed) => {
-        state.dismissedOperationIds.clear();
-        persistDismissedOperationIds(state.dismissedOperationIds);
+        setPanel(state, 'dismissedOperationIds', new Set());
+        persistDismissedOperationIds(new Set());
         setPanel(state, 'operations', mergeOperationHistory(panels(state).operations, listed));
         m.redraw();
       })

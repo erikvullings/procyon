@@ -225,6 +225,8 @@ export interface EnvironmentState {
   readonly workspaceError?: string | undefined;
   readonly workspaceActionError?: string | undefined;
   readonly fileTagSummary: readonly TagSummary[];
+  /** `providerId:uri` keys of locations that failed to open, shown greyed until visited again. */
+  readonly unavailableLocations: ReadonlySet<string>;
 }
 
 /** Live state of the long-running panels: find files, comparison, checksums, scans, notes. */
@@ -242,6 +244,10 @@ export interface PanelsState {
   readonly notesState: NotesState;
   /** The operations centre: running and finished operations, failures and dismissals. */
   readonly operations: OperationCentreState;
+  /** Finished operations the person dismissed from the centre (persisted by the shell). */
+  readonly dismissedOperationIds: ReadonlySet<OperationId>;
+  /** Failed operations whose low-space dialog was already answered. */
+  readonly answeredSpaceShortfalls: ReadonlySet<OperationId>;
   readonly interruptedTransfers: readonly InterruptedTransfer[];
   readonly interruptedTransferBusyId?: OperationId | undefined;
   readonly interruptedTransferError?: string | undefined;
@@ -352,6 +358,7 @@ export function createInitialAppState(kind: RuntimeKind): AppState {
       connections: [],
       workspaceSummaries: [],
       fileTagSummary: [],
+      unavailableLocations: new Set(),
     },
     panels: {
       findFilesOpen: false,
@@ -363,6 +370,8 @@ export function createInitialAppState(kind: RuntimeKind): AppState {
       musicDuplicatesState: INITIAL_MUSIC_DUPLICATES_STATE,
       notesState: INITIAL_NOTES_STATE,
       operations: createOperationsState(),
+      dismissedOperationIds: new Set(),
+      answeredSpaceShortfalls: new Set(),
       interruptedTransfers: [],
     },
     ui: {
