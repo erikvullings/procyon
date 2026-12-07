@@ -1840,15 +1840,26 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   };
 
   const globalKeydownHandlerContext: GlobalKeydownContext = {
-    getCommandPaletteOpen: () => isOverlayOpen(shellState, 'commandPalette'),
-    getPlatform: () => ui(shellState).platform,
-    getKeybindingRuntime: () => ui(shellState).keybindingRuntime,
-    getCurrentSettings: () => ui(shellState).currentSettings,
-    getWorkspace: () => ui(shellState).workspace,
-    getSelections: () => shellState.selections,
-    getDirectories: () => shellState.directories,
-    getRegisteredActions: actionsWiring.keybindingActions,
-    getPlugins: () => shellState.plugins,
+    state: () => ({
+      commandPaletteOpen: isOverlayOpen(shellState, 'commandPalette'),
+      platform: ui(shellState).platform,
+      keybindingRuntime: ui(shellState).keybindingRuntime,
+      currentSettings: ui(shellState).currentSettings,
+      workspace: ui(shellState).workspace,
+      selections: shellState.selections,
+      directories: shellState.directories,
+      get registeredActions() {
+        return actionsWiring.keybindingActions();
+      },
+      plugins: shellState.plugins,
+      findFilesOpen: panels(shellState).findFilesOpen,
+      archiveCreateRequest: shellState.dialogs.getState().archiveCreateRequest,
+      createDirectoryOpen: shellState.dialogs.getState().createDirectoryOpen,
+      createFileOpen: shellState.dialogs.getState().createFileOpen,
+      createLinkOpen: shellState.dialogs.getState().createLinkRequest !== undefined,
+      appState: shellState.appState,
+      shortcutsHelpOpen: isOverlayOpen(shellState, 'shortcutsHelp'),
+    }),
     collectIntoBasketIfVisible: () => {
       const currentWorkspace = ui(shellState).workspace;
       if (!basketWiring.basketVisible()) return false;
@@ -1870,23 +1881,16 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     },
     prepareFileOperationEntries: basketWiring.prepareFileOperationEntries,
     clipboard: miscWiring.clipboard,
-    getFindFilesOpen: () => panels(shellState).findFilesOpen,
     getViewer: (paneId) => {
       const tabId = ui(shellState).workspace?.panesById[paneId]?.activeTabId;
       return tabId === undefined ? undefined : shellState.viewerByTab.get(tabKey(paneId, tabId));
     },
     stepGallery: (paneId, delta) => previewWiring.stepGallery(shellState.client, paneId, delta),
     closeViewer: (paneId) => previewWiring.closeViewer(paneId),
-    getArchiveCreateRequest: () => shellState.dialogs.getState().archiveCreateRequest,
-    getCreateDirectoryOpen: () => shellState.dialogs.getState().createDirectoryOpen,
-    getCreateFileOpen: () => shellState.dialogs.getState().createFileOpen,
-    getCreateLinkOpen: () => shellState.dialogs.getState().createLinkRequest !== undefined,
-    getAppState: () => shellState.appState,
     getLastQuickFilterQuery: (paneId) =>
       shellState.lastQuickFilterQueryByTabKey.get(activeTabKey(paneId)),
-    getShortcutsHelpOpen: () => isOverlayOpen(shellState, 'shortcutsHelp'),
-    setCommandPaletteOpen: (open) => {
-      setOverlay(shellState, 'commandPalette', open);
+    setOverlay: (id, open) => {
+      setOverlay(shellState, id, open);
     },
     setClipboardMessage: (msg) => {
       setRequest(shellState, 'clipboardMessage', msg);
@@ -1945,12 +1949,6 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           setUi(shellState, 'workspace', next);
         },
       ).catch(() => undefined);
-    },
-    setConnectionsManagerOpen: (open) => {
-      setOverlay(shellState, 'connectionsManager', open);
-    },
-    setShortcutsHelpOpen: (open) => {
-      setOverlay(shellState, 'shortcutsHelp', open);
     },
     getTabController: () => shellState.tabController,
     getOpsController: () => shellState.opsController,
@@ -2336,12 +2334,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   };
 
   const comparisonControllerContext: ComparisonControllerContext = {
-    getState: () => panels(shellState).comparisonState,
+    state: () => ({
+      comparison: panels(shellState).comparisonState,
+      workspace: ui(shellState).workspace,
+      client: shellState.client,
+    }),
     setState: (next) => {
       setPanel(shellState, 'comparisonState', next);
     },
-    getWorkspace: () => ui(shellState).workspace,
-    getClient: () => shellState.client,
     redraw: () => m.redraw(),
   };
 

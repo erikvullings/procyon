@@ -64,19 +64,31 @@ type InitialSearch = {
   readonly wholeWord: boolean;
 };
 
+/** The live values the keyboard handler reads; read through `state()` at the moment of use. */
+export interface GlobalKeydownState {
+  readonly commandPaletteOpen: boolean;
+  readonly platform: SelectionPlatform;
+  readonly keybindingRuntime: KeybindingRuntime;
+  readonly currentSettings: Settings | undefined;
+  readonly workspace: WorkspaceProjection | undefined;
+  readonly selections: Map<string, SelectionState>;
+  readonly directories: Map<string, PaneDirectoryView>;
+  readonly registeredActions: readonly ActionDescriptor[];
+  readonly plugins: readonly PluginDescriptor[];
+  readonly findFilesOpen: boolean;
+  readonly archiveCreateRequest: ArchiveCreateRequest | undefined;
+  readonly createDirectoryOpen: boolean;
+  readonly createFileOpen: boolean;
+  readonly createLinkOpen: boolean;
+  readonly appState: AppState | undefined;
+  readonly shortcutsHelpOpen: boolean;
+}
+
+export type KeydownOverlayId = 'commandPalette' | 'connectionsManager' | 'shortcutsHelp';
+
 export interface GlobalKeydownContext {
-  // State getters
-  getCommandPaletteOpen(): boolean;
-  getPlatform(): SelectionPlatform;
-  getKeybindingRuntime(): KeybindingRuntime;
-  getCurrentSettings(): Settings | undefined;
-  getWorkspace(): WorkspaceProjection | undefined;
-  getSelections(): Map<string, SelectionState>;
-  getDirectories(): Map<string, PaneDirectoryView>;
-  getRegisteredActions(): readonly ActionDescriptor[];
-  getPlugins(): readonly PluginDescriptor[];
+  state(): GlobalKeydownState;
   clipboard(): ClipboardState;
-  getFindFilesOpen(): boolean;
   getViewer(paneId: PaneId):
     | {
         readonly controller: FileViewerController;
@@ -84,17 +96,11 @@ export interface GlobalKeydownContext {
         state: FileViewerState;
       }
     | undefined;
-  getArchiveCreateRequest(): ArchiveCreateRequest | undefined;
-  getCreateDirectoryOpen(): boolean;
-  getCreateFileOpen(): boolean;
-  getCreateLinkOpen(): boolean;
-  getAppState(): AppState | undefined;
   /** Last non-empty Quick Filter query committed on this pane's active tab (Ctrl+Shift+S). */
   getLastQuickFilterQuery(paneId: PaneId): string | undefined;
-  getShortcutsHelpOpen(): boolean;
 
   // State setters
-  setCommandPaletteOpen(open: boolean): void;
+  setOverlay(id: KeydownOverlayId, open: boolean): void;
   setClipboardMessage(msg: string | undefined): void;
   setArchiveCreateRequest(req: ArchiveCreateRequest | undefined): void;
   /** Flips the pane's open media viewer to the previous/next item of its folder (task 0311). */
@@ -109,8 +115,6 @@ export interface GlobalKeydownContext {
   setQuickFilterOpen(key: string, open: boolean): void;
   /** Sets (`query` defined) or clears (`query` undefined) the active tab's committed Quick Filter. */
   setActiveTabQuickFilter(paneId: PaneId, query: string | undefined): void;
-  setConnectionsManagerOpen(open: boolean): void;
-  setShortcutsHelpOpen(open: boolean): void;
 
   // Controller accessors
   getTabController(): TabController;
@@ -332,11 +336,11 @@ function cursorFolder(
   const active = context.activeDirectory();
   if (active === undefined) return undefined;
   const key = context.activeTabKey(active.paneId);
-  const cursorEntryId = context.getSelections().get(key)?.cursorEntryId;
+  const cursorEntryId = context.state().selections.get(key)?.cursorEntryId;
   if (cursorEntryId === undefined || isParentEntry(cursorEntryId)) return undefined;
   const entry = context
-    .getDirectories()
-    .get(key)
+    .state()
+    .directories.get(key)
     ?.entries.find((candidate) => candidate.id === cursorEntryId);
   return entry?.kind === 'directory' ? { paneId: active.paneId, entry } : undefined;
 }
@@ -349,16 +353,16 @@ function resolveViewTarget(context: GlobalKeydownContext):
       readonly initialPage?: number;
     }
   | undefined {
-  const workspace = context.getWorkspace();
+  const workspace = context.state().workspace;
   const active = context.activeDirectory();
   const selection =
     active === undefined
       ? undefined
-      : context.getSelections().get(context.activeTabKey(active.paneId));
+      : context.state().selections.get(context.activeTabKey(active.paneId));
   const directory =
     active === undefined
       ? undefined
-      : context.getDirectories().get(context.activeTabKey(active.paneId));
+      : context.state().directories.get(context.activeTabKey(active.paneId));
   const viewEntry =
     selection?.cursorEntryId === undefined
       ? undefined
@@ -397,7 +401,7 @@ function resolveViewTarget(context: GlobalKeydownContext):
 function findOpenViewer(
   context: GlobalKeydownContext,
 ): ReturnType<GlobalKeydownContext['getViewer']> {
-  const workspace = context.getWorkspace();
+  const workspace = context.state().workspace;
   if (workspace === undefined) return undefined;
   for (const paneId of workspace.paneOrder) {
     const viewer = context.getViewer(paneId);
@@ -410,7 +414,7 @@ function findOpenViewer(
  * `focusViewer`/`scrollViewer` (which act on a specific pane's DOM) rather than just the
  * viewer's own state/controller. */
 function findOpenViewerPaneId(context: GlobalKeydownContext): PaneId | undefined {
-  const workspace = context.getWorkspace();
+  const workspace = context.state().workspace;
   if (workspace === undefined) return undefined;
   for (const paneId of workspace.paneOrder) {
     if (context.getViewer(paneId) !== undefined) return paneId;
@@ -492,7 +496,7 @@ const EARLY_KEYDOWN_ROUTES = [
   {
     id: 'terminal-toggle',
     tryHandle: (context, event) => {
-      if (!isTerminalToggleShortcut(event, context.getKeybindingRuntime())) return false;
+      if (!isTerminalToggleShortcut(event, context.state().keybindingRuntime)) return false;
       event.preventDefault();
       context.toggleTerminal();
       context.redraw();
@@ -522,7 +526,7 @@ const EARLY_KEYDOWN_ROUTES = [
   {
     id: 'command-palette-blocker',
     tryHandle: (context) => {
-      if (context.getCommandPaletteOpen()) return;
+      if (context.state().commandPaletteOpen) return;
       return false;
     },
   },
@@ -530,13 +534,13 @@ const EARLY_KEYDOWN_ROUTES = [
     id: 'command-palette-open',
     tryHandle: (context, event) => {
       if (
-        !hasPrimaryModifier(event, context.getPlatform()) ||
+        !hasPrimaryModifier(event, context.state().platform) ||
         event.altKey ||
         event.key.toLowerCase() !== 'p'
       )
         return false;
       event.preventDefault();
-      context.setCommandPaletteOpen(true);
+      context.setOverlay('commandPalette', true);
       context.redraw();
       return true;
     },
@@ -547,7 +551,7 @@ const EARLY_KEYDOWN_ROUTES = [
       // Cmd+, (Ctrl+, elsewhere) opens Settings - the standard desktop-app "Preferences" shortcut,
       // same treatment as Ctrl+P above (a pure UI toggle with no backend action, so it's
       // special-cased here rather than routed through the action registry/`dispatchKeybinding`).
-      if (!hasPrimaryModifier(event, context.getPlatform()) || event.altKey || event.key !== ',')
+      if (!hasPrimaryModifier(event, context.state().platform) || event.altKey || event.key !== ',')
         return false;
       event.preventDefault();
       context.openSettingsDialog();
@@ -732,7 +736,7 @@ const ACTION_KEYDOWN_ROUTES = [
     id: 'viewer-search-focus',
     tryHandle: (context, event) => {
       if (
-        hasPrimaryModifier(event, context.getPlatform()) &&
+        hasPrimaryModifier(event, context.state().platform) &&
         !event.altKey &&
         event.key.toLowerCase() === 'f' &&
         isWithinViewer(event.target)
@@ -767,7 +771,8 @@ const ACTION_KEYDOWN_ROUTES = [
     tryHandle: (context, event) => {
       if (
         !event.altKey &&
-        ((!event.ctrlKey && !event.metaKey) || hasPrimaryModifier(event, context.getPlatform())) &&
+        ((!event.ctrlKey && !event.metaKey) ||
+          hasPrimaryModifier(event, context.state().platform)) &&
         isViewerNavigationTarget(event.target) &&
         (event.key === '+' || event.key === '=' || event.key === '-')
       ) {
@@ -851,11 +856,11 @@ const ACTION_KEYDOWN_ROUTES = [
         const selection =
           active === undefined
             ? undefined
-            : context.getSelections().get(context.activeTabKey(active.paneId));
+            : context.state().selections.get(context.activeTabKey(active.paneId));
         const directory =
           active === undefined
             ? undefined
-            : context.getDirectories().get(context.activeTabKey(active.paneId));
+            : context.state().directories.get(context.activeTabKey(active.paneId));
         const cursorEntry =
           selection?.cursorEntryId === undefined
             ? undefined
@@ -909,7 +914,7 @@ const ACTION_KEYDOWN_ROUTES = [
     tryHandle: (context, event, state) => {
       if (state.dispatchedAction === 'core.favourites') {
         event.preventDefault();
-        context.setCommandPaletteOpen(true);
+        context.setOverlay('commandPalette', true);
         context.redraw();
         return;
       }
@@ -921,7 +926,7 @@ const ACTION_KEYDOWN_ROUTES = [
     tryHandle: (context, event, state) => {
       if (state.dispatchedAction?.startsWith('core.favourite.')) {
         const index = Number(state.dispatchedAction.slice('core.favourite.'.length));
-        const favourite = context.getCurrentSettings()?.favouriteLocations[index];
+        const favourite = context.state().currentSettings?.favouriteLocations[index];
         const active = context.activeDirectory();
         if (favourite !== undefined && active !== undefined) {
           event.preventDefault();
@@ -936,7 +941,7 @@ const ACTION_KEYDOWN_ROUTES = [
     id: 'primary-modifier',
     tryHandle: (context, event) => {
       if (isFileClipboardPassthrough(event)) {
-        if (!hasPrimaryModifier(event, context.getPlatform()) || event.altKey) return false;
+        if (!hasPrimaryModifier(event, context.state().platform) || event.altKey) return false;
         const key = event.key.toLowerCase();
         const sources = context.selectedLocations();
         // Nothing selected in the input and no files to copy: swallow the chord rather than
@@ -954,7 +959,7 @@ const ACTION_KEYDOWN_ROUTES = [
       }
       if (
         !isEditableEvent(event) &&
-        hasPrimaryModifier(event, context.getPlatform()) &&
+        hasPrimaryModifier(event, context.state().platform) &&
         !event.altKey
       ) {
         const key = event.key.toLowerCase();
@@ -1027,18 +1032,18 @@ const ACTION_KEYDOWN_ROUTES = [
         const selection =
           active === undefined
             ? undefined
-            : context.getSelections().get(context.activeTabKey(active.paneId));
+            : context.state().selections.get(context.activeTabKey(active.paneId));
         const directory =
           active === undefined
             ? undefined
-            : context.getDirectories().get(context.activeTabKey(active.paneId));
+            : context.state().directories.get(context.activeTabKey(active.paneId));
         const selected = getSelectedEntriesOrCursor(selection, directory?.entries ?? []);
-        const workspace = context.getWorkspace();
+        const workspace = context.state().workspace;
         const otherPaneId = workspace?.paneOrder.find((paneId) => paneId !== active?.paneId);
         const destination =
           otherPaneId === undefined
             ? undefined
-            : context.getDirectories().get(context.activeTabKey(otherPaneId))?.location;
+            : context.state().directories.get(context.activeTabKey(otherPaneId))?.location;
         if (active !== undefined && selected.length > 0 && destination !== undefined) {
           event.preventDefault();
           prepareFileOperationEntries(context, active.paneId, selected, (entries) => {
@@ -1061,11 +1066,11 @@ const ACTION_KEYDOWN_ROUTES = [
         const selection =
           active === undefined
             ? undefined
-            : context.getSelections().get(context.activeTabKey(active.paneId));
+            : context.state().selections.get(context.activeTabKey(active.paneId));
         const directory =
           active === undefined
             ? undefined
-            : context.getDirectories().get(context.activeTabKey(active.paneId));
+            : context.state().directories.get(context.activeTabKey(active.paneId));
         const selected = getSelectedEntriesOrCursor(selection, directory?.entries ?? []);
         if (selected.length > 0 && directory?.location !== undefined) {
           event.preventDefault();
@@ -1088,11 +1093,11 @@ const ACTION_KEYDOWN_ROUTES = [
         const selection =
           active === undefined
             ? undefined
-            : context.getSelections().get(context.activeTabKey(active.paneId));
+            : context.state().selections.get(context.activeTabKey(active.paneId));
         const directory =
           active === undefined
             ? undefined
-            : context.getDirectories().get(context.activeTabKey(active.paneId));
+            : context.state().directories.get(context.activeTabKey(active.paneId));
         const selected = getSelectedEntriesOrCursor(selection, directory?.entries ?? []);
         if (selected.length > 0 && directory?.location !== undefined) {
           event.preventDefault();
@@ -1115,11 +1120,11 @@ const ACTION_KEYDOWN_ROUTES = [
         const selection =
           active === undefined
             ? undefined
-            : context.getSelections().get(context.activeTabKey(active.paneId));
+            : context.state().selections.get(context.activeTabKey(active.paneId));
         const directory =
           active === undefined
             ? undefined
-            : context.getDirectories().get(context.activeTabKey(active.paneId));
+            : context.state().directories.get(context.activeTabKey(active.paneId));
         const cursor = selection?.cursorEntryId;
         const selected = directory?.entries.filter((entry) => entry.id === cursor);
         const selectedEntry = selected?.length === 1 ? selected[0] : undefined;
@@ -1143,18 +1148,18 @@ const ACTION_KEYDOWN_ROUTES = [
         const selection =
           active === undefined
             ? undefined
-            : context.getSelections().get(context.activeTabKey(active.paneId));
+            : context.state().selections.get(context.activeTabKey(active.paneId));
         const directory =
           active === undefined
             ? undefined
-            : context.getDirectories().get(context.activeTabKey(active.paneId));
+            : context.state().directories.get(context.activeTabKey(active.paneId));
         const selected = getSelectedEntriesOrCursor(selection, directory?.entries ?? []);
-        const workspace = context.getWorkspace();
+        const workspace = context.state().workspace;
         const otherPaneId = workspace?.paneOrder.find((paneId) => paneId !== active?.paneId);
         const destination =
           otherPaneId === undefined
             ? undefined
-            : context.getDirectories().get(context.activeTabKey(otherPaneId))?.location;
+            : context.state().directories.get(context.activeTabKey(otherPaneId))?.location;
         if (active !== undefined && selected.length > 0 && destination !== undefined) {
           event.preventDefault();
           prepareFileOperationEntries(context, active.paneId, selected, (entries) => {
@@ -1177,11 +1182,11 @@ const ACTION_KEYDOWN_ROUTES = [
         const selection =
           active === undefined
             ? undefined
-            : context.getSelections().get(context.activeTabKey(active.paneId));
+            : context.state().selections.get(context.activeTabKey(active.paneId));
         const directory =
           active === undefined
             ? undefined
-            : context.getDirectories().get(context.activeTabKey(active.paneId));
+            : context.state().directories.get(context.activeTabKey(active.paneId));
         const selected = getSelectedEntriesOrCursor(selection, directory?.entries ?? []);
         if (active !== undefined && selected.length > 0) {
           event.preventDefault();
@@ -1194,7 +1199,7 @@ const ACTION_KEYDOWN_ROUTES = [
                 .getOpsController()
                 .delete(
                   locations,
-                  context.getCurrentSettings()?.confirmPermanentDelete === false,
+                  context.state().currentSettings?.confirmPermanentDelete === false,
                   false,
                 );
             }
@@ -1213,18 +1218,18 @@ const ACTION_KEYDOWN_ROUTES = [
         const selection =
           active === undefined
             ? undefined
-            : context.getSelections().get(context.activeTabKey(active.paneId));
+            : context.state().selections.get(context.activeTabKey(active.paneId));
         const directory =
           active === undefined
             ? undefined
-            : context.getDirectories().get(context.activeTabKey(active.paneId));
+            : context.state().directories.get(context.activeTabKey(active.paneId));
         const selected = getSelectedEntriesOrCursor(selection, directory?.entries ?? []);
         if (active !== undefined && selected.length > 0) {
           event.preventDefault();
           prepareFileOperationEntries(context, active.paneId, selected, (entries) => {
             void context.getOpsController().delete(
               entries.map((entry) => entry.location),
-              context.getCurrentSettings()?.confirmPermanentDelete === false,
+              context.state().currentSettings?.confirmPermanentDelete === false,
               false,
             );
           });
@@ -1239,7 +1244,7 @@ const ACTION_KEYDOWN_ROUTES = [
     tryHandle: (context, event, state) => {
       if (
         state.dispatchedAction === 'core.createDirectory' &&
-        !context.getCreateDirectoryOpen() &&
+        !context.state().createDirectoryOpen &&
         context.activeDirectory() !== undefined
       ) {
         event.preventDefault();
@@ -1274,7 +1279,7 @@ const ACTION_KEYDOWN_ROUTES = [
   {
     id: 'core.findFiles',
     tryHandle: (context, event, state) => {
-      if (state.dispatchedAction === 'core.findFiles' && !context.getFindFilesOpen()) {
+      if (state.dispatchedAction === 'core.findFiles' && !context.state().findFilesOpen) {
         const active = context.activeDirectory();
         if (active === undefined) return;
         event.preventDefault();
@@ -1312,10 +1317,10 @@ const ACTION_KEYDOWN_ROUTES = [
         event.preventDefault();
         const key = context.activeTabKey(active.paneId);
         context.setQuickFilterOpen(key, true);
-        const appState = context.getAppState();
+        const appState = context.state().appState;
         if (appState === undefined) return;
         if (!(key in (appState?.quickFilterDrafts.byTabKey ?? {}))) {
-          const workspace = context.getWorkspace();
+          const workspace = context.state().workspace;
           const pane = workspace?.panesById[active.paneId];
           const tab = pane?.tabsById[pane.activeTabId];
           context.setAppState(
@@ -1348,7 +1353,7 @@ const ACTION_KEYDOWN_ROUTES = [
     id: 'core.switchPane',
     tryHandle: (context, event, state) => {
       if (state.dispatchedAction === 'core.switchPane') {
-        const workspace = context.getWorkspace();
+        const workspace = context.state().workspace;
         if (workspace === undefined) return;
         event.preventDefault();
         const paneOrder = workspace.paneOrder;
@@ -1370,7 +1375,7 @@ const ACTION_KEYDOWN_ROUTES = [
     id: 'core.closeTab',
     tryHandle: (context, event, state) => {
       if (state.dispatchedAction === 'core.closeTab') {
-        const workspace = context.getWorkspace();
+        const workspace = context.state().workspace;
         if (workspace === undefined) return;
         const paneId = workspace.activePaneId;
         const pane = workspace.panesById[paneId];
@@ -1389,7 +1394,7 @@ const ACTION_KEYDOWN_ROUTES = [
         state.dispatchedAction === 'core.nextTab' ||
         state.dispatchedAction === 'core.previousTab'
       ) {
-        const workspace = context.getWorkspace();
+        const workspace = context.state().workspace;
         if (workspace === undefined) return;
         event.preventDefault();
         context
@@ -1404,7 +1409,7 @@ const ACTION_KEYDOWN_ROUTES = [
     id: 'core.reopenClosedTab',
     tryHandle: (context, event, state) => {
       if (state.dispatchedAction === 'core.reopenClosedTab') {
-        const workspace = context.getWorkspace();
+        const workspace = context.state().workspace;
         if (workspace === undefined) return;
         event.preventDefault();
         context.getTabController().reopenClosedTab(workspace.activePaneId);
@@ -1436,8 +1441,8 @@ const ACTION_KEYDOWN_ROUTES = [
         const active = context.activeDirectory();
         if (active === undefined) return;
         const key = context.activeTabKey(active.paneId);
-        const selection = context.getSelections().get(key);
-        const directory = context.getDirectories().get(key);
+        const selection = context.state().selections.get(key);
+        const directory = context.state().directories.get(key);
         const cursorEntry = directory?.entries.find(
           (entry) => entry.id === selection?.cursorEntryId,
         );
@@ -1447,7 +1452,7 @@ const ACTION_KEYDOWN_ROUTES = [
           isParentEntry(cursorEntry.id)
         )
           return;
-        const workspace = context.getWorkspace();
+        const workspace = context.state().workspace;
         const targetPaneId =
           state.dispatchedAction === 'core.openInNewTabOtherPane'
             ? workspace?.paneOrder.find((paneId) => paneId !== active.paneId)
@@ -1466,7 +1471,7 @@ const ACTION_KEYDOWN_ROUTES = [
       if (state.dispatchedAction === 'core.duplicateLocationToOtherPane') {
         const active = context.activeDirectory();
         if (active === undefined) return;
-        const workspace = context.getWorkspace();
+        const workspace = context.state().workspace;
         const otherPaneId = workspace?.paneOrder.find((paneId) => paneId !== active.paneId);
         if (otherPaneId === undefined) return;
         event.preventDefault();
@@ -1557,12 +1562,12 @@ const ACTION_KEYDOWN_ROUTES = [
     id: 'core.swapPanes',
     tryHandle: (context, event, state) => {
       if (state.dispatchedAction === 'core.swapPanes') {
-        const workspace = context.getWorkspace();
+        const workspace = context.state().workspace;
         if (workspace === undefined || workspace.paneOrder.length < 2) return;
         const [paneAId, paneBId] = workspace.paneOrder;
         if (paneAId === undefined || paneBId === undefined) return;
-        const locationA = context.getDirectories().get(context.activeTabKey(paneAId))?.location;
-        const locationB = context.getDirectories().get(context.activeTabKey(paneBId))?.location;
+        const locationA = context.state().directories.get(context.activeTabKey(paneAId))?.location;
+        const locationB = context.state().directories.get(context.activeTabKey(paneBId))?.location;
         if (locationA === undefined || locationB === undefined) return;
         event.preventDefault();
         void context.getNavigation().navigate(paneAId, locationB);
@@ -1576,7 +1581,7 @@ const ACTION_KEYDOWN_ROUTES = [
     id: 'core.swapPaneTabs',
     tryHandle: (context, event, state) => {
       if (state.dispatchedAction === 'core.swapPaneTabs') {
-        const workspace = context.getWorkspace();
+        const workspace = context.state().workspace;
         if (workspace === undefined || workspace.paneOrder.length < 2) return;
         const [paneAId, paneBId] = workspace.paneOrder;
         if (paneAId === undefined || paneBId === undefined) return;
@@ -1591,7 +1596,7 @@ const ACTION_KEYDOWN_ROUTES = [
     id: 'core.closeAllTabs',
     tryHandle: (context, event, state) => {
       if (state.dispatchedAction === 'core.closeAllTabs') {
-        const workspace = context.getWorkspace();
+        const workspace = context.state().workspace;
         if (workspace === undefined) return;
         event.preventDefault();
         context.getTabController().closeAllTabs(workspace.activePaneId);
@@ -1605,7 +1610,7 @@ const ACTION_KEYDOWN_ROUTES = [
     tryHandle: (context, event, state) => {
       if (state.dispatchedAction === 'core.newConnection') {
         event.preventDefault();
-        context.setConnectionsManagerOpen(true);
+        context.setOverlay('connectionsManager', true);
         context.redraw();
         return;
       }
@@ -1663,7 +1668,7 @@ const ACTION_KEYDOWN_ROUTES = [
     tryHandle: (context, event, state) => {
       if (
         state.dispatchedAction === 'core.createFile' &&
-        !context.getCreateFileOpen() &&
+        !context.state().createFileOpen &&
         context.activeDirectory() !== undefined
       ) {
         event.preventDefault();
@@ -1677,21 +1682,22 @@ const ACTION_KEYDOWN_ROUTES = [
   {
     id: 'core.createLink',
     tryHandle: (context, event, state) => {
-      if (state.dispatchedAction !== 'core.createLink' || context.getCreateLinkOpen()) return false;
+      if (state.dispatchedAction !== 'core.createLink' || context.state().createLinkOpen)
+        return false;
       const active = context.activeDirectory();
       if (active === undefined) return;
       const key = context.activeTabKey(active.paneId);
-      const directory = context.getDirectories().get(key);
+      const directory = context.state().directories.get(key);
       const selected = getSelectedEntriesOrCursor(
-        context.getSelections().get(key),
+        context.state().selections.get(key),
         directory?.entries ?? [],
       );
       const target = selected.length === 1 ? selected[0] : undefined;
-      const otherPaneId = context.getWorkspace()?.paneOrder.find((id) => id !== active.paneId);
+      const otherPaneId = context.state().workspace?.paneOrder.find((id) => id !== active.paneId);
       const destination =
         (otherPaneId === undefined
           ? undefined
-          : context.getDirectories().get(context.activeTabKey(otherPaneId))?.location) ??
+          : context.state().directories.get(context.activeTabKey(otherPaneId))?.location) ??
         directory?.location;
       if (target === undefined || destination === undefined) return;
       event.preventDefault();
@@ -1742,7 +1748,7 @@ const ACTION_KEYDOWN_ROUTES = [
     id: 'core.quit',
     tryHandle: (context, event, state) => {
       if (state.dispatchedAction === 'core.quit') {
-        if (context.getKeybindingRuntime() !== 'desktop') return;
+        if (context.state().keybindingRuntime !== 'desktop') return;
         event.preventDefault();
         context.quitApplication();
         return;
@@ -1755,7 +1761,7 @@ const ACTION_KEYDOWN_ROUTES = [
     tryHandle: (context, event, state) => {
       if (state.dispatchedAction === 'core.showShortcutsHelp') {
         event.preventDefault();
-        context.setShortcutsHelpOpen(true);
+        context.setOverlay('shortcutsHelp', true);
         context.redraw();
         return;
       }
@@ -1771,7 +1777,7 @@ const ACTION_KEYDOWN_ROUTES = [
         // Alt+Space/arrow-key paging below): F3 pressed again while the viewer sits in the other,
         // inactive pane must fall through to `resolveViewTarget`/`openViewer`'s own toggle-close-
         // or-switch-file logic below, not hijack the keypress as "next match".
-        const workspace = context.getWorkspace();
+        const workspace = context.state().workspace;
         const activeViewer =
           workspace === undefined ? undefined : context.getViewer(workspace.activePaneId);
         if (activeViewer !== undefined) {
@@ -1822,11 +1828,11 @@ const ACTION_KEYDOWN_ROUTES = [
         const selection =
           active === undefined
             ? undefined
-            : context.getSelections().get(context.activeTabKey(active.paneId));
+            : context.state().selections.get(context.activeTabKey(active.paneId));
         const directory =
           active === undefined
             ? undefined
-            : context.getDirectories().get(context.activeTabKey(active.paneId));
+            : context.state().directories.get(context.activeTabKey(active.paneId));
         const cursorEntry =
           selection?.cursorEntryId === undefined
             ? undefined
@@ -1856,11 +1862,11 @@ const ACTION_KEYDOWN_ROUTES = [
         const selection =
           active === undefined
             ? undefined
-            : context.getSelections().get(context.activeTabKey(active.paneId));
+            : context.state().selections.get(context.activeTabKey(active.paneId));
         const directory =
           active === undefined
             ? undefined
-            : context.getDirectories().get(context.activeTabKey(active.paneId));
+            : context.state().directories.get(context.activeTabKey(active.paneId));
         const cursorEntry =
           selection?.cursorEntryId === undefined
             ? undefined
@@ -1882,14 +1888,14 @@ const ACTION_KEYDOWN_ROUTES = [
         const selection =
           active === undefined
             ? undefined
-            : context.getSelections().get(context.activeTabKey(active.paneId));
+            : context.state().selections.get(context.activeTabKey(active.paneId));
         const directory =
           active === undefined
             ? undefined
-            : context.getDirectories().get(context.activeTabKey(active.paneId));
+            : context.state().directories.get(context.activeTabKey(active.paneId));
         const selected = cursorOnlyEntry(selection, directory?.entries ?? []);
         const editEntry = selected?.length === 1 ? selected[0] : undefined;
-        const workspace = context.getWorkspace();
+        const workspace = context.state().workspace;
         const otherPaneId = workspace?.paneOrder.find((paneId) => paneId !== active?.paneId);
         if (
           editEntry?.kind === 'file' &&
@@ -1911,14 +1917,14 @@ const ACTION_KEYDOWN_ROUTES = [
       if (
         actionId === undefined ||
         !context
-          .getPlugins()
-          .some((plugin) => plugin.enabled && plugin.spaPanel?.actionId === actionId)
+          .state()
+          .plugins.some((plugin) => plugin.enabled && plugin.spaPanel?.actionId === actionId)
       )
         return false;
       event.preventDefault();
       if (
-        context.getRegisteredActions().find((action) => action.id === actionId)?.contextRequirements
-          .featureAvailable === false
+        context.state().registeredActions.find((action) => action.id === actionId)
+          ?.contextRequirements.featureAvailable === false
       ) {
         toast({ html: t('availability', 'notAvailableYet') });
         return;
@@ -1946,8 +1952,8 @@ const ACTION_KEYDOWN_ROUTES = [
     tryHandle: (context, event, state) => {
       if (state.dispatchedAction !== 'core.quickLook') return false;
       const action = context
-        .getRegisteredActions()
-        .find((candidate) => candidate.id === 'core.quickLook');
+        .state()
+        .registeredActions.find((candidate) => candidate.id === 'core.quickLook');
       event.preventDefault();
       if (action?.contextRequirements.featureAvailable === false) {
         toast({ html: t('availability', 'browserUnavailable', { action: action.title }) });
@@ -1955,8 +1961,8 @@ const ACTION_KEYDOWN_ROUTES = [
       }
       const active = context.activeDirectory();
       if (active === undefined) return;
-      const selection = context.getSelections().get(context.activeTabKey(active.paneId));
-      const entries = context.getDirectories().get(context.activeTabKey(active.paneId))?.entries;
+      const selection = context.state().selections.get(context.activeTabKey(active.paneId));
+      const entries = context.state().directories.get(context.activeTabKey(active.paneId))?.entries;
       const selected = cursorOnlyEntry(selection, entries ?? []);
       const entry = selected?.length === 1 ? selected[0] : undefined;
       const parameters = context.platformActionParameters(
@@ -1987,7 +1993,7 @@ const ACTION_KEYDOWN_ROUTES = [
         viewActionId === 'core.edit' ||
         viewActionId === 'core.openWith'
       ) {
-        const registeredActions = context.getRegisteredActions();
+        const registeredActions = context.state().registeredActions;
         const action = registeredActions.find((candidate) => candidate.id === viewActionId);
         // `core.view` itself is never permanently gated (task 0088: its in-app viewer works on
         // every host), but every path that reaches this block dispatches the OS-open fallback
@@ -2014,11 +2020,11 @@ const ACTION_KEYDOWN_ROUTES = [
         const selection =
           active === undefined
             ? undefined
-            : context.getSelections().get(context.activeTabKey(active.paneId));
+            : context.state().selections.get(context.activeTabKey(active.paneId));
         const directory =
           active === undefined
             ? undefined
-            : context.getDirectories().get(context.activeTabKey(active.paneId));
+            : context.state().directories.get(context.activeTabKey(active.paneId));
         const selected = cursorOnlyEntry(selection, directory?.entries ?? []);
         const parameters = context.platformActionParameters(
           viewActionId,
@@ -2086,11 +2092,11 @@ export function dispatchGlobalKeydown(
     event,
     {
       scope: isEditableEvent(event) ? 'pathInput' : 'table',
-      platform: context.getPlatform(),
-      runtime: context.getKeybindingRuntime(),
+      platform: context.state().platform,
+      runtime: context.state().keybindingRuntime,
     },
     context.actionsWithFavourites(),
-    context.getCurrentSettings()?.keybindings ?? {},
+    context.state().currentSettings?.keybindings ?? {},
   );
   if (
     !isEditableEvent(event) &&
@@ -2099,7 +2105,9 @@ export function dispatchGlobalKeydown(
     !event.metaKey &&
     (event.key === 'F8' || event.key === 'Delete')
   ) {
-    const trashAction = context.getRegisteredActions().find((action) => action.id === 'core.trash');
+    const trashAction = context
+      .state()
+      .registeredActions.find((action) => action.id === 'core.trash');
     const trashAvailable =
       trashAction !== undefined && trashAction.contextRequirements.featureAvailable !== false;
     if (event.shiftKey) {
@@ -2153,7 +2161,7 @@ async function pasteIntoActiveDirectory(context: GlobalKeydownContext): Promise<
   const directory =
     active === undefined
       ? undefined
-      : context.getDirectories().get(context.activeTabKey(active.paneId));
+      : context.state().directories.get(context.activeTabKey(active.paneId));
   const target =
     active === undefined || directory === undefined
       ? undefined
