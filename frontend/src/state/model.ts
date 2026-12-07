@@ -15,6 +15,7 @@ import {
 import type { FileDiffRequest } from '../features/file-diff/file-diff-dialog';
 import type { ConvertGeoRequest } from '../features/geo/convert-geo-dialog';
 import type { MinifyGeoRequest } from '../features/geo/minify-geo-dialog';
+import { type ImageMapState, INITIAL_IMAGE_MAP_STATE } from '../features/image-map/image-map-state';
 import type { EditImageMetadataRequest } from '../features/image-metadata/edit-image-metadata-dialog';
 import {
   INITIAL_LINK_DOCTOR_STATE,
@@ -247,6 +248,7 @@ export interface PanelsState {
   readonly linkDoctorState: LinkDoctorState;
   readonly musicDuplicatesState: MusicDuplicatesState;
   readonly notesState: NotesState;
+  readonly imageMapState: ImageMapState;
   /** The operations centre: running and finished operations, failures and dismissals. */
   readonly operations: OperationCentreState;
   /** Finished operations the person dismissed from the centre (persisted by the shell). */
@@ -374,6 +376,7 @@ export function createInitialAppState(kind: RuntimeKind): AppState {
       linkDoctorState: INITIAL_LINK_DOCTOR_STATE,
       musicDuplicatesState: INITIAL_MUSIC_DUPLICATES_STATE,
       notesState: INITIAL_NOTES_STATE,
+      imageMapState: INITIAL_IMAGE_MAP_STATE,
       operations: createOperationsState(),
       dismissedOperationIds: new Set(),
       answeredSpaceShortfalls: new Set(),

@@ -35,7 +35,6 @@ import type { EntryFormatSettings } from '../features/entry-formatting/entry-for
 import type { GitRepositoryLoader } from '../features/git/git-repository-loader';
 import type { ImagePaneEntry } from '../features/image-generation/image-pane-state';
 import type { ImageMapController } from '../features/image-map/image-map-controller';
-import { type ImageMapState, INITIAL_IMAGE_MAP_STATE } from '../features/image-map/image-map-state';
 import type { LinkDoctorController } from '../features/link-doctor/link-doctor-controller';
 import type { MusicDuplicatesController } from '../features/music-duplicates/music-duplicates-controller';
 import type { NavigationController, PaneDirectoryView } from '../features/navigation/navigation';
@@ -343,7 +342,6 @@ export function createShellState(client: FileManagerClient) {
       panelPatch('dismissedOperationIds', loadDismissedOperationIds()),
     ) as AppState | undefined,
     playerController: undefined as unknown as PlayerController | undefined,
-    imageMapState: INITIAL_IMAGE_MAP_STATE as ImageMapState,
     imageMapController: undefined as unknown as ImageMapController | undefined,
     /** The pane whose folder feeds the open map panel; used to reveal and highlight entries. */
     imageMapPaneId: undefined as unknown as PaneId | undefined,

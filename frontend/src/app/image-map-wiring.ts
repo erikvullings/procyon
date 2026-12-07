@@ -17,7 +17,7 @@ import type {
   WorkspaceProjection,
 } from '../models';
 import { resolvedTheme } from '../utilities/resolved-theme';
-import { ui } from './panels';
+import { panels, setPanel, ui } from './panels';
 import { workspaceErrorMessage } from './shell-helpers';
 /** Sets up the imageMapWiring feature wiring and returns its functions. */
 import type { ShellState } from './shell-state';
@@ -73,7 +73,7 @@ export function createImageMapWiring(state: ShellState, core: ImageMapCore) {
     const tab = state.imageMapTab;
     const settings = ui(state).currentSettings;
     if (
-      !state.imageMapState.open ||
+      !panels(state).imageMapState.open ||
       state.imageMapController === undefined ||
       settings === undefined ||
       tab === undefined ||
@@ -84,7 +84,7 @@ export function createImageMapWiring(state: ShellState, core: ImageMapCore) {
     return {
       tabId: tab.tabId,
       content: m(ImageMapPanel, {
-        state: state.imageMapState,
+        state: panels(state).imageMapState,
         client: state.client,
         settings: settings.map,
         dark: resolvedTheme() === 'dark',
@@ -157,9 +157,9 @@ export function createImageMapWiring(state: ShellState, core: ImageMapCore) {
     state.imageMapController ??= createImageMapController({
       getClient: () => state.client,
       getOpsController: () => state.opsController,
-      getState: () => state.imageMapState,
+      getState: () => panels(state).imageMapState,
       setState: (next) => {
-        state.imageMapState = next;
+        setPanel(state, 'imageMapState', next);
       },
       toast: (message) => toast({ html: message }),
       redraw: () => m.redraw(),

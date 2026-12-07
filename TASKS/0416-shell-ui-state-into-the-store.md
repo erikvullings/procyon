@@ -62,21 +62,26 @@ tree; `oninit` re-keys it (`runtimePatch`) instead of replacing it.
   keybinding/runtime kind, platform, runtime capabilities, entry-format settings, tree sidebar state,
   drag session.
 
+### Slices 6-9 (done)
+
+- `ui.workspace`: the workspace projection, read once into a local per function (stale-after-await
+  sites re-read `ui(shellState).workspace`, e.g. the optimistic active-pane revert). Tests that build
+  bare shells use `app/test-app-state.ts` (`appStateWithWorkspace`).
+- `dismissedOperationIds`, `answeredSpaceShortfalls`, `unavailableLocations`: immutable Sets in the
+  tree; every change copies the Set. Dismissed ids load from storage in `createShellState`.
+- Confirmations: `requests.operationConfirmation` / `requests.permanentDelete` hold the payload; the
+  resolvers stay on `shellState` as `settleOperationConfirmation` / `settlePermanentDelete`.
+- `panels.imageMapState`.
+
 ## Agent Notes
 
-- Status: in progress. `shellState` went from ~190 to 118 fields; slices 1-5 are in the tree.
-- Narrowing gotcha: `if (ui(s).x !== undefined) ui(s).x.y` does not narrow. Hoist
-  `const x = ui(s).x` first (done at every site; the view hoists once at its top).
-- NOT done, in order:
-  1. `workspace` (the projection, ~220 reads over 13 files, 77 type errors from narrowing when
-     migrated by script; attempted and reverted). Add it to `ShellUiState`, then hoist per function.
-  2. Keep-local candidates that still decide what is drawn: `unavailableLocations`,
-     `dismissedOperationIds`, `answeredSpaceShortfalls` (in-place mutated Sets), `imageMapState`,
-     `pendingOperationConfirmation` / `pendingPermanentDelete` (hold promise resolvers, allowed to
-     stay local), the per-tab Maps (`directories`, `selections`, `*ByTab`, `quickFilter*`,
-     `advancedFilters`, `filteredEntries`) which are per-tab derivation caches the ADR note allows.
-  3. Getter walls: the controller context objects in `app-shell.ts` (`getX: () => ...`,
-     `globalKeydownHandlerContext`) still exist and now read the tree through accessors. Replace
-     per controller with `state()` plus update/actions. Not started.
-- Full-suite note: under heavy machine load (load average ~28) timing tests (million-entry mock
-  directory, benchmarks, quick-filter, large-directory type-to-select) time out; they pass alone.
+- Status: in progress. `shellState` is down to 113 fields.
+- Not done:
+  1. Per-tab maps (`directories`, `selections`, `*ByTab`, `quickFilter*`, `advancedFilters`,
+     `filteredEntries`, `sortedEntries`, ...): left local as per-tab derivation caches the ADR 0007
+     note allows; moving them is a judgement call, not started.
+  2. Getter walls: the controller context objects in `app-shell.ts` still use `getX: () => ...`
+     (now over the accessors). Not started.
+- Narrowing gotcha: `if (ui(s).x !== undefined) ui(s).x.y` does not narrow; hoist `const x = ui(s).x`.
+- Under heavy machine load timing tests (million-entry mock directory, benchmarks, quick-filter,
+  large-directory type-to-select) time out; they pass alone and on a quiet machine.
