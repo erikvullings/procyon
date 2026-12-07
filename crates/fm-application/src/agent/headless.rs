@@ -241,6 +241,9 @@ async fn run_session<G: ChatGenerator>(
         // Headless runs are evaluations and scripts, often against a throwaway endpoint: they
         // keep the device's friction statistics (task 0408) about the person's own sessions.
         friction: None,
+        // Nobody answers a headless approval by hand, so there is nothing to learn rules from
+        // (task 0409).
+        learned: None,
     };
     let changing = request.policy.mode != fm_agent::PermissionMode::Plan;
     let mut session = AgentSession::<NoteProposal>::open(
