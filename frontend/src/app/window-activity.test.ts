@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
 import { MockFileManagerClient } from '../api/client/mock-file-manager-client';
 import type { PaneId } from '../models';
 import { createShellState } from './shell-state';

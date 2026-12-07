@@ -1,32 +1,18 @@
 import m from 'mithril';
-
 import { toast } from 'mithril-materialized';
-
 import type { ChecksumState } from '../features/checksums/checksum-state';
-
 import { differingEntryIds } from '../features/comparison/comparison-state';
-
 import type { BackendEventContext } from '../features/events/backend-event-handler';
 import { summariseActiveOperations } from '../features/operations/operation-state';
-
 import { emptySelection, reduceSelection } from '../features/selection/selection';
-
 import { t } from '../i18n';
-
 import type { DirectoryDelta, Location, PaneId, WorkspaceProjection } from '../models';
-
 import { applyAppPatches, cacheContentMatchesPatch } from '../state';
-
 import type { createOperationsWiring } from './operations-wiring';
-
 import { setOverlay } from './overlays';
-
 import { environment, panels, setEnvironment, setPanel, ui } from './panels';
-
 import { setRequest } from './requests';
-
 import type { createSettingsWiring } from './settings-wiring';
-
 import type { ShellState } from './shell-state';
 
 /** What the backend-event context needs from the shell: its state, wirings and helpers. */

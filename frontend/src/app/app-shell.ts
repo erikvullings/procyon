@@ -1,11 +1,7 @@
 import m, { type FactoryComponent, type Vnode, type VnodeDOM } from 'mithril';
-
 import { IconButton, ThemeManager, toast } from 'mithril-materialized';
-
 import type { FileManagerClient } from '../api/client/file-manager-client';
-
 import { ApiError } from '../api/fetch-mutator';
-
 import {
   activityIcon,
   arrowLeftIcon,
@@ -31,99 +27,69 @@ import {
   themeMapIcon,
   trashIcon,
 } from '../components/tabler-icons';
-
 import { configureTooltipShortcuts, tooltip } from '../components/tooltip';
-
 import {
   type ActionCommandControllerContext,
   createActionCommandController,
 } from '../features/actions/action-command-controller';
-
 import { oppositePaneId } from '../features/assistant/assistant-tab-state';
-
 import {
   type ChecksumControllerContext,
   createChecksumController,
 } from '../features/checksums/checksum-controller';
-
 import {
   type ChecksumResultsViewAttrs,
   progressLabel,
 } from '../features/checksums/checksum-results-view';
-
 import { type ChecksumState, completesWhileAutoOpen } from '../features/checksums/checksum-state';
-
 import { duplicateProgressLabel } from '../features/checksums/duplicate-review-view';
-
 import { evaluateActionAvailability } from '../features/commands/availability';
-
 import {
   type ComparisonControllerContext,
   createComparisonController,
 } from '../features/comparison/comparison-controller';
-
 import type { AppDialogsContext } from '../features/dialogs/app-dialogs';
-
 import { DirectoryTree, type DirectoryTreeAttrs } from '../features/directory-tree/directory-tree';
-
 import {
   type DropModifiers,
   operationForDrop,
   validateDropTarget,
 } from '../features/drag-drop/drag-drop';
-
 import type { EntryFormatSettings } from '../features/entry-formatting/entry-formatting';
-
 import {
   type BackendEventContext,
   createBackendEventHandler,
 } from '../features/events/backend-event-handler';
-
 import { recordRecentLocation } from '../features/favourites/favourites';
-
 import {
   createGlobalKeydownHandler,
   type GlobalKeydownContext,
 } from '../features/keybindings/global-keydown-handler';
-
 import { createLinkDoctorController } from '../features/link-doctor/link-doctor-controller';
-
 import { LinkDoctorView } from '../features/link-doctor/link-doctor-view';
-
 import { createMusicDuplicatesController } from '../features/music-duplicates/music-duplicates-controller';
-
 import { MusicDuplicatesView } from '../features/music-duplicates/music-duplicates-view';
-
 import { replayEditCommand } from '../features/native-menu/edit-command';
-
 import type { NativeMenuDispatchContext } from '../features/native-menu/native-menu-dispatch';
-
 import { buildNativeMenuSpec, type NativeMenuTab } from '../features/native-menu/native-menu-spec';
-
 import {
   createNavigationController,
   type NavigationController,
   parentLocation,
 } from '../features/navigation/navigation';
-
 import {
   createLocalStorageSyncStore,
   createSyncedBrowsing,
 } from '../features/navigation/synced-browsing';
-
 import { createNotesController } from '../features/notes/notes-controller';
-
 import { NotesDialogs } from '../features/notes/notes-dialogs';
-
 import { itemProgressSummary, operationKindLabel } from '../features/operations/operation-centre';
-
 import {
   createOperationsState,
   isActiveOperation,
   shouldAutoDismissOperation,
   summariseActiveOperations,
 } from '../features/operations/operation-state';
-
 import {
   createOperationsController,
   type OperationConfirmationDecision,
@@ -131,83 +97,50 @@ import {
   withOperationConfirmation,
   withPermanentDeleteConfirmation,
 } from '../features/operations/operations-controller';
-
 import { isParentEntry } from '../features/panes/parent-entry';
-
 import { createTabController, type TabControllerContext } from '../features/panes/tab-controller';
-
 import { createMediaAccess, type PrepareMedia } from '../features/player/media-access';
-
 import { MiniPlayer } from '../features/player/mini-player';
-
 import { createPlayerController } from '../features/player/player-controller';
-
 import type { PlayerState } from '../features/player/player-state';
-
 import {
   DEFAULT_QUICK_FILTER_MATCH_MODE,
   type QuickFilterMatchMode,
 } from '../features/quick-filter/quick-filter';
-
 import {
   createFindFilesController,
   type FindFilesControllerContext,
 } from '../features/search/find-files-controller';
-
 import { getSelectedEntries, getSelectedEntriesOrCursor } from '../features/selection/selection';
-
 import {
   pdfImageProvenance,
   pdfPageRenderProvenance,
 } from '../features/semantic/evidence-provenance';
-
-import { LlmDiscovery } from '../features/settings/llm-discovery';
-
 import {
   createSettingsController,
   type SettingsControllerContext,
 } from '../features/settings/settings-controller';
-
 import { SettingsEditor } from '../features/settings/settings-editor';
-
 import { createSnapshotController } from '../features/snapshots/snapshot-controller';
-
 import { SnapshotView } from '../features/snapshots/snapshot-view';
-
 import { SYNC_SCHEDULE_TICK_MS } from '../features/sync-profiles/sync-profile-actions';
-
 import {
   createSyncProfileController,
   type SyncProfileControllerContext,
 } from '../features/sync-profiles/sync-profile-controller';
-
-import {
-  type TerminalModels,
-  type TerminalPaneContext,
-  terminalHost,
-} from '../features/terminal/terminal-drawer';
-
-import { absolutePathOf, fileUriOfPath, shellQuote } from '../features/terminal/terminal-paths';
-
+import { terminalHost } from '../features/terminal/terminal-drawer';
+import { absolutePathOf, shellQuote } from '../features/terminal/terminal-paths';
 import { focusOpenedTerminal, isTerminalVisible } from '../features/terminal/terminal-state';
-
 import { applyActiveTheme } from '../themes/apply-theme';
-
 import '../features/toolbar/command-sidebar.css';
 import { actionIcon } from '../components/action-icons';
-
 import {
   closeAllMenus,
   installModalMenuCloser,
   registerMenus,
 } from '../components/menu-coordinator';
-
-import { configureChatModelName, loadChatModelName } from '../features/chat/chat-model-name';
-
 import { createColorTagsWiring } from '../features/entry-metadata/color-tags-wiring';
-
 import { GitRepositoryLoader } from '../features/git/git-repository-loader';
-
 import {
   limitInlineActions,
   missingToolbarControl,
@@ -219,35 +152,22 @@ import {
   unwatchToolbarResize,
   watchToolbarResize,
 } from '../features/toolbar/toolbar-controls';
-
 import { ToolbarOverflow, type ToolbarOverflowItem } from '../features/toolbar/toolbar-overflow.ts';
-
-import { WalkthroughPanel } from '../features/walkthroughs/walkthrough-panel';
-
 import { formatWindowTitle } from '../features/window-title/window-title';
-
 import { dispatchWorkspaceCommand } from '../features/workspace/dispatch-workspace-command';
-
 import {
   createPaneContentBuilder,
   type PaneContentContext,
 } from '../features/workspace/pane-content-builder';
-
 import {
   createWorkspaceController,
   type WorkspaceControllerContext,
 } from '../features/workspace/workspace-controller';
-
 import { WorkspaceLayoutView } from '../features/workspace/workspace-layout';
-
 import { sortWorkspaceSummaries } from '../features/workspace/workspace-manager';
-
 import { WorkspaceSwitcher } from '../features/workspace/workspace-switcher';
-
 import { errorText, t } from '../i18n';
-
 import { footerFunctionKeyBindings, getLiveBindings } from '../keybindings/dispatcher';
-
 import type {
   ActionInvocationContext,
   ArchiveEdit,
@@ -268,13 +188,9 @@ import type {
   WorkspaceLayout,
   WorkspaceProjection,
 } from '../models';
-
 import { CHECKSUM_ALGORITHMS } from '../models';
-
 import { DEFAULT_DOCUMENT_HUB_SETTINGS } from '../models/settings';
-
 import { splitToolbarLayout, visibleSidebarEntries } from '../models/toolbar-layout';
-
 import {
   applyAppPatches,
   connectionPatch,
@@ -284,30 +200,18 @@ import {
   runtimePatch,
   runtimeState,
 } from '../state';
-
 import { perfEndAfterPaint, perfEndAfterRender, perfStart } from '../utilities/perf';
 import type { RuntimeKind } from '../utilities/runtime';
-
 import { createWindowTitleSink, dedupeWindowTitleSink } from '../utilities/window-title-sink';
-
 import { openAcknowledgedJobsChannel } from './acknowledged-jobs-channel';
-
 import { createActionsWiring } from './actions-wiring';
-
 import { createAssistantWiring } from './assistant-wiring';
-
 import { createBackendEventContext } from './backend-event-context';
-
 import { createBasketWiring } from './basket-wiring';
-
 import { capabilities, setCapability } from './capabilities';
-
 import { createChatWiring } from './chat-wiring';
-
 import { buildControllers } from './controller-registry';
-
 import { createDialogWiring } from './dialogs-wiring';
-
 import {
   applyEntryDelta,
   createDirectoryViewModel,
@@ -316,39 +220,23 @@ import {
   type SelectionReconcileContext,
   sortLabel,
 } from './directory-view-model';
-
 import { createGitWiring } from './git-wiring';
-
 import { createImageMapWiring } from './image-map-wiring';
-
 import { createImageWiring } from './image-wiring';
-
 import { createKnowledgeWiring } from './knowledge-wiring';
-
 import { createMiscWiring } from './misc-wiring';
-
 import { createOperationsWiring } from './operations-wiring';
-
 import { isOverlayOpen, setOverlay } from './overlays';
-
 import { environment, panels, setEnvironment, setPanel, setUi, ui } from './panels';
-
 import { createPreviewWiring } from './preview-wiring';
-
 import { requests, setRequest } from './requests';
-
 import { createSettingsWiring } from './settings-wiring';
-
 import { renderShellDialogs, requestDialogs } from './shell-chrome';
-
 import { locationForPath, respectSystemLocationReadOnly, sameFileLocation } from './shell-helpers';
-
-import { shellOverlays } from './shell-overlays';
-
+import { shellIntro, shellOverlays } from './shell-overlays';
 import { createShellState } from './shell-state';
-
 import { moveTabState as moveTabStateImpl, swapPaneTabSets } from './tab-state-move';
-
+import { createTerminalHostBridge } from './terminal-host-bridge';
 import { createTreeWiring } from './tree-wiring';
 import { createWindowActivity } from './window-activity';
 import { createWindowHost } from './window-host';
@@ -1338,92 +1226,17 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     return paneId === undefined || location === undefined ? undefined : { paneId, location };
   }
 
-  /** The terminal's shell moved to a folder on `host`: the active pane goes there too. */
-  function followTerminalFolder(host: string, path: string): void {
-    const active = activeDirectory();
-    if (active === undefined || terminalHost(active.location) !== host) return;
-    const uri =
-      host === 'local'
-        ? fileUriOfPath(path)
-        : `${host}${fileUriOfPath(path).slice('file://'.length)}`;
-    if (uri === active.location.uri) return;
-    void shellState.navigation.navigate(active.paneId, {
-      providerId: active.location.providerId,
-      uri,
-    });
-  }
-
-  /** One listing session for every terminal completion, so they never pile up in the backend. */
-  const terminalListingPaneId = crypto.randomUUID();
-
-  /**
-   * The names in a folder for `@name` completion in the terminal (folders end with `/`). The
-   * active pane's own listing answers when it shows that folder (always so while the terminal and
-   * pane follow each other); any other folder is listed in a session of its own.
-   */
-  /** The chat models the terminal's `/model` lists and switches between (task 0343). */
-  configureChatModelName(() => loadChatModelName(shellState.client));
-  const terminalModels: TerminalModels = {
-    list: async () => {
-      const [profiles, roles] = await Promise.all([
-        shellState.client.listLlmProfiles(),
-        shellState.client.listLlmRoles(),
-      ]);
-      return { profiles, chat: roles.chat };
-    },
-    discover: (profileId) => shellState.client.discoverLlmProfileModels(profileId),
-    select: async (choice) => {
-      const roles = await shellState.client.listLlmRoles();
-      await shellState.client.setLlmRole('chat', {
-        profileId: choice.profileId,
-        model: choice.model,
-        allowCloud: roles.chat?.allowCloud ?? false,
-      });
-    },
-  };
-
-  async function terminalFolderNames(location: Location): Promise<readonly string[]> {
-    const label = (entry: EntrySummary) =>
-      entry.kind === 'directory' ? `${entry.name}/` : entry.name;
-    const activePaneId = ui(shellState).workspace?.activePaneId;
-    const shown =
-      activePaneId === undefined
-        ? undefined
-        : shellState.directories.get(activeTabKey(activePaneId));
-    if (shown?.location?.uri === location.uri && shown.entries.length > 0) {
-      return shown.entries.map(label);
-    }
-    const workspaceId = ui(shellState).workspace?.id;
-    if (workspaceId === undefined) return [];
-    const snapshot = await shellState.client.listDirectory({
-      workspaceId,
-      paneId: terminalListingPaneId,
-      requestId: crypto.randomUUID(),
-      location,
-      showHidden: true,
-    });
-    return snapshot.entries.map(label);
-  }
-
-  /** What the terminal assistant may be told about the active pane (task 0336). */
-  function terminalPaneContext(): TerminalPaneContext {
-    const paneId = ui(shellState).workspace?.activePaneId;
-    if (paneId === undefined) return { listing: [], selected: [] };
-    const key = activeTabKey(paneId);
-    const entries = shellState.directories.get(key)?.entries ?? [];
-    const selectedIds = new Set(shellState.selections.get(key)?.selectedEntryIds ?? []);
-    const label = (entry: EntrySummary) =>
-      entry.kind === 'directory' ? `${entry.name}/` : entry.name;
-    const otherPaneId = ui(shellState).workspace?.paneOrder.find((id) => id !== paneId);
-    return {
-      listing: entries.map(label).sort((a, b) => a.localeCompare(b)),
-      selected: entries.filter((entry) => selectedIds.has(entry.id)).map(label),
-      otherFolder:
-        otherPaneId === undefined
-          ? undefined
-          : shellState.directories.get(activeTabKey(otherPaneId))?.location?.uri,
-    };
-  }
+  const terminalHostBridge = createTerminalHostBridge({
+    shellState,
+    activeDirectory,
+    activeTabKey,
+  });
+  const {
+    followFolder: followTerminalFolder,
+    folderNames: terminalFolderNames,
+    models: terminalModels,
+    paneContext: terminalPaneContext,
+  } = terminalHostBridge;
 
   /** A short display label for the tree sidebar's root row - the host segment of a remote
    * provider's URI (e.g. `sftp://my-server/` -> "my-server"), or "/" for a local root. */
@@ -4542,74 +4355,17 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               ],
             ),
           ]),
-          m(LlmDiscovery, {
-            client: attrs.client,
-            firstRun: true,
-            settingsOpen: ui(shellState).settingsDialogOpen,
-            onConnectCloud: () => {
-              openFirstRunCloudEndpoint = true;
-              settingsWiring.openSettingsDialog('llm');
-            },
-            onConfigured: () => {
-              void knowledgeWiring.refreshSemanticAssistantAvailability();
-            },
-          }),
-          isOverlayOpen(shellState, 'walkthroughs')
-            ? m(WalkthroughPanel, {
-                selected: ui(shellState).selectedWalkthrough,
-                onSelect: (id) => {
-                  setUi(shellState, 'selectedWalkthrough', id);
-                },
-                onClose: () => {
-                  setOverlay(shellState, 'walkthroughs', false);
-                  document.querySelector<HTMLButtonElement>('.fm-help-trigger')?.focus();
-                },
-              })
-            : undefined,
-          ui(shellState).walkthroughInvitationVisible
-            ? m(
-                'aside.fm-walkthrough-invitation',
-                { 'aria-label': t('walkthroughs', 'invitation') },
-                [
-                  m('span.fm-walkthrough-invitation-copy', t('walkthroughs', 'invitation')),
-                  m(
-                    'button.fm-walkthrough-invitation-action',
-                    {
-                      type: 'button',
-                      onclick: () => {
-                        setUi(shellState, 'walkthroughInvitationVisible', false);
-                        setUi(shellState, 'selectedWalkthrough', 'basics');
-                        setOverlay(shellState, 'walkthroughs', true);
-                      },
-                    },
-                    t('walkthroughs', 'watch'),
-                  ),
-                  m(
-                    'button.fm-walkthrough-invitation-dismiss',
-                    {
-                      type: 'button',
-                      'aria-label': t('walkthroughs', 'dismiss'),
-                      onclick: () => {
-                        setUi(shellState, 'walkthroughInvitationVisible', false);
-                      },
-                    },
-                    m(
-                      'svg',
-                      {
-                        viewBox: '0 0 16 16',
-                        width: 16,
-                        height: 16,
-                        fill: 'none',
-                        stroke: 'currentColor',
-                        'stroke-width': 2,
-                        'aria-hidden': 'true',
-                      },
-                      m('path', { d: 'M4 4l8 8M12 4l-8 8' }),
-                    ),
-                  ),
-                ],
-              )
-            : undefined,
+          ...renderShellDialogs(
+            shellIntro({
+              shellState,
+              client: attrs.client,
+              knowledgeWiring,
+              settingsWiring,
+              onConnectFirstRunCloud: () => {
+                openFirstRunCloudEndpoint = true;
+              },
+            }),
+          ),
           m('main.fm-workspace', [
             (() => {
               const entries = visibleSidebarEntries(ui(shellState).toolbarLayout?.sidebar ?? []);

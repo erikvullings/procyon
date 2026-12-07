@@ -22,6 +22,7 @@ import {
 import { InsufficientSpaceDialog } from '../features/operations/insufficient-space-dialog';
 import { dismissOperation } from '../features/operations/operation-state';
 import { AppUpdateDialog } from '../features/settings/app-update-dialog';
+import { LlmDiscovery } from '../features/settings/llm-discovery';
 import { SemanticFolderEnrolmentPrompt } from '../features/settings/semantic-library-management';
 import {
   TerminalDrawer,
@@ -29,6 +30,7 @@ import {
   type TerminalPaneContext,
 } from '../features/terminal/terminal-drawer';
 import { isTerminalVisible } from '../features/terminal/terminal-state';
+import { WalkthroughPanel } from '../features/walkthroughs/walkthrough-panel';
 import { errorText, t } from '../i18n';
 import type { Location, Operation, PaneId, Settings } from '../models';
 import { CHECKSUM_ALGORITHMS, checksumAlgorithmLabel } from '../models';
@@ -38,6 +40,7 @@ import type { createKnowledgeWiring } from './knowledge-wiring';
 import { isOverlayOpen, setOverlay } from './overlays';
 import { environment, panels, setPanel, setUi, ui } from './panels';
 import { requests, setRequest } from './requests';
+import type { createSettingsWiring } from './settings-wiring';
 import type { ShellDialog } from './shell-chrome';
 import type { ShellState } from './shell-state';
 import type { createTreeWiring } from './tree-wiring';
@@ -586,6 +589,97 @@ export function shellOverlays(ctx: ShellOverlaysContext): readonly ShellDialog[]
           }),
           buttons: duplicateDialogButtons(),
         }),
+    },
+  ];
+}
+
+/** What the first-run and walkthrough dialogs need. */
+export interface ShellIntroContext {
+  readonly shellState: ShellState;
+  readonly client: FileManagerClient;
+  readonly knowledgeWiring: ReturnType<typeof createKnowledgeWiring>;
+  readonly settingsWiring: ReturnType<typeof createSettingsWiring>;
+  /** Remembers that the first-run assistant asked for a cloud endpoint before opening Settings. */
+  readonly onConnectFirstRunCloud: () => void;
+}
+
+/** The dialogs drawn before the workspace: model discovery, walkthrough panel and invitation. */
+export function shellIntro(ctx: ShellIntroContext): readonly ShellDialog[] {
+  const { shellState, client, knowledgeWiring, settingsWiring, onConnectFirstRunCloud } = ctx;
+  return [
+    {
+      id: 'LlmDiscovery',
+      render: () =>
+        m(LlmDiscovery, {
+          client: client,
+          firstRun: true,
+          settingsOpen: ui(shellState).settingsDialogOpen,
+          onConnectCloud: () => {
+            onConnectFirstRunCloud();
+            settingsWiring.openSettingsDialog('llm');
+          },
+          onConfigured: () => {
+            void knowledgeWiring.refreshSemanticAssistantAvailability();
+          },
+        }),
+    },
+    {
+      id: 'WalkthroughPanel',
+      when: () => isOverlayOpen(shellState, 'walkthroughs'),
+      render: () =>
+        m(WalkthroughPanel, {
+          selected: ui(shellState).selectedWalkthrough,
+          onSelect: (id) => {
+            setUi(shellState, 'selectedWalkthrough', id);
+          },
+          onClose: () => {
+            setOverlay(shellState, 'walkthroughs', false);
+            document.querySelector<HTMLButtonElement>('.fm-help-trigger')?.focus();
+          },
+        }),
+    },
+    {
+      id: 'WalkthroughInvitation',
+      when: () => ui(shellState).walkthroughInvitationVisible,
+      render: () =>
+        m('aside.fm-walkthrough-invitation', { 'aria-label': t('walkthroughs', 'invitation') }, [
+          m('span.fm-walkthrough-invitation-copy', t('walkthroughs', 'invitation')),
+          m(
+            'button.fm-walkthrough-invitation-action',
+            {
+              type: 'button',
+              onclick: () => {
+                setUi(shellState, 'walkthroughInvitationVisible', false);
+                setUi(shellState, 'selectedWalkthrough', 'basics');
+                setOverlay(shellState, 'walkthroughs', true);
+              },
+            },
+            t('walkthroughs', 'watch'),
+          ),
+          m(
+            'button.fm-walkthrough-invitation-dismiss',
+            {
+              type: 'button',
+              'aria-label': t('walkthroughs', 'dismiss'),
+              onclick: () => {
+                setUi(shellState, 'walkthroughInvitationVisible', false);
+              },
+            },
+            m(
+              'svg',
+              {
+                viewBox: '0 0 16 16',
+                width: 16,
+                height: 16,
+                fill: 'none',
+                stroke: 'currentColor',
+                'stroke-width': 2,
+                'aria-hidden': 'true',
+              },
+              m('path', { d: 'M4 4l8 8M12 4l-8 8' }),
+            ),
+          ),
+        ]),
     },
   ];
 }

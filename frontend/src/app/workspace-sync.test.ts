@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-
 import { MockFileManagerClient } from '../api/client/mock-file-manager-client';
 import type { WorkspaceId, WorkspaceProjection } from '../models';
 import { createShellState } from './shell-state';

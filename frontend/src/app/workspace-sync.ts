@@ -1,5 +1,4 @@
 import m from 'mithril';
-
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import type { WorkspaceId, WorkspaceProjection } from '../models';
 import { setUi, ui } from './panels';

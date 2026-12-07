@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-
 import { MockFileManagerClient } from '../api/client/mock-file-manager-client';
 import { createInitialAppState, setQuickFilterDraftPatch } from '../state';
 import { applyAppPatches } from '../state/store';
