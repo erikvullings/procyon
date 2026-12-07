@@ -27,6 +27,7 @@ import {
 import { INITIAL_NOTES_STATE, type NotesState } from '../features/notes/notes-state';
 import type { OperationCentreState } from '../features/operations/operation-state';
 import { createOperationsState } from '../features/operations/operation-state';
+import type { OperationConfirmationRequest } from '../features/operations/operations-controller';
 import { createInitialPlayerState, type PlayerState } from '../features/player/player-state';
 import type { SavePlaylistRequest } from '../features/playlist/save-playlist-dialog';
 import type { SelectionPlatform } from '../features/selection/keybindings';
@@ -206,6 +207,10 @@ export interface RequestsState {
     readonly y: number;
   };
   readonly clipboardMessage?: string;
+  /** The operation awaiting a go-ahead; its resolver stays with the shell. */
+  readonly operationConfirmation?: OperationConfirmationRequest;
+  /** The sources awaiting a permanent-delete confirmation; its resolver stays with the shell. */
+  readonly permanentDelete?: readonly Location[];
 }
 
 /**

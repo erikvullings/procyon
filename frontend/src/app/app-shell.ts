@@ -3036,18 +3036,20 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       setRequest(shellState, 'closeTabConfirmation', conf);
     },
     getDialogs: () => shellState.dialogs,
-    getOperationConfirmation: () => shellState.pendingOperationConfirmation?.request,
+    getOperationConfirmation: () => requests(shellState).operationConfirmation,
     resolveOperationConfirmation: (decision) => {
-      const pending = shellState.pendingOperationConfirmation;
-      shellState.pendingOperationConfirmation = undefined;
-      pending?.resolve(decision);
+      const settle = shellState.settleOperationConfirmation;
+      shellState.settleOperationConfirmation = undefined;
+      setRequest(shellState, 'operationConfirmation', undefined);
+      settle?.(decision);
       m.redraw();
     },
-    getPermanentDeleteRequest: () => shellState.pendingPermanentDelete?.sources,
+    getPermanentDeleteRequest: () => requests(shellState).permanentDelete,
     resolvePermanentDeleteRequest: (confirmed) => {
-      const pending = shellState.pendingPermanentDelete;
-      shellState.pendingPermanentDelete = undefined;
-      pending?.resolve(confirmed);
+      const settle = shellState.settlePermanentDelete;
+      shellState.settlePermanentDelete = undefined;
+      setRequest(shellState, 'permanentDelete', undefined);
+      settle?.(confirmed);
       m.redraw();
     },
     getFormatSettings: () => ui(shellState).currentEntryFormatSettings,
@@ -3169,9 +3171,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                   shellState.rawOpsController,
                   () => ui(shellState).currentSettings?.confirmFileOperations !== false,
                   (request) => {
-                    shellState.pendingOperationConfirmation?.resolve(undefined);
+                    shellState.settleOperationConfirmation?.(undefined);
                     return new Promise<OperationConfirmationDecision>((resolve) => {
-                      shellState.pendingOperationConfirmation = { request, resolve };
+                      shellState.settleOperationConfirmation = resolve;
+                      setRequest(shellState, 'operationConfirmation', request);
                       m.redraw();
                     });
                   },
@@ -3179,9 +3182,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                     attrs.client.findTransferConflicts(sources, destination, signal),
                 ),
                 (sources) => {
-                  shellState.pendingPermanentDelete?.resolve(false);
+                  shellState.settlePermanentDelete?.(false);
                   return new Promise<boolean>((resolve) => {
-                    shellState.pendingPermanentDelete = { sources, resolve };
+                    shellState.settlePermanentDelete = resolve;
+                    setRequest(shellState, 'permanentDelete', sources);
                     m.redraw();
                   });
                 },
@@ -3569,10 +3573,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     onremove: () => {
       document.removeEventListener('pointerdown', closeActivityOnOutsidePointer);
       shellState.removed = true;
-      shellState.pendingOperationConfirmation?.resolve(undefined);
-      shellState.pendingOperationConfirmation = undefined;
-      shellState.pendingPermanentDelete?.resolve(false);
-      shellState.pendingPermanentDelete = undefined;
+      shellState.settleOperationConfirmation?.(undefined);
+      shellState.settleOperationConfirmation = undefined;
+      shellState.settlePermanentDelete?.(false);
+      shellState.settlePermanentDelete = undefined;
       shellState.dialogs.getState().pendingArchiveCredential?.resolve(false);
       shellState.dialogs.clearArchiveCredential();
       shellState.systemThemeQuery?.removeEventListener(

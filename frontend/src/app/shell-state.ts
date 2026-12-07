@@ -43,7 +43,6 @@ import type { SyncedBrowsingController } from '../features/navigation/synced-bro
 import type { NotesController } from '../features/notes/notes-controller';
 import type {
   OperationConfirmationDecision,
-  OperationConfirmationRequest,
   OperationsController,
 } from '../features/operations/operations-controller';
 import type { PaneRenameRequest } from '../features/panes/pane';
@@ -370,15 +369,12 @@ export function createShellState(client: FileManagerClient) {
     osFileClipboard: createOsFileClipboard(() => client),
     rawOpsController: undefined as unknown as OperationsController,
     opsController: undefined as unknown as OperationsController,
-    pendingOperationConfirmation: undefined as unknown as
-      | {
-          readonly request: OperationConfirmationRequest;
-          readonly resolve: (decision: OperationConfirmationDecision) => void;
-        }
+    /** Settles the pending operation confirmation; the request itself is in the tree. */
+    settleOperationConfirmation: undefined as
+      | ((decision: OperationConfirmationDecision) => void)
       | undefined,
-    pendingPermanentDelete: undefined as unknown as
-      | { readonly sources: readonly Location[]; readonly resolve: (confirmed: boolean) => void }
-      | undefined,
+    /** Settles the pending permanent-delete confirmation; the sources are in the tree. */
+    settlePermanentDelete: undefined as ((confirmed: boolean) => void) | undefined,
     workspaceController: undefined as unknown as WorkspaceController,
     tabController: undefined as unknown as TabController,
     settingsController: undefined as unknown as SettingsController,
