@@ -1,14 +1,7 @@
 import m, { type FactoryComponent, type Vnode, type VnodeDOM } from 'mithril';
-
 import { IconButton, ThemeManager, toast } from 'mithril-materialized';
-
-import packageJson from '../../package.json' with { type: 'json' };
 import type { FileManagerClient } from '../api/client/file-manager-client';
-
 import { ApiError } from '../api/fetch-mutator';
-
-import { LazyModalPanel } from '../components/lazy-modal-panel';
-
 import {
   activityIcon,
   arrowLeftIcon,
@@ -34,128 +27,71 @@ import {
   themeMapIcon,
   trashIcon,
 } from '../components/tabler-icons';
-
 import { configureTooltipShortcuts, tooltip } from '../components/tooltip';
-
 import {
   type ActionCommandControllerContext,
   createActionCommandController,
 } from '../features/actions/action-command-controller';
-
 import { oppositePaneId } from '../features/assistant/assistant-tab-state';
-
 import {
   type ChecksumControllerContext,
   createChecksumController,
 } from '../features/checksums/checksum-controller';
-
 import {
-  ChecksumResultsView,
   type ChecksumResultsViewAttrs,
   progressLabel,
 } from '../features/checksums/checksum-results-view';
-
-import {
-  type ChecksumState,
-  completesWhileAutoOpen,
-  totalReclaimableBytes,
-  wouldDeleteEveryCopy,
-  writeChecksumAutoOpen,
-} from '../features/checksums/checksum-state';
-
-import {
-  DuplicateReviewView,
-  duplicateProgressLabel,
-} from '../features/checksums/duplicate-review-view';
-
-import { CommandPalette } from '../features/command-palette/command-palette';
-
-import {
-  evaluateActionAvailability,
-  menuActionsForContext,
-} from '../features/commands/availability';
-
-import { ContextMenu as DirectoryContextMenu } from '../features/commands/context-menu';
-
+import { type ChecksumState, completesWhileAutoOpen } from '../features/checksums/checksum-state';
+import { duplicateProgressLabel } from '../features/checksums/duplicate-review-view';
+import { evaluateActionAvailability } from '../features/commands/availability';
 import {
   type ComparisonControllerContext,
   createComparisonController,
 } from '../features/comparison/comparison-controller';
-
-import { type AppDialogsContext, renderAppDialogs } from '../features/dialogs/app-dialogs';
-
+import type { AppDialogsContext } from '../features/dialogs/app-dialogs';
 import { DirectoryTree, type DirectoryTreeAttrs } from '../features/directory-tree/directory-tree';
-
 import {
   type DropModifiers,
   operationForDrop,
   validateDropTarget,
 } from '../features/drag-drop/drag-drop';
-
 import type { EntryFormatSettings } from '../features/entry-formatting/entry-formatting';
-
 import {
   type BackendEventContext,
   createBackendEventHandler,
 } from '../features/events/backend-event-handler';
-
 import { recordRecentLocation } from '../features/favourites/favourites';
-
 import { mapThumbnailStats } from '../features/image-map/thumbnail-image';
-
 import {
   createGlobalKeydownHandler,
   type GlobalKeydownContext,
 } from '../features/keybindings/global-keydown-handler';
-
-import { ShortcutsHelpDialog } from '../features/keybindings/shortcuts-help-dialog';
-
 import { createLinkDoctorController } from '../features/link-doctor/link-doctor-controller';
-
 import { LinkDoctorView } from '../features/link-doctor/link-doctor-view';
-
 import { createMusicDuplicatesController } from '../features/music-duplicates/music-duplicates-controller';
-
 import { MusicDuplicatesView } from '../features/music-duplicates/music-duplicates-view';
-
 import { replayEditCommand } from '../features/native-menu/edit-command';
-
 import type { NativeMenuDispatchContext } from '../features/native-menu/native-menu-dispatch';
-
 import { buildNativeMenuSpec, type NativeMenuTab } from '../features/native-menu/native-menu-spec';
-
 import {
   createNavigationController,
   type NavigationController,
   parentLocation,
 } from '../features/navigation/navigation';
-
 import {
   createLocalStorageSyncStore,
   createSyncedBrowsing,
 } from '../features/navigation/synced-browsing';
-
 import { createNotesController } from '../features/notes/notes-controller';
-
 import { NotesDialogs } from '../features/notes/notes-dialogs';
 
-import {
-  requestSkippingSpaceCheck,
-  spaceShortfallOf,
-} from '../features/operations/insufficient-space';
-
-import { InsufficientSpaceDialog } from '../features/operations/insufficient-space-dialog';
-
 import { itemProgressSummary, operationKindLabel } from '../features/operations/operation-centre';
-
 import {
   createOperationsState,
-  dismissOperation,
   isActiveOperation,
   shouldAutoDismissOperation,
   summariseActiveOperations,
 } from '../features/operations/operation-state';
-
 import {
   createOperationsController,
   type OperationConfirmationDecision,
@@ -163,87 +99,56 @@ import {
   withOperationConfirmation,
   withPermanentDeleteConfirmation,
 } from '../features/operations/operations-controller';
-
 import { isParentEntry } from '../features/panes/parent-entry';
-
 import { createTabController, type TabControllerContext } from '../features/panes/tab-controller';
-
 import { createMediaAccess, type PrepareMedia } from '../features/player/media-access';
-
 import { MiniPlayer } from '../features/player/mini-player';
-
 import { createPlayerController } from '../features/player/player-controller';
-
 import type { PlayerState } from '../features/player/player-state';
-
 import {
   DEFAULT_QUICK_FILTER_MATCH_MODE,
   type QuickFilterMatchMode,
 } from '../features/quick-filter/quick-filter';
-
 import {
   createFindFilesController,
   type FindFilesControllerContext,
 } from '../features/search/find-files-controller';
-
 import { getSelectedEntries, getSelectedEntriesOrCursor } from '../features/selection/selection';
 import {
   pdfImageProvenance,
   pdfPageRenderProvenance,
 } from '../features/semantic/evidence-provenance';
-
-import { AppUpdateDialog } from '../features/settings/app-update-dialog';
-
 import { LlmDiscovery } from '../features/settings/llm-discovery';
-
-import { SemanticFolderEnrolmentPrompt } from '../features/settings/semantic-library-management';
-
 import {
   createSettingsController,
   type SettingsControllerContext,
 } from '../features/settings/settings-controller';
-
 import { SettingsEditor } from '../features/settings/settings-editor';
-
 import { createSnapshotController } from '../features/snapshots/snapshot-controller';
-
 import { SnapshotView } from '../features/snapshots/snapshot-view';
-
 import { SYNC_SCHEDULE_TICK_MS } from '../features/sync-profiles/sync-profile-actions';
-
 import {
   createSyncProfileController,
   type SyncProfileControllerContext,
 } from '../features/sync-profiles/sync-profile-controller';
-
 import {
-  TerminalDrawer,
   type TerminalModels,
   type TerminalPaneContext,
   terminalHost,
 } from '../features/terminal/terminal-drawer';
-
 import { absolutePathOf, fileUriOfPath, shellQuote } from '../features/terminal/terminal-paths';
-
 import { focusOpenedTerminal, isTerminalVisible } from '../features/terminal/terminal-state';
-
 import { applyActiveTheme } from '../themes/apply-theme';
-
 import '../features/toolbar/command-sidebar.css';
 import { actionIcon } from '../components/action-icons';
-
 import {
   closeAllMenus,
   installModalMenuCloser,
   registerMenus,
 } from '../components/menu-coordinator';
-
 import { configureChatModelName, loadChatModelName } from '../features/chat/chat-model-name';
-
 import { createColorTagsWiring } from '../features/entry-metadata/color-tags-wiring';
-
 import { GitRepositoryLoader } from '../features/git/git-repository-loader';
-
 import {
   limitInlineActions,
   missingToolbarControl,
@@ -255,35 +160,23 @@ import {
   unwatchToolbarResize,
   watchToolbarResize,
 } from '../features/toolbar/toolbar-controls';
-
 import { ToolbarOverflow, type ToolbarOverflowItem } from '../features/toolbar/toolbar-overflow.ts';
-
 import { WalkthroughPanel } from '../features/walkthroughs/walkthrough-panel';
-
 import { formatWindowTitle } from '../features/window-title/window-title';
-
 import { dispatchWorkspaceCommand } from '../features/workspace/dispatch-workspace-command';
-
 import {
   createPaneContentBuilder,
   type PaneContentContext,
 } from '../features/workspace/pane-content-builder';
-
 import {
   createWorkspaceController,
   type WorkspaceControllerContext,
 } from '../features/workspace/workspace-controller';
-
 import { WorkspaceLayoutView } from '../features/workspace/workspace-layout';
-
 import { sortWorkspaceSummaries } from '../features/workspace/workspace-manager';
-
 import { WorkspaceSwitcher } from '../features/workspace/workspace-switcher';
-
 import { errorText, t } from '../i18n';
-
 import { footerFunctionKeyBindings, getLiveBindings } from '../keybindings/dispatcher';
-
 import type {
   ActionInvocationContext,
   ArchiveEdit,
@@ -304,13 +197,9 @@ import type {
   WorkspaceLayout,
   WorkspaceProjection,
 } from '../models';
-
-import { CHECKSUM_ALGORITHMS, checksumAlgorithmLabel } from '../models';
-
+import { CHECKSUM_ALGORITHMS } from '../models';
 import { DEFAULT_DOCUMENT_HUB_SETTINGS } from '../models/settings';
-
 import { splitToolbarLayout, visibleSidebarEntries } from '../models/toolbar-layout';
-
 import {
   applyAppPatches,
   connectionPatch,
@@ -327,29 +216,17 @@ import {
   perfStart,
   perfStat,
 } from '../utilities/perf';
-
 import type { RuntimeKind } from '../utilities/runtime';
-
 import { createWindowTitleSink, dedupeWindowTitleSink } from '../utilities/window-title-sink';
-
 import { openAcknowledgedJobsChannel } from './acknowledged-jobs-channel';
-
 import { createActionsWiring } from './actions-wiring';
-
 import { createAssistantWiring } from './assistant-wiring';
-
 import { createBackendEventContext } from './backend-event-context';
-
 import { createBasketWiring } from './basket-wiring';
-
 import { capabilities, setCapability } from './capabilities';
-
 import { createChatWiring } from './chat-wiring';
-
 import { buildControllers } from './controller-registry';
-
 import { createDialogWiring } from './dialogs-wiring';
-
 import {
   applyEntryDelta,
   createDirectoryViewModel,
@@ -358,39 +235,23 @@ import {
   type SelectionReconcileContext,
   sortLabel,
 } from './directory-view-model';
-
 import { createGitWiring } from './git-wiring';
-
 import { createImageMapWiring } from './image-map-wiring';
-
 import { createImageWiring } from './image-wiring';
-
 import { createKnowledgeWiring } from './knowledge-wiring';
-
 import { createMiscWiring } from './misc-wiring';
-
 import { createOperationsWiring } from './operations-wiring';
-
 import { isOverlayOpen, setOverlay } from './overlays';
-
 import { environment, panels, setEnvironment, setPanel, setUi, ui } from './panels';
-
 import { createPreviewWiring } from './preview-wiring';
-
 import { requests, setRequest } from './requests';
-
 import { createSettingsWiring } from './settings-wiring';
-
 import { renderShellDialogs, requestDialogs } from './shell-chrome';
-
 import { locationForPath, respectSystemLocationReadOnly, sameFileLocation } from './shell-helpers';
-
+import { shellOverlays } from './shell-overlays';
 import { createShellState } from './shell-state';
-
 import { moveTabState as moveTabStateImpl, swapPaneTabSets } from './tab-state-move';
-
 import { createTreeWiring } from './tree-wiring';
-
 import { createWindowHost } from './window-host';
 
 export { knowledgeEvidencePage } from '../features/semantic/evidence-provenance';
@@ -5080,466 +4941,41 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 onClose: () => shellState.musicDuplicatesController?.close(),
               }),
           ]),
-          ui(shellState).runtimeKind === 'tauri'
-            ? m(TerminalDrawer, {
-                open: isTerminalVisible(
-                  shellState.openTerminalTabKeys,
-                  treeWiring.activeTerminalTabKey(),
-                ),
-                tabKey: treeWiring.activeTerminalTabKey(),
-                location: activeDirectory()?.location,
-                client: shellState.client.terminal,
-                agentFiles: shellState.client,
-                shellIntegration: currentSettings?.terminalShellIntegration ?? 'unset',
+          ...renderShellDialogs([
+            ...shellOverlays({
+              shellState,
+              client: attrs.client,
+              pendingDelete,
+              appDialogsContext,
+              contextMenu,
+              semanticEnrolmentRequest,
+              currentSettings,
+              currentWorkspace,
+              availableAppUpdate,
+              actionsWiring,
+              knowledgeWiring,
+              treeWiring,
+              terminal: {
                 paneContext: terminalPaneContext,
-                listFolder: terminalFolderNames,
+                folderNames: terminalFolderNames,
                 models: terminalModels,
-                followPane: currentSettings?.terminalFollowPane ?? true,
-                autoRunReadOnly: currentSettings?.terminalAutoRunReadOnly ?? true,
-                allowFileWrites: currentSettings?.terminalAllowFileWrites ?? true,
-                allowWeb: currentSettings?.assistantWebAccess ?? true,
-                homeDirectory: environment(shellState).homeDirectory,
-                onFollowFolder: followTerminalFolder,
-                assistantEnabled: currentSettings?.terminalAssistant ?? true,
-                registerInsert: (insert) => {
-                  shellState.insertIntoTerminal = insert;
-                },
-                workspaceId: currentWorkspace?.id,
-                registerSaveAsNote: (save) => {
-                  shellState.saveTerminalNote = save;
-                },
-                onSaveAsNote: (request) =>
-                  void shellState.notesController?.saveTerminalSession(request),
-                onNoteProposal: (proposal) =>
-                  void shellState.notesController?.showProposal(proposal),
-                onShellIntegrationChoice: async (choice) => {
-                  await updateLocationSettings(shellState.client, (settings) => ({
-                    ...settings,
-                    terminalShellIntegration: choice,
-                  }));
-                  // A host built before this setting existed drops the field and answers
-                  // `unset`; say so instead of asking again silently.
-                  if (currentSettings?.terminalShellIntegration !== choice) {
-                    throw new Error('The desktop host did not store the terminal setting.');
-                  }
-                },
-                onToggle: globalKeydownHandlerContext.toggleTerminal,
-                onSwitchPane: () => {
-                  if (currentWorkspace === undefined) return;
-                  const index = currentWorkspace.paneOrder.indexOf(currentWorkspace.activePaneId);
-                  const nextPaneId =
-                    currentWorkspace.paneOrder[(index + 1) % currentWorkspace.paneOrder.length];
-                  if (nextPaneId !== undefined) shellState.focusPane?.(nextPaneId);
-                },
-                onCycleTab: (direction) => {
-                  if (currentWorkspace === undefined) return;
-                  const paneId = currentWorkspace.activePaneId;
-                  shellState.tabController.cycleTab(paneId, direction);
-                  shellState.focusPane?.(paneId);
-                },
-                onFocusFolder: () => {
-                  if (currentWorkspace !== undefined)
-                    shellState.focusPane?.(currentWorkspace.activePaneId);
-                },
-                registerFocus: (focus) => {
-                  shellState.focusTerminal = focus;
-                },
-                registerDisposeTab: (dispose) => {
-                  shellState.disposeTerminalTab = dispose;
-                },
-              })
-            : undefined,
-          requests(shellState).clipboardMessage === undefined
-            ? undefined
-            : m('.fm-clipboard-message', { role: 'alert' }, [
-                m('span.fm-clipboard-message-text', requests(shellState).clipboardMessage),
-                m(
-                  'button.fm-clipboard-dismiss.btn-flat',
-                  {
-                    type: 'button',
-                    'aria-label': t('button', 'dismiss'),
-                    title: t('button', 'dismiss'),
-                    onclick: () => {
-                      setRequest(shellState, 'clipboardMessage', undefined);
-                    },
-                  },
-                  m('i.material-icons', { 'aria-hidden': 'true' }, 'close'),
-                ),
-              ]),
-          m(CommandPalette, {
-            open: isOverlayOpen(shellState, 'commandPalette'),
-            actions: actionsWiring.actionsWithFavourites(),
-            recency: shellState.commandPaletteRecency,
-            context: shellState.actionCommandController.actionContext(),
-            availabilityContext: shellState.actionCommandController.commandAvailabilityContext(),
-            platform: ui(shellState).platform,
-            onClose: () => {
-              setOverlay(shellState, 'commandPalette', false);
-            },
-            onInvoke: shellState.actionCommandController.invokePaletteAction,
-          }),
-          m(LazyModalPanel, {
-            title: t('ragAsk', 'includeFolderTitle'),
-            className: 'fm-dense-modal fm-semantic-enrolment-modal',
-            isOpen: semanticEnrolmentRequest !== undefined,
-            closeOnEsc: true,
-            onToggle: (open: boolean) => {
-              if (!open) {
-                const returnToAsk = ui(shellState).semanticEnrolmentReturnToAsk;
-                setRequest(shellState, 'semanticEnrolmentRequest', undefined);
-                setUi(shellState, 'semanticEnrolmentReturnToAsk', false);
-                if (returnToAsk) knowledgeWiring.openRagAsk();
-              }
-            },
-            ...(semanticEnrolmentRequest === undefined
-              ? {}
-              : {
-                  description: m(
-                    '.fm-semantic-enrolment-content',
-                    m(SemanticFolderEnrolmentPrompt, {
-                      client: attrs.client,
-                      workspaceId: semanticEnrolmentRequest.workspaceId,
-                      location: semanticEnrolmentRequest.location,
-                      onEnrolled: () => {
-                        setRequest(shellState, 'semanticEnrolmentRequest', undefined);
-                        setUi(shellState, 'semanticEnrolmentReturnToAsk', false);
-                        knowledgeWiring.openRagAsk();
-                      },
-                      onCancel: () => {
-                        setRequest(shellState, 'semanticEnrolmentRequest', undefined);
-                      },
-                    }),
-                  ),
-                }),
-          }),
-          m(DirectoryContextMenu, {
-            open: contextMenu !== undefined,
-            x: contextMenu?.x ?? 0,
-            y: contextMenu?.y ?? 0,
-            actions:
-              contextMenu === undefined
-                ? []
-                : menuActionsForContext(
-                    [
-                      ...actionsWiring.localisedRegisteredActions(),
-                      ...actionsWiring.mediaQueueActions(),
-                    ],
-                    shellState.actionCommandController.commandAvailabilityContext(
-                      contextMenu.entries,
-                      contextMenu.paneId,
-                    ),
-                  ),
-            onClose: () => {
-              setRequest(shellState, 'contextMenu', undefined);
-            },
-            ...(contextMenu !== undefined &&
-            [...shellState.pluginByPane].some(
-              ([paneId, panel]) =>
-                paneId !== contextMenu?.paneId &&
-                currentWorkspace?.panesById[paneId]?.activeTabId === panel.tabId,
-            )
-              ? {
-                  placementBounds: () =>
-                    document
-                      .querySelector<HTMLElement>(`[data-pane-id="${contextMenu?.paneId}"]`)
-                      ?.getBoundingClientRect(),
-                }
-              : {}),
-            onInvoke: shellState.actionCommandController.invokeContextMenuAction,
-            platform: ui(shellState).platform,
-            ...(contextMenu !== undefined
-              ? {
-                  newSubmenu: {
-                    title: t('contextMenu', 'newSubmenu'),
-                    load: () =>
-                      shellState.client.listFileTemplates().then((entries) =>
-                        entries.map((entry) => ({
-                          id: entry.id,
-                          label: entry.label,
-                          ...(entry.source === 'app'
-                            ? {}
-                            : {
-                                detail:
-                                  entry.source === 'folder'
-                                    ? `${t('newFromTemplate', 'folderSource')}: ${entry.sourceName ?? ''}`
-                                    : `${t('newFromTemplate', 'pluginSource')}: ${entry.sourceName ?? ''}`,
-                              }),
-                        })),
-                      ),
-                    // The folder of the pane whose menu it is, not the active pane's (the menu can be
-                    // opened on the inactive pane).
-                    onChoose: (id: string) => {
-                      const paneId = contextMenu?.paneId;
-                      const location =
-                        paneId === undefined
-                          ? undefined
-                          : shellState.directories.get(activeTabKey(paneId))?.location;
-                      openNewFromTemplate(location, id);
-                    },
-                  },
-                }
-              : {}),
-            ...(ui(shellState).platform === 'macos' &&
-            ui(shellState).runtimeKind === 'tauri' &&
-            contextMenu?.entries.length === 1 &&
-            contextMenu.entries[0]?.location.providerId === 'local' &&
-            contextMenu.entries[0]?.kind === 'file'
-              ? {
-                  openWithSubmenu: {
-                    load: () => {
-                      const location = contextMenu?.entries[0]?.location;
-                      if (location === undefined) {
-                        return Promise.reject(
-                          new Error('Open With selection is no longer available'),
-                        );
-                      }
-                      return shellState.client.listOpenWithApplications(location);
-                    },
-                    iconFor: (path: string) => {
-                      const url = new URL('file:///');
-                      url.pathname = path;
-                      return shellState.client.getFileIcon(url.href);
-                    },
-                    onChoose: (applicationPath: string) => {
-                      const location = contextMenu?.entries[0]?.location;
-                      if (location === undefined) {
-                        toast({ html: t('contextMenu', 'openWithFailed') });
-                        return;
-                      }
-                      void shellState.client
-                        .openWithApplication(location, applicationPath)
-                        .catch((error: unknown) => {
-                          console.error('Failed to open with selected application', error);
-                          toast({ html: t('contextMenu', 'openWithFailed') });
-                        });
-                    },
-                    onOther: () => {
-                      const location = contextMenu?.entries[0]?.location;
-                      if (location === undefined) {
-                        toast({ html: t('contextMenu', 'openWithFailed') });
-                        return;
-                      }
-                      void shellState.client
-                        .openWithAnyApplication(location)
-                        .catch((error: unknown) => {
-                          console.error('Failed to open application picker', error);
-                          toast({ html: t('contextMenu', 'openWithFailed') });
-                        });
-                    },
-                  },
-                }
-              : {}),
-            ...(capabilities(shellState).platformContextMenuSupported &&
-            contextMenu !== undefined &&
-            contextMenu.entries.length > 0 &&
-            contextMenu.entries.every((entry) => entry.location.providerId === 'local') &&
-            (ui(shellState).platform === 'macos' || ui(shellState).platform === 'windows')
-              ? {
-                  platformSubmenu: {
-                    title:
-                      ui(shellState).platform === 'macos'
-                        ? t('contextMenu', 'services')
-                        : t('contextMenu', 'sendTo'),
-                    onOpen: () => {
-                      const locations = contextMenu?.entries.map((entry) => entry.location) ?? [];
-                      void shellState.client.showPlatformContextMenu(locations).catch(() => {
-                        toast({ html: t('contextMenu', 'platformMenuFailed') });
-                      });
-                    },
-                  },
-                }
-              : {}),
-          }),
-          m(ShortcutsHelpDialog, {
-            open: isOverlayOpen(shellState, 'shortcutsHelp'),
-            actions: actionsWiring.localisedRegisteredActions(),
-            keybindings: currentSettings?.keybindings ?? {},
-            platform: ui(shellState).platform,
-            runtime: ui(shellState).keybindingRuntime,
-            onClose: () => {
-              setOverlay(shellState, 'shortcutsHelp', false);
-            },
-          }),
-          m(LazyModalPanel, {
-            title: t('menu', 'about'),
-            description: m('.fm-about-dialog', [
-              m('img.fm-about-icon', { src: '/favicon-96x96.png', alt: '' }),
-              m('p', t('shell', 'title')),
-              m(
-                'p.fm-about-version',
-                t('shell', 'aboutVersion', {
-                  version: ui(shellState).appVersion ?? packageJson.version,
-                }),
-              ),
-              m(
-                'p.fm-about-developer',
-                t('shell', 'aboutDeveloper', { developer: 'Erik Vullings' }),
-              ),
-              m(
-                'p.fm-about-repository',
-                m(
-                  'a',
-                  {
-                    href: 'https://github.com/erikvullings/procyon',
-                    target: '_blank',
-                    rel: 'noopener noreferrer',
-                  },
-                  t('shell', 'aboutRepository'),
-                ),
-              ),
-            ]),
-            isOpen: isOverlayOpen(shellState, 'about'),
-            closeOnEsc: true,
-            onToggle: (open: boolean) => {
-              if (!open) setOverlay(shellState, 'about', false);
-            },
-          }),
-          m(AppUpdateDialog, {
-            client: attrs.client,
-            ...(availableAppUpdate === undefined ? {} : { update: availableAppUpdate }),
-            onLater: () => {
-              setUi(shellState, 'availableAppUpdate', undefined);
-            },
-          }),
-          m(InsufficientSpaceDialog, {
-            shortfall: Object.values(panels(shellState).operations.byId)
-              .filter((operation): operation is Operation => operation !== undefined)
-              .filter((operation) => !panels(shellState).answeredSpaceShortfalls.has(operation.id))
-              .map((operation) =>
-                spaceShortfallOf(
-                  operation,
-                  panels(shellState).operations.failuresById[operation.id],
-                ),
-              )
-              .find((shortfall) => shortfall !== undefined),
-            onCancel: (shortfall) => {
-              setPanel(
-                shellState,
-                'answeredSpaceShortfalls',
-                new Set(panels(shellState).answeredSpaceShortfalls).add(shortfall.operation.id),
-              );
-            },
-            onProceed: (shortfall) => {
-              setPanel(
-                shellState,
-                'answeredSpaceShortfalls',
-                new Set(panels(shellState).answeredSpaceShortfalls).add(shortfall.operation.id),
-              );
-              void attrs.client
-                .startOperation(requestSkippingSpaceCheck(shortfall.operation))
-                .then(() => {
-                  setPanel(
-                    shellState,
-                    'operations',
-                    dismissOperation(panels(shellState).operations, shortfall.operation.id),
-                  );
-                  m.redraw();
-                })
-                .catch((error: unknown) => {
-                  toast({ html: errorText(error) });
-                });
-            },
-          }),
-          ...renderAppDialogs(attrs.client, pendingDelete, appDialogsContext),
-          m(LazyModalPanel, {
-            title: t('checksums', 'title'),
-            className: 'fm-results-modal fm-checksum-modal',
-            isOpen: isOverlayOpen(shellState, 'checksum'),
-            closeOnEsc: true,
-            // Closing keeps a running job alive; it stays reachable from the activity popover.
-            onToggle: (open: boolean) => {
-              if (!open) setOverlay(shellState, 'checksum', false);
-            },
-            description: m(ChecksumResultsView, {
-              algorithms:
-                panels(shellState).checksumState.algorithms.length > 0
-                  ? panels(shellState).checksumState.algorithms
-                  : CHECKSUM_ALGORITHMS,
-              entries: panels(shellState).checksumState.entries,
-              totalEntries: panels(shellState).checksumState.totalEntries,
-              isComplete: panels(shellState).checksumState.isComplete,
-              isCancelled: panels(shellState).checksumState.isCancelled,
-              ...(panels(shellState).checksumState.verification === undefined
-                ? {}
-                : { verification: panels(shellState).checksumState.verification }),
-              ...(panels(shellState).checksumState.error === undefined
-                ? {}
-                : { error: panels(shellState).checksumState.error }),
-              onCopy: (algorithm) => {
-                void shellState.checksumController
-                  .copyChecksums(algorithm)
-                  .then(async (content) => {
-                    if (content === undefined) return;
-                    await navigator.clipboard?.writeText(content);
-                    const text = document.createElement('span');
-                    text.textContent = t('checksums', 'copiedToast', {
-                      algorithm: checksumAlgorithmLabel(algorithm),
-                    });
-                    toast({ html: text.outerHTML });
-                  });
+                followFolder: followTerminalFolder,
+                toggle: globalKeydownHandlerContext.toggleTerminal,
               },
-              ...(panels(shellState).checksumState.savedTo === undefined
-                ? {}
-                : { savedTo: panels(shellState).checksumState.savedTo }),
-              suggestedFileName: (algorithm) =>
-                shellState.checksumController.suggestedFileName(algorithm),
-              onSave: (algorithm, fileName) => {
-                void shellState.checksumController.saveChecksumFile(algorithm, fileName);
-              },
-              onVerify: (content) => shellState.checksumController.verifyAgainst(content),
-              onCancel: () => {
-                setOverlay(shellState, 'checksum', false);
-                shellState.checksumController.cancelChecksums();
-              },
-              hasJob: panels(shellState).checksumState.jobId !== undefined,
-              autoOpen: shellState.checksumAutoOpen,
-              onAutoOpenChange: (value) => {
-                shellState.checksumAutoOpen = value;
-                writeChecksumAutoOpen(value);
-              },
+              activeDirectory,
+              activeTabKey,
+              updateLocationSettings,
+              openNewFromTemplate,
+              checksumDialogButtons,
+              duplicateDialogButtons,
             }),
-            buttons: checksumDialogButtons(),
-          }),
-          m(LazyModalPanel, {
-            title: t('checksums', 'duplicateFiles'),
-            className: 'fm-results-modal fm-duplicate-modal',
-            isOpen: isOverlayOpen(shellState, 'duplicates'),
-            closeOnEsc: true,
-            // Closing keeps a running scan alive; it stays reachable from the activity popover.
-            onToggle: (open: boolean) => {
-              if (!open) setOverlay(shellState, 'duplicates', false);
-            },
-            description: m(DuplicateReviewView, {
-              groups: panels(shellState).duplicateState.groups,
-              isComplete: panels(shellState).duplicateState.isComplete,
-              isCancelled: panels(shellState).duplicateState.isCancelled,
-              warningsCount: panels(shellState).duplicateState.warningsCount,
-              selectedUris: panels(shellState).duplicateState.selectedUris,
-              totalReclaimableBytes: totalReclaimableBytes(panels(shellState).duplicateState),
-              ...(panels(shellState).duplicateState.progress === undefined
-                ? {}
-                : { progress: panels(shellState).duplicateState.progress }),
-              ...(panels(shellState).duplicateState.error === undefined
-                ? {}
-                : { error: panels(shellState).duplicateState.error }),
-              isLastCopy: (uri) => wouldDeleteEveryCopy(panels(shellState).duplicateState, uri),
-              onToggle: (uri) => shellState.checksumController.toggleDuplicateSelection(uri),
-              onDeleteSelected: () => shellState.checksumController.deleteSelectedDuplicates(),
-              onSelectKeeping: (rule) =>
-                shellState.checksumController.selectDuplicatesKeeping(rule),
-              onClearSelection: () => shellState.checksumController.clearDuplicateSelection(),
-              formatSettings: attrs.entryFormatSettings ?? ui(shellState).loadedEntryFormatSettings,
-            }),
-            buttons: duplicateDialogButtons(),
-          }),
-          ...renderShellDialogs(
-            requestDialogs({
+            ...requestDialogs({
               shellState,
               client: attrs.client,
               dialogWiring,
               paneFolderLocations,
             }),
-          ),
+          ]),
           shellState.appState !== undefined && shellState.playerController !== undefined
             ? m(MiniPlayer, {
                 state: shellState.appState.player,
