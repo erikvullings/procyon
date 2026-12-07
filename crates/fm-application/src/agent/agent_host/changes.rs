@@ -19,6 +19,7 @@ use super::write::{
     FileWriter, MAX_BYTES_PER_QUESTION, MAX_FILES_PER_QUESTION, WriteError, check,
     explicit_destination,
 };
+use crate::agent::learned_rules::Call;
 
 /// How long what the person allowed lasts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -31,6 +32,7 @@ enum GrantScope {
 
 impl GrantScope {
     fn of(decision: FileApprovalDecisionDto) -> Self {
+        // Accepting a rule is a yes for this question, like a plain one.
         if decision == FileApprovalDecisionDto::ThisSession {
             Self::Session
         } else {
@@ -258,8 +260,19 @@ impl<'a> FolderChanges<'a> {
             added: change.added,
             removed: change.removed,
             bytes,
+            proposal: None,
         };
-        match self.approver.ask(ctx, approval, &granted).await {
+        // The rules name the tool the model called; `multi_edit` asks as an edit.
+        let tool = match kind {
+            ChangeKind::Edit => "edit_file",
+            ChangeKind::Create => "write_file",
+        };
+        let subjects = [change.path.clone()];
+        let call = Call {
+            tool,
+            subjects: &subjects,
+        };
+        match self.approver.ask(ctx, approval, call, &granted).await {
             Answer::AlreadyAllowed => true,
             Answer::No => false,
             Answer::Yes(decision) => {
@@ -437,5 +450,13 @@ pub(crate) fn approval_dto(approval: &FileApproval) -> FileApprovalDto {
         added: u32::try_from(approval.added).unwrap_or(u32::MAX),
         removed: u32::try_from(approval.removed).unwrap_or(u32::MAX),
         bytes: u32::try_from(approval.bytes).unwrap_or(u32::MAX),
+        proposal: approval
+            .proposal
+            .as_ref()
+            .map(|proposal| fm_transport_dto::RuleProposalDto {
+                tool: proposal.rule.tool.clone(),
+                pattern: proposal.rule.pattern.clone(),
+                subject: proposal.subject.clone(),
+            }),
     }
 }

@@ -34,6 +34,26 @@ pub struct FileApprovalDto {
     pub removed: u32,
     /// Size of the new text, in bytes.
     pub bytes: u32,
+    /// A rule the person may accept with this approval, offered once they approved the same kind
+    /// of call several times (task 0409).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposal: Option<RuleProposalDto>,
+}
+
+/// An `allow` rule offered next to an approval (task 0409).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RuleProposalDto {
+    /// The tool names the rule covers.
+    pub tool: String,
+    /// The subjects it covers (`git status*`, `src/features/*`); none covers every call of the
+    /// tool.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<String>,
+    /// The command line or path of the approved call. The front end checks a command line's
+    /// effects (deleting, writing outside the workspace) and then offers no rule.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subject: Option<String>,
 }
 
 /// What the person decided about a change.
@@ -44,6 +64,12 @@ pub enum FileApprovalDecisionDto {
     ThisQuestion,
     /// Write it, and the changes of the same kind for the rest of this conversation or session.
     ThisSession,
+    /// Write it like [`ThisQuestion`](Self::ThisQuestion), and add the offered rule to the
+    /// permission settings as an `allow` rule (task 0409).
+    AlwaysAllow,
+    /// Write it like [`ThisQuestion`](Self::ThisQuestion), and never offer this rule again (task
+    /// 0409).
+    DontSuggest,
     /// Write nothing; the assistant stops.
     Decline,
 }
@@ -59,4 +85,54 @@ pub struct FileApprovalAnswerDto {
     pub owner: String,
     /// What the person decided.
     pub decision: FileApprovalDecisionDto,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The HTTP adapter and the Tauri channel both carry this serde form, so it is the contract.
+    #[test]
+    fn a_proposal_and_the_rule_decisions_have_the_wire_form_both_adapters_read() {
+        let approval = FileApprovalDto {
+            id: "a".into(),
+            kind: FileApprovalKindDto::ToolCall,
+            path: "exec".into(),
+            diff: "{}".into(),
+            added: 0,
+            removed: 0,
+            bytes: 2,
+            proposal: Some(RuleProposalDto {
+                tool: "exec".into(),
+                pattern: Some("git status*".into()),
+                subject: Some("git status".into()),
+            }),
+        };
+        let json = serde_json::to_value(&approval).unwrap();
+        assert_eq!(
+            json["proposal"],
+            serde_json::json!({"tool": "exec", "pattern": "git status*", "subject": "git status"})
+        );
+        let without = FileApprovalDto {
+            proposal: None,
+            ..approval
+        };
+        assert!(
+            serde_json::to_value(&without)
+                .unwrap()
+                .get("proposal")
+                .is_none()
+        );
+        for (decision, wire) in [
+            (FileApprovalDecisionDto::AlwaysAllow, "alwaysAllow"),
+            (FileApprovalDecisionDto::DontSuggest, "dontSuggest"),
+        ] {
+            assert_eq!(serde_json::to_value(decision).unwrap(), wire);
+            let answer: FileApprovalAnswerDto = serde_json::from_value(
+                serde_json::json!({"id": "a", "owner": "o", "decision": wire}),
+            )
+            .unwrap();
+            assert_eq!(answer.decision, decision);
+        }
+    }
 }

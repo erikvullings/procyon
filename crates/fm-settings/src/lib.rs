@@ -19,7 +19,8 @@ mod sync_profile;
 
 pub use agent_permissions::{
     AgentPermission, AgentPermissionMode, AgentPermissionRule, AgentPermissionSettings,
-    MAX_AGENT_PERMISSION_PATTERN_CHARS, MAX_AGENT_PERMISSION_RULES,
+    DEFAULT_RULE_SUGGESTION_THRESHOLD, MAX_AGENT_PERMISSION_PATTERN_CHARS,
+    MAX_AGENT_PERMISSION_RULES,
 };
 pub use map::{
     DEFAULT_ATTRIBUTION, DEFAULT_MAX_ZOOM, DEFAULT_TILE_TEMPLATE, MapBasemap, MapSettings,

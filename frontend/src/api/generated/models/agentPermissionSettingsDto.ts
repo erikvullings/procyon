@@ -13,6 +13,12 @@ export interface AgentPermissionSettingsDto {
   allowCommands?: boolean;
   /** The mode a new conversation or terminal session starts in. */
   defaultMode?: AgentPermissionModeDto;
+  /**
+     * Approvals of the same kind of call after which an approval prompt offers a rule (task
+     * 0409); 0 never offers one.
+     * @minimum 0
+     */
+  ruleSuggestionThreshold?: number;
   /** The rules. */
   rules?: AgentPermissionRuleDto[];
 }

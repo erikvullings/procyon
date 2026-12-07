@@ -43,6 +43,7 @@ import type { TerminalShellIntegration } from '../../models/settings';
 import { handleTextareaLineKey } from '../../utilities/textarea-line-key';
 import { chatModelName } from '../chat/chat-model-name';
 import { approvalBody, approvalQuestion } from '../file-approval/file-approval-card';
+import { proposalButtons } from '../file-approval/rule-proposal';
 import { parsePermissionMode, permissionModeLabel } from '../settings/agent-permission-mode';
 import { thinkingLabel } from '../settings/llm-role-management';
 import {
@@ -62,6 +63,7 @@ import {
   scriptReadsOnly,
 } from './command-effects';
 import { type CommandSite, type DangerKind, dangerOf } from './dangerous-command';
+import { permissionsOutput, type TerminalPermissions } from './permissions-command';
 import {
   caretOnFirstLine,
   caretOnLastLine,
@@ -177,6 +179,8 @@ export interface TerminalDrawerAttrs {
   readonly onShellIntegrationChoice?: (choice: 'enabled' | 'disabled') => Promise<void>;
   /** The chat models `/model` lists and switches between (task 0343). */
   readonly models?: TerminalModels;
+  /** The saved permission rules `/permissions` lists and edits (task 0409). */
+  readonly permissions?: TerminalPermissions;
 }
 
 /** What `/model` needs from the owner: the saved endpoints and a way to switch the chat role. */
@@ -240,6 +244,8 @@ function slashHelp(command: SlashCommandName): string {
       return t('terminal', 'slashHelpRewind');
     case 'effort':
       return t('terminal', 'slashHelpEffort');
+    case 'permissions':
+      return t('terminal', 'slashHelpPermissions');
     case 'mode':
       return t('terminal', 'slashHelpMode');
     case 'web':
@@ -1994,6 +2000,12 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
           return infoAnsi([t('terminal', 'slashCompacted')]);
         });
         return;
+      case 'permissions':
+        runAsyncCommand(live, question, async () => {
+          const { lines, notice } = await permissionsOutput(attrs.permissions, argument);
+          return notice ? noticeAnsi(lines.join('\n')) : infoAnsi(lines);
+        });
+        return;
       case 'model':
         runAsyncCommand(live, question, () => switchModel(live, attrs.models, argument));
         return;
@@ -3040,6 +3052,11 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
                   onclick: () => answerFile(live, shown.approval, 'thisSession'),
                 },
                 t('fileApproval', 'thisSession'),
+              ),
+              ...proposalButtons(
+                shown.approval,
+                (decision) => answerFile(live, shown.approval, decision),
+                commandSite(live),
               ),
               shortcutButton(t('terminal', 'assistDecline'), 'Ctrl+C', () =>
                 answerFile(live, shown.approval, 'decline'),

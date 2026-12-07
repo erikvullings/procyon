@@ -81,6 +81,20 @@ measures and reports; editing descriptions remains a manual, reviewed step.
     the generic `error` category (only argument, unknown-tool, hook/policy/person and path refusals are
     categorised); sub-agent turns and structured-output turns are not counted; no Settings report panel.
 
+- 2026-12-07 claude (follow-up gaps; status unchanged):
+  - Done: advisory file lock (`agent-friction.lock`, `fs2`, as `fm-settings` does) around the
+    read-merge-write of `agent-friction.json`, with a multi-writer test.
+  - Native JSON-repair marker: yes, it could leak. `native_tool_call_line` wrote `"repaired":"json"`
+    into the `TOOL {...}` line, which the loop stores unchanged as `Message::Assistant.text`
+    (persisted chat/terminal history; `render_text` sends it to text-protocol models). Fixed:
+    the line now holds the endpoint's raw argument string when it was not valid JSON; the parser
+    repairs it and sets `RawCall.repaired_json` itself. No marker field exists any more
+    (`protocol.rs`, tests in `protocol/tests.rs`, `fm-llm/src/tests.rs`).
+  - Not done, waits for the rebase onto `CallOutcome` (arch/agent-trajectory): typed error categories
+    per tool (item 1), `PersonDenied` for declined in-tool file approvals (2), outcomes for
+    interrupted calls (3), counting sub-agent turns (4; structured turns already emit `TurnEnd`
+    through `fire_turn_end`, but no host runs one yet). A first draft of items 1-4 was reverted;
+    a copy is in the session scratchpad only.
 - 2026-12-08 claude (rebased onto 0412's `CallOutcome`): the loop no longer emits its own
   signals. `TurnEvent::Signal`, `ToolOutput.failure`, `ToolFailure` and `GENERIC_ERROR_CATEGORY`
   are gone; `CallReport` gained `repairs: Vec<Repair>` and `repeats_previous: bool`, and

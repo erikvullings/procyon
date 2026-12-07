@@ -251,9 +251,11 @@ fn agent_permissions_to_dto(
                     AgentPermission::Ask => AgentPermissionDto::Ask,
                     AgentPermission::Deny => AgentPermissionDto::Deny,
                 },
+                learned: rule.learned,
             })
             .collect(),
         allow_commands: permissions.allow_commands,
+        rule_suggestion_threshold: permissions.rule_suggestion_threshold,
     }
 }
 
@@ -275,9 +277,11 @@ fn agent_permissions_from_dto(
                     AgentPermissionDto::Ask => AgentPermission::Ask,
                     AgentPermissionDto::Deny => AgentPermission::Deny,
                 },
+                learned: rule.learned,
             })
             .collect(),
         allow_commands: permissions.allow_commands,
+        rule_suggestion_threshold: permissions.rule_suggestion_threshold,
     }
 }
 

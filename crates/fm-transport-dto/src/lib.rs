@@ -146,6 +146,7 @@ pub use entry::{
 pub use error::{ApplicationErrorCode, ApplicationErrorDto};
 pub use file_approval::{
     FileApprovalAnswerDto, FileApprovalDecisionDto, FileApprovalDto, FileApprovalKindDto,
+    RuleProposalDto,
 };
 pub use file_assistant::{
     CancelFileAssistantRequestDto, FileAssistantEventDto, FileAssistantFailureDto,

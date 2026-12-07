@@ -78,6 +78,8 @@ pub(crate) struct ChatTooling<'a> {
     pub(crate) ledger: &'a ConversationLedger,
     /// Where tool-call statistics are counted; `None` when the person turned them off (0408).
     pub(crate) friction: Option<&'a crate::agent::friction::FrictionStats>,
+    /// Where proposed permission rules are counted and accepted (task 0409).
+    pub(crate) learned: Option<crate::agent::learned_rules::LearningTooling<'a>>,
 }
 
 impl<'a> ChatTooling<'a> {
@@ -93,6 +95,7 @@ impl<'a> ChatTooling<'a> {
             ledger: self.ledger,
             extensions: None,
             friction: self.friction,
+            learned: self.learned,
         }
     }
 }

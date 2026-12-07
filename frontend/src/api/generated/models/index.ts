@@ -518,6 +518,7 @@ export * from './reviewConceptCandidateActionDto.ts';
 export * from './reviewConceptCandidateRequestDto.ts';
 export * from './rewindAgentFilesRequestDto.ts';
 export * from './rewindChatConversationRequestDto.ts';
+export * from './ruleProposalDto.ts';
 export * from './runtimeCapabilitiesDto.ts';
 export * from './runtimeKindDto.ts';
 export * from './s3ConnectionConfigurationDto.ts';

@@ -222,6 +222,8 @@ export interface AgentPermissionRule {
   readonly tool: string;
   readonly pattern?: string | undefined;
   readonly permission: AgentPermission;
+  /** Accepted from an approval prompt rather than written by the person (task 0409). */
+  readonly learned?: boolean | undefined;
 }
 
 /** The default permission mode of new conversations and the person's rules (task 0391). */
@@ -230,6 +232,8 @@ export interface AgentPermissionSettings {
   readonly rules: readonly AgentPermissionRule[];
   /** Whether the assistants may run commands themselves (task 0392); off by default. */
   readonly allowCommands: boolean;
+  /** Approvals of the same kind of call after which a rule is offered; 0 never offers (0409). */
+  readonly ruleSuggestionThreshold: number;
 }
 
 /** Mirrors the backend default: ask before anything but looking things up, no rules. */
@@ -237,6 +241,7 @@ export const DEFAULT_AGENT_PERMISSIONS: AgentPermissionSettings = {
   defaultMode: 'ask',
   rules: [],
   allowCommands: false,
+  ruleSuggestionThreshold: 3,
 };
 
 /** Mirrors the backend default: common office and text documents under the home folder. */

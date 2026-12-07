@@ -1236,6 +1236,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     folderNames: terminalFolderNames,
     models: terminalModels,
     paneContext: terminalPaneContext,
+    permissions: terminalPermissions,
   } = terminalHostBridge;
 
   /** A short display label for the tree sidebar's root row - the host segment of a remote
@@ -4683,6 +4684,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 folderNames: terminalFolderNames,
                 models: terminalModels,
                 followFolder: followTerminalFolder,
+                permissions: terminalPermissions,
                 toggle: globalKeydownHandlerContext.toggleTerminal,
               },
               activeDirectory,

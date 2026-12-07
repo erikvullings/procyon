@@ -1439,6 +1439,18 @@ export const fr = {
     rulesHint:
       "Les motifs utilisent * pour n'importe quel texte et ? pour un caractère, comparés aux chemins, à la ligne de commande ou à l'adresse d'un appel. Refuser l'emporte sur Demander, Demander sur Autoriser, et toute règle sur le mode.",
     modeShown: "Mode d'autorisation : {mode}",
+    learned: 'apprise',
+    learnedHint: "Acceptée depuis une demande d'approbation ; vous pouvez la supprimer",
+    suggestAfter: "Proposer une règle après autant d'approbations (0 = jamais)",
+    suggestAfterHint:
+      "Après autant d'approbations du même type d'appel, sans refus entre-temps, la demande d'approbation propose une règle d'autorisation. Vous décidez toujours.",
+    permissionsUsage: 'Usage : /permissions, ou /permissions remove <numéro>',
+    permissionsNoRule: 'Aucune règle avec ce numéro.',
+    permissionsOnlyLearned:
+      'Seules les règles apprises peuvent être supprimées ici ; modifiez les autres dans les réglages.',
+    permissionsRemoved: 'Règle {number} supprimée.',
+    permissionsNone: "Aucune règle d'autorisation.",
+    permissionsHint: 'Supprimez une règle apprise avec /permissions remove <numéro>.',
     modeUnknown: 'Mode inconnu. Utilisez plan, ask, edits, auto ou default.',
     modeDefault: 'la valeur par défaut des réglages',
   },
@@ -1488,6 +1500,8 @@ export const fr = {
     toolCallAsk: 'Exécuter {tool} ?',
     arguments: 'Arguments',
     decline: 'Refuser',
+    alwaysAllow: 'Approuver et toujours autoriser {rule}',
+    dontSuggest: 'Approuver, ne plus proposer cette règle',
   },
   chat: {
     interrupted: 'La réponse a été interrompue. Réessayez pour redemander.',
@@ -3101,6 +3115,7 @@ export const fr = {
     slashHelpClear: 'oublier la conversation, garder le dossier',
     slashHelpCompact: 'remplacer la conversation par un résumé',
     slashHelpModel: 'lister les modèles de chat ou en choisir un',
+    slashHelpPermissions: "lister les règles d'autorisation ou supprimer une règle apprise",
     slashHelpResume:
       'lister les sessions enregistrées, en reprendre une ici (/resume 2) ou en supprimer une (/resume delete 2)',
     resumeList: 'Sessions enregistrées (questions, date, dossier) :',

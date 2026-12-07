@@ -85,10 +85,8 @@ fn streamed_native_tool_calls_become_a_text_protocol_line() {
     );
     assert_eq!(
         tool_call_line(Some("c2"), "read_file", "{filePath:'a.txt',}").as_deref(),
-        // The line says the arguments were repaired, so the loop can count it (task 0408).
-        Some(
-            "TOOL {\"id\":\"c2\",\"name\":\"read_file\",\"arguments\":{\"filePath\":\"a.txt\"},\"repaired\":\"json\"}"
-        )
+        // The raw text stays in the line; the loop's parser repairs and counts it (task 0408).
+        Some("TOOL {\"id\":\"c2\",\"name\":\"read_file\",\"arguments\":\"{filePath:'a.txt',}\"}")
     );
     assert_eq!(tool_call_line(None, "", "{}"), None);
 }

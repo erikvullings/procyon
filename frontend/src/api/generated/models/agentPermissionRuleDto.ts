@@ -9,6 +9,8 @@ import type { AgentPermissionDto } from './agentPermissionDto.ts';
  * characters, `?` one. `deny` wins over `ask`, `ask` over `allow`, any rule over the mode.
  */
 export interface AgentPermissionRuleDto {
+  /** Whether the person accepted it from an approval prompt (task 0409), so lists can mark it. */
+  learned?: boolean;
   /**
      * The subjects it covers: paths, a command line or a URL (`*.env`, `git status*`).
      * @nullable

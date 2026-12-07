@@ -132,7 +132,7 @@ pub use self::exec::{
     MAX_EXEC_TIMEOUT_SECS, ProcessOutput, ProcessStop, register_exec,
 };
 pub use self::file_changes::{
-    ApprovalKind, FileApproval, FileChanges, WriteFile, register_file_changes,
+    ApprovalKind, FileApproval, FileChanges, RuleProposal, WriteFile, register_file_changes,
 };
 pub use self::footprint::{Footprint, Scope, normalize_footprint_path};
 pub use self::hooks::{AfterTool, BeforeTool, Hook, HookCall, HookError, OnPrompt, TurnEndInfo};
@@ -154,7 +154,7 @@ pub use self::paths::{is_credential_folder, is_secret_name};
 pub use self::plan::{PlanBoard, TodoItem, TodoStatus};
 pub use self::policy::{
     CallFacts, Permission, PermissionGate, PermissionMode, PermissionRequest, PermissionRule,
-    Policy, ToolClass, Verdict, glob_matches,
+    Policy, ToolClass, Verdict, conflicts_with_rules, generalize_call, glob_matches, rule_key,
 };
 pub use self::protocol::{native_tool_call_line, repair_tool_arguments, tool_call_line};
 pub use self::redact::redact_secrets;

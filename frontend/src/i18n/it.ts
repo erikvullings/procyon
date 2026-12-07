@@ -1432,6 +1432,18 @@ export const it = {
     rulesHint:
       "I modelli usano * per qualsiasi testo e ? per un carattere, confrontati con i percorsi, la riga di comando o l'indirizzo di una chiamata. Nega prevale su Chiedi, Chiedi su Consenti e ogni regola sulla modalità.",
     modeShown: 'Modalità permessi: {mode}',
+    learned: 'appresa',
+    learnedHint: 'Accettata da una richiesta di approvazione; puoi rimuoverla',
+    suggestAfter: 'Proponi una regola dopo questo numero di approvazioni (0 = mai)',
+    suggestAfterHint:
+      'Dopo questo numero di approvazioni dello stesso tipo di chiamata, senza rifiuti nel mezzo, la richiesta di approvazione propone una regola di consenso. Decidi sempre tu.',
+    permissionsUsage: 'Uso: /permissions, oppure /permissions remove <numero>',
+    permissionsNoRule: 'Nessuna regola con quel numero.',
+    permissionsOnlyLearned:
+      'Qui si possono rimuovere solo le regole apprese; modifica le altre nelle impostazioni.',
+    permissionsRemoved: 'Regola {number} rimossa.',
+    permissionsNone: 'Nessuna regola di permessi.',
+    permissionsHint: 'Rimuovi una regola appresa con /permissions remove <numero>.',
     modeUnknown: 'Modalità sconosciuta. Usa plan, ask, edits, auto o default.',
     modeDefault: 'il valore predefinito delle impostazioni',
   },
@@ -1481,6 +1493,8 @@ export const it = {
     toolCallAsk: 'Eseguire {tool}?',
     arguments: 'Argomenti',
     decline: 'Rifiuta',
+    alwaysAllow: 'Approva e consenti sempre {rule}',
+    dontSuggest: 'Approva, non riproporre questa regola',
   },
   chat: {
     interrupted: 'La risposta è stata interrotta. Riprova per chiedere di nuovo.',
@@ -3076,6 +3090,7 @@ export const it = {
     slashHelpClear: 'dimentica la conversazione, mantieni la cartella',
     slashHelpCompact: 'sostituisci la conversazione con un riepilogo',
     slashHelpModel: 'elenca i modelli di chat o passa a uno',
+    slashHelpPermissions: 'elenca le regole di permessi o rimuovi una appresa',
     slashHelpResume:
       'elenca le sessioni salvate, riprendine una qui (/resume 2) o eliminane una (/resume delete 2)',
     resumeList: 'Sessioni salvate (domande, data, cartella):',

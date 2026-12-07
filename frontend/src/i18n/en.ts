@@ -1814,6 +1814,18 @@ export const en = {
     rulesHint:
       "Patterns use * for any text and ? for one character, matched against a call's paths, command line or address. Deny wins over Ask, Ask over Allow, and any rule over the mode.",
     modeShown: 'Permission mode: {mode}',
+    learned: 'learned',
+    learnedHint: 'Accepted from an approval prompt; you can remove it',
+    suggestAfter: 'Offer a rule after this many approvals (0 = never)',
+    suggestAfterHint:
+      'After this many approvals of the same kind of call, with no refusal in between, the approval prompt offers an allow rule. You always decide.',
+    permissionsUsage: 'Usage: /permissions, or /permissions remove <number>',
+    permissionsNoRule: 'No rule has that number.',
+    permissionsOnlyLearned:
+      'Only learned rules can be removed here; edit the others in the settings.',
+    permissionsRemoved: 'Removed rule {number}.',
+    permissionsNone: 'No permission rules.',
+    permissionsHint: 'Remove a learned rule with /permissions remove <number>.',
     modeUnknown: 'Unknown mode. Use plan, ask, edits, auto or default.',
     modeDefault: 'the settings default',
   },
@@ -1862,6 +1874,8 @@ export const en = {
     toolCallAsk: 'Run {tool}?',
     arguments: 'Arguments',
     decline: 'Decline',
+    alwaysAllow: 'Approve and always allow {rule}',
+    dontSuggest: "Approve, don't suggest this rule again",
   },
   chat: {
     interrupted: 'The reply was interrupted. Retry to ask again.',
@@ -3017,6 +3031,7 @@ export const en = {
     slashHelpClear: 'forget the conversation, keep the folder',
     slashHelpCompact: 'replace the conversation by a summary',
     slashHelpModel: 'list the chat models, or switch to one',
+    slashHelpPermissions: 'list the permission rules, or remove a learned one',
     slashHelpResume:
       'list saved sessions, continue one here (/resume 2) or delete one (/resume delete 2)',
     resumeList: 'Saved sessions (questions, date, folder):',

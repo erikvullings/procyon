@@ -3,6 +3,7 @@
  * Run `pnpm api:generate` (or `pnpm api:check`) to regenerate.
  */
 import type { FileApprovalKindDto } from './fileApprovalKindDto.ts';
+import type { RuleProposalDto } from './ruleProposalDto.ts';
 
 /**
  * A change waiting for the person's answer.
@@ -26,6 +27,7 @@ export interface FileApprovalDto {
   kind: FileApprovalKindDto;
   /** The file, relative to the working folder. */
   path: string;
+  proposal?: RuleProposalDto | null;
   /**
      * Lines removed.
      * @minimum 0

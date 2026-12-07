@@ -1,6 +1,7 @@
 //! The `FileManagerService` facade (specification §7).
 
 mod agent_friction;
+mod agent_learned_rules;
 mod agent_rewind;
 mod build;
 mod chat;
@@ -213,6 +214,7 @@ pub struct FileManagerService {
     agent_ledger: crate::agent::agent_host::ConversationLedger,
     /// How the assistants' tool calls go, counted per tool (task 0408).
     agent_friction: crate::agent::friction::FrictionStats,
+    agent_learned_rules: crate::agent::learned_rules::LearnedRules,
     /// What the person allowed for the file changes of each chat conversation (task 0371).
     chat_grants: crate::agent::agent_host::ConversationGrants,
     /// The MCP servers of the agent and their tools (task 0370).
@@ -340,6 +342,8 @@ impl FileManagerService {
         );
         let agent_friction =
             crate::agent::friction::FrictionStats::in_directory(&settings_directory);
+        let agent_learned_rules =
+            crate::agent::learned_rules::LearnedRules::in_directory(&settings_directory);
         let fresh_install =
             [&workspace_directory, &settings_directory]
                 .into_iter()
@@ -414,6 +418,7 @@ impl FileManagerService {
             agent_processes: crate::agent::agent_host::ProcessTable::default(),
             agent_ledger,
             agent_friction,
+            agent_learned_rules,
             chat_grants: crate::agent::agent_host::ConversationGrants::default(),
             mcp: Arc::new(crate::agent::mcp::McpManager::new(credentials.clone())),
             skill_index: Arc::new(fm_agent::SkillIndex::new()),

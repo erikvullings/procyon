@@ -1432,6 +1432,18 @@ export const pl = {
     rulesHint:
       'Wzorce używają * dla dowolnego tekstu i ? dla jednego znaku; porównywane są ze ścieżkami, wierszem polecenia lub adresem wywołania. Odmów ma pierwszeństwo przed Pytaj, Pytaj przed Zezwól, a każda reguła przed trybem.',
     modeShown: 'Tryb uprawnień: {mode}',
+    learned: 'wyuczona',
+    learnedHint: 'Zaakceptowana z prośby o zatwierdzenie; możesz ją usunąć',
+    suggestAfter: 'Zaproponuj regułę po tylu zatwierdzeniach (0 = nigdy)',
+    suggestAfterHint:
+      'Po tylu zatwierdzeniach tego samego rodzaju wywołania, bez odmowy pomiędzy, prośba o zatwierdzenie proponuje regułę zezwalającą. Zawsze decydujesz Ty.',
+    permissionsUsage: 'Użycie: /permissions lub /permissions remove <numer>',
+    permissionsNoRule: 'Brak reguły o tym numerze.',
+    permissionsOnlyLearned:
+      'Tutaj można usunąć tylko reguły wyuczone; pozostałe edytuj w ustawieniach.',
+    permissionsRemoved: 'Usunięto regułę {number}.',
+    permissionsNone: 'Brak reguł uprawnień.',
+    permissionsHint: 'Usuń wyuczoną regułę poleceniem /permissions remove <numer>.',
     modeUnknown: 'Nieznany tryb. Użyj plan, ask, edits, auto lub default.',
     modeDefault: 'domyślne z ustawień',
   },
@@ -1480,6 +1492,8 @@ export const pl = {
     toolCallAsk: 'Uruchomić {tool}?',
     arguments: 'Argumenty',
     decline: 'Odrzuć',
+    alwaysAllow: 'Zatwierdź i zawsze zezwalaj: {rule}',
+    dontSuggest: 'Zatwierdź, nie proponuj już tej reguły',
   },
   chat: {
     interrupted: 'Odpowiedź została przerwana. Spróbuj ponownie, aby zapytać jeszcze raz.',
@@ -3071,6 +3085,7 @@ export const pl = {
     slashHelpClear: 'zapomnij rozmowę, zachowaj folder',
     slashHelpCompact: 'zastąp rozmowę podsumowaniem',
     slashHelpModel: 'wyświetl modele czatu lub przełącz na jeden z nich',
+    slashHelpPermissions: 'wyświetl reguły uprawnień lub usuń wyuczoną',
     slashHelpResume:
       'wyświetl zapisane sesje, kontynuuj jedną tutaj (/resume 2) lub usuń jedną (/resume delete 2)',
     resumeList: 'Zapisane sesje (pytania, data, folder):',

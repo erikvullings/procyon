@@ -150,8 +150,6 @@ fn object_call(text: &str, known: &dyn Fn(&str) -> bool) -> Option<RawCall> {
     let (id, name, args) = match fields.remove("tool") {
         Some(Value::String(name)) => (None, name, Value::Object(fields)),
         _ => {
-            // A host that repaired native arguments itself says so (`native_tool_call_line`).
-            repaired_json |= fields.remove(REPAIRED_FIELD).is_some();
             let name = fields.remove("name")?.as_str()?.to_owned();
             let id = match fields.remove("id") {
                 Some(Value::String(id)) if !id.is_empty() => Some(id),
@@ -338,33 +336,28 @@ fn repair_json_syntax(input: &str) -> String {
 /// id, so an argument may be called `tool` or `name` without clashing. Invalid arguments
 /// remain in their original shape for the tool's validator.
 pub fn tool_call_line(id: Option<&str>, name: &str, arguments: &Value) -> String {
-    call_line(id, name, arguments, false)
+    call_line(id, name, arguments)
 }
 
-/// The field a host adds to a call line when it repaired the arguments' JSON itself.
-const REPAIRED_FIELD: &str = "repaired";
-
-/// [`tool_call_line`] for a native call whose arguments arrive as the endpoint's raw text: they
-/// are repaired as [`repair_tool_arguments`] does, and the line says so, so the loop can report
-/// the repair (task 0408). Arguments that cannot be repaired stay a string for the tool's
-/// validator.
+/// [`tool_call_line`] for a native call whose arguments arrive as the endpoint's raw text. Valid
+/// JSON arguments are written as an object. Arguments that are not valid JSON stay as the raw
+/// string, which the call parser repairs and counts as a JSON repair (task 0408), so the line
+/// carries no marker of its own: it reads the same to the model, and in saved history, as what
+/// the endpoint sent. Arguments that cannot be repaired stay a string for the tool's validator.
 pub fn native_tool_call_line(id: Option<&str>, name: &str, arguments: &str) -> String {
-    match repair_arguments_flagged(arguments) {
-        Some((value, repaired)) => call_line(id, name, &value, repaired),
-        None => call_line(id, name, &Value::String(arguments.to_owned()), false),
+    match serde_json::from_str::<Value>(arguments) {
+        Ok(value) if value.is_object() => call_line(id, name, &value),
+        _ => call_line(id, name, &Value::String(arguments.to_owned())),
     }
 }
 
-fn call_line(id: Option<&str>, name: &str, arguments: &Value, repaired: bool) -> String {
+fn call_line(id: Option<&str>, name: &str, arguments: &Value) -> String {
     let mut object = Map::new();
     if let Some(id) = id.filter(|id| !id.is_empty()) {
         object.insert("id".to_owned(), Value::String(id.to_owned()));
     }
     object.insert("name".to_owned(), Value::String(name.to_owned()));
     object.insert("arguments".to_owned(), arguments.clone());
-    if repaired {
-        object.insert(REPAIRED_FIELD.to_owned(), Value::String("json".to_owned()));
-    }
     format!("TOOL {}", Value::Object(object))
 }
 

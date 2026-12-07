@@ -12,6 +12,7 @@ export const SLASH_COMMANDS = [
   'model',
   'effort',
   'mode',
+  'permissions',
   'web',
   'auto',
   'help',

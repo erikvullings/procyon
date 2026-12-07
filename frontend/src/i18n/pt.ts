@@ -1436,6 +1436,18 @@ export const pt = {
     rulesHint:
       'Os padrões usam * para qualquer texto e ? para um caractere, comparados com os caminhos, a linha de comando ou o endereço de uma chamada. Negar prevalece sobre Perguntar, Perguntar sobre Permitir e qualquer regra sobre o modo.',
     modeShown: 'Modo de permissões: {mode}',
+    learned: 'aprendida',
+    learnedHint: 'Aceite a partir de um pedido de aprovação; pode removê-la',
+    suggestAfter: 'Oferecer uma regra após este número de aprovações (0 = nunca)',
+    suggestAfterHint:
+      'Após este número de aprovações do mesmo tipo de chamada, sem recusas pelo meio, o pedido de aprovação oferece uma regra de permitir. Você decide sempre.',
+    permissionsUsage: 'Uso: /permissions, ou /permissions remove <número>',
+    permissionsNoRule: 'Nenhuma regra tem esse número.',
+    permissionsOnlyLearned:
+      'Aqui só se podem remover regras aprendidas; edite as outras nas definições.',
+    permissionsRemoved: 'Regra {number} removida.',
+    permissionsNone: 'Sem regras de permissões.',
+    permissionsHint: 'Remova uma regra aprendida com /permissions remove <número>.',
     modeUnknown: 'Modo desconhecido. Use plan, ask, edits, auto ou default.',
     modeDefault: 'o padrão das configurações',
   },
@@ -1485,6 +1497,8 @@ export const pt = {
     toolCallAsk: 'Executar {tool}?',
     arguments: 'Argumentos',
     decline: 'Recusar',
+    alwaysAllow: 'Aprovar e permitir sempre {rule}',
+    dontSuggest: 'Aprovar, não voltar a sugerir esta regra',
   },
   chat: {
     interrupted: 'A resposta foi interrompida. Tente novamente para perguntar outra vez.',
@@ -3087,6 +3101,7 @@ export const pt = {
     slashHelpClear: 'esquecer a conversa, manter a pasta',
     slashHelpCompact: 'substituir a conversa por um resumo',
     slashHelpModel: 'listar os modelos de chat ou mudar para um',
+    slashHelpPermissions: 'listar as regras de permissões ou remover uma aprendida',
     slashHelpResume:
       'lista as sessões guardadas, continua uma aqui (/resume 2) ou elimina uma (/resume delete 2)',
     resumeList: 'Sessões guardadas (perguntas, data, pasta):',

@@ -1,6 +1,7 @@
 import m from 'mithril';
 import { t } from '../../i18n';
 import type { FileApproval, FileApprovalDecision } from '../../models';
+import { proposalButtons } from './rule-proposal';
 
 /** A unified diff with added and removed lines marked, for the person to review (task 0371). */
 export function diffView(diff: string): m.Children {
@@ -69,6 +70,7 @@ export function fileApprovalCard(
       m('.fm-approval-buttons', [
         button(t('fileApproval', 'allow'), 'thisQuestion', true),
         button(t('fileApproval', 'thisSession'), 'thisSession'),
+        ...proposalButtons(approval, answer),
         button(t('fileApproval', 'decline'), 'decline'),
       ]),
     ]),

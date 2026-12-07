@@ -134,6 +134,8 @@ pub(crate) struct TerminalHost<'a> {
     pub(crate) ledger: &'a ConversationLedger,
     /// Where tool-call statistics are counted; `None` when the person turned them off (0408).
     pub(crate) friction: Option<&'a crate::agent::friction::FrictionStats>,
+    /// Where proposed permission rules are counted and accepted (task 0409).
+    pub(crate) learned: Option<crate::agent::learned_rules::LearningTooling<'a>>,
 }
 
 impl<'a> TerminalHost<'a> {
@@ -149,6 +151,7 @@ impl<'a> TerminalHost<'a> {
             ledger: self.ledger,
             extensions: None,
             friction: self.friction,
+            learned: self.learned,
         }
     }
 }
@@ -879,6 +882,7 @@ mod tests {
             processes: processes(),
             ledger: ledger(),
             friction: None,
+            learned: None,
         }
     }
 
@@ -2440,6 +2444,7 @@ mod tests {
             default_mode: fm_settings::AgentPermissionMode::Ask,
             rules,
             allow_commands: false,
+            ..Default::default()
         };
         ask_with(dir, replies, permissions, answer).await
     }
@@ -2484,6 +2489,7 @@ mod tests {
             tool: tool.to_owned(),
             pattern: Some(pattern.to_owned()),
             permission,
+            learned: false,
         }
     }
 
@@ -2659,6 +2665,7 @@ mod tests {
             default_mode,
             rules: Vec::new(),
             allow_commands: true,
+            ..Default::default()
         }
     }
 
@@ -2678,6 +2685,74 @@ mod tests {
         let transcript = sessions.render("t");
         assert!(transcript.contains("did not allow exec"), "{transcript}");
         assert!(!transcript.contains("Exit code 7."));
+    }
+
+    #[derive(Default)]
+    struct RuleSink(std::sync::Mutex<Vec<fm_agent::PermissionRule>>);
+
+    impl crate::agent::learned_rules::RuleSink for RuleSink {
+        fn accept(&self, rule: &fm_agent::PermissionRule) -> bool {
+            self.0.lock().unwrap().push(rule.clone());
+            true
+        }
+    }
+
+    #[tokio::test]
+    async fn the_fourth_approval_carries_a_rule_and_accepting_it_allows_the_rest() {
+        const PWD: &str =
+            r#"TOOL {"tool":"exec","command":"pwd","explanation":"Shows the folder."}"#;
+        let dir = tempfile::tempdir().unwrap();
+        let store_dir = tempfile::tempdir().unwrap();
+        let store = crate::agent::learned_rules::LearnedRules::in_directory(store_dir.path());
+        let sink = RuleSink::default();
+        let more = |flag: &str| PWD.replace("\"pwd\"", &format!("\"pwd {flag}\""));
+        let fake = scripted(&[
+            PWD,
+            &more("-L"),
+            &more("-P"),
+            &more("-L -P"),
+            &more("-P -L"),
+            "Done.",
+        ]);
+        let sessions = Sessions::default();
+        let providers = local_providers();
+        let terminal = TerminalHost {
+            permissions: commands_allowed(fm_settings::AgentPermissionMode::Ask),
+            learned: Some(crate::agent::learned_rules::LearningTooling {
+                store: &store,
+                sink: &sink,
+                threshold: 3,
+            }),
+            ..host(&providers, &sessions, None)
+        };
+        let mut shown = Vec::new();
+        super::reply_streaming(
+            &fake,
+            &terminal,
+            ask_request("t", "look", dir.path()),
+            &mut |event| {
+                if let TerminalAssistEventDto::Approval { approval } = &event {
+                    shown.push(approval.proposal.clone());
+                    let decision = if approval.proposal.is_some() {
+                        FileApprovalDecisionDto::AlwaysAllow
+                    } else {
+                        YES
+                    };
+                    assert!(approvals().decide(&approval.id, &ApprovalOwner::new("t"), decision));
+                }
+            },
+        )
+        .await
+        .unwrap();
+        // Three plain approvals, then the offer; the accepted rule covers the fifth call.
+        assert_eq!(shown.len(), 4);
+        assert!(shown[..3].iter().all(Option::is_none));
+        let offered = shown[3].as_ref().unwrap();
+        assert_eq!(offered.tool, "exec");
+        assert_eq!(offered.pattern.as_deref(), Some("pwd*"));
+        let accepted = sink.0.lock().unwrap();
+        assert_eq!(accepted.len(), 1);
+        assert_eq!(accepted[0].pattern.as_deref(), Some("pwd*"));
     }
 
     #[tokio::test]

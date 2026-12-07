@@ -1451,6 +1451,18 @@ export const de = {
     rulesHint:
       'Muster verwenden * für beliebigen Text und ? für ein Zeichen und werden mit Pfaden, Befehlszeile oder Adresse eines Aufrufs verglichen. Verweigern geht vor Fragen, Fragen vor Erlauben und jede Regel vor dem Modus.',
     modeShown: 'Berechtigungsmodus: {mode}',
+    learned: 'gelernt',
+    learnedHint: 'Aus einer Freigabeanfrage übernommen; du kannst sie entfernen',
+    suggestAfter: 'Regel nach so vielen Freigaben anbieten (0 = nie)',
+    suggestAfterHint:
+      'Nach so vielen Freigaben derselben Art von Aufruf, ohne Ablehnung dazwischen, bietet die Freigabeanfrage eine Erlauben-Regel an. Du entscheidest immer.',
+    permissionsUsage: 'Verwendung: /permissions oder /permissions remove <Nummer>',
+    permissionsNoRule: 'Keine Regel mit dieser Nummer.',
+    permissionsOnlyLearned:
+      'Hier lassen sich nur gelernte Regeln entfernen; die anderen in den Einstellungen bearbeiten.',
+    permissionsRemoved: 'Regel {number} entfernt.',
+    permissionsNone: 'Keine Berechtigungsregeln.',
+    permissionsHint: 'Eine gelernte Regel entfernst du mit /permissions remove <Nummer>.',
     modeUnknown: 'Unbekannter Modus. Verwenden Sie plan, ask, edits, auto oder default.',
     modeDefault: 'der Standard aus den Einstellungen',
   },
@@ -1500,6 +1512,8 @@ export const de = {
     toolCallAsk: '{tool} ausführen?',
     arguments: 'Argumente',
     decline: 'Ablehnen',
+    alwaysAllow: 'Freigeben und immer erlauben: {rule}',
+    dontSuggest: 'Freigeben, diese Regel nicht mehr vorschlagen',
   },
   chat: {
     interrupted: 'Die Antwort wurde unterbrochen. Mit „Erneut versuchen“ erneut fragen.',
@@ -3103,6 +3117,7 @@ export const de = {
     slashHelpClear: 'Unterhaltung vergessen, Ordner behalten',
     slashHelpCompact: 'Unterhaltung durch eine Zusammenfassung ersetzen',
     slashHelpModel: 'Chat-Modelle auflisten oder zu einem wechseln',
+    slashHelpPermissions: 'Berechtigungsregeln auflisten oder eine gelernte entfernen',
     slashHelpResume:
       'gespeicherte Sitzungen auflisten, eine hier fortsetzen (/resume 2) oder eine löschen (/resume delete 2)',
     resumeList: 'Gespeicherte Sitzungen (Fragen, Datum, Ordner):',

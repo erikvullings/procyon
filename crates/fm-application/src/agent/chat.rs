@@ -1644,6 +1644,7 @@ mod tests {
             processes: processes(),
             ledger: ledger(),
             friction: None,
+            learned: None,
         }
     }
 
@@ -1674,6 +1675,7 @@ mod tests {
         ]);
         let tooling = ChatTooling {
             friction: Some(&stats),
+            learned: None,
             ..local_tooling(&providers)
         };
         ChatService::default()

@@ -611,10 +611,13 @@ pub struct AgentPermissionRuleDto {
     pub pattern: Option<String>,
     /// What it decides.
     pub permission: AgentPermissionDto,
+    /// Whether the person accepted it from an approval prompt (task 0409), so lists can mark it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub learned: bool,
 }
 
 /// The default permission mode and the rules (task 0391).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AgentPermissionSettingsDto {
     /// The mode a new conversation or terminal session starts in.
@@ -623,6 +626,20 @@ pub struct AgentPermissionSettingsDto {
     pub rules: Vec<AgentPermissionRuleDto>,
     /// Whether the assistants may run commands themselves (task 0392).
     pub allow_commands: bool,
+    /// Approvals of the same kind of call after which an approval prompt offers a rule (task
+    /// 0409); 0 never offers one.
+    pub rule_suggestion_threshold: u32,
+}
+
+impl Default for AgentPermissionSettingsDto {
+    fn default() -> Self {
+        Self {
+            default_mode: AgentPermissionModeDto::default(),
+            rules: Vec::new(),
+            allow_commands: false,
+            rule_suggestion_threshold: 3,
+        }
+    }
 }
 
 /// A secret value of an MCP server: the variable or header it is for, and the credential store's

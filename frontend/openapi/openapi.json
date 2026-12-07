@@ -11618,6 +11618,10 @@
           "permission"
         ],
         "properties": {
+          "learned": {
+            "type": "boolean",
+            "description": "Whether the person accepted it from an approval prompt (task 0409), so lists can mark it."
+          },
           "pattern": {
             "type": [
               "string",
@@ -11648,6 +11652,13 @@
             "$ref": "#/components/schemas/AgentPermissionModeDto",
             "description": "The mode a new conversation or terminal session starts in.",
             "default": "ask"
+          },
+          "ruleSuggestionThreshold": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Approvals of the same kind of call after which an approval prompt offers a rule (task\n0409); 0 never offers one.",
+            "default": 3,
+            "minimum": 0
           },
           "rules": {
             "type": "array",
@@ -16630,6 +16641,8 @@
         "enum": [
           "thisQuestion",
           "thisSession",
+          "alwaysAllow",
+          "dontSuggest",
           "decline"
         ]
       },
@@ -16673,6 +16686,17 @@
           "path": {
             "type": "string",
             "description": "The file, relative to the working folder."
+          },
+          "proposal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/RuleProposalDto",
+                "description": "A rule the person may accept with this approval, offered once they approved the same kind\nof call several times (task 0409)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "removed": {
             "type": "integer",
@@ -26967,6 +26991,33 @@
             "format": "int32",
             "description": "How many leading messages stay; at most the conversation's length.",
             "minimum": 0
+          }
+        }
+      },
+      "RuleProposalDto": {
+        "type": "object",
+        "description": "An `allow` rule offered next to an approval (task 0409).",
+        "required": [
+          "tool"
+        ],
+        "properties": {
+          "pattern": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The subjects it covers (`git status*`, `src/features/*`); none covers every call of the\ntool."
+          },
+          "subject": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The command line or path of the approved call. The front end checks a command line's\neffects (deleting, writing outside the workspace) and then offers no rule."
+          },
+          "tool": {
+            "type": "string",
+            "description": "The tool names the rule covers."
           }
         }
       },

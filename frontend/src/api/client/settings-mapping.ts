@@ -242,8 +242,11 @@ export function agentPermissionsFromDto(
       tool: rule.tool,
       ...(rule.pattern ? { pattern: rule.pattern } : {}),
       permission: AGENT_PERMISSIONS.includes(rule.permission) ? rule.permission : 'ask',
+      ...(rule.learned === true ? { learned: true } : {}),
     })),
     allowCommands: dto.allowCommands ?? false,
+    ruleSuggestionThreshold:
+      dto.ruleSuggestionThreshold ?? DEFAULT_AGENT_PERMISSIONS.ruleSuggestionThreshold,
   };
 }
 
@@ -260,8 +263,10 @@ export function settingsToDto(settings: Settings): SettingsDto {
         tool: rule.tool,
         ...(rule.pattern ? { pattern: rule.pattern } : {}),
         permission: rule.permission,
+        ...(rule.learned === true ? { learned: true } : {}),
       })),
       allowCommands: settings.agentPermissions.allowCommands,
+      ruleSuggestionThreshold: settings.agentPermissions.ruleSuggestionThreshold,
     },
     fileTemplates: settings.fileTemplates.map((template) => ({ ...template })),
     enabledPlugins: [...settings.enabledPlugins],

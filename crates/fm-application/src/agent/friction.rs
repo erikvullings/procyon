@@ -4,8 +4,8 @@
 //!
 //! The file holds names and counts only: the tool's name, the model profile's name, and stable
 //! category codes. It is read, merged and written back (temporary file, then rename) for each
-//! finished turn, so two processes on the same folder (the app and `fm-cli`) lose at most the turn
-//! that raced. Editing a tool's description or schema from what the report shows stays a manual,
+//! finished turn under an advisory file lock, so two processes on the same folder (the app and
+//! `fm-cli`) take turns and neither loses a turn to the other. Editing a tool's description or schema from what the report shows stays a manual,
 //! reviewed step.
 
 use std::collections::BTreeMap;
@@ -255,6 +255,15 @@ impl FrictionStats {
             return;
         }
         let _write = self.write.lock().unwrap_or_else(PoisonError::into_inner);
+        // Another process on the same folder (the app and `fm-cli`) takes turns with this one;
+        // without the lock the later write would drop the earlier one's turn.
+        let _locked = match self.lock() {
+            Ok(locked) => locked,
+            Err(error) => {
+                tracing::warn!(%error, "the agent friction counts could not be locked");
+                return;
+            }
+        };
         let mut store = match self.load() {
             Loaded::Store(store) => store,
             Loaded::Missing => Store::default(),
@@ -300,6 +309,22 @@ impl FrictionStats {
         }
     }
 
+    /// An advisory lock on a file beside the counts, held until the guard is dropped. The lock
+    /// file is never replaced, unlike the counts, so every process locks the same file.
+    fn lock(&self) -> std::io::Result<LockGuard> {
+        if let Some(parent) = self.path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        let file = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(self.path.with_extension("lock"))?;
+        fs2::FileExt::lock_exclusive(&file)?;
+        Ok(LockGuard(file))
+    }
+
     fn save(&self, store: &Store) -> std::io::Result<()> {
         if let Some(parent) = self.path.parent() {
             std::fs::create_dir_all(parent)?;
@@ -307,6 +332,16 @@ impl FrictionStats {
         let temporary = self.path.with_extension("json.tmp");
         std::fs::write(&temporary, serde_json::to_vec(store)?)?;
         std::fs::rename(&temporary, &self.path)
+    }
+}
+
+/// Unlocks the friction file when the read-merge-write is over.
+struct LockGuard(std::fs::File);
+
+impl Drop for LockGuard {
+    fn drop(&mut self) {
+        // Closing the file releases the lock as well; an error here has nothing to act on.
+        let _ = fs2::FileExt::unlock(&self.0);
     }
 }
 

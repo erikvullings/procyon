@@ -1843,6 +1843,18 @@ export const nl = {
     rulesHint:
       'Patronen gebruiken * voor willekeurige tekst en ? voor één teken, vergeleken met de paden, opdrachtregel of het adres van een aanroep. Weigeren gaat vóór Vragen, Vragen vóór Toestaan, en elke regel vóór de modus.',
     modeShown: 'Rechtenmodus: {mode}',
+    learned: 'geleerd',
+    learnedHint: 'Geaccepteerd vanuit een goedkeuringsvraag; je kunt het verwijderen',
+    suggestAfter: 'Bied een regel aan na zoveel goedkeuringen (0 = nooit)',
+    suggestAfterHint:
+      'Na zoveel goedkeuringen van hetzelfde soort aanroep, zonder weigering ertussen, biedt de goedkeuringsvraag een toestaan-regel aan. Jij beslist altijd.',
+    permissionsUsage: 'Gebruik: /permissions, of /permissions remove <nummer>',
+    permissionsNoRule: 'Geen regel met dat nummer.',
+    permissionsOnlyLearned:
+      'Hier kunnen alleen geleerde regels worden verwijderd; pas de andere aan in de instellingen.',
+    permissionsRemoved: 'Regel {number} verwijderd.',
+    permissionsNone: 'Geen rechtenregels.',
+    permissionsHint: 'Verwijder een geleerde regel met /permissions remove <nummer>.',
     modeUnknown: 'Onbekende modus. Gebruik plan, ask, edits, auto of default.',
     modeDefault: 'de standaard uit de instellingen',
   },
@@ -1892,6 +1904,8 @@ export const nl = {
     toolCallAsk: '{tool} uitvoeren?',
     arguments: 'Argumenten',
     decline: 'Weigeren',
+    alwaysAllow: 'Goedkeuren en altijd toestaan: {rule}',
+    dontSuggest: 'Goedkeuren, deze regel niet meer voorstellen',
   },
   chat: {
     interrupted: 'Het antwoord is onderbroken. Probeer opnieuw om het nogmaals te vragen.',
@@ -3072,6 +3086,7 @@ export const nl = {
     slashHelpClear: 'vergeet het gesprek, houd de map',
     slashHelpCompact: 'vervang het gesprek door een samenvatting',
     slashHelpModel: 'toon de chatmodellen, of wissel naar een ervan',
+    slashHelpPermissions: 'toon de rechtenregels, of verwijder een geleerde',
     slashHelpResume:
       'toon opgeslagen sessies, ga hier verder met één (/resume 2) of verwijder er één (/resume delete 2)',
     resumeList: 'Opgeslagen sessies (vragen, datum, map):',

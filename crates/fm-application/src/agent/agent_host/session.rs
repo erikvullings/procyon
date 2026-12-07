@@ -64,6 +64,9 @@ pub(crate) struct AgentTooling<'a> {
     /// Where the signals of each turn are counted (task 0408); `None` when the person turned the
     /// statistics off.
     pub(crate) friction: Option<&'a FrictionStats>,
+    /// Where rules proposed from repeated approvals are counted and accepted (task 0409); `None`
+    /// when a host does not offer them.
+    pub(crate) learned: Option<crate::agent::learned_rules::LearningTooling<'a>>,
 }
 
 /// Where and how one session works.
@@ -302,7 +305,10 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             side_calls = side_calls.stopped_when(move || stopped());
         }
         let web = WebReader::new(providers).allowing(scope.named_hosts);
-        let approver = Approver::new(self.tooling.approvals, scope.owner);
+        let learning = self.tooling.learned.map(|tooling| {
+            crate::agent::learned_rules::Learning::new(tooling, scope.policy.rules.clone())
+        });
+        let approver = Approver::new(self.tooling.approvals, scope.owner).learning(learning);
         let changes = FolderChanges::new(ChangeScope {
             providers,
             host: self.files.host(),

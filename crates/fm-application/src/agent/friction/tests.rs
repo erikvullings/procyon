@@ -261,3 +261,26 @@ fn names_past_the_caps_are_counted_together() {
         UNKNOWN_PROFILE
     );
 }
+
+#[test]
+fn two_writers_on_one_folder_lose_no_turn() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().to_path_buf();
+    // Each handle stands for a process: its own in-process mutex, the same files.
+    let threads: Vec<_> = (0..4)
+        .map(|_| {
+            let path = path.clone();
+            std::thread::spawn(move || {
+                let stats = FrictionStats::in_directory(path);
+                for _ in 0..25 {
+                    stats.record_turn_on(100, "m", &[ok("read_file")]);
+                }
+            })
+        })
+        .collect();
+    for thread in threads {
+        thread.join().unwrap();
+    }
+    let report = FrictionStats::in_directory(&path).report_on(100, true);
+    assert_eq!(row(&report, "read_file").calls, 100);
+}

@@ -202,6 +202,7 @@ impl FileManagerService {
             processes: &self.agent_processes,
             ledger: &self.agent_ledger,
             friction: self.friction_stats(),
+            learned: Some(self.learning_tooling()),
         }
     }
 

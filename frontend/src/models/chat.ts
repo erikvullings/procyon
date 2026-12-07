@@ -16,6 +16,7 @@ import type {
   FileApprovalDto,
   RenameChatConversationRequestDto,
   RewindAgentFilesRequestDto,
+  RuleProposalDto,
   TerminalAssistFilesDto,
 } from '../api/generated/models';
 
@@ -38,5 +39,6 @@ export type {
   FileApprovalDto as FileApproval,
   RenameChatConversationRequestDto as RenameChatConversationRequest,
   RewindAgentFilesRequestDto as RewindAgentFilesRequest,
+  RuleProposalDto as RuleProposal,
   TerminalAssistFilesDto as ChatFiles,
 };

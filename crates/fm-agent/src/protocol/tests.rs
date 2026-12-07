@@ -159,8 +159,16 @@ fn only_a_call_whose_json_needed_repair_says_so() {
 }
 
 #[test]
-fn a_host_repaired_native_call_keeps_the_mark_through_its_line() {
+fn a_native_call_with_broken_json_is_flagged_by_the_parser_not_by_a_marker() {
     let line = native_tool_call_line(Some("c1"), "echo", "{text:'a',}");
+    // The line holds what the endpoint sent and nothing extra, so history and prompts stay clean.
+    let body: serde_json::Value =
+        serde_json::from_str(line.strip_prefix("TOOL ").unwrap()).unwrap();
+    assert_eq!(
+        body,
+        json!({"id": "c1", "name": "echo", "arguments": "{text:'a',}"})
+    );
+    assert!(!line.contains("repaired"));
     let call = one(&line);
     assert_eq!(call.args, json!({"text": "a"}));
     assert!(call.repaired_json, "{line}");
