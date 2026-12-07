@@ -17,6 +17,7 @@ import type {
 import { createInitialAppState } from '../state';
 import { createImageWiring, imageFailureKey, imageFailureReason } from './image-wiring';
 import type { ShellState } from './shell-state';
+import { appStateWithWorkspace } from './test-app-state';
 
 const batch: ImageBatch = {
   generationId: 'g1',
@@ -890,10 +891,10 @@ describe('how hard the model works, and what it starts from', () => {
           { selectedEntryIds: cursorEntryId === undefined ? [] : [cursorEntryId], cursorEntryId },
         ],
       ]),
-      workspace: {
+      appState: appStateWithWorkspace({
         paneOrder: ['left', 'right'],
         panesById: { left: { activeTabId: 't1' }, right: { activeTabId: 't2' } },
-      },
+      }),
     } as unknown as ShellState;
     return { shell, entry };
   }
@@ -1092,23 +1093,25 @@ describe('choosing where a picture lands', () => {
       directories: new Map(
         Object.entries(options.views ?? {}).map(([key, location]) => [key, { location }]),
       ),
-      workspace: {
-        paneOrder: ['left', 'right'],
-        panesById: {
-          left: { activeTabId: 't1', tabOrder: ['t0', 't1'] },
-          right: {
-            activeTabId: options.rightActive ?? 'r1',
-            tabOrder: options.rightTabs ?? ['r1'],
+      appState: appStateWithWorkspace(
+        {
+          paneOrder: ['left', 'right'],
+          panesById: {
+            left: { activeTabId: 't1', tabOrder: ['t0', 't1'] },
+            right: {
+              activeTabId: options.rightActive ?? 'r1',
+              tabOrder: options.rightTabs ?? ['r1'],
+            },
           },
         },
-      },
-      appState: {
-        ...createInitialAppState('mock'),
-        environment: {
-          ...createInitialAppState('mock').environment,
-          homeDirectory: options.homeDirectory,
+        {
+          ...createInitialAppState('mock'),
+          environment: {
+            ...createInitialAppState('mock').environment,
+            homeDirectory: options.homeDirectory,
+          },
         },
-      },
+      ),
     } as unknown as ShellState;
     return { shell, entry };
   }
@@ -1165,14 +1168,14 @@ describe('choosing where a picture lands', () => {
           'third:x2': downloads, // the same folder in two tabs is offered once
         }).map(([key, location]) => [key, { location }]),
       ),
-      workspace: {
+      appState: appStateWithWorkspace({
         paneOrder: ['left', 'right', 'third'],
         panesById: {
           left: { activeTabId: 't1', tabOrder: ['t0', 't1'] },
           right: { activeTabId: 'r1', tabOrder: ['r1'] },
           third: { activeTabId: 'x1', tabOrder: ['x1', 'x2'] },
         },
-      },
+      }),
     } as unknown as ShellState;
     const wiring = createImageWiring(shell, { replaceWorkspace: vi.fn() });
 

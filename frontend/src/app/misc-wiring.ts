@@ -114,9 +114,10 @@ export function createMiscWiring(shellState: ShellState, core: MiscCore) {
   }
 
   function openViewerPaneId(): PaneId | undefined {
-    if (shellState.workspace === undefined) return undefined;
-    for (const paneId of shellState.workspace.paneOrder) {
-      const tabId = shellState.workspace.panesById[paneId]?.activeTabId;
+    const currentWorkspace = ui(shellState).workspace;
+    if (currentWorkspace === undefined) return undefined;
+    for (const paneId of currentWorkspace.paneOrder) {
+      const tabId = currentWorkspace.panesById[paneId]?.activeTabId;
       if (tabId !== undefined && shellState.viewerByTab.get(tabKey(paneId, tabId)) !== undefined) {
         return paneId;
       }
@@ -134,7 +135,7 @@ export function createMiscWiring(shellState: ShellState, core: MiscCore) {
 
   /** The first pane whose active tab is an editor, so Tab can move focus into it. */
   function openEditorPaneId(): PaneId | undefined {
-    const workspace = shellState.workspace;
+    const workspace = ui(shellState).workspace;
     if (workspace === undefined) return undefined;
     return workspace.paneOrder.find(
       (paneId) => activeEditorOf(workspace, shellState.editorByTab, paneId) !== undefined,

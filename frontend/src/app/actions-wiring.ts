@@ -138,14 +138,12 @@ export function createActionsWiring(shellState: ShellState) {
   }
 
   function clientOnlyActions(): readonly ActionDescriptor[] {
+    const currentWorkspace = ui(shellState).workspace;
     const hasQueue = (shellState.appState?.player.queue.length ?? 0) > 0;
     const editorOpen =
-      shellState.workspace !== undefined &&
-      activeEditorOf(
-        shellState.workspace,
-        shellState.editorByTab,
-        shellState.workspace.activePaneId,
-      ) !== undefined;
+      currentWorkspace !== undefined &&
+      activeEditorOf(currentWorkspace, shellState.editorByTab, currentWorkspace.activePaneId) !==
+        undefined;
     return [
       ...(editorOpen
         ? [
@@ -242,7 +240,7 @@ export function createActionsWiring(shellState: ShellState) {
       {
         id: 'client.toggleOperationCentre',
         title:
-          shellState.workspace?.operationCentre.visible === true
+          currentWorkspace?.operationCentre.visible === true
             ? t('shell', 'hideOperationCentre')
             : t('shell', 'showOperationCentre'),
         category: 'navigation',

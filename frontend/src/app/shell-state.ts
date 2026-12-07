@@ -81,7 +81,6 @@ import type {
   SearchQuery,
   TabId,
   WorkspaceId,
-  WorkspaceProjection,
 } from '../models';
 import { type AppState, createInitialAppState } from '../state';
 import { dedupeWindowTitleSink } from '../utilities/window-title-sink';
@@ -173,7 +172,6 @@ export function createShellState(client: FileManagerClient) {
     /** Re-derives the native window title (the Dock menu entry) from the workspace each render;
      * the sink only fires when the formatted title changes. */
     windowTitleSink: dedupeWindowTitleSink(() => undefined),
-    workspace: undefined as unknown as WorkspaceProjection | undefined,
     flushPendingLayoutUpdate: undefined as unknown as (() => void) | undefined,
     dialogs: createDialogUIController(),
     findFilesTargetPaneBySearchId: new Map<string, PaneId>(),

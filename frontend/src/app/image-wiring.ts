@@ -21,7 +21,7 @@ import { t } from '../i18n';
 import type { GeneratedImage, ImagePrompt, Location, PaneId } from '../models';
 import { qualityIdOf } from '../models';
 import { capabilities, setCapability } from './capabilities';
-import { environment } from './panels';
+import { environment, ui } from './panels';
 import { activeEditorOf, tabKey } from './shell-helpers';
 import type { ShellState } from './shell-state';
 
@@ -74,7 +74,7 @@ export function createImageWiring(shellState: ShellState, core: ImageWiringCore)
 
   /** Opens an image pane at the placement rule's pane. */
   async function openImage(): Promise<void> {
-    const workspace = shellState.workspace;
+    const workspace = ui(shellState).workspace;
     if (workspace === undefined || shellState.imageOpening) return;
     // The pane is entered from a gated command, so the answer may be a moment stale; asking again
     // costs one call and lets a model named in Settings enable it without a restart.
@@ -518,14 +518,15 @@ export function createImageWiring(shellState: ShellState, core: ImageWiringCore)
    * nobody has to type a location.
    */
   function saveFolders(key: string): { location: Location; name: string }[] {
+    const currentWorkspace = ui(shellState).workspace;
     const entry = entryOf(key);
-    if (entry === undefined || shellState.workspace === undefined) return [];
-    const otherPaneId = imageSaveFolderPaneId(shellState.workspace.paneOrder, entry.paneId);
+    if (entry === undefined || currentWorkspace === undefined) return [];
+    const otherPaneId = imageSaveFolderPaneId(currentWorkspace.paneOrder, entry.paneId);
     const candidates: Location[] = [
       ...(otherPaneId === undefined ? [] : foldersOfPane(otherPaneId)),
       ...foldersOfPane(entry.paneId),
       // Every folder the person still has open somewhere else is a place a picture could go.
-      ...shellState.workspace.paneOrder
+      ...currentWorkspace.paneOrder
         .filter((paneId) => paneId !== otherPaneId && paneId !== entry.paneId)
         .flatMap((paneId) => foldersOfPane(paneId)),
       ...recentSaveFolders,
@@ -568,7 +569,7 @@ export function createImageWiring(shellState: ShellState, core: ImageWiringCore)
    */
   function useSource(key: string): void {
     const entry = entryOf(key);
-    const workspace = shellState.workspace;
+    const workspace = ui(shellState).workspace;
     if (entry === undefined || workspace === undefined) return;
     const otherPaneId = imageSaveFolderPaneId(workspace.paneOrder, entry.paneId);
     const otherPane = otherPaneId === undefined ? undefined : workspace.panesById[otherPaneId];
@@ -600,7 +601,7 @@ export function createImageWiring(shellState: ShellState, core: ImageWiringCore)
 
   /** The folders a pane has open, the one it is showing first. */
   function foldersOfPane(paneId: PaneId): Location[] {
-    const pane = shellState.workspace?.panesById[paneId];
+    const pane = ui(shellState).workspace?.panesById[paneId];
     if (pane === undefined) return [];
     const folders: Location[] = [];
     for (const tabId of [pane.activeTabId, ...(pane.tabOrder ?? [])]) {
@@ -625,9 +626,10 @@ export function createImageWiring(shellState: ShellState, core: ImageWiringCore)
    * form stays the way to anywhere else.
    */
   function saveFolder(key: string): { location: Location; name: string } | undefined {
+    const currentWorkspace = ui(shellState).workspace;
     const entry = entryOf(key);
-    if (entry === undefined || shellState.workspace === undefined) return undefined;
-    const otherPaneId = imageSaveFolderPaneId(shellState.workspace.paneOrder, entry.paneId);
+    if (entry === undefined || currentWorkspace === undefined) return undefined;
+    const otherPaneId = imageSaveFolderPaneId(currentWorkspace.paneOrder, entry.paneId);
     const candidates = [
       ...(otherPaneId === undefined ? [] : foldersOfPane(otherPaneId)),
       ...foldersOfPane(entry.paneId),

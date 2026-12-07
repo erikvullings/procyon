@@ -31,8 +31,8 @@ export interface ImageMapCore {
 
 export function createImageMapWiring(state: ShellState, core: ImageMapCore) {
   function beginShowOnMap(invocation: ActionInvocationContext | undefined): void {
-    const paneId = invocation?.paneId ?? state.workspace?.activePaneId;
-    if (state.workspace === undefined || paneId === undefined) return;
+    const paneId = invocation?.paneId ?? ui(state).workspace?.activePaneId;
+    if (ui(state).workspace === undefined || paneId === undefined) return;
     const directory = state.directories.get(core.activeTabKey(paneId));
     const ids = new Set(
       invocation?.selectedEntryIds ??
@@ -108,7 +108,7 @@ export function createImageMapWiring(state: ShellState, core: ImageMapCore) {
   }
 
   function ensureImageMapTab(sourcePaneId: PaneId): void {
-    const current = state.workspace;
+    const current = ui(state).workspace;
     if (current === undefined) return;
     const existing = state.imageMapTab;
     if (existing !== undefined && current.panesById[existing.paneId]?.tabsById[existing.tabId]) {
@@ -147,10 +147,11 @@ export function createImageMapWiring(state: ShellState, core: ImageMapCore) {
   }
 
   function openImageMap(paneId: PaneId, roots: readonly EntrySummary[], folder: boolean): void {
-    if (state.workspace === undefined) return;
-    const pane = state.workspace.panesById[paneId];
+    const currentWorkspace = ui(state).workspace;
+    if (currentWorkspace === undefined) return;
+    const pane = currentWorkspace.panesById[paneId];
     const tab = pane?.tabsById[pane.activeTabId];
-    const workspaceId = state.workspace.id;
+    const workspaceId = currentWorkspace.id;
     state.imageMapPaneId = paneId;
     ensureImageMapTab(paneId);
     state.imageMapController ??= createImageMapController({

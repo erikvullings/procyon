@@ -578,7 +578,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   const postponedArchiveEdits = new Set<string>();
 
   function openLocationUris(): string[] {
-    const workspace = shellState.workspace;
+    const workspace = ui(shellState).workspace;
     if (workspace === undefined) return [];
     return workspace.paneOrder.flatMap((paneId) => {
       const pane = workspace.panesById[paneId];
@@ -641,10 +641,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
 
   /** Every open tab across every pane, flattened for the native Window menu (task 0133). */
   function nativeMenuWindowTabs(): readonly NativeMenuTab[] {
-    if (shellState.workspace === undefined) return [];
+    const currentWorkspace = ui(shellState).workspace;
+    if (currentWorkspace === undefined) return [];
     const tabs: NativeMenuTab[] = [];
-    for (const paneId of shellState.workspace.paneOrder) {
-      const pane = shellState.workspace.panesById[paneId];
+    for (const paneId of currentWorkspace.paneOrder) {
+      const pane = currentWorkspace.panesById[paneId];
       if (pane === undefined) continue;
       for (const tabId of pane.tabOrder) {
         const projection = pane.tabsById[tabId];
@@ -662,7 +663,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   }
 
   function syncWindowTitle(): void {
-    shellState.windowTitleSink(formatWindowTitle({ workspace: shellState.workspace }));
+    shellState.windowTitleSink(formatWindowTitle({ workspace: ui(shellState).workspace }));
   }
 
   function syncNativeMenu(): void {
@@ -681,7 +682,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       canOpenNewWindow: shellState.client.openWorkspaceWindow !== undefined,
       macEditCommands: ui(shellState).platform === 'macos',
       workspaces: sortWorkspaceSummaries(environment(shellState).workspaceSummaries),
-      currentWorkspaceId: shellState.workspace?.id,
+      currentWorkspaceId: ui(shellState).workspace?.id,
       volumes: environment(shellState).volumes,
       connections: environment(shellState).connections,
       systemLocations: environment(shellState).systemLocations,
@@ -712,7 +713,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       if (separator < 0) return;
       const paneId = key.slice(0, separator);
       const tabId = key.slice(separator + 1);
-      if (shellState.workspace?.panesById[paneId]?.activeTabId === tabId) {
+      if (ui(shellState).workspace?.panesById[paneId]?.activeTabId === tabId) {
         // The Window menu lists every open tab per pane, so clicking one that's already its
         // pane's active/displayed tab is a normal, common case: switching keyboard focus to
         // another pane without changing what it shows - there's no equivalent single click for
@@ -734,7 +735,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         document.activeElement?.closest('.fm-file-editor') as HTMLElement | null
       )?.dataset.editorPaneId as PaneId | undefined;
       const targetPaneId = focusedEditorPaneId ?? paneId;
-      const activeTabId = shellState.workspace?.panesById[targetPaneId]?.activeTabId;
+      const activeTabId = ui(shellState).workspace?.panesById[targetPaneId]?.activeTabId;
       if (activeTabId !== undefined)
         shellState.tabController.requestCloseTab(targetPaneId, activeTabId);
     },
@@ -763,7 +764,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.actionCommandController.invokePaletteAction(action, undefined, actionContext);
     },
     openNewWorkspaceWindow: () => {
-      if (shellState.workspace === undefined) return;
+      const currentWorkspace = ui(shellState).workspace;
+      if (currentWorkspace === undefined) return;
       // An ephemeral window forks from the named workspace its own session came from - not from
       // `workspace.id` itself, which is this window's own (possibly unsynced) ephemeral copy.
       // `forkedFrom` is `undefined` for a from-scratch default session, meaning the new window
@@ -772,7 +774,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       // workspace via `start_workspace`) IS itself the named workspace, so it forks from its own
       // id - otherwise "New Window" from the dock always fell back to the hardcoded default.
       void shellState.client.openWorkspaceWindow?.(
-        shellState.workspace.ephemeral ? shellState.workspace.forkedFrom : shellState.workspace.id,
+        currentWorkspace.ephemeral ? currentWorkspace.forkedFrom : currentWorkspace.id,
       );
     },
     openWorkspaceWindowById: (workspaceId) => {
@@ -844,7 +846,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       return;
     }
     revalidateDirectoriesOnReturn();
-    const activePaneId = shellState.workspace?.activePaneId;
+    const activePaneId = ui(shellState).workspace?.activePaneId;
     if (activePaneId === undefined) return;
     if (shellState.focusPane !== undefined) shellState.focusPane(activePaneId);
     else void activatePane(shellState.client, activePaneId);
@@ -898,7 +900,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
 
   /** The composite key for whichever tab is currently active in `paneId`. */
   function activeTabKey(paneId: PaneId): string {
-    const pane = shellState.workspace?.panesById[paneId];
+    const pane = ui(shellState).workspace?.panesById[paneId];
     return tabKey(paneId, pane?.activeTabId ?? '');
   }
 
@@ -1055,7 +1057,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   function wrapSyncedBrowsing(inner: NavigationController): NavigationController {
     shellState.syncedBrowsing = createSyncedBrowsing({
       navigation: inner,
-      getWorkspace: () => shellState.workspace,
+      getWorkspace: () => ui(shellState).workspace,
       resolveChild: resolveSyncChild,
       store: createLocalStorageSyncStore(window.localStorage),
       onChange: () => m.redraw(),
@@ -1166,14 +1168,15 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   ): void {
     treeWiring.refreshDirectoryTree();
     basketWiring.scheduleBasketRefresh();
-    if (shellState.workspace === undefined) return;
+    const currentWorkspace = ui(shellState).workspace;
+    if (currentWorkspace === undefined) return;
     const background = options?.background ?? true;
-    for (const candidate of shellState.workspace.paneOrder) {
+    for (const candidate of currentWorkspace.paneOrder) {
       const activeTab =
-        shellState.workspace.panesById[candidate]?.tabsById[
-          shellState.workspace.panesById[candidate]?.activeTabId ?? ''
+        currentWorkspace.panesById[candidate]?.tabsById[
+          currentWorkspace.panesById[candidate]?.activeTabId ?? ''
         ];
-      if (shellState.basketTabIds.has(shellState.workspace.panesById[candidate]?.activeTabId ?? ''))
+      if (shellState.basketTabIds.has(currentWorkspace.panesById[candidate]?.activeTabId ?? ''))
         continue;
       if (activeTab?.location.uri.startsWith('search://')) continue;
       if (paneId !== undefined && candidate !== paneId) continue;
@@ -1282,7 +1285,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     }
     closeEditorsOfRemovedFiles(applied.removed);
     shellState.directories.set(key, { ...current, revision, entries: [...applied.entries] });
-    const tabId = shellState.workspace?.panesById[paneId]?.activeTabId;
+    const tabId = ui(shellState).workspace?.panesById[paneId]?.activeTabId;
     if (tabId !== undefined) {
       reconcileTabSelection(paneId, tabId, current.entries, applied.entries);
     }
@@ -1321,14 +1324,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     reconcileSelectionAfterEntryChange(
       selectionReconcileContext,
       tabKey(paneId, tabId),
-      shellState.workspace?.panesById[paneId]?.tabsById[tabId],
+      ui(shellState).workspace?.panesById[paneId]?.tabsById[tabId],
       previousEntries,
       nextEntries,
     );
   }
 
   function activeDirectory(): { paneId: PaneId; location: Location } | undefined {
-    const paneId = shellState.workspace?.activePaneId;
+    const paneId = ui(shellState).workspace?.activePaneId;
     const location =
       paneId === undefined ? undefined : shellState.directories.get(activeTabKey(paneId))?.location;
     return paneId === undefined || location === undefined ? undefined : { paneId, location };
@@ -1381,7 +1384,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   async function terminalFolderNames(location: Location): Promise<readonly string[]> {
     const label = (entry: EntrySummary) =>
       entry.kind === 'directory' ? `${entry.name}/` : entry.name;
-    const activePaneId = shellState.workspace?.activePaneId;
+    const activePaneId = ui(shellState).workspace?.activePaneId;
     const shown =
       activePaneId === undefined
         ? undefined
@@ -1389,7 +1392,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     if (shown?.location?.uri === location.uri && shown.entries.length > 0) {
       return shown.entries.map(label);
     }
-    const workspaceId = shellState.workspace?.id;
+    const workspaceId = ui(shellState).workspace?.id;
     if (workspaceId === undefined) return [];
     const snapshot = await shellState.client.listDirectory({
       workspaceId,
@@ -1403,14 +1406,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
 
   /** What the terminal assistant may be told about the active pane (task 0336). */
   function terminalPaneContext(): TerminalPaneContext {
-    const paneId = shellState.workspace?.activePaneId;
+    const paneId = ui(shellState).workspace?.activePaneId;
     if (paneId === undefined) return { listing: [], selected: [] };
     const key = activeTabKey(paneId);
     const entries = shellState.directories.get(key)?.entries ?? [];
     const selectedIds = new Set(shellState.selections.get(key)?.selectedEntryIds ?? []);
     const label = (entry: EntrySummary) =>
       entry.kind === 'directory' ? `${entry.name}/` : entry.name;
-    const otherPaneId = shellState.workspace?.paneOrder.find((id) => id !== paneId);
+    const otherPaneId = ui(shellState).workspace?.paneOrder.find((id) => id !== paneId);
     return {
       listing: entries.map(label).sort((a, b) => a.localeCompare(b)),
       selected: entries.filter((entry) => selectedIds.has(entry.id)).map(label),
@@ -1433,8 +1436,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   }
 
   const backendEventContext: BackendEventContext = {
-    getWorkspaceId: () => shellState.workspace?.id,
-    getWorkspaceRevision: () => shellState.workspace?.revision,
+    getWorkspaceId: () => ui(shellState).workspace?.id,
+    getWorkspaceRevision: () => ui(shellState).workspace?.revision,
     replaceWorkspace: applyRemoteWorkspaceSnapshot,
     refreshWorkspaceSummaries: () => shellState.workspaceController.refreshWorkspaceSummaries(),
     setWorkspaceSummaries: (summaries) => {
@@ -1580,16 +1583,18 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           cacheContentMatchesPatch(uri, matches),
         );
     },
-    findPanesWithUri: (uri) =>
-      shellState.workspace === undefined
+    findPanesWithUri: (uri) => {
+      const current = ui(shellState).workspace;
+      return current === undefined
         ? []
         : (
-            Object.entries(shellState.workspace.panesById) as Array<
+            Object.entries(current.panesById) as Array<
               [PaneId, WorkspaceProjection['panesById'][PaneId]]
             >
           )
             .filter(([, pane]) => pane.tabsById[pane.activeTabId]?.location.uri === uri)
-            .map(([paneId]) => paneId),
+            .map(([paneId]) => paneId);
+    },
     revealSearchResults: async (searchId) => {
       const searchUri = `search://local/${searchId}`;
       const paneId = shellState.findFilesTargetPaneBySearchId.get(searchId);
@@ -1642,7 +1647,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   const VOLUME_POLL_INTERVAL_MS = 10_000;
 
   const workspaceControllerContext: WorkspaceControllerContext = {
-    getWorkspace: () => shellState.workspace,
+    getWorkspace: () => ui(shellState).workspace,
     onInitialWorkspaceReady: (freshInstall) => {
       if (!freshInstall) return;
       try {
@@ -1655,7 +1660,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       }
     },
     setWorkspace: (ws) => {
-      shellState.workspace = ws;
+      setUi(shellState, 'workspace', ws);
     },
     getWorkspaceError: () => environment(shellState).workspaceError,
     setWorkspaceError: (msg) => {
@@ -1772,9 +1777,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
 
   const tabControllerContext: TabControllerContext = {
     requestCloseEditorTab: (paneId, tabId) => previewWiring.requestCloseEditorTab(paneId, tabId),
-    getWorkspace: () => shellState.workspace,
+    getWorkspace: () => ui(shellState).workspace,
     setWorkspace: (ws) => {
-      shellState.workspace = ws;
+      setUi(shellState, 'workspace', ws);
     },
     getAppState: () => shellState.appState,
     setAppState: (state) => {
@@ -1824,9 +1829,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.nativeIconLoader = enabled ? shellState.nativeIconLoaderSource : undefined;
     },
     getRuntimeKind: () => ui(shellState).runtimeKind,
-    getWorkspace: () => shellState.workspace,
+    getWorkspace: () => ui(shellState).workspace,
     setWorkspace: (ws) => {
-      shellState.workspace = ws;
+      setUi(shellState, 'workspace', ws);
     },
     getDirectories: () => shellState.directories,
     getNavigation: () => shellState.navigation,
@@ -1839,17 +1844,18 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     getPlatform: () => ui(shellState).platform,
     getKeybindingRuntime: () => ui(shellState).keybindingRuntime,
     getCurrentSettings: () => ui(shellState).currentSettings,
-    getWorkspace: () => shellState.workspace,
+    getWorkspace: () => ui(shellState).workspace,
     getSelections: () => shellState.selections,
     getDirectories: () => shellState.directories,
     getRegisteredActions: actionsWiring.keybindingActions,
     getPlugins: () => shellState.plugins,
     collectIntoBasketIfVisible: () => {
+      const currentWorkspace = ui(shellState).workspace;
       if (!basketWiring.basketVisible()) return false;
       if (
-        shellState.workspace !== undefined &&
+        currentWorkspace !== undefined &&
         shellState.basketTabIds.has(
-          shellState.workspace.panesById[shellState.workspace.activePaneId]?.activeTabId ?? '',
+          currentWorkspace.panesById[currentWorkspace.activePaneId]?.activeTabId ?? '',
         )
       ) {
         return false;
@@ -1858,14 +1864,15 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       return true;
     },
     removeFromBasketIfActive: () => {
-      if (shellState.workspace === undefined) return false;
-      return basketWiring.removeSelectedBasketItems(shellState.workspace.activePaneId);
+      const currentWorkspace = ui(shellState).workspace;
+      if (currentWorkspace === undefined) return false;
+      return basketWiring.removeSelectedBasketItems(currentWorkspace.activePaneId);
     },
     prepareFileOperationEntries: basketWiring.prepareFileOperationEntries,
     clipboard: miscWiring.clipboard,
     getFindFilesOpen: () => panels(shellState).findFilesOpen,
     getViewer: (paneId) => {
-      const tabId = shellState.workspace?.panesById[paneId]?.activeTabId;
+      const tabId = ui(shellState).workspace?.panesById[paneId]?.activeTabId;
       return tabId === undefined ? undefined : shellState.viewerByTab.get(tabKey(paneId, tabId));
     },
     stepGallery: (paneId, delta) => previewWiring.stepGallery(shellState.client, paneId, delta),
@@ -1904,7 +1911,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.quickFilterOpen.set(key, open);
     },
     setActiveTabQuickFilter: (paneId, query) => {
-      const liveWorkspace = shellState.workspace;
+      const liveWorkspace = ui(shellState).workspace;
       const pane = liveWorkspace?.panesById[paneId];
       const tab = pane === undefined ? undefined : pane.tabsById[pane.activeTabId];
       if (liveWorkspace === undefined || tab === undefined) return;
@@ -1935,7 +1942,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           expectedRevision: liveWorkspace.revision,
         },
         (next) => {
-          shellState.workspace = next;
+          setUi(shellState, 'workspace', next);
         },
       ).catch(() => undefined);
     },
@@ -2003,7 +2010,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     toggleOperationCentre: opsWiring.toggleOperationCentre,
     redraw: () => m.redraw(),
     setSort: (paneId, sort) => {
-      const liveWorkspace = shellState.workspace;
+      const liveWorkspace = ui(shellState).workspace;
       const pane = liveWorkspace?.panesById[paneId];
       const tab = pane === undefined ? undefined : pane.tabsById[pane.activeTabId];
       if (liveWorkspace === undefined || tab === undefined) return;
@@ -2018,18 +2025,18 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           expectedRevision: liveWorkspace.revision,
         },
         (next) => {
-          shellState.workspace = next;
+          setUi(shellState, 'workspace', next);
         },
       )
         .then(() => {
-          if (shellState.workspace?.panesById[paneId]?.activeTabId === tab.id) {
+          if (ui(shellState).workspace?.panesById[paneId]?.activeTabId === tab.id) {
             void shellState.navigation.load(paneId, { background: true });
           }
         })
         .catch(() => undefined);
     },
     swapPaneTabSets: (paneAId, paneBId) => {
-      const liveWorkspace = shellState.workspace;
+      const liveWorkspace = ui(shellState).workspace;
       if (liveWorkspace === undefined) return;
       const paneA = liveWorkspace.panesById[paneAId];
       const paneB = liveWorkspace.panesById[paneBId];
@@ -2142,7 +2149,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       // No backend command swaps a whole tab set atomically (task 0128 Agent Notes) - this
       // mutates the local projection directly, the same optimistic-update pattern
       // `activateTab` uses, rather than round-tripping through `dispatchWorkspaceCommand`.
-      shellState.workspace = {
+      setUi(shellState, 'workspace', {
         ...liveWorkspace,
         panesById: {
           ...liveWorkspace.panesById,
@@ -2159,7 +2166,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             activeTabId: paneA.activeTabId,
           },
         },
-      };
+      });
       void shellState.navigation.load(paneAId);
       void shellState.navigation.load(paneBId);
     },
@@ -2287,17 +2294,17 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     getSearchExecutionMode: (searchId) =>
       shellState.findFilesExecutionModesBySearchId.get(searchId),
     getActiveDirectory: () => activeDirectory(),
-    getWorkspace: () => shellState.workspace,
+    getWorkspace: () => ui(shellState).workspace,
     getClient: () => shellState.client,
     getPaneLocationUri: (paneId) => {
-      const pane = shellState.workspace?.panesById[paneId];
+      const pane = ui(shellState).workspace?.panesById[paneId];
       return pane?.tabsById[pane.activeTabId]?.location.uri;
     },
     openTabAt: (paneId, location, historyOrigin) =>
       shellState.tabController.openTabAt(paneId, location, historyOrigin),
     navigateTo: async (paneId, location) => {
       await shellState.navigation.navigate(paneId, location);
-      const pane = shellState.workspace?.panesById[paneId];
+      const pane = ui(shellState).workspace?.panesById[paneId];
       if (
         pane?.tabsById[pane.activeTabId]?.location.uri === location.uri &&
         shellState.findFilesController.isDocumentHub(location.uri)
@@ -2333,7 +2340,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     setState: (next) => {
       setPanel(shellState, 'comparisonState', next);
     },
-    getWorkspace: () => shellState.workspace,
+    getWorkspace: () => ui(shellState).workspace,
     getClient: () => shellState.client,
     redraw: () => m.redraw(),
   };
@@ -2342,10 +2349,12 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     getClient: () => shellState.client,
     getSettings: () => ui(shellState).currentSettings,
     updateSettings: (update) => updateLocationSettings(shellState.client, update),
-    getRunTarget: () =>
-      shellState.workspace === undefined
+    getRunTarget: () => {
+      const current = ui(shellState).workspace;
+      return current === undefined
         ? undefined
-        : { workspaceId: shellState.workspace.id, paneId: shellState.workspace.activePaneId },
+        : { workspaceId: current.id, paneId: current.activePaneId };
+    },
     notify: (message) => toast({ html: message }),
     redraw: () => m.redraw(),
     newId: () => crypto.randomUUID(),
@@ -2355,7 +2364,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
 
   /** Folders shown by the selected tabs in the first two panes. */
   function paneFolderLocations(): { left?: Location; right?: Location } {
-    const current = shellState.workspace;
+    const current = ui(shellState).workspace;
     if (current === undefined) return {};
     const locationOf = (index: number): Location | undefined => {
       const pane = current.panesById[current.paneOrder[index] ?? ''];
@@ -2376,7 +2385,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     setDuplicateState: (next) => {
       setPanel(shellState, 'duplicateState', next);
     },
-    getWorkspace: () => shellState.workspace,
+    getWorkspace: () => ui(shellState).workspace,
     getClient: () => shellState.client,
     getSelectedEntries: () => {
       const active = activeDirectory();
@@ -2453,7 +2462,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       ...actionsWiring.mediaQueueActions(),
     ],
     getPlugins: () => shellState.plugins,
-    getWorkspace: () => shellState.workspace,
+    getWorkspace: () => ui(shellState).workspace,
     getNavigation: () => shellState.navigation,
     getOpsController: () => shellState.opsController,
     getGetSelectedEntries: () => getSelectedEntriesOrCursor,
@@ -2486,9 +2495,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     openDocumentHub: () => shellState.findFilesController.openDocumentHub(),
     toggleSyncBrowsing: () => shellState.syncedBrowsing?.toggle(),
     openDocumentSummary: (_paneId, entry) => {
+      const currentWorkspace = ui(shellState).workspace;
       if (!capabilities(shellState).semanticAssistantAvailable) return;
-      if (shellState.workspace === undefined) return;
-      shellState.dialogs.openDocumentSummaryDialog({ workspaceId: shellState.workspace.id, entry });
+      if (currentWorkspace === undefined) return;
+      shellState.dialogs.openDocumentSummaryDialog({ workspaceId: currentWorkspace.id, entry });
       m.redraw();
     },
     openSemanticAssistant: knowledgeWiring.openSemanticAssistant,
@@ -2516,7 +2526,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   };
 
   const paneContentBuilderContext: PaneContentContext = {
-    getWorkspace: () => shellState.workspace,
+    getWorkspace: () => ui(shellState).workspace,
     getCurrentSettings: () => ui(shellState).currentSettings,
     getSystemLocations: () => environment(shellState).systemLocations,
     getSystemLocationsError: () => environment(shellState).systemLocationsError,
@@ -2740,9 +2750,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       m.redraw();
     },
     openDocumentSummary: (_paneId, entry) => {
+      const currentWorkspace = ui(shellState).workspace;
       if (!capabilities(shellState).semanticAssistantAvailable) return;
-      if (shellState.workspace === undefined) return;
-      shellState.dialogs.openDocumentSummaryDialog({ workspaceId: shellState.workspace.id, entry });
+      if (currentWorkspace === undefined) return;
+      shellState.dialogs.openDocumentSummaryDialog({ workspaceId: currentWorkspace.id, entry });
       m.redraw();
     },
     openKnowledgeSearch: knowledgeWiring.openKnowledgeSearch,
@@ -2760,7 +2771,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       [...shellState.viewerByTab.values()].some(
         (viewer) =>
           viewer.knowledgeSourceId === evidence.sourceId &&
-          shellState.workspace?.panesById[viewer.paneId]?.activeTabId === viewer.tabId,
+          ui(shellState).workspace?.panesById[viewer.paneId]?.activeTabId === viewer.tabId,
       ),
     closeEditorTab: previewWiring.closeEditorTab,
     updateLocationSettings,
@@ -2782,7 +2793,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   };
 
   function replaceWorkspace(next: WorkspaceProjection): void {
-    shellState.workspace = next;
+    setUi(shellState, 'workspace', next);
     m.redraw();
   }
 
@@ -2797,11 +2808,12 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
    * fetched snapshot no longer has that pane/tab, e.g. the other window closed it).
    */
   function applyRemoteWorkspaceSnapshot(next: WorkspaceProjection): void {
-    if (shellState.workspace === undefined || shellState.workspace.id !== next.id) {
+    const currentWorkspace = ui(shellState).workspace;
+    if (currentWorkspace === undefined || currentWorkspace.id !== next.id) {
       replaceWorkspace(next);
       return;
     }
-    const localWorkspace = shellState.workspace;
+    const localWorkspace = currentWorkspace;
     const activePaneId =
       next.panesById[localWorkspace.activePaneId] !== undefined
         ? localWorkspace.activePaneId
@@ -2843,10 +2855,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   }
 
   async function activatePane(client: FileManagerClient, paneId: PaneId): Promise<void> {
-    if (shellState.workspace === undefined || shellState.workspace.activePaneId === paneId) {
+    const currentWorkspace = ui(shellState).workspace;
+    if (currentWorkspace === undefined || currentWorkspace.activePaneId === paneId) {
       return;
     }
-    const previousWorkspace = shellState.workspace;
+    const previousWorkspace = currentWorkspace;
     replaceWorkspace({ ...previousWorkspace, activePaneId: paneId });
     try {
       await dispatchWorkspaceCommand(
@@ -2860,7 +2873,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         replaceWorkspace,
       );
     } catch (error) {
-      if (shellState.workspace?.revision === previousWorkspace.revision)
+      if (ui(shellState).workspace?.revision === previousWorkspace.revision)
         replaceWorkspace(previousWorkspace);
       throw error;
     }
@@ -2878,25 +2891,27 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     client: FileManagerClient,
     targetWorkspaceId?: WorkspaceId,
   ): Promise<void> {
-    if (shellState.workspace === undefined) return;
+    const resyncing = ui(shellState).workspace;
+    if (resyncing === undefined) return;
     const target = await client
-      .resyncWorkspace?.(shellState.workspace.id, targetWorkspaceId)
+      .resyncWorkspace?.(resyncing.id, targetWorkspaceId)
       .catch(() => undefined);
-    if (target === undefined || shellState.workspace === undefined) return;
+    if (target === undefined || ui(shellState).workspace === undefined) return;
     // Any resync - the default source, a from-scratch session's first sync, or an explicit
     // "Update" onto a different saved workspace - relinks this window to whichever named
     // workspace it just synced into, mirroring what the backend already did to the persisted
     // ephemeral record, so a later default resync (or "New Window" from this window) keeps
     // targeting that same workspace.
-    if (shellState.workspace.forkedFrom !== target.id) {
-      shellState.workspace = { ...shellState.workspace, forkedFrom: target.id };
+    const synced = ui(shellState).workspace;
+    if (synced !== undefined && synced.forkedFrom !== target.id) {
+      setUi(shellState, 'workspace', { ...synced, forkedFrom: target.id });
     }
     shellState.workspaceController.refreshWorkspaceSummaries();
     m.redraw();
   }
 
   function selectTab(client: FileManagerClient, paneId: PaneId, tabId: TabId): void {
-    if (shellState.workspace?.panesById[paneId]?.activeTabId === tabId) {
+    if (ui(shellState).workspace?.panesById[paneId]?.activeTabId === tabId) {
       // Already the active tab - no tab switch, but still worth refreshing: the user is
       // deliberately revisiting this listing (e.g. clicking back onto it after an external change
       // like a browser download landed while it sat idle), so `activateTab` refreshes it too.
@@ -2908,16 +2923,17 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   }
 
   function updateLayout(client: FileManagerClient, layout: WorkspaceLayout): void {
-    if (shellState.workspace === undefined) {
+    const currentWorkspace = ui(shellState).workspace;
+    if (currentWorkspace === undefined) {
       return;
     }
     void dispatchWorkspaceCommand(
       client,
       {
         type: 'updateLayout',
-        workspaceId: shellState.workspace.id,
+        workspaceId: currentWorkspace.id,
         layout,
-        expectedRevision: shellState.workspace.revision,
+        expectedRevision: currentWorkspace.revision,
       },
       replaceWorkspace,
     ).catch(() => undefined);
@@ -2931,7 +2947,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     targetIndex: number,
   ): void {
     if (shellState.pluginByPane.get(sourcePaneId)?.tabId === tabId) return;
-    const current = shellState.workspace;
+    const current = ui(shellState).workspace;
     if (current === undefined) return;
     void dispatchWorkspaceCommand(
       client,
@@ -2966,7 +2982,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   function openEditorForCreatedFileInPane(location: Location, name: string): PaneId | undefined {
     const active = activeDirectory();
     if (active === undefined) return undefined;
-    const paneOrder = shellState.workspace?.paneOrder ?? [];
+    const paneOrder = ui(shellState).workspace?.paneOrder ?? [];
     const target = oppositePaneId(paneOrder, active.paneId) ?? active.paneId;
     refetchAffectedPanes(active.paneId);
     // The editor loads `entry.location`, so it must be the new file's own
@@ -2993,7 +3009,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     reloadViewersOf,
     resolveArchiveEditPrompt: (choice) => void resolveArchiveEditPrompt(choice),
     getHomeDirectory: () => environment(shellState).homeDirectory,
-    getOperationCentreVisible: () => shellState.workspace?.operationCentre.visible === true,
+    getOperationCentreVisible: () => ui(shellState).workspace?.operationCentre.visible === true,
     toggleOperationCentre: opsWiring.toggleOperationCentre,
     getOperations: () => panels(shellState).operations,
     setOperations: (next) => {
@@ -3061,7 +3077,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     },
     getFocusPane: () => shellState.focusPane,
     getSettings: () => ui(shellState).currentSettings,
-    getWorkspaceId: () => shellState.workspace?.id,
+    getWorkspaceId: () => ui(shellState).workspace?.id,
     updateSettings: (update) => updateLocationSettings(shellState.client, update),
     includeCurrentSemanticFolder: (workspaceId, location) => {
       setRequest(shellState, 'semanticEnrolmentRequest', { workspaceId, location });
@@ -3123,7 +3139,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             shellState.rawOpsController = createOperationsController(
               attrs.client,
               async (root, signal) => {
-                const workspaceId = shellState.workspace?.id;
+                const workspaceId = ui(shellState).workspace?.id;
                 if (workspaceId === undefined) return [];
                 const locations: Location[] = [];
                 // A UUID pane id keeps this off every real pane's listing session.
@@ -3226,7 +3242,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               },
               redraw: () => m.redraw(),
               refreshPanes: () => {
-                for (const paneId of shellState.workspace?.paneOrder ?? [])
+                for (const paneId of ui(shellState).workspace?.paneOrder ?? [])
                   refetchAffectedPanes(paneId);
               },
             }),
@@ -3246,7 +3262,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               },
               redraw: () => m.redraw(),
               openInEditor: (location) => {
-                const paneId = shellState.workspace?.activePaneId;
+                const paneId = ui(shellState).workspace?.activePaneId;
                 if (paneId === undefined) return;
                 const name = decodeURIComponent(location.uri.split('/').pop() ?? location.uri);
                 previewWiring.openEditor(attrs.client, paneId, {
@@ -3260,7 +3276,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 });
               },
               refreshPanes: () => {
-                for (const paneId of shellState.workspace?.paneOrder ?? [])
+                for (const paneId of ui(shellState).workspace?.paneOrder ?? [])
                   refetchAffectedPanes(paneId);
               },
             }),
@@ -3280,7 +3296,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               },
               redraw: () => m.redraw(),
               refreshPanes: () => {
-                for (const paneId of shellState.workspace?.paneOrder ?? [])
+                for (const paneId of ui(shellState).workspace?.paneOrder ?? [])
                   refetchAffectedPanes(paneId);
               },
             }),
@@ -3295,7 +3311,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               setState: (state) => {
                 setPanel(shellState, 'notesState', state);
               },
-              getWorkspaceId: () => shellState.workspace?.id,
+              getWorkspaceId: () => ui(shellState).workspace?.id,
               toast: (message) => {
                 toast({ html: message });
               },
@@ -3322,7 +3338,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             wrapSyncedBrowsing(
               createNavigationController({
                 client: attrs.client,
-                getWorkspace: () => shellState.workspace,
+                getWorkspace: () => ui(shellState).workspace,
                 replaceWorkspace: (next) => replaceWorkspace(next),
                 onLocationVisited: (workspaceId, location) => {
                   void reviewArchiveEdits();
@@ -3402,7 +3418,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                     // deliberately excluded here: the cursor should land on the first real file
                     // below it, not on ".." itself (the empty-directory branch above already
                     // handles landing on ".." when there's nothing else to select).
-                    const tab = shellState.workspace?.panesById[paneId]?.tabsById[tabId];
+                    const tab = ui(shellState).workspace?.panesById[paneId]?.tabsById[tabId];
                     const sorted = entriesSortedFor(
                       key,
                       view.entries,
@@ -3576,6 +3592,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     },
 
     view: ({ attrs }) => {
+      const currentWorkspace = ui(shellState).workspace;
       syncNativeMenu();
       const { contextMenu, semanticEnrolmentRequest } = requests(shellState);
       const { currentSettings, semanticInstallation, availableAppUpdate, treeRootLocation } =
@@ -3686,9 +3703,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         platform: () => ui(shellState).platform,
       });
       const basketFocused =
-        shellState.workspace !== undefined &&
+        currentWorkspace !== undefined &&
         shellState.basketTabIds.has(
-          shellState.workspace.panesById[shellState.workspace.activePaneId]?.activeTabId ?? '',
+          currentWorkspace.panesById[currentWorkspace.activePaneId]?.activeTabId ?? '',
         );
       const basketF5 =
         basketWiring.basketVisible() && !basketFocused && shortcutFor('core.copy') === 'F5';
@@ -3738,13 +3755,12 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             : 'syncBrowsingOff',
       );
       const syncBrowsingDisabled =
-        shellState.syncedBrowsing === undefined ||
-        (shellState.workspace?.paneOrder.length ?? 0) < 2;
+        shellState.syncedBrowsing === undefined || (currentWorkspace?.paneOrder.length ?? 0) < 2;
       // The saved layout replaces the middle of the bar; `undefined` keeps the shipped toolbar.
       const customLayout = ui(shellState).toolbarLayout;
       const toolbarControlFor = (actionId: string): ToolbarControl | undefined => {
-        const paneId = shellState.workspace?.activePaneId ?? '';
-        const activePane = shellState.workspace?.panesById[paneId];
+        const paneId = currentWorkspace?.activePaneId ?? '';
+        const activePane = currentWorkspace?.panesById[paneId];
         const activeTab = activePane?.tabsById[activePane.activeTabId ?? ''];
         const noDirectory = activeDirectory() === undefined;
         switch (actionId) {
@@ -3839,7 +3855,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               tooltip: t('basket', open ? 'close' : 'open'),
               icon: open ? basketOpenIcon() : basketIcon(),
               className: 'fm-basket-open-button',
-              disabled: shellState.workspace === undefined,
+              disabled: currentWorkspace === undefined,
               pressed: open,
               onclick: basketWiring.toggleBasket,
             };
@@ -3852,7 +3868,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 shortcutFor('core.compareDirectories'),
               ),
               icon: compareIcon(),
-              disabled: noDirectory || (shellState.workspace?.paneOrder.length ?? 0) < 2,
+              disabled: noDirectory || (currentWorkspace?.paneOrder.length ?? 0) < 2,
               onclick: () => shellState.comparisonController.startComparison('sizeAndTimestamp'),
             };
           case 'client.syncBrowsing':
@@ -4026,7 +4042,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               ? t('basket', 'open')
               : t('basket', 'close'),
           icon: basketWiring.basketTabLocation() === undefined ? basketIcon() : basketOpenIcon(),
-          disabled: shellState.workspace === undefined,
+          disabled: currentWorkspace === undefined,
           pressed: basketWiring.basketTabLocation() !== undefined,
           onclick: basketWiring.toggleBasket,
         },
@@ -4036,7 +4052,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           shortcut: menuShortcut(shortcutFor('core.compareDirectories')),
           icon: compareIcon(),
           disabled:
-            activeDirectory() === undefined || (shellState.workspace?.paneOrder.length ?? 0) < 2,
+            activeDirectory() === undefined || (currentWorkspace?.paneOrder.length ?? 0) < 2,
           onclick: () => shellState.comparisonController.startComparison('sizeAndTimestamp'),
         },
         {
@@ -4053,8 +4069,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           label: t('shell', 'operationCentre'),
           shortcut: menuShortcut(OPERATION_CENTRE_SHORTCUT),
           icon: operationsIcon(),
-          disabled: shellState.workspace === undefined,
-          pressed: shellState.workspace?.operationCentre.visible === true,
+          disabled: currentWorkspace === undefined,
+          pressed: currentWorkspace?.operationCentre.visible === true,
           onclick: () => {
             setOverlay(shellState, 'activity', false);
             opsWiring.toggleOperationCentre();
@@ -4108,16 +4124,13 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                           {
                             disabled:
                               activeDirectory() === undefined ||
-                              shellState.workspace?.panesById[shellState.workspace.activePaneId]
-                                ?.tabsById[
-                                shellState.workspace.panesById[shellState.workspace.activePaneId]
+                              currentWorkspace?.panesById[currentWorkspace.activePaneId]?.tabsById[
+                                currentWorkspace.panesById[currentWorkspace.activePaneId]
                                   ?.activeTabId ?? ''
                               ]?.canNavigateBack !== true,
                             'aria-label': t('shell', 'back'),
                             onclick: () =>
-                              void shellState.navigation.back(
-                                shellState.workspace?.activePaneId ?? '',
-                              ),
+                              void shellState.navigation.back(currentWorkspace?.activePaneId ?? ''),
                           },
                           arrowLeftIcon(),
                         ),
@@ -4129,15 +4142,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                           {
                             disabled:
                               activeDirectory() === undefined ||
-                              shellState.workspace?.panesById[shellState.workspace.activePaneId]
-                                ?.tabsById[
-                                shellState.workspace.panesById[shellState.workspace.activePaneId]
+                              currentWorkspace?.panesById[currentWorkspace.activePaneId]?.tabsById[
+                                currentWorkspace.panesById[currentWorkspace.activePaneId]
                                   ?.activeTabId ?? ''
                               ]?.canNavigateForward !== true,
                             'aria-label': t('shell', 'forward'),
                             onclick: () =>
                               void shellState.navigation.forward(
-                                shellState.workspace?.activePaneId ?? '',
+                                currentWorkspace?.activePaneId ?? '',
                               ),
                           },
                           arrowRightIcon(),
@@ -4155,7 +4167,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                             'aria-label': t('shell', 'parentDirectory'),
                             onclick: () =>
                               void shellState.navigation.parent(
-                                shellState.workspace?.activePaneId ?? '',
+                                currentWorkspace?.activePaneId ?? '',
                               ),
                           },
                           cornerLeftUpIcon(),
@@ -4280,7 +4292,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                             IconButton,
                             {
                               className: 'fm-basket-open-button',
-                              disabled: shellState.workspace === undefined,
+                              disabled: currentWorkspace === undefined,
                               'aria-label':
                                 basketWiring.basketTabLocation() === undefined
                                   ? t('basket', 'open')
@@ -4309,7 +4321,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                             {
                               disabled:
                                 activeDirectory() === undefined ||
-                                (shellState.workspace?.paneOrder.length ?? 0) < 2,
+                                (currentWorkspace?.paneOrder.length ?? 0) < 2,
                               'aria-label': t('shell', 'comparePanes'),
                               onclick: () =>
                                 shellState.comparisonController.startComparison('sizeAndTimestamp'),
@@ -4364,10 +4376,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                         IconButton,
                         {
                           className: 'fm-operation-centre-button',
-                          disabled: shellState.workspace === undefined,
+                          disabled: currentWorkspace === undefined,
                           'aria-label': t('shell', 'operationCentre'),
                           'aria-pressed': String(
-                            shellState.workspace?.operationCentre.visible === true,
+                            currentWorkspace?.operationCentre.visible === true,
                           ),
                           onclick: () => {
                             setOverlay(shellState, 'activity', false);
@@ -4571,14 +4583,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 }),
             tooltip(
               t('shell', 'workspaceSwitcherLabel', {
-                name: shellState.workspace?.name ?? t('shell', 'none'),
+                name: currentWorkspace?.name ?? t('shell', 'none'),
               }),
               m(
                 IconButton,
                 {
                   className: 'fm-workspace-switcher-button',
                   'aria-label': t('shell', 'workspaceSwitcherLabel', {
-                    name: shellState.workspace?.name ?? t('shell', 'none'),
+                    name: currentWorkspace?.name ?? t('shell', 'none'),
                   }),
                   onclick: () => {
                     if (shellState.workspaceDisclosureElement !== undefined) {
@@ -4638,11 +4650,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                       // is the named workspace it was forked from, if any. A non-ephemeral
                       // window (the main/dock window) already is that named workspace.
                       activeWorkspaceId:
-                        shellState.workspace === undefined
+                        currentWorkspace === undefined
                           ? undefined
-                          : shellState.workspace.ephemeral
-                            ? shellState.workspace.forkedFrom
-                            : shellState.workspace.id,
+                          : currentWorkspace.ephemeral
+                            ? currentWorkspace.forkedFrom
+                            : currentWorkspace.id,
                       error: environment(shellState).workspaceActionError,
                       onSwitch: (workspaceId) => {
                         void switchWorkspace(workspaceId);
@@ -4663,7 +4675,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                             },
                           }),
                       ...(shellState.client.resyncWorkspace === undefined ||
-                      shellState.workspace === undefined
+                      currentWorkspace === undefined
                         ? {}
                         : {
                             onUpdate: (workspaceId: WorkspaceId) => {
@@ -4791,9 +4803,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                                 openFirstRunCloudEndpoint = false;
                                 return requested;
                               },
-                              ...(shellState.workspace === undefined
+                              ...(currentWorkspace === undefined
                                 ? {}
-                                : { activeWorkspaceId: shellState.workspace.id }),
+                                : { activeWorkspaceId: currentWorkspace.id }),
                               ...(activeDirectory()?.location === undefined
                                 ? {}
                                 : { activeLocation: activeDirectory()?.location }),
@@ -4812,11 +4824,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                               },
                               toolbarVisibleCount: ui(shellState).toolbarVisibleCount,
                               toolbarActions: actionsWiring.placeableCommands(),
-                              ...(shellState.workspace === undefined
+                              ...(currentWorkspace === undefined
                                 ? {}
                                 : {
                                     onIndexNotes: (root: Location) => {
-                                      const workspaceId = shellState.workspace?.id;
+                                      const workspaceId = currentWorkspace?.id;
                                       if (workspaceId === undefined) return;
                                       settingsWiring.closeSettingsDialog();
                                       setRequest(shellState, 'semanticEnrolmentRequest', {
@@ -4991,7 +5003,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                           'aria-label': name,
                           disabled: favourite === undefined,
                           onclick: () => {
-                            const paneId = shellState.workspace?.activePaneId;
+                            const paneId = currentWorkspace?.activePaneId;
                             if (favourite === undefined || paneId === undefined) return;
                             void shellState.navigation.navigate(paneId, favourite.location);
                           },
@@ -5108,7 +5120,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                     },
                     onDrop: treeWiring.dropOnTree,
                     onTabOut: (direction) => {
-                      const paneOrder = shellState.workspace?.paneOrder;
+                      const paneOrder = currentWorkspace?.paneOrder;
                       if (paneOrder === undefined || paneOrder.length === 0) return;
                       const targetPaneId =
                         direction === 1 ? paneOrder[0] : paneOrder[paneOrder.length - 1];
@@ -5122,15 +5134,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 ]),
               ]);
             })(),
-            shellState.workspace === undefined
+            currentWorkspace === undefined
               ? m(
                   '.fm-workspace-loading',
                   environment(shellState).workspaceError ?? t('shell', 'loading'),
                 )
               : m(WorkspaceLayoutView, {
-                  workspace: shellState.workspace,
+                  workspace: currentWorkspace,
                   paneContent: (paneId) => {
-                    const currentWorkspace = shellState.workspace;
                     const tabId = currentWorkspace?.panesById[paneId]?.activeTabId;
                     if (
                       currentWorkspace !== undefined &&
@@ -5235,7 +5246,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 state: panels(shellState).notesState,
                 controller: shellState.notesController,
                 client: attrs.client,
-                workspaceId: shellState.workspace?.id,
+                workspaceId: currentWorkspace?.id,
               }),
             panels(shellState).musicDuplicatesState.scanId !== undefined &&
               shellState.musicDuplicatesController !== undefined &&
@@ -5275,7 +5286,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 registerInsert: (insert) => {
                   shellState.insertIntoTerminal = insert;
                 },
-                workspaceId: shellState.workspace?.id,
+                workspaceId: currentWorkspace?.id,
                 registerSaveAsNote: (save) => {
                   shellState.saveTerminalNote = save;
                 },
@@ -5296,25 +5307,21 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 },
                 onToggle: globalKeydownHandlerContext.toggleTerminal,
                 onSwitchPane: () => {
-                  if (shellState.workspace === undefined) return;
-                  const index = shellState.workspace.paneOrder.indexOf(
-                    shellState.workspace.activePaneId,
-                  );
+                  if (currentWorkspace === undefined) return;
+                  const index = currentWorkspace.paneOrder.indexOf(currentWorkspace.activePaneId);
                   const nextPaneId =
-                    shellState.workspace.paneOrder[
-                      (index + 1) % shellState.workspace.paneOrder.length
-                    ];
+                    currentWorkspace.paneOrder[(index + 1) % currentWorkspace.paneOrder.length];
                   if (nextPaneId !== undefined) shellState.focusPane?.(nextPaneId);
                 },
                 onCycleTab: (direction) => {
-                  if (shellState.workspace === undefined) return;
-                  const paneId = shellState.workspace.activePaneId;
+                  if (currentWorkspace === undefined) return;
+                  const paneId = currentWorkspace.activePaneId;
                   shellState.tabController.cycleTab(paneId, direction);
                   shellState.focusPane?.(paneId);
                 },
                 onFocusFolder: () => {
-                  if (shellState.workspace !== undefined)
-                    shellState.focusPane?.(shellState.workspace.activePaneId);
+                  if (currentWorkspace !== undefined)
+                    shellState.focusPane?.(currentWorkspace.activePaneId);
                 },
                 registerFocus: (focus) => {
                   shellState.focusTerminal = focus;
@@ -5411,7 +5418,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             [...shellState.pluginByPane].some(
               ([paneId, panel]) =>
                 paneId !== contextMenu?.paneId &&
-                shellState.workspace?.panesById[paneId]?.activeTabId === panel.tabId,
+                currentWorkspace?.panesById[paneId]?.activeTabId === panel.tabId,
             )
               ? {
                   placementBounds: () =>

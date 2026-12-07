@@ -252,6 +252,8 @@ export interface PanelsState {
  * settings, the settings dialog, the toolbar, the directory tree sidebar and the drag session.
  */
 export interface ShellUiState {
+  /** The loaded workspace projection; `undefined` until the first load. */
+  readonly workspace?: WorkspaceProjection | undefined;
   readonly theme: ThemeSetting;
   readonly currentSettings?: Settings | undefined;
   readonly settingsDialogOpen: boolean;

@@ -19,7 +19,7 @@ import type {
   TabId,
   WorkspaceProjection,
 } from '../models';
-import { panels, setPanel } from './panels';
+import { panels, setPanel, ui } from './panels';
 import {
   persistDismissedOperationIds,
   removeDiskUsageNodes,
@@ -200,7 +200,7 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
     const key = tabKey(paneId, tabId);
     const existing = state.diskUsageByTab.get(key);
     existing?.abort.abort();
-    const currentWorkspace = state.workspace;
+    const currentWorkspace = ui(state).workspace;
     if (currentWorkspace === undefined) return;
     const abort = new AbortController();
     const scanId = crypto.randomUUID();
@@ -295,7 +295,7 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
 
   function openDiskUsage(): void {
     const active = core.activeDirectory();
-    const currentWorkspace = state.workspace;
+    const currentWorkspace = ui(state).workspace;
     const targetPaneId = currentWorkspace?.paneOrder.find(
       (candidate) => candidate !== active?.paneId,
     );
@@ -334,15 +334,16 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
     location: Location,
     preferredCursorName?: string,
   ): void {
-    const oppositePaneId = state.workspace?.paneOrder.find((candidate) => candidate !== paneId);
+    const oppositePaneId = ui(state).workspace?.paneOrder.find((candidate) => candidate !== paneId);
     if (oppositePaneId !== undefined)
       void state.navigation.navigate(oppositePaneId, location, preferredCursorName);
   }
 
   function removeOperationSourcesFromSearchResults(operation: Operation): void {
-    if (state.workspace === undefined || operation.sources.length === 0) return;
+    const currentWorkspace = ui(state).workspace;
+    if (currentWorkspace === undefined || operation.sources.length === 0) return;
     const sourceUris = new Set(operation.sources.map((source) => source.location.uri));
-    for (const pane of Object.values(state.workspace.panesById)) {
+    for (const pane of Object.values(currentWorkspace.panesById)) {
       for (const tabId of pane.tabOrder) {
         const tab = pane.tabsById[tabId];
         if (tab === undefined || !tab.location.uri.startsWith('search://')) continue;
@@ -401,7 +402,7 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
   }
 
   function setOperationCentreVisible(visible: boolean): void {
-    const previous = state.workspace;
+    const previous = ui(state).workspace;
     if (previous === undefined || previous.operationCentre.visible === visible) return;
     const preferences = {
       ...previous.operationCentre,
@@ -418,7 +419,7 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
       },
       core.replaceWorkspace,
     ).catch((error: unknown) => {
-      if (state.workspace?.revision === previous.revision) core.replaceWorkspace(previous);
+      if (ui(state).workspace?.revision === previous.revision) core.replaceWorkspace(previous);
       toast({
         html: workspaceErrorMessage(error, t('shell', 'operationCentreUpdateFailed')),
       });
@@ -482,7 +483,7 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
   }
 
   function toggleOperationCentre(): void {
-    setOperationCentreVisible(state.workspace?.operationCentre.visible !== true);
+    setOperationCentreVisible(ui(state).workspace?.operationCentre.visible !== true);
   }
 
   function showAllOperations(): void {

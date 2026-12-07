@@ -60,7 +60,7 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
 
   /** Opens a chat tab at the placement rule's pane and loads the workspace's conversations. */
   async function openChat(): Promise<void> {
-    const workspace = shellState.workspace;
+    const workspace = ui(shellState).workspace;
     if (workspace === undefined || shellState.chatOpening) return;
     const targetPaneId = chatPlacementPaneId(
       workspace.paneOrder,
@@ -783,7 +783,7 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
   /** The folder pane is the other pane of the workspace; its active tab supplies the listing. */
   function folderOf(key: string) {
     const entry = entryOf(key);
-    const workspace = shellState.workspace;
+    const workspace = ui(shellState).workspace;
     if (entry === undefined || workspace === undefined) return undefined;
     const folderPaneId: PaneId | undefined = chatFolderPaneId(workspace.paneOrder, entry.paneId);
     const folderPane = folderPaneId === undefined ? undefined : workspace.panesById[folderPaneId];

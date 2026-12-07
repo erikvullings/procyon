@@ -190,7 +190,7 @@ export function createTreeWiring(shellState: ShellState, core: TreeCore) {
       requestAnimationFrame(() => shellState.focusDirectoryTree?.());
     } else {
       requestAnimationFrame(() => {
-        const activePaneId = shellState.workspace?.activePaneId;
+        const activePaneId = ui(shellState).workspace?.activePaneId;
         if (activePaneId !== undefined) shellState.focusPane?.(activePaneId);
       });
     }

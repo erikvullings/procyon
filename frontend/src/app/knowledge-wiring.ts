@@ -17,6 +17,7 @@ import type {
   WorkspaceProjection,
 } from '../models';
 import { capabilities, setCapability } from './capabilities';
+import { ui } from './panels';
 import { tabKey } from './shell-helpers';
 /** Sets up the knowledgeWiring feature wiring and returns its functions. */
 import type { ShellState } from './shell-state';
@@ -56,7 +57,7 @@ export function createKnowledgeWiring(shellState: ShellState, core: KnowledgeCor
   }
 
   function openThemes(): void {
-    const currentWorkspace = shellState.workspace;
+    const currentWorkspace = ui(shellState).workspace;
     if (currentWorkspace === undefined || shellState.themesOpening) return;
     const existing = [...shellState.themesByTab.values()].find(
       (entry) => currentWorkspace.panesById[entry.paneId] !== undefined,
@@ -125,7 +126,7 @@ export function createKnowledgeWiring(shellState: ShellState, core: KnowledgeCor
   }
 
   async function openThemePassage(passage: ThemePassage): Promise<void> {
-    const currentWorkspace = shellState.workspace;
+    const currentWorkspace = ui(shellState).workspace;
     if (currentWorkspace === undefined) throw new Error(t('themes', 'openSourceFailed'));
     const targetPaneId =
       currentWorkspace.paneOrder.find((candidate) => candidate !== currentWorkspace.activePaneId) ??
@@ -180,7 +181,7 @@ export function createKnowledgeWiring(shellState: ShellState, core: KnowledgeCor
     readonly initialSubject: string;
   }): void {
     const active = core.activeDirectory();
-    const currentWorkspace = shellState.workspace;
+    const currentWorkspace = ui(shellState).workspace;
     if (currentWorkspace === undefined) return;
     // A theme-scoped search always opens its own tab: an open session keeps the scope it started with.
     const existing =
@@ -264,7 +265,7 @@ export function createKnowledgeWiring(shellState: ShellState, core: KnowledgeCor
     sourcePaneId: PaneId,
     evidence: KnowledgeEvidence,
   ): Promise<void> {
-    const currentWorkspace = shellState.workspace;
+    const currentWorkspace = ui(shellState).workspace;
     const targetPaneId = currentWorkspace?.paneOrder.find(
       (candidate) => candidate !== sourcePaneId,
     );
@@ -312,7 +313,7 @@ export function createKnowledgeWiring(shellState: ShellState, core: KnowledgeCor
 
   /** Whether any indexed folder is assigned to, or shared with, the current workspace. */
   async function workspaceHasIndexedFolder(): Promise<boolean> {
-    const workspaceId = shellState.workspace?.id;
+    const workspaceId = ui(shellState).workspace?.id;
     if (workspaceId === undefined) return false;
     themesCheckedWorkspaceId = workspaceId;
     const roots = await shellState.client.listKnowledgeRoots({ workspaceId });
@@ -323,8 +324,8 @@ export function createKnowledgeWiring(shellState: ShellState, core: KnowledgeCor
 
   /** Re-checks the themes availability when the active workspace changed. */
   function refreshThemesForWorkspaceChange(): void {
-    if (shellState.workspace?.id === themesCheckedWorkspaceId) return;
-    themesCheckedWorkspaceId = shellState.workspace?.id;
+    if (ui(shellState).workspace?.id === themesCheckedWorkspaceId) return;
+    themesCheckedWorkspaceId = ui(shellState).workspace?.id;
     void refreshKnowledgeSearchAvailability();
   }
 
