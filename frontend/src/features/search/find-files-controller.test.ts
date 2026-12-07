@@ -224,15 +224,28 @@ describe('FindFilesController refresh', () => {
       ],
     ]);
     const context: FindFilesControllerContext = {
-      getFindFilesOpen: () => false,
-      getFindFilesRoot: () => undefined,
-      getFindFilesSearchId: () => 'unrelated-current-search',
-      getFindFilesError: () => undefined,
-      getFindFilesGeneration: () => 0,
-      getFindFilesRootsByLocationUri: () => new Map<string, Location>(),
-      getFindFilesPresentationsByLocationUri: () => presentations,
-      getFindFilesParamsByLocationUri: () => new Map([[locationUri, params]]),
-      getFindFilesQueriesByLocationUri: () => queries,
+      state: () => ({
+        findFilesOpen: false,
+        findFilesRoot: undefined,
+        findFilesSearchId: 'unrelated-current-search',
+        findFilesError: undefined,
+        findFilesGeneration: 0,
+        findFilesRootsByLocationUri: new Map<string, Location>(),
+        findFilesPresentationsByLocationUri: presentations,
+        findFilesParamsByLocationUri: new Map([[locationUri, params]]),
+        findFilesQueriesByLocationUri: queries,
+        activeDirectory: {
+          paneId: 'pane-1',
+          location: query.scope.locations[0] as Location,
+        },
+        workspace: {
+          id: 'workspace-1',
+          activePaneId: 'pane-2',
+          paneOrder: ['pane-1', 'pane-2'],
+        } as unknown as WorkspaceProjection,
+        client,
+        documentHubSettings: DEFAULT_DOCUMENT_HUB_SETTINGS,
+      }),
       setFindFilesOpen: vi.fn(),
       setFindFilesRoot: vi.fn(),
       setFindFilesSearchId: vi.fn(),
@@ -241,24 +254,12 @@ describe('FindFilesController refresh', () => {
       setFindFilesSearchStartPending: vi.fn(),
       setFindFilesError: vi.fn(),
       setFindFilesGeneration: vi.fn(),
-      getActiveDirectory: () => ({
-        paneId: 'pane-1',
-        location: query.scope.locations[0] as Location,
-      }),
-      getWorkspace: () =>
-        ({
-          id: 'workspace-1',
-          activePaneId: 'pane-2',
-          paneOrder: ['pane-1', 'pane-2'],
-        }) as unknown as WorkspaceProjection,
-      getClient: () => client,
       getPaneLocationUri: () => locationUri,
       redraw: vi.fn(),
       openTabAt: vi.fn(),
       navigateTo: vi.fn(),
       reportLimitations: vi.fn(),
       notify: vi.fn(),
-      getDocumentHubSettings: () => DEFAULT_DOCUMENT_HUB_SETTINGS,
       resolveHubRoot: () => undefined,
     };
 
@@ -303,15 +304,32 @@ describe('FindFilesController refresh', () => {
       const openTabAt = vi.fn();
       let generation = 0;
       const context = {
-        getFindFilesOpen: () => false,
-        getFindFilesRoot: () => undefined,
-        getFindFilesSearchId: () => undefined,
-        getFindFilesError: () => undefined,
-        getFindFilesGeneration: () => generation,
-        getFindFilesRootsByLocationUri: () => new Map<string, Location>(),
-        getFindFilesPresentationsByLocationUri: () => new Map(),
-        getFindFilesParamsByLocationUri: () => new Map(),
-        getFindFilesQueriesByLocationUri: () => new Map(),
+        state: () => ({
+          findFilesOpen: false,
+          findFilesRoot: undefined,
+          findFilesSearchId: undefined,
+          findFilesError: undefined,
+          findFilesGeneration: generation,
+          findFilesRootsByLocationUri: new Map<string, Location>(),
+          findFilesPresentationsByLocationUri: new Map(),
+          findFilesParamsByLocationUri: new Map(),
+          findFilesQueriesByLocationUri: new Map(),
+          activeDirectory: { paneId: 'pane-1', location: root },
+          workspace: {
+            id: 'workspace-1',
+            activePaneId: 'pane-1',
+            paneOrder: ['pane-1'],
+          } as unknown as WorkspaceProjection,
+          client: {
+            startSearch: vi.fn().mockResolvedValue({
+              searchId: 'new-search',
+              location: resultLocation,
+              limitations: [],
+              executionMode: 'indexed',
+            }),
+          } as unknown as FileManagerClient,
+          documentHubSettings: DEFAULT_DOCUMENT_HUB_SETTINGS,
+        }),
         setFindFilesOpen: vi.fn(),
         setFindFilesRoot: vi.fn(),
         setFindFilesSearchId: vi.fn(),
@@ -322,29 +340,12 @@ describe('FindFilesController refresh', () => {
         setFindFilesGeneration: (next: number) => {
           generation = next;
         },
-        getActiveDirectory: () => ({ paneId: 'pane-1', location: root }),
-        getWorkspace: () =>
-          ({
-            id: 'workspace-1',
-            activePaneId: 'pane-1',
-            paneOrder: ['pane-1'],
-          }) as unknown as WorkspaceProjection,
-        getClient: () =>
-          ({
-            startSearch: vi.fn().mockResolvedValue({
-              searchId: 'new-search',
-              location: resultLocation,
-              limitations: [],
-              executionMode: 'indexed',
-            }),
-          }) as unknown as FileManagerClient,
         getPaneLocationUri: () => root.uri,
         redraw: vi.fn(),
         openTabAt,
         navigateTo: vi.fn(),
         reportLimitations: vi.fn(),
         notify: vi.fn(),
-        getDocumentHubSettings: () => DEFAULT_DOCUMENT_HUB_SETTINGS,
         resolveHubRoot: () => undefined,
       } satisfies FindFilesControllerContext;
 
@@ -379,15 +380,31 @@ describe('FindFilesController virtual folders', () => {
     let generation = 0;
     const navigateTo = vi.fn();
     const context: FindFilesControllerContext = {
-      getFindFilesOpen: () => false,
-      getFindFilesRoot: () => undefined,
-      getFindFilesSearchId: () => undefined,
-      getFindFilesError: () => undefined,
-      getFindFilesGeneration: () => generation,
-      getFindFilesRootsByLocationUri: () => roots,
-      getFindFilesPresentationsByLocationUri: () => presentations,
-      getFindFilesParamsByLocationUri: () => params,
-      getFindFilesQueriesByLocationUri: () => queries,
+      state: () => ({
+        findFilesOpen: false,
+        findFilesRoot: undefined,
+        findFilesSearchId: undefined,
+        findFilesError: undefined,
+        findFilesGeneration: generation,
+        findFilesRootsByLocationUri: roots,
+        findFilesPresentationsByLocationUri: presentations,
+        findFilesParamsByLocationUri: params,
+        findFilesQueriesByLocationUri: queries,
+        activeDirectory: { paneId: 'pane-1', location: activeLocation },
+        workspace: {
+          id: 'workspace-1',
+          activePaneId: 'pane-1',
+          paneOrder: ['pane-1'],
+          panesById: {
+            'pane-1': {
+              activeTabId: 'tab-1',
+              tabsById: { 'tab-1': { view: { showHidden: true } } },
+            },
+          },
+        } as unknown as WorkspaceProjection,
+        client: { startSearch, cancelSearch } as unknown as FileManagerClient,
+        documentHubSettings: DEFAULT_DOCUMENT_HUB_SETTINGS,
+      }),
       setFindFilesOpen: vi.fn(),
       setFindFilesRoot: vi.fn(),
       setFindFilesSearchId: vi.fn(),
@@ -398,27 +415,12 @@ describe('FindFilesController virtual folders', () => {
       setFindFilesGeneration: (next) => {
         generation = next;
       },
-      getActiveDirectory: () => ({ paneId: 'pane-1', location: activeLocation }),
-      getWorkspace: () =>
-        ({
-          id: 'workspace-1',
-          activePaneId: 'pane-1',
-          paneOrder: ['pane-1'],
-          panesById: {
-            'pane-1': {
-              activeTabId: 'tab-1',
-              tabsById: { 'tab-1': { view: { showHidden: true } } },
-            },
-          },
-        }) as unknown as WorkspaceProjection,
-      getClient: () => ({ startSearch, cancelSearch }) as unknown as FileManagerClient,
       getPaneLocationUri: () => activeLocation.uri,
       redraw: vi.fn(),
       openTabAt: vi.fn(),
       navigateTo,
       reportLimitations: vi.fn(),
       notify: vi.fn(),
-      getDocumentHubSettings: () => DEFAULT_DOCUMENT_HUB_SETTINGS,
       resolveHubRoot: () => root,
     };
     return {

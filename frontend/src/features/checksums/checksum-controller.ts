@@ -31,17 +31,23 @@ import {
 } from './checksum-state';
 
 /** Context required by ChecksumController for state access and dependencies. */
-export interface ChecksumControllerContext {
-  getChecksumState(): ChecksumState;
-  setChecksumState(next: ChecksumState): void;
-  getDuplicateState(): DuplicateState;
-  setDuplicateState(next: DuplicateState): void;
-  getWorkspace(): WorkspaceProjection | undefined;
-  getClient(): OperationClient & WorkspaceClient;
+/** The live values the checksum controller reads; read through `state()` at the moment of use. */
+export interface ChecksumControllerState {
+  readonly checksum: ChecksumState;
+  readonly duplicate: DuplicateState;
+  readonly workspace: WorkspaceProjection | undefined;
+  readonly client: OperationClient & WorkspaceClient;
   /** The entries currently selected in the active pane. */
-  getSelectedEntries(): readonly EntrySummary[];
+  readonly selectedEntries: readonly EntrySummary[];
   /** The active pane's current directory, used as the duplicate-scan root. */
-  getActiveLocation(): Location | undefined;
+  readonly activeLocation: Location | undefined;
+}
+
+export interface ChecksumControllerContext {
+  state(): ChecksumControllerState;
+
+  setChecksumState(next: ChecksumState): void;
+  setDuplicateState(next: DuplicateState): void;
   /**
    * Hands locations to the application's existing delete-with-confirmation
    * flow. Duplicate review deliberately does not implement its own deletion
@@ -130,16 +136,16 @@ function message(error: unknown, fallback: string): string {
  * paged API rather than the event stream, so they never stall on a missed event.
  */
 async function pollChecksumJob(context: ChecksumControllerContext, jobId: string): Promise<void> {
-  const isCurrent = (): boolean => context.getChecksumState().jobId === jobId;
+  const isCurrent = (): boolean => context.state().checksum.jobId === jobId;
   try {
     for (;;) {
       if (!isCurrent()) return;
-      const offset = context.getChecksumState().entries.length;
-      const page = await context.getClient().getChecksums(jobId, { offset, limit: 500 });
+      const offset = context.state().checksum.entries.length;
+      const page = await context.state().client.getChecksums(jobId, { offset, limit: 500 });
       if (!isCurrent()) return;
       context.setChecksumState(
         withChecksumBatch(
-          context.getChecksumState(),
+          context.state().checksum,
           jobId,
           page.entries,
           page.isComplete && !page.hasMore,
@@ -169,16 +175,18 @@ async function pollDuplicateScan(
   context: ChecksumControllerContext,
   scanId: string,
 ): Promise<void> {
-  const isCurrent = (): boolean => context.getDuplicateState().scanId === scanId;
+  const isCurrent = (): boolean => context.state().duplicate.scanId === scanId;
   try {
     for (;;) {
       if (!isCurrent()) return;
-      const first = await context.getClient().getDuplicateScan(scanId, { offset: 0, limit: 500 });
+      const first = await context
+        .state()
+        .client.getDuplicateScan(scanId, { offset: 0, limit: 500 });
       if (!isCurrent()) return;
       if (!first.isComplete) {
         if (first.progress !== undefined) {
           context.setDuplicateState(
-            withDuplicateProgress(context.getDuplicateState(), scanId, first.progress),
+            withDuplicateProgress(context.state().duplicate, scanId, first.progress),
           );
           context.redraw();
         }
@@ -189,14 +197,14 @@ async function pollDuplicateScan(
       let page = first;
       while (page.hasMore) {
         page = await context
-          .getClient()
-          .getDuplicateScan(scanId, { offset: groups.length, limit: 500 });
+          .state()
+          .client.getDuplicateScan(scanId, { offset: groups.length, limit: 500 });
         groups.push(...page.groups);
       }
       if (!isCurrent()) return;
       context.setDuplicateState(
         withDuplicateResults(
-          context.getDuplicateState(),
+          context.state().duplicate,
           scanId,
           groups,
           first.isCancelled,
@@ -221,34 +229,34 @@ export function createChecksumController(context: ChecksumControllerContext): Ch
       algorithms: readonly ChecksumAlgorithm[],
       sources?: readonly Location[],
     ): void {
-      const workspace = context.getWorkspace();
+      const workspace = context.state().workspace;
       if (workspace === undefined) return;
       const locations =
         sources ??
         context
-          .getSelectedEntries()
-          .filter((entry) => entry.kind === 'file')
+          .state()
+          .selectedEntries.filter((entry) => entry.kind === 'file')
           .map((entry) => entry.location);
       if (locations.length === 0) {
         context.setChecksumState(
-          withChecksumError(context.getChecksumState(), t('checksums', 'selectFilesToCalculate')),
+          withChecksumError(context.state().checksum, t('checksums', 'selectFilesToCalculate')),
         );
         context.redraw();
         return;
       }
       if (algorithms.length === 0) return;
 
-      const previousId = context.getChecksumState().jobId;
+      const previousId = context.state().checksum.jobId;
       if (previousId !== undefined) {
         void context
-          .getClient()
-          .cancelChecksums(previousId)
+          .state()
+          .client.cancelChecksums(previousId)
           .catch(() => undefined);
       }
 
       void context
-        .getClient()
-        .startChecksums({
+        .state()
+        .client.startChecksums({
           workspaceId: workspace.id,
           entries: [...locations],
           algorithms: [...algorithms],
@@ -263,7 +271,7 @@ export function createChecksumController(context: ChecksumControllerContext): Ch
         .catch((error: unknown) => {
           context.setChecksumState(
             withChecksumError(
-              context.getChecksumState(),
+              context.state().checksum,
               message(error, t('checksums', 'unableToStartCalculation')),
             ),
           );
@@ -272,11 +280,11 @@ export function createChecksumController(context: ChecksumControllerContext): Ch
     },
 
     cancelChecksums(): void {
-      const { jobId } = context.getChecksumState();
+      const { jobId } = context.state().checksum;
       if (jobId === undefined) return;
       void context
-        .getClient()
-        .cancelChecksums(jobId)
+        .state()
+        .client.cancelChecksums(jobId)
         .catch(() => undefined);
       context.setChecksumState(withChecksumCleared());
       context.redraw();
@@ -295,14 +303,14 @@ export function createChecksumController(context: ChecksumControllerContext): Ch
     async renderChecksumFile(
       algorithm: ChecksumAlgorithm,
     ): Promise<{ suggestedName: string; content: string } | undefined> {
-      const { jobId } = context.getChecksumState();
+      const { jobId } = context.state().checksum;
       if (jobId === undefined) return undefined;
       try {
-        return await context.getClient().renderChecksumFile(jobId, algorithm);
+        return await context.state().client.renderChecksumFile(jobId, algorithm);
       } catch (error: unknown) {
         context.setChecksumState(
           withChecksumError(
-            context.getChecksumState(),
+            context.state().checksum,
             message(error, t('checksums', 'unableToRenderFile')),
           ),
         );
@@ -320,8 +328,8 @@ export function createChecksumController(context: ChecksumControllerContext): Ch
       fileName: string,
       options?: { overwrite?: boolean },
     ): Promise<Location | undefined> {
-      const { jobId } = context.getChecksumState();
-      const directory = context.getActiveLocation();
+      const { jobId } = context.state().checksum;
+      const directory = context.state().activeLocation;
       const trimmed = fileName.trim();
       if (jobId === undefined || directory === undefined || trimmed === '') return undefined;
 
@@ -334,18 +342,18 @@ export function createChecksumController(context: ChecksumControllerContext): Ch
         uri: `${base}/${encodeURIComponent(trimmed)}`,
       };
       try {
-        const saved = await context.getClient().saveChecksumFile(jobId, {
+        const saved = await context.state().client.saveChecksumFile(jobId, {
           destination,
           algorithm,
           ...(options?.overwrite === undefined ? {} : { overwrite: options.overwrite }),
         });
-        context.setChecksumState(withChecksumSaved(context.getChecksumState(), saved.location));
+        context.setChecksumState(withChecksumSaved(context.state().checksum, saved.location));
         context.redraw();
         return saved.location;
       } catch (error: unknown) {
         context.setChecksumState(
           withChecksumError(
-            context.getChecksumState(),
+            context.state().checksum,
             message(error, t('checksums', 'unableToSaveFile')),
           ),
         );
@@ -355,19 +363,19 @@ export function createChecksumController(context: ChecksumControllerContext): Ch
     },
 
     verifyAgainst(content: string): void {
-      const { jobId } = context.getChecksumState();
+      const { jobId } = context.state().checksum;
       if (jobId === undefined) return;
       void context
-        .getClient()
-        .verifyChecksumFile(jobId, content)
+        .state()
+        .client.verifyChecksumFile(jobId, content)
         .then((report) => {
-          context.setChecksumState(withVerificationReport(context.getChecksumState(), report));
+          context.setChecksumState(withVerificationReport(context.state().checksum, report));
           context.redraw();
         })
         .catch((error: unknown) => {
           context.setChecksumState(
             withChecksumError(
-              context.getChecksumState(),
+              context.state().checksum,
               message(error, t('checksums', 'unableToVerify')),
             ),
           );
@@ -376,21 +384,21 @@ export function createChecksumController(context: ChecksumControllerContext): Ch
     },
 
     findDuplicates(): void {
-      const workspace = context.getWorkspace();
-      const root = context.getActiveLocation();
+      const workspace = context.state().workspace;
+      const root = context.state().activeLocation;
       if (workspace === undefined || root === undefined) return;
 
-      const previousId = context.getDuplicateState().scanId;
+      const previousId = context.state().duplicate.scanId;
       if (previousId !== undefined) {
         void context
-          .getClient()
-          .cancelDuplicateScan(previousId)
+          .state()
+          .client.cancelDuplicateScan(previousId)
           .catch(() => undefined);
       }
 
       void context
-        .getClient()
-        .startDuplicateScan({ workspaceId: workspace.id, roots: [root] })
+        .state()
+        .client.startDuplicateScan({ workspaceId: workspace.id, roots: [root] })
         .then((result) => {
           context.setDuplicateState(withDuplicateScanStarted(result.scanId, [root]));
           context.redraw();
@@ -399,7 +407,7 @@ export function createChecksumController(context: ChecksumControllerContext): Ch
         .catch((error: unknown) => {
           context.setDuplicateState(
             withDuplicateError(
-              context.getDuplicateState(),
+              context.state().duplicate,
               message(error, t('checksums', 'unableToStartDuplicateDetection')),
             ),
           );
@@ -408,11 +416,11 @@ export function createChecksumController(context: ChecksumControllerContext): Ch
     },
 
     cancelDuplicateScan(): void {
-      const { scanId } = context.getDuplicateState();
+      const { scanId } = context.state().duplicate;
       if (scanId === undefined) return;
       void context
-        .getClient()
-        .cancelDuplicateScan(scanId)
+        .state()
+        .client.cancelDuplicateScan(scanId)
         .catch(() => undefined);
       context.setDuplicateState(withDuplicateCleared());
       context.redraw();
@@ -424,12 +432,12 @@ export function createChecksumController(context: ChecksumControllerContext): Ch
     },
 
     toggleDuplicateSelection(uri: string): void {
-      context.setDuplicateState(withDuplicateSelectionToggled(context.getDuplicateState(), uri));
+      context.setDuplicateState(withDuplicateSelectionToggled(context.state().duplicate, uri));
       context.redraw();
     },
 
     selectDuplicatesKeeping(rule: DuplicateKeepRule): void {
-      const state = context.getDuplicateState();
+      const state = context.state().duplicate;
       context.setDuplicateState(
         withDuplicateSelection(state, duplicateSelectionKeeping(state.groups, rule)),
       );
@@ -437,16 +445,16 @@ export function createChecksumController(context: ChecksumControllerContext): Ch
     },
 
     clearDuplicateSelection(): void {
-      context.setDuplicateState(withDuplicateSelectionCleared(context.getDuplicateState()));
+      context.setDuplicateState(withDuplicateSelectionCleared(context.state().duplicate));
       context.redraw();
     },
 
     deleteSelectedDuplicates(): void {
-      const locations = selectedLocations(context.getDuplicateState());
+      const locations = selectedLocations(context.state().duplicate);
       if (locations.length === 0) return;
       // Hand off to the shared delete flow; it owns the confirmation dialog.
       context.requestDelete(locations);
-      context.setDuplicateState(withDuplicateSelectionCleared(context.getDuplicateState()));
+      context.setDuplicateState(withDuplicateSelectionCleared(context.state().duplicate));
       context.redraw();
     },
 
@@ -457,13 +465,7 @@ export function createChecksumController(context: ChecksumControllerContext): Ch
       warningsCount: number,
     ): void {
       context.setDuplicateState(
-        withDuplicateResults(
-          context.getDuplicateState(),
-          scanId,
-          groups,
-          isCancelled,
-          warningsCount,
-        ),
+        withDuplicateResults(context.state().duplicate, scanId, groups, isCancelled, warningsCount),
       );
       context.redraw();
     },

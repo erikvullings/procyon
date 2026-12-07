@@ -11,3 +11,15 @@ export function appStateWithWorkspace(
 ): AppState {
   return applyAppPatches(base, uiPatch('workspace', workspace as WorkspaceProjection));
 }
+
+/**
+ * Replaces fields of a controller context's `state()` snapshot, for tests that change one value
+ * after the context was built.
+ */
+export function patchContextState<S extends object>(
+  context: { state: () => S },
+  patch: Partial<S>,
+): void {
+  const previous = context.state.bind(context);
+  context.state = () => ({ ...previous(), ...patch });
+}

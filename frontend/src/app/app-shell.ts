@@ -1776,16 +1776,19 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   };
 
   const tabControllerContext: TabControllerContext = {
+    state: () => ({
+      workspace: ui(shellState).workspace,
+      appState: shellState.appState,
+      navigation: shellState.navigation,
+      closeTabConfirmation: requests(shellState).closeTabConfirmation,
+    }),
     requestCloseEditorTab: (paneId, tabId) => previewWiring.requestCloseEditorTab(paneId, tabId),
-    getWorkspace: () => ui(shellState).workspace,
     setWorkspace: (ws) => {
       setUi(shellState, 'workspace', ws);
     },
-    getAppState: () => shellState.appState,
     setAppState: (state) => {
       shellState.appState = state;
     },
-    getNavigation: () => shellState.navigation,
     redraw: () => m.redraw(),
     applyCurrentShowHiddenSetting: (client, workspaceId, paneId, tabId, rev) =>
       shellState.settingsController.applyCurrentShowHiddenSetting(
@@ -1796,7 +1799,6 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         rev,
       ),
     clearTabState,
-    getCloseTabConfirmation: () => requests(shellState).closeTabConfirmation,
     setCloseTabConfirmation: (conf) => {
       setRequest(shellState, 'closeTabConfirmation', conf);
     },
@@ -1805,37 +1807,39 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   };
 
   const settingsControllerContext: SettingsControllerContext = {
+    state: () => ({
+      settingsDialogOpen: ui(shellState).settingsDialogOpen,
+      settingsDisclosureElement: shellState.settingsDisclosureElement,
+      currentSettings: ui(shellState).currentSettings,
+      plugins: shellState.plugins,
+      installedIconThemeId: ui(shellState).installedIconThemeId,
+      runtimeKind: ui(shellState).runtimeKind,
+      workspace: ui(shellState).workspace,
+      directories: shellState.directories,
+      navigation: shellState.navigation,
+      client: shellState.client,
+    }),
     setTheme: (t) => {
       setUi(shellState, 'theme', t);
     },
     setLoadedEntryFormatSettings: (s) => {
       setUi(shellState, 'loadedEntryFormatSettings', s);
     },
-    getSettingsDialogOpen: () => ui(shellState).settingsDialogOpen,
     setSettingsDialogOpen: (open) => {
       setUi(shellState, 'settingsDialogOpen', open);
     },
-    getSettingsDisclosureElement: () => shellState.settingsDisclosureElement,
-    getCurrentSettings: () => ui(shellState).currentSettings,
     setCurrentSettings: (s) => {
       setUi(shellState, 'currentSettings', s);
     },
-    getPlugins: () => shellState.plugins,
-    getInstalledIconThemeId: () => ui(shellState).installedIconThemeId,
     setInstalledIconThemeId: (id) => {
       setUi(shellState, 'installedIconThemeId', id);
     },
     setNativeIconLoaderEnabled: (enabled) => {
       shellState.nativeIconLoader = enabled ? shellState.nativeIconLoaderSource : undefined;
     },
-    getRuntimeKind: () => ui(shellState).runtimeKind,
-    getWorkspace: () => ui(shellState).workspace,
     setWorkspace: (ws) => {
       setUi(shellState, 'workspace', ws);
     },
-    getDirectories: () => shellState.directories,
-    getNavigation: () => shellState.navigation,
-    getClient: () => shellState.client,
     redraw: () => m.redraw(),
   };
 
@@ -2241,15 +2245,28 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   };
 
   const findFilesControllerContext: FindFilesControllerContext = {
-    getFindFilesOpen: () => panels(shellState).findFilesOpen,
+    state: () => ({
+      findFilesOpen: panels(shellState).findFilesOpen,
+      findFilesRoot: panels(shellState).findFilesRoot,
+      findFilesSearchId: panels(shellState).findFilesSearchId,
+      findFilesError: panels(shellState).findFilesError,
+      findFilesGeneration: shellState.findFilesGeneration,
+      findFilesRootsByLocationUri: shellState.findFilesRootsByLocationUri,
+      findFilesPresentationsByLocationUri: shellState.findFilesPresentationsByLocationUri,
+      findFilesParamsByLocationUri: shellState.findFilesParamsByLocationUri,
+      findFilesQueriesByLocationUri: shellState.findFilesQueriesByLocationUri,
+      activeDirectory: activeDirectory(),
+      workspace: ui(shellState).workspace,
+      client: shellState.client,
+      documentHubSettings:
+        ui(shellState).currentSettings?.documentHub ?? DEFAULT_DOCUMENT_HUB_SETTINGS,
+    }),
     setFindFilesOpen: (open) => {
       setPanel(shellState, 'findFilesOpen', open);
     },
-    getFindFilesRoot: () => panels(shellState).findFilesRoot,
     setFindFilesRoot: (root) => {
       setPanel(shellState, 'findFilesRoot', root);
     },
-    getFindFilesSearchId: () => panels(shellState).findFilesSearchId,
     setFindFilesSearchId: (searchId) => {
       setPanel(shellState, 'findFilesSearchId', searchId);
       if (searchId !== undefined) {
@@ -2277,23 +2294,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       if (shellState.pendingFindFilesStarts === 0) shellState.deferredSearchResultBatches.clear();
       m.redraw();
     },
-    getFindFilesError: () => panels(shellState).findFilesError,
     setFindFilesError: (error) => {
       setPanel(shellState, 'findFilesError', error);
     },
-    getFindFilesGeneration: () => shellState.findFilesGeneration,
     setFindFilesGeneration: (generation) => {
       shellState.findFilesGeneration = generation;
     },
-    getFindFilesRootsByLocationUri: () => shellState.findFilesRootsByLocationUri,
-    getFindFilesPresentationsByLocationUri: () => shellState.findFilesPresentationsByLocationUri,
-    getFindFilesParamsByLocationUri: () => shellState.findFilesParamsByLocationUri,
-    getFindFilesQueriesByLocationUri: () => shellState.findFilesQueriesByLocationUri,
     getSearchExecutionMode: (searchId) =>
       shellState.findFilesExecutionModesBySearchId.get(searchId),
-    getActiveDirectory: () => activeDirectory(),
-    getWorkspace: () => ui(shellState).workspace,
-    getClient: () => shellState.client,
     getPaneLocationUri: (paneId) => {
       const pane = ui(shellState).workspace?.panesById[paneId];
       return pane?.tabsById[pane.activeTabId]?.location.uri;
@@ -2316,8 +2324,6 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       text.textContent = message;
       toast({ html: text.outerHTML });
     },
-    getDocumentHubSettings: () =>
-      ui(shellState).currentSettings?.documentHub ?? DEFAULT_DOCUMENT_HUB_SETTINGS,
     resolveHubRoot: (path) => {
       const active = activeDirectory()?.location;
       // Resolve against the active folder when it is on the local file system (or the mock one),
@@ -2346,15 +2352,17 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   };
 
   const syncProfileControllerContext: SyncProfileControllerContext = {
-    getClient: () => shellState.client,
-    getSettings: () => ui(shellState).currentSettings,
+    state: () => ({
+      client: shellState.client,
+      settings: ui(shellState).currentSettings,
+      get runTarget() {
+        const current = ui(shellState).workspace;
+        return current === undefined
+          ? undefined
+          : { workspaceId: current.id, paneId: current.activePaneId };
+      },
+    }),
     updateSettings: (update) => updateLocationSettings(shellState.client, update),
-    getRunTarget: () => {
-      const current = ui(shellState).workspace;
-      return current === undefined
-        ? undefined
-        : { workspaceId: current.id, paneId: current.activePaneId };
-    },
     notify: (message) => toast({ html: message }),
     redraw: () => m.redraw(),
     newId: () => crypto.randomUUID(),
@@ -2379,24 +2387,26 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   }
 
   const checksumControllerContext: ChecksumControllerContext = {
-    getChecksumState: () => panels(shellState).checksumState,
+    state: () => ({
+      checksum: panels(shellState).checksumState,
+      duplicate: panels(shellState).duplicateState,
+      workspace: ui(shellState).workspace,
+      client: shellState.client,
+      get selectedEntries() {
+        const active = activeDirectory();
+        if (active === undefined) return [];
+        const key = activeTabKey(active.paneId);
+        return getSelectedEntriesOrCursor(
+          shellState.selections.get(key),
+          shellState.directories.get(key)?.entries ?? [],
+        );
+      },
+      activeLocation: activeDirectory()?.location,
+    }),
     setChecksumState: applyChecksumState,
-    getDuplicateState: () => panels(shellState).duplicateState,
     setDuplicateState: (next) => {
       setPanel(shellState, 'duplicateState', next);
     },
-    getWorkspace: () => ui(shellState).workspace,
-    getClient: () => shellState.client,
-    getSelectedEntries: () => {
-      const active = activeDirectory();
-      if (active === undefined) return [];
-      const key = activeTabKey(active.paneId);
-      return getSelectedEntriesOrCursor(
-        shellState.selections.get(key),
-        shellState.directories.get(key)?.entries ?? [],
-      );
-    },
-    getActiveLocation: () => activeDirectory()?.location,
     // Reuses the same operation call `core.delete` makes, so duplicate
     // deletion inherits its confirmation, conflict handling and audit trail
     // instead of introducing a second delete path (spec §35, task 0077).
