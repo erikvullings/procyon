@@ -1,9 +1,14 @@
 import m, { type FactoryComponent, type Vnode, type VnodeDOM } from 'mithril';
+
 import { IconButton, ThemeManager, toast } from 'mithril-materialized';
+
 import packageJson from '../../package.json' with { type: 'json' };
 import type { FileManagerClient } from '../api/client/file-manager-client';
+
 import { ApiError } from '../api/fetch-mutator';
+
 import { LazyModalPanel } from '../components/lazy-modal-panel';
+
 import {
   activityIcon,
   arrowLeftIcon,
@@ -29,21 +34,27 @@ import {
   themeMapIcon,
   trashIcon,
 } from '../components/tabler-icons';
+
 import { configureTooltipShortcuts, tooltip } from '../components/tooltip';
+
 import {
   type ActionCommandControllerContext,
   createActionCommandController,
 } from '../features/actions/action-command-controller';
+
 import { oppositePaneId } from '../features/assistant/assistant-tab-state';
+
 import {
   type ChecksumControllerContext,
   createChecksumController,
 } from '../features/checksums/checksum-controller';
+
 import {
   ChecksumResultsView,
   type ChecksumResultsViewAttrs,
   progressLabel,
 } from '../features/checksums/checksum-results-view';
+
 import {
   type ChecksumState,
   completesWhileAutoOpen,
@@ -51,64 +62,92 @@ import {
   wouldDeleteEveryCopy,
   writeChecksumAutoOpen,
 } from '../features/checksums/checksum-state';
+
 import {
   DuplicateReviewView,
   duplicateProgressLabel,
 } from '../features/checksums/duplicate-review-view';
+
 import { CommandPalette } from '../features/command-palette/command-palette';
+
 import {
   evaluateActionAvailability,
   menuActionsForContext,
 } from '../features/commands/availability';
+
 import { ContextMenu as DirectoryContextMenu } from '../features/commands/context-menu';
+
 import {
   type ComparisonControllerContext,
   createComparisonController,
 } from '../features/comparison/comparison-controller';
-import { differingEntryIds } from '../features/comparison/comparison-state';
+
 import { type AppDialogsContext, renderAppDialogs } from '../features/dialogs/app-dialogs';
+
 import { DirectoryTree, type DirectoryTreeAttrs } from '../features/directory-tree/directory-tree';
+
 import {
   type DropModifiers,
   operationForDrop,
   validateDropTarget,
 } from '../features/drag-drop/drag-drop';
+
 import type { EntryFormatSettings } from '../features/entry-formatting/entry-formatting';
+
 import {
   type BackendEventContext,
   createBackendEventHandler,
 } from '../features/events/backend-event-handler';
+
 import { recordRecentLocation } from '../features/favourites/favourites';
+
 import { mapThumbnailStats } from '../features/image-map/thumbnail-image';
+
 import {
   createGlobalKeydownHandler,
   type GlobalKeydownContext,
 } from '../features/keybindings/global-keydown-handler';
+
 import { ShortcutsHelpDialog } from '../features/keybindings/shortcuts-help-dialog';
+
 import { createLinkDoctorController } from '../features/link-doctor/link-doctor-controller';
+
 import { LinkDoctorView } from '../features/link-doctor/link-doctor-view';
+
 import { createMusicDuplicatesController } from '../features/music-duplicates/music-duplicates-controller';
+
 import { MusicDuplicatesView } from '../features/music-duplicates/music-duplicates-view';
+
 import { replayEditCommand } from '../features/native-menu/edit-command';
+
 import type { NativeMenuDispatchContext } from '../features/native-menu/native-menu-dispatch';
+
 import { buildNativeMenuSpec, type NativeMenuTab } from '../features/native-menu/native-menu-spec';
+
 import {
   createNavigationController,
   type NavigationController,
   parentLocation,
 } from '../features/navigation/navigation';
+
 import {
   createLocalStorageSyncStore,
   createSyncedBrowsing,
 } from '../features/navigation/synced-browsing';
+
 import { createNotesController } from '../features/notes/notes-controller';
+
 import { NotesDialogs } from '../features/notes/notes-dialogs';
+
 import {
   requestSkippingSpaceCheck,
   spaceShortfallOf,
 } from '../features/operations/insufficient-space';
+
 import { InsufficientSpaceDialog } from '../features/operations/insufficient-space-dialog';
+
 import { itemProgressSummary, operationKindLabel } from '../features/operations/operation-centre';
+
 import {
   createOperationsState,
   dismissOperation,
@@ -116,6 +155,7 @@ import {
   shouldAutoDismissOperation,
   summariseActiveOperations,
 } from '../features/operations/operation-state';
+
 import {
   createOperationsController,
   type OperationConfirmationDecision,
@@ -123,64 +163,87 @@ import {
   withOperationConfirmation,
   withPermanentDeleteConfirmation,
 } from '../features/operations/operations-controller';
+
 import { isParentEntry } from '../features/panes/parent-entry';
+
 import { createTabController, type TabControllerContext } from '../features/panes/tab-controller';
+
 import { createMediaAccess, type PrepareMedia } from '../features/player/media-access';
+
 import { MiniPlayer } from '../features/player/mini-player';
+
 import { createPlayerController } from '../features/player/player-controller';
+
 import type { PlayerState } from '../features/player/player-state';
+
 import {
   DEFAULT_QUICK_FILTER_MATCH_MODE,
   type QuickFilterMatchMode,
 } from '../features/quick-filter/quick-filter';
+
 import {
   createFindFilesController,
   type FindFilesControllerContext,
 } from '../features/search/find-files-controller';
-import {
-  emptySelection,
-  getSelectedEntries,
-  getSelectedEntriesOrCursor,
-  reduceSelection,
-} from '../features/selection/selection';
+
+import { getSelectedEntries, getSelectedEntriesOrCursor } from '../features/selection/selection';
 import {
   pdfImageProvenance,
   pdfPageRenderProvenance,
 } from '../features/semantic/evidence-provenance';
+
 import { AppUpdateDialog } from '../features/settings/app-update-dialog';
+
 import { LlmDiscovery } from '../features/settings/llm-discovery';
+
 import { SemanticFolderEnrolmentPrompt } from '../features/settings/semantic-library-management';
+
 import {
   createSettingsController,
   type SettingsControllerContext,
 } from '../features/settings/settings-controller';
+
 import { SettingsEditor } from '../features/settings/settings-editor';
+
 import { createSnapshotController } from '../features/snapshots/snapshot-controller';
+
 import { SnapshotView } from '../features/snapshots/snapshot-view';
+
 import { SYNC_SCHEDULE_TICK_MS } from '../features/sync-profiles/sync-profile-actions';
+
 import {
   createSyncProfileController,
   type SyncProfileControllerContext,
 } from '../features/sync-profiles/sync-profile-controller';
+
 import {
   TerminalDrawer,
   type TerminalModels,
   type TerminalPaneContext,
   terminalHost,
 } from '../features/terminal/terminal-drawer';
+
 import { absolutePathOf, fileUriOfPath, shellQuote } from '../features/terminal/terminal-paths';
+
 import { focusOpenedTerminal, isTerminalVisible } from '../features/terminal/terminal-state';
+
 import { applyActiveTheme } from '../themes/apply-theme';
+
 import '../features/toolbar/command-sidebar.css';
 import { actionIcon } from '../components/action-icons';
+
 import {
   closeAllMenus,
   installModalMenuCloser,
   registerMenus,
 } from '../components/menu-coordinator';
+
 import { configureChatModelName, loadChatModelName } from '../features/chat/chat-model-name';
+
 import { createColorTagsWiring } from '../features/entry-metadata/color-tags-wiring';
+
 import { GitRepositoryLoader } from '../features/git/git-repository-loader';
+
 import {
   limitInlineActions,
   missingToolbarControl,
@@ -192,23 +255,35 @@ import {
   unwatchToolbarResize,
   watchToolbarResize,
 } from '../features/toolbar/toolbar-controls';
+
 import { ToolbarOverflow, type ToolbarOverflowItem } from '../features/toolbar/toolbar-overflow.ts';
+
 import { WalkthroughPanel } from '../features/walkthroughs/walkthrough-panel';
+
 import { formatWindowTitle } from '../features/window-title/window-title';
+
 import { dispatchWorkspaceCommand } from '../features/workspace/dispatch-workspace-command';
+
 import {
   createPaneContentBuilder,
   type PaneContentContext,
 } from '../features/workspace/pane-content-builder';
+
 import {
   createWorkspaceController,
   type WorkspaceControllerContext,
 } from '../features/workspace/workspace-controller';
+
 import { WorkspaceLayoutView } from '../features/workspace/workspace-layout';
+
 import { sortWorkspaceSummaries } from '../features/workspace/workspace-manager';
+
 import { WorkspaceSwitcher } from '../features/workspace/workspace-switcher';
+
 import { errorText, t } from '../i18n';
+
 import { footerFunctionKeyBindings, getLiveBindings } from '../keybindings/dispatcher';
+
 import type {
   ActionInvocationContext,
   ArchiveEdit,
@@ -229,12 +304,15 @@ import type {
   WorkspaceLayout,
   WorkspaceProjection,
 } from '../models';
+
 import { CHECKSUM_ALGORITHMS, checksumAlgorithmLabel } from '../models';
+
 import { DEFAULT_DOCUMENT_HUB_SETTINGS } from '../models/settings';
+
 import { splitToolbarLayout, visibleSidebarEntries } from '../models/toolbar-layout';
+
 import {
   applyAppPatches,
-  cacheContentMatchesPatch,
   connectionPatch,
   createInitialAppState,
   deleteQuickFilterDraftPatch,
@@ -249,16 +327,29 @@ import {
   perfStart,
   perfStat,
 } from '../utilities/perf';
+
 import type { RuntimeKind } from '../utilities/runtime';
+
 import { createWindowTitleSink, dedupeWindowTitleSink } from '../utilities/window-title-sink';
+
 import { openAcknowledgedJobsChannel } from './acknowledged-jobs-channel';
+
 import { createActionsWiring } from './actions-wiring';
+
 import { createAssistantWiring } from './assistant-wiring';
+
+import { createBackendEventContext } from './backend-event-context';
+
 import { createBasketWiring } from './basket-wiring';
+
 import { capabilities, setCapability } from './capabilities';
+
 import { createChatWiring } from './chat-wiring';
+
 import { buildControllers } from './controller-registry';
+
 import { createDialogWiring } from './dialogs-wiring';
+
 import {
   applyEntryDelta,
   createDirectoryViewModel,
@@ -267,23 +358,39 @@ import {
   type SelectionReconcileContext,
   sortLabel,
 } from './directory-view-model';
+
 import { createGitWiring } from './git-wiring';
+
 import { createImageMapWiring } from './image-map-wiring';
+
 import { createImageWiring } from './image-wiring';
+
 import { createKnowledgeWiring } from './knowledge-wiring';
+
 import { createMiscWiring } from './misc-wiring';
+
 import { createOperationsWiring } from './operations-wiring';
+
 import { isOverlayOpen, setOverlay } from './overlays';
+
 import { environment, panels, setEnvironment, setPanel, setUi, ui } from './panels';
+
 import { createPreviewWiring } from './preview-wiring';
+
 import { requests, setRequest } from './requests';
+
 import { createSettingsWiring } from './settings-wiring';
+
 import { renderShellDialogs, requestDialogs } from './shell-chrome';
+
 import { locationForPath, respectSystemLocationReadOnly, sameFileLocation } from './shell-helpers';
-import type { DiskUsageTabEntry, KnowledgeSearchTabEntry, ThemesTabEntry } from './shell-state';
+
 import { createShellState } from './shell-state';
-import { moveTabState as moveTabStateImpl } from './tab-state-move';
+
+import { moveTabState as moveTabStateImpl, swapPaneTabSets } from './tab-state-move';
+
 import { createTreeWiring } from './tree-wiring';
+
 import { createWindowHost } from './window-host';
 
 export { knowledgeEvidencePage } from '../features/semantic/evidence-provenance';
@@ -1437,210 +1544,17 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     }
   }
 
-  const backendEventContext: BackendEventContext = {
-    state: () => ({
-      workspaceId: ui(shellState).workspace?.id,
-      workspaceRevision: ui(shellState).workspace?.revision,
-      pendingOperationEvents: shellState.pendingOperationEvents,
-      operationFrame: shellState.operationFrame,
-      operations: panels(shellState).operations,
-      dismissedOperationIds: panels(shellState).dismissedOperationIds,
-      plugins: shellState.plugins,
-      currentIconThemeSetting: ui(shellState).currentSettings?.iconTheme,
-      connections: environment(shellState).connections,
-      comparisonState: panels(shellState).comparisonState,
-      checksumState: panels(shellState).checksumState,
-      duplicateState: panels(shellState).duplicateState,
-      findFilesSearchId: panels(shellState).findFilesSearchId,
-    }),
-    replaceWorkspace: applyRemoteWorkspaceSnapshot,
-    refreshWorkspaceSummaries: () => shellState.workspaceController.refreshWorkspaceSummaries(),
-    setWorkspaceSummaries: (summaries) => {
-      setEnvironment(shellState, 'workspaceSummaries', summaries);
-    },
-    setWorkspaceActionError: (message) => {
-      setEnvironment(shellState, 'workspaceActionError', message);
-    },
-    recoverActiveWorkspace: (summaries) =>
-      shellState.workspaceController.recoverActiveWorkspace(summaries),
-    listWorkspaces: () => shellState.client.listWorkspaces(),
-    getWorkspace: (id) => shellState.client.getWorkspace(id),
-    setPendingConflict: (conflict) => {
-      setRequest(shellState, 'pendingConflict', conflict);
-    },
-    pushPendingOperationEvent: (event) => {
-      shellState.pendingOperationEvents.push(event);
-    },
-    clearPendingOperationEvents: () => {
-      const events = shellState.pendingOperationEvents;
-      shellState.pendingOperationEvents = [];
-      return events;
-    },
-    setOperationFrame: (frame) => {
-      shellState.operationFrame = frame;
-    },
-    setOperations: (next) => {
-      setPanel(shellState, 'operations', next);
-      if (summariseActiveOperations(next) === undefined && shellState.semanticJobs.size === 0) {
-        setOverlay(shellState, 'activity', false);
-      }
-    },
-    onSemanticIngestionProgress: (progress) => {
-      if (['complete', 'cancelled', 'skipped'].includes(progress.stage)) {
-        shellState.semanticJobs.delete(progress.jobId);
-        if (
-          shellState.semanticJobs.size === 0 &&
-          summariseActiveOperations(panels(shellState).operations) === undefined
-        ) {
-          setOverlay(shellState, 'activity', false);
-        }
-      } else {
-        shellState.semanticJobs.set(progress.jobId, progress);
-      }
-    },
-    clearDismissedOperation: opsWiring.clearDismissedOperation,
-    scheduleAutoDismiss: opsWiring.scheduleAutoDismiss,
-    clearOperationSourceSelections: opsWiring.clearOperationSourceSelections,
-    removeOperationSourcesFromSearchResults: opsWiring.removeOperationSourcesFromSearchResults,
-    removeOperationSourcesFromDiskUsage: opsWiring.removeOperationSourcesFromDiskUsage,
-    notifyOperationProblem: (message) => {
-      const text = document.createElement('span');
-      text.textContent = message;
-      toast({ html: text.outerHTML });
-    },
-    getActiveDirectoryRevision: (paneId) =>
-      shellState.directories.get(activeTabKey(paneId))?.revision,
+  const backendEventContext: BackendEventContext = createBackendEventContext({
+    shellState,
+    opsWiring,
+    settingsWiring,
+    applyChecksumState,
+    applyRemoteWorkspaceSnapshot,
     applyDelta,
     refetchAffectedPanes,
-    setPlugins: (next) => {
-      shellState.plugins = next;
-      for (const [paneId, panel] of shellState.pluginByPane) {
-        if (!next.some((plugin) => plugin.id === panel.pluginId && plugin.enabled)) {
-          shellState.tabController.performCloseTab(paneId, panel.tabId);
-        }
-      }
-      void shellState.client
-        .listActions()
-        .then((actions) => {
-          setEnvironment(shellState, 'registeredActions', actions);
-          m.redraw();
-        })
-        .catch(() => {
-          toast({ html: t('action', 'unableToRun') });
-        });
-    },
-    listPlugins: () => shellState.client.listPlugins(),
-    applyIconTheme: settingsWiring.applyIconTheme,
-    setConnections: (next) => {
-      setEnvironment(shellState, 'connections', next);
-    },
-    getConnection: (id) => shellState.client.getConnection(id),
-    setComparisonState: (next) => {
-      setPanel(shellState, 'comparisonState', next);
-    },
-    setChecksumState: applyChecksumState,
-    setDuplicateState: (next) => {
-      setPanel(shellState, 'duplicateState', next);
-    },
-    markComparisonDifferences: (state) => {
-      for (const paneId of [state.leftPaneId, state.rightPaneId]) {
-        if (paneId === undefined) continue;
-        const key = activeTabKey(paneId);
-        const directory = shellState.directories.get(key);
-        if (directory === undefined) continue;
-        const matchingIds = differingEntryIds(state, paneId, directory.entries);
-        if (matchingIds.length === 0) continue;
-        const orderedEntryIds = directory.entries.map((entry) => entry.id);
-        shellState.selections.set(
-          key,
-          reduceSelection(
-            shellState.selections.get(key) ?? emptySelection,
-            { type: 'restore', entryIds: matchingIds },
-            orderedEntryIds,
-          ),
-        );
-      }
-    },
-    getFindFilesTargetPane: (searchId) => shellState.findFilesTargetPaneBySearchId.get(searchId),
-    clearFindFilesTargetPane: (searchId) => {
-      shellState.findFilesTargetPaneBySearchId.delete(searchId);
-    },
-    hasPendingFindFilesStart: () => shellState.pendingFindFilesStarts > 0,
-    deferSearchResultBatch: (event) => {
-      if (event.payload.type !== 'search.resultsBatch') return;
-      const pending = shellState.deferredSearchResultBatches.get(event.payload.searchId) ?? [];
-      pending.push(event);
-      shellState.deferredSearchResultBatches.set(event.payload.searchId, pending);
-    },
-    setSearchExecutionMode: (uri, executionMode) => {
-      const searchId = uri.slice('search://local/'.length);
-      shellState.findFilesExecutionModesBySearchId.set(searchId, executionMode);
-      const presentation = shellState.findFilesPresentationsByLocationUri.get(uri);
-      if (presentation !== undefined) {
-        shellState.findFilesPresentationsByLocationUri.set(uri, { ...presentation, executionMode });
-      }
-    },
-    cacheContentMatches: (uri, matches) => {
-      if (shellState.appState !== undefined)
-        shellState.appState = applyAppPatches(
-          shellState.appState,
-          cacheContentMatchesPatch(uri, matches),
-        );
-    },
-    findPanesWithUri: (uri) => {
-      const current = ui(shellState).workspace;
-      return current === undefined
-        ? []
-        : (
-            Object.entries(current.panesById) as Array<
-              [PaneId, WorkspaceProjection['panesById'][PaneId]]
-            >
-          )
-            .filter(([, pane]) => pane.tabsById[pane.activeTabId]?.location.uri === uri)
-            .map(([paneId]) => paneId);
-    },
-    revealSearchResults: async (searchId) => {
-      const searchUri = `search://local/${searchId}`;
-      const paneId = shellState.findFilesTargetPaneBySearchId.get(searchId);
-      if (paneId === undefined) return [];
-      await shellState.navigation.navigate(paneId, { providerId: 'search', uri: searchUri });
-      shellState.focusPane?.(paneId);
-      m.redraw();
-      return [paneId];
-    },
-    loadPane: (paneId, options) => shellState.navigation.load(paneId, options),
-    isDocumentHub: (uri) => shellState.findFilesController.isDocumentHub(uri),
-    acceptDocumentHubBatch: (id, complete, cancelled) =>
-      shellState.findFilesController.acceptDocumentHubBatch(id, complete, cancelled),
-    reportSearchCompletion: (paneId, searchId) => {
-      const searchUri = `search://local/${searchId}`;
-      const active = activeDirectory();
-      // Only react while the pane is still showing this exact search: the user may have already
-      // navigated elsewhere, or started a newer search, by the time results finish streaming in.
-      if (active === undefined || active.paneId !== paneId || active.location.uri !== searchUri) {
-        return;
-      }
-      const entries = shellState.directories.get(activeTabKey(paneId))?.entries ?? [];
-      if (entries.length > 0 || shellState.findFilesController.isDocumentHub(searchUri)) return;
-      if (shellState.findFilesPresentationsByLocationUri.get(searchUri)?.conceptSearch) return;
-      toast({ html: t('search', 'noResultsToast') });
-      const root = shellState.findFilesRootsByLocationUri.get(searchUri);
-      if (root !== undefined) void shellState.navigation.navigate(paneId, root);
-    },
-    reportSearchWithoutResults: (searchId) => {
-      if (
-        shellState.findFilesPresentationsByLocationUri.get(`search://local/${searchId}`)
-          ?.conceptSearch
-      ) {
-        return;
-      }
-      toast({ html: t('search', 'noResultsToast') });
-    },
-    applyDiskUsageProgress: opsWiring.applyDiskUsageProgress,
-    applyDiskUsageFinalizing: opsWiring.applyDiskUsageFinalizing,
-    applyDiskUsageFailure: opsWiring.applyDiskUsageFailure,
-    redraw: () => m.redraw(),
-  };
+    activeDirectory,
+    activeTabKey,
+  });
   const handleBackendEvent = createBackendEventHandler(backendEventContext);
 
   /** `dispose()` of the `buildControllers` registry set up in `oninit` (controller-registry.ts). */
@@ -2044,139 +1958,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         .catch(() => undefined);
     },
     swapPaneTabSets: (paneAId, paneBId) => {
-      const liveWorkspace = ui(shellState).workspace;
-      if (liveWorkspace === undefined) return;
-      const paneA = liveWorkspace.panesById[paneAId];
-      const paneB = liveWorkspace.panesById[paneBId];
-      if (paneA === undefined || paneB === undefined) return;
-      if (shellState.imageMapTab?.paneId === paneAId)
-        shellState.imageMapTab = { ...shellState.imageMapTab, paneId: paneBId };
-      else if (shellState.imageMapTab?.paneId === paneBId)
-        shellState.imageMapTab = { ...shellState.imageMapTab, paneId: paneAId };
-      const movedDiskUsage = new Map<string, DiskUsageTabEntry>();
-      for (const tabId of paneA.tabOrder) {
-        const entry = shellState.diskUsageByTab.get(tabKey(paneAId, tabId));
-        if (entry !== undefined) {
-          shellState.diskUsageByTab.delete(tabKey(paneAId, tabId));
-          entry.key = tabKey(paneBId, tabId);
-          entry.paneId = paneBId;
-          movedDiskUsage.set(entry.key, entry);
-        }
-      }
-      for (const tabId of paneB.tabOrder) {
-        const entry = shellState.diskUsageByTab.get(tabKey(paneBId, tabId));
-        if (entry !== undefined) {
-          shellState.diskUsageByTab.delete(tabKey(paneBId, tabId));
-          entry.key = tabKey(paneAId, tabId);
-          entry.paneId = paneAId;
-          movedDiskUsage.set(entry.key, entry);
-        }
-      }
-      for (const [key, entry] of movedDiskUsage) shellState.diskUsageByTab.set(key, entry);
-      const movedKnowledgeSearch = new Map<string, KnowledgeSearchTabEntry>();
-      for (const tabId of paneA.tabOrder) {
-        const entry = shellState.knowledgeSearchByTab.get(tabKey(paneAId, tabId));
-        if (entry !== undefined) {
-          shellState.knowledgeSearchByTab.delete(entry.key);
-          entry.key = tabKey(paneBId, tabId);
-          entry.paneId = paneBId;
-          movedKnowledgeSearch.set(entry.key, entry);
-        }
-      }
-      for (const tabId of paneB.tabOrder) {
-        const entry = shellState.knowledgeSearchByTab.get(tabKey(paneBId, tabId));
-        if (entry !== undefined) {
-          shellState.knowledgeSearchByTab.delete(entry.key);
-          entry.key = tabKey(paneAId, tabId);
-          entry.paneId = paneAId;
-          movedKnowledgeSearch.set(entry.key, entry);
-        }
-      }
-      for (const [key, entry] of movedKnowledgeSearch)
-        shellState.knowledgeSearchByTab.set(key, entry);
-      const movedThemes = new Map<string, ThemesTabEntry>();
-      for (const [paneId, otherPaneId, tabs] of [
-        [paneAId, paneBId, paneA.tabOrder],
-        [paneBId, paneAId, paneB.tabOrder],
-      ] as const) {
-        for (const tabId of tabs) {
-          const entry = shellState.themesByTab.get(tabKey(paneId, tabId));
-          if (entry === undefined) continue;
-          shellState.themesByTab.delete(entry.key);
-          entry.key = tabKey(otherPaneId, tabId);
-          entry.paneId = otherPaneId;
-          movedThemes.set(entry.key, entry);
-        }
-      }
-      for (const [key, entry] of movedThemes) shellState.themesByTab.set(key, entry);
-      const movedAssistant = [
-        ...[paneA, paneB].flatMap((pane, index) => {
-          const paneId = index === 0 ? paneAId : paneBId;
-          const otherPaneId = index === 0 ? paneBId : paneAId;
-          return pane.tabOrder.flatMap((tabId) => {
-            const entry = shellState.assistantByTab.get(tabKey(paneId, tabId));
-            if (entry === undefined) return [];
-            shellState.assistantByTab.delete(entry.key);
-            entry.key = tabKey(otherPaneId, tabId);
-            entry.paneId = otherPaneId;
-            return [entry] as const;
-          });
-        }),
-      ];
-      for (const entry of movedAssistant) shellState.assistantByTab.set(entry.key, entry);
-      const movedChat = [
-        ...[paneA, paneB].flatMap((pane, index) => {
-          const paneId = index === 0 ? paneAId : paneBId;
-          const otherPaneId = index === 0 ? paneBId : paneAId;
-          return pane.tabOrder.flatMap((tabId) => {
-            const entry = shellState.chatByTab.get(tabKey(paneId, tabId));
-            if (entry === undefined) return [];
-            shellState.chatByTab.delete(entry.key);
-            entry.key = tabKey(otherPaneId, tabId);
-            entry.paneId = otherPaneId;
-            return [entry] as const;
-          });
-        }),
-      ];
-      for (const entry of movedChat) shellState.chatByTab.set(entry.key, entry);
-      const movedImage = [
-        ...[paneA, paneB].flatMap((pane, index) => {
-          const paneId = index === 0 ? paneAId : paneBId;
-          const otherPaneId = index === 0 ? paneBId : paneAId;
-          return pane.tabOrder.flatMap((tabId) => {
-            const entry = shellState.imageByTab.get(tabKey(paneId, tabId));
-            if (entry === undefined) return [];
-            shellState.imageByTab.delete(entry.key);
-            entry.key = tabKey(otherPaneId, tabId);
-            entry.paneId = otherPaneId;
-            return [entry] as const;
-          });
-        }),
-      ];
-      for (const entry of movedImage) shellState.imageByTab.set(entry.key, entry);
-      // No backend command swaps a whole tab set atomically (task 0128 Agent Notes) - this
-      // mutates the local projection directly, the same optimistic-update pattern
-      // `activateTab` uses, rather than round-tripping through `dispatchWorkspaceCommand`.
-      setUi(shellState, 'workspace', {
-        ...liveWorkspace,
-        panesById: {
-          ...liveWorkspace.panesById,
-          [paneAId]: {
-            ...paneA,
-            tabOrder: paneB.tabOrder,
-            tabsById: paneB.tabsById,
-            activeTabId: paneB.activeTabId,
-          },
-          [paneBId]: {
-            ...paneB,
-            tabOrder: paneA.tabOrder,
-            tabsById: paneA.tabsById,
-            activeTabId: paneA.activeTabId,
-          },
-        },
-      });
-      void shellState.navigation.load(paneAId);
-      void shellState.navigation.load(paneBId);
+      swapPaneTabSets(shellState, paneAId, paneBId);
     },
     requestLocationEdit: (paneId) => requestLocationEdit(paneId),
     openMultiRenameForActivePane: () => {

@@ -1,5 +1,6 @@
 import type { PaneId, TabId } from '../models';
 import { applyAppPatches, deleteQuickFilterDraftPatch, setQuickFilterDraftPatch } from '../state';
+import { setUi, ui } from './panels';
 import { tabKey } from './shell-helpers';
 import type { ShellState } from './shell-state';
 
@@ -100,4 +101,83 @@ export function moveTabState(
   }
   if (shellState.openTerminalTabKeys.delete(sourceKey))
     shellState.openTerminalTabKeys.add(targetKey);
+}
+
+/** A per-tab session entry that records the tab it belongs to. */
+interface KeyedTabEntry {
+  key: string;
+  paneId: PaneId;
+}
+
+/** Moves every entry of `tabsA`'s tabs to pane B and of `tabsB`'s tabs to pane A, in `entries`. */
+function swapKeyedEntries<T extends KeyedTabEntry>(
+  entries: Map<string, T>,
+  paneAId: PaneId,
+  paneBId: PaneId,
+  tabsA: readonly TabId[],
+  tabsB: readonly TabId[],
+): void {
+  const moved: T[] = [];
+  for (const [paneId, otherPaneId, tabs] of [
+    [paneAId, paneBId, tabsA],
+    [paneBId, paneAId, tabsB],
+  ] as const) {
+    for (const tabId of tabs) {
+      const entry = entries.get(tabKey(paneId, tabId));
+      if (entry === undefined) continue;
+      entries.delete(entry.key);
+      entry.key = tabKey(otherPaneId, tabId);
+      entry.paneId = otherPaneId;
+      moved.push(entry);
+    }
+  }
+  for (const entry of moved) entries.set(entry.key, entry);
+}
+
+/**
+ * Swaps the whole tab sets of two panes (Ctrl+Shift+U): the workspace projection is updated
+ * optimistically, the per-tab session entries follow their tabs, and both panes reload.
+ * No backend command swaps a tab set atomically (task 0128 Agent Notes), so this mutates the local
+ * projection directly, the same optimistic-update pattern `activateTab` uses.
+ */
+export function swapPaneTabSets(shellState: ShellState, paneAId: PaneId, paneBId: PaneId): void {
+  const liveWorkspace = ui(shellState).workspace;
+  if (liveWorkspace === undefined) return;
+  const paneA = liveWorkspace.panesById[paneAId];
+  const paneB = liveWorkspace.panesById[paneBId];
+  if (paneA === undefined || paneB === undefined) return;
+  if (shellState.imageMapTab?.paneId === paneAId)
+    shellState.imageMapTab = { ...shellState.imageMapTab, paneId: paneBId };
+  else if (shellState.imageMapTab?.paneId === paneBId)
+    shellState.imageMapTab = { ...shellState.imageMapTab, paneId: paneAId };
+  for (const entries of [
+    shellState.diskUsageByTab,
+    shellState.knowledgeSearchByTab,
+    shellState.themesByTab,
+    shellState.assistantByTab,
+    shellState.chatByTab,
+    shellState.imageByTab,
+  ] as readonly Map<string, KeyedTabEntry>[]) {
+    swapKeyedEntries(entries, paneAId, paneBId, paneA.tabOrder, paneB.tabOrder);
+  }
+  setUi(shellState, 'workspace', {
+    ...liveWorkspace,
+    panesById: {
+      ...liveWorkspace.panesById,
+      [paneAId]: {
+        ...paneA,
+        tabOrder: paneB.tabOrder,
+        tabsById: paneB.tabsById,
+        activeTabId: paneB.activeTabId,
+      },
+      [paneBId]: {
+        ...paneB,
+        tabOrder: paneA.tabOrder,
+        tabsById: paneA.tabsById,
+        activeTabId: paneA.activeTabId,
+      },
+    },
+  });
+  void shellState.navigation.load(paneAId);
+  void shellState.navigation.load(paneBId);
 }
