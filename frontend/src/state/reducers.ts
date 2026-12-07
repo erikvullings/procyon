@@ -25,6 +25,7 @@ import type {
   DeepReadonly,
   DirectoryState,
   OverlayId,
+  RequestsState,
   RuntimeState,
   WorkspaceState,
 } from './model';
@@ -278,4 +279,12 @@ export function overlayPatch(id: OverlayId, open: boolean): AppPatch {
 /** Records probed capabilities; only the named fields change. */
 export function capabilitiesPatch(update: Partial<CapabilitiesState>): AppPatch {
   return { capabilities: update };
+}
+
+/** Sets or clears (`undefined`) one dialog request; the value replaces, never merges. */
+export function requestPatch<K extends keyof RequestsState>(
+  key: K,
+  value: RequestsState[K],
+): AppPatch {
+  return { requests: { [key]: () => value } };
 }

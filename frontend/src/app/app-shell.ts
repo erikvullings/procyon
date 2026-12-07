@@ -273,6 +273,7 @@ import { createMiscWiring } from './misc-wiring';
 import { createOperationsWiring } from './operations-wiring';
 import { isOverlayOpen, setOverlay } from './overlays';
 import { createPreviewWiring } from './preview-wiring';
+import { requests, setRequest } from './requests';
 import { createSettingsWiring } from './settings-wiring';
 import { renderShellDialogs, requestDialogs } from './shell-chrome';
 import { locationForPath, respectSystemLocationReadOnly, sameFileLocation } from './shell-helpers';
@@ -1442,7 +1443,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     listWorkspaces: () => shellState.client.listWorkspaces(),
     getWorkspace: (id) => shellState.client.getWorkspace(id),
     setPendingConflict: (conflict) => {
-      shellState.pendingConflict = conflict;
+      setRequest(shellState, 'pendingConflict', conflict);
     },
     getPendingOperationEvents: () => shellState.pendingOperationEvents,
     pushPendingOperationEvent: (event) => {
@@ -1746,7 +1747,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.nativeDropInProgress = v;
     },
     setClipboardMessage: (msg) => {
-      shellState.clipboardMessage = msg;
+      setRequest(shellState, 'clipboardMessage', msg);
     },
     getNavigation: () => shellState.navigation,
     getFlushPendingLayoutUpdate: () => shellState.flushPendingLayoutUpdate,
@@ -1784,9 +1785,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         rev,
       ),
     clearTabState,
-    getCloseTabConfirmation: () => shellState.closeTabConfirmation,
+    getCloseTabConfirmation: () => requests(shellState).closeTabConfirmation,
     setCloseTabConfirmation: (conf) => {
-      shellState.closeTabConfirmation = conf;
+      setRequest(shellState, 'closeTabConfirmation', conf);
     },
     hasCachedSnapshot: (paneId, tabId) =>
       shellState.directories.get(tabKey(paneId, tabId))?.state.type === 'loaded',
@@ -1875,7 +1876,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       setOverlay(shellState, 'commandPalette', open);
     },
     setClipboardMessage: (msg) => {
-      shellState.clipboardMessage = msg;
+      setRequest(shellState, 'clipboardMessage', msg);
     },
     setArchiveCreateRequest: (req) => {
       if (req !== undefined) shellState.dialogs.openArchiveCreate(req);
@@ -2422,9 +2423,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     setCommandPaletteOpen: (open) => {
       setOverlay(shellState, 'commandPalette', open);
     },
-    getContextMenu: () => shellState.contextMenu,
+    getContextMenu: () => requests(shellState).contextMenu,
     setContextMenu: (menu) => {
-      shellState.contextMenu = menu;
+      setRequest(shellState, 'contextMenu', menu);
     },
     getCommandPaletteRecency: () => shellState.commandPaletteRecency,
     getActiveDirectory: () => activeDirectory(),
@@ -2538,7 +2539,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       Object.values(shellState.operations.byId).filter(
         (operation): operation is Operation => operation !== undefined,
       ),
-    getContextMenu: () => shellState.contextMenu,
+    getContextMenu: () => requests(shellState).contextMenu,
     clipboard: miscWiring.clipboard,
     getDirectories: () => shellState.directories,
     getSelections: () => shellState.selections,
@@ -2637,7 +2638,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.nativeDragSourceInternal = v;
     },
     setClipboardMessage: (msg) => {
-      shellState.clipboardMessage = msg;
+      setRequest(shellState, 'clipboardMessage', msg);
     },
     setMultiRenameOpen: (open) => {
       if (!open) shellState.dialogs.cancelMultiRename();
@@ -2704,11 +2705,15 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     isDocumentSummaryAvailable: () => capabilities(shellState).semanticAssistantAvailable,
     showEntryOnMap: imageMapWiring.showEntryOnMap,
     minifyGeo: (entry) => {
-      shellState.minifyGeoRequest = { files: [{ location: entry.location, name: entry.name }] };
+      setRequest(shellState, 'minifyGeoRequest', {
+        files: [{ location: entry.location, name: entry.name }],
+      });
       m.redraw();
     },
     convertGeo: (entry) => {
-      shellState.convertGeoRequest = { files: [{ location: entry.location, name: entry.name }] };
+      setRequest(shellState, 'convertGeoRequest', {
+        files: [{ location: entry.location, name: entry.name }],
+      });
       m.redraw();
     },
     playQueueItems: (items, startId, mode, skipped) => {
@@ -2984,9 +2989,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     setOperations: (next) => {
       shellState.operations = next;
     },
-    getPendingConflict: () => shellState.pendingConflict,
+    getPendingConflict: () => requests(shellState).pendingConflict,
     setPendingConflict: (conflict) => {
-      shellState.pendingConflict = conflict;
+      setRequest(shellState, 'pendingConflict', conflict);
     },
     getConnections: () => shellState.connections,
     setConnections: (conns) => {
@@ -3000,9 +3005,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     getFindFilesRoot: () => shellState.findFilesRoot,
     getFindFilesError: () => shellState.findFilesError,
     getFindFilesSearchPending: () => shellState.pendingFindFilesStarts > 0,
-    getCloseTabConfirmation: () => shellState.closeTabConfirmation,
+    getCloseTabConfirmation: () => requests(shellState).closeTabConfirmation,
     setCloseTabConfirmation: (conf) => {
-      shellState.closeTabConfirmation = conf;
+      setRequest(shellState, 'closeTabConfirmation', conf);
     },
     getDialogs: () => shellState.dialogs,
     getOperationConfirmation: () => shellState.pendingOperationConfirmation?.request,
@@ -3049,7 +3054,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     getWorkspaceId: () => shellState.workspace?.id,
     updateSettings: (update) => updateLocationSettings(shellState.client, update),
     includeCurrentSemanticFolder: (workspaceId, location) => {
-      shellState.semanticEnrolmentRequest = { workspaceId, location };
+      setRequest(shellState, 'semanticEnrolmentRequest', { workspaceId, location });
       shellState.semanticEnrolmentReturnToAsk = true;
       m.redraw();
     },
@@ -3558,6 +3563,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
 
     view: ({ attrs }) => {
       syncNativeMenu();
+      const { contextMenu, semanticEnrolmentRequest } = requests(shellState);
       syncWindowTitle();
       knowledgeWiring.refreshThemesForWorkspaceChange();
       if (shellState.treeSidebarOpen) treeWiring.syncDirectoryTreeToActiveLocation();
@@ -4789,10 +4795,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                                       const workspaceId = shellState.workspace?.id;
                                       if (workspaceId === undefined) return;
                                       settingsWiring.closeSettingsDialog();
-                                      shellState.semanticEnrolmentRequest = {
+                                      setRequest(shellState, 'semanticEnrolmentRequest', {
                                         workspaceId,
                                         location: root,
-                                      };
+                                      });
                                       m.redraw();
                                     },
                                   }),
@@ -5053,9 +5059,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                               .catch((error: unknown) => {
                                 shellState.draggedLocations = [];
                                 shellState.nativeDragSourceInternal = false;
-                                shellState.clipboardMessage = workspaceErrorMessage(
-                                  error,
-                                  t('shell', 'nativeDragFailed'),
+                                setRequest(
+                                  shellState,
+                                  'clipboardMessage',
+                                  workspaceErrorMessage(error, t('shell', 'nativeDragFailed')),
                                 );
                                 m.redraw();
                               });
@@ -5291,10 +5298,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 },
               })
             : undefined,
-          shellState.clipboardMessage === undefined
+          requests(shellState).clipboardMessage === undefined
             ? undefined
             : m('.fm-clipboard-message', { role: 'alert' }, [
-                m('span.fm-clipboard-message-text', shellState.clipboardMessage),
+                m('span.fm-clipboard-message-text', requests(shellState).clipboardMessage),
                 m(
                   'button.fm-clipboard-dismiss.btn-flat',
                   {
@@ -5302,7 +5309,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                     'aria-label': t('button', 'dismiss'),
                     title: t('button', 'dismiss'),
                     onclick: () => {
-                      shellState.clipboardMessage = undefined;
+                      setRequest(shellState, 'clipboardMessage', undefined);
                     },
                   },
                   m('i.material-icons', { 'aria-hidden': 'true' }, 'close'),
@@ -5323,43 +5330,43 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           m(LazyModalPanel, {
             title: t('ragAsk', 'includeFolderTitle'),
             className: 'fm-dense-modal fm-semantic-enrolment-modal',
-            isOpen: shellState.semanticEnrolmentRequest !== undefined,
+            isOpen: semanticEnrolmentRequest !== undefined,
             closeOnEsc: true,
             onToggle: (open: boolean) => {
               if (!open) {
                 const returnToAsk = shellState.semanticEnrolmentReturnToAsk;
-                shellState.semanticEnrolmentRequest = undefined;
+                setRequest(shellState, 'semanticEnrolmentRequest', undefined);
                 shellState.semanticEnrolmentReturnToAsk = false;
                 if (returnToAsk) knowledgeWiring.openRagAsk();
               }
             },
-            ...(shellState.semanticEnrolmentRequest === undefined
+            ...(semanticEnrolmentRequest === undefined
               ? {}
               : {
                   description: m(
                     '.fm-semantic-enrolment-content',
                     m(SemanticFolderEnrolmentPrompt, {
                       client: attrs.client,
-                      workspaceId: shellState.semanticEnrolmentRequest.workspaceId,
-                      location: shellState.semanticEnrolmentRequest.location,
+                      workspaceId: semanticEnrolmentRequest.workspaceId,
+                      location: semanticEnrolmentRequest.location,
                       onEnrolled: () => {
-                        shellState.semanticEnrolmentRequest = undefined;
+                        setRequest(shellState, 'semanticEnrolmentRequest', undefined);
                         shellState.semanticEnrolmentReturnToAsk = false;
                         knowledgeWiring.openRagAsk();
                       },
                       onCancel: () => {
-                        shellState.semanticEnrolmentRequest = undefined;
+                        setRequest(shellState, 'semanticEnrolmentRequest', undefined);
                       },
                     }),
                   ),
                 }),
           }),
           m(DirectoryContextMenu, {
-            open: shellState.contextMenu !== undefined,
-            x: shellState.contextMenu?.x ?? 0,
-            y: shellState.contextMenu?.y ?? 0,
+            open: contextMenu !== undefined,
+            x: contextMenu?.x ?? 0,
+            y: contextMenu?.y ?? 0,
             actions:
-              shellState.contextMenu === undefined
+              contextMenu === undefined
                 ? []
                 : menuActionsForContext(
                     [
@@ -5367,31 +5374,29 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                       ...actionsWiring.mediaQueueActions(),
                     ],
                     shellState.actionCommandController.commandAvailabilityContext(
-                      shellState.contextMenu.entries,
-                      shellState.contextMenu.paneId,
+                      contextMenu.entries,
+                      contextMenu.paneId,
                     ),
                   ),
             onClose: () => {
-              shellState.contextMenu = undefined;
+              setRequest(shellState, 'contextMenu', undefined);
             },
-            ...(shellState.contextMenu !== undefined &&
+            ...(contextMenu !== undefined &&
             [...shellState.pluginByPane].some(
               ([paneId, panel]) =>
-                paneId !== shellState.contextMenu?.paneId &&
+                paneId !== contextMenu?.paneId &&
                 shellState.workspace?.panesById[paneId]?.activeTabId === panel.tabId,
             )
               ? {
                   placementBounds: () =>
                     document
-                      .querySelector<HTMLElement>(
-                        `[data-pane-id="${shellState.contextMenu?.paneId}"]`,
-                      )
+                      .querySelector<HTMLElement>(`[data-pane-id="${contextMenu?.paneId}"]`)
                       ?.getBoundingClientRect(),
                 }
               : {}),
             onInvoke: shellState.actionCommandController.invokeContextMenuAction,
             platform: shellState.platform,
-            ...(shellState.contextMenu !== undefined
+            ...(contextMenu !== undefined
               ? {
                   newSubmenu: {
                     title: t('contextMenu', 'newSubmenu'),
@@ -5413,7 +5418,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                     // The folder of the pane whose menu it is, not the active pane's (the menu can be
                     // opened on the inactive pane).
                     onChoose: (id: string) => {
-                      const paneId = shellState.contextMenu?.paneId;
+                      const paneId = contextMenu?.paneId;
                       const location =
                         paneId === undefined
                           ? undefined
@@ -5425,13 +5430,13 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               : {}),
             ...(shellState.platform === 'macos' &&
             shellState.runtimeKind === 'tauri' &&
-            shellState.contextMenu?.entries.length === 1 &&
-            shellState.contextMenu.entries[0]?.location.providerId === 'local' &&
-            shellState.contextMenu.entries[0]?.kind === 'file'
+            contextMenu?.entries.length === 1 &&
+            contextMenu.entries[0]?.location.providerId === 'local' &&
+            contextMenu.entries[0]?.kind === 'file'
               ? {
                   openWithSubmenu: {
                     load: () => {
-                      const location = shellState.contextMenu?.entries[0]?.location;
+                      const location = contextMenu?.entries[0]?.location;
                       if (location === undefined) {
                         return Promise.reject(
                           new Error('Open With selection is no longer available'),
@@ -5445,7 +5450,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                       return shellState.client.getFileIcon(url.href);
                     },
                     onChoose: (applicationPath: string) => {
-                      const location = shellState.contextMenu?.entries[0]?.location;
+                      const location = contextMenu?.entries[0]?.location;
                       if (location === undefined) {
                         toast({ html: t('contextMenu', 'openWithFailed') });
                         return;
@@ -5458,7 +5463,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                         });
                     },
                     onOther: () => {
-                      const location = shellState.contextMenu?.entries[0]?.location;
+                      const location = contextMenu?.entries[0]?.location;
                       if (location === undefined) {
                         toast({ html: t('contextMenu', 'openWithFailed') });
                         return;
@@ -5474,11 +5479,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 }
               : {}),
             ...(capabilities(shellState).platformContextMenuSupported &&
-            shellState.contextMenu !== undefined &&
-            shellState.contextMenu.entries.length > 0 &&
-            shellState.contextMenu.entries.every(
-              (entry) => entry.location.providerId === 'local',
-            ) &&
+            contextMenu !== undefined &&
+            contextMenu.entries.length > 0 &&
+            contextMenu.entries.every((entry) => entry.location.providerId === 'local') &&
             (shellState.platform === 'macos' || shellState.platform === 'windows')
               ? {
                   platformSubmenu: {
@@ -5487,8 +5490,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                         ? t('contextMenu', 'services')
                         : t('contextMenu', 'sendTo'),
                     onOpen: () => {
-                      const locations =
-                        shellState.contextMenu?.entries.map((entry) => entry.location) ?? [];
+                      const locations = contextMenu?.entries.map((entry) => entry.location) ?? [];
                       void shellState.client.showPlatformContextMenu(locations).catch(() => {
                         toast({ html: t('contextMenu', 'platformMenuFailed') });
                       });

@@ -1,18 +1,31 @@
+import type { ChangeAttributesRequest } from '../features/attributes/change-attributes-dialog';
 import type { BasketState } from '../features/basket/basket';
+import type { FileDiffRequest } from '../features/file-diff/file-diff-dialog';
+import type { ConvertGeoRequest } from '../features/geo/convert-geo-dialog';
+import type { MinifyGeoRequest } from '../features/geo/minify-geo-dialog';
+import type { EditImageMetadataRequest } from '../features/image-metadata/edit-image-metadata-dialog';
 import { createInitialPlayerState, type PlayerState } from '../features/player/player-state';
+import type { SavePlaylistRequest } from '../features/playlist/save-playlist-dialog';
+import type { SaveSnapshotRequest } from '../features/snapshots/save-snapshot-dialog';
+import type { CombineFilesRequest } from '../features/split/combine-files-dialog';
+import type { SplitFileRequest } from '../features/split/split-file-dialog';
 import type {
   BackendNotification,
   ClipboardState,
   ContentMatchSummary,
   EntryId,
   EntrySummary,
+  Location,
   Operation,
+  OperationConflict,
   OperationId,
   PaneId,
   PluginDescriptor,
   PluginId,
   RuntimeCapabilities,
+  TabId,
   TabProjection,
+  WorkspaceId,
   WorkspaceProjection,
   WorkspaceViewState,
 } from '../models';
@@ -123,6 +136,36 @@ export interface CapabilitiesState {
   readonly nativeDragOutSupported: boolean;
 }
 
+/**
+ * Dialog and menu requests: the data a dialog or popup needs while it is open. A key holding a
+ * value means that dialog is showing; clearing it closes it. Requests that carry a promise resolver
+ * (operation confirmation, permanent delete) stay with their controller, which owns the promise.
+ */
+export interface RequestsState {
+  readonly savePlaylistRequest?: SavePlaylistRequest;
+  readonly editImageMetadataRequest?: EditImageMetadataRequest;
+  readonly changeAttributesRequest?: ChangeAttributesRequest;
+  readonly convertGeoRequest?: ConvertGeoRequest;
+  readonly splitFileRequest?: SplitFileRequest;
+  readonly fileDiffRequest?: FileDiffRequest;
+  readonly combineFilesRequest?: CombineFilesRequest;
+  readonly minifyGeoRequest?: MinifyGeoRequest;
+  readonly saveSnapshotRequest?: SaveSnapshotRequest;
+  readonly semanticEnrolmentRequest?: {
+    readonly workspaceId: WorkspaceId;
+    readonly location: Location;
+  };
+  readonly pendingConflict?: OperationConflict;
+  readonly closeTabConfirmation?: { readonly paneId: PaneId; readonly tabId: TabId };
+  readonly contextMenu?: {
+    readonly paneId: PaneId;
+    readonly entries: readonly EntrySummary[];
+    readonly x: number;
+    readonly y: number;
+  };
+  readonly clipboardMessage?: string;
+}
+
 /** Complete readonly frontend application snapshot. */
 export interface AppState {
   readonly runtime: RuntimeState;
@@ -140,6 +183,8 @@ export interface AppState {
   readonly contentMatches: ContentMatchesState;
   /** Which shell overlays are open. */
   readonly overlays: OverlaysState;
+  /** Open dialogs' request payloads. */
+  readonly requests: RequestsState;
   /** Probed host and backend capabilities. */
   readonly capabilities: CapabilitiesState;
   /** Audio queue and transport state (task 0262). */
@@ -172,6 +217,7 @@ export function createInitialAppState(kind: RuntimeKind): AppState {
       syncProfiles: false,
       walkthroughs: false,
     },
+    requests: {},
     capabilities: {
       semanticAssistantAvailable: false,
       knowledgeSearchAvailable: false,

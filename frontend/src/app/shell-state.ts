@@ -15,7 +15,6 @@
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import type { ActionCommandController } from '../features/actions/action-command-controller';
 import type { AssistantTabEntry } from '../features/assistant/assistant-tab-state';
-import type { ChangeAttributesRequest } from '../features/attributes/change-attributes-dialog';
 import type { ChatTabEntry } from '../features/chat/chat-tab-state';
 import type { ChecksumController } from '../features/checksums/checksum-controller';
 import type { ChecksumState, DuplicateState } from '../features/checksums/checksum-state';
@@ -45,14 +44,10 @@ import type {
 } from '../features/editor/file-editor-controller';
 import type { EntryFormatSettings } from '../features/entry-formatting/entry-formatting';
 import { DEFAULT_ENTRY_FORMAT_SETTINGS } from '../features/entry-formatting/entry-formatting';
-import type { FileDiffRequest } from '../features/file-diff/file-diff-dialog';
-import type { ConvertGeoRequest } from '../features/geo/convert-geo-dialog';
-import type { MinifyGeoRequest } from '../features/geo/minify-geo-dialog';
 import type { GitRepositoryLoader } from '../features/git/git-repository-loader';
 import type { ImagePaneEntry } from '../features/image-generation/image-pane-state';
 import type { ImageMapController } from '../features/image-map/image-map-controller';
 import { type ImageMapState, INITIAL_IMAGE_MAP_STATE } from '../features/image-map/image-map-state';
-import type { EditImageMetadataRequest } from '../features/image-metadata/edit-image-metadata-dialog';
 import type { LinkDoctorController } from '../features/link-doctor/link-doctor-controller';
 import {
   INITIAL_LINK_DOCTOR_STATE,
@@ -77,7 +72,6 @@ import type { PaneRenameRequest } from '../features/panes/pane';
 import type { TabController } from '../features/panes/tab-controller';
 import type { PlayerController } from '../features/player/player-controller';
 import { createInitialPlayerState } from '../features/player/player-state';
-import type { SavePlaylistRequest } from '../features/playlist/save-playlist-dialog';
 import type { PluginPaneState } from '../features/plugins/plugin-panel-host';
 import type {
   FileViewerController,
@@ -92,14 +86,11 @@ import type { SelectionPlatform } from '../features/selection/keybindings';
 import type { SelectionAction, SelectionState } from '../features/selection/selection';
 import type { SettingsController } from '../features/settings/settings-controller';
 import type { SettingsSection } from '../features/settings/settings-editor';
-import type { SaveSnapshotRequest } from '../features/snapshots/save-snapshot-dialog';
 import type { SnapshotController } from '../features/snapshots/snapshot-controller';
 import {
   INITIAL_SNAPSHOT_PANEL_STATE,
   type SnapshotPanelState,
 } from '../features/snapshots/snapshot-state';
-import type { CombineFilesRequest } from '../features/split/combine-files-dialog';
-import type { SplitFileRequest } from '../features/split/split-file-dialog';
 import type { SyncProfileController } from '../features/sync-profiles/sync-profile-controller';
 import type { WalkthroughId } from '../features/walkthroughs/walkthroughs';
 import type { WorkspaceController } from '../features/workspace/workspace-controller';
@@ -114,7 +105,6 @@ import type {
   InterruptedTransfer,
   Location,
   NativeMenuSpec,
-  OperationConflict,
   OperationId,
   PaneId,
   PluginDescriptor,
@@ -222,9 +212,6 @@ export function createShellState(client: FileManagerClient) {
     selectedWalkthrough: 'basics' as WalkthroughId,
     /** Themes cluster embeddings, so full-text alone cannot serve them. */
     knowledgeAnswerRevision: 0,
-    semanticEnrolmentRequest: undefined as unknown as
-      | { readonly workspaceId: WorkspaceId; readonly location: Location }
-      | undefined,
     semanticEnrolmentReturnToAsk: false,
     functionKeyModifiers: {} as FunctionKeyModifiers,
     /** Last non-empty Quick Filter query per tab key, for the Ctrl+Shift+S "reactivate" shortcut. */
@@ -327,14 +314,6 @@ export function createShellState(client: FileManagerClient) {
     /** Runtime capabilities discovered once at bootstrap (task 0145), used to capability-gate
      * affordances like the Properties dialog's Tags/Comment sections. */
     runtimeCapabilities: undefined as RuntimeCapabilities | undefined,
-    contextMenu: undefined as unknown as
-      | {
-          readonly paneId: PaneId;
-          readonly entries: readonly EntrySummary[];
-          readonly x: number;
-          readonly y: number;
-        }
-      | undefined,
     commandPaletteRecency: new Map<string, number>(),
     /**
      * Every per-tab runtime cache below is keyed by a composite `${paneId}:${tabId}`
@@ -442,9 +421,6 @@ export function createShellState(client: FileManagerClient) {
       }
     >(),
     /** Pending confirmation for closing a pane's only remaining tab (spec §37). */
-    closeTabConfirmation: undefined as unknown as
-      | { readonly paneId: PaneId; readonly tabId: TabId }
-      | undefined,
     platform: 'unknown' as SelectionPlatform,
     nativeDropInProgress: false,
     nativeDragSourceInternal: false,
@@ -456,14 +432,6 @@ export function createShellState(client: FileManagerClient) {
     unsubscribeResynchronise: undefined as unknown as (() => void) | undefined,
     appState: undefined as unknown as AppState | undefined,
     playerController: undefined as unknown as PlayerController | undefined,
-    savePlaylistRequest: undefined as unknown as SavePlaylistRequest | undefined,
-    editImageMetadataRequest: undefined as unknown as EditImageMetadataRequest | undefined,
-    changeAttributesRequest: undefined as unknown as ChangeAttributesRequest | undefined,
-    convertGeoRequest: undefined as unknown as ConvertGeoRequest | undefined,
-    splitFileRequest: undefined as unknown as SplitFileRequest | undefined,
-    fileDiffRequest: undefined as unknown as FileDiffRequest | undefined,
-    combineFilesRequest: undefined as unknown as CombineFilesRequest | undefined,
-    minifyGeoRequest: undefined as unknown as MinifyGeoRequest | undefined,
     imageMapState: INITIAL_IMAGE_MAP_STATE as ImageMapState,
     imageMapController: undefined as unknown as ImageMapController | undefined,
     /** The pane whose folder feeds the open map panel; used to reveal and highlight entries. */
@@ -474,7 +442,6 @@ export function createShellState(client: FileManagerClient) {
     linkDoctorController: undefined as unknown as LinkDoctorController | undefined,
     snapshotController: undefined as unknown as SnapshotController | undefined,
     snapshotState: INITIAL_SNAPSHOT_PANEL_STATE as SnapshotPanelState,
-    saveSnapshotRequest: undefined as unknown as SaveSnapshotRequest | undefined,
     linkDoctorState: INITIAL_LINK_DOCTOR_STATE as LinkDoctorState,
     musicDuplicatesState: INITIAL_MUSIC_DUPLICATES_STATE as MusicDuplicatesState,
     /** Notes setup and review (task 0337). */
@@ -488,8 +455,6 @@ export function createShellState(client: FileManagerClient) {
     interruptedTransferError: undefined as unknown as string | undefined,
     /** Failed operations whose low-space dialog was already answered (task 0272). */
     answeredSpaceShortfalls: new Set<OperationId>(),
-    pendingConflict: undefined as unknown as OperationConflict | undefined,
-    clipboardMessage: undefined as unknown as string | undefined,
     pendingOperationEvents: [] as BackendEvent[],
     operationFrame: undefined as unknown as number | undefined,
     autoDismissTimers: new Map<OperationId, ReturnType<typeof setTimeout>>(),

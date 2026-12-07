@@ -63,6 +63,7 @@ import type {
 } from '../models';
 /** Sets up the dialogWiring feature wiring and returns its functions. */
 import { setOverlay } from './overlays';
+import { requests, setRequest } from './requests';
 import type { ShellState } from './shell-state';
 
 /** The narrow cross-cutting surface dialog/action wiring needs from the shell. */
@@ -106,11 +107,11 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     }
     const name =
       folder?.name ?? decodeURIComponent(root.uri.replace(/\/+$/u, '').split('/').pop() ?? '');
-    shellState.saveSnapshotRequest = {
+    setRequest(shellState, 'saveSnapshotRequest', {
       root,
       directory: parentLocation(root),
       defaultName: defaultSnapshotName(name),
-    };
+    });
     m.redraw();
   }
 
@@ -248,14 +249,14 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
           toast({ html: t('playlistExport', 'nothingToSave') });
           return;
         }
-        shellState.savePlaylistRequest = {
+        setRequest(shellState, 'savePlaylistRequest', {
           tracks: entries.map((entry) => ({
             location: entry.location,
             title: queueTitle(entry),
             durationSeconds: undefined,
           })),
           directory: target.location,
-        };
+        });
         m.redraw();
       })
       .catch((error: unknown) => {
@@ -278,15 +279,15 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       toast({ html: t('geoConvert', 'noFiles') });
       return;
     }
-    shellState.minifyGeoRequest = {
+    setRequest(shellState, 'minifyGeoRequest', {
       files: files.map((entry) => ({ location: entry.location, name: entry.name })),
-    };
+    });
     m.redraw();
   }
 
   function confirmMinifyGeo(transform: GeoTransform): void {
-    const request = shellState.minifyGeoRequest;
-    shellState.minifyGeoRequest = undefined;
+    const request = requests(shellState).minifyGeoRequest;
+    setRequest(shellState, 'minifyGeoRequest', undefined);
     if (request === undefined) return;
     void shellState.opsController
       .transformGeo(
@@ -357,10 +358,10 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       toast({ html: t('fileDiff', 'selectTwoFiles') });
       return;
     }
-    shellState.fileDiffRequest = {
+    setRequest(shellState, 'fileDiffRequest', {
       left: { location: pair.left.location, name: pair.left.name },
       right: { location: pair.right.location, name: pair.right.name },
-    };
+    });
     m.redraw();
   }
 
@@ -371,7 +372,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       toast({ html: t('splitCombine', 'noSelection') });
       return;
     }
-    shellState.splitFileRequest = {
+    setRequest(shellState, 'splitFileRequest', {
       files: files.map((entry) => ({
         location: entry.location,
         name: entry.name,
@@ -380,7 +381,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       ...(context.otherPaneFolder === undefined
         ? {}
         : { otherPaneFolder: context.otherPaneFolder }),
-    };
+    });
     m.redraw();
   }
 
@@ -389,8 +390,8 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     destination: Location | undefined,
     count: number,
   ): void {
-    const request = shellState.splitFileRequest;
-    shellState.splitFileRequest = undefined;
+    const request = requests(shellState).splitFileRequest;
+    setRequest(shellState, 'splitFileRequest', undefined);
     if (request === undefined) return;
     void shellState.opsController
       .splitFile(
@@ -419,18 +420,18 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       toast({ html: t('splitCombine', 'noParts') });
       return;
     }
-    shellState.combineFilesRequest = {
+    setRequest(shellState, 'combineFilesRequest', {
       parts: parts.map((entry) => entry.location),
       ...(context.otherPaneFolder === undefined
         ? {}
         : { otherPaneFolder: context.otherPaneFolder }),
-    };
+    });
     m.redraw();
   }
 
   function confirmCombineFiles(destination: Location | undefined, name: string | undefined): void {
-    const request = shellState.combineFilesRequest;
-    shellState.combineFilesRequest = undefined;
+    const request = requests(shellState).combineFilesRequest;
+    setRequest(shellState, 'combineFilesRequest', undefined);
     if (request === undefined) return;
     void shellState.opsController
       .combineFiles(request.parts, destination, name)
@@ -463,15 +464,15 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       toast({ html: t('geoConvert', 'noFiles') });
       return;
     }
-    shellState.convertGeoRequest = {
+    setRequest(shellState, 'convertGeoRequest', {
       files: files.map((entry) => ({ location: entry.location, name: entry.name })),
-    };
+    });
     m.redraw();
   }
 
   function confirmConvertGeo(transform: GeoTransform): void {
-    const request = shellState.convertGeoRequest;
-    shellState.convertGeoRequest = undefined;
+    const request = requests(shellState).convertGeoRequest;
+    setRequest(shellState, 'convertGeoRequest', undefined);
     if (request === undefined) return;
     void shellState.opsController
       .transformGeo(
@@ -511,13 +512,15 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       toast({ html: t('attributes', 'noSelection') });
       return;
     }
-    shellState.changeAttributesRequest = { files: entries.map((entry) => entry.location) };
+    setRequest(shellState, 'changeAttributesRequest', {
+      files: entries.map((entry) => entry.location),
+    });
     m.redraw();
   }
 
   function confirmChangeAttributes(change: ChangeAttributes, count: number): void {
-    const request = shellState.changeAttributesRequest;
-    shellState.changeAttributesRequest = undefined;
+    const request = requests(shellState).changeAttributesRequest;
+    setRequest(shellState, 'changeAttributesRequest', undefined);
     if (request === undefined) return;
     void shellState.opsController
       .changeAttributes(request.files, change)
@@ -550,16 +553,16 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       toast({ html: t('imageEdit', 'noEditableImages') });
       return;
     }
-    shellState.editImageMetadataRequest = {
+    setRequest(shellState, 'editImageMetadataRequest', {
       files: images.map((entry) => entry.location),
       richFields: supportsRichFields(images),
-    };
+    });
     m.redraw();
   }
 
   function confirmEditImageMetadata(edit: ImageMetadataEdit): void {
-    const request = shellState.editImageMetadataRequest;
-    shellState.editImageMetadataRequest = undefined;
+    const request = requests(shellState).editImageMetadataRequest;
+    setRequest(shellState, 'editImageMetadataRequest', undefined);
     if (request === undefined) return;
     void shellState.opsController
       .editImageMetadata(request.files, edit)
@@ -582,8 +585,8 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     format: PlaylistExportFormat,
     pathStyle: PlaylistPathStyle,
   ): void {
-    const request = shellState.savePlaylistRequest;
-    shellState.savePlaylistRequest = undefined;
+    const request = requests(shellState).savePlaylistRequest;
+    setRequest(shellState, 'savePlaylistRequest', undefined);
     if (request === undefined) return;
     const written = writePlaylist(format, request.tracks, request.directory, pathStyle);
     void shellState.opsController

@@ -14,6 +14,7 @@ import { parentLocation } from '../features/navigation/navigation';
 import { rootLocationFor } from '../features/navigation/root-location';
 import { t } from '../i18n';
 import type { Location } from '../models';
+import { setRequest } from './requests';
 import { treeRootName } from './shell-helpers';
 /** Sets up the treeWiring feature wiring and returns its functions. */
 import type { ShellState } from './shell-state';
@@ -119,7 +120,7 @@ export function createTreeWiring(shellState: ShellState, core: TreeCore) {
       treeDropWritable(location),
     );
     if (!validation.ok) {
-      if (!validation.noOp) shellState.clipboardMessage = validation.message;
+      if (!validation.noOp) setRequest(shellState, 'clipboardMessage', validation.message);
       return;
     }
     const sources = shellState.draggedLocations;

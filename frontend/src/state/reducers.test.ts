@@ -24,6 +24,7 @@ import {
   overlayPatch,
   playerPatch,
   pluginPatch,
+  requestPatch,
   runtimePatch,
   setClosedTabStackPatch,
   setQuickFilterDraftPatch,
@@ -305,5 +306,22 @@ describe('capabilities patches', () => {
     const initial = createInitialAppState('mock');
     const next = applyAppPatches(initial, capabilitiesPatch({ themesAvailable: true }));
     expect(next.capabilities).toEqual({ ...initial.capabilities, themesAvailable: true });
+  });
+});
+
+describe('request patches', () => {
+  it('replaces a request wholesale and clears it with undefined', () => {
+    const initial = createInitialAppState('mock');
+    const first = applyAppPatches(
+      initial,
+      requestPatch('contextMenu', { paneId: 'left', entries: [], x: 1, y: 2 }),
+    );
+    const second = applyAppPatches(
+      first,
+      requestPatch('contextMenu', { paneId: 'right', entries: [], x: 3, y: 4 }),
+    );
+    expect(second.requests.contextMenu).toEqual({ paneId: 'right', entries: [], x: 3, y: 4 });
+    const cleared = applyAppPatches(second, requestPatch('contextMenu', undefined));
+    expect(cleared.requests.contextMenu).toBeUndefined();
   });
 });

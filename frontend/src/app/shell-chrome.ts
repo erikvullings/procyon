@@ -16,6 +16,7 @@ import { SyncProfilesDialog } from '../features/sync-profiles/sync-profiles-dial
 import type { Location } from '../models';
 import type { createDialogWiring } from './dialogs-wiring';
 import { isOverlayOpen, setOverlay } from './overlays';
+import { requests, setRequest } from './requests';
 import type { ShellState } from './shell-state';
 
 /** One entry of the shell's dialog host: a named dialog and how to draw it. */
@@ -53,10 +54,10 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
       id: 'SaveSnapshotDialog',
       render: () =>
         m(SaveSnapshotDialog, {
-          request: shellState.saveSnapshotRequest,
+          request: requests(shellState).saveSnapshotRequest,
           onConfirm: (fileName, withChecksums) => {
-            const request = shellState.saveSnapshotRequest;
-            shellState.saveSnapshotRequest = undefined;
+            const request = requests(shellState).saveSnapshotRequest;
+            setRequest(shellState, 'saveSnapshotRequest', undefined);
             if (request === undefined) return;
             void shellState.snapshotController?.start({
               type: 'create',
@@ -66,7 +67,7 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
             });
           },
           onCancel: () => {
-            shellState.saveSnapshotRequest = undefined;
+            setRequest(shellState, 'saveSnapshotRequest', undefined);
           },
         }),
     },
@@ -74,11 +75,11 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
       id: 'MinifyGeoDialog',
       render: () =>
         m(MinifyGeoDialog, {
-          request: shellState.minifyGeoRequest,
+          request: requests(shellState).minifyGeoRequest,
           client: client,
           onApply: dialogWiring.confirmMinifyGeo,
           onCancel: () => {
-            shellState.minifyGeoRequest = undefined;
+            setRequest(shellState, 'minifyGeoRequest', undefined);
             m.redraw();
           },
         }),
@@ -87,10 +88,10 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
       id: 'FileDiffDialog',
       render: () =>
         m(FileDiffDialog, {
-          request: shellState.fileDiffRequest,
+          request: requests(shellState).fileDiffRequest,
           client: client,
           onClose: () => {
-            shellState.fileDiffRequest = undefined;
+            setRequest(shellState, 'fileDiffRequest', undefined);
             m.redraw();
           },
         }),
@@ -130,10 +131,10 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
       id: 'SplitFileDialog',
       render: () =>
         m(SplitFileDialog, {
-          request: shellState.splitFileRequest,
+          request: requests(shellState).splitFileRequest,
           onSplit: dialogWiring.confirmSplitFile,
           onCancel: () => {
-            shellState.splitFileRequest = undefined;
+            setRequest(shellState, 'splitFileRequest', undefined);
             m.redraw();
           },
         }),
@@ -142,11 +143,11 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
       id: 'CombineFilesDialog',
       render: () =>
         m(CombineFilesDialog, {
-          request: shellState.combineFilesRequest,
+          request: requests(shellState).combineFilesRequest,
           client: client,
           onCombine: dialogWiring.confirmCombineFiles,
           onCancel: () => {
-            shellState.combineFilesRequest = undefined;
+            setRequest(shellState, 'combineFilesRequest', undefined);
             m.redraw();
           },
         }),
@@ -155,11 +156,11 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
       id: 'ConvertGeoDialog',
       render: () =>
         m(ConvertGeoDialog, {
-          request: shellState.convertGeoRequest,
+          request: requests(shellState).convertGeoRequest,
           client: client,
           onConvert: dialogWiring.confirmConvertGeo,
           onCancel: () => {
-            shellState.convertGeoRequest = undefined;
+            setRequest(shellState, 'convertGeoRequest', undefined);
             m.redraw();
           },
         }),
@@ -168,11 +169,11 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
       id: 'ChangeAttributesDialog',
       render: () =>
         m(ChangeAttributesDialog, {
-          request: shellState.changeAttributesRequest,
+          request: requests(shellState).changeAttributesRequest,
           client: client,
           onApply: dialogWiring.confirmChangeAttributes,
           onCancel: () => {
-            shellState.changeAttributesRequest = undefined;
+            setRequest(shellState, 'changeAttributesRequest', undefined);
             m.redraw();
           },
         }),
@@ -181,10 +182,10 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
       id: 'EditImageMetadataDialog',
       render: () =>
         m(EditImageMetadataDialog, {
-          request: shellState.editImageMetadataRequest,
+          request: requests(shellState).editImageMetadataRequest,
           onApply: dialogWiring.confirmEditImageMetadata,
           onCancel: () => {
-            shellState.editImageMetadataRequest = undefined;
+            setRequest(shellState, 'editImageMetadataRequest', undefined);
             m.redraw();
           },
         }),
@@ -193,10 +194,10 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
       id: 'SavePlaylistDialog',
       render: () =>
         m(SavePlaylistDialog, {
-          request: shellState.savePlaylistRequest,
+          request: requests(shellState).savePlaylistRequest,
           onConfirm: dialogWiring.confirmSavePlaylist,
           onCancel: () => {
-            shellState.savePlaylistRequest = undefined;
+            setRequest(shellState, 'savePlaylistRequest', undefined);
           },
         }),
     },
