@@ -82,6 +82,9 @@ export interface GlobalKeydownState {
   readonly createLinkOpen: boolean;
   readonly appState: AppState | undefined;
   readonly shortcutsHelpOpen: boolean;
+  readonly tabController: TabController;
+  readonly opsController: OperationsController;
+  readonly navigation: NavigationController;
 }
 
 export type KeydownOverlayId = 'commandPalette' | 'connectionsManager' | 'shortcutsHelp';
@@ -115,11 +118,6 @@ export interface GlobalKeydownContext {
   setQuickFilterOpen(key: string, open: boolean): void;
   /** Sets (`query` defined) or clears (`query` undefined) the active tab's committed Quick Filter. */
   setActiveTabQuickFilter(paneId: PaneId, query: string | undefined): void;
-
-  // Controller accessors
-  getTabController(): TabController;
-  getOpsController(): OperationsController;
-  getNavigation(): NavigationController;
 
   // Helper functions
   activeDirectory(): { paneId: PaneId; location: Location } | undefined;
@@ -930,7 +928,7 @@ const ACTION_KEYDOWN_ROUTES = [
         const active = context.activeDirectory();
         if (favourite !== undefined && active !== undefined) {
           event.preventDefault();
-          void context.getNavigation().navigate(active.paneId, favourite.location);
+          void context.state().navigation.navigate(active.paneId, favourite.location);
         }
         return;
       }
@@ -985,7 +983,7 @@ const ACTION_KEYDOWN_ROUTES = [
           const active = context.activeDirectory();
           if (active !== undefined) {
             event.preventDefault();
-            context.getTabController().jumpToTab(active.paneId, Number(key));
+            context.state().tabController.jumpToTab(active.paneId, Number(key));
           }
           return;
         }
@@ -1047,7 +1045,7 @@ const ACTION_KEYDOWN_ROUTES = [
         if (active !== undefined && selected.length > 0 && destination !== undefined) {
           event.preventDefault();
           prepareFileOperationEntries(context, active.paneId, selected, (entries) => {
-            void context.getOpsController().copy(
+            void context.state().opsController.copy(
               entries.map((entry) => entry.location),
               destination,
             );
@@ -1133,7 +1131,7 @@ const ACTION_KEYDOWN_ROUTES = [
         // Extracts into the folder holding the archive, whatever the other pane shows.
         if (archiveRoot !== undefined && directory?.location !== undefined) {
           event.preventDefault();
-          void context.getOpsController().extract(archiveRoot, directory.location);
+          void context.state().opsController.extract(archiveRoot, directory.location);
         }
         return;
       }
@@ -1163,7 +1161,7 @@ const ACTION_KEYDOWN_ROUTES = [
         if (active !== undefined && selected.length > 0 && destination !== undefined) {
           event.preventDefault();
           prepareFileOperationEntries(context, active.paneId, selected, (entries) => {
-            void context.getOpsController().move(
+            void context.state().opsController.move(
               entries.map((entry) => entry.location),
               destination,
             );
@@ -1193,11 +1191,11 @@ const ACTION_KEYDOWN_ROUTES = [
           prepareFileOperationEntries(context, active.paneId, selected, (entries) => {
             const locations = entries.map((entry) => entry.location);
             if (canUseSystemTrash(locations)) {
-              void context.getOpsController().trash(locations);
+              void context.state().opsController.trash(locations);
             } else {
               void context
-                .getOpsController()
-                .delete(
+                .state()
+                .opsController.delete(
                   locations,
                   context.state().currentSettings?.confirmPermanentDelete === false,
                   false,
@@ -1227,7 +1225,7 @@ const ACTION_KEYDOWN_ROUTES = [
         if (active !== undefined && selected.length > 0) {
           event.preventDefault();
           prepareFileOperationEntries(context, active.paneId, selected, (entries) => {
-            void context.getOpsController().delete(
+            void context.state().opsController.delete(
               entries.map((entry) => entry.location),
               context.state().currentSettings?.confirmPermanentDelete === false,
               false,
@@ -1343,7 +1341,7 @@ const ACTION_KEYDOWN_ROUTES = [
         const active = context.activeDirectory();
         if (active === undefined) return;
         event.preventDefault();
-        context.getTabController().openTab(active.paneId);
+        context.state().tabController.openTab(active.paneId);
         return;
       }
       return false;
@@ -1381,7 +1379,7 @@ const ACTION_KEYDOWN_ROUTES = [
         const pane = workspace.panesById[paneId];
         if (pane === undefined) return;
         event.preventDefault();
-        context.getTabController().requestCloseTab(paneId, pane.activeTabId);
+        context.state().tabController.requestCloseTab(paneId, pane.activeTabId);
         return;
       }
       return false;
@@ -1398,8 +1396,11 @@ const ACTION_KEYDOWN_ROUTES = [
         if (workspace === undefined) return;
         event.preventDefault();
         context
-          .getTabController()
-          .cycleTab(workspace.activePaneId, state.dispatchedAction === 'core.nextTab' ? 1 : -1);
+          .state()
+          .tabController.cycleTab(
+            workspace.activePaneId,
+            state.dispatchedAction === 'core.nextTab' ? 1 : -1,
+          );
         return;
       }
       return false;
@@ -1412,7 +1413,7 @@ const ACTION_KEYDOWN_ROUTES = [
         const workspace = context.state().workspace;
         if (workspace === undefined) return;
         event.preventDefault();
-        context.getTabController().reopenClosedTab(workspace.activePaneId);
+        context.state().tabController.reopenClosedTab(workspace.activePaneId);
         return;
       }
       return false;
@@ -1425,7 +1426,7 @@ const ACTION_KEYDOWN_ROUTES = [
         const active = context.activeDirectory();
         if (active === undefined) return;
         event.preventDefault();
-        void context.getNavigation().navigate(active.paneId, rootLocationFor(active.location));
+        void context.state().navigation.navigate(active.paneId, rootLocationFor(active.location));
         return;
       }
       return false;
@@ -1459,7 +1460,7 @@ const ACTION_KEYDOWN_ROUTES = [
             : active.paneId;
         if (targetPaneId === undefined) return;
         event.preventDefault();
-        context.getTabController().openTabAt(targetPaneId, cursorEntry.location);
+        context.state().tabController.openTabAt(targetPaneId, cursorEntry.location);
         return;
       }
       return false;
@@ -1475,7 +1476,7 @@ const ACTION_KEYDOWN_ROUTES = [
         const otherPaneId = workspace?.paneOrder.find((paneId) => paneId !== active.paneId);
         if (otherPaneId === undefined) return;
         event.preventDefault();
-        void context.getNavigation().navigate(otherPaneId, active.location);
+        void context.state().navigation.navigate(otherPaneId, active.location);
         return;
       }
       return false;
@@ -1570,8 +1571,8 @@ const ACTION_KEYDOWN_ROUTES = [
         const locationB = context.state().directories.get(context.activeTabKey(paneBId))?.location;
         if (locationA === undefined || locationB === undefined) return;
         event.preventDefault();
-        void context.getNavigation().navigate(paneAId, locationB);
-        void context.getNavigation().navigate(paneBId, locationA);
+        void context.state().navigation.navigate(paneAId, locationB);
+        void context.state().navigation.navigate(paneBId, locationA);
         return;
       }
       return false;
@@ -1599,7 +1600,7 @@ const ACTION_KEYDOWN_ROUTES = [
         const workspace = context.state().workspace;
         if (workspace === undefined) return;
         event.preventDefault();
-        context.getTabController().closeAllTabs(workspace.activePaneId);
+        context.state().tabController.closeAllTabs(workspace.activePaneId);
         return;
       }
       return false;
@@ -1714,8 +1715,8 @@ const ACTION_KEYDOWN_ROUTES = [
         if (sources.length === 0) return;
         event.preventDefault();
         void context
-          .getOpsController()
-          .duplicate(sources)
+          .state()
+          .opsController.duplicate(sources)
           .then(() => context.refetchAffectedPanes());
         return;
       }
@@ -2181,10 +2182,10 @@ async function pasteIntoActiveDirectory(context: GlobalKeydownContext): Promise<
   context.setClipboardMessage(undefined);
   try {
     const operation = await (mode === 'move'
-      ? context.getOpsController().move(currentClipboard.locations, active.location)
+      ? context.state().opsController.move(currentClipboard.locations, active.location)
       : isSameFolderPaste(currentClipboard, active.location)
-        ? context.getOpsController().duplicate(currentClipboard.locations)
-        : context.getOpsController().copy(currentClipboard.locations, active.location));
+        ? context.state().opsController.duplicate(currentClipboard.locations)
+        : context.state().opsController.copy(currentClipboard.locations, active.location));
     if (operation === undefined) return;
     if (mode === 'move') context.replaceClipboard(clearClipboard(currentClipboard));
     context.redraw();

@@ -68,7 +68,21 @@ export const GO_MENU_SYSTEM_LOCATION_ID_PREFIX = 'ui.goMenu.systemLocation.';
 
 /** Context the click router needs; kept minimal so it's independently testable from app-shell.ts's
  * closures rather than left inline and untestable. */
+/** The live values the native menu dispatcher reads; read through `state()` at the moment of use. */
+export interface NativeMenuDispatchState {
+  /** The same `volumes`/`connections`/`systemLocations` arrays passed to
+   * `native-menu-spec.ts`'s `NativeMenuInputs` (task 0144), so a Go-menu click's synthetic id can
+   * be resolved back to the location it names. Read live via getters, like `activePaneId` above,
+   * since this context object is built once while the underlying arrays are reassigned as they
+   * reload. */
+  readonly volumes: readonly Volume[];
+  readonly connections: readonly Connection[];
+  readonly systemLocations: readonly SystemLocation[];
+}
+
 export interface NativeMenuDispatchContext {
+  state(): NativeMenuDispatchState;
+
   /** Looked up by id for anything that isn't a frontend-local menu id - typically
    * `actionsWithFavourites()`, since the Go menu's favourites are synthetic entries not present in
    * the plain action registry. */
@@ -109,14 +123,6 @@ export interface NativeMenuDispatchContext {
    * (ephemeral per-window workspaces spec follow-up) - backs the File menu's "Sync Workspace"
    * item. Same desktop-only absence rule as `openNewWorkspaceWindow`. */
   readonly resyncWorkspace?: () => void;
-  /** The same `volumes`/`connections`/`systemLocations` arrays passed to
-   * `native-menu-spec.ts`'s `NativeMenuInputs` (task 0144), so a Go-menu click's synthetic id can
-   * be resolved back to the location it names. Read live via getters, like `activePaneId` above,
-   * since this context object is built once while the underlying arrays are reassigned as they
-   * reload. */
-  readonly getVolumes: () => readonly Volume[];
-  readonly getConnections: () => readonly Connection[];
-  readonly getSystemLocations: () => readonly SystemLocation[];
   /** Navigates the active pane to `location` - the same navigation path `pane.ts`'s
    * `navigateFavourite` uses (task 0144), shared here rather than duplicated. */
   readonly navigateToLocation: (location: Location) => void;
@@ -179,13 +185,15 @@ export function dispatchNativeMenuAction(context: NativeMenuDispatchContext, id:
     return;
   }
   if (id.startsWith(GO_MENU_VOLUME_ID_PREFIX)) {
-    const volume = context.getVolumes()[Number(id.slice(GO_MENU_VOLUME_ID_PREFIX.length))];
+    const volume = context.state().volumes[Number(id.slice(GO_MENU_VOLUME_ID_PREFIX.length))];
     if (volume !== undefined) context.navigateToLocation(volume.location);
     return;
   }
   if (id.startsWith(GO_MENU_CONNECTION_ID_PREFIX)) {
     const connectionId = id.slice(GO_MENU_CONNECTION_ID_PREFIX.length);
-    const connection = context.getConnections().find((candidate) => candidate.id === connectionId);
+    const connection = context
+      .state()
+      .connections.find((candidate) => candidate.id === connectionId);
     if (connection !== undefined && isBrowsable(connection)) {
       context.navigateToLocation(remoteRootLocation(connection));
     }
@@ -193,7 +201,7 @@ export function dispatchNativeMenuAction(context: NativeMenuDispatchContext, id:
   }
   if (id.startsWith(GO_MENU_SYSTEM_LOCATION_ID_PREFIX)) {
     const systemLocation =
-      context.getSystemLocations()[Number(id.slice(GO_MENU_SYSTEM_LOCATION_ID_PREFIX.length))];
+      context.state().systemLocations[Number(id.slice(GO_MENU_SYSTEM_LOCATION_ID_PREFIX.length))];
     if (systemLocation !== undefined) context.navigateToLocation(systemLocation.location);
     return;
   }

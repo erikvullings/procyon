@@ -204,6 +204,9 @@ const STATE_KEYS: readonly (keyof GlobalKeydownState)[] = [
   'createLinkOpen',
   'appState',
   'shortcutsHelpOpen',
+  'tabController',
+  'opsController',
+  'navigation',
 ];
 
 function makeContext(overrides: ContextOverrides = {}): GlobalKeydownContext {
@@ -224,6 +227,16 @@ function makeContext(overrides: ContextOverrides = {}): GlobalKeydownContext {
     createLinkOpen: false,
     appState: undefined,
     shortcutsHelpOpen: false,
+    tabController: {
+      openTabAt: vi.fn(),
+      closeAllTabs: vi.fn(),
+    } as unknown as TabController,
+    opsController: {
+      duplicate: vi.fn().mockResolvedValue({}),
+    } as unknown as OperationsController,
+    navigation: {
+      navigate: vi.fn().mockResolvedValue(undefined),
+    } as unknown as NavigationController,
   };
   const contextOverrides: Partial<GlobalKeydownContext> = {};
   for (const [key, value] of Object.entries(overrides)) {
@@ -246,19 +259,6 @@ function makeContext(overrides: ContextOverrides = {}): GlobalKeydownContext {
     setAppState: vi.fn(),
     setQuickFilterOpen: vi.fn(),
     setActiveTabQuickFilter: vi.fn(),
-    getTabController: () =>
-      ({
-        openTabAt: vi.fn(),
-        closeAllTabs: vi.fn(),
-      }) as unknown as TabController,
-    getOpsController: () =>
-      ({
-        duplicate: vi.fn().mockResolvedValue({}),
-      }) as unknown as OperationsController,
-    getNavigation: () =>
-      ({
-        navigate: vi.fn().mockResolvedValue(undefined),
-      }) as unknown as NavigationController,
     activeDirectory: () => ({
       paneId: PANE_A,
       location: { providerId: 'local', uri: 'file:///a/b/c' },
@@ -472,7 +472,7 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
   it('Ctrl+Backspace navigates to the root of the active location', () => {
     const navigate = vi.fn().mockResolvedValue(undefined);
     const context = makeContext({
-      getNavigation: () => ({ navigate }) as unknown as NavigationController,
+      navigation: { navigate } as unknown as NavigationController,
     });
 
     createGlobalKeydownHandler(context)(keydown('Backspace', { ctrlKey: true }));
@@ -491,7 +491,7 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
       metadataRevision: 0,
     };
     const context = makeContext({
-      getTabController: () => ({ openTabAt, closeAllTabs: vi.fn() }) as unknown as TabController,
+      tabController: { openTabAt, closeAllTabs: vi.fn() } as unknown as TabController,
       selections: new Map([
         ['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'dir-1' as never }],
       ]),
@@ -515,7 +515,7 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
       metadataRevision: 0,
     };
     const context = makeContext({
-      getTabController: () => ({ openTabAt, closeAllTabs: vi.fn() }) as unknown as TabController,
+      tabController: { openTabAt, closeAllTabs: vi.fn() } as unknown as TabController,
       selections: new Map([
         ['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'dir-1' as never }],
       ]),
@@ -530,7 +530,7 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
   it('Ctrl+Left duplicates the active location into the other pane', () => {
     const navigate = vi.fn().mockResolvedValue(undefined);
     const context = makeContext({
-      getNavigation: () => ({ navigate }) as unknown as NavigationController,
+      navigation: { navigate } as unknown as NavigationController,
     });
     createGlobalKeydownHandler(context)(keydown('ArrowLeft', { ctrlKey: true }));
     expect(navigate).toHaveBeenCalledWith(PANE_B, { providerId: 'local', uri: 'file:///a/b/c' });
@@ -542,7 +542,7 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
     const locB: Location = { providerId: 'local', uri: 'file:///right' };
     const context = makeContext({
       keybindingRuntime: 'desktop',
-      getNavigation: () => ({ navigate }) as unknown as NavigationController,
+      navigation: { navigate } as unknown as NavigationController,
       directories: new Map([
         ['pane-a:tab', { location: locA } as unknown as PaneDirectoryView],
         ['pane-b:tab', { location: locB } as unknown as PaneDirectoryView],
@@ -564,7 +564,7 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
     const navigate = vi.fn().mockResolvedValue(undefined);
     const context = makeContext({
       keybindingRuntime: 'browser',
-      getNavigation: () => ({ navigate }) as unknown as NavigationController,
+      navigation: { navigate } as unknown as NavigationController,
     });
     createGlobalKeydownHandler(context)(keydown('u', { ctrlKey: true }));
     expect(navigate).not.toHaveBeenCalled();
@@ -580,7 +580,7 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
   it('Ctrl+Shift+W closes every tab except the active one', () => {
     const closeAllTabs = vi.fn();
     const context = makeContext({
-      getTabController: () => ({ openTabAt: vi.fn(), closeAllTabs }) as unknown as TabController,
+      tabController: { openTabAt: vi.fn(), closeAllTabs } as unknown as TabController,
     });
     createGlobalKeydownHandler(context)(keydown('w', { ctrlKey: true, shiftKey: true }));
     expect(closeAllTabs).toHaveBeenCalledWith(PANE_A);
@@ -663,7 +663,7 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
     const src: Location = { providerId: 'local', uri: 'file:///a.txt' };
     const context = makeContext({
       selectedLocations: () => [src],
-      getOpsController: () => ({ duplicate }) as unknown as OperationsController,
+      opsController: { duplicate } as unknown as OperationsController,
     });
     createGlobalKeydownHandler(context)(keydown('F5', { shiftKey: true }));
     await Promise.resolve();
@@ -1572,8 +1572,7 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
       const context = makeContext({
         actionsWithFavourites: () => actions,
         registeredActions: actions,
-        getOpsController: () =>
-          ({ trash, delete: deletePermanently }) as unknown as OperationsController,
+        opsController: { trash, delete: deletePermanently } as unknown as OperationsController,
         selections: new Map([
           ['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'file-1' as never }],
         ]),
@@ -1823,7 +1822,7 @@ describe('createGlobalKeydownHandler clipboard paste', () => {
             } as unknown as PaneDirectoryView,
           ],
         ]),
-        getOpsController: () => ({ copy, duplicate }) as unknown as OperationsController,
+        opsController: { copy, duplicate } as unknown as OperationsController,
       }),
     };
   }

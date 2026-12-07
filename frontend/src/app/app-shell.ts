@@ -692,6 +692,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   }
 
   const nativeMenuDispatchContext: NativeMenuDispatchContext = {
+    state: () => ({
+      volumes: environment(shellState).volumes,
+      connections: environment(shellState).connections,
+      systemLocations: environment(shellState).systemLocations,
+    }),
     findAction: (id) =>
       actionsWiring.actionsWithFavourites().find((candidate) => candidate.id === id),
     openSettingsDialog: () => {
@@ -783,9 +788,6 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     resyncWorkspace: () => {
       void resyncWorkspace(shellState.client);
     },
-    getVolumes: () => environment(shellState).volumes,
-    getConnections: () => environment(shellState).connections,
-    getSystemLocations: () => environment(shellState).systemLocations,
     navigateToLocation: (location) => {
       const paneId = activeDirectory()?.paneId;
       if (paneId === undefined) return;
@@ -1867,6 +1869,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       createLinkOpen: shellState.dialogs.getState().createLinkRequest !== undefined,
       appState: shellState.appState,
       shortcutsHelpOpen: isOverlayOpen(shellState, 'shortcutsHelp'),
+      tabController: shellState.tabController,
+      opsController: shellState.opsController,
+      navigation: shellState.navigation,
     }),
     collectIntoBasketIfVisible: () => {
       const currentWorkspace = ui(shellState).workspace;
@@ -1958,9 +1963,6 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         },
       ).catch(() => undefined);
     },
-    getTabController: () => shellState.tabController,
-    getOpsController: () => shellState.opsController,
-    getNavigation: () => shellState.navigation,
     activeDirectory,
     activeTabKey,
     actionsWithFavourites: actionsWiring.actionsWithFavourites,
@@ -2542,57 +2544,66 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   };
 
   const paneContentBuilderContext: PaneContentContext = {
-    getWorkspace: () => ui(shellState).workspace,
-    getCurrentSettings: () => ui(shellState).currentSettings,
-    getSystemLocations: () => environment(shellState).systemLocations,
-    getSystemLocationsError: () => environment(shellState).systemLocationsError,
-    getVolumes: () => environment(shellState).volumes,
-    getVolumesError: () => environment(shellState).volumesError,
-    getConnections: () => environment(shellState).connections,
-    getUnavailableLocations: () => environment(shellState).unavailableLocations,
-    getNativeIconLoader: () => shellState.nativeIconLoader,
-    getThumbnailLoader: () => shellState.thumbnailLoader,
-    getImageSummaryLoader: () => shellState.imageSummaryLoader,
-    getFinderTagsLoader: () => shellState.finderTagsLoader,
-    getFileTagsLoader: () => shellState.fileTagsLoader,
-    getGitRepositoryLoader: gitRepositoryLoader,
-    switchGitBranch: gitWiring.switchBranch,
-    syncGit: gitWiring.sync,
-    getPlugins: () => shellState.plugins,
-    getPlatform: () => ui(shellState).platform,
-    getKeybindingRuntime: () => ui(shellState).keybindingRuntime,
-    getRegisteredActions: () => environment(shellState).registeredActions,
-    getDraggedLocations: () => ui(shellState).draggedLocations,
-    getNativeDragOutSupported: () => capabilities(shellState).nativeDragOutSupported,
-    getNativeDropInProgress: () => ui(shellState).nativeDropInProgress,
-    getRenameRequest: (paneId) => shellState.renameRequests.get(paneId),
-    getLocationEditRequest: (paneId) => shellState.locationEditRequests.get(paneId),
-    getAppState: () => shellState.appState,
-    getOperations: () =>
-      Object.values(panels(shellState).operations.byId).filter(
+    state: () => ({
+      assistantByTab: shellState.assistantByTab,
+      chatByTab: shellState.chatByTab,
+      imageByTab: shellState.imageByTab,
+      homeDirectory: environment(shellState).homeDirectory,
+      workspace: ui(shellState).workspace,
+      currentSettings: ui(shellState).currentSettings,
+      systemLocations: environment(shellState).systemLocations,
+      systemLocationsError: environment(shellState).systemLocationsError,
+      volumes: environment(shellState).volumes,
+      volumesError: environment(shellState).volumesError,
+      connections: environment(shellState).connections,
+      unavailableLocations: environment(shellState).unavailableLocations,
+      nativeIconLoader: shellState.nativeIconLoader,
+      thumbnailLoader: shellState.thumbnailLoader,
+      imageSummaryLoader: shellState.imageSummaryLoader,
+      finderTagsLoader: shellState.finderTagsLoader,
+      fileTagsLoader: shellState.fileTagsLoader,
+      get gitRepositoryLoader() {
+        return gitRepositoryLoader();
+      },
+      plugins: shellState.plugins,
+      platform: ui(shellState).platform,
+      keybindingRuntime: ui(shellState).keybindingRuntime,
+      registeredActions: environment(shellState).registeredActions,
+      draggedLocations: ui(shellState).draggedLocations,
+      nativeDragOutSupported: capabilities(shellState).nativeDragOutSupported,
+      nativeDropInProgress: ui(shellState).nativeDropInProgress,
+      appState: shellState.appState,
+      operations: Object.values(panels(shellState).operations.byId).filter(
         (operation): operation is Operation => operation !== undefined,
       ),
-    getContextMenu: () => requests(shellState).contextMenu,
+      contextMenu: requests(shellState).contextMenu,
+      directories: shellState.directories,
+      selections: shellState.selections,
+      selectionDispatchers: shellState.selectionDispatchers,
+      sortedEntries: shellState.sortedEntries,
+      sortRequests: shellState.sortRequests,
+      cursorLoadTokens: shellState.cursorLoadTokens,
+      viewerByTab: shellState.viewerByTab,
+      editorByTab: shellState.editorByTab,
+      pluginByPane: shellState.pluginByPane,
+      diskUsageByTab: shellState.diskUsageByTab,
+      knowledgeSearchByTab: shellState.knowledgeSearchByTab,
+      themesByTab: shellState.themesByTab,
+      knowledgeAnswerRevision: shellState.knowledgeAnswerRevision,
+      navigation: shellState.navigation,
+      workspaceController: shellState.workspaceController,
+      opsController: shellState.opsController,
+      fileTagSummary: environment(shellState).fileTagSummary,
+    }),
+    switchGitBranch: gitWiring.switchBranch,
+    syncGit: gitWiring.sync,
+    getRenameRequest: (paneId) => shellState.renameRequests.get(paneId),
+    getLocationEditRequest: (paneId) => shellState.locationEditRequests.get(paneId),
     clipboard: miscWiring.clipboard,
-    getDirectories: () => shellState.directories,
-    getSelections: () => shellState.selections,
-    getSelectionDispatchers: () => shellState.selectionDispatchers,
     onSelectionAction: (key) => shellState.pendingCursorRestorations.delete(key),
-    getSortedEntries: () => shellState.sortedEntries,
-    getSortRequests: () => shellState.sortRequests,
-    getCursorLoadTokens: () => shellState.cursorLoadTokens,
-    getViewerByTab: () => shellState.viewerByTab,
-    getEditorByTab: () => shellState.editorByTab,
     getEditorLinkHandlers: previewWiring.editorLinkHandlers,
-    getPluginByPane: () => shellState.pluginByPane,
-    getDiskUsageByTab: () => shellState.diskUsageByTab,
     getImageMapPane: imageMapWiring.imageMapPane,
-    getKnowledgeSearchByTab: () => shellState.knowledgeSearchByTab,
-    getThemesByTab: () => shellState.themesByTab,
-    getAssistantByTab: () => shellState.assistantByTab,
     openAssistant: (paneId) => void assistantWiring.openAssistant(paneId),
-    getChatByTab: () => shellState.chatByTab,
-    getImageByTab: () => shellState.imageByTab,
     imageActions: {
       patch: (key, changes) => imageWiring.patch(key, changes),
       generate: (key) => imageWiring.generate(shellState.client, key),
@@ -2610,7 +2621,6 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       clearSource: (key) => imageWiring.clearSource(key),
     },
     imageSaveFolder: (key) => imageWiring.saveFolder(key),
-    getHomeDirectory: () => environment(shellState).homeDirectory,
     imageSaveFolders: (key) => imageWiring.saveFolders(key),
     imageFileNamesIn: (folder) => imageWiring.fileNamesIn(folder),
     // The chat pane's settings icon goes to the endpoints and roles, not to the semantic section.
@@ -2651,7 +2661,6 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       insert: (key, index) => assistantWiring.insert(key, index),
       setProfile: (key, profileId) => assistantWiring.setProfile(key, profileId),
     },
-    getKnowledgeAnswerRevision: () => shellState.knowledgeAnswerRevision,
     setConnections: (conns) => {
       setEnvironment(shellState, 'connections', conns);
     },
@@ -2711,10 +2720,6 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     locationForPath: (current, path) =>
       locationForPath(current, path, environment(shellState).homeDirectory),
     activeDirectory,
-    getNavigation: () => shellState.navigation,
-    getWorkspaceController: () => shellState.workspaceController,
-    getOpsController: () => shellState.opsController,
-    getFileTagSummary: () => environment(shellState).fileTagSummary,
     openTagFolder: (tagId) => {
       const name =
         environment(shellState).fileTagSummary.find((row) => row.tag.id === tagId)?.tag.name ?? '';
@@ -3022,37 +3027,67 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   }
 
   const appDialogsContext: AppDialogsContext = {
+    state: () => ({
+      homeDirectory: environment(shellState).homeDirectory,
+      operationCentreVisible: ui(shellState).workspace?.operationCentre.visible === true,
+      operations: panels(shellState).operations,
+      pendingConflict: requests(shellState).pendingConflict,
+      connections: environment(shellState).connections,
+      connectionsManagerOpen: isOverlayOpen(shellState, 'connectionsManager'),
+      findFilesOpen: panels(shellState).findFilesOpen,
+      findFilesRoot: panels(shellState).findFilesRoot,
+      findFilesError: panels(shellState).findFilesError,
+      findFilesSearchPending: shellState.pendingFindFilesStarts > 0,
+      closeTabConfirmation: requests(shellState).closeTabConfirmation,
+      dialogs: shellState.dialogs,
+      operationConfirmation: requests(shellState).operationConfirmation,
+      permanentDeleteRequest: requests(shellState).permanentDelete,
+      formatSettings: ui(shellState).currentEntryFormatSettings,
+      findFilesController: shellState.findFilesController,
+      tabController: shellState.tabController,
+      opsController: shellState.rawOpsController,
+      activeDirectoryLocation: activeDirectory()?.location,
+      get activeEntries() {
+        const active = activeDirectory();
+        return active === undefined
+          ? []
+          : (shellState.directories.get(activeTabKey(active.paneId))?.entries ?? []);
+      },
+      get cursorEntry() {
+        const active = activeDirectory();
+        if (active === undefined) return undefined;
+        const key = activeTabKey(active.paneId);
+        const cursorId = shellState.selections.get(key)?.cursorEntryId;
+        return shellState.directories.get(key)?.entries.find((entry) => entry.id === cursorId);
+      },
+      activePaneId: activeDirectory()?.paneId,
+      focusPane: shellState.focusPane,
+      settings: ui(shellState).currentSettings,
+      workspaceId: ui(shellState).workspace?.id,
+      finderTagsLoader: shellState.finderTagsLoader,
+      runtimeCapabilities: ui(shellState).runtimeCapabilities,
+      interruptedTransfers: panels(shellState).interruptedTransfers,
+      interruptedTransferBusyId: panels(shellState).interruptedTransferBusyId,
+      interruptedTransferError: panels(shellState).interruptedTransferError,
+    }),
     reloadViewersOf,
     resolveArchiveEditPrompt: (choice) => void resolveArchiveEditPrompt(choice),
-    getHomeDirectory: () => environment(shellState).homeDirectory,
-    getOperationCentreVisible: () => ui(shellState).workspace?.operationCentre.visible === true,
     toggleOperationCentre: opsWiring.toggleOperationCentre,
-    getOperations: () => panels(shellState).operations,
     setOperations: (next) => {
       setPanel(shellState, 'operations', next);
     },
-    getPendingConflict: () => requests(shellState).pendingConflict,
     setPendingConflict: (conflict) => {
       setRequest(shellState, 'pendingConflict', conflict);
     },
-    getConnections: () => environment(shellState).connections,
     setConnections: (conns) => {
       setEnvironment(shellState, 'connections', conns);
     },
-    getConnectionsManagerOpen: () => isOverlayOpen(shellState, 'connectionsManager'),
     setConnectionsManagerOpen: (open) => {
       setOverlay(shellState, 'connectionsManager', open);
     },
-    getFindFilesOpen: () => panels(shellState).findFilesOpen,
-    getFindFilesRoot: () => panels(shellState).findFilesRoot,
-    getFindFilesError: () => panels(shellState).findFilesError,
-    getFindFilesSearchPending: () => shellState.pendingFindFilesStarts > 0,
-    getCloseTabConfirmation: () => requests(shellState).closeTabConfirmation,
     setCloseTabConfirmation: (conf) => {
       setRequest(shellState, 'closeTabConfirmation', conf);
     },
-    getDialogs: () => shellState.dialogs,
-    getOperationConfirmation: () => requests(shellState).operationConfirmation,
     resolveOperationConfirmation: (decision) => {
       const settle = shellState.settleOperationConfirmation;
       shellState.settleOperationConfirmation = undefined;
@@ -3060,7 +3095,6 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       settle?.(decision);
       m.redraw();
     },
-    getPermanentDeleteRequest: () => requests(shellState).permanentDelete,
     resolvePermanentDeleteRequest: (confirmed) => {
       const settle = shellState.settlePermanentDelete;
       shellState.settlePermanentDelete = undefined;
@@ -3068,34 +3102,12 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       settle?.(confirmed);
       m.redraw();
     },
-    getFormatSettings: () => ui(shellState).currentEntryFormatSettings,
-    getFindFilesController: () => shellState.findFilesController,
-    getTabController: () => shellState.tabController,
-    getOpsController: () => shellState.rawOpsController,
     openChangeAttributes: dialogWiring.openChangeAttributes,
-    getActiveDirectoryLocation: () => activeDirectory()?.location,
-    getActiveEntries: () => {
-      const active = activeDirectory();
-      return active === undefined
-        ? []
-        : (shellState.directories.get(activeTabKey(active.paneId))?.entries ?? []);
-    },
-    getCursorEntry: () => {
-      const active = activeDirectory();
-      if (active === undefined) return undefined;
-      const key = activeTabKey(active.paneId);
-      const cursorId = shellState.selections.get(key)?.cursorEntryId;
-      return shellState.directories.get(key)?.entries.find((entry) => entry.id === cursorId);
-    },
-    getActivePaneId: () => activeDirectory()?.paneId,
     navigateActiveLocation: async (location, preferredCursorName) => {
       const paneId = activeDirectory()?.paneId;
       if (paneId !== undefined)
         await shellState.navigation.navigate(paneId, location, preferredCursorName);
     },
-    getFocusPane: () => shellState.focusPane,
-    getSettings: () => ui(shellState).currentSettings,
-    getWorkspaceId: () => ui(shellState).workspace?.id,
     updateSettings: (update) => updateLocationSettings(shellState.client, update),
     includeCurrentSemanticFolder: (workspaceId, location) => {
       setRequest(shellState, 'semanticEnrolmentRequest', { workspaceId, location });
@@ -3119,20 +3131,15 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       })();
     },
     openAssistant: (paneId) => void assistantWiring.openAssistant(paneId),
-    getFinderTagsLoader: () => shellState.finderTagsLoader,
     openColorTagsDialog: (entries) => void colorTagsWiring.open(entries),
     toggleColorTag: (tagId) => colorTagsWiring.toggle(tagId),
     createColorTag: (name, color) => colorTagsWiring.create(name, color),
     updateColorTag: (tagId, name, color) => colorTagsWiring.update(tagId, name, color),
     deleteColorTag: (tagId) => colorTagsWiring.remove(tagId),
-    getRuntimeCapabilities: () => ui(shellState).runtimeCapabilities,
     cancelAutoDismiss: opsWiring.cancelAutoDismiss,
     rememberDismissedOperation: opsWiring.rememberDismissedOperation,
     hasDismissedOperations: () => panels(shellState).dismissedOperationIds.size > 0,
     showAllOperations: opsWiring.showAllOperations,
-    getInterruptedTransfers: () => panels(shellState).interruptedTransfers,
-    getInterruptedTransferBusyId: () => panels(shellState).interruptedTransferBusyId,
-    getInterruptedTransferError: () => panels(shellState).interruptedTransferError,
     restartInterruptedTransfer: opsWiring.restartInterruptedTransfer,
     discardInterruptedTransfer: opsWiring.discardInterruptedTransfer,
     refetchAffectedPanes,
