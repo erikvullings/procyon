@@ -13,22 +13,51 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
 use crate::redact::redact_secrets;
-use crate::{Message, ToolCallRecord, TurnHost};
+use crate::{Message, TokenUsage, ToolCallRecord, TurnHost};
 
-/// The file format version; a cassette of another version is an error, not a guess.
-pub const CASSETTE_VERSION: u32 = 1;
+/// The file format version written. Version 1 (turn-level exchanges only) is still read; a
+/// cassette of any other version is an error, not a guess.
+pub const CASSETTE_VERSION: u32 = 2;
+
+/// The oldest version [`Cassette::from_json`] reads.
+const OLDEST_VERSION: u64 = 1;
 
 /// Longest excerpt of a differing message quoted in a mismatch.
 const EXCERPT_CHARS: usize = 120;
 
 /// One model request and its reply.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Exchange {
     /// The conversation the model was sent.
     pub messages: Vec<Message>,
     /// The reply as the host received it; native tool calls are written back into it as `TOOL`
     /// lines, so one string covers both calling modes.
     pub reply: String,
+    /// Version 2, model-call cassettes: the model role the request was for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    /// Version 2: the system prompt this request carried.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub system_prompt: Option<String>,
+    /// Version 2: the tool list this request carried, when it had one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<serde_json::Value>,
+    /// Version 2: the tokens the provider reported for the call.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<TokenUsage>,
+}
+
+/// What one model call sent, as a replay looks it up.
+#[derive(Debug, Clone, Copy)]
+pub struct RequestKey<'a> {
+    /// The model role.
+    pub role: &'a str,
+    /// The system prompt.
+    pub system_prompt: &'a str,
+    /// The tool list, `None` for a request without tools.
+    pub tools: Option<&'a serde_json::Value>,
+    /// The conversation sent.
+    pub messages: &'a [Message],
 }
 
 /// A recorded run: everything sent besides the messages, and every exchange in order.
@@ -42,13 +71,22 @@ pub struct Cassette {
     pub prompt: String,
     /// The exchanges, oldest first.
     pub exchanges: Vec<Exchange>,
+    /// Version 2: whether the recorded endpoint called tools natively, so a replay builds the same
+    /// requests.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native_tools: Option<bool>,
+    /// Version 2: the context window the recorded model had.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context_window: Option<u32>,
 }
 
 /// Why a cassette could not be written or read.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum CassetteError {
     /// The file is of a version this build does not read.
-    #[error("cassette version {found} is not supported (this build reads version {expected})")]
+    #[error(
+        "cassette version {found} is not supported (this build reads versions 1 to {expected})"
+    )]
     Version {
         /// The version in the file.
         found: u64,
@@ -79,6 +117,8 @@ impl Cassette {
             version: CASSETTE_VERSION,
             prompt: prompt.into(),
             exchanges: Vec::new(),
+            native_tools: None,
+            context_window: None,
         }
     }
 
@@ -108,7 +148,7 @@ impl Cassette {
             .get("version")
             .and_then(serde_json::Value::as_u64)
             .ok_or_else(|| CassetteError::Invalid("no version field".to_owned()))?;
-        if found != u64::from(CASSETTE_VERSION) {
+        if !(OLDEST_VERSION..=u64::from(CASSETTE_VERSION)).contains(&found) {
             return Err(CassetteError::Version {
                 found,
                 expected: CASSETTE_VERSION,
@@ -161,6 +201,85 @@ impl Cassette {
                 )
             })
     }
+
+    /// The first unused exchange that sent exactly `key`, in any order. When there is none, why:
+    /// where the closest recorded request of that role first differs, with an excerpt.
+    pub fn find_call(&self, used: &[bool], key: &RequestKey<'_>) -> Result<usize, String> {
+        let of_role: Vec<usize> = self
+            .exchanges
+            .iter()
+            .enumerate()
+            .filter(|(_, exchange)| exchange.role.as_deref() == Some(key.role))
+            .map(|(index, _)| index)
+            .collect();
+        if of_role.is_empty() {
+            return Err(format!("no exchange of role {} was recorded", key.role));
+        }
+        let is_used = |index: usize| used.get(index).copied().unwrap_or(false);
+        let same = |index: usize| call_difference(&self.exchanges[index], key).is_none();
+        if let Some(&index) = of_role
+            .iter()
+            .find(|&&index| !is_used(index) && same(index))
+        {
+            return Ok(index);
+        }
+        if let Some(&index) = of_role.iter().find(|&&index| same(index)) {
+            return Err(format!(
+                "every recorded exchange was used (this request matches exchange {index}, \
+                 which was already replayed)"
+            ));
+        }
+        let unused = || of_role.iter().copied().filter(|&index| !is_used(index));
+        // The closest candidate: an unused one with the same system prompt, then any unused one.
+        let closest = unused()
+            .find(|&index| {
+                self.exchanges[index].system_prompt.as_deref() == Some(key.system_prompt)
+            })
+            .or_else(|| unused().next())
+            .unwrap_or(of_role[0]);
+        let detail = call_difference(&self.exchanges[closest], key).unwrap_or_default();
+        Err(format!(
+            "no recorded exchange matches this request; closest is exchange {closest}: {detail}"
+        ))
+    }
+}
+
+/// Where `key` first differs from what `exchange` recorded.
+fn call_difference(exchange: &Exchange, key: &RequestKey<'_>) -> Option<String> {
+    let recorded_system = exchange.system_prompt.as_deref().unwrap_or_default();
+    if recorded_system != key.system_prompt {
+        return Some(format!(
+            "the system prompt changed (recorded {}, sent {})",
+            excerpt(recorded_system),
+            excerpt(key.system_prompt)
+        ));
+    }
+    if exchange.tools.as_ref() != key.tools {
+        return Some(format!(
+            "the tool list changed (recorded {}, sent {})",
+            excerpt(&format!("{:?}", exchange.tools)),
+            excerpt(&format!("{:?}", key.tools))
+        ));
+    }
+    if exchange.messages.len() != key.messages.len() {
+        return Some(format!(
+            "{} messages were recorded, {} are sent",
+            exchange.messages.len(),
+            key.messages.len()
+        ));
+    }
+    exchange
+        .messages
+        .iter()
+        .zip(key.messages)
+        .position(|(recorded, sent)| recorded != sent)
+        .map(|position| {
+            format!(
+                "message {position} changed (recorded {}, sent {})",
+                excerpt(&format!("{:?}", exchange.messages[position])),
+                excerpt(&format!("{:?}", key.messages[position]))
+            )
+        })
 }
 
 fn excerpt(text: &str) -> String {
@@ -222,6 +341,7 @@ impl<H: TurnHost> TurnHost for Recorder<H> {
         self.cassette.exchanges.push(Exchange {
             messages: self.messages.clone(),
             reply: reply.clone(),
+            ..Exchange::default()
         });
         Ok(reply)
     }

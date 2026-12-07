@@ -8,7 +8,7 @@
 //! text file the person approved, and the diff they saw is its record.
 
 use fm_agent::{
-    EditMatch, EditRequest, FileChange, MAX_EDITED_FILE_BYTES, apply_edits, fingerprint,
+    CallOutcome, EditMatch, EditRequest, FileChange, MAX_EDITED_FILE_BYTES, fingerprint, try_edits,
 };
 use fm_domain::{EntryId, Location};
 use fm_vfs::{EntryRef, ProviderRegistry, WriteOptions};
@@ -32,7 +32,46 @@ pub(crate) struct PendingEdit {
     pub(crate) change: FileChange,
 }
 
+/// Why an edit could not be worked out: the text for the model, and how the host classifies it
+/// (task 0412).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct PrepareError {
+    /// How the call is reported.
+    pub(crate) outcome: CallOutcome,
+    /// The text for the model.
+    pub(crate) message: String,
+}
+
+impl PrepareError {
+    fn failed(message: impl Into<String>) -> Self {
+        Self {
+            outcome: CallOutcome::Failed,
+            message: message.into(),
+        }
+    }
+}
+
+impl From<fm_agent::EditsError> for PrepareError {
+    fn from(error: fm_agent::EditsError) -> Self {
+        Self {
+            outcome: error.outcome(),
+            message: error.to_string(),
+        }
+    }
+}
+
+impl From<String> for PrepareError {
+    fn from(message: String) -> Self {
+        Self::failed(message)
+    }
+}
+
 impl PendingEdit {
+    /// How the edits matched; `None` when the whole text was replaced.
+    pub(crate) fn tier(&self) -> Option<EditMatch> {
+        self.tier
+    }
+
     /// The line for the person once it is written.
     pub(crate) fn step(&self) -> String {
         format!(
@@ -76,25 +115,27 @@ pub(crate) async fn prepare(
     providers: &ProviderRegistry,
     path: &str,
     new: NewText<'_>,
-) -> Result<PendingEdit, String> {
+) -> Result<PendingEdit, PrepareError> {
     if is_document(path) {
-        return Err(format!(
+        return Err(PrepareError::failed(format!(
             "{path} is a document the assistant reads by conversion; it cannot be edited."
-        ));
+        )));
     }
-    let host = host.ok_or_else(|| "the working folder cannot be reached.".to_owned())?;
+    let host = host.ok_or_else(|| PrepareError::failed("the working folder cannot be reached."))?;
     let location = host
         .document_location(providers, path)
         .await
-        .map_err(|error| error.to_string())?;
+        .map_err(|error| PrepareError::failed(error.to_string()))?;
     let before = read_text(providers, &location, path).await?;
     let (after, tier, edits) = match new {
         NewText::Edits(edits) => {
-            let (after, tier) = apply_edits(&before, edits)?;
+            let (after, tier) = try_edits(&before, edits)?;
             (after, Some(tier), edits.len())
         }
         NewText::Whole(text) if text == before => {
-            return Err(format!("{path} already has exactly this text."));
+            return Err(PrepareError::failed(format!(
+                "{path} already has exactly this text."
+            )));
         }
         NewText::Whole(text) => (text.to_owned(), None, 0),
     };
@@ -164,4 +205,38 @@ pub(super) async fn read_text(
         ));
     }
     String::from_utf8(bytes).map_err(|_| format!("{path} is not a text file."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn request(old: &str) -> EditRequest {
+        EditRequest {
+            path: "a.txt".to_owned(),
+            old_text: old.to_owned(),
+            new_text: "x".to_owned(),
+            replace_all: false,
+        }
+    }
+
+    #[test]
+    fn a_text_that_is_not_there_and_one_that_is_everywhere_are_classified() {
+        let missing = try_edits("alpha", &[request("beta")]).unwrap_err();
+        assert_eq!(
+            PrepareError::from(missing).outcome,
+            CallOutcome::EditNoMatch
+        );
+        let twice = try_edits("ab ab", &[request("ab")]).unwrap_err();
+        let twice = PrepareError::from(twice);
+        assert_eq!(twice.outcome, CallOutcome::EditAmbiguous);
+        assert!(twice.message.contains("occurs 2 times"));
+    }
+
+    #[test]
+    fn a_failing_edit_of_several_names_its_position() {
+        let error =
+            try_edits("one", &[request("one"), request("three")]).map_err(PrepareError::from);
+        assert!(error.unwrap_err().message.starts_with("edit 2 of 2:"));
+    }
 }

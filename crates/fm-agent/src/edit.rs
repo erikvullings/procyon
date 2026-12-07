@@ -6,7 +6,7 @@
 
 use async_trait::async_trait;
 use schemars::JsonSchema;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::footprint::Footprint;
@@ -60,6 +60,18 @@ pub enum EditError {
     Unchanged,
 }
 
+impl EditError {
+    /// How a call that failed with this error is classified (task 0412).
+    #[must_use]
+    pub fn outcome(&self) -> crate::CallOutcome {
+        match self {
+            Self::NotFound { .. } => crate::CallOutcome::EditNoMatch,
+            Self::Ambiguous { .. } => crate::CallOutcome::EditAmbiguous,
+            Self::Unchanged => crate::CallOutcome::Failed,
+        }
+    }
+}
+
 fn closest_hint(closest: Option<&(usize, String)>) -> String {
     closest.map_or_else(String::new, |(line, text)| {
         format!(" The closest line is {line}: {text}")
@@ -67,7 +79,8 @@ fn closest_hint(closest: Option<&(usize, String)>) -> String {
 }
 
 /// The tier that matched the requested text.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum EditMatch {
     /// Verbatim replacement.
     Exact,
@@ -395,20 +408,61 @@ fn check_edit_sizes(old_text: &str, new_text: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Why a list of edits could not be applied: which edit failed, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EditsError {
+    /// The 0-based position of the edit that failed.
+    pub index: usize,
+    /// How many edits were asked for.
+    pub count: usize,
+    /// Why that edit failed.
+    pub error: EditError,
+}
+
+impl std::fmt::Display for EditsError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.count {
+            1 => write!(formatter, "{}", self.error),
+            count => write!(
+                formatter,
+                "edit {} of {count}: {}",
+                self.index + 1,
+                self.error
+            ),
+        }
+    }
+}
+
+impl std::error::Error for EditsError {}
+
+impl EditsError {
+    /// How a call that failed with this error is classified (task 0412).
+    #[must_use]
+    pub fn outcome(&self) -> crate::CallOutcome {
+        self.error.outcome()
+    }
+}
+
 /// Applies `edits` one after the other to `content`; the first that fails stops them all, so the
 /// file is changed by all of them or by none (task 0393). The error names the edit, counted from 1.
-pub fn apply_edits(content: &str, edits: &[EditRequest]) -> Result<(String, EditMatch), String> {
+pub fn try_edits(content: &str, edits: &[EditRequest]) -> Result<(String, EditMatch), EditsError> {
     let mut text = content.to_owned();
     let mut loosest = EditMatch::Exact;
     for (index, edit) in edits.iter().enumerate() {
-        let (next, tier) = match_edit(&text, edit).map_err(|error| match edits.len() {
-            1 => error.to_string(),
-            count => format!("edit {} of {count}: {error}", index + 1),
+        let (next, tier) = match_edit(&text, edit).map_err(|error| EditsError {
+            index,
+            count: edits.len(),
+            error,
         })?;
         text = next;
         loosest = loosest.max(tier);
     }
     Ok((text, loosest))
+}
+
+/// [`try_edits`] with the failure worded for the model.
+pub fn apply_edits(content: &str, edits: &[EditRequest]) -> Result<(String, EditMatch), String> {
+    try_edits(content, edits).map_err(|error| error.to_string())
 }
 
 /// One replacement of a `multi_edit` call.

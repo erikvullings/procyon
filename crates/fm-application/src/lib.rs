@@ -29,6 +29,7 @@ mod service;
 mod service_config;
 mod settings;
 pub mod workspace;
+pub use agent::headless;
 pub use agent::image_generation;
 pub use agent::image_generation_transport;
 pub use agent::llm_profiles;

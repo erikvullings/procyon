@@ -6,8 +6,8 @@
 
 use async_trait::async_trait;
 use fm_agent::{
-    ApprovalKind, EditRequest, FileApproval, FileChange, FileChanges, ToolContext, ToolOutput,
-    redact_secrets,
+    ApprovalKind, CallOutcome, EditRequest, FileApproval, FileChange, FileChanges, ToolContext,
+    ToolOutput, redact_secrets,
 };
 use fm_transport_dto::{FileApprovalDecisionDto, FileApprovalDto, FileApprovalKindDto};
 use fm_vfs::ProviderRegistry;
@@ -286,11 +286,18 @@ impl<'a> FolderChanges<'a> {
                      their next message.",
                     pending.path
                 ),
-            );
+            )
+            .with_kind(CallOutcome::Declined);
         }
         match edit::apply(self.providers, pending).await {
-            Ok(()) => ToolOutput::new(pending.step(), pending.result())
-                .with_change(pending.change.clone()),
+            Ok(()) => {
+                let output = ToolOutput::new(pending.step(), pending.result())
+                    .with_change(pending.change.clone());
+                match pending.tier() {
+                    Some(tier) => output.with_edit_tier(tier),
+                    None => output,
+                }
+            }
             Err(error) => ToolOutput::error(format!("Could not edit {}", pending.path), error),
         }
     }
@@ -302,7 +309,11 @@ impl FileChanges for FolderChanges<'_> {
         let new = NewText::Edits(std::slice::from_ref(&request));
         match edit::prepare(self.host, self.providers, &request.path, new).await {
             Ok(pending) => self.write_edit(ctx, &pending).await,
-            Err(error) => ToolOutput::error(format!("Could not edit {}", request.path), error),
+            Err(error) => ToolOutput::error_of(
+                error.outcome,
+                format!("Could not edit {}", request.path),
+                error.message,
+            ),
         }
     }
 
@@ -314,7 +325,11 @@ impl FileChanges for FolderChanges<'_> {
     ) -> ToolOutput {
         match edit::prepare(self.host, self.providers, path, NewText::Edits(&edits)).await {
             Ok(pending) => self.write_edit(ctx, &pending).await,
-            Err(error) => ToolOutput::error(format!("Could not edit {path}"), error),
+            Err(error) => ToolOutput::error_of(
+                error.outcome,
+                format!("Could not edit {path}"),
+                error.message,
+            ),
         }
     }
 
@@ -333,7 +348,7 @@ impl FileChanges for FolderChanges<'_> {
         let text = redact_secrets(content);
         match edit::prepare(self.host, self.providers, path, NewText::Whole(&text)).await {
             Ok(pending) => self.write_edit(ctx, &pending).await,
-            Err(error) => ToolOutput::error(step, error),
+            Err(error) => ToolOutput::error_of(error.outcome, step, error.message),
         }
     }
 
@@ -374,7 +389,8 @@ impl FolderChanges<'_> {
                 format!("Declined creating {name}"),
                 "The person declined to create files. Do not try again. Stop and wait for their \
                  next message.",
-            );
+            )
+            .with_kind(CallOutcome::Declined);
         }
         let mut reserved = false;
         self.grants

@@ -291,7 +291,7 @@ fn saved_exchanges(mut exchanges: Vec<Message>) -> Vec<Message> {
 }
 
 /// The chat's side of a turn: the chat role, the conversation, and this answer's tool exchanges.
-struct ChatTurn<'a, G> {
+pub(crate) struct ChatTurn<'a, G> {
     generator: &'a G,
     system_prompt: String,
     /// The conversation up to the person's question; always sent whole.
@@ -307,7 +307,30 @@ struct ChatTurn<'a, G> {
     usage: Option<fm_agent::TokenUsage>,
 }
 
-impl<G> ChatTurn<'_, G> {
+impl<'a, G> ChatTurn<'a, G> {
+    /// A turn that asks the chat role about `conversation` (the question, rendered however the
+    /// host words it), with no images and the thinking left to the endpoint.
+    pub(crate) fn new(
+        generator: &'a G,
+        system_prompt: String,
+        conversation: String,
+        (calling, tools): (ToolCalling, Vec<ToolSpec>),
+        cancellation: &'a CancellationToken,
+    ) -> Self {
+        Self {
+            generator,
+            system_prompt,
+            conversation,
+            exchanges: Vec::new(),
+            calling,
+            tools,
+            images: Vec::new(),
+            thinking: ThinkingRequest::Background,
+            cancellation,
+            usage: None,
+        }
+    }
+
     /// The conversation and as many of the newest exchanges as fit: whole replies with their
     /// results, the oldest left out first with a note.
     fn messages(&self) -> Vec<Message> {

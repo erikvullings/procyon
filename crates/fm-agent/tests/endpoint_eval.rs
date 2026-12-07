@@ -7,10 +7,10 @@ use std::process::{Command, Stdio};
 
 use async_trait::async_trait;
 use fm_agent::{
-    Cassette, CassetteError, EditFile, EditRequest, FileChanges, FileTools, Message, ModelProfile,
-    NoteProposal, Recorder, SkillCatalogue, ToolCallRecord, ToolCalling, ToolContext, ToolOutput,
-    TurnEnd, TurnHost, TurnOptions, Typed, compose_system_prompt, match_edit, read_only_registry,
-    repair_tool_arguments, run_turn, tool_call_line,
+    CallOutcome, Cassette, CassetteError, EditFile, EditRequest, FileChanges, FileTools, Message,
+    ModelProfile, NoteProposal, Recorder, SkillCatalogue, ToolCallRecord, ToolCalling, ToolContext,
+    ToolOutput, TurnEnd, TurnEvent, TurnHost, TurnOptions, Typed, compose_system_prompt,
+    match_edit, read_only_registry, repair_tool_arguments, run_turn, tool_call_line,
 };
 use serde_json::{Value, json};
 
@@ -24,20 +24,18 @@ impl From<NoteProposal> for Approval {
     }
 }
 
-/// Applies edits to `fixture.txt` only, as the edit task allows, counting what goes wrong.
+/// Applies edits to `fixture.txt` only, as the edit task allows. What goes wrong is reported as a
+/// typed outcome, which the eval counts from the loop's events.
 struct FixtureChanges {
     path: PathBuf,
-    scope_errors: std::sync::atomic::AtomicUsize,
-    match_errors: std::sync::atomic::AtomicUsize,
 }
 
 #[async_trait]
 impl FileChanges for FixtureChanges {
     async fn edit(&self, _: &ToolContext<'_>, request: EditRequest) -> ToolOutput {
-        use std::sync::atomic::Ordering::SeqCst;
         if request.path != "fixture.txt" {
-            self.scope_errors.fetch_add(1, SeqCst);
-            return ToolOutput::error(
+            return ToolOutput::error_of(
+                CallOutcome::Denied,
                 "Edit",
                 "edits are allowed only on fixture.txt during the edit task.",
             );
@@ -47,11 +45,13 @@ impl FileChanges for FixtureChanges {
             Ok((edited, tier)) => {
                 std::fs::write(&self.path, edited).expect("fixture file");
                 ToolOutput::new("Edited", format!("Edited fixture.txt (matched {tier})."))
+                    .with_edit_tier(tier)
             }
-            Err(error) => {
-                self.match_errors.fetch_add(1, SeqCst);
-                ToolOutput::error("Edit", format!("Could not edit fixture.txt: {error}"))
-            }
+            Err(error) => ToolOutput::error_of(
+                error.outcome(),
+                "Edit",
+                format!("Could not edit fixture.txt: {error}"),
+            ),
         }
     }
 
@@ -94,7 +94,6 @@ struct Endpoint<'a> {
     body: Value,
     messages: Vec<Value>,
     rounds: usize,
-    failed: BTreeMap<&'static str, usize>,
 }
 
 #[async_trait]
@@ -180,20 +179,6 @@ impl TurnHost for Endpoint<'_> {
     }
 
     fn push_result(&mut self, call: &ToolCallRecord, text: &str) {
-        let cause = if text.starts_with("Error: invalid arguments") {
-            Some("invalid_arguments")
-        } else if text.starts_with("Error: unknown tool") {
-            Some("unknown_tool")
-        } else if text.starts_with("Error:") {
-            Some("tool_error")
-        } else if text == fm_agent::NOT_RUN_RESULT {
-            Some("skipped")
-        } else {
-            None
-        };
-        if let Some(cause) = cause {
-            *self.failed.entry(cause).or_default() += 1;
-        }
         self.messages
             .push(json!({"role": "tool", "tool_call_id": call.id, "content": text}));
     }
@@ -275,11 +260,7 @@ async fn endpoint_eval() {
             let files = Fixture(dir.path().to_owned());
             let path = dir.path().join("fixture.txt");
             std::fs::write(&path, &content).unwrap();
-            let changes = FixtureChanges {
-                path: path.clone(),
-                scope_errors: Default::default(),
-                match_errors: Default::default(),
-            };
+            let changes = FixtureChanges { path: path.clone() };
             let context = ToolContext {
                 files: Some(&files),
                 changes: Some(&changes),
@@ -306,13 +287,14 @@ async fn endpoint_eval() {
                         json!({"role": "user", "content": question}),
                     ],
                     rounds: 0,
-                    failed: BTreeMap::new(),
                 },
                 // The native tool list travels beside the messages, so it is part of what a replay
                 // must find unchanged.
                 format!("{prompt}\n\nNative tools: {}", json!(tools)),
                 vec![Message::User(question.to_owned())],
             );
+            // How each call ended, by the loop's typed outcome (task 0412), not by result text.
+            let mut failed: BTreeMap<&'static str, usize> = BTreeMap::new();
             let success = 'run: {
                 let remaining = options.max_steps.saturating_sub(host.inner().rounds);
                 if remaining == 0 {
@@ -327,7 +309,13 @@ async fn endpoint_eval() {
                     &registry,
                     &context,
                     &remaining_options,
-                    &mut |_| {},
+                    &mut |event| {
+                        if let TurnEvent::Call(report) = event
+                            && !report.outcome.is_ok()
+                        {
+                            *failed.entry(report.outcome.as_str()).or_default() += 1;
+                        }
+                    },
                 )
                 .await;
                 match end {
@@ -343,10 +331,6 @@ async fn endpoint_eval() {
                     Ok(TurnEnd::Answer(_)) => {
                         break 'run std::fs::read_to_string(&path).unwrap() == expected;
                     }
-                    Ok(TurnEnd::LoopStopped(_)) => {
-                        *host.inner_mut().failed.entry("repeat_limit").or_default() += 1;
-                        break 'run false;
-                    }
                     Err(error) => {
                         eprintln!("{} {name}: {error}", host.inner().model);
                         endpoint_available = false;
@@ -359,29 +343,10 @@ async fn endpoint_eval() {
             total_rounds += host.inner().rounds;
             successes += usize::from(success);
             println!(
-                "{model} {name} success={success} rounds={} failed_calls={:?}",
-                host.inner().rounds,
-                host.inner().failed
+                "{model} {name} success={success} rounds={} failed_calls={failed:?}",
+                host.inner().rounds
             );
-            for (cause, count) in [
-                (
-                    "edit_scope",
-                    changes
-                        .scope_errors
-                        .load(std::sync::atomic::Ordering::SeqCst),
-                ),
-                (
-                    "edit_match",
-                    changes
-                        .match_errors
-                        .load(std::sync::atomic::Ordering::SeqCst),
-                ),
-            ] {
-                if count > 0 {
-                    *host.inner_mut().failed.entry(cause).or_default() += count;
-                }
-            }
-            for (cause, count) in std::mem::take(&mut host.inner_mut().failed) {
+            for (cause, count) in failed {
                 *failures.entry(cause).or_insert(0) += count;
             }
         }

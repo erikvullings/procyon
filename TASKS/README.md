@@ -669,3 +669,12 @@ nothing is churning there yet).
 - [x] 0405 Absorb the turn shell into `AgentSession::run` *(backend, agent, medium — one event mapper and neutral turn result instead of two ~150-line host shells; a third host, the CLI, inherits it; needs 0381, 0401)*
 - [x] 0406 Compaction: one "summarised N messages" wording and count *(backend, agent, low — what 0402 left; needs 0402)*
 - [x] 0407 Local-server discovery through the probe transport seam *(backend, llm, low — `detect()` stops building its own reqwest client, so it is testable with the existing fake)*
+
+### Architecture review follow-ups (2026-12-06, tasks 0412–0421)
+
+From the third architecture review (backend, frontend and fm-agent separately, with benchmarking
+against Pi and OpenCode in mind). Agent track first: it makes the harness measurable.
+
+- [x] 0412 Typed tool-call outcome and a neutral trajectory *(backend, agent, medium — `CallOutcome`/`TurnEvent::Call` beside the step line, `trajectory` module with JSONL and ATIF v1.8 export (not run through Harbor's validator); eval classifies by outcome; needs 0398, 0405)*
+- [x] 0413 HeadlessAgent capability in fm-application *(backend, agent, cli, medium — `run_headless_agent` over the shared session: ephemeral endpoint, limits, auto-approve, trajectory; `fm-cli agent` is flag parsing and no longer rewrites saved settings; needs 0399, 0412)*
+- [x] 0414 Record and replay a whole agent session at the model-call seam *(backend, agent, cli, medium — recording/replaying `ChatGenerator`, cassette v2, side calls included; `fm-cli agent --record/--replay`; needs 0366, 0413)*

@@ -403,6 +403,10 @@ impl<I> AgentTool<I> for UnknownTool {
         crate::policy::ToolClass::Read
     }
     async fn run(&self, _ctx: &crate::ToolContext<'_>, _args: Value) -> crate::ToolOutcome<I> {
-        crate::ToolOutcome::error("Could not call tool", &self.0)
+        crate::ToolOutcome::error_of(
+            crate::CallOutcome::UnknownTool,
+            "Could not call tool",
+            &self.0,
+        )
     }
 }

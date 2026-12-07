@@ -80,6 +80,7 @@ mod hooks;
 mod instructions;
 mod message;
 mod notes;
+mod outcome;
 mod output;
 mod packs;
 mod paths;
@@ -99,12 +100,14 @@ mod summarize;
 mod text;
 mod tool;
 mod tools;
+mod trajectory;
 mod turn;
 mod usage;
 mod web;
 
 pub use self::cassette::{
     CASSETTE_VERSION, Cassette, CassetteError, Exchange, Recorder, ReplayError, ReplayHost,
+    RequestKey,
 };
 pub use self::change::{FileChange, fingerprint};
 pub use self::checkpoint::{
@@ -119,8 +122,9 @@ pub use self::compact::{
 };
 pub use self::custom::{CustomEntry, CustomKind, MAX_CUSTOM_BYTES, discover_custom};
 pub use self::edit::{
-    EditError, EditFile, EditMatch, EditRequest, MAX_EDIT_TEXT_BYTES, MAX_EDITED_FILE_BYTES,
-    MAX_EDITS_PER_CALL, MultiEdit, apply_edit, apply_edits, match_edit,
+    EditError, EditFile, EditMatch, EditRequest, EditsError, MAX_EDIT_TEXT_BYTES,
+    MAX_EDITED_FILE_BYTES, MAX_EDITS_PER_CALL, MultiEdit, apply_edit, apply_edits, match_edit,
+    try_edits,
 };
 pub use self::exec::{
     CommandRunner, DEFAULT_EXEC_TIMEOUT_SECS, Exec, ExecRequest, MAX_COMMAND_CHARS,
@@ -139,6 +143,7 @@ pub use self::message::{
     Message, NOT_RUN_RESULT, OMITTED_NOTE, ToolCallRecord, fit_messages, render_text,
 };
 pub use self::notes::{NoteKind, NoteProposal, NoteToolCall, NotesAccess};
+pub use self::outcome::{CallOutcome, CallReport};
 pub use self::output::{DEFAULT_OUTPUT_TOOL, OutputHandle, OutputNameTaken, extract_json_object};
 pub use self::packs::{
     ExecPack, FileChangesPack, FilesPack, NotesPack, PackPolicy, PlanPack, RunCommandPack,
@@ -174,6 +179,11 @@ pub use self::tool::{
     SkillDocuments, ToolContext, ToolEffect, ToolOutcome, ToolOutput, Typed, TypedTool, schema_for,
 };
 pub use self::tools::CommandRequest;
+pub use self::trajectory::{
+    ATIF_VERSION, AgentInfo, Atif, AtifAgent, AtifFinalMetrics, AtifMetrics, AtifObservation,
+    AtifResult, AtifStep, AtifToolCall, TimedEvent, Trajectory, TrajectoryEnd, TrajectoryError,
+    TrajectoryEvent, TrajectoryRecorder, TrajectoryTotals,
+};
 pub use self::turn::{
     ContinueNudge, ModelProfile, StructuredEnd, TurnEnd, TurnEvent, TurnHost, TurnOptions,
     announces_more_work, run_structured_turn, run_turn,

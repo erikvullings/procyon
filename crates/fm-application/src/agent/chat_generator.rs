@@ -20,6 +20,12 @@ pub(crate) trait ChatGenerator: Send + Sync {
         false
     }
 
+    /// Why this generator failed in a way the caller cannot see in an error: a replay that was
+    /// sent a request nothing was recorded for. `None` for every real model.
+    fn failure_detail(&self) -> Option<String> {
+        None
+    }
+
     /// The role's model context window in tokens, when known: how much conversation may be sent.
     async fn context_window(&self, _role: LlmRole) -> Option<u32> {
         None

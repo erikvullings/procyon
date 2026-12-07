@@ -209,13 +209,15 @@ async fn a_removed_private_key_block_is_refused_not_missed() {
     ));
 }
 
+mod model_calls;
+
 #[test]
 fn a_cassette_of_another_version_is_a_clear_error() {
     let json = r#"{"version": 99, "prompt": "", "exchanges": []}"#;
     let error = Cassette::from_json(json).unwrap_err();
     assert_eq!(
         error.to_string(),
-        "cassette version 99 is not supported (this build reads version 1)"
+        "cassette version 99 is not supported (this build reads versions 1 to 2)"
     );
 }
 
