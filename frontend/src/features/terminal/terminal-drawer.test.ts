@@ -4,6 +4,7 @@ import type {
   TerminalAgentFilesClient,
   TerminalClient,
 } from '../../api/client/file-manager-client';
+import { MockTerminalClient } from '../../api/client/mock-terminal-client';
 import type { FileApproval, LlmProfile } from '../../models';
 import type { TerminalAssistEvent } from './terminal-assist';
 import {
@@ -53,14 +54,7 @@ describe('TerminalDrawer', () => {
   });
 
   it('renders a terminal location without mixing keyed and unkeyed children', () => {
-    const client: TerminalClient = {
-      open: vi.fn(async () => 'session-1'),
-      write: vi.fn(async () => undefined),
-      resize: vi.fn(async () => undefined),
-      close: vi.fn(async () => true),
-      assist: vi.fn(async () => ({ text: '' })),
-      assistClose: vi.fn(async () => undefined),
-    };
+    const client = new MockTerminalClient();
 
     expect(() =>
       m.mount(root, {
@@ -82,19 +76,13 @@ describe('TerminalDrawer', () => {
       vi.fn(() => ({ matches: false, addListener: vi.fn(), removeListener: vi.fn() })),
     );
     let resolveOpen: ((sessionId: string) => void) | undefined;
-    const client: TerminalClient = {
-      open: vi.fn(
-        () =>
-          new Promise<string>((resolve) => {
-            resolveOpen = resolve;
-          }),
-      ),
-      write: vi.fn(async () => undefined),
-      resize: vi.fn(async () => undefined),
-      close: vi.fn(async () => true),
-      assist: vi.fn(async () => ({ text: '' })),
-      assistClose: vi.fn(async () => undefined),
-    };
+    const client = new MockTerminalClient();
+    const open = vi.spyOn(client, 'open').mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveOpen = resolve;
+        }),
+    );
     const location = { providerId: 'local', uri: 'file:///home' };
     m.mount(root, {
       view: () =>
@@ -110,7 +98,7 @@ describe('TerminalDrawer', () => {
     m.redraw.sync();
     m.redraw.sync();
 
-    expect(client.open).toHaveBeenCalledOnce();
+    expect(open).toHaveBeenCalledOnce();
     resolveOpen?.('session-1');
     vi.unstubAllGlobals();
   });

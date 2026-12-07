@@ -106,13 +106,16 @@ async function callAborted(
   }
 }
 
-/** Methods whose result is deliberately a fallback value rather than an error when cancelled. */
-const SWALLOWS_ABORT: ReadonlySet<string> = new Set([
-  'getFileIcon',
-  'getThumbnail',
-  'getFinderTags',
-  'getSpotlightComment',
-]);
+/**
+ * Methods that resolve with a fallback instead of rejecting when the request fails or is
+ * cancelled. Each is a best-effort decoration lookup: the file list must keep drawing without it.
+ */
+const SWALLOWS_ABORT: Readonly<Record<string, string>> = {
+  getFileIcon: 'icon lookup is cosmetic; a failure or cancel yields no icon',
+  getThumbnail: 'thumbnail lookup is cosmetic; a failure or cancel yields no thumbnail',
+  getFinderTags: 'Finder tags are optional metadata; failure or cancel yields none',
+  getSpotlightComment: 'Spotlight comment is optional metadata; failure or cancel yields none',
+};
 
 describe('every adapter method with a signal honours an already-aborted signal', () => {
   beforeEach(() => {
@@ -147,7 +150,7 @@ describe('every adapter method with a signal honours an already-aborted signal',
       tauriInvoke.mockClear();
       const outcome = await callAborted(client, name);
       if (outcome === 'aborted') aborted += 1;
-      if (outcome === 'resolved' && !SWALLOWS_ABORT.has(name)) resolved.push(name);
+      if (outcome === 'resolved' && !(name in SWALLOWS_ABORT)) resolved.push(name);
       expect(tauriInvoke, `${name} sent a command with an aborted signal`).not.toHaveBeenCalled();
     }
 
@@ -163,13 +166,12 @@ describe('every adapter method with a signal honours an already-aborted signal',
     for (const name of signalMethods(client)) {
       const outcome = await callAborted(client, name);
       if (outcome === 'aborted') aborted += 1;
-      if (outcome === 'resolved' && !SWALLOWS_ABORT.has(name)) resolved.push(name);
+      if (outcome === 'resolved' && !(name in SWALLOWS_ABORT)) resolved.push(name);
     }
 
     expect(aborted).toBeGreaterThan(150);
-    // Methods that do not use the network at all (desktop-only stubs, URL builders) may resolve
-    // or reject for their own reasons; none of the request-making ones may resolve.
-    expect(resolved.length).toBeLessThan(40);
+    // Any other method that resolves despite an aborted signal is a regression, named here.
+    expect(resolved).toEqual([]);
   }, 60_000);
 });
 
