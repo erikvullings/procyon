@@ -20,6 +20,7 @@ import type {
 } from '../models';
 import type { RuntimeKind } from '../utilities/runtime';
 import type {
+  CapabilitiesState,
   ConnectionState,
   DeepReadonly,
   DirectoryState,
@@ -272,4 +273,9 @@ export function cacheContentMatchesPatch(
 /** Opens or closes one shell overlay. */
 export function overlayPatch(id: OverlayId, open: boolean): AppPatch {
   return { overlays: { [id]: open } };
+}
+
+/** Records probed capabilities; only the named fields change. */
+export function capabilitiesPatch(update: Partial<CapabilitiesState>): AppPatch {
+  return { capabilities: update };
 }

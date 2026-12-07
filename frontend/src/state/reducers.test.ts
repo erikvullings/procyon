@@ -11,6 +11,7 @@ import type {
 import { createInitialAppState } from './model';
 import {
   cacheContentMatchesPatch,
+  capabilitiesPatch,
   clipboardPatch,
   connectionPatch,
   deleteClosedTabStackPatch,
@@ -296,5 +297,13 @@ describe('overlay patches', () => {
     const both = applyAppPatches(open, overlayPatch('commandPalette', true));
     const closed = applyAppPatches(both, overlayPatch('about', false));
     expect(closed.overlays).toEqual({ ...initial.overlays, commandPalette: true });
+  });
+});
+
+describe('capabilities patches', () => {
+  it('changes only the named capabilities', () => {
+    const initial = createInitialAppState('mock');
+    const next = applyAppPatches(initial, capabilitiesPatch({ themesAvailable: true }));
+    expect(next.capabilities).toEqual({ ...initial.capabilities, themesAvailable: true });
   });
 });

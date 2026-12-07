@@ -14,6 +14,7 @@ import type {
   Location,
   SaveGeneratedImageResponse,
 } from '../models';
+import { createInitialAppState } from '../state';
 import { createImageWiring, imageFailureKey, imageFailureReason } from './image-wiring';
 import type { ShellState } from './shell-state';
 
@@ -56,8 +57,7 @@ function fakeShell(client: Partial<FileManagerClient>): {
     client: client as FileManagerClient,
     imageByTab: new Map([[entry.key, entry]]),
     imageOpening: false,
-    imageGenerationAvailable: false,
-    imageGenerationChecked: false,
+    appState: createInitialAppState('mock'),
     directories: new Map(),
   } as unknown as ShellState;
   return { shell, entry };
@@ -1054,7 +1054,7 @@ describe('how hard the model works, and what it starts from', () => {
     expect(wiring.imageRoleAvailable(), 'a named model is what makes the pane worth opening').toBe(
       true,
     );
-    expect(shell.imageGenerationChecked).toBe(true);
+    expect(shell.appState?.capabilities.imageGenerationChecked).toBe(true);
 
     // Clearing the role takes the tool away again rather than leaving a pane that cannot work.
     client.listLlmRoles = async () => ({ chat: null, embeddings: null, image: null });

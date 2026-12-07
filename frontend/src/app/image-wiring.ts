@@ -20,6 +20,7 @@ import { dispatchWorkspaceCommand } from '../features/workspace/dispatch-workspa
 import { t } from '../i18n';
 import type { GeneratedImage, ImagePrompt, Location, PaneId } from '../models';
 import { qualityIdOf } from '../models';
+import { capabilities, setCapability } from './capabilities';
 import { activeEditorOf, tabKey } from './shell-helpers';
 import type { ShellState } from './shell-state';
 
@@ -645,19 +646,19 @@ export function createImageWiring(shellState: ShellState, core: ImageWiringCore)
   async function refreshRoles(client: FileManagerClient): Promise<void> {
     try {
       const roles = await client.listLlmRoles();
-      shellState.imageGenerationAvailable = roles.image != null;
+      setCapability(shellState, 'imageGenerationAvailable', roles.image != null);
     } catch {
       // A host that cannot answer says nothing either way; unavailable keeps the pane's own
       // "No image model is set" explanation the last word.
-      shellState.imageGenerationAvailable = false;
+      setCapability(shellState, 'imageGenerationAvailable', false);
     } finally {
-      shellState.imageGenerationChecked = true;
+      setCapability(shellState, 'imageGenerationChecked', true);
       m.redraw();
     }
   }
 
   function imageRoleAvailable(): boolean {
-    return shellState.imageGenerationAvailable;
+    return capabilities(shellState).imageGenerationAvailable;
   }
 
   return {

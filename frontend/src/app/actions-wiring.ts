@@ -27,7 +27,7 @@ import { COMBINE_FILES_ACTION_ID, SPLIT_FILE_ACTION_ID } from '../features/split
 import { SYNC_PROFILES_ACTION_ID } from '../features/sync-profiles/sync-profile-actions';
 import { actionTitle, t } from '../i18n';
 import type { ActionDescriptor } from '../models';
-
+import { capabilities } from './capabilities';
 /** Sets up the actionsWiring feature wiring and returns its functions. */
 import { activeEditorOf } from './shell-helpers';
 import type { ShellState } from './shell-state';
@@ -267,7 +267,7 @@ export function createActionsWiring(shellState: ShellState) {
         contextRequirements: {},
         source: { kind: 'core' },
       },
-      ...(shellState.knowledgeSearchAvailable
+      ...(capabilities(shellState).knowledgeSearchAvailable
         ? [
             {
               id: 'client.searchKnowledge',
@@ -280,7 +280,7 @@ export function createActionsWiring(shellState: ShellState) {
             },
           ]
         : []),
-      ...(shellState.themesAvailable
+      ...(capabilities(shellState).themesAvailable
         ? [
             {
               id: 'client.exploreThemes',
@@ -288,7 +288,9 @@ export function createActionsWiring(shellState: ShellState) {
               description: t('themes', 'openDescription'),
               category: 'tools',
               defaultShortcuts: [],
-              contextRequirements: { featureAvailable: shellState.themesWorkspaceIndexed },
+              contextRequirements: {
+                featureAvailable: capabilities(shellState).themesWorkspaceIndexed,
+              },
               source: { kind: 'core' as const },
             },
           ]
@@ -310,10 +312,12 @@ export function createActionsWiring(shellState: ShellState) {
         category: 'tools',
         defaultShortcuts: [],
         // Without a model of its own the pane can only say so, so the command stays unavailable (0325).
-        contextRequirements: { featureAvailable: shellState.imageGenerationAvailable },
+        contextRequirements: {
+          featureAvailable: capabilities(shellState).imageGenerationAvailable,
+        },
         source: { kind: 'core' as const },
       },
-      ...(shellState.semanticAssistantAvailable
+      ...(capabilities(shellState).semanticAssistantAvailable
         ? [
             {
               id: 'client.semanticAssistant',

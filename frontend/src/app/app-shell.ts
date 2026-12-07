@@ -253,6 +253,7 @@ import { openAcknowledgedJobsChannel } from './acknowledged-jobs-channel';
 import { createActionsWiring } from './actions-wiring';
 import { createAssistantWiring } from './assistant-wiring';
 import { createBasketWiring } from './basket-wiring';
+import { capabilities, setCapability } from './capabilities';
 import { createChatWiring } from './chat-wiring';
 import { buildControllers } from './controller-registry';
 import { createDialogWiring } from './dialogs-wiring';
@@ -1670,9 +1671,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     setPlatform: (p) => {
       shellState.platform = p;
     },
-    getNativeDragOutSupported: () => shellState.nativeDragOutSupported,
+    getNativeDragOutSupported: () => capabilities(shellState).nativeDragOutSupported,
     setNativeDragOutSupported: (v) => {
-      shellState.nativeDragOutSupported = v;
+      setCapability(shellState, 'nativeDragOutSupported', v);
     },
     getUnsubscribeNativeFileDrops: () => shellState.unsubscribeNativeFileDrops,
     setUnsubscribeNativeFileDrops: (fn) => {
@@ -1685,10 +1686,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.nativeDragSourceInternal = v;
     },
     setOpenTerminalSupported: (v) => {
-      shellState.openTerminalSupported = v;
+      setCapability(shellState, 'openTerminalSupported', v);
     },
     setPlatformContextMenuSupported: (v) => {
-      shellState.platformContextMenuSupported = v;
+      setCapability(shellState, 'platformContextMenuSupported', v);
     },
     setNativeIconLoader: (loader) => {
       shellState.nativeIconLoaderSource = loader;
@@ -2453,7 +2454,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     replaceClipboard: (next) => miscWiring.replaceClipboard(next),
     resolvePasteClipboard: miscWiring.resolvePasteClipboard,
     toast: (options) => toast(options),
-    getOpenTerminalSupported: () => shellState.openTerminalSupported,
+    getOpenTerminalSupported: () => capabilities(shellState).openTerminalSupported,
     openCreateDirectory: (location) => shellState.dialogs.openCreateDirectory(location),
     openNewFromTemplate: (location) => openNewFromTemplate(location),
     openFinderTagsDialog: (request) => shellState.dialogs.openFinderTagsDialog(request),
@@ -2477,7 +2478,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     openDocumentHub: () => shellState.findFilesController.openDocumentHub(),
     toggleSyncBrowsing: () => shellState.syncedBrowsing?.toggle(),
     openDocumentSummary: (_paneId, entry) => {
-      if (!shellState.semanticAssistantAvailable) return;
+      if (!capabilities(shellState).semanticAssistantAvailable) return;
       if (shellState.workspace === undefined) return;
       shellState.dialogs.openDocumentSummaryDialog({ workspaceId: shellState.workspace.id, entry });
       m.redraw();
@@ -2528,7 +2529,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     getKeybindingRuntime: () => shellState.keybindingRuntime,
     getRegisteredActions: () => shellState.registeredActions,
     getDraggedLocations: () => shellState.draggedLocations,
-    getNativeDragOutSupported: () => shellState.nativeDragOutSupported,
+    getNativeDragOutSupported: () => capabilities(shellState).nativeDragOutSupported,
     getNativeDropInProgress: () => shellState.nativeDropInProgress,
     getRenameRequest: (paneId) => shellState.renameRequests.get(paneId),
     getLocationEditRequest: (paneId) => shellState.locationEditRequests.get(paneId),
@@ -2700,7 +2701,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     openGalleryEntry: (paneId, entry) =>
       previewWiring.openGalleryEntry(shellState.client, paneId, entry),
     stepGallery: (paneId, delta) => previewWiring.stepGallery(shellState.client, paneId, delta),
-    isDocumentSummaryAvailable: () => shellState.semanticAssistantAvailable,
+    isDocumentSummaryAvailable: () => capabilities(shellState).semanticAssistantAvailable,
     showEntryOnMap: imageMapWiring.showEntryOnMap,
     minifyGeo: (entry) => {
       shellState.minifyGeoRequest = { files: [{ location: entry.location, name: entry.name }] };
@@ -2725,7 +2726,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       m.redraw();
     },
     openDocumentSummary: (_paneId, entry) => {
-      if (!shellState.semanticAssistantAvailable) return;
+      if (!capabilities(shellState).semanticAssistantAvailable) return;
       if (shellState.workspace === undefined) return;
       shellState.dialogs.openDocumentSummaryDialog({ workspaceId: shellState.workspace.id, entry });
       m.redraw();
@@ -3758,24 +3759,28 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             };
           case 'client.searchKnowledge':
             return {
-              label: !shellState.knowledgeSearchChecked
+              label: !capabilities(shellState).knowledgeSearchChecked
                 ? t('knowledgeSearch', 'checkingAvailability')
                 : t(
                     'knowledgeSearch',
-                    shellState.semanticAssistantAvailable ? 'openWithAskTitle' : 'openTitle',
+                    capabilities(shellState).semanticAssistantAvailable
+                      ? 'openWithAskTitle'
+                      : 'openTitle',
                   ),
               tooltip: miscWiring.labelWithShortcut(
-                !shellState.knowledgeSearchChecked
+                !capabilities(shellState).knowledgeSearchChecked
                   ? t('knowledgeSearch', 'checkingAvailability')
                   : t(
                       'knowledgeSearch',
-                      shellState.semanticAssistantAvailable ? 'openWithAskTitle' : 'openTitle',
+                      capabilities(shellState).semanticAssistantAvailable
+                        ? 'openWithAskTitle'
+                        : 'openTitle',
                     ),
                 shortcutFor('client.searchKnowledge'),
               ),
               icon: contentSearchIcon(),
               className: 'fm-knowledge-search-trigger',
-              disabled: !shellState.knowledgeSearchAvailable,
+              disabled: !capabilities(shellState).knowledgeSearchAvailable,
               onclick: knowledgeWiring.openKnowledgeSearch,
             };
           case 'client.exploreThemes':
@@ -3930,21 +3935,29 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               ),
             ];
       const overflowItems: ToolbarOverflowItem[] = [];
-      if (shellState.knowledgeSearchAvailable || !shellState.knowledgeSearchChecked) {
+      if (
+        capabilities(shellState).knowledgeSearchAvailable ||
+        !capabilities(shellState).knowledgeSearchChecked
+      ) {
         overflowItems.push({
           id: 'knowledge-search',
-          label: !shellState.knowledgeSearchChecked
+          label: !capabilities(shellState).knowledgeSearchChecked
             ? t('knowledgeSearch', 'checkingAvailability')
             : t(
                 'knowledgeSearch',
-                shellState.semanticAssistantAvailable ? 'openWithAskTitle' : 'openTitle',
+                capabilities(shellState).semanticAssistantAvailable
+                  ? 'openWithAskTitle'
+                  : 'openTitle',
               ),
           icon: contentSearchIcon(),
-          disabled: !shellState.knowledgeSearchAvailable,
+          disabled: !capabilities(shellState).knowledgeSearchAvailable,
           onclick: knowledgeWiring.openKnowledgeSearch,
         });
       }
-      if (shellState.themesAvailable && shellState.themesWorkspaceIndexed) {
+      if (
+        capabilities(shellState).themesAvailable &&
+        capabilities(shellState).themesWorkspaceIndexed
+      ) {
         overflowItems.push({
           id: 'themes',
           label: t('themes', 'openTitle'),
@@ -3963,11 +3976,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           // Reachable the way the chat pane is: the pane's own overflow menu.
           id: 'image',
           // Without a model of its own the pane can only say so, so the entry waits for one (0325).
-          label: !shellState.imageGenerationChecked
+          label: !capabilities(shellState).imageGenerationChecked
             ? t('image', 'checkingAvailability')
             : t('image', 'actionTitle'),
           icon: photoIcon(),
-          disabled: !shellState.imageGenerationAvailable,
+          disabled: !capabilities(shellState).imageGenerationAvailable,
           onclick: () => void imageWiring.openImage(),
         },
         {
@@ -4145,14 +4158,15 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                       ),
                     ),
                     !compactToolbar &&
-                    (shellState.knowledgeSearchAvailable || !shellState.knowledgeSearchChecked)
+                    (capabilities(shellState).knowledgeSearchAvailable ||
+                      !capabilities(shellState).knowledgeSearchChecked)
                       ? tooltip(
                           miscWiring.labelWithShortcut(
-                            !shellState.knowledgeSearchChecked
+                            !capabilities(shellState).knowledgeSearchChecked
                               ? t('knowledgeSearch', 'checkingAvailability')
                               : t(
                                   'knowledgeSearch',
-                                  shellState.semanticAssistantAvailable
+                                  capabilities(shellState).semanticAssistantAvailable
                                     ? 'openWithAskTitle'
                                     : 'openTitle',
                                 ),
@@ -4162,12 +4176,12 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                             IconButton,
                             {
                               className: 'fm-knowledge-search-trigger',
-                              disabled: !shellState.knowledgeSearchAvailable,
-                              'aria-label': !shellState.knowledgeSearchChecked
+                              disabled: !capabilities(shellState).knowledgeSearchAvailable,
+                              'aria-label': !capabilities(shellState).knowledgeSearchChecked
                                 ? t('knowledgeSearch', 'checkingAvailability')
                                 : t(
                                     'knowledgeSearch',
-                                    shellState.semanticAssistantAvailable
+                                    capabilities(shellState).semanticAssistantAvailable
                                       ? 'openWithAskTitle'
                                       : 'openTitle',
                                   ),
@@ -4178,8 +4192,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                         )
                       : undefined,
                     !compactToolbar &&
-                    shellState.themesAvailable &&
-                    shellState.themesWorkspaceIndexed
+                    capabilities(shellState).themesAvailable &&
+                    capabilities(shellState).themesWorkspaceIndexed
                       ? tooltip(
                           miscWiring.labelWithShortcut(
                             t('themes', 'openTitle'),
@@ -5021,7 +5035,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                     onDragEnd: () => {
                       shellState.draggedLocations = [];
                     },
-                    ...(shellState.nativeDragOutSupported
+                    ...(capabilities(shellState).nativeDragOutSupported
                       ? {
                           onPointerDragStart: (location: Location) => {
                             shellState.draggedLocations = [location];
@@ -5459,7 +5473,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                   },
                 }
               : {}),
-            ...(shellState.platformContextMenuSupported &&
+            ...(capabilities(shellState).platformContextMenuSupported &&
             shellState.contextMenu !== undefined &&
             shellState.contextMenu.entries.length > 0 &&
             shellState.contextMenu.entries.every(

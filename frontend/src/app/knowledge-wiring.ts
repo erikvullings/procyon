@@ -16,6 +16,7 @@ import type {
   ThemePassage,
   WorkspaceProjection,
 } from '../models';
+import { capabilities, setCapability } from './capabilities';
 import { tabKey } from './shell-helpers';
 /** Sets up the knowledgeWiring feature wiring and returns its functions. */
 import type { ShellState } from './shell-state';
@@ -330,16 +331,23 @@ export function createKnowledgeWiring(shellState: ShellState, core: KnowledgeCor
   async function refreshKnowledgeSearchAvailability(): Promise<void> {
     try {
       const capabilities = await shellState.client.getKnowledgeCapabilities();
-      shellState.knowledgeSearchAvailable = capabilities.fullText || capabilities.semantic;
-      shellState.themesAvailable = capabilities.semantic;
-      shellState.themesWorkspaceIndexed =
-        capabilities.semantic && (await workspaceHasIndexedFolder());
+      setCapability(
+        shellState,
+        'knowledgeSearchAvailable',
+        capabilities.fullText || capabilities.semantic,
+      );
+      setCapability(shellState, 'themesAvailable', capabilities.semantic);
+      setCapability(
+        shellState,
+        'themesWorkspaceIndexed',
+        capabilities.semantic && (await workspaceHasIndexedFolder()),
+      );
     } catch {
-      shellState.knowledgeSearchAvailable = false;
-      shellState.themesAvailable = false;
-      shellState.themesWorkspaceIndexed = false;
+      setCapability(shellState, 'knowledgeSearchAvailable', false);
+      setCapability(shellState, 'themesAvailable', false);
+      setCapability(shellState, 'themesWorkspaceIndexed', false);
     } finally {
-      shellState.knowledgeSearchChecked = true;
+      setCapability(shellState, 'knowledgeSearchChecked', true);
       m.redraw();
     }
   }
@@ -353,19 +361,22 @@ export function createKnowledgeWiring(shellState: ShellState, core: KnowledgeCor
         shellState.client.getSemanticLibraryStatus(),
         shellState.client.listLlmProfiles(),
       ]);
-      shellState.semanticAssistantAvailable =
+      setCapability(
+        shellState,
+        'semanticAssistantAvailable',
         components.lifecycle.state === 'installedEnabled' &&
-        components.activeModel != null &&
-        library.available &&
-        profiles.length > 0;
+          components.activeModel != null &&
+          library.available &&
+          profiles.length > 0,
+      );
     } catch {
-      shellState.semanticAssistantAvailable = false;
+      setCapability(shellState, 'semanticAssistantAvailable', false);
     }
     m.redraw();
   }
 
   function openSemanticAssistant(): void {
-    if (!shellState.semanticAssistantAvailable) return;
+    if (!capabilities(shellState).semanticAssistantAvailable) return;
     openRagAsk();
   }
 

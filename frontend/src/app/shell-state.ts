@@ -220,12 +220,7 @@ export function createShellState(client: FileManagerClient) {
     connections: [] as readonly Connection[],
     walkthroughInvitationVisible: false,
     selectedWalkthrough: 'basics' as WalkthroughId,
-    semanticAssistantAvailable: false,
-    knowledgeSearchAvailable: false,
     /** Themes cluster embeddings, so full-text alone cannot serve them. */
-    themesAvailable: false,
-    themesWorkspaceIndexed: false,
-    knowledgeSearchChecked: false,
     knowledgeAnswerRevision: 0,
     semanticEnrolmentRequest: undefined as unknown as
       | { readonly workspaceId: WorkspaceId; readonly location: Location }
@@ -318,8 +313,6 @@ export function createShellState(client: FileManagerClient) {
     treeNeedsRefresh: false,
     treeRootLocation: undefined as unknown as Location | undefined,
     treeSyncedLocationUri: undefined as unknown as string | undefined,
-    openTerminalSupported: false,
-    platformContextMenuSupported: false,
     nativeIconLoader: undefined as unknown as NativeIconLoader | undefined,
     nativeIconLoaderSource: undefined as unknown as NativeIconLoader | undefined,
     thumbnailLoader: undefined as unknown as ThumbnailLoader | undefined,
@@ -394,9 +387,7 @@ export function createShellState(client: FileManagerClient) {
     imageByTab: new Map<string, ImagePaneEntry>(),
     imageOpening: false,
     /** Whether an image model is assigned; without one the pane can only say so (0325). */
-    imageGenerationAvailable: false,
     /** Whether that answer has been read from the backend yet. */
-    imageGenerationChecked: false,
     knowledgeSearchOpening: false,
     /** Open file editors, one per editor tab (keyed by `tabKey`). */
     editorByTab: new Map<
@@ -455,7 +446,6 @@ export function createShellState(client: FileManagerClient) {
       | { readonly paneId: PaneId; readonly tabId: TabId }
       | undefined,
     platform: 'unknown' as SelectionPlatform,
-    nativeDragOutSupported: false,
     nativeDropInProgress: false,
     nativeDragSourceInternal: false,
     draggedLocations: [] as readonly Location[],

@@ -106,6 +106,23 @@ export type OverlayId =
 
 export type OverlaysState = Readonly<Record<OverlayId, boolean>>;
 
+/**
+ * What this host and backend can do, probed once and read by the menus, the command registry and
+ * the drag code (task 0416). The `*Checked` flags tell "not probed yet" from "probed, unavailable".
+ */
+export interface CapabilitiesState {
+  readonly semanticAssistantAvailable: boolean;
+  readonly knowledgeSearchAvailable: boolean;
+  readonly knowledgeSearchChecked: boolean;
+  readonly themesAvailable: boolean;
+  readonly themesWorkspaceIndexed: boolean;
+  readonly imageGenerationAvailable: boolean;
+  readonly imageGenerationChecked: boolean;
+  readonly openTerminalSupported: boolean;
+  readonly platformContextMenuSupported: boolean;
+  readonly nativeDragOutSupported: boolean;
+}
+
 /** Complete readonly frontend application snapshot. */
 export interface AppState {
   readonly runtime: RuntimeState;
@@ -123,6 +140,8 @@ export interface AppState {
   readonly contentMatches: ContentMatchesState;
   /** Which shell overlays are open. */
   readonly overlays: OverlaysState;
+  /** Probed host and backend capabilities. */
+  readonly capabilities: CapabilitiesState;
   /** Audio queue and transport state (task 0262). */
   readonly player: PlayerState;
 }
@@ -152,6 +171,18 @@ export function createInitialAppState(kind: RuntimeKind): AppState {
       shortcutsHelp: false,
       syncProfiles: false,
       walkthroughs: false,
+    },
+    capabilities: {
+      semanticAssistantAvailable: false,
+      knowledgeSearchAvailable: false,
+      knowledgeSearchChecked: false,
+      themesAvailable: false,
+      themesWorkspaceIndexed: false,
+      imageGenerationAvailable: false,
+      imageGenerationChecked: false,
+      openTerminalSupported: false,
+      platformContextMenuSupported: false,
+      nativeDragOutSupported: false,
     },
     player: createInitialPlayerState(),
   };

@@ -15,11 +15,12 @@ import type {
   WorkspaceProjection,
   WorkspaceViewState,
 } from '../models';
-import type { ConnectionState, OverlayId, RuntimeState } from './model';
+import type { CapabilitiesState, ConnectionState, OverlayId, RuntimeState } from './model';
 import type { AppUpdate } from './patch';
 import {
   basketPatch,
   cacheContentMatchesPatch,
+  capabilitiesPatch,
   clipboardPatch,
   connectionPatch,
   deleteClosedTabStackPatch,
@@ -60,6 +61,7 @@ export interface AppActions {
   cacheContentMatches(uri: string, matches: readonly ContentMatchSummary[]): void;
   replacePlayer(player: PlayerState): void;
   setOverlay(id: OverlayId, open: boolean): void;
+  setCapabilities(update: Partial<CapabilitiesState>): void;
 }
 
 /** Binds pure slice reducers to the store's single batched update boundary. */
@@ -85,5 +87,6 @@ export function createAppActions(update: AppUpdate): AppActions {
     cacheContentMatches: (uri, matches) => update(cacheContentMatchesPatch(uri, matches)),
     replacePlayer: (player) => update(playerPatch(player)),
     setOverlay: (id, open) => update(overlayPatch(id, open)),
+    setCapabilities: (capabilityUpdate) => update(capabilitiesPatch(capabilityUpdate)),
   };
 }
