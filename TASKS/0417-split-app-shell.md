@@ -1,6 +1,6 @@
 # 0417 Split AppShell: directory view model, window host, dialog host
 
-Status: in progress
+Status: done
 Priority: medium
 Subsystem: frontend
 Depends on: 0414, 0416
@@ -34,19 +34,36 @@ and the table of request dialogs in `view()`.
   image metadata, playlist). `when` is optional because these components decide their own
   visibility from their `request` attr; forcing a condition would change mount timing.
 
+### Second pass (done)
+
+- `app/shell-overlays.ts`: `shellOverlays(ctx)` is the dialog-host table for everything drawn after
+  the workspace (terminal drawer, clipboard message, command palette, semantic enrolment, context
+  menu, shortcuts help, about, update, insufficient space, `renderAppDialogs`, checksum, duplicates);
+  `shellIntro(ctx)` for model discovery, walkthrough panel and invitation. `when` carries the old
+  inline conditions. `view()` composes `renderShellDialogs([...shellIntro, ...])` and the request
+  dialogs.
+- `app/backend-event-context.ts`: `createBackendEventContext(deps)`.
+- `app/window-activity.ts`: focus/visibility revalidation, volume poll and cache-stats timers behind
+  `start()` / `stop()`.
+- `app/workspace-sync.ts`: `replaceWorkspace`, `applyRemoteWorkspaceSnapshot`, `resyncWorkspace`.
+- `app/terminal-host-bridge.ts`: terminal follow-folder, completion names, model list, pane context.
+- `swapPaneTabSets` now lives in `app/tab-state-move.ts` (one generic helper instead of six copies).
+- Every new module has direct tests (`shell-overlays`, `backend-event-context`, `window-activity`,
+  `workspace-sync`, `terminal-host-bridge`, `tab-state-move`).
+
 ## Agent Notes
 
-- Status: partial, no further F2 work after the first pass. `app-shell.ts` 6,248 -> 5,747 lines (slices 2-5 of 0416 added accessor calls) (target in 0290 was < 4,800; not reached).
-- Done: directory view model (+delta, selection reconcile), `moveTabState`, window host, and the
-  request-dialog group of the dialog host.
-- Not done: the other ~22 inline dialogs/views in `view()` (command palette, context menu, about,
-  checksum/duplicate dialogs, walkthroughs, knowledge/semantic panels, operation dialogs via
-  `renderAppDialogs`, ...). They read many closure locals and, until 0416 lands more slices, would
-  need the same getter walls the 0416 migration is meant to remove. Move them after that.
-- Tests were not moved out of `app-shell.test.ts` (still 8,372 lines): those tests mount the whole
-  shell, so they are integration tests that remain valid. Instead the extracted logic got new
-  direct unit tests (`directory-view-model.test.ts` 16 cases, `tab-state-move.test.ts`,
-  `window-host.test.ts`, `shell-chrome.test.ts`). A follow-up could delete shell-level tests that
-  only exercise what is now unit-tested; that needs a per-test review not done here.
-- The Windows title bar and native-menu code paths are covered by `window-host.test.ts` with the
-  mock host; no real Windows or macOS desktop run was done.
+- Status: done. `app-shell.ts` 5,775 -> 4,731 lines (target < 4,800).
+- The full-mount tests in `app-shell.test.ts` stay: the two focus tests also prove
+  `windowActivity.start()` is wired. No shell test was deleted; the extracted logic got new unit
+  tests instead. A per-test review to drop shell tests that only re-prove unit-tested logic was not
+  done.
+- Not extracted: the toolbar (~800 lines of `view()`), `paneContentBuilderContext` (~270 lines of
+  pass-through to the pane content builder) and the navigation/tab handlers. They read many `view()`
+  locals; the toolbar is the next obvious module.
+- The `shellOverlays` context takes this render's values (`contextMenu`, `currentSettings`, ...) so
+  behaviour matches the old inline code; the table is rebuilt on every `view()`.
+- The terminal bridge keeps the global `configureChatModelName` side effect at construction, as the
+  inline code did at shell setup.
+- No real desktop (Tauri) run was done for the terminal drawer or window focus paths; covered by
+  jsdom tests only.

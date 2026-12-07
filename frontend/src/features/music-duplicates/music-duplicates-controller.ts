@@ -14,13 +14,19 @@ const PAGE_SIZE = 500;
 const MAX_GROUPS = 5000;
 const POLL_INTERVAL_MS = 700;
 
-export interface MusicDuplicatesControllerContext {
-  getClient(): Pick<
+/** The live values the music duplicates controller reads; read through `state()` at the moment of use. */
+export interface MusicDuplicatesControllerState {
+  readonly client: Pick<
     OperationClient,
     'startMusicDuplicateScan' | 'getMusicDuplicateScan' | 'cancelMusicDuplicateScan'
   >;
-  getOpsController(): Pick<OperationsController, 'trash'>;
-  getState(): MusicDuplicatesState;
+  readonly opsController: Pick<OperationsController, 'trash'>;
+  readonly musicDuplicates: MusicDuplicatesState;
+}
+
+export interface MusicDuplicatesControllerContext {
+  state(): MusicDuplicatesControllerState;
+
   setState(state: MusicDuplicatesState): void;
   toast(message: string): void;
   redraw(): void;
@@ -51,7 +57,7 @@ export function createMusicDuplicatesController(
   let generation = 0;
 
   function patch(change: Partial<MusicDuplicatesState>): void {
-    context.setState({ ...context.getState(), ...change });
+    context.setState({ ...context.state().musicDuplicates, ...change });
     context.redraw();
   }
 
@@ -69,8 +75,8 @@ export function createMusicDuplicatesController(
     let hasMore = first.hasMore;
     while (hasMore && groups.length < MAX_GROUPS) {
       const next = await context
-        .getClient()
-        .getMusicDuplicateScan(scanId, { offset: groups.length, limit: PAGE_SIZE });
+        .state()
+        .client.getMusicDuplicateScan(scanId, { offset: groups.length, limit: PAGE_SIZE });
       groups.push(...next.groups);
       hasMore = next.hasMore && next.groups.length > 0;
     }
@@ -80,8 +86,8 @@ export function createMusicDuplicatesController(
   async function poll(scanId: string, token: number): Promise<void> {
     try {
       const page = await context
-        .getClient()
-        .getMusicDuplicateScan(scanId, { offset: 0, limit: PAGE_SIZE });
+        .state()
+        .client.getMusicDuplicateScan(scanId, { offset: 0, limit: PAGE_SIZE });
       if (token !== generation) return;
       const groups = page.isComplete ? await loadGroups(scanId, page) : page.groups;
       if (token !== generation) return;
@@ -109,7 +115,7 @@ export function createMusicDuplicatesController(
       context.setState({ ...INITIAL_MUSIC_DUPLICATES_STATE, scanId: 'starting' });
       context.redraw();
       try {
-        const started = await context.getClient().startMusicDuplicateScan({ roots });
+        const started = await context.state().client.startMusicDuplicateScan({ roots });
         if (token !== generation) return;
         patch({ scanId: started.scanId });
         await poll(started.scanId, token);
@@ -122,10 +128,10 @@ export function createMusicDuplicatesController(
     },
 
     async cancel() {
-      const { scanId } = context.getState();
+      const { scanId } = context.state().musicDuplicates;
       if (scanId === undefined || scanId === 'starting') return;
       try {
-        await context.getClient().cancelMusicDuplicateScan(scanId);
+        await context.state().client.cancelMusicDuplicateScan(scanId);
       } catch (error: unknown) {
         patch({ error: message(error) });
       }
@@ -133,11 +139,11 @@ export function createMusicDuplicatesController(
 
     close() {
       stopPolling();
-      const { scanId, isComplete } = context.getState();
+      const { scanId, isComplete } = context.state().musicDuplicates;
       if (scanId !== undefined && scanId !== 'starting' && !isComplete) {
         void context
-          .getClient()
-          .cancelMusicDuplicateScan(scanId)
+          .state()
+          .client.cancelMusicDuplicateScan(scanId)
           .catch(() => undefined);
       }
       context.setState(INITIAL_MUSIC_DUPLICATES_STATE);
@@ -145,7 +151,7 @@ export function createMusicDuplicatesController(
     },
 
     toggle(uri) {
-      const state = context.getState();
+      const state = context.state().musicDuplicates;
       const selected = new Set(state.selectedUris);
       if (selected.has(uri)) selected.delete(uri);
       else if (!wouldRemoveEveryCopy(state.groups, selected, uri)) selected.add(uri);
@@ -153,7 +159,7 @@ export function createMusicDuplicatesController(
     },
 
     selectSuggestedRemovals() {
-      patch({ selectedUris: suggestedRemovals(context.getState().groups) });
+      patch({ selectedUris: suggestedRemovals(context.state().musicDuplicates.groups) });
     },
 
     clearSelection() {
@@ -161,7 +167,7 @@ export function createMusicDuplicatesController(
     },
 
     async removeSelected() {
-      const state = context.getState();
+      const state = context.state().musicDuplicates;
       if (state.selectedUris.size === 0 || state.removing) return;
       const locations = state.groups
         .flatMap((group) => group.files)
@@ -169,7 +175,7 @@ export function createMusicDuplicatesController(
         .map((file) => file.location);
       patch({ removing: true, error: undefined });
       try {
-        const operation = await context.getOpsController().trash(locations);
+        const operation = await context.state().opsController.trash(locations);
         if (operation === undefined) {
           patch({ removing: false });
           return;
@@ -177,7 +183,7 @@ export function createMusicDuplicatesController(
         const removed = new Set(state.selectedUris);
         patch({
           removing: false,
-          groups: withoutRemoved(context.getState().groups, removed),
+          groups: withoutRemoved(context.state().musicDuplicates.groups, removed),
           selectedUris: new Set(),
         });
         context.toast(t('musicDuplicates', 'removedCount', locations.length));
@@ -191,7 +197,7 @@ export function createMusicDuplicatesController(
     },
 
     isLastCopy(uri) {
-      const state = context.getState();
+      const state = context.state().musicDuplicates;
       return wouldRemoveEveryCopy(state.groups, state.selectedUris, uri);
     },
 

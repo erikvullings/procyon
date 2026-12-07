@@ -1,6 +1,6 @@
 # 0416 Move the shell's UI state into the store (one state mechanism)
 
-Status: in progress
+Status: done
 Priority: high
 Subsystem: frontend
 Depends on: 0290
@@ -73,15 +73,36 @@ tree; `oninit` re-keys it (`runtimePatch`) instead of replacing it.
   resolvers stay on `shellState` as `settleOperationConfirmation` / `settlePermanentDelete`.
 - `panels.imageMapState`.
 
+### Getter walls (done)
+
+Controller contexts no longer carry a getter per field. Each context has one `state(): XState`
+(an exported readonly interface next to the controller) holding the live values it reads, plus the
+actions and genuine callbacks. The shell builds `state` from the accessors (`ui`, `panels`,
+`environment`, `requests`, `capabilities`, `isOverlayOpen`) or the local per-tab caches; values that
+are costly or that tests assert are never read use a lazy `get` in the literal. Converted:
+global keydown handler, native menu dispatch, workspace, tab, settings, find-files, comparison,
+sync-profile, checksum, action-command, backend-event, pane-content, app-dialogs, snapshot,
+link-doctor, music-duplicates and notes controllers. Lookups that take an argument
+(`getViewer(paneId)`, `getConnection(id)`, `getEditorLinkHandlers(...)`, `getGallery(...)`) stay
+functions: they are queries, not pass-through reads.
+
+Tests build a `state` value instead of dozens of getters; one-off changes after construction use
+`patchContextState` (`app/test-app-state.ts`), or the test's own `makeContext` splits overrides into
+state and context members.
+
 ## Agent Notes
 
-- Status: in progress. `shellState` is down to 113 fields.
-- Not done:
-  1. Per-tab maps (`directories`, `selections`, `*ByTab`, `quickFilter*`, `advancedFilters`,
-     `filteredEntries`, `sortedEntries`, ...): left local as per-tab derivation caches the ADR 0007
-     note allows; moving them is a judgement call, not started.
-  2. Getter walls: the controller context objects in `app-shell.ts` still use `getX: () => ...`
-     (now over the accessors). Not started.
+- Status: done for the acceptance criteria. `shellState` is down to ~113 fields; the rest are DOM
+  refs, timers, controller instances and the per-tab derivation caches the ADR 0007 note keeps local.
+- Remaining single-getter dependencies, left on purpose: player `getState`, navigation
+  `getWorkspace` / `getShowGitStatusColumn`, synced-browsing `getWorkspace`. One lazy read each, no
+  wall; a one-field `state()` would add indirection only.
+- Not moved: per-tab maps (`directories`, `selections`, `*ByTab`, `quickFilter*`,
+  `advancedFilters`, `filteredEntries`, `sortedEntries`) stay local as derivation caches.
+- `state()` allocates a small object per call; hot handlers (keyboard) call it a few times per key.
+  `registeredActions` in the keyboard state is a lazy getter because building it is not free.
+- Tooling note for a follow-up of the same shape: the conversion was scripted (interface member to
+  state field, `ctx.getX()` to `ctx.state().x`, shell literal regrouped); `tsc` finds every miss.
 - Narrowing gotcha: `if (ui(s).x !== undefined) ui(s).x.y` does not narrow; hoist `const x = ui(s).x`.
 - Under heavy machine load timing tests (million-entry mock directory, benchmarks, quick-filter,
   large-directory type-to-select) time out; they pass alone and on a quiet machine.

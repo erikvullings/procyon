@@ -48,15 +48,17 @@ function setup() {
   );
   const toast = vi.fn();
   const context: LinkDoctorControllerContext = {
-    getClient: () => ({
-      startLinkDoctorScan: vi.fn(() => Promise.resolve({ scanId: 's1' })),
-      getLinkDoctorScan: vi.fn(() => Promise.resolve(page())),
-      cancelLinkDoctorScan: vi.fn(() => Promise.resolve()),
-      findLinkReplacements,
-      listOperations: vi.fn(() => Promise.resolve([])),
+    state: () => ({
+      client: {
+        startLinkDoctorScan: vi.fn(() => Promise.resolve({ scanId: 's1' })),
+        getLinkDoctorScan: vi.fn(() => Promise.resolve(page())),
+        cancelLinkDoctorScan: vi.fn(() => Promise.resolve()),
+        findLinkReplacements,
+        listOperations: vi.fn(() => Promise.resolve([])),
+      },
+      opsController: { trash, createLink },
+      linkDoctor: state,
     }),
-    getOpsController: () => ({ trash, createLink }),
-    getState: () => state,
     setState: (next) => {
       state = next;
     },

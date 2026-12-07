@@ -2685,8 +2685,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         snapshots: {
           create: () =>
             createSnapshotController({
-              getClient: () => attrs.client,
-              getState: () => panels(shellState).snapshotState,
+              state: () => ({
+                client: attrs.client,
+                snapshot: panels(shellState).snapshotState,
+              }),
               setState: (state) => {
                 setPanel(shellState, 'snapshotState', state);
               },
@@ -2704,9 +2706,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         linkDoctor: {
           create: () =>
             createLinkDoctorController({
-              getClient: () => attrs.client,
-              getOpsController: () => shellState.opsController,
-              getState: () => panels(shellState).linkDoctorState,
+              state: () => ({
+                client: attrs.client,
+                opsController: shellState.opsController,
+                linkDoctor: panels(shellState).linkDoctorState,
+              }),
               setState: (state) => {
                 setPanel(shellState, 'linkDoctorState', state);
               },
@@ -2738,9 +2742,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         musicDuplicates: {
           create: () =>
             createMusicDuplicatesController({
-              getClient: () => attrs.client,
-              getOpsController: () => shellState.opsController,
-              getState: () => panels(shellState).musicDuplicatesState,
+              state: () => ({
+                client: attrs.client,
+                opsController: shellState.opsController,
+                musicDuplicates: panels(shellState).musicDuplicatesState,
+              }),
               setState: (state) => {
                 setPanel(shellState, 'musicDuplicatesState', state);
               },
@@ -2758,13 +2764,15 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         notes: {
           create: () =>
             createNotesController({
-              getClient: () => attrs.client,
-              getOps: () => shellState.opsController,
-              getState: () => panels(shellState).notesState,
+              state: () => ({
+                client: attrs.client,
+                ops: shellState.opsController,
+                notes: panels(shellState).notesState,
+                workspaceId: ui(shellState).workspace?.id,
+              }),
               setState: (state) => {
                 setPanel(shellState, 'notesState', state);
               },
-              getWorkspaceId: () => ui(shellState).workspace?.id,
               toast: (message) => {
                 toast({ html: message });
               },

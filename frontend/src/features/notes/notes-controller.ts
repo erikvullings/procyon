@@ -36,13 +36,19 @@ export type NotesClientNeeds = Pick<
   | 'getSemanticComponentStatus'
 >;
 
-export interface NotesControllerContext {
-  getClient(): NotesClientNeeds;
-  getOps(): Pick<OperationsController, 'createDirectory' | 'createTextFile'>;
-  getState(): NotesState;
-  setState(state: NotesState): void;
+/** The live values the notes controller reads; read through `state()` at the moment of use. */
+export interface NotesControllerState {
+  readonly client: NotesClientNeeds;
+  readonly ops: Pick<OperationsController, 'createDirectory' | 'createTextFile'>;
+  readonly notes: NotesState;
   /** The active workspace, whose consent semantic indexing is recorded under. */
-  getWorkspaceId(): string | undefined;
+  readonly workspaceId: string | undefined;
+}
+
+export interface NotesControllerContext {
+  state(): NotesControllerState;
+
+  setState(state: NotesState): void;
   toast(message: string): void;
   redraw(): void;
 }
@@ -119,18 +125,18 @@ export function createNotesController(context: NotesControllerContext): NotesCon
   }
 
   function patchSetup(change: Partial<Extract<NotesState, { phase: 'setup' }>>): void {
-    const state = context.getState();
+    const state = context.state().notes;
     if (state.phase === 'setup') set({ ...state, ...change });
   }
 
   function patchReview(change: Partial<NoteReview>): void {
-    const state = context.getState();
+    const state = context.state().notes;
     if (state.phase === 'review') set({ ...state, ...change });
   }
 
   async function semanticAvailable(): Promise<boolean> {
     try {
-      const client = context.getClient();
+      const client = context.state().client;
       const [capabilities, status] = await Promise.all([
         client.getSemanticLibraryCapabilities(),
         client.getSemanticComponentStatus(),
@@ -143,7 +149,9 @@ export function createNotesController(context: NotesControllerContext): NotesCon
 
   async function waitForOperation(id: string): Promise<boolean> {
     for (let attempt = 0; attempt < OPERATION_POLL_LIMIT; attempt += 1) {
-      const operation = (await context.getClient().listOperations()).find((item) => item.id === id);
+      const operation = (await context.state().client.listOperations()).find(
+        (item) => item.id === id,
+      );
       if (operation?.state === 'completed') return true;
       if (operation?.state === 'failed' || operation?.state === 'cancelled') return false;
       await new Promise((resolve) => setTimeout(resolve, OPERATION_POLL_MS));
@@ -154,13 +162,13 @@ export function createNotesController(context: NotesControllerContext): NotesCon
   /** Stores the folder, creating it first through the operation engine when it is missing. */
   async function storeRoot(location: Location): Promise<NotesSetup> {
     try {
-      return await context.getClient().setNotesRoot(location);
+      return await context.state().client.setNotesRoot(location);
     } catch (error) {
       const operation = await context
-        .getOps()
-        .createDirectory(parentLocation(location), lastName(location), true);
+        .state()
+        .ops.createDirectory(parentLocation(location), lastName(location), true);
       if (!(await waitForOperation(operation.id))) throw error;
-      return context.getClient().setNotesRoot(location);
+      return context.state().client.setNotesRoot(location);
     }
   }
 
@@ -177,11 +185,11 @@ export function createNotesController(context: NotesControllerContext): NotesCon
   async function draft(root: Location, request: DraftNoteRequest): Promise<void> {
     set({ phase: 'drafting' });
     try {
-      const result = await context.getClient().draftNote(request);
-      if (context.getState().phase !== 'drafting') return;
+      const result = await context.state().client.draftNote(request);
+      if (context.state().notes.phase !== 'drafting') return;
       set({ phase: 'review', ...reviewForDraft(root, result) });
     } catch (error) {
-      if (context.getState().phase !== 'drafting') return;
+      if (context.state().notes.phase !== 'drafting') return;
       set({ phase: 'closed' });
       context.toast(draftFailureText(error));
     }
@@ -194,7 +202,7 @@ export function createNotesController(context: NotesControllerContext): NotesCon
       return;
     }
     try {
-      const note = await context.getClient().readNote(proposal.path);
+      const note = await context.state().client.readNote(proposal.path);
       set({
         phase: 'review',
         ...base,
@@ -215,14 +223,14 @@ export function createNotesController(context: NotesControllerContext): NotesCon
 
   /** The configured folder, or `undefined` when setup is needed first. */
   async function readyRoot(): Promise<Location | undefined> {
-    knownSetup = await context.getClient().getNotesSetup();
+    knownSetup = await context.state().client.getNotesSetup();
     return knownSetup.root != null && knownSetup.rootExists ? knownSetup.root : undefined;
   }
 
   const controller: NotesController = {
     async openSetup(next) {
       try {
-        knownSetup = await context.getClient().getNotesSetup();
+        knownSetup = await context.state().client.getNotesSetup();
       } catch (error) {
         context.toast(errorText(error));
         return;
@@ -248,7 +256,7 @@ export function createNotesController(context: NotesControllerContext): NotesCon
     },
 
     async confirmSetup() {
-      const state = context.getState();
+      const state = context.state().notes;
       if (state.phase !== 'setup' || state.busy) return;
       const location = folderLocation(state.folder, [knownSetup?.root, knownSetup?.suggestedRoot]);
       if (location === null) {
@@ -265,7 +273,7 @@ export function createNotesController(context: NotesControllerContext): NotesCon
       }
       knownSetup = stored;
       const root = stored.root ?? location;
-      const workspaceId = context.getWorkspaceId();
+      const workspaceId = context.state().workspaceId;
       if (state.index && state.semanticAvailable && workspaceId !== undefined) {
         set({ phase: 'enrol', root, ...(state.next === undefined ? {} : { next: state.next }) });
         return;
@@ -274,7 +282,7 @@ export function createNotesController(context: NotesControllerContext): NotesCon
     },
 
     async finishEnrolment() {
-      const state = context.getState();
+      const state = context.state().notes;
       if (state.phase !== 'enrol') return;
       await continueWith(state.root, state.next);
     },
@@ -300,7 +308,7 @@ export function createNotesController(context: NotesControllerContext): NotesCon
     },
 
     editReview(edit) {
-      const state = context.getState();
+      const state = context.state().notes;
       if (state.phase !== 'review') return;
       const title = edit.title ?? state.title;
       const tags = edit.tags ?? state.tags;
@@ -327,7 +335,7 @@ export function createNotesController(context: NotesControllerContext): NotesCon
     },
 
     async saveReview() {
-      const state = context.getState();
+      const state = context.state().notes;
       if (state.phase !== 'review' || state.busy) return;
       const fileName = state.fileName.trim();
       if (state.replace === undefined && (fileName === '' || /[\\/]/.test(fileName))) {
@@ -337,7 +345,7 @@ export function createNotesController(context: NotesControllerContext): NotesCon
       patchReview({ busy: true, error: undefined });
       try {
         if (state.replace !== undefined) {
-          await context.getClient().saveEditableFile({
+          await context.state().client.saveEditableFile({
             location: state.replace.location,
             content: state.content,
             expectedRevision: state.replace.revision,
@@ -348,7 +356,7 @@ export function createNotesController(context: NotesControllerContext): NotesCon
           return;
         }
         const name = /\.(md|markdown|txt)$/i.test(fileName) ? fileName : `${fileName}.md`;
-        const operation = await context.getOps().createTextFile(state.root, name, state.content);
+        const operation = await context.state().ops.createTextFile(state.root, name, state.content);
         set({ phase: 'closed' });
         // An existing file of that name raises the usual conflict question; nothing is replaced
         // without the person's answer.

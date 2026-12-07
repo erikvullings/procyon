@@ -7,9 +7,18 @@ const PAGE_SIZE = 500;
 const MAX_ENTRIES = 20_000;
 const POLL_INTERVAL_MS = 700;
 
+/** The live values the snapshot controller reads; read through `state()` at the moment of use. */
+export interface SnapshotControllerState {
+  readonly client: Pick<
+    OperationClient,
+    'startSnapshotJob' | 'getSnapshotJob' | 'cancelSnapshotJob'
+  >;
+  readonly snapshot: SnapshotPanelState;
+}
+
 export interface SnapshotControllerContext {
-  getClient(): Pick<OperationClient, 'startSnapshotJob' | 'getSnapshotJob' | 'cancelSnapshotJob'>;
-  getState(): SnapshotPanelState;
+  state(): SnapshotControllerState;
+
   setState(state: SnapshotPanelState): void;
   toast(message: string): void;
   redraw(): void;
@@ -33,7 +42,7 @@ export function createSnapshotController(context: SnapshotControllerContext): Sn
   let generation = 0;
 
   function patch(change: Partial<SnapshotPanelState>): void {
-    context.setState({ ...context.getState(), ...change });
+    context.setState({ ...context.state().snapshot, ...change });
     context.redraw();
   }
 
@@ -45,7 +54,7 @@ export function createSnapshotController(context: SnapshotControllerContext): Sn
 
   async function poll(jobId: string, token: number): Promise<void> {
     try {
-      const client = context.getClient();
+      const client = context.state().client;
       const page = await client.getSnapshotJob(jobId, { offset: 0, limit: PAGE_SIZE });
       if (token !== generation) return;
       const entries: SnapshotDiffEntry[] = [...page.entries];
@@ -77,7 +86,7 @@ export function createSnapshotController(context: SnapshotControllerContext): Sn
       context.setState({ ...INITIAL_SNAPSHOT_PANEL_STATE, jobId: 'starting', request });
       context.redraw();
       try {
-        const started = await context.getClient().startSnapshotJob(request);
+        const started = await context.state().client.startSnapshotJob(request);
         if (token !== generation) return;
         patch({ jobId: started.jobId });
         await poll(started.jobId, token);
@@ -90,10 +99,10 @@ export function createSnapshotController(context: SnapshotControllerContext): Sn
     },
 
     async cancel() {
-      const { jobId } = context.getState();
+      const { jobId } = context.state().snapshot;
       if (jobId === undefined || jobId === 'starting') return;
       try {
-        await context.getClient().cancelSnapshotJob(jobId);
+        await context.state().client.cancelSnapshotJob(jobId);
       } catch (error: unknown) {
         patch({ error: message(error) });
       }
@@ -101,11 +110,11 @@ export function createSnapshotController(context: SnapshotControllerContext): Sn
 
     close() {
       stopPolling();
-      const { jobId, page } = context.getState();
+      const { jobId, page } = context.state().snapshot;
       if (jobId !== undefined && jobId !== 'starting' && page?.isComplete !== true) {
         void context
-          .getClient()
-          .cancelSnapshotJob(jobId)
+          .state()
+          .client.cancelSnapshotJob(jobId)
           .catch(() => undefined);
       }
       context.setState(INITIAL_SNAPSHOT_PANEL_STATE);
