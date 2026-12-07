@@ -1,4 +1,4 @@
-//! Who feeds enrolled folders to the semantic worker (task 0413).
+//! Who feeds enrolled folders to the semantic worker (task 0417).
 //!
 //! Consent is recorded by the semantic library; indexing is a separate act. A host that owns its
 //! semantic worker and models (the desktop app with managed components) wants indexing to follow

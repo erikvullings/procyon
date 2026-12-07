@@ -1,4 +1,4 @@
-//! The kernel shared by the read-only viewer sessions (task 0412).
+//! The kernel shared by the read-only viewer sessions (task 0416).
 //!
 //! DOCX, PowerPoint, structured-data and SQLite viewers all keep a map of open sessions, cap how
 //! many may be open, look sessions up by id, close them (cancelling their in-flight work) and,

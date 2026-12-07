@@ -1,4 +1,4 @@
-//! Application coverage for the semantic indexing policy (task 0413): what follows consent and
+//! Application coverage for the semantic indexing policy (task 0417): what follows consent and
 //! model changes is decided by the service, not by each host adapter.
 
 #![allow(clippy::unwrap_used, missing_docs)]

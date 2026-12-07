@@ -1,4 +1,4 @@
-//! Cancellation of grounded Ask operations, owned by the service (task 0413).
+//! Cancellation of grounded Ask operations, owned by the service (task 0417).
 //!
 //! A host names each preview or answer with an operation id and may cancel it by that id, before
 //! or after it starts. Knowledge searches and answers already work this way inside the knowledge

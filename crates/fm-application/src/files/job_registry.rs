@@ -1,4 +1,4 @@
-//! One registry for background scan jobs (task 0411).
+//! One registry for background scan jobs (task 0415).
 //!
 //! Link doctor, music duplicates and snapshots are all "start a job, poll pages of its results,
 //! cancel it" capabilities. This module owns the parts they share: id allocation, spawning,

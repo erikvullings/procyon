@@ -1,4 +1,4 @@
-# 0413 Semantic indexing policy and RAG cancellation move out of the Tauri adapter
+# 0417 Semantic indexing policy and RAG cancellation move out of the Tauri adapter
 
 Status: done
 Priority: medium

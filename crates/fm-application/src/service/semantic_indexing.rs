@@ -94,7 +94,7 @@ impl FileManagerService {
         .await
     }
 
-    /// Chooses whether this service indexes enrolled folders on its own (task 0413).
+    /// Chooses whether this service indexes enrolled folders on its own (task 0417).
     ///
     /// The default is [`SemanticIndexingPolicy::Unmanaged`](crate::SemanticIndexingPolicy): consent
     /// is recorded and nothing indexes until a trusted caller asks. A host that owns its worker and
