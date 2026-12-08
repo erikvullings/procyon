@@ -2649,11 +2649,7 @@ export class HttpFileManagerClient implements FileManagerClient {
   }
 
   async getAgentFriction(signal?: AbortSignal): Promise<AgentFrictionReport> {
-    const response = await requestAgentFriction(signal === undefined ? undefined : { signal });
-    if (response.status !== 200) {
-      throw unexpectedResponseError('getAgentFriction', response.status);
-    }
-    return response.data;
+    return expectStatus('getAgentFriction', 200, requestAgentFriction(init(signal)));
   }
 
   async rewindAgentFiles(

@@ -2127,8 +2127,8 @@ export class TauriFileManagerClient implements FileManagerClient {
     return invoke<AgentCheckpoint[]>('list_agent_checkpoints', { key }, signal);
   }
 
-  getAgentFriction(_signal?: AbortSignal): Promise<AgentFrictionReport> {
-    return invoke<AgentFrictionReport>('get_agent_friction');
+  getAgentFriction(signal?: AbortSignal): Promise<AgentFrictionReport> {
+    return invoke<AgentFrictionReport>('get_agent_friction', undefined, signal);
   }
 
   rewindAgentFiles(
