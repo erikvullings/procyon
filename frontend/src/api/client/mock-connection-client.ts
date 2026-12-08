@@ -20,10 +20,6 @@ import type { MockContext } from './mock-context';
 export class MockConnectionClient implements ConnectionClient {
   constructor(private readonly ctx: MockContext) {}
 
-  async setWindowTitle(title: string): Promise<void> {
-    document.title = title;
-  }
-
   async openExternalUrl(url: string): Promise<void> {
     const opened = globalThis.open(url, '_blank', 'noopener,noreferrer');
     if (opened === null) {

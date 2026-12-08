@@ -83,33 +83,57 @@ import { pathFromUri } from '../workspace/workspace-layout';
 import { NewFromTemplateDialog } from './new-from-template-dialog';
 import { TerminalPickerDialog } from './terminal-picker-dialog';
 
+/** The live values the dialog host reads; read through `state()` at the moment of use. */
+export interface AppDialogsState {
+  /** The home directory, so a folder can be shown as `~/…`; absent in hosts that do not know it. */
+  readonly homeDirectory?: string | undefined;
+  readonly operationCentreVisible: boolean;
+  readonly operations: OperationCentreState;
+  readonly pendingConflict: OperationConflict | undefined;
+  readonly connections: readonly Connection[];
+  readonly connectionsManagerOpen: boolean;
+  readonly findFilesOpen: boolean;
+  readonly findFilesRoot: Location | undefined;
+  readonly findFilesError: string | undefined;
+  readonly findFilesSearchPending: boolean;
+  readonly closeTabConfirmation: { readonly paneId: PaneId; readonly tabId: TabId } | undefined;
+  readonly dialogs: DialogUIController;
+  readonly operationConfirmation: OperationConfirmationRequest | undefined;
+  readonly permanentDeleteRequest: readonly Location[] | undefined;
+  readonly formatSettings: EntryFormatSettings;
+  readonly findFilesController: FindFilesController;
+  readonly tabController: TabController;
+  readonly opsController: OperationsController;
+  readonly activeDirectoryLocation: Location | undefined;
+  /** The active pane's listed entries, to name an archive after what is being packed. */
+  readonly activeEntries: readonly EntrySummary[];
+  /** The entry under the active pane's cursor, to pre-fill the new-folder name. */
+  readonly cursorEntry: EntrySummary | undefined;
+  readonly activePaneId: PaneId | undefined;
+  readonly focusPane: ((paneId: PaneId) => void) | undefined;
+  readonly settings: Settings | undefined;
+  readonly workspaceId: string | undefined;
+  readonly finderTagsLoader: FinderTagsLoader | undefined;
+  readonly runtimeCapabilities: RuntimeCapabilities | undefined;
+  readonly interruptedTransfers: readonly InterruptedTransfer[];
+  readonly interruptedTransferBusyId: OperationId | undefined;
+  readonly interruptedTransferError: string | undefined;
+}
+
 export interface AppDialogsContext {
-  getOperationCentreVisible(): boolean;
+  state(): AppDialogsState;
+
   toggleOperationCentre(): void;
-  getOperations(): OperationCentreState;
   setOperations(next: OperationCentreState): void;
-  getPendingConflict(): OperationConflict | undefined;
   setPendingConflict(conflict: OperationConflict | undefined): void;
-  getConnections(): readonly Connection[];
-  getHomeDirectory?(): string | undefined;
   setConnections(conns: readonly Connection[]): void;
-  getConnectionsManagerOpen(): boolean;
   setConnectionsManagerOpen(open: boolean): void;
-  getFindFilesOpen(): boolean;
-  getFindFilesRoot(): Location | undefined;
-  getFindFilesError(): string | undefined;
-  getFindFilesSearchPending(): boolean;
-  getCloseTabConfirmation(): { readonly paneId: PaneId; readonly tabId: TabId } | undefined;
   setCloseTabConfirmation(conf?: { readonly paneId: PaneId; readonly tabId: TabId }): void;
-  getOperationConfirmation(): OperationConfirmationRequest | undefined;
   /** Resolves the pending confirmation: a conflict policy to proceed, `undefined` to cancel. */
   resolveOperationConfirmation(decision: OperationConfirmationDecision): void;
-  getPermanentDeleteRequest(): readonly Location[] | undefined;
   resolvePermanentDeleteRequest(confirmed: boolean): void;
-  getDialogs(): DialogUIController;
   /** Applies the user's answer to the pending "save changes to the nested archive" prompt. */
   resolveArchiveEditPrompt(choice: 'save' | 'discard' | 'later'): void;
-  getFinderTagsLoader(): FinderTagsLoader | undefined;
   openColorTagsDialog(entries: readonly EntrySummary[]): void;
   toggleColorTag(tagId: string): Promise<void>;
   createColorTag(name: string, color: import('../../models/file-tags').TagColor): Promise<void>;
@@ -119,23 +143,9 @@ export interface AppDialogsContext {
     color: import('../../models/file-tags').TagColor,
   ): Promise<void>;
   deleteColorTag(tagId: string): Promise<void>;
-  getRuntimeCapabilities(): RuntimeCapabilities | undefined;
-  getFormatSettings(): EntryFormatSettings;
-  getFindFilesController(): FindFilesController;
-  getTabController(): TabController;
-  getOpsController(): OperationsController;
   /** Opens "Change attributes…" for entries chosen in the Properties dialog (task 0258). */
   openChangeAttributes?(entries: readonly EntrySummary[]): void;
-  getActiveDirectoryLocation(): Location | undefined;
-  /** The active pane's listed entries, to name an archive after what is being packed. */
-  getActiveEntries(): readonly EntrySummary[];
-  /** The entry under the active pane's cursor, to pre-fill the new-folder name. */
-  getCursorEntry(): EntrySummary | undefined;
-  getActivePaneId(): PaneId | undefined;
   navigateActiveLocation(location: Location, preferredCursorName?: string): Promise<void>;
-  getFocusPane(): ((paneId: PaneId) => void) | undefined;
-  getSettings(): Settings | undefined;
-  getWorkspaceId(): string | undefined;
   updateSettings(update: (settings: Settings) => Settings): Promise<void>;
   includeCurrentSemanticFolder(workspaceId: string, location: Location): void;
   /**
@@ -151,9 +161,6 @@ export interface AppDialogsContext {
   rememberDismissedOperation(operationId: OperationId): void;
   hasDismissedOperations(): boolean;
   showAllOperations(): void;
-  getInterruptedTransfers(): readonly InterruptedTransfer[];
-  getInterruptedTransferBusyId(): OperationId | undefined;
-  getInterruptedTransferError(): string | undefined;
   restartInterruptedTransfer(operationId: OperationId, resume?: boolean): void;
   discardInterruptedTransfer(operationId: OperationId): void;
   refetchAffectedPanes(): void;
@@ -201,10 +208,10 @@ export async function navigateToRagCitation(
  * attempt, rather than racing it - see `restoreFocusToInvoker`'s single-rAF deferral.
  */
 function focusActivePaneAfterDeleteDialog(ctx: AppDialogsContext): void {
-  const paneId = ctx.getActivePaneId();
+  const paneId = ctx.state().activePaneId;
   if (paneId === undefined) return;
   requestAnimationFrame(() => {
-    requestAnimationFrame(() => ctx.getFocusPane()?.(paneId));
+    requestAnimationFrame(() => ctx.state().focusPane?.(paneId));
   });
 }
 
@@ -222,36 +229,38 @@ export function renderAppDialogs(
   pendingDelete: OperationCentreState['byId'][string],
   ctx: AppDialogsContext,
 ): m.Children[] {
-  const dialogs = ctx.getDialogs();
+  const dialogs = ctx.state().dialogs;
   const ds = dialogs.getState();
-  const operationConfirmation = ctx.getOperationConfirmation();
+  const operationConfirmation = ctx.state().operationConfirmation;
 
   return [
     m(OperationConfirmationDialog, {
       ...(operationConfirmation === undefined ? {} : { request: operationConfirmation }),
-      connections: ctx.getConnections(),
-      homeDirectory: ctx.getHomeDirectory?.(),
+      connections: ctx.state().connections,
+      homeDirectory: ctx.state().homeDirectory,
       onConfirm: (conflictPolicy) => ctx.resolveOperationConfirmation(conflictPolicy),
       onCancel: () => ctx.resolveOperationConfirmation(undefined),
     }),
-    ctx.getOperationCentreVisible()
+    ctx.state().operationCentreVisible
       ? m(OperationCentre, {
-          state: ctx.getOperations(),
-          formatSettings: ctx.getFormatSettings(),
+          state: ctx.state().operations,
+          formatSettings: ctx.state().formatSettings,
           onClose: () => ctx.toggleOperationCentre(),
           onCancel: (operationId) => {
             ctx.setOperations(
-              transitionOperationState(ctx.getOperations(), operationId, 'cancelling'),
+              transitionOperationState(ctx.state().operations, operationId, 'cancelling'),
             );
             void client.cancelOperation(operationId).catch(() => undefined);
           },
           onPause: (operationId) => {
-            ctx.setOperations(transitionOperationState(ctx.getOperations(), operationId, 'paused'));
+            ctx.setOperations(
+              transitionOperationState(ctx.state().operations, operationId, 'paused'),
+            );
             void client.pauseOperation(operationId).catch(() => undefined);
           },
           onResume: (operationId) => {
             ctx.setOperations(
-              transitionOperationState(ctx.getOperations(), operationId, 'running'),
+              transitionOperationState(ctx.state().operations, operationId, 'running'),
             );
             void client.resumeOperation(operationId).catch(() => undefined);
           },
@@ -259,7 +268,7 @@ export function renderAppDialogs(
             void client
               .undoOperation(operationId)
               .then((undo) => {
-                const operations = ctx.getOperations();
+                const operations = ctx.state().operations;
                 const byId = { ...operations.byId };
                 delete byId[operationId];
                 byId[undo.id] = byId[undo.id] ?? undo;
@@ -274,14 +283,14 @@ export function renderAppDialogs(
           onDismiss: (operationId) => {
             ctx.cancelAutoDismiss(operationId);
             ctx.rememberDismissedOperation(operationId);
-            ctx.setOperations(dismissOperation(ctx.getOperations(), operationId));
+            ctx.setOperations(dismissOperation(ctx.state().operations, operationId));
           },
           hasDismissedOperations: ctx.hasDismissedOperations(),
           onShowAll: () => ctx.showAllOperations(),
           interrupted: {
-            transfers: ctx.getInterruptedTransfers(),
-            busyId: ctx.getInterruptedTransferBusyId(),
-            error: ctx.getInterruptedTransferError(),
+            transfers: ctx.state().interruptedTransfers,
+            busyId: ctx.state().interruptedTransferBusyId,
+            error: ctx.state().interruptedTransferError,
             onRestart: (operationId, resume) => ctx.restartInterruptedTransfer(operationId, resume),
             onDiscard: (operationId) => ctx.discardInterruptedTransfer(operationId),
           },
@@ -289,16 +298,16 @@ export function renderAppDialogs(
       : undefined,
     m(CreateDirectoryDialog, {
       open: ds.createDirectoryOpen,
-      suggestedName: suggestedFolderName(ctx.getCursorEntry()),
+      suggestedName: suggestedFolderName(ctx.state().cursorEntry),
       onCancel: () => dialogs.cancelCreateDirectory(),
       onConfirm: (name: string, createIntermediateDirectories: boolean) =>
         dialogs.confirmCreateDirectory(
           name,
-          ctx.getActiveDirectoryLocation(),
+          ctx.state().activeDirectoryLocation,
           (loc, n, createIntermediates) =>
             ctx
-              .getOpsController()
-              .createDirectory(loc, n, createIntermediates)
+              .state()
+              .opsController.createDirectory(loc, n, createIntermediates)
               .then(() => undefined),
           createIntermediateDirectories,
         ),
@@ -307,10 +316,10 @@ export function renderAppDialogs(
       open: ds.createFileOpen,
       onCancel: () => dialogs.cancelCreateFile(),
       onConfirm: (name: string) =>
-        dialogs.confirmCreateFile(name, ctx.getActiveDirectoryLocation(), (loc, n) =>
+        dialogs.confirmCreateFile(name, ctx.state().activeDirectoryLocation, (loc, n) =>
           ctx
-            .getOpsController()
-            .createFile(loc, n)
+            .state()
+            .opsController.createFile(loc, n)
             .then(() => {
               ctx.openEditorForCreatedFile(loc, n);
             }),
@@ -320,17 +329,17 @@ export function renderAppDialogs(
       open: ds.newFromTemplateOpen,
       preselectId: ds.newFromTemplatePreselect,
       templates:
-        ds.newFromTemplateEntries ?? appTemplateEntries(ctx.getSettings()?.fileTemplates ?? []),
+        ds.newFromTemplateEntries ?? appTemplateEntries(ctx.state().settings?.fileTemplates ?? []),
       onCancel: () => dialogs.cancelNewFromTemplate(),
       onCreate: (template, fileName) => {
-        const location = ds.newFromTemplateLocation ?? ctx.getActiveDirectoryLocation();
+        const location = ds.newFromTemplateLocation ?? ctx.state().activeDirectoryLocation;
         dialogs.cancelNewFromTemplate();
         // The ordinary create-file operation: it never overwrites and shows in the operation
         // centre; the editor opens once the file exists.
         dialogs.confirmCreateFile(fileName, location, (loc, n) =>
           ctx
-            .getOpsController()
-            .createTextFile(loc, n, expandTemplateBody(template.body, n))
+            .state()
+            .opsController.createTextFile(loc, n, expandTemplateBody(template.body, n))
             .then(() => {
               // A template may leave its file closed (an empty file, say); it still shows in the pane.
               if (template.openInEditor) ctx.openEditorForCreatedFile(loc, n);
@@ -339,14 +348,14 @@ export function renderAppDialogs(
         );
       },
       onDraft: (fileName) => {
-        const location = ds.newFromTemplateLocation ?? ctx.getActiveDirectoryLocation();
+        const location = ds.newFromTemplateLocation ?? ctx.state().activeDirectoryLocation;
         dialogs.cancelNewFromTemplate();
         // An empty file, created the ordinary way; the assistant's draft only reaches it when the
         // person accepts it in the chat.
         dialogs.confirmCreateFile(fileName, location, (loc, n) =>
           ctx
-            .getOpsController()
-            .createTextFile(loc, n, '')
+            .state()
+            .opsController.createTextFile(loc, n, '')
             .then(() => {
               ctx.openAssistantForCreatedFile(loc, n);
             }),
@@ -362,8 +371,8 @@ export function renderAppDialogs(
         if (request === undefined) return;
         dialogs.cancelCreateLink();
         void ctx
-          .getOpsController()
-          .createLink(request.target, request.destination, name, link)
+          .state()
+          .opsController.createLink(request.target, request.destination, name, link)
           .then(() => ctx.refetchAffectedPanes())
           .catch(() => undefined);
       },
@@ -374,7 +383,7 @@ export function renderAppDialogs(
       sources: ds.archiveCreateRequest?.sources ?? [],
       suggestedName: suggestedArchiveName(
         ds.archiveCreateRequest?.sources ?? [],
-        ctx.getActiveEntries(),
+        ctx.state().activeEntries,
         ds.archiveCreateRequest?.destinationDirectory,
       ),
       onCancel: () => dialogs.cancelArchiveCreate(),
@@ -382,7 +391,7 @@ export function renderAppDialogs(
         const request = ds.archiveCreateRequest;
         if (request === undefined) return;
         dialogs.cancelArchiveCreate();
-        void ctx.getOpsController().pack(
+        void ctx.state().opsController.pack(
           request.sources,
           {
             ...request.destinationDirectory,
@@ -416,7 +425,7 @@ export function renderAppDialogs(
         }
         return { values, unknownTokens };
       },
-      presets: ctx.getSettings()?.multiRenamePresets ?? [],
+      presets: ctx.state().settings?.multiRenamePresets ?? [],
       onPresetsChange: (presets) =>
         ctx.updateSettings((settings) => ({ ...settings, multiRenamePresets: presets })),
       onCancel: () => dialogs.cancelMultiRename(),
@@ -437,7 +446,7 @@ export function renderAppDialogs(
           });
         }
         if (sources.length === 0) return;
-        void ctx.getOpsController().multiRename(sources, destinations);
+        void ctx.state().opsController.multiRename(sources, destinations);
       },
     }),
     m(PropertiesDialog, {
@@ -445,9 +454,9 @@ export function renderAppDialogs(
       entries: ds.propertiesEntries,
       client,
       editingClient: client,
-      runtimeCapabilities: ctx.getRuntimeCapabilities(),
-      finderTagsLoader: ctx.getFinderTagsLoader(),
-      formatSettings: ctx.getFormatSettings(),
+      runtimeCapabilities: ctx.state().runtimeCapabilities,
+      finderTagsLoader: ctx.state().finderTagsLoader,
+      formatSettings: ctx.state().formatSettings,
       onCancel: () => dialogs.cancelProperties(),
       onEditColorTags: (entries: readonly EntrySummary[]) => {
         dialogs.cancelProperties();
@@ -504,8 +513,8 @@ export function renderAppDialogs(
       onLater: () => ctx.resolveArchiveEditPrompt('later'),
     }),
     m(ConnectionsManager, {
-      open: ctx.getConnectionsManagerOpen(),
-      connections: ctx.getConnections(),
+      open: ctx.state().connectionsManagerOpen,
+      connections: ctx.state().connections,
       onRefresh: async () => {
         ctx.setConnections(await loadConnections(client));
       },
@@ -516,28 +525,28 @@ export function renderAppDialogs(
       onSave: async (draft, editingId) => {
         const result = await saveConnection(client, draft, editingId);
         if (result.ok) {
-          ctx.setConnections(upsertConnection(ctx.getConnections(), result.connection));
+          ctx.setConnections(upsertConnection(ctx.state().connections, result.connection));
           await openCreatedConnection(result.connection, editingId, ctx);
         }
         return result;
       },
       onDelete: async (id) => {
         await deleteConnectionRequest(client, id);
-        ctx.setConnections(withoutConnection(ctx.getConnections(), id));
+        ctx.setConnections(withoutConnection(ctx.state().connections, id));
       },
       onConnect: async (id) => {
         const updated = await connectConnectionRequest(client, id);
-        ctx.setConnections(upsertConnection(ctx.getConnections(), updated));
+        ctx.setConnections(upsertConnection(ctx.state().connections, updated));
         return updated;
       },
       onDisconnect: async (id) => {
         const updated = await disconnectConnectionRequest(client, id);
-        ctx.setConnections(upsertConnection(ctx.getConnections(), updated));
+        ctx.setConnections(upsertConnection(ctx.state().connections, updated));
         return updated;
       },
       onTest: async (id) => {
         const updated = await testConnectionRequest(client, id);
-        ctx.setConnections(upsertConnection(ctx.getConnections(), updated));
+        ctx.setConnections(upsertConnection(ctx.state().connections, updated));
         return updated;
       },
       onProbeHostKey: (id) => probeSshHostKeyRequest(client, id),
@@ -548,7 +557,7 @@ export function renderAppDialogs(
       onCancelOneDriveAuthorization: (attemptId) =>
         cancelOneDriveAuthorizationRequest(client, attemptId),
       onOneDriveAuthorized: (connection, openAfterAuthorization) => {
-        ctx.setConnections(upsertConnection(ctx.getConnections(), connection));
+        ctx.setConnections(upsertConnection(ctx.state().connections, connection));
         if (openAfterAuthorization) void openCreatedConnection(connection, undefined, ctx);
         ctx.redraw();
       },
@@ -556,23 +565,25 @@ export function renderAppDialogs(
     m(
       FindFilesDialog,
       (() => {
-        const findFilesRoot = ctx.getFindFilesRoot();
-        const findFilesError = ctx.getFindFilesError();
+        const findFilesRoot = ctx.state().findFilesRoot;
+        const findFilesError = ctx.state().findFilesError;
         return {
-          open: ctx.getFindFilesOpen(),
+          open: ctx.state().findFilesOpen,
           client,
-          ...(ctx.getWorkspaceId() === undefined ? {} : { workspaceId: ctx.getWorkspaceId() }),
+          ...(ctx.state().workspaceId === undefined
+            ? {}
+            : { workspaceId: ctx.state().workspaceId }),
           scopeLabel: findFilesRoot === undefined ? '' : pathFromUri(findFilesRoot.uri),
           ...(findFilesError === undefined ? {} : { error: findFilesError }),
-          searchPending: ctx.getFindFilesSearchPending(),
-          savedSearches: ctx.getSettings()?.savedSearches ?? [],
+          searchPending: ctx.state().findFilesSearchPending,
+          savedSearches: ctx.state().settings?.savedSearches ?? [],
           onSearch: (params: FindFilesSearchParams) =>
-            ctx.getFindFilesController().startFindFilesSearch(params),
+            ctx.state().findFilesController.startFindFilesSearch(params),
           onSave: (name: string, params: FindFilesSearchParams, id?: string) => {
-            const root = ctx.getFindFilesRoot();
-            const paneId = ctx.getActivePaneId();
+            const root = ctx.state().findFilesRoot;
+            const paneId = ctx.state().activePaneId;
             if (root === undefined || paneId === undefined) return;
-            const existing = ctx.getSettings()?.savedSearches.find((saved) => saved.id === id);
+            const existing = ctx.state().settings?.savedSearches.find((saved) => saved.id === id);
             const saved = {
               id: id ?? crypto.randomUUID(),
               name: name.trim(),
@@ -580,7 +591,7 @@ export function renderAppDialogs(
               query: searchQueryFromParams(
                 root,
                 params,
-                ctx.getFindFilesController().activeShowHidden(paneId),
+                ctx.state().findFilesController.activeShowHidden(paneId),
                 existing?.query,
               ),
             };
@@ -600,35 +611,35 @@ export function renderAppDialogs(
               savedSearches: toggleSavedSearchPin(settings.savedSearches, id),
             })),
           onOpenSaved: (saved: SavedSearch, target: SavedSearchOpenTarget) =>
-            ctx.getFindFilesController().startSavedSearch(saved, target),
-          onCancel: () => ctx.getFindFilesController().closeFindFiles(),
+            ctx.state().findFilesController.startSavedSearch(saved, target),
+          onCancel: () => ctx.state().findFilesController.closeFindFiles(),
         };
       })(),
     ),
     m(PermanentDeleteDialog, {
-      open: pendingDelete !== undefined || ctx.getPermanentDeleteRequest() !== undefined,
-      ...(pendingDelete === undefined || ctx.getPermanentDeleteRequest() !== undefined
+      open: pendingDelete !== undefined || ctx.state().permanentDeleteRequest !== undefined,
+      ...(pendingDelete === undefined || ctx.state().permanentDeleteRequest !== undefined
         ? {}
         : { operationId: pendingDelete.id }),
-      ...(pendingDelete === undefined || ctx.getPermanentDeleteRequest() !== undefined
+      ...(pendingDelete === undefined || ctx.state().permanentDeleteRequest !== undefined
         ? {}
         : {
             itemCount: pendingDelete.progress.totalItems,
             totalBytes: pendingDelete.progress.totalBytes,
           }),
       sources:
-        ctx.getPermanentDeleteRequest() ??
+        ctx.state().permanentDeleteRequest ??
         pendingDelete?.sources.map((source) => source.location) ??
         [],
-      formatSettings: ctx.getFormatSettings(),
+      formatSettings: ctx.state().formatSettings,
       onCancel: () => {
-        if (ctx.getPermanentDeleteRequest() !== undefined) {
+        if (ctx.state().permanentDeleteRequest !== undefined) {
           ctx.resolvePermanentDeleteRequest(false);
         } else if (pendingDelete !== undefined) {
           const id = pendingDelete.id;
           ctx.cancelAutoDismiss(id);
           ctx.rememberDismissedOperation(id);
-          ctx.setOperations(dismissOperation(ctx.getOperations(), id));
+          ctx.setOperations(dismissOperation(ctx.state().operations, id));
           ctx.redraw();
           void client.cancelOperation(id).catch(() => undefined);
         }
@@ -639,14 +650,14 @@ export function renderAppDialogs(
         focusActivePaneAfterDeleteDialog(ctx);
       },
       onConfirm: () => {
-        if (ctx.getPermanentDeleteRequest() !== undefined) {
+        if (ctx.state().permanentDeleteRequest !== undefined) {
           ctx.resolvePermanentDeleteRequest(true);
           focusActivePaneAfterDeleteDialog(ctx);
           return Promise.resolve();
         }
         if (pendingDelete === undefined) return Promise.resolve();
         const id = pendingDelete.id;
-        ctx.setOperations(transitionOperationState(ctx.getOperations(), id, 'running'));
+        ctx.setOperations(transitionOperationState(ctx.state().operations, id, 'running'));
         ctx.redraw();
         focusActivePaneAfterDeleteDialog(ctx);
         return client
@@ -661,7 +672,7 @@ export function renderAppDialogs(
           })
           .catch((error: unknown) => {
             ctx.setOperations(
-              transitionOperationState(ctx.getOperations(), id, 'waitingForConflictResolution'),
+              transitionOperationState(ctx.state().operations, id, 'waitingForConflictResolution'),
             );
             ctx.redraw();
             throw error;
@@ -669,14 +680,14 @@ export function renderAppDialogs(
       },
     }),
     m(ConflictDialog, {
-      conflict: ctx.getPendingConflict(),
+      conflict: ctx.state().pendingConflict,
       onResolve: (resolution, applyToAllSimilar) => {
-        const conflict = ctx.getPendingConflict();
+        const conflict = ctx.state().pendingConflict;
         if (conflict === undefined) return;
         void client
           .resolveConflict({ operationId: conflict.operationId, resolution, applyToAllSimilar })
           .then(() => {
-            if (ctx.getPendingConflict()?.conflictId === conflict.conflictId) {
+            if (ctx.state().pendingConflict?.conflictId === conflict.conflictId) {
               ctx.setPendingConflict(undefined);
               ctx.refetchAffectedPanes();
               ctx.redraw();
@@ -685,12 +696,12 @@ export function renderAppDialogs(
       },
     }),
     m(CloseLastTabDialog, {
-      open: ctx.getCloseTabConfirmation() !== undefined,
+      open: ctx.state().closeTabConfirmation !== undefined,
       onConfirm: () => {
-        const confirmation = ctx.getCloseTabConfirmation();
+        const confirmation = ctx.state().closeTabConfirmation;
         ctx.setCloseTabConfirmation(undefined);
         if (confirmation !== undefined) {
-          ctx.getTabController().performCloseTab(confirmation.paneId, confirmation.tabId);
+          ctx.state().tabController.performCloseTab(confirmation.paneId, confirmation.tabId);
         }
       },
       onCancel: () => ctx.setCloseTabConfirmation(undefined),
@@ -718,7 +729,7 @@ export function renderAppDialogs(
         void client
           .setFinderTags(request.entry.location.uri, { tags: [...tags] })
           .then((persisted) => {
-            ctx.getFinderTagsLoader()?.setCached(request.entry.location.uri, persisted);
+            ctx.state().finderTagsLoader?.setCached(request.entry.location.uri, persisted);
           })
           .catch(() => undefined);
       },
@@ -738,7 +749,7 @@ export function renderAppDialogs(
     }),
     m(TerminalPickerDialog, {
       open: ds.terminalPickerDialog !== undefined,
-      apps: ctx.getSettings()?.terminalApps ?? [],
+      apps: ctx.state().settings?.terminalApps ?? [],
       onCancel: () => dialogs.cancelTerminalPickerDialog(),
       onChoose: (app) => {
         const request = ds.terminalPickerDialog;
@@ -786,8 +797,8 @@ export function renderAppDialogs(
         dialogs.cancelApplicationUninstallDialog();
         if (request === undefined) return;
         void ctx
-          .getOpsController()
-          .trash([request.bundle.location, ...checkedRelatedFiles])
+          .state()
+          .opsController.trash([request.bundle.location, ...checkedRelatedFiles])
           .then(() => ctx.refetchAffectedPanes())
           .catch(() => undefined);
         // Best-effort, fire-and-forget (task 0148 follow-up): a pinned Dock icon left pointing at

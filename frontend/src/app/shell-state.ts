@@ -15,69 +15,39 @@
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import type { ActionCommandController } from '../features/actions/action-command-controller';
 import type { AssistantTabEntry } from '../features/assistant/assistant-tab-state';
-import type { ChangeAttributesRequest } from '../features/attributes/change-attributes-dialog';
 import type { ChatTabEntry } from '../features/chat/chat-tab-state';
 import type { ChecksumController } from '../features/checksums/checksum-controller';
-import type { ChecksumState, DuplicateState } from '../features/checksums/checksum-state';
-import {
-  initialChecksumState,
-  initialDuplicateState,
-  readChecksumAutoOpen,
-} from '../features/checksums/checksum-state';
+import { readChecksumAutoOpen } from '../features/checksums/checksum-state';
 import { createOsFileClipboard } from '../features/clipboard/os-file-clipboard';
 import type { ComparisonController } from '../features/comparison/comparison-controller';
-import {
-  type ComparisonState,
-  initialComparisonState,
-} from '../features/comparison/comparison-state';
 import { createDialogUIController } from '../features/dialogs/dialog-ui-controller';
 import type { FileTagsLoader } from '../features/directory-table/file-tags-loader';
 import type { FinderTagsLoader } from '../features/directory-table/finder-tags-loader';
 import type { ImageSummaryLoader } from '../features/directory-table/image-summary-loader';
 import type { NativeIconLoader } from '../features/directory-table/native-icon-loader';
 import type { ThumbnailLoader } from '../features/directory-table/thumbnail-loader';
-import type { TreeChildrenState } from '../features/directory-tree/directory-tree-state';
-import { createTreeChildrenState } from '../features/directory-tree/directory-tree-state';
 import type { DiskUsageViewState } from '../features/disk-usage/disk-usage-view';
 import type {
   FileEditorController,
   FileEditorState,
 } from '../features/editor/file-editor-controller';
 import type { EntryFormatSettings } from '../features/entry-formatting/entry-formatting';
-import { DEFAULT_ENTRY_FORMAT_SETTINGS } from '../features/entry-formatting/entry-formatting';
-import type { FileDiffRequest } from '../features/file-diff/file-diff-dialog';
-import type { ConvertGeoRequest } from '../features/geo/convert-geo-dialog';
-import type { MinifyGeoRequest } from '../features/geo/minify-geo-dialog';
 import type { GitRepositoryLoader } from '../features/git/git-repository-loader';
 import type { ImagePaneEntry } from '../features/image-generation/image-pane-state';
 import type { ImageMapController } from '../features/image-map/image-map-controller';
-import { type ImageMapState, INITIAL_IMAGE_MAP_STATE } from '../features/image-map/image-map-state';
-import type { EditImageMetadataRequest } from '../features/image-metadata/edit-image-metadata-dialog';
 import type { LinkDoctorController } from '../features/link-doctor/link-doctor-controller';
-import {
-  INITIAL_LINK_DOCTOR_STATE,
-  type LinkDoctorState,
-} from '../features/link-doctor/link-doctor-state';
 import type { MusicDuplicatesController } from '../features/music-duplicates/music-duplicates-controller';
-import {
-  INITIAL_MUSIC_DUPLICATES_STATE,
-  type MusicDuplicatesState,
-} from '../features/music-duplicates/music-duplicates-state';
 import type { NavigationController, PaneDirectoryView } from '../features/navigation/navigation';
 import type { SyncedBrowsingController } from '../features/navigation/synced-browsing';
 import type { NotesController } from '../features/notes/notes-controller';
-import { INITIAL_NOTES_STATE, type NotesState } from '../features/notes/notes-state';
-import { createOperationsState } from '../features/operations/operation-state';
 import type {
   OperationConfirmationDecision,
-  OperationConfirmationRequest,
   OperationsController,
 } from '../features/operations/operations-controller';
 import type { PaneRenameRequest } from '../features/panes/pane';
 import type { TabController } from '../features/panes/tab-controller';
 import type { PlayerController } from '../features/player/player-controller';
 import { createInitialPlayerState } from '../features/player/player-state';
-import type { SavePlaylistRequest } from '../features/playlist/save-playlist-dialog';
 import type { PluginPaneState } from '../features/plugins/plugin-panel-host';
 import type {
   FileViewerController,
@@ -88,56 +58,31 @@ import { AdvancedFilterStore } from '../features/quick-filter/advanced-filter-st
 import type { FindFilesController } from '../features/search/find-files-controller';
 import type { FindFilesSearchParams } from '../features/search/find-files-dialog';
 import type { SearchPresentation } from '../features/search/search-presentation';
-import type { SelectionPlatform } from '../features/selection/keybindings';
 import type { SelectionAction, SelectionState } from '../features/selection/selection';
 import type { SettingsController } from '../features/settings/settings-controller';
-import type { SettingsSection } from '../features/settings/settings-editor';
-import type { SaveSnapshotRequest } from '../features/snapshots/save-snapshot-dialog';
 import type { SnapshotController } from '../features/snapshots/snapshot-controller';
-import {
-  INITIAL_SNAPSHOT_PANEL_STATE,
-  type SnapshotPanelState,
-} from '../features/snapshots/snapshot-state';
-import type { CombineFilesRequest } from '../features/split/combine-files-dialog';
-import type { SplitFileRequest } from '../features/split/split-file-dialog';
 import type { SyncProfileController } from '../features/sync-profiles/sync-profile-controller';
-import type { WalkthroughId } from '../features/walkthroughs/walkthroughs';
 import type { WorkspaceController } from '../features/workspace/workspace-controller';
 import type { WorkspacePaneContent } from '../features/workspace/workspace-layout';
-import type { FunctionKeyModifiers, KeybindingRuntime } from '../keybindings/dispatcher';
+import type { FunctionKeyModifiers } from '../keybindings/dispatcher';
 import type {
-  ActionDescriptor,
-  AppUpdateInfo,
   BackendEvent,
-  Connection,
   EntrySummary,
-  InterruptedTransfer,
   Location,
   NativeMenuSpec,
-  OperationConflict,
   OperationId,
   PaneId,
   PluginDescriptor,
   RagScope,
-  RuntimeCapabilities,
   ScanDiskUsageResult,
   SearchExecutionMode,
   SearchQuery,
-  Settings,
-  SystemLocation,
   TabId,
-  Volume,
   WorkspaceId,
-  WorkspaceProjection,
-  WorkspaceSummary,
 } from '../models';
-import type { TagSummary } from '../models/file-tags';
-import type { ToolbarLayout } from '../models/toolbar-layout';
-import type { AppState } from '../state';
-import type { ThemeSetting } from '../themes/theme-registry';
-import type { RuntimeKind } from '../utilities/runtime';
+import { type AppState, applyAppPatches, createInitialAppState, panelPatch } from '../state';
 import { dedupeWindowTitleSink } from '../utilities/window-title-sink';
-import { DEFAULT_THEME, loadDismissedOperationIds } from './shell-helpers';
+import { loadDismissedOperationIds } from './shell-helpers';
 
 /** A `Scan Disk Usage` tab session: the scan it owns, its progress and its expansion context. */
 export interface DiskUsageTabEntry {
@@ -185,57 +130,21 @@ export function createShellState(client: FileManagerClient) {
     /** The transport-neutral client this shell instance talks to. */
     client,
     /* STATE */
-    theme: DEFAULT_THEME as ThemeSetting,
-    currentSettings: undefined as unknown as Settings | undefined,
     settingsUpdateQueue: Promise.resolve(),
     settingsDisclosureElement: undefined as unknown as HTMLDetailsElement | undefined,
-    settingsDialogOpen: false,
     /** Whether the compact toolbar's overflow menu is open. */
-    toolbarOverflowOpen: false,
     /** The user's saved toolbar layout; `undefined` while the shipped default applies. */
-    toolbarLayout: undefined as ToolbarLayout | undefined,
     /** Inline action count while the custom toolbar fits; `undefined` shows every action. */
-    toolbarVisibleCount: undefined as number | undefined,
-    semanticInstallation: undefined as unknown as
-      | { state: 'installing' | 'succeeded' | 'failed'; message: string }
-      | undefined,
-    activityOpen: false,
     semanticJobs: new Map<
       string,
       Extract<BackendEvent['payload'], { type: 'semantic.ingestionProgress' }>
     >(),
-    settingsInitialSection: 'appearance' as SettingsSection,
-    availableAppUpdate: undefined as unknown as AppUpdateInfo | undefined,
-    aboutDialogOpen: false,
     /** The running build's version as reported by the host; `package.json` is only a fallback. */
-    appVersion: undefined as unknown as string | undefined,
     workspaceDisclosureElement: undefined as unknown as HTMLDetailsElement | undefined,
-    registeredActions: [] as readonly ActionDescriptor[],
-    systemLocations: [] as readonly SystemLocation[],
-    systemLocationsError: undefined as unknown as string | undefined,
-    volumes: [] as readonly Volume[],
-    volumesError: undefined as unknown as string | undefined,
     /** Native home-directory path, for expanding a leading `~` typed into an address bar. */
-    homeDirectory: undefined as unknown as string | undefined,
-    unavailableLocations: new Set<string>(),
     plugins: [] as readonly PluginDescriptor[],
-    connections: [] as readonly Connection[],
-    connectionsManagerOpen: false,
-    shortcutsHelpOpen: false,
-    walkthroughsOpen: false,
-    walkthroughInvitationVisible: false,
-    selectedWalkthrough: 'basics' as WalkthroughId,
-    semanticAssistantAvailable: false,
-    knowledgeSearchAvailable: false,
     /** Themes cluster embeddings, so full-text alone cannot serve them. */
-    themesAvailable: false,
-    themesWorkspaceIndexed: false,
-    knowledgeSearchChecked: false,
     knowledgeAnswerRevision: 0,
-    semanticEnrolmentRequest: undefined as unknown as
-      | { readonly workspaceId: WorkspaceId; readonly location: Location }
-      | undefined,
-    semanticEnrolmentReturnToAsk: false,
     functionKeyModifiers: {} as FunctionKeyModifiers,
     /** Last non-empty Quick Filter query per tab key, for the Ctrl+Shift+S "reactivate" shortcut. */
     lastQuickFilterQueryByTabKey: new Map<string, string>(),
@@ -260,22 +169,9 @@ export function createShellState(client: FileManagerClient) {
     /** Re-derives the native window title (the Dock menu entry) from the workspace each render;
      * the sink only fires when the formatted title changes. */
     windowTitleSink: dedupeWindowTitleSink(() => undefined),
-    installedIconThemeId: undefined as unknown as string | undefined,
-    keybindingRuntime: 'browser' as KeybindingRuntime,
-    runtimeKind: 'http' as RuntimeKind,
-    loadedEntryFormatSettings: DEFAULT_ENTRY_FORMAT_SETTINGS as EntryFormatSettings,
-    currentEntryFormatSettings: DEFAULT_ENTRY_FORMAT_SETTINGS as EntryFormatSettings,
-    workspace: undefined as unknown as WorkspaceProjection | undefined,
-    workspaceError: undefined as unknown as string | undefined,
-    workspaceSummaries: [] as readonly WorkspaceSummary[],
-    workspaceActionError: undefined as unknown as string | undefined,
     flushPendingLayoutUpdate: undefined as unknown as (() => void) | undefined,
     dialogs: createDialogUIController(),
-    findFilesOpen: false,
-    findFilesRoot: undefined as unknown as Location | undefined,
-    findFilesSearchId: undefined as unknown as string | undefined,
     findFilesTargetPaneBySearchId: new Map<string, PaneId>(),
-    findFilesError: undefined as unknown as string | undefined,
     findFilesGeneration: 0,
     findFilesRootsByLocationUri: new Map<string, Location>(),
     /** Friendly kind and term for each search location's tab and breadcrumb labels. */
@@ -289,15 +185,10 @@ export function createShellState(client: FileManagerClient) {
     /** Live directory-comparison overlay state (task 0075). Marks differing entries selected in
      * both panes once a comparison completes, Total-Commander-style, rather than surfacing a
      * separate review dialog. */
-    comparisonState: initialComparisonState() as ComparisonState,
     /** Live checksum-job and duplicate-scan state (spec §18, task 0077). */
-    checksumState: initialChecksumState() as ChecksumState,
     /** Whether the checksum results modal is showing; a running job continues when it is closed. */
-    checksumDialogOpen: false,
     /** Whether the duplicate-review modal is showing; a running scan continues when it is closed. */
-    duplicateDialogOpen: false,
     checksumAutoOpen: readChecksumAutoOpen(),
-    duplicateState: initialDuplicateState() as DuplicateState,
     /** Registered by `WorkspaceLayoutView` (task 0089): moves DOM focus into a pane so keyboard
      * cursor navigation works immediately, e.g. right after a filename search closes its dialog. */
     focusPane: undefined as unknown as ((paneId: PaneId) => void) | undefined,
@@ -308,7 +199,6 @@ export function createShellState(client: FileManagerClient) {
     saveTerminalNote: undefined as (() => boolean) | undefined,
     /** Registered by `DirectoryTree` (task 0139): moves DOM focus into the tree sidebar. */
     focusDirectoryTree: undefined as unknown as (() => boolean) | undefined,
-    commandPaletteOpen: false,
     /** Composite `paneId:tabId` keys of tabs with an open terminal drawer; a terminal stays bound
      * to the tab that opened it, not the folder it happened to be showing at the time. */
     openTerminalTabKeys: new Set<string>(),
@@ -320,14 +210,7 @@ export function createShellState(client: FileManagerClient) {
      * synced to (so `syncDirectoryTreeToActiveLocation` only does work when that location
      * actually changes, regardless of which action changed it - navigate, breadcrumb, favourite,
      * history, tab switch, or pane switch). */
-    treeSidebarOpen: false,
-    treeState: createTreeChildrenState() as TreeChildrenState,
     treeLoadGeneration: 0,
-    treeNeedsRefresh: false,
-    treeRootLocation: undefined as unknown as Location | undefined,
-    treeSyncedLocationUri: undefined as unknown as string | undefined,
-    openTerminalSupported: false,
-    platformContextMenuSupported: false,
     nativeIconLoader: undefined as unknown as NativeIconLoader | undefined,
     nativeIconLoaderSource: undefined as unknown as NativeIconLoader | undefined,
     thumbnailLoader: undefined as unknown as ThumbnailLoader | undefined,
@@ -336,20 +219,10 @@ export function createShellState(client: FileManagerClient) {
     /** Procyon colour tags of the rows being drawn (task 0330). */
     fileTagsLoader: undefined as unknown as FileTagsLoader | undefined,
     /** Every tag colour with its count and name, for the sidebar (task 0330). */
-    fileTagSummary: [] as readonly TagSummary[],
     /** Git state of the panes' folders, loaded lazily for the status bar (task 0331). */
     gitRepositoryLoader: undefined as unknown as GitRepositoryLoader | undefined,
     /** Runtime capabilities discovered once at bootstrap (task 0145), used to capability-gate
      * affordances like the Properties dialog's Tags/Comment sections. */
-    runtimeCapabilities: undefined as RuntimeCapabilities | undefined,
-    contextMenu: undefined as unknown as
-      | {
-          readonly paneId: PaneId;
-          readonly entries: readonly EntrySummary[];
-          readonly x: number;
-          readonly y: number;
-        }
-      | undefined,
     commandPaletteRecency: new Map<string, number>(),
     /**
      * Every per-tab runtime cache below is keyed by a composite `${paneId}:${tabId}`
@@ -402,9 +275,7 @@ export function createShellState(client: FileManagerClient) {
     imageByTab: new Map<string, ImagePaneEntry>(),
     imageOpening: false,
     /** Whether an image model is assigned; without one the pane can only say so (0325). */
-    imageGenerationAvailable: false,
     /** Whether that answer has been read from the backend yet. */
-    imageGenerationChecked: false,
     knowledgeSearchOpening: false,
     /** Open file editors, one per editor tab (keyed by `tabKey`). */
     editorByTab: new Map<
@@ -459,31 +330,18 @@ export function createShellState(client: FileManagerClient) {
       }
     >(),
     /** Pending confirmation for closing a pane's only remaining tab (spec §37). */
-    closeTabConfirmation: undefined as unknown as
-      | { readonly paneId: PaneId; readonly tabId: TabId }
-      | undefined,
-    platform: 'unknown' as SelectionPlatform,
-    nativeDragOutSupported: false,
-    nativeDropInProgress: false,
     nativeDragSourceInternal: false,
-    draggedLocations: [] as readonly Location[],
     workspaceRequest: undefined as unknown as AbortController | undefined,
     unsubscribeEvents: undefined as unknown as (() => void) | undefined,
     unsubscribeNativeFileDrops: undefined as unknown as (() => void) | undefined,
     unsubscribeConnection: undefined as unknown as (() => void) | undefined,
     unsubscribeResynchronise: undefined as unknown as (() => void) | undefined,
-    appState: undefined as unknown as AppState | undefined,
+    /** The state tree; a placeholder until `oninit` re-keys it to the host's runtime. */
+    appState: applyAppPatches(
+      createInitialAppState('http'),
+      panelPatch('dismissedOperationIds', loadDismissedOperationIds()),
+    ) as AppState | undefined,
     playerController: undefined as unknown as PlayerController | undefined,
-    savePlaylistRequest: undefined as unknown as SavePlaylistRequest | undefined,
-    editImageMetadataRequest: undefined as unknown as EditImageMetadataRequest | undefined,
-    changeAttributesRequest: undefined as unknown as ChangeAttributesRequest | undefined,
-    convertGeoRequest: undefined as unknown as ConvertGeoRequest | undefined,
-    splitFileRequest: undefined as unknown as SplitFileRequest | undefined,
-    fileDiffRequest: undefined as unknown as FileDiffRequest | undefined,
-    syncProfilesDialogOpen: false,
-    combineFilesRequest: undefined as unknown as CombineFilesRequest | undefined,
-    minifyGeoRequest: undefined as unknown as MinifyGeoRequest | undefined,
-    imageMapState: INITIAL_IMAGE_MAP_STATE as ImageMapState,
     imageMapController: undefined as unknown as ImageMapController | undefined,
     /** The pane whose folder feeds the open map panel; used to reveal and highlight entries. */
     imageMapPaneId: undefined as unknown as PaneId | undefined,
@@ -492,27 +350,12 @@ export function createShellState(client: FileManagerClient) {
     musicDuplicatesController: undefined as unknown as MusicDuplicatesController | undefined,
     linkDoctorController: undefined as unknown as LinkDoctorController | undefined,
     snapshotController: undefined as unknown as SnapshotController | undefined,
-    snapshotState: INITIAL_SNAPSHOT_PANEL_STATE as SnapshotPanelState,
-    saveSnapshotRequest: undefined as unknown as SaveSnapshotRequest | undefined,
-    linkDoctorState: INITIAL_LINK_DOCTOR_STATE as LinkDoctorState,
-    musicDuplicatesState: INITIAL_MUSIC_DUPLICATES_STATE as MusicDuplicatesState,
     /** Notes setup and review (task 0337). */
-    notesState: INITIAL_NOTES_STATE as NotesState,
     notesController: undefined as unknown as NotesController | undefined,
     emptyPlayerState: createInitialPlayerState(),
-    operations: createOperationsState(),
-    /** Transfers the previous session left interrupted, awaiting a decision (task 0300). */
-    interruptedTransfers: [] as readonly InterruptedTransfer[],
-    interruptedTransferBusyId: undefined as unknown as OperationId | undefined,
-    interruptedTransferError: undefined as unknown as string | undefined,
-    /** Failed operations whose low-space dialog was already answered (task 0272). */
-    answeredSpaceShortfalls: new Set<OperationId>(),
-    pendingConflict: undefined as unknown as OperationConflict | undefined,
-    clipboardMessage: undefined as unknown as string | undefined,
     pendingOperationEvents: [] as BackendEvent[],
     operationFrame: undefined as unknown as number | undefined,
     autoDismissTimers: new Map<OperationId, ReturnType<typeof setTimeout>>(),
-    dismissedOperationIds: loadDismissedOperationIds(),
     removed: false,
     systemThemeQuery: (typeof window.matchMedia === 'function'
       ? window.matchMedia('(prefers-color-scheme: dark)')
@@ -524,15 +367,12 @@ export function createShellState(client: FileManagerClient) {
     osFileClipboard: createOsFileClipboard(() => client),
     rawOpsController: undefined as unknown as OperationsController,
     opsController: undefined as unknown as OperationsController,
-    pendingOperationConfirmation: undefined as unknown as
-      | {
-          readonly request: OperationConfirmationRequest;
-          readonly resolve: (decision: OperationConfirmationDecision) => void;
-        }
+    /** Settles the pending operation confirmation; the request itself is in the tree. */
+    settleOperationConfirmation: undefined as
+      | ((decision: OperationConfirmationDecision) => void)
       | undefined,
-    pendingPermanentDelete: undefined as unknown as
-      | { readonly sources: readonly Location[]; readonly resolve: (confirmed: boolean) => void }
-      | undefined,
+    /** Settles the pending permanent-delete confirmation; the sources are in the tree. */
+    settlePermanentDelete: undefined as ((confirmed: boolean) => void) | undefined,
     workspaceController: undefined as unknown as WorkspaceController,
     tabController: undefined as unknown as TabController,
     settingsController: undefined as unknown as SettingsController,

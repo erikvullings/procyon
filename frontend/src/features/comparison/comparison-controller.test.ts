@@ -63,6 +63,7 @@ function workspace(): WorkspaceProjection {
 describe('ComparisonController', () => {
   let client: MockFileManagerClient;
   let state: ComparisonState;
+  let currentWorkspace: WorkspaceProjection | undefined;
   const redraw = vi.fn();
   let context: ComparisonControllerContext;
   let controller: ComparisonController;
@@ -70,14 +71,13 @@ describe('ComparisonController', () => {
   beforeEach(() => {
     client = new MockFileManagerClient();
     state = initialComparisonState();
+    currentWorkspace = workspace();
     redraw.mockReset();
     context = {
-      getState: () => state,
+      state: () => ({ comparison: state, workspace: currentWorkspace, client }),
       setState: (next) => {
         state = next;
       },
-      getWorkspace: () => workspace(),
-      getClient: () => client,
       redraw,
     };
     controller = createComparisonController(context);
@@ -102,10 +102,7 @@ describe('ComparisonController', () => {
   });
 
   it('records an error and never calls the client when fewer than two panes are open', () => {
-    context.getWorkspace = () => {
-      const single = workspace();
-      return { ...single, paneOrder: ['pane-left'] };
-    };
+    currentWorkspace = { ...workspace(), paneOrder: ['pane-left'] };
     vi.spyOn(client, 'startComparison');
 
     controller.startComparison('nameOnly');

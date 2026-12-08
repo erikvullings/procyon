@@ -38,12 +38,14 @@ function setup(pages: SnapshotJobPage[]) {
   let state: SnapshotPanelState = INITIAL_SNAPSHOT_PANEL_STATE;
   const refreshPanes = vi.fn();
   const context: SnapshotControllerContext = {
-    getClient: () => ({
-      startSnapshotJob: vi.fn(() => Promise.resolve({ jobId: 'j1' })),
-      getSnapshotJob: vi.fn(() => Promise.resolve(pages.shift() ?? page())),
-      cancelSnapshotJob: vi.fn(() => Promise.resolve()),
+    state: () => ({
+      client: {
+        startSnapshotJob: vi.fn(() => Promise.resolve({ jobId: 'j1' })),
+        getSnapshotJob: vi.fn(() => Promise.resolve(pages.shift() ?? page())),
+        cancelSnapshotJob: vi.fn(() => Promise.resolve()),
+      },
+      snapshot: state,
     }),
-    getState: () => state,
     setState: (next) => {
       state = next;
     },

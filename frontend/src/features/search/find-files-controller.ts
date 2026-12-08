@@ -8,17 +8,29 @@ import type { FindFilesSearchParams } from './find-files-dialog';
 import { type SearchPresentation, searchPresentation } from './search-presentation';
 
 /** Context required by FindFilesController for state access and dependencies. */
-export interface FindFilesControllerContext {
+/** The live values the find-files controller reads; read through `state()` at the moment of use. */
+export interface FindFilesControllerState {
   // State getters
-  getFindFilesOpen(): boolean;
-  getFindFilesRoot(): Location | undefined;
-  getFindFilesSearchId(): string | undefined;
-  getFindFilesError(): string | undefined;
-  getFindFilesGeneration(): number;
-  getFindFilesRootsByLocationUri(): Map<string, Location>;
-  getFindFilesPresentationsByLocationUri(): Map<string, SearchPresentation>;
-  getFindFilesParamsByLocationUri(): Map<string, FindFilesSearchParams>;
-  getFindFilesQueriesByLocationUri(): Map<string, SearchQuery>;
+  readonly findFilesOpen: boolean;
+  readonly findFilesRoot: Location | undefined;
+  readonly findFilesSearchId: string | undefined;
+  readonly findFilesError: string | undefined;
+  readonly findFilesGeneration: number;
+  readonly findFilesRootsByLocationUri: Map<string, Location>;
+  readonly findFilesPresentationsByLocationUri: Map<string, SearchPresentation>;
+  readonly findFilesParamsByLocationUri: Map<string, FindFilesSearchParams>;
+  readonly findFilesQueriesByLocationUri: Map<string, SearchQuery>;
+  // Dependencies
+  readonly activeDirectory: { paneId: PaneId; location: Location } | undefined;
+  readonly workspace: WorkspaceProjection | undefined;
+  readonly client: OperationClient & WorkspaceClient;
+  /** The document hub's current settings (task 0357). */
+  readonly documentHubSettings: DocumentHubSettings;
+}
+
+export interface FindFilesControllerContext {
+  state(): FindFilesControllerState;
+
   /** Captures a batch mode that arrived before startSearch resolved. */
   getSearchExecutionMode?(searchId: string): SearchPresentation['executionMode'] | undefined;
 
@@ -32,10 +44,6 @@ export interface FindFilesControllerContext {
   setFindFilesError(error: string | undefined): void;
   setFindFilesGeneration(generation: number): void;
 
-  // Dependencies
-  getActiveDirectory(): { paneId: PaneId; location: Location } | undefined;
-  getWorkspace(): WorkspaceProjection | undefined;
-  getClient(): OperationClient & WorkspaceClient;
   getPaneLocationUri(paneId: PaneId): string | undefined;
   redraw(): void;
   openTabAt(paneId: PaneId, location: Location, historyOrigin?: Location): void;
@@ -44,8 +52,6 @@ export interface FindFilesControllerContext {
   reportLimitations(message: string): void;
   /** Shows a short message to the person (a toast). */
   notify(message: string): void;
-  /** The document hub's current settings (task 0357). */
-  getDocumentHubSettings(): DocumentHubSettings;
   /** Turns the hub's base path (`~` or a native path) into a location, `undefined` when it
    * cannot be resolved yet (for example the home folder is not known). */
   resolveHubRoot(path: string): Location | undefined;
@@ -202,29 +208,29 @@ export function createFindFilesController(
     branch = false,
     hub = false,
   ): void {
-    const workspace = context.getWorkspace();
+    const workspace = context.state().workspace;
     const root = query.scope.locations[0];
     if (workspace === undefined || root === undefined) return;
     const activePaneId =
-      refresh?.paneId ?? context.getActiveDirectory()?.paneId ?? workspace.activePaneId;
+      refresh?.paneId ?? context.state().activeDirectory?.paneId ?? workspace.activePaneId;
     if (activePaneId === undefined) return;
     const paneId =
       target === 'otherPane'
         ? (workspace.paneOrder.find((candidate) => candidate !== activePaneId) ?? activePaneId)
         : activePaneId;
 
-    const previousSearchId = refresh?.searchId ?? context.getFindFilesSearchId();
+    const previousSearchId = refresh?.searchId ?? context.state().findFilesSearchId;
     if (previousSearchId !== undefined) {
       context.clearFindFilesTargetPane(previousSearchId);
       void context
-        .getClient()
-        .cancelSearch(previousSearchId)
+        .state()
+        .client.cancelSearch(previousSearchId)
         .catch(() => undefined);
     }
 
     const nextGeneration =
       refresh === undefined
-        ? context.getFindFilesGeneration() + 1
+        ? context.state().findFilesGeneration + 1
         : (refreshGenerationBySearchId.get(refresh.searchId) ?? 0) + 1;
     if (refresh === undefined) {
       context.setFindFilesGeneration(nextGeneration);
@@ -236,8 +242,8 @@ export function createFindFilesController(
 
     context.setFindFilesSearchStartPending(true);
     void context
-      .getClient()
-      .startSearch({
+      .state()
+      .client.startSearch({
         query: query.name?.pattern ?? '',
         roots: query.scope.locations,
         workspaceId: workspace.id,
@@ -246,23 +252,23 @@ export function createFindFilesController(
       .then((result) => {
         const stale =
           refresh === undefined
-            ? nextGeneration !== context.getFindFilesGeneration()
+            ? nextGeneration !== context.state().findFilesGeneration
             : nextGeneration !== refreshGenerationBySearchId.get(refresh.searchId) ||
               context.getPaneLocationUri(refresh.paneId) !== refresh.locationUri;
         if (stale) {
           context.setFindFilesSearchStartPending(false);
           void context
-            .getClient()
-            .cancelSearch(result.searchId)
+            .state()
+            .client.cancelSearch(result.searchId)
             .catch(() => undefined);
           return;
         }
-        context.getFindFilesRootsByLocationUri().set(result.location.uri, root);
+        context.state().findFilesRootsByLocationUri.set(result.location.uri, root);
         const executionMode =
           context.getSearchExecutionMode?.(result.searchId) ?? result.executionMode;
         context
-          .getFindFilesPresentationsByLocationUri()
-          .set(
+          .state()
+          .findFilesPresentationsByLocationUri.set(
             result.location.uri,
             searchPresentation(
               params,
@@ -273,8 +279,8 @@ export function createFindFilesController(
               query,
             ),
           );
-        context.getFindFilesParamsByLocationUri().set(result.location.uri, params);
-        context.getFindFilesQueriesByLocationUri().set(result.location.uri, query);
+        context.state().findFilesParamsByLocationUri.set(result.location.uri, params);
+        context.state().findFilesQueriesByLocationUri.set(result.location.uri, query);
         if (branch) branchLocationUris.add(result.location.uri);
         if (hub) {
           hubLocationUris.add(result.location.uri);
@@ -315,7 +321,7 @@ export function createFindFilesController(
       .catch((error: unknown) => {
         const stale =
           refresh === undefined
-            ? nextGeneration !== context.getFindFilesGeneration()
+            ? nextGeneration !== context.state().findFilesGeneration
             : nextGeneration !== refreshGenerationBySearchId.get(refresh.searchId) ||
               context.getPaneLocationUri(refresh.paneId) !== refresh.locationUri;
         context.setFindFilesSearchStartPending(false);
@@ -331,23 +337,23 @@ export function createFindFilesController(
 
   return {
     openFindFiles(): void {
-      const active = context.getActiveDirectory();
+      const active = context.state().activeDirectory;
       if (active === undefined) return;
       const root =
-        context.getFindFilesRootsByLocationUri().get(active.location.uri) ?? active.location;
+        context.state().findFilesRootsByLocationUri.get(active.location.uri) ?? active.location;
       context.setFindFilesRoot(root);
       context.setFindFilesOpen(true);
     },
 
     closeFindFiles(): void {
-      const searchId = context.getFindFilesSearchId();
+      const searchId = context.state().findFilesSearchId;
       if (searchId !== undefined) {
         void context
-          .getClient()
-          .cancelSearch(searchId)
+          .state()
+          .client.cancelSearch(searchId)
           .catch(() => undefined);
       }
-      context.setFindFilesGeneration(context.getFindFilesGeneration() + 1);
+      context.setFindFilesGeneration(context.state().findFilesGeneration + 1);
       context.setFindFilesOpen(false);
       context.setFindFilesRoot(undefined);
       context.setFindFilesSearchId(undefined);
@@ -361,14 +367,14 @@ export function createFindFilesController(
     },
 
     startFindFilesSearch(params: FindFilesSearchParams): void {
-      const root = context.getFindFilesRoot();
-      const workspace = context.getWorkspace();
+      const root = context.state().findFilesRoot;
+      const workspace = context.state().workspace;
       if (root === undefined || workspace === undefined) {
         context.setFindFilesError(t('search', 'unableToStart'));
         context.redraw();
         return;
       }
-      const searchPaneId = context.getActiveDirectory()?.paneId ?? workspace.activePaneId;
+      const searchPaneId = context.state().activeDirectory?.paneId ?? workspace.activePaneId;
       runSearch(
         searchQueryFromParams(
           root,
@@ -387,7 +393,7 @@ export function createFindFilesController(
     },
 
     openDocumentHub(target: SavedSearchOpenTarget = 'currentPane'): void {
-      const settings = context.getDocumentHubSettings();
+      const settings = context.state().documentHubSettings;
       const roots = new Map<string, Location>();
       const unresolved: string[] = [];
       for (const path of settings.basePaths.length === 0 ? ['~'] : settings.basePaths) {
@@ -402,7 +408,8 @@ export function createFindFilesController(
         context.notify(t('search', 'documentHubRootUnknown', { path: unresolved.join(', ') }));
       }
       if (roots.size === 0) return;
-      const paneId = context.getActiveDirectory()?.paneId ?? context.getWorkspace()?.activePaneId;
+      const paneId =
+        context.state().activeDirectory?.paneId ?? context.state().workspace?.activePaneId;
       const query = documentHubQuery(settings, [...roots.values()]);
       const params: FindFilesSearchParams = {
         mode: 'name',
@@ -417,7 +424,7 @@ export function createFindFilesController(
         tags: [],
         metadata: {},
       };
-      const workspace = context.getWorkspace();
+      const workspace = context.state().workspace;
       if (workspace === undefined || paneId === undefined) return;
       if (
         target !== 'newTab' &&
@@ -467,8 +474,8 @@ export function createFindFilesController(
           context.clearFindFilesTargetPane(searchId);
           return false;
         }
-        const workspace = context.getWorkspace();
-        const query = context.getFindFilesQueriesByLocationUri().get(uri);
+        const workspace = context.state().workspace;
+        const query = context.state().findFilesQueriesByLocationUri.get(uri);
         if (workspace !== undefined && query !== undefined) {
           latestHub = {
             key: hubKey(workspace.id, query),
@@ -483,17 +490,17 @@ export function createFindFilesController(
     },
 
     toggleBranchView(): void {
-      const active = context.getActiveDirectory();
+      const active = context.state().activeDirectory;
       if (active === undefined) return;
       const uri = active.location.uri;
       if (branchLocationUris.has(uri)) {
-        const root = context.getFindFilesRootsByLocationUri().get(uri);
+        const root = context.state().findFilesRootsByLocationUri.get(uri);
         if (root === undefined) return;
         const searchId = uri.slice('search://local/'.length);
         context.clearFindFilesTargetPane(searchId);
         void context
-          .getClient()
-          .cancelSearch(searchId)
+          .state()
+          .client.cancelSearch(searchId)
           .catch(() => undefined);
         branchLocationUris.delete(uri);
         context.navigateTo(active.paneId, root);
@@ -530,7 +537,7 @@ export function createFindFilesController(
       target: SavedSearchOpenTarget = 'currentPane',
     ): void {
       // The scope root only anchors the result list to a pane; a tag search ignores it.
-      const root = context.getActiveDirectory()?.location;
+      const root = context.state().activeDirectory?.location;
       if (root === undefined) return;
       const params: FindFilesSearchParams = {
         mode: 'tag',
@@ -595,8 +602,8 @@ export function createFindFilesController(
     },
 
     refreshSearch(searchLocationUri: string, paneId: PaneId): void {
-      const query = context.getFindFilesQueriesByLocationUri().get(searchLocationUri);
-      const params = context.getFindFilesParamsByLocationUri().get(searchLocationUri);
+      const query = context.state().findFilesQueriesByLocationUri.get(searchLocationUri);
+      const params = context.state().findFilesParamsByLocationUri.get(searchLocationUri);
       if (query === undefined || params === undefined) return;
       const searchId = searchLocationUri.startsWith('search://local/')
         ? searchLocationUri.slice('search://local/'.length)
@@ -607,14 +614,14 @@ export function createFindFilesController(
         params,
         'currentPane',
         { paneId, searchId, locationUri: searchLocationUri },
-        context.getFindFilesPresentationsByLocationUri().get(searchLocationUri)?.label,
+        context.state().findFilesPresentationsByLocationUri.get(searchLocationUri)?.label,
         branchLocationUris.has(searchLocationUri),
         hubLocationUris.has(searchLocationUri),
       );
     },
 
     activeShowHidden(paneId: PaneId): boolean {
-      const workspace = context.getWorkspace();
+      const workspace = context.state().workspace;
       const pane = workspace?.panesById[paneId];
       const tab = pane === undefined ? undefined : pane.tabsById[pane.activeTabId];
       return tab?.view.showHidden ?? false;

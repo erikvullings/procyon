@@ -11,17 +11,22 @@ import type {
 import { createInitialAppState } from './model';
 import {
   cacheContentMatchesPatch,
+  capabilitiesPatch,
   clipboardPatch,
   connectionPatch,
   deleteClosedTabStackPatch,
   deleteQuickFilterDraftPatch,
   directoryDeltaPatch,
   directorySnapshotPatch,
+  environmentPatch,
   notificationPatch,
   operationPatch,
   operationProgressPatch,
+  overlayPatch,
+  panelPatch,
   playerPatch,
   pluginPatch,
+  requestPatch,
   runtimePatch,
   setClosedTabStackPatch,
   setQuickFilterDraftPatch,
@@ -281,5 +286,55 @@ describe('playerPatch', () => {
     const next = applyAppPatches(initial, playerPatch(player));
     expect(next.player.currentId).toBe('a');
     expect(next.clipboard).toBe(initial.clipboard);
+  });
+});
+
+describe('overlay patches', () => {
+  it('opens and closes one overlay without touching the others', () => {
+    const initial = createInitialAppState('mock');
+
+    const open = applyAppPatches(initial, overlayPatch('about', true));
+    expect(open.overlays.about).toBe(true);
+    expect(open.overlays.commandPalette).toBe(false);
+
+    const both = applyAppPatches(open, overlayPatch('commandPalette', true));
+    const closed = applyAppPatches(both, overlayPatch('about', false));
+    expect(closed.overlays).toEqual({ ...initial.overlays, commandPalette: true });
+  });
+});
+
+describe('capabilities patches', () => {
+  it('changes only the named capabilities', () => {
+    const initial = createInitialAppState('mock');
+    const next = applyAppPatches(initial, capabilitiesPatch({ themesAvailable: true }));
+    expect(next.capabilities).toEqual({ ...initial.capabilities, themesAvailable: true });
+  });
+});
+
+describe('request patches', () => {
+  it('replaces a request wholesale and clears it with undefined', () => {
+    const initial = createInitialAppState('mock');
+    const first = applyAppPatches(
+      initial,
+      requestPatch('contextMenu', { paneId: 'left', entries: [], x: 1, y: 2 }),
+    );
+    const second = applyAppPatches(
+      first,
+      requestPatch('contextMenu', { paneId: 'right', entries: [], x: 3, y: 4 }),
+    );
+    expect(second.requests.contextMenu).toEqual({ paneId: 'right', entries: [], x: 3, y: 4 });
+    const cleared = applyAppPatches(second, requestPatch('contextMenu', undefined));
+    expect(cleared.requests.contextMenu).toBeUndefined();
+  });
+});
+
+describe('environment and panel patches', () => {
+  it('replaces one list or panel and leaves the rest', () => {
+    const initial = createInitialAppState('mock');
+    const withHome = applyAppPatches(initial, environmentPatch('homeDirectory', '/home/a'));
+    expect(withHome.environment.homeDirectory).toBe('/home/a');
+    expect(withHome.environment.volumes).toBe(initial.environment.volumes);
+    const open = applyAppPatches(withHome, panelPatch('findFilesOpen', true));
+    expect(open.panels).toEqual({ ...initial.panels, findFilesOpen: true });
   });
 });

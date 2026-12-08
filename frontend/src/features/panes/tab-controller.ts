@@ -10,14 +10,21 @@ import type { NavigationController } from '../navigation/navigation';
 import { dispatchWorkspaceCommand } from '../workspace/dispatch-workspace-command';
 import { cycledTabIndex, tabIdForJump } from './tab-navigation';
 
+/** The live values the tab controller reads; read through `state()` at the moment of use. */
+export interface TabControllerState {
+  readonly workspace: WorkspaceProjection | undefined;
+  readonly appState: AppState | undefined;
+  readonly navigation: NavigationController;
+  readonly closeTabConfirmation: { readonly paneId: PaneId; readonly tabId: TabId } | undefined;
+}
+
 export interface TabControllerContext {
+  state(): TabControllerState;
+
   /** Handles a close request for an editor tab (unsaved changes first). False for other tabs. */
   requestCloseEditorTab?(paneId: PaneId, tabId: TabId): boolean;
-  getWorkspace(): WorkspaceProjection | undefined;
   setWorkspace(ws: WorkspaceProjection): void;
-  getAppState(): AppState | undefined;
   setAppState(state: AppState): void;
-  getNavigation(): NavigationController;
   redraw(): void;
   applyCurrentShowHiddenSetting(
     client: FileManagerClient,
@@ -27,7 +34,6 @@ export interface TabControllerContext {
     revision: number,
   ): Promise<void>;
   clearTabState(paneId: PaneId, tabId: TabId): void;
-  getCloseTabConfirmation(): { readonly paneId: PaneId; readonly tabId: TabId } | undefined;
   setCloseTabConfirmation(conf?: { readonly paneId: PaneId; readonly tabId: TabId }): void;
   hasCachedSnapshot(paneId: PaneId, tabId: TabId): boolean;
 }
@@ -60,7 +66,7 @@ export function createTabController(
 
   return {
     openTab(paneId: PaneId): void {
-      const workspace = context.getWorkspace();
+      const workspace = context.state().workspace;
       if (workspace === undefined) return;
       const pane = workspace.panesById[paneId];
       const activeTab = pane?.tabsById[pane.activeTabId];
@@ -78,18 +84,18 @@ export function createTabController(
           replaceWorkspace(next);
           const newTabId = next.panesById[paneId]?.activeTabId;
           if (newTabId === undefined) {
-            void context.getNavigation().load(paneId);
+            void context.state().navigation.load(paneId);
             return;
           }
           void context
             .applyCurrentShowHiddenSetting(client, next.id, paneId, newTabId, next.revision)
-            .then(() => context.getNavigation().load(paneId));
+            .then(() => context.state().navigation.load(paneId));
         },
       ).catch(() => undefined);
     },
 
     openTabAt(paneId: PaneId, location: Location, historyOrigin?: Location): void {
-      const workspace = context.getWorkspace();
+      const workspace = context.state().workspace;
       if (workspace === undefined) return;
       void dispatchWorkspaceCommand(
         client,
@@ -103,23 +109,23 @@ export function createTabController(
         (next) => {
           replaceWorkspace(next);
           if (historyOrigin !== undefined) {
-            void context.getNavigation().navigate(paneId, location);
+            void context.state().navigation.navigate(paneId, location);
             return;
           }
           const newTabId = next.panesById[paneId]?.activeTabId;
           if (newTabId === undefined) {
-            void context.getNavigation().load(paneId);
+            void context.state().navigation.load(paneId);
             return;
           }
           void context
             .applyCurrentShowHiddenSetting(client, next.id, paneId, newTabId, next.revision)
-            .then(() => context.getNavigation().load(paneId));
+            .then(() => context.state().navigation.load(paneId));
         },
       ).catch(() => undefined);
     },
 
     activateTab(paneId: PaneId, tabId: TabId): void {
-      const workspace = context.getWorkspace();
+      const workspace = context.state().workspace;
       if (workspace === undefined) return;
       const pane = workspace.panesById[paneId];
       if (pane === undefined) return;
@@ -128,7 +134,7 @@ export function createTabController(
         // state to change - but the user is deliberately revisiting this listing (e.g. after an
         // external change like a browser download landed while it sat idle), so still refresh it
         // rather than silently no-op-ing and leaving stale entries on screen.
-        void context.getNavigation().load(paneId, { background: true });
+        void context.state().navigation.load(paneId, { background: true });
         return;
       }
       const previousTabId = pane.activeTabId;
@@ -146,10 +152,10 @@ export function createTabController(
       // Hand the backend pane subscription to the activated tab immediately. Waiting for the
       // persisted ActivateTab command first leaves a stale cached listing visible and unwatched
       // while that round-trip is in flight.
-      context.getNavigation().abort(paneId, previousTabId);
+      context.state().navigation.abort(paneId, previousTabId);
       void context
-        .getNavigation()
-        .load(paneId, hasCachedSnapshot ? { background: true } : undefined);
+        .state()
+        .navigation.load(paneId, hasCachedSnapshot ? { background: true } : undefined);
       void dispatchWorkspaceCommand(
         client,
         {
@@ -163,20 +169,20 @@ export function createTabController(
           replaceWorkspace(next);
         },
       ).catch(() => {
-        const current = context.getWorkspace();
+        const current = context.state().workspace;
         if (current?.revision === workspace.revision) {
-          context.getNavigation().abort(paneId, tabId);
+          context.state().navigation.abort(paneId, tabId);
           context.setWorkspace(workspace);
-          void context.getNavigation().load(paneId, { background: true });
+          void context.state().navigation.load(paneId, { background: true });
         }
       });
     },
 
     performCloseTab(paneId: PaneId, tabId: TabId, activateAfter?: TabId): void {
-      const workspace = context.getWorkspace();
+      const workspace = context.state().workspace;
       if (workspace === undefined) return;
       const closedTab = workspace.panesById[paneId]?.tabsById[tabId];
-      let appState = context.getAppState();
+      let appState = context.state().appState;
       if (closedTab !== undefined && appState !== undefined) {
         appState = applyAppPatches(appState, setClosedTabStackPatch(paneId, closedTab));
         context.setAppState(appState);
@@ -202,14 +208,14 @@ export function createTabController(
             this.activateTab(paneId, activateAfter);
             return;
           }
-          void context.getNavigation().load(paneId);
+          void context.state().navigation.load(paneId);
         },
       ).catch(() => undefined);
     },
 
     requestCloseTab(paneId: PaneId, tabId: TabId): void {
       if (context.requestCloseEditorTab?.(paneId, tabId)) return;
-      const workspace = context.getWorkspace();
+      const workspace = context.state().workspace;
       const pane = workspace?.panesById[paneId];
       if (pane === undefined) return;
       if (pane.tabOrder.length <= 1) {
@@ -221,7 +227,7 @@ export function createTabController(
     },
 
     closeAllTabs(paneId: PaneId): void {
-      const workspace = context.getWorkspace();
+      const workspace = context.state().workspace;
       const pane = workspace?.panesById[paneId];
       if (workspace === undefined || pane === undefined) return;
       const idsToClose = pane.tabOrder.filter((tabId) => tabId !== pane.activeTabId);
@@ -231,10 +237,10 @@ export function createTabController(
         .reduce<Promise<void>>(
           (chain, tabId) =>
             chain.then(async () => {
-              const current = context.getWorkspace();
+              const current = context.state().workspace;
               if (current === undefined) return;
               const closedTab = current.panesById[paneId]?.tabsById[tabId];
-              let appState = context.getAppState();
+              let appState = context.state().appState;
               if (closedTab !== undefined && appState !== undefined) {
                 appState = applyAppPatches(appState, setClosedTabStackPatch(paneId, closedTab));
                 context.setAppState(appState);
@@ -258,12 +264,12 @@ export function createTabController(
             }),
           Promise.resolve(),
         )
-        .then(() => context.getNavigation().load(paneId));
+        .then(() => context.state().navigation.load(paneId));
     },
 
     reopenClosedTab(paneId: PaneId): void {
-      const workspace = context.getWorkspace();
-      let appState = context.getAppState();
+      const workspace = context.state().workspace;
+      let appState = context.state().appState;
       const closed = appState?.closedTabStacks.byPaneId[paneId];
       if (workspace === undefined || appState === undefined || closed === undefined) return;
       appState = applyAppPatches(appState, deleteClosedTabStackPatch(paneId));
@@ -281,18 +287,18 @@ export function createTabController(
           replaceWorkspace(next);
           const newTabId = next.panesById[paneId]?.activeTabId;
           if (newTabId === undefined) {
-            void context.getNavigation().load(paneId);
+            void context.state().navigation.load(paneId);
             return;
           }
           void context
             .applyCurrentShowHiddenSetting(client, next.id, paneId, newTabId, next.revision)
-            .then(() => context.getNavigation().load(paneId));
+            .then(() => context.state().navigation.load(paneId));
         },
       ).catch(() => undefined);
     },
 
     cycleTab(paneId: PaneId, direction: 1 | -1): void {
-      const workspace = context.getWorkspace();
+      const workspace = context.state().workspace;
       const pane = workspace?.panesById[paneId];
       if (pane === undefined) return;
       const currentIndex = pane.tabOrder.indexOf(pane.activeTabId);
@@ -302,7 +308,7 @@ export function createTabController(
     },
 
     jumpToTab(paneId: PaneId, oneBasedIndex: number): void {
-      const workspace = context.getWorkspace();
+      const workspace = context.state().workspace;
       const pane = workspace?.panesById[paneId];
       if (pane === undefined) return;
       const tabId = tabIdForJump(pane.tabOrder, oneBasedIndex);

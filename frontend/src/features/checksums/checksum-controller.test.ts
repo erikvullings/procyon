@@ -77,18 +77,20 @@ function harness(): Harness {
   const requestDelete = vi.fn();
 
   const context: ChecksumControllerContext = {
-    getChecksumState: () => checksums,
+    state: () => ({
+      checksum: checksums,
+      duplicate: duplicates,
+      workspace: { id: 'workspace-1' } as WorkspaceProjection,
+      client: client as unknown as FileManagerClient,
+      selectedEntries: selection,
+      activeLocation: location('file:///root'),
+    }),
     setChecksumState: (next) => {
       checksums = next;
     },
-    getDuplicateState: () => duplicates,
     setDuplicateState: (next) => {
       duplicates = next;
     },
-    getWorkspace: () => ({ id: 'workspace-1' }) as WorkspaceProjection,
-    getClient: () => client as unknown as FileManagerClient,
-    getSelectedEntries: () => selection,
-    getActiveLocation: () => location('file:///root'),
     requestDelete,
     redraw: () => undefined,
   };

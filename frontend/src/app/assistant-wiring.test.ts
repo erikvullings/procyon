@@ -5,6 +5,7 @@ import { t } from '../i18n';
 import type { FileAssistantEvent, FileAssistantRequest, LlmProfile } from '../models';
 import { createAssistantWiring } from './assistant-wiring';
 import type { ShellState } from './shell-state';
+import { appStateWithWorkspace } from './test-app-state';
 
 const profile = { id: 'p1', name: 'Local' } as LlmProfile;
 
@@ -26,7 +27,7 @@ function fakeShell(
     client: client as FileManagerClient,
     assistantByTab: new Map([[entry.key, entry]]),
     assistantOpening: false,
-    workspace: { panesById: { left: { activeTabId: 'tab-1' } } },
+    appState: appStateWithWorkspace({ panesById: { left: { activeTabId: 'tab-1' } } }),
     editorByTab: new Map([
       [
         'left:tab-1',

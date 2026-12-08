@@ -1,7 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { MockFileManagerClient } from '../api/client/mock-file-manager-client';
+import { createInitialAppState } from '../state';
+import { capabilities } from './capabilities';
 import { createKnowledgeWiring } from './knowledge-wiring';
+import { setUi } from './panels';
 import { createShellState } from './shell-state';
 
 describe('knowledge wiring: corpus themes availability', () => {
@@ -9,7 +12,8 @@ describe('knowledge wiring: corpus themes availability', () => {
     const client = new MockFileManagerClient();
     const workspace = await client.startWorkspace();
     const shellState = createShellState(client);
-    shellState.workspace = workspace;
+    shellState.appState = createInitialAppState('mock');
+    setUi(shellState, 'workspace', workspace);
     vi.spyOn(client, 'getKnowledgeCapabilities').mockResolvedValue({
       fullText: true,
       semantic: true,
@@ -26,11 +30,11 @@ describe('knowledge wiring: corpus themes availability', () => {
 
   it('offers themes only when the workspace has an indexed folder', async () => {
     const withIndex = await setup(1);
-    expect(withIndex.themesAvailable).toBe(true);
-    expect(withIndex.themesWorkspaceIndexed).toBe(true);
+    expect(capabilities(withIndex).themesAvailable).toBe(true);
+    expect(capabilities(withIndex).themesWorkspaceIndexed).toBe(true);
 
     const withoutIndex = await setup(0);
-    expect(withoutIndex.themesAvailable).toBe(true);
-    expect(withoutIndex.themesWorkspaceIndexed).toBe(false);
+    expect(capabilities(withoutIndex).themesAvailable).toBe(true);
+    expect(capabilities(withoutIndex).themesWorkspaceIndexed).toBe(false);
   });
 });

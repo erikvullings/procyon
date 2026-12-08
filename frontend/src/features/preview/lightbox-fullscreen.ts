@@ -1,22 +1,26 @@
-/** Whether this page runs inside the Tauri desktop shell (no element fullscreen guarantee there). */
-function inTauri(): boolean {
-  return '__TAURI_INTERNALS__' in globalThis;
-}
+import type { WindowHostClient } from '../../api/client/window-host-client';
 
-let enteredTauriFullscreen = false;
+/** The window-host calls full screen needs; a browser host reports `hasNativeWindow: false`. */
+export type LightboxWindowHost = Pick<
+  WindowHostClient,
+  'hasNativeWindow' | 'isWindowFullscreen' | 'setWindowFullscreen'
+>;
+
+let enteredNativeFullscreen = false;
 
 /**
- * Toggles full screen for the lightbox: the desktop window in Tauri, the element elsewhere. Failures
- * (a host that forbids it) are swallowed: the lightbox already fills the window.
+ * Toggles full screen for the lightbox: the desktop window when the host has one, the element
+ * elsewhere. Failures (a host that forbids it) are swallowed: the lightbox already fills the window.
  */
-export async function toggleLightboxFullscreen(element: HTMLElement): Promise<void> {
+export async function toggleLightboxFullscreen(
+  element: HTMLElement,
+  host: LightboxWindowHost | undefined,
+): Promise<void> {
   try {
-    if (inTauri()) {
-      const { getCurrentWindow } = await import('@tauri-apps/api/window');
-      const window = getCurrentWindow();
-      const on = await window.isFullscreen();
-      await window.setFullscreen(!on);
-      enteredTauriFullscreen = !on;
+    if (host?.hasNativeWindow === true) {
+      const on = await host.isWindowFullscreen();
+      await host.setWindowFullscreen(!on);
+      enteredNativeFullscreen = !on;
       return;
     }
     if (document.fullscreenElement === element) await document.exitFullscreen();
@@ -27,13 +31,15 @@ export async function toggleLightboxFullscreen(element: HTMLElement): Promise<vo
 }
 
 /** Leaves any full screen the lightbox entered; called when the lightbox goes away. */
-export async function leaveLightboxFullscreen(element: HTMLElement | undefined): Promise<void> {
+export async function leaveLightboxFullscreen(
+  element: HTMLElement | undefined,
+  host: LightboxWindowHost | undefined,
+): Promise<void> {
   try {
-    if (inTauri()) {
-      if (!enteredTauriFullscreen) return;
-      enteredTauriFullscreen = false;
-      const { getCurrentWindow } = await import('@tauri-apps/api/window');
-      await getCurrentWindow().setFullscreen(false);
+    if (host?.hasNativeWindow === true) {
+      if (!enteredNativeFullscreen) return;
+      enteredNativeFullscreen = false;
+      await host.setWindowFullscreen(false);
       return;
     }
     if (element !== undefined && document.fullscreenElement === element) {

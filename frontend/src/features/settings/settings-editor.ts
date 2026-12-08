@@ -1391,6 +1391,7 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                     ),
                     m(DiagnosticsViewComponent, {
                       client: current.client,
+                      windowHost: current.client.windowHost,
                       betaUpdates: activeDraft.checkForBetaUpdates,
                     }),
                   ]

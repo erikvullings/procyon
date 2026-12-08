@@ -15,6 +15,7 @@ import {
   createGlobalKeydownHandler,
   dispatchGlobalKeydown,
   type GlobalKeydownContext,
+  type GlobalKeydownState,
 } from './global-keydown-handler';
 
 const ACTIONS: readonly ActionDescriptor[] = [
@@ -184,28 +185,70 @@ function workspace(overrides: Partial<WorkspaceProjection> = {}): WorkspaceProje
   };
 }
 
-function makeContext(overrides: Partial<GlobalKeydownContext> = {}): GlobalKeydownContext {
+type ContextOverrides = Partial<Omit<GlobalKeydownContext, 'state'>> & Partial<GlobalKeydownState>;
+
+const STATE_KEYS: readonly (keyof GlobalKeydownState)[] = [
+  'commandPaletteOpen',
+  'platform',
+  'keybindingRuntime',
+  'currentSettings',
+  'workspace',
+  'selections',
+  'directories',
+  'registeredActions',
+  'plugins',
+  'findFilesOpen',
+  'archiveCreateRequest',
+  'createDirectoryOpen',
+  'createFileOpen',
+  'createLinkOpen',
+  'appState',
+  'shortcutsHelpOpen',
+  'tabController',
+  'opsController',
+  'navigation',
+];
+
+function makeContext(overrides: ContextOverrides = {}): GlobalKeydownContext {
+  const state: { -readonly [K in keyof GlobalKeydownState]: GlobalKeydownState[K] } = {
+    commandPaletteOpen: false,
+    platform: 'linux',
+    keybindingRuntime: 'browser',
+    currentSettings: undefined,
+    workspace: workspace(),
+    selections: new Map<string, SelectionState>(),
+    directories: new Map<string, PaneDirectoryView>(),
+    registeredActions: ACTIONS,
+    plugins: [],
+    findFilesOpen: false,
+    archiveCreateRequest: undefined,
+    createDirectoryOpen: false,
+    createFileOpen: false,
+    createLinkOpen: false,
+    appState: undefined,
+    shortcutsHelpOpen: false,
+    tabController: {
+      openTabAt: vi.fn(),
+      closeAllTabs: vi.fn(),
+    } as unknown as TabController,
+    opsController: {
+      duplicate: vi.fn().mockResolvedValue({}),
+    } as unknown as OperationsController,
+    navigation: {
+      navigate: vi.fn().mockResolvedValue(undefined),
+    } as unknown as NavigationController,
+  };
+  const contextOverrides: Partial<GlobalKeydownContext> = {};
+  for (const [key, value] of Object.entries(overrides)) {
+    if ((STATE_KEYS as readonly string[]).includes(key)) Object.assign(state, { [key]: value });
+    else Object.assign(contextOverrides, { [key]: value });
+  }
   const base: GlobalKeydownContext = {
-    getCommandPaletteOpen: () => false,
-    getPlatform: () => 'linux',
-    getKeybindingRuntime: () => 'browser',
-    getCurrentSettings: () => undefined,
-    getWorkspace: () => workspace(),
-    getSelections: () => new Map<string, SelectionState>(),
-    getDirectories: () => new Map<string, PaneDirectoryView>(),
-    getRegisteredActions: () => ACTIONS,
-    getPlugins: () => [],
+    state: () => state,
     clipboard: () => ({ locations: [] }),
-    getFindFilesOpen: () => false,
     getViewer: () => undefined,
-    getArchiveCreateRequest: () => undefined,
-    getCreateDirectoryOpen: () => false,
-    getCreateFileOpen: () => false,
-    getCreateLinkOpen: () => false,
-    getAppState: () => undefined,
     getLastQuickFilterQuery: () => undefined,
-    getShortcutsHelpOpen: () => false,
-    setCommandPaletteOpen: vi.fn(),
+    setOverlay: vi.fn(),
     setClipboardMessage: vi.fn(),
     setArchiveCreateRequest: vi.fn(),
     stepGallery: vi.fn(() => false),
@@ -216,21 +259,6 @@ function makeContext(overrides: Partial<GlobalKeydownContext> = {}): GlobalKeydo
     setAppState: vi.fn(),
     setQuickFilterOpen: vi.fn(),
     setActiveTabQuickFilter: vi.fn(),
-    setConnectionsManagerOpen: vi.fn(),
-    setShortcutsHelpOpen: vi.fn(),
-    getTabController: () =>
-      ({
-        openTabAt: vi.fn(),
-        closeAllTabs: vi.fn(),
-      }) as unknown as TabController,
-    getOpsController: () =>
-      ({
-        duplicate: vi.fn().mockResolvedValue({}),
-      }) as unknown as OperationsController,
-    getNavigation: () =>
-      ({
-        navigate: vi.fn().mockResolvedValue(undefined),
-      }) as unknown as NavigationController,
     activeDirectory: () => ({
       paneId: PANE_A,
       location: { providerId: 'local', uri: 'file:///a/b/c' },
@@ -279,8 +307,8 @@ function makeContext(overrides: Partial<GlobalKeydownContext> = {}): GlobalKeydo
     openSemanticAssistant: vi.fn(),
     openKnowledgeSearch: vi.fn(),
   };
-  const context = { ...base, ...overrides };
-  if (overrides.resolvePasteClipboard === undefined) {
+  const context = { ...base, ...contextOverrides };
+  if (contextOverrides.resolvePasteClipboard === undefined) {
     context.resolvePasteClipboard = () => Promise.resolve(context.clipboard());
   }
   return context;
@@ -324,8 +352,8 @@ function viewerKeydown(
 
 describe('dispatchGlobalKeydown precedence', () => {
   it('leaves key handling to an open modal even when focus is outside it', () => {
-    const setShortcutsHelpOpen = vi.fn();
-    const context = makeContext({ setShortcutsHelpOpen });
+    const setOverlay = vi.fn();
+    const context = makeContext({ setOverlay });
     const modal = document.createElement('div');
     modal.className = 'modal active';
     modal.setAttribute('role', 'dialog');
@@ -337,7 +365,7 @@ describe('dispatchGlobalKeydown precedence', () => {
 
       expect(route).toBe('modal-blocker');
       expect(event.defaultPrevented).toBe(false);
-      expect(setShortcutsHelpOpen).not.toHaveBeenCalled();
+      expect(setOverlay).not.toHaveBeenCalled();
     } finally {
       modal.remove();
     }
@@ -390,10 +418,10 @@ describe('dispatchGlobalKeydown precedence', () => {
     };
     const invokeActionById = vi.fn();
     const context = makeContext({
-      getKeybindingRuntime: () => 'desktop',
-      getRegisteredActions: () => [...ACTIONS, panelAction],
+      keybindingRuntime: 'desktop',
+      registeredActions: [...ACTIONS, panelAction],
       actionsWithFavourites: () => [...ACTIONS, panelAction],
-      getPlugins: () => [
+      plugins: [
         {
           id: 'procyon.svgo',
           name: 'SVGO',
@@ -414,8 +442,8 @@ describe('dispatchGlobalKeydown precedence', () => {
   it('routes a terminal shortcut before the open command palette blocker', () => {
     const toggleTerminal = vi.fn();
     const context = makeContext({
-      getCommandPaletteOpen: () => true,
-      getKeybindingRuntime: () => 'desktop',
+      commandPaletteOpen: true,
+      keybindingRuntime: 'desktop',
       toggleTerminal,
     });
 
@@ -444,7 +472,7 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
   it('Ctrl+Backspace navigates to the root of the active location', () => {
     const navigate = vi.fn().mockResolvedValue(undefined);
     const context = makeContext({
-      getNavigation: () => ({ navigate }) as unknown as NavigationController,
+      navigation: { navigate } as unknown as NavigationController,
     });
 
     createGlobalKeydownHandler(context)(keydown('Backspace', { ctrlKey: true }));
@@ -463,11 +491,13 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
       metadataRevision: 0,
     };
     const context = makeContext({
-      getTabController: () => ({ openTabAt, closeAllTabs: vi.fn() }) as unknown as TabController,
-      getSelections: () =>
-        new Map([['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'dir-1' as never }]]),
-      getDirectories: () =>
-        new Map([['pane-a:tab', { entries: [cursorDir] } as unknown as PaneDirectoryView]]),
+      tabController: { openTabAt, closeAllTabs: vi.fn() } as unknown as TabController,
+      selections: new Map([
+        ['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'dir-1' as never }],
+      ]),
+      directories: new Map([
+        ['pane-a:tab', { entries: [cursorDir] } as unknown as PaneDirectoryView],
+      ]),
     });
     createGlobalKeydownHandler(context)(keydown('ArrowUp', { ctrlKey: true }));
     expect(openTabAt).toHaveBeenCalledWith(PANE_A, cursorDir.location);
@@ -485,11 +515,13 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
       metadataRevision: 0,
     };
     const context = makeContext({
-      getTabController: () => ({ openTabAt, closeAllTabs: vi.fn() }) as unknown as TabController,
-      getSelections: () =>
-        new Map([['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'dir-1' as never }]]),
-      getDirectories: () =>
-        new Map([['pane-a:tab', { entries: [cursorDir] } as unknown as PaneDirectoryView]]),
+      tabController: { openTabAt, closeAllTabs: vi.fn() } as unknown as TabController,
+      selections: new Map([
+        ['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'dir-1' as never }],
+      ]),
+      directories: new Map([
+        ['pane-a:tab', { entries: [cursorDir] } as unknown as PaneDirectoryView],
+      ]),
     });
     createGlobalKeydownHandler(context)(keydown('ArrowUp', { ctrlKey: true, shiftKey: true }));
     expect(openTabAt).toHaveBeenCalledWith(PANE_B, cursorDir.location);
@@ -498,7 +530,7 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
   it('Ctrl+Left duplicates the active location into the other pane', () => {
     const navigate = vi.fn().mockResolvedValue(undefined);
     const context = makeContext({
-      getNavigation: () => ({ navigate }) as unknown as NavigationController,
+      navigation: { navigate } as unknown as NavigationController,
     });
     createGlobalKeydownHandler(context)(keydown('ArrowLeft', { ctrlKey: true }));
     expect(navigate).toHaveBeenCalledWith(PANE_B, { providerId: 'local', uri: 'file:///a/b/c' });
@@ -509,13 +541,12 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
     const locA: Location = { providerId: 'local', uri: 'file:///left' };
     const locB: Location = { providerId: 'local', uri: 'file:///right' };
     const context = makeContext({
-      getKeybindingRuntime: () => 'desktop',
-      getNavigation: () => ({ navigate }) as unknown as NavigationController,
-      getDirectories: () =>
-        new Map([
-          ['pane-a:tab', { location: locA } as unknown as PaneDirectoryView],
-          ['pane-b:tab', { location: locB } as unknown as PaneDirectoryView],
-        ]),
+      keybindingRuntime: 'desktop',
+      navigation: { navigate } as unknown as NavigationController,
+      directories: new Map([
+        ['pane-a:tab', { location: locA } as unknown as PaneDirectoryView],
+        ['pane-b:tab', { location: locB } as unknown as PaneDirectoryView],
+      ]),
     });
     createGlobalKeydownHandler(context)(keydown('u', { ctrlKey: true }));
     expect(navigate).toHaveBeenCalledWith(PANE_A, locB);
@@ -532,8 +563,8 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
   it('Ctrl+U does nothing in browser runtime (Chrome reserves it for View Source)', () => {
     const navigate = vi.fn().mockResolvedValue(undefined);
     const context = makeContext({
-      getKeybindingRuntime: () => 'browser',
-      getNavigation: () => ({ navigate }) as unknown as NavigationController,
+      keybindingRuntime: 'browser',
+      navigation: { navigate } as unknown as NavigationController,
     });
     createGlobalKeydownHandler(context)(keydown('u', { ctrlKey: true }));
     expect(navigate).not.toHaveBeenCalled();
@@ -549,30 +580,30 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
   it('Ctrl+Shift+W closes every tab except the active one', () => {
     const closeAllTabs = vi.fn();
     const context = makeContext({
-      getTabController: () => ({ openTabAt: vi.fn(), closeAllTabs }) as unknown as TabController,
+      tabController: { openTabAt: vi.fn(), closeAllTabs } as unknown as TabController,
     });
     createGlobalKeydownHandler(context)(keydown('w', { ctrlKey: true, shiftKey: true }));
     expect(closeAllTabs).toHaveBeenCalledWith(PANE_A);
   });
 
   it('Ctrl+N opens the new-connection dialog (desktop runtime - Ctrl+N is browser-reserved)', () => {
-    const setConnectionsManagerOpen = vi.fn();
+    const setOverlay = vi.fn();
     const context = makeContext({
-      getKeybindingRuntime: () => 'desktop',
-      setConnectionsManagerOpen,
+      keybindingRuntime: 'desktop',
+      setOverlay,
     });
     createGlobalKeydownHandler(context)(keydown('n', { ctrlKey: true }));
-    expect(setConnectionsManagerOpen).toHaveBeenCalledWith(true);
+    expect(setOverlay).toHaveBeenCalledWith('connectionsManager', true);
   });
 
   it('Ctrl+N does nothing in browser runtime (Chrome reserves it for a new window)', () => {
-    const setConnectionsManagerOpen = vi.fn();
+    const setOverlay = vi.fn();
     const context = makeContext({
-      getKeybindingRuntime: () => 'browser',
-      setConnectionsManagerOpen,
+      keybindingRuntime: 'browser',
+      setOverlay,
     });
     createGlobalKeydownHandler(context)(keydown('n', { ctrlKey: true }));
-    expect(setConnectionsManagerOpen).not.toHaveBeenCalled();
+    expect(setOverlay).not.toHaveBeenCalled();
   });
 
   it('Ctrl+Shift+S reactivates the last non-empty Quick Filter query', () => {
@@ -632,7 +663,7 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
     const src: Location = { providerId: 'local', uri: 'file:///a.txt' };
     const context = makeContext({
       selectedLocations: () => [src],
-      getOpsController: () => ({ duplicate }) as unknown as OperationsController,
+      opsController: { duplicate } as unknown as OperationsController,
     });
     createGlobalKeydownHandler(context)(keydown('F5', { shiftKey: true }));
     await Promise.resolve();
@@ -653,13 +684,13 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
     const otherLocation: Location = { providerId: 'local', uri: 'file:///b' };
     const context = makeContext({
       openCreateLink,
-      getSelections: () =>
-        new Map([['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'file-1' as never }]]),
-      getDirectories: () =>
-        new Map([
-          ['pane-a:tab', { entries: [target] } as unknown as PaneDirectoryView],
-          ['pane-b:tab', { entries: [], location: otherLocation } as unknown as PaneDirectoryView],
-        ]),
+      selections: new Map([
+        ['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'file-1' as never }],
+      ]),
+      directories: new Map([
+        ['pane-a:tab', { entries: [target] } as unknown as PaneDirectoryView],
+        ['pane-b:tab', { entries: [], location: otherLocation } as unknown as PaneDirectoryView],
+      ]),
     });
     createGlobalKeydownHandler(context)(keydown('F5', { ctrlKey: true, shiftKey: true }));
     expect(openCreateLink).toHaveBeenCalledWith(target.location, otherLocation);
@@ -678,14 +709,12 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
     });
     const context = makeContext({
       openCreateLink,
-      getSelections: () =>
-        new Map([
-          ['pane-a:tab', { selectedEntryIds: ['x', 'y'] as never, cursorEntryId: 'x' as never }],
-        ]),
-      getDirectories: () =>
-        new Map([
-          ['pane-a:tab', { entries: [entry('x'), entry('y')] } as unknown as PaneDirectoryView],
-        ]),
+      selections: new Map([
+        ['pane-a:tab', { selectedEntryIds: ['x', 'y'] as never, cursorEntryId: 'x' as never }],
+      ]),
+      directories: new Map([
+        ['pane-a:tab', { entries: [entry('x'), entry('y')] } as unknown as PaneDirectoryView],
+      ]),
     });
     createGlobalKeydownHandler(context)(keydown('F5', { ctrlKey: true, shiftKey: true }));
     expect(openCreateLink).not.toHaveBeenCalled();
@@ -731,14 +760,14 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
 
   it('Alt+F4 quits in desktop runtime', () => {
     const quitApplication = vi.fn();
-    const context = makeContext({ getKeybindingRuntime: () => 'desktop', quitApplication });
+    const context = makeContext({ keybindingRuntime: 'desktop', quitApplication });
     createGlobalKeydownHandler(context)(keydown('F4', { altKey: true }));
     expect(quitApplication).toHaveBeenCalled();
   });
 
   it('Alt+F4 is a no-op in browser runtime', () => {
     const quitApplication = vi.fn();
-    const context = makeContext({ getKeybindingRuntime: () => 'browser', quitApplication });
+    const context = makeContext({ keybindingRuntime: 'browser', quitApplication });
     createGlobalKeydownHandler(context)(keydown('F4', { altKey: true }));
     expect(quitApplication).not.toHaveBeenCalled();
   });
@@ -802,10 +831,10 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
   });
 
   it('F1 opens the shortcuts help overlay', () => {
-    const setShortcutsHelpOpen = vi.fn();
-    const context = makeContext({ setShortcutsHelpOpen });
+    const setOverlay = vi.fn();
+    const context = makeContext({ setOverlay });
     createGlobalKeydownHandler(context)(keydown('F1'));
-    expect(setShortcutsHelpOpen).toHaveBeenCalledWith(true);
+    expect(setOverlay).toHaveBeenCalledWith('shortcutsHelp', true);
   });
 
   it('Ctrl+, opens the Settings dialog', () => {
@@ -828,10 +857,12 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
     };
     const context = makeContext({
       calculateFolderSize,
-      getSelections: () =>
-        new Map([['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'dir-1' as never }]]),
-      getDirectories: () =>
-        new Map([['pane-a:tab', { entries: [cursorDir] } as unknown as PaneDirectoryView]]),
+      selections: new Map([
+        ['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'dir-1' as never }],
+      ]),
+      directories: new Map([
+        ['pane-a:tab', { entries: [cursorDir] } as unknown as PaneDirectoryView],
+      ]),
     });
     createGlobalKeydownHandler(context)(keydown('.', { ctrlKey: true }));
     expect(calculateFolderSize).toHaveBeenCalledWith(PANE_A, cursorDir);
@@ -850,10 +881,12 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
     };
     const context = makeContext({
       calculateFolderSize,
-      getSelections: () =>
-        new Map([['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'dir-1' as never }]]),
-      getDirectories: () =>
-        new Map([['pane-a:tab', { entries: [cursorDir] } as unknown as PaneDirectoryView]]),
+      selections: new Map([
+        ['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'dir-1' as never }],
+      ]),
+      directories: new Map([
+        ['pane-a:tab', { entries: [cursorDir] } as unknown as PaneDirectoryView],
+      ]),
     });
     createGlobalKeydownHandler(context)(keydown(' ', { altKey: true, code: 'Space' }));
     expect(calculateFolderSize).toHaveBeenCalledWith(PANE_A, cursorDir);
@@ -872,10 +905,12 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
     };
     const context = makeContext({
       calculateFolderSize,
-      getSelections: () =>
-        new Map([['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'file-1' as never }]]),
-      getDirectories: () =>
-        new Map([['pane-a:tab', { entries: [cursorFile] } as unknown as PaneDirectoryView]]),
+      selections: new Map([
+        ['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'file-1' as never }],
+      ]),
+      directories: new Map([
+        ['pane-a:tab', { entries: [cursorFile] } as unknown as PaneDirectoryView],
+      ]),
     });
     createGlobalKeydownHandler(context)(keydown('.', { ctrlKey: true }));
     expect(calculateFolderSize).not.toHaveBeenCalled();
@@ -894,10 +929,12 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
     };
     const context = makeContext({
       uninstallApplication,
-      getSelections: () =>
-        new Map([['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'app-1' as never }]]),
-      getDirectories: () =>
-        new Map([['pane-a:tab', { entries: [cursorApp] } as unknown as PaneDirectoryView]]),
+      selections: new Map([
+        ['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'app-1' as never }],
+      ]),
+      directories: new Map([
+        ['pane-a:tab', { entries: [cursorApp] } as unknown as PaneDirectoryView],
+      ]),
     });
     createGlobalKeydownHandler(context)(keydown('u', { ctrlKey: true, altKey: true }));
     expect(uninstallApplication).toHaveBeenCalledWith(PANE_A, cursorApp);
@@ -916,10 +953,12 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
     };
     const context = makeContext({
       uninstallApplication,
-      getSelections: () =>
-        new Map([['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'file-1' as never }]]),
-      getDirectories: () =>
-        new Map([['pane-a:tab', { entries: [cursorFile] } as unknown as PaneDirectoryView]]),
+      selections: new Map([
+        ['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'file-1' as never }],
+      ]),
+      directories: new Map([
+        ['pane-a:tab', { entries: [cursorFile] } as unknown as PaneDirectoryView],
+      ]),
     });
     createGlobalKeydownHandler(context)(keydown('u', { ctrlKey: true, altKey: true }));
     expect(uninstallApplication).not.toHaveBeenCalled();
@@ -1316,7 +1355,7 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
     const zoomIn = vi.fn();
     const zoomOut = vi.fn();
     const context = makeContext({
-      getPlatform: () => 'macos',
+      platform: 'macos',
       getViewer: (paneId) =>
         paneId === PANE_B
           ? ({
@@ -1339,7 +1378,7 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
     const zoomIn = vi.fn();
     const zoomOut = vi.fn();
     const context = makeContext({
-      getPlatform: () => 'macos',
+      platform: 'macos',
       getViewer: (paneId) =>
         paneId === PANE_B
           ? ({
@@ -1360,7 +1399,7 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
     const focusViewerSearch = vi.fn();
     for (const kind of ['text', 'docx', 'pdf', 'epub'] as const) {
       const context = makeContext({
-        getPlatform: () => 'macos',
+        platform: 'macos',
         getViewer: (paneId) =>
           paneId === PANE_B
             ? ({
@@ -1444,10 +1483,12 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
     const context = makeContext({
       getViewer: () => undefined,
       openViewer,
-      getSelections: () =>
-        new Map([['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'file-1' as never }]]),
-      getDirectories: () =>
-        new Map([['pane-a:tab', { entries: [cursorFile] } as unknown as PaneDirectoryView]]),
+      selections: new Map([
+        ['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'file-1' as never }],
+      ]),
+      directories: new Map([
+        ['pane-a:tab', { entries: [cursorFile] } as unknown as PaneDirectoryView],
+      ]),
     });
     const event = keydown(' ', { altKey: true, code: 'Space' });
     const preventDefault = vi.spyOn(event, 'preventDefault');
@@ -1530,13 +1571,14 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
       ];
       const context = makeContext({
         actionsWithFavourites: () => actions,
-        getRegisteredActions: () => actions,
-        getOpsController: () =>
-          ({ trash, delete: deletePermanently }) as unknown as OperationsController,
-        getSelections: () =>
-          new Map([['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'file-1' as never }]]),
-        getDirectories: () =>
-          new Map([['pane-a:tab', { entries: [cursorFile] } as unknown as PaneDirectoryView]]),
+        registeredActions: actions,
+        opsController: { trash, delete: deletePermanently } as unknown as OperationsController,
+        selections: new Map([
+          ['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'file-1' as never }],
+        ]),
+        directories: new Map([
+          ['pane-a:tab', { entries: [cursorFile] } as unknown as PaneDirectoryView],
+        ]),
       });
       const handler = createGlobalKeydownHandler(context);
       handler(keydown(key));
@@ -1572,16 +1614,18 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
       source: { kind: 'core' },
     };
     const context = makeContext({
-      getRegisteredActions: () => [...ACTIONS, coreViewAction],
+      registeredActions: [...ACTIONS, coreViewAction],
       actionsWithFavourites: () => [...ACTIONS, coreViewAction],
       getViewer: () => undefined,
       openViewer,
       // A grid-mode pane's directory/selection state shapes are identical to a table-mode pane's -
       // there is no `viewMode` field here to gate on, which is exactly the point.
-      getSelections: () =>
-        new Map([['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'photo-1' as never }]]),
-      getDirectories: () =>
-        new Map([['pane-a:tab', { entries: [cursorFile] } as unknown as PaneDirectoryView]]),
+      selections: new Map([
+        ['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'photo-1' as never }],
+      ]),
+      directories: new Map([
+        ['pane-a:tab', { entries: [cursorFile] } as unknown as PaneDirectoryView],
+      ]),
     });
     createGlobalKeydownHandler(context)(keydown('F3'));
     expect(openViewer).toHaveBeenCalledWith(PANE_B, cursorFile, undefined);
@@ -1607,14 +1651,16 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
       source: { kind: 'core' },
     };
     const context = makeContext({
-      getRegisteredActions: () => [...ACTIONS, coreViewAction],
+      registeredActions: [...ACTIONS, coreViewAction],
       actionsWithFavourites: () => [...ACTIONS, coreViewAction],
       getViewer: () => undefined,
       openViewer,
-      getSelections: () =>
-        new Map([['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'link-1' as never }]]),
-      getDirectories: () =>
-        new Map([['pane-a:tab', { entries: [cursorLink] } as unknown as PaneDirectoryView]]),
+      selections: new Map([
+        ['pane-a:tab', { selectedEntryIds: [], cursorEntryId: 'link-1' as never }],
+      ]),
+      directories: new Map([
+        ['pane-a:tab', { entries: [cursorLink] } as unknown as PaneDirectoryView],
+      ]),
     });
 
     createGlobalKeydownHandler(context)(keydown('F3'));
@@ -1641,14 +1687,12 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
       source: { kind: 'core' },
     };
     const context = makeContext({
-      getRegisteredActions: () => [...ACTIONS, lightbox],
+      registeredActions: [...ACTIONS, lightbox],
       actionsWithFavourites: () => [...ACTIONS, lightbox],
       getViewer: () => undefined,
       openLightbox,
-      getSelections: () =>
-        new Map([['pane-a:tab', { selectedEntryIds: [], cursorEntryId: image.id }]]),
-      getDirectories: () =>
-        new Map([['pane-a:tab', { entries: [image] } as unknown as PaneDirectoryView]]),
+      selections: new Map([['pane-a:tab', { selectedEntryIds: [], cursorEntryId: image.id }]]),
+      directories: new Map([['pane-a:tab', { entries: [image] } as unknown as PaneDirectoryView]]),
     });
     const event = keydown('F3', { shiftKey: true });
     expect(dispatchGlobalKeydown(context, event)).toBe('core.lightbox');
@@ -1701,7 +1745,7 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
       defaultShortcuts: [],
     };
     const context = makeContext({
-      getRegisteredActions: () => [...ACTIONS, coreViewAction, coreOpenAction],
+      registeredActions: [...ACTIONS, coreViewAction, coreOpenAction],
       actionsWithFavourites: () => [...ACTIONS, coreViewAction, coreOpenAction],
       getViewer: () => undefined,
       invokeActionById,
@@ -1709,10 +1753,8 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
       platformActionParameters: () => ({ uri: folder.location.uri }),
       // Nothing is selected: only the cursor rests on the folder.
       actionContext: () => ({ paneId: PANE_A }),
-      getSelections: () =>
-        new Map([['pane-a:tab', { selectedEntryIds: [], cursorEntryId: folder.id }]]),
-      getDirectories: () =>
-        new Map([['pane-a:tab', { entries: [folder] } as unknown as PaneDirectoryView]]),
+      selections: new Map([['pane-a:tab', { selectedEntryIds: [], cursorEntryId: folder.id }]]),
+      directories: new Map([['pane-a:tab', { entries: [folder] } as unknown as PaneDirectoryView]]),
     });
 
     createGlobalKeydownHandler(context)(keydown('F3'));
@@ -1742,15 +1784,13 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
       source: { kind: 'core' },
     };
     const context = makeContext({
-      getRegisteredActions: () => [...ACTIONS, coreViewAction],
+      registeredActions: [...ACTIONS, coreViewAction],
       actionsWithFavourites: () => [...ACTIONS, coreViewAction],
       getViewer: () => undefined,
       openViewer,
       pdfImagePageForEntry: () => 3,
-      getSelections: () =>
-        new Map([['pane-a:tab', { selectedEntryIds: [], cursorEntryId: pdf.id }]]),
-      getDirectories: () =>
-        new Map([['pane-a:tab', { entries: [pdf] } as unknown as PaneDirectoryView]]),
+      selections: new Map([['pane-a:tab', { selectedEntryIds: [], cursorEntryId: pdf.id }]]),
+      directories: new Map([['pane-a:tab', { entries: [pdf] } as unknown as PaneDirectoryView]]),
     });
     createGlobalKeydownHandler(context)(keydown('F3'));
     expect(openViewer).toHaveBeenCalledWith(PANE_B, pdf, undefined, undefined, 3);
@@ -1771,26 +1811,28 @@ describe('createGlobalKeydownHandler clipboard paste', () => {
       context: makeContext({
         clipboard: () => ({ mode: 'copy', locations: [source] }),
         activeDirectory: () => ({ paneId: PANE_A, location: activeLocation }),
-        getDirectories: () =>
-          new Map([
-            [
-              'pane-a:tab',
-              {
-                location: activeLocation,
-                state: { type: 'loaded' },
-                writable: true,
-                entries: [],
-              } as unknown as PaneDirectoryView,
-            ],
-          ]),
-        getOpsController: () => ({ copy, duplicate }) as unknown as OperationsController,
+        directories: new Map([
+          [
+            'pane-a:tab',
+            {
+              location: activeLocation,
+              state: { type: 'loaded' },
+              writable: true,
+              entries: [],
+            } as unknown as PaneDirectoryView,
+          ],
+        ]),
+        opsController: { copy, duplicate } as unknown as OperationsController,
       }),
     };
   }
 
   it('duplicates copied cursor entries when Cmd+V pastes into their current folder', async () => {
     const { context, copy, duplicate } = pasteContext(destination);
-    const macContext = { ...context, getPlatform: () => 'macos' as const };
+    const macContext = {
+      ...context,
+      state: () => ({ ...context.state(), platform: 'macos' as const }),
+    };
 
     createGlobalKeydownHandler(macContext)(keydown('v', { metaKey: true }));
     await flushPaste();
@@ -1831,7 +1873,10 @@ describe('createGlobalKeydownHandler clipboard paste', () => {
     'leaves native clipboard editing untouched in %s',
     (id) => {
       const { context, duplicate } = pasteContext(destination);
-      const macContext = { ...context, getPlatform: () => 'macos' as const };
+      const macContext = {
+        ...context,
+        state: () => ({ ...context.state(), platform: 'macos' as const }),
+      };
       const input = document.createElement(id === 'find-files-query' ? 'input' : 'textarea');
       input.id = id;
       document.body.append(input);
@@ -1860,7 +1905,7 @@ describe('createGlobalKeydownHandler clipboard paste', () => {
     document.body.append(host);
     const handler = createGlobalKeydownHandler({
       ...context,
-      getPlatform: () => 'macos' as const,
+      state: () => ({ ...context.state(), platform: 'macos' as const }),
     });
     document.addEventListener('keydown', handler);
     try {
@@ -1882,7 +1927,7 @@ describe('Cmd+C with selected page text', () => {
     const replaceClipboard = vi.fn();
     const handler = createGlobalKeydownHandler(
       makeContext({
-        getPlatform: () => 'macos',
+        platform: 'macos',
         selectedLocations: () => [selected],
         replaceClipboard,
       }),
@@ -1926,7 +1971,7 @@ describe('file clipboard shortcuts from the quick-filter input', () => {
     const replaceClipboard = vi.fn();
     const handler = createGlobalKeydownHandler(
       makeContext({
-        getPlatform: () => 'macos',
+        platform: 'macos',
         selectedLocations: () => [selected],
         replaceClipboard,
       }),

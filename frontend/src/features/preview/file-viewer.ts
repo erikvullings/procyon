@@ -54,7 +54,11 @@ import { isHtmlPreviewExtension, sandboxedHtmlDocument } from './html-preview';
 import { searchHtml } from './html-search-highlight';
 import { imageNeedsLightBackdrop } from './image-backdrop';
 import { ImageMetadataView } from './image-metadata-view';
-import { leaveLightboxFullscreen, toggleLightboxFullscreen } from './lightbox-fullscreen';
+import {
+  type LightboxWindowHost,
+  leaveLightboxFullscreen,
+  toggleLightboxFullscreen,
+} from './lightbox-fullscreen';
 import { renderMarkdownWithHighlight } from './markdown-search-highlight';
 import {
   type PDFDocumentProxy,
@@ -123,6 +127,8 @@ export interface FileViewerAttrs {
   readonly onPlayTracks?: PlaylistViewAttrs['onPlay'];
   /** Client used by the geographic map view for settings and tiles (task 0277). */
   readonly mapClient?: GeoViewAttrs['client'];
+  /** The host window, for the lightbox's full screen; absent means the element Fullscreen API. */
+  readonly windowHost?: LightboxWindowHost;
   readonly onSelectGeoFeature?: (index: number | undefined) => void;
   readonly onToggleGeoRaw?: () => void;
   readonly onOpenCsvOnMap?: () => void;
@@ -1826,7 +1832,11 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
   let focusBeforeLightbox: HTMLElement | undefined;
 
   /** Moves focus into the lightbox when it opens and back to where it was when it closes. */
-  function syncLightboxFocus(dom: HTMLElement, active: boolean): void {
+  function syncLightboxFocus(
+    dom: HTMLElement,
+    active: boolean,
+    host: LightboxWindowHost | undefined,
+  ): void {
     if (active === lightboxOpen) return;
     lightboxOpen = active;
     if (active) {
@@ -1836,7 +1846,7 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
       dom.focus();
       return;
     }
-    void leaveLightboxFullscreen(dom);
+    void leaveLightboxFullscreen(dom, host);
     const previous = focusBeforeLightbox;
     focusBeforeLightbox = undefined;
     if (previous?.isConnected) previous.focus();
@@ -1932,7 +1942,7 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
             if (typing) return;
             if (event.key === 'f' || event.key === 'F') {
               event.preventDefault();
-              void toggleLightboxFullscreen(viewerElement);
+              void toggleLightboxFullscreen(viewerElement, attrs.windowHost);
             } else if ((event.key === 'b' || event.key === 'B') && imageSource !== undefined) {
               event.preventDefault();
               toggleBackdrop(imageSource);
@@ -1941,14 +1951,15 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
           oncreate: ({ dom }) => {
             viewerElement = dom as HTMLElement;
             viewerElement.addEventListener('fm-viewer-toggle-search', toggleSearch);
-            syncLightboxFocus(viewerElement, attrs.gallery !== undefined);
+            syncLightboxFocus(viewerElement, attrs.gallery !== undefined, attrs.windowHost);
           },
           onupdate: ({ dom }) => {
-            syncLightboxFocus(dom as HTMLElement, attrs.gallery !== undefined);
+            syncLightboxFocus(dom as HTMLElement, attrs.gallery !== undefined, attrs.windowHost);
           },
           onbeforeremove: () => {
-            if (viewerElement !== undefined) syncLightboxFocus(viewerElement, false);
-            void leaveLightboxFullscreen(viewerElement);
+            if (viewerElement !== undefined)
+              syncLightboxFocus(viewerElement, false, attrs.windowHost);
+            void leaveLightboxFullscreen(viewerElement, attrs.windowHost);
           },
           onremove: () => {
             viewerElement?.removeEventListener('fm-viewer-toggle-search', toggleSearch);
@@ -2046,7 +2057,7 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                       'aria-label': t('viewer', 'galleryFullscreen'),
                       onclick: () => {
                         if (viewerElement !== undefined)
-                          void toggleLightboxFullscreen(viewerElement);
+                          void toggleLightboxFullscreen(viewerElement, attrs.windowHost);
                       },
                     },
                     '⛶',

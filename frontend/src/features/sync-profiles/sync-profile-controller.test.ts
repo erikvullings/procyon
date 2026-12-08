@@ -32,13 +32,15 @@ async function setup(
     return originalApply(comparisonId, request, signal);
   };
   const controller: SyncProfileController = createSyncProfileController({
-    getClient: () => client,
-    getSettings: () => settings,
+    state: () => ({
+      client,
+      settings,
+      runTarget: { workspaceId: 'workspace-1', paneId: 'pane-left' },
+    }),
     updateSettings: (update) => {
       settings = update(settings);
       return Promise.resolve();
     },
-    getRunTarget: () => ({ workspaceId: 'workspace-1', paneId: 'pane-left' }),
     notify: (message) => notices.push(message),
     redraw: () => undefined,
     newId: () => `id-${++ids}`,

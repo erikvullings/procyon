@@ -27,10 +27,9 @@ function applyAppearance(settings: Settings): void {
   document.documentElement.style.setProperty('--fm-row-height', `${settings.rowHeight}px`);
 }
 
-async function closeThisWindow(): Promise<void> {
+async function closeThisWindow(client: FileManagerClient): Promise<void> {
   try {
-    const { getCurrentWindow } = await import('@tauri-apps/api/window');
-    await getCurrentWindow().close();
+    await client.windowHost.closeWindow();
   } catch {
     globalThis.close();
   }
@@ -51,7 +50,9 @@ function isEditableTarget(target: EventTarget | null): boolean {
  * in-pane viewer; only the surrounding chrome - appearance, window closing and the few shortcuts
  * the app shell would otherwise provide - lives here.
  */
-export const ViewerWindow: FactoryComponent<ViewerWindowAttrs> = () => {
+export const ViewerWindow: FactoryComponent<ViewerWindowAttrs> = ({ attrs: initial }) => {
+  // The client is fixed for the window's lifetime.
+  const { client: windowClient } = initial;
   let state: FileViewerState | undefined;
   let controller: FileViewerController | undefined;
   let quickLookAvailable = false;
@@ -64,7 +65,7 @@ export const ViewerWindow: FactoryComponent<ViewerWindowAttrs> = () => {
   function onKeydown(event: KeyboardEvent): void {
     if (event.key === 'Escape' && !isEditableTarget(event.target)) {
       event.preventDefault();
-      void closeThisWindow();
+      void closeThisWindow(windowClient);
     } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
       event.preventDefault();
       document
@@ -139,10 +140,11 @@ export const ViewerWindow: FactoryComponent<ViewerWindowAttrs> = () => {
           fileViewerAttrs(state, controller, {
             openExternalUrl: (url) => void client.openExternalUrl(url),
             mapClient: client,
+            windowHost: client.windowHost,
             quickLookAvailable,
             onQuickLook: () => invokeOnEntry('core.quickLook'),
             onOpenExternally: () => invokeOnEntry('core.open'),
-            onClose: () => void closeThisWindow(),
+            onClose: () => void closeThisWindow(client),
           }),
         ),
       );

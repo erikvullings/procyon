@@ -62,6 +62,9 @@ import type {
   WorkspaceProjection,
 } from '../models';
 /** Sets up the dialogWiring feature wiring and returns its functions. */
+import { setOverlay } from './overlays';
+import { ui } from './panels';
+import { requests, setRequest } from './requests';
 import type { ShellState } from './shell-state';
 
 /** The narrow cross-cutting surface dialog/action wiring needs from the shell. */
@@ -84,7 +87,7 @@ export interface DialogCore {
 
 export function createDialogWiring(shellState: ShellState, core: DialogCore) {
   function beginSaveSnapshot(invocation: ActionInvocationContext | undefined): void {
-    const paneId = invocation?.paneId ?? shellState.workspace?.activePaneId;
+    const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
     if (paneId === undefined) return;
     const directory = shellState.directories.get(core.activeTabKey(paneId));
     const ids = new Set(
@@ -105,18 +108,19 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     }
     const name =
       folder?.name ?? decodeURIComponent(root.uri.replace(/\/+$/u, '').split('/').pop() ?? '');
-    shellState.saveSnapshotRequest = {
+    setRequest(shellState, 'saveSnapshotRequest', {
       root,
       directory: parentLocation(root),
       defaultName: defaultSnapshotName(name),
-    };
+    });
     m.redraw();
   }
 
   function beginSnapshotComparison(invocation: ActionInvocationContext | undefined): void {
-    const paneId = invocation?.paneId ?? shellState.workspace?.activePaneId;
+    const currentWorkspace = ui(shellState).workspace;
+    const paneId = invocation?.paneId ?? currentWorkspace?.activePaneId;
     if (
-      shellState.workspace === undefined ||
+      currentWorkspace === undefined ||
       paneId === undefined ||
       shellState.snapshotController === undefined
     )
@@ -134,7 +138,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       toast({ html: t('snapshots', 'selectSnapshot') });
       return;
     }
-    const otherPaneId = shellState.workspace.paneOrder.find((candidate) => candidate !== paneId);
+    const otherPaneId = currentWorkspace.paneOrder.find((candidate) => candidate !== paneId);
     const target =
       (otherPaneId === undefined
         ? undefined
@@ -152,7 +156,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
   }
 
   function beginLinkDoctorScan(invocation: ActionInvocationContext | undefined): void {
-    const paneId = invocation?.paneId ?? shellState.workspace?.activePaneId;
+    const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
     if (shellState.linkDoctorController === undefined || paneId === undefined) return;
     const directory = shellState.directories.get(core.activeTabKey(paneId));
     const ids = new Set(
@@ -177,7 +181,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
   }
 
   function beginMusicDuplicateScan(invocation: ActionInvocationContext | undefined): void {
-    const paneId = invocation?.paneId ?? shellState.workspace?.activePaneId;
+    const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
     if (shellState.musicDuplicatesController === undefined || paneId === undefined) return;
     const directory = shellState.directories.get(core.activeTabKey(paneId));
     const ids = new Set(
@@ -202,8 +206,9 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
   }
 
   function beginSavePlaylist(invocation: ActionInvocationContext | undefined): void {
-    const paneId = invocation?.paneId ?? shellState.workspace?.activePaneId;
-    if (shellState.workspace === undefined || paneId === undefined) return;
+    const currentWorkspace = ui(shellState).workspace;
+    const paneId = invocation?.paneId ?? currentWorkspace?.activePaneId;
+    if (currentWorkspace === undefined || paneId === undefined) return;
     const directory = shellState.directories.get(core.activeTabKey(paneId));
     const selection = shellState.selections.get(core.activeTabKey(paneId));
     const ids = new Set(invocation?.selectedEntryIds ?? selection?.selectedEntryIds ?? []);
@@ -219,7 +224,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       view?.location !== undefined &&
       view.location.providerId !== 'basket' &&
       view.writable !== false;
-    const otherPaneId = shellState.workspace.paneOrder.find((candidate) => candidate !== paneId);
+    const otherPaneId = currentWorkspace.paneOrder.find((candidate) => candidate !== paneId);
     const target = writable(directory)
       ? directory
       : otherPaneId === undefined
@@ -229,11 +234,11 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       toast({ html: t('playlistExport', 'noDestination') });
       return;
     }
-    const pane = shellState.workspace.panesById[paneId];
+    const pane = currentWorkspace.panesById[paneId];
     const tab = pane?.tabsById[pane.activeTabId];
     void collectMedia(chosen, {
       client: shellState.client,
-      workspaceId: shellState.workspace.id,
+      workspaceId: currentWorkspace.id,
       view: {
         ...(tab?.view.sort === undefined ? {} : { sort: tab.view.sort }),
         ...(tab === undefined
@@ -247,14 +252,14 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
           toast({ html: t('playlistExport', 'nothingToSave') });
           return;
         }
-        shellState.savePlaylistRequest = {
+        setRequest(shellState, 'savePlaylistRequest', {
           tracks: entries.map((entry) => ({
             location: entry.location,
             title: queueTitle(entry),
             durationSeconds: undefined,
           })),
           directory: target.location,
-        };
+        });
         m.redraw();
       })
       .catch((error: unknown) => {
@@ -263,7 +268,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
   }
 
   function beginMinifyGeo(invocation: ActionInvocationContext | undefined): void {
-    const paneId = invocation?.paneId ?? shellState.workspace?.activePaneId;
+    const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
     if (paneId === undefined) return;
     const ids = new Set(
       invocation?.selectedEntryIds ??
@@ -277,15 +282,15 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       toast({ html: t('geoConvert', 'noFiles') });
       return;
     }
-    shellState.minifyGeoRequest = {
+    setRequest(shellState, 'minifyGeoRequest', {
       files: files.map((entry) => ({ location: entry.location, name: entry.name })),
-    };
+    });
     m.redraw();
   }
 
   function confirmMinifyGeo(transform: GeoTransform): void {
-    const request = shellState.minifyGeoRequest;
-    shellState.minifyGeoRequest = undefined;
+    const request = requests(shellState).minifyGeoRequest;
+    setRequest(shellState, 'minifyGeoRequest', undefined);
     if (request === undefined) return;
     void shellState.opsController
       .transformGeo(
@@ -311,7 +316,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
   ):
     | { readonly selected: readonly EntrySummary[]; readonly otherPaneFolder?: Location }
     | undefined {
-    const paneId = invocation?.paneId ?? shellState.workspace?.activePaneId;
+    const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
     if (paneId === undefined) return undefined;
     const ids = new Set(
       invocation?.selectedEntryIds ??
@@ -321,7 +326,9 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     const selected = (shellState.directories.get(core.activeTabKey(paneId))?.entries ?? []).filter(
       (entry) => ids.has(entry.id),
     );
-    const otherPaneId = shellState.workspace?.paneOrder.find((candidate) => candidate !== paneId);
+    const otherPaneId = ui(shellState).workspace?.paneOrder.find(
+      (candidate) => candidate !== paneId,
+    );
     const other =
       otherPaneId === undefined
         ? undefined
@@ -344,22 +351,24 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
   }
 
   function beginCompareFiles(invocation: ActionInvocationContext | undefined): void {
-    const paneId = invocation?.paneId ?? shellState.workspace?.activePaneId;
+    const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
     if (paneId === undefined) return;
-    const otherPaneId = shellState.workspace?.paneOrder.find((candidate) => candidate !== paneId);
+    const otherPaneId = ui(shellState).workspace?.paneOrder.find(
+      (candidate) => candidate !== paneId,
+    );
     const pair = resolveDiffPair(
       selectedEntriesOf(paneId, invocation?.selectedEntryIds),
       otherPaneId === undefined ? [] : selectedEntriesOf(otherPaneId),
-      shellState.workspace?.paneOrder[0] === paneId,
+      ui(shellState).workspace?.paneOrder[0] === paneId,
     );
     if (pair === undefined) {
       toast({ html: t('fileDiff', 'selectTwoFiles') });
       return;
     }
-    shellState.fileDiffRequest = {
+    setRequest(shellState, 'fileDiffRequest', {
       left: { location: pair.left.location, name: pair.left.name },
       right: { location: pair.right.location, name: pair.right.name },
-    };
+    });
     m.redraw();
   }
 
@@ -370,7 +379,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       toast({ html: t('splitCombine', 'noSelection') });
       return;
     }
-    shellState.splitFileRequest = {
+    setRequest(shellState, 'splitFileRequest', {
       files: files.map((entry) => ({
         location: entry.location,
         name: entry.name,
@@ -379,7 +388,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       ...(context.otherPaneFolder === undefined
         ? {}
         : { otherPaneFolder: context.otherPaneFolder }),
-    };
+    });
     m.redraw();
   }
 
@@ -388,8 +397,8 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     destination: Location | undefined,
     count: number,
   ): void {
-    const request = shellState.splitFileRequest;
-    shellState.splitFileRequest = undefined;
+    const request = requests(shellState).splitFileRequest;
+    setRequest(shellState, 'splitFileRequest', undefined);
     if (request === undefined) return;
     void shellState.opsController
       .splitFile(
@@ -418,18 +427,18 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       toast({ html: t('splitCombine', 'noParts') });
       return;
     }
-    shellState.combineFilesRequest = {
+    setRequest(shellState, 'combineFilesRequest', {
       parts: parts.map((entry) => entry.location),
       ...(context.otherPaneFolder === undefined
         ? {}
         : { otherPaneFolder: context.otherPaneFolder }),
-    };
+    });
     m.redraw();
   }
 
   function confirmCombineFiles(destination: Location | undefined, name: string | undefined): void {
-    const request = shellState.combineFilesRequest;
-    shellState.combineFilesRequest = undefined;
+    const request = requests(shellState).combineFilesRequest;
+    setRequest(shellState, 'combineFilesRequest', undefined);
     if (request === undefined) return;
     void shellState.opsController
       .combineFiles(request.parts, destination, name)
@@ -448,7 +457,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
   }
 
   function beginConvertGeo(invocation: ActionInvocationContext | undefined): void {
-    const paneId = invocation?.paneId ?? shellState.workspace?.activePaneId;
+    const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
     if (paneId === undefined) return;
     const ids = new Set(
       invocation?.selectedEntryIds ??
@@ -462,15 +471,15 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       toast({ html: t('geoConvert', 'noFiles') });
       return;
     }
-    shellState.convertGeoRequest = {
+    setRequest(shellState, 'convertGeoRequest', {
       files: files.map((entry) => ({ location: entry.location, name: entry.name })),
-    };
+    });
     m.redraw();
   }
 
   function confirmConvertGeo(transform: GeoTransform): void {
-    const request = shellState.convertGeoRequest;
-    shellState.convertGeoRequest = undefined;
+    const request = requests(shellState).convertGeoRequest;
+    setRequest(shellState, 'convertGeoRequest', undefined);
     if (request === undefined) return;
     void shellState.opsController
       .transformGeo(
@@ -492,7 +501,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
   }
 
   function beginChangeAttributes(invocation: ActionInvocationContext | undefined): void {
-    const paneId = invocation?.paneId ?? shellState.workspace?.activePaneId;
+    const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
     if (paneId === undefined) return;
     const ids = new Set(
       invocation?.selectedEntryIds ??
@@ -510,13 +519,15 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       toast({ html: t('attributes', 'noSelection') });
       return;
     }
-    shellState.changeAttributesRequest = { files: entries.map((entry) => entry.location) };
+    setRequest(shellState, 'changeAttributesRequest', {
+      files: entries.map((entry) => entry.location),
+    });
     m.redraw();
   }
 
   function confirmChangeAttributes(change: ChangeAttributes, count: number): void {
-    const request = shellState.changeAttributesRequest;
-    shellState.changeAttributesRequest = undefined;
+    const request = requests(shellState).changeAttributesRequest;
+    setRequest(shellState, 'changeAttributesRequest', undefined);
     if (request === undefined) return;
     void shellState.opsController
       .changeAttributes(request.files, change)
@@ -535,7 +546,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
   }
 
   function beginEditImageMetadata(invocation: ActionInvocationContext | undefined): void {
-    const paneId = invocation?.paneId ?? shellState.workspace?.activePaneId;
+    const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
     if (paneId === undefined) return;
     const ids = new Set(
       invocation?.selectedEntryIds ??
@@ -549,16 +560,16 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       toast({ html: t('imageEdit', 'noEditableImages') });
       return;
     }
-    shellState.editImageMetadataRequest = {
+    setRequest(shellState, 'editImageMetadataRequest', {
       files: images.map((entry) => entry.location),
       richFields: supportsRichFields(images),
-    };
+    });
     m.redraw();
   }
 
   function confirmEditImageMetadata(edit: ImageMetadataEdit): void {
-    const request = shellState.editImageMetadataRequest;
-    shellState.editImageMetadataRequest = undefined;
+    const request = requests(shellState).editImageMetadataRequest;
+    setRequest(shellState, 'editImageMetadataRequest', undefined);
     if (request === undefined) return;
     void shellState.opsController
       .editImageMetadata(request.files, edit)
@@ -581,8 +592,8 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     format: PlaylistExportFormat,
     pathStyle: PlaylistPathStyle,
   ): void {
-    const request = shellState.savePlaylistRequest;
-    shellState.savePlaylistRequest = undefined;
+    const request = requests(shellState).savePlaylistRequest;
+    setRequest(shellState, 'savePlaylistRequest', undefined);
     if (request === undefined) return;
     const written = writePlaylist(format, request.tracks, request.directory, pathStyle);
     void shellState.opsController
@@ -590,7 +601,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       .then(() => {
         toast({ html: t('playlistExport', 'saved', { name: fileName }) });
         if (written.fellBackToAbsolute) toast({ html: t('playlistExport', 'fellBackToAbsolute') });
-        for (const paneId of shellState.workspace?.paneOrder ?? [])
+        for (const paneId of ui(shellState).workspace?.paneOrder ?? [])
           core.refetchAffectedPanes(paneId);
         m.redraw();
       })
@@ -610,8 +621,9 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     invocation: ActionInvocationContext | undefined,
   ): void {
     const player = shellState.playerController;
-    const paneId = invocation?.paneId ?? shellState.workspace?.activePaneId;
-    if (player === undefined || shellState.workspace === undefined || paneId === undefined) return;
+    const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
+    if (player === undefined || ui(shellState).workspace === undefined || paneId === undefined)
+      return;
     const directory = shellState.directories.get(core.activeTabKey(paneId));
     const ids = new Set(
       invocation?.selectedEntryIds ??
@@ -624,11 +636,13 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     const chosen = (directory?.entries ?? []).filter((entry) =>
       ids.size > 0 ? ids.has(entry.id) : entry.id === cursorId,
     );
-    const pane = shellState.workspace.panesById[paneId];
+    const workspace = ui(shellState).workspace;
+    if (workspace === undefined) return;
+    const pane = workspace.panesById[paneId];
     const tab = pane?.tabsById[pane.activeTabId];
     void collectMedia(chosen, {
       client: shellState.client,
-      workspaceId: shellState.workspace.id,
+      workspaceId: workspace.id,
       view: {
         ...(tab?.view.sort === undefined ? {} : { sort: tab.view.sort }),
         ...(tab === undefined
@@ -675,7 +689,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       return true;
     }
     if (actionId === SYNC_PROFILES_ACTION_ID) {
-      shellState.syncProfilesDialogOpen = true;
+      setOverlay(shellState, 'syncProfiles', true);
       return true;
     }
     if (actionId === COMPARE_BY_CONTENT_ACTION_ID) {

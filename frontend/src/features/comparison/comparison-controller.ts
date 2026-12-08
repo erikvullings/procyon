@@ -12,11 +12,17 @@ import {
 } from './comparison-state';
 
 /** Context required by ComparisonController for state access and dependencies. */
+/** The live values the comparison controller reads; read through `state()` at the moment of use. */
+export interface ComparisonControllerState {
+  readonly comparison: ComparisonState;
+  readonly workspace: WorkspaceProjection | undefined;
+  readonly client: OperationClient & WorkspaceClient;
+}
+
 export interface ComparisonControllerContext {
-  getState(): ComparisonState;
+  state(): ComparisonControllerState;
+
   setState(next: ComparisonState): void;
-  getWorkspace(): WorkspaceProjection | undefined;
-  getClient(): OperationClient & WorkspaceClient;
   redraw(): void;
 }
 
@@ -46,11 +52,13 @@ export function createComparisonController(
 ): ComparisonController {
   return {
     startComparison(criteria: ComparisonCriteria): void {
-      const workspace = context.getWorkspace();
+      const workspace = context.state().workspace;
       if (workspace === undefined) return;
       const [leftPaneId, rightPaneId] = workspace.paneOrder;
       if (leftPaneId === undefined || rightPaneId === undefined) {
-        context.setState(withComparisonError(context.getState(), t('comparison', 'needsTwoPanes')));
+        context.setState(
+          withComparisonError(context.state().comparison, t('comparison', 'needsTwoPanes')),
+        );
         context.redraw();
         return;
       }
@@ -60,17 +68,17 @@ export function createComparisonController(
       const rightRoot = rightPane?.tabsById[rightPane.activeTabId]?.location;
       if (leftRoot === undefined || rightRoot === undefined) return;
 
-      const previousId = context.getState().comparisonId;
+      const previousId = context.state().comparison.comparisonId;
       if (previousId !== undefined) {
         void context
-          .getClient()
-          .cancelComparison(previousId)
+          .state()
+          .client.cancelComparison(previousId)
           .catch(() => undefined);
       }
 
       void context
-        .getClient()
-        .startComparison({
+        .state()
+        .client.startComparison({
           workspaceId: workspace.id,
           left: leftRoot,
           right: rightRoot,
@@ -92,7 +100,7 @@ export function createComparisonController(
         .catch((error: unknown) => {
           context.setState(
             withComparisonError(
-              context.getState(),
+              context.state().comparison,
               error instanceof Error ? error.message : t('comparison', 'unableToStart'),
             ),
           );
@@ -101,18 +109,18 @@ export function createComparisonController(
     },
 
     cancelComparison(): void {
-      const { comparisonId } = context.getState();
+      const { comparisonId } = context.state().comparison;
       if (comparisonId === undefined) return;
       void context
-        .getClient()
-        .cancelComparison(comparisonId)
+        .state()
+        .client.cancelComparison(comparisonId)
         .catch(() => undefined);
       context.setState(withComparisonCleared());
       context.redraw();
     },
 
     setDifferencesOnly(value: boolean): void {
-      context.setState(withDifferencesOnly(context.getState(), value));
+      context.setState(withDifferencesOnly(context.state().comparison, value));
       context.redraw();
     },
 
@@ -123,7 +131,13 @@ export function createComparisonController(
       warningsCount: number,
     ): void {
       context.setState(
-        withComparisonBatch(context.getState(), comparisonId, entries, isComplete, warningsCount),
+        withComparisonBatch(
+          context.state().comparison,
+          comparisonId,
+          entries,
+          isComplete,
+          warningsCount,
+        ),
       );
       context.redraw();
     },

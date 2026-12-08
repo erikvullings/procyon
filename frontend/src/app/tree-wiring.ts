@@ -14,6 +14,8 @@ import { parentLocation } from '../features/navigation/navigation';
 import { rootLocationFor } from '../features/navigation/root-location';
 import { t } from '../i18n';
 import type { Location } from '../models';
+import { environment, setUi, ui } from './panels';
+import { setRequest } from './requests';
 import { treeRootName } from './shell-helpers';
 /** Sets up the treeWiring feature wiring and returns its functions. */
 import type { ShellState } from './shell-state';
@@ -37,48 +39,60 @@ export function createTreeWiring(shellState: ShellState, core: TreeCore) {
 
   function ensureTreeChildrenLoaded(location: Location): void {
     if (
-      location.uri in shellState.treeState.childrenByUri ||
-      shellState.treeState.loadingUris.has(location.uri)
+      location.uri in ui(shellState).treeState.childrenByUri ||
+      ui(shellState).treeState.loadingUris.has(location.uri)
     )
       return;
     const generation = shellState.treeLoadGeneration;
-    shellState.treeState = withLoading(shellState.treeState, location.uri, true);
+    setUi(shellState, 'treeState', withLoading(ui(shellState).treeState, location.uri, true));
     shellState.client
       .listDirectoryChildren(location, false)
       .then((children) => {
         if (generation !== shellState.treeLoadGeneration) return;
-        shellState.treeState = withChildren(shellState.treeState, location.uri, children);
+        setUi(
+          shellState,
+          'treeState',
+          withChildren(ui(shellState).treeState, location.uri, children),
+        );
         m.redraw();
       })
       .catch((error: unknown) => {
         if (generation !== shellState.treeLoadGeneration) return;
-        shellState.treeState = withError(
-          shellState.treeState,
-          location.uri,
-          error instanceof Error ? error.message : t('tree', 'unableToLoad'),
+        setUi(
+          shellState,
+          'treeState',
+          withError(
+            ui(shellState).treeState,
+            location.uri,
+            error instanceof Error ? error.message : t('tree', 'unableToLoad'),
+          ),
         );
         m.redraw();
       });
   }
 
   function refreshDirectoryTree(): void {
-    if (!shellState.treeSidebarOpen) {
-      shellState.treeNeedsRefresh = true;
+    if (!ui(shellState).treeSidebarOpen) {
+      setUi(shellState, 'treeNeedsRefresh', true);
       return;
     }
-    if (shellState.treeRootLocation === undefined) return;
-    shellState.treeNeedsRefresh = false;
+    const rootLocation = ui(shellState).treeRootLocation;
+    if (rootLocation === undefined) return;
+    setUi(shellState, 'treeNeedsRefresh', false);
     const visible = flattenVisibleTree(
-      { location: shellState.treeRootLocation, name: treeRootName(shellState.treeRootLocation) },
-      shellState.treeState,
+      {
+        location: rootLocation,
+        name: treeRootName(rootLocation),
+      },
+      ui(shellState).treeState,
     );
     shellState.treeLoadGeneration += 1;
-    shellState.treeState = {
-      ...shellState.treeState,
+    setUi(shellState, 'treeState', {
+      ...ui(shellState).treeState,
       childrenByUri: {},
       loadingUris: new Set(),
       errorByUri: {},
-    };
+    });
     for (const row of visible) {
       if (row.expanded) ensureTreeChildrenLoaded(row.location);
     }
@@ -87,8 +101,8 @@ export function createTreeWiring(shellState: ShellState, core: TreeCore) {
   function treeDropWritable(location: Location): boolean {
     if (
       location.providerId === 'archive' ||
-      shellState.unavailableLocations.has(`${location.providerId}:${location.uri}`) ||
-      shellState.systemLocations.some(
+      environment(shellState).unavailableLocations.has(`${location.providerId}:${location.uri}`) ||
+      environment(shellState).systemLocations.some(
         (system) =>
           system.readOnly === true &&
           system.location.providerId === location.providerId &&
@@ -99,7 +113,7 @@ export function createTreeWiring(shellState: ShellState, core: TreeCore) {
       )
     )
       return false;
-    const entry = shellState.treeState.childrenByUri[parentLocation(location).uri]?.find(
+    const entry = ui(shellState).treeState.childrenByUri[parentLocation(location).uri]?.find(
       (child) =>
         child.location.uri === location.uri && child.location.providerId === location.providerId,
     );
@@ -114,29 +128,29 @@ export function createTreeWiring(shellState: ShellState, core: TreeCore) {
 
   function dropOnTree(location: Location, modifiers: DropModifiers): void {
     const validation = validateDropTarget(
-      shellState.draggedLocations,
+      ui(shellState).draggedLocations,
       location,
       treeDropWritable(location),
     );
     if (!validation.ok) {
-      if (!validation.noOp) shellState.clipboardMessage = validation.message;
+      if (!validation.noOp) setRequest(shellState, 'clipboardMessage', validation.message);
       return;
     }
-    const sources = shellState.draggedLocations;
-    shellState.draggedLocations = [];
-    void (shellState.nativeDropInProgress ||
-    operationForDrop(shellState.platform, modifiers) === 'copy'
+    const sources = ui(shellState).draggedLocations;
+    setUi(shellState, 'draggedLocations', []);
+    void (ui(shellState).nativeDropInProgress ||
+    operationForDrop(ui(shellState).platform, modifiers) === 'copy'
       ? shellState.opsController.copy(sources, location)
       : shellState.opsController.move(sources, location));
   }
 
   function toggleTreeNode(location: Location): void {
-    if (shellState.treeState.expanded.has(location.uri)) {
-      shellState.treeState = withExpanded(shellState.treeState, location.uri, false);
+    if (ui(shellState).treeState.expanded.has(location.uri)) {
+      setUi(shellState, 'treeState', withExpanded(ui(shellState).treeState, location.uri, false));
       return;
     }
-    if (location.uri in shellState.treeState.childrenByUri) {
-      shellState.treeState = withExpanded(shellState.treeState, location.uri, true);
+    if (location.uri in ui(shellState).treeState.childrenByUri) {
+      setUi(shellState, 'treeState', withExpanded(ui(shellState).treeState, location.uri, true));
       return;
     }
     ensureTreeChildrenLoaded(location);
@@ -144,37 +158,39 @@ export function createTreeWiring(shellState: ShellState, core: TreeCore) {
 
   function syncDirectoryTreeToActiveLocation(): void {
     const active = core.activeDirectory();
-    if (active === undefined || active.location.uri === shellState.treeSyncedLocationUri) return;
-    shellState.treeSyncedLocationUri = active.location.uri;
+    if (active === undefined || active.location.uri === ui(shellState).treeSyncedLocationUri)
+      return;
+    setUi(shellState, 'treeSyncedLocationUri', active.location.uri);
     const root = rootLocationFor(active.location);
-    if (shellState.treeRootLocation === undefined || shellState.treeRootLocation.uri !== root.uri) {
+    const currentRoot = ui(shellState).treeRootLocation;
+    if (currentRoot === undefined || currentRoot.uri !== root.uri) {
       shellState.treeLoadGeneration += 1;
-      shellState.treeNeedsRefresh = false;
-      shellState.treeRootLocation = root;
-      shellState.treeState = createTreeChildrenState();
+      setUi(shellState, 'treeNeedsRefresh', false);
+      setUi(shellState, 'treeRootLocation', root);
+      setUi(shellState, 'treeState', createTreeChildrenState());
     }
     // `ancestorChain` excludes `root` itself (a direct child of root yields an empty chain), but
     // the root row still must be expanded for that child to appear at all - so expand+load it
     // explicitly whenever the active location is anywhere below it.
     if (active.location.uri !== root.uri) {
-      shellState.treeState = withExpanded(shellState.treeState, root.uri, true);
+      setUi(shellState, 'treeState', withExpanded(ui(shellState).treeState, root.uri, true));
       ensureTreeChildrenLoaded(root);
     }
     for (const ancestor of ancestorChain(root, active.location)) {
-      shellState.treeState = withExpanded(shellState.treeState, ancestor.uri, true);
+      setUi(shellState, 'treeState', withExpanded(ui(shellState).treeState, ancestor.uri, true));
       ensureTreeChildrenLoaded(ancestor);
     }
   }
 
   function toggleDirectoryTree(): void {
-    shellState.treeSidebarOpen = !shellState.treeSidebarOpen;
-    if (shellState.treeSidebarOpen) {
+    setUi(shellState, 'treeSidebarOpen', !ui(shellState).treeSidebarOpen);
+    if (ui(shellState).treeSidebarOpen) {
       syncDirectoryTreeToActiveLocation();
-      if (shellState.treeNeedsRefresh) refreshDirectoryTree();
+      if (ui(shellState).treeNeedsRefresh) refreshDirectoryTree();
       requestAnimationFrame(() => shellState.focusDirectoryTree?.());
     } else {
       requestAnimationFrame(() => {
-        const activePaneId = shellState.workspace?.activePaneId;
+        const activePaneId = ui(shellState).workspace?.activePaneId;
         if (activePaneId !== undefined) shellState.focusPane?.(activePaneId);
       });
     }

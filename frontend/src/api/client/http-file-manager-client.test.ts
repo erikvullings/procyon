@@ -341,10 +341,25 @@ describe('HttpFileManagerClient', () => {
   it('sets document.title and exposes no native window chrome', async () => {
     const client = new HttpFileManagerClient();
 
-    await client.setWindowTitle('Main — Procyon');
+    await client.windowHost.setWindowTitle('Main — Procyon');
 
     expect(document.title).toBe('Main — Procyon');
-    expect('setWindowChrome' in client).toBe(false);
+    expect(client.windowHost.hasNativeWindow).toBe(false);
+    await expect(
+      client.windowHost.setWindowChrome({ background: '#000', foreground: '#fff', theme: null }),
+    ).resolves.toBeUndefined();
+    await expect(client.windowHost.openDevtools()).rejects.toMatchObject({
+      code: 'desktopHostRequired',
+    });
+    await expect(
+      client.terminal.open(
+        { providerId: 'local', uri: 'file:///x' },
+        80,
+        24,
+        () => undefined,
+        false,
+      ),
+    ).rejects.toMatchObject({ code: 'desktopHostRequired' });
   });
 
   it('keeps copies inside Procyon because a browser has no OS file clipboard', async () => {

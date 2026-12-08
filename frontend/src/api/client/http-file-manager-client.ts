@@ -556,7 +556,9 @@ import type { ActionDescriptorDto } from '../generated/models/actionDescriptorDt
 import type { InvokeActionRequestDtoParameters } from '../generated/models/invokeActionRequestDtoParameters';
 import type { PluginIconThemeDto } from '../generated/models/pluginIconThemeDto';
 import { getSessionToken } from '../session-token';
+import { BrowserWindowHost, unsupportedTerminalClient } from './browser-window-host';
 import type { FileManagerClient, NativeFileDrop } from './file-manager-client';
+import { expectStatus, init } from './http-call';
 import { buildMediaUrl } from './media-url';
 import { trustedOneDriveAuthorizationUrl } from './onedrive-authorization-url';
 import { operationFromDto } from './operation-mapping';
@@ -564,22 +566,20 @@ import { searchScopeToDto, settingsFromDto, settingsToDto } from './settings-map
 import { toolbarLayoutFromDto, toolbarLayoutToDto } from './toolbar-layout-mapping';
 
 /**
- * HTTP transport adapter, wrapping the Orval-generated client behind
- * `FileManagerClient` (spec §12). Only methods with a generated endpoint are
- * implemented; the rest throw {@link NotImplementedError} naming the backend
- * task that will add their endpoint (mirrors the stub from task 0011).
+ * HTTP transport adapter, wrapping the Orval-generated client behind `FileManagerClient`
+ * (spec §12). Every request goes through {@link expectStatus} (one status check and one
+ * `unexpectedResponse` error shape) with {@link init} turning the optional `AbortSignal` into
+ * request options. Features only the desktop host provides reject with
+ * `desktopHostRequiredError`; the window host is the browser one and there is no terminal.
  * `RuntimeCapabilitiesDto`/`RuntimeCapabilities` are the same type (see
- * `models/runtime-capabilities.ts`), so no DTO mapping step is needed there;
- * once further endpoints land, keep any real DTO → model mapping in one
- * shared module so the Tauri/mock adapters can reuse it.
+ * `models/runtime-capabilities.ts`), so no DTO mapping step is needed there; keep any real
+ * DTO → model mapping in one shared module so the Tauri/mock adapters can reuse it.
  */
 export class HttpFileManagerClient implements FileManagerClient {
   readonly supportsAppUpdates = false;
   readonly supportsAppDataRemoval = false;
-  async setWindowTitle(title: string): Promise<void> {
-    document.title = title;
-  }
-
+  readonly windowHost = new BrowserWindowHost();
+  readonly terminal = unsupportedTerminalClient;
   async openExternalUrl(url: string): Promise<void> {
     const opened = globalThis.open(url, '_blank', 'noopener,noreferrer');
     if (opened === null)
@@ -638,66 +638,53 @@ export class HttpFileManagerClient implements FileManagerClient {
     request: ArchiveCredentialRequest,
     signal?: AbortSignal,
   ): Promise<void> {
-    const response = await requestArchivePasswordCache(
-      request,
-      signal === undefined ? undefined : { signal },
+    await expectStatus(
+      'cacheArchivePassword',
+      204,
+      requestArchivePasswordCache(request, init(signal)),
     );
-    if (response.status !== 204) {
-      throw unexpectedResponseError('cacheArchivePassword', response.status);
-    }
   }
   async listArchiveEdits(signal?: AbortSignal): Promise<ArchiveEdit[]> {
-    const response = await requestArchiveEdits(signal === undefined ? undefined : { signal });
-    if (response.status !== 200) {
-      throw unexpectedResponseError('listArchiveEdits', response.status);
-    }
-    return response.data as ArchiveEdit[];
+    const data = await expectStatus('listArchiveEdits', 200, requestArchiveEdits(init(signal)));
+    return data as ArchiveEdit[];
   }
 
   async resolveArchiveEdit(
     request: ResolveArchiveEditRequest,
     signal?: AbortSignal,
   ): Promise<void> {
-    const response = await requestArchiveEditResolution(
-      request,
-      signal === undefined ? undefined : { signal },
+    await expectStatus(
+      'resolveArchiveEdit',
+      204,
+      requestArchiveEditResolution(request, init(signal)),
     );
-    if (response.status !== 204) {
-      throw unexpectedResponseError('resolveArchiveEdit', response.status);
-    }
   }
   async getRuntimeCapabilities(signal?: AbortSignal): Promise<RuntimeCapabilities> {
-    const response = await requestRuntimeCapabilities(
-      signal !== undefined ? { signal } : undefined,
-    );
+    const response = await requestRuntimeCapabilities(init(signal));
     return response.data;
   }
 
   async getSemanticComponentCapabilities(
     signal?: AbortSignal,
   ): Promise<SemanticComponentCapabilities> {
-    const response = await requestSemanticComponentCapabilities(
-      signal === undefined ? undefined : { signal },
-    );
+    const response = await requestSemanticComponentCapabilities(init(signal));
     return response.data;
   }
 
   async getSemanticComponentStatus(signal?: AbortSignal): Promise<SemanticComponentStatus> {
-    const response = await requestSemanticComponentStatus(
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'getSemanticComponentStatus',
+      200,
+      requestSemanticComponentStatus(init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('getSemanticComponentStatus', response.status);
-    }
-    return response.data;
   }
 
   async listSemanticComponentProfiles(signal?: AbortSignal): Promise<SemanticModelProfile[]> {
-    const response = await requestSemanticProfiles(signal === undefined ? undefined : { signal });
-    if (response.status !== 200) {
-      throw unexpectedResponseError('listSemanticComponentProfiles', response.status);
-    }
-    return response.data;
+    return expectStatus(
+      'listSemanticComponentProfiles',
+      200,
+      requestSemanticProfiles(init(signal)),
+    );
   }
 
   async getGemmaLibrarySetup(
@@ -720,186 +707,148 @@ export class HttpFileManagerClient implements FileManagerClient {
     request: CreateSemanticInstallationOfferRequest,
     signal?: AbortSignal,
   ): Promise<SemanticInstallationOffer> {
-    const response = await requestSemanticInstallationOfferCreation(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'createSemanticComponentInstallationOffer',
+      200,
+      requestSemanticInstallationOfferCreation(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('createSemanticComponentInstallationOffer', response.status);
-    }
-    return response.data;
   }
 
   async acceptSemanticComponentInstallationOffer(
     request: AcceptSemanticInstallationOfferRequest,
     signal?: AbortSignal,
   ): Promise<SemanticInstallReceipt> {
-    const response = await requestSemanticInstallationOfferAcceptance(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'acceptSemanticComponentInstallationOffer',
+      200,
+      requestSemanticInstallationOfferAcceptance(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('acceptSemanticComponentInstallationOffer', response.status);
-    }
-    return response.data;
   }
 
   async pauseSemanticComponentIndexing(signal?: AbortSignal): Promise<void> {
-    const response = await requestSemanticComponentIndexingPause(
-      signal === undefined ? undefined : { signal },
+    await expectStatus(
+      'pauseSemanticComponentIndexing',
+      204,
+      requestSemanticComponentIndexingPause(init(signal)),
     );
-    if (response.status !== 204) {
-      throw unexpectedResponseError('pauseSemanticComponentIndexing', response.status);
-    }
   }
 
   async resumeSemanticComponentIndexing(signal?: AbortSignal): Promise<void> {
-    const response = await requestSemanticComponentIndexingResume(
-      signal === undefined ? undefined : { signal },
+    await expectStatus(
+      'resumeSemanticComponentIndexing',
+      204,
+      requestSemanticComponentIndexingResume(init(signal)),
     );
-    if (response.status !== 204) {
-      throw unexpectedResponseError('resumeSemanticComponentIndexing', response.status);
-    }
   }
 
   async createSemanticComponentIndexRemovalPlan(
     request: CreateSemanticIndexRemovalPlanRequest,
     signal?: AbortSignal,
   ): Promise<SemanticIndexRemovalPlan> {
-    const response = await requestSemanticComponentIndexRemovalPlanCreation(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'createSemanticComponentIndexRemovalPlan',
+      200,
+      requestSemanticComponentIndexRemovalPlanCreation(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('createSemanticComponentIndexRemovalPlan', response.status);
-    }
-    return response.data;
   }
 
   async confirmSemanticComponentIndexRemoval(
     request: ConfirmSemanticIndexRemovalRequest,
     signal?: AbortSignal,
   ): Promise<SemanticIndexRemovalReceipt> {
-    const response = await requestSemanticComponentIndexRemovalConfirmation(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'confirmSemanticComponentIndexRemoval',
+      200,
+      requestSemanticComponentIndexRemovalConfirmation(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('confirmSemanticComponentIndexRemoval', response.status);
-    }
-    return response.data;
   }
 
   async moveSemanticComponentData(
     request: MoveSemanticDataRequest,
     signal?: AbortSignal,
   ): Promise<SemanticDataMoveReceipt> {
-    const response = await requestSemanticComponentDataMove(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'moveSemanticComponentData',
+      200,
+      requestSemanticComponentDataMove(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('moveSemanticComponentData', response.status);
-    }
-    return response.data;
   }
 
   async uninstallSemanticComponents(
     request: UninstallSemanticComponentsRequest,
     signal?: AbortSignal,
   ): Promise<SemanticUninstallReceipt> {
-    const response = await requestSemanticUninstall(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'uninstallSemanticComponents',
+      200,
+      requestSemanticUninstall(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('uninstallSemanticComponents', response.status);
-    }
-    return response.data;
   }
 
   async installSemanticComponentWorkerPatch(
     request: InstallSemanticWorkerPatchRequest,
     signal?: AbortSignal,
   ): Promise<SemanticWorkerPatchResponse> {
-    const response = await requestSemanticComponentWorkerPatch(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'installSemanticComponentWorkerPatch',
+      200,
+      requestSemanticComponentWorkerPatch(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('installSemanticComponentWorkerPatch', response.status);
-    }
-    return response.data;
   }
 
   async importSemanticComponentLocalModel(
     request: ImportSemanticLocalModelRequest,
     signal?: AbortSignal,
   ): Promise<SemanticModelMigrationPlan> {
-    const response = await requestSemanticLocalModelImport(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'importSemanticComponentLocalModel',
+      200,
+      requestSemanticLocalModelImport(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('importSemanticComponentLocalModel', response.status);
-    }
-    return response.data;
   }
 
   async planSemanticComponentModelMigration(
     request: PlanSemanticModelMigrationRequest,
     signal?: AbortSignal,
   ): Promise<SemanticModelMigrationPlan> {
-    const response = await requestSemanticModelMigrationPlan(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'planSemanticComponentModelMigration',
+      200,
+      requestSemanticModelMigrationPlan(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('planSemanticComponentModelMigration', response.status);
-    }
-    return response.data;
   }
 
   async confirmSemanticComponentModelMigration(
     request: ConfirmSemanticModelMigrationRequest,
     signal?: AbortSignal,
   ): Promise<SemanticModelMigrationProgress> {
-    const response = await requestSemanticModelMigrationConfirmation(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'confirmSemanticComponentModelMigration',
+      200,
+      requestSemanticModelMigrationConfirmation(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('confirmSemanticComponentModelMigration', response.status);
-    }
-    return response.data;
   }
 
   async checkpointSemanticComponentModelMigration(
     request: CheckpointSemanticModelMigrationRequest,
     signal?: AbortSignal,
   ): Promise<SemanticModelMigrationProgress> {
-    const response = await requestSemanticModelMigrationCheckpoint(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'checkpointSemanticComponentModelMigration',
+      200,
+      requestSemanticModelMigrationCheckpoint(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('checkpointSemanticComponentModelMigration', response.status);
-    }
-    return response.data;
   }
 
   async completeSemanticComponentModelMigration(
     request: CompleteSemanticModelMigrationRequest,
     signal?: AbortSignal,
   ): Promise<SemanticModelSelection> {
-    const response = await requestSemanticModelMigrationCompletion(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'completeSemanticComponentModelMigration',
+      200,
+      requestSemanticModelMigrationCompletion(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('completeSemanticComponentModelMigration', response.status);
-    }
-    return response.data;
   }
 
   async getSemanticOcrStatus(signal?: AbortSignal): Promise<SemanticOcrStatus> {
@@ -944,92 +893,69 @@ export class HttpFileManagerClient implements FileManagerClient {
   }
 
   async getSemanticLibraryCapabilities(signal?: AbortSignal): Promise<SemanticLibraryCapabilities> {
-    const response = await requestSemanticLibraryCapabilities(
-      signal === undefined ? undefined : { signal },
-    );
+    const response = await requestSemanticLibraryCapabilities(init(signal));
     return response.data;
   }
 
   async getSemanticLibraryStatus(signal?: AbortSignal): Promise<SemanticLibraryStatus> {
-    const response = await requestSemanticLibraryStatus(
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'getSemanticLibraryStatus',
+      200,
+      requestSemanticLibraryStatus(init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('getSemanticLibraryStatus', response.status);
-    }
-    return response.data;
   }
 
   async updateGemmaMedia(
     request: UpdateGemmaMediaRequest,
     signal?: AbortSignal,
   ): Promise<SemanticLibraryStatus> {
-    const response = await requestGemmaMediaUpdate(
-      request,
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('updateGemmaMedia', response.status);
-    }
-    return response.data;
+    return expectStatus('updateGemmaMedia', 200, requestGemmaMediaUpdate(request, init(signal)));
   }
 
   async listSemanticVocabularies(signal?: AbortSignal): Promise<readonly SemanticVocabulary[]> {
-    const response = await requestSemanticVocabularies(
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 200)
-      throw unexpectedResponseError('semanticVocabulary', response.status);
-    return response.data;
+    return expectStatus('semanticVocabulary', 200, requestSemanticVocabularies(init(signal)));
   }
 
   async importSemanticVocabulary(
     skosJson: string,
     signal?: AbortSignal,
   ): Promise<SemanticVocabulary> {
-    const response = await requestSemanticVocabularyImport(
-      { skosJson },
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'semanticVocabulary',
+      201,
+      requestSemanticVocabularyImport({ skosJson }, init(signal)),
     );
-    if (response.status !== 201)
-      throw unexpectedResponseError('semanticVocabulary', response.status);
-    return response.data;
   }
 
   async exportSemanticVocabulary(vocabularyId: string, signal?: AbortSignal): Promise<string> {
-    const response = await requestSemanticVocabularyExport(
-      { vocabularyId },
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'semanticVocabulary',
+      200,
+      requestSemanticVocabularyExport({ vocabularyId }, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('semanticVocabulary', response.status);
-    return response.data.skosJson;
+    return data.skosJson;
   }
 
   async attachSemanticVocabulary(
     request: AttachSemanticVocabularyRequest,
     signal?: AbortSignal,
   ): Promise<SemanticVocabulary> {
-    const response = await requestSemanticVocabularyAttachment(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'semanticVocabulary',
+      200,
+      requestSemanticVocabularyAttachment(request, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('semanticVocabulary', response.status);
-    return response.data;
   }
 
   async reviewSemanticConceptCandidate(
     request: ReviewConceptCandidateRequest,
     signal?: AbortSignal,
   ): Promise<SemanticVocabulary> {
-    const response = await requestSemanticVocabularyReview(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'semanticVocabulary',
+      200,
+      requestSemanticVocabularyReview(request, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('semanticVocabulary', response.status);
-    return response.data;
   }
 
   async deleteSemanticVocabulary(
@@ -1037,196 +963,151 @@ export class HttpFileManagerClient implements FileManagerClient {
     confirmAffected: boolean,
     signal?: AbortSignal,
   ): Promise<DeleteSemanticVocabularyImpact> {
-    const response = await requestSemanticVocabularyDelete(
-      { vocabularyId, confirmAffected },
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'semanticVocabulary',
+      200,
+      requestSemanticVocabularyDelete({ vocabularyId, confirmAffected }, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('semanticVocabulary', response.status);
-    return response.data;
   }
 
   async getSemanticFolderStatus(
     request: GetSemanticFolderStatusRequest,
     signal?: AbortSignal,
   ): Promise<SemanticFolderStatus> {
-    const response = await requestSemanticFolderStatus(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'getSemanticFolderStatus',
+      200,
+      requestSemanticFolderStatus(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('getSemanticFolderStatus', response.status);
-    }
-    return response.data;
   }
 
   async previewSemanticEnrolment(
     request: PreviewSemanticEnrolmentRequest,
     signal?: AbortSignal,
   ): Promise<SemanticEnrolmentPreview> {
-    const response = await requestSemanticEnrolmentPreview(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'previewSemanticEnrolment',
+      200,
+      requestSemanticEnrolmentPreview(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('previewSemanticEnrolment', response.status);
-    }
-    return response.data;
   }
 
   async confirmSemanticEnrolment(
     request: ConfirmSemanticEnrolmentRequest,
     signal?: AbortSignal,
   ): Promise<SemanticLibraryStatus> {
-    const response = await requestSemanticEnrolmentConfirmation(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'confirmSemanticEnrolment',
+      200,
+      requestSemanticEnrolmentConfirmation(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('confirmSemanticEnrolment', response.status);
-    }
-    return response.data;
   }
 
   async planSemanticExclusion(
     request: PlanSemanticExclusionRequest,
     signal?: AbortSignal,
   ): Promise<SemanticExclusionPlan> {
-    const response = await requestSemanticExclusionPlan(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'planSemanticExclusion',
+      200,
+      requestSemanticExclusionPlan(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('planSemanticExclusion', response.status);
-    }
-    return response.data;
   }
 
   async confirmSemanticExclusion(
     request: ConfirmSemanticExclusionRequest,
     signal?: AbortSignal,
   ): Promise<SemanticLibraryStatus> {
-    const response = await requestSemanticExclusionConfirmation(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'confirmSemanticExclusion',
+      200,
+      requestSemanticExclusionConfirmation(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('confirmSemanticExclusion', response.status);
-    }
-    return response.data;
   }
 
   async resumeSemanticCleanup(
     request: ResumeSemanticCleanupRequest,
     signal?: AbortSignal,
   ): Promise<SemanticLibraryStatus> {
-    const response = await requestSemanticCleanupResume(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'resumeSemanticCleanup',
+      200,
+      requestSemanticCleanupResume(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('resumeSemanticCleanup', response.status);
-    }
-    return response.data;
   }
 
   async pauseSemanticLibrary(
     request: SemanticLibraryRevisionRequest,
     signal?: AbortSignal,
   ): Promise<SemanticLibraryStatus> {
-    const response = await requestSemanticLibraryPause(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'pauseSemanticLibrary',
+      200,
+      requestSemanticLibraryPause(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('pauseSemanticLibrary', response.status);
-    }
-    return response.data;
   }
 
   async resumeSemanticLibrary(
     request: SemanticLibraryRevisionRequest,
     signal?: AbortSignal,
   ): Promise<SemanticLibraryStatus> {
-    const response = await requestSemanticLibraryResume(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'resumeSemanticLibrary',
+      200,
+      requestSemanticLibraryResume(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('resumeSemanticLibrary', response.status);
-    }
-    return response.data;
   }
 
   async updateSemanticEligibilityOverrides(
     request: UpdateSemanticEligibilityOverridesRequest,
     signal?: AbortSignal,
   ): Promise<SemanticLibraryStatus> {
-    const response = await requestSemanticEligibilityOverridesUpdate(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'updateSemanticEligibilityOverrides',
+      200,
+      requestSemanticEligibilityOverridesUpdate(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('updateSemanticEligibilityOverrides', response.status);
-    }
-    return response.data;
   }
 
   async updateSemanticRootWorkspaces(
     request: UpdateSemanticRootWorkspacesRequest,
     signal?: AbortSignal,
   ): Promise<SemanticLibraryStatus> {
-    const response = await requestSemanticRootWorkspacesUpdate(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'updateSemanticRootWorkspaces',
+      200,
+      requestSemanticRootWorkspacesUpdate(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('updateSemanticRootWorkspaces', response.status);
-    }
-    return response.data;
   }
 
   async scanDiskUsage(request: ScanDiskUsageRequest, signal?: AbortSignal): Promise<void> {
-    const response = await requestDiskUsageScan(
-      request,
-      signal !== undefined ? { signal } : undefined,
-    );
-    if (response.status !== 202) {
-      throw unexpectedResponseError('scanDiskUsage', response.status);
-    }
+    await expectStatus('scanDiskUsage', 202, requestDiskUsageScan(request, init(signal)));
   }
 
   async cancelDiskUsage(scanId: string, signal?: AbortSignal): Promise<void> {
-    const response = await requestDiskUsageCancel(
-      scanId,
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 204) {
-      throw unexpectedResponseError('cancelDiskUsage', response.status);
-    }
+    await expectStatus('cancelDiskUsage', 204, requestDiskUsageCancel(scanId, init(signal)));
   }
 
   async getDiagnostics(signal?: AbortSignal): Promise<DiagnosticsResult> {
-    const response = await requestDiagnostics(signal === undefined ? undefined : { signal });
+    const response = await requestDiagnostics(init(signal));
     return response.data;
   }
 
   async recordFrontendDiagnostic(error: FrontendDiagnostic, signal?: AbortSignal): Promise<void> {
-    const response = await requestFrontendDiagnostic(
-      error,
-      signal === undefined ? undefined : { signal },
+    await expectStatus(
+      'recordFrontendDiagnostic',
+      204,
+      requestFrontendDiagnostic(error, init(signal)),
     );
-    if (response.status !== 204) {
-      throw unexpectedResponseError('recordFrontendDiagnostic', response.status);
-    }
   }
 
   async getSystemLocations(signal?: AbortSignal): Promise<SystemLocation[]> {
-    const response = await requestSystemLocations(signal === undefined ? undefined : { signal });
-    if (response.status !== 200) {
-      throw unexpectedResponseError('getSystemLocations', response.status);
-    }
-    return response.data.map((item) => ({
+    const data = await expectStatus(
+      'getSystemLocations',
+      200,
+      requestSystemLocations(init(signal)),
+    );
+    return data.map((item) => ({
       name: item.name,
       kind: item.kind,
       location: { ...item.location },
@@ -1239,11 +1120,8 @@ export class HttpFileManagerClient implements FileManagerClient {
   }
 
   async getVolumes(signal?: AbortSignal): Promise<Volume[]> {
-    const response = await requestVolumes(signal === undefined ? undefined : { signal });
-    if (response.status !== 200) {
-      throw unexpectedResponseError('getVolumes', response.status);
-    }
-    return response.data.map((item) => ({ name: item.name, location: { ...item.location } }));
+    const data = await expectStatus('getVolumes', 200, requestVolumes(init(signal)));
+    return data.map((item) => ({ name: item.name, location: { ...item.location } }));
   }
 
   // Home-directory expansion (`~` in an address bar) is a convenience for the desktop host; the
@@ -1263,10 +1141,7 @@ export class HttpFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<Uint8Array | undefined> {
     try {
-      const response = await requestFileIcon(
-        { uri: sampleLocationUri },
-        signal === undefined ? undefined : { signal },
-      );
+      const response = await requestFileIcon({ uri: sampleLocationUri }, init(signal));
       if (response.status !== 200) return undefined;
       return new Uint8Array(await response.data.arrayBuffer());
     } catch {
@@ -1280,10 +1155,7 @@ export class HttpFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<Uint8Array | undefined> {
     try {
-      const response = await requestThumbnail(
-        { uri: locationUri, size },
-        signal === undefined ? undefined : { signal },
-      );
+      const response = await requestThumbnail({ uri: locationUri, size }, init(signal));
       if (response.status !== 200) return undefined;
       return new Uint8Array(await response.data.arrayBuffer());
     } catch {
@@ -1293,10 +1165,7 @@ export class HttpFileManagerClient implements FileManagerClient {
 
   async getFinderTags(locationUri: string, signal?: AbortSignal): Promise<FinderTags | undefined> {
     try {
-      const response = await requestFinderTags(
-        { uri: locationUri },
-        signal === undefined ? undefined : { signal },
-      );
+      const response = await requestFinderTags({ uri: locationUri }, init(signal));
       if (response.status !== 200) return undefined;
       return response.data;
     } catch {
@@ -1309,15 +1178,11 @@ export class HttpFileManagerClient implements FileManagerClient {
     tags: FinderTags,
     signal?: AbortSignal,
   ): Promise<FinderTags> {
-    const response = await requestFinderTagsUpdate(
-      tags,
-      { uri: locationUri },
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'setFinderTags',
+      200,
+      requestFinderTagsUpdate(tags, { uri: locationUri }, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('setFinderTags', response.status);
-    }
-    return response.data;
   }
 
   async getSpotlightComment(
@@ -1325,10 +1190,7 @@ export class HttpFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<SpotlightComment | undefined> {
     try {
-      const response = await requestSpotlightComment(
-        { uri: locationUri },
-        signal === undefined ? undefined : { signal },
-      );
+      const response = await requestSpotlightComment({ uri: locationUri }, init(signal));
       if (response.status !== 200) return undefined;
       return response.data;
     } catch {
@@ -1341,21 +1203,15 @@ export class HttpFileManagerClient implements FileManagerClient {
     comment: SpotlightComment,
     signal?: AbortSignal,
   ): Promise<SpotlightComment> {
-    const response = await requestSpotlightCommentUpdate(
-      comment,
-      { uri: locationUri },
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'setSpotlightComment',
+      200,
+      requestSpotlightCommentUpdate(comment, { uri: locationUri }, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('setSpotlightComment', response.status);
-    }
-    return response.data;
   }
 
   async getSettings(signal?: AbortSignal): Promise<Settings> {
-    return settingsFromDto(
-      (await requestSettings(signal === undefined ? undefined : { signal })).data,
-    );
+    return settingsFromDto((await requestSettings(init(signal))).data);
   }
 
   async manageWatchedFolders(request: OrganizerRequest): Promise<OrganizerResponse> {
@@ -1366,37 +1222,30 @@ export class HttpFileManagerClient implements FileManagerClient {
   }
 
   async getNotesSetup(signal?: AbortSignal): Promise<NotesSetup> {
-    const response = await requestNotesSetup(signal === undefined ? undefined : { signal });
-    if (response.status !== 200) throw unexpectedResponseError('getNotesSetup', response.status);
-    return response.data;
+    return expectStatus('getNotesSetup', 200, requestNotesSetup(init(signal)));
   }
 
   async setNotesRoot(location: Location, signal?: AbortSignal): Promise<NotesSetup> {
-    const response = await requestNotesRootSet(
-      { location },
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 200) throw unexpectedResponseError('setNotesRoot', response.status);
-    return response.data;
+    return expectStatus('setNotesRoot', 200, requestNotesRootSet({ location }, init(signal)));
   }
 
   async searchNotes(request: SearchNotesRequest, signal?: AbortSignal): Promise<NotesSearchResult> {
-    const response = await requestNotesSearch(
-      {
-        query: request.query,
-        ...(request.workspaceId === undefined ? {} : { workspaceId: request.workspaceId }),
-        ...(request.limit === undefined ? {} : { limit: request.limit }),
-      },
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'searchNotes',
+      200,
+      requestNotesSearch(
+        {
+          query: request.query,
+          ...(request.workspaceId === undefined ? {} : { workspaceId: request.workspaceId }),
+          ...(request.limit === undefined ? {} : { limit: request.limit }),
+        },
+        init(signal),
+      ),
     );
-    if (response.status !== 200) throw unexpectedResponseError('searchNotes', response.status);
-    return response.data;
   }
 
   async readNote(path: string, signal?: AbortSignal): Promise<Note> {
-    const response = await requestNoteRead({ path }, signal === undefined ? undefined : { signal });
-    if (response.status !== 200) throw unexpectedResponseError('readNote', response.status);
-    return response.data;
+    return expectStatus('readNote', 200, requestNoteRead({ path }, init(signal)));
   }
 
   /** Drafting follows the terminal, which only exists in the desktop host. */
@@ -1405,22 +1254,17 @@ export class HttpFileManagerClient implements FileManagerClient {
   }
 
   async listFileTemplates(signal?: AbortSignal): Promise<FileTemplateEntry[]> {
-    const response = await requestFileTemplates(signal === undefined ? undefined : { signal });
-    if (response.status !== 200) {
-      throw unexpectedResponseError('listFileTemplates', response.status);
-    }
-    return response.data as FileTemplateEntry[];
+    const data = await expectStatus('listFileTemplates', 200, requestFileTemplates(init(signal)));
+    return data as FileTemplateEntry[];
   }
 
   async updateSettings(settings: Settings, signal?: AbortSignal): Promise<Settings> {
-    const response = await requestSettingsUpdate(
-      settingsToDto(settings),
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'updateSettings',
+      200,
+      requestSettingsUpdate(settingsToDto(settings), init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('updateSettings', response.status);
-    }
-    return settingsFromDto(response.data);
+    return settingsFromDto(data);
   }
 
   getAppVersion(_signal?: AbortSignal): Promise<undefined> {
@@ -1440,7 +1284,7 @@ export class HttpFileManagerClient implements FileManagerClient {
   }
 
   async listWorkspaces(signal?: AbortSignal): Promise<WorkspaceSummary[]> {
-    const response = await requestWorkspaces(signal === undefined ? undefined : { signal });
+    const response = await requestWorkspaces(init(signal));
     return response.data;
   }
 
@@ -1448,39 +1292,33 @@ export class HttpFileManagerClient implements FileManagerClient {
     workspaceId?: WorkspaceId,
     signal?: AbortSignal,
   ): Promise<WorkspaceProjection> {
-    const response = await requestWorkspaceStart(
-      workspaceId === undefined ? undefined : { workspaceId },
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'startWorkspace',
+      200,
+      requestWorkspaceStart(workspaceId === undefined ? undefined : { workspaceId }, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('startWorkspace', response.status);
-    }
-    return workspaceProjectionFromDto(response.data, { redirectSessionOnlyTabs: true });
+    return workspaceProjectionFromDto(data, { redirectSessionOnlyTabs: true });
   }
 
   async createWorkspace(
     request: CreateWorkspaceRequest,
     signal?: AbortSignal,
   ): Promise<WorkspaceProjection> {
-    const response = await requestWorkspaceCreation(
-      request,
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'createWorkspace',
+      201,
+      requestWorkspaceCreation(request, init(signal)),
     );
-    if (response.status !== 201) {
-      throw unexpectedResponseError('createWorkspace', response.status);
-    }
-    return workspaceProjectionFromDto(response.data);
+    return workspaceProjectionFromDto(data);
   }
 
   async getWorkspace(workspaceId: WorkspaceId, signal?: AbortSignal): Promise<WorkspaceProjection> {
-    const response = await requestWorkspace(
-      workspaceId,
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'getWorkspace',
+      200,
+      requestWorkspace(workspaceId, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('getWorkspace', response.status);
-    }
-    return workspaceProjectionFromDto(response.data, { redirectSessionOnlyTabs: true });
+    return workspaceProjectionFromDto(data, { redirectSessionOnlyTabs: true });
   }
 
   renameWorkspace(
@@ -1503,7 +1341,7 @@ export class HttpFileManagerClient implements FileManagerClient {
     await requestWorkspaceDeletion(
       workspaceId,
       expectedRevision === undefined ? undefined : { expectedRevision },
-      signal === undefined ? undefined : { signal },
+      init(signal),
     );
   }
 
@@ -1511,47 +1349,36 @@ export class HttpFileManagerClient implements FileManagerClient {
     workspaceId: WorkspaceId,
     signal?: AbortSignal,
   ): Promise<WorkspaceProjection> {
-    const response = await requestWorkspaceOpen(
-      workspaceId,
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'openWorkspace',
+      200,
+      requestWorkspaceOpen(workspaceId, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('openWorkspace', response.status);
-    }
-    return workspaceProjectionFromDto(response.data, { redirectSessionOnlyTabs: true });
+    return workspaceProjectionFromDto(data, { redirectSessionOnlyTabs: true });
   }
 
   async dispatchWorkspaceCommand(
     command: WorkspaceCommand,
     signal?: AbortSignal,
   ): Promise<WorkspaceProjection> {
-    const response = await requestWorkspaceCommand(
-      command.workspaceId,
-      command,
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'applyWorkspaceCommand',
+      200,
+      requestWorkspaceCommand(command.workspaceId, command, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('applyWorkspaceCommand', response.status);
-    }
-    return workspaceProjectionFromDto(response.data);
+    return workspaceProjectionFromDto(data);
   }
 
   async navigatePane(request: NavigateRequest, signal?: AbortSignal): Promise<DirectorySnapshot> {
-    const response = await requestNavigation(
-      request,
-      signal !== undefined ? { signal } : undefined,
-    );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('navigatePane', response.status);
-    }
-    return directorySnapshotFromDto(response.data);
+    const data = await expectStatus('navigatePane', 200, requestNavigation(request, init(signal)));
+    return directorySnapshotFromDto(data);
   }
 
   async listDirectory(
     request: ListDirectoryRequest,
     signal?: AbortSignal,
   ): Promise<DirectorySnapshot> {
-    const response = await requestDirectory(request, signal !== undefined ? { signal } : undefined);
+    const response = await requestDirectory(request, init(signal));
     if (response.status !== 200) {
       // Keep the backend's structured `ApplicationErrorDto` (code + message) so the UI shows the
       // localised text for known codes and the backend's own reason (e.g. "unsupported RAR
@@ -1570,52 +1397,35 @@ export class HttpFileManagerClient implements FileManagerClient {
     showHidden: boolean,
     signal?: AbortSignal,
   ): Promise<readonly EntrySummary[]> {
-    const response = await requestDirectoryChildren(
-      { location, showHidden },
-      signal !== undefined ? { signal } : undefined,
+    const data = await expectStatus(
+      'listDirectoryChildren',
+      200,
+      requestDirectoryChildren({ location, showHidden }, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('listDirectoryChildren', response.status);
-    }
-    return response.data.map(entrySummaryFromDto);
+    return data.map(entrySummaryFromDto);
   }
 
   async getEntryMetadata(
     request: EntryMetadataRequest,
     signal?: AbortSignal,
   ): Promise<EntryMetadata> {
-    const response = await requestEntryMetadata(
-      request,
-      signal !== undefined ? { signal } : undefined,
+    const data = await expectStatus(
+      'getEntryMetadata',
+      200,
+      requestEntryMetadata(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('getEntryMetadata', response.status);
-    }
-    return entryMetadataFromDto(response.data);
+    return entryMetadataFromDto(data);
   }
 
   async setPaneActivity(request: SetPaneActivityRequest, signal?: AbortSignal): Promise<void> {
-    const response = await requestPaneActivity(
-      request,
-      signal !== undefined ? { signal } : undefined,
-    );
-    if (response.status !== 204) {
-      throw unexpectedResponseError('setPaneActivity', response.status);
-    }
+    await expectStatus('setPaneActivity', 204, requestPaneActivity(request, init(signal)));
   }
 
   async readFileRange(
     request: ReadFileRangeRequest,
     signal?: AbortSignal,
   ): Promise<FileRangeChunk> {
-    const response = await requestReadFileRange(
-      request,
-      signal !== undefined ? { signal } : undefined,
-    );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('readFileRange', response.status);
-    }
-    return response.data;
+    return expectStatus('readFileRange', 200, requestReadFileRange(request, init(signal)));
   }
 
   async previewGeoConversion(
@@ -1624,14 +1434,15 @@ export class HttpFileManagerClient implements FileManagerClient {
     csvWkt: boolean,
     signal?: AbortSignal,
   ): Promise<GeoConversionReport[]> {
-    const response = await requestPreviewGeoConversion(
-      { locations: [...locations], targetFormat: format, csvWkt },
-      signal !== undefined ? { signal } : undefined,
+    const data = await expectStatus(
+      'previewGeoConversion',
+      200,
+      requestPreviewGeoConversion(
+        { locations: [...locations], targetFormat: format, csvWkt },
+        init(signal),
+      ),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('previewGeoConversion', response.status);
-    }
-    return response.data.reports;
+    return data.reports;
   }
 
   async previewGeoMinify(
@@ -1639,14 +1450,12 @@ export class HttpFileManagerClient implements FileManagerClient {
     minify: GeoMinify,
     signal?: AbortSignal,
   ): Promise<GeoMinifyPreview> {
-    const response = await requestPreviewGeoMinify(
-      { location, minify },
-      signal !== undefined ? { signal } : undefined,
+    const data = await expectStatus(
+      'previewGeoMinify',
+      200,
+      requestPreviewGeoMinify({ location, minify }, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('previewGeoMinify', response.status);
-    }
-    return response.data as unknown as GeoMinifyPreview;
+    return data as unknown as GeoMinifyPreview;
   }
 
   async convertGeoText(
@@ -1655,25 +1464,20 @@ export class HttpFileManagerClient implements FileManagerClient {
     csvWkt: boolean,
     signal?: AbortSignal,
   ): Promise<{ content: string; extension: string; notes: GeoMessage[] }> {
-    const response = await requestConvertGeoText(
-      { text, targetFormat: format, csvWkt },
-      signal !== undefined ? { signal } : undefined,
+    return expectStatus(
+      'convertGeoText',
+      200,
+      requestConvertGeoText({ text, targetFormat: format, csvWkt }, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('convertGeoText', response.status);
-    }
-    return response.data;
   }
 
   async parseGeoText(text: string, signal?: AbortSignal): Promise<GeoDocument> {
-    const response = await requestParseGeoText(
-      { text },
-      signal !== undefined ? { signal } : undefined,
+    const data = await expectStatus(
+      'parseGeoText',
+      200,
+      requestParseGeoText({ text }, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('parseGeoText', response.status);
-    }
-    return response.data as unknown as GeoDocument;
+    return data as unknown as GeoDocument;
   }
 
   async readGeoFile(
@@ -1681,67 +1485,51 @@ export class HttpFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
     csv?: CsvGeoOptions,
   ): Promise<GeoDocument> {
-    const response = await requestGeoFile(
-      { location, ...(csv === undefined ? {} : { csv }) },
-      signal !== undefined ? { signal } : undefined,
+    const data = await expectStatus(
+      'readGeoFile',
+      200,
+      requestGeoFile({ location, ...(csv === undefined ? {} : { csv }) }, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('readGeoFile', response.status);
-    }
-    return response.data as unknown as GeoDocument;
+    return data as unknown as GeoDocument;
   }
 
   async readImageGps(
     locations: readonly FileLocation[],
     signal?: AbortSignal,
   ): Promise<ImageGpsEntry[]> {
-    const response = await requestImageGps(
-      { locations: [...locations] },
-      signal !== undefined ? { signal } : undefined,
+    const data = await expectStatus(
+      'readImageGps',
+      200,
+      requestImageGps({ locations: [...locations] }, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('readImageGps', response.status);
-    }
-    return response.data.entries;
+    return data.entries;
   }
 
   async readImageSummaries(
     locations: readonly FileLocation[],
     signal?: AbortSignal,
   ): Promise<ImageSummary[]> {
-    const response = await requestImageSummaries(
-      { locations: [...locations] },
-      signal !== undefined ? { signal } : undefined,
+    const data = await expectStatus(
+      'readImageSummaries',
+      200,
+      requestImageSummaries({ locations: [...locations] }, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('readImageSummaries', response.status);
-    }
-    return response.data.entries;
+    return data.entries;
   }
 
   async readImageMetadata(location: Location, signal?: AbortSignal): Promise<ImageMetadata> {
-    const response = await requestImageMetadata(
-      { location },
-      signal !== undefined ? { signal } : undefined,
-    );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('readImageMetadata', response.status);
-    }
-    return response.data;
+    return expectStatus('readImageMetadata', 200, requestImageMetadata({ location }, init(signal)));
   }
 
   async inspectAttributes(
     locations: readonly Location[],
     signal?: AbortSignal,
   ): Promise<InspectAttributesResult> {
-    const response = await requestInspectAttributes(
-      { sources: [...locations] },
-      signal !== undefined ? { signal } : undefined,
+    return expectStatus(
+      'inspectAttributes',
+      200,
+      requestInspectAttributes({ sources: [...locations] }, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('inspectAttributes', response.status);
-    }
-    return response.data;
   }
 
   async diffFiles(
@@ -1750,33 +1538,30 @@ export class HttpFileManagerClient implements FileManagerClient {
     options?: FileDiffOptions,
     signal?: AbortSignal,
   ): Promise<FileDiffResult> {
-    const response = await requestDiffFiles(
-      {
-        left,
-        right,
-        ignoreWhitespace: options?.ignoreWhitespace ?? false,
-        ignoreCase: options?.ignoreCase ?? false,
-      },
-      signal !== undefined ? { signal } : undefined,
+    return expectStatus(
+      'diffFiles',
+      200,
+      requestDiffFiles(
+        {
+          left,
+          right,
+          ignoreWhitespace: options?.ignoreWhitespace ?? false,
+          ignoreCase: options?.ignoreCase ?? false,
+        },
+        init(signal),
+      ),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('diffFiles', response.status);
-    }
-    return response.data;
   }
 
   async inspectSplitSet(
     locations: readonly Location[],
     signal?: AbortSignal,
   ): Promise<InspectSplitSetResult> {
-    const response = await requestInspectSplitSet(
-      { locations: [...locations] },
-      signal !== undefined ? { signal } : undefined,
+    return expectStatus(
+      'inspectSplitSet',
+      200,
+      requestInspectSplitSet({ locations: [...locations] }, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('inspectSplitSet', response.status);
-    }
-    return response.data;
   }
 
   async previewAttributeChange(
@@ -1785,28 +1570,25 @@ export class HttpFileManagerClient implements FileManagerClient {
     scope: AttributeScope,
     signal?: AbortSignal,
   ): Promise<AttributeChangePreview> {
-    const response = await requestPreviewAttributeChange(
-      { sources: [...locations], recursive, scope },
-      signal !== undefined ? { signal } : undefined,
+    return expectStatus(
+      'previewAttributeChange',
+      200,
+      requestPreviewAttributeChange({ sources: [...locations], recursive, scope }, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('previewAttributeChange', response.status);
-    }
-    return response.data;
   }
 
   async resolveMetadataTokens(
     request: ResolveMetadataTokensRequest,
     signal?: AbortSignal,
   ): Promise<ResolveMetadataTokensResult> {
-    const response = await requestMetadataTokens(
-      { locations: [...request.locations], tokens: [...request.tokens] },
-      signal !== undefined ? { signal } : undefined,
+    return expectStatus(
+      'resolveMetadataTokens',
+      200,
+      requestMetadataTokens(
+        { locations: [...request.locations], tokens: [...request.tokens] },
+        init(signal),
+      ),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('resolveMetadataTokens', response.status);
-    }
-    return response.data;
   }
 
   mapTileUrlTemplate(): Promise<string> {
@@ -1825,406 +1607,256 @@ export class HttpFileManagerClient implements FileManagerClient {
     request: OpenDocxPreviewRequest,
     signal?: AbortSignal,
   ): Promise<DocxPreview> {
-    const response = await requestDocxPreviewOpen(
-      request,
-      signal !== undefined ? { signal } : undefined,
-    );
-    if (response.status !== 200) throw unexpectedResponseError('openDocxPreview', response.status);
-    return response.data;
+    return expectStatus('openDocxPreview', 200, requestDocxPreviewOpen(request, init(signal)));
   }
 
   async readDocxPreviewResource(
     request: ReadDocxPreviewResourceRequest,
     signal?: AbortSignal,
   ): Promise<DocxPreviewResource> {
-    const response = await requestDocxPreviewResource(
-      request,
-      signal !== undefined ? { signal } : undefined,
+    return expectStatus(
+      'readDocxPreviewResource',
+      200,
+      requestDocxPreviewResource(request, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('readDocxPreviewResource', response.status);
-    return response.data;
   }
 
   async closeDocxPreview(request: DocxPreviewSessionRequest, signal?: AbortSignal): Promise<void> {
-    const response = await requestDocxPreviewClose(
-      request,
-      signal !== undefined ? { signal } : undefined,
-    );
-    if (response.status !== 204) throw unexpectedResponseError('closeDocxPreview', response.status);
+    await expectStatus('closeDocxPreview', 204, requestDocxPreviewClose(request, init(signal)));
   }
 
   async openPptxPreview(
     request: OpenPptxPreviewRequest,
     signal?: AbortSignal,
   ): Promise<PptxPreview> {
-    const response = await requestPptxPreviewOpen(
-      request,
-      signal !== undefined ? { signal } : undefined,
-    );
-    if (response.status !== 200) throw unexpectedResponseError('openPptxPreview', response.status);
-    return response.data;
+    return expectStatus('openPptxPreview', 200, requestPptxPreviewOpen(request, init(signal)));
   }
 
   async readPptxPreviewPdf(
     request: ReadPptxPreviewPdfRequest,
     signal?: AbortSignal,
   ): Promise<FileRangeChunk> {
-    const response = await requestPptxPreviewPdf(
-      request,
-      signal !== undefined ? { signal } : undefined,
-    );
-    if (response.status !== 200)
-      throw unexpectedResponseError('readPptxPreviewPdf', response.status);
-    return response.data;
+    return expectStatus('readPptxPreviewPdf', 200, requestPptxPreviewPdf(request, init(signal)));
   }
 
   async closePptxPreview(request: PptxPreviewSessionRequest, signal?: AbortSignal): Promise<void> {
-    const response = await requestPptxPreviewClose(
-      request,
-      signal !== undefined ? { signal } : undefined,
-    );
-    if (response.status !== 204) throw unexpectedResponseError('closePptxPreview', response.status);
+    await expectStatus('closePptxPreview', 204, requestPptxPreviewClose(request, init(signal)));
   }
 
   async openStructuredView(
     request: OpenStructuredViewRequest,
     signal?: AbortSignal,
   ): Promise<StructuredView> {
-    const response = await requestOpenStructuredView(
-      request,
-      signal !== undefined ? { signal } : undefined,
+    return expectStatus(
+      'openStructuredView',
+      200,
+      requestOpenStructuredView(request, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('openStructuredView', response.status);
-    return response.data;
   }
 
   async getStructuredViewStatus(
     request: StructuredViewSessionRequest,
     signal?: AbortSignal,
   ): Promise<StructuredViewStatus> {
-    const response = await requestStructuredViewStatus(
-      request,
-      signal !== undefined ? { signal } : undefined,
+    return expectStatus(
+      'getStructuredViewStatus',
+      200,
+      requestStructuredViewStatus(request, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('getStructuredViewStatus', response.status);
-    return response.data;
   }
 
   async updateStructuredView(
     request: UpdateStructuredViewRequest,
     signal?: AbortSignal,
   ): Promise<StructuredView> {
-    const response = await requestStructuredViewUpdate(
-      request,
-      signal !== undefined ? { signal } : undefined,
+    return expectStatus(
+      'updateStructuredView',
+      200,
+      requestStructuredViewUpdate(request, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('updateStructuredView', response.status);
-    return response.data;
   }
 
   async readStructuredRows(
     request: ReadStructuredRowsRequest,
     signal?: AbortSignal,
   ): Promise<StructuredRows> {
-    const response = await requestStructuredRows(
-      request,
-      signal !== undefined ? { signal } : undefined,
-    );
-    if (response.status !== 200)
-      throw unexpectedResponseError('readStructuredRows', response.status);
-    return response.data;
+    return expectStatus('readStructuredRows', 200, requestStructuredRows(request, init(signal)));
   }
 
   async readStructuredJsonWindow(
     request: ReadStructuredJsonWindowRequest,
     signal?: AbortSignal,
   ): Promise<StructuredJsonWindow> {
-    const response = await requestStructuredJsonWindow(
-      request,
-      signal !== undefined ? { signal } : undefined,
+    return expectStatus(
+      'readStructuredJsonWindow',
+      200,
+      requestStructuredJsonWindow(request, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('readStructuredJsonWindow', response.status);
-    return response.data;
   }
 
   async searchStructuredRows(
     request: SearchStructuredRowsRequest,
     signal?: AbortSignal,
   ): Promise<StructuredRowSearch> {
-    const response = await requestStructuredRowSearch(
-      request,
-      signal !== undefined ? { signal } : undefined,
+    return expectStatus(
+      'searchStructuredRows',
+      200,
+      requestStructuredRowSearch(request, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('searchStructuredRows', response.status);
-    return response.data;
   }
 
   async closeStructuredView(
     request: StructuredViewSessionRequest,
     signal?: AbortSignal,
   ): Promise<void> {
-    const response = await requestStructuredViewClose(
-      request,
-      signal !== undefined ? { signal } : undefined,
+    await expectStatus(
+      'closeStructuredView',
+      204,
+      requestStructuredViewClose(request, init(signal)),
     );
-    if (response.status !== 204)
-      throw unexpectedResponseError('closeStructuredView', response.status);
   }
 
   async openSqliteView(request: OpenSqliteViewRequest, signal?: AbortSignal): Promise<SqliteView> {
-    const response = await requestOpenSqliteView(
-      request,
-      signal !== undefined ? { signal } : undefined,
-    );
-    if (response.status !== 200) throw unexpectedResponseError('openSqliteView', response.status);
-    return response.data;
+    return expectStatus('openSqliteView', 200, requestOpenSqliteView(request, init(signal)));
   }
 
   async querySqliteView(
     request: QuerySqliteViewRequest,
     signal?: AbortSignal,
   ): Promise<SqliteQueryResult> {
-    const response = await requestQuerySqliteView(
-      request,
-      signal !== undefined ? { signal } : undefined,
-    );
-    if (response.status !== 200) throw unexpectedResponseError('querySqliteView', response.status);
-    return response.data;
+    return expectStatus('querySqliteView', 200, requestQuerySqliteView(request, init(signal)));
   }
 
   async closeSqliteView(request: SqliteViewSessionRequest, signal?: AbortSignal): Promise<void> {
-    const response = await requestCloseSqliteView(
-      request,
-      signal !== undefined ? { signal } : undefined,
-    );
-    if (response.status !== 204) throw unexpectedResponseError('closeSqliteView', response.status);
+    await expectStatus('closeSqliteView', 204, requestCloseSqliteView(request, init(signal)));
   }
 
   async loadEditableFile(
     request: LoadEditableFileRequest,
     signal?: AbortSignal,
   ): Promise<EditableFile> {
-    const response = await requestLoadEditableFile(
-      request,
-      signal !== undefined ? { signal } : undefined,
-    );
-    if (response.status !== 200) throw unexpectedResponseError('loadEditableFile', response.status);
-    return response.data;
+    return expectStatus('loadEditableFile', 200, requestLoadEditableFile(request, init(signal)));
   }
 
   async saveEditableFile(
     request: SaveEditableFileRequest,
     signal?: AbortSignal,
   ): Promise<EditableFileSave> {
-    const response = await requestSaveEditableFile(
-      request,
-      signal !== undefined ? { signal } : undefined,
-    );
-    if (response.status !== 200) throw unexpectedResponseError('saveEditableFile', response.status);
-    return response.data;
+    return expectStatus('saveEditableFile', 200, requestSaveEditableFile(request, init(signal)));
   }
 
   async searchInFile(
     request: SearchInFileRequest,
     signal?: AbortSignal,
   ): Promise<SearchInFileResult> {
-    const response = await requestSearchInFile(
-      request,
-      signal !== undefined ? { signal } : undefined,
-    );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('searchInFile', response.status);
-    }
-    return response.data;
+    return expectStatus('searchInFile', 200, requestSearchInFile(request, init(signal)));
   }
 
   async calculateFolderSize(
     request: CalculateFolderSizeRequest,
     signal?: AbortSignal,
   ): Promise<CalculateFolderSizeResult> {
-    const response = await requestFolderSizeCalculation(
-      request,
-      signal !== undefined ? { signal } : undefined,
+    return expectStatus(
+      'calculateFolderSize',
+      200,
+      requestFolderSizeCalculation(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('calculateFolderSize', response.status);
-    }
-    return response.data;
   }
 
   async archiveSummary(
     request: ArchiveSummaryRequest,
     signal?: AbortSignal,
   ): Promise<ArchiveSummaryResult> {
-    const response = await requestArchiveSummary(
-      request,
-      signal !== undefined ? { signal } : undefined,
-    );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('archiveSummary', response.status);
-    }
-    return response.data;
+    return expectStatus('archiveSummary', 200, requestArchiveSummary(request, init(signal)));
   }
 
   async discoverApplicationUninstallCandidates(
     request: DiscoverApplicationUninstallCandidatesRequest,
     signal?: AbortSignal,
   ): Promise<DiscoverApplicationUninstallCandidatesResult> {
-    const response = await requestApplicationUninstallDiscovery(
-      request,
-      signal !== undefined ? { signal } : undefined,
+    return expectStatus(
+      'discoverApplicationUninstallCandidates',
+      200,
+      requestApplicationUninstallDiscovery(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('discoverApplicationUninstallCandidates', response.status);
-    }
-    return response.data;
   }
 
   async removeApplicationDockIcon(
     request: RemoveApplicationDockIconRequest,
     signal?: AbortSignal,
   ): Promise<RemoveApplicationDockIconResult> {
-    const response = await requestApplicationDockIconRemoval(
-      request,
-      signal !== undefined ? { signal } : undefined,
+    return expectStatus(
+      'removeApplicationDockIcon',
+      200,
+      requestApplicationDockIconRemoval(request, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('removeApplicationDockIcon', response.status);
-    }
-    return response.data;
   }
 
   async gitFileHistory(
     request: GitFileHistoryRequest,
     signal?: AbortSignal,
   ): Promise<GitFileHistoryResult> {
-    const response = await requestGitFileHistory(
-      request,
-      signal !== undefined ? { signal } : undefined,
-    );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('gitFileHistory', response.status);
-    }
-    return response.data;
+    return expectStatus('gitFileHistory', 200, requestGitFileHistory(request, init(signal)));
   }
 
   async gitRepository(
     request: GitRepositoryRequest,
     signal?: AbortSignal,
   ): Promise<GitRepositoryResult> {
-    const response = await requestGitRepository(
-      request,
-      signal !== undefined ? { signal } : undefined,
-    );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('gitRepository', response.status);
-    }
-    return response.data;
+    return expectStatus('gitRepository', 200, requestGitRepository(request, init(signal)));
   }
 
   async fileTags(request: FileTagsRequest, signal?: AbortSignal): Promise<FileTagsResult> {
-    const response = await requestFileTags(request, signal !== undefined ? { signal } : undefined);
-    if (response.status !== 200) {
-      throw unexpectedResponseError('fileTags', response.status);
-    }
-    return response.data;
+    return expectStatus('fileTags', 200, requestFileTags(request, init(signal)));
   }
 
   async assignFileTag(request: AssignFileTagRequest, signal?: AbortSignal): Promise<void> {
-    const response = await requestAssignFileTag(
-      request,
-      signal !== undefined ? { signal } : undefined,
-    );
-    if (response.status !== 204) {
-      throw unexpectedResponseError('assignFileTag', response.status);
-    }
+    await expectStatus('assignFileTag', 204, requestAssignFileTag(request, init(signal)));
   }
 
   async listFileTags(signal?: AbortSignal): Promise<ListFileTagsResult> {
-    const response = await requestListFileTags(signal !== undefined ? { signal } : undefined);
-    if (response.status !== 200) {
-      throw unexpectedResponseError('listFileTags', response.status);
-    }
-    return response.data;
+    return expectStatus('listFileTags', 200, requestListFileTags(init(signal)));
   }
 
   async createFileTag(request: CreateFileTagRequest, signal?: AbortSignal): Promise<FileTag> {
-    const response = await requestCreateFileTag(
-      request,
-      signal !== undefined ? { signal } : undefined,
-    );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('createFileTag', response.status);
-    }
-    return response.data;
+    return expectStatus('createFileTag', 200, requestCreateFileTag(request, init(signal)));
   }
 
   async updateFileTag(request: UpdateFileTagRequest, signal?: AbortSignal): Promise<void> {
-    const response = await requestUpdateFileTag(
-      request,
-      signal !== undefined ? { signal } : undefined,
-    );
-    if (response.status !== 204) {
-      throw unexpectedResponseError('updateFileTag', response.status);
-    }
+    await expectStatus('updateFileTag', 204, requestUpdateFileTag(request, init(signal)));
   }
 
   async deleteFileTag(request: DeleteFileTagRequest, signal?: AbortSignal): Promise<void> {
-    const response = await requestDeleteFileTag(
-      request,
-      signal !== undefined ? { signal } : undefined,
-    );
-    if (response.status !== 204) {
-      throw unexpectedResponseError('deleteFileTag', response.status);
-    }
+    await expectStatus('deleteFileTag', 204, requestDeleteFileTag(request, init(signal)));
   }
 
   async switchGitBranch(
     request: SwitchGitBranchRequest,
     signal?: AbortSignal,
   ): Promise<SwitchGitBranchResult> {
-    const response = await requestSwitchGitBranch(
-      request,
-      signal !== undefined ? { signal } : undefined,
-    );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('switchGitBranch', response.status);
-    }
-    return response.data;
+    return expectStatus('switchGitBranch', 200, requestSwitchGitBranch(request, init(signal)));
   }
 
   async startOperation(request: StartOperationRequest, signal?: AbortSignal): Promise<Operation> {
     const { destinations, archiveCompressionLevel, ...rest } = request;
-    const response = await requestOperationStart(
-      {
-        ...rest,
-        sources: [...rest.sources],
-        ...(destinations === undefined ? {} : { destinations: [...destinations] }),
-        ...(archiveCompressionLevel === undefined ? {} : { archiveCompressionLevel }),
-      },
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'startOperation',
+      201,
+      requestOperationStart(
+        {
+          ...rest,
+          sources: [...rest.sources],
+          ...(destinations === undefined ? {} : { destinations: [...destinations] }),
+          ...(archiveCompressionLevel === undefined ? {} : { archiveCompressionLevel }),
+        },
+        init(signal),
+      ),
     );
-    if (response.status !== 201) {
-      throw unexpectedResponseError('startOperation', response.status);
-    }
-    return operationFromDto(response.data);
+    return operationFromDto(data);
   }
 
   async getLinkOptions(request: LinkOptionsRequest, signal?: AbortSignal): Promise<LinkOptions> {
-    const response = await requestLinkOptions(
-      request,
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('getLinkOptions', response.status);
-    }
-    return response.data;
+    return expectStatus('getLinkOptions', 200, requestLinkOptions(request, init(signal)));
   }
 
   async findTransferConflicts(
@@ -2232,43 +1864,29 @@ export class HttpFileManagerClient implements FileManagerClient {
     destination: FileLocation,
     signal?: AbortSignal,
   ): Promise<TransferConflicts> {
-    const response = await requestFindTransferConflicts(
-      { sources: [...sources], destination },
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'findTransferConflicts',
+      200,
+      requestFindTransferConflicts({ sources: [...sources], destination }, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('findTransferConflicts', response.status);
-    }
-    return response.data;
   }
 
   async resolveLinkTarget(location: FileLocation, signal?: AbortSignal): Promise<EntrySummary> {
-    const response = await requestResolveLinkTarget(
-      { location },
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'resolveLinkTarget',
+      200,
+      requestResolveLinkTarget({ location }, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('resolveLinkTarget', response.status);
-    }
-    return entrySummaryFromDto(response.data);
+    return entrySummaryFromDto(data);
   }
 
   async listOperations(signal?: AbortSignal): Promise<Operation[]> {
-    const response = await requestOperations(
-      undefined,
-      signal === undefined ? undefined : { signal },
-    );
+    const response = await requestOperations(undefined, init(signal));
     return response.data.operations.map(operationFromDto);
   }
 
   async listInterruptedTransfers(signal?: AbortSignal): Promise<InterruptedTransfers> {
-    const response = await requestInterruptedTransfers(
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('listInterruptedTransfers', response.status);
-    }
-    return response.data;
+    return expectStatus('listInterruptedTransfers', 200, requestInterruptedTransfers(init(signal)));
   }
 
   async restartInterruptedTransfer(
@@ -2276,160 +1894,146 @@ export class HttpFileManagerClient implements FileManagerClient {
     options?: { readonly resume?: boolean },
     signal?: AbortSignal,
   ): Promise<Operation> {
-    const response = await requestInterruptedTransferRestart(
-      operationId,
-      options?.resume === true ? { resume: true } : undefined,
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'restartInterruptedTransfer',
+      201,
+      requestInterruptedTransferRestart(
+        operationId,
+        options?.resume === true ? { resume: true } : undefined,
+        init(signal),
+      ),
     );
-    if (response.status !== 201) {
-      throw unexpectedResponseError('restartInterruptedTransfer', response.status);
-    }
-    return operationFromDto(response.data);
+    return operationFromDto(data);
   }
 
   async discardInterruptedTransfer(operationId: OperationId, signal?: AbortSignal): Promise<void> {
-    const response = await requestInterruptedTransferDiscard(
-      operationId,
-      signal === undefined ? undefined : { signal },
+    await expectStatus(
+      'discardInterruptedTransfer',
+      204,
+      requestInterruptedTransferDiscard(operationId, init(signal)),
     );
-    if (response.status !== 204) {
-      throw unexpectedResponseError('discardInterruptedTransfer', response.status);
-    }
   }
 
   async cancelOperation(operationId: OperationId, signal?: AbortSignal): Promise<void> {
-    const response = await requestOperationCancel(
-      operationId,
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 204) throw unexpectedResponseError('cancelOperation', response.status);
+    await expectStatus('cancelOperation', 204, requestOperationCancel(operationId, init(signal)));
   }
 
   async undoOperation(operationId: OperationId, signal?: AbortSignal): Promise<Operation> {
-    const response = await requestOperationUndo(
-      operationId,
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'undoOperation',
+      201,
+      requestOperationUndo(operationId, init(signal)),
     );
-    if (response.status !== 201) throw unexpectedResponseError('undoOperation', response.status);
-    return operationFromDto(response.data);
+    return operationFromDto(data);
   }
 
   async pauseOperation(operationId: OperationId, signal?: AbortSignal): Promise<void> {
-    const response = await requestOperationPause(
-      operationId,
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 204) throw unexpectedResponseError('pauseOperation', response.status);
+    await expectStatus('pauseOperation', 204, requestOperationPause(operationId, init(signal)));
   }
 
   async resumeOperation(operationId: OperationId, signal?: AbortSignal): Promise<void> {
-    const response = await requestOperationResume(
-      operationId,
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 204) throw unexpectedResponseError('resumeOperation', response.status);
+    await expectStatus('resumeOperation', 204, requestOperationResume(operationId, init(signal)));
   }
 
   async resolveConflict(request: ResolveConflictRequest, signal?: AbortSignal): Promise<void> {
-    const response = await requestConflictResolution(
-      request.operationId,
-      { resolution: request.resolution, applyToAllSimilar: request.applyToAllSimilar },
-      signal === undefined ? undefined : { signal },
+    await expectStatus(
+      'resolveConflict',
+      204,
+      requestConflictResolution(
+        request.operationId,
+        { resolution: request.resolution, applyToAllSimilar: request.applyToAllSimilar },
+        init(signal),
+      ),
     );
-    if (response.status !== 204) throw unexpectedResponseError('resolveConflict', response.status);
   }
 
   async startSearch(request: StartSearchRequest, signal?: AbortSignal): Promise<StartSearchResult> {
-    const response = await requestSearchStart(
-      {
-        query: request.query,
-        ...(request.contentQuery === undefined ? {} : { contentQuery: request.contentQuery }),
-        ...(request.contentRegex === undefined ? {} : { contentRegex: request.contentRegex }),
-        ...(request.contentCaseSensitive === undefined
-          ? {}
-          : { contentCaseSensitive: request.contentCaseSensitive }),
-        ...(request.contentWholeWord === undefined
-          ? {}
-          : { contentWholeWord: request.contentWholeWord }),
-        ...(request.recurse === undefined ? {} : { recurse: request.recurse }),
-        ...(request.showHidden === undefined ? {} : { showHidden: request.showHidden }),
-        roots: [...request.roots],
-        ...(request.structuredQuery === undefined
-          ? {}
-          : {
-              structuredQuery: {
-                ...request.structuredQuery,
-                scope: searchScopeToDto(request.structuredQuery.scope),
-                entryKinds: [...request.structuredQuery.entryKinds],
-                mimeTypes: [...request.structuredQuery.mimeTypes],
-                gitStatuses: [...request.structuredQuery.gitStatuses],
-                tags: [...request.structuredQuery.tags],
-                metadata: { ...request.structuredQuery.metadata },
-                ...(request.structuredQuery.semantic === undefined
-                  ? {}
-                  : {
-                      semantic: {
-                        ...request.structuredQuery.semantic,
-                        enrolledRootIds: [...request.structuredQuery.semantic.enrolledRootIds],
-                      },
-                    }),
-                ...(request.structuredQuery.concept === undefined
-                  ? {}
-                  : {
-                      concept: {
-                        ...request.structuredQuery.concept,
-                        enrolledRootIds: [...request.structuredQuery.concept.enrolledRootIds],
-                      },
-                    }),
-              },
-            }),
-        workspaceId: request.workspaceId,
-      },
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'startSearch',
+      201,
+      requestSearchStart(
+        {
+          query: request.query,
+          ...(request.contentQuery === undefined ? {} : { contentQuery: request.contentQuery }),
+          ...(request.contentRegex === undefined ? {} : { contentRegex: request.contentRegex }),
+          ...(request.contentCaseSensitive === undefined
+            ? {}
+            : { contentCaseSensitive: request.contentCaseSensitive }),
+          ...(request.contentWholeWord === undefined
+            ? {}
+            : { contentWholeWord: request.contentWholeWord }),
+          ...(request.recurse === undefined ? {} : { recurse: request.recurse }),
+          ...(request.showHidden === undefined ? {} : { showHidden: request.showHidden }),
+          roots: [...request.roots],
+          ...(request.structuredQuery === undefined
+            ? {}
+            : {
+                structuredQuery: {
+                  ...request.structuredQuery,
+                  scope: searchScopeToDto(request.structuredQuery.scope),
+                  entryKinds: [...request.structuredQuery.entryKinds],
+                  mimeTypes: [...request.structuredQuery.mimeTypes],
+                  gitStatuses: [...request.structuredQuery.gitStatuses],
+                  tags: [...request.structuredQuery.tags],
+                  metadata: { ...request.structuredQuery.metadata },
+                  ...(request.structuredQuery.semantic === undefined
+                    ? {}
+                    : {
+                        semantic: {
+                          ...request.structuredQuery.semantic,
+                          enrolledRootIds: [...request.structuredQuery.semantic.enrolledRootIds],
+                        },
+                      }),
+                  ...(request.structuredQuery.concept === undefined
+                    ? {}
+                    : {
+                        concept: {
+                          ...request.structuredQuery.concept,
+                          enrolledRootIds: [...request.structuredQuery.concept.enrolledRootIds],
+                        },
+                      }),
+                },
+              }),
+          workspaceId: request.workspaceId,
+        },
+        init(signal),
+      ),
     );
-    if (response.status !== 201) {
-      throw unexpectedResponseError('startSearch', response.status);
-    }
     return {
-      searchId: response.data.searchId,
-      location: response.data.location,
-      limitations: response.data.limitations,
-      executionMode: response.data.executionMode,
-      ...(response.data.semanticResults === undefined || response.data.semanticResults.length === 0
+      searchId: data.searchId,
+      location: data.location,
+      limitations: data.limitations,
+      executionMode: data.executionMode,
+      ...(data.semanticResults === undefined || data.semanticResults.length === 0
         ? {}
-        : { semanticResults: response.data.semanticResults }),
-      ...(response.data.semanticCoverage == null
-        ? {}
-        : { semanticCoverage: response.data.semanticCoverage }),
+        : { semanticResults: data.semanticResults }),
+      ...(data.semanticCoverage == null ? {} : { semanticCoverage: data.semanticCoverage }),
     };
   }
 
   async cancelSearch(searchId: string, signal?: AbortSignal): Promise<void> {
-    const response = await requestSearchCancel(
-      searchId,
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 204) throw unexpectedResponseError('cancelSearch', response.status);
+    await expectStatus('cancelSearch', 204, requestSearchCancel(searchId, init(signal)));
   }
 
   async startComparison(
     request: StartComparisonRequest,
     signal?: AbortSignal,
   ): Promise<StartComparisonResult> {
-    const response = await requestComparisonStart(
-      {
-        workspaceId: request.workspaceId,
-        left: request.left,
-        right: request.right,
-        criteria: request.criteria,
-        ...(request.showHidden === undefined ? {} : { showHidden: request.showHidden }),
-      },
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'startComparison',
+      201,
+      requestComparisonStart(
+        {
+          workspaceId: request.workspaceId,
+          left: request.left,
+          right: request.right,
+          criteria: request.criteria,
+          ...(request.showHidden === undefined ? {} : { showHidden: request.showHidden }),
+        },
+        init(signal),
+      ),
     );
-    if (response.status !== 201) {
-      throw unexpectedResponseError('startComparison', response.status);
-    }
-    return { comparisonId: response.data.comparisonId };
+    return { comparisonId: data.comparisonId };
   }
 
   async getComparison(
@@ -2437,47 +2041,49 @@ export class HttpFileManagerClient implements FileManagerClient {
     options?: { offset?: number; limit?: number; differencesOnly?: boolean },
     signal?: AbortSignal,
   ): Promise<ComparisonPage> {
-    const response = await requestComparisonGet(
-      comparisonId,
-      {
-        ...(options?.offset === undefined ? {} : { offset: options.offset }),
-        ...(options?.limit === undefined ? {} : { limit: options.limit }),
-        ...(options?.differencesOnly === undefined
-          ? {}
-          : { differencesOnly: options.differencesOnly }),
-      },
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'getComparison',
+      200,
+      requestComparisonGet(
+        comparisonId,
+        {
+          ...(options?.offset === undefined ? {} : { offset: options.offset }),
+          ...(options?.limit === undefined ? {} : { limit: options.limit }),
+          ...(options?.differencesOnly === undefined
+            ? {}
+            : { differencesOnly: options.differencesOnly }),
+        },
+        init(signal),
+      ),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('getComparison', response.status);
-    }
-    return comparisonPageFromDto(response.data);
+    return comparisonPageFromDto(data);
   }
 
   async cancelComparison(comparisonId: string, signal?: AbortSignal): Promise<void> {
-    const response = await requestComparisonCancel(
-      comparisonId,
-      signal === undefined ? undefined : { signal },
+    await expectStatus(
+      'cancelComparison',
+      204,
+      requestComparisonCancel(comparisonId, init(signal)),
     );
-    if (response.status !== 204) throw unexpectedResponseError('cancelComparison', response.status);
   }
 
   async startChecksums(
     request: StartChecksumRequest,
     signal?: AbortSignal,
   ): Promise<StartChecksumResult> {
-    const response = await requestChecksumStart(
-      {
-        workspaceId: request.workspaceId,
-        entries: request.entries,
-        algorithms: request.algorithms,
-      },
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'startChecksums',
+      201,
+      requestChecksumStart(
+        {
+          workspaceId: request.workspaceId,
+          entries: request.entries,
+          algorithms: request.algorithms,
+        },
+        init(signal),
+      ),
     );
-    if (response.status !== 201) {
-      throw unexpectedResponseError('startChecksums', response.status);
-    }
-    return { jobId: response.data.jobId };
+    return { jobId: data.jobId };
   }
 
   async getChecksums(
@@ -2485,26 +2091,23 @@ export class HttpFileManagerClient implements FileManagerClient {
     options?: { offset?: number; limit?: number },
     signal?: AbortSignal,
   ): Promise<ChecksumPage> {
-    const response = await requestChecksumGet(
-      jobId,
-      {
-        ...(options?.offset === undefined ? {} : { offset: options.offset }),
-        ...(options?.limit === undefined ? {} : { limit: options.limit }),
-      },
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'getChecksums',
+      200,
+      requestChecksumGet(
+        jobId,
+        {
+          ...(options?.offset === undefined ? {} : { offset: options.offset }),
+          ...(options?.limit === undefined ? {} : { limit: options.limit }),
+        },
+        init(signal),
+      ),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('getChecksums', response.status);
-    }
-    return checksumPageFromDto(response.data);
+    return checksumPageFromDto(data);
   }
 
   async cancelChecksums(jobId: string, signal?: AbortSignal): Promise<void> {
-    const response = await requestChecksumCancel(
-      jobId,
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 204) throw unexpectedResponseError('cancelChecksums', response.status);
+    await expectStatus('cancelChecksums', 204, requestChecksumCancel(jobId, init(signal)));
   }
 
   async renderChecksumFile(
@@ -2512,15 +2115,12 @@ export class HttpFileManagerClient implements FileManagerClient {
     algorithm: ChecksumAlgorithm,
     signal?: AbortSignal,
   ): Promise<ChecksumFile> {
-    const response = await requestChecksumFileRender(
-      jobId,
-      { algorithm },
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'renderChecksumFile',
+      200,
+      requestChecksumFileRender(jobId, { algorithm }, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('renderChecksumFile', response.status);
-    }
-    return { suggestedName: response.data.suggestedName, content: response.data.content };
+    return { suggestedName: data.suggestedName, content: data.content };
   }
 
   async saveChecksumFile(
@@ -2528,19 +2128,20 @@ export class HttpFileManagerClient implements FileManagerClient {
     request: SaveChecksumFileRequest,
     signal?: AbortSignal,
   ): Promise<SavedChecksumFile> {
-    const response = await requestChecksumFileSave(
-      jobId,
-      {
-        destination: request.destination,
-        algorithm: request.algorithm,
-        ...(request.overwrite === undefined ? {} : { overwrite: request.overwrite }),
-      },
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'saveChecksumFile',
+      201,
+      requestChecksumFileSave(
+        jobId,
+        {
+          destination: request.destination,
+          algorithm: request.algorithm,
+          ...(request.overwrite === undefined ? {} : { overwrite: request.overwrite }),
+        },
+        init(signal),
+      ),
     );
-    if (response.status !== 201) {
-      throw unexpectedResponseError('saveChecksumFile', response.status);
-    }
-    return { location: response.data.location, bytesWritten: response.data.bytesWritten };
+    return { location: data.location, bytesWritten: data.bytesWritten };
   }
 
   async verifyChecksumFile(
@@ -2548,36 +2149,34 @@ export class HttpFileManagerClient implements FileManagerClient {
     content: string,
     signal?: AbortSignal,
   ): Promise<VerificationReport> {
-    const response = await requestChecksumFileVerify(
-      jobId,
-      { content },
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'verifyChecksumFile',
+      200,
+      requestChecksumFileVerify(jobId, { content }, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('verifyChecksumFile', response.status);
-    }
-    return verificationReportFromDto(response.data);
+    return verificationReportFromDto(data);
   }
 
   async startDuplicateScan(
     request: StartDuplicateScanRequest,
     signal?: AbortSignal,
   ): Promise<StartDuplicateScanResult> {
-    const response = await requestDuplicateScanStart(
-      {
-        workspaceId: request.workspaceId,
-        roots: request.roots,
-        ...(request.showHidden === undefined ? {} : { showHidden: request.showHidden }),
-        ...(request.includeEmptyFiles === undefined
-          ? {}
-          : { includeEmptyFiles: request.includeEmptyFiles }),
-      },
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'startDuplicateScan',
+      201,
+      requestDuplicateScanStart(
+        {
+          workspaceId: request.workspaceId,
+          roots: request.roots,
+          ...(request.showHidden === undefined ? {} : { showHidden: request.showHidden }),
+          ...(request.includeEmptyFiles === undefined
+            ? {}
+            : { includeEmptyFiles: request.includeEmptyFiles }),
+        },
+        init(signal),
+      ),
     );
-    if (response.status !== 201) {
-      throw unexpectedResponseError('startDuplicateScan', response.status);
-    }
-    return { scanId: response.data.scanId };
+    return { scanId: data.scanId };
   }
 
   async getDuplicateScan(
@@ -2585,44 +2184,45 @@ export class HttpFileManagerClient implements FileManagerClient {
     options?: { offset?: number; limit?: number },
     signal?: AbortSignal,
   ): Promise<DuplicatePage> {
-    const response = await requestDuplicateScanGet(
-      scanId,
-      {
-        ...(options?.offset === undefined ? {} : { offset: options.offset }),
-        ...(options?.limit === undefined ? {} : { limit: options.limit }),
-      },
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'getDuplicateScan',
+      200,
+      requestDuplicateScanGet(
+        scanId,
+        {
+          ...(options?.offset === undefined ? {} : { offset: options.offset }),
+          ...(options?.limit === undefined ? {} : { limit: options.limit }),
+        },
+        init(signal),
+      ),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('getDuplicateScan', response.status);
-    }
-    return duplicatePageFromDto(response.data);
+    return duplicatePageFromDto(data);
   }
 
   async cancelDuplicateScan(scanId: string, signal?: AbortSignal): Promise<void> {
-    const response = await requestDuplicateScanCancel(
-      scanId,
-      signal === undefined ? undefined : { signal },
+    await expectStatus(
+      'cancelDuplicateScan',
+      204,
+      requestDuplicateScanCancel(scanId, init(signal)),
     );
-    if (response.status !== 204)
-      throw unexpectedResponseError('cancelDuplicateScan', response.status);
   }
 
   async startMusicDuplicateScan(
     request: StartMusicDuplicateScanRequest,
     signal?: AbortSignal,
   ): Promise<StartMusicDuplicateScanResult> {
-    const response = await requestMusicDuplicateScanStart(
-      {
-        roots: [...request.roots],
-        ...(request.showHidden === undefined ? {} : { showHidden: request.showHidden }),
-      },
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'startMusicDuplicateScan',
+      201,
+      requestMusicDuplicateScanStart(
+        {
+          roots: [...request.roots],
+          ...(request.showHidden === undefined ? {} : { showHidden: request.showHidden }),
+        },
+        init(signal),
+      ),
     );
-    if (response.status !== 201) {
-      throw unexpectedResponseError('startMusicDuplicateScan', response.status);
-    }
-    return { scanId: response.data.scanId };
+    return { scanId: data.scanId };
   }
 
   async getMusicDuplicateScan(
@@ -2630,52 +2230,46 @@ export class HttpFileManagerClient implements FileManagerClient {
     options?: { offset?: number; limit?: number },
     signal?: AbortSignal,
   ): Promise<MusicDuplicatePage> {
-    const response = await requestMusicDuplicateScanGet(
-      scanId,
-      {
-        ...(options?.offset === undefined ? {} : { offset: options.offset }),
-        ...(options?.limit === undefined ? {} : { limit: options.limit }),
-      },
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'getMusicDuplicateScan',
+      200,
+      requestMusicDuplicateScanGet(
+        scanId,
+        {
+          ...(options?.offset === undefined ? {} : { offset: options.offset }),
+          ...(options?.limit === undefined ? {} : { limit: options.limit }),
+        },
+        init(signal),
+      ),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('getMusicDuplicateScan', response.status);
-    }
-    return response.data;
   }
 
   async cancelMusicDuplicateScan(scanId: string, signal?: AbortSignal): Promise<void> {
-    const response = await requestMusicDuplicateScanCancel(
-      scanId,
-      signal === undefined ? undefined : { signal },
+    await expectStatus(
+      'cancelMusicDuplicateScan',
+      204,
+      requestMusicDuplicateScanCancel(scanId, init(signal)),
     );
-    if (response.status !== 204) {
-      throw unexpectedResponseError('cancelMusicDuplicateScan', response.status);
-    }
   }
 
   async forgetFolderView(location: FileLocation, signal?: AbortSignal): Promise<void> {
-    const response = await requestFolderViewForget(
-      { location },
-      signal === undefined ? undefined : { signal },
+    await expectStatus(
+      'forgetFolderView',
+      204,
+      requestFolderViewForget({ location }, init(signal)),
     );
-    if (response.status !== 204) {
-      throw unexpectedResponseError('forgetFolderView', response.status);
-    }
   }
 
   async startSnapshotJob(
     request: StartSnapshotJobRequest,
     signal?: AbortSignal,
   ): Promise<StartSnapshotJobResult> {
-    const response = await requestSnapshotJobStart(
-      request,
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'startSnapshotJob',
+      201,
+      requestSnapshotJobStart(request, init(signal)),
     );
-    if (response.status !== 201) {
-      throw unexpectedResponseError('startSnapshotJob', response.status);
-    }
-    return { jobId: response.data.jobId };
+    return { jobId: data.jobId };
   }
 
   async getSnapshotJob(
@@ -2683,45 +2277,40 @@ export class HttpFileManagerClient implements FileManagerClient {
     options?: { offset?: number; limit?: number },
     signal?: AbortSignal,
   ): Promise<SnapshotJobPage> {
-    const response = await requestSnapshotJobGet(
-      jobId,
-      {
-        ...(options?.offset === undefined ? {} : { offset: options.offset }),
-        ...(options?.limit === undefined ? {} : { limit: options.limit }),
-      },
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'getSnapshotJob',
+      200,
+      requestSnapshotJobGet(
+        jobId,
+        {
+          ...(options?.offset === undefined ? {} : { offset: options.offset }),
+          ...(options?.limit === undefined ? {} : { limit: options.limit }),
+        },
+        init(signal),
+      ),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('getSnapshotJob', response.status);
-    }
-    return response.data;
   }
 
   async cancelSnapshotJob(jobId: string, signal?: AbortSignal): Promise<void> {
-    const response = await requestSnapshotJobCancel(
-      jobId,
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 204) {
-      throw unexpectedResponseError('cancelSnapshotJob', response.status);
-    }
+    await expectStatus('cancelSnapshotJob', 204, requestSnapshotJobCancel(jobId, init(signal)));
   }
 
   async startLinkDoctorScan(
     request: StartLinkDoctorScanRequest,
     signal?: AbortSignal,
   ): Promise<StartLinkDoctorScanResult> {
-    const response = await requestLinkDoctorScanStart(
-      {
-        roots: [...request.roots],
-        ...(request.showHidden === undefined ? {} : { showHidden: request.showHidden }),
-      },
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'startLinkDoctorScan',
+      201,
+      requestLinkDoctorScanStart(
+        {
+          roots: [...request.roots],
+          ...(request.showHidden === undefined ? {} : { showHidden: request.showHidden }),
+        },
+        init(signal),
+      ),
     );
-    if (response.status !== 201) {
-      throw unexpectedResponseError('startLinkDoctorScan', response.status);
-    }
-    return { scanId: response.data.scanId };
+    return { scanId: data.scanId };
   }
 
   async getLinkDoctorScan(
@@ -2729,42 +2318,37 @@ export class HttpFileManagerClient implements FileManagerClient {
     options?: { offset?: number; limit?: number },
     signal?: AbortSignal,
   ): Promise<LinkDoctorPage> {
-    const response = await requestLinkDoctorScanGet(
-      scanId,
-      {
-        ...(options?.offset === undefined ? {} : { offset: options.offset }),
-        ...(options?.limit === undefined ? {} : { limit: options.limit }),
-      },
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'getLinkDoctorScan',
+      200,
+      requestLinkDoctorScanGet(
+        scanId,
+        {
+          ...(options?.offset === undefined ? {} : { offset: options.offset }),
+          ...(options?.limit === undefined ? {} : { limit: options.limit }),
+        },
+        init(signal),
+      ),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('getLinkDoctorScan', response.status);
-    }
-    return response.data;
   }
 
   async cancelLinkDoctorScan(scanId: string, signal?: AbortSignal): Promise<void> {
-    const response = await requestLinkDoctorScanCancel(
-      scanId,
-      signal === undefined ? undefined : { signal },
+    await expectStatus(
+      'cancelLinkDoctorScan',
+      204,
+      requestLinkDoctorScanCancel(scanId, init(signal)),
     );
-    if (response.status !== 204) {
-      throw unexpectedResponseError('cancelLinkDoctorScan', response.status);
-    }
   }
 
   async findLinkReplacements(
     request: FindLinkReplacementsRequest,
     signal?: AbortSignal,
   ): Promise<FindLinkReplacementsResult> {
-    const response = await requestLinkReplacementsFind(
-      { ...request, roots: [...request.roots] },
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'findLinkReplacements',
+      200,
+      requestLinkReplacementsFind({ ...request, roots: [...request.roots] }, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('findLinkReplacements', response.status);
-    }
-    return response.data;
   }
 
   async generateSyncPlan(
@@ -2772,19 +2356,20 @@ export class HttpFileManagerClient implements FileManagerClient {
     request: GenerateSyncPlanRequest,
     signal?: AbortSignal,
   ): Promise<SyncPlan> {
-    const response = await requestSyncPlanGenerate(
-      comparisonId,
-      {
-        mode: request.mode,
-        include: [...(request.include ?? [])],
-        exclude: [...(request.exclude ?? [])],
-      },
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'generateSyncPlan',
+      200,
+      requestSyncPlanGenerate(
+        comparisonId,
+        {
+          mode: request.mode,
+          include: [...(request.include ?? [])],
+          exclude: [...(request.exclude ?? [])],
+        },
+        init(signal),
+      ),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('generateSyncPlan', response.status);
-    }
-    return syncPlanFromDto(response.data);
+    return syncPlanFromDto(data);
   }
 
   async applySyncPlan(
@@ -2792,24 +2377,25 @@ export class HttpFileManagerClient implements FileManagerClient {
     request: ApplySyncPlanRequest,
     signal?: AbortSignal,
   ): Promise<ApplySyncPlanResult> {
-    const response = await requestSyncPlanApply(
-      comparisonId,
-      {
-        items: request.items.map(syncPlanItemToDto),
-        ...(request.conflictPolicy === undefined ? {} : { conflictPolicy: request.conflictPolicy }),
-      },
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'applySyncPlan',
+      201,
+      requestSyncPlanApply(
+        comparisonId,
+        {
+          items: request.items.map(syncPlanItemToDto),
+          ...(request.conflictPolicy === undefined
+            ? {}
+            : { conflictPolicy: request.conflictPolicy }),
+        },
+        init(signal),
+      ),
     );
-    if (response.status !== 201) {
-      throw unexpectedResponseError('applySyncPlan', response.status);
-    }
-    return { operationIds: response.data.operationIds as OperationId[] };
+    return { operationIds: data.operationIds as OperationId[] };
   }
 
   listActions(signal?: AbortSignal): Promise<ActionDescriptor[]> {
-    return requestActions(signal === undefined ? undefined : { signal }).then((response) =>
-      response.data.map(actionFromDto),
-    );
+    return requestActions(init(signal)).then((response) => response.data.map(actionFromDto));
   }
 
   openPluginPanel(
@@ -2839,28 +2425,28 @@ export class HttpFileManagerClient implements FileManagerClient {
   }
 
   async invokeAction(request: InvokeActionRequest, signal?: AbortSignal): Promise<ActionResult> {
-    const response = await requestActionInvocation(
-      request.actionId,
-      {
-        parameters: (request.parameters ?? null) as InvokeActionRequestDtoParameters,
-        context: request.context,
-      },
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'invokeAction',
+      200,
+      requestActionInvocation(
+        request.actionId,
+        {
+          parameters: (request.parameters ?? null) as InvokeActionRequestDtoParameters,
+          context: request.context,
+        },
+        init(signal),
+      ),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('invokeAction', response.status);
-    }
     return {
-      actionId: response.data.actionId,
-      invoked: response.data.invoked,
-      ...(response.data.operationId == null ? {} : { operationId: response.data.operationId }),
+      actionId: data.actionId,
+      invoked: data.invoked,
+      ...(data.operationId == null ? {} : { operationId: data.operationId }),
     };
   }
 
   async listPlugins(signal?: AbortSignal): Promise<PluginDescriptor[]> {
-    const response = await requestPlugins(signal === undefined ? undefined : { signal });
-    if (response.status !== 200) throw unexpectedResponseError('listPlugins', response.status);
-    return response.data.map((plugin) => ({
+    const data = await expectStatus('listPlugins', 200, requestPlugins(init(signal)));
+    return data.map((plugin) => ({
       id: plugin.id,
       name: plugin.name,
       version: plugin.version,
@@ -2892,7 +2478,7 @@ export class HttpFileManagerClient implements FileManagerClient {
     enabled: boolean,
     signal?: AbortSignal,
   ): Promise<void> {
-    const options = signal === undefined ? undefined : { signal };
+    const options = init(signal);
     const response = enabled
       ? await requestPluginEnable(pluginId, options)
       : await requestPluginDisable(pluginId, options);
@@ -2900,12 +2486,12 @@ export class HttpFileManagerClient implements FileManagerClient {
   }
 
   async getPluginLogs(pluginId: PluginId, signal?: AbortSignal): Promise<PluginLogEntry[]> {
-    const response = await requestPluginLogs(
-      pluginId,
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'getPluginLogs',
+      200,
+      requestPluginLogs(pluginId, init(signal)),
     );
-    if (response.status !== 200) throw unexpectedResponseError('getPluginLogs', response.status);
-    return response.data.map((entry) => ({ message: entry.message }));
+    return data.map((entry) => ({ message: entry.message }));
   }
 
   async renderPluginPreview(
@@ -2913,14 +2499,11 @@ export class HttpFileManagerClient implements FileManagerClient {
     location: Location,
     signal?: AbortSignal,
   ): Promise<PluginPreviewResult> {
-    const response = await requestPluginPreview(
-      pluginId,
-      { location },
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'renderPluginPreview',
+      200,
+      requestPluginPreview(pluginId, { location }, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('renderPluginPreview', response.status);
-    return response.data;
   }
 
   async getPluginIconThemeAsset(
@@ -2928,14 +2511,11 @@ export class HttpFileManagerClient implements FileManagerClient {
     assetPath: string,
     signal?: AbortSignal,
   ): Promise<string> {
-    const response = await requestPluginIconThemeAsset(
-      pluginId,
-      { path: assetPath },
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'getPluginIconThemeAsset',
+      200,
+      requestPluginIconThemeAsset(pluginId, { path: assetPath }, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('getPluginIconThemeAsset', response.status);
-    return response.data;
   }
 
   async subscribe(listener: (event: BackendEvent) => void): Promise<Unsubscribe> {
@@ -2953,33 +2533,19 @@ export class HttpFileManagerClient implements FileManagerClient {
   }
 
   async getLlmDiscoveryStatus(signal?: AbortSignal): Promise<LlmDiscoveryStatus> {
-    const response = await requestLlmDiscoveryStatus(signal === undefined ? undefined : { signal });
-    if (response.status !== 200)
-      throw unexpectedResponseError('getLlmDiscoveryStatus', response.status);
-    return response.data;
+    return expectStatus('getLlmDiscoveryStatus', 200, requestLlmDiscoveryStatus(init(signal)));
   }
 
   async detectLocalLlmServers(signal?: AbortSignal): Promise<DetectedLlmServer[]> {
-    const response = await requestLocalLlmServers(signal === undefined ? undefined : { signal });
-    if (response.status !== 200)
-      throw unexpectedResponseError('detectLocalLlmServers', response.status);
-    return response.data;
+    return expectStatus('detectLocalLlmServers', 200, requestLocalLlmServers(init(signal)));
   }
 
   async chooseLlmDiscovery(choice: LlmDiscoveryChoice, signal?: AbortSignal): Promise<void> {
-    const response = await requestLlmDiscoveryChoice(
-      choice,
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 204)
-      throw unexpectedResponseError('chooseLlmDiscovery', response.status);
+    await expectStatus('chooseLlmDiscovery', 204, requestLlmDiscoveryChoice(choice, init(signal)));
   }
 
   async listLlmProfilePresets(signal?: AbortSignal): Promise<LlmProfilePreset[]> {
-    const response = await requestLlmProfilePresets(signal === undefined ? undefined : { signal });
-    if (response.status !== 200)
-      throw unexpectedResponseError('listLlmProfilePresets', response.status);
-    return response.data;
+    return expectStatus('listLlmProfilePresets', 200, requestLlmProfilePresets(init(signal)));
   }
 
   async streamFileAssistantReply(
@@ -3011,28 +2577,22 @@ export class HttpFileManagerClient implements FileManagerClient {
     workspaceId: WorkspaceId,
     signal?: AbortSignal,
   ): Promise<ChatConversationSummary[]> {
-    const response = await requestChatConversations(
-      workspaceId,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'listChatConversations',
+      200,
+      requestChatConversations(workspaceId, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('listChatConversations', response.status);
-    }
-    return response.data;
   }
 
   async createChatConversation(
     workspaceId: WorkspaceId,
     signal?: AbortSignal,
   ): Promise<ChatConversation> {
-    const response = await requestChatConversationCreate(
-      workspaceId,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'createChatConversation',
+      200,
+      requestChatConversationCreate(workspaceId, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('createChatConversation', response.status);
-    }
-    return response.data;
   }
 
   async getChatConversation(
@@ -3040,15 +2600,11 @@ export class HttpFileManagerClient implements FileManagerClient {
     conversationId: string,
     signal?: AbortSignal,
   ): Promise<ChatConversation> {
-    const response = await requestChatConversation(
-      workspaceId,
-      conversationId,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'getChatConversation',
+      200,
+      requestChatConversation(workspaceId, conversationId, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('getChatConversation', response.status);
-    }
-    return response.data;
   }
 
   async renameChatConversation(
@@ -3057,69 +2613,44 @@ export class HttpFileManagerClient implements FileManagerClient {
     title: string,
     signal?: AbortSignal,
   ): Promise<ChatConversation> {
-    const response = await requestChatConversationRename(
-      workspaceId,
-      conversationId,
-      { title },
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'renameChatConversation',
+      200,
+      requestChatConversationRename(workspaceId, conversationId, { title }, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('renameChatConversation', response.status);
-    }
-    return response.data;
   }
 
   async chatFiles(folder: string, signal?: AbortSignal): Promise<ChatFiles> {
-    const response = await requestChatFiles(
-      { folder },
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('chatFiles', response.status);
-    }
-    return response.data;
+    return expectStatus('chatFiles', 200, requestChatFiles({ folder }, init(signal)));
   }
 
   async chatSkills(
     folder: string | undefined,
     signal?: AbortSignal,
   ): Promise<readonly ChatSkill[]> {
-    const response = await requestChatSkills(
-      folder === undefined ? {} : { folder },
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'chatSkills',
+      200,
+      requestChatSkills(folder === undefined ? {} : { folder }, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('chatSkills', response.status);
-    }
-    return response.data;
   }
 
   async listAgentCheckpoints(
     key: string,
     signal?: AbortSignal,
   ): Promise<readonly AgentCheckpoint[]> {
-    const response = await requestAgentCheckpoints(
-      { key },
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'listAgentCheckpoints',
+      200,
+      requestAgentCheckpoints({ key }, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('listAgentCheckpoints', response.status);
-    }
-    return response.data;
   }
 
   async rewindAgentFiles(
     request: RewindAgentFilesRequest,
     signal?: AbortSignal,
   ): Promise<AgentRewindReport> {
-    const response = await requestAgentFilesRewind(
-      request,
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('rewindAgentFiles', response.status);
-    }
-    return response.data;
+    return expectStatus('rewindAgentFiles', 200, requestAgentFilesRewind(request, init(signal)));
   }
 
   async forkChatConversation(
@@ -3128,16 +2659,11 @@ export class HttpFileManagerClient implements FileManagerClient {
     keep: number,
     signal?: AbortSignal,
   ): Promise<ChatConversation> {
-    const response = await requestChatConversationFork(
-      workspaceId,
-      conversationId,
-      { keep },
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'forkChatConversation',
+      200,
+      requestChatConversationFork(workspaceId, conversationId, { keep }, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('forkChatConversation', response.status);
-    }
-    return response.data;
   }
 
   async rewindChatConversation(
@@ -3146,16 +2672,11 @@ export class HttpFileManagerClient implements FileManagerClient {
     keep: number,
     signal?: AbortSignal,
   ): Promise<ChatConversation> {
-    const response = await requestChatConversationRewind(
-      workspaceId,
-      conversationId,
-      { keep },
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'rewindChatConversation',
+      200,
+      requestChatConversationRewind(workspaceId, conversationId, { keep }, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('rewindChatConversation', response.status);
-    }
-    return response.data;
   }
 
   async deleteChatConversation(
@@ -3163,14 +2684,11 @@ export class HttpFileManagerClient implements FileManagerClient {
     conversationId: string,
     signal?: AbortSignal,
   ): Promise<void> {
-    const response = await requestChatConversationDelete(
-      workspaceId,
-      conversationId,
-      signal === undefined ? undefined : { signal },
+    await expectStatus(
+      'deleteChatConversation',
+      204,
+      requestChatConversationDelete(workspaceId, conversationId, init(signal)),
     );
-    if (response.status !== 204) {
-      throw unexpectedResponseError('deleteChatConversation', response.status);
-    }
   }
 
   async streamChatReply(
@@ -3226,73 +2744,47 @@ export class HttpFileManagerClient implements FileManagerClient {
   }
 
   async generateImages(request: GenerateImagesRequest, signal?: AbortSignal): Promise<ImageBatch> {
-    const response = await requestImageGeneration(
-      request,
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('generateImages', response.status);
-    }
-    return response.data;
+    return expectStatus('generateImages', 200, requestImageGeneration(request, init(signal)));
   }
 
   async imageGenerationProgress(
     requestId: string,
     signal?: AbortSignal,
   ): Promise<ImageGenerationProgress | undefined> {
-    const response = await requestImageProgress(
-      { request_id: requestId },
-      signal === undefined ? undefined : { signal },
-    );
+    const response = await requestImageProgress({ request_id: requestId }, init(signal));
     // Nothing has been reported yet: the endpoint answered 204 and says no more than that.
     if (response.status === 204) return undefined;
     return response.data;
   }
 
   async listImagePrompts(signal?: AbortSignal): Promise<ImagePrompt[]> {
-    const response = await requestImagePrompts(signal === undefined ? undefined : { signal });
-    if (response.status !== 200) {
-      throw unexpectedResponseError('listImagePrompts', response.status);
-    }
-    return response.data;
+    return expectStatus('listImagePrompts', 200, requestImagePrompts(init(signal)));
   }
 
   async saveImagePrompt(prompt: ImagePrompt, signal?: AbortSignal): Promise<ImagePrompt> {
-    const response = await requestImagePromptSave(
-      prompt,
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('saveImagePrompt', response.status);
-    }
-    return response.data;
+    return expectStatus('saveImagePrompt', 200, requestImagePromptSave(prompt, init(signal)));
   }
 
   async deleteImagePrompt(promptId: string, signal?: AbortSignal): Promise<void> {
-    await requestImagePromptDelete(promptId, signal === undefined ? undefined : { signal });
+    await requestImagePromptDelete(promptId, init(signal));
   }
 
   async getToolbarLayout(signal?: AbortSignal): Promise<ToolbarLayout | undefined> {
-    const response = await requestToolbarLayout(signal === undefined ? undefined : { signal });
-    if (response.status !== 200) {
-      throw unexpectedResponseError('getToolbarLayout', response.status);
-    }
-    return response.data === null ? undefined : toolbarLayoutFromDto(response.data);
+    const data = await expectStatus('getToolbarLayout', 200, requestToolbarLayout(init(signal)));
+    return data === null ? undefined : toolbarLayoutFromDto(data);
   }
 
   async saveToolbarLayout(layout: ToolbarLayout, signal?: AbortSignal): Promise<ToolbarLayout> {
-    const response = await requestToolbarLayoutSave(
-      toolbarLayoutToDto(layout),
-      signal === undefined ? undefined : { signal },
+    const data = await expectStatus(
+      'saveToolbarLayout',
+      200,
+      requestToolbarLayoutSave(toolbarLayoutToDto(layout), init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('saveToolbarLayout', response.status);
-    }
-    return toolbarLayoutFromDto(response.data);
+    return toolbarLayoutFromDto(data);
   }
 
   async resetToolbarLayout(signal?: AbortSignal): Promise<void> {
-    await requestToolbarLayoutReset(signal === undefined ? undefined : { signal });
+    await requestToolbarLayoutReset(init(signal));
   }
 
   async cancelImageGeneration(requestId: string): Promise<void> {
@@ -3307,7 +2799,7 @@ export class HttpFileManagerClient implements FileManagerClient {
   ): Promise<GeneratedImageBytes> {
     const response = await requestImageBytes(
       { generation_id: generationId, image_id: imageId, original },
-      signal === undefined ? undefined : { signal },
+      init(signal),
     );
     if (response.status !== 200) {
       throw unexpectedResponseError('generatedImageBytes', response.status);
@@ -3322,39 +2814,26 @@ export class HttpFileManagerClient implements FileManagerClient {
     request: SaveGeneratedImageRequest,
     signal?: AbortSignal,
   ): Promise<SaveGeneratedImageResponse> {
-    const response = await requestImageSave(request, signal === undefined ? undefined : { signal });
-    if (response.status !== 200) {
-      throw unexpectedResponseError('saveGeneratedImage', response.status);
-    }
-    return response.data;
+    return expectStatus('saveGeneratedImage', 200, requestImageSave(request, init(signal)));
   }
 
   async discardImageBatch(generationId: string, signal?: AbortSignal): Promise<void> {
-    const response = await requestImageBatchDiscard(
-      { generationId },
-      signal === undefined ? undefined : { signal },
+    await expectStatus(
+      'discardImageBatch',
+      204,
+      requestImageBatchDiscard({ generationId }, init(signal)),
     );
-    if (response.status !== 204) {
-      throw unexpectedResponseError('discardImageBatch', response.status);
-    }
   }
 
   async listLlmProfiles(signal?: AbortSignal): Promise<LlmProfile[]> {
-    const response = await requestLlmProfiles(signal === undefined ? undefined : { signal });
-    if (response.status !== 200) throw unexpectedResponseError('listLlmProfiles', response.status);
-    return response.data;
+    return expectStatus('listLlmProfiles', 200, requestLlmProfiles(init(signal)));
   }
 
   async createLlmProfile(
     request: SaveLlmProfileRequest,
     signal?: AbortSignal,
   ): Promise<LlmProfile> {
-    const response = await requestLlmProfileCreation(
-      request,
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 201) throw unexpectedResponseError('createLlmProfile', response.status);
-    return response.data;
+    return expectStatus('createLlmProfile', 201, requestLlmProfileCreation(request, init(signal)));
   }
 
   async updateLlmProfile(
@@ -3362,13 +2841,11 @@ export class HttpFileManagerClient implements FileManagerClient {
     request: SaveLlmProfileRequest,
     signal?: AbortSignal,
   ): Promise<LlmProfile> {
-    const response = await requestLlmProfileUpdate(
-      profileId,
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'updateLlmProfile',
+      200,
+      requestLlmProfileUpdate(profileId, request, init(signal)),
     );
-    if (response.status !== 200) throw unexpectedResponseError('updateLlmProfile', response.status);
-    return response.data;
   }
 
   async deleteLlmProfile(
@@ -3376,46 +2853,31 @@ export class HttpFileManagerClient implements FileManagerClient {
     request: DeleteLlmProfileRequest,
     signal?: AbortSignal,
   ): Promise<void> {
-    const response = await requestLlmProfileDeletion(
-      profileId,
-      request,
-      signal === undefined ? undefined : { signal },
+    await expectStatus(
+      'deleteLlmProfile',
+      204,
+      requestLlmProfileDeletion(profileId, request, init(signal)),
     );
-    if (response.status !== 204) throw unexpectedResponseError('deleteLlmProfile', response.status);
   }
 
   async cloneLlmProfile(profileId: string, signal?: AbortSignal): Promise<LlmProfile> {
-    const response = await requestLlmProfileClone(
-      profileId,
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 201) throw unexpectedResponseError('cloneLlmProfile', response.status);
-    return response.data;
+    return expectStatus('cloneLlmProfile', 201, requestLlmProfileClone(profileId, init(signal)));
   }
 
   async exportLlmProfile(profileId: string, signal?: AbortSignal): Promise<LlmProfileExport> {
-    const response = await requestLlmProfileExport(
-      profileId,
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 200) throw unexpectedResponseError('exportLlmProfile', response.status);
-    return response.data;
+    return expectStatus('exportLlmProfile', 200, requestLlmProfileExport(profileId, init(signal)));
   }
 
   async classifyLlmEndpoint(baseUrl: string, signal?: AbortSignal): Promise<LlmEndpointLocality> {
-    const response = await requestLlmEndpointClassification(
-      { baseUrl },
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'classifyLlmEndpoint',
+      200,
+      requestLlmEndpointClassification({ baseUrl }, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('classifyLlmEndpoint', response.status);
-    return response.data;
   }
 
   async listLlmRoles(signal?: AbortSignal): Promise<LlmRoles> {
-    const response = await requestLlmRoles(signal === undefined ? undefined : { signal });
-    if (response.status !== 200) throw unexpectedResponseError('listLlmRoles', response.status);
-    return response.data;
+    return expectStatus('listLlmRoles', 200, requestLlmRoles(init(signal)));
   }
 
   async setLlmRole(
@@ -3423,29 +2885,19 @@ export class HttpFileManagerClient implements FileManagerClient {
     request: SaveLlmRoleRequest,
     signal?: AbortSignal,
   ): Promise<LlmRoles> {
-    const response = await requestLlmRoleSet(
-      role,
-      request,
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 200) throw unexpectedResponseError('setLlmRole', response.status);
-    return response.data;
+    return expectStatus('setLlmRole', 200, requestLlmRoleSet(role, request, init(signal)));
   }
 
   async clearLlmRole(role: LlmRole, signal?: AbortSignal): Promise<LlmRoles> {
-    const response = await requestLlmRoleClear(role, signal === undefined ? undefined : { signal });
-    if (response.status !== 200) throw unexpectedResponseError('clearLlmRole', response.status);
-    return response.data;
+    return expectStatus('clearLlmRole', 200, requestLlmRoleClear(role, init(signal)));
   }
 
   async grantLlmProfileConsent(profileId: string, signal?: AbortSignal): Promise<LlmProfile> {
-    const response = await requestLlmProfileConsent(
-      profileId,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'grantLlmProfileConsent',
+      200,
+      requestLlmProfileConsent(profileId, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('grantLlmProfileConsent', response.status);
-    return response.data;
   }
 
   async activateLlmProfile(
@@ -3453,271 +2905,214 @@ export class HttpFileManagerClient implements FileManagerClient {
     consent: boolean,
     signal?: AbortSignal,
   ): Promise<LlmProfile> {
-    const response = await requestLlmProfileActivation(
-      profileId,
-      { consent },
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'activateLlmProfile',
+      200,
+      requestLlmProfileActivation(profileId, { consent }, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('activateLlmProfile', response.status);
-    return response.data;
   }
 
   async testLlmProfile(profileId: string, signal?: AbortSignal): Promise<LlmProfileTestResult> {
-    const response = await requestLlmProfileTest(
-      profileId,
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 200) throw unexpectedResponseError('testLlmProfile', response.status);
-    return response.data;
+    return expectStatus('testLlmProfile', 200, requestLlmProfileTest(profileId, init(signal)));
   }
 
   async discoverLlmProfileModels(profileId: string, signal?: AbortSignal): Promise<string[]> {
-    const response = await requestLlmProfileModelDiscovery(
-      profileId,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'discoverLlmProfileModels',
+      200,
+      requestLlmProfileModelDiscovery(profileId, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('discoverLlmProfileModels', response.status);
-    return response.data;
   }
 
   async discoverLlmProfileDraftModels(
     request: SaveLlmProfileRequest,
     signal?: AbortSignal,
   ): Promise<string[]> {
-    const response = await requestLlmProfileDraftModelDiscovery(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'discoverLlmProfileDraftModels',
+      200,
+      requestLlmProfileDraftModelDiscovery(request, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('discoverLlmProfileDraftModels', response.status);
-    return response.data;
   }
 
   async discoverLlmProfileDraftModelLimits(
     request: SaveLlmProfileRequest,
     signal?: AbortSignal,
   ): Promise<LlmModelLimits> {
-    const response = await requestLlmProfileDraftModelLimits(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'discoverLlmProfileDraftModelLimits',
+      200,
+      requestLlmProfileDraftModelLimits(request, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('discoverLlmProfileDraftModelLimits', response.status);
-    return response.data;
   }
 
   async previewDocumentSummary(
     request: PreviewDocumentSummaryRequest,
     signal?: AbortSignal,
   ): Promise<DocumentSummaryPreview> {
-    const response = await requestDocumentSummaryPreview(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'previewDocumentSummary',
+      200,
+      requestDocumentSummaryPreview(request, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('previewDocumentSummary', response.status);
-    return response.data;
   }
 
   async generateDocumentSummary(
     request: GenerateDocumentSummaryRequest,
     signal?: AbortSignal,
   ): Promise<DocumentSummary> {
-    const response = await requestDocumentSummaryGeneration(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'generateDocumentSummary',
+      200,
+      requestDocumentSummaryGeneration(request, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('generateDocumentSummary', response.status);
-    return response.data;
   }
 
   async getDocumentSummary(
     request: GetDocumentSummaryRequest,
     signal?: AbortSignal,
   ): Promise<DocumentSummary | null> {
-    const response = await requestDocumentSummaryGet(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'getDocumentSummary',
+      200,
+      requestDocumentSummaryGet(request, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('getDocumentSummary', response.status);
-    return response.data;
   }
 
   async getCorpusThemeStatus(
     request: GetCorpusThemeStatusRequest,
     signal?: AbortSignal,
   ): Promise<CorpusThemeStatus> {
-    const response = await requestCorpusThemeStatus(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'getCorpusThemeStatus',
+      200,
+      requestCorpusThemeStatus(request, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('getCorpusThemeStatus', response.status);
-    return response.data;
   }
 
   async analyzeCorpusThemes(
     request: AnalyzeCorpusThemesRequest,
     signal?: AbortSignal,
   ): Promise<CorpusThemesResponse> {
-    const response = await requestCorpusThemesAnalysis(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'analyzeCorpusThemes',
+      200,
+      requestCorpusThemesAnalysis(request, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('analyzeCorpusThemes', response.status);
-    return response.data;
   }
 
   async exportCorpusThemes(
     request: ExportCorpusThemesRequest,
     signal?: AbortSignal,
   ): Promise<ExportCorpusThemesResponse> {
-    const response = await requestCorpusThemesExport(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'exportCorpusThemes',
+      200,
+      requestCorpusThemesExport(request, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('exportCorpusThemes', response.status);
-    return response.data;
   }
 
   async getCorpusThemeSources(
     request: GetCorpusThemeSourcesRequest,
     signal?: AbortSignal,
   ): Promise<CorpusThemeSources> {
-    const response = await requestCorpusThemeSources(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'getCorpusThemeSources',
+      200,
+      requestCorpusThemeSources(request, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('getCorpusThemeSources', response.status);
-    return response.data;
   }
 
   async previewRag(request: PreviewRagRequest, signal?: AbortSignal): Promise<RagPreview> {
-    const response = await requestRagPreview(
-      request,
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 200) throw unexpectedResponseError('previewRag', response.status);
-    return response.data;
+    return expectStatus('previewRag', 200, requestRagPreview(request, init(signal)));
   }
 
   async generateRagAnswer(
     request: GenerateRagAnswerRequest,
     signal?: AbortSignal,
   ): Promise<GenerateRagAnswerResponse> {
-    const response = await requestRagGeneration(
-      request,
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 200)
-      throw unexpectedResponseError('generateRagAnswer', response.status);
-    return response.data;
+    return expectStatus('generateRagAnswer', 200, requestRagGeneration(request, init(signal)));
   }
 
   async saveRagConversation(
     request: SaveRagConversationRequest,
     signal?: AbortSignal,
   ): Promise<SavedRagConversation> {
-    const response = await requestRagConversationSave(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'saveRagConversation',
+      200,
+      requestRagConversationSave(request, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('saveRagConversation', response.status);
-    return response.data;
   }
 
   async listSavedRagConversations(
     workspaceId: WorkspaceId,
     signal?: AbortSignal,
   ): Promise<SavedRagConversation[]> {
-    const response = await requestRagConversationList(
-      { workspaceId },
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'listSavedRagConversations',
+      200,
+      requestRagConversationList({ workspaceId }, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('listSavedRagConversations', response.status);
-    return response.data;
   }
 
   async deleteRagConversation(
     request: DeleteRagConversationRequest,
     signal?: AbortSignal,
   ): Promise<void> {
-    const response = await requestRagConversationDeletion(
-      request,
-      signal === undefined ? undefined : { signal },
+    await expectStatus(
+      'deleteRagConversation',
+      204,
+      requestRagConversationDeletion(request, init(signal)),
     );
-    if (response.status !== 204)
-      throw unexpectedResponseError('deleteRagConversation', response.status);
   }
 
   async resolveRagCitation(
     request: ResolveRagCitationRequest,
     signal?: AbortSignal,
   ): Promise<ResolvedRagCitation> {
-    const response = await requestRagCitationResolution(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'resolveRagCitation',
+      200,
+      requestRagCitationResolution(request, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('resolveRagCitation', response.status);
-    return response.data;
   }
 
   async getKnowledgeCapabilities(signal?: AbortSignal): Promise<KnowledgeCapabilities> {
-    const response = await requestKnowledgeCapabilities(
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'getKnowledgeCapabilities',
+      200,
+      requestKnowledgeCapabilities(init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('getKnowledgeCapabilities', response.status);
-    return response.data;
   }
 
   async listKnowledgeRoots(
     request: ListKnowledgeRootsRequest,
     signal?: AbortSignal,
   ): Promise<KnowledgeRoot[]> {
-    const response = await requestKnowledgeRoots(
-      request,
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 200)
-      throw unexpectedResponseError('listKnowledgeRoots', response.status);
-    return response.data;
+    return expectStatus('listKnowledgeRoots', 200, requestKnowledgeRoots(request, init(signal)));
   }
 
   async parseKnowledgeQuery(
     request: ParseKnowledgeQueryRequest,
     signal?: AbortSignal,
   ): Promise<KnowledgeQueryInterpretation> {
-    const response = await requestKnowledgeQueryParse(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'parseKnowledgeQuery',
+      200,
+      requestKnowledgeQueryParse(request, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('parseKnowledgeQuery', response.status);
-    return response.data;
   }
 
   async planKnowledgeSearch(
     request: PlanKnowledgeSearchRequest,
     signal?: AbortSignal,
   ): Promise<KnowledgeSearchPlan> {
-    const response = await requestKnowledgeSearchPlan(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'planKnowledgeSearch',
+      200,
+      requestKnowledgeSearchPlan(request, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('planKnowledgeSearch', response.status);
-    return response.data;
   }
 
   /**
@@ -3737,10 +3132,7 @@ export class HttpFileManagerClient implements FileManagerClient {
     };
     signal?.addEventListener('abort', cancel, { once: true });
     try {
-      const response = await requestKnowledgeSearchExecution(
-        request,
-        signal === undefined ? undefined : { signal },
-      );
+      const response = await requestKnowledgeSearchExecution(request, init(signal));
       // The response can win the race against a just-requested abort; a caller
       // that already gave up must still observe the cancellation, exactly as
       // the desktop host reports it.
@@ -3758,25 +3150,22 @@ export class HttpFileManagerClient implements FileManagerClient {
     request: CancelKnowledgeSearchRequest,
     signal?: AbortSignal,
   ): Promise<void> {
-    const response = await requestKnowledgeSearchCancellation(
-      request,
-      signal === undefined ? undefined : { signal },
+    await expectStatus(
+      'cancelKnowledgeSearch',
+      204,
+      requestKnowledgeSearchCancellation(request, init(signal)),
     );
-    if (response.status !== 204)
-      throw unexpectedResponseError('cancelKnowledgeSearch', response.status);
   }
 
   async resolveKnowledgeSource(
     request: ResolveKnowledgeSourceRequest,
     signal?: AbortSignal,
   ): Promise<KnowledgeSourceLocation> {
-    const response = await requestKnowledgeSourceResolution(
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'resolveKnowledgeSource',
+      200,
+      requestKnowledgeSourceResolution(request, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('resolveKnowledgeSource', response.status);
-    return response.data;
   }
 
   /**
@@ -3798,10 +3187,7 @@ export class HttpFileManagerClient implements FileManagerClient {
     };
     signal?.addEventListener('abort', cancel, { once: true });
     try {
-      const response = await requestKnowledgeAnswerGeneration(
-        request,
-        signal === undefined ? undefined : { signal },
-      );
+      const response = await requestKnowledgeAnswerGeneration(request, init(signal));
       // The response can win the race against a just-requested abort; a caller
       // that already gave up must still observe the cancellation, exactly as
       // the desktop host reports it.
@@ -3819,39 +3205,26 @@ export class HttpFileManagerClient implements FileManagerClient {
     request: CancelKnowledgeAnswerRequest,
     signal?: AbortSignal,
   ): Promise<void> {
-    const response = await requestKnowledgeAnswerCancellation(
-      request,
-      signal === undefined ? undefined : { signal },
+    await expectStatus(
+      'cancelKnowledgeAnswer',
+      204,
+      requestKnowledgeAnswerCancellation(request, init(signal)),
     );
-    if (response.status !== 204)
-      throw unexpectedResponseError('cancelKnowledgeAnswer', response.status);
   }
 
   async listConnections(signal?: AbortSignal): Promise<Connection[]> {
-    const response = await requestConnections(signal === undefined ? undefined : { signal });
-    if (response.status !== 200) throw unexpectedResponseError('listConnections', response.status);
-    return response.data;
+    return expectStatus('listConnections', 200, requestConnections(init(signal)));
   }
 
   async createConnection(
     request: CreateConnectionRequest,
     signal?: AbortSignal,
   ): Promise<Connection> {
-    const response = await requestConnectionCreation(
-      request,
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 201) throw unexpectedResponseError('createConnection', response.status);
-    return response.data;
+    return expectStatus('createConnection', 201, requestConnectionCreation(request, init(signal)));
   }
 
   async getConnection(connectionId: ConnectionId, signal?: AbortSignal): Promise<Connection> {
-    const response = await requestConnection(
-      connectionId,
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 200) throw unexpectedResponseError('getConnection', response.status);
-    return response.data;
+    return expectStatus('getConnection', 200, requestConnection(connectionId, init(signal)));
   }
 
   async updateConnection(
@@ -3859,53 +3232,42 @@ export class HttpFileManagerClient implements FileManagerClient {
     request: UpdateConnectionRequest,
     signal?: AbortSignal,
   ): Promise<Connection> {
-    const response = await requestConnectionUpdate(
-      connectionId,
-      request,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'updateConnection',
+      200,
+      requestConnectionUpdate(connectionId, request, init(signal)),
     );
-    if (response.status !== 200) throw unexpectedResponseError('updateConnection', response.status);
-    return response.data;
   }
 
   async deleteConnection(connectionId: ConnectionId, signal?: AbortSignal): Promise<void> {
-    const response = await requestConnectionDeletion(
-      connectionId,
-      signal === undefined ? undefined : { signal },
+    await expectStatus(
+      'deleteConnection',
+      204,
+      requestConnectionDeletion(connectionId, init(signal)),
     );
-    if (response.status !== 204) throw unexpectedResponseError('deleteConnection', response.status);
   }
 
   async connectConnection(connectionId: ConnectionId, signal?: AbortSignal): Promise<Connection> {
-    const response = await requestConnectionConnect(
-      connectionId,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'connectConnection',
+      200,
+      requestConnectionConnect(connectionId, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('connectConnection', response.status);
-    return response.data;
   }
 
   async disconnectConnection(
     connectionId: ConnectionId,
     signal?: AbortSignal,
   ): Promise<Connection> {
-    const response = await requestConnectionDisconnect(
-      connectionId,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'disconnectConnection',
+      200,
+      requestConnectionDisconnect(connectionId, init(signal)),
     );
-    if (response.status !== 200)
-      throw unexpectedResponseError('disconnectConnection', response.status);
-    return response.data;
   }
 
   async testConnection(connectionId: ConnectionId, signal?: AbortSignal): Promise<Connection> {
-    const response = await requestConnectionTest(
-      connectionId,
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 200) throw unexpectedResponseError('testConnection', response.status);
-    return response.data;
+    return expectStatus('testConnection', 200, requestConnectionTest(connectionId, init(signal)));
   }
 
   async beginOneDriveAuthorization(
@@ -3921,17 +3283,13 @@ export class HttpFileManagerClient implements FileManagerClient {
     }
     authorizationWindow.opener = null;
     try {
-      const response = await requestOneDriveAuthorizationBegin(
-        connectionId,
-        signal === undefined ? undefined : { signal },
+      const data = await expectStatus(
+        'beginOneDriveAuthorization',
+        201,
+        requestOneDriveAuthorizationBegin(connectionId, init(signal)),
       );
-      if (response.status !== 201) {
-        throw unexpectedResponseError('beginOneDriveAuthorization', response.status);
-      }
-      authorizationWindow.location.href = trustedOneDriveAuthorizationUrl(
-        response.data.authorizationUrl,
-      );
-      return response.data;
+      authorizationWindow.location.href = trustedOneDriveAuthorizationUrl(data.authorizationUrl);
+      return data;
     } catch (error) {
       authorizationWindow.close();
       throw error;
@@ -3942,37 +3300,26 @@ export class HttpFileManagerClient implements FileManagerClient {
     attemptId: string,
     signal?: AbortSignal,
   ): Promise<OneDriveAuthorizationAttempt> {
-    const response = await requestOneDriveAuthorizationAttempt(
-      attemptId,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'getOneDriveAuthorizationAttempt',
+      200,
+      requestOneDriveAuthorizationAttempt(attemptId, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('getOneDriveAuthorizationAttempt', response.status);
-    }
-    return response.data;
   }
 
   async cancelOneDriveAuthorization(
     attemptId: string,
     signal?: AbortSignal,
   ): Promise<OneDriveAuthorizationAttempt> {
-    const response = await requestOneDriveAuthorizationCancel(
-      attemptId,
-      signal === undefined ? undefined : { signal },
+    return expectStatus(
+      'cancelOneDriveAuthorization',
+      200,
+      requestOneDriveAuthorizationCancel(attemptId, init(signal)),
     );
-    if (response.status !== 200) {
-      throw unexpectedResponseError('cancelOneDriveAuthorization', response.status);
-    }
-    return response.data;
   }
 
   async probeSshHostKey(connectionId: ConnectionId, signal?: AbortSignal): Promise<HostKeyProbe> {
-    const response = await requestSshHostKeyProbe(
-      connectionId,
-      signal === undefined ? undefined : { signal },
-    );
-    if (response.status !== 200) throw unexpectedResponseError('probeSshHostKey', response.status);
-    return response.data;
+    return expectStatus('probeSshHostKey', 200, requestSshHostKeyProbe(connectionId, init(signal)));
   }
 
   async acceptSshHostKey(
@@ -3980,12 +3327,11 @@ export class HttpFileManagerClient implements FileManagerClient {
     fingerprint: string,
     signal?: AbortSignal,
   ): Promise<void> {
-    const response = await requestSshHostKeyAcceptance(
-      connectionId,
-      { fingerprint },
-      signal === undefined ? undefined : { signal },
+    await expectStatus(
+      'acceptSshHostKey',
+      204,
+      requestSshHostKeyAcceptance(connectionId, { fingerprint }, init(signal)),
     );
-    if (response.status !== 204) throw unexpectedResponseError('acceptSshHostKey', response.status);
   }
 }
 

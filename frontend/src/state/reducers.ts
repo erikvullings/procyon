@@ -20,10 +20,16 @@ import type {
 } from '../models';
 import type { RuntimeKind } from '../utilities/runtime';
 import type {
+  CapabilitiesState,
   ConnectionState,
   DeepReadonly,
   DirectoryState,
+  EnvironmentState,
+  OverlayId,
+  PanelsState,
+  RequestsState,
   RuntimeState,
+  ShellUiState,
   WorkspaceState,
 } from './model';
 import type { AppPatch } from './patch';
@@ -266,4 +272,40 @@ export function cacheContentMatchesPatch(
   matches: readonly ContentMatchSummary[],
 ): AppPatch {
   return { contentMatches: (s) => ({ byEntryUri: { ...s.byEntryUri, [uri]: matches } }) };
+}
+
+/** Opens or closes one shell overlay. */
+export function overlayPatch(id: OverlayId, open: boolean): AppPatch {
+  return { overlays: { [id]: open } };
+}
+
+/** Records probed capabilities; only the named fields change. */
+export function capabilitiesPatch(update: Partial<CapabilitiesState>): AppPatch {
+  return { capabilities: update };
+}
+
+/** Sets or clears (`undefined`) one dialog request; the value replaces, never merges. */
+export function requestPatch<K extends keyof RequestsState>(
+  key: K,
+  value: RequestsState[K],
+): AppPatch {
+  return { requests: { [key]: () => value } };
+}
+
+/** Replaces one environment list or error; the value replaces, never merges. */
+export function environmentPatch<K extends keyof EnvironmentState>(
+  key: K,
+  value: EnvironmentState[K],
+): AppPatch {
+  return { environment: { [key]: () => value } };
+}
+
+/** Replaces one panel's state; the value replaces, never merges. */
+export function panelPatch<K extends keyof PanelsState>(key: K, value: PanelsState[K]): AppPatch {
+  return { panels: { [key]: () => value } };
+}
+
+/** Replaces one shell chrome value; the value replaces, never merges. */
+export function uiPatch<K extends keyof ShellUiState>(key: K, value: ShellUiState[K]): AppPatch {
+  return { ui: { [key]: () => value } };
 }

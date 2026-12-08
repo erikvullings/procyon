@@ -1,0 +1,205 @@
+import m, { type Children } from 'mithril';
+
+import type { FileManagerClient } from '../api/client/file-manager-client';
+import { ChangeAttributesDialog } from '../features/attributes/change-attributes-dialog';
+import { SyncPlanDialog } from '../features/comparison/sync-plan-dialog';
+import { FileDiffDialog } from '../features/file-diff/file-diff-dialog';
+import { ConvertGeoDialog } from '../features/geo/convert-geo-dialog';
+import { MinifyGeoDialog } from '../features/geo/minify-geo-dialog';
+import { EditImageMetadataDialog } from '../features/image-metadata/edit-image-metadata-dialog';
+import { SavePlaylistDialog } from '../features/playlist/save-playlist-dialog';
+import { SaveSnapshotDialog } from '../features/snapshots/save-snapshot-dialog';
+import { childLocation } from '../features/snapshots/snapshot-state';
+import { CombineFilesDialog } from '../features/split/combine-files-dialog';
+import { SplitFileDialog } from '../features/split/split-file-dialog';
+import { SyncProfilesDialog } from '../features/sync-profiles/sync-profiles-dialog';
+import type { Location } from '../models';
+import type { createDialogWiring } from './dialogs-wiring';
+import { isOverlayOpen, setOverlay } from './overlays';
+import { requests, setRequest } from './requests';
+import type { ShellState } from './shell-state';
+
+/** One entry of the shell's dialog host: a named dialog and how to draw it. */
+export interface ShellDialog {
+  readonly id: string;
+  /**
+   * Whether the dialog is mounted at all. Absent means always mounted: most dialogs are
+   * components that decide for themselves from their `request`/`open` attr whether to show.
+   */
+  readonly when?: () => boolean;
+  readonly render: () => Children;
+}
+
+/** Draws the dialogs of a host table, skipping those whose `when` is false. */
+export function renderShellDialogs(dialogs: readonly ShellDialog[]): Children[] {
+  return dialogs.filter((dialog) => dialog.when?.() ?? true).map((dialog) => dialog.render());
+}
+
+export interface RequestDialogsContext {
+  readonly shellState: ShellState;
+  readonly client: FileManagerClient;
+  readonly dialogWiring: ReturnType<typeof createDialogWiring>;
+  readonly paneFolderLocations: () => { left?: Location; right?: Location };
+}
+
+/**
+ * The dialogs the shell opens by setting a request payload (or an overlay flag) on its state:
+ * snapshot, geo, diff, sync, split/combine, attributes, image metadata and playlist. Each closes
+ * by clearing its request.
+ */
+export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog[] {
+  const { shellState, client, dialogWiring, paneFolderLocations } = ctx;
+  return [
+    {
+      id: 'SaveSnapshotDialog',
+      render: () =>
+        m(SaveSnapshotDialog, {
+          request: requests(shellState).saveSnapshotRequest,
+          onConfirm: (fileName, withChecksums) => {
+            const request = requests(shellState).saveSnapshotRequest;
+            setRequest(shellState, 'saveSnapshotRequest', undefined);
+            if (request === undefined) return;
+            void shellState.snapshotController?.start({
+              type: 'create',
+              root: request.root,
+              destination: childLocation(request.directory, fileName),
+              withChecksums,
+            });
+          },
+          onCancel: () => {
+            setRequest(shellState, 'saveSnapshotRequest', undefined);
+          },
+        }),
+    },
+    {
+      id: 'MinifyGeoDialog',
+      render: () =>
+        m(MinifyGeoDialog, {
+          request: requests(shellState).minifyGeoRequest,
+          client: client,
+          onApply: dialogWiring.confirmMinifyGeo,
+          onCancel: () => {
+            setRequest(shellState, 'minifyGeoRequest', undefined);
+            m.redraw();
+          },
+        }),
+    },
+    {
+      id: 'FileDiffDialog',
+      render: () =>
+        m(FileDiffDialog, {
+          request: requests(shellState).fileDiffRequest,
+          client: client,
+          onClose: () => {
+            setRequest(shellState, 'fileDiffRequest', undefined);
+            m.redraw();
+          },
+        }),
+    },
+    {
+      id: 'SyncProfilesDialog',
+      render: () =>
+        m(SyncProfilesDialog, {
+          open: isOverlayOpen(shellState, 'syncProfiles'),
+          controller: shellState.syncProfileController,
+          paneLocations: paneFolderLocations,
+          onClose: () => {
+            setOverlay(shellState, 'syncProfiles', false);
+            m.redraw();
+          },
+        }),
+    },
+    {
+      id: 'SyncPlanDialog',
+      render: () => {
+        const syncReview = shellState.syncProfileController.pendingReview();
+        return m(SyncPlanDialog, {
+          open: syncReview?.open === true,
+          items: syncReview?.plan.items ?? [],
+          applying: syncReview?.applying === true,
+          ...(syncReview?.error === undefined ? {} : { error: syncReview.error }),
+          onApply: (items) => {
+            void shellState.syncProfileController.confirmReview(items);
+          },
+          onCancel: () => {
+            void shellState.syncProfileController.dismissReview();
+          },
+        });
+      },
+    },
+    {
+      id: 'SplitFileDialog',
+      render: () =>
+        m(SplitFileDialog, {
+          request: requests(shellState).splitFileRequest,
+          onSplit: dialogWiring.confirmSplitFile,
+          onCancel: () => {
+            setRequest(shellState, 'splitFileRequest', undefined);
+            m.redraw();
+          },
+        }),
+    },
+    {
+      id: 'CombineFilesDialog',
+      render: () =>
+        m(CombineFilesDialog, {
+          request: requests(shellState).combineFilesRequest,
+          client: client,
+          onCombine: dialogWiring.confirmCombineFiles,
+          onCancel: () => {
+            setRequest(shellState, 'combineFilesRequest', undefined);
+            m.redraw();
+          },
+        }),
+    },
+    {
+      id: 'ConvertGeoDialog',
+      render: () =>
+        m(ConvertGeoDialog, {
+          request: requests(shellState).convertGeoRequest,
+          client: client,
+          onConvert: dialogWiring.confirmConvertGeo,
+          onCancel: () => {
+            setRequest(shellState, 'convertGeoRequest', undefined);
+            m.redraw();
+          },
+        }),
+    },
+    {
+      id: 'ChangeAttributesDialog',
+      render: () =>
+        m(ChangeAttributesDialog, {
+          request: requests(shellState).changeAttributesRequest,
+          client: client,
+          onApply: dialogWiring.confirmChangeAttributes,
+          onCancel: () => {
+            setRequest(shellState, 'changeAttributesRequest', undefined);
+            m.redraw();
+          },
+        }),
+    },
+    {
+      id: 'EditImageMetadataDialog',
+      render: () =>
+        m(EditImageMetadataDialog, {
+          request: requests(shellState).editImageMetadataRequest,
+          onApply: dialogWiring.confirmEditImageMetadata,
+          onCancel: () => {
+            setRequest(shellState, 'editImageMetadataRequest', undefined);
+            m.redraw();
+          },
+        }),
+    },
+    {
+      id: 'SavePlaylistDialog',
+      render: () =>
+        m(SavePlaylistDialog, {
+          request: requests(shellState).savePlaylistRequest,
+          onConfirm: dialogWiring.confirmSavePlaylist,
+          onCancel: () => {
+            setRequest(shellState, 'savePlaylistRequest', undefined);
+          },
+        }),
+    },
+  ];
+}

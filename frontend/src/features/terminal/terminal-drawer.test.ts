@@ -1,8 +1,12 @@
 import m from 'mithril';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type {
+  TerminalAgentFilesClient,
+  TerminalClient,
+} from '../../api/client/file-manager-client';
+import { MockTerminalClient } from '../../api/client/mock-terminal-client';
 import type { FileApproval, LlmProfile } from '../../models';
 import type { TerminalAssistEvent } from './terminal-assist';
-import type { TerminalClient } from './terminal-client';
 import {
   folderLabel,
   handleTerminalKeyEvent,
@@ -50,14 +54,7 @@ describe('TerminalDrawer', () => {
   });
 
   it('renders a terminal location without mixing keyed and unkeyed children', () => {
-    const client: TerminalClient = {
-      open: vi.fn(async () => 'session-1'),
-      write: vi.fn(async () => undefined),
-      resize: vi.fn(async () => undefined),
-      close: vi.fn(async () => true),
-      assist: vi.fn(async () => ({ text: '' })),
-      assistClose: vi.fn(async () => undefined),
-    };
+    const client = new MockTerminalClient();
 
     expect(() =>
       m.mount(root, {
@@ -79,19 +76,13 @@ describe('TerminalDrawer', () => {
       vi.fn(() => ({ matches: false, addListener: vi.fn(), removeListener: vi.fn() })),
     );
     let resolveOpen: ((sessionId: string) => void) | undefined;
-    const client: TerminalClient = {
-      open: vi.fn(
-        () =>
-          new Promise<string>((resolve) => {
-            resolveOpen = resolve;
-          }),
-      ),
-      write: vi.fn(async () => undefined),
-      resize: vi.fn(async () => undefined),
-      close: vi.fn(async () => true),
-      assist: vi.fn(async () => ({ text: '' })),
-      assistClose: vi.fn(async () => undefined),
-    };
+    const client = new MockTerminalClient();
+    const open = vi.spyOn(client, 'open').mockImplementation(
+      () =>
+        new Promise<string>((resolve) => {
+          resolveOpen = resolve;
+        }),
+    );
     const location = { providerId: 'local', uri: 'file:///home' };
     m.mount(root, {
       view: () =>
@@ -107,7 +98,7 @@ describe('TerminalDrawer', () => {
     m.redraw.sync();
     m.redraw.sync();
 
-    expect(client.open).toHaveBeenCalledOnce();
+    expect(open).toHaveBeenCalledOnce();
     resolveOpen?.('session-1');
     vi.unstubAllGlobals();
   });
@@ -930,9 +921,7 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
   let write: ReturnType<typeof vi.fn<TerminalClient['write']>>;
   let assist: ReturnType<typeof vi.fn<TerminalClient['assist']>>;
   let assistClose: ReturnType<typeof vi.fn<TerminalClient['assistClose']>>;
-  let decideFileApproval: ReturnType<
-    typeof vi.fn<NonNullable<TerminalClient['decideFileApproval']>>
-  >;
+  let decideFileApproval: ReturnType<typeof vi.fn<TerminalAgentFilesClient['decideFileApproval']>>;
   /** Resolves when the person has answered the approval the running request waits for. */
   let answered: Promise<void>;
   let echo: ((event: { type: 'output'; data: number[] }) => void) | undefined;
@@ -999,7 +988,11 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
             close: vi.fn(async () => true),
             assist,
             assistClose,
+          },
+          agentFiles: {
             decideFileApproval,
+            listAgentCheckpoints: vi.fn(async () => []),
+            rewindAgentFiles: vi.fn(),
           },
           onToggle: vi.fn(),
           shellIntegration: 'disabled',
@@ -1035,7 +1028,7 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
     autoRunReadOnly = true;
     write = vi.fn<TerminalClient['write']>(async () => undefined);
     answered = new Promise<void>((resolve) => {
-      decideFileApproval = vi.fn<NonNullable<TerminalClient['decideFileApproval']>>(async () => {
+      decideFileApproval = vi.fn<TerminalAgentFilesClient['decideFileApproval']>(async () => {
         resolve();
         return true;
       });

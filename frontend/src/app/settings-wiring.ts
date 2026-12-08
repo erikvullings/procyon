@@ -5,6 +5,7 @@ import type { SemanticComponentStatus, Settings } from '../models';
 import { applyActiveTheme } from '../themes/apply-theme';
 /** Sets up the settingsWiring feature wiring and returns its functions. */
 import { perfEndAfterRender, perfStart } from '../utilities/perf';
+import { setUi, ui } from './panels';
 import type { ShellState } from './shell-state';
 
 /** The narrow cross-cutting surface settings/appearance wiring needs from the shell. */
@@ -30,7 +31,7 @@ export function createSettingsWiring(shellState: ShellState, core: SettingsCore)
   }
 
   function closeSettingsDialog(): void {
-    const wasOpen = shellState.settingsDialogOpen;
+    const wasOpen = ui(shellState).settingsDialogOpen;
     shellState.settingsController.closeSettingsDialog();
     if (wasOpen) settingsClosed();
   }
@@ -44,15 +45,15 @@ export function createSettingsWiring(shellState: ShellState, core: SettingsCore)
   }
 
   function openSettingsDialog(section: SettingsSection = 'appearance'): void {
-    shellState.settingsInitialSection = section;
+    setUi(shellState, 'settingsInitialSection', section);
     if (shellState.settingsDisclosureElement === undefined) return;
-    if (shellState.settingsDialogOpen) {
+    if (ui(shellState).settingsDialogOpen) {
       m.redraw();
       return;
     }
     const openStarted = perfStart();
     shellState.settingsDisclosureElement.open = true;
-    shellState.settingsDialogOpen = true;
+    setUi(shellState, 'settingsDialogOpen', true);
     m.redraw();
     perfEndAfterRender('settings-open', openStarted, { via: 'wiring', section });
   }
@@ -62,8 +63,8 @@ export function createSettingsWiring(shellState: ShellState, core: SettingsCore)
   }
 
   function handleSystemThemeChange(): void {
-    if (shellState.theme !== 'auto') return;
-    applyActiveTheme(shellState.theme);
+    if (ui(shellState).theme !== 'auto') return;
+    applyActiveTheme(ui(shellState).theme);
     shellState.settingsController.syncTauriWindowBackground();
     // Plugin icon fills are cached per surface, so they only re-resolve on a redraw.
     m.redraw();
@@ -71,18 +72,20 @@ export function createSettingsWiring(shellState: ShellState, core: SettingsCore)
 
   async function loadSettings(client: FileManagerClient): Promise<void> {
     await shellState.settingsController.loadSettings(client);
-    if (
-      shellState.currentSettings?.checkForUpdatesAutomatically !== true ||
-      !client.supportsAppUpdates
-    ) {
+    const settings = ui(shellState).currentSettings;
+    if (settings?.checkForUpdatesAutomatically !== true || !client.supportsAppUpdates) {
       return;
     }
     try {
-      shellState.availableAppUpdate = (
-        await client.checkForAppUpdate(undefined, {
-          includeBeta: shellState.currentSettings.checkForBetaUpdates,
-        })
-      ).update;
+      setUi(
+        shellState,
+        'availableAppUpdate',
+        (
+          await client.checkForAppUpdate(undefined, {
+            includeBeta: settings.checkForBetaUpdates,
+          })
+        ).update,
+      );
       m.redraw();
     } catch (error) {
       console.warn('Automatic application update check failed.', error);

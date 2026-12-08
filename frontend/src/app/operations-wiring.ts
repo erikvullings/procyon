@@ -19,6 +19,7 @@ import type {
   TabId,
   WorkspaceProjection,
 } from '../models';
+import { panels, setPanel, ui } from './panels';
 import {
   persistDismissedOperationIds,
   removeDiskUsageNodes,
@@ -38,13 +39,16 @@ export interface OperationsCore {
 /** Sets up the opsWiring feature wiring and returns its functions. */
 export function createOperationsWiring(state: ShellState, core: OperationsCore) {
   function rememberDismissedOperation(operationId: OperationId): void {
-    state.dismissedOperationIds.add(operationId);
-    persistDismissedOperationIds(state.dismissedOperationIds);
+    const dismissed = new Set(panels(state).dismissedOperationIds).add(operationId);
+    setPanel(state, 'dismissedOperationIds', dismissed);
+    persistDismissedOperationIds(dismissed);
   }
 
   function clearDismissedOperation(operationId: OperationId): void {
-    if (!state.dismissedOperationIds.delete(operationId)) return;
-    persistDismissedOperationIds(state.dismissedOperationIds);
+    const dismissed = new Set(panels(state).dismissedOperationIds);
+    if (!dismissed.delete(operationId)) return;
+    setPanel(state, 'dismissedOperationIds', dismissed);
+    persistDismissedOperationIds(dismissed);
   }
 
   function scheduleAutoDismiss(operationId: OperationId, delayMs: number): void {
@@ -54,9 +58,9 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
       operationId,
       setTimeout(() => {
         state.autoDismissTimers.delete(operationId);
-        const current = state.operations.byId[operationId];
+        const current = panels(state).operations.byId[operationId];
         if (current !== undefined && shouldAutoDismissOperation(current)) {
-          state.operations = dismissOperation(state.operations, operationId);
+          setPanel(state, 'operations', dismissOperation(panels(state).operations, operationId));
           m.redraw();
         }
       }, delayMs),
@@ -199,7 +203,7 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
     const key = tabKey(paneId, tabId);
     const existing = state.diskUsageByTab.get(key);
     existing?.abort.abort();
-    const currentWorkspace = state.workspace;
+    const currentWorkspace = ui(state).workspace;
     if (currentWorkspace === undefined) return;
     const abort = new AbortController();
     const scanId = crypto.randomUUID();
@@ -294,7 +298,7 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
 
   function openDiskUsage(): void {
     const active = core.activeDirectory();
-    const currentWorkspace = state.workspace;
+    const currentWorkspace = ui(state).workspace;
     const targetPaneId = currentWorkspace?.paneOrder.find(
       (candidate) => candidate !== active?.paneId,
     );
@@ -333,15 +337,16 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
     location: Location,
     preferredCursorName?: string,
   ): void {
-    const oppositePaneId = state.workspace?.paneOrder.find((candidate) => candidate !== paneId);
+    const oppositePaneId = ui(state).workspace?.paneOrder.find((candidate) => candidate !== paneId);
     if (oppositePaneId !== undefined)
       void state.navigation.navigate(oppositePaneId, location, preferredCursorName);
   }
 
   function removeOperationSourcesFromSearchResults(operation: Operation): void {
-    if (state.workspace === undefined || operation.sources.length === 0) return;
+    const currentWorkspace = ui(state).workspace;
+    if (currentWorkspace === undefined || operation.sources.length === 0) return;
     const sourceUris = new Set(operation.sources.map((source) => source.location.uri));
-    for (const pane of Object.values(state.workspace.panesById)) {
+    for (const pane of Object.values(currentWorkspace.panesById)) {
       for (const tabId of pane.tabOrder) {
         const tab = pane.tabsById[tabId];
         if (tab === undefined || !tab.location.uri.startsWith('search://')) continue;
@@ -400,7 +405,7 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
   }
 
   function setOperationCentreVisible(visible: boolean): void {
-    const previous = state.workspace;
+    const previous = ui(state).workspace;
     if (previous === undefined || previous.operationCentre.visible === visible) return;
     const preferences = {
       ...previous.operationCentre,
@@ -417,7 +422,7 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
       },
       core.replaceWorkspace,
     ).catch((error: unknown) => {
-      if (state.workspace?.revision === previous.revision) core.replaceWorkspace(previous);
+      if (ui(state).workspace?.revision === previous.revision) core.replaceWorkspace(previous);
       toast({
         html: workspaceErrorMessage(error, t('shell', 'operationCentreUpdateFailed')),
       });
@@ -434,7 +439,7 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
       .listInterruptedTransfers()
       .then(({ transfers }) => {
         if (state.removed) return;
-        state.interruptedTransfers = transfers;
+        setPanel(state, 'interruptedTransfers', transfers);
         if (announce && transfers.length > 0) {
           toast({ html: t('operation', 'interruptedToast') });
         }
@@ -444,23 +449,25 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
   }
 
   function withoutInterruptedTransfer(operationId: OperationId): readonly InterruptedTransfer[] {
-    return state.interruptedTransfers.filter((transfer) => transfer.operationId !== operationId);
+    return panels(state).interruptedTransfers.filter(
+      (transfer) => transfer.operationId !== operationId,
+    );
   }
 
   async function settleInterruptedTransfer(
     operationId: OperationId,
     act: () => Promise<unknown>,
   ): Promise<void> {
-    state.interruptedTransferBusyId = operationId;
-    state.interruptedTransferError = undefined;
+    setPanel(state, 'interruptedTransferBusyId', operationId);
+    setPanel(state, 'interruptedTransferError', undefined);
     try {
       await act();
-      state.interruptedTransfers = withoutInterruptedTransfer(operationId);
+      setPanel(state, 'interruptedTransfers', withoutInterruptedTransfer(operationId));
     } catch {
-      state.interruptedTransferError = t('operation', 'interruptedActionFailed');
+      setPanel(state, 'interruptedTransferError', t('operation', 'interruptedActionFailed'));
       loadInterruptedTransfers(false);
     } finally {
-      state.interruptedTransferBusyId = undefined;
+      setPanel(state, 'interruptedTransferBusyId', undefined);
       m.redraw();
     }
   }
@@ -468,7 +475,7 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
   function restartInterruptedTransfer(operationId: OperationId, resume = false): void {
     void settleInterruptedTransfer(operationId, async () => {
       const restarted = await state.client.restartInterruptedTransfer(operationId, { resume });
-      state.operations = mergeOperationHistory(state.operations, [restarted]);
+      setPanel(state, 'operations', mergeOperationHistory(panels(state).operations, [restarted]));
     });
   }
 
@@ -479,16 +486,16 @@ export function createOperationsWiring(state: ShellState, core: OperationsCore) 
   }
 
   function toggleOperationCentre(): void {
-    setOperationCentreVisible(state.workspace?.operationCentre.visible !== true);
+    setOperationCentreVisible(ui(state).workspace?.operationCentre.visible !== true);
   }
 
   function showAllOperations(): void {
     void state.client
       .listOperations()
       .then((listed) => {
-        state.dismissedOperationIds.clear();
-        persistDismissedOperationIds(state.dismissedOperationIds);
-        state.operations = mergeOperationHistory(state.operations, listed);
+        setPanel(state, 'dismissedOperationIds', new Set());
+        persistDismissedOperationIds(new Set());
+        setPanel(state, 'operations', mergeOperationHistory(panels(state).operations, listed));
         m.redraw();
       })
       .catch((error: unknown) => {

@@ -34,6 +34,7 @@ import type {
   ThinkingEffort,
   WorkspaceProjection,
 } from '../models';
+import { ui } from './panels';
 import { activeEditorOf, tabKey } from './shell-helpers';
 import type { ShellState } from './shell-state';
 
@@ -59,7 +60,7 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
 
   /** Opens a chat tab at the placement rule's pane and loads the workspace's conversations. */
   async function openChat(): Promise<void> {
-    const workspace = shellState.workspace;
+    const workspace = ui(shellState).workspace;
     if (workspace === undefined || shellState.chatOpening) return;
     const targetPaneId = chatPlacementPaneId(
       workspace.paneOrder,
@@ -474,11 +475,13 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
           ...(request.skill === undefined ? {} : { skill: request.skill }),
           ...(entry.thinking === undefined ? {} : { thinking: entry.thinking }),
           // Reading public pages is on unless the setting turns it off (task 0363).
-          ...((shellState.currentSettings?.assistantWebAccess ?? true) ? { allowWeb: true } : {}),
+          ...((ui(shellState).currentSettings?.assistantWebAccess ?? true)
+            ? { allowWeb: true }
+            : {}),
           // Creating and editing files in that folder, each after approval, follows the same
           // setting as the terminal assistant (task 0371).
           ...(toolsFolder !== undefined &&
-          (shellState.currentSettings?.terminalAllowFileWrites ?? true)
+          (ui(shellState).currentSettings?.terminalAllowFileWrites ?? true)
             ? {
                 allowFileWrites: true,
                 ...(entry.autoApprove === true ? { autoApprove: true } : {}),
@@ -780,7 +783,7 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
   /** The folder pane is the other pane of the workspace; its active tab supplies the listing. */
   function folderOf(key: string) {
     const entry = entryOf(key);
-    const workspace = shellState.workspace;
+    const workspace = ui(shellState).workspace;
     if (entry === undefined || workspace === undefined) return undefined;
     const folderPaneId: PaneId | undefined = chatFolderPaneId(workspace.paneOrder, entry.paneId);
     const folderPane = folderPaneId === undefined ? undefined : workspace.panesById[folderPaneId];

@@ -14,8 +14,10 @@ import type {
   Location,
   SaveGeneratedImageResponse,
 } from '../models';
+import { createInitialAppState } from '../state';
 import { createImageWiring, imageFailureKey, imageFailureReason } from './image-wiring';
 import type { ShellState } from './shell-state';
+import { appStateWithWorkspace } from './test-app-state';
 
 const batch: ImageBatch = {
   generationId: 'g1',
@@ -56,8 +58,7 @@ function fakeShell(client: Partial<FileManagerClient>): {
     client: client as FileManagerClient,
     imageByTab: new Map([[entry.key, entry]]),
     imageOpening: false,
-    imageGenerationAvailable: false,
-    imageGenerationChecked: false,
+    appState: createInitialAppState('mock'),
     directories: new Map(),
   } as unknown as ShellState;
   return { shell, entry };
@@ -890,10 +891,10 @@ describe('how hard the model works, and what it starts from', () => {
           { selectedEntryIds: cursorEntryId === undefined ? [] : [cursorEntryId], cursorEntryId },
         ],
       ]),
-      workspace: {
+      appState: appStateWithWorkspace({
         paneOrder: ['left', 'right'],
         panesById: { left: { activeTabId: 't1' }, right: { activeTabId: 't2' } },
-      },
+      }),
     } as unknown as ShellState;
     return { shell, entry };
   }
@@ -1054,7 +1055,7 @@ describe('how hard the model works, and what it starts from', () => {
     expect(wiring.imageRoleAvailable(), 'a named model is what makes the pane worth opening').toBe(
       true,
     );
-    expect(shell.imageGenerationChecked).toBe(true);
+    expect(shell.appState?.capabilities.imageGenerationChecked).toBe(true);
 
     // Clearing the role takes the tool away again rather than leaving a pane that cannot work.
     client.listLlmRoles = async () => ({ chat: null, embeddings: null, image: null });
@@ -1092,17 +1093,25 @@ describe('choosing where a picture lands', () => {
       directories: new Map(
         Object.entries(options.views ?? {}).map(([key, location]) => [key, { location }]),
       ),
-      workspace: {
-        paneOrder: ['left', 'right'],
-        panesById: {
-          left: { activeTabId: 't1', tabOrder: ['t0', 't1'] },
-          right: {
-            activeTabId: options.rightActive ?? 'r1',
-            tabOrder: options.rightTabs ?? ['r1'],
+      appState: appStateWithWorkspace(
+        {
+          paneOrder: ['left', 'right'],
+          panesById: {
+            left: { activeTabId: 't1', tabOrder: ['t0', 't1'] },
+            right: {
+              activeTabId: options.rightActive ?? 'r1',
+              tabOrder: options.rightTabs ?? ['r1'],
+            },
           },
         },
-      },
-      homeDirectory: options.homeDirectory,
+        {
+          ...createInitialAppState('mock'),
+          environment: {
+            ...createInitialAppState('mock').environment,
+            homeDirectory: options.homeDirectory,
+          },
+        },
+      ),
     } as unknown as ShellState;
     return { shell, entry };
   }
@@ -1159,14 +1168,14 @@ describe('choosing where a picture lands', () => {
           'third:x2': downloads, // the same folder in two tabs is offered once
         }).map(([key, location]) => [key, { location }]),
       ),
-      workspace: {
+      appState: appStateWithWorkspace({
         paneOrder: ['left', 'right', 'third'],
         panesById: {
           left: { activeTabId: 't1', tabOrder: ['t0', 't1'] },
           right: { activeTabId: 'r1', tabOrder: ['r1'] },
           third: { activeTabId: 'x1', tabOrder: ['x1', 'x2'] },
         },
-      },
+      }),
     } as unknown as ShellState;
     const wiring = createImageWiring(shell, { replaceWorkspace: vi.fn() });
 

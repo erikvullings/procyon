@@ -4,7 +4,9 @@ import type { NotesClient } from './notes-client';
 import type { OperationClient } from './operation-client';
 import type { PluginClient } from './plugin-client';
 import type { SemanticClient } from './semantic-client';
+import type { TerminalClient } from './terminal-client';
 import type { ToolbarLayoutClient } from './toolbar-layout-client';
+import type { WindowHostClient } from './window-host-client';
 import type { WorkspaceClient } from './workspace-client';
 
 export type {
@@ -19,7 +21,9 @@ export type { NotesClient } from './notes-client';
 export type { OperationClient } from './operation-client';
 export type { PluginClient } from './plugin-client';
 export type { SemanticClient } from './semantic-client';
+export type { TerminalAgentFilesClient, TerminalClient, TerminalEvent } from './terminal-client';
 export type { ToolbarLayoutClient } from './toolbar-layout-client';
+export type { WindowHostClient } from './window-host-client';
 export type { WorkspaceClient } from './workspace-client';
 
 /**
@@ -30,8 +34,9 @@ export type { WorkspaceClient } from './workspace-client';
  * It is a **composite**: the capability sub-interfaces ({@link ConnectionClient},
  * {@link WorkspaceClient}, {@link OperationClient}, {@link SemanticClient}, {@link PluginClient})
  * partition the surface by domain so new callers import only the focused sub-interface they need,
- * rather than learning all 200+ methods. Adapters implement the composite; `createFileManagerClient`
- * assembles each adapter's sub-clients into it.
+ * rather than learning all 200+ methods. Adapters implement the composite: the HTTP and Tauri
+ * adapters as one class each, the mock adapter by composing per-capability mock clients with
+ * `delegateMethods` (`compose-clients.ts`). `createFileManagerClient` only selects the adapter.
  */
 export interface FileManagerClient
   extends ConnectionClient,
@@ -41,5 +46,9 @@ export interface FileManagerClient
     PluginClient,
     NotesClient,
     ToolbarLayoutClient {
+  /** The host window (title, chrome, native menu, controls, full screen); see {@link WindowHostClient}. */
+  readonly windowHost: WindowHostClient;
+  /** The embedded terminal and its assistant; see {@link TerminalClient}. */
+  readonly terminal: TerminalClient;
   manageWatchedFolders(request: OrganizerRequest): Promise<OrganizerResponse>;
 }

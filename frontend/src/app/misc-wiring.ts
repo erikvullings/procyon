@@ -6,13 +6,13 @@ import { t } from '../i18n';
 import { type FunctionKeyModifiers, hasFunctionKeyLayerModifier } from '../keybindings/dispatcher';
 import type { Location, PaneId } from '../models';
 import { applyAppPatches, clipboardPatch } from '../state';
+import { ui } from './panels';
 import {
   activeEditorOf,
   labelWithShortcut as formatLabelWithShortcut,
   displayShortcut as formatShortcutForPlatform,
   tabKey,
 } from './shell-helpers';
-
 /** Sets up the miscWiring feature wiring and returns its functions. */
 import type { ShellState } from './shell-state';
 
@@ -64,8 +64,8 @@ export function createMiscWiring(shellState: ShellState, core: MiscCore) {
     paneElement?.dispatchEvent(
       new KeyboardEvent('keydown', {
         key,
-        ctrlKey: primary && shellState.platform !== 'macos',
-        metaKey: primary && shellState.platform === 'macos',
+        ctrlKey: primary && ui(shellState).platform !== 'macos',
+        metaKey: primary && ui(shellState).platform === 'macos',
         altKey: parts.includes('ALT'),
         shiftKey: parts.includes('SHIFT'),
         bubbles: true,
@@ -75,7 +75,7 @@ export function createMiscWiring(shellState: ShellState, core: MiscCore) {
 
   function updateFunctionKeyModifiers(event: KeyboardEvent): void {
     const next: FunctionKeyModifiers = {
-      primary: hasFunctionKeyLayerModifier(event, shellState.platform),
+      primary: hasFunctionKeyLayerModifier(event, ui(shellState).platform),
       alt: event.altKey,
       shift: event.shiftKey,
     };
@@ -106,17 +106,18 @@ export function createMiscWiring(shellState: ShellState, core: MiscCore) {
   }
 
   function displayShortcut(shortcut: string): string {
-    return formatShortcutForPlatform(shortcut, shellState.platform);
+    return formatShortcutForPlatform(shortcut, ui(shellState).platform);
   }
 
   function labelWithShortcut(label: string, shortcut: string | undefined): string {
-    return formatLabelWithShortcut(label, shortcut, shellState.platform);
+    return formatLabelWithShortcut(label, shortcut, ui(shellState).platform);
   }
 
   function openViewerPaneId(): PaneId | undefined {
-    if (shellState.workspace === undefined) return undefined;
-    for (const paneId of shellState.workspace.paneOrder) {
-      const tabId = shellState.workspace.panesById[paneId]?.activeTabId;
+    const currentWorkspace = ui(shellState).workspace;
+    if (currentWorkspace === undefined) return undefined;
+    for (const paneId of currentWorkspace.paneOrder) {
+      const tabId = currentWorkspace.panesById[paneId]?.activeTabId;
       if (tabId !== undefined && shellState.viewerByTab.get(tabKey(paneId, tabId)) !== undefined) {
         return paneId;
       }
@@ -134,7 +135,7 @@ export function createMiscWiring(shellState: ShellState, core: MiscCore) {
 
   /** The first pane whose active tab is an editor, so Tab can move focus into it. */
   function openEditorPaneId(): PaneId | undefined {
-    const workspace = shellState.workspace;
+    const workspace = ui(shellState).workspace;
     if (workspace === undefined) return undefined;
     return workspace.paneOrder.find(
       (paneId) => activeEditorOf(workspace, shellState.editorByTab, paneId) !== undefined,

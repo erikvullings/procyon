@@ -268,10 +268,11 @@ describe('MockFileManagerClient API', () => {
   it('sets document.title and exposes no native window chrome', async () => {
     const client = new MockFileManagerClient();
 
-    await client.setWindowTitle('Mock — Procyon');
+    await client.windowHost.setWindowTitle('Mock — Procyon');
 
     expect(document.title).toBe('Mock — Procyon');
-    expect('setWindowChrome' in client).toBe(false);
+    expect(client.windowHost.hasNativeWindow).toBe(false);
+    expect(client.windowHost.windowTitles).toEqual(['Mock — Procyon']);
   });
 
   it('returns deterministic native icon bytes only for configured extensions', async () => {
