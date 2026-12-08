@@ -9207,6 +9207,48 @@
         }
       }
     },
+    "/api/v1/semantic/library/roots/{rootId}/rescan": {
+      "post": {
+        "summary": "Re-reads an enrolled folder and re-runs its indexing in the background.",
+        "description": "Answers 204 whether or not this server indexes on its own: an unmanaged server records nothing\nnew, since only a host that owns the worker feeds enrolled folders to it.",
+        "operationId": "rescanSemanticRoot",
+        "parameters": [
+          {
+            "name": "rootId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The rescan was accepted"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SemanticLibraryErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SemanticLibraryErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/semantic/library/status": {
       "get": {
         "operationId": "getSemanticLibraryStatus",

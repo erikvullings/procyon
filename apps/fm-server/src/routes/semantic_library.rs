@@ -1,7 +1,8 @@
 //! Thin REST adapter for semantic-library enrolment and consent.
 
 use axum::Json;
-use axum::extract::{Extension, State};
+use axum::extract::{Extension, Path, State};
+use axum::http::StatusCode;
 use fm_transport_dto::{
     ConfirmSemanticEnrolmentRequestDto, ConfirmSemanticExclusionRequestDto,
     GetSemanticFolderStatusRequestDto, PlanSemanticExclusionRequestDto,
@@ -326,5 +327,33 @@ pub(crate) async fn update_semantic_eligibility_overrides(
         .update_semantic_eligibility_overrides(state.semantic_access(), request)
         .await
         .map(Json)
+        .map_err(|error| SemanticLibraryApiError::new(error, extract_request_id(&request_id)))
+}
+
+/// Re-reads an enrolled folder and re-runs its indexing in the background.
+///
+/// Answers 204 whether or not this server indexes on its own: an unmanaged server records nothing
+/// new, since only a host that owns the worker feeds enrolled folders to it.
+#[utoipa::path(
+    post,
+    path = "/api/v1/semantic/library/roots/{rootId}/rescan",
+    operation_id = "rescanSemanticRoot",
+    params(("rootId" = String, Path)),
+    responses(
+        (status = 204, description = "The rescan was accepted"),
+        (status = 400, body = SemanticLibraryErrorDto),
+        (status = 403, body = SemanticLibraryErrorDto)
+    )
+)]
+pub(crate) async fn rescan_semantic_root(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Path(root_id): Path<String>,
+) -> Result<StatusCode, SemanticLibraryApiError> {
+    state
+        .service
+        .rescan_semantic_root(state.semantic_access(), &root_id)
+        .await
+        .map(|()| StatusCode::NO_CONTENT)
         .map_err(|error| SemanticLibraryApiError::new(error, extract_request_id(&request_id)))
 }

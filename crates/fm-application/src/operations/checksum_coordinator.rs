@@ -163,7 +163,7 @@ impl ChecksumCoordinator {
         offset: u64,
         limit: u16,
     ) -> Result<ChecksumPageDto, ApplicationError> {
-        let limit = limit.clamp(1, 500);
+        let limit = crate::files::job_registry::clamp_page_limit(limit);
         let page = self
             .checksum_store
             .page(
@@ -426,7 +426,7 @@ impl ChecksumCoordinator {
         offset: u64,
         limit: u16,
     ) -> Result<DuplicatePageDto, ApplicationError> {
-        let limit = limit.clamp(1, 500);
+        let limit = crate::files::job_registry::clamp_page_limit(limit);
         let page = self
             .duplicate_store
             .page(

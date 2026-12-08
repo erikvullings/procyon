@@ -7,9 +7,8 @@
 //!
 //! The pure grouping lives in [`group_music`] so it can be tested without a filesystem.
 
-use crate::rejection::{Rejection, reason};
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::Arc;
 
 use fm_checksum::{DuplicateCandidate, DuplicateOptions, collect_candidates, find_duplicates};
 use fm_domain::Location;
@@ -21,10 +20,10 @@ use fm_transport_dto::{
 };
 use fm_vfs::ProviderRegistry;
 use futures::StreamExt;
-use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::error::ApplicationError;
+use crate::files::job_registry::{Job, JobRegistry, JobState, require_roots};
 
 /// Playing times this close (seconds) count as the same recording.
 pub(crate) const DURATION_TOLERANCE_SECONDS: f64 = 3.0;
@@ -190,22 +189,24 @@ struct ScanState {
     cancelled: bool,
 }
 
-struct ScanHandle {
-    roots: Vec<Location>,
-    cancellation: CancellationToken,
-    state: Mutex<ScanState>,
-}
+impl JobState for ScanState {
+    type Item = MusicDuplicateGroupDto;
 
-impl ScanHandle {
-    fn update(&self, change: impl FnOnce(&mut ScanState)) {
-        change(&mut self.state.lock().unwrap_or_else(PoisonError::into_inner));
+    fn items(&self) -> &[MusicDuplicateGroupDto] {
+        &self.groups
+    }
+
+    fn is_finished(&self) -> bool {
+        self.complete
     }
 }
+
+type ScanHandle = Job<Vec<Location>, ScanState>;
 
 /// Owns running and finished music duplicate scans.
 #[derive(Default)]
 pub(crate) struct MusicDuplicateCoordinator {
-    scans: Mutex<HashMap<Uuid, Arc<ScanHandle>>>,
+    scans: JobRegistry<Vec<Location>, ScanState>,
 }
 
 fn file_dto(file: &MusicFile) -> MusicDuplicateFileDto {
@@ -253,9 +254,9 @@ fn is_audio(location: &Location) -> bool {
 }
 
 async fn run_scan(handle: Arc<ScanHandle>, providers: ProviderRegistry, show_hidden: bool) {
-    let cancellation = handle.cancellation.clone();
+    let cancellation = handle.cancellation().clone();
     let candidates: Vec<DuplicateCandidate> =
-        collect_candidates(&providers, &handle.roots, show_hidden, &cancellation)
+        collect_candidates(&providers, handle.params(), show_hidden, &cancellation)
             .await
             .into_iter()
             .filter(|candidate| is_audio(&candidate.entry.location))
@@ -361,47 +362,27 @@ impl MusicDuplicateCoordinator {
         providers: ProviderRegistry,
         request: StartMusicDuplicateScanRequestDto,
     ) -> Result<StartMusicDuplicateScanResponseDto, ApplicationError> {
-        if request.roots.is_empty() {
-            return Err(ApplicationError::from(Rejection::new(
-                reason::ROOT_REQUIRED,
-                "at least one root must be supplied",
-            )));
-        }
-        let scan_id = Uuid::new_v4();
-        let handle = Arc::new(ScanHandle {
-            roots: request.roots.into_iter().map(Into::into).collect(),
-            cancellation: CancellationToken::new(),
-            state: Mutex::new(ScanState {
-                phase: MusicDuplicateScanPhaseDto::Listing,
-                files_found: 0,
-                files_processed: 0,
-                unreadable_tags: 0,
-                groups: Vec::new(),
-                complete: false,
-                cancelled: false,
-            }),
+        require_roots(&request.roots)?;
+        let roots: Vec<Location> = request.roots.into_iter().map(Into::into).collect();
+        let state = ScanState {
+            phase: MusicDuplicateScanPhaseDto::Listing,
+            files_found: 0,
+            files_processed: 0,
+            unreadable_tags: 0,
+            groups: Vec::new(),
+            complete: false,
+            cancelled: false,
+        };
+        let show_hidden = request.show_hidden;
+        let scan_id = self.scans.start(roots, state, move |handle| {
+            run_scan(handle, providers, show_hidden)
         });
-        self.scans
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .insert(scan_id, Arc::clone(&handle));
-        tokio::spawn(run_scan(handle, providers, request.show_hidden));
         Ok(StartMusicDuplicateScanResponseDto { scan_id })
-    }
-
-    fn handle(&self, scan_id: Uuid) -> Result<Arc<ScanHandle>, ApplicationError> {
-        self.scans
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .get(&scan_id)
-            .cloned()
-            .ok_or(ApplicationError::NotFound)
     }
 
     /// Requests prompt cancellation of a running scan.
     pub(crate) fn cancel(&self, scan_id: Uuid) -> Result<(), ApplicationError> {
-        self.handle(scan_id)?.cancellation.cancel();
-        Ok(())
+        self.scans.cancel(scan_id)
     }
 
     /// A bounded page of a scan's groups plus its progress.
@@ -411,28 +392,24 @@ impl MusicDuplicateCoordinator {
         offset: u64,
         limit: u16,
     ) -> Result<MusicDuplicatePageDto, ApplicationError> {
-        let handle = self.handle(scan_id)?;
-        let limit = limit.clamp(1, 500);
-        let state = handle.state.lock().unwrap_or_else(PoisonError::into_inner);
-        let start = usize::try_from(offset)
-            .unwrap_or(usize::MAX)
-            .min(state.groups.len());
-        let end = (start + usize::from(limit)).min(state.groups.len());
-        Ok(MusicDuplicatePageDto {
-            scan_id,
-            roots: handle.roots.iter().cloned().map(Into::into).collect(),
-            phase: state.phase,
-            files_found: state.files_found,
-            files_processed: state.files_processed,
-            unreadable_tags: state.unreadable_tags,
-            offset,
-            limit,
-            total: state.groups.len() as u64,
-            groups: state.groups[start..end].to_vec(),
-            is_complete: state.complete,
-            is_cancelled: state.cancelled,
-            has_more: end < state.groups.len(),
-        })
+        self.scans
+            .page(scan_id, offset, limit, |roots, state, window| {
+                MusicDuplicatePageDto {
+                    scan_id,
+                    roots: roots.iter().cloned().map(Into::into).collect(),
+                    phase: state.phase,
+                    files_found: state.files_found,
+                    files_processed: state.files_processed,
+                    unreadable_tags: state.unreadable_tags,
+                    offset: window.offset,
+                    limit: window.limit,
+                    total: window.total,
+                    groups: window.items,
+                    is_complete: state.complete,
+                    is_cancelled: state.cancelled,
+                    has_more: window.has_more,
+                }
+            })
     }
 }
 

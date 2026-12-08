@@ -233,6 +233,8 @@ pub struct FileManagerService {
     knowledge: KnowledgeService,
     knowledge_release: KnowledgeReleaseAccess,
     rag: RagCoordinator,
+    rag_operations: crate::semantic_host::rag_operations::RagOperations,
+    semantic_indexing_policy: crate::SemanticIndexingPolicy,
     vocabularies: crate::semantic_vocabulary::VocabularyCatalog,
     pptx_preview: PptxPreviewService,
     structured_view: StructuredViewService,
@@ -428,6 +430,8 @@ impl FileManagerService {
             )),
             rag: RagCoordinator::new(Arc::new(UnavailableRagRetrievalCapability))
                 .with_conversation_path(settings_directory.join("rag-conversations.json")),
+            rag_operations: crate::semantic_host::rag_operations::RagOperations::default(),
+            semantic_indexing_policy: crate::SemanticIndexingPolicy::default(),
             knowledge: KnowledgeService::new(Arc::new(UnavailableKnowledgeRetrievalCapability)),
             knowledge_release: KnowledgeReleaseAccess::from_build(),
             vocabularies: crate::semantic_vocabulary::VocabularyCatalog::in_directory(

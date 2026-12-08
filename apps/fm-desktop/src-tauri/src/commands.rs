@@ -9,7 +9,6 @@ use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::utils::config::WindowConfig;
 use tauri::{AppHandle, Manager, Runtime, State, Window};
-use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use fm_application::semantic_component_mapping::semantic_component_error_to_dto;
@@ -984,7 +983,10 @@ pub(crate) async fn get_semantic_gemma_library_setup(
     state: State<'_, AppState>,
 ) -> Result<Option<GemmaLibrarySetup>, SemanticLibraryErrorDto> {
     let last_worker_device = last_gemma_worker_device(
-        state.semantic_reindex_pending_marker.as_deref(),
+        state
+            .service
+            .semantic_indexing_policy()
+            .reindex_pending_marker(),
     )
     .map_err(|error| {
         tracing::error!(%error, "Gemma worker backend status could not be read");
@@ -1062,45 +1064,11 @@ pub(crate) async fn accept_semantic_component_installation_offer(
     state: State<'_, AppState>,
     request: AcceptSemanticInstallationOfferRequestDto,
 ) -> Result<SemanticInstallReceiptDto, SemanticComponentErrorDto> {
-    let previous_model = state
-        .service
-        .semantic_component_status()
-        .await
-        .map_err(semantic_component_error)?
-        .active_model()
-        .cloned();
-    let receipt = state
+    state
         .service
         .accept_semantic_component_installation_offer(request)
         .await
-        .map_err(semantic_component_error)?;
-    let active_model = state
-        .service
-        .semantic_component_status()
-        .await
-        .map_err(semantic_component_error)?
-        .active_model()
-        .cloned();
-    if state.semantic_managed_components
-        && model_changed_after_install(&previous_model, &active_model)
-    {
-        if let Some(marker) = state.semantic_reindex_pending_marker.as_deref() {
-            persist_semantic_reindex_pending(marker)?;
-        }
-        reindex_enrolled_roots_for_the_new_model(
-            Arc::clone(&state.service),
-            state.semantic_reindex_pending_marker.as_deref(),
-        )
-        .await;
-    }
-    Ok(receipt)
-}
-
-fn model_changed_after_install(
-    previous: &Option<fm_application::semantic_components::SemanticModelSelection>,
-    active: &Option<fm_application::semantic_components::SemanticModelSelection>,
-) -> bool {
-    active.is_some() && previous != active
+        .map_err(semantic_component_error)
 }
 
 /// Pauses semantic indexing without uninstalling components.
@@ -1250,148 +1218,11 @@ pub(crate) async fn complete_semantic_component_model_migration(
     state: State<'_, AppState>,
     request: CompleteSemanticModelMigrationRequestDto,
 ) -> Result<SemanticModelSelectionDto, SemanticComponentErrorDto> {
-    if let Some(marker) = state.semantic_reindex_pending_marker.as_deref() {
-        persist_semantic_reindex_pending(marker)?;
-    }
-    let selection = state
+    state
         .service
         .complete_semantic_component_model_migration(request)
         .await
-        .map_err(semantic_component_error)?;
-    if state.semantic_managed_components {
-        reindex_enrolled_roots_for_the_new_model(
-            Arc::clone(&state.service),
-            state.semantic_reindex_pending_marker.as_deref(),
-        )
-        .await;
-    }
-    Ok(selection)
-}
-
-/// Feeds every enrolled root to the model that was just activated.
-///
-/// The newly activated model owns its own empty index, so without this the
-/// library would report enrolled roots that no longer answer any query.
-/// Activation is already durable here: failures are logged with the same
-/// visibility as post-enrolment indexing rather than undone.
-async fn reindex_enrolled_roots_for_the_new_model(
-    service: Arc<fm_application::FileManagerService>,
-    pending_marker: Option<&Path>,
-) {
-    let report = service
-        .semantic_reindex_after_model_change(
-            &desktop_semantic_access(),
-            MODEL_CHANGE_WORKER_SHUTDOWN_GRACE,
-            tokio_util::sync::CancellationToken::new(),
-        )
-        .await;
-    if let Some(failure) = &report.restart_failure {
-        tracing::error!(
-            error = %failure,
-            "semantic developer worker holding the previous model could not be stopped"
-        );
-    }
-    for root in &report.unavailable_roots {
-        tracing::warn!(
-            root_id = %root,
-            "semantic developer reindex skipped an unreachable enrolled root after the model change"
-        );
-    }
-    for failure in &report.failures {
-        tracing::error!(
-            root_id = %failure.root_id,
-            error = %failure.reason,
-            "semantic developer reindex failed after the model change"
-        );
-    }
-    if report.failed_occurrences > 0 {
-        tracing::error!(
-            failed_occurrences = report.failed_occurrences,
-            "semantic model reindex left documents unsearchable"
-        );
-    }
-    if report.is_complete() {
-        if let Some(marker) = pending_marker
-            && let Err(error) = std::fs::remove_file(marker)
-        {
-            tracing::error!(
-                path = %marker.display(),
-                error = %error,
-                "semantic model reindex completed but its pending marker could not be cleared"
-            );
-            return;
-        }
-        tracing::info!(
-            roots = report.reindexed_roots.len(),
-            occurrences = report.ingested_occurrences,
-            failed_occurrences = report.failed_occurrences,
-            "semantic developer reindex rebuilt enrolled roots for the newly active model"
-        );
-    }
-}
-
-pub(crate) async fn resume_pending_semantic_model_reindex(
-    service: Arc<fm_application::FileManagerService>,
-    marker: PathBuf,
-) {
-    reindex_enrolled_roots_for_the_new_model(service, Some(&marker)).await;
-}
-
-pub(crate) async fn reconcile_semantic_library_on_startup(
-    service: Arc<fm_application::FileManagerService>,
-) {
-    let report = service
-        .semantic_reconcile_all_enrolled_roots(
-            &desktop_semantic_access(),
-            tokio_util::sync::CancellationToken::new(),
-        )
-        .await;
-    for root in &report.unavailable_roots {
-        tracing::warn!(
-            root_id = %root,
-            "semantic startup reconciliation skipped an unreachable enrolled root"
-        );
-    }
-    for failure in &report.failures {
-        tracing::error!(
-            root_id = %failure.root_id,
-            error = %failure.reason,
-            "semantic startup reconciliation failed"
-        );
-    }
-    if report.failed_occurrences > 0 {
-        tracing::error!(
-            failed_occurrences = report.failed_occurrences,
-            "semantic startup reconciliation left documents unsearchable"
-        );
-    }
-    if report.is_complete() {
-        tracing::info!(
-            roots = report.reindexed_roots.len(),
-            occurrences = report.ingested_occurrences,
-            failed_occurrences = report.failed_occurrences,
-            unreadable_files = report.unreadable_files,
-            unreadable_directories = report.unreadable_directories,
-            "semantic startup reconciliation completed"
-        );
-    }
-}
-
-fn persist_semantic_reindex_pending(marker: &Path) -> Result<(), SemanticComponentErrorDto> {
-    if let Some(parent) = marker.parent() {
-        std::fs::create_dir_all(parent).map_err(semantic_reindex_marker_error)?;
-    }
-    let generation = format!("{}\n", Uuid::new_v4());
-    std::fs::write(marker, generation).map_err(semantic_reindex_marker_error)
-}
-
-fn semantic_reindex_marker_error(error: std::io::Error) -> SemanticComponentErrorDto {
-    SemanticComponentErrorDto {
-        code: fm_transport_dto::SemanticComponentErrorCodeDto::Filesystem,
-        message: format!("semantic model reindex state could not be persisted: {error}"),
-        request_id: Uuid::new_v4(),
-        details: None,
-    }
+        .map_err(semantic_component_error)
 }
 
 fn semantic_library_error(
@@ -1405,9 +1236,6 @@ fn semantic_library_error(
 /// A Tauri command already runs as the signed-in local user of this device, so
 /// the host itself is the principal. Nothing in the invoke payload contributes
 /// to it.
-/// Bounded grace given to the previously active worker before reindexing.
-const MODEL_CHANGE_WORKER_SHUTDOWN_GRACE: std::time::Duration = std::time::Duration::from_secs(10);
-
 const fn desktop_semantic_access() -> fm_application::semantic_library::SemanticAccessContext {
     fm_application::semantic_library::SemanticAccessContext::Host
 }
@@ -1550,44 +1378,11 @@ pub(crate) async fn confirm_semantic_enrolment(
     state: State<'_, AppState>,
     request: ConfirmSemanticEnrolmentRequestDto,
 ) -> Result<SemanticLibraryStatusDto, SemanticLibraryErrorDto> {
-    let location = request.location.clone();
-    let status = state
+    state
         .service
         .confirm_semantic_enrolment(&desktop_semantic_access(), request)
         .await
-        .map_err(semantic_library_error)?;
-    if !state.semantic_managed_components {
-        return Ok(status);
-    }
-    let Some(root_id) = status
-        .roots
-        .iter()
-        .find(|root| root.location == location)
-        .and_then(|root| root.id.parse().ok())
-    else {
-        tracing::error!(
-            "semantic developer indexing could not resolve the newly enrolled root identity"
-        );
-        return Ok(status);
-    };
-    let service = Arc::clone(&state.service);
-    tauri::async_runtime::spawn(async move {
-        if let Err(error) = service
-            .semantic_reconcile_enrolled_root(
-                &desktop_semantic_access(),
-                root_id,
-                tokio_util::sync::CancellationToken::new(),
-            )
-            .await
-        {
-            tracing::error!(
-                root_id = %root_id,
-                error = %error,
-                "semantic indexing failed after including a folder"
-            );
-        }
-    });
-    Ok(status)
+        .map_err(semantic_library_error)
 }
 
 /// Re-reads an enrolled folder and re-runs its indexing, so files that failed to index or now
@@ -1597,31 +1392,11 @@ pub(crate) async fn rescan_semantic_root(
     state: State<'_, AppState>,
     root_id: String,
 ) -> Result<(), SemanticLibraryErrorDto> {
-    let Some(root_id) = root_id.parse().ok() else {
-        return Err(semantic_library_error(
-            fm_application::semantic_library::SemanticLibraryError::InvalidRequest,
-        ));
-    };
-    if state.semantic_managed_components {
-        let service = Arc::clone(&state.service);
-        tauri::async_runtime::spawn(async move {
-            if let Err(error) = service
-                .semantic_reconcile_enrolled_root(
-                    &desktop_semantic_access(),
-                    root_id,
-                    tokio_util::sync::CancellationToken::new(),
-                )
-                .await
-            {
-                tracing::error!(
-                    root_id = %root_id,
-                    error = %error,
-                    "semantic rescan of an enrolled folder failed"
-                );
-            }
-        });
-    }
-    Ok(())
+    state
+        .service
+        .rescan_semantic_root(&desktop_semantic_access(), &root_id)
+        .await
+        .map_err(semantic_library_error)
 }
 
 /// Accepts the indexing failures listed for an enrolled folder so they disappear.
@@ -1723,35 +1498,11 @@ pub(crate) async fn update_semantic_root_workspaces(
     state: State<'_, AppState>,
     request: UpdateSemanticRootWorkspacesRequestDto,
 ) -> Result<SemanticLibraryStatusDto, SemanticLibraryErrorDto> {
-    let root_id = request.root_id.parse().ok();
-    let status = state
+    state
         .service
         .update_semantic_root_workspaces(&desktop_semantic_access(), request)
         .await
-        .map_err(semantic_library_error)?;
-    if state.semantic_managed_components
-        && let Some(root_id) = root_id
-    {
-        // Workspaces that gained the root need their own index of it.
-        let service = Arc::clone(&state.service);
-        tauri::async_runtime::spawn(async move {
-            if let Err(error) = service
-                .semantic_reconcile_enrolled_root(
-                    &desktop_semantic_access(),
-                    root_id,
-                    tokio_util::sync::CancellationToken::new(),
-                )
-                .await
-            {
-                tracing::error!(
-                    root_id = %root_id,
-                    error = %error,
-                    "semantic indexing failed after changing a folder's workspaces"
-                );
-            }
-        });
-    }
-    Ok(status)
+        .map_err(semantic_library_error)
 }
 
 /// Lists OS-managed filesystem locations through the shared application service.
@@ -4543,27 +4294,11 @@ pub(crate) async fn preview_rag(
     request: fm_transport_dto::PreviewRagRequestDto,
     operation_id: Uuid,
 ) -> Result<fm_transport_dto::RagPreviewDto, ApplicationErrorDto> {
-    let cancellation = CancellationToken::new();
-    let cancelled_before_registration = state
-        .rag_cancellations
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .insert(operation_id, Some(cancellation.clone()))
-        .is_some_and(|registered| registered.is_none());
-    if cancelled_before_registration {
-        cancellation.cancel();
-    }
-    let result = state
-        .service
-        .preview_rag_with_cancellation(&desktop_semantic_access(), request, &cancellation)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()));
     state
-        .rag_cancellations
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .remove(&operation_id);
-    result
+        .service
+        .preview_rag_operation(&desktop_semantic_access(), request, operation_id)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 
 /// Generates one read-only grounded answer.
@@ -4573,42 +4308,17 @@ pub(crate) async fn generate_rag_answer(
     request: fm_transport_dto::GenerateRagAnswerRequestDto,
     operation_id: Uuid,
 ) -> Result<fm_transport_dto::GenerateRagAnswerResponseDto, ApplicationErrorDto> {
-    let cancellation = CancellationToken::new();
-    let cancelled_before_registration = state
-        .rag_cancellations
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .insert(operation_id, Some(cancellation.clone()))
-        .is_some_and(|registered| registered.is_none());
-    if cancelled_before_registration {
-        cancellation.cancel();
-    }
-    let result = state
-        .service
-        .generate_rag_answer_with_cancellation(&desktop_semantic_access(), request, &cancellation)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()));
     state
-        .rag_cancellations
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .remove(&operation_id);
-    result
+        .service
+        .generate_rag_answer_operation(&desktop_semantic_access(), request, operation_id)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 
 /// Cancels a running grounded Ask preview or generation operation.
 #[tauri::command]
 pub(crate) fn cancel_rag(state: State<'_, AppState>, operation_id: Uuid) {
-    let mut registry = state
-        .rag_cancellations
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    if let Some(Some(cancellation)) = registry.get(&operation_id) {
-        cancellation.cancel();
-    }
-    if registry.contains_key(&operation_id) || registry.len() < 256 {
-        registry.insert(operation_id, None);
-    }
+    state.service.cancel_rag_operation(operation_id);
 }
 
 /// Persists one server-authored ephemeral Ask conversation.
@@ -5094,23 +4804,9 @@ fn reload_focused_webview<R: Runtime>(app: &AppHandle<R>) {
 mod tests {
     use std::sync::Mutex;
 
-    use fm_application::semantic_components::{
-        SemanticModelIdentity, SemanticModelSelection, SemanticProfile,
-    };
     use tauri::ipc::InvokeResponseBody;
 
     use super::*;
-
-    #[test]
-    fn installing_a_new_active_model_restarts_the_cached_worker() {
-        let gemma = Some(SemanticModelSelection::new(
-            SemanticProfile::EmbeddingGemma2,
-            SemanticModelIdentity::new("google-embeddinggemma-2", "pinned-revision"),
-        ));
-        assert!(model_changed_after_install(&None, &gemma));
-        assert!(!model_changed_after_install(&gemma, &gemma));
-        assert!(!model_changed_after_install(&gemma, &None));
-    }
 
     #[test]
     fn worker_device_comes_from_the_observed_backend_not_the_platform() {

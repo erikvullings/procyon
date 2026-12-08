@@ -11,15 +11,17 @@ use fm_transport_dto::{
     OpenDocxPreviewResponseDto, ReadDocxPreviewResourceRequestDto,
     ReadDocxPreviewResourceResponseDto,
 };
-use fm_vfs::{EntryRef, FileSystemProvider, ProviderCapabilities, ProviderRegistry};
+use fm_vfs::{EntryRef, ProviderCapabilities, ProviderRegistry};
 use quick_xml::events::Event;
 use tokio::io::AsyncReadExt;
-use tokio::sync::{OwnedSemaphorePermit, RwLock, Semaphore};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::ApplicationError;
 use crate::files::file_editor::read_stream_error;
+use crate::media::viewer_session::{
+    CancelGuard, SessionSlot, SourceBinding, ViewerSession, ViewerSessions, source_revision,
+};
 
 pub(crate) const MAX_DOCX_SOURCE_BYTES: u64 = 32 * 1024 * 1024;
 pub(crate) const MAX_DOCX_EXPANDED_BYTES: u64 = 128 * 1024 * 1024;
@@ -50,12 +52,15 @@ struct RetainedResource {
 }
 
 struct Session {
-    provider: Arc<dyn FileSystemProvider>,
-    entry: EntryRef,
-    revision: String,
-    cancellation: CancellationToken,
+    source: SourceBinding,
     resources: HashMap<Uuid, RetainedResource>,
-    _slot: OwnedSemaphorePermit,
+    _slot: SessionSlot,
+}
+
+impl ViewerSession for Session {
+    fn cancel(&self) {
+        self.source.cancellation().cancel();
+    }
 }
 
 trait DocxConverter: Send + Sync {
@@ -82,8 +87,7 @@ impl DocxConverter for FerrodocConverter {
 #[derive(Clone)]
 pub(crate) struct DocxPreviewService {
     providers: ProviderRegistry,
-    sessions: Arc<RwLock<HashMap<Uuid, Arc<Session>>>>,
-    session_slots: Arc<Semaphore>,
+    sessions: ViewerSessions<Session>,
     converter: Arc<dyn DocxConverter>,
 }
 
@@ -91,8 +95,7 @@ impl DocxPreviewService {
     pub(crate) fn new(providers: ProviderRegistry) -> Self {
         Self {
             providers,
-            sessions: Arc::new(RwLock::new(HashMap::new())),
-            session_slots: Arc::new(Semaphore::new(MAX_DOCX_SESSIONS)),
+            sessions: ViewerSessions::new(MAX_DOCX_SESSIONS, "DOCX previews"),
             converter: Arc::new(FerrodocConverter),
         }
     }
@@ -101,13 +104,7 @@ impl DocxPreviewService {
         &self,
         request: OpenDocxPreviewRequestDto,
     ) -> Result<OpenDocxPreviewResponseDto, ApplicationError> {
-        let session_slot = self
-            .session_slots
-            .clone()
-            .try_acquire_owned()
-            .map_err(|_| {
-                ApplicationError::from(Rejection::new(reason::TOO_MANY_PREVIEWS, format!("at most {MAX_DOCX_SESSIONS} DOCX previews may be open; close another preview first")).with("max", MAX_DOCX_SESSIONS))
-            })?;
+        let session_slot = self.sessions.reserve()?;
         let location: Location = request.location.into();
         let provider = self
             .providers
@@ -123,7 +120,7 @@ impl DocxPreviewService {
             location,
         };
         let cancellation = CancellationToken::new();
-        let guard = CancellationGuard::new(cancellation.clone());
+        let guard = CancelGuard::new(cancellation.clone());
         let summary = provider
             .inspect(&entry, cancellation.child_token())
             .await
@@ -186,14 +183,11 @@ impl DocxPreviewService {
             );
         }
         let session = Arc::new(Session {
-            provider,
-            entry,
-            revision: revision.clone(),
-            cancellation: cancellation.clone(),
+            source: SourceBinding::new(provider, entry, revision.clone(), cancellation.clone()),
             resources,
             _slot: session_slot,
         });
-        self.sessions.write().await.insert(session_id, session);
+        self.sessions.insert(session_id, session).await;
         guard.disarm();
         Ok(OpenDocxPreviewResponseDto {
             session_id,
@@ -210,7 +204,7 @@ impl DocxPreviewService {
         request: ReadDocxPreviewResourceRequestDto,
     ) -> Result<ReadDocxPreviewResourceResponseDto, ApplicationError> {
         let session = self.session(request.session_id).await?;
-        validate_revision(&session).await?;
+        session.source.validate().await?;
         let resource = session
             .resources
             .get(&request.resource_id)
@@ -225,83 +219,13 @@ impl DocxPreviewService {
         &self,
         request: DocxPreviewSessionRequestDto,
     ) -> Result<(), ApplicationError> {
-        let session = self
-            .sessions
-            .write()
-            .await
-            .remove(&request.session_id)
-            .ok_or(ApplicationError::NotFound)?;
-        session.cancellation.cancel();
+        self.sessions.close(request.session_id).await?;
         Ok(())
     }
 
     async fn session(&self, id: Uuid) -> Result<Arc<Session>, ApplicationError> {
-        self.sessions
-            .read()
-            .await
-            .get(&id)
-            .cloned()
-            .ok_or(ApplicationError::NotFound)
+        self.sessions.get(id).await
     }
-}
-
-struct CancellationGuard {
-    cancellation: CancellationToken,
-    armed: bool,
-}
-
-impl CancellationGuard {
-    fn new(cancellation: CancellationToken) -> Self {
-        Self {
-            cancellation,
-            armed: true,
-        }
-    }
-
-    fn disarm(mut self) {
-        self.armed = false;
-    }
-}
-
-impl Drop for CancellationGuard {
-    fn drop(&mut self) {
-        if self.armed {
-            self.cancellation.cancel();
-        }
-    }
-}
-
-fn source_revision(summary: &fm_domain::EntrySummary, size: u64) -> String {
-    format!(
-        "{size}:{}:{}",
-        summary
-            .modified_at
-            .and_then(|value| value.timestamp_nanos_opt())
-            .unwrap_or_default(),
-        summary.metadata_revision
-    )
-}
-
-async fn validate_revision(session: &Session) -> Result<(), ApplicationError> {
-    let summary = session
-        .provider
-        .inspect(&session.entry, session.cancellation.child_token())
-        .await
-        .map_err(ApplicationError::from)?;
-    let size = session
-        .provider
-        .file_size(&session.entry, session.cancellation.child_token())
-        .await
-        .map_err(ApplicationError::from)?;
-    let actual = source_revision(&summary, size);
-    if actual != session.revision {
-        session.cancellation.cancel();
-        return Err(ApplicationError::FileRevisionConflict {
-            expected_revision: session.revision.clone(),
-            actual_revision: actual,
-        });
-    }
-    Ok(())
 }
 
 fn omitted_features() -> Vec<String> {

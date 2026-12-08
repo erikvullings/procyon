@@ -9976,6 +9976,56 @@ export const updateSemanticRootWorkspaces = async (updateSemanticRootWorkspacesR
 
 
 
+export type rescanSemanticRootResponse204 = {
+  data: void
+  status: 204
+}
+
+export type rescanSemanticRootResponse400 = {
+  data: SemanticLibraryErrorDto
+  status: 400
+}
+
+export type rescanSemanticRootResponse403 = {
+  data: SemanticLibraryErrorDto
+  status: 403
+}
+
+export type rescanSemanticRootResponseSuccess = (rescanSemanticRootResponse204) & {
+  headers: Headers;
+};
+export type rescanSemanticRootResponseError = (rescanSemanticRootResponse400 | rescanSemanticRootResponse403) & {
+  headers: Headers;
+};
+
+export type rescanSemanticRootResponse = (rescanSemanticRootResponseSuccess | rescanSemanticRootResponseError)
+
+export const getRescanSemanticRootUrl = (rootId: string,) => {
+
+
+
+
+  return `/api/v1/semantic/library/roots/${rootId}/rescan`
+}
+
+/**
+ * Answers 204 whether or not this server indexes on its own: an unmanaged server records nothing
+ * new, since only a host that owns the worker feeds enrolled folders to it.
+ * @summary Re-reads an enrolled folder and re-runs its indexing in the background.
+ */
+export const rescanSemanticRoot = async (rootId: string, options?: Parameters<typeof fetchMutator>[1]): Promise<rescanSemanticRootResponse> => {
+
+  return fetchMutator<rescanSemanticRootResponse>(getRescanSemanticRootUrl(rootId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
 export type getSemanticLibraryStatusResponse200 = {
   data: SemanticLibraryStatusDto
   status: 200

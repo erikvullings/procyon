@@ -161,6 +161,33 @@ async fn mock_http_enrolment_round_trip_has_folder_status_and_stale_revision_pro
 }
 
 #[tokio::test]
+async fn rescan_route_rejects_a_malformed_root_id_and_accepts_a_well_formed_one() {
+    let (server, _) = spawn_mock_server().await;
+    let client = reqwest::Client::new();
+    let malformed = client
+        .post(format!(
+            "{}/api/v1/semantic/library/roots/not-a-root-id/rescan",
+            server.base_url
+        ))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(malformed.status(), StatusCode::BAD_REQUEST);
+
+    let well_formed = client
+        .post(format!(
+            "{}/api/v1/semantic/library/roots/{}/rescan",
+            server.base_url,
+            uuid::Uuid::nil()
+        ))
+        .send()
+        .await
+        .unwrap();
+    // An unmanaged server accepts the request and indexes nothing.
+    assert_eq!(well_formed.status(), StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
 async fn gemma_media_endpoint_rejects_a_non_gemma_library() {
     let (server, _) = spawn_mock_server().await;
     let response = reqwest::Client::new()

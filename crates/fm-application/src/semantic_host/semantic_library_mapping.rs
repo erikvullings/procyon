@@ -256,15 +256,36 @@ impl FileManagerService {
     ) -> Result<SemanticLibraryStatusDto, SemanticLibraryError> {
         self.ensure_semantic_library_operation(access, SemanticLibraryOperation::Enrol)
             .await?;
+        let location = request.location.clone();
         let context = semantic_folder_context(request.workspace_id, request.location)?;
-        self.semantic_library_confirm_enrolment(
-            access,
-            &request.confirmation_id,
-            request.policy_revision,
-            context,
-        )
-        .await
-        .map(semantic_library_status_to_dto)
+        let status = self
+            .semantic_library_confirm_enrolment(
+                access,
+                &request.confirmation_id,
+                request.policy_revision,
+                context,
+            )
+            .await
+            .map(semantic_library_status_to_dto)?;
+        // Under a managed policy the newly included folder is indexed in the background.
+        match status
+            .roots
+            .iter()
+            .find(|root| root.location == location)
+            .and_then(|root| root.id.parse().ok())
+        {
+            Some(root_id) => {
+                self.start_managed_root_reconcile(access, root_id, "after including a folder")
+                    .await;
+            }
+            None if self.semantic_indexing_policy().is_managed() => {
+                tracing::error!(
+                    "semantic indexing could not resolve the newly enrolled root identity"
+                );
+            }
+            None => {}
+        }
+        Ok(status)
     }
 
     /// Creates an authoritative exclusion plan.
@@ -417,10 +438,11 @@ impl FileManagerService {
             SemanticLibraryOperation::UpdateRootWorkspaces,
         )
         .await?;
+        let root_id = parse_semantic_root_id(&request.root_id)?;
         let status = self
             .semantic_library_update_root_workspaces(
                 access,
-                parse_semantic_root_id(&request.root_id)?,
+                root_id,
                 request
                     .workspace_ids
                     .into_iter()
@@ -430,7 +452,34 @@ impl FileManagerService {
             )
             .await
             .map(semantic_library_status_to_dto)?;
+        // Workspaces that gained the root need their own index of it.
+        self.start_managed_root_reconcile(access, root_id, "after changing a folder's workspaces")
+            .await;
         Ok(status)
+    }
+
+    /// Re-reads an enrolled folder and re-runs its indexing, so files that failed to index or
+    /// now need OCR are tried again.
+    ///
+    /// Runs in the background and only when the service's indexing policy is managed; the status
+    /// shows the progress. An unmanaged service accepts the request and does nothing.
+    ///
+    /// # Errors
+    ///
+    /// Returns an invalid-request failure for a malformed root id, or an authority failure when the
+    /// caller may not start indexing.
+    pub async fn rescan_semantic_root(
+        &self,
+        access: &SemanticAccessContext,
+        root_id: &str,
+    ) -> Result<(), SemanticLibraryError> {
+        let root_id = parse_semantic_root_id(root_id)?;
+        // Indexing is started only by an authority that may also enrol folders.
+        self.ensure_semantic_library_operation(access, SemanticLibraryOperation::Enrol)
+            .await?;
+        self.start_managed_root_reconcile(access, root_id, "while rescanning a folder")
+            .await;
+        Ok(())
     }
 }
 
