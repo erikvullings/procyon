@@ -4,8 +4,10 @@
 //! sequential `step_id`s from 1, `source` of `user`, `agent` or `system`, tool calls and their
 //! observation results on the agent step that made them, token metrics per agent step and totals
 //! in `final_metrics`. Procyon-only data (outcome kinds, edit tiers, durations, how the run
-//! ended) goes in the schema's `extra` objects. It has not been run through Harbor's own
-//! validator.
+//! ended) goes in the schema's `extra` objects. The rules of Harbor's validator
+//! (`harbor.utils.trajectory_validator`: no undeclared fields, sequential step ids, agent-only
+//! fields, results that name a call of the same step, object arguments) are checked by a port of
+//! them in this module's tests.
 
 use serde::Serialize;
 use serde_json::{Value, json};
@@ -34,8 +36,11 @@ pub struct AtifToolCall {
     pub tool_call_id: String,
     /// The tool.
     pub function_name: String,
-    /// The arguments as a JSON object.
+    /// The arguments as a JSON object; `{}` when the model wrote something else.
     pub arguments: Value,
+    /// Arguments that were not a JSON object, as the model wrote them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extra: Option<Value>,
 }
 
 /// What one call returned.
@@ -204,10 +209,17 @@ impl Trajectory {
                         extra["edit_tier"] = json!(tier);
                     }
                     let agent_step = &mut steps[index];
+                    // ATIF requires an object; a malformed call keeps what the model wrote.
+                    let (arguments, raw) = if arguments.is_object() {
+                        (arguments.clone(), None)
+                    } else {
+                        (json!({}), Some(json!({"raw_arguments": arguments})))
+                    };
                     agent_step.tool_calls.push(AtifToolCall {
                         tool_call_id: id.clone(),
                         function_name: name.clone(),
-                        arguments: arguments.clone(),
+                        arguments,
+                        extra: raw,
                     });
                     agent_step
                         .observation

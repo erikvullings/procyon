@@ -231,3 +231,282 @@ fn timestamps_are_utc_iso_8601_with_milliseconds() {
     // A leap day.
     assert_eq!(rfc3339(1_709_164_800_000), "2024-02-29T00:00:00.000Z");
 }
+
+/// The rules of Harbor's ATIF validator (`harbor.utils.trajectory_validator` and the Pydantic
+/// models under `harbor/models/trajectories`, read 2026-12-08), ported so a change to the export
+/// cannot drift from them unnoticed: every model forbids undeclared fields, step ids run 1..n,
+/// `source` is `system`, `user` or `agent`, only agent steps carry model, reasoning, call and
+/// metric fields, every result names a call of its own step, and arguments are objects.
+fn harbor_violations(atif: &serde_json::Value) -> Vec<String> {
+    use serde_json::Value;
+    fn keys(value: &Value, at: &str, allowed: &[&str], required: &[&str], out: &mut Vec<String>) {
+        let Some(object) = value.as_object() else {
+            out.push(format!("{at}: not an object"));
+            return;
+        };
+        for key in object.keys() {
+            if !allowed.contains(&key.as_str()) {
+                out.push(format!("{at}.{key}: unexpected field"));
+            }
+        }
+        for key in required {
+            if !object.contains_key(*key) {
+                out.push(format!("{at}.{key}: required field is missing"));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    keys(
+        atif,
+        "trajectory",
+        &[
+            "schema_version",
+            "session_id",
+            "trajectory_id",
+            "agent",
+            "steps",
+            "notes",
+            "final_metrics",
+            "continued_trajectory_ref",
+            "extra",
+            "subagent_trajectories",
+        ],
+        &["agent", "steps"],
+        &mut out,
+    );
+    let version = atif["schema_version"].as_str().unwrap_or("");
+    if !(0..=8).any(|minor| version == format!("ATIF-v1.{minor}")) {
+        out.push(format!("schema_version: got '{version}'"));
+    }
+    keys(
+        &atif["agent"],
+        "agent",
+        &["name", "version", "model_name", "tool_definitions", "extra"],
+        &["name", "version"],
+        &mut out,
+    );
+    keys(
+        &atif["final_metrics"],
+        "final_metrics",
+        &[
+            "total_prompt_tokens",
+            "total_completion_tokens",
+            "total_cached_tokens",
+            "total_cost_usd",
+            "total_steps",
+            "extra",
+        ],
+        &[],
+        &mut out,
+    );
+    let steps = atif["steps"].as_array().cloned().unwrap_or_default();
+    if steps.is_empty() {
+        out.push("steps: at least one step".to_owned());
+    }
+    for (index, step) in steps.iter().enumerate() {
+        let at = format!("steps[{index}]");
+        keys(
+            step,
+            &at,
+            &[
+                "step_id",
+                "timestamp",
+                "source",
+                "model_name",
+                "reasoning_effort",
+                "message",
+                "reasoning_content",
+                "tool_calls",
+                "observation",
+                "metrics",
+                "is_copied_context",
+                "llm_call_count",
+                "extra",
+            ],
+            &["step_id", "source", "message"],
+            &mut out,
+        );
+        if step["step_id"].as_u64() != Some(index as u64 + 1) {
+            out.push(format!("{at}.step_id: expected {}", index + 1));
+        }
+        let source = step["source"].as_str().unwrap_or("");
+        if !["system", "user", "agent"].contains(&source) {
+            out.push(format!("{at}.source: got '{source}'"));
+        }
+        if !step["message"].is_string() {
+            out.push(format!("{at}.message: expected a string"));
+        }
+        if source != "agent" {
+            for field in [
+                "model_name",
+                "reasoning_effort",
+                "reasoning_content",
+                "tool_calls",
+                "metrics",
+            ] {
+                if step.get(field).is_some() {
+                    out.push(format!("{at}.{field}: only agent steps may have it"));
+                }
+            }
+        }
+        if let Some(timestamp) = step["timestamp"].as_str() {
+            // `datetime.fromisoformat` after replacing `Z`: date, `T`, time.
+            let shape = timestamp.len() >= 19
+                && timestamp.as_bytes()[4] == b'-'
+                && timestamp.as_bytes()[10] == b'T'
+                && timestamp.as_bytes()[13] == b':';
+            if !shape {
+                out.push(format!("{at}.timestamp: invalid ISO 8601 '{timestamp}'"));
+            }
+        }
+        if !step["metrics"].is_null() {
+            keys(
+                &step["metrics"],
+                &format!("{at}.metrics"),
+                &[
+                    "prompt_tokens",
+                    "completion_tokens",
+                    "cached_tokens",
+                    "cost_usd",
+                    "prompt_token_ids",
+                    "completion_token_ids",
+                    "logprobs",
+                    "extra",
+                ],
+                &[],
+                &mut out,
+            );
+        }
+        let mut ids = Vec::new();
+        for (call_index, call) in step["tool_calls"]
+            .as_array()
+            .cloned()
+            .unwrap_or_default()
+            .iter()
+            .enumerate()
+        {
+            let call_at = format!("{at}.tool_calls[{call_index}]");
+            keys(
+                call,
+                &call_at,
+                &["tool_call_id", "function_name", "arguments", "extra"],
+                &["tool_call_id", "function_name", "arguments"],
+                &mut out,
+            );
+            if !call["arguments"].is_object() {
+                out.push(format!("{call_at}.arguments: expected an object"));
+            }
+            if let Some(id) = call["tool_call_id"].as_str() {
+                ids.push(id.to_owned());
+            }
+        }
+        if !step["observation"].is_null() {
+            keys(
+                &step["observation"],
+                &format!("{at}.observation"),
+                &["results"],
+                &["results"],
+                &mut out,
+            );
+            for (result_index, result) in step["observation"]["results"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+                .iter()
+                .enumerate()
+            {
+                let result_at = format!("{at}.observation.results[{result_index}]");
+                keys(
+                    result,
+                    &result_at,
+                    &[
+                        "source_call_id",
+                        "content",
+                        "subagent_trajectory_ref",
+                        "extra",
+                    ],
+                    &[],
+                    &mut out,
+                );
+                if let Some(id) = result["source_call_id"].as_str()
+                    && !ids.iter().any(|known| known == id)
+                {
+                    out.push(format!(
+                        "{result_at}: source_call_id '{id}' is not a call of step {}",
+                        index + 1
+                    ));
+                }
+            }
+        }
+    }
+    out
+}
+
+#[test]
+fn the_atif_export_passes_harbors_rules() {
+    assert_eq!(
+        harbor_violations(&serde_json::to_value(session().to_atif()).unwrap()),
+        Vec::<String>::new()
+    );
+
+    // Every kind of step: estimated usage, a call before any reply text, a refused call with
+    // arguments that are not an object, a stop by the repetition guard, and a run that ended
+    // without an answer.
+    let mut recorder = TrajectoryRecorder::new("session-2", agent());
+    recorder.user_message("go");
+    let mut malformed = call_event(
+        "c1",
+        "read_file",
+        CallOutcome::InvalidArguments,
+        "Error: bad",
+    );
+    if let TurnEvent::Call(report) = &mut malformed {
+        report.call.arguments = json!("path=a.txt");
+    }
+    recorder.observe(&malformed);
+    recorder.observe(&TurnEvent::Usage(UsageReport {
+        call: TokenUsage {
+            input: 0,
+            output: 3,
+            cached: 0,
+        },
+        turn: TokenUsage::default(),
+        estimated: true,
+    }));
+    recorder.observe(&call_event(
+        "c2",
+        "list_dir",
+        CallOutcome::RepeatLimit,
+        "not run",
+    ));
+    recorder.observe(&TurnEvent::LoopStopped(
+        "Stopped after repeated calls.".to_owned(),
+    ));
+    let atif = serde_json::to_value(recorder.finish(TrajectoryEnd::StepLimit).to_atif()).unwrap();
+    assert_eq!(harbor_violations(&atif), Vec::<String>::new());
+    let call = &atif["steps"][1]["tool_calls"][0];
+    assert_eq!(call["arguments"], json!({}));
+    assert_eq!(call["extra"]["raw_arguments"], "path=a.txt");
+}
+
+#[test]
+fn the_ported_rules_catch_what_harbor_rejects() {
+    let mut atif = serde_json::to_value(session().to_atif()).unwrap();
+    atif["steps"][0]["metrics"] = json!({"completion_tokens": 1});
+    atif["steps"][1]["step_id"] = json!(7);
+    atif["steps"][1]["observation"]["results"][0]["source_call_id"] = json!("elsewhere");
+    atif["agent"]["homepage"] = json!("x");
+    let violations = harbor_violations(&atif);
+    assert_eq!(violations.len(), 4, "{violations:#?}");
+}
+
+/// Checks a real export against the same rules:
+/// `ATIF_FILE=run.atif.json cargo test -p fm-agent --lib atif_file_from_the_environment -- --ignored`.
+#[test]
+#[ignore = "reads the file named by ATIF_FILE"]
+fn atif_file_from_the_environment_passes_harbors_rules() {
+    let path = std::env::var("ATIF_FILE").expect("set ATIF_FILE to an exported .atif.json");
+    let text = std::fs::read_to_string(&path).expect("readable ATIF file");
+    let atif: serde_json::Value = serde_json::from_str(&text).expect("ATIF is JSON");
+    assert_eq!(harbor_violations(&atif), Vec::<String>::new(), "{path}");
+}

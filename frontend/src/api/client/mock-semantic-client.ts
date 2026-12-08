@@ -725,6 +725,14 @@ export class MockSemanticClient implements SemanticClient {
     );
   }
 
+  rescanSemanticRoot(rootId: string, signal?: AbortSignal): Promise<void> {
+    return this.ctx.perform('rescanSemanticRoot', signal, () => {
+      if (!this.ctx.semanticLibrary.roots.some((root) => root.id === rootId)) {
+        throw new MockClientError('notFound', 'Semantic root not found');
+      }
+    });
+  }
+
   updateGemmaMedia(
     request: UpdateGemmaMediaRequest,
     signal?: AbortSignal,

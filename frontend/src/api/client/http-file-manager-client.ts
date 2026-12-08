@@ -510,6 +510,7 @@ import {
   confirmSemanticComponentModelMigration as requestSemanticModelMigrationConfirmation,
   planSemanticComponentModelMigration as requestSemanticModelMigrationPlan,
   listSemanticComponentProfiles as requestSemanticProfiles,
+  rescanSemanticRoot as requestSemanticRootRescan,
   updateSemanticRootWorkspaces as requestSemanticRootWorkspacesUpdate,
   uninstallSemanticComponents as requestSemanticUninstall,
   listSemanticVocabularies as requestSemanticVocabularies,
@@ -903,6 +904,10 @@ export class HttpFileManagerClient implements FileManagerClient {
       200,
       requestSemanticLibraryStatus(init(signal)),
     );
+  }
+
+  async rescanSemanticRoot(rootId: string, signal?: AbortSignal): Promise<void> {
+    await expectStatus('rescanSemanticRoot', 204, requestSemanticRootRescan(rootId, init(signal)));
   }
 
   async updateGemmaMedia(

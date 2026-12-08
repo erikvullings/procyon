@@ -49,3 +49,11 @@ cancellation registry. The Axum host had none of it, so browser and desktop beha
   only the generated client changed) and `FileManagerClient` parity for the three adapters.
 - Not verified: Windows/macOS CI, the desktop app running end to end (no Tauri UI run), real
   worker/model reindex (fakes only).
+
+### Follow-up (2026-12-08)
+- `SemanticLibraryStatusDto.indexingManaged` says whether the host indexes on its own
+  (`SemanticIndexingPolicy::is_managed`). `rescanSemanticRoot` is now a required
+  `FileManagerClient` method in all three adapters (HTTP adapter added; the mock checks the
+  root), and Settings offers "Rescan folder" only when `indexingManaged` is true, so the browser
+  against an unmanaged server no longer gets a button that does nothing. The server route is
+  unchanged (204, no-op when unmanaged).

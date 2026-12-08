@@ -1192,11 +1192,12 @@ export const SemanticLibraryManagement: FactoryComponent<SemanticLibraryManageme
             }),
           (selectedRoot, reason, selectedOverride) =>
             void updateOverride(attrs, selectedRoot, reason, selectedOverride),
-          attrs.client.rescanSemanticRoot === undefined
+          // Only a host that indexes on its own does anything with a rescan (task 0417).
+          (status as SemanticLibraryStatus).indexingManaged !== true
             ? undefined
             : () =>
                 void action(attrs, 'rescan', async () => {
-                  await attrs.client.rescanSemanticRoot?.(candidate.id);
+                  await attrs.client.rescanSemanticRoot(candidate.id);
                 }),
           attrs.client.dismissSemanticFailedSources === undefined
             ? undefined
