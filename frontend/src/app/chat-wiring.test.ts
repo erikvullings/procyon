@@ -2,9 +2,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import type { ChatTabEntry } from '../features/chat/chat-tab-state';
 import { t } from '../i18n';
-import type { ChatReplyEvent, ChatReplyRequest } from '../models';
+import type { ChatReplyEvent, ChatReplyRequest, WorkspaceProjection } from '../models';
+import { createInitialAppState } from '../state';
 import { createChatWiring } from './chat-wiring';
+import { setUi } from './panels';
 import type { ShellState } from './shell-state';
+import { appStateWithWorkspace } from './test-app-state';
 
 function fakeShell(client: Partial<FileManagerClient>): { shell: ShellState; entry: ChatTabEntry } {
   const entry: ChatTabEntry = {
@@ -24,6 +27,7 @@ function fakeShell(client: Partial<FileManagerClient>): { shell: ShellState; ent
     client: client as FileManagerClient,
     chatByTab: new Map([[entry.key, entry]]),
     chatOpening: false,
+    appState: createInitialAppState('mock'),
   } as unknown as ShellState;
   return { shell, entry };
 }
@@ -189,10 +193,10 @@ describe('chat wiring', () => {
     const showProposal = vi.fn(() => Promise.resolve());
     Object.assign(shell, {
       notesController: { showProposal },
-      workspace: {
+      appState: appStateWithWorkspace({
         paneOrder: ['left', 'right'],
         panesById: { right: { activeTabId: 'r1' } },
-      },
+      }),
       directories: new Map([['right:r1', { location: { uri: 'file:///project/' }, entries: [] }]]),
     });
     const wiring = createChatWiring(shell, { replaceWorkspace: vi.fn() });
@@ -266,10 +270,10 @@ describe('chat wiring', () => {
       ),
     };
     const { shell, entry } = fakeShell(client);
-    shell.workspace = {
+    setUi(shell, 'workspace', {
       paneOrder: ['left', 'right'],
       panesById: { left: { activeTabId: 't1' }, right: { activeTabId: 'f1' } },
-    } as unknown as ShellState['workspace'];
+    } as unknown as WorkspaceProjection);
     const folderKey = 'right:f1';
     shell.directories = new Map([
       [

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-
 import type { FileManagerClient } from '../../api/client/file-manager-client';
+import { patchContextState } from '../../app/test-app-state';
 import type { Location, PaneId, TabId, WorkspaceProjection } from '../../models';
 import type { NavigationController } from '../navigation/navigation';
 import { createTabController, type TabControllerContext } from './tab-controller';
@@ -42,21 +42,22 @@ function projection(
 function makeContext(workspace: WorkspaceProjection): TabControllerContext {
   let current = workspace;
   return {
-    getWorkspace: () => current,
+    state: () => ({
+      workspace: current,
+      appState: undefined,
+      navigation: {
+        load: vi.fn().mockResolvedValue(undefined),
+        abort: vi.fn(),
+      } as unknown as NavigationController,
+      closeTabConfirmation: undefined,
+    }),
     setWorkspace: (ws) => {
       current = ws;
     },
-    getAppState: () => undefined,
     setAppState: vi.fn(),
-    getNavigation: () =>
-      ({
-        load: vi.fn().mockResolvedValue(undefined),
-        abort: vi.fn(),
-      }) as unknown as NavigationController,
     redraw: vi.fn(),
     applyCurrentShowHiddenSetting: vi.fn().mockResolvedValue(undefined),
     clearTabState: vi.fn(),
-    getCloseTabConfirmation: () => undefined,
     setCloseTabConfirmation: vi.fn(),
     hasCachedSnapshot: () => false,
   };
@@ -70,8 +71,9 @@ describe('createTabController', () => {
     const workspace = projection({ activeTabIdByPane: { 'pane-1': 'tab-1' } });
     const context = makeContext(workspace);
     const loadSpy = vi.fn().mockResolvedValue(undefined);
-    context.getNavigation = () =>
-      ({ load: loadSpy, abort: vi.fn() }) as unknown as NavigationController;
+    patchContextState(context, {
+      navigation: { load: loadSpy, abort: vi.fn() } as unknown as NavigationController,
+    });
     const client = {
       dispatchWorkspaceCommand: vi.fn(),
       getWorkspace: vi.fn(),
@@ -89,7 +91,7 @@ describe('createTabController', () => {
     const context = makeContext(workspace);
     const load = vi.fn().mockResolvedValue(undefined);
     const abort = vi.fn();
-    context.getNavigation = () => ({ load, abort }) as unknown as NavigationController;
+    patchContextState(context, { navigation: { load, abort } as unknown as NavigationController });
     context.hasCachedSnapshot = () => true;
     const client = {
       dispatchWorkspaceCommand: vi.fn(() => new Promise<WorkspaceProjection>(() => undefined)),
@@ -131,7 +133,7 @@ describe('createTabController', () => {
 
     await vi.waitFor(() => expect(dispatchWorkspaceCommand).toHaveBeenCalledTimes(2));
     await vi.waitFor(() =>
-      expect(context.getWorkspace()?.panesById['pane-1']?.activeTabId).toBe('tab-2'),
+      expect(context.state().workspace?.panesById['pane-1']?.activeTabId).toBe('tab-2'),
     );
   });
 
@@ -162,8 +164,9 @@ describe('createTabController', () => {
   it('openTabAt establishes a durable origin before navigating to a transient result', async () => {
     const context = makeContext(projection());
     const navigate = vi.fn().mockResolvedValue(undefined);
-    context.getNavigation = () =>
-      ({ navigate, load: vi.fn(), abort: vi.fn() }) as unknown as NavigationController;
+    patchContextState(context, {
+      navigation: { navigate, load: vi.fn(), abort: vi.fn() } as unknown as NavigationController,
+    });
     let dispatchedLocation: Location | undefined;
     const client = {
       dispatchWorkspaceCommand: vi.fn((command) => {
@@ -193,7 +196,9 @@ describe('createTabController', () => {
   it('returns to the requested tab after closing, not the closed tab’s neighbour', async () => {
     const context = makeContext(projection({ activeTabIdByPane: { 'pane-1': 'tab-3' } }));
     const load = vi.fn().mockResolvedValue(undefined);
-    context.getNavigation = () => ({ load, abort: vi.fn() }) as unknown as NavigationController;
+    patchContextState(context, {
+      navigation: { load, abort: vi.fn() } as unknown as NavigationController,
+    });
     const client = {
       dispatchWorkspaceCommand: vi.fn((command) =>
         Promise.resolve(
@@ -233,7 +238,7 @@ describe('createTabController', () => {
       dispatchWorkspaceCommand: vi.fn((command) => {
         if (command.type === 'closeTab') {
           closedTabIds.push(command.tabId);
-          const pane = context.getWorkspace()?.panesById['pane-1'];
+          const pane = context.state().workspace?.panesById['pane-1'];
           const remaining = (pane === undefined ? [] : pane.tabOrder).filter(
             (id) => id !== command.tabId,
           );

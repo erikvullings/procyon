@@ -32,6 +32,7 @@ import type {
   WorkspaceProjection,
 } from '../models';
 import { applyAppPatches, basketPatch } from '../state';
+import { setUi, ui } from './panels';
 import { effectiveSort, tabKey, workspaceErrorMessage } from './shell-helpers';
 import type { ShellState } from './shell-state';
 
@@ -136,7 +137,7 @@ export function createBasketWiring(state: ShellState, core: BasketCore) {
       state.selections.set(key, emptySelection);
     } else if (!entries.some((entry) => entry.id === selection.cursorEntryId)) {
       // A transient tab may still have its borrowed folder's cursor, or have opened empty.
-      const tab = state.workspace?.panesById[paneId]?.tabsById[tabId];
+      const tab = ui(state).workspace?.panesById[paneId]?.tabsById[tabId];
       const sorted = core.entriesSortedFor(
         key,
         entries,
@@ -159,9 +160,10 @@ export function createBasketWiring(state: ShellState, core: BasketCore) {
   }
 
   function selectedBasketKeys(paneId: PaneId): readonly string[] {
+    const currentWorkspace = ui(state).workspace;
     const key = core.activeTabKey(paneId);
     const directory = state.directories.get(key);
-    const basket = state.workspace === undefined ? emptyBasket : basketFor(state.workspace.id);
+    const basket = currentWorkspace === undefined ? emptyBasket : basketFor(currentWorkspace.id);
     const selection = state.selections.get(key);
     const selected = getSelectedEntriesOrCursor(selection, directory?.entries ?? []);
     if (selected.length === 0) return [];
@@ -174,7 +176,7 @@ export function createBasketWiring(state: ShellState, core: BasketCore) {
   }
 
   function removeSelectedBasketItems(paneId: PaneId): boolean {
-    const current = state.workspace;
+    const current = ui(state).workspace;
     if (
       current === undefined ||
       !state.basketTabIds.has(current.panesById[paneId]?.activeTabId ?? '')
@@ -221,7 +223,7 @@ export function createBasketWiring(state: ShellState, core: BasketCore) {
     paneId: PaneId,
     entries: readonly EntrySummary[],
   ): Promise<readonly EntrySummary[] | undefined> {
-    const current = state.workspace;
+    const current = ui(state).workspace;
     if (
       current === undefined ||
       !state.basketTabIds.has(current.panesById[paneId]?.activeTabId ?? '')
@@ -250,21 +252,21 @@ export function createBasketWiring(state: ShellState, core: BasketCore) {
 
   function basketVisible(): boolean {
     return (
-      state.workspace?.paneOrder.some((paneId) =>
-        state.basketTabIds.has(state.workspace?.panesById[paneId]?.activeTabId ?? ''),
+      ui(state).workspace?.paneOrder.some((paneId) =>
+        state.basketTabIds.has(ui(state).workspace?.panesById[paneId]?.activeTabId ?? ''),
       ) ?? false
     );
   }
 
   function scheduleBasketRefresh(): void {
-    const workspaceId = state.workspace?.id;
+    const workspaceId = ui(state).workspace?.id;
     if (workspaceId === undefined || !basketVisible()) return;
     if (state.basketRefreshTimer !== undefined) clearTimeout(state.basketRefreshTimer);
     state.basketRefreshTimer = setTimeout(() => {
       state.basketRefreshTimer = undefined;
       void recheckBasket(workspaceId)
         .then(() => {
-          if (state.workspace?.id === workspaceId && basketVisible()) {
+          if (ui(state).workspace?.id === workspaceId && basketVisible()) {
             void calculateBasketFolderSizes(workspaceId, true).catch(() => undefined);
           }
         })
@@ -275,17 +277,18 @@ export function createBasketWiring(state: ShellState, core: BasketCore) {
   }
 
   function basketSourcePaneId(): PaneId | undefined {
-    if (state.workspace === undefined) return undefined;
-    const active = state.workspace.activePaneId;
-    if (!state.basketTabIds.has(state.workspace.panesById[active]?.activeTabId ?? ''))
+    const currentWorkspace = ui(state).workspace;
+    if (currentWorkspace === undefined) return undefined;
+    const active = currentWorkspace.activePaneId;
+    if (!state.basketTabIds.has(currentWorkspace.panesById[active]?.activeTabId ?? ''))
       return active;
-    return state.workspace.paneOrder.find(
-      (paneId) => !state.basketTabIds.has(state.workspace?.panesById[paneId]?.activeTabId ?? ''),
+    return currentWorkspace.paneOrder.find(
+      (paneId) => !state.basketTabIds.has(currentWorkspace?.panesById[paneId]?.activeTabId ?? ''),
     );
   }
 
   function collectSelection(): void {
-    const current = state.workspace;
+    const current = ui(state).workspace;
     const paneId = basketSourcePaneId();
     if (current === undefined || paneId === undefined) return;
     const tabId = current.panesById[paneId]?.activeTabId;
@@ -311,7 +314,7 @@ export function createBasketWiring(state: ShellState, core: BasketCore) {
   }
 
   function basketTabLocation(): { paneId: PaneId; tabId: TabId } | undefined {
-    const current = state.workspace;
+    const current = ui(state).workspace;
     if (current === undefined) return undefined;
     for (const paneId of current.paneOrder) {
       const tabId = current.panesById[paneId]?.tabOrder.find((id) => state.basketTabIds.has(id));
@@ -330,7 +333,7 @@ export function createBasketWiring(state: ShellState, core: BasketCore) {
   }
 
   function openBasket(): void {
-    const current = state.workspace;
+    const current = ui(state).workspace;
     if (current === undefined) return;
     for (const paneId of current.paneOrder) {
       const tabId = current.panesById[paneId]?.tabOrder.find((id) => state.basketTabIds.has(id));
@@ -354,7 +357,7 @@ export function createBasketWiring(state: ShellState, core: BasketCore) {
         expectedRevision: current.revision,
       },
       (next) => {
-        state.workspace = next;
+        setUi(state, 'workspace', next);
         const tabId = next.panesById[paneId]?.activeTabId;
         if (tabId !== undefined) state.basketTabIds.add(tabId);
         basketFor(next.id);
@@ -367,16 +370,17 @@ export function createBasketWiring(state: ShellState, core: BasketCore) {
   }
 
   async function recheckBasket(workspaceId: string, selectedOnly = false): Promise<BasketState> {
+    const currentWorkspace = ui(state).workspace;
     const before = basketFor(workspaceId);
     const visibleEntries = [...state.directories.values()].flatMap(
       (directory) => directory.entries,
     );
     const selected =
-      selectedOnly && state.workspace?.id === workspaceId
+      selectedOnly && currentWorkspace?.id === workspaceId
         ? new Set(
-            state.workspace.paneOrder
+            currentWorkspace.paneOrder
               .filter((paneId) =>
-                state.basketTabIds.has(state.workspace?.panesById[paneId]?.activeTabId ?? ''),
+                state.basketTabIds.has(currentWorkspace?.panesById[paneId]?.activeTabId ?? ''),
               )
               .flatMap((paneId) => selectedBasketKeys(paneId)),
           )
@@ -520,7 +524,7 @@ export function createBasketWiring(state: ShellState, core: BasketCore) {
   function inspectBasketOnOpen(workspaceId: string): void {
     void recheckBasket(workspaceId)
       .then(() => {
-        if (state.workspace?.id === workspaceId && basketVisible()) {
+        if (ui(state).workspace?.id === workspaceId && basketVisible()) {
           void calculateBasketFolderSizes(workspaceId, true).catch((error: unknown) => {
             toast({
               html: workspaceErrorMessage(error, t('basket', 'folderSizeFailed', 1)),

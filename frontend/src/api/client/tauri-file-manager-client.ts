@@ -1,5 +1,10 @@
 import { getVersion } from '@tauri-apps/api/app';
-import { Channel, convertFileSrc, invoke as tauriInvoke } from '@tauri-apps/api/core';
+import {
+  Channel,
+  convertFileSrc,
+  type InvokeArgs,
+  invoke as tauriInvoke,
+} from '@tauri-apps/api/core';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { openUrl } from '@tauri-apps/plugin-opener';
@@ -305,11 +310,13 @@ import type { OperationDto } from '../generated/models/operationDto';
 import type { SettingsDto } from '../generated/models/settingsDto';
 import type { ToolbarLayoutDto } from '../generated/models/toolbarLayoutDto';
 import type { WorkspaceDto } from '../generated/models/workspaceDto';
-import type { FileManagerClient, NativeFileDrop, WindowChrome } from './file-manager-client';
+import type { FileManagerClient, NativeFileDrop } from './file-manager-client';
 import { trustedOneDriveAuthorizationUrl } from './onedrive-authorization-url';
 import { operationFromDto } from './operation-mapping';
 import { settingsFromDto, settingsToDto } from './settings-mapping';
 import { toCommandError } from './tauri-command-error';
+import { tauriTerminalClient } from './tauri-terminal-client';
+import { tauriWindowHost } from './tauri-window-host';
 import { toolbarLayoutFromDto, toolbarLayoutToDto } from './toolbar-layout-mapping';
 
 /** Measures at or above this are written to the desktop log; `settings*` measures always are. */
@@ -349,16 +356,36 @@ function installPerfLogging(): void {
   }, 100);
 }
 
-/** `invoke`, rejecting with an `Error` that carries the backend's message. */
-async function invoke<T>(...call: Parameters<typeof tauriInvoke>): Promise<T> {
+/**
+ * `invoke`, rejecting with an `Error` that carries the backend's message.
+ *
+ * With a `signal`, the call honours cancellation the way the HTTP adapter does: an already-aborted
+ * signal rejects before the command is sent, and an abort while the command runs rejects with the
+ * signal's reason (an `AbortError`). The Rust command itself keeps running to completion; only the
+ * frontend stops waiting for it, so cancel mutations through their own job-cancel command, not by
+ * aborting the request.
+ */
+async function invoke<T>(command: string, args?: InvokeArgs, signal?: AbortSignal): Promise<T> {
+  signal?.throwIfAborted();
   const started = perfStart();
   try {
-    return await tauriInvoke<T>(...call);
+    const call = args === undefined ? tauriInvoke<T>(command) : tauriInvoke<T>(command, args);
+    return await (signal === undefined ? call : rejectOnAbort(call, signal));
   } catch (rejection) {
-    throw toCommandError(call[0], rejection);
+    if (signal?.aborted === true && rejection === signal.reason) throw rejection;
+    throw toCommandError(command, rejection);
   } finally {
-    perfEnd(`invoke:${call[0]}`, started);
+    perfEnd(`invoke:${command}`, started);
   }
+}
+
+/** Settles with `promise`, or rejects with the signal's reason as soon as it aborts. */
+function rejectOnAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
 }
 
 async function invokeCancellableRag<T>(
@@ -400,14 +427,16 @@ type AppUpdateDownloadEvent =
   | { readonly event: 'Finished' };
 
 /**
- * Tauri transport adapter, calling `FileManagerService` through `invoke`
- * (spec §11, §12). Only commands registered on the Rust side (task 0015) are
- * implemented; the rest throw {@link NotImplementedError} naming the task
- * that will add their command, mirroring `HttpFileManagerClient`.
+ * Tauri transport adapter, calling `FileManagerService` through `invoke` (spec §11, §12). Every
+ * command goes through the local `invoke`, which honours an `AbortSignal` (the frontend stops
+ * waiting; the Rust command runs on). The window host and embedded terminal are the Tauri
+ * implementations in `tauri-window-host.ts` and `tauri-terminal-client.ts`.
  */
 export class TauriFileManagerClient implements FileManagerClient {
   readonly supportsAppUpdates = true;
   readonly supportsAppDataRemoval = true;
+  readonly windowHost = tauriWindowHost;
+  readonly terminal = tauriTerminalClient;
 
   openExternalUrl(url: string): Promise<void> {
     return openUrl(url);
@@ -419,371 +448,442 @@ export class TauriFileManagerClient implements FileManagerClient {
     installPerfLogging();
   }
 
-  cacheArchivePassword(request: ArchiveCredentialRequest, _signal?: AbortSignal): Promise<void> {
-    return invoke<void>('cache_archive_password', { request });
+  cacheArchivePassword(request: ArchiveCredentialRequest, signal?: AbortSignal): Promise<void> {
+    return invoke<void>('cache_archive_password', { request }, signal);
   }
 
-  listArchiveEdits(_signal?: AbortSignal): Promise<ArchiveEdit[]> {
-    return invoke<ArchiveEdit[]>('list_archive_edits');
+  listArchiveEdits(signal?: AbortSignal): Promise<ArchiveEdit[]> {
+    return invoke<ArchiveEdit[]>('list_archive_edits', undefined, signal);
   }
 
-  resolveArchiveEdit(request: ResolveArchiveEditRequest, _signal?: AbortSignal): Promise<void> {
-    return invoke<void>('resolve_archive_edit', { request });
+  resolveArchiveEdit(request: ResolveArchiveEditRequest, signal?: AbortSignal): Promise<void> {
+    return invoke<void>('resolve_archive_edit', { request }, signal);
   }
 
-  async getRuntimeCapabilities(_signal?: AbortSignal): Promise<RuntimeCapabilities> {
-    return invoke<RuntimeCapabilities>('get_runtime_capabilities');
+  async getRuntimeCapabilities(signal?: AbortSignal): Promise<RuntimeCapabilities> {
+    return invoke<RuntimeCapabilities>('get_runtime_capabilities', undefined, signal);
   }
 
   async getSemanticComponentCapabilities(
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticComponentCapabilities> {
-    return invoke<SemanticComponentCapabilities>('get_semantic_component_capabilities');
+    return invoke<SemanticComponentCapabilities>(
+      'get_semantic_component_capabilities',
+      undefined,
+      signal,
+    );
   }
 
-  async getSemanticComponentStatus(_signal?: AbortSignal): Promise<SemanticComponentStatus> {
-    return invoke<SemanticComponentStatus>('get_semantic_component_status');
+  async getSemanticComponentStatus(signal?: AbortSignal): Promise<SemanticComponentStatus> {
+    return invoke<SemanticComponentStatus>('get_semantic_component_status', undefined, signal);
   }
 
-  async listSemanticComponentProfiles(_signal?: AbortSignal): Promise<SemanticModelProfile[]> {
-    return invoke<SemanticModelProfile[]>('list_semantic_component_profiles');
+  async listSemanticComponentProfiles(signal?: AbortSignal): Promise<SemanticModelProfile[]> {
+    return invoke<SemanticModelProfile[]>('list_semantic_component_profiles', undefined, signal);
   }
 
   async getGemmaLibrarySetup(
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<import('../../models/semantic-components').GemmaLibrarySetup | null> {
-    return invoke('get_semantic_gemma_library_setup');
+    return invoke('get_semantic_gemma_library_setup', undefined, signal);
   }
 
   async initializeGemmaLibrary(
     request: import('../../models/semantic-components').InitializeGemmaLibraryRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<void> {
-    return invoke<void>('initialize_semantic_gemma_library', { request });
+    return invoke<void>('initialize_semantic_gemma_library', { request }, signal);
   }
 
   async createSemanticComponentInstallationOffer(
     request: CreateSemanticInstallationOfferRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticInstallationOffer> {
-    return invoke<SemanticInstallationOffer>('create_semantic_component_installation_offer', {
-      request,
-    });
+    return invoke<SemanticInstallationOffer>(
+      'create_semantic_component_installation_offer',
+      {
+        request,
+      },
+      signal,
+    );
   }
 
   async acceptSemanticComponentInstallationOffer(
     request: AcceptSemanticInstallationOfferRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticInstallReceipt> {
-    return invoke<SemanticInstallReceipt>('accept_semantic_component_installation_offer', {
-      request,
-    });
+    return invoke<SemanticInstallReceipt>(
+      'accept_semantic_component_installation_offer',
+      {
+        request,
+      },
+      signal,
+    );
   }
 
-  async pauseSemanticComponentIndexing(_signal?: AbortSignal): Promise<void> {
-    return invoke<void>('pause_semantic_component_indexing');
+  async pauseSemanticComponentIndexing(signal?: AbortSignal): Promise<void> {
+    return invoke<void>('pause_semantic_component_indexing', undefined, signal);
   }
 
-  async resumeSemanticComponentIndexing(_signal?: AbortSignal): Promise<void> {
-    return invoke<void>('resume_semantic_component_indexing');
+  async resumeSemanticComponentIndexing(signal?: AbortSignal): Promise<void> {
+    return invoke<void>('resume_semantic_component_indexing', undefined, signal);
   }
 
   async createSemanticComponentIndexRemovalPlan(
     request: CreateSemanticIndexRemovalPlanRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticIndexRemovalPlan> {
-    return invoke<SemanticIndexRemovalPlan>('create_semantic_component_index_removal_plan', {
-      request,
-    });
+    return invoke<SemanticIndexRemovalPlan>(
+      'create_semantic_component_index_removal_plan',
+      {
+        request,
+      },
+      signal,
+    );
   }
 
   async confirmSemanticComponentIndexRemoval(
     request: ConfirmSemanticIndexRemovalRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticIndexRemovalReceipt> {
-    return invoke<SemanticIndexRemovalReceipt>('confirm_semantic_component_index_removal', {
-      request,
-    });
+    return invoke<SemanticIndexRemovalReceipt>(
+      'confirm_semantic_component_index_removal',
+      {
+        request,
+      },
+      signal,
+    );
   }
 
   async moveSemanticComponentData(
     request: MoveSemanticDataRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticDataMoveReceipt> {
-    return invoke<SemanticDataMoveReceipt>('move_semantic_component_data', { request });
+    return invoke<SemanticDataMoveReceipt>('move_semantic_component_data', { request }, signal);
   }
 
   async uninstallSemanticComponents(
     request: UninstallSemanticComponentsRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticUninstallReceipt> {
-    return invoke<SemanticUninstallReceipt>('uninstall_semantic_components', { request });
+    return invoke<SemanticUninstallReceipt>('uninstall_semantic_components', { request }, signal);
   }
 
   async installSemanticComponentWorkerPatch(
     request: InstallSemanticWorkerPatchRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticWorkerPatchResponse> {
-    return invoke<SemanticWorkerPatchResponse>('install_semantic_component_worker_patch', {
-      request,
-    });
+    return invoke<SemanticWorkerPatchResponse>(
+      'install_semantic_component_worker_patch',
+      {
+        request,
+      },
+      signal,
+    );
   }
 
   async importSemanticComponentLocalModel(
     request: ImportSemanticLocalModelRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticModelMigrationPlan> {
-    return invoke<SemanticModelMigrationPlan>('import_semantic_component_local_model', { request });
+    return invoke<SemanticModelMigrationPlan>(
+      'import_semantic_component_local_model',
+      { request },
+      signal,
+    );
   }
 
   async planSemanticComponentModelMigration(
     request: PlanSemanticModelMigrationRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticModelMigrationPlan> {
-    return invoke<SemanticModelMigrationPlan>('plan_semantic_component_model_migration', {
-      request,
-    });
+    return invoke<SemanticModelMigrationPlan>(
+      'plan_semantic_component_model_migration',
+      {
+        request,
+      },
+      signal,
+    );
   }
 
   async confirmSemanticComponentModelMigration(
     request: ConfirmSemanticModelMigrationRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticModelMigrationProgress> {
-    return invoke<SemanticModelMigrationProgress>('confirm_semantic_component_model_migration', {
-      request,
-    });
+    return invoke<SemanticModelMigrationProgress>(
+      'confirm_semantic_component_model_migration',
+      {
+        request,
+      },
+      signal,
+    );
   }
 
   async checkpointSemanticComponentModelMigration(
     request: CheckpointSemanticModelMigrationRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticModelMigrationProgress> {
-    return invoke<SemanticModelMigrationProgress>('checkpoint_semantic_component_model_migration', {
-      request,
-    });
+    return invoke<SemanticModelMigrationProgress>(
+      'checkpoint_semantic_component_model_migration',
+      {
+        request,
+      },
+      signal,
+    );
   }
 
   async completeSemanticComponentModelMigration(
     request: CompleteSemanticModelMigrationRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticModelSelection> {
-    return invoke<SemanticModelSelection>('complete_semantic_component_model_migration', {
-      request,
-    });
+    return invoke<SemanticModelSelection>(
+      'complete_semantic_component_model_migration',
+      {
+        request,
+      },
+      signal,
+    );
   }
 
-  async getSemanticOcrStatus(_signal?: AbortSignal): Promise<SemanticOcrStatus> {
-    return invoke<SemanticOcrStatus>('get_semantic_ocr_status');
+  async getSemanticOcrStatus(signal?: AbortSignal): Promise<SemanticOcrStatus> {
+    return invoke<SemanticOcrStatus>('get_semantic_ocr_status', undefined, signal);
   }
 
-  async setSemanticOcrConsent(enabled: boolean, _signal?: AbortSignal): Promise<SemanticOcrStatus> {
-    return invoke<SemanticOcrStatus>('set_semantic_ocr_consent', {
-      request: { enabled },
-    });
+  async setSemanticOcrConsent(enabled: boolean, signal?: AbortSignal): Promise<SemanticOcrStatus> {
+    return invoke<SemanticOcrStatus>(
+      'set_semantic_ocr_consent',
+      {
+        request: { enabled },
+      },
+      signal,
+    );
   }
 
   async setSemanticOcrReplaceOriginal(
     enabled: boolean,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticOcrStatus> {
-    return invoke<SemanticOcrStatus>('set_semantic_ocr_replace_original', {
-      request: { enabled },
-    });
+    return invoke<SemanticOcrStatus>(
+      'set_semantic_ocr_replace_original',
+      {
+        request: { enabled },
+      },
+      signal,
+    );
   }
 
   async startSemanticOcrRemediation(
     request: StartSemanticOcrRemediationRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticOcrJob> {
-    return invoke<SemanticOcrJob>('start_semantic_ocr_remediation', { request });
+    return invoke<SemanticOcrJob>('start_semantic_ocr_remediation', { request }, signal);
   }
 
-  async cancelSemanticOcrRemediation(
-    jobId: string,
-    _signal?: AbortSignal,
-  ): Promise<SemanticOcrJob> {
-    return invoke<SemanticOcrJob>('cancel_semantic_ocr_remediation', {
-      request: { jobId },
-    });
+  async cancelSemanticOcrRemediation(jobId: string, signal?: AbortSignal): Promise<SemanticOcrJob> {
+    return invoke<SemanticOcrJob>(
+      'cancel_semantic_ocr_remediation',
+      {
+        request: { jobId },
+      },
+      signal,
+    );
   }
 
-  async getSemanticLibraryCapabilities(
-    _signal?: AbortSignal,
-  ): Promise<SemanticLibraryCapabilities> {
-    return invoke<SemanticLibraryCapabilities>('get_semantic_library_capabilities');
+  async getSemanticLibraryCapabilities(signal?: AbortSignal): Promise<SemanticLibraryCapabilities> {
+    return invoke<SemanticLibraryCapabilities>(
+      'get_semantic_library_capabilities',
+      undefined,
+      signal,
+    );
   }
 
-  async getSemanticLibraryStatus(_signal?: AbortSignal): Promise<SemanticLibraryStatus> {
-    return invoke<SemanticLibraryStatus>('get_semantic_library_status');
+  async getSemanticLibraryStatus(signal?: AbortSignal): Promise<SemanticLibraryStatus> {
+    return invoke<SemanticLibraryStatus>('get_semantic_library_status', undefined, signal);
   }
 
   async updateGemmaMedia(
     request: UpdateGemmaMediaRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticLibraryStatus> {
-    return invoke<SemanticLibraryStatus>('update_gemma_media', { request });
+    return invoke<SemanticLibraryStatus>('update_gemma_media', { request }, signal);
   }
 
-  async rescanSemanticRoot(rootId: string, _signal?: AbortSignal): Promise<void> {
-    await invoke<void>('rescan_semantic_root', { rootId });
+  async rescanSemanticRoot(rootId: string, signal?: AbortSignal): Promise<void> {
+    await invoke<void>('rescan_semantic_root', { rootId }, signal);
   }
 
-  async dismissSemanticFailedSources(rootId: string, _signal?: AbortSignal): Promise<void> {
-    await invoke<void>('dismiss_semantic_failed_sources', { rootId });
+  async dismissSemanticFailedSources(rootId: string, signal?: AbortSignal): Promise<void> {
+    await invoke<void>('dismiss_semantic_failed_sources', { rootId }, signal);
   }
 
-  async listSemanticVocabularies(_signal?: AbortSignal): Promise<readonly SemanticVocabulary[]> {
-    return invoke<SemanticVocabulary[]>('list_semantic_vocabularies');
+  async listSemanticVocabularies(signal?: AbortSignal): Promise<readonly SemanticVocabulary[]> {
+    return invoke<SemanticVocabulary[]>('list_semantic_vocabularies', undefined, signal);
   }
 
   async importSemanticVocabulary(
     skosJson: string,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticVocabulary> {
-    return invoke<SemanticVocabulary>('import_semantic_vocabulary', {
-      request: { skosJson },
-    });
+    return invoke<SemanticVocabulary>(
+      'import_semantic_vocabulary',
+      {
+        request: { skosJson },
+      },
+      signal,
+    );
   }
 
-  async exportSemanticVocabulary(vocabularyId: string, _signal?: AbortSignal): Promise<string> {
-    const response = await invoke<{ skosJson: string }>('export_semantic_vocabulary', {
-      request: { vocabularyId },
-    });
+  async exportSemanticVocabulary(vocabularyId: string, signal?: AbortSignal): Promise<string> {
+    const response = await invoke<{ skosJson: string }>(
+      'export_semantic_vocabulary',
+      {
+        request: { vocabularyId },
+      },
+      signal,
+    );
     return response.skosJson;
   }
 
   async attachSemanticVocabulary(
     request: AttachSemanticVocabularyRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticVocabulary> {
-    return invoke<SemanticVocabulary>('attach_semantic_vocabulary', { request });
+    return invoke<SemanticVocabulary>('attach_semantic_vocabulary', { request }, signal);
   }
 
   async reviewSemanticConceptCandidate(
     request: ReviewConceptCandidateRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticVocabulary> {
-    return invoke<SemanticVocabulary>('review_semantic_concept_candidate', { request });
+    return invoke<SemanticVocabulary>('review_semantic_concept_candidate', { request }, signal);
   }
 
   async deleteSemanticVocabulary(
     vocabularyId: string,
     confirmAffected: boolean,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<DeleteSemanticVocabularyImpact> {
-    return invoke<DeleteSemanticVocabularyImpact>('delete_semantic_vocabulary', {
-      request: { vocabularyId, confirmAffected },
-    });
+    return invoke<DeleteSemanticVocabularyImpact>(
+      'delete_semantic_vocabulary',
+      {
+        request: { vocabularyId, confirmAffected },
+      },
+      signal,
+    );
   }
 
   async getSemanticFolderStatus(
     request: GetSemanticFolderStatusRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticFolderStatus> {
-    return invoke<SemanticFolderStatus>('get_semantic_folder_status', { request });
+    return invoke<SemanticFolderStatus>('get_semantic_folder_status', { request }, signal);
   }
 
   async previewSemanticEnrolment(
     request: PreviewSemanticEnrolmentRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticEnrolmentPreview> {
-    return invoke<SemanticEnrolmentPreview>('preview_semantic_enrolment', { request });
+    return invoke<SemanticEnrolmentPreview>('preview_semantic_enrolment', { request }, signal);
   }
 
   async confirmSemanticEnrolment(
     request: ConfirmSemanticEnrolmentRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticLibraryStatus> {
-    return invoke<SemanticLibraryStatus>('confirm_semantic_enrolment', { request });
+    return invoke<SemanticLibraryStatus>('confirm_semantic_enrolment', { request }, signal);
   }
 
   async planSemanticExclusion(
     request: PlanSemanticExclusionRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticExclusionPlan> {
-    return invoke<SemanticExclusionPlan>('plan_semantic_exclusion', { request });
+    return invoke<SemanticExclusionPlan>('plan_semantic_exclusion', { request }, signal);
   }
 
   async confirmSemanticExclusion(
     request: ConfirmSemanticExclusionRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticLibraryStatus> {
-    return invoke<SemanticLibraryStatus>('confirm_semantic_exclusion', { request });
+    return invoke<SemanticLibraryStatus>('confirm_semantic_exclusion', { request }, signal);
   }
 
   async resumeSemanticCleanup(
     request: ResumeSemanticCleanupRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticLibraryStatus> {
-    return invoke<SemanticLibraryStatus>('resume_semantic_cleanup', { request });
+    return invoke<SemanticLibraryStatus>('resume_semantic_cleanup', { request }, signal);
   }
 
   async pauseSemanticLibrary(
     request: SemanticLibraryRevisionRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticLibraryStatus> {
-    return invoke<SemanticLibraryStatus>('pause_semantic_library', { request });
+    return invoke<SemanticLibraryStatus>('pause_semantic_library', { request }, signal);
   }
 
   async resumeSemanticLibrary(
     request: SemanticLibraryRevisionRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticLibraryStatus> {
-    return invoke<SemanticLibraryStatus>('resume_semantic_library', { request });
+    return invoke<SemanticLibraryStatus>('resume_semantic_library', { request }, signal);
   }
 
   async updateSemanticEligibilityOverrides(
     request: UpdateSemanticEligibilityOverridesRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticLibraryStatus> {
-    return invoke<SemanticLibraryStatus>('update_semantic_eligibility_overrides', { request });
+    return invoke<SemanticLibraryStatus>(
+      'update_semantic_eligibility_overrides',
+      { request },
+      signal,
+    );
   }
 
   async updateSemanticRootWorkspaces(
     request: UpdateSemanticRootWorkspacesRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SemanticLibraryStatus> {
-    return invoke<SemanticLibraryStatus>('update_semantic_root_workspaces', { request });
+    return invoke<SemanticLibraryStatus>('update_semantic_root_workspaces', { request }, signal);
   }
 
-  async getDiagnostics(_signal?: AbortSignal): Promise<DiagnosticsResult> {
-    return invoke<DiagnosticsResult>('get_diagnostics');
+  async getDiagnostics(signal?: AbortSignal): Promise<DiagnosticsResult> {
+    return invoke<DiagnosticsResult>('get_diagnostics', undefined, signal);
   }
 
-  async recordFrontendDiagnostic(error: FrontendDiagnostic, _signal?: AbortSignal): Promise<void> {
-    return invoke<void>('record_frontend_diagnostic', { error });
+  async recordFrontendDiagnostic(error: FrontendDiagnostic, signal?: AbortSignal): Promise<void> {
+    return invoke<void>('record_frontend_diagnostic', { error }, signal);
   }
 
-  async getSystemLocations(_signal?: AbortSignal): Promise<SystemLocation[]> {
-    return invoke<SystemLocation[]>('get_system_locations');
+  async getSystemLocations(signal?: AbortSignal): Promise<SystemLocation[]> {
+    return invoke<SystemLocation[]>('get_system_locations', undefined, signal);
   }
 
-  async getVolumes(_signal?: AbortSignal): Promise<Volume[]> {
-    return invoke<Volume[]>('get_volumes');
+  async getVolumes(signal?: AbortSignal): Promise<Volume[]> {
+    return invoke<Volume[]>('get_volumes', undefined, signal);
   }
 
-  async getHomeDirectory(_signal?: AbortSignal): Promise<string | undefined> {
-    return (await invoke<string | null>('get_home_directory')) ?? undefined;
+  async getHomeDirectory(signal?: AbortSignal): Promise<string | undefined> {
+    return (await invoke<string | null>('get_home_directory', undefined, signal)) ?? undefined;
   }
 
-  async expandEnvironmentPath(path: string, _signal?: AbortSignal): Promise<string> {
-    return invoke<string>('expand_environment_path', { path });
+  async expandEnvironmentPath(path: string, signal?: AbortSignal): Promise<string> {
+    return invoke<string>('expand_environment_path', { path }, signal);
   }
 
-  startNativeDrag(locations: readonly Location[], _signal?: AbortSignal): Promise<void> {
-    return invoke<void>('start_native_drag', { locations });
+  startNativeDrag(locations: readonly Location[], signal?: AbortSignal): Promise<void> {
+    return invoke<void>('start_native_drag', { locations }, signal);
   }
 
-  writeOsClipboardFiles(locations: readonly Location[], _signal?: AbortSignal): Promise<boolean> {
-    return invoke<boolean>('write_os_clipboard_files', { locations });
+  writeOsClipboardFiles(locations: readonly Location[], signal?: AbortSignal): Promise<boolean> {
+    return invoke<boolean>('write_os_clipboard_files', { locations }, signal);
   }
 
-  readOsClipboardFiles(_signal?: AbortSignal): Promise<Location[]> {
-    return invoke<Location[]>('read_os_clipboard_files');
+  readOsClipboardFiles(signal?: AbortSignal): Promise<Location[]> {
+    return invoke<Location[]>('read_os_clipboard_files', undefined, signal);
   }
 
-  showPlatformContextMenu(locations: readonly Location[], _signal?: AbortSignal): Promise<void> {
-    return invoke<void>('show_platform_context_menu', { locations });
+  showPlatformContextMenu(locations: readonly Location[], signal?: AbortSignal): Promise<void> {
+    return invoke<void>('show_platform_context_menu', { locations }, signal);
   }
 
   listOpenWithApplications(
@@ -802,30 +902,6 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   async quit(): Promise<void> {
     await getCurrentWindow().close();
-  }
-
-  async setWindowTitle(title: string): Promise<void> {
-    document.title = title;
-    try {
-      await getCurrentWindow().setTitle(title);
-    } catch {
-      // Not running inside a Tauri window, or the title was rejected.
-    }
-  }
-
-  async setWindowChrome(chrome: WindowChrome): Promise<void> {
-    try {
-      const win = getCurrentWindow();
-      await win.setBackgroundColor(chrome.background);
-      await win.setTheme(chrome.theme);
-      // Windows draws its own caption, which otherwise stays at the OS chrome colour.
-      await invoke('set_caption_colours', {
-        background: chrome.background,
-        foreground: chrome.foreground,
-      });
-    } catch {
-      // Cosmetic only; ignore hosts that lack a window or the command.
-    }
   }
 
   async openWorkspaceWindow(sourceWorkspaceId?: WorkspaceId): Promise<void> {
@@ -868,10 +944,12 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   async getFileIcon(
     sampleLocationUri: string,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<Uint8Array | undefined> {
     try {
-      return new Uint8Array(await invoke<number[]>('get_file_icon', { uri: sampleLocationUri }));
+      return new Uint8Array(
+        await invoke<number[]>('get_file_icon', { uri: sampleLocationUri }, signal),
+      );
     } catch {
       return undefined;
     }
@@ -880,33 +958,35 @@ export class TauriFileManagerClient implements FileManagerClient {
   async getThumbnail(
     locationUri: string,
     size: 'small' | 'medium' | 'large',
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<Uint8Array | undefined> {
     try {
-      return new Uint8Array(await invoke<number[]>('get_thumbnail', { uri: locationUri, size }));
+      return new Uint8Array(
+        await invoke<number[]>('get_thumbnail', { uri: locationUri, size }, signal),
+      );
     } catch {
       return undefined;
     }
   }
 
-  async getFinderTags(locationUri: string, _signal?: AbortSignal): Promise<FinderTags | undefined> {
+  async getFinderTags(locationUri: string, signal?: AbortSignal): Promise<FinderTags | undefined> {
     try {
-      return await invoke<FinderTags>('get_finder_tags', { uri: locationUri });
+      return await invoke<FinderTags>('get_finder_tags', { uri: locationUri }, signal);
     } catch {
       return undefined;
     }
   }
 
-  setFinderTags(locationUri: string, tags: FinderTags, _signal?: AbortSignal): Promise<FinderTags> {
-    return invoke<FinderTags>('set_finder_tags', { uri: locationUri, request: tags });
+  setFinderTags(locationUri: string, tags: FinderTags, signal?: AbortSignal): Promise<FinderTags> {
+    return invoke<FinderTags>('set_finder_tags', { uri: locationUri, request: tags }, signal);
   }
 
   async getSpotlightComment(
     locationUri: string,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SpotlightComment | undefined> {
     try {
-      return await invoke<SpotlightComment>('get_spotlight_comment', { uri: locationUri });
+      return await invoke<SpotlightComment>('get_spotlight_comment', { uri: locationUri }, signal);
     } catch {
       return undefined;
     }
@@ -915,49 +995,53 @@ export class TauriFileManagerClient implements FileManagerClient {
   setSpotlightComment(
     locationUri: string,
     comment: SpotlightComment,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SpotlightComment> {
-    return invoke<SpotlightComment>('set_spotlight_comment', {
-      uri: locationUri,
-      request: comment,
-    });
+    return invoke<SpotlightComment>(
+      'set_spotlight_comment',
+      {
+        uri: locationUri,
+        request: comment,
+      },
+      signal,
+    );
   }
 
   manageWatchedFolders(request: OrganizerRequest): Promise<OrganizerResponse> {
     return invoke<OrganizerResponse>('manage_watched_folders', { request });
   }
 
-  getNotesSetup(_signal?: AbortSignal): Promise<NotesSetup> {
-    return invoke<NotesSetup>('get_notes_setup');
+  getNotesSetup(signal?: AbortSignal): Promise<NotesSetup> {
+    return invoke<NotesSetup>('get_notes_setup', undefined, signal);
   }
 
-  setNotesRoot(location: Location, _signal?: AbortSignal): Promise<NotesSetup> {
-    return invoke<NotesSetup>('set_notes_root', { request: { location } });
+  setNotesRoot(location: Location, signal?: AbortSignal): Promise<NotesSetup> {
+    return invoke<NotesSetup>('set_notes_root', { request: { location } }, signal);
   }
 
-  searchNotes(request: SearchNotesRequest, _signal?: AbortSignal): Promise<NotesSearchResult> {
-    return invoke<NotesSearchResult>('search_notes', { request });
+  searchNotes(request: SearchNotesRequest, signal?: AbortSignal): Promise<NotesSearchResult> {
+    return invoke<NotesSearchResult>('search_notes', { request }, signal);
   }
 
-  readNote(path: string, _signal?: AbortSignal): Promise<Note> {
-    return invoke<Note>('read_note', { request: { path } });
+  readNote(path: string, signal?: AbortSignal): Promise<Note> {
+    return invoke<Note>('read_note', { request: { path } }, signal);
   }
 
-  draftNote(request: DraftNoteRequest, _signal?: AbortSignal): Promise<NoteDraft> {
-    return invoke<NoteDraft>('draft_note', { request });
+  draftNote(request: DraftNoteRequest, signal?: AbortSignal): Promise<NoteDraft> {
+    return invoke<NoteDraft>('draft_note', { request }, signal);
   }
 
-  async listFileTemplates(_signal?: AbortSignal): Promise<FileTemplateEntry[]> {
-    return invoke<FileTemplateEntry[]>('list_file_templates');
+  async listFileTemplates(signal?: AbortSignal): Promise<FileTemplateEntry[]> {
+    return invoke<FileTemplateEntry[]>('list_file_templates', undefined, signal);
   }
 
-  async getSettings(_signal?: AbortSignal): Promise<Settings> {
-    return settingsFromDto(await invoke<SettingsDto>('get_settings'));
+  async getSettings(signal?: AbortSignal): Promise<Settings> {
+    return settingsFromDto(await invoke<SettingsDto>('get_settings', undefined, signal));
   }
 
-  async updateSettings(settings: Settings, _signal?: AbortSignal): Promise<Settings> {
+  async updateSettings(settings: Settings, signal?: AbortSignal): Promise<Settings> {
     return settingsFromDto(
-      await invoke<SettingsDto>('update_settings', { settings: settingsToDto(settings) }),
+      await invoke<SettingsDto>('update_settings', { settings: settingsToDto(settings) }, signal),
     );
   }
 
@@ -1018,33 +1102,32 @@ export class TauriFileManagerClient implements FileManagerClient {
     await relaunch();
   }
 
-  listWorkspaces(_signal?: AbortSignal): Promise<WorkspaceSummary[]> {
-    return invoke<WorkspaceSummary[]>('list_workspaces');
+  listWorkspaces(signal?: AbortSignal): Promise<WorkspaceSummary[]> {
+    return invoke<WorkspaceSummary[]>('list_workspaces', undefined, signal);
   }
 
   async startWorkspace(
     workspaceId?: WorkspaceId,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<WorkspaceProjection> {
     return workspaceProjectionFromDto(
-      await invoke<WorkspaceDto>('start_workspace', { workspaceId }),
+      await invoke<WorkspaceDto>('start_workspace', { workspaceId }, signal),
       { redirectSessionOnlyTabs: true },
     );
   }
 
   async createWorkspace(
     request: CreateWorkspaceRequest,
-    _signal?: AbortSignal,
-  ): Promise<WorkspaceProjection> {
-    return workspaceProjectionFromDto(await invoke<WorkspaceDto>('create_workspace', { request }));
-  }
-
-  async getWorkspace(
-    workspaceId: WorkspaceId,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<WorkspaceProjection> {
     return workspaceProjectionFromDto(
-      await invoke<WorkspaceDto>('get_workspace', { workspaceId }),
+      await invoke<WorkspaceDto>('create_workspace', { request }, signal),
+    );
+  }
+
+  async getWorkspace(workspaceId: WorkspaceId, signal?: AbortSignal): Promise<WorkspaceProjection> {
+    return workspaceProjectionFromDto(
+      await invoke<WorkspaceDto>('get_workspace', { workspaceId }, signal),
       {
         redirectSessionOnlyTabs: true,
       },
@@ -1066,17 +1149,17 @@ export class TauriFileManagerClient implements FileManagerClient {
   async deleteWorkspace(
     workspaceId: WorkspaceId,
     expectedRevision?: number,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<void> {
-    await invoke('delete_workspace', { workspaceId, expectedRevision });
+    await invoke('delete_workspace', { workspaceId, expectedRevision }, signal);
   }
 
   async openWorkspace(
     workspaceId: WorkspaceId,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<WorkspaceProjection> {
     return workspaceProjectionFromDto(
-      await invoke<WorkspaceDto>('open_workspace', { workspaceId }),
+      await invoke<WorkspaceDto>('open_workspace', { workspaceId }, signal),
       {
         redirectSessionOnlyTabs: true,
       },
@@ -1085,25 +1168,25 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   async dispatchWorkspaceCommand(
     command: WorkspaceCommand,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<WorkspaceProjection> {
     return workspaceProjectionFromDto(
-      await invoke<WorkspaceDto>('apply_workspace_command', { command }),
+      await invoke<WorkspaceDto>('apply_workspace_command', { command }, signal),
     );
   }
 
-  async navigatePane(request: NavigateRequest, _signal?: AbortSignal): Promise<DirectorySnapshot> {
+  async navigatePane(request: NavigateRequest, signal?: AbortSignal): Promise<DirectorySnapshot> {
     return directorySnapshotFromDto(
-      await invoke<DirectorySnapshotDto>('navigate_pane', { request }),
+      await invoke<DirectorySnapshotDto>('navigate_pane', { request }, signal),
     );
   }
 
   async listDirectory(
     request: ListDirectoryRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<DirectorySnapshot> {
     const started = perfStart();
-    const dto = await invoke<DirectorySnapshotDto>('list_directory', { request });
+    const dto = await invoke<DirectorySnapshotDto>('list_directory', { request }, signal);
     const invoked = perfStart();
     perfEnd('invoke-list_directory', started, { entries: dto.entries.length });
     const snapshot = directorySnapshotFromDto(dto);
@@ -1114,146 +1197,184 @@ export class TauriFileManagerClient implements FileManagerClient {
   async listDirectoryChildren(
     location: Location,
     showHidden: boolean,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<readonly EntrySummary[]> {
-    const children = await invoke<EntrySummaryDto[]>('list_directory_children', {
-      request: { location, showHidden },
-    });
+    const children = await invoke<EntrySummaryDto[]>(
+      'list_directory_children',
+      {
+        request: { location, showHidden },
+      },
+      signal,
+    );
     return children.map(entrySummaryFromDto);
   }
 
   async getEntryMetadata(
     request: EntryMetadataRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<EntryMetadata> {
-    return entryMetadataFromDto(await invoke<EntryMetadataDto>('get_entry_metadata', { request }));
+    return entryMetadataFromDto(
+      await invoke<EntryMetadataDto>('get_entry_metadata', { request }, signal),
+    );
   }
 
-  async setPaneActivity(request: SetPaneActivityRequest, _signal?: AbortSignal): Promise<void> {
-    await invoke<void>('set_pane_activity', { request });
+  async setPaneActivity(request: SetPaneActivityRequest, signal?: AbortSignal): Promise<void> {
+    await invoke<void>('set_pane_activity', { request }, signal);
   }
 
-  readFileRange(request: ReadFileRangeRequest, _signal?: AbortSignal): Promise<FileRangeChunk> {
-    return invoke<FileRangeChunk>('read_file_range', { request });
+  readFileRange(request: ReadFileRangeRequest, signal?: AbortSignal): Promise<FileRangeChunk> {
+    return invoke<FileRangeChunk>('read_file_range', { request }, signal);
   }
 
   async previewGeoConversion(
     locations: readonly Location[],
     format: GeoTargetFormat,
     csvWkt: boolean,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<GeoConversionReport[]> {
-    const response = await invoke<{ reports: GeoConversionReport[] }>('preview_geo_conversion', {
-      request: { locations, targetFormat: format, csvWkt },
-    });
+    const response = await invoke<{ reports: GeoConversionReport[] }>(
+      'preview_geo_conversion',
+      {
+        request: { locations, targetFormat: format, csvWkt },
+      },
+      signal,
+    );
     return response.reports;
   }
 
   previewGeoMinify(
     location: Location,
     minify: GeoMinify,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<GeoMinifyPreview> {
-    return invoke<GeoMinifyPreview>('preview_geo_minify', { request: { location, minify } });
+    return invoke<GeoMinifyPreview>(
+      'preview_geo_minify',
+      { request: { location, minify } },
+      signal,
+    );
   }
 
   convertGeoText(
     text: string,
     format: GeoTargetFormat,
     csvWkt: boolean,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<{ content: string; extension: string; notes: GeoMessage[] }> {
-    return invoke('convert_geo_text', { request: { text, targetFormat: format, csvWkt } });
+    return invoke('convert_geo_text', { request: { text, targetFormat: format, csvWkt } }, signal);
   }
 
-  parseGeoText(text: string, _signal?: AbortSignal): Promise<GeoDocument> {
-    return invoke<GeoDocument>('parse_geo_text', { request: { text } });
+  parseGeoText(text: string, signal?: AbortSignal): Promise<GeoDocument> {
+    return invoke<GeoDocument>('parse_geo_text', { request: { text } }, signal);
   }
 
-  readGeoFile(
-    location: Location,
-    _signal?: AbortSignal,
-    csv?: CsvGeoOptions,
-  ): Promise<GeoDocument> {
-    return invoke<GeoDocument>('read_geo_file', {
-      request: { location, ...(csv === undefined ? {} : { csv }) },
-    });
+  readGeoFile(location: Location, signal?: AbortSignal, csv?: CsvGeoOptions): Promise<GeoDocument> {
+    return invoke<GeoDocument>(
+      'read_geo_file',
+      {
+        request: { location, ...(csv === undefined ? {} : { csv }) },
+      },
+      signal,
+    );
   }
 
   async readImageGps(
     locations: readonly Location[],
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<ImageGpsEntry[]> {
-    const response = await invoke<{ entries: ImageGpsEntry[] }>('read_image_gps', {
-      request: { locations },
-    });
+    const response = await invoke<{ entries: ImageGpsEntry[] }>(
+      'read_image_gps',
+      {
+        request: { locations },
+      },
+      signal,
+    );
     return response.entries;
   }
 
   async readImageSummaries(
     locations: readonly Location[],
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<ImageSummary[]> {
-    const response = await invoke<{ entries: ImageSummary[] }>('read_image_summaries', {
-      request: { locations },
-    });
+    const response = await invoke<{ entries: ImageSummary[] }>(
+      'read_image_summaries',
+      {
+        request: { locations },
+      },
+      signal,
+    );
     return response.entries;
   }
 
   inspectAttributes(
     locations: readonly Location[],
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<InspectAttributesResult> {
-    return invoke<InspectAttributesResult>('inspect_attributes', {
-      request: { sources: locations },
-    });
+    return invoke<InspectAttributesResult>(
+      'inspect_attributes',
+      {
+        request: { sources: locations },
+      },
+      signal,
+    );
   }
 
   diffFiles(
     left: Location,
     right: Location,
     options?: FileDiffOptions,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<FileDiffResult> {
-    return invoke<FileDiffResult>('diff_files', {
-      request: {
-        left,
-        right,
-        ignoreWhitespace: options?.ignoreWhitespace ?? false,
-        ignoreCase: options?.ignoreCase ?? false,
+    return invoke<FileDiffResult>(
+      'diff_files',
+      {
+        request: {
+          left,
+          right,
+          ignoreWhitespace: options?.ignoreWhitespace ?? false,
+          ignoreCase: options?.ignoreCase ?? false,
+        },
       },
-    });
+      signal,
+    );
   }
 
   inspectSplitSet(
     locations: readonly Location[],
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<InspectSplitSetResult> {
-    return invoke<InspectSplitSetResult>('inspect_split_set', {
-      request: { locations },
-    });
+    return invoke<InspectSplitSetResult>(
+      'inspect_split_set',
+      {
+        request: { locations },
+      },
+      signal,
+    );
   }
 
   previewAttributeChange(
     locations: readonly Location[],
     recursive: boolean,
     scope: AttributeScope,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<AttributeChangePreview> {
-    return invoke<AttributeChangePreview>('preview_attribute_change', {
-      request: { sources: locations, recursive, scope },
-    });
+    return invoke<AttributeChangePreview>(
+      'preview_attribute_change',
+      {
+        request: { sources: locations, recursive, scope },
+      },
+      signal,
+    );
   }
 
-  readImageMetadata(location: Location, _signal?: AbortSignal): Promise<ImageMetadata> {
-    return invoke<ImageMetadata>('read_image_metadata', { request: { location } });
+  readImageMetadata(location: Location, signal?: AbortSignal): Promise<ImageMetadata> {
+    return invoke<ImageMetadata>('read_image_metadata', { request: { location } }, signal);
   }
 
   resolveMetadataTokens(
     request: ResolveMetadataTokensRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<ResolveMetadataTokensResult> {
-    return invoke<ResolveMetadataTokensResult>('resolve_metadata_tokens', { request });
+    return invoke<ResolveMetadataTokensResult>('resolve_metadata_tokens', { request }, signal);
   }
 
   mapTileUrlTemplate(): Promise<string> {
@@ -1273,495 +1394,553 @@ export class TauriFileManagerClient implements FileManagerClient {
     );
   }
 
-  openDocxPreview(request: OpenDocxPreviewRequest, _signal?: AbortSignal): Promise<DocxPreview> {
-    return invoke<DocxPreview>('open_docx_preview', { request });
+  openDocxPreview(request: OpenDocxPreviewRequest, signal?: AbortSignal): Promise<DocxPreview> {
+    return invoke<DocxPreview>('open_docx_preview', { request }, signal);
   }
 
   readDocxPreviewResource(
     request: ReadDocxPreviewResourceRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<DocxPreviewResource> {
-    return invoke<DocxPreviewResource>('read_docx_preview_resource', { request });
+    return invoke<DocxPreviewResource>('read_docx_preview_resource', { request }, signal);
   }
 
-  closeDocxPreview(request: DocxPreviewSessionRequest, _signal?: AbortSignal): Promise<void> {
-    return invoke<void>('close_docx_preview', { request });
+  closeDocxPreview(request: DocxPreviewSessionRequest, signal?: AbortSignal): Promise<void> {
+    return invoke<void>('close_docx_preview', { request }, signal);
   }
 
-  openPptxPreview(request: OpenPptxPreviewRequest, _signal?: AbortSignal): Promise<PptxPreview> {
-    return invoke<PptxPreview>('open_pptx_preview', { request });
+  openPptxPreview(request: OpenPptxPreviewRequest, signal?: AbortSignal): Promise<PptxPreview> {
+    return invoke<PptxPreview>('open_pptx_preview', { request }, signal);
   }
 
   readPptxPreviewPdf(
     request: ReadPptxPreviewPdfRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<FileRangeChunk> {
-    return invoke<FileRangeChunk>('read_pptx_preview_pdf', { request });
+    return invoke<FileRangeChunk>('read_pptx_preview_pdf', { request }, signal);
   }
 
-  closePptxPreview(request: PptxPreviewSessionRequest, _signal?: AbortSignal): Promise<void> {
-    return invoke<void>('close_pptx_preview', { request });
+  closePptxPreview(request: PptxPreviewSessionRequest, signal?: AbortSignal): Promise<void> {
+    return invoke<void>('close_pptx_preview', { request }, signal);
   }
 
   openStructuredView(
     request: OpenStructuredViewRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<StructuredView> {
-    return invoke<StructuredView>('open_structured_view', { request });
+    return invoke<StructuredView>('open_structured_view', { request }, signal);
   }
 
   getStructuredViewStatus(
     request: StructuredViewSessionRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<StructuredViewStatus> {
-    return invoke<StructuredViewStatus>('structured_view_status', { request });
+    return invoke<StructuredViewStatus>('structured_view_status', { request }, signal);
   }
 
   updateStructuredView(
     request: UpdateStructuredViewRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<StructuredView> {
-    return invoke<StructuredView>('update_structured_view', { request });
+    return invoke<StructuredView>('update_structured_view', { request }, signal);
   }
 
   readStructuredRows(
     request: ReadStructuredRowsRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<StructuredRows> {
-    return invoke<StructuredRows>('read_structured_rows', { request });
+    return invoke<StructuredRows>('read_structured_rows', { request }, signal);
   }
 
   readStructuredJsonWindow(
     request: ReadStructuredJsonWindowRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<StructuredJsonWindow> {
-    return invoke<StructuredJsonWindow>('read_structured_json_window', { request });
+    return invoke<StructuredJsonWindow>('read_structured_json_window', { request }, signal);
   }
 
   searchStructuredRows(
     request: SearchStructuredRowsRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<StructuredRowSearch> {
-    return invoke<StructuredRowSearch>('search_structured_rows', { request });
+    return invoke<StructuredRowSearch>('search_structured_rows', { request }, signal);
   }
 
   async closeStructuredView(
     request: StructuredViewSessionRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<void> {
-    await invoke<void>('close_structured_view', { request });
+    await invoke<void>('close_structured_view', { request }, signal);
   }
 
-  openSqliteView(request: OpenSqliteViewRequest, _signal?: AbortSignal): Promise<SqliteView> {
-    return invoke<SqliteView>('open_sqlite_view', { request });
+  openSqliteView(request: OpenSqliteViewRequest, signal?: AbortSignal): Promise<SqliteView> {
+    return invoke<SqliteView>('open_sqlite_view', { request }, signal);
   }
 
   querySqliteView(
     request: QuerySqliteViewRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SqliteQueryResult> {
-    return invoke<SqliteQueryResult>('query_sqlite_view', { request });
+    return invoke<SqliteQueryResult>('query_sqlite_view', { request }, signal);
   }
 
-  async closeSqliteView(request: SqliteViewSessionRequest, _signal?: AbortSignal): Promise<void> {
-    await invoke<void>('close_sqlite_view', { request });
+  async closeSqliteView(request: SqliteViewSessionRequest, signal?: AbortSignal): Promise<void> {
+    await invoke<void>('close_sqlite_view', { request }, signal);
   }
 
-  loadEditableFile(request: LoadEditableFileRequest, _signal?: AbortSignal): Promise<EditableFile> {
-    return invoke<EditableFile>('load_editable_file', { request });
+  loadEditableFile(request: LoadEditableFileRequest, signal?: AbortSignal): Promise<EditableFile> {
+    return invoke<EditableFile>('load_editable_file', { request }, signal);
   }
 
   saveEditableFile(
     request: SaveEditableFileRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<EditableFileSave> {
-    return invoke<EditableFileSave>('save_editable_file', { request });
+    return invoke<EditableFileSave>('save_editable_file', { request }, signal);
   }
 
-  searchInFile(request: SearchInFileRequest, _signal?: AbortSignal): Promise<SearchInFileResult> {
-    return invoke<SearchInFileResult>('search_in_file', { request });
+  searchInFile(request: SearchInFileRequest, signal?: AbortSignal): Promise<SearchInFileResult> {
+    return invoke<SearchInFileResult>('search_in_file', { request }, signal);
   }
 
   calculateFolderSize(
     request: CalculateFolderSizeRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<CalculateFolderSizeResult> {
-    return invoke<CalculateFolderSizeResult>('calculate_folder_size', { request });
+    return invoke<CalculateFolderSizeResult>('calculate_folder_size', { request }, signal);
   }
 
   archiveSummary(
     request: ArchiveSummaryRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<ArchiveSummaryResult> {
-    return invoke<ArchiveSummaryResult>('archive_summary', { request });
+    return invoke<ArchiveSummaryResult>('archive_summary', { request }, signal);
   }
 
-  scanDiskUsage(request: ScanDiskUsageRequest, _signal?: AbortSignal): Promise<void> {
-    return invoke<void>('scan_disk_usage', { request });
+  scanDiskUsage(request: ScanDiskUsageRequest, signal?: AbortSignal): Promise<void> {
+    return invoke<void>('scan_disk_usage', { request }, signal);
   }
 
-  async cancelDiskUsage(scanId: string, _signal?: AbortSignal): Promise<void> {
-    await invoke('cancel_disk_usage', { scanId });
+  async cancelDiskUsage(scanId: string, signal?: AbortSignal): Promise<void> {
+    await invoke('cancel_disk_usage', { scanId }, signal);
   }
 
   discoverApplicationUninstallCandidates(
     request: DiscoverApplicationUninstallCandidatesRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<DiscoverApplicationUninstallCandidatesResult> {
     return invoke<DiscoverApplicationUninstallCandidatesResult>(
       'discover_application_uninstall_candidates',
       { request },
+      signal,
     );
   }
 
   removeApplicationDockIcon(
     request: RemoveApplicationDockIconRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<RemoveApplicationDockIconResult> {
-    return invoke<RemoveApplicationDockIconResult>('remove_application_dock_icon', { request });
+    return invoke<RemoveApplicationDockIconResult>(
+      'remove_application_dock_icon',
+      { request },
+      signal,
+    );
   }
 
   gitFileHistory(
     request: GitFileHistoryRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<GitFileHistoryResult> {
-    return invoke<GitFileHistoryResult>('get_file_git_history', { request });
+    return invoke<GitFileHistoryResult>('get_file_git_history', { request }, signal);
   }
 
-  gitRepository(
-    request: GitRepositoryRequest,
-    _signal?: AbortSignal,
-  ): Promise<GitRepositoryResult> {
-    return invoke<GitRepositoryResult>('get_git_repository', { request });
+  gitRepository(request: GitRepositoryRequest, signal?: AbortSignal): Promise<GitRepositoryResult> {
+    return invoke<GitRepositoryResult>('get_git_repository', { request }, signal);
   }
 
-  fileTags(request: FileTagsRequest, _signal?: AbortSignal): Promise<FileTagsResult> {
-    return invoke<FileTagsResult>('get_file_tags', { request });
+  fileTags(request: FileTagsRequest, signal?: AbortSignal): Promise<FileTagsResult> {
+    return invoke<FileTagsResult>('get_file_tags', { request }, signal);
   }
 
-  assignFileTag(request: AssignFileTagRequest, _signal?: AbortSignal): Promise<void> {
-    return invoke<void>('assign_file_tag', { request });
+  assignFileTag(request: AssignFileTagRequest, signal?: AbortSignal): Promise<void> {
+    return invoke<void>('assign_file_tag', { request }, signal);
   }
 
-  listFileTags(_signal?: AbortSignal): Promise<ListFileTagsResult> {
-    return invoke<ListFileTagsResult>('list_file_tags');
+  listFileTags(signal?: AbortSignal): Promise<ListFileTagsResult> {
+    return invoke<ListFileTagsResult>('list_file_tags', undefined, signal);
   }
 
-  createFileTag(request: CreateFileTagRequest, _signal?: AbortSignal): Promise<FileTag> {
-    return invoke<FileTag>('create_file_tag', { request });
+  createFileTag(request: CreateFileTagRequest, signal?: AbortSignal): Promise<FileTag> {
+    return invoke<FileTag>('create_file_tag', { request }, signal);
   }
 
-  updateFileTag(request: UpdateFileTagRequest, _signal?: AbortSignal): Promise<void> {
-    return invoke<void>('update_file_tag', { request });
+  updateFileTag(request: UpdateFileTagRequest, signal?: AbortSignal): Promise<void> {
+    return invoke<void>('update_file_tag', { request }, signal);
   }
 
-  deleteFileTag(request: DeleteFileTagRequest, _signal?: AbortSignal): Promise<void> {
-    return invoke<void>('delete_file_tag', { request });
+  deleteFileTag(request: DeleteFileTagRequest, signal?: AbortSignal): Promise<void> {
+    return invoke<void>('delete_file_tag', { request }, signal);
   }
 
   switchGitBranch(
     request: SwitchGitBranchRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SwitchGitBranchResult> {
-    return invoke<SwitchGitBranchResult>('switch_git_branch', { request });
+    return invoke<SwitchGitBranchResult>('switch_git_branch', { request }, signal);
   }
 
-  async startOperation(request: StartOperationRequest, _signal?: AbortSignal): Promise<Operation> {
-    return operationFromDto(await invoke<OperationDto>('start_operation', { request }));
+  async startOperation(request: StartOperationRequest, signal?: AbortSignal): Promise<Operation> {
+    return operationFromDto(await invoke<OperationDto>('start_operation', { request }, signal));
   }
 
   findTransferConflicts(
     sources: readonly Location[],
     destination: Location,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<TransferConflicts> {
-    return invoke<TransferConflicts>('find_transfer_conflicts', {
-      request: { sources, destination },
-    });
-  }
-
-  getLinkOptions(request: LinkOptionsRequest, _signal?: AbortSignal): Promise<LinkOptions> {
-    return invoke<LinkOptions>('get_link_options', { request });
-  }
-
-  async resolveLinkTarget(location: Location, _signal?: AbortSignal): Promise<EntrySummary> {
-    return entrySummaryFromDto(
-      await invoke<EntrySummaryDto>('resolve_link_target', { request: { location } }),
+    return invoke<TransferConflicts>(
+      'find_transfer_conflicts',
+      {
+        request: { sources, destination },
+      },
+      signal,
     );
   }
 
-  async listOperations(_signal?: AbortSignal): Promise<Operation[]> {
-    return (await invoke<OperationDto[]>('list_operations')).map(operationFromDto);
+  getLinkOptions(request: LinkOptionsRequest, signal?: AbortSignal): Promise<LinkOptions> {
+    return invoke<LinkOptions>('get_link_options', { request }, signal);
   }
 
-  async listInterruptedTransfers(_signal?: AbortSignal): Promise<InterruptedTransfers> {
-    return invoke<InterruptedTransfers>('list_interrupted_transfers');
+  async resolveLinkTarget(location: Location, signal?: AbortSignal): Promise<EntrySummary> {
+    return entrySummaryFromDto(
+      await invoke<EntrySummaryDto>('resolve_link_target', { request: { location } }, signal),
+    );
+  }
+
+  async listOperations(signal?: AbortSignal): Promise<Operation[]> {
+    return (await invoke<OperationDto[]>('list_operations', undefined, signal)).map(
+      operationFromDto,
+    );
+  }
+
+  async listInterruptedTransfers(signal?: AbortSignal): Promise<InterruptedTransfers> {
+    return invoke<InterruptedTransfers>('list_interrupted_transfers', undefined, signal);
   }
 
   async restartInterruptedTransfer(
     operationId: OperationId,
     options?: { readonly resume?: boolean },
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<Operation> {
     return operationFromDto(
-      await invoke<OperationDto>('restart_interrupted_transfer', {
-        operationId,
-        resume: options?.resume === true,
-      }),
+      await invoke<OperationDto>(
+        'restart_interrupted_transfer',
+        {
+          operationId,
+          resume: options?.resume === true,
+        },
+        signal,
+      ),
     );
   }
 
-  async discardInterruptedTransfer(operationId: OperationId, _signal?: AbortSignal): Promise<void> {
-    await invoke('discard_interrupted_transfer', { operationId });
+  async discardInterruptedTransfer(operationId: OperationId, signal?: AbortSignal): Promise<void> {
+    await invoke('discard_interrupted_transfer', { operationId }, signal);
   }
 
-  async cancelOperation(operationId: OperationId, _signal?: AbortSignal): Promise<void> {
-    await invoke('cancel_operation', { operationId });
+  async cancelOperation(operationId: OperationId, signal?: AbortSignal): Promise<void> {
+    await invoke('cancel_operation', { operationId }, signal);
   }
 
-  async undoOperation(operationId: OperationId, _signal?: AbortSignal): Promise<Operation> {
-    return operationFromDto(await invoke<OperationDto>('undo_operation', { operationId }));
+  async undoOperation(operationId: OperationId, signal?: AbortSignal): Promise<Operation> {
+    return operationFromDto(await invoke<OperationDto>('undo_operation', { operationId }, signal));
   }
 
-  async pauseOperation(operationId: OperationId, _signal?: AbortSignal): Promise<void> {
-    await invoke('pause_operation', { operationId });
+  async pauseOperation(operationId: OperationId, signal?: AbortSignal): Promise<void> {
+    await invoke('pause_operation', { operationId }, signal);
   }
 
-  async resumeOperation(operationId: OperationId, _signal?: AbortSignal): Promise<void> {
-    await invoke('resume_operation', { operationId });
+  async resumeOperation(operationId: OperationId, signal?: AbortSignal): Promise<void> {
+    await invoke('resume_operation', { operationId }, signal);
   }
 
-  async resolveConflict(request: ResolveConflictRequest, _signal?: AbortSignal): Promise<void> {
-    await invoke('resolve_operation_conflict', {
-      operationId: request.operationId,
-      request: {
-        resolution: request.resolution,
-        applyToAllSimilar: request.applyToAllSimilar,
+  async resolveConflict(request: ResolveConflictRequest, signal?: AbortSignal): Promise<void> {
+    await invoke(
+      'resolve_operation_conflict',
+      {
+        operationId: request.operationId,
+        request: {
+          resolution: request.resolution,
+          applyToAllSimilar: request.applyToAllSimilar,
+        },
       },
-    });
+      signal,
+    );
   }
 
-  startSearch(request: StartSearchRequest, _signal?: AbortSignal): Promise<StartSearchResult> {
-    return invoke<StartSearchResult>('start_search', { request });
+  startSearch(request: StartSearchRequest, signal?: AbortSignal): Promise<StartSearchResult> {
+    return invoke<StartSearchResult>('start_search', { request }, signal);
   }
 
-  async cancelSearch(searchId: string, _signal?: AbortSignal): Promise<void> {
-    await invoke('cancel_search', { searchId });
+  async cancelSearch(searchId: string, signal?: AbortSignal): Promise<void> {
+    await invoke('cancel_search', { searchId }, signal);
   }
 
   startComparison(
     request: StartComparisonRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<StartComparisonResult> {
-    return invoke<StartComparisonResult>('start_comparison', { request });
+    return invoke<StartComparisonResult>('start_comparison', { request }, signal);
   }
 
   getComparison(
     comparisonId: string,
     options?: { offset?: number; limit?: number; differencesOnly?: boolean },
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<ComparisonPage> {
-    return invoke<ComparisonPage>('get_comparison', {
-      comparisonId,
-      offset: options?.offset,
-      limit: options?.limit,
-      differencesOnly: options?.differencesOnly,
-    });
+    return invoke<ComparisonPage>(
+      'get_comparison',
+      {
+        comparisonId,
+        offset: options?.offset,
+        limit: options?.limit,
+        differencesOnly: options?.differencesOnly,
+      },
+      signal,
+    );
   }
 
-  async cancelComparison(comparisonId: string, _signal?: AbortSignal): Promise<void> {
-    await invoke('cancel_comparison', { comparisonId });
+  async cancelComparison(comparisonId: string, signal?: AbortSignal): Promise<void> {
+    await invoke('cancel_comparison', { comparisonId }, signal);
   }
 
   startChecksums(
     request: StartChecksumRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<StartChecksumResult> {
-    return invoke<StartChecksumResult>('start_checksums', { request });
+    return invoke<StartChecksumResult>('start_checksums', { request }, signal);
   }
 
   getChecksums(
     jobId: string,
     options?: { offset?: number; limit?: number },
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<ChecksumPage> {
     // Normalise the wire DTO like the HTTP client does: `error: null` must not read as an error.
-    return invoke<ChecksumPageDto>('get_checksums', {
-      jobId,
-      offset: options?.offset,
-      limit: options?.limit,
-    }).then(checksumPageFromDto);
+    return invoke<ChecksumPageDto>(
+      'get_checksums',
+      {
+        jobId,
+        offset: options?.offset,
+        limit: options?.limit,
+      },
+      signal,
+    ).then(checksumPageFromDto);
   }
 
-  async cancelChecksums(jobId: string, _signal?: AbortSignal): Promise<void> {
-    await invoke('cancel_checksums', { jobId });
+  async cancelChecksums(jobId: string, signal?: AbortSignal): Promise<void> {
+    await invoke('cancel_checksums', { jobId }, signal);
   }
 
   renderChecksumFile(
     jobId: string,
     algorithm: ChecksumAlgorithm,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<ChecksumFile> {
-    return invoke<ChecksumFile>('render_checksum_file', { jobId, request: { algorithm } });
+    return invoke<ChecksumFile>('render_checksum_file', { jobId, request: { algorithm } }, signal);
   }
 
   saveChecksumFile(
     jobId: string,
     request: SaveChecksumFileRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SavedChecksumFile> {
-    return invoke<SavedChecksumFile>('save_checksum_file', { jobId, request });
+    return invoke<SavedChecksumFile>('save_checksum_file', { jobId, request }, signal);
   }
 
   verifyChecksumFile(
     jobId: string,
     content: string,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<VerificationReport> {
-    return invoke<VerificationReport>('verify_checksum_file', { jobId, request: { content } });
+    return invoke<VerificationReport>(
+      'verify_checksum_file',
+      { jobId, request: { content } },
+      signal,
+    );
   }
 
   startDuplicateScan(
     request: StartDuplicateScanRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<StartDuplicateScanResult> {
-    return invoke<StartDuplicateScanResult>('start_duplicate_scan', { request });
+    return invoke<StartDuplicateScanResult>('start_duplicate_scan', { request }, signal);
   }
 
   getDuplicateScan(
     scanId: string,
     options?: { offset?: number; limit?: number },
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<DuplicatePage> {
-    return invoke<DuplicatePage>('get_duplicate_scan', {
-      scanId,
-      offset: options?.offset,
-      limit: options?.limit,
-    });
+    return invoke<DuplicatePage>(
+      'get_duplicate_scan',
+      {
+        scanId,
+        offset: options?.offset,
+        limit: options?.limit,
+      },
+      signal,
+    );
   }
 
-  async cancelDuplicateScan(scanId: string, _signal?: AbortSignal): Promise<void> {
-    await invoke('cancel_duplicate_scan', { scanId });
+  async cancelDuplicateScan(scanId: string, signal?: AbortSignal): Promise<void> {
+    await invoke('cancel_duplicate_scan', { scanId }, signal);
   }
 
   startMusicDuplicateScan(
     request: StartMusicDuplicateScanRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<StartMusicDuplicateScanResult> {
-    return invoke<StartMusicDuplicateScanResult>('start_music_duplicate_scan', { request });
+    return invoke<StartMusicDuplicateScanResult>('start_music_duplicate_scan', { request }, signal);
   }
 
   getMusicDuplicateScan(
     scanId: string,
     options?: { offset?: number; limit?: number },
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<MusicDuplicatePage> {
-    return invoke<MusicDuplicatePage>('get_music_duplicate_scan', {
-      scanId,
-      offset: options?.offset,
-      limit: options?.limit,
-    });
+    return invoke<MusicDuplicatePage>(
+      'get_music_duplicate_scan',
+      {
+        scanId,
+        offset: options?.offset,
+        limit: options?.limit,
+      },
+      signal,
+    );
   }
 
-  async cancelMusicDuplicateScan(scanId: string, _signal?: AbortSignal): Promise<void> {
-    await invoke('cancel_music_duplicate_scan', { scanId });
+  async cancelMusicDuplicateScan(scanId: string, signal?: AbortSignal): Promise<void> {
+    await invoke('cancel_music_duplicate_scan', { scanId }, signal);
   }
 
-  async forgetFolderView(location: Location, _signal?: AbortSignal): Promise<void> {
-    await invoke('forget_folder_view', { request: { location } });
+  async forgetFolderView(location: Location, signal?: AbortSignal): Promise<void> {
+    await invoke('forget_folder_view', { request: { location } }, signal);
   }
 
   startSnapshotJob(
     request: StartSnapshotJobRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<StartSnapshotJobResult> {
-    return invoke<StartSnapshotJobResult>('start_snapshot_job', { request });
+    return invoke<StartSnapshotJobResult>('start_snapshot_job', { request }, signal);
   }
 
   getSnapshotJob(
     jobId: string,
     options?: { offset?: number; limit?: number },
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SnapshotJobPage> {
-    return invoke<SnapshotJobPage>('get_snapshot_job', {
-      jobId,
-      offset: options?.offset,
-      limit: options?.limit,
-    });
+    return invoke<SnapshotJobPage>(
+      'get_snapshot_job',
+      {
+        jobId,
+        offset: options?.offset,
+        limit: options?.limit,
+      },
+      signal,
+    );
   }
 
-  async cancelSnapshotJob(jobId: string, _signal?: AbortSignal): Promise<void> {
-    await invoke('cancel_snapshot_job', { jobId });
+  async cancelSnapshotJob(jobId: string, signal?: AbortSignal): Promise<void> {
+    await invoke('cancel_snapshot_job', { jobId }, signal);
   }
 
   startLinkDoctorScan(
     request: StartLinkDoctorScanRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<StartLinkDoctorScanResult> {
-    return invoke<StartLinkDoctorScanResult>('start_link_doctor_scan', { request });
+    return invoke<StartLinkDoctorScanResult>('start_link_doctor_scan', { request }, signal);
   }
 
   getLinkDoctorScan(
     scanId: string,
     options?: { offset?: number; limit?: number },
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<LinkDoctorPage> {
-    return invoke<LinkDoctorPage>('get_link_doctor_scan', {
-      scanId,
-      offset: options?.offset,
-      limit: options?.limit,
-    });
+    return invoke<LinkDoctorPage>(
+      'get_link_doctor_scan',
+      {
+        scanId,
+        offset: options?.offset,
+        limit: options?.limit,
+      },
+      signal,
+    );
   }
 
-  async cancelLinkDoctorScan(scanId: string, _signal?: AbortSignal): Promise<void> {
-    await invoke('cancel_link_doctor_scan', { scanId });
+  async cancelLinkDoctorScan(scanId: string, signal?: AbortSignal): Promise<void> {
+    await invoke('cancel_link_doctor_scan', { scanId }, signal);
   }
 
   findLinkReplacements(
     request: FindLinkReplacementsRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<FindLinkReplacementsResult> {
-    return invoke<FindLinkReplacementsResult>('find_link_replacements', { request });
+    return invoke<FindLinkReplacementsResult>('find_link_replacements', { request }, signal);
   }
 
   generateSyncPlan(
     comparisonId: string,
     request: GenerateSyncPlanRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SyncPlan> {
-    return invoke<SyncPlan>('generate_sync_plan', {
-      comparisonId,
-      request: {
-        mode: request.mode,
-        include: [...(request.include ?? [])],
-        exclude: [...(request.exclude ?? [])],
+    return invoke<SyncPlan>(
+      'generate_sync_plan',
+      {
+        comparisonId,
+        request: {
+          mode: request.mode,
+          include: [...(request.include ?? [])],
+          exclude: [...(request.exclude ?? [])],
+        },
       },
-    });
+      signal,
+    );
   }
 
   applySyncPlan(
     comparisonId: string,
     request: ApplySyncPlanRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<ApplySyncPlanResult> {
-    return invoke<ApplySyncPlanResult>('apply_sync_plan', {
-      comparisonId,
-      request: {
-        items: request.items.map(syncPlanItemToDto),
-        ...(request.conflictPolicy === undefined ? {} : { conflictPolicy: request.conflictPolicy }),
+    return invoke<ApplySyncPlanResult>(
+      'apply_sync_plan',
+      {
+        comparisonId,
+        request: {
+          items: request.items.map(syncPlanItemToDto),
+          ...(request.conflictPolicy === undefined
+            ? {}
+            : { conflictPolicy: request.conflictPolicy }),
+        },
       },
-    });
+      signal,
+    );
   }
 
-  listActions(_signal?: AbortSignal): Promise<ActionDescriptor[]> {
-    return invoke<ActionDescriptor[]>('list_actions');
+  listActions(signal?: AbortSignal): Promise<ActionDescriptor[]> {
+    return invoke<ActionDescriptor[]>('list_actions', undefined, signal);
   }
 
-  invokeAction(request: InvokeActionRequest, _signal?: AbortSignal): Promise<ActionResult> {
-    return invoke<ActionResult>('invoke_action', {
-      actionId: request.actionId,
-      request: { parameters: request.parameters, context: request.context },
-    });
+  invokeAction(request: InvokeActionRequest, signal?: AbortSignal): Promise<ActionResult> {
+    return invoke<ActionResult>(
+      'invoke_action',
+      {
+        actionId: request.actionId,
+        request: { parameters: request.parameters, context: request.context },
+      },
+      signal,
+    );
   }
 
   openPluginPanel(
@@ -1795,39 +1974,43 @@ export class TauriFileManagerClient implements FileManagerClient {
     return invoke<void>('close_plugin_panel', { label });
   }
 
-  listPlugins(_signal?: AbortSignal): Promise<PluginDescriptor[]> {
-    return invoke<PluginDescriptor[]>('list_plugins');
+  listPlugins(signal?: AbortSignal): Promise<PluginDescriptor[]> {
+    return invoke<PluginDescriptor[]>('list_plugins', undefined, signal);
   }
 
   async setPluginEnabled(
     pluginId: PluginId,
     enabled: boolean,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<void> {
-    await invoke(enabled ? 'enable_plugin' : 'disable_plugin', { pluginId });
+    await invoke(enabled ? 'enable_plugin' : 'disable_plugin', { pluginId }, signal);
   }
 
   renderPluginPreview(
     pluginId: PluginId,
     location: Location,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<PluginPreviewResult> {
-    return invoke<PluginPreviewResult>('render_plugin_preview', {
-      pluginId,
-      request: { location },
-    });
+    return invoke<PluginPreviewResult>(
+      'render_plugin_preview',
+      {
+        pluginId,
+        request: { location },
+      },
+      signal,
+    );
   }
 
-  getPluginLogs(pluginId: PluginId, _signal?: AbortSignal): Promise<PluginLogEntry[]> {
-    return invoke<PluginLogEntry[]>('get_plugin_logs', { pluginId });
+  getPluginLogs(pluginId: PluginId, signal?: AbortSignal): Promise<PluginLogEntry[]> {
+    return invoke<PluginLogEntry[]>('get_plugin_logs', { pluginId }, signal);
   }
 
   getPluginIconThemeAsset(
     pluginId: PluginId,
     assetPath: string,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<string> {
-    return invoke<string>('get_plugin_icon_theme_asset', { pluginId, path: assetPath });
+    return invoke<string>('get_plugin_icon_theme_asset', { pluginId, path: assetPath }, signal);
   }
 
   /** TODO(0034): full EventBus → Tauri channel parity; connects the minimal skeleton for now. */
@@ -1859,25 +2042,29 @@ export class TauriFileManagerClient implements FileManagerClient {
     return invoke('choose_llm_discovery', { choice });
   }
 
-  listLlmProfilePresets(_signal?: AbortSignal): Promise<LlmProfilePreset[]> {
-    return invoke<LlmProfilePreset[]>('list_llm_profile_presets');
+  listLlmProfilePresets(signal?: AbortSignal): Promise<LlmProfilePreset[]> {
+    return invoke<LlmProfilePreset[]>('list_llm_profile_presets', undefined, signal);
   }
 
   streamFileAssistantReply(
     request: FileAssistantRequest,
     onEvent: (event: FileAssistantEvent) => void,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<void> {
     const events = new Channel<FileAssistantEvent>(onEvent);
-    return invoke<void>('stream_file_assistant_reply', {
-      request: {
-        requestId: request.requestId,
-        profileId: request.profileId,
-        fileName: request.fileName,
-        messages: request.messages,
+    return invoke<void>(
+      'stream_file_assistant_reply',
+      {
+        request: {
+          requestId: request.requestId,
+          profileId: request.profileId,
+          fileName: request.fileName,
+          messages: request.messages,
+        },
+        events,
       },
-      events,
-    });
+      signal,
+    );
   }
 
   cancelFileAssistantReply(requestId: string): Promise<void> {
@@ -1886,99 +2073,115 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   listChatConversations(
     workspaceId: WorkspaceId,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<ChatConversationSummary[]> {
-    return invoke<ChatConversationSummary[]>('list_chat_conversations', { workspaceId });
+    return invoke<ChatConversationSummary[]>('list_chat_conversations', { workspaceId }, signal);
   }
 
   createChatConversation(
     workspaceId: WorkspaceId,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<ChatConversation> {
-    return invoke<ChatConversation>('create_chat_conversation', { workspaceId });
+    return invoke<ChatConversation>('create_chat_conversation', { workspaceId }, signal);
   }
 
   getChatConversation(
     workspaceId: WorkspaceId,
     conversationId: string,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<ChatConversation> {
-    return invoke<ChatConversation>('get_chat_conversation', { workspaceId, conversationId });
+    return invoke<ChatConversation>(
+      'get_chat_conversation',
+      { workspaceId, conversationId },
+      signal,
+    );
   }
 
   renameChatConversation(
     workspaceId: WorkspaceId,
     conversationId: string,
     title: string,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<ChatConversation> {
-    return invoke<ChatConversation>('rename_chat_conversation', {
-      workspaceId,
-      conversationId,
-      request: { title },
-    });
+    return invoke<ChatConversation>(
+      'rename_chat_conversation',
+      {
+        workspaceId,
+        conversationId,
+        request: { title },
+      },
+      signal,
+    );
   }
 
-  chatFiles(folder: string, _signal?: AbortSignal): Promise<ChatFiles> {
-    return invoke<ChatFiles>('chat_files', { folder });
+  chatFiles(folder: string, signal?: AbortSignal): Promise<ChatFiles> {
+    return invoke<ChatFiles>('chat_files', { folder }, signal);
   }
 
-  chatSkills(folder: string | undefined, _signal?: AbortSignal): Promise<readonly ChatSkill[]> {
-    return invoke<ChatSkill[]>('chat_skills', { folder: folder ?? null });
+  chatSkills(folder: string | undefined, signal?: AbortSignal): Promise<readonly ChatSkill[]> {
+    return invoke<ChatSkill[]>('chat_skills', { folder: folder ?? null }, signal);
   }
 
-  listAgentCheckpoints(key: string, _signal?: AbortSignal): Promise<readonly AgentCheckpoint[]> {
-    return invoke<AgentCheckpoint[]>('list_agent_checkpoints', { key });
+  listAgentCheckpoints(key: string, signal?: AbortSignal): Promise<readonly AgentCheckpoint[]> {
+    return invoke<AgentCheckpoint[]>('list_agent_checkpoints', { key }, signal);
   }
 
   rewindAgentFiles(
     request: RewindAgentFilesRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<AgentRewindReport> {
-    return invoke<AgentRewindReport>('rewind_agent_files', { request });
+    return invoke<AgentRewindReport>('rewind_agent_files', { request }, signal);
   }
 
   forkChatConversation(
     workspaceId: WorkspaceId,
     conversationId: string,
     keep: number,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<ChatConversation> {
-    return invoke<ChatConversation>('fork_chat_conversation', {
-      workspaceId,
-      conversationId,
-      request: { keep },
-    });
+    return invoke<ChatConversation>(
+      'fork_chat_conversation',
+      {
+        workspaceId,
+        conversationId,
+        request: { keep },
+      },
+      signal,
+    );
   }
 
   rewindChatConversation(
     workspaceId: WorkspaceId,
     conversationId: string,
     keep: number,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<ChatConversation> {
-    return invoke<ChatConversation>('rewind_chat_conversation', {
-      workspaceId,
-      conversationId,
-      request: { keep },
-    });
+    return invoke<ChatConversation>(
+      'rewind_chat_conversation',
+      {
+        workspaceId,
+        conversationId,
+        request: { keep },
+      },
+      signal,
+    );
   }
 
   deleteChatConversation(
     workspaceId: WorkspaceId,
     conversationId: string,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<void> {
-    return invoke<void>('delete_chat_conversation', { workspaceId, conversationId });
+    return invoke<void>('delete_chat_conversation', { workspaceId, conversationId }, signal);
   }
 
   streamChatReply(
     request: ChatReplyRequest,
     onEvent: (event: ChatReplyEvent) => void,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<void> {
     const events = new Channel<ChatReplyEvent>(onEvent);
-    return invoke<void>('stream_chat_reply', { request, events });
+    return invoke<void>('stream_chat_reply', { request, events }, signal);
   }
 
   cancelChatReply(requestId: string): Promise<void> {
@@ -2003,36 +2206,40 @@ export class TauriFileManagerClient implements FileManagerClient {
     );
   }
 
-  generateImages(request: GenerateImagesRequest, _signal?: AbortSignal): Promise<ImageBatch> {
-    return invoke<ImageBatch>('generate_images', { request });
+  generateImages(request: GenerateImagesRequest, signal?: AbortSignal): Promise<ImageBatch> {
+    return invoke<ImageBatch>('generate_images', { request }, signal);
   }
 
-  getToolbarLayout(_signal?: AbortSignal): Promise<ToolbarLayout | undefined> {
-    return invoke<ToolbarLayoutDto | null>('get_toolbar_layout').then((dto) =>
+  getToolbarLayout(signal?: AbortSignal): Promise<ToolbarLayout | undefined> {
+    return invoke<ToolbarLayoutDto | null>('get_toolbar_layout', undefined, signal).then((dto) =>
       dto === null ? undefined : toolbarLayoutFromDto(dto),
     );
   }
 
-  saveToolbarLayout(layout: ToolbarLayout, _signal?: AbortSignal): Promise<ToolbarLayout> {
-    return invoke<ToolbarLayoutDto>('save_toolbar_layout', {
-      layout: toolbarLayoutToDto(layout),
-    }).then(toolbarLayoutFromDto);
+  saveToolbarLayout(layout: ToolbarLayout, signal?: AbortSignal): Promise<ToolbarLayout> {
+    return invoke<ToolbarLayoutDto>(
+      'save_toolbar_layout',
+      {
+        layout: toolbarLayoutToDto(layout),
+      },
+      signal,
+    ).then(toolbarLayoutFromDto);
   }
 
-  resetToolbarLayout(_signal?: AbortSignal): Promise<void> {
-    return invoke<void>('reset_toolbar_layout');
+  resetToolbarLayout(signal?: AbortSignal): Promise<void> {
+    return invoke<void>('reset_toolbar_layout', undefined, signal);
   }
 
-  listImagePrompts(_signal?: AbortSignal): Promise<ImagePrompt[]> {
-    return invoke<ImagePrompt[]>('list_image_prompts');
+  listImagePrompts(signal?: AbortSignal): Promise<ImagePrompt[]> {
+    return invoke<ImagePrompt[]>('list_image_prompts', undefined, signal);
   }
 
-  saveImagePrompt(prompt: ImagePrompt, _signal?: AbortSignal): Promise<ImagePrompt> {
-    return invoke<ImagePrompt>('save_image_prompt', { prompt });
+  saveImagePrompt(prompt: ImagePrompt, signal?: AbortSignal): Promise<ImagePrompt> {
+    return invoke<ImagePrompt>('save_image_prompt', { prompt }, signal);
   }
 
-  deleteImagePrompt(promptId: string, _signal?: AbortSignal): Promise<void> {
-    return invoke<void>('delete_image_prompt', { promptId });
+  deleteImagePrompt(promptId: string, signal?: AbortSignal): Promise<void> {
+    return invoke<void>('delete_image_prompt', { promptId }, signal);
   }
 
   cancelImageGeneration(requestId: string): Promise<void> {
@@ -2043,166 +2250,174 @@ export class TauriFileManagerClient implements FileManagerClient {
     generationId: string,
     imageId: string,
     original: boolean,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<GeneratedImageBytes> {
-    const stored = await invoke<GeneratedImageBytesDto>('get_generated_image_bytes', {
-      generationId,
-      imageId,
-      original,
-    });
+    const stored = await invoke<GeneratedImageBytesDto>(
+      'get_generated_image_bytes',
+      {
+        generationId,
+        imageId,
+        original,
+      },
+      signal,
+    );
     return { bytes: new Uint8Array(stored.bytes), mediaType: stored.mediaType };
   }
 
   saveGeneratedImage(
     request: SaveGeneratedImageRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SaveGeneratedImageResponse> {
-    return invoke<SaveGeneratedImageResponse>('save_generated_image', { request });
+    return invoke<SaveGeneratedImageResponse>('save_generated_image', { request }, signal);
   }
 
-  discardImageBatch(generationId: string, _signal?: AbortSignal): Promise<void> {
-    return invoke<void>('discard_image_batch', { request: { generationId } });
+  discardImageBatch(generationId: string, signal?: AbortSignal): Promise<void> {
+    return invoke<void>('discard_image_batch', { request: { generationId } }, signal);
   }
 
   async imageGenerationProgress(
     requestId: string,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<ImageGenerationProgress | undefined> {
-    const reported = await invoke<ImageGenerationProgress | null>('get_image_generation_progress', {
-      requestId,
-    });
+    const reported = await invoke<ImageGenerationProgress | null>(
+      'get_image_generation_progress',
+      {
+        requestId,
+      },
+      signal,
+    );
     return reported ?? undefined;
   }
 
-  listLlmProfiles(_signal?: AbortSignal): Promise<LlmProfile[]> {
-    return invoke<LlmProfile[]>('list_llm_profiles');
+  listLlmProfiles(signal?: AbortSignal): Promise<LlmProfile[]> {
+    return invoke<LlmProfile[]>('list_llm_profiles', undefined, signal);
   }
 
-  classifyLlmEndpoint(baseUrl: string, _signal?: AbortSignal): Promise<LlmEndpointLocality> {
-    return invoke<LlmEndpointLocality>('classify_llm_endpoint', { baseUrl });
+  classifyLlmEndpoint(baseUrl: string, signal?: AbortSignal): Promise<LlmEndpointLocality> {
+    return invoke<LlmEndpointLocality>('classify_llm_endpoint', { baseUrl }, signal);
   }
 
-  listLlmRoles(_signal?: AbortSignal): Promise<LlmRoles> {
-    return invoke<LlmRoles>('list_llm_roles');
+  listLlmRoles(signal?: AbortSignal): Promise<LlmRoles> {
+    return invoke<LlmRoles>('list_llm_roles', undefined, signal);
   }
 
-  setLlmRole(role: LlmRole, request: SaveLlmRoleRequest, _signal?: AbortSignal): Promise<LlmRoles> {
-    return invoke<LlmRoles>('set_llm_role', { role, request });
+  setLlmRole(role: LlmRole, request: SaveLlmRoleRequest, signal?: AbortSignal): Promise<LlmRoles> {
+    return invoke<LlmRoles>('set_llm_role', { role, request }, signal);
   }
 
-  clearLlmRole(role: LlmRole, _signal?: AbortSignal): Promise<LlmRoles> {
-    return invoke<LlmRoles>('clear_llm_role', { role });
+  clearLlmRole(role: LlmRole, signal?: AbortSignal): Promise<LlmRoles> {
+    return invoke<LlmRoles>('clear_llm_role', { role }, signal);
   }
 
-  grantLlmProfileConsent(profileId: string, _signal?: AbortSignal): Promise<LlmProfile> {
-    return invoke<LlmProfile>('grant_llm_profile_consent', { profileId });
+  grantLlmProfileConsent(profileId: string, signal?: AbortSignal): Promise<LlmProfile> {
+    return invoke<LlmProfile>('grant_llm_profile_consent', { profileId }, signal);
   }
 
-  createLlmProfile(request: SaveLlmProfileRequest, _signal?: AbortSignal): Promise<LlmProfile> {
-    return invoke<LlmProfile>('create_llm_profile', { request });
+  createLlmProfile(request: SaveLlmProfileRequest, signal?: AbortSignal): Promise<LlmProfile> {
+    return invoke<LlmProfile>('create_llm_profile', { request }, signal);
   }
 
   updateLlmProfile(
     profileId: string,
     request: SaveLlmProfileRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<LlmProfile> {
-    return invoke<LlmProfile>('update_llm_profile', { profileId, request });
+    return invoke<LlmProfile>('update_llm_profile', { profileId, request }, signal);
   }
 
   async deleteLlmProfile(
     profileId: string,
     request: DeleteLlmProfileRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<void> {
-    await invoke('delete_llm_profile', { profileId, request });
+    await invoke('delete_llm_profile', { profileId, request }, signal);
   }
 
-  cloneLlmProfile(profileId: string, _signal?: AbortSignal): Promise<LlmProfile> {
-    return invoke<LlmProfile>('clone_llm_profile', { profileId });
+  cloneLlmProfile(profileId: string, signal?: AbortSignal): Promise<LlmProfile> {
+    return invoke<LlmProfile>('clone_llm_profile', { profileId }, signal);
   }
 
-  exportLlmProfile(profileId: string, _signal?: AbortSignal): Promise<LlmProfileExport> {
-    return invoke<LlmProfileExport>('export_llm_profile', { profileId });
+  exportLlmProfile(profileId: string, signal?: AbortSignal): Promise<LlmProfileExport> {
+    return invoke<LlmProfileExport>('export_llm_profile', { profileId }, signal);
   }
 
   activateLlmProfile(
     profileId: string,
     consent: boolean,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<LlmProfile> {
-    return invoke<LlmProfile>('activate_llm_profile', { profileId, consent });
+    return invoke<LlmProfile>('activate_llm_profile', { profileId, consent }, signal);
   }
 
-  testLlmProfile(profileId: string, _signal?: AbortSignal): Promise<LlmProfileTestResult> {
-    return invoke<LlmProfileTestResult>('test_llm_profile', { profileId });
+  testLlmProfile(profileId: string, signal?: AbortSignal): Promise<LlmProfileTestResult> {
+    return invoke<LlmProfileTestResult>('test_llm_profile', { profileId }, signal);
   }
 
-  discoverLlmProfileModels(profileId: string, _signal?: AbortSignal): Promise<string[]> {
-    return invoke<string[]>('discover_llm_profile_models', { profileId });
+  discoverLlmProfileModels(profileId: string, signal?: AbortSignal): Promise<string[]> {
+    return invoke<string[]>('discover_llm_profile_models', { profileId }, signal);
   }
 
   discoverLlmProfileDraftModels(
     request: SaveLlmProfileRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<string[]> {
-    return invoke<string[]>('discover_llm_profile_draft_models', { request });
+    return invoke<string[]>('discover_llm_profile_draft_models', { request }, signal);
   }
 
   discoverLlmProfileDraftModelLimits(
     request: SaveLlmProfileRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<LlmModelLimits> {
-    return invoke<LlmModelLimits>('discover_llm_profile_draft_model_limits', { request });
+    return invoke<LlmModelLimits>('discover_llm_profile_draft_model_limits', { request }, signal);
   }
 
   previewDocumentSummary(
     request: PreviewDocumentSummaryRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<DocumentSummaryPreview> {
-    return invoke<DocumentSummaryPreview>('preview_document_summary', { request });
+    return invoke<DocumentSummaryPreview>('preview_document_summary', { request }, signal);
   }
 
   generateDocumentSummary(
     request: GenerateDocumentSummaryRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<DocumentSummary> {
-    return invoke<DocumentSummary>('generate_document_summary', { request });
+    return invoke<DocumentSummary>('generate_document_summary', { request }, signal);
   }
 
   getDocumentSummary(
     request: GetDocumentSummaryRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<DocumentSummary | null> {
-    return invoke<DocumentSummary | null>('get_document_summary', { request });
+    return invoke<DocumentSummary | null>('get_document_summary', { request }, signal);
   }
 
   getCorpusThemeStatus(
     request: GetCorpusThemeStatusRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<CorpusThemeStatus> {
-    return invoke<CorpusThemeStatus>('get_corpus_theme_status', { request });
+    return invoke<CorpusThemeStatus>('get_corpus_theme_status', { request }, signal);
   }
 
   analyzeCorpusThemes(
     request: AnalyzeCorpusThemesRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<CorpusThemesResponse> {
-    return invoke<CorpusThemesResponse>('analyze_corpus_themes', { request });
+    return invoke<CorpusThemesResponse>('analyze_corpus_themes', { request }, signal);
   }
 
   exportCorpusThemes(
     request: ExportCorpusThemesRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<ExportCorpusThemesResponse> {
-    return invoke<ExportCorpusThemesResponse>('export_corpus_themes', { request });
+    return invoke<ExportCorpusThemesResponse>('export_corpus_themes', { request }, signal);
   }
 
   getCorpusThemeSources(
     request: GetCorpusThemeSourcesRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<CorpusThemeSources> {
-    return invoke<CorpusThemeSources>('get_corpus_theme_sources', { request });
+    return invoke<CorpusThemeSources>('get_corpus_theme_sources', { request }, signal);
   }
 
   previewRag(request: PreviewRagRequest, signal?: AbortSignal): Promise<RagPreview> {
@@ -2218,55 +2433,55 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   saveRagConversation(
     request: SaveRagConversationRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SavedRagConversation> {
-    return invoke<SavedRagConversation>('save_rag_conversation', { request });
+    return invoke<SavedRagConversation>('save_rag_conversation', { request }, signal);
   }
 
   listSavedRagConversations(
     workspaceId: WorkspaceId,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<SavedRagConversation[]> {
-    return invoke<SavedRagConversation[]>('list_saved_rag_conversations', { workspaceId });
+    return invoke<SavedRagConversation[]>('list_saved_rag_conversations', { workspaceId }, signal);
   }
 
   deleteRagConversation(
     request: DeleteRagConversationRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<void> {
-    return invoke<void>('delete_rag_conversation', { request });
+    return invoke<void>('delete_rag_conversation', { request }, signal);
   }
 
   resolveRagCitation(
     request: ResolveRagCitationRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<ResolvedRagCitation> {
-    return invoke<ResolvedRagCitation>('resolve_rag_citation', { request });
+    return invoke<ResolvedRagCitation>('resolve_rag_citation', { request }, signal);
   }
 
-  getKnowledgeCapabilities(_signal?: AbortSignal): Promise<KnowledgeCapabilities> {
-    return invoke<KnowledgeCapabilities>('get_knowledge_capabilities');
+  getKnowledgeCapabilities(signal?: AbortSignal): Promise<KnowledgeCapabilities> {
+    return invoke<KnowledgeCapabilities>('get_knowledge_capabilities', undefined, signal);
   }
 
   listKnowledgeRoots(
     request: ListKnowledgeRootsRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<KnowledgeRoot[]> {
-    return invoke<KnowledgeRoot[]>('list_knowledge_roots', { request });
+    return invoke<KnowledgeRoot[]>('list_knowledge_roots', { request }, signal);
   }
 
   parseKnowledgeQuery(
     request: ParseKnowledgeQueryRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<KnowledgeQueryInterpretation> {
-    return invoke<KnowledgeQueryInterpretation>('parse_knowledge_query', { request });
+    return invoke<KnowledgeQueryInterpretation>('parse_knowledge_query', { request }, signal);
   }
 
   planKnowledgeSearch(
     request: PlanKnowledgeSearchRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<KnowledgeSearchPlan> {
-    return invoke<KnowledgeSearchPlan>('plan_knowledge_search', { request });
+    return invoke<KnowledgeSearchPlan>('plan_knowledge_search', { request }, signal);
   }
 
   /**
@@ -2317,16 +2532,16 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   cancelKnowledgeSearch(
     request: CancelKnowledgeSearchRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<void> {
-    return invoke<void>('cancel_knowledge_search', { request });
+    return invoke<void>('cancel_knowledge_search', { request }, signal);
   }
 
   resolveKnowledgeSource(
     request: ResolveKnowledgeSourceRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<KnowledgeSourceLocation> {
-    return invoke<KnowledgeSourceLocation>('resolve_knowledge_source', { request });
+    return invoke<KnowledgeSourceLocation>('resolve_knowledge_source', { request }, signal);
   }
 
   /**
@@ -2372,54 +2587,55 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   cancelKnowledgeAnswer(
     request: CancelKnowledgeAnswerRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<void> {
-    return invoke<void>('cancel_knowledge_answer', { request });
+    return invoke<void>('cancel_knowledge_answer', { request }, signal);
   }
 
-  listConnections(_signal?: AbortSignal): Promise<Connection[]> {
-    return invoke<Connection[]>('list_connections');
+  listConnections(signal?: AbortSignal): Promise<Connection[]> {
+    return invoke<Connection[]>('list_connections', undefined, signal);
   }
 
-  createConnection(request: CreateConnectionRequest, _signal?: AbortSignal): Promise<Connection> {
-    return invoke<Connection>('create_connection', { request });
+  createConnection(request: CreateConnectionRequest, signal?: AbortSignal): Promise<Connection> {
+    return invoke<Connection>('create_connection', { request }, signal);
   }
 
-  getConnection(connectionId: ConnectionId, _signal?: AbortSignal): Promise<Connection> {
-    return invoke<Connection>('get_connection', { connectionId });
+  getConnection(connectionId: ConnectionId, signal?: AbortSignal): Promise<Connection> {
+    return invoke<Connection>('get_connection', { connectionId }, signal);
   }
 
   updateConnection(
     connectionId: ConnectionId,
     request: UpdateConnectionRequest,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<Connection> {
-    return invoke<Connection>('update_connection', { connectionId, request });
+    return invoke<Connection>('update_connection', { connectionId, request }, signal);
   }
 
-  async deleteConnection(connectionId: ConnectionId, _signal?: AbortSignal): Promise<void> {
-    await invoke('delete_connection', { connectionId });
+  async deleteConnection(connectionId: ConnectionId, signal?: AbortSignal): Promise<void> {
+    await invoke('delete_connection', { connectionId }, signal);
   }
 
-  connectConnection(connectionId: ConnectionId, _signal?: AbortSignal): Promise<Connection> {
-    return invoke<Connection>('connect_connection', { connectionId });
+  connectConnection(connectionId: ConnectionId, signal?: AbortSignal): Promise<Connection> {
+    return invoke<Connection>('connect_connection', { connectionId }, signal);
   }
 
-  disconnectConnection(connectionId: ConnectionId, _signal?: AbortSignal): Promise<Connection> {
-    return invoke<Connection>('disconnect_connection', { connectionId });
+  disconnectConnection(connectionId: ConnectionId, signal?: AbortSignal): Promise<Connection> {
+    return invoke<Connection>('disconnect_connection', { connectionId }, signal);
   }
 
-  testConnection(connectionId: ConnectionId, _signal?: AbortSignal): Promise<Connection> {
-    return invoke<Connection>('test_connection', { connectionId });
+  testConnection(connectionId: ConnectionId, signal?: AbortSignal): Promise<Connection> {
+    return invoke<Connection>('test_connection', { connectionId }, signal);
   }
 
   async beginOneDriveAuthorization(
     connectionId: ConnectionId,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<BeginOneDriveAuthorizationResponse> {
     const response = await invoke<BeginOneDriveAuthorizationResponse>(
       'begin_onedrive_authorization',
       { connectionId },
+      signal,
     );
     await openUrl(trustedOneDriveAuthorizationUrl(response.authorizationUrl));
     return response;
@@ -2427,29 +2643,37 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   getOneDriveAuthorizationAttempt(
     attemptId: string,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<OneDriveAuthorizationAttempt> {
-    return invoke<OneDriveAuthorizationAttempt>('get_onedrive_authorization_attempt', {
-      attemptId,
-    });
+    return invoke<OneDriveAuthorizationAttempt>(
+      'get_onedrive_authorization_attempt',
+      {
+        attemptId,
+      },
+      signal,
+    );
   }
 
   cancelOneDriveAuthorization(
     attemptId: string,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<OneDriveAuthorizationAttempt> {
-    return invoke<OneDriveAuthorizationAttempt>('cancel_onedrive_authorization', { attemptId });
+    return invoke<OneDriveAuthorizationAttempt>(
+      'cancel_onedrive_authorization',
+      { attemptId },
+      signal,
+    );
   }
 
-  probeSshHostKey(connectionId: ConnectionId, _signal?: AbortSignal): Promise<HostKeyProbe> {
-    return invoke<HostKeyProbe>('probe_ssh_host_key', { connectionId });
+  probeSshHostKey(connectionId: ConnectionId, signal?: AbortSignal): Promise<HostKeyProbe> {
+    return invoke<HostKeyProbe>('probe_ssh_host_key', { connectionId }, signal);
   }
 
   async acceptSshHostKey(
     connectionId: ConnectionId,
     fingerprint: string,
-    _signal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<void> {
-    await invoke('accept_ssh_host_key', { connectionId, request: { fingerprint } });
+    await invoke('accept_ssh_host_key', { connectionId, request: { fingerprint } }, signal);
   }
 }

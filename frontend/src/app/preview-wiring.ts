@@ -28,6 +28,7 @@ import type {
   TabProjection,
   WorkspaceProjection,
 } from '../models';
+import { environment, ui } from './panels';
 import { activeEditorOf, type EditorTab, tabKey, workspaceErrorMessage } from './shell-helpers';
 import type { ShellState } from './shell-state';
 
@@ -74,7 +75,9 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
         .then((resolved) => {
           if (resolved.kind !== 'file') {
             // A link to a folder opens with the OS default application, as the folder itself would.
-            const osOpen = shellState.registeredActions.find((action) => action.id === 'core.open');
+            const osOpen = environment(shellState).registeredActions.find(
+              (action) => action.id === 'core.open',
+            );
             const parameters = shellState.actionCommandController.platformActionParameters(
               'core.view',
               [entry],
@@ -111,13 +114,14 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     // in-pane state (knowledge sources, the Alt+Space panel preset) stay in a pane tab, and so does
     // the fallback when no window could be opened (e.g. a blocked browser popup).
     if (
-      shellState.currentSettings?.viewerInSeparateWindow === true &&
+      ui(shellState).currentSettings?.viewerInSeparateWindow === true &&
       knowledgeSourceId === undefined &&
       openMetadata !== true
     ) {
+      const workspaceId = ui(shellState).workspace?.id;
       void openViewerWindow(client, {
         entry,
-        ...(shellState.workspace ? { workspaceId: shellState.workspace.id } : {}),
+        ...(workspaceId ? { workspaceId } : {}),
         ...(initialSearch ? { initialSearch } : {}),
         ...(initialPage ? { initialPage } : {}),
       }).then((opened) => {
@@ -172,10 +176,11 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
       }
       viewer.controller.dispose();
       shellState.viewerByTab.delete(key);
+      const workspaceId = ui(shellState).workspace?.id;
       const controller = createFileViewerController({
         client,
         entry,
-        ...(shellState.workspace ? { workspaceId: shellState.workspace.id } : {}),
+        ...(workspaceId ? { workspaceId } : {}),
         previewPlugins: previewPluginRoutes(shellState.plugins),
         ...(initialSearch ? { initialSearch } : {}),
         ...(initialPage ? { initialPage } : {}),
@@ -203,7 +208,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
       m.redraw();
       return;
     }
-    const currentWorkspace = shellState.workspace;
+    const currentWorkspace = ui(shellState).workspace;
     const pane = currentWorkspace?.panesById[paneId];
     const activeTab = pane?.tabsById[pane.activeTabId];
     if (currentWorkspace === undefined || activeTab === undefined) return;
@@ -284,7 +289,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     viewerTab: TabProjection,
     entry: EntrySummary,
   ): { readonly paneId: PaneId; readonly tab: TabProjection } | undefined {
-    const workspace = shellState.workspace;
+    const workspace = ui(shellState).workspace;
     if (workspace === undefined) return undefined;
     const candidates = [paneId, ...workspace.paneOrder.filter((id) => id !== paneId)].flatMap(
       (id) =>
@@ -324,7 +329,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
         readonly sourcePaneId: PaneId;
       }
     | undefined {
-    const pane = shellState.workspace?.panesById[paneId];
+    const pane = ui(shellState).workspace?.panesById[paneId];
     const viewer =
       pane === undefined ? undefined : shellState.viewerByTab.get(tabKey(paneId, pane.activeTabId));
     const viewerTab = pane?.tabsById[pane.activeTabId];
@@ -379,7 +384,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     viewerTabId: TabId,
     entry: EntrySummary,
   ): void {
-    const pane = shellState.workspace?.panesById[paneId];
+    const pane = ui(shellState).workspace?.panesById[paneId];
     const viewerTab = pane?.tabsById[viewerTabId];
     if (pane === undefined || viewerTab === undefined) return;
     // Only a gallery item that the folder actually lists; other viewers leave the cursor alone.
@@ -398,14 +403,14 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
   }
 
   function closeViewer(paneId: PaneId, tabId?: TabId): void {
-    const resolvedTabId = tabId ?? shellState.workspace?.panesById[paneId]?.activeTabId;
+    const resolvedTabId = tabId ?? ui(shellState).workspace?.panesById[paneId]?.activeTabId;
     if (resolvedTabId === undefined) return;
     const key = tabKey(paneId, resolvedTabId);
     const viewer = shellState.viewerByTab.get(key);
     if (viewer === undefined) return;
     if (viewer.lightbox === true) {
       // Esc must give the window back its normal size, whatever tears the view down.
-      void leaveLightboxFullscreen(undefined);
+      void leaveLightboxFullscreen(undefined, shellState.client.windowHost);
       returnCursorToViewedEntry(paneId, resolvedTabId, viewer.state.entry);
     }
     viewer.controller.dispose();
@@ -436,7 +441,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
       return;
     }
     shellState.pluginByPane.delete(paneId);
-    const currentWorkspace = shellState.workspace;
+    const currentWorkspace = ui(shellState).workspace;
     const pane = currentWorkspace?.panesById[paneId];
     const activeTab = pane?.tabsById[pane.activeTabId];
     if (currentWorkspace === undefined || activeTab === undefined) return;
@@ -491,7 +496,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
   }
 
   function activeEditor(paneId: PaneId): EditorTab | undefined {
-    return activeEditorOf(shellState.workspace, shellState.editorByTab, paneId);
+    return activeEditorOf(ui(shellState).workspace, shellState.editorByTab, paneId);
   }
 
   function editorIsDirty(paneId: PaneId): boolean {
@@ -502,7 +507,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
   function editorLinkHandlers(paneId: PaneId, base: Location): EditorLinkHandlers {
     /** Browsing goes to the other pane when there is one, so the editor stays untouched. */
     const browsePane = (): PaneId | undefined => {
-      const other = shellState.workspace?.paneOrder.find((candidate) => candidate !== paneId);
+      const other = ui(shellState).workspace?.paneOrder.find((candidate) => candidate !== paneId);
       if (other !== undefined) return other;
       if (editorIsDirty(paneId)) {
         toast({ html: t('editorLinks', 'saveFirst') });
@@ -563,7 +568,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
   }
 
   function actOnLinkAtCursor(mode: 'open' | 'reveal'): void {
-    const paneId = shellState.workspace?.activePaneId;
+    const paneId = ui(shellState).workspace?.activePaneId;
     const editor = paneId === undefined ? undefined : activeEditor(paneId);
     const link = editor?.controller.linkAtCursor();
     if (paneId === undefined || editor === undefined || link === undefined) {
@@ -613,8 +618,8 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     actionId: string,
     entry: EntrySummary,
   ): 'opened' | 'blocked' | 'unavailable' {
-    if (shellState.runtimeKind !== 'tauri') return 'unavailable';
-    const target = shellState.workspace?.paneOrder.find((paneId) => paneId !== sourcePaneId);
+    if (ui(shellState).runtimeKind !== 'tauri') return 'unavailable';
+    const target = ui(shellState).workspace?.paneOrder.find((paneId) => paneId !== sourcePaneId);
     if (target === undefined) return 'unavailable';
     if (shellState.openingPluginPanes.has(target)) return 'blocked';
     const existing = shellState.pluginByPane.get(target);
@@ -624,7 +629,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
       existing.location.providerId === entry.location.providerId &&
       existing.location.uri === entry.location.uri
     ) {
-      if (shellState.workspace?.panesById[target]?.activeTabId === existing.tabId) {
+      if (ui(shellState).workspace?.panesById[target]?.activeTabId === existing.tabId) {
         void core.activatePane(shellState.client, target).catch((error: unknown) => {
           toast({ html: workspaceErrorMessage(error, t('action', 'unableToRun')) });
         });
@@ -633,7 +638,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
       }
       return 'opened';
     }
-    const current = shellState.workspace;
+    const current = ui(shellState).workspace;
     const activeTab = current?.panesById[target]?.tabsById[current.panesById[target].activeTabId];
     if (current === undefined || activeTab === undefined) return 'unavailable';
     const showPanel = (tabId: TabId) => {
@@ -649,7 +654,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
         onCloseRequest: () => {
           if (
             shellState.pluginByPane.get(target) === panel &&
-            shellState.workspace?.panesById[target]?.activeTabId === tabId
+            ui(shellState).workspace?.panesById[target]?.activeTabId === tabId
           )
             shellState.tabController.requestCloseTab(target, tabId);
         },

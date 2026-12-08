@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { EntrySummary, TabProjection } from '../models';
 import { createPreviewWiring } from './preview-wiring';
 import { tabKey } from './shell-helpers';
+import { appStateWithWorkspace } from './test-app-state';
 
 vi.mock('mithril-materialized', () => ({ toast: vi.fn() }));
 
@@ -33,7 +34,7 @@ describe('gallery listing (task 0311)', () => {
       state: { status: 'loading', entry: entries[1] },
     });
     const shellState = {
-      workspace: {
+      appState: appStateWithWorkspace({
         paneOrder: [paneId],
         panesById: {
           [paneId]: {
@@ -42,7 +43,7 @@ describe('gallery listing (task 0311)', () => {
             tabsById: { 'tab-1': source, 'tab-2': viewerTab },
           },
         },
-      },
+      }),
       viewerByTab,
       selections: new Map(),
     };
@@ -72,7 +73,7 @@ describe('gallery listing (task 0311)', () => {
       state: { status: 'loading', entry: entries[0] },
     });
     const shellState = {
-      workspace: {
+      appState: appStateWithWorkspace({
         activePaneId: 'left',
         paneOrder: ['left', 'right'],
         panesById: {
@@ -83,7 +84,7 @@ describe('gallery listing (task 0311)', () => {
             tabsById: { 'tab-r1': otherFolder, 'tab-r2': viewerTab },
           },
         },
-      },
+      }),
       viewerByTab,
       selections: new Map(),
     };

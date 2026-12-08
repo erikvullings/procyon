@@ -44,13 +44,15 @@ function setup(pages: MusicDuplicatePage[]) {
   const trash = vi.fn(() => Promise.resolve({} as never));
   const toast = vi.fn();
   const context: MusicDuplicatesControllerContext = {
-    getClient: () => ({
-      startMusicDuplicateScan: vi.fn(() => Promise.resolve({ scanId: 's1' })),
-      getMusicDuplicateScan,
-      cancelMusicDuplicateScan: vi.fn(() => Promise.resolve()),
+    state: () => ({
+      client: {
+        startMusicDuplicateScan: vi.fn(() => Promise.resolve({ scanId: 's1' })),
+        getMusicDuplicateScan,
+        cancelMusicDuplicateScan: vi.fn(() => Promise.resolve()),
+      },
+      opsController: { trash },
+      musicDuplicates: state,
     }),
-    getOpsController: () => ({ trash }),
-    getState: () => state,
     setState: (next) => {
       state = next;
     },

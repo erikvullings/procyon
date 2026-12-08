@@ -18,8 +18,9 @@ const POLL_INTERVAL_MS = 700;
 const OPERATION_POLL_MS = 150;
 const OPERATION_TIMEOUT_MS = 20_000;
 
-export interface LinkDoctorControllerContext {
-  getClient(): Pick<
+/** The live values the link doctor controller reads; read through `state()` at the moment of use. */
+export interface LinkDoctorControllerState {
+  readonly client: Pick<
     OperationClient,
     | 'startLinkDoctorScan'
     | 'getLinkDoctorScan'
@@ -27,8 +28,13 @@ export interface LinkDoctorControllerContext {
     | 'findLinkReplacements'
     | 'listOperations'
   >;
-  getOpsController(): Pick<OperationsController, 'trash' | 'createLink'>;
-  getState(): LinkDoctorState;
+  readonly opsController: Pick<OperationsController, 'trash' | 'createLink'>;
+  readonly linkDoctor: LinkDoctorState;
+}
+
+export interface LinkDoctorControllerContext {
+  state(): LinkDoctorControllerState;
+
   setState(state: LinkDoctorState): void;
   toast(message: string): void;
   redraw(): void;
@@ -69,7 +75,7 @@ export function createLinkDoctorController(
   let scanRoots: readonly Location[] = [];
 
   function patch(change: Partial<LinkDoctorState>): void {
-    context.setState({ ...context.getState(), ...change });
+    context.setState({ ...context.state().linkDoctor, ...change });
     context.redraw();
   }
 
@@ -81,7 +87,7 @@ export function createLinkDoctorController(
 
   async function poll(scanId: string, token: number): Promise<void> {
     try {
-      const client = context.getClient();
+      const client = context.state().client;
       const page = await client.getLinkDoctorScan(scanId, { offset: 0, limit: PAGE_SIZE });
       if (token !== generation) return;
       const problems = [...page.problems];
@@ -115,7 +121,7 @@ export function createLinkDoctorController(
     let state = operation.state;
     while (!TERMINAL_STATES.has(state) && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, OPERATION_POLL_MS));
-      const current = (await context.getClient().listOperations()).find(
+      const current = (await context.state().client.listOperations()).find(
         (candidate) => candidate.id === operation.id,
       );
       if (current !== undefined) state = current.state;
@@ -131,7 +137,7 @@ export function createLinkDoctorController(
       context.setState({ ...INITIAL_LINK_DOCTOR_STATE, scanId: 'starting' });
       context.redraw();
       try {
-        const started = await context.getClient().startLinkDoctorScan({ roots });
+        const started = await context.state().client.startLinkDoctorScan({ roots });
         if (token !== generation) return;
         patch({ scanId: started.scanId });
         await poll(started.scanId, token);
@@ -144,10 +150,10 @@ export function createLinkDoctorController(
     },
 
     async cancel() {
-      const { scanId } = context.getState();
+      const { scanId } = context.state().linkDoctor;
       if (scanId === undefined || scanId === 'starting') return;
       try {
-        await context.getClient().cancelLinkDoctorScan(scanId);
+        await context.state().client.cancelLinkDoctorScan(scanId);
       } catch (error: unknown) {
         patch({ error: message(error) });
       }
@@ -155,11 +161,11 @@ export function createLinkDoctorController(
 
     close() {
       stopPolling();
-      const { scanId, isComplete } = context.getState();
+      const { scanId, isComplete } = context.state().linkDoctor;
       if (scanId !== undefined && scanId !== 'starting' && !isComplete) {
         void context
-          .getClient()
-          .cancelLinkDoctorScan(scanId)
+          .state()
+          .client.cancelLinkDoctorScan(scanId)
           .catch(() => undefined);
       }
       context.setState(INITIAL_LINK_DOCTOR_STATE);
@@ -168,7 +174,7 @@ export function createLinkDoctorController(
 
     async findReplacement(problem) {
       const key = problemKey(problem);
-      const state = context.getState();
+      const state = context.state().linkDoctor;
       patch({
         candidates: {
           ...state.candidates,
@@ -176,13 +182,13 @@ export function createLinkDoctorController(
         },
       });
       try {
-        const result = await context.getClient().findLinkReplacements({
+        const result = await context.state().client.findLinkReplacements({
           roots: scanRoots,
           targetName: missingTargetName(problem),
         });
         patch({
           candidates: {
-            ...context.getState().candidates,
+            ...context.state().linkDoctor.candidates,
             [key]: { loading: false, candidates: result.candidates, truncated: result.truncated },
           },
         });
@@ -190,7 +196,7 @@ export function createLinkDoctorController(
         patch({
           error: message(error),
           candidates: {
-            ...context.getState().candidates,
+            ...context.state().linkDoctor.candidates,
             [key]: { loading: false, candidates: [], truncated: false },
           },
         });
@@ -202,7 +208,7 @@ export function createLinkDoctorController(
       const key = problemKey(problem);
       patch({ repairing: key, error: undefined });
       try {
-        const ops = context.getOpsController();
+        const ops = context.state().opsController;
         const trashed = await ops.trash([problem.source]);
         if (trashed === undefined) {
           patch({ repairing: undefined });
@@ -218,7 +224,9 @@ export function createLinkDoctorController(
           sourceName(problem),
           { kind: 'symbolicLink', targetStyle: 'relative' },
         );
-        context.setState(withoutProblem({ ...context.getState(), repairing: undefined }, key));
+        context.setState(
+          withoutProblem({ ...context.state().linkDoctor, repairing: undefined }, key),
+        );
         context.toast(t('linkDoctor', 'fixed', { name: sourceName(problem) }));
         context.refreshPanes();
         context.redraw();

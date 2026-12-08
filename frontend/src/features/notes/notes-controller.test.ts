@@ -55,13 +55,15 @@ function harness(options: {
     createTextFile: vi.fn(async () => operation('op-1', 'running')),
   };
   const controller = createNotesController({
-    getClient: () => client as unknown as NotesClientNeeds,
-    getOps: () => ops as never,
-    getState: () => state,
+    state: () => ({
+      client: client as unknown as NotesClientNeeds,
+      ops: ops as never,
+      notes: state,
+      workspaceId: 'workspaceId' in options ? options.workspaceId : 'ws-1',
+    }),
     setState: (next) => {
       state = next;
     },
-    getWorkspaceId: () => ('workspaceId' in options ? options.workspaceId : 'ws-1'),
     toast: (message) => toasts.push(message),
     redraw: () => undefined,
   });

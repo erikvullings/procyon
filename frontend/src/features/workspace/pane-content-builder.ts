@@ -145,51 +145,50 @@ const DEFAULT_VISIBLE_COLUMN_IDS: readonly string[] = [
   'core.modified',
 ];
 
-export interface PaneContentContext {
+/** The live values the pane content builder reads; read through `state()` at the moment of use. */
+export interface PaneContentState {
+  /** File-assistant chat tabs (task 0321). */
+  readonly assistantByTab: Map<string, AssistantTabEntry>;
+  /** Chat tabs (task 0324). */
+  readonly chatByTab: Map<string, ChatTabEntry>;
+  /** Image generation tabs (task 0325). */
+  readonly imageByTab: Map<string, ImagePaneEntry>;
+  /** The home directory, so a folder can be shown as `~/…`. */
+  readonly homeDirectory: string | undefined;
   // Scalar state getters
-  getWorkspace(): WorkspaceProjection | undefined;
-  getCurrentSettings(): Settings | undefined;
-  getKnowledgeAnswerRevision(): number;
-  getSystemLocations(): readonly SystemLocation[];
-  getSystemLocationsError(): string | undefined;
-  getVolumes(): readonly Volume[];
-  getVolumesError(): string | undefined;
-  getConnections(): readonly Connection[];
-  getUnavailableLocations(): ReadonlySet<string>;
-  getNativeIconLoader(): NativeIconLoader | undefined;
-  getThumbnailLoader(): ThumbnailLoader | undefined;
-  getImageSummaryLoader(): ImageSummaryLoader | undefined;
-  getFinderTagsLoader(): FinderTagsLoader | undefined;
-  getFileTagsLoader(): FileTagsLoader | undefined;
+  readonly workspace: WorkspaceProjection | undefined;
+  readonly currentSettings: Settings | undefined;
+  readonly systemLocations: readonly SystemLocation[];
+  readonly systemLocationsError: string | undefined;
+  readonly volumes: readonly Volume[];
+  readonly volumesError: string | undefined;
+  readonly connections: readonly Connection[];
+  readonly unavailableLocations: ReadonlySet<string>;
+  readonly nativeIconLoader: NativeIconLoader | undefined;
+  readonly thumbnailLoader: ThumbnailLoader | undefined;
+  readonly imageSummaryLoader: ImageSummaryLoader | undefined;
+  readonly finderTagsLoader: FinderTagsLoader | undefined;
+  readonly fileTagsLoader: FileTagsLoader | undefined;
   /** Lazily resolves the git state of a pane's folder (task 0331). */
-  getGitRepositoryLoader(): GitRepositoryLoader | undefined;
-  switchGitBranch(paneId: PaneId, location: Location, branch: string): Promise<void>;
-  syncGit(paneId: PaneId, location: Location, direction: GitSyncDirection): Promise<void>;
-  getPlugins(): readonly PluginDescriptor[];
-  getPlatform(): SelectionPlatform;
-  getKeybindingRuntime(): KeybindingRuntime;
-  getRegisteredActions(): readonly ActionDescriptor[];
-  getDraggedLocations(): readonly Location[];
-  getNativeDragOutSupported(): boolean;
-  getNativeDropInProgress(): boolean;
-  getAppState(): AppState | undefined;
-  getOperations(): readonly Operation[];
-  getContextMenu():
+  readonly gitRepositoryLoader: GitRepositoryLoader | undefined;
+  readonly plugins: readonly PluginDescriptor[];
+  readonly platform: SelectionPlatform;
+  readonly keybindingRuntime: KeybindingRuntime;
+  readonly registeredActions: readonly ActionDescriptor[];
+  readonly draggedLocations: readonly Location[];
+  readonly nativeDragOutSupported: boolean;
+  readonly nativeDropInProgress: boolean;
+  readonly appState: AppState | undefined;
+  readonly operations: readonly Operation[];
+  readonly contextMenu:
     | { readonly paneId: PaneId; readonly entries: readonly EntrySummary[] }
     | undefined;
-  /** Revision bumped when the context menu or palette asks this pane to start renaming. */
-  getRenameRequest?(paneId: PaneId): PaneRenameRequest | undefined;
-  /** Revision bumped when Cmd/Ctrl+L or the palette asks this pane to edit its path. */
-  getLocationEditRequest?(paneId: PaneId): number | undefined;
-  clipboard(): ClipboardState;
-
   // Map state (mutable reference — callers may .get()/.set()/.delete() directly)
-  getDirectories(): Map<string, PaneDirectoryView>;
-  getSelections(): Map<string, SelectionState>;
+  readonly directories: Map<string, PaneDirectoryView>;
+  readonly selections: Map<string, SelectionState>;
   /** Each pane's current selection dispatcher, refreshed whenever the pane's content is built. */
-  getSelectionDispatchers(): Map<PaneId, (action: SelectionAction) => void>;
-  onSelectionAction(key: string): void;
-  getSortedEntries(): Map<
+  readonly selectionDispatchers: Map<PaneId, (action: SelectionAction) => void>;
+  readonly sortedEntries: Map<
     string,
     {
       readonly input: readonly EntrySummary[];
@@ -197,11 +196,11 @@ export interface PaneContentContext {
       readonly entries: readonly EntrySummary[];
     }
   >;
-  getSortRequests(): Map<string, object>;
+  readonly sortRequests: Map<string, object>;
   /** Tokens guarding the async "moveCursorTo last" and typeahead-no-match background-load flows
    * — see onSelectionAction below. */
-  getCursorLoadTokens(): Map<string, object>;
-  getViewerByTab(): Map<
+  readonly cursorLoadTokens: Map<string, object>;
+  readonly viewerByTab: Map<
     string,
     {
       readonly paneId: PaneId;
@@ -211,7 +210,7 @@ export interface PaneContentContext {
     }
   >;
   /** Open editors, keyed by the `tabKey` of the editor tab that holds them. */
-  getEditorByTab(): Map<
+  readonly editorByTab: Map<
     string,
     {
       readonly paneId: PaneId;
@@ -220,14 +219,33 @@ export interface PaneContentContext {
       state: FileEditorState;
     }
   >;
-  getPluginByPane(): Map<PaneId, PluginPaneState>;
-  getDiskUsageByTab(): Map<string, { state: DiskUsageViewState }>;
+  readonly pluginByPane: Map<PaneId, PluginPaneState>;
+  readonly diskUsageByTab: Map<string, { state: DiskUsageViewState }>;
+  readonly knowledgeSearchByTab: Map<string, KnowledgeSearchTabState>;
+  readonly themesByTab: Map<string, ThemesTabState>;
+  readonly knowledgeAnswerRevision: number;
+  // Controller accessors
+  readonly navigation: NavigationController;
+  readonly workspaceController: WorkspaceController;
+  readonly opsController: OperationsController;
+  /** Procyon colour tags with counts, for the sidebar (task 0330). */
+  readonly fileTagSummary: readonly TagSummary[];
+}
+
+export interface PaneContentContext {
+  state(): PaneContentState;
+
+  switchGitBranch(paneId: PaneId, location: Location, branch: string): Promise<void>;
+  syncGit(paneId: PaneId, location: Location, direction: GitSyncDirection): Promise<void>;
+  /** Revision bumped when the context menu or palette asks this pane to start renaming. */
+  getRenameRequest?(paneId: PaneId): PaneRenameRequest | undefined;
+  /** Revision bumped when Cmd/Ctrl+L or the palette asks this pane to edit its path. */
+  getLocationEditRequest?(paneId: PaneId): number | undefined;
+  clipboard(): ClipboardState;
+
+  onSelectionAction(key: string): void;
   /** The "Show photos on map" panel when it is open in `paneId`. */
   getImageMapPane?(paneId: PaneId): { tabId: TabId; content: m.Children } | undefined;
-  getKnowledgeSearchByTab(): Map<string, KnowledgeSearchTabState>;
-  getThemesByTab(): Map<string, ThemesTabState>;
-  /** File-assistant chat tabs (task 0321); absent where the assistant is not offered. */
-  getAssistantByTab?(): Map<string, AssistantTabEntry>;
   openAssistant?(paneId: PaneId): void;
   assistantActions?: {
     send(key: string, draft: string): void;
@@ -235,8 +253,6 @@ export interface PaneContentContext {
     insert(key: string, index: number): void;
     setProfile(key: string, profileId: string): void;
   };
-  /** Chat tabs (task 0324); absent where chat is not offered. */
-  getChatByTab?(): Map<string, ChatTabEntry>;
   chatFolderAvailable?(key: string): boolean;
   chatFollowedFolder?(key: string): string | undefined;
   /** Opens a new tab in the pane; the chat header offers it beside the new-chat control. */
@@ -270,11 +286,7 @@ export interface PaneContentContext {
     pasteImages(key: string, files: Blob[]): void;
     removeImage(key: string, imageId: string): void;
   };
-  /** Image generation tabs (task 0325); absent where image generation is not offered. */
-  getImageByTab?(): Map<string, ImagePaneEntry>;
   imageSaveFolder?(key: string): { location: Location; name: string } | undefined;
-  /** The home directory, so a folder can be shown as `~/…`. */
-  getHomeDirectory?(): string | undefined;
   /** Every folder a save may go to, best first. */
   imageSaveFolders?(key: string): { location: Location; name: string }[];
   /** Lower-cased names of the files in a folder the app knows, or `undefined` when it does not. */
@@ -363,13 +375,7 @@ export interface PaneContentContext {
   locationForPath(current: Location, path: string): Location;
   activeDirectory(): { paneId: PaneId; location: Location } | undefined;
 
-  // Controller accessors
-  getNavigation(): NavigationController;
-  getWorkspaceController(): WorkspaceController;
-  getOpsController(): OperationsController;
   openSavedSearch(saved: SavedSearch): void;
-  /** Procyon colour tags with counts, for the sidebar (task 0330). */
-  getFileTagSummary(): readonly TagSummary[];
   /** Opens the virtual folder of every entry carrying `color`. */
   openTagFolder(tagId: string): void;
   /** Whether `locationUri` is the document hub's result list (grouped by extension, task 0357). */
@@ -441,13 +447,13 @@ export function createPaneContentBuilder(
     entryFormatSettings: EntryFormatSettings,
     paneId: PaneId,
   ): WorkspacePaneContent {
-    const workspace = context.getWorkspace();
+    const workspace = context.state().workspace;
     const pane = workspace?.panesById[paneId];
     const tab = pane?.tabsById[pane.activeTabId];
     const key = tab === undefined ? undefined : context.tabKey(paneId, tab.id);
-    const pluginPanel = context.getPluginByPane().get(paneId);
-    const directories = context.getDirectories();
-    const selections = context.getSelections();
+    const pluginPanel = context.state().pluginByPane.get(paneId);
+    const directories = context.state().directories;
+    const selections = context.state().selections;
     const directory: PaneDirectoryView = (key === undefined ? undefined : directories.get(key)) ?? {
       state: { type: 'idle' } as const,
       entries: [],
@@ -487,7 +493,7 @@ export function createPaneContentBuilder(
       // of the fully-loaded entries first, and seed the cache with it so this call (and the next
       // redraw) see the real order.
       if (key !== undefined && tab !== undefined) {
-        const freshDirectory = context.getDirectories().get(key);
+        const freshDirectory = context.state().directories.get(key);
         if (freshDirectory !== undefined) {
           const sortDescriptors = context.effectiveSort(tab.view.sort);
           const groupByParentPath =
@@ -501,31 +507,31 @@ export function createPaneContentBuilder(
           ]);
           // Invalidate any in-flight sort of an earlier (smaller) entries snapshot so it can't
           // overwrite the fresh result seeded below once it resolves.
-          context.getSortRequests().set(key, {});
+          context.state().sortRequests.set(key, {});
           const sorted = await sortEntriesResponsive(
             freshDirectory.entries,
             context.frontendSort(sortDescriptors),
             tab.view.foldersFirst,
             { groupByParentPath, groupByExtension: context.isDocumentHub(tab.location.uri) },
           );
-          context.getSortedEntries().set(key, {
+          context.state().sortedEntries.set(key, {
             input: freshDirectory.entries,
             key: cacheKey,
             entries: sorted,
           });
-          context.getSortRequests().delete(key);
+          context.state().sortRequests.delete(key);
         }
       }
       const sortedFresh =
         tab === undefined || key === undefined
-          ? (context.getDirectories().get(key ?? '')?.entries ?? [])
+          ? (context.state().directories.get(key ?? '')?.entries ?? [])
           : context.entriesSortedFor(
               key,
-              context.getDirectories().get(key)?.entries ?? [],
+              context.state().directories.get(key)?.entries ?? [],
               context.effectiveSort(tab.view.sort),
               tab.view.foldersFirst,
               tab.location.uri.startsWith('search://') ||
-                context.getDirectories().get(key)?.location?.providerId === 'basket',
+                context.state().directories.get(key)?.location?.providerId === 'basket',
               context.isDocumentHub(tab.location.uri),
             );
       const filteredFresh =
@@ -541,12 +547,12 @@ export function createPaneContentBuilder(
       if (key !== undefined) context.advancedFilters.clear(key);
       if (key !== undefined) {
         context.setQuickFilterOpen(key, false);
-        const appState = context.getAppState();
+        const appState = context.state().appState;
         if (appState !== undefined) {
           context.setAppState(applyAppPatches(appState, deleteQuickFilterDraftPatch(key)));
         }
       }
-      const liveWorkspace = context.getWorkspace();
+      const liveWorkspace = context.state().workspace;
       if (liveWorkspace !== undefined && tab !== undefined && tab.view.quickFilter != null) {
         void dispatchWorkspaceCommand(
           client,
@@ -568,7 +574,7 @@ export function createPaneContentBuilder(
     const cursorIndex =
       selection.cursorEntryId === undefined ? undefined : entryIds.indexOf(selection.cursorEntryId);
     const selectedEntryIds = new Set<EntryId>(selection.selectedEntryIds);
-    const menu = context.getContextMenu();
+    const menu = context.state().contextMenu;
     const menuEntry = menu?.paneId === paneId ? menu.entries[0] : undefined;
     const contextTargetEntryId =
       menu?.entries.length === 1 && menuEntry !== undefined && !selectedEntryIds.has(menuEntry.id)
@@ -582,23 +588,23 @@ export function createPaneContentBuilder(
         ? (directory.totalKnownEntries ?? directory.entries.length) +
           (entries.length - filtered.length)
         : entries.length;
-    const currentSettings = context.getCurrentSettings();
-    const systemLocationsError = context.getSystemLocationsError();
-    const volumesError = context.getVolumesError();
-    const nativeIconLoader = context.getNativeIconLoader();
-    const thumbnailLoader = context.getThumbnailLoader();
-    const imageSummaryLoader = context.getImageSummaryLoader();
+    const currentSettings = context.state().currentSettings;
+    const systemLocationsError = context.state().systemLocationsError;
+    const volumesError = context.state().volumesError;
+    const nativeIconLoader = context.state().nativeIconLoader;
+    const thumbnailLoader = context.state().thumbnailLoader;
+    const imageSummaryLoader = context.state().imageSummaryLoader;
     const pictureInfo =
       imageSummaryLoader === undefined || currentSettings === undefined
         ? undefined
         : gridPictureInfo(currentSettings.pictureInfo, imageSummaryLoader, entryFormatSettings);
-    const finderTagsLoader = context.getFinderTagsLoader();
-    const fileTagsLoader = context.getFileTagsLoader();
+    const finderTagsLoader = context.state().finderTagsLoader;
+    const fileTagsLoader = context.state().fileTagsLoader;
     const gitLocation = tab?.location;
     const gitRepository =
       gitLocation === undefined
         ? undefined
-        : context.getGitRepositoryLoader()?.repository(gitLocation);
+        : context.state().gitRepositoryLoader?.repository(gitLocation);
     const git =
       gitLocation === undefined || gitRepository === undefined
         ? undefined
@@ -614,37 +620,37 @@ export function createPaneContentBuilder(
     const imageMapPane = context.getImageMapPane?.(paneId);
     const imageMapContent = imageMapPane?.tabId === tab?.id ? imageMapPane?.content : undefined;
     const knowledgeSearch =
-      key === undefined ? undefined : context.getKnowledgeSearchByTab().get(key);
-    const themes = key === undefined ? undefined : context.getThemesByTab().get(key);
-    const assistant = key === undefined ? undefined : context.getAssistantByTab?.().get(key);
-    const chat = key === undefined ? undefined : context.getChatByTab?.().get(key);
-    const image = key === undefined ? undefined : context.getImageByTab?.().get(key);
+      key === undefined ? undefined : context.state().knowledgeSearchByTab.get(key);
+    const themes = key === undefined ? undefined : context.state().themesByTab.get(key);
+    const assistant = key === undefined ? undefined : context.state().assistantByTab.get(key);
+    const chat = key === undefined ? undefined : context.state().chatByTab.get(key);
+    const image = key === undefined ? undefined : context.state().imageByTab.get(key);
     const viewerTitles = new Map(
       (pane?.tabOrder ?? []).flatMap((tabId) => {
         const viewerOrEditorKey = context.tabKey(paneId, tabId);
         const title =
-          context.getViewerByTab().get(viewerOrEditorKey)?.state.entry.name ??
-          context.getEditorByTab().get(viewerOrEditorKey)?.state.entry.name;
+          context.state().viewerByTab.get(viewerOrEditorKey)?.state.entry.name ??
+          context.state().editorByTab.get(viewerOrEditorKey)?.state.entry.name;
         return title === undefined ? [] : [[tabId, title] as const];
       }),
     );
     for (const tabId of pane?.tabOrder ?? []) {
-      if (context.getDiskUsageByTab().has(context.tabKey(paneId, tabId))) {
+      if (context.state().diskUsageByTab.has(context.tabKey(paneId, tabId))) {
         viewerTitles.set(tabId, t('diskUsage', 'tabTitle'));
       }
-      if (context.getKnowledgeSearchByTab().has(context.tabKey(paneId, tabId))) {
+      if (context.state().knowledgeSearchByTab.has(context.tabKey(paneId, tabId))) {
         viewerTitles.set(tabId, t('knowledgeSearch', 'tabTitle'));
       }
-      if (context.getThemesByTab().has(context.tabKey(paneId, tabId))) {
+      if (context.state().themesByTab.has(context.tabKey(paneId, tabId))) {
         viewerTitles.set(tabId, t('themes', 'tabTitle'));
       }
-      if (context.getAssistantByTab?.().has(context.tabKey(paneId, tabId))) {
+      if (context.state().assistantByTab.has(context.tabKey(paneId, tabId))) {
         viewerTitles.set(tabId, t('assistant', 'title'));
       }
-      if (context.getChatByTab?.().has(context.tabKey(paneId, tabId))) {
+      if (context.state().chatByTab.has(context.tabKey(paneId, tabId))) {
         viewerTitles.set(tabId, t('chat', 'title'));
       }
-      if (context.getImageByTab?.().has(context.tabKey(paneId, tabId))) {
+      if (context.state().imageByTab.has(context.tabKey(paneId, tabId))) {
         viewerTitles.set(tabId, t('image', 'title'));
       }
     }
@@ -685,24 +691,24 @@ export function createPaneContentBuilder(
           ? []
           : (currentSettings.recentLocationsByWorkspace[workspace.id] ?? []),
       savedSearches: currentSettings?.savedSearches ?? [],
-      systemLocations: context.getSystemLocations(),
+      systemLocations: context.state().systemLocations,
       ...(systemLocationsError === undefined ? {} : { systemLocationsError }),
-      onRetrySystemLocations: () => context.getWorkspaceController().loadSystemLocations(),
-      volumes: context.getVolumes(),
+      onRetrySystemLocations: () => context.state().workspaceController.loadSystemLocations(),
+      volumes: context.state().volumes,
       ...(volumesError === undefined ? {} : { volumesError }),
-      onRetryVolumes: () => context.getWorkspaceController().loadVolumes(),
-      connections: context.getConnections(),
+      onRetryVolumes: () => context.state().workspaceController.loadVolumes(),
+      connections: context.state().connections,
       onManageConnections: () => {
         context.setConnectionsManagerOpen(true);
         m.redraw();
       },
       onOpenSavedSearch: (saved) => context.openSavedSearch(saved),
-      tagSummary: context.getFileTagSummary(),
+      tagSummary: context.state().fileTagSummary,
       onOpenTag: (tagId) => context.openTagFolder(tagId),
       onRefreshConnections: async () => {
         context.setConnections(await loadConnections(client));
       },
-      unavailableLocations: context.getUnavailableLocations(),
+      unavailableLocations: context.state().unavailableLocations,
       entries,
       selectedEntryIds,
       cutEntryIds: new Set<EntryId>(
@@ -712,8 +718,8 @@ export function createPaneContentBuilder(
       ),
       activeSourceStates: new Map<string, ActiveSourceState>(
         context
-          .getOperations()
-          .filter(
+          .state()
+          .operations.filter(
             (operation) =>
               (operation.kind === 'delete' ||
                 operation.kind === 'trash' ||
@@ -789,7 +795,7 @@ export function createPaneContentBuilder(
       onInsertEntryPath: (entry: EntrySummary) => context.insertEntryPath(entry),
       formatSettings: entryFormatSettings,
       ...(tab !== undefined && context.isDocumentHub(tab.location.uri)
-        ? { groupByExtension: true, homeDirectory: context.getHomeDirectory?.() }
+        ? { groupByExtension: true, homeDirectory: context.state().homeDirectory }
         : {}),
       ...(nativeIconLoader === undefined ? {} : { nativeIconLoader }),
       ...(thumbnailLoader === undefined ? {} : { thumbnailLoader }),
@@ -798,8 +804,8 @@ export function createPaneContentBuilder(
       ...(fileTagsLoader === undefined ? {} : { fileTagsLoader }),
       pluginColumns: [
         ...(context
-          .getPlugins()
-          .some(
+          .state()
+          .plugins.some(
             (plugin) =>
               plugin.enabled && plugin.columns?.some((column) => column.id === 'sample.fileAge'),
           ) &&
@@ -816,9 +822,9 @@ export function createPaneContentBuilder(
       showGitStatusColumn:
         (currentSettings?.defaultColumns.includes('core.gitStatus') ?? false) &&
         directory.entries.some((entry) => entry.gitStatus !== undefined),
-      platform: context.getPlatform(),
-      keybindingRuntime: context.getKeybindingRuntime(),
-      actions: context.getRegisteredActions(),
+      platform: context.state().platform,
+      keybindingRuntime: context.state().keybindingRuntime,
+      actions: context.state().registeredActions,
       keybindingOverrides: currentSettings?.keybindings ?? {},
       ...(cursorIndex === undefined || cursorIndex < 0 ? {} : { cursorIndex }),
       ...(contextTargetEntryId === undefined ? {} : { contextTargetEntryId }),
@@ -828,10 +834,15 @@ export function createPaneContentBuilder(
         if (tab !== undefined) {
           const expanded = path.startsWith('%') ? await client.expandEnvironmentPath(path) : path;
           await context
-            .getNavigation()
-            .navigate(paneId, context.locationForPath(tab.location, expanded), undefined, {
-              preserveCurrentOnError: true,
-            });
+            .state()
+            .navigation.navigate(
+              paneId,
+              context.locationForPath(tab.location, expanded),
+              undefined,
+              {
+                preserveCurrentOnError: true,
+              },
+            );
         }
       },
       onListSubfolders: async (path) => {
@@ -839,7 +850,7 @@ export function createPaneContentBuilder(
         // Same visibility as the pane listing: hidden folders show when the setting is on.
         const children = await client.listDirectoryChildren(
           context.locationForPath(tab.location, path),
-          context.getCurrentSettings()?.showHiddenFiles === true,
+          context.state().currentSettings?.showHiddenFiles === true,
         );
         return children
           .filter((entry) => entry.kind === 'directory')
@@ -847,7 +858,7 @@ export function createPaneContentBuilder(
           .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
       },
       onNavigateLocation: async (location) => {
-        await context.getNavigation().navigate(paneId, location);
+        await context.state().navigation.navigate(paneId, location);
       },
       onAddFavourite: (label, location) =>
         context.updateLocationSettings(client, (settings) => ({
@@ -902,17 +913,17 @@ export function createPaneContentBuilder(
             to,
           ),
         })),
-      onBack: () => context.getNavigation().back(paneId),
-      onForward: () => context.getNavigation().forward(paneId),
+      onBack: () => context.state().navigation.back(paneId),
+      onForward: () => context.state().navigation.forward(paneId),
       onParent: () =>
         tab?.location.uri.startsWith('search://')
-          ? context.getNavigation().back(paneId)
-          : context.getNavigation().parent(paneId),
+          ? context.state().navigation.back(paneId)
+          : context.state().navigation.parent(paneId),
       onOpenEntry: (entry, evidenceQuery, initialPage) => {
         if (isParentEntry(entry.id)) {
           return tab?.location.uri.startsWith('search://')
-            ? context.getNavigation().back(paneId)
-            : context.getNavigation().parent(paneId);
+            ? context.state().navigation.back(paneId)
+            : context.state().navigation.parent(paneId);
         }
         if (tab?.location.uri.startsWith('search://')) {
           if (initialPage !== undefined) {
@@ -941,20 +952,21 @@ export function createPaneContentBuilder(
             }
           }
           return context
-            .getNavigation()
-            .navigate(paneId, parentLocation(entry.location), entry.name);
+            .state()
+            .navigation.navigate(paneId, parentLocation(entry.location), entry.name);
         }
-        const systemLocations = context.getSystemLocations();
+        const systemLocations = context.state().systemLocations;
         const isSystemLocation = systemLocations.some(
           ({ location }) =>
             location.providerId === entry.location.providerId &&
             location.uri === entry.location.uri,
         );
         if (entry.kind === 'directory' || isSystemLocation) {
-          return context.getNavigation().navigate(paneId, entry.location);
+          return context.state().navigation.navigate(paneId, entry.location);
         }
         const archiveRoot = archiveRootForEntry(entry);
-        if (archiveRoot !== undefined) return context.getNavigation().navigate(paneId, archiveRoot);
+        if (archiveRoot !== undefined)
+          return context.state().navigation.navigate(paneId, archiveRoot);
         return context.invokeActionById(
           'core.open',
           { uri: entry.location.uri },
@@ -977,10 +989,10 @@ export function createPaneContentBuilder(
           // page (cheap, cache-backed slices on the backend) before landing the cursor, rather
           // than jumping to the last entry loaded so far.
           const loadToken = {};
-          context.getCursorLoadTokens().set(key, loadToken);
+          context.state().cursorLoadTokens.set(key, loadToken);
           void context
-            .getNavigation()
-            .loadAllPages(paneId)
+            .state()
+            .navigation.loadAllPages(paneId)
             .then(async () => {
               const loadedEntries = await resolveFreshLoadedEntries();
               const loadedEntryIds = loadedEntries.map((entry) => entry.id);
@@ -992,14 +1004,14 @@ export function createPaneContentBuilder(
               // different tab while the pages were still loading in the background, and applying
               // the result to whichever tab is active *now* would write this tab's cursor/entry
               // into the wrong tab's selection state.
-              if (context.getCursorLoadTokens().get(key) !== loadToken) return;
+              if (context.state().cursorLoadTokens.get(key) !== loadToken) return;
               const next = reduceSelection(
-                context.getSelections().get(key) ?? selection,
+                context.state().selections.get(key) ?? selection,
                 action,
                 loadedEntryIds,
               );
               context.onSelectionAction(key);
-              context.getSelections().set(key, next);
+              context.state().selections.set(key, next);
               m.redraw();
             });
           return;
@@ -1010,40 +1022,40 @@ export function createPaneContentBuilder(
           // Background-load every remaining page (task: type-to-select only searching loaded
           // entries) and, once in, put the cursor on the true first match if one exists.
           const loadToken = {};
-          context.getCursorLoadTokens().set(key, loadToken);
+          context.state().cursorLoadTokens.set(key, loadToken);
           void context
-            .getNavigation()
-            .loadAllPages(paneId)
+            .state()
+            .navigation.loadAllPages(paneId)
             .then(async () => {
               const loadedEntries = await resolveFreshLoadedEntries();
-              if (context.getCursorLoadTokens().get(key) !== loadToken) return;
+              if (context.state().cursorLoadTokens.get(key) !== loadToken) return;
               const match = loadedEntries.find((entry) =>
                 entry.name.toLocaleLowerCase().includes(action.prefix),
               );
               if (match === undefined) return;
               const next = reduceSelection(
-                context.getSelections().get(key) ?? selection,
+                context.state().selections.get(key) ?? selection,
                 { type: 'setCursor', entryId: match.id },
                 loadedEntries.map((entry) => entry.id),
               );
               context.onSelectionAction(key);
-              context.getSelections().set(key, next);
+              context.state().selections.set(key, next);
               m.redraw();
             });
           return;
         }
-        context.getCursorLoadTokens().delete(key);
+        context.state().cursorLoadTokens.delete(key);
         // Re-read the latest selection rather than the `selection` closed over when this attrs
         // object was built - other in-flight dispatches (e.g. a background `moveCursorTo`
         // resolution above) may have already updated it since this closure was created, and using
         // the stale value here would silently discard that update once this overwrites the map.
         const next = reduceSelection(
-          context.getSelections().get(key) ?? selection,
+          context.state().selections.get(key) ?? selection,
           action,
           entryIds,
         );
         context.onSelectionAction(key);
-        context.getSelections().set(key, next);
+        context.state().selections.set(key, next);
         // `m.redraw()` is throttled to the next animation frame, not synchronous. A plain
         // `m.redraw()` here left a window where a keypress arriving before that frame paints
         // (e.g. Space right after a click) still saw the *previous* render's `cursorIndex`/
@@ -1052,10 +1064,10 @@ export function createPaneContentBuilder(
         // land before this handler returns, so the very next keydown always sees fresh state.
         m.redraw.sync();
       },
-      onRetry: () => context.getNavigation().retry(paneId),
-      onLoadNextPage: () => context.getNavigation().loadNextPage(paneId),
+      onRetry: () => context.state().navigation.retry(paneId),
+      onLoadNextPage: () => context.state().navigation.loadNextPage(paneId),
       onSortChange: (sort) => {
-        const liveWorkspace = context.getWorkspace();
+        const liveWorkspace = context.state().workspace;
         if (liveWorkspace === undefined || tab === undefined) return;
         void dispatchWorkspaceCommand(
           client,
@@ -1070,8 +1082,8 @@ export function createPaneContentBuilder(
           context.replaceWorkspace,
         )
           .then(() => {
-            if (context.getWorkspace()?.panesById[paneId]?.activeTabId === tab.id) {
-              void context.getNavigation().load(paneId, { background: true });
+            if (context.state().workspace?.panesById[paneId]?.activeTabId === tab.id) {
+              void context.state().navigation.load(paneId, { background: true });
             }
           })
           .catch(() => undefined);
@@ -1080,7 +1092,7 @@ export function createPaneContentBuilder(
       iconSize: tab?.view.iconSize ?? 'medium',
       folderThumbnails: tab?.view.folderThumbnails ?? 'off',
       onFolderThumbnailsChange: (folderThumbnails) => {
-        const liveWorkspace = context.getWorkspace();
+        const liveWorkspace = context.state().workspace;
         if (liveWorkspace === undefined || tab === undefined) return;
         void dispatchWorkspaceCommand(
           client,
@@ -1100,11 +1112,11 @@ export function createPaneContentBuilder(
         if (tab === undefined) return;
         void client
           .forgetFolderView(tab.location)
-          .then(() => context.getNavigation().load(paneId, { background: true }))
+          .then(() => context.state().navigation.load(paneId, { background: true }))
           .catch(() => undefined);
       },
       onViewModeChange: (viewMode, iconSize) => {
-        const liveWorkspace = context.getWorkspace();
+        const liveWorkspace = context.state().workspace;
         if (liveWorkspace === undefined || tab === undefined) return;
         void dispatchWorkspaceCommand(
           client,
@@ -1132,7 +1144,7 @@ export function createPaneContentBuilder(
       },
       onFilterQueryChange: (query) => {
         if (key === undefined) return;
-        const appState = context.getAppState();
+        const appState = context.state().appState;
         if (appState === undefined) return;
         context.setAppState(applyAppPatches(appState, setQuickFilterDraftPatch(key, query)));
         // Task 0310: keep the recursive walk (if this tab has that scope on) in step with the query.
@@ -1141,8 +1153,8 @@ export function createPaneContentBuilder(
       },
       onFilterCommit: () => {
         if (key === undefined) return;
-        const draft = context.getAppState()?.quickFilterDrafts.byTabKey[key];
-        const liveWorkspace = context.getWorkspace();
+        const draft = context.state().appState?.quickFilterDrafts.byTabKey[key];
+        const liveWorkspace = context.state().workspace;
         if (liveWorkspace === undefined || tab === undefined || draft === undefined) return;
         const committed = tab.view.quickFilter?.query ?? '';
         if (draft === committed) return;
@@ -1169,8 +1181,8 @@ export function createPaneContentBuilder(
         const parent = parentLocation(entry.location);
         const destinationUri = `${parent.uri.replace(/\/$/u, '')}/${encodeURIComponent(name)}`;
         void context
-          .getOpsController()
-          .rename(entry.location, { ...entry.location, uri: destinationUri });
+          .state()
+          .opsController.rename(entry.location, { ...entry.location, uri: destinationUri });
       },
       onContextMenu: (entries, x, y) => context.openContextMenu(paneId, entries, x, y),
       onDragStart: (draggedEntries, event) => {
@@ -1178,13 +1190,13 @@ export function createPaneContentBuilder(
         event.dataTransfer?.setData('application/x-fm-locations', 'internal');
         if (event.dataTransfer != null) event.dataTransfer.effectAllowed = 'copyMove';
       },
-      ...(context.getNativeDragOutSupported()
+      ...(context.state().nativeDragOutSupported
         ? {
             onPointerDragStart: (draggedEntries) => {
               context.setDraggedLocations(draggedEntries.map((entry) => entry.location));
             },
             onPointerDragCancel: () => context.setDraggedLocations([]),
-            pointerDragEffect: (event) => operationForDrop(context.getPlatform(), event),
+            pointerDragEffect: (event) => operationForDrop(context.state().platform, event),
             onPointerDragOut: (draggedEntries) => {
               const locations = draggedEntries.map((entry) => entry.location);
               context.setDraggedLocations(locations);
@@ -1201,13 +1213,13 @@ export function createPaneContentBuilder(
       onDragOver: (entry, event) => {
         const target = tab === undefined ? undefined : resolveDropTarget(tab.location, entry);
         const validation = validateDropTarget(
-          context.getDraggedLocations(),
+          context.state().draggedLocations,
           target,
           dropTargetWritable(directory.writable === true, entry),
         );
         if (!validation.ok) return false;
         if (event.dataTransfer != null) {
-          event.dataTransfer.dropEffect = operationForDrop(context.getPlatform(), event);
+          event.dataTransfer.dropEffect = operationForDrop(context.state().platform, event);
         }
         return true;
       },
@@ -1215,7 +1227,7 @@ export function createPaneContentBuilder(
         if (tab === undefined) return;
         const target = resolveDropTarget(tab.location, entry);
         const validation = validateDropTarget(
-          context.getDraggedLocations(),
+          context.state().draggedLocations,
           target,
           dropTargetWritable(directory.writable === true, entry),
         );
@@ -1223,31 +1235,31 @@ export function createPaneContentBuilder(
           if (!validation.noOp) context.setClipboardMessage(validation.message);
           return;
         }
-        const sources = context.getDraggedLocations();
+        const sources = context.state().draggedLocations;
         context.setDraggedLocations([]);
-        void (context.getNativeDropInProgress() ||
-        operationForDrop(context.getPlatform(), event) === 'copy'
-          ? context.getOpsController().copy(sources, target)
-          : context.getOpsController().move(sources, target));
+        void (context.state().nativeDropInProgress ||
+        operationForDrop(context.state().platform, event) === 'copy'
+          ? context.state().opsController.copy(sources, target)
+          : context.state().opsController.move(sources, target));
       },
       onTabDragOver: (targetTabId, event) => {
         const targetTab = pane?.tabsById[targetTabId];
         const targetDirectory = directories.get(context.tabKey(paneId, targetTabId));
         const validation = validateDropTarget(
-          context.getDraggedLocations(),
+          context.state().draggedLocations,
           targetTab?.location,
           targetDirectory?.writable === true,
         );
         if (!validation.ok) return false;
         if (event.dataTransfer != null)
-          event.dataTransfer.dropEffect = operationForDrop(context.getPlatform(), event);
+          event.dataTransfer.dropEffect = operationForDrop(context.state().platform, event);
         return true;
       },
       onTabDrop: (targetTabId, event) => {
         const targetTab = pane?.tabsById[targetTabId];
         const targetDirectory = directories.get(context.tabKey(paneId, targetTabId));
         const validation = validateDropTarget(
-          context.getDraggedLocations(),
+          context.state().draggedLocations,
           targetTab?.location,
           targetDirectory?.writable === true,
         );
@@ -1255,12 +1267,12 @@ export function createPaneContentBuilder(
           if (!validation.ok && !validation.noOp) context.setClipboardMessage(validation.message);
           return;
         }
-        const sources = context.getDraggedLocations();
+        const sources = context.state().draggedLocations;
         context.setDraggedLocations([]);
-        void (context.getNativeDropInProgress() ||
-        operationForDrop(context.getPlatform(), event) === 'copy'
-          ? context.getOpsController().copy(sources, targetTab.location)
-          : context.getOpsController().move(sources, targetTab.location));
+        void (context.state().nativeDropInProgress ||
+        operationForDrop(context.state().platform, event) === 'copy'
+          ? context.state().opsController.copy(sources, targetTab.location)
+          : context.state().opsController.move(sources, targetTab.location));
       },
       onMultiRename: (selected) => {
         if (tab === undefined) return;
@@ -1304,7 +1316,7 @@ export function createPaneContentBuilder(
               saveFolderName: context.imageSaveFolder?.(image.key)?.name,
               saveFolders: context.imageSaveFolders?.(image.key) ?? [],
               fileNamesIn: (folder) => context.imageFileNamesIn?.(folder),
-              homeDirectory: context.getHomeDirectory?.(),
+              homeDirectory: context.state().homeDirectory,
               resolveFolder: (current, path) => context.locationForPath(current, path),
               onPatch: (changes) => context.imageActions?.patch(image.key, changes),
               onGenerate: () => context.imageActions?.generate(image.key),
@@ -1357,7 +1369,7 @@ export function createPaneContentBuilder(
                 onThinking: (effort: ThinkingEffort | undefined) =>
                   context.chatActions?.setThinking(chat.key, effort),
                 defaultPermissionMode:
-                  context.getCurrentSettings()?.agentPermissions.defaultMode ??
+                  context.state().currentSettings?.agentPermissions.defaultMode ??
                   DEFAULT_AGENT_PERMISSIONS.defaultMode,
                 onPermissionMode: (mode: AgentPermissionMode | undefined) =>
                   context.chatActions?.setPermissionMode(chat.key, mode),
@@ -1379,7 +1391,7 @@ export function createPaneContentBuilder(
             ? {
                 viewerContent: m(AssistantTab, {
                   entry: assistant,
-                  sourceOpen: [...context.getEditorByTab().values()].some(
+                  sourceOpen: [...context.state().editorByTab.values()].some(
                     (editor) => editor.paneId === assistant.sourcePaneId,
                   ),
                   onSend: (draft: string) => context.assistantActions?.send(assistant.key, draft),
@@ -1392,14 +1404,14 @@ export function createPaneContentBuilder(
                 }),
               }
             : pluginPanel?.tabId === tab?.id ||
-                (key !== undefined && context.getEditorByTab().has(key))
+                (key !== undefined && context.state().editorByTab.has(key))
               ? {
                   // The editor draws its own header with the new-tab button, like the viewers.
                   ...(pluginPanel?.tabId === tab?.id ? {} : { viewerOwnsTabActions: true }),
                   viewerContent: (() => {
                     if (pluginPanel?.tabId === tab?.id) return m('.fm-plugin-panel-placeholder');
                     const editor =
-                      key === undefined ? undefined : context.getEditorByTab().get(key);
+                      key === undefined ? undefined : context.state().editorByTab.get(key);
                     return editor === undefined
                       ? undefined
                       : m(FileEditor, {
@@ -1411,8 +1423,8 @@ export function createPaneContentBuilder(
                           mapClient: client,
                           onExportGeo: (name, content) =>
                             context
-                              .getOpsController()
-                              .createTextFile(
+                              .state()
+                              .opsController.createTextFile(
                                 parentLocation(editor.state.entry.location),
                                 name,
                                 content,
@@ -1425,10 +1437,10 @@ export function createPaneContentBuilder(
                         });
                   })(),
                 }
-              : key !== undefined && context.getDiskUsageByTab().has(key)
+              : key !== undefined && context.state().diskUsageByTab.has(key)
                 ? {
                     viewerContent: (() => {
-                      const diskUsage = context.getDiskUsageByTab().get(key);
+                      const diskUsage = context.state().diskUsageByTab.get(key);
                       return diskUsage === undefined
                         ? undefined
                         : m(DiskUsageView, {
@@ -1442,8 +1454,8 @@ export function createPaneContentBuilder(
                             onStop: () => context.stopDiskUsage(key),
                             onTrashFolder: (location) =>
                               context
-                                .getOpsController()
-                                .trash([location])
+                                .state()
+                                .opsController.trash([location])
                                 .then((operation) => operation !== undefined),
                           });
                     })(),
@@ -1451,7 +1463,7 @@ export function createPaneContentBuilder(
                 : key !== undefined &&
                     (knowledgeSearch !== undefined ||
                       themes !== undefined ||
-                      context.getViewerByTab().has(key))
+                      context.state().viewerByTab.has(key))
                   ? {
                       // Themes, search and viewers draw their own header with the new-tab button.
                       viewerOwnsTabActions: true,
@@ -1465,7 +1477,7 @@ export function createPaneContentBuilder(
                             onOpenPassage: context.openThemePassage,
                             onSearchSources: context.searchThemeSources,
                             selectedRootIds:
-                              context.getCurrentSettings()?.semanticThemeRootIds ?? [],
+                              context.state().currentSettings?.semanticThemeRootIds ?? [],
                             onSelectRoots: (rootIds) => {
                               void context
                                 .updateLocationSettings(client, (settings) => ({
@@ -1488,7 +1500,7 @@ export function createPaneContentBuilder(
                             currentFolder: knowledgeSearch.currentFolder,
                             semanticSourceIds: knowledgeSearch.semanticSourceIds,
                             initialSubject: knowledgeSearch.initialSubject,
-                            profileRevision: context.getKnowledgeAnswerRevision(),
+                            profileRevision: context.state().knowledgeAnswerRevision,
                             ...(context.openKnowledgeAnswerSettings === undefined
                               ? {}
                               : { onConfigureAnswers: context.openKnowledgeAnswerSettings }),
@@ -1499,18 +1511,18 @@ export function createPaneContentBuilder(
                             isSourceOpen: context.isKnowledgeSourceOpen,
                           });
                         }
-                        const viewer = context.getViewerByTab().get(key);
+                        const viewer = context.state().viewerByTab.get(key);
                         if (viewer === undefined) return undefined;
                         const videoPosterDataUri = context
-                          .getThumbnailLoader()
-                          ?.thumbnailDataUri(viewer.state.entry, 'large');
+                          .state()
+                          .thumbnailLoader?.thumbnailDataUri(viewer.state.entry, 'large');
                         const quickLookAvailable =
                           viewer.state.entry.kind === 'file' &&
                           viewer.state.entry.location.providerId === 'local' &&
                           viewer.state.entry.location.uri.startsWith('file://') &&
                           context
-                            .getRegisteredActions()
-                            .some(
+                            .state()
+                            .registeredActions.some(
                               (action) =>
                                 action.id === 'core.quickLook' &&
                                 action.contextRequirements.featureAvailable !== false,
@@ -1522,6 +1534,7 @@ export function createPaneContentBuilder(
                             openExternalUrl: (url) => void client.openExternalUrl(url),
                             onNewTab: () => context.openNewTab?.(paneId),
                             mapClient: client,
+                            windowHost: client.windowHost,
                             ...(videoPosterDataUri === undefined ? {} : { videoPosterDataUri }),
                             quickLookAvailable,
                             onQuickLook: () =>
@@ -1601,8 +1614,8 @@ export function createPaneContentBuilder(
                                       STRIP_RADIUS,
                                     ).map((item) => {
                                       const thumbnail = context
-                                        .getThumbnailLoader()
-                                        ?.thumbnailDataUri(item, 'medium');
+                                        .state()
+                                        .thumbnailLoader?.thumbnailDataUri(item, 'medium');
                                       const current =
                                         item.location.providerId ===
                                           viewer.state.entry.location.providerId &&
@@ -1634,7 +1647,7 @@ export function createPaneContentBuilder(
     const content = paneContent(client, entryFormatSettings, paneId);
     // Lets actions invoked outside the pane's own key handling (the command palette) apply
     // selection changes through the same reducer path as the keyboard.
-    context.getSelectionDispatchers().set(paneId, content.onSelectionAction);
+    context.state().selectionDispatchers.set(paneId, content.onSelectionAction);
     return content;
   };
 }

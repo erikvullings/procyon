@@ -38,12 +38,18 @@ export interface PendingReview {
   readonly error?: string;
 }
 
-export interface SyncProfileControllerContext {
-  getClient(): FileManagerClient;
-  getSettings(): Settings | undefined;
-  updateSettings(update: (settings: Settings) => Settings): Promise<void>;
+/** The live values the sync profile controller reads; read through `state()` at the moment of use. */
+export interface SyncProfileControllerState {
+  readonly client: FileManagerClient;
+  readonly settings: Settings | undefined;
   /** Workspace and a pane id for listing requests; undefined while no workspace is open. */
-  getRunTarget(): { readonly workspaceId: string; readonly paneId: PaneId } | undefined;
+  readonly runTarget: { readonly workspaceId: string; readonly paneId: PaneId } | undefined;
+}
+
+export interface SyncProfileControllerContext {
+  state(): SyncProfileControllerState;
+
+  updateSettings(update: (settings: Settings) => Settings): Promise<void>;
   notify(message: string): void;
   redraw(): void;
   newId(): string;
@@ -103,7 +109,7 @@ export function createSyncProfileController(
   const running = new Set<string>();
   let review: PendingReview | undefined;
 
-  const profiles = (): readonly SyncProfile[] => context.getSettings()?.syncProfiles ?? [];
+  const profiles = (): readonly SyncProfile[] => context.state().settings?.syncProfiles ?? [];
 
   async function persist(
     change: (current: readonly SyncProfile[]) => readonly SyncProfile[],
@@ -115,10 +121,10 @@ export function createSyncProfileController(
   }
 
   function runContext(): RunContext | undefined {
-    const target = context.getRunTarget();
+    const target = context.state().runTarget;
     if (target === undefined) return undefined;
     return {
-      client: context.getClient(),
+      client: context.state().client,
       workspaceId: target.workspaceId,
       paneId: target.paneId,
       now: () => context.now().getTime(),

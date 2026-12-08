@@ -5,28 +5,9 @@ import { EDIT_MENU_IDS } from '../features/native-menu/native-menu-dispatch';
 import { FILE_CLIPBOARD_PASSTHROUGH_ATTRIBUTE } from '../features/quick-filter/quick-filter';
 
 // The macOS menu bar owns Cmd+X/C/V/A as key equivalents, so in the desktop app those chords
-// arrive through the native-menu channel rather than as keydowns. These tests drive the whole
-// chain from that channel: Tauri channel -> dispatchNativeMenuAction -> replayed keydown ->
+// arrive through the native-menu subscription rather than as keydowns. These tests drive the whole
+// chain from the mock window host: native menu -> dispatchNativeMenuAction -> replayed keydown ->
 // global keydown routes -> file clipboard -> operation engine.
-const tauri = vi.hoisted(() => {
-  const state: {
-    menuChannel: { onmessage: (event: { id: string }) => void } | undefined;
-    invoke: ReturnType<typeof vi.fn<(command: string, args?: unknown) => Promise<unknown>>>;
-  } = { menuChannel: undefined, invoke: vi.fn() };
-  return state;
-});
-
-vi.mock('@tauri-apps/api/core', () => ({
-  Channel: class {
-    onmessage: (event: { id: string }) => void = () => undefined;
-  },
-  invoke: (command: string, args?: { channel?: unknown }) => {
-    if (command === 'subscribe_native_menu_actions')
-      tauri.menuChannel = args?.channel as typeof tauri.menuChannel;
-    return tauri.invoke(command, args);
-  },
-}));
-
 import { AppShell } from './app-shell';
 
 let root: HTMLElement;
@@ -37,9 +18,6 @@ class TestEventSource extends EventTarget {
 
 beforeEach(() => {
   vi.stubGlobal('EventSource', TestEventSource);
-  tauri.menuChannel = undefined;
-  tauri.invoke.mockReset();
-  tauri.invoke.mockResolvedValue(undefined);
   root = document.createElement('div');
   document.body.appendChild(root);
 });
@@ -60,10 +38,11 @@ async function mountMacDesktop() {
   const startOperation = vi.spyOn(client, 'startOperation');
   m.mount(root, { view: () => m(AppShell, { runtime: 'tauri', client }) });
   await vi.waitFor(() => expect(root.textContent).toContain('.env'));
-  await vi.waitFor(() => expect(tauri.menuChannel).toBeDefined());
+  await vi.waitFor(() => expect(client.windowHost.nativeWindowInitialisations).toBe(1));
+  currentClient = client;
   return {
     startOperation,
-    menu: (id: string) => tauri.menuChannel?.onmessage({ id }),
+    menu: (id: string) => client.windowHost.activateNativeMenuItem(id),
   };
 }
 
@@ -71,10 +50,10 @@ function activePane(): HTMLElement | null {
   return root.querySelector<HTMLElement>('[data-active="true"] > .fm-pane');
 }
 
+let currentClient: MockFileManagerClient | undefined;
+
 function nativeEditCommands(): unknown[] {
-  return tauri.invoke.mock.calls
-    .filter(([command]) => command === 'perform_native_edit_command')
-    .map(([, args]) => args);
+  return (currentClient?.windowHost.nativeEditCommands ?? []).map((command) => ({ command }));
 }
 
 describe('macOS Edit menu', () => {

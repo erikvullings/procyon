@@ -1,10 +1,10 @@
 /** Diagnostics view component (spec §30). */
 
-import { invoke } from '@tauri-apps/api/core';
 import type { FactoryComponent, Vnode } from 'mithril';
 import m from 'mithril';
 import { toast } from 'mithril-materialized';
 import type { ConnectionClient } from '../../api/client/connection-client.ts';
+import type { WindowHostClient } from '../../api/client/window-host-client.ts';
 import { t } from '../../i18n';
 import { writeSystemClipboardText } from '../clipboard/copy-selection-actions';
 import type { DiagnosticsView } from './diagnostics';
@@ -12,6 +12,8 @@ import { diagnosticsFromDto } from './diagnostics';
 
 interface DiagnosticsViewAttrs {
   readonly client: ConnectionClient;
+  /** The host window, for the developer console. */
+  readonly windowHost: Pick<WindowHostClient, 'openDevtools'>;
   /** Whether this install also checks for beta releases (Settings → Updates). */
   readonly betaUpdates?: boolean;
 }
@@ -84,7 +86,7 @@ export const DiagnosticsViewComponent: FactoryComponent<DiagnosticsViewAttrs> = 
             ? m(
                 'button.copy-btn',
                 {
-                  onclick: () => void openDevConsole(),
+                  onclick: () => void openDevConsole(attrs.windowHost),
                   title: t('diagnostics', 'openDevConsoleTitle'),
                 },
                 t('diagnostics', 'openDevConsole'),
@@ -342,9 +344,9 @@ async function copyToClipboard(text: string): Promise<void> {
   }
 }
 
-async function openDevConsole(): Promise<void> {
+async function openDevConsole(host: Pick<WindowHostClient, 'openDevtools'>): Promise<void> {
   try {
-    await invoke('open_devtools');
+    await host.openDevtools();
   } catch (error) {
     toastText(t('diagnostics', 'devConsoleFailed', { error: errorText(error) }), true);
   }

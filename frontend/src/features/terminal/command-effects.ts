@@ -6,6 +6,7 @@
  * cannot read safely is "unknown", never "read-only".
  */
 
+import type { ScriptText } from '../../models/terminal';
 import {
   type CommandSite,
   DOWNLOADERS,
@@ -22,12 +23,7 @@ import {
   type Word,
 } from './dangerous-command';
 
-/** A script file the command runs, as the host read it from the working folder. */
-export interface ScriptText {
-  readonly path: string;
-  readonly text: string;
-  readonly truncated: boolean;
-}
+export type { ScriptText };
 
 /** What one piece of code (inline or a file) does, as far as a scan can tell. */
 export interface ScriptEffects {

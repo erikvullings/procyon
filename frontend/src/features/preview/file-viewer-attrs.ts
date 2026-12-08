@@ -10,6 +10,7 @@ export type FileViewerAttrsExtras = Pick<
     Pick<
       FileViewerAttrs,
       | 'videoPosterDataUri'
+      | 'windowHost'
       | 'onDocumentSummary'
       | 'onPlayTracks'
       | 'onOpenOnMap'

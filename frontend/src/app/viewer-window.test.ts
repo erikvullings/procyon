@@ -46,7 +46,6 @@ describe('ViewerWindow', () => {
   });
 
   it('closes the window on Escape but not while typing in a field', async () => {
-    const close = vi.spyOn(globalThis, 'close').mockImplementation(() => undefined);
     const client = new MockFileManagerClient();
     m.mount(root, { view: () => m(ViewerWindow, { client, request: { entry } }) });
     await vi.waitFor(() => expect(root.querySelector('.fm-file-viewer')).not.toBeNull());
@@ -54,20 +53,19 @@ describe('ViewerWindow', () => {
     const input = document.createElement('input');
     root.append(input);
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    expect(close).not.toHaveBeenCalled();
+    expect(client.windowHost.windowCalls).not.toContain('close');
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    await vi.waitFor(() => expect(close).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(client.windowHost.windowCalls).toEqual(['close']));
   });
 
   it('stops listening for shortcuts once unmounted', async () => {
-    const close = vi.spyOn(globalThis, 'close').mockImplementation(() => undefined);
     const client = new MockFileManagerClient();
     m.mount(root, { view: () => m(ViewerWindow, { client, request: { entry } }) });
     await vi.waitFor(() => expect(root.querySelector('.fm-file-viewer')).not.toBeNull());
     m.mount(root, null);
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     await Promise.resolve();
-    expect(close).not.toHaveBeenCalled();
+    expect(client.windowHost.windowCalls).not.toContain('close');
   });
 });

@@ -27,14 +27,15 @@ import { COMBINE_FILES_ACTION_ID, SPLIT_FILE_ACTION_ID } from '../features/split
 import { SYNC_PROFILES_ACTION_ID } from '../features/sync-profiles/sync-profile-actions';
 import { actionTitle, t } from '../i18n';
 import type { ActionDescriptor } from '../models';
-
+import { capabilities } from './capabilities';
+import { environment, ui } from './panels';
 /** Sets up the actionsWiring feature wiring and returns its functions. */
 import { activeEditorOf } from './shell-helpers';
 import type { ShellState } from './shell-state';
 
 export function createActionsWiring(shellState: ShellState) {
   function favouriteActions(): readonly ActionDescriptor[] {
-    const favourites = shellState.currentSettings?.favouriteLocations ?? [];
+    const favourites = ui(shellState).currentSettings?.favouriteLocations ?? [];
     return [
       {
         id: 'core.favourites',
@@ -114,7 +115,7 @@ export function createActionsWiring(shellState: ShellState) {
   }
 
   function localisedRegisteredActions(): readonly ActionDescriptor[] {
-    return shellState.registeredActions.map((action) => ({
+    return environment(shellState).registeredActions.map((action) => ({
       ...action,
       title: actionTitle(action.id, action.title),
     }));
@@ -137,14 +138,12 @@ export function createActionsWiring(shellState: ShellState) {
   }
 
   function clientOnlyActions(): readonly ActionDescriptor[] {
+    const currentWorkspace = ui(shellState).workspace;
     const hasQueue = (shellState.appState?.player.queue.length ?? 0) > 0;
     const editorOpen =
-      shellState.workspace !== undefined &&
-      activeEditorOf(
-        shellState.workspace,
-        shellState.editorByTab,
-        shellState.workspace.activePaneId,
-      ) !== undefined;
+      currentWorkspace !== undefined &&
+      activeEditorOf(currentWorkspace, shellState.editorByTab, currentWorkspace.activePaneId) !==
+        undefined;
     return [
       ...(editorOpen
         ? [
@@ -207,7 +206,7 @@ export function createActionsWiring(shellState: ShellState) {
         contextRequirements: {},
         source: { kind: 'core' as const },
       },
-      ...(shellState.runtimeKind === 'tauri'
+      ...(ui(shellState).runtimeKind === 'tauri'
         ? [
             {
               id: SAVE_TERMINAL_NOTE_ACTION_ID,
@@ -241,7 +240,7 @@ export function createActionsWiring(shellState: ShellState) {
       {
         id: 'client.toggleOperationCentre',
         title:
-          shellState.workspace?.operationCentre.visible === true
+          currentWorkspace?.operationCentre.visible === true
             ? t('shell', 'hideOperationCentre')
             : t('shell', 'showOperationCentre'),
         category: 'navigation',
@@ -267,7 +266,7 @@ export function createActionsWiring(shellState: ShellState) {
         contextRequirements: {},
         source: { kind: 'core' },
       },
-      ...(shellState.knowledgeSearchAvailable
+      ...(capabilities(shellState).knowledgeSearchAvailable
         ? [
             {
               id: 'client.searchKnowledge',
@@ -280,7 +279,7 @@ export function createActionsWiring(shellState: ShellState) {
             },
           ]
         : []),
-      ...(shellState.themesAvailable
+      ...(capabilities(shellState).themesAvailable
         ? [
             {
               id: 'client.exploreThemes',
@@ -288,7 +287,9 @@ export function createActionsWiring(shellState: ShellState) {
               description: t('themes', 'openDescription'),
               category: 'tools',
               defaultShortcuts: [],
-              contextRequirements: { featureAvailable: shellState.themesWorkspaceIndexed },
+              contextRequirements: {
+                featureAvailable: capabilities(shellState).themesWorkspaceIndexed,
+              },
               source: { kind: 'core' as const },
             },
           ]
@@ -310,10 +311,12 @@ export function createActionsWiring(shellState: ShellState) {
         category: 'tools',
         defaultShortcuts: [],
         // Without a model of its own the pane can only say so, so the command stays unavailable (0325).
-        contextRequirements: { featureAvailable: shellState.imageGenerationAvailable },
+        contextRequirements: {
+          featureAvailable: capabilities(shellState).imageGenerationAvailable,
+        },
         source: { kind: 'core' as const },
       },
-      ...(shellState.semanticAssistantAvailable
+      ...(capabilities(shellState).semanticAssistantAvailable
         ? [
             {
               id: 'client.semanticAssistant',

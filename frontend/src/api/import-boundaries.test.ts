@@ -62,4 +62,23 @@ describe('module import boundaries', () => {
 
     expect(offenders.map((file) => relative(SRC_ROOT, file))).toEqual([]);
   }, 30_000);
+
+  it('imports @tauri-apps only inside the client and event adapters (spec §3 rule 1)', () => {
+    // `api/client` is the adapter; `api/events` is its event-stream half (the Tauri event stream).
+    const allowedRoots = [join(THIS_DIR, 'client'), join(THIS_DIR, 'events')];
+
+    const offenders = files
+      .filter((file) => !file.endsWith('.test.ts'))
+      .filter((file) => !allowedRoots.some((root) => isInside(root, file)))
+      .filter((file) => importsSpecifierContaining(readFileSync(file, 'utf-8'), '@tauri-apps'))
+      // Dynamic `import('@tauri-apps/...')` is the same dependency.
+      .concat(
+        files
+          .filter((file) => !file.endsWith('.test.ts'))
+          .filter((file) => !allowedRoots.some((root) => isInside(root, file)))
+          .filter((file) => /import\(\s*['"]@tauri-apps/.test(readFileSync(file, 'utf-8'))),
+      );
+
+    expect([...new Set(offenders)].map((file) => relative(SRC_ROOT, file))).toEqual([]);
+  }, 30_000);
 });

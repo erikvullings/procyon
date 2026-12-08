@@ -37,10 +37,11 @@ const PALETTE_SELECTION_ACTIONS: Readonly<Record<string, SelectionAction>> = {
   'core.clearSelection': { type: 'clear' },
 };
 
-export interface ActionCommandControllerContext {
+/** The live values the action command controller reads; read through `state()` at the moment of use. */
+export interface ActionCommandControllerState {
   // State getters
-  getCommandPaletteOpen(): boolean;
-  getContextMenu():
+  readonly commandPaletteOpen: boolean;
+  readonly contextMenu:
     | {
         readonly paneId: PaneId;
         readonly entries: readonly EntrySummary[];
@@ -48,7 +49,28 @@ export interface ActionCommandControllerContext {
         readonly y: number;
       }
     | undefined;
-  getCommandPaletteRecency(): Map<string, number>;
+  readonly commandPaletteRecency: Map<string, number>;
+  // Dependencies
+  readonly activeDirectory: { paneId: PaneId; location: Location } | undefined;
+  readonly selections: Map<string, SelectionState>;
+  readonly directories: Map<string, PaneDirectoryView>;
+  readonly currentSettings: Settings | undefined;
+  readonly client: PluginClient & WorkspaceClient;
+  readonly registeredActions: readonly ActionDescriptor[];
+  readonly plugins: readonly PluginDescriptor[];
+  readonly workspace: WorkspaceProjection | undefined;
+  readonly navigation: NavigationController;
+  readonly opsController: OperationsController;
+  readonly getSelectedEntries: (
+    selection: SelectionState | undefined,
+    entries: readonly EntrySummary[],
+  ) => readonly EntrySummary[];
+  readonly clipboard: ClipboardState;
+  readonly openTerminalSupported: boolean;
+}
+
+export interface ActionCommandControllerContext {
+  state(): ActionCommandControllerState;
 
   // State setters
   setCommandPaletteOpen(open: boolean): void;
@@ -63,42 +85,25 @@ export interface ActionCommandControllerContext {
       | undefined,
   ): void;
 
-  // Dependencies
-  getActiveDirectory(): { paneId: PaneId; location: Location } | undefined;
   getActiveTabKey(paneId: PaneId): string;
-  getSelections(): Map<string, SelectionState>;
   /** Applies a selection action to a pane through its own reducer path; false when the pane has
    * no rendered content to dispatch to. */
   dispatchSelectionAction(paneId: PaneId, action: SelectionAction): boolean;
-  getDirectories(): Map<string, PaneDirectoryView>;
-  getCurrentSettings(): Settings | undefined;
-  getClient(): PluginClient & WorkspaceClient;
   openPluginPane(
     paneId: PaneId,
     plugin: PluginDescriptor,
     actionId: string,
     entry: EntrySummary,
   ): 'opened' | 'blocked' | 'unavailable';
-  getRegisteredActions(): readonly ActionDescriptor[];
-  getPlugins(): readonly PluginDescriptor[];
-  getWorkspace(): WorkspaceProjection | undefined;
-  getNavigation(): NavigationController;
-  getOpsController(): OperationsController;
-  getGetSelectedEntries(): (
-    selection: SelectionState | undefined,
-    entries: readonly EntrySummary[],
-  ) => readonly EntrySummary[];
   prepareFileOperationEntries?(
     paneId: PaneId,
     entries: readonly EntrySummary[],
   ): Promise<readonly EntrySummary[] | undefined>;
-  getClipboard(): ClipboardState;
   replaceClipboard(next?: ClipboardState): void;
   /** The clipboard a paste uses, including newer file references from the system file manager
    * (task 0247). Defaults to {@link getClipboard}. */
   resolvePasteClipboard?(): Promise<ClipboardState>;
   toast(options: { html: string }): void;
-  getOpenTerminalSupported(): boolean;
   openCreateDirectory(location?: import('../../models').Location): void;
   openNewFromTemplate(location?: import('../../models').Location): void;
   setArchiveCreateRequest(request: ArchiveCreateRequest): void;
@@ -237,11 +242,11 @@ export function createActionCommandController(
   }
 
   function actionContext(): ActionInvocationContext {
-    const active = context.getActiveDirectory();
+    const active = context.state().activeDirectory;
     const selection =
       active === undefined
         ? undefined
-        : context.getSelections().get(context.getActiveTabKey(active.paneId));
+        : context.state().selections.get(context.getActiveTabKey(active.paneId));
     const selectedEntryIds = (selection?.selectedEntryIds ?? []).filter(
       (entryId) => !isParentEntry(entryId),
     );
@@ -256,7 +261,7 @@ export function createActionCommandController(
     selectedEntries?: readonly EntrySummary[],
     paneId?: PaneId,
   ): CommandAvailabilityContext {
-    const active = context.getActiveDirectory();
+    const active = context.state().activeDirectory;
     const effectivePaneId = paneId ?? active?.paneId;
     const effectiveKey =
       effectivePaneId === undefined ? undefined : context.getActiveTabKey(effectivePaneId);
@@ -264,24 +269,26 @@ export function createActionCommandController(
       selectedEntries ??
       (effectiveKey === undefined
         ? []
-        : context.getGetSelectedEntries()(
-            context.getSelections().get(effectiveKey),
-            context.getDirectories().get(effectiveKey)?.entries ?? [],
-          ));
+        : context
+            .state()
+            .getSelectedEntries(
+              context.state().selections.get(effectiveKey),
+              context.state().directories.get(effectiveKey)?.entries ?? [],
+            ));
     const directory =
-      effectiveKey === undefined ? undefined : context.getDirectories().get(effectiveKey);
+      effectiveKey === undefined ? undefined : context.state().directories.get(effectiveKey);
     const cursorId =
       effectiveKey === undefined
         ? undefined
-        : context.getSelections().get(effectiveKey)?.cursorEntryId;
+        : context.state().selections.get(effectiveKey)?.cursorEntryId;
     const cursorEntry = directory?.entries.find((entry) => entry.id === cursorId);
     return {
       selectedEntries: effectiveEntries,
       ...(cursorEntry === undefined ? {} : { cursorEntry }),
-      plugins: context.getPlugins(),
+      plugins: context.state().plugins,
       locationWritable: directory?.writable === true,
-      clipboardHasEntries: context.getClipboard().locations.length > 0,
-      openTerminalSupported: context.getOpenTerminalSupported(),
+      clipboardHasEntries: context.state().clipboard.locations.length > 0,
+      openTerminalSupported: context.state().openTerminalSupported,
     };
   }
 
@@ -313,20 +320,20 @@ export function createActionCommandController(
     actionContext: ActionInvocationContext,
   ): void {
     const panelPlugin = context
-      .getPlugins()
-      .find((plugin) => plugin.spaPanel?.actionId === actionId);
+      .state()
+      .plugins.find((plugin) => plugin.spaPanel?.actionId === actionId);
     if (panelPlugin?.spaPanel !== undefined) {
       const panel = panelPlugin.spaPanel;
       const paneId = actionContext.paneId;
       const key = paneId === undefined ? undefined : context.getActiveTabKey(paneId);
       const cursorId =
-        key === undefined ? undefined : context.getSelections().get(key)?.cursorEntryId;
+        key === undefined ? undefined : context.state().selections.get(key)?.cursorEntryId;
       const entry =
         key === undefined
           ? undefined
           : context
-              .getDirectories()
-              .get(key)
+              .state()
+              .directories.get(key)
               ?.entries.find((candidate) => candidate.id === cursorId);
       const extension = entry?.name.split('.').at(-1)?.toLowerCase();
       if (svgoRequiresLocalFile(panelPlugin.id, entry)) {
@@ -348,7 +355,7 @@ export function createActionCommandController(
       if (placement === 'unavailable') {
         context.toast({ html: t('action', 'unableToRun') });
       } else if (placement === 'opened') {
-        context.getCommandPaletteRecency().set(actionId, Date.now());
+        context.state().commandPaletteRecency.set(actionId, Date.now());
         context.redraw();
       }
       return;
@@ -361,14 +368,14 @@ export function createActionCommandController(
       return;
     }
     void context
-      .getClient()
-      .invokeAction({
+      .state()
+      .client.invokeAction({
         actionId,
         ...(parameters === undefined ? {} : { parameters }),
         context: actionContext,
       })
       .then(() => {
-        context.getCommandPaletteRecency().set(actionId, Date.now());
+        context.state().commandPaletteRecency.set(actionId, Date.now());
         context.redraw();
       })
       .catch(reportActionError);
@@ -383,8 +390,8 @@ export function createActionCommandController(
     if (actionId === 'core.editFinderTags') {
       if (entry === undefined) return true;
       void context
-        .getClient()
-        .getFinderTags(entry.location.uri)
+        .state()
+        .client.getFinderTags(entry.location.uri)
         .then((current) => {
           context.openFinderTagsDialog({ entry, tags: current?.tags ?? [] });
           context.redraw();
@@ -394,8 +401,8 @@ export function createActionCommandController(
     if (actionId === 'core.editSpotlightComment') {
       if (entry === undefined) return true;
       void context
-        .getClient()
-        .getSpotlightComment(entry.location.uri)
+        .state()
+        .client.getSpotlightComment(entry.location.uri)
         .then((current) => {
           context.openSpotlightCommentDialog({ entry, comment: current?.comment ?? '' });
           context.redraw();
@@ -410,8 +417,8 @@ export function createActionCommandController(
     paneId: PaneId,
     locations: readonly Location[],
   ): void {
-    const ops = context.getOpsController();
-    const skipConfirmation = context.getCurrentSettings()?.confirmPermanentDelete === false;
+    const ops = context.state().opsController;
+    const skipConfirmation = context.state().currentSettings?.confirmPermanentDelete === false;
     if (actionId === 'core.trash' && canUseSystemTrash(locations)) {
       void ops.trash(locations);
       return;
@@ -420,11 +427,13 @@ export function createActionCommandController(
       void ops.delete(locations, skipConfirmation, false);
       return;
     }
-    const otherPaneId = context.getWorkspace()?.paneOrder.find((candidate) => candidate !== paneId);
+    const otherPaneId = context
+      .state()
+      .workspace?.paneOrder.find((candidate) => candidate !== paneId);
     const destination =
       otherPaneId === undefined
         ? undefined
-        : context.getDirectories().get(context.getActiveTabKey(otherPaneId))?.location;
+        : context.state().directories.get(context.getActiveTabKey(otherPaneId))?.location;
     if (destination === undefined) return;
     void (actionId === 'core.move'
       ? ops.move(locations, destination)
@@ -438,7 +447,7 @@ export function createActionCommandController(
   ): void {
     void copySelectionToClipboard(actionId, entries, directoryLocation)
       .then((copied) => {
-        if (copied) context.getCommandPaletteRecency().set(actionId, Date.now());
+        if (copied) context.state().commandPaletteRecency.set(actionId, Date.now());
         context.redraw();
       })
       .catch((error: unknown) => {
@@ -469,9 +478,9 @@ export function createActionCommandController(
     }
     if (action.id.startsWith('core.favourite.')) {
       const index = Number(action.id.slice('core.favourite.'.length));
-      const favourite = context.getCurrentSettings()?.favouriteLocations[index];
+      const favourite = context.state().currentSettings?.favouriteLocations[index];
       if (favourite !== undefined && contextParam.paneId !== undefined) {
-        void context.getNavigation().navigate(contextParam.paneId, favourite.location);
+        void context.state().navigation.navigate(contextParam.paneId, favourite.location);
       }
       return;
     }
@@ -566,7 +575,7 @@ export function createActionCommandController(
     const directory =
       paneId === undefined
         ? undefined
-        : context.getDirectories().get(context.getActiveTabKey(paneId));
+        : context.state().directories.get(context.getActiveTabKey(paneId));
     const selectedEntries =
       directory === undefined || contextParam.selectedEntryIds === undefined
         ? []
@@ -623,12 +632,12 @@ export function createActionCommandController(
     if (action.id === 'core.createLink') {
       const target = targetEntries.length === 1 ? targetEntries[0] : undefined;
       const otherPaneId = context
-        .getWorkspace()
-        ?.paneOrder.find((candidate) => candidate !== paneId);
+        .state()
+        .workspace?.paneOrder.find((candidate) => candidate !== paneId);
       const destination =
         (otherPaneId === undefined
           ? undefined
-          : context.getDirectories().get(context.getActiveTabKey(otherPaneId))?.location) ??
+          : context.state().directories.get(context.getActiveTabKey(otherPaneId))?.location) ??
         directory?.location;
       if (target !== undefined && destination !== undefined) {
         context.openCreateLink?.(target.location, destination);
@@ -679,10 +688,10 @@ export function createActionCommandController(
   }
 
   function invokeContextMenuAction(actionId: string): void {
-    const menu = context.getContextMenu();
+    const menu = context.state().contextMenu;
     if (menu === undefined) return;
-    const action = context.getRegisteredActions().find((candidate) => candidate.id === actionId);
-    const directory = context.getDirectories().get(context.getActiveTabKey(menu.paneId));
+    const action = context.state().registeredActions.find((candidate) => candidate.id === actionId);
+    const directory = context.state().directories.get(context.getActiveTabKey(menu.paneId));
     if (action === undefined || directory === undefined) return;
     if (
       !evaluateActionAvailability(action, commandAvailabilityContext(menu.entries, menu.paneId))
@@ -699,19 +708,19 @@ export function createActionCommandController(
       return;
     }
     if (action.id === 'core.refresh') {
-      void context.getNavigation().load(menu.paneId);
+      void context.state().navigation.load(menu.paneId);
       return;
     }
     if (action.id === 'core.paste') {
       const destination = directory.location;
       if (destination === undefined) return;
-      void (context.resolvePasteClipboard?.() ?? Promise.resolve(context.getClipboard()))
+      void (context.resolvePasteClipboard?.() ?? Promise.resolve(context.state().clipboard))
         .then(async (currentClipboard) => {
           const mode = currentClipboard.mode;
           if (mode === undefined || currentClipboard.locations.length === 0) return;
           const operation = await (mode === 'move'
-            ? context.getOpsController().move(currentClipboard.locations, destination)
-            : context.getOpsController().copy(currentClipboard.locations, destination));
+            ? context.state().opsController.move(currentClipboard.locations, destination)
+            : context.state().opsController.copy(currentClipboard.locations, destination));
           if (operation === undefined) return;
           if (mode === 'move') context.replaceClipboard(clearClipboard(currentClipboard));
           context.redraw();
@@ -733,7 +742,7 @@ export function createActionCommandController(
       const archiveRoot = source === undefined ? undefined : archiveRootForEntry(source);
       // Extracts into the folder holding the archive, whatever the other pane shows.
       if (archiveRoot === undefined || directory.location === undefined) return;
-      void context.getOpsController().extract(archiveRoot, directory.location);
+      void context.state().opsController.extract(archiveRoot, directory.location);
       return;
     }
     if (action.id === 'core.editColorTags') {

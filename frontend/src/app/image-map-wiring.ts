@@ -17,6 +17,7 @@ import type {
   WorkspaceProjection,
 } from '../models';
 import { resolvedTheme } from '../utilities/resolved-theme';
+import { panels, setPanel, ui } from './panels';
 import { workspaceErrorMessage } from './shell-helpers';
 /** Sets up the imageMapWiring feature wiring and returns its functions. */
 import type { ShellState } from './shell-state';
@@ -30,8 +31,8 @@ export interface ImageMapCore {
 
 export function createImageMapWiring(state: ShellState, core: ImageMapCore) {
   function beginShowOnMap(invocation: ActionInvocationContext | undefined): void {
-    const paneId = invocation?.paneId ?? state.workspace?.activePaneId;
-    if (state.workspace === undefined || paneId === undefined) return;
+    const paneId = invocation?.paneId ?? ui(state).workspace?.activePaneId;
+    if (ui(state).workspace === undefined || paneId === undefined) return;
     const directory = state.directories.get(core.activeTabKey(paneId));
     const ids = new Set(
       invocation?.selectedEntryIds ??
@@ -70,10 +71,11 @@ export function createImageMapWiring(state: ShellState, core: ImageMapCore) {
 
   function imageMapPane(paneId: PaneId): { tabId: TabId; content: m.Children } | undefined {
     const tab = state.imageMapTab;
+    const settings = ui(state).currentSettings;
     if (
-      !state.imageMapState.open ||
+      !panels(state).imageMapState.open ||
       state.imageMapController === undefined ||
-      state.currentSettings === undefined ||
+      settings === undefined ||
       tab === undefined ||
       tab.paneId !== paneId
     ) {
@@ -82,9 +84,9 @@ export function createImageMapWiring(state: ShellState, core: ImageMapCore) {
     return {
       tabId: tab.tabId,
       content: m(ImageMapPanel, {
-        state: state.imageMapState,
+        state: panels(state).imageMapState,
         client: state.client,
-        settings: state.currentSettings.map,
+        settings: settings.map,
         dark: resolvedTheme() === 'dark',
         selectedIds: new Set(
           (state.imageMapPaneId === undefined
@@ -106,7 +108,7 @@ export function createImageMapWiring(state: ShellState, core: ImageMapCore) {
   }
 
   function ensureImageMapTab(sourcePaneId: PaneId): void {
-    const current = state.workspace;
+    const current = ui(state).workspace;
     if (current === undefined) return;
     const existing = state.imageMapTab;
     if (existing !== undefined && current.panesById[existing.paneId]?.tabsById[existing.tabId]) {
@@ -145,18 +147,19 @@ export function createImageMapWiring(state: ShellState, core: ImageMapCore) {
   }
 
   function openImageMap(paneId: PaneId, roots: readonly EntrySummary[], folder: boolean): void {
-    if (state.workspace === undefined) return;
-    const pane = state.workspace.panesById[paneId];
+    const currentWorkspace = ui(state).workspace;
+    if (currentWorkspace === undefined) return;
+    const pane = currentWorkspace.panesById[paneId];
     const tab = pane?.tabsById[pane.activeTabId];
-    const workspaceId = state.workspace.id;
+    const workspaceId = currentWorkspace.id;
     state.imageMapPaneId = paneId;
     ensureImageMapTab(paneId);
     state.imageMapController ??= createImageMapController({
       getClient: () => state.client,
       getOpsController: () => state.opsController,
-      getState: () => state.imageMapState,
+      getState: () => panels(state).imageMapState,
       setState: (next) => {
-        state.imageMapState = next;
+        setPanel(state, 'imageMapState', next);
       },
       toast: (message) => toast({ html: message }),
       redraw: () => m.redraw(),

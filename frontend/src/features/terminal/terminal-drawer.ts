@@ -13,6 +13,10 @@ import '@xterm/xterm/css/xterm.css';
 import { FitAddon } from '@xterm/addon-fit';
 import { type IDecoration, type IMarker, Terminal } from '@xterm/xterm';
 import m, { type FactoryComponent } from 'mithril';
+import type {
+  TerminalAgentFilesClient,
+  TerminalClient,
+} from '../../api/client/file-manager-client';
 import {
   arrowBackUpIcon,
   copyIcon,
@@ -103,7 +107,6 @@ import {
   type TerminalToolResult,
   transcriptTail,
 } from './terminal-assist';
-import type { TerminalClient } from './terminal-client';
 import { absolutePathOf, cdCommand, fileUriOfPath } from './terminal-paths';
 import {
   applyTypedInput,
@@ -130,6 +133,8 @@ export interface TerminalDrawerAttrs {
   readonly tabKey: string | undefined;
   readonly location: Location | undefined;
   readonly client: TerminalClient;
+  /** The agent file-approval and checkpoint calls shared with the chat (`SemanticClient`). */
+  readonly agentFiles?: TerminalAgentFilesClient;
   readonly onResize?: (height: number) => void;
   readonly onToggle: () => void;
   readonly onSwitchPane?: () => void;
@@ -1203,9 +1208,9 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
     decision: FileApprovalDecision,
   ): void {
     panel = { status: 'busy', tabKey: live.key };
-    void currentAttrs?.client
-      .decideFileApproval?.({ id: approval.id, owner: live.assistSession, decision })
-      ?.catch(() => undefined);
+    void currentAttrs?.agentFiles
+      ?.decideFileApproval({ id: approval.id, owner: live.assistSession, decision })
+      .catch(() => undefined);
     m.redraw();
   }
 
@@ -2162,12 +2167,12 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
    */
   async function rewindFiles(live: LiveTerminal, argument: string): Promise<string> {
     const attrs = currentAttrs;
-    const client = attrs?.client;
-    if (client?.assistCheckpoints === undefined || client.assistRewindFiles === undefined) {
+    const agentFiles = attrs?.agentFiles;
+    if (agentFiles === undefined) {
       return noticeAnsi(t('terminal', 'slashUnsupported'));
     }
     try {
-      const turns = await client.assistCheckpoints(live.assistSession);
+      const turns = await agentFiles.listAgentCheckpoints(live.assistSession);
       if (turns.length === 0) return infoAnsi([t('terminal', 'rewindNone')]);
       const [first = '', option = ''] = argument.trim().split(/\s+/);
       const number = Number.parseInt(first, 10);
@@ -2184,7 +2189,7 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
       // The files are named relative to the folder the assistant worked in.
       const folder = live.assistRoot?.uri ?? live.shellDirectory ?? attrs?.location?.uri;
       if (folder === undefined) return noticeAnsi(t('terminal', 'slashUnsupported'));
-      const report = await client.assistRewindFiles({
+      const report = await agentFiles.rewindAgentFiles({
         key: live.assistSession,
         folder,
         turn: chosen.turn,

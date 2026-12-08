@@ -5,6 +5,7 @@ import type { PaneDirectoryView } from '../navigation/navigation';
 import { withParentEntry } from '../panes/parent-entry';
 import {
   type ActionCommandControllerContext,
+  type ActionCommandControllerState,
   createActionCommandController,
 } from './action-command-controller';
 
@@ -42,40 +43,58 @@ function bundleEntry(): EntrySummary {
   };
 }
 
+type ContextOverrides = Omit<Partial<ActionCommandControllerContext>, 'state'> & {
+  state?: () => Partial<ActionCommandControllerState>;
+  /** Supplies the client (and lets a test assert it is never read); throws when absent. */
+  getClient?: () => ActionCommandControllerState['client'];
+};
+
+/** `base` with `patch` on top; getters (for example one that throws) are carried over lazily. */
+function mergeState(
+  base: ActionCommandControllerState,
+  patch: Partial<ActionCommandControllerState> | undefined,
+): ActionCommandControllerState {
+  return Object.defineProperties(
+    {},
+    { ...Object.getOwnPropertyDescriptors(base), ...Object.getOwnPropertyDescriptors(patch ?? {}) },
+  ) as ActionCommandControllerState;
+}
+
 /** Minimal fake satisfying every context member; only what a given test cares about is configured. */
-function fakeContext(
-  overrides: Partial<ActionCommandControllerContext> = {},
-): ActionCommandControllerContext {
+function fakeContext(overrides: ContextOverrides = {}): ActionCommandControllerContext {
+  const baseState: ActionCommandControllerState = {
+    commandPaletteOpen: false,
+    contextMenu: undefined,
+    commandPaletteRecency: new Map(),
+    activeDirectory: undefined,
+    selections: new Map(),
+    directories: new Map(),
+    currentSettings: undefined,
+    get client() {
+      if (overrides.getClient !== undefined) return overrides.getClient();
+      throw new Error('not needed for this test');
+    },
+    registeredActions: [],
+    plugins: [],
+    workspace: undefined,
+    get navigation(): ActionCommandControllerState['navigation'] {
+      throw new Error('not needed for this test');
+    },
+    get opsController(): ActionCommandControllerState['opsController'] {
+      throw new Error('not needed for this test');
+    },
+    getSelectedEntries: () => [],
+    clipboard: { locations: [] },
+    openTerminalSupported: false,
+  };
   return {
-    getCommandPaletteOpen: () => false,
     setCommandPaletteOpen: () => {},
-    getContextMenu: () => undefined,
     setContextMenu: () => {},
-    getCommandPaletteRecency: () => new Map(),
-    getActiveDirectory: () => undefined,
     getActiveTabKey: (paneId) => paneId,
-    getSelections: () => new Map(),
     dispatchSelectionAction: () => false,
-    getDirectories: () => new Map(),
-    getCurrentSettings: () => undefined,
-    getClient: () => {
-      throw new Error('not needed for this test');
-    },
     openPluginPane: () => 'opened',
-    getRegisteredActions: () => [],
-    getPlugins: () => [],
-    getWorkspace: () => undefined,
-    getNavigation: () => {
-      throw new Error('not needed for this test');
-    },
-    getOpsController: () => {
-      throw new Error('not needed for this test');
-    },
-    getGetSelectedEntries: () => () => [],
-    getClipboard: () => ({ locations: [] }),
     replaceClipboard: () => {},
     toast: () => {},
-    getOpenTerminalSupported: () => false,
     openCreateDirectory: () => {},
     openNewFromTemplate: () => {},
     setArchiveCreateRequest: () => {},
@@ -102,6 +121,7 @@ function fakeContext(
     toggleOperationCentre: () => {},
     redraw: () => {},
     ...overrides,
+    state: () => mergeState(baseState, overrides.state?.()),
   };
 }
 
@@ -118,21 +138,23 @@ describe('SPA panel cursor activation', () => {
     const openPluginPane = vi.fn().mockReturnValue('opened');
     const toast = vi.fn();
     const context = fakeContext({
-      getActiveDirectory: () => ({ paneId, location: { providerId: 'local', uri: 'file:///' } }),
-      getSelections: () =>
-        new Map([[paneId, { selectedEntryIds: [marked.id], cursorEntryId: svg.id }]]),
-      getDirectories: () =>
-        new Map([[paneId, { state: { type: 'loaded' }, entries: [marked, svg], hasMore: false }]]),
-      getPlugins: () => [
-        {
-          id: 'example.svgo',
-          name: 'SVGO',
-          version: '1',
-          description: '',
-          enabled: true,
-          spaPanel: { actionId: 'example.svgo.open', extensions: ['svg'] },
-        },
-      ],
+      state: () => ({
+        activeDirectory: { paneId, location: { providerId: 'local', uri: 'file:///' } },
+        selections: new Map([[paneId, { selectedEntryIds: [marked.id], cursorEntryId: svg.id }]]),
+        directories: new Map([
+          [paneId, { state: { type: 'loaded' }, entries: [marked, svg], hasMore: false }],
+        ]),
+        plugins: [
+          {
+            id: 'example.svgo',
+            name: 'SVGO',
+            version: '1',
+            description: '',
+            enabled: true,
+            spaPanel: { actionId: 'example.svgo.open', extensions: ['svg'] },
+          },
+        ],
+      }),
       openPluginPane,
       toast,
     });
@@ -160,23 +182,26 @@ describe('SPA panel cursor activation', () => {
     const entry = bundleEntry();
     const openPluginPane = vi.fn();
     const context = fakeContext({
-      getActiveDirectory: () => ({
-        paneId: 'pane-1',
-        location: { providerId: 'local', uri: 'file:///' },
-      }),
-      getSelections: () => new Map([['pane-1', { selectedEntryIds: [], cursorEntryId: entry.id }]]),
-      getDirectories: () =>
-        new Map([['pane-1', { state: { type: 'loaded' }, entries: [entry], hasMore: false }]]),
-      getPlugins: () => [
-        {
-          id: 'example.svgo',
-          name: 'SVGO',
-          version: '1',
-          description: '',
-          enabled: true,
-          spaPanel: { actionId: 'example.svgo.open', extensions: ['svg'] },
+      state: () => ({
+        activeDirectory: {
+          paneId: 'pane-1',
+          location: { providerId: 'local', uri: 'file:///' },
         },
-      ],
+        selections: new Map([['pane-1', { selectedEntryIds: [], cursorEntryId: entry.id }]]),
+        directories: new Map([
+          ['pane-1', { state: { type: 'loaded' }, entries: [entry], hasMore: false }],
+        ]),
+        plugins: [
+          {
+            id: 'example.svgo',
+            name: 'SVGO',
+            version: '1',
+            description: '',
+            enabled: true,
+            spaPanel: { actionId: 'example.svgo.open', extensions: ['svg'] },
+          },
+        ],
+      }),
       openPluginPane,
     });
     createActionCommandController(context).invokeActionById('example.svgo.open', undefined, {
@@ -196,23 +221,26 @@ describe('SPA panel cursor activation', () => {
     const openPluginPane = vi.fn();
     const toast = vi.fn();
     const context = fakeContext({
-      getActiveDirectory: () => ({
-        paneId: 'pane-1',
-        location: { providerId: 'sftp', uri: 'sftp://host/' },
-      }),
-      getSelections: () => new Map([['pane-1', { selectedEntryIds: [], cursorEntryId: svg.id }]]),
-      getDirectories: () =>
-        new Map([['pane-1', { state: { type: 'loaded' }, entries: [svg], hasMore: false }]]),
-      getPlugins: () => [
-        {
-          id: 'procyon.svgo',
-          name: 'SVGO',
-          version: '1',
-          description: '',
-          enabled: true,
-          spaPanel: { actionId: 'procyon.svgo.open', extensions: ['svg'] },
+      state: () => ({
+        activeDirectory: {
+          paneId: 'pane-1',
+          location: { providerId: 'sftp', uri: 'sftp://host/' },
         },
-      ],
+        selections: new Map([['pane-1', { selectedEntryIds: [], cursorEntryId: svg.id }]]),
+        directories: new Map([
+          ['pane-1', { state: { type: 'loaded' }, entries: [svg], hasMore: false }],
+        ]),
+        plugins: [
+          {
+            id: 'procyon.svgo',
+            name: 'SVGO',
+            version: '1',
+            description: '',
+            enabled: true,
+            spaPanel: { actionId: 'procyon.svgo.open', extensions: ['svg'] },
+          },
+        ],
+      }),
       openPluginPane,
       toast,
     });
@@ -236,8 +264,10 @@ describe('action-command-controller uninstallApplication wiring', () => {
     };
     const openDocumentSummary = vi.fn();
     const context = fakeContext({
-      getRegisteredActions: () => [documentSummaryAction()],
-      getDirectories: () => new Map([[paneId, directory]]),
+      state: () => ({
+        registeredActions: [documentSummaryAction()],
+        directories: new Map([[paneId, directory]]),
+      }),
       getActiveTabKey: () => paneId,
       openDocumentSummary,
     });
@@ -262,7 +292,9 @@ describe('action-command-controller uninstallApplication wiring', () => {
       source: { kind: 'core' as const },
     };
     const context = fakeContext({
-      getRegisteredActions: () => [settings],
+      state: () => ({
+        registeredActions: [settings],
+      }),
       openSettings,
       getClient,
     });
@@ -285,7 +317,9 @@ describe('action-command-controller uninstallApplication wiring', () => {
       source: { kind: 'core' as const },
     };
     const context = fakeContext({
-      getRegisteredActions: () => [searchKnowledge],
+      state: () => ({
+        registeredActions: [searchKnowledge],
+      }),
       openKnowledgeSearch,
       getClient,
     });
@@ -308,7 +342,9 @@ describe('action-command-controller uninstallApplication wiring', () => {
       source: { kind: 'core' as const },
     };
     const context = fakeContext({
-      getRegisteredActions: () => [exploreThemes],
+      state: () => ({
+        registeredActions: [exploreThemes],
+      }),
       openThemes,
       getClient,
     });
@@ -433,8 +469,10 @@ describe('action-command-controller uninstallApplication wiring', () => {
     };
     const uninstallApplication = vi.fn();
     const context = fakeContext({
-      getRegisteredActions: () => [uninstallAction()],
-      getDirectories: () => new Map([[paneId, directory]]),
+      state: () => ({
+        registeredActions: [uninstallAction()],
+        directories: new Map([[paneId, directory]]),
+      }),
       getActiveTabKey: () => paneId,
       uninstallApplication,
     });
@@ -465,8 +503,10 @@ describe('action-command-controller uninstallApplication wiring', () => {
     const action = { ...uninstallAction(), id: 'core.calculateFolderSize' };
     const controller = createActionCommandController(
       fakeContext({
-        getRegisteredActions: () => [action],
-        getDirectories: () => new Map([[paneId, directory]]),
+        state: () => ({
+          registeredActions: [action],
+          directories: new Map([[paneId, directory]]),
+        }),
         getActiveTabKey: () => paneId,
         calculateFolderSize,
       }),
@@ -481,7 +521,12 @@ describe('action-command-controller uninstallApplication wiring', () => {
     const openNewFromTemplate = vi.fn();
     const action = { ...uninstallAction(), id: 'core.newFromTemplate' };
     const controller = createActionCommandController(
-      fakeContext({ getRegisteredActions: () => [action], openNewFromTemplate }),
+      fakeContext({
+        state: () => ({
+          registeredActions: [action],
+        }),
+        openNewFromTemplate,
+      }),
     );
 
     controller.invokePaletteAction(action, undefined, { paneId: 'pane-1' as PaneId });
@@ -499,10 +544,12 @@ describe('action-command-controller uninstallApplication wiring', () => {
     };
     const uninstallApplication = vi.fn();
     const context = fakeContext({
-      getRegisteredActions: () => [uninstallAction()],
-      getDirectories: () => new Map([[paneId, directory]]),
+      state: () => ({
+        registeredActions: [uninstallAction()],
+        directories: new Map([[paneId, directory]]),
+        contextMenu: { paneId, entries: [bundle], x: 0, y: 0 },
+      }),
       getActiveTabKey: () => paneId,
-      getContextMenu: () => ({ paneId, entries: [bundle], x: 0, y: 0 }),
       uninstallApplication,
     });
     const controller = createActionCommandController(context);
@@ -523,10 +570,12 @@ describe('action-command-controller uninstallApplication wiring', () => {
     };
     const uninstallApplication = vi.fn();
     const context = fakeContext({
-      getRegisteredActions: () => [uninstallAction()],
-      getDirectories: () => new Map([[paneId, directory]]),
+      state: () => ({
+        registeredActions: [uninstallAction()],
+        directories: new Map([[paneId, directory]]),
+        contextMenu: { paneId, entries: [bundle, other], x: 0, y: 0 },
+      }),
       getActiveTabKey: () => paneId,
-      getContextMenu: () => ({ paneId, entries: [bundle, other], x: 0, y: 0 }),
       uninstallApplication,
     });
     const controller = createActionCommandController(context);
@@ -583,19 +632,18 @@ describe('action-command-controller file operations from the context menu and pa
     const ops = { delete: vi.fn(), trash: vi.fn(), copy: vi.fn(), move: vi.fn() };
     const getClient = vi.fn();
     const context = fakeContext({
-      getRegisteredActions: () => [fileOperationAction(actionId)],
-      getDirectories: () =>
-        new Map([
+      state: () => ({
+        registeredActions: [fileOperationAction(actionId)],
+        directories: new Map([
           [paneId, directory],
           [otherPaneId, otherDirectory],
         ]),
-      getWorkspace: () =>
-        ({ paneOrder: [paneId, otherPaneId] }) as unknown as ReturnType<
-          ActionCommandControllerContext['getWorkspace']
-        >,
-      getContextMenu: () => ({ paneId, entries: [entry], x: 0, y: 0 }),
-      getOpsController: () =>
-        ops as unknown as ReturnType<ActionCommandControllerContext['getOpsController']>,
+        workspace: {
+          paneOrder: [paneId, otherPaneId],
+        } as unknown as ActionCommandControllerState['workspace'],
+        contextMenu: { paneId, entries: [entry], x: 0, y: 0 },
+        opsController: ops as unknown as ActionCommandControllerState['opsController'],
+      }),
       getClient,
     });
     return { controller: createActionCommandController(context), ops, getClient, entry };
@@ -654,9 +702,11 @@ describe('action-command-controller file operations from the context menu and pa
     };
     const controller = createActionCommandController(
       fakeContext({
-        getRegisteredActions: () => [fileOperationAction('core.rename')],
-        getDirectories: () => new Map([[paneId, directory]]),
-        getContextMenu: () => ({ paneId, entries: [entry], x: 0, y: 0 }),
+        state: () => ({
+          registeredActions: [fileOperationAction('core.rename')],
+          directories: new Map([[paneId, directory]]),
+          contextMenu: { paneId, entries: [entry], x: 0, y: 0 },
+        }),
         requestRename,
         getClient,
       }),
@@ -704,11 +754,11 @@ describe('action-command-controller context-menu copy actions', () => {
         source: { kind: 'core' as const },
       };
       const context = fakeContext({
-        getClient: () => createFileManagerClient(runtime),
-        getRegisteredActions: () => [copyPath],
-        getContextMenu: () => ({ paneId, entries: [parent], x: 0, y: 0 }),
-        getDirectories: () =>
-          new Map([
+        state: () => ({
+          client: createFileManagerClient(runtime),
+          registeredActions: [copyPath],
+          contextMenu: { paneId, entries: [parent], x: 0, y: 0 },
+          directories: new Map([
             [
               paneId,
               {
@@ -719,6 +769,7 @@ describe('action-command-controller context-menu copy actions', () => {
               } as PaneDirectoryView,
             ],
           ]),
+        }),
       });
 
       createActionCommandController(context).invokeContextMenuAction('core.copyPath');
@@ -744,19 +795,19 @@ describe('action-command-controller context-menu copy actions', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { clipboard: { writeText } });
     const context = fakeContext({
-      getRegisteredActions: () => [
-        {
-          id: 'core.copyPath',
-          title: 'Copy Full Path',
-          category: 'edit',
-          defaultShortcuts: [],
-          contextRequirements: {},
-          source: { kind: 'core' },
-        },
-      ],
-      getContextMenu: () => ({ paneId, entries: [entry], x: 0, y: 0 }),
-      getDirectories: () =>
-        new Map([
+      state: () => ({
+        registeredActions: [
+          {
+            id: 'core.copyPath',
+            title: 'Copy Full Path',
+            category: 'edit',
+            defaultShortcuts: [],
+            contextRequirements: {},
+            source: { kind: 'core' },
+          },
+        ],
+        contextMenu: { paneId, entries: [entry], x: 0, y: 0 },
+        directories: new Map([
           [
             paneId,
             {
@@ -767,6 +818,7 @@ describe('action-command-controller context-menu copy actions', () => {
             } as PaneDirectoryView,
           ],
         ]),
+      }),
     });
 
     createActionCommandController(context).invokeContextMenuAction('core.copyPath');

@@ -15,24 +15,30 @@ import type { RuntimeKind } from '../../utilities/runtime';
 import type { EntryFormatSettings } from '../entry-formatting/entry-formatting';
 import { dispatchWorkspaceCommand } from '../workspace/dispatch-workspace-command';
 
+/** The live values the settings controller reads; read through `state()` at the moment of use. */
+export interface SettingsControllerState {
+  readonly settingsDialogOpen: boolean;
+  readonly settingsDisclosureElement: HTMLDetailsElement | undefined;
+  readonly currentSettings: Settings | undefined;
+  readonly plugins: readonly PluginDescriptor[];
+  readonly installedIconThemeId: string | undefined;
+  readonly runtimeKind: RuntimeKind;
+  readonly workspace: WorkspaceProjection | undefined;
+  readonly directories: Map<string, unknown>;
+  readonly navigation: { load(paneId: PaneId): Promise<unknown> };
+  readonly client: FileManagerClient;
+}
+
 export interface SettingsControllerContext {
+  state(): SettingsControllerState;
+
   setTheme(theme: ThemeSetting): void;
   setLoadedEntryFormatSettings(settings: EntryFormatSettings): void;
-  getSettingsDialogOpen(): boolean;
   setSettingsDialogOpen(open: boolean): void;
-  getSettingsDisclosureElement(): HTMLDetailsElement | undefined;
-  getCurrentSettings(): Settings | undefined;
   setCurrentSettings(settings: Settings): void;
-  getPlugins(): readonly PluginDescriptor[];
-  getInstalledIconThemeId(): string | undefined;
   setInstalledIconThemeId(id: string | undefined): void;
   setNativeIconLoaderEnabled(enabled: boolean): void;
-  getRuntimeKind(): RuntimeKind;
-  getWorkspace(): WorkspaceProjection | undefined;
   setWorkspace(ws: WorkspaceProjection): void;
-  getDirectories(): Map<string, unknown>;
-  getNavigation(): { load(paneId: PaneId): Promise<unknown> };
-  getClient(): FileManagerClient;
   redraw(): void;
 }
 
@@ -71,7 +77,7 @@ export function createSettingsController(context: SettingsControllerContext): Se
   }
 
   function activeTabKey(paneId: PaneId): string {
-    const pane = context.getWorkspace()?.panesById[paneId];
+    const pane = context.state().workspace?.panesById[paneId];
     return tabKey(paneId, pane?.activeTabId ?? '');
   }
 
@@ -96,12 +102,12 @@ export function createSettingsController(context: SettingsControllerContext): Se
       client: FileManagerClient,
       showHidden: boolean,
     ): Promise<void> {
-      const workspace = context.getWorkspace();
+      const workspace = context.state().workspace;
       if (workspace === undefined) return;
       const panesToReload = new Set<PaneId>();
       for (const paneId of workspace.paneOrder) {
         for (const tabId of workspace.panesById[paneId]?.tabOrder ?? []) {
-          const current = context.getWorkspace();
+          const current = context.state().workspace;
           const tab = current?.panesById[paneId]?.tabsById[tabId];
           if (current === undefined || tab === undefined || tab.view.showHidden === showHidden) {
             continue;
@@ -125,11 +131,11 @@ export function createSettingsController(context: SettingsControllerContext): Se
           if (activeTabKey(paneId) === tabKey(paneId, tabId)) {
             panesToReload.add(paneId);
           } else {
-            context.getDirectories().delete(tabKey(paneId, tabId));
+            context.state().directories.delete(tabKey(paneId, tabId));
           }
         }
       }
-      for (const paneId of panesToReload) void context.getNavigation().load(paneId);
+      for (const paneId of panesToReload) void context.state().navigation.load(paneId);
     },
 
     async applyCurrentShowHiddenSetting(
@@ -139,7 +145,7 @@ export function createSettingsController(context: SettingsControllerContext): Se
       tabId: TabId,
       expectedRevision: number,
     ): Promise<void> {
-      if (context.getCurrentSettings()?.showHiddenFiles !== true) return;
+      if (context.state().currentSettings?.showHiddenFiles !== true) return;
       try {
         await dispatchWorkspaceCommand(
           client,
@@ -160,9 +166,9 @@ export function createSettingsController(context: SettingsControllerContext): Se
 
     closeSettingsDialog(): void {
       context.setSettingsDialogOpen(false);
-      const settings = context.getCurrentSettings();
+      const settings = context.state().currentSettings;
       if (settings !== undefined) this.applyAppearance(settings);
-      const disclosure = context.getSettingsDisclosureElement();
+      const disclosure = context.state().settingsDisclosureElement;
       if (disclosure !== undefined) disclosure.open = false;
       context.redraw();
     },
@@ -176,21 +182,21 @@ export function createSettingsController(context: SettingsControllerContext): Se
       }
       context.setNativeIconLoaderEnabled(false);
       if (themeId === 'generic') {
-        if (context.getInstalledIconThemeId() !== themeId) {
+        if (context.state().installedIconThemeId !== themeId) {
           restoreDefaultIconTheme();
           context.setInstalledIconThemeId(themeId);
         }
         return;
       }
-      const plugin = context.getPlugins().find((candidate) => candidate.id === themeId);
+      const plugin = context.state().plugins.find((candidate) => candidate.id === themeId);
       if (plugin?.iconTheme === undefined || !plugin.enabled) {
-        if (context.getInstalledIconThemeId() !== undefined) restoreDefaultIconTheme();
+        if (context.state().installedIconThemeId !== undefined) restoreDefaultIconTheme();
         context.setInstalledIconThemeId(undefined);
         return;
       }
-      if (themeId === context.getInstalledIconThemeId()) return;
+      if (themeId === context.state().installedIconThemeId) return;
       context.setInstalledIconThemeId(themeId);
-      void installPluginIconTheme(context.getClient(), plugin.id, plugin.iconTheme).then(
+      void installPluginIconTheme(context.state().client, plugin.id, plugin.iconTheme).then(
         () => context.redraw(),
         () => {
           restoreDefaultIconTheme();
@@ -205,8 +211,8 @@ export function createSettingsController(context: SettingsControllerContext): Se
       const background = styles.getPropertyValue('--fm-surface-elevated').trim();
       if (background.length === 0) return;
       // 'auto' -> null lets the OS decide, matching the CSS @media fallback.
-      const theme = context.getCurrentSettings()?.theme;
-      void context.getClient().setWindowChrome?.({
+      const theme = context.state().currentSettings?.theme;
+      void context.state().client.windowHost.setWindowChrome({
         background,
         foreground: styles.getPropertyValue('--fm-text').trim(),
         theme: theme === undefined || theme === 'auto' ? null : THEMES[theme].base,

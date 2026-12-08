@@ -57,9 +57,6 @@ interface ContextMocks {
   readonly openNewWorkspaceWindow: ReturnType<typeof vi.fn<() => void>>;
   readonly openWorkspaceWindowById: ReturnType<typeof vi.fn<(workspaceId: WorkspaceId) => void>>;
   readonly resyncWorkspace: ReturnType<typeof vi.fn<() => void>>;
-  readonly getVolumes: ReturnType<typeof vi.fn<() => readonly Volume[]>>;
-  readonly getConnections: ReturnType<typeof vi.fn<() => readonly Connection[]>>;
-  readonly getSystemLocations: ReturnType<typeof vi.fn<() => readonly SystemLocation[]>>;
   readonly navigateToLocation: ReturnType<typeof vi.fn<(location: Location) => void>>;
   readonly performEditCommand: ReturnType<typeof vi.fn<(command: EditCommand) => void>>;
 }
@@ -86,11 +83,6 @@ function contextMocks(
   const openNewWorkspaceWindow = vi.fn<() => void>();
   const openWorkspaceWindowById = vi.fn<(workspaceId: WorkspaceId) => void>();
   const resyncWorkspace = vi.fn<() => void>();
-  const getVolumes = vi.fn<() => readonly Volume[]>(() => overrides.volumes ?? []);
-  const getConnections = vi.fn<() => readonly Connection[]>(() => overrides.connections ?? []);
-  const getSystemLocations = vi.fn<() => readonly SystemLocation[]>(
-    () => overrides.systemLocations ?? [],
-  );
   const navigateToLocation = vi.fn<(location: Location) => void>();
   const performEditCommand = vi.fn<(command: EditCommand) => void>();
   return {
@@ -108,9 +100,6 @@ function contextMocks(
     openNewWorkspaceWindow,
     openWorkspaceWindowById,
     resyncWorkspace,
-    getVolumes,
-    getConnections,
-    getSystemLocations,
     navigateToLocation,
     performEditCommand,
     context: {
@@ -125,9 +114,11 @@ function contextMocks(
       activePaneId,
       setSort,
       invokeAction,
-      getVolumes,
-      getConnections,
-      getSystemLocations,
+      state: () => ({
+        volumes: overrides.volumes ?? [],
+        connections: overrides.connections ?? [],
+        systemLocations: overrides.systemLocations ?? [],
+      }),
       navigateToLocation,
       openNewWorkspaceWindow,
       openWorkspaceWindowById,
