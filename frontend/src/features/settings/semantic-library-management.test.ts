@@ -415,8 +415,10 @@ describe('SemanticLibraryManagement', () => {
     mountComponent(client);
     await waitForLoaded();
 
-    const remove = root.querySelector<HTMLButtonElement>('.fm-semantic-library-root button');
-    expect(remove?.textContent).toBe('Remove from indexing…');
+    const remove = [
+      ...root.querySelectorAll<HTMLButtonElement>('.fm-semantic-library-root button'),
+    ].find((candidate) => candidate.textContent === 'Remove from indexing…');
+    expect(remove).toBeDefined();
     remove?.click();
     await vi.waitFor(() => expect(plan).toHaveBeenCalledOnce());
     expect(plan.mock.calls[0]?.[0]).toMatchObject({ workspaceId: workspace.id, location });
@@ -451,8 +453,10 @@ describe('SemanticLibraryManagement', () => {
     const card = [...root.querySelectorAll('.fm-semantic-library-root')].find((candidate) =>
       candidate.textContent?.includes(uri),
     );
-    const remove = card?.querySelector<HTMLButtonElement>('button.fm-semantic-library-action');
-    expect(remove?.textContent).toBe('Remove from indexing…');
+    const remove = [
+      ...(card?.querySelectorAll<HTMLButtonElement>('button.fm-semantic-library-action') ?? []),
+    ].find((candidate) => candidate.textContent === 'Remove from indexing…');
+    expect(remove).toBeDefined();
     remove?.click();
     await vi.waitFor(() => expect(plan).toHaveBeenCalledOnce());
   });
@@ -619,6 +623,42 @@ describe('SemanticLibraryManagement', () => {
     await vi.waitFor(() => expect(confirm).toHaveBeenCalled());
     expect(confirm.mock.calls[0]?.[0]).toMatchObject({ workspaceId: workspace.id, location });
     expect(root.textContent).toContain('Moving or deleting an included folder');
+  });
+
+  it('offers a rescan only on a host that indexes, and rescans that folder', async () => {
+    const preview = await client.previewSemanticEnrolment({
+      workspaceId: workspace.id,
+      location,
+      recursive: true,
+    });
+    const status = await client.confirmSemanticEnrolment({
+      confirmationId: preview.confirmationId,
+      policyRevision: preview.policyRevision,
+      workspaceId: workspace.id,
+      location,
+    });
+    const rescan = vi.spyOn(client, 'rescanSemanticRoot');
+    m.mount(root, {
+      view: () => m(SemanticLibraryManagement, { client, workspaceId: workspace.id }),
+    });
+    m.redraw.sync();
+    await waitForLoaded();
+
+    button('Rescan folder').click();
+    await vi.waitFor(() => expect(rescan).toHaveBeenCalledWith(status.roots[0]?.id));
+
+    m.mount(root, null);
+    vi.spyOn(client, 'getSemanticLibraryStatus').mockResolvedValue({
+      ...status,
+      indexingManaged: false,
+    });
+    m.mount(root, {
+      view: () => m(SemanticLibraryManagement, { client, workspaceId: workspace.id }),
+    });
+    m.redraw.sync();
+    await waitForLoaded();
+    expect(() => button('Rescan folder')).toThrow();
+    expect(root.textContent).toContain('Remove from indexing…');
   });
 
   it('explains pause retention and queries while toggling pause separately', async () => {

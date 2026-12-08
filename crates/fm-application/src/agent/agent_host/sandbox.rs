@@ -76,8 +76,13 @@ pub(crate) enum ToolError {
     BadGlob(String, String),
 }
 
-pub(crate) fn error_text(error: &ToolError) -> String {
-    format!("Error: {error}")
+/// A file tool's result: its text, or its error as a failed call (task 0412), so the outcome a
+/// host and a trajectory see agrees with the `Error: ` text the model reads.
+pub(crate) fn file_output(step: String, result: Result<String, ToolError>) -> ToolOutput {
+    match result {
+        Ok(text) => ToolOutput::new(step, text),
+        Err(error) => ToolOutput::error(step, error),
+    }
 }
 
 pub(crate) use fm_agent::ToolOutput;
@@ -113,7 +118,7 @@ impl Sandbox {
                 self.glob(pattern, path.as_deref().unwrap_or(".")),
             ),
         };
-        ToolOutput::new(step, result.unwrap_or_else(|error| error_text(&error)))
+        file_output(step, result)
     }
 
     /// The text of a file inside the folder, for `@path` mentions. `None` when it cannot be read.

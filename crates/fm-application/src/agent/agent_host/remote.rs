@@ -13,7 +13,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::sandbox::FileCall;
 use super::sandbox::{
-    MAX_LISTED, MAX_READ_BYTES, ToolError, ToolOutput, error_text, text_from_bytes,
+    MAX_LISTED, MAX_READ_BYTES, ToolError, ToolOutput, file_output, text_from_bytes,
 };
 use fm_agent::{is_credential_folder, is_secret_name, redact_secrets};
 
@@ -49,7 +49,7 @@ impl RemoteSandbox {
                 Err(ToolError::RemoteGlob),
             ),
         };
-        ToolOutput::new(step, result.unwrap_or_else(|error| error_text(&error)))
+        file_output(step, result)
     }
 
     /// The text of a file inside the folder, for `@path` mentions.

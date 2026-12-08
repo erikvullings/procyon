@@ -65,6 +65,35 @@ impl CallOutcome {
             Self::Interrupted => "interrupted",
         }
     }
+
+    /// Whether the call was meant to run but did not do its job: the model's mistake, a failing
+    /// tool, or a refusal by the rules. A call the person declined, one the turn ended before,
+    /// and one waiting for the person are not.
+    #[must_use]
+    pub fn is_problem(self) -> bool {
+        !matches!(
+            self,
+            Self::Ok | Self::Declined | Self::Skipped | Self::Interrupted
+        )
+    }
+
+    /// A short phrase for the person, such as `text not found`.
+    #[must_use]
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Ok => "ok",
+            Self::Failed => "failed",
+            Self::InvalidArguments => "bad arguments",
+            Self::UnknownTool => "unknown tool",
+            Self::EditNoMatch => "text not found",
+            Self::EditAmbiguous => "text not unique",
+            Self::Denied => "denied",
+            Self::Declined => "declined",
+            Self::Skipped => "skipped",
+            Self::RepeatLimit => "repeated",
+            Self::Interrupted => "waiting",
+        }
+    }
 }
 
 impl std::fmt::Display for CallOutcome {
@@ -89,4 +118,122 @@ pub struct CallReport {
     pub result_bytes: usize,
     /// How an edit matched, when the call was an edit that was applied.
     pub edit_tier: Option<EditMatch>,
+}
+
+/// The tool calls of one turn, counted from [`CallReport`]s for the line kept with the reply,
+/// beside the token line of [`UsageTally`](crate::UsageTally).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CallTally {
+    /// Calls that ran or were refused; skipped and waiting calls are not counted.
+    pub calls: u32,
+    /// Calls that did not do their job, by tool and outcome, in first-seen order.
+    pub problems: Vec<(String, CallOutcome, u32)>,
+}
+
+impl CallTally {
+    /// Counts one finished call.
+    pub fn add(&mut self, report: &CallReport) {
+        if matches!(
+            report.outcome,
+            CallOutcome::Skipped | CallOutcome::Interrupted
+        ) {
+            return;
+        }
+        self.calls += 1;
+        if !report.outcome.is_problem() {
+            return;
+        }
+        match self
+            .problems
+            .iter_mut()
+            .find(|(tool, outcome, _)| *tool == report.call.name && *outcome == report.outcome)
+        {
+            Some((_, _, count)) => *count += 1,
+            None => self
+                .problems
+                .push((report.call.name.clone(), report.outcome, 1)),
+        }
+    }
+
+    /// The line kept with the reply when calls did not work, such as
+    /// `Tools: 2 of 5 calls did not work: edit_file (text not found) ×2`; none when all did.
+    #[must_use]
+    pub fn line(&self) -> Option<String> {
+        if self.problems.is_empty() {
+            return None;
+        }
+        let failed: u32 = self.problems.iter().map(|(_, _, count)| count).sum();
+        let problems: Vec<String> = self
+            .problems
+            .iter()
+            .map(|(tool, outcome, count)| {
+                let times = if *count > 1 {
+                    format!(" ×{count}")
+                } else {
+                    String::new()
+                };
+                format!("{tool} ({}){times}", outcome.label())
+            })
+            .collect();
+        Some(format!(
+            "Tools: {failed} of {} call{} did not work: {}",
+            self.calls,
+            if self.calls == 1 { "" } else { "s" },
+            problems.join(", ")
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn report(name: &str, outcome: CallOutcome) -> CallReport {
+        CallReport {
+            call: ToolCallRecord {
+                id: "1".into(),
+                name: name.into(),
+                arguments: serde_json::json!({}),
+            },
+            outcome,
+            duration: Duration::ZERO,
+            result: String::new(),
+            result_bytes: 0,
+            edit_tier: None,
+        }
+    }
+
+    #[test]
+    fn calls_that_all_worked_give_no_line() {
+        let mut tally = CallTally::default();
+        assert_eq!(tally.line(), None);
+        tally.add(&report("read_file", CallOutcome::Ok));
+        tally.add(&report("write_file", CallOutcome::Declined));
+        assert_eq!(tally.line(), None);
+    }
+
+    #[test]
+    fn problems_are_grouped_by_tool_and_outcome() {
+        let mut tally = CallTally::default();
+        tally.add(&report("edit_file", CallOutcome::EditNoMatch));
+        tally.add(&report("read_file", CallOutcome::Ok));
+        tally.add(&report("edit_file", CallOutcome::EditNoMatch));
+        tally.add(&report("exec", CallOutcome::Denied));
+        assert_eq!(
+            tally.line().as_deref(),
+            Some("Tools: 3 of 4 calls did not work: edit_file (text not found) ×2, exec (denied)")
+        );
+    }
+
+    #[test]
+    fn skipped_and_waiting_calls_are_not_counted() {
+        let mut tally = CallTally::default();
+        tally.add(&report("read_file", CallOutcome::Skipped));
+        tally.add(&report("write_file", CallOutcome::Interrupted));
+        tally.add(&report("bogus", CallOutcome::UnknownTool));
+        assert_eq!(
+            tally.line().as_deref(),
+            Some("Tools: 1 of 1 call did not work: bogus (unknown tool)")
+        );
+    }
 }

@@ -454,6 +454,10 @@ pub struct SemanticLibraryStatusDto {
     pub revision: u64,
     /// Whether ingestion is paused.
     pub paused: bool,
+    /// Whether this host indexes enrolled folders itself, so a rescan does something. A browser
+    /// server that only reads a library it does not feed answers `false`.
+    #[serde(default)]
+    pub indexing_managed: bool,
     /// Stable library/model identity.
     pub library: Option<SemanticLibraryIdentityDto>,
     /// Current media consent, present only for a Gemma library.

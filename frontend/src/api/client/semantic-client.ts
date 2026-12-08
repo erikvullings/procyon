@@ -624,10 +624,11 @@ export interface SemanticClient {
   ): Promise<SemanticLibraryStatus>;
 
   /**
-   * Re-reads an enrolled folder and re-runs its indexing (failed files, files needing OCR). Only
-   * the desktop host indexes, so the method is absent where indexing is not available.
+   * Re-reads an enrolled folder and re-runs its indexing (failed files, files needing OCR). It
+   * does something only where `SemanticLibraryStatus.indexingManaged` is true; elsewhere the host
+   * accepts it and records nothing new, so callers offer it only on such a host.
    */
-  rescanSemanticRoot?(rootId: string, signal?: AbortSignal): Promise<void>;
+  rescanSemanticRoot(rootId: string, signal?: AbortSignal): Promise<void>;
 
   /** Accepts the listed indexing failures of a folder so they stop showing. Desktop only. */
   dismissSemanticFailedSources?(rootId: string, signal?: AbortSignal): Promise<void>;
