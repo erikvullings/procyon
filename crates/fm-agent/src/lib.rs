@@ -78,6 +78,7 @@ mod footprint;
 mod frontmatter;
 mod hooks;
 mod instructions;
+mod lessons;
 mod message;
 mod notes;
 mod outcome;
@@ -139,6 +140,15 @@ pub use self::hooks::{AfterTool, BeforeTool, Hook, HookCall, HookError, OnPrompt
 pub use self::instructions::{
     INSTRUCTION_FILE_NAMES, InstructionFile, InstructionSource, MAX_INSTRUCTION_BYTES,
     instruction_candidates, instructions_section, read_instructions,
+};
+pub use self::lessons::{
+    CONTENT_FIELDS, Candidate, DEFAULT_MAX_ACTIVE, DEFAULT_MAX_LESSONS, DEFAULT_MAX_TOKENS,
+    DEFAULT_MIN_USES, DUPLICATE_THRESHOLD, Injection, InjectionBudget, Lesson, LessonDraft,
+    LessonError, LessonSource, LessonStatus, MAX_ARGUMENT_CHARS, MAX_DO_CHARS, MAX_ERROR_CHARS,
+    MAX_PERSON_CHARS, MAX_SLUG_CHARS, MAX_WHEN_CHARS, Recovery, RecoveryInput, RecoveryOutcome,
+    ReflectionPrompt, ReflectionRequest, RetirementPolicy, ToolBaseline, detect_recoveries,
+    enforce_cap, filter_arguments, find_duplicate, keyword_overlap, lesson_draft_schema, merge,
+    record_outcome, retire_if_worse, select_lessons, similarity, slug, turn_succeeded,
 };
 pub use self::message::{
     Message, NOT_RUN_RESULT, OMITTED_NOTE, ToolCallRecord, fit_messages, render_text,

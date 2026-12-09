@@ -1,5 +1,6 @@
 import { configureChatModelName, loadChatModelName } from '../features/chat/chat-model-name';
 import type { TerminalPermissions } from '../features/terminal/permissions-command';
+import type { TerminalRemember } from '../features/terminal/remember-command';
 import {
   type TerminalModels,
   type TerminalPaneContext,
@@ -19,6 +20,8 @@ export interface TerminalHostBridge {
   paneContext(): TerminalPaneContext;
   /** The saved permission rules the terminal's `/permissions` lists and edits (task 0409). */
   permissions: TerminalPermissions;
+  /** Stores a lesson in the person's words for `/remember` (task 0410). */
+  remember: TerminalRemember;
 }
 
 export interface TerminalHostBridgeDeps {
@@ -145,5 +148,8 @@ export function createTerminalHostBridge(deps: TerminalHostBridgeDeps): Terminal
     models: terminalModels,
     paneContext: terminalPaneContext,
     permissions: terminalPermissions,
+    remember: async (words) => {
+      await shellState.client.rememberAgentLesson({ words });
+    },
   };
 }

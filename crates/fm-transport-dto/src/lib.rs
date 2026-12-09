@@ -8,6 +8,7 @@
 pub mod action;
 pub mod agent_checkpoint;
 pub mod agent_friction;
+pub mod agent_lessons;
 pub mod application_uninstall;
 pub mod attributes;
 pub mod chat;
@@ -73,6 +74,10 @@ pub use agent_checkpoint::{
 pub use agent_friction::{
     AgentFrictionCategoryDto, AgentFrictionProfileDto, AgentFrictionReportDto,
     AgentToolFrictionDto, AgentTurnEndCountDto,
+};
+pub use agent_lessons::{
+    AgentLessonDto, AgentLessonSourceDto, AgentLessonStatusDto, AgentLessonsDto,
+    RememberAgentLessonRequestDto, SetAgentLessonStatusRequestDto,
 };
 pub use application_uninstall::{
     ApplicationUninstallCandidateDto, DiscoverApplicationUninstallCandidatesRequestDto,

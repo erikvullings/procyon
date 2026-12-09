@@ -147,6 +147,151 @@
         }
       }
     },
+    "/api/v1/agent/lessons": {
+      "get": {
+        "summary": "Lists the lessons the assistants learned, kept as notes in `lessons/` of the notes folder\n(task 0410).",
+        "operationId": "listAgentLessons",
+        "responses": {
+          "200": {
+            "description": "The lessons with their status and statistics",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentLessonsDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The notes folder is not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "summary": "\"Remember this\": an active lesson in the person's own words (task 0410).",
+        "operationId": "rememberAgentLesson",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RememberAgentLessonRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The lesson, merged into a near-duplicate when there was one",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentLessonDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Learning lessons is off or there are no words",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/lessons/{id}": {
+      "delete": {
+        "summary": "Deletes one lesson's note (task 0410).",
+        "operationId": "deleteAgentLesson",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The lesson's id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The lesson was deleted"
+          },
+          "404": {
+            "description": "No such lesson",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/agent/lessons/{id}/status": {
+      "put": {
+        "summary": "Activates or retires one lesson (task 0410).",
+        "operationId": "setAgentLessonStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The lesson's id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetAgentLessonStatusRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The lesson after the change",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentLessonDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such lesson",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/agent/rewind-files": {
       "post": {
         "summary": "Puts back the files an agent changed, from a turn on; a file edited since is reported and\nnothing is written unless forced (task 0397).",
@@ -11588,6 +11733,113 @@
             "format": "int32",
             "description": "How many days the counts cover at most.",
             "minimum": 0
+          }
+        }
+      },
+      "AgentLessonDto": {
+        "type": "object",
+        "description": "One lesson with its statistics.",
+        "required": [
+          "id",
+          "path",
+          "when",
+          "do",
+          "status",
+          "source",
+          "created",
+          "uses",
+          "successes"
+        ],
+        "properties": {
+          "created": {
+            "type": "string",
+            "description": "The day the lesson was made, `YYYY-MM-DD`."
+          },
+          "do": {
+            "type": "string",
+            "description": "What to do in that situation."
+          },
+          "id": {
+            "type": "string",
+            "description": "Identifies the lesson: its file name without `.md`."
+          },
+          "path": {
+            "type": "string",
+            "description": "The note's path inside the notes folder (`lessons/<id>.md`), for opening it."
+          },
+          "source": {
+            "$ref": "#/components/schemas/AgentLessonSourceDto",
+            "description": "How the lesson came about."
+          },
+          "status": {
+            "$ref": "#/components/schemas/AgentLessonStatusDto",
+            "description": "Where the lesson is in its life."
+          },
+          "successes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Scored turns that went well.",
+            "minimum": 0
+          },
+          "tool": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The tool the lesson is about, when it is about one."
+          },
+          "uses": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Turns the lesson was scored on.",
+            "minimum": 0
+          },
+          "when": {
+            "type": "string",
+            "description": "The situation the lesson applies to."
+          }
+        }
+      },
+      "AgentLessonSourceDto": {
+        "type": "string",
+        "description": "How a lesson came about.",
+        "enum": [
+          "recovery",
+          "person"
+        ]
+      },
+      "AgentLessonStatusDto": {
+        "type": "string",
+        "description": "Where a lesson is in its life.",
+        "enum": [
+          "proposed",
+          "active",
+          "retired"
+        ]
+      },
+      "AgentLessonsDto": {
+        "type": "object",
+        "description": "The lessons of the notes folder.",
+        "required": [
+          "enabled",
+          "notesConfigured",
+          "lessons"
+        ],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the assistants learn and use lessons (the setting is on)."
+          },
+          "lessons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AgentLessonDto"
+            },
+            "description": "The lessons, newest first."
+          },
+          "notesConfigured": {
+            "type": "boolean",
+            "description": "Whether a notes folder is set; without one there are no lessons."
           }
         }
       },
@@ -26644,6 +26896,26 @@
           }
         }
       },
+      "RememberAgentLessonRequestDto": {
+        "type": "object",
+        "description": "\"Remember this\": a lesson in the person's own words.",
+        "required": [
+          "words"
+        ],
+        "properties": {
+          "tool": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The tool the lesson is about, if it is about one."
+          },
+          "words": {
+            "type": "string",
+            "description": "What the person wants remembered, in their words; not empty."
+          }
+        }
+      },
       "RemoveApplicationDockIconRequestDto": {
         "type": "object",
         "description": "Requests removal of a `.app` bundle's pinned Dock icon, if it has one\n(`POST /api/v1/applications/uninstall/remove-dock-icon`, task 0148\nfollow-up) - called once the user confirms an uninstall, so a Dock icon\nleft over from a trashed bundle doesn't dangle.",
@@ -30800,6 +31072,19 @@
           }
         }
       },
+      "SetAgentLessonStatusRequestDto": {
+        "type": "object",
+        "description": "Sets the status of one lesson (activate or retire).",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "$ref": "#/components/schemas/AgentLessonStatusDto",
+            "description": "The new status."
+          }
+        }
+      },
       "SetNotesRootRequestDto": {
         "type": "object",
         "description": "Checks or stores the notes folder.",
@@ -30872,6 +31157,14 @@
           "agentFrictionStats": {
             "type": "boolean",
             "description": "Whether the assistants count how their tool calls go (task 0408): names and counts only,\nkept on this device."
+          },
+          "agentLessons": {
+            "type": "boolean",
+            "description": "Whether the assistants learn lessons into the notes folder (task 0410)."
+          },
+          "agentLessonsAutoActivate": {
+            "type": "boolean",
+            "description": "Whether learned lessons start active instead of proposed (task 0410)."
           },
           "agentPermissions": {
             "$ref": "#/components/schemas/AgentPermissionSettingsDto",

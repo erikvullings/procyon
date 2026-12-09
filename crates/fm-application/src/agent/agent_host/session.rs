@@ -67,6 +67,9 @@ pub(crate) struct AgentTooling<'a> {
     /// Where rules proposed from repeated approvals are counted and accepted (task 0409); `None`
     /// when a host does not offer them.
     pub(crate) learned: Option<crate::agent::learned_rules::LearningTooling<'a>>,
+    /// The lessons the assistants learn and are given as hints (task 0410); `None` when the
+    /// person turned them off or a host does not offer them.
+    pub(crate) lessons: Option<&'a Arc<crate::agent::lessons::Lessons>>,
 }
 
 /// Where and how one session works.
@@ -370,10 +373,18 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
         let prompt_tokens = &self.prompt_tokens;
         // Content-free signals of the turn, counted once it ends, whatever way it ends (task 0408).
         let mut signals = Vec::new();
+        // The finished calls, for the lessons learned from a failure that was then fixed (0410).
+        let mut calls = Vec::new();
+        let lessons = self.tooling.lessons;
         let on_event = &mut |event: TurnEvent| {
             match &event {
                 TurnEvent::FileChanged(change) => log.record(change),
-                TurnEvent::Call(report) => signals.extend(fm_agent::TurnSignal::of_call(report)),
+                TurnEvent::Call(report) => {
+                    signals.extend(fm_agent::TurnSignal::of_call(report));
+                    if lessons.is_some() {
+                        calls.push(crate::agent::lessons::recovery_input(report));
+                    }
+                }
                 // Only a count the provider reported says how full the window is.
                 TurnEvent::Usage(report) if !report.estimated => {
                     prompt_tokens.store(report.call.input, std::sync::atomic::Ordering::Relaxed)
@@ -382,11 +393,22 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             }
             on_event(event);
         };
+        // The hint hook of the lessons, given the tools this session really has.
+        let turn_lessons = match lessons {
+            Some(lessons) => {
+                lessons
+                    .begin_turn(self.registry.names().map(str::to_owned).collect())
+                    .await
+            }
+            None => None,
+        };
+        let mut hooks = self.tooling.sources.hooks();
+        hooks.extend(turn_lessons.as_ref().map(|turn| turn.hook()));
         let options = TurnOptions {
             profile: self.profile,
             filter_result: Some(redact_secrets),
             policy: Some(scope.policy),
-            hooks: self.tooling.sources.hooks(),
+            hooks,
             prompt: Some(scope.question.to_owned()),
             // An approved plan ends plan mode: the rest of the turn asks, as in the default mode.
             after_plan_mode: Some(fm_agent::PermissionMode::Ask),
@@ -399,6 +421,10 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
         }
         if let Some(friction) = self.tooling.friction {
             friction.record_turn(&self.model_label, &signals);
+        }
+        // Scoring the hints and learning from recoveries follow in the background (task 0410).
+        if let Some(lessons) = lessons {
+            lessons.after_turn(turn_lessons, &calls, signals);
         }
         self.tooling
             .ledger

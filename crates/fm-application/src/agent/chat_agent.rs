@@ -80,6 +80,8 @@ pub(crate) struct ChatTooling<'a> {
     pub(crate) friction: Option<&'a crate::agent::friction::FrictionStats>,
     /// Where proposed permission rules are counted and accepted (task 0409).
     pub(crate) learned: Option<crate::agent::learned_rules::LearningTooling<'a>>,
+    /// The lessons the assistants learn and are given as hints (task 0410).
+    pub(crate) lessons: Option<&'a std::sync::Arc<crate::agent::lessons::Lessons>>,
 }
 
 impl<'a> ChatTooling<'a> {
@@ -96,6 +98,7 @@ impl<'a> ChatTooling<'a> {
             extensions: None,
             friction: self.friction,
             learned: self.learned,
+            lessons: self.lessons,
         }
     }
 }

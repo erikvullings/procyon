@@ -73,6 +73,7 @@ import {
   promptIsEmpty,
 } from './question-composer';
 import { isReadOnlyCommand } from './read-only-command';
+import { rememberOutput, type TerminalRemember } from './remember-command';
 import { highlightShell } from './shell-highlight';
 import { parseShellMark } from './shell-integration';
 import {
@@ -181,6 +182,8 @@ export interface TerminalDrawerAttrs {
   readonly models?: TerminalModels;
   /** The saved permission rules `/permissions` lists and edits (task 0409). */
   readonly permissions?: TerminalPermissions;
+  /** Stores the lesson `/remember <words>` is given (task 0410). */
+  readonly remember?: TerminalRemember;
 }
 
 /** What `/model` needs from the owner: the saved endpoints and a way to switch the chat role. */
@@ -246,6 +249,8 @@ function slashHelp(command: SlashCommandName): string {
       return t('terminal', 'slashHelpEffort');
     case 'permissions':
       return t('terminal', 'slashHelpPermissions');
+    case 'remember':
+      return t('terminal', 'slashHelpRemember');
     case 'mode':
       return t('terminal', 'slashHelpMode');
     case 'web':
@@ -2003,6 +2008,12 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
       case 'permissions':
         runAsyncCommand(live, question, async () => {
           const { lines, notice } = await permissionsOutput(attrs.permissions, argument);
+          return notice ? noticeAnsi(lines.join('\n')) : infoAnsi(lines);
+        });
+        return;
+      case 'remember':
+        runAsyncCommand(live, question, async () => {
+          const { lines, notice } = await rememberOutput(attrs.remember, argument);
           return notice ? noticeAnsi(lines.join('\n')) : infoAnsi(lines);
         });
         return;

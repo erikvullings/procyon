@@ -244,6 +244,8 @@ async fn run_session<G: ChatGenerator>(
         // Nobody answers a headless approval by hand, so there is nothing to learn rules from
         // (task 0409).
         learned: None,
+        // A headless run is reproducible: it is given no hints and learns no lessons (task 0410).
+        lessons: None,
     };
     let changing = request.policy.mode != fm_agent::PermissionMode::Plan;
     let mut session = AgentSession::<NoteProposal>::open(

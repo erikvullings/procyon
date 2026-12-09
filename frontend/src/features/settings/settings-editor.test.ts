@@ -41,6 +41,8 @@ function fixtureSettings(overrides: Partial<Settings> = {}): Settings {
     assistantWebAccess: true,
     assistantSessionMemory: false,
     agentFrictionStats: true,
+    agentLessons: false,
+    agentLessonsAutoActivate: false,
     terminalHideFunctionKeys: true,
     showFunctionKeys: true,
     schemaVersion: 2,

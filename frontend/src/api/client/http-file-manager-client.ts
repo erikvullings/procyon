@@ -4,6 +4,9 @@ import type {
   ActionResult,
   AgentCheckpoint,
   AgentFrictionReport,
+  AgentLesson,
+  AgentLessonStatus,
+  AgentLessons,
   AgentRewindReport,
   AnalyzeCorpusThemesRequest,
   ApplySyncPlanRequest,
@@ -183,6 +186,7 @@ import type {
   ReadPptxPreviewPdfRequest,
   ReadStructuredJsonWindowRequest,
   ReadStructuredRowsRequest,
+  RememberAgentLessonRequest,
   RemoveApplicationDockIconRequest,
   RemoveApplicationDockIconResult,
   ResolveArchiveEditRequest,
@@ -307,6 +311,10 @@ import {
   listAgentCheckpoints as requestAgentCheckpoints,
   rewindAgentFiles as requestAgentFilesRewind,
   getAgentFriction as requestAgentFriction,
+  deleteAgentLesson as requestAgentLessonDeletion,
+  rememberAgentLesson as requestAgentLessonRemembering,
+  setAgentLessonStatus as requestAgentLessonStatus,
+  listAgentLessons as requestAgentLessons,
   removeApplicationDockIcon as requestApplicationDockIconRemoval,
   discoverApplicationUninstallCandidates as requestApplicationUninstallDiscovery,
   resolveArchiveEdit as requestArchiveEditResolution,
@@ -2650,6 +2658,37 @@ export class HttpFileManagerClient implements FileManagerClient {
 
   async getAgentFriction(signal?: AbortSignal): Promise<AgentFrictionReport> {
     return expectStatus('getAgentFriction', 200, requestAgentFriction(init(signal)));
+  }
+
+  async listAgentLessons(signal?: AbortSignal): Promise<AgentLessons> {
+    return expectStatus('listAgentLessons', 200, requestAgentLessons(init(signal)));
+  }
+
+  async rememberAgentLesson(
+    request: RememberAgentLessonRequest,
+    signal?: AbortSignal,
+  ): Promise<AgentLesson> {
+    return expectStatus(
+      'rememberAgentLesson',
+      200,
+      requestAgentLessonRemembering(request, init(signal)),
+    );
+  }
+
+  async setAgentLessonStatus(
+    id: string,
+    status: AgentLessonStatus,
+    signal?: AbortSignal,
+  ): Promise<AgentLesson> {
+    return expectStatus(
+      'setAgentLessonStatus',
+      200,
+      requestAgentLessonStatus(id, { status }, init(signal)),
+    );
+  }
+
+  async deleteAgentLesson(id: string, signal?: AbortSignal): Promise<void> {
+    await expectStatus('deleteAgentLesson', 204, requestAgentLessonDeletion(id, init(signal)));
   }
 
   async rewindAgentFiles(

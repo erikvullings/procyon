@@ -285,6 +285,8 @@ export interface PaneContentContext {
     /** Adds pasted image files to the next message when the chat endpoint accepts images. */
     pasteImages(key: string, files: Blob[]): void;
     removeImage(key: string, imageId: string): void;
+    /** "Remember this": stores a lesson in the person's own words (task 0410). */
+    remember(words: string, tool?: string): Promise<void>;
   };
   imageSaveFolder?(key: string): { location: Location; name: string } | undefined;
   /** Every folder a save may go to, best first. */
@@ -1385,6 +1387,9 @@ export function createPaneContentBuilder(
                   context.chatActions?.removeImage(chat.key, imageId),
                 // The chat's own settings are the AI ones: the role that answers, its endpoint, its consent.
                 onOpenSettings: () => context.openChatSettings?.(),
+                lessonsEnabled: context.state().currentSettings?.agentLessons ?? false,
+                onRemember: (words: string, tool?: string) =>
+                  context.chatActions?.remember(words, tool) ?? Promise.resolve(),
               }),
             }
           : assistant !== undefined

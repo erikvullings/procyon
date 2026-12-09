@@ -347,6 +347,10 @@ export interface Settings {
   readonly assistantSessionMemory: boolean;
   /** Whether the assistants count how their tool calls go (names and counts only, task 0408). */
   readonly agentFrictionStats: boolean;
+  /** Whether the assistants learn lessons into the notes folder and use them as hints (task 0410). */
+  readonly agentLessons: boolean;
+  /** Whether lessons learned from recoveries start active instead of proposed (task 0410). */
+  readonly agentLessonsAutoActivate: boolean;
   /** Whether the function-key bar is hidden while the terminal is open. */
   readonly terminalHideFunctionKeys: boolean;
   /** Whether the function-key bar (F1-F8) is shown. */

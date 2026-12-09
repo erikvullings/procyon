@@ -60,6 +60,7 @@ impl FileManagerService {
             ledger: &self.agent_ledger,
             friction: self.friction_stats(),
             learned: Some(self.learning_tooling()),
+            lessons: self.lessons(),
         }
     }
 

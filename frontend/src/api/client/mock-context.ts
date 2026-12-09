@@ -272,6 +272,8 @@ export class MockContext {
     agentPermissions: DEFAULT_AGENT_PERMISSIONS,
     assistantSessionMemory: false,
     agentFrictionStats: true,
+    agentLessons: false,
+    agentLessonsAutoActivate: false,
     terminalHideFunctionKeys: true,
     showFunctionKeys: true,
     semanticMaxSourceMib: 64,

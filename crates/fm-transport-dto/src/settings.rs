@@ -552,6 +552,12 @@ pub struct SettingsDto {
     /// kept on this device.
     #[serde(default = "agent_friction_stats_default")]
     pub agent_friction_stats: bool,
+    /// Whether the assistants learn lessons into the notes folder (task 0410).
+    #[serde(default)]
+    pub agent_lessons: bool,
+    /// Whether learned lessons start active instead of proposed (task 0410).
+    #[serde(default)]
+    pub agent_lessons_auto_activate: bool,
     /// Whether the function-key bar is hidden while the terminal is open.
     #[serde(default = "terminal_hide_function_keys_default")]
     pub terminal_hide_function_keys: bool,

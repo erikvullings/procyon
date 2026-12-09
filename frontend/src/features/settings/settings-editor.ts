@@ -38,6 +38,7 @@ import './settings-files.css';
 import { tickBox } from '../../components/tick-box';
 import { PluginManagement } from '../plugin-management/plugin-management';
 import type { SelectionPlatform } from '../selection/keybindings';
+import { AgentLessonsPanel } from './agent-lessons-panel';
 import { AgentPermissionsEditor } from './agent-permissions-editor';
 import { AppUpdateSettings } from './app-update-settings';
 import { FileTemplatesEditor } from './file-templates-editor';
@@ -156,6 +157,8 @@ export interface SettingsEditorAttrs {
   readonly semanticInstallInProgress?: boolean;
   /** Opens the notes setup dialog (task 0337). */
   readonly onOpenNotesSetup?: () => void;
+  /** Opens a note, by its path in the notes folder, in an editor (task 0410). */
+  readonly onOpenNote?: ((path: string) => void) | undefined;
   /** Opens the semantic consent for the notes folder (task 0337). */
   readonly onIndexNotes?: (root: Location) => void;
 }
@@ -1023,6 +1026,17 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                             permissions: activeDraft.agentPermissions,
                             onChange: (agentPermissions: Settings['agentPermissions']) =>
                               update(current, { agentPermissions }),
+                          }),
+
+                          m(AgentLessonsPanel, {
+                            client: current.client,
+                            learn: activeDraft.agentLessons,
+                            autoActivate: activeDraft.agentLessonsAutoActivate,
+                            onLearnChange: (agentLessons: boolean) =>
+                              update(current, { agentLessons }),
+                            onAutoActivateChange: (agentLessonsAutoActivate: boolean) =>
+                              update(current, { agentLessonsAutoActivate }),
+                            onEdit: current.onOpenNote,
                           }),
 
                           m('.row', [

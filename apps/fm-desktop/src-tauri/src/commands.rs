@@ -2879,6 +2879,58 @@ pub(crate) fn get_agent_friction(
     state.service.agent_friction_report()
 }
 
+/// Lists the lessons the assistants learned (task 0410).
+#[tauri::command]
+pub(crate) async fn list_agent_lessons(
+    state: State<'_, AppState>,
+) -> Result<fm_transport_dto::AgentLessonsDto, ApplicationErrorDto> {
+    state
+        .service
+        .agent_lessons()
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// "Remember this": an active lesson in the person's own words (task 0410).
+#[tauri::command]
+pub(crate) async fn remember_agent_lesson(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::RememberAgentLessonRequestDto,
+) -> Result<fm_transport_dto::AgentLessonDto, ApplicationErrorDto> {
+    state
+        .service
+        .remember_agent_lesson(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Activates or retires one lesson (task 0410).
+#[tauri::command]
+pub(crate) async fn set_agent_lesson_status(
+    state: State<'_, AppState>,
+    id: String,
+    request: fm_transport_dto::SetAgentLessonStatusRequestDto,
+) -> Result<fm_transport_dto::AgentLessonDto, ApplicationErrorDto> {
+    state
+        .service
+        .set_agent_lesson_status(&id, request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Deletes one lesson's note (task 0410).
+#[tauri::command]
+pub(crate) async fn delete_agent_lesson(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<(), ApplicationErrorDto> {
+    state
+        .service
+        .delete_agent_lesson(&id)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
 /// Puts back the files an agent changed, from a turn on (task 0397).
 #[tauri::command]
 pub(crate) async fn rewind_agent_files(

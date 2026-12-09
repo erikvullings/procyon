@@ -503,3 +503,91 @@ describe('ChatTab fork from here', () => {
     );
   });
 });
+
+describe('ChatTab "Remember this"', () => {
+  let root: HTMLElement;
+
+  beforeEach(() => {
+    root = document.createElement('div');
+    document.body.appendChild(root);
+  });
+
+  afterEach(() => {
+    m.render(root, null);
+    root.remove();
+  });
+
+  function render(overrides: Partial<ChatTabAttrs>): void {
+    m.render(
+      root,
+      m(ChatTab, {
+        entry: {
+          ...entry(),
+          messages: [
+            { role: 'user', content: 'Rename it' },
+            { role: 'assistant', content: 'SECRET ANSWER TEXT' },
+          ],
+        },
+        folderAvailable: false,
+        folderSelection: { selected: 0, selectedFiles: 0 },
+        onNew: noop,
+        onSelect: noop,
+        onRename: noop,
+        onDelete: noop,
+        onFork: noop,
+        onRewind: noop,
+        onSend: noop,
+        onStop: noop,
+        onRetry: noop,
+        onApprove: noop,
+        onToggleAutoApprove: noop,
+        onThinking: noop,
+        defaultPermissionMode: 'ask',
+        onPermissionMode: noop,
+        onAttachFolder: () => undefined,
+        onAttachSelection: () => undefined,
+        onAttachFileContents: noop,
+        onDetach: noop,
+        images: [],
+        onPrepareImagePaste: noop,
+        onPasteImages: noop,
+        onRemoveImage: noop,
+        ...overrides,
+      }),
+    );
+    m.redraw.sync();
+  }
+
+  const remember = (): HTMLButtonElement | null =>
+    root.querySelector('.fm-chat-message-assistant [aria-label="Remember this"]');
+
+  it('is disabled with an explanation while learning is off', () => {
+    render({ lessonsEnabled: false, onRemember: () => Promise.resolve() });
+    const button = root.querySelector(
+      '.fm-chat-message-assistant [aria-label="Turn on learning lessons in Settings to use this"]',
+    ) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+  });
+
+  it("is only on replies, and opens a form that sends the person's words, not the answer", async () => {
+    const onRemember = vi.fn(() => Promise.resolve());
+    render({ lessonsEnabled: true, onRemember });
+    expect(root.querySelectorAll('[aria-label="Remember this"]').length).toBe(1);
+    expect(remember()?.getAttribute('aria-label')).toBe('Remember this');
+    remember()?.click();
+    render({ lessonsEnabled: true, onRemember });
+    const words = root.querySelector('.fm-chat-remember textarea') as HTMLTextAreaElement;
+    words.value = 'name folders in lower case';
+    words.dispatchEvent(new Event('input'));
+    render({ lessonsEnabled: true, onRemember });
+    (root.querySelector('.fm-chat-remember') as HTMLFormElement).dispatchEvent(new Event('submit'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(onRemember).toHaveBeenCalledWith('name folders in lower case', undefined);
+    expect(JSON.stringify(onRemember.mock.calls)).not.toContain('SECRET ANSWER TEXT');
+  });
+
+  it('has no action when the host cannot remember', () => {
+    render({ lessonsEnabled: true });
+    expect(root.querySelector('[aria-label="Remember this"]')).toBeNull();
+  });
+});

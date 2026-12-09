@@ -2,6 +2,9 @@ import type {
   AcceptSemanticInstallationOfferRequest,
   AgentCheckpoint,
   AgentFrictionReport,
+  AgentLesson,
+  AgentLessonStatus,
+  AgentLessons,
   AgentRewindReport,
   AnalyzeCorpusThemesRequest,
   AttachSemanticVocabularyRequest,
@@ -79,6 +82,7 @@ import type {
   PreviewRagRequest,
   PreviewSemanticEnrolmentRequest,
   RagPreview,
+  RememberAgentLessonRequest,
   ResolvedRagCitation,
   ResolveKnowledgeSourceRequest,
   ResolveRagCitationRequest,
@@ -395,6 +399,24 @@ export interface SemanticClient {
   listAgentCheckpoints(key: string, signal?: AbortSignal): Promise<readonly AgentCheckpoint[]>;
   /** Which agent tools lose the most time, over the last 30 days (task 0408): counts only. */
   getAgentFriction(signal?: AbortSignal): Promise<AgentFrictionReport>;
+  /**
+   * The lessons the assistants learned, kept as notes in `lessons/` of the notes folder, with
+   * their status and statistics (task 0410). Listed while learning is off, too.
+   */
+  listAgentLessons(signal?: AbortSignal): Promise<AgentLessons>;
+  /** "Remember this": an active lesson in the person's words (task 0410). */
+  rememberAgentLesson(
+    request: RememberAgentLessonRequest,
+    signal?: AbortSignal,
+  ): Promise<AgentLesson>;
+  /** Activates or retires one lesson (task 0410). */
+  setAgentLessonStatus(
+    id: string,
+    status: AgentLessonStatus,
+    signal?: AbortSignal,
+  ): Promise<AgentLesson>;
+  /** Deletes one lesson's note (task 0410). */
+  deleteAgentLesson(id: string, signal?: AbortSignal): Promise<void>;
 
   /**
    * Puts back the files the agent changed from a turn on. A file edited since is reported and

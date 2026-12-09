@@ -338,6 +338,12 @@ pub mod reason {
     pub const NOTES_PATH_UNAVAILABLE: &str = "notesPathUnavailable";
     /// A note is not a readable text file (`path`).
     pub const NOTES_NOT_TEXT: &str = "notesNotText";
+    /// Learning lessons is off in Settings (task 0410).
+    pub const LESSONS_DISABLED: &str = "lessonsDisabled";
+    /// There is no lesson with that id (task 0410).
+    pub const LESSON_NOT_FOUND: &str = "lessonNotFound";
+    /// A lesson needs words to remember (task 0410).
+    pub const LESSON_WORDS_EMPTY: &str = "lessonWordsEmpty";
     /// The folder is not inside a git working tree.
     pub const NOT_A_GIT_REPOSITORY: &str = "notAGitRepository";
 }

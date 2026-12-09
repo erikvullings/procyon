@@ -13,6 +13,7 @@ pub mod image_generation_transport;
 pub(crate) mod image_prompts;
 pub(crate) mod image_summary;
 pub(crate) mod learned_rules;
+pub(crate) mod lessons;
 pub mod llm_profiles;
 pub(crate) mod mcp;
 pub(crate) mod model_cassette;

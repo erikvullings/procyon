@@ -19,6 +19,7 @@ import {
   plusIcon,
   refreshIcon,
   settingsIcon,
+  tablerBulbIcon,
   tablerCopyIcon,
   trashIcon,
 } from '../../components/tabler-icons';
@@ -70,6 +71,7 @@ import {
   pastePlaceholder,
 } from './chat-tab-state';
 import { fullDateTime, relativeTime } from './chat-time';
+import { RememberLessonForm } from './remember-lesson-form';
 import './chat-tab.css';
 
 /** The composer grows to this many pixels, then scrolls. */
@@ -130,6 +132,10 @@ export interface ChatTabAttrs {
   readonly onRemoveImage: (imageId: string) => void;
   /** Opens the AI settings, where consent and roles are set; absent when Settings is unavailable. */
   readonly onOpenSettings?: () => void;
+  /** Whether lessons are learned (`agentLessons`); "Remember this" is unavailable without it. */
+  readonly lessonsEnabled?: boolean;
+  /** Stores a lesson in the person's own words, optionally about a tool (task 0410). */
+  readonly onRemember?: (words: string, tool?: string) => Promise<void>;
 }
 
 /**
@@ -150,6 +156,8 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
   let confirmingDelete: string | undefined;
   /** The message whose rewind waits for a second click; rewinding deletes what follows it. */
   let confirmingRewind: number | undefined;
+  /** The reply whose "Remember this" form is open. */
+  let rememberingIndex: number | undefined;
   let textarea: HTMLTextAreaElement | undefined;
   /** Where the caret goes once a redraw has put the inserted text in the field. */
   let caretAfterRedraw: number | undefined;
@@ -231,6 +239,18 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
               attrs.onFork(index);
             },
             pending,
+          )
+        : undefined,
+      !isQuestion && attrs.onRemember !== undefined
+        ? iconButton(
+            attrs.lessonsEnabled === true
+              ? t('agentLessons', 'rememberThis')
+              : t('agentLessons', 'rememberOff'),
+            tablerBulbIcon({ size: 14 }),
+            () => {
+              rememberingIndex = rememberingIndex === index ? undefined : index;
+            },
+            attrs.lessonsEnabled !== true,
           )
         : undefined,
       iconButton(t('chat', 'copy'), tablerCopyIcon({ size: 14 }), () => copyText(message.content)),
@@ -819,6 +839,16 @@ export const ChatTab: FactoryComponent<ChatTabAttrs> = () => {
                       ])
                     : undefined,
                   messageActions(attrs, message, index),
+                  rememberingIndex === index && attrs.onRemember !== undefined
+                    ? m(RememberLessonForm, {
+                        onSubmit: (words: string, tool?: string) =>
+                          attrs.onRemember?.(words, tool) ?? Promise.resolve(),
+                        onClose: () => {
+                          rememberingIndex = undefined;
+                          m.redraw();
+                        },
+                      })
+                    : undefined,
                 ]),
               ),
               stepsView(entry.steps),

@@ -25,6 +25,7 @@ import { AppUpdateDialog } from '../features/settings/app-update-dialog';
 import { LlmDiscovery } from '../features/settings/llm-discovery';
 import { SemanticFolderEnrolmentPrompt } from '../features/settings/semantic-library-management';
 import type { TerminalPermissions } from '../features/terminal/permissions-command';
+import type { TerminalRemember } from '../features/terminal/remember-command';
 import {
   TerminalDrawer,
   type TerminalModels,
@@ -66,6 +67,7 @@ export interface ShellOverlaysContext {
     readonly models: TerminalModels;
     readonly followFolder: (host: string, path: string) => void;
     readonly permissions: TerminalPermissions;
+    readonly remember: TerminalRemember;
     readonly toggle: () => void;
   };
   readonly activeDirectory: () => { paneId: PaneId; location: Location } | undefined;
@@ -124,6 +126,7 @@ export function shellOverlays(ctx: ShellOverlaysContext): readonly ShellDialog[]
           listFolder: terminal.folderNames,
           models: terminal.models,
           permissions: terminal.permissions,
+          remember: terminal.remember,
           followPane: currentSettings?.terminalFollowPane ?? true,
           autoRunReadOnly: currentSettings?.terminalAutoRunReadOnly ?? true,
           allowFileWrites: currentSettings?.terminalAllowFileWrites ?? true,

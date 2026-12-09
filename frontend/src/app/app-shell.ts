@@ -1237,6 +1237,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     models: terminalModels,
     paneContext: terminalPaneContext,
     permissions: terminalPermissions,
+    remember: terminalRemember,
   } = terminalHostBridge;
 
   /** A short display label for the tree sidebar's root row - the host segment of a remote
@@ -2138,6 +2139,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       prepareImagePaste: () => chatWiring.prepareImagePaste(shellState.client),
       pasteImages: (key, files) => void chatWiring.pasteImages(shellState.client, key, files),
       removeImage: (key, id) => chatWiring.removeImage(key, id),
+      remember: async (words, tool) => {
+        await shellState.client.rememberAgentLesson({ words, ...(tool ? { tool } : {}) });
+        toast({ html: t('agentLessons', 'remembered') });
+      },
     },
     assistantActions: {
       send: (key, draft) => void assistantWiring.send(shellState.client, key, draft),
@@ -4298,6 +4303,28 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                                       m.redraw();
                                     },
                                   }),
+                              onOpenNote: (path: string) => {
+                                const paneId = ui(shellState).workspace?.activePaneId;
+                                if (paneId === undefined) return;
+                                shellState.client.readNote(path).then(
+                                  (note) => {
+                                    settingsWiring.closeSettingsDialog();
+                                    previewWiring.openEditor(shellState.client, paneId, {
+                                      id: crypto.randomUUID(),
+                                      location: note.location,
+                                      name: decodeURIComponent(
+                                        note.location.uri.split('/').pop() ?? path,
+                                      ),
+                                      kind: 'file',
+                                      hidden: false,
+                                      readOnly: false,
+                                      metadataRevision: 0,
+                                    });
+                                    m.redraw();
+                                  },
+                                  (failure: unknown) => toast({ html: errorText(failure) }),
+                                );
+                              },
                               onOpenLocation: (location: Location) => {
                                 const paneId = activeDirectory()?.paneId;
                                 settingsWiring.closeSettingsDialog();
@@ -4685,6 +4712,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 models: terminalModels,
                 followFolder: followTerminalFolder,
                 permissions: terminalPermissions,
+                remember: terminalRemember,
                 toggle: globalKeydownHandlerContext.toggleTerminal,
               },
               activeDirectory,

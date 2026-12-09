@@ -15,6 +15,9 @@ import type {
   ActionResult,
   AgentCheckpoint,
   AgentFrictionReport,
+  AgentLesson,
+  AgentLessonStatus,
+  AgentLessons,
   AgentRewindReport,
   AnalyzeCorpusThemesRequest,
   ApplySyncPlanRequest,
@@ -196,6 +199,7 @@ import type {
   ReadPptxPreviewPdfRequest,
   ReadStructuredJsonWindowRequest,
   ReadStructuredRowsRequest,
+  RememberAgentLessonRequest,
   RemoveApplicationDockIconRequest,
   RemoveApplicationDockIconResult,
   ResolveArchiveEditRequest,
@@ -2129,6 +2133,29 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   getAgentFriction(signal?: AbortSignal): Promise<AgentFrictionReport> {
     return invoke<AgentFrictionReport>('get_agent_friction', undefined, signal);
+  }
+
+  listAgentLessons(signal?: AbortSignal): Promise<AgentLessons> {
+    return invoke<AgentLessons>('list_agent_lessons', undefined, signal);
+  }
+
+  rememberAgentLesson(
+    request: RememberAgentLessonRequest,
+    signal?: AbortSignal,
+  ): Promise<AgentLesson> {
+    return invoke<AgentLesson>('remember_agent_lesson', { request }, signal);
+  }
+
+  setAgentLessonStatus(
+    id: string,
+    status: AgentLessonStatus,
+    signal?: AbortSignal,
+  ): Promise<AgentLesson> {
+    return invoke<AgentLesson>('set_agent_lesson_status', { id, request: { status } }, signal);
+  }
+
+  deleteAgentLesson(id: string, signal?: AbortSignal): Promise<void> {
+    return invoke<void>('delete_agent_lesson', { id }, signal);
   }
 
   rewindAgentFiles(

@@ -2,6 +2,9 @@ import type {
   AcceptSemanticInstallationOfferRequest,
   AgentCheckpoint,
   AgentFrictionReport,
+  AgentLesson,
+  AgentLessonStatus,
+  AgentLessons,
   AgentRewindReport,
   AnalyzeCorpusThemesRequest,
   AttachSemanticVocabularyRequest,
@@ -80,6 +83,7 @@ import type {
   PreviewSemanticEnrolmentRequest,
   RagAnswer,
   RagPreview,
+  RememberAgentLessonRequest,
   ResolvedRagCitation,
   ResolveKnowledgeSourceRequest,
   ResolveRagCitationRequest,
@@ -230,6 +234,8 @@ const llmPresetDefaults: Pick<LlmProfilePreset, 'model' | 'advanced' | 'capabili
 export class MockSemanticClient implements SemanticClient {
   /** How far each generation the mock is drawing has got, counted from when it started. */
   private readonly imageProgress = new Map<string, { startedAt: number; total: number }>();
+  /** The lessons the mock assistants learned, newest first (task 0410). */
+  private readonly lessons: AgentLesson[] = [];
 
   constructor(private readonly ctx: MockContext) {}
 
@@ -1433,6 +1439,65 @@ export class MockSemanticClient implements SemanticClient {
       tools: [],
       turnEnds: [],
     }));
+  }
+
+  listAgentLessons(signal?: AbortSignal): Promise<AgentLessons> {
+    return this.ctx.perform('listAgentLessons', signal, () => ({
+      enabled: this.ctx.settings.agentLessons,
+      notesConfigured: true,
+      lessons: structuredClone(this.lessons),
+    }));
+  }
+
+  rememberAgentLesson(
+    request: RememberAgentLessonRequest,
+    signal?: AbortSignal,
+  ): Promise<AgentLesson> {
+    return this.ctx.perform('rememberAgentLesson', signal, () => {
+      const words = request.words.trim();
+      if (!this.ctx.settings.agentLessons || words === '') {
+        throw new Error('Learning lessons is off, or there are no words.');
+      }
+      const lesson: AgentLesson = {
+        id: `lesson-${this.lessons.length + 1}`,
+        path: `lessons/lesson-${this.lessons.length + 1}.md`,
+        when: 'the person asked to remember this',
+        do: words,
+        ...(request.tool ? { tool: request.tool } : {}),
+        status: 'active',
+        source: 'person',
+        created: new Date().toISOString().slice(0, 10),
+        uses: 0,
+        successes: 0,
+      };
+      this.lessons.unshift(lesson);
+      return structuredClone(lesson);
+    });
+  }
+
+  setAgentLessonStatus(
+    id: string,
+    status: AgentLessonStatus,
+    signal?: AbortSignal,
+  ): Promise<AgentLesson> {
+    return this.ctx.perform('setAgentLessonStatus', signal, () => {
+      const lesson = this.lessons.find((item) => item.id === id);
+      if (!lesson) {
+        throw new Error(`There is no lesson ${id}.`);
+      }
+      lesson.status = status;
+      return structuredClone(lesson);
+    });
+  }
+
+  deleteAgentLesson(id: string, signal?: AbortSignal): Promise<void> {
+    return this.ctx.perform('deleteAgentLesson', signal, () => {
+      const index = this.lessons.findIndex((item) => item.id === id);
+      if (index < 0) {
+        throw new Error(`There is no lesson ${id}.`);
+      }
+      this.lessons.splice(index, 1);
+    });
   }
 
   rewindAgentFiles(

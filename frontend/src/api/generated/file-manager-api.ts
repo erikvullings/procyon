@@ -10,6 +10,8 @@ import type {
   ActivateLlmProfileRequestDto,
   AgentCheckpointDto,
   AgentFrictionReportDto,
+  AgentLessonDto,
+  AgentLessonsDto,
   AgentRewindReportDto,
   AnalyzeCorpusThemesRequestDto,
   ApplicationErrorDto,
@@ -224,6 +226,7 @@ import type {
   ReadStructuredJsonWindowResponseDto,
   ReadStructuredRowsRequestDto,
   ReadStructuredRowsResponseDto,
+  RememberAgentLessonRequestDto,
   RemoveApplicationDockIconRequestDto,
   RemoveApplicationDockIconResponseDto,
   RenameChatConversationRequestDto,
@@ -281,6 +284,7 @@ import type {
   SemanticUninstallReceiptDto,
   SemanticVocabularyDto,
   SemanticWorkerPatchResponseDto,
+  SetAgentLessonStatusRequestDto,
   SetFinderTagsParams,
   SetNotesRootRequestDto,
   SetPaneActivityRequest,
@@ -519,6 +523,180 @@ export const getAgentFriction = async ( options?: Parameters<typeof fetchMutator
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export type listAgentLessonsResponse200 = {
+  data: AgentLessonsDto
+  status: 200
+}
+
+export type listAgentLessonsResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type listAgentLessonsResponseSuccess = (listAgentLessonsResponse200) & {
+  headers: Headers;
+};
+export type listAgentLessonsResponseError = (listAgentLessonsResponse404) & {
+  headers: Headers;
+};
+
+export type listAgentLessonsResponse = (listAgentLessonsResponseSuccess | listAgentLessonsResponseError)
+
+export const getListAgentLessonsUrl = () => {
+
+
+
+
+  return `/api/v1/agent/lessons`
+}
+
+/**
+ * @summary Lists the lessons the assistants learned, kept as notes in `lessons/` of the notes folder
+(task 0410).
+ */
+export const listAgentLessons = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<listAgentLessonsResponse> => {
+
+  return fetchMutator<listAgentLessonsResponse>(getListAgentLessonsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type rememberAgentLessonResponse200 = {
+  data: AgentLessonDto
+  status: 200
+}
+
+export type rememberAgentLessonResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type rememberAgentLessonResponseSuccess = (rememberAgentLessonResponse200) & {
+  headers: Headers;
+};
+export type rememberAgentLessonResponseError = (rememberAgentLessonResponse400) & {
+  headers: Headers;
+};
+
+export type rememberAgentLessonResponse = (rememberAgentLessonResponseSuccess | rememberAgentLessonResponseError)
+
+export const getRememberAgentLessonUrl = () => {
+
+
+
+
+  return `/api/v1/agent/lessons`
+}
+
+/**
+ * @summary "Remember this": an active lesson in the person's own words (task 0410).
+ */
+export const rememberAgentLesson = async (rememberAgentLessonRequestDto: RememberAgentLessonRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<rememberAgentLessonResponse> => {
+
+  return fetchMutator<rememberAgentLessonResponse>(getRememberAgentLessonUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rememberAgentLessonRequestDto)
+  }
+);}
+
+
+
+export type deleteAgentLessonResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteAgentLessonResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type deleteAgentLessonResponseSuccess = (deleteAgentLessonResponse204) & {
+  headers: Headers;
+};
+export type deleteAgentLessonResponseError = (deleteAgentLessonResponse404) & {
+  headers: Headers;
+};
+
+export type deleteAgentLessonResponse = (deleteAgentLessonResponseSuccess | deleteAgentLessonResponseError)
+
+export const getDeleteAgentLessonUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/agent/lessons/${id}`
+}
+
+/**
+ * @summary Deletes one lesson's note (task 0410).
+ */
+export const deleteAgentLesson = async (id: string, options?: Parameters<typeof fetchMutator>[1]): Promise<deleteAgentLessonResponse> => {
+
+  return fetchMutator<deleteAgentLessonResponse>(getDeleteAgentLessonUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export type setAgentLessonStatusResponse200 = {
+  data: AgentLessonDto
+  status: 200
+}
+
+export type setAgentLessonStatusResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type setAgentLessonStatusResponseSuccess = (setAgentLessonStatusResponse200) & {
+  headers: Headers;
+};
+export type setAgentLessonStatusResponseError = (setAgentLessonStatusResponse404) & {
+  headers: Headers;
+};
+
+export type setAgentLessonStatusResponse = (setAgentLessonStatusResponseSuccess | setAgentLessonStatusResponseError)
+
+export const getSetAgentLessonStatusUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/agent/lessons/${id}/status`
+}
+
+/**
+ * @summary Activates or retires one lesson (task 0410).
+ */
+export const setAgentLessonStatus = async (id: string,
+    setAgentLessonStatusRequestDto: SetAgentLessonStatusRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<setAgentLessonStatusResponse> => {
+
+  return fetchMutator<setAgentLessonStatusResponse>(getSetAgentLessonStatusUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setAgentLessonStatusRequestDto)
   }
 );}
 

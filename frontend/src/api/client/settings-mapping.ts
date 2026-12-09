@@ -83,6 +83,8 @@ export function settingsFromDto(settings: SettingsDto): Settings {
     assistantWebAccess: settings.assistantWebAccess ?? true,
     assistantSessionMemory: settings.assistantSessionMemory ?? false,
     agentFrictionStats: settings.agentFrictionStats ?? true,
+    agentLessons: settings.agentLessons ?? false,
+    agentLessonsAutoActivate: settings.agentLessonsAutoActivate ?? false,
     terminalHideFunctionKeys: settings.terminalHideFunctionKeys ?? true,
     showFunctionKeys: settings.showFunctionKeys ?? true,
     mcpServers: (settings.mcpServers ?? []).map(mcpServerFromDto),

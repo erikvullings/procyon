@@ -36,6 +36,10 @@ export interface SettingsDto {
      * kept on this device.
      */
   agentFrictionStats?: boolean;
+  /** Whether the assistants learn lessons into the notes folder (task 0410). */
+  agentLessons?: boolean;
+  /** Whether learned lessons start active instead of proposed (task 0410). */
+  agentLessonsAutoActivate?: boolean;
   /** What the assistants may do without asking (task 0391). */
   agentPermissions?: AgentPermissionSettingsDto;
   /** Whether summaries of assistant sessions are kept in the notes folder (task 0358). */

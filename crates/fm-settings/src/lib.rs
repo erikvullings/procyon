@@ -983,6 +983,13 @@ pub struct Settings {
     /// profile, names and counts only, kept for 30 days in app data. On by default, since nothing
     /// leaves the device and no content is recorded.
     pub agent_friction_stats: bool,
+    /// Whether the assistants learn lessons from tool calls that failed and were then done right,
+    /// and from "Remember this", as notes in `lessons/` of the notes folder, and hand the active
+    /// ones back to the model as hints (task 0410). Off by default.
+    pub agent_lessons: bool,
+    /// Whether lessons learned from recoveries start `active` instead of `proposed` (task 0410).
+    /// Off by default; lessons from the person always start active.
+    pub agent_lessons_auto_activate: bool,
     /// Whether the function-key bar is hidden while the terminal is open.
     pub terminal_hide_function_keys: bool,
     /// Whether the function-key bar (F1-F8) is shown at all.
@@ -1099,6 +1106,8 @@ impl Default for Settings {
             assistant_web_access: true,
             assistant_session_memory: false,
             agent_friction_stats: true,
+            agent_lessons: false,
+            agent_lessons_auto_activate: false,
             terminal_hide_function_keys: true,
             show_function_keys: true,
             picture_info: PictureInfoSettings::default(),

@@ -1405,6 +1405,44 @@ export const pt = {
       'Descreve o ficheiro de que precisas. O assistente vê o nome do ficheiro e este chat, não o conteúdo do ficheiro.',
     loadFailed: 'Não foi possível carregar os perfis de LLM.',
   },
+  agentLessons: {
+    title: 'Lições aprendidas',
+    learn: 'Aprender com erros corrigidos',
+    learnHint:
+      'Quando uma chamada de ferramenta falha e uma tentativa posterior funciona, o assistente escreve uma lição de uma linha. As lições são guardadas como notas na pasta lessons da sua pasta de notas, para que as possa ler e editar. Só são usados nomes de ferramentas e argumentos sem conteúdo de ficheiros.',
+    noNotes:
+      'Não há pasta de notas definida, por isso as lições ainda não podem ser guardadas. Defina uma em Notas.',
+    autoActivate: 'Ativar automaticamente as lições aprendidas',
+    autoActivateHint: 'Desativado: as lições novas ficam aqui como propostas até as ativar.',
+    off: 'Desativado',
+    on: 'Ativado',
+    empty: 'Ainda não há lições.',
+    statusProposed: 'Proposta',
+    statusActive: 'Ativa',
+    statusRetired: 'Retirada',
+    sourcePerson: 'Você',
+    sourceRecovery: 'Recuperação',
+    uses: 'Usada {count}×',
+    successRate: 'Sucesso',
+    activate: 'Ativar',
+    retire: 'Retirar',
+    edit: 'Editar',
+    delete: 'Eliminar',
+    confirmDelete: 'Eliminar esta lição e mover a sua nota para o lixo?',
+    deleteConfirm: 'Eliminar',
+    cancel: 'Cancelar',
+    rememberThis: 'Lembrar disto',
+    rememberOff: 'Ative a aprendizagem de lições nas definições para usar isto',
+    rememberTitle: 'Lembrar disto',
+    rememberHint:
+      'Escreva a lição ou correção com as suas próprias palavras. A resposta em si não é guardada.',
+    rememberPlaceholder: 'Por exemplo: usar o caminho completo ao abrir um ficheiro',
+    rememberWords: 'Lição',
+    rememberTool: 'Ferramenta (opcional)',
+    rememberSave: 'Lembrar',
+    remembered: 'Lembrado.',
+    rememberUsage: 'Uso: /remember <a lição, com as suas próprias palavras>',
+  },
   agentPermissions: {
     title: 'Permissões dos assistentes',
     hint: 'O que os assistentes podem fazer sem perguntar. Consultar é sempre permitido; ferramentas de servidores não confiáveis sempre perguntam.',
@@ -3102,6 +3140,8 @@ export const pt = {
     slashHelpCompact: 'substituir a conversa por um resumo',
     slashHelpModel: 'listar os modelos de chat ou mudar para um',
     slashHelpPermissions: 'listar as regras de permissões ou remover uma aprendida',
+    slashHelpRemember:
+      'guardar uma lição com as suas próprias palavras para os assistentes (/remember usar caminhos completos)',
     slashHelpResume:
       'lista as sessões guardadas, continua uma aqui (/resume 2) ou elimina uma (/resume delete 2)',
     resumeList: 'Sessões guardadas (perguntas, data, pasta):',
@@ -3536,6 +3576,9 @@ export const pt = {
     versatiles: 'Estilo vetorial, mundial, servidor da comunidade.',
   },
   rejectionReason: {
+    lessonsDisabled: 'A aprendizagem de lições está desativada. Ative-a nas definições.',
+    lessonWordsEmpty: 'Escreva primeiro a lição com as suas próprias palavras.',
+    lessonNotFound: 'Essa lição já não existe.',
     imageSourceUnusable: 'Esse ficheiro não pode ser usado como imagem inicial.',
     imageSourceTooLarge: 'A imagem inicial é demasiado grande.',
     imageSourceUnsupported:
