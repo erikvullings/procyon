@@ -140,6 +140,7 @@ async fn provider_id_capabilities_and_change_tracking_are_reported_honestly() {
     assert!(capabilities.contains(ProviderCapabilities::TRASH));
     assert!(capabilities.contains(ProviderCapabilities::WATCH));
     assert!(capabilities.contains(ProviderCapabilities::RANDOM_ACCESS));
+    assert!(capabilities.contains(ProviderCapabilities::NATIVE_PREVIEW));
     // Never over-advertise: no true permanent delete, no native
     // server-side copy in this slice, no POSIX-style permissions/checksum.
     assert!(!capabilities.contains(ProviderCapabilities::DELETE));
@@ -1574,4 +1575,209 @@ async fn two_saved_connections_use_distinct_tokens_and_never_cross_contaminate()
             .unwrap()
             .endpoint,
     );
+}
+
+// ---- Provider-level reduced images (task 0424) ----
+
+const JPEG_STUB: &[u8] = b"\xFF\xD8\xFF\xE0not-really-a-jpeg-but-bytes";
+
+async fn fixture_with_photo() -> GraphFixture {
+    let fixture = GraphFixture::start().await;
+    fixture.create_folder("", "Pictures").await;
+    fixture
+        .create_file("Pictures", "beach.jpg", b"the-original-is-never-read")
+        .await;
+    fixture
+        .set_thumbnail("Pictures/beach.jpg", JPEG_STUB, "image/jpeg", 1280, 853)
+        .await;
+    fixture
+}
+
+fn photo_entry() -> fm_vfs::EntryRef {
+    entry(
+        root(CONNECTION_A)
+            .join("Pictures")
+            .expect("valid folder name")
+            .join("beach.jpg")
+            .expect("valid file name"),
+    )
+}
+
+#[tokio::test]
+async fn read_preview_returns_the_graph_thumbnail_without_reading_the_original_or_leaking_the_bearer()
+ {
+    let fixture = fixture_with_photo().await;
+    let provider = provider(&fixture).await;
+
+    let preview = provider
+        .read_preview(&photo_entry(), fm_vfs::PreviewRequest::new(1280), cancel())
+        .await
+        .expect("preview must succeed")
+        .expect("the item has a thumbnail");
+
+    assert_eq!(preview.bytes, JPEG_STUB);
+    assert_eq!(preview.content_type, "image/jpeg");
+    assert_eq!((preview.width, preview.height), (Some(1280), Some(853)));
+
+    let graph = fixture.requests().await;
+    assert!(
+        graph
+            .iter()
+            .any(|request| request.path.contains("/thumbnails?select=c1280x1280")),
+        "custom size requested: {graph:?}"
+    );
+    let transfers = fixture.transfer_requests().await;
+    assert!(
+        transfers
+            .iter()
+            .all(|request| request.path.starts_with("/thumbnail/")),
+        "the original must never be downloaded: {transfers:?}"
+    );
+    assert_eq!(transfers.len(), 1);
+    assert!(
+        !transfers[0].has_authorization_header(),
+        "the pre-authenticated thumbnail URL is a bearer secret and must not get our token"
+    );
+}
+
+#[tokio::test]
+async fn read_preview_clamps_the_requested_edge() {
+    let fixture = fixture_with_photo().await;
+    let provider = provider(&fixture).await;
+
+    provider
+        .read_preview(
+            &photo_entry(),
+            fm_vfs::PreviewRequest::new(100_000),
+            cancel(),
+        )
+        .await
+        .unwrap();
+
+    assert!(
+        fixture
+            .requests()
+            .await
+            .iter()
+            .any(|request| request.path.contains("select=c2048x2048"))
+    );
+}
+
+#[tokio::test]
+async fn read_preview_reports_none_for_an_item_without_a_thumbnail() {
+    let fixture = GraphFixture::start().await;
+    fixture.create_file("", "notes.txt", b"plain text").await;
+    let provider = provider(&fixture).await;
+
+    let preview = provider
+        .read_preview(
+            &entry(root(CONNECTION_A).join("notes.txt").unwrap()),
+            fm_vfs::PreviewRequest::new(512),
+            cancel(),
+        )
+        .await
+        .expect("a missing thumbnail is not an error");
+
+    assert!(preview.is_none());
+    assert!(fixture.transfer_requests().await.is_empty());
+}
+
+#[tokio::test]
+async fn read_preview_reports_not_found_for_a_missing_item_and_is_a_directory_for_the_root() {
+    let fixture = GraphFixture::start().await;
+    let provider = provider(&fixture).await;
+
+    let missing = provider
+        .read_preview(
+            &entry(root(CONNECTION_A).join("gone.jpg").unwrap()),
+            fm_vfs::PreviewRequest::new(512),
+            cancel(),
+        )
+        .await
+        .expect_err("missing item");
+    assert!(matches!(missing, VfsError::NotFound { .. }));
+
+    let directory = provider
+        .read_preview(
+            &entry(root(CONNECTION_A)),
+            fm_vfs::PreviewRequest::new(512),
+            cancel(),
+        )
+        .await
+        .expect_err("root is a folder");
+    assert!(matches!(directory, VfsError::IsADirectory { .. }));
+}
+
+#[tokio::test]
+async fn read_preview_honours_graph_throttling() {
+    let fixture = fixture_with_photo().await;
+    fixture.queue_throttle(429, Some(1)).await;
+    let provider = provider(&fixture).await;
+
+    let start = std::time::Instant::now();
+    let preview = provider
+        .read_preview(&photo_entry(), fm_vfs::PreviewRequest::new(512), cancel())
+        .await
+        .expect("must succeed after Retry-After")
+        .expect("thumbnail present");
+
+    assert_eq!(preview.bytes, JPEG_STUB);
+    assert!(start.elapsed() >= Duration::from_millis(900));
+}
+
+#[tokio::test]
+async fn read_preview_refuses_a_thumbnail_over_the_byte_bound() {
+    let fixture = fixture_with_photo().await;
+    let provider = provider(&fixture).await;
+
+    let error = provider
+        .read_preview(
+            &photo_entry(),
+            fm_vfs::PreviewRequest::new(512).with_max_bytes(8),
+            cancel(),
+        )
+        .await
+        .expect_err("a thumbnail larger than the bound must fail");
+
+    let VfsError::Io { message } = error else {
+        panic!("expected Io, got {error:?}");
+    };
+    assert!(message.contains("too large"), "{message}");
+}
+
+#[tokio::test]
+async fn read_preview_refuses_a_response_that_is_not_an_image() {
+    let fixture = GraphFixture::start().await;
+    fixture.create_file("", "page.jpg", b"x").await;
+    fixture
+        .set_thumbnail("page.jpg", b"<html></html>", "text/html", 10, 10)
+        .await;
+    let provider = provider(&fixture).await;
+
+    let error = provider
+        .read_preview(
+            &entry(root(CONNECTION_A).join("page.jpg").unwrap()),
+            fm_vfs::PreviewRequest::new(512),
+            cancel(),
+        )
+        .await
+        .expect_err("non-image content type");
+
+    assert!(matches!(error, VfsError::Io { .. }));
+}
+
+#[tokio::test]
+async fn read_preview_is_cancellable() {
+    let fixture = fixture_with_photo().await;
+    let provider = provider(&fixture).await;
+    let token = CancellationToken::new();
+    token.cancel();
+
+    let error = provider
+        .read_preview(&photo_entry(), fm_vfs::PreviewRequest::new(512), token)
+        .await
+        .expect_err("cancelled before any request");
+
+    assert!(matches!(error, VfsError::Cancelled));
+    assert!(fixture.requests().await.is_empty());
 }

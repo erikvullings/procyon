@@ -86,7 +86,7 @@ impl ThumbnailService {
             .await
             .map_err(|_| ApplicationError::Internal)?;
 
-        let (source_bytes, kind) = read_source_bytes(providers, location).await?;
+        let (source_bytes, kind) = read_source_bytes(providers, location, size).await?;
 
         let key = ThumbnailCache::cache_key(&source_bytes, size);
         // Image thumbnails keep transparency (as PNG) since the cache was keyed only by content and
@@ -137,6 +137,7 @@ enum SourceKind {
 async fn read_source_bytes(
     providers: &ProviderRegistry,
     location: &Location,
+    size: ThumbnailSize,
 ) -> Result<(Vec<u8>, SourceKind), ApplicationError> {
     let name = location
         .name()
@@ -156,6 +157,18 @@ async fn read_source_bytes(
         extension.ok_or_else(|| map_thumbnail_error(ThumbnailError::UnsupportedFormat))?;
 
     if is_supported_image_extension(&extension) {
+        // A provider that serves reduced copies (OneDrive) saves downloading the whole photo for
+        // one tile (task 0424); it still goes through the same decode, cache and re-encode below.
+        if let Some(preview) = crate::media::preview::provider_preview(
+            providers,
+            location,
+            size.max_dimension(),
+            &CancellationToken::new(),
+        )
+        .await?
+        {
+            return Ok((preview.bytes, SourceKind::Image));
+        }
         Ok((
             read_whole_file(providers, location).await?,
             SourceKind::Image,
@@ -399,7 +412,7 @@ async fn read_first_comic_page(
     read_whole_file(providers, &first_page.location).await
 }
 
-async fn read_whole_file(
+pub(crate) async fn read_whole_file(
     providers: &ProviderRegistry,
     location: &Location,
 ) -> Result<Vec<u8>, ApplicationError> {

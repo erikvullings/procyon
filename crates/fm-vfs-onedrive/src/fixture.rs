@@ -70,6 +70,15 @@ struct Item {
     deleted: bool,
 }
 
+/// A seeded Graph thumbnail for one item (task 0424).
+#[derive(Clone)]
+struct ThumbnailData {
+    bytes: Vec<u8>,
+    content_type: String,
+    width: u32,
+    height: u32,
+}
+
 struct PendingUpload {
     path_key: String,
     received: Vec<u8>,
@@ -87,6 +96,8 @@ struct Store {
     next_id: u64,
     uploads: HashMap<String, PendingUpload>,
     next_upload_id: u64,
+    /// Thumbnails by Graph item id (task 0424); an item without one answers an empty set.
+    thumbnails: HashMap<String, ThumbnailData>,
     /// Statuses to return for the next N Graph-host requests, consumed FIFO
     /// (task 0110's throttling tests).
     throttle_queue: std::collections::VecDeque<(u16, Option<u64>)>,
@@ -305,6 +316,32 @@ impl GraphFixture {
         );
         store.change_log.push(path_key);
         id
+    }
+
+    /// Seeds the thumbnail Graph serves for the file at `path` (task 0424). The Graph response
+    /// names the requested size (`select=c{N}x{N}`, default `large`) and points at the transfer
+    /// listener, like the real preauthenticated thumbnail URL.
+    pub async fn set_thumbnail(
+        &self,
+        path: &str,
+        bytes: &[u8],
+        content_type: &str,
+        width: u32,
+        height: u32,
+    ) {
+        let mut store = self.store.lock().await;
+        let Some(id) = store.items.get(path).map(|item| item.id.clone()) else {
+            return;
+        };
+        store.thumbnails.insert(
+            id,
+            ThumbnailData {
+                bytes: bytes.to_vec(),
+                content_type: content_type.to_owned(),
+                width,
+                height,
+            },
+        );
     }
 
     /// Overrides child ordering for `folder_path` (empty for the root) to
@@ -715,8 +752,37 @@ fn route_graph(
         ("PUT", "/content") => put_content(store, &path_key, body, addrs.transfer),
         ("POST", "/createUploadSession") => create_upload_session(store, &path_key, addrs.transfer),
         ("GET", "/delta") => delta_response(store, &path_key, query, addrs),
+        ("GET", "/thumbnails") => thumbnails_response(store, &path_key, query, addrs.transfer),
         _ => FixtureResponse::empty(400),
     }
+}
+
+/// `GET .../thumbnails?select=<size>`: one thumbnail set whose single size points at the transfer
+/// listener, or an empty collection for an item without a thumbnail (task 0424).
+fn thumbnails_response(
+    store: &Store,
+    path_key: &str,
+    query: &HashMap<String, String>,
+    transfer_addr: SocketAddr,
+) -> FixtureResponse {
+    let Some(item) = store.items.get(path_key).filter(|item| !item.deleted) else {
+        return FixtureResponse::json(404, not_found_body());
+    };
+    let Some(thumbnail) = store.thumbnails.get(&item.id) else {
+        return FixtureResponse::json(200, serde_json::json!({ "value": [] }));
+    };
+    let size = query.get("select").map_or("large", String::as_str);
+    let mut set = serde_json::Map::new();
+    set.insert("id".to_owned(), serde_json::json!("0"));
+    set.insert(
+        size.to_owned(),
+        serde_json::json!({
+            "url": format!("http://{transfer_addr}/thumbnail/{}", percent_encode(&item.id)),
+            "width": thumbnail.width,
+            "height": thumbnail.height,
+        }),
+    );
+    FixtureResponse::json(200, serde_json::json!({ "value": [set] }))
 }
 
 fn route_by_item_id(
@@ -1125,6 +1191,13 @@ async fn serve_transfer(
             &store_guard,
             &percent_decode(id),
             request.headers.get("range"),
+        )
+    } else if let Some(id) = path_only.strip_prefix("/thumbnail/") {
+        store_guard.thumbnails.get(&percent_decode(id)).map_or_else(
+            || FixtureResponse::empty(404),
+            |thumbnail| {
+                FixtureResponse::bytes(200, &thumbnail.content_type, thumbnail.bytes.clone())
+            },
         )
     } else if let Some(session_id) = path_only.strip_prefix("/upload-sessions/") {
         upload_chunk_response(&mut store_guard, session_id, &request)

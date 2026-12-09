@@ -6,9 +6,9 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     AttributeChange, AttributeSnapshot, AttributeSupport, ChangeTracking, CopyCommitOptions,
-    DirectoryPage, EntryRef, ListOptions, ProviderCapabilities, ProviderChangeStream,
-    ProviderReadStream, ProviderWriteStream, RemoveOptions, RemoveReport, TransferCapabilities,
-    TransferEndpoint, VfsError, WriteOptions,
+    DirectoryPage, EntryRef, ListOptions, PreviewRequest, ProviderCapabilities,
+    ProviderChangeStream, ProviderPreview, ProviderReadStream, ProviderWriteStream, RemoveOptions,
+    RemoveReport, TransferCapabilities, TransferEndpoint, VfsError, WriteOptions,
 };
 
 /// Provider-neutral asynchronous filesystem interface.
@@ -221,6 +221,25 @@ pub trait FileSystemProvider: Send + Sync {
         let _ = (entry, offset, length, cancellation);
         Err(VfsError::UnsupportedCapability {
             capability: ProviderCapabilities::RANDOM_ACCESS,
+        })
+    }
+
+    /// Returns a downscaled copy of an image without reading the original (task 0424), held in
+    /// memory and bounded by `request`.
+    ///
+    /// `Ok(None)` means this item has no reduced copy (the caller falls back to reading and
+    /// downscaling the bytes itself). Providers that set
+    /// [`ProviderCapabilities::NATIVE_PREVIEW`] override this; the default reports that
+    /// capability as unsupported.
+    async fn read_preview(
+        &self,
+        entry: &EntryRef,
+        request: PreviewRequest,
+        cancellation: CancellationToken,
+    ) -> Result<Option<ProviderPreview>, VfsError> {
+        let _ = (entry, request, cancellation);
+        Err(VfsError::UnsupportedCapability {
+            capability: ProviderCapabilities::NATIVE_PREVIEW,
         })
     }
 

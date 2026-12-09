@@ -31,8 +31,9 @@ use async_trait::async_trait;
 use fm_domain::{EntryId, EntryMetadata, EntrySummary, Location, ProviderId};
 use fm_vfs::{
     ChangeTracking, CopyCommitOptions, DirectoryPage, EntryRef, FileSystemProvider, ListOptions,
-    ProviderCapabilities, ProviderChangeStream, ProviderReadStream, ProviderWriteStream,
-    RemoveOptions, TransferCapabilities, TransferEndpoint, VfsError, WriteOptions,
+    PreviewRequest, ProviderCapabilities, ProviderChangeStream, ProviderPreview,
+    ProviderReadStream, ProviderWriteStream, RemoveOptions, TransferCapabilities, TransferEndpoint,
+    VfsError, WriteOptions,
 };
 use reqwest::header::AUTHORIZATION;
 use tokio_util::io::StreamReader;
@@ -162,6 +163,7 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
             | ProviderCapabilities::TRASH
             | ProviderCapabilities::WATCH
             | ProviderCapabilities::RANDOM_ACCESS
+            | ProviderCapabilities::NATIVE_PREVIEW
     }
 
     /// Task 0108. The endpoint identifies the concrete connection - two
@@ -544,6 +546,28 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         use futures::TryStreamExt;
         let stream = response.bytes_stream().map_err(std::io::Error::other);
         Ok(Box::pin(StreamReader::new(stream)))
+    }
+
+    /// A Microsoft Graph thumbnail of the requested size (task 0424): the original is never
+    /// downloaded. `Ok(None)` when Graph has no thumbnail for the item.
+    async fn read_preview(
+        &self,
+        entry: &EntryRef,
+        request: PreviewRequest,
+        cancellation: CancellationToken,
+    ) -> Result<Option<ProviderPreview>, VfsError> {
+        cancelled(&cancellation)?;
+        let parsed = Parsed::parse(&entry.location)?;
+        let token = self.token_for(&parsed.connection_id).await?;
+        crate::preview::read_preview(
+            &self.http,
+            &self.config,
+            &token,
+            &entry.location,
+            request,
+            &cancellation,
+        )
+        .await
     }
 
     async fn open_write(

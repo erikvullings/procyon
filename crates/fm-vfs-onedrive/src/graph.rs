@@ -393,6 +393,12 @@ impl Parsed {
         format!("me/drive/{}/content", self.item_address())
     }
 
+    /// Relative path for the item's thumbnail sets (task 0424). Callers must not invoke this for
+    /// the drive root.
+    pub(crate) fn thumbnails_relative_path(&self) -> String {
+        format!("me/drive/{}/thumbnails", self.item_address())
+    }
+
     /// Relative path for creating a resumable upload session.
     pub(crate) fn create_upload_session_relative_path(&self) -> String {
         format!("me/drive/{}/createUploadSession", self.item_address())
@@ -622,6 +628,10 @@ mod tests {
         assert_eq!(
             parsed_nested.content_relative_path(),
             "me/drive/root:/Documents/My%20Report.pdf:/content"
+        );
+        assert_eq!(
+            parsed_nested.thumbnails_relative_path(),
+            "me/drive/root:/Documents/My%20Report.pdf:/thumbnails"
         );
         assert_eq!(
             parsed_nested.create_upload_session_relative_path(),

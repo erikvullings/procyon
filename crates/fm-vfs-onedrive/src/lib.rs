@@ -41,6 +41,7 @@
 mod delta;
 pub mod fixture;
 mod graph;
+mod preview;
 mod provider;
 mod resolver;
 mod upload;

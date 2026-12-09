@@ -10,6 +10,7 @@ pub(crate) mod image_metadata_edit;
 pub(crate) mod map_tiles;
 pub mod media_stream;
 pub(crate) mod pptx_preview;
+pub(crate) mod preview;
 pub(crate) mod sqlite_view;
 pub(crate) mod structured_view;
 pub(crate) mod thumbnails;

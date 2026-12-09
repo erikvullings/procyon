@@ -11,6 +11,7 @@ mod change_tracking;
 mod content;
 mod error;
 mod location_validation;
+mod preview;
 mod provider;
 mod registry;
 mod transfer;
@@ -26,6 +27,7 @@ pub use content::{
 };
 pub use error::VfsError;
 pub use location_validation::validate_connection_location;
+pub use preview::{DEFAULT_PREVIEW_MAX_BYTES, MAX_PREVIEW_EDGE, PreviewRequest, ProviderPreview};
 pub use provider::FileSystemProvider;
 pub use registry::ProviderRegistry;
 pub use transfer::{TransferCapabilities, TransferEndpoint};
