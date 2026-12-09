@@ -1218,6 +1218,17 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
     approval: FileApproval,
     decision: FileApprovalDecision,
   ): void {
+    if (decision === 'dontSuggest') {
+      // An action beside the answer: the card stays, without the offer, until the person decides.
+      if (panel?.status === 'file' && panel.approval.id === approval.id) {
+        panel = { ...panel, approval: { ...panel.approval, proposal: null } };
+      }
+      void currentAttrs?.agentFiles
+        ?.decideFileApproval({ id: approval.id, owner: live.assistSession, decision })
+        .catch(() => undefined);
+      m.redraw();
+      return;
+    }
     panel = { status: 'busy', tabKey: live.key };
     void currentAttrs?.agentFiles
       ?.decideFileApproval({ id: approval.id, owner: live.assistSession, decision })

@@ -2,7 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import type { ChatTabEntry } from '../features/chat/chat-tab-state';
 import { t } from '../i18n';
-import type { ChatReplyEvent, ChatReplyRequest, WorkspaceProjection } from '../models';
+import type {
+  ChatReplyEvent,
+  ChatReplyRequest,
+  FileApproval,
+  FileApprovalAnswer,
+  WorkspaceProjection,
+} from '../models';
 import { createInitialAppState } from '../state';
 import { createChatWiring } from './chat-wiring';
 import { setUi } from './panels';
@@ -136,6 +142,64 @@ describe('chat wiring', () => {
     expect(entry.approvals).toBeUndefined();
     expect(entry.changes?.map((change) => change.path)).toEqual(['notes.md']);
     expect(entry.messages.at(-1)?.content).toBe('Changed it.');
+  });
+
+  it('keeps the approval open when the person only asks not to see the rule again', async () => {
+    const decide = vi.fn((_answer: FileApprovalAnswer) => Promise.resolve(true));
+    let entryRef: ChatTabEntry | undefined;
+    let afterAction: FileApproval[] | undefined;
+    let wiringRef: ReturnType<typeof createChatWiring> | undefined;
+    const client = {
+      streamChatReply: vi.fn(
+        (_request: ChatReplyRequest, onEvent: (event: ChatReplyEvent) => void) => {
+          onEvent({
+            type: 'approval',
+            approval: {
+              id: 'a1',
+              kind: 'toolCall',
+              path: 'exec',
+              diff: '{}',
+              added: 0,
+              removed: 0,
+              bytes: 2,
+              proposal: { tool: 'exec', pattern: 'git status*', subject: 'git status' },
+            },
+          });
+          wiringRef?.approve(
+            client as unknown as FileManagerClient,
+            'left:t1',
+            'a1',
+            'dontSuggest',
+          );
+          afterAction = entryRef?.approvals;
+          wiringRef?.approve(
+            client as unknown as FileManagerClient,
+            'left:t1',
+            'a1',
+            'thisQuestion',
+          );
+          onEvent({ type: 'done', text: 'Ok.' });
+          return Promise.resolve();
+        },
+      ),
+      decideFileApproval: decide,
+      listChatConversations: vi.fn(() => Promise.resolve([])),
+    };
+    const { shell, entry } = fakeShell(client);
+    entryRef = entry;
+    wiringRef = createChatWiring(shell, { replaceWorkspace: vi.fn() });
+
+    await wiringRef.send(client as unknown as FileManagerClient, entry.key, 'Look');
+
+    // The card stayed, without the offer, and the call was not decided by the action.
+    expect(afterAction?.map((approval) => [approval.id, approval.proposal])).toEqual([
+      ['a1', null],
+    ]);
+    expect(decide.mock.calls.map(([answer]) => answer.decision)).toEqual([
+      'dontSuggest',
+      'thisQuestion',
+    ]);
+    expect(entry.approvals).toBeUndefined();
   });
 
   it('shows what a long tool call reports until the next event, and never saves it', async () => {

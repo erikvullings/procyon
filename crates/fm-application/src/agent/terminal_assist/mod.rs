@@ -2760,6 +2760,67 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn dont_suggest_again_suppresses_the_rule_and_leaves_the_question_open() {
+        const PWD: &str =
+            r#"TOOL {"tool":"exec","command":"pwd","explanation":"Shows the folder."}"#;
+        let dir = tempfile::tempdir().unwrap();
+        let store_dir = tempfile::tempdir().unwrap();
+        let store = crate::agent::learned_rules::LearnedRules::in_directory(store_dir.path());
+        let sink = RuleSink::default();
+        let more = |flag: &str| PWD.replace("\"pwd\"", &format!("\"pwd {flag}\""));
+        let fake = scripted(&[
+            PWD,
+            &more("-L"),
+            &more("-P"),
+            &more("-L -P"),
+            &more("-P -L"),
+            "Done.",
+        ]);
+        let sessions = Sessions::default();
+        let providers = local_providers();
+        let terminal = TerminalHost {
+            permissions: commands_allowed(fm_settings::AgentPermissionMode::Ask),
+            learned: Some(crate::agent::learned_rules::LearningTooling {
+                store: &store,
+                sink: &sink,
+                threshold: 3,
+            }),
+            ..host(&providers, &sessions, None)
+        };
+        let mut shown = Vec::new();
+        let mut still_open = Vec::new();
+        super::reply_streaming(
+            &fake,
+            &terminal,
+            ask_request("t", "look", dir.path()),
+            &mut |event| {
+                if let TerminalAssistEventDto::Approval { approval } = &event {
+                    shown.push(approval.proposal.clone());
+                    let owner = ApprovalOwner::new("t");
+                    if approval.proposal.is_some() {
+                        // The action alone decides nothing: the question can still be answered.
+                        assert!(approvals().decide(
+                            &approval.id,
+                            &owner,
+                            FileApprovalDecisionDto::DontSuggest
+                        ));
+                        still_open.push(true);
+                    }
+                    assert!(approvals().decide(&approval.id, &owner, YES));
+                }
+            },
+        )
+        .await
+        .unwrap();
+        // Offered on the fourth call; the suppression keeps it off the fifth; no rule was added.
+        assert_eq!(shown.len(), 5);
+        assert!(shown[3].is_some());
+        assert!(shown[4].is_none());
+        assert_eq!(still_open, [true]);
+        assert!(sink.0.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
     async fn exec_is_not_offered_unless_turned_on_and_plan_mode_refuses_it() {
         let dir = tempfile::tempdir().unwrap();
         let replies = [EXEC_EXIT_7, "Ok."];

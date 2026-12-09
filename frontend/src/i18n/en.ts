@@ -1912,7 +1912,7 @@ export const en = {
     arguments: 'Arguments',
     decline: 'Decline',
     alwaysAllow: 'Approve and always allow {rule}',
-    dontSuggest: "Approve, don't suggest this rule again",
+    dontSuggest: "Don't suggest this rule again",
   },
   chat: {
     interrupted: 'The reply was interrupted. Retry to ask again.',

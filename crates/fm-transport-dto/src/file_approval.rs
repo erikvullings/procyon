@@ -67,8 +67,8 @@ pub enum FileApprovalDecisionDto {
     /// Write it like [`ThisQuestion`](Self::ThisQuestion), and add the offered rule to the
     /// permission settings as an `allow` rule (task 0409).
     AlwaysAllow,
-    /// Write it like [`ThisQuestion`](Self::ThisQuestion), and never offer this rule again (task
-    /// 0409).
+    /// Never offer the proposed rule again (task 0409). An action beside the answer, not an
+    /// answer: the question stays open until the person approves or declines.
     DontSuggest,
     /// Write nothing; the assistant stops.
     Decline,

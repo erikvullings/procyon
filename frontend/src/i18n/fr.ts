@@ -1540,7 +1540,7 @@ export const fr = {
     arguments: 'Arguments',
     decline: 'Refuser',
     alwaysAllow: 'Approuver et toujours autoriser {rule}',
-    dontSuggest: 'Approuver, ne plus proposer cette règle',
+    dontSuggest: 'Ne plus proposer cette règle',
   },
   chat: {
     interrupted: 'La réponse a été interrompue. Réessayez pour redemander.',

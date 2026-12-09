@@ -1,6 +1,6 @@
 # 0409 Propose permission rules from repeated approvals
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, agent, frontend, settings
 Depends on: none
@@ -60,3 +60,43 @@ The harness never adds or widens a rule by itself.
   hole in `Policy::decide`): a patterned `allow` rule now covers a call only when it matches *every*
   subject, and never an `Execute` subject containing shell syntax (`SHELL_SYNTAX`). `deny`/`ask` keep
   any-subject matching. Test: `a_patterned_allow_rule_never_covers_a_chained_command_or_a_partial_call`.
+- 2026-12-09 claude (audit): audited every criterion against the code; fixed two gaps.
+  - Audit (criterion -> result): generalisation fn `policy.rs` `generalize_call` + table tests in
+    `policy/tests.rs` (exec, file, MCP, forbidden) -> met; deny/ask conflict drop
+    (`conflicts_with_rules`, `Learning::candidate`) -> met; effects veto -> met with documented
+    deviation (below); counts persisted, reset on a covered denial, threshold setting default 3
+    (`DEFAULT_RULE_SUGGESTION_THRESHOLD`), proposal on the next approval at the threshold
+    (`learned_rules.rs` + tests) -> met; third choice in chat and terminal (`proposalButtons` in
+    `file-approval-card.ts` and `terminal-drawer.ts`) -> met; "don't suggest again" -> FIXED (was
+    approve-and-suppress); terminal `/permissions` lists all rules, marks learned, removes learned
+    -> met; accept writes a `learned` allow rule via the settings store (`Settings` is what
+    `settings_mapping.rs` serialises; mapping carries `learned` and the threshold) and applies from
+    the next call of the same request (`Learning::accepted_covers`) -> met, now with a service test;
+    tests: HTTP/Tauri adapter parity for the approval answer -> was MISSING, added; lint/tests/
+    `api:export`+`api:generate` -> clean.
+  - Effects veto decision: 0364's classifier (`effectsOf`, `command-effects.ts`) exists only in
+    TypeScript; the backend `command_details.rs` only reads script files for the description and
+    does no classification. Per 0364 ("no second parser") it is not ported. The veto is applied in
+    `offeredProposal`, the one function both the chat card and the terminal card use, so no surface
+    shows a vetoed exec proposal. The backend keeps its conservative denylist (`BROAD_COMMANDS`,
+    shell syntax) at offer time and now also refuses to accept: `Learning::approved` writes a rule
+    only when it equals the one the backend itself would offer for that call right now (a forged,
+    stale, suppressed or denylisted proposal adds no rule). The wire answer never carries a rule.
+  - Fixed "don't suggest again" (old limit 4): it is an action, not an approval. Backend
+    `ApprovalBroker::decide` passes `dontSuggest` to the waiting call without closing the question
+    (mpsc instead of oneshot; `Waiter::answer` takes a callback), `Approver::ask` stores the
+    suppression and keeps waiting for approve/decline; `Learning::suppress` replaces
+    `Accept::DontSuggest`. Chat (`chat-wiring.ts approve`) and terminal (`answerFile`) keep the
+    card open without the offer. Label now "Don't suggest this rule again" in all 8 locales.
+    Status header was `open` while the notes said in_progress; now `done`.
+  - New tests: `cargo nextest run -p fm-application approvals:: learned_rules the_fourth dont_suggest
+    an_accepted` (broker keeps question open; forged/suppressed accept adds no rule; terminal e2e:
+    offer on 4th call, suppression keeps it off the 5th, no rule written; service sink writes a
+    learned allow rule, threshold default 3); `pnpm --dir frontend exec vitest run
+    src/app/chat-wiring.test.ts src/features/terminal/terminal-drawer.test.ts
+    src/api/client/file-approval-parity.test.ts`.
+  - Remaining limits: (1) effects veto is frontend-only by design (above); a backend-only client
+    (headless, other UIs) relies on the denylist and the person reading the rule. (2) file proposals
+    cover `edit_file`/`multi_edit`/`write_file`; interrupt-style tools are not covered. (3) the
+    Rust parity coverage is the shared serde form test in `fm-transport-dto/src/file_approval.rs`;
+    both handlers take the same DTO and call the same service method.

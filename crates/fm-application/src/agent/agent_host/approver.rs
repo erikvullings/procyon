@@ -84,7 +84,14 @@ impl<'a> Approver<'a> {
         approval.proposal.clone_from(&offered);
         ctx.announce(approval);
         // A request that ended while waiting (a closed tab, a dropped connection) never answers.
-        let decision = tokio::time::timeout(APPROVAL_TIMEOUT, waiter.answer())
+        // "Don't suggest again" is an action beside the answer: it stores the suppression and the
+        // question stays open.
+        let suppress = || {
+            if let (Some(learning), Some(offered)) = (&self.learning, &offered) {
+                learning.suppress(offered);
+            }
+        };
+        let decision = tokio::time::timeout(APPROVAL_TIMEOUT, waiter.answer(suppress))
             .await
             .unwrap_or(FileApprovalDecisionDto::Decline);
         if decision == FileApprovalDecisionDto::Decline {
@@ -97,7 +104,6 @@ impl<'a> Approver<'a> {
         if let Some(learning) = &self.learning {
             let accept = match decision {
                 FileApprovalDecisionDto::AlwaysAllow => Accept::Always,
-                FileApprovalDecisionDto::DontSuggest => Accept::DontSuggest,
                 _ => Accept::Once,
             };
             learning.approved(call, offered.as_ref(), accept);

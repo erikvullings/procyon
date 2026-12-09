@@ -239,9 +239,43 @@ fn dont_suggest_stores_a_suppression_and_adds_no_rule() {
         subjects: &status,
     };
     let offered = learning.proposal(call).unwrap();
-    learning.approved(call, Some(&offered), Accept::DontSuggest);
+    learning.suppress(&offered);
     assert!(sink.0.lock().unwrap().is_empty());
     assert!(learning.proposal(call).is_none());
+}
+
+#[test]
+fn an_accepted_rule_must_be_the_one_offered_for_the_call() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = LearnedRules::in_directory(dir.path());
+    let sink = Sink::default();
+    let learning = learning(&store, &sink, 1, Vec::new());
+    let call_subjects = subjects(&["rm -rf build"]);
+    let call = Call {
+        tool: "exec",
+        subjects: &call_subjects,
+    };
+    // A forged or stale proposal for a command the generalisation refuses adds no rule.
+    let forged = RuleProposal {
+        rule: rule("exec", Some("rm*"), Permission::Allow),
+        subject: Some("rm -rf build".to_owned()),
+    };
+    learning.approved(call, Some(&forged), Accept::Always);
+    // Nor does "always" without any offer.
+    learning.approved(call, None, Accept::Always);
+    assert!(sink.0.lock().unwrap().is_empty());
+    assert!(!learning.accepted_covers(call));
+    // A suppressed rule can no longer be accepted either.
+    let status = subjects(&["git status"]);
+    approve_n(&learning, "exec", &status, 1);
+    let status_call = Call {
+        tool: "exec",
+        subjects: &status,
+    };
+    let offered = learning.proposal(status_call).unwrap();
+    learning.suppress(&offered);
+    learning.approved(status_call, Some(&offered), Accept::Always);
+    assert!(sink.0.lock().unwrap().is_empty());
 }
 
 #[test]

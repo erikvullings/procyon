@@ -694,7 +694,7 @@ A/B evaluation (0411) gates learned changes when live scoring is not enough. 040
 independent of 0408.
 
 - [ ] 0408 Agent tool friction statistics *(backend, agent, cli, medium — content-free per-call signals from the loop, aggregated per tool and model; `fm-cli agent stats`)*
-- [ ] 0409 Propose permission rules from repeated approvals *(backend, agent, frontend, settings, medium — "approve and always allow `git status*`" after N approvals; never widens rules by itself)*
+- [x] 0409 Propose permission rules from repeated approvals *(backend, agent, frontend, settings, medium — "approve and always allow `git status*`" after N approvals; never widens rules by itself)*
 - [x] 0410 Lessons store: learn from recoveries, scored by outcome *(backend, agent, frontend, semantic, medium — one-line lessons as notes, opt-in, budgeted injection, retired when they don't help; needs 0408)*
 - [ ] 0411 Offline A/B evaluation with replayed tool results *(backend, agent, low — live model against a recorded world; "keep if not worse" for prompts, descriptions, skills, lessons; needs 0366)*
 - [ ] 0423 Tool dialects: present tools in the names a model was trained on *(backend, agent, settings, low — per-profile renames of the same tools, probed from unknown names in friction stats, adopted only when 0411 says not worse; needs 0408, 0411)*

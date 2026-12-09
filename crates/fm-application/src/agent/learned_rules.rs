@@ -256,10 +256,19 @@ impl<'a> Learning<'a> {
         })
     }
 
-    /// The person approved `call`: counts it, or accepts or suppresses the offered rule.
+    /// The person asked not to be offered `offered` again. It does not decide the call.
+    pub(crate) fn suppress(&self, offered: &RuleProposal) {
+        self.tooling.store.suppress(&rule_key(&offered.rule));
+    }
+
+    /// The person approved `call`: counts it, or accepts the offered rule. A rule is accepted only
+    /// when it is the one this backend would offer for `call` right now (never one the answer
+    /// merely names), so a command the generalisation refuses can never become a rule.
     pub(crate) fn approved(&self, call: Call<'_>, offered: Option<&RuleProposal>, accept: Accept) {
         match (accept, offered) {
-            (Accept::Always, Some(offered)) => {
+            (Accept::Always, Some(offered))
+                if self.candidate(call).as_ref() == Some(&offered.rule) =>
+            {
                 if self.tooling.sink.accept(&offered.rule) {
                     self.tooling.store.forget(&rule_key(&offered.rule));
                     self.accepted
@@ -267,9 +276,6 @@ impl<'a> Learning<'a> {
                         .unwrap_or_else(PoisonError::into_inner)
                         .push(offered.rule.clone());
                 }
-            }
-            (Accept::DontSuggest, Some(offered)) => {
-                self.tooling.store.suppress(&rule_key(&offered.rule));
             }
             _ => {
                 if let Some(candidate) = self.candidate(call) {
@@ -294,8 +300,6 @@ pub(crate) enum Accept {
     Once,
     /// A yes, and add the offered rule.
     Always,
-    /// A yes, and never offer the rule again.
-    DontSuggest,
 }
 
 #[cfg(test)]

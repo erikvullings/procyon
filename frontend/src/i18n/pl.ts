@@ -1532,7 +1532,7 @@ export const pl = {
     arguments: 'Argumenty',
     decline: 'Odrzuć',
     alwaysAllow: 'Zatwierdź i zawsze zezwalaj: {rule}',
-    dontSuggest: 'Zatwierdź, nie proponuj już tej reguły',
+    dontSuggest: 'Nie proponuj już tej reguły',
   },
   chat: {
     interrupted: 'Odpowiedź została przerwana. Spróbuj ponownie, aby zapytać jeszcze raz.',

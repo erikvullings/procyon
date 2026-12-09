@@ -1533,7 +1533,7 @@ export const it = {
     arguments: 'Argomenti',
     decline: 'Rifiuta',
     alwaysAllow: 'Approva e consenti sempre {rule}',
-    dontSuggest: 'Approva, non riproporre questa regola',
+    dontSuggest: 'Non riproporre questa regola',
   },
   chat: {
     interrupted: 'La risposta è stata interrotta. Riprova per chiedere di nuovo.',

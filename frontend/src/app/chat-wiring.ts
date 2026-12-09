@@ -607,6 +607,15 @@ export function createChatWiring(shellState: ShellState, core: ChatCore) {
     const owner = entry.pendingRequestId;
     if (owner === undefined) return;
     const asked = entry.approvals?.find((approval) => approval.id === id);
+    if (decision === 'dontSuggest') {
+      // An action beside the answer: the card stays without the offer until the person decides.
+      entry.approvals = entry.approvals?.map((approval) =>
+        approval.id === id ? { ...approval, proposal: null } : approval,
+      );
+      m.redraw();
+      void client.decideFileApproval({ id, owner, decision }).catch(() => undefined);
+      return;
+    }
     entry.approvals = entry.approvals?.filter((approval) => approval.id !== id);
     m.redraw();
     // A failed call leaves the reply waiting, so the card comes back; a `false` answer means the

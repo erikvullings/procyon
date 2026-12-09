@@ -1943,7 +1943,7 @@ export const nl = {
     arguments: 'Argumenten',
     decline: 'Weigeren',
     alwaysAllow: 'Goedkeuren en altijd toestaan: {rule}',
-    dontSuggest: 'Goedkeuren, deze regel niet meer voorstellen',
+    dontSuggest: 'Deze regel niet meer voorstellen',
   },
   chat: {
     interrupted: 'Het antwoord is onderbroken. Probeer opnieuw om het nogmaals te vragen.',

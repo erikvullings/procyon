@@ -1551,7 +1551,7 @@ export const de = {
     arguments: 'Argumente',
     decline: 'Ablehnen',
     alwaysAllow: 'Freigeben und immer erlauben: {rule}',
-    dontSuggest: 'Freigeben, diese Regel nicht mehr vorschlagen',
+    dontSuggest: 'Diese Regel nicht mehr vorschlagen',
   },
   chat: {
     interrupted: 'Die Antwort wurde unterbrochen. Mit „Erneut versuchen“ erneut fragen.',

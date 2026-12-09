@@ -1536,7 +1536,7 @@ export const pt = {
     arguments: 'Argumentos',
     decline: 'Recusar',
     alwaysAllow: 'Aprovar e permitir sempre {rule}',
-    dontSuggest: 'Aprovar, não voltar a sugerir esta regra',
+    dontSuggest: 'Não voltar a sugerir esta regra',
   },
   chat: {
     interrupted: 'A resposta foi interrompida. Tente novamente para perguntar outra vez.',

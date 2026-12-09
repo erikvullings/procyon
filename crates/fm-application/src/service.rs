@@ -691,6 +691,42 @@ mod tests {
         );
     }
 
+    #[test]
+    fn an_accepted_learned_rule_is_saved_as_a_marked_allow_rule_the_next_call_sees() {
+        use crate::agent::learned_rules::RuleSink;
+        use fm_agent::{Permission, PermissionRule};
+
+        let (_root, service) = service();
+        // The threshold ships at three approvals.
+        assert_eq!(
+            service
+                .get_settings()
+                .agent_permissions
+                .rule_suggestion_threshold,
+            3
+        );
+        let allow = PermissionRule {
+            tool: "exec".to_owned(),
+            pattern: Some("git status*".to_owned()),
+            permission: Permission::Allow,
+        };
+        assert!(service.accept(&allow));
+        // Accepting twice adds nothing; a rule that is not an `allow` is never written.
+        assert!(service.accept(&allow));
+        assert!(!service.accept(&PermissionRule {
+            permission: Permission::Deny,
+            ..allow.clone()
+        }));
+        let saved = service.get_settings().agent_permissions.rules;
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].pattern.as_deref(), Some("git status*"));
+        assert!(saved[0].learned);
+        // The settings a request reads for its policy include the rule from now on.
+        let rules = service.agent_permissions().rules;
+        assert_eq!(rules.len(), 1);
+        assert!(rules[0].learned);
+    }
+
     fn server_with_secret(secret: uuid::Uuid) -> fm_transport_dto::McpServerSettingsDto {
         fm_transport_dto::McpServerSettingsDto {
             name: "notes".to_owned(),

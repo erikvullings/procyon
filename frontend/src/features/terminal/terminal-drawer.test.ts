@@ -2137,6 +2137,52 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
     await vi.waitFor(() => expect(button('Decline')).toBeUndefined());
   });
 
+  it('keeps the card open after "don\'t suggest again" and still asks for the decision', async () => {
+    const offered: FileApproval = {
+      ...newFile,
+      id: 'p1',
+      kind: 'edit',
+      path: 'src/a.ts',
+      proposal: { tool: 'edit_file', pattern: 'src/*', subject: 'src/a.ts' },
+    };
+    // The request stays running until the person decides (the action alone must not end it).
+    let decided: () => void = () => undefined;
+    const decision = new Promise<void>((resolve) => {
+      decided = resolve;
+    });
+    assist.mockImplementationOnce(async (_request, onEvent) => {
+      onEvent?.({ kind: 'approval', approval: offered });
+      await decision;
+      return { text: 'Done.' };
+    });
+    await mount();
+    ask('# fix it');
+
+    await vi.waitFor(() => expect(button("Don't suggest this rule again")).toBeDefined());
+    expect(button('Approve and always allow src/*')).toBeDefined();
+    button("Don't suggest this rule again")?.click();
+    await vi.waitFor(() =>
+      expect(decideFileApproval).toHaveBeenCalledWith({
+        id: 'p1',
+        owner: expect.any(String),
+        decision: 'dontSuggest',
+      }),
+    );
+    // Nothing was decided: the card is still there, without the offer.
+    await vi.waitFor(() => expect(button("Don't suggest this rule again")).toBeUndefined());
+    expect(button('Allow')).toBeDefined();
+    expect(button('Decline')).toBeDefined();
+    expect(decideFileApproval).toHaveBeenCalledOnce();
+    button('Allow')?.click();
+    decided();
+    await vi.waitFor(() => expect(decideFileApproval).toHaveBeenCalledTimes(2));
+    expect(decideFileApproval).toHaveBeenLastCalledWith({
+      id: 'p1',
+      owner: expect.any(String),
+      decision: 'thisQuestion',
+    });
+  });
+
   it('shows a proposed edit as a diff and sends the answer back', async () => {
     askingFor({
       id: 'e1',
