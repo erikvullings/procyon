@@ -6,6 +6,7 @@ pub(crate) mod reduced;
 pub(crate) mod scan;
 pub(crate) mod stage;
 pub(crate) mod store;
+pub(crate) mod vectors;
 
 #[cfg(test)]
 pub(crate) mod test_support;

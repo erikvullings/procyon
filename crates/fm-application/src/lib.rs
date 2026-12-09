@@ -41,7 +41,7 @@ pub use agent::model_thinking;
 pub use media::media_stream;
 pub use photos::job::{
     PhotoAnnotationService, PhotoConsent, PhotoFailure, PhotoJobConfig, PhotoJobProgress,
-    PhotoJobStatus, PolicyConsent, UnavailableStage, estimate_throughput,
+    PhotoJobStatus, PolicyConsent, StageTiming, UnavailableStage, estimate_throughput,
 };
 pub use photos::model::{
     FieldSource, GeneratedFields, PhotoChangeKey, PhotoField, PhotoRecord, Sourced,
@@ -54,8 +54,14 @@ pub use photos::stage::{
     AnnotationStage, EMBEDDED_XMP_HEADER_BYTES, ImportXmpStage, PhotoTarget, StageContext,
     StageError, StageOutput,
 };
+pub use photos::store::vector_id as photo_vector_id;
 pub use photos::store::{
     Observation, PHOTO_INDEX_DIRECTORY, PhotoAnnotationStore, PhotoStoreError, XMP_IMPORT_STAGE,
+};
+pub use photos::vectors::{
+    EMBEDDING_EDGE, IMAGE_EMBEDDING_STAGE, ImageEmbeddingStage, MAX_SEARCH_RESULTS,
+    PhotoExclusionCleanup, PhotoSearchHit, PhotoVectorBackend, PhotoVectorError,
+    PhotoVectorService, REASON_NEEDS_GEMMA_IMAGE_LIBRARY, SemanticPhotoVectors,
 };
 pub use semantic_host::semantic_component_mapping;
 pub use semantic_host::semantic_indexing_policy::SemanticIndexingPolicy;

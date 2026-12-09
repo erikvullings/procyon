@@ -46,6 +46,9 @@ pub mod knowledge_retrieval;
 mod pdf_render_child;
 #[cfg(feature = "experimental-large-pdf")]
 pub mod pdf_text_child;
+pub mod photo_ipc;
+#[cfg(feature = "zvec")]
+pub mod photo_vectors;
 pub mod rag_retrieval;
 pub mod representative_selection;
 pub mod semantic_search;
@@ -2465,6 +2468,45 @@ impl WorkerClient {
         }
     }
 
+    /// Runs one photo-vector operation (task 0425) for `scope`.
+    ///
+    /// # Errors
+    ///
+    /// A typed failure when the worker lacks the capability (an E5 library cannot embed images)
+    /// or the request failed.
+    pub async fn photo_vectors(
+        &self,
+        scope: IngestionScope,
+        operation: v1::photo_vector_request::Operation,
+    ) -> Result<v1::photo_vector_response::Result, ClientError> {
+        let capability = v1::Capability::PhotoVectors;
+        if !self.supports(capability) {
+            return Err(ClientError::CapabilityUnavailable { capability });
+        }
+        let payload = self
+            .unary(v1::client_frame::Payload::PhotoVectors(
+                v1::PhotoVectorRequest {
+                    session: Some(self.session.clone()),
+                    scope: Some(v1::ResourceScope {
+                        tenant_id: scope.tenant_id,
+                        library_id: scope.library_id,
+                    }),
+                    request_id: format!(
+                        "photo-vectors-{}",
+                        self.inner.next_id.fetch_add(1, Ordering::Relaxed)
+                    ),
+                    operation: Some(operation),
+                },
+            ))
+            .await?;
+        match payload {
+            v1::server_frame::Payload::PhotoVectors(response) => {
+                response.result.ok_or(ClientError::UnexpectedResponse)
+            }
+            _ => Err(ClientError::UnexpectedResponse),
+        }
+    }
+
     /// Executes one corpus-theme operation over the authenticated channel.
     ///
     /// The caller owns authorization: the scope already lists the exact
@@ -3084,6 +3126,10 @@ impl WorkerClient {
                 session: self.session.clone(),
                 request_id: request.request_id.clone(),
             }),
+            v1::client_frame::Payload::PhotoVectors(request) => Some(PendingCancellation {
+                session: self.session.clone(),
+                request_id: request.request_id.clone(),
+            }),
             _ => None,
         };
         let (mut receiver, mut pending_request) = self.register(correlation_id, cancellation);
@@ -3314,6 +3360,7 @@ fn all_capabilities() -> Vec<i32> {
         v1::Capability::KnowledgeSearch,
         v1::Capability::CorpusThemes,
         v1::Capability::TextEmbeddings,
+        v1::Capability::PhotoVectors,
     ]
     .into_iter()
     .map(i32::from)
@@ -3380,6 +3427,7 @@ impl TextEmbeddingBackend {
 
 struct RuntimeState {
     text_embedding_backend: Option<Arc<TextEmbeddingBackend>>,
+    photo_backend: Option<Arc<dyn photo_ipc::WorkerPhotoBackend>>,
     config: WorkerConfig,
     draining: AtomicBool,
     shutdown: CancellationToken,
@@ -3648,6 +3696,7 @@ impl WorkerServer {
         Self {
             state: Arc::new(RuntimeState {
                 text_embedding_backend: None,
+                photo_backend: None,
                 config,
                 draining: AtomicBool::new(false),
                 shutdown: CancellationToken::new(),
@@ -3692,6 +3741,15 @@ impl WorkerServer {
             queries,
             passages,
         }));
+        self
+    }
+
+    /// Serves photo-vector operations (task 0425) from `backend`.
+    #[must_use]
+    pub fn with_photo_vectors(mut self, backend: Arc<dyn photo_ipc::WorkerPhotoBackend>) -> Self {
+        Arc::get_mut(&mut self.state)
+            .expect("unshared worker during construction")
+            .photo_backend = Some(backend);
         self
     }
 
@@ -3885,6 +3943,17 @@ async fn serve_connection(stream: BoxedIo, state: Arc<RuntimeState>) -> Result<(
                         None => RequestRegistration::Duplicate,
                     }
                 }
+                Some(v1::client_frame::Payload::PhotoVectors(request))
+                    if session_matches(&connection, request.session.as_ref())
+                        && !connection.disconnected.is_cancelled()
+                        && !request.request_id.is_empty()
+                        && request.request_id.len() <= 128 =>
+                {
+                    match register_cancellation(&connection, &request.request_id) {
+                        Some(cancellation) => RequestRegistration::Registered(cancellation),
+                        None => RequestRegistration::Duplicate,
+                    }
+                }
                 _ => RequestRegistration::Unregistered,
             };
             let handshake = matches!(
@@ -3966,6 +4035,58 @@ async fn run_text_embeddings(
     }
 }
 
+async fn run_photo_vectors(
+    request: v1::PhotoVectorRequest,
+    state: &RuntimeState,
+    connection: &Arc<ConnectionState>,
+    registration: RequestRegistration,
+) -> Result<v1::PhotoVectorResponse, v1::ProtocolError> {
+    if !session_matches(connection, request.session.as_ref()) {
+        return Err(protocol_error(
+            v1::ErrorCode::Unauthenticated,
+            "session rejected",
+        ));
+    }
+    let RequestRegistration::Registered(cancellation) = registration else {
+        return Err(protocol_error(
+            v1::ErrorCode::InvalidRequest,
+            "request identifier is missing or already active",
+        ));
+    };
+    let _registration = RequestRegistrationGuard {
+        connection: Arc::clone(connection),
+        request_id: request.request_id.clone(),
+    };
+    if state.draining.load(Ordering::Acquire) {
+        return Err(protocol_error(
+            v1::ErrorCode::Unavailable,
+            "semantic worker is draining",
+        ));
+    }
+    let backend = state.photo_backend.clone().ok_or_else(|| {
+        protocol_error(v1::ErrorCode::Unavailable, "photo vectors are unavailable")
+    })?;
+    let (Some(scope), Some(operation)) = (request.scope, request.operation) else {
+        return Err(protocol_error(
+            v1::ErrorCode::InvalidRequest,
+            "photo request needs a scope and an operation",
+        ));
+    };
+    let _cancel_on_exit = cancellation.clone().drop_guard();
+    let task_cancellation = cancellation.clone();
+    let task =
+        tokio::task::spawn_blocking(move || backend.execute(&scope, operation, &task_cancellation));
+    tokio::select! {
+        () = connection.disconnected.cancelled() => Err(protocol_error(v1::ErrorCode::Cancelled, "photo operation cancelled")),
+        () = cancellation.cancelled() => Err(protocol_error(v1::ErrorCode::Cancelled, "photo operation cancelled")),
+        result = tokio::time::timeout(state.config.limits.deadline(DeadlineKind::Request), task) => match result {
+            Ok(Ok(result)) => result,
+            Ok(Err(_)) => Err(protocol_error(v1::ErrorCode::Internal, "photo operation failed")),
+            Err(_) => Err(protocol_error(v1::ErrorCode::DeadlineExceeded, "photo operation deadline exceeded")),
+        },
+    }
+}
+
 async fn handle_frame(
     frame: v1::ClientFrame,
     state: Arc<RuntimeState>,
@@ -3996,6 +4117,9 @@ async fn handle_frame(
             }
             if state.corpus_theme_backend.is_some() {
                 capabilities.push(v1::Capability::CorpusThemes);
+            }
+            if state.photo_backend.is_some() {
+                capabilities.push(v1::Capability::PhotoVectors);
             }
             match Negotiator::new(state.config.versions, capabilities, state.config.limits)
                 .negotiate(&request)
@@ -4973,6 +5097,17 @@ async fn handle_frame(
                 run_text_embeddings(request, &state, &connection, request_registration).await;
             match result {
                 Ok(response) => v1::server_frame::Payload::TextEmbeddings(response),
+                Err(error) => {
+                    send_error(&writer, correlation_id, error, state.config.limits).await;
+                    return;
+                }
+            }
+        }
+        Some(v1::client_frame::Payload::PhotoVectors(request)) => {
+            let result =
+                run_photo_vectors(request, &state, &connection, request_registration).await;
+            match result {
+                Ok(response) => v1::server_frame::Payload::PhotoVectors(response),
                 Err(error) => {
                     send_error(&writer, correlation_id, error, state.config.limits).await;
                     return;
@@ -6808,6 +6943,139 @@ mod tests {
         server.await.unwrap().unwrap();
     }
 
+    #[cfg(feature = "zvec")]
+    async fn spawn_photo_worker(
+        backend: Option<std::sync::Arc<dyn super::photo_ipc::WorkerPhotoBackend>>,
+    ) -> (
+        tempfile::TempDir,
+        tokio::task::JoinHandle<Result<(), super::ServerError>>,
+        super::WorkerClient,
+    ) {
+        let root = tempfile::tempdir().expect("temporary root");
+        let runtime = root.path().join("runtime");
+        super::ensure_runtime_directory(&runtime).expect("owner-only runtime directory");
+        let endpoint = Endpoint::for_runtime_directory(&runtime);
+        let secret = LaunchSecret::generate();
+        let mut server =
+            super::WorkerServer::new(WorkerConfig::new(endpoint.clone(), secret.clone()));
+        if let Some(backend) = backend {
+            server = server.with_photo_vectors(backend);
+        }
+        let server = tokio::spawn(server.run());
+        for _ in 0..200 {
+            if endpoint.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let client = super::WorkerClient::connect(&endpoint, secret)
+            .await
+            .expect("connect worker");
+        (root, server, client)
+    }
+
+    #[cfg(feature = "zvec")]
+    #[tokio::test]
+    async fn photo_vectors_embed_search_status_and_delete_over_ipc_by_opaque_id() {
+        use fm_semantic_protocol::v1::photo_vector_request::Operation;
+        use fm_semantic_protocol::v1::photo_vector_response::Result as Outcome;
+        let data = tempfile::tempdir().expect("data");
+        let service = crate::photo_vectors::tests::service(data.path());
+        let (_root, server, client) = spawn_photo_worker(Some(std::sync::Arc::new(service))).await;
+        assert!(client.supports(fm_semantic_protocol::v1::Capability::PhotoVectors));
+        let scope = || super::IngestionScope::new("device-local", "library");
+        for (id, content) in [("p-red", "red"), ("p-blue", "blue")] {
+            let outcome = client
+                .photo_vectors(
+                    scope(),
+                    Operation::Embed(fm_semantic_protocol::v1::PhotoEmbed {
+                        photo_id: id.to_owned(),
+                        media_type: "image/jpeg".to_owned(),
+                        content: content.as_bytes().to_vec(),
+                        modified_at_ms: 1,
+                    }),
+                )
+                .await
+                .expect("embed");
+            assert!(matches!(outcome, Outcome::Embedded(_)));
+        }
+        let Outcome::Results(results) = client
+            .photo_vectors(
+                scope(),
+                Operation::Search(fm_semantic_protocol::v1::PhotoSearch {
+                    query: "red".to_owned(),
+                    maximum_results: 5,
+                }),
+            )
+            .await
+            .expect("search")
+        else {
+            panic!("expected results");
+        };
+        assert_eq!(
+            results.hits.first().map(|hit| hit.photo_id.as_str()),
+            Some("p-red")
+        );
+        let Outcome::Status(status) = client
+            .photo_vectors(
+                scope(),
+                Operation::Status(fm_semantic_protocol::v1::PhotoStatusQuery {}),
+            )
+            .await
+            .expect("status")
+        else {
+            panic!("expected status");
+        };
+        assert_eq!((status.stored, status.dimensions), (2, 4));
+        let Outcome::Deleted(deleted) = client
+            .photo_vectors(
+                scope(),
+                Operation::Delete(fm_semantic_protocol::v1::PhotoDelete {
+                    photo_ids: vec!["p-red".to_owned(), "unknown".to_owned()],
+                }),
+            )
+            .await
+            .expect("delete")
+        else {
+            panic!("expected deletion");
+        };
+        assert_eq!(deleted.removed, 1);
+        // Oversized content is refused with a typed error.
+        let refused = client
+            .photo_vectors(
+                scope(),
+                Operation::Embed(fm_semantic_protocol::v1::PhotoEmbed {
+                    photo_id: "big".to_owned(),
+                    media_type: "image/jpeg".to_owned(),
+                    content: vec![0; crate::photo_vectors::MAX_PHOTO_BYTES + 1],
+                    modified_at_ms: 1,
+                }),
+            )
+            .await;
+        assert!(refused.is_err());
+        client.shutdown(Duration::from_millis(100)).await.unwrap();
+        server.await.unwrap().unwrap();
+    }
+
+    #[cfg(feature = "zvec")]
+    #[tokio::test]
+    async fn a_worker_without_a_gemma_image_backend_does_not_advertise_photo_vectors() {
+        use fm_semantic_protocol::v1::photo_vector_request::Operation;
+        let (_root, server, client) = spawn_photo_worker(None).await;
+        assert!(!client.supports(fm_semantic_protocol::v1::Capability::PhotoVectors));
+        assert!(matches!(
+            client
+                .photo_vectors(
+                    super::IngestionScope::new("device-local", "library"),
+                    Operation::Status(fm_semantic_protocol::v1::PhotoStatusQuery {}),
+                )
+                .await,
+            Err(super::ClientError::CapabilityUnavailable { .. })
+        ));
+        client.shutdown(Duration::from_millis(100)).await.unwrap();
+        server.await.unwrap().unwrap();
+    }
+
     #[test]
     fn authenticated_sessions_default_to_the_ipc_connection_lifetime() {
         let config = WorkerConfig::new(
@@ -6822,7 +7090,7 @@ mod tests {
 }
 
 #[cfg(windows)]
-async fn run_local(state: Arc<RuntimeState>) -> Result<(), ServerError> {
+async fn run_local(state: Arc<RuntimeState>) -> Result<(), super::ServerError> {
     use interprocess::local_socket::traits::tokio::Listener as _;
     use interprocess::local_socket::{ListenerOptions, ToFsName};
     use interprocess::os::windows::local_socket::{ListenerOptionsExt, NamedPipe};

@@ -34,6 +34,7 @@ use super::stage::{
     AnnotationStage, ImportXmpStage, PhotoTarget, StageContext, StageError, StageOutput,
 };
 use super::store::{Observation, PhotoAnnotationStore};
+use super::vectors::PhotoVectorService;
 
 /// Most failures kept (and pageable) per job.
 const MAX_RECORDED_FAILURES: usize = 1000;
@@ -101,6 +102,32 @@ pub struct UnavailableStage {
     pub reason: String,
 }
 
+/// How long a stage took over its successful runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StageTiming {
+    /// The stage id.
+    pub stage: String,
+    /// Successful runs.
+    pub runs: u64,
+    /// Time of all runs added up (runs overlap when the job runs photos concurrently).
+    pub total: Duration,
+}
+
+impl StageTiming {
+    /// Mean time of one run.
+    #[must_use]
+    pub fn mean(&self) -> Option<Duration> {
+        (self.runs > 0).then(|| self.total.div_f64(self.runs as f64))
+    }
+
+    /// Photos per hour this stage alone manages on one worker thread of work at a time.
+    #[must_use]
+    pub fn serial_photos_per_hour(&self) -> Option<f64> {
+        let total = self.total.as_secs_f64();
+        (self.runs > 0 && total > 0.0).then(|| self.runs as f64 / total * 3600.0)
+    }
+}
+
 /// A snapshot of the job's progress.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PhotoJobProgress {
@@ -122,6 +149,8 @@ pub struct PhotoJobProgress {
     pub skipped_folders: u64,
     /// Runs per stage id.
     pub stage_runs: Vec<(String, u64)>,
+    /// Time spent per stage (successful runs), to report photos per hour per backend.
+    pub stage_timings: Vec<StageTiming>,
     /// Stages that could not run, with the reason.
     pub unavailable_stages: Vec<UnavailableStage>,
     /// Processing speed, once there is something to measure.
@@ -160,7 +189,7 @@ pub(crate) struct PhotoJobState {
     xmp_imported: u64,
     removed: u64,
     skipped_folders: u64,
-    stage_runs: Vec<(String, u64)>,
+    stage_timings: Vec<StageTiming>,
     unavailable: Vec<UnavailableStage>,
     failures: Vec<PhotoFailure>,
 }
@@ -177,7 +206,7 @@ impl PhotoJobState {
             xmp_imported: 0,
             removed: 0,
             skipped_folders: 0,
-            stage_runs: Vec::new(),
+            stage_timings: Vec::new(),
             unavailable: Vec::new(),
             failures: Vec::new(),
         }
@@ -189,10 +218,17 @@ impl PhotoJobState {
         }
     }
 
-    fn count_stage_run(&mut self, stage: &str) {
-        match self.stage_runs.iter_mut().find(|(id, _)| id == stage) {
-            Some((_, runs)) => *runs += 1,
-            None => self.stage_runs.push((stage.to_owned(), 1)),
+    fn count_stage_run(&mut self, stage: &str, elapsed: Duration) {
+        match self.stage_timings.iter_mut().find(|t| t.stage == stage) {
+            Some(timing) => {
+                timing.runs += 1;
+                timing.total += elapsed;
+            }
+            None => self.stage_timings.push(StageTiming {
+                stage: stage.to_owned(),
+                runs: 1,
+                total: elapsed,
+            }),
         }
     }
 
@@ -212,7 +248,12 @@ impl PhotoJobState {
             xmp_imported: self.xmp_imported,
             removed: self.removed,
             skipped_folders: self.skipped_folders,
-            stage_runs: self.stage_runs.clone(),
+            stage_runs: self
+                .stage_timings
+                .iter()
+                .map(|timing| (timing.stage.clone(), timing.runs))
+                .collect(),
+            stage_timings: self.stage_timings.clone(),
             unavailable_stages: self.unavailable.clone(),
             photos_per_hour,
             estimated_remaining: if self.status == PhotoJobStatus::Running {
@@ -243,6 +284,8 @@ pub(crate) struct JobContext {
     pub(crate) consent: Arc<dyn PhotoConsent>,
     pub(crate) stages: Vec<Arc<dyn AnnotationStage>>,
     pub(crate) config: PhotoJobConfig,
+    /// Cleans vectors after exclusions and vanished photos (task 0425 piece 2).
+    pub(crate) vectors: Option<Arc<PhotoVectorService>>,
 }
 
 /// The annotation job capability: start, watch, cancel; read results; clean up after exclusions.
@@ -273,8 +316,20 @@ impl PhotoAnnotationService {
                 consent,
                 stages: all,
                 config,
+                vectors: None,
             }),
         }
+    }
+
+    /// Lets the job keep the worker's photo vectors in step with the index: queued deletions
+    /// (excluded folders, vanished photos) are sent at the start and after each folder, and
+    /// folders the consent policy no longer allows are reconciled when a job starts.
+    #[must_use]
+    pub fn with_vectors(mut self, vectors: Arc<PhotoVectorService>) -> Self {
+        if let Some(context) = Arc::get_mut(&mut self.context) {
+            context.vectors = Some(vectors);
+        }
+        self
     }
 
     /// Starts a job over `root` and everything below it.
@@ -345,6 +400,24 @@ impl PhotoAnnotationService {
     pub fn exclude_folder(&self, folder: &Location) -> Result<Vec<Location>, ApplicationError> {
         self.context.store.remove_under(folder).map_err(internal)
     }
+
+    /// Sends queued vector deletions (see [`Self::exclude_folder`]) to the semantic worker.
+    /// Resumable and idempotent; returns how many ids were deleted. Without a vector service
+    /// there is nothing to send.
+    ///
+    /// # Errors
+    ///
+    /// [`ApplicationError::Internal`] when the index or the worker fails; the queue keeps what
+    /// was not confirmed.
+    pub async fn drain_vector_deletes(&self) -> Result<usize, ApplicationError> {
+        match &self.context.vectors {
+            Some(vectors) => vectors.drain_vector_deletes().await.map_err(|error| {
+                tracing::warn!(%error, "photo vector cleanup failed");
+                ApplicationError::Internal
+            }),
+            None => Ok(0),
+        }
+    }
 }
 
 fn internal(error: super::store::PhotoStoreError) -> ApplicationError {
@@ -355,6 +428,11 @@ fn internal(error: super::store::PhotoStoreError) -> ApplicationError {
 async fn run_job(job: Arc<Job<PhotoJobParams, PhotoJobState>>, context: Arc<JobContext>) {
     if let Err(error) = clean_stale_temp_files(&context.config.temp_dir) {
         tracing::warn!(%error, "could not clean stale photo temp files");
+    }
+    if let Some(vectors) = &context.vectors
+        && let Err(error) = vectors.reconcile_with_consent().await
+    {
+        tracing::warn!(%error, "photo vector reconciliation failed");
     }
     let cancellation = job.cancellation().clone();
     let mut pending = vec![job.params().root.clone()];
@@ -465,7 +543,15 @@ async fn process_folder(
             .map(|photo| photo.location.uri.clone())
             .collect();
         match context.store.prune_folder(folder, &keep) {
-            Ok(removed) => job.update(|state| state.removed += removed.len() as u64),
+            Ok(removed) => {
+                job.update(|state| state.removed += removed.len() as u64);
+                if !removed.is_empty()
+                    && let Some(vectors) = &context.vectors
+                    && let Err(error) = vectors.drain_vector_deletes().await
+                {
+                    tracing::warn!(%error, "photo vector cleanup failed");
+                }
+            }
             Err(error) => return Err(format!("index cleanup failed: {error}")),
         }
     }
@@ -548,6 +634,7 @@ async fn process_photo(
             cancellation: &cancellation,
         };
         ran_any = true;
+        let stage_started = Instant::now();
         match stage.run(&stage_context).await {
             Ok(output) => {
                 let imported = matches!(&output, StageOutput::Xmp(a) if !a.is_empty());
@@ -562,7 +649,7 @@ async fn process_photo(
                 };
                 match stored.and_then(|()| context.store.mark_stage_done(&photo.location, id)) {
                     Ok(()) => job.update(|state| {
-                        state.count_stage_run(id);
+                        state.count_stage_run(id, stage_started.elapsed());
                         if imported {
                             state.xmp_imported += 1;
                         }

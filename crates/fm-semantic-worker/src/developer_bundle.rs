@@ -855,6 +855,8 @@ struct DeveloperWorker {
     #[cfg(feature = "gemma-native")]
     gemma_code: Option<Arc<dyn EmbeddingProvider>>,
     index: Arc<ZvecStorage>,
+    /// Photo vectors (task 0425): only a Gemma library with image embeddings enabled has them.
+    photos: Option<Arc<crate::photo_vectors::PhotoVectorService>>,
     manifest: LibraryIndexManifest,
     identity: EmbeddingModelIdentity,
     data_directory: PathBuf,
@@ -1056,10 +1058,29 @@ impl DeveloperWorker {
                 catalog.finish_gemma_media_cleanup(&pending)?;
             }
         }
+        #[cfg(feature = "gemma-native")]
+        let photos = match gemma {
+            Some((_, media)) if media.images => {
+                let store = crate::photo_vectors::PhotoVectorStore::open(
+                    catalog.clone(),
+                    &crate::photo_vectors::photo_collection_directory(&model_directory),
+                    model.identity.dimensions,
+                )?;
+                Some(Arc::new(crate::photo_vectors::PhotoVectorService::new(
+                    Arc::new(store),
+                    Arc::clone(&passages),
+                    Arc::clone(&queries),
+                )))
+            }
+            _ => None,
+        };
+        #[cfg(not(feature = "gemma-native"))]
+        let photos = None;
         Ok(Self {
             catalog,
             passages,
             queries,
+            photos,
             #[cfg(feature = "gemma-native")]
             gemma_question,
             #[cfg(feature = "gemma-native")]
@@ -1190,12 +1211,17 @@ impl DeveloperWorker {
                 self.identity.clone(),
             ));
         let (ingestion, query) = self.backends();
-        WorkerServer::with_all_backends_and_themes(config, ingestion, query, knowledge, themes)
-            .with_text_embeddings(
-                &self.manifest.embedding_preprocessing,
-                self.queries,
-                self.passages,
-            )
+        let server =
+            WorkerServer::with_all_backends_and_themes(config, ingestion, query, knowledge, themes)
+                .with_text_embeddings(
+                    &self.manifest.embedding_preprocessing,
+                    self.queries,
+                    self.passages,
+                );
+        match self.photos {
+            Some(photos) => server.with_photo_vectors(photos),
+            None => server,
+        }
     }
 }
 
@@ -1411,6 +1437,8 @@ enum DeveloperBundleError {
     Embedding(#[from] EmbeddingError),
     #[error("developer Zvec index failed: {0}")]
     Zvec(#[from] ZvecStorageError),
+    #[error("photo vectors failed: {0}")]
+    Photos(#[from] crate::photo_vectors::PhotoVectorError),
 }
 
 #[cfg(test)]

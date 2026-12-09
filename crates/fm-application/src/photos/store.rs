@@ -36,7 +36,7 @@ use super::model::{
 /// Directory of the annotation index below the semantic-data root.
 pub const PHOTO_INDEX_DIRECTORY: &str = "photos";
 const DATABASE_FILE: &str = "annotations.sqlite";
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Why the annotation index failed.
@@ -384,6 +384,7 @@ impl PhotoAnnotationStore {
                 .collect::<Result<Vec<_>, _>>()?
         };
         for uri in &removed {
+            queue_vector_delete(&tx, uri)?;
             tx.execute("DELETE FROM photos WHERE location = ?1", [uri])?;
         }
         tx.commit()?;
@@ -413,10 +414,166 @@ impl PhotoAnnotationStore {
                 .collect::<Vec<_>>()
         };
         for uri in &stale {
+            queue_vector_delete(&tx, uri)?;
             tx.execute("DELETE FROM photos WHERE location = ?1", [uri])?;
         }
         tx.commit()?;
         locations_from_uris(stale)
+    }
+
+    /// Records that a vector for `photo` is about to be sent to the worker and returns its
+    /// opaque id. The mapping is written *before* the vector exists, so an exclusion that
+    /// arrives while the embedding is in flight still finds it and queues its deletion.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn begin_vector(&self, photo: &Location) -> Result<String, PhotoStoreError> {
+        let id = vector_id(photo);
+        let mut connection = self.connection();
+        let tx = connection.transaction()?;
+        // A deletion queued for this id (the folder was excluded and later re-included) must
+        // not destroy the vector that is about to replace the old one.
+        tx.execute(
+            "DELETE FROM pending_vector_deletes WHERE vector_id = ?1",
+            [&id],
+        )?;
+        tx.execute(
+            "INSERT OR IGNORE INTO photo_vectors(vector_id, location) VALUES (?1, ?2)",
+            params![id, photo.uri],
+        )?;
+        tx.commit()?;
+        Ok(id)
+    }
+
+    /// Whether `vector_id` still belongs to an indexed photo (an exclusion or a vanished photo
+    /// removes the mapping and queues the deletion).
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn vector_is_mapped(&self, vector_id: &str) -> Result<bool, PhotoStoreError> {
+        Ok(self
+            .connection()
+            .query_row(
+                "SELECT 1 FROM photo_vectors WHERE vector_id = ?1",
+                [vector_id],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some())
+    }
+
+    /// The photos behind vector ids, in the order of `ids`; unknown ids (vectors of photos that
+    /// were excluded or vanished) are left out.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn locations_for_vectors(
+        &self,
+        ids: &[String],
+    ) -> Result<Vec<(String, Location)>, PhotoStoreError> {
+        let connection = self.connection();
+        let mut statement =
+            connection.prepare("SELECT location FROM photo_vectors WHERE vector_id = ?1")?;
+        let mut found = Vec::new();
+        for id in ids {
+            if let Some(uri) = statement
+                .query_row([id], |row| row.get::<_, String>(0))
+                .optional()?
+            {
+                found.push((id.clone(), uri));
+            }
+        }
+        let uris = found.iter().map(|(_, uri)| uri.clone()).collect();
+        let locations = locations_from_uris(uris)?;
+        Ok(found.into_iter().map(|(id, _)| id).zip(locations).collect())
+    }
+
+    /// Up to `limit` vector ids the worker still has to delete.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn pending_vector_deletes(&self, limit: usize) -> Result<Vec<String>, PhotoStoreError> {
+        let connection = self.connection();
+        let mut statement = connection
+            .prepare("SELECT vector_id FROM pending_vector_deletes ORDER BY vector_id LIMIT ?1")?;
+        let ids = statement
+            .query_map([i64::try_from(limit).unwrap_or(i64::MAX)], |row| {
+                row.get::<_, String>(0)
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(ids)
+    }
+
+    /// Forgets deletions the worker confirmed.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn clear_pending_vector_deletes(&self, ids: &[String]) -> Result<(), PhotoStoreError> {
+        let mut connection = self.connection();
+        let tx = connection.transaction()?;
+        for id in ids {
+            tx.execute(
+                "DELETE FROM pending_vector_deletes WHERE vector_id = ?1",
+                [id],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Queues the deletion of one photo's vector (an embedding that finished after its photo
+    /// was excluded) and drops the mapping.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn discard_vector(&self, vector_id: &str) -> Result<(), PhotoStoreError> {
+        let mut connection = self.connection();
+        let tx = connection.transaction()?;
+        tx.execute(
+            "INSERT OR IGNORE INTO pending_vector_deletes(vector_id) VALUES (?1)",
+            [vector_id],
+        )?;
+        tx.execute(
+            "DELETE FROM photo_vectors WHERE vector_id = ?1",
+            [vector_id],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Every folder that holds indexed photos (for reconciling with the consent policy).
+    ///
+    /// # Errors
+    ///
+    /// Database failures or a corrupt location.
+    pub fn photo_folders(&self) -> Result<Vec<Location>, PhotoStoreError> {
+        let uris = {
+            let connection = self.connection();
+            let mut statement =
+                connection.prepare("SELECT DISTINCT folder FROM photos ORDER BY folder")?;
+            statement
+                .query_map([], |row| row.get::<_, String>(0))?
+                .collect::<Result<Vec<_>, _>>()?
+        };
+        locations_from_uris(uris)
+    }
+
+    /// Number of photos with a vector mapping.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn vector_count(&self) -> Result<u64, PhotoStoreError> {
+        let count: i64 =
+            self.connection()
+                .query_row("SELECT COUNT(*) FROM photo_vectors", [], |row| row.get(0))?;
+        Ok(u64::try_from(count).unwrap_or(0))
     }
 
     /// Number of indexed photos.
@@ -430,6 +587,35 @@ impl PhotoAnnotationStore {
             .query_row("SELECT COUNT(*) FROM photos", [], |row| row.get(0))?;
         Ok(u64::try_from(count).unwrap_or(0))
     }
+}
+
+/// The opaque id the worker knows a photo by: a digest of its location, so the worker never
+/// sees a path and the same photo always has the same id.
+#[must_use]
+pub fn vector_id(photo: &Location) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(b"procyon-photo/1\0");
+    hasher.update(photo.uri.as_bytes());
+    let digest = hasher.finalize();
+    let mut id = String::with_capacity(6 + digest.len() * 2);
+    id.push_str("photo-");
+    for byte in digest {
+        id.push_str(&format!("{byte:02x}"));
+    }
+    id
+}
+
+/// Moves a photo's vector mapping into the pending deletes (same transaction as the photo's
+/// removal, so the two never disagree after a crash).
+fn queue_vector_delete(tx: &Transaction<'_>, uri: &str) -> Result<(), PhotoStoreError> {
+    tx.execute(
+        "INSERT OR IGNORE INTO pending_vector_deletes(vector_id)
+         SELECT vector_id FROM photo_vectors WHERE location = ?1",
+        [uri],
+    )?;
+    tx.execute("DELETE FROM photo_vectors WHERE location = ?1", [uri])?;
+    Ok(())
 }
 
 fn locations_from_uris(uris: Vec<String>) -> Result<Vec<Location>, PhotoStoreError> {
@@ -596,11 +782,30 @@ fn migrate(connection: &Connection) -> Result<(), PhotoStoreError> {
                  PRAGMA user_version = 1;
                  COMMIT;",
             )?;
-            Ok(())
+            migrate_to_vectors(connection)
         }
+        1 => migrate_to_vectors(connection),
         SCHEMA_VERSION => Ok(()),
         newer => Err(PhotoStoreError::UnsupportedSchema(newer)),
     }
+}
+
+/// Version 2: the map between photos and the opaque ids of their vectors in the semantic
+/// worker, and the vector deletions the worker still has to hear about.
+fn migrate_to_vectors(connection: &Connection) -> Result<(), PhotoStoreError> {
+    connection.execute_batch(
+        "BEGIN;
+         CREATE TABLE photo_vectors(
+           vector_id TEXT PRIMARY KEY,
+           location TEXT NOT NULL UNIQUE
+         );
+         CREATE TABLE pending_vector_deletes(
+           vector_id TEXT PRIMARY KEY
+         );
+         PRAGMA user_version = 2;
+         COMMIT;",
+    )?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -920,6 +1125,110 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+
+    fn indexed(f: &Fixture, folder: &Location, name: &str) -> Location {
+        let photo = folder.join(name).unwrap();
+        f.store
+            .observe(&photo, folder, &key(name, None), None)
+            .unwrap();
+        photo
+    }
+
+    #[test]
+    fn vector_ids_are_stable_opaque_digests_without_the_path() {
+        let f = fixture();
+        let root = local(&f.root.join("secret-holiday"));
+        let photo = indexed(&f, &root, "anna.jpg");
+        let id = vector_id(&photo);
+        assert_eq!(id, vector_id(&photo));
+        assert!(id.starts_with("photo-") && id.len() == 6 + 64);
+        assert!(!id.contains("secret") && !id.contains("anna"));
+        assert_ne!(id, vector_id(&indexed(&f, &root, "bert.jpg")));
+    }
+
+    #[test]
+    fn excluding_a_folder_queues_exactly_its_vectors_for_deletion() {
+        let f = fixture();
+        let root = local(&f.root.join("photos"));
+        let trip = root.join("trip").unwrap();
+        let kept = indexed(&f, &root, "kept.jpg");
+        let gone = indexed(&f, &trip, "gone.jpg");
+        let unembedded = indexed(&f, &trip, "never-embedded.jpg");
+        let kept_id = f.store.begin_vector(&kept).unwrap();
+        let gone_id = f.store.begin_vector(&gone).unwrap();
+
+        f.store.remove_under(&trip).unwrap();
+
+        assert_eq!(
+            f.store.pending_vector_deletes(10).unwrap(),
+            std::slice::from_ref(&gone_id)
+        );
+        assert!(f.store.vector_is_mapped(&kept_id).unwrap());
+        assert!(!f.store.vector_is_mapped(&gone_id).unwrap());
+        assert!(!f.store.vector_is_mapped(&vector_id(&unembedded)).unwrap());
+        // Idempotent: removing again queues nothing new, and confirmed deletions are forgotten.
+        f.store.remove_under(&trip).unwrap();
+        assert_eq!(f.store.pending_vector_deletes(10).unwrap().len(), 1);
+        f.store.clear_pending_vector_deletes(&[gone_id]).unwrap();
+        assert!(f.store.pending_vector_deletes(10).unwrap().is_empty());
+        assert_eq!(f.store.vector_count().unwrap(), 1);
+    }
+
+    #[test]
+    fn a_vanished_photo_queues_its_vector_for_deletion() {
+        let f = fixture();
+        let folder = local(&f.root.join("photos"));
+        let stays = indexed(&f, &folder, "stays.jpg");
+        let vanishes = indexed(&f, &folder, "vanishes.jpg");
+        f.store.begin_vector(&stays).unwrap();
+        let vanished_id = f.store.begin_vector(&vanishes).unwrap();
+
+        f.store
+            .prune_folder(&folder, &HashSet::from([stays.uri.clone()]))
+            .unwrap();
+
+        assert_eq!(f.store.pending_vector_deletes(10).unwrap(), [vanished_id]);
+    }
+
+    #[test]
+    fn vector_ids_resolve_to_locations_and_unknown_ids_are_left_out() {
+        let f = fixture();
+        let folder = local(&f.root.join("photos"));
+        let a = indexed(&f, &folder, "a.jpg");
+        let b = indexed(&f, &folder, "b.jpg");
+        let (a_id, b_id) = (
+            f.store.begin_vector(&a).unwrap(),
+            f.store.begin_vector(&b).unwrap(),
+        );
+        let found = f
+            .store
+            .locations_for_vectors(&[b_id.clone(), "photo-unknown".to_owned(), a_id.clone()])
+            .unwrap();
+        assert_eq!(found, [(b_id, b), (a_id, a)]);
+    }
+
+    #[test]
+    fn a_version_one_database_gains_the_vector_tables() {
+        let dir = tempfile::tempdir().unwrap();
+        {
+            let store = PhotoAnnotationStore::open(dir.path()).unwrap();
+            let folder = local(&dir.path().join("p"));
+            let photo = folder.join("a.jpg").unwrap();
+            store
+                .observe(&photo, &folder, &key("a", None), None)
+                .unwrap();
+            let connection = Connection::open(store.path()).unwrap();
+            connection
+                .execute_batch(
+                    "DROP TABLE photo_vectors; DROP TABLE pending_vector_deletes;
+                     PRAGMA user_version = 1;",
+                )
+                .unwrap();
+        }
+        let store = PhotoAnnotationStore::open(dir.path()).unwrap();
+        assert_eq!(store.photo_count().unwrap(), 1);
+        assert_eq!(store.vector_count().unwrap(), 0);
     }
 
     #[test]

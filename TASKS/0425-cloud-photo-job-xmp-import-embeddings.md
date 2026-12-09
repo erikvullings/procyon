@@ -157,3 +157,109 @@ embedded XMP is in the header already read by 0273's reader (`crates/fm-metadata
   trait). Piece 3: endpoints/commands for `start(root)`, `progress(id)`, `failures(id, offset,
   limit)`, `cancel(id)`, `record(photo)`, `exclude_folder`; DTOs from `PhotoJobProgress`,
   `PhotoRecord`; the throughput estimate before a first run needs a dry listing (not built).
+- 2026-12-09 claude (piece 2: image embeddings, `photos` collection, cleanup, text-to-image search;
+  piece 3 = HTTP/Tauri/mock + frontend remains, Status stays open).
+  **Built.**
+  - *Worker (`fm-semantic-worker`, `fm-semantic-protocol`).* New IPC capability `PHOTO_VECTORS`
+    (`PhotoVectorRequest{scope, request_id, oneof embed|delete|search|status}` -> `PhotoVectorResponse`;
+    ids and bounded image bytes only, never paths; content <= 960 KiB, below the 1 MiB message
+    ceiling). `photo_vectors.rs`: `PhotoVectorStore` (catalogue + Zvec), `PhotoVectorService`
+    (embeds with the Gemma document-role provider `embed_media`, queries with the search-role text
+    provider: one shared space), `photo_ipc.rs`: `WorkerPhotoBackend` trait + impl, server
+    `with_photo_vectors`, client `WorkerClient::photo_vectors`. `developer_bundle` serves it only
+    for a Gemma library with image embeddings enabled, so an E5 library does not advertise the
+    capability (client sees `CapabilityUnavailable` -> `SemanticError::Unavailable`).
+  - *Storage decision (user clarification: same semantic index, no second store).* Rows are in the
+    worker's existing `catalog.sqlite` (`photo_vectors`: tenant, library, opaque id, vector BLOB;
+    `photo_index_journal`; `photo_meta`; additive `CREATE TABLE IF NOT EXISTS` in
+    `initialize_schema`, so `CATALOG_SCHEMA_VERSION` and the document collection are untouched). The
+    vectors are in the catalogue, like document vectors in `vectors`, so the collection is derived
+    and rebuildable. Zvec collection = `zvec-photos/` beside `zvec/`, same `ZvecStorage` (same
+    schema, same single-writer lock file, same `migrate_vector_only_with` staged rebuild); its own
+    version `PHOTO_COLLECTION_SCHEMA_VERSION = 1` in `photo_meta`, independent of `ZVEC_SCHEMA_VERSION`.
+    Write protocol = catalogue + journal row in one transaction, then Zvec, then clear journal;
+    `open` replays the journal (catalogue row decides upsert/delete), rebuilds when the collection
+    is missing, has another schema version or its document count differs from the catalogue.
+    Zvec reports deleting an absent key as `PartialWrite`, so normal deletes only send ids the
+    catalogue held and replay uses the id scan. Search candidates are re-authorised against the
+    catalogue. Added `ZvecStorage::document_count`. Photo `record_id = photo/<tenant>/<library>/<id>`,
+    `root_id = "photos"`.
+  - *App side (`fm-application/src/photos/`).* Index schema v2 (`store.rs`): `photo_vectors`
+    (opaque id <-> location) and `pending_vector_deletes`; `vector_id(location)` = `photo-` +
+    sha256(domain tag + uri). The annotation index stays app-side: it holds locations and names,
+    which must not cross the worker boundary, and now maps location <-> opaque id. (Cleaner
+    alternative, not migrated: none found that keeps paths out of the worker; the mapping could
+    move into the semantic-library state later if a single app-side store is wanted.)
+    `remove_under`/`prune_folder` move the removed photos' mappings into `pending_vector_deletes`
+    in the same transaction as the row deletion; `begin_vector` (called before the embed is sent)
+    clears a pending delete for the same id (re-included folder) and writes the mapping first.
+    `vectors.rs`: `PhotoVectorBackend` trait + `SemanticPhotoVectors` (over `SemanticService`),
+    `ImageEmbeddingStage` (id `image-embedding`, always needed; asks the backend first so an
+    E5 library reads no photo; then `read_reduced_image_bounded(.., 768, ..)`, in-memory bytes;
+    unavailable reason is the code `needs_gemma_image_library`, `REASON_NEEDS_GEMMA_IMAGE_LIBRARY`,
+    not English text; after the embed it re-checks the mapping: an exclusion that arrived while the
+    embedding was in flight gets its vector deleted again, stage returns `Cancelled`),
+    `PhotoVectorService` (`drain_vector_deletes`, `reconcile_with_consent`, `search_text`),
+    `PhotoExclusionCleanup` (observer). `PhotoAnnotationService::with_vectors(..)`: job start
+    reconciles folders that lost consent and drains the queue, drains after each prune;
+    `drain_vector_deletes()` public.
+  - *Exclusion wiring.* `fm-knowledge/semantic_library.rs`: new `SemanticExclusionObserver`
+    (`with_exclusion_observer`) called in `confirm_exclusion` right after consent revocation is
+    committed. Chosen over a seventh `DeletionCategory`: categories are persisted in plans and
+    path-free (occurrence ids), photo cleanup needs the folder location, and the plan/format change
+    would touch every stored plan. The observer's work is durable (the queue lives in the photos
+    index), resumable (drained at next job start, by `reconcile_with_consent`, or explicitly) and
+    idempotent (ids leave the queue only after worker confirmation; deleting twice is harmless).
+    A crash between commit and observer is covered by `reconcile_with_consent` (sweeps indexed
+    folders against current consent).
+  - *Search.* `PhotoVectorService::search_text(query, limit) -> Vec<PhotoSearchHit{location,
+    score}>`: worker nearest photos (over-fetch x3), mapped to locations through the index
+    (unmapped ids dropped), then filtered by *current* consent of the photo's folder.
+  - *EXIF orientation.* `decode_reduced` applies `ImageDecoder::orientation()` (image 0.25.10)
+    before the thumbnail, so reduced images are upright (embedding, later captions/faces).
+  - *Throughput.* `PhotoJobProgress.stage_timings: Vec<StageTiming{stage, runs, total}>` (+ `mean()`,
+    `serial_photos_per_hour()`); `fm-semantic-worker/tests/photo_throughput.rs` (gemma-probe)
+    measures EmbeddingGemma 2 photos/hour on N synthetic 768 px JPEGs per backend (CPU, plus Metal
+    with `gemma-metal` on macOS), warm-up excluded, one JSON line per backend on stderr; skips
+    cleanly without `PROCYON_GEMMA_PROBE_MODEL_DIR`. **Not measured here: no checkpoint on this
+    machine**, so the Windows/macOS photos/hour numbers acceptance item is still open.
+  **Tests** (`PATH="$HOME/.cargo/bin:$PATH"`):
+  `cargo nextest run -p fm-semantic-worker --features zvec photo` (13: put/search/scope isolation,
+  delete idempotent + unknown ids, replace, rebuild after lost collection / other schema version /
+  catalogue disagreement, journal replay after crashed put and crashed delete, stale candidate not
+  returned, size/media bounds, cancellation, IPC embed/search/status/delete by opaque id, no
+  capability without a backend); `cargo nextest run -p fm-semantic-worker --features gemma-native
+  --test photo_throughput` (2, skips without model);
+  `cargo nextest run -p fm-application photos::` (store: opaque ids, exclusion queues exactly its
+  vectors + idempotent, vanished queues, id<->location, v1->v2 migration; reduced: orientation 1/3/6/8
+  and no-EXIF; vectors: job embeds once under opaque ids + timing + rerun skips, E5 unavailable with
+  reason code reading no image while XMP still imports, search best-first with locations, E5 search
+  unavailable, consent at query time before cleanup, exclusion cleans annotations+vectors and is
+  idempotent, failed cleanup resumes, vanished photo, reconcile after missed exclusion, exclusion
+  during an in-flight embedding (gated backend), out-of-order completion, and the real
+  `SemanticLibraryService::confirm_exclusion` with the observer).
+  **Deviations / gaps.** (1) "Knowledge search" is not fused: results are a distinct typed
+  `PhotoSearchHit` (photo location + score, a different type from document evidence, so mixed
+  results cannot be confused), but document-evidence and photo hits are not merged into one ranked
+  list; piece 3's DTO needs a tagged union, and rank fusion (scores of different spaces are not
+  comparable; RRF as in knowledge retrieval) is a follow-up. (2) Unavailable reason is a code in a
+  `String` (`StageError::Unavailable(String)` is piece 1's type); piece 3 maps the code to an
+  i18n message. (3) Reduced image over 960 KiB (PNG with alpha) is refused by the worker -> stage
+  failure; no re-encode. (4) `modified_at_ms` is sent as 0 (not in `StageContext`). (5) EXIF
+  orientation is applied to decoded JPEG/PNG/WebP; a RAW's orientation lives in the RAW's EXIF, not
+  in its embedded preview JPEG, so RAW previews are not rotated. (6) Cross-process lock for the
+  *app-side* index is still SQLite locking (piece 1 gap 3); the worker side has the Zvec writer lock.
+  **Seams for piece 3.** Compose: `SemanticPhotoVectors::new(semantic_service, SemanticScope{tenant
+  "device-local", library id})` -> `Arc<dyn PhotoVectorBackend>`; `PhotoVectorService::new(store,
+  backend, consent)`; stages `vec![Arc::new(ImageEmbeddingStage::new(store, backend))]` into
+  `PhotoAnnotationService::new(..).with_vectors(vectors)`; register
+  `PhotoExclusionCleanup::new(store, vectors)` with
+  `SemanticLibraryService::with_exclusion_observer`. Expose: `PhotoAnnotationService::{start,
+  progress, failures, cancel, record, drain_vector_deletes}`, `PhotoVectorService::search_text(query,
+  limit<=200)`; progress fields `stage_runs`, `stage_timings`, `photos_per_hour`,
+  `estimated_remaining`, `unavailable_stages[].reason` (code `needs_gemma_image_library`).
+  Consent must come from the active library's policy (`PolicyConsent`).
+  **Release gate.** This changes the `fm-semantic-worker` closure (crate source + `fm-semantic-protocol`
+  proto), so the desktop release gate will require a refreshed Gemma candidate: pushing to `main`
+  starts `release-semantic-components.yml` automatically; then `pnpm run release:preflight` prints the
+  `resign-gemma-candidate.mjs --qualification-run <id>` command. Not run here.

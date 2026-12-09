@@ -391,6 +391,8 @@ enum Capability {
   CAPABILITY_CORPUS_THEMES = 7;
   // Bounded text embeddings without accessing the search index.
   CAPABILITY_TEXT_EMBEDDINGS = 8;
+  // Photo vectors in a dedicated collection: embed, delete and search by opaque id.
+  CAPABILITY_PHOTO_VECTORS = 9;
 }
 
 // An authenticated batch for the active local model. An empty batch reports its identity.
@@ -409,6 +411,86 @@ message TextEmbeddingVector {
 message TextEmbeddingResponse {
   string model = 1;
   repeated TextEmbeddingVector vectors = 2;
+}
+
+// One photo-vector operation. Photos are identified only by opaque ids; the worker never sees
+// paths, names or other metadata. Vectors live in the dedicated photos collection of the
+// worker's semantic storage.
+message PhotoVectorRequest {
+  SessionContext session = 1;
+  ResourceScope scope = 2;
+  string request_id = 3;
+  oneof operation {
+    // Embeds one reduced image with the active EmbeddingGemma 2 model and stores its vector.
+    PhotoEmbed embed = 4;
+    // Deletes vectors; ids that are not stored are ignored.
+    PhotoDelete delete = 5;
+    // Embeds a text query into the shared space and returns the nearest photos.
+    PhotoSearch search = 6;
+    // Reports whether the active library can embed images, and what is stored.
+    PhotoStatusQuery status = 7;
+  }
+}
+
+message PhotoEmbed {
+  // Opaque photo identity chosen by the host.
+  string photo_id = 1;
+  // IANA media type of the reduced image (image/jpeg, image/png or image/webp).
+  string media_type = 2;
+  // Bounded reduced-image bytes.
+  bytes content = 3;
+  // Source modification time in Unix milliseconds, for filters and diagnostics.
+  int64 modified_at_ms = 4;
+}
+
+message PhotoDelete {
+  repeated string photo_ids = 1;
+}
+
+message PhotoSearch {
+  string query = 1;
+  uint32 maximum_results = 2;
+}
+
+message PhotoStatusQuery {}
+
+message PhotoHit {
+  string photo_id = 1;
+  // Cosine similarity.
+  double score = 2;
+}
+
+message PhotoVectorStatus {
+  // Identity of the embedding model that produced the stored vectors.
+  string model = 1;
+  uint32 dimensions = 2;
+  uint64 stored = 3;
+  // Version of the photos collection schema (separate from the document collection's).
+  uint32 collection_schema_version = 4;
+}
+
+message PhotoVectorResponse {
+  oneof result {
+    // The vector is stored.
+    PhotoEmbedded embedded = 1;
+    // How many of the requested ids were stored and are now gone.
+    PhotoDeleted deleted = 2;
+    // Nearest photos, best first.
+    PhotoSearchResults results = 3;
+    PhotoVectorStatus status = 4;
+  }
+}
+
+message PhotoEmbedded {
+  string photo_id = 1;
+}
+
+message PhotoDeleted {
+  uint32 removed = 1;
+}
+
+message PhotoSearchResults {
+  repeated PhotoHit hits = 1;
 }
 
 // One planned knowledge source query and why it exists.
@@ -651,6 +733,7 @@ message ClientFrame {
     KnowledgeCapabilitiesRequest knowledge_capabilities = 12;
     CorpusThemesRequest corpus_themes = 13;
     TextEmbeddingRequest text_embeddings = 14;
+    PhotoVectorRequest photo_vectors = 15;
   }
 }
 
@@ -694,6 +777,7 @@ message ServerFrame {
     KnowledgeCapabilities knowledge_capabilities = 14;
     CorpusThemesResponse corpus_themes = 15;
     TextEmbeddingResponse text_embeddings = 16;
+    PhotoVectorResponse photo_vectors = 17;
   }
 }
 
@@ -725,4 +809,6 @@ service SemanticWorker {
   rpc CorpusThemes(CorpusThemesRequest) returns (CorpusThemesResponse);
   // Embeds a bounded batch without ingesting or searching any documents.
   rpc TextEmbeddings(TextEmbeddingRequest) returns (TextEmbeddingResponse);
+  // Embeds, deletes and searches photo vectors by opaque id.
+  rpc PhotoVectors(PhotoVectorRequest) returns (PhotoVectorResponse);
 }

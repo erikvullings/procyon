@@ -21,7 +21,8 @@ use std::path::{Path, PathBuf};
 
 use fm_domain::{EntryId, Location};
 use fm_vfs::{EntryRef, PreviewRequest, ProviderRegistry};
-use image::{ImageFormat, ImageReader, Limits};
+use image::metadata::Orientation;
+use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits};
 use thiserror::Error;
 use tokio::io::AsyncReadExt;
 use tokio_util::sync::CancellationToken;
@@ -302,7 +303,12 @@ fn decode_reduced<R: std::io::BufRead + Seek>(
     let mut decode_limits = Limits::default();
     decode_limits.max_alloc = Some(limits.max_alloc);
     reader.limits(decode_limits);
-    let decoded = reader.decode().map_err(decode_error)?;
+    // Reduced images are upright: later stages (embeddings, captions, faces) never see a
+    // sideways or upside-down photo. A decoder without orientation data leaves it as stored.
+    let mut decoder = reader.into_decoder().map_err(decode_error)?;
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let mut decoded = DynamicImage::from_decoder(decoder).map_err(decode_error)?;
+    decoded.apply_orientation(orientation);
     let reduced = decoded.thumbnail(max_edge, max_edge);
     let (format, content_type) = if reduced.color().has_alpha()
         && reduced
@@ -317,7 +323,7 @@ fn decode_reduced<R: std::io::BufRead + Seek>(
     let mut bytes = Vec::new();
     // JPEG has no alpha: flatten an opaque-with-alpha-channel image first.
     let to_encode = if format == ImageFormat::Jpeg {
-        image::DynamicImage::ImageRgb8(reduced.to_rgb8())
+        DynamicImage::ImageRgb8(reduced.to_rgb8())
     } else {
         reduced
     };
@@ -744,6 +750,96 @@ mod tests {
 
         assert!(matches!(result, Err(ReducedImageError::Cancelled)));
         assert!(temp_leftovers(temp.path()).is_empty());
+    }
+
+    /// A JPEG of `width` x `height` whose left half is red and right half blue, with an EXIF
+    /// APP1 segment declaring `orientation` (1 to 8).
+    fn jpeg_with_orientation(width: u32, height: u32, orientation: u16) -> Vec<u8> {
+        let mut pixels = image::RgbImage::new(width, height);
+        for (x, _, pixel) in pixels.enumerate_pixels_mut() {
+            *pixel = if x < width / 2 {
+                image::Rgb([255, 0, 0])
+            } else {
+                image::Rgb([0, 0, 255])
+            };
+        }
+        let mut encoded = Vec::new();
+        image::DynamicImage::ImageRgb8(pixels)
+            .write_to(&mut Cursor::new(&mut encoded), ImageFormat::Jpeg)
+            .expect("encode");
+        // Big-endian TIFF header, one IFD entry: tag 0x0112 (orientation), SHORT, count 1.
+        let mut exif = b"Exif\0\0MM\0\x2A\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01".to_vec();
+        exif.extend_from_slice(&orientation.to_be_bytes());
+        exif.extend_from_slice(&[0, 0, 0, 0, 0, 0]);
+        let mut segment = vec![0xFF, 0xE1];
+        segment.extend_from_slice(&u16::try_from(exif.len() + 2).expect("small").to_be_bytes());
+        segment.extend_from_slice(&exif);
+        let mut with_exif = encoded[..2].to_vec();
+        with_exif.extend_from_slice(&segment);
+        with_exif.extend_from_slice(&encoded[2..]);
+        with_exif
+    }
+
+    fn is_red(pixel: image::Rgb<u8>) -> bool {
+        pixel.0[0] > 180 && pixel.0[2] < 90
+    }
+
+    fn is_blue(pixel: image::Rgb<u8>) -> bool {
+        pixel.0[2] > 180 && pixel.0[0] < 90
+    }
+
+    #[tokio::test]
+    async fn reduced_images_are_rotated_upright_per_exif_orientation() {
+        // A landscape source of 600x400 (red left, blue right). Orientation 3 is upside down,
+        // 6 and 8 need a quarter turn, so they come out portrait.
+        let dir = tempfile::tempdir().expect("temp dir");
+        let providers = registry(None);
+        for (orientation, portrait) in [(1_u16, false), (3, false), (6, true), (8, true)] {
+            let path = dir.path().join(format!("o{orientation}.jpg"));
+            std::fs::write(&path, jpeg_with_orientation(600, 400, orientation)).expect("write");
+            let image = reduce(&providers, &local(&path), &dir.path().join("tmp"))
+                .await
+                .expect("reduced");
+            let decoded = image::load_from_memory(&image.bytes)
+                .expect("decode")
+                .to_rgb8();
+            assert_eq!(
+                decoded.height() > decoded.width(),
+                portrait,
+                "orientation {orientation}"
+            );
+            assert_eq!(image.width, Some(decoded.width()));
+            let (w, h) = (decoded.width(), decoded.height());
+            let (left, right, top, bottom) = (
+                *decoded.get_pixel(w / 4, h / 2),
+                *decoded.get_pixel(3 * w / 4, h / 2),
+                *decoded.get_pixel(w / 2, h / 4),
+                *decoded.get_pixel(w / 2, 3 * h / 4),
+            );
+            match orientation {
+                // Upright as stored: red on the left.
+                1 => assert!(is_red(left) && is_blue(right)),
+                // Rotated by 180 degrees: red moves to the right.
+                3 => assert!(is_blue(left) && is_red(right)),
+                // 6: rotate 90 degrees clockwise: the left (red) half ends up on top.
+                6 => assert!(is_red(top) && is_blue(bottom)),
+                // 8: rotate 90 degrees counter-clockwise: the left (red) half ends up at the bottom.
+                8 => assert!(is_blue(top) && is_red(bottom)),
+                _ => unreachable!(),
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_file_without_orientation_data_is_left_as_stored() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("plain.jpg");
+        std::fs::write(&path, jpeg_bytes(600, 400)).expect("write");
+        let image = reduce(&registry(None), &local(&path), &dir.path().join("tmp"))
+            .await
+            .expect("reduced");
+        let decoded = image::load_from_memory(&image.bytes).expect("decode");
+        assert_eq!((decoded.width(), decoded.height()), (400, 267));
     }
 
     #[tokio::test]
