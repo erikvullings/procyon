@@ -1781,3 +1781,60 @@ async fn read_preview_is_cancellable() {
     assert!(matches!(error, VfsError::Cancelled));
     assert!(fixture.requests().await.is_empty());
 }
+
+#[tokio::test]
+async fn list_revisions_pairs_the_item_id_with_a_ctag_that_changes_with_the_content() {
+    let fixture = GraphFixture::start().await;
+    fixture.create_folder("", "Trip").await;
+    let beach = fixture.create_file("Trip", "beach.jpg", b"one").await;
+    let sidecar = fixture.create_file("Trip", "beach.jpg.xmp", b"x").await;
+    let provider = provider(&fixture).await;
+    let folder = Location::parse(&format!("onedrive://{CONNECTION_A}/Trip")).expect("folder");
+
+    let before = provider
+        .list_revisions(&folder, cancel())
+        .await
+        .expect("revisions")
+        .expect("onedrive has revisions");
+    assert!(fixture.update_file("Trip/beach.jpg", b"two").await);
+    let after = provider
+        .list_revisions(&folder, cancel())
+        .await
+        .expect("revisions")
+        .expect("onedrive has revisions");
+
+    let find = |revisions: &[fm_vfs::EntryRevision], name: &str| {
+        revisions
+            .iter()
+            .find(|revision| revision.name == name)
+            .map(|revision| revision.revision.clone())
+            .expect("entry listed")
+    };
+    assert!(find(&before, "beach.jpg").starts_with(&format!("{beach}:")));
+    assert!(find(&before, "beach.jpg.xmp").starts_with(&format!("{sidecar}:")));
+    assert_ne!(find(&before, "beach.jpg"), find(&after, "beach.jpg"));
+    assert_eq!(
+        find(&before, "beach.jpg.xmp"),
+        find(&after, "beach.jpg.xmp")
+    );
+}
+
+#[tokio::test]
+async fn list_revisions_follows_every_page() {
+    let fixture = GraphFixture::start().await;
+    for index in 0..205 {
+        fixture
+            .create_file("", &format!("photo-{index}.jpg"), b"x")
+            .await;
+    }
+    let provider = provider(&fixture).await;
+    let root = Location::parse(&format!("onedrive://{CONNECTION_A}/")).expect("root");
+
+    let revisions = provider
+        .list_revisions(&root, cancel())
+        .await
+        .expect("revisions")
+        .expect("onedrive has revisions");
+
+    assert_eq!(revisions.len(), 205);
+}

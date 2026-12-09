@@ -14,6 +14,7 @@ mod photo;
 mod thumbnail;
 mod video;
 mod video_info;
+mod xmp_import;
 
 pub use audio::{
     AudioInfo, AudioReadError, SUPPORTED_AUDIO_EXTENSIONS, is_supported_audio_extension,
@@ -40,3 +41,7 @@ pub use video::{
     is_supported_video_extension, sample_video_frames, sample_video_frames_cancellable,
 };
 pub use video_info::{VideoInfo, read_video_info};
+pub use xmp_import::{
+    FaceRegion, MAX_XMP_BYTES, NormalizedBox, PhotoAnnotations, RegionKind, XmpError,
+    parse_embedded_xmp, parse_xmp,
+};

@@ -467,6 +467,9 @@ pub(crate) struct DriveItem {
     pub(crate) file: Option<FileFacet>,
     #[serde(default)]
     pub(crate) deleted: Option<DeletedFacet>,
+    /// Content tag: changes exactly when the item's content does (task 0425).
+    #[serde(rename = "cTag", default)]
+    pub(crate) c_tag: Option<String>,
     #[serde(rename = "lastModifiedDateTime", default)]
     pub(crate) last_modified_date_time: Option<String>,
     #[serde(rename = "createdDateTime", default)]

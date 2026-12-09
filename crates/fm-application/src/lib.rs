@@ -26,6 +26,7 @@ mod agent;
 mod files;
 mod media;
 mod operations;
+mod photos;
 mod remote;
 mod semantic_host;
 mod service;
@@ -38,6 +39,24 @@ pub use agent::image_generation_transport;
 pub use agent::llm_profiles;
 pub use agent::model_thinking;
 pub use media::media_stream;
+pub use photos::job::{
+    PhotoAnnotationService, PhotoConsent, PhotoFailure, PhotoJobConfig, PhotoJobProgress,
+    PhotoJobStatus, PolicyConsent, UnavailableStage, estimate_throughput,
+};
+pub use photos::model::{
+    FieldSource, GeneratedFields, PhotoChangeKey, PhotoField, PhotoRecord, Sourced,
+};
+pub use photos::reduced::{
+    ReducedImageError, ReducedImageLimits, clean_stale_temp_files, read_reduced_image_bounded,
+};
+pub use photos::scan::is_photo_name;
+pub use photos::stage::{
+    AnnotationStage, EMBEDDED_XMP_HEADER_BYTES, ImportXmpStage, PhotoTarget, StageContext,
+    StageError, StageOutput,
+};
+pub use photos::store::{
+    Observation, PHOTO_INDEX_DIRECTORY, PhotoAnnotationStore, PhotoStoreError, XMP_IMPORT_STAGE,
+};
 pub use semantic_host::semantic_component_mapping;
 pub use semantic_host::semantic_indexing_policy::SemanticIndexingPolicy;
 pub use semantic_host::semantic_library_mapping;

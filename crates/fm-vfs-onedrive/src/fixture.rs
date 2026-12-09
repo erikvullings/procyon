@@ -318,6 +318,21 @@ impl GraphFixture {
         id
     }
 
+    /// Replaces the content of an existing file, keeping its item id and bumping its `cTag`
+    /// (task 0425). `false` when there is no such file.
+    pub async fn update_file(&self, path: &str, content: &[u8]) -> bool {
+        let mut store = self.store.lock().await;
+        let version = store.bump_version();
+        let Some(item) = store.items.get_mut(path).filter(|item| !item.is_folder) else {
+            return false;
+        };
+        item.content = content.to_vec();
+        item.modified = Utc::now();
+        item.version = version;
+        store.change_log.push(path.to_owned());
+        true
+    }
+
     /// Seeds the thumbnail Graph serves for the file at `path` (task 0424). The Graph response
     /// names the requested size (`select=c{N}x{N}`, default `large`) and points at the transfer
     /// listener, like the real preauthenticated thumbnail URL.
@@ -633,6 +648,7 @@ fn item_json(item: &Item, transfer_addr: SocketAddr) -> serde_json::Value {
     let mut value = serde_json::json!({
         "id": item.id,
         "name": item.name,
+        "cTag": format!("c:{}:{}", item.id, item.version),
         "lastModifiedDateTime": item.modified.to_rfc3339(),
         "createdDateTime": item.created.to_rfc3339(),
     });

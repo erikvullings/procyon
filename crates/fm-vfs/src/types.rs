@@ -111,6 +111,17 @@ pub type ProviderReadStream = Pin<Box<dyn AsyncRead + Send>>;
 /// Streaming writer returned by a provider.
 pub type ProviderWriteStream = Pin<Box<dyn AsyncWrite + Send>>;
 
+/// A provider-native revision of one directory entry (task 0425): the cheapest value that changes
+/// exactly when the entry's content does (OneDrive: the item id plus its `cTag`). Opaque to
+/// callers, who only compare it for equality.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntryRevision {
+    /// The entry's name within the listed directory.
+    pub name: String,
+    /// The opaque revision.
+    pub revision: String,
+}
+
 /// Provider-neutral indication that a watched location may have changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProviderChange {

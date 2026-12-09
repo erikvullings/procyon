@@ -493,3 +493,20 @@ fn preview_requests_clamp_the_edge_and_carry_a_byte_bound() {
     assert_eq!(fm_vfs::PreviewRequest::new(0).max_edge, 1);
     assert_eq!(request.with_max_bytes(10).max_bytes, 10);
 }
+
+#[tokio::test]
+async fn a_provider_without_native_revisions_reports_none_by_default() {
+    let provider = StubProvider {
+        id: ProviderId::new("local"),
+        schemes: &[],
+        capabilities: ProviderCapabilities::LIST,
+    };
+    let location = Location::parse("local:///x").expect("location");
+
+    let revisions = provider
+        .list_revisions(&location, tokio_util::sync::CancellationToken::new())
+        .await
+        .expect("default is not an error");
+
+    assert!(revisions.is_none());
+}

@@ -32,8 +32,8 @@ pub use provider::FileSystemProvider;
 pub use registry::ProviderRegistry;
 pub use transfer::{TransferCapabilities, TransferEndpoint};
 pub use types::{
-    CopyCommitOptions, DirectoryPage, EntryRef, ListOptions, ProviderChange, ProviderChangeStream,
-    ProviderReadStream, ProviderWriteStream, RemoveFailure, RemoveFailureKind, RemoveOptions,
-    RemoveReport, WriteOptions,
+    CopyCommitOptions, DirectoryPage, EntryRef, EntryRevision, ListOptions, ProviderChange,
+    ProviderChangeStream, ProviderReadStream, ProviderWriteStream, RemoveFailure,
+    RemoveFailureKind, RemoveOptions, RemoveReport, WriteOptions,
 };
 pub use upload::{UploadCompletion, upload_pipe};

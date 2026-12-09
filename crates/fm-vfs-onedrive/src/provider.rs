@@ -30,8 +30,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use fm_domain::{EntryId, EntryMetadata, EntrySummary, Location, ProviderId};
 use fm_vfs::{
-    ChangeTracking, CopyCommitOptions, DirectoryPage, EntryRef, FileSystemProvider, ListOptions,
-    PreviewRequest, ProviderCapabilities, ProviderChangeStream, ProviderPreview,
+    ChangeTracking, CopyCommitOptions, DirectoryPage, EntryRef, EntryRevision, FileSystemProvider,
+    ListOptions, PreviewRequest, ProviderCapabilities, ProviderChangeStream, ProviderPreview,
     ProviderReadStream, ProviderWriteStream, RemoveOptions, TransferCapabilities, TransferEndpoint,
     VfsError, WriteOptions,
 };
@@ -262,6 +262,56 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
             has_more,
             continuation_token: page.next_link,
         })
+    }
+
+    /// `id:cTag` of every child (task 0425): the cTag changes when an item's content does, and
+    /// the id survives renames, so the pair is the change key of a synced photo library.
+    async fn list_revisions(
+        &self,
+        location: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<Option<Vec<EntryRevision>>, VfsError> {
+        let parsed = Parsed::parse(location)?;
+        let mut url = build_url(
+            &self.config,
+            &format!(
+                "{}?$select=id,name,cTag,lastModifiedDateTime,size&$top=200",
+                parsed.children_relative_path()
+            ),
+        )?;
+        let mut revisions = Vec::new();
+        loop {
+            cancelled(&cancellation)?;
+            let page: ChildrenPage = self
+                .get_json(url, &parsed.connection_id, &location.uri, &cancellation)
+                .await?;
+            for item in page.value {
+                let Some(name) = item.name else { continue };
+                if item.deleted.is_some() {
+                    continue;
+                }
+                let revision = match item.c_tag {
+                    Some(c_tag) => format!("{}:{c_tag}", item.id),
+                    None => format!(
+                        "{}:{}",
+                        item.id,
+                        item.last_modified_date_time.unwrap_or_default()
+                    ),
+                };
+                revisions.push(EntryRevision { name, revision });
+            }
+            let Some(next) = page.next_link else { break };
+            if !same_origin_family(&next, &self.config.base_url) {
+                return Err(VfsError::Io {
+                    message: "Microsoft Graph continuation link failed a same-origin safety check"
+                        .to_owned(),
+                });
+            }
+            url = Url::parse(&next).map_err(|_| VfsError::Io {
+                message: "invalid Microsoft Graph continuation link".to_owned(),
+            })?;
+        }
+        Ok(Some(revisions))
     }
 
     async fn metadata(

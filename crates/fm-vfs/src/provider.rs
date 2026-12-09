@@ -6,7 +6,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     AttributeChange, AttributeSnapshot, AttributeSupport, ChangeTracking, CopyCommitOptions,
-    DirectoryPage, EntryRef, ListOptions, PreviewRequest, ProviderCapabilities,
+    DirectoryPage, EntryRef, EntryRevision, ListOptions, PreviewRequest, ProviderCapabilities,
     ProviderChangeStream, ProviderPreview, ProviderReadStream, ProviderWriteStream, RemoveOptions,
     RemoveReport, TransferCapabilities, TransferEndpoint, VfsError, WriteOptions,
 };
@@ -101,6 +101,20 @@ pub trait FileSystemProvider: Send + Sync {
         options: ListOptions,
         cancellation: CancellationToken,
     ) -> Result<DirectoryPage, VfsError>;
+
+    /// Lists the provider-native revision of every entry of a directory (task 0425), for callers
+    /// that detect change without comparing size and modification time.
+    ///
+    /// `Ok(None)` means the provider has no such revision (the default); callers then compare
+    /// the size and modification time of [`Self::list`] instead.
+    async fn list_revisions(
+        &self,
+        location: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<Option<Vec<EntryRevision>>, VfsError> {
+        let _ = (location, cancellation);
+        Ok(None)
+    }
 
     /// Fetches detailed metadata for an entry.
     async fn metadata(
