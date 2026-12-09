@@ -686,7 +686,7 @@ against Pi and OpenCode in mind). Agent track first: it makes the harness measur
 - [x] 0420 Move the shell's UI state into the store *(frontend, high — overlays, capabilities, requests, environment, panels, ui and workspace slices; controllers read one `state()` snapshot; per-tab directory caches stay local by design; needs 0290)*
 - [x] 0421 Split AppShell: directory view model, window host, dialog host *(frontend, medium — app-shell.ts 6,248 → 4,739 lines; backend-event, window activity, workspace sync and terminal bridge extracted with direct tests; needs 0418, 0420)*
 
-### Self-improving agent harness (tasks 0408–0411)
+### Self-improving agent harness (tasks 0408–0411, 0423)
 
 Cheap improvement loops instead of reflect-rerun-compare on every session. Deterministic signals
 come first (0408, 0409); LLM reflection runs only at error-then-recovery moments (0410); offline
@@ -697,3 +697,8 @@ independent of 0408.
 - [ ] 0409 Propose permission rules from repeated approvals *(backend, agent, frontend, settings, medium — "approve and always allow `git status*`" after N approvals; never widens rules by itself)*
 - [ ] 0410 Lessons store: learn from recoveries, scored by outcome *(backend, agent, frontend, semantic, medium — one-line lessons as notes, opt-in, budgeted injection, retired when they don't help; needs 0408)*
 - [ ] 0411 Offline A/B evaluation with replayed tool results *(backend, agent, low — live model against a recorded world; "keep if not worse" for prompts, descriptions, skills, lessons; needs 0366)*
+- [ ] 0423 Tool dialects: present tools in the names a model was trained on *(backend, agent, settings, low — per-profile renames of the same tools, probed from unknown names in friction stats, adopted only when 0411 says not worse; needs 0408, 0411)*
+
+### Cloud photo annotation (task 0422)
+
+- [ ] 0422 Annotate cloud photos without downloading originals *(backend, frontend, semantic, remote, medium — Graph thumbnails in memory, image embeddings, face clusters named by the person, vision-LLM captions; local index first, opt-in XMP sidecar write-back; split before starting; needs 0110, 0273, 0274)*
