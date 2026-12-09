@@ -12,8 +12,21 @@ Face embeddings are biometric data and stay local. Names imported from XMP (MWG 
 0425) are labelled seeds: they name their cluster and propagate to unnamed faces.
 
 ## Acceptance Criteria
-- **Stage 2: face detection + embedding + clustering**, optional and separately resumable. Input is
-  the reduced image from 0424, in memory.
+- **Opt-in.** Face recognition needs extra models and libraries. It is a separate optional
+  managed component in `fm-semantic-components`, off by default, downloaded only after the person
+  turns it on, and removable (removing it deletes all face data). Nothing in 0425/0426 depends on
+  it.
+- **Stage 2: face detection + face embedding + clustering**, optional and separately resumable.
+  Input is the reduced image from 0424, in memory. Two models: a face *detector* (RetinaFace,
+  SCRFD or YuNet type) for boxes, and a face-*recognition* embedder (ArcFace type) for identity
+  vectors. Whole-image embeddings (EmbeddingGemma 2, CLIP) are not used for identity, because they
+  capture scene content rather than who someone is.
+- **Vectors in the semantic index.** Face vectors go in their own dedicated Zvec collection
+  (e.g. `faces`), with rows in the SQLite catalogue, separate from the `photos` collection
+  (0425). Clustering is built on Zvec nearest-neighbour queries; Zvec does not cluster by itself.
+  Use a simple, deterministic method, for example a mutual-k-nearest-neighbour graph with a
+  distance threshold and union-find, or Chinese Whispers. It is incremental: a new face joins the
+  cluster of its neighbours, and named faces anchor their cluster.
 - **XMP names as seeds.** Regions already named by an XMP import skip naming but are still detected
   and embedded, so they join clusters and label them; names propagate to unnamed faces of the
   same cluster as suggestions. Imported names are never overwritten.
@@ -28,9 +41,12 @@ Face embeddings are biometric data and stay local. Names imported from XMP (MWG 
 - Tests: fake Graph server, temp roots, frontend tests for the people UI; `pnpm run lint` passes.
 
 ## Implementation Notes
-- Detector/embedder are optional managed components in `fm-semantic-components`; the licence must
-  allow local, non-commercial use at minimum and is recorded. No default before measuring.
+- Detector/embedder ship together as one opt-in managed component in `fm-semantic-components`.
+  The licence must allow local, non-commercial use at minimum and is recorded. Many ArcFace
+  weights are research-only; check before choosing. No default before measuring.
 - Crops are cut from the reduced image; do not fetch originals.
 
 ## Agent Notes
 - 2026-12-09 claude: split from 0422.
+- 2026-12-09 claude: per user: face recognition opt-in; face vectors in a dedicated Zvec
+  collection; clustering on top of Zvec neighbours.

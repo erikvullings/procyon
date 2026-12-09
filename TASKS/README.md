@@ -708,3 +708,4 @@ independent of 0408.
 - [ ] 0426 Photo captions with the vision LLM *(backend, semantic, medium — only photos still missing a description, favourites then newest; needs 0424, 0425)*
 - [ ] 0427 Faces, clusters and the people UI *(backend, frontend, semantic, medium — XMP-named regions seed labels, naming never automatic; needs 0424, 0425)*
 - [ ] 0428 Opt-in write-back of annotations (XMP sidecar first) *(backend, frontend, remote, low — merges into existing sidecars, never bulk; needs 0426, 0427, 0274)*
+- [ ] 0430 EmbeddingGemma 2 on the GPU on Windows and Linux *(semantic, release, low — opt-in backend like `gemma-metal`, CPU fallback, same tolerances; needs 0425)*
