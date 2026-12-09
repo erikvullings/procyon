@@ -41,9 +41,18 @@ Face embeddings are biometric data and stay local. Names imported from XMP (MWG 
 - Tests: fake Graph server, temp roots, frontend tests for the people UI; `pnpm run lint` passes.
 
 ## Implementation Notes
-- Detector/embedder ship together as one opt-in managed component in `fm-semantic-components`.
-  The licence must allow local, non-commercial use at minimum and is recorded. Many ArcFace
-  weights are research-only; check before choosing. No default before measuring.
+- **Models (user decision 2026-12-09):**
+  - Default pack: **YuNet** detector (OpenCV Zoo, MIT) + **AuraFace v1** recogniser (fal,
+    Apache 2.0). Both are permissive, small and fast on CPU.
+  - Optional "higher accuracy" pack: **InsightFace buffalo_l** (SCRFD + ArcFace). Its models are
+    for non-commercial research only. It is never bundled; the person downloads it after
+    accepting its licence in the UI.
+  - Before shipping, check each licence against the LICENSE file in the original repository
+    (`opencv_zoo/models/face_detection_yunet`, AuraFace model card, InsightFace model zoo) and
+    record the URL and revision. The search results used so far were partly secondary sources.
+  - Runtime: ONNX via the `ort` crate. This is the extra native library that makes faces opt-in.
+  - Measure both packs on a sample set (wrong merges vs wrong splits, faces per second) and record
+    the results.
 - Crops are cut from the reduced image; do not fetch originals.
 
 ## Agent Notes

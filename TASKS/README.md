@@ -709,3 +709,5 @@ independent of 0408.
 - [ ] 0427 Faces, clusters and the people UI *(backend, frontend, semantic, medium — XMP-named regions seed labels, naming never automatic; needs 0424, 0425)*
 - [ ] 0428 Opt-in write-back of annotations (XMP sidecar first) *(backend, frontend, remote, low — merges into existing sidecars, never bulk; needs 0426, 0427, 0274)*
 - [ ] 0430 EmbeddingGemma 2 on the GPU on Windows and Linux *(semantic, release, low — opt-in backend like `gemma-metal`, CPU fallback, same tolerances; needs 0425)*
+- [ ] 0431 Find photos by where they came from (camera, screenshot, WhatsApp) *(backend, frontend, semantic, medium — metadata rules first, optional Gemma zero-shot; filter and bulk delete to the recycle bin; needs 0425)*
+- [ ] 0432 Sidecars and index entries follow their photo *(backend, frontend, remote, medium — companions in delete/move/rename/copy jobs, index re-key on rename, orphaned-sidecar cleanup on confirmation; needs 0425)*
