@@ -1838,3 +1838,123 @@ async fn list_revisions_follows_every_page() {
 
     assert_eq!(revisions.len(), 205);
 }
+
+fn ids(batch: &fm_vfs::ChangeBatch, deleted: bool) -> Vec<String> {
+    let mut found: Vec<String> = batch
+        .items
+        .iter()
+        .filter(|item| item.deleted == deleted)
+        .map(|item| item.id.clone())
+        .collect();
+    found.sort();
+    found
+}
+
+#[tokio::test]
+async fn changes_since_reports_a_baseline_then_only_what_changed_after_it() {
+    let fixture = GraphFixture::start().await;
+    fixture.create_folder("", "Trip").await;
+    fixture.create_file("Trip", "old.jpg", b"1").await;
+    let provider = provider(&fixture).await;
+    let root = Location::parse(&format!("onedrive://{CONNECTION_A}/")).expect("root");
+
+    let baseline = provider
+        .changes_since(&root, None, cancel())
+        .await
+        .expect("baseline")
+        .expect("onedrive has a change feed");
+    assert!(baseline.items.is_empty() && !baseline.reset);
+    let fresh = fixture.create_file("Trip", "new.jpg", b"2").await;
+    let changed = provider
+        .changes_since(&root, Some(&baseline.token), cancel())
+        .await
+        .expect("changes")
+        .expect("feed");
+
+    assert_eq!(ids(&changed, false), std::slice::from_ref(&fresh));
+    let item = &changed.items[0];
+    assert_eq!(item.name.as_deref(), Some("new.jpg"));
+    assert!(item.parent_id.is_some() && !item.is_folder);
+    // The next token starts after these changes.
+    let none = provider
+        .changes_since(&root, Some(&changed.token), cancel())
+        .await
+        .expect("changes")
+        .expect("feed");
+    assert!(none.items.is_empty());
+}
+
+#[tokio::test]
+async fn changes_since_follows_pages_and_reports_deletions_whatever_the_order() {
+    let fixture = GraphFixture::start().await;
+    let mut config = test_config(&fixture);
+    config.delta_page_size = 2;
+    let provider = OneDriveFileSystemProvider::with_config(
+        Arc::new(FixedResolver::single("fixture-bearer-token")),
+        config,
+    );
+    let root = Location::parse(&format!("onedrive://{CONNECTION_A}/")).expect("root");
+    let doomed = fixture.create_file("", "doomed.jpg", b"1").await;
+    let baseline = provider
+        .changes_since(&root, None, cancel())
+        .await
+        .expect("baseline")
+        .expect("feed");
+    fixture.reverse_delta_feed(true).await;
+    let folder = fixture.create_folder("", "Album").await;
+    let mut created = vec![folder];
+    for index in 0..4 {
+        created.push(
+            fixture
+                .create_file("Album", &format!("p{index}.jpg"), b"x")
+                .await,
+        );
+    }
+    assert!(fixture.delete_item("doomed.jpg").await);
+
+    let changed = provider
+        .changes_since(&root, Some(&baseline.token), cancel())
+        .await
+        .expect("changes")
+        .expect("feed");
+
+    created.sort();
+    assert_eq!(ids(&changed, false), created);
+    assert_eq!(ids(&changed, true), [doomed]);
+    // Reversed: the children arrive before their folder.
+    let position = |id: &str| changed.items.iter().position(|item| item.id == id);
+    let album = changed
+        .items
+        .iter()
+        .find(|item| item.is_folder)
+        .expect("album");
+    let child = changed
+        .items
+        .iter()
+        .find(|item| item.name.as_deref() == Some("p0.jpg"))
+        .expect("child");
+    assert!(position(&child.id) < position(&album.id));
+    assert_eq!(child.parent_id.as_deref(), Some(album.id.as_str()));
+}
+
+#[tokio::test]
+async fn an_expired_token_is_reported_as_a_reset_with_a_fresh_baseline() {
+    let fixture = GraphFixture::start().await;
+    let provider = provider(&fixture).await;
+    let root = Location::parse(&format!("onedrive://{CONNECTION_A}/")).expect("root");
+    let baseline = provider
+        .changes_since(&root, None, cancel())
+        .await
+        .expect("baseline")
+        .expect("feed");
+    fixture.expire_next_delta_poll().await;
+
+    let reset = provider
+        .changes_since(&root, Some(&baseline.token), cancel())
+        .await
+        .expect("changes")
+        .expect("feed");
+
+    assert!(reset.reset && reset.items.is_empty());
+    assert!(!reset.token.is_empty());
+}

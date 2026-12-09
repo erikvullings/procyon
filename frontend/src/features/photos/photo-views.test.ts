@@ -1,0 +1,134 @@
+import m from 'mithril';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MockFileManagerClient } from '../../api/client/mock-file-manager-client';
+import type { PhotoRecord } from '../../models';
+import { INITIAL_PHOTO_ANNOTATION_STATE } from './photo-annotation-state';
+import { PhotoAnnotationView } from './photo-annotation-view';
+import { PhotoRecordSection, PhotoRecordView } from './photo-record-view';
+import { PhotoSearchPanel } from './photo-search-panel';
+
+const roots: HTMLElement[] = [];
+afterEach(() => {
+  for (const root of roots) {
+    m.mount(root, null);
+    root.remove();
+  }
+  roots.length = 0;
+});
+
+function mount(vnode: () => m.Children): HTMLElement {
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  roots.push(root);
+  m.mount(root, { view: vnode });
+  m.redraw.sync();
+  return root;
+}
+
+const flush = async () => {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+};
+
+describe('photo annotation view', () => {
+  it('explains the unavailable stage and offers a confirmation after the estimate', async () => {
+    const client = new MockFileManagerClient({ latencyMs: 0 });
+    const estimate = await client.estimatePhotoJob({ providerId: 'mock', uri: 'mock:///p' });
+    const onConfirm = vi.fn();
+    const root = mount(() =>
+      m(PhotoAnnotationView, {
+        state: { ...INITIAL_PHOTO_ANNOTATION_STATE, phase: 'confirm', estimate },
+        onConfirm,
+        onCancel: vi.fn(),
+        onClose: vi.fn(),
+      }),
+    );
+    expect(root.querySelector('.photo-annotation__unavailable')?.textContent).toContain('Gemma');
+    root.querySelector<HTMLButtonElement>('.photo-annotation__start')?.click();
+    expect(onConfirm).toHaveBeenCalledOnce();
+  });
+
+  it('shows imported versus generated counts, rate and failures while running', async () => {
+    const client = new MockFileManagerClient({ latencyMs: 0 });
+    const progress = await client.getPhotoJob(
+      await client.startPhotoJob({ providerId: 'mock', uri: 'mock:///p' }),
+    );
+    const root = mount(() =>
+      m(PhotoAnnotationView, {
+        state: {
+          ...INITIAL_PHOTO_ANNOTATION_STATE,
+          phase: 'running',
+          progress,
+          failuresTotal: 1,
+          failures: [
+            {
+              location: { providerId: 'mock', uri: 'mock:///p/a.jpg' },
+              message: 'bad',
+              stage: 'xmp',
+            },
+          ],
+        },
+        onConfirm: vi.fn(),
+        onCancel: vi.fn(),
+        onClose: vi.fn(),
+      }),
+    );
+    expect(root.querySelector('.photo-annotation__imported')?.textContent).toContain('XMP');
+    expect(root.textContent).toContain('1800');
+    expect(root.querySelector('.photo-annotation__failures li')?.textContent).toContain('a.jpg');
+    expect(root.querySelector('.duplicate-review__cancel')).not.toBeNull();
+  });
+});
+
+describe('photo record view', () => {
+  const record: PhotoRecord = {
+    location: { providerId: 'mock', uri: 'mock:///p/a.jpg' },
+    description: { value: 'A beach', source: 'generated' },
+    tags: [{ value: 'sea', source: 'xmp' }],
+    hierarchicalTags: [],
+    persons: [{ value: 'Alex', source: 'xmp' }],
+    faces: [],
+  };
+
+  it('badges every field with its source', () => {
+    const root = mount(() => m(PhotoRecordView, { record }));
+    expect(root.querySelectorAll('.fm-photo-source.is-xmp')).toHaveLength(2);
+    expect(root.querySelectorAll('.fm-photo-source.is-generated')).toHaveLength(1);
+  });
+
+  it('loads the record of the photo and hides itself when there is none', async () => {
+    const present = mount(() =>
+      m(PhotoRecordSection, {
+        client: { getPhotoRecord: async () => record },
+        location: record.location,
+      }),
+    );
+    await flush();
+    m.redraw.sync();
+    expect(present.querySelector('.fm-photo-record')).not.toBeNull();
+    const absent = mount(() =>
+      m(PhotoRecordSection, {
+        client: { getPhotoRecord: async () => undefined },
+        location: record.location,
+      }),
+    );
+    await flush();
+    expect(absent.querySelector('.fm-photo-record')).toBeNull();
+  });
+});
+
+describe('photo search panel', () => {
+  it('shows a typed rejection instead of results', async () => {
+    const client = Object.assign(new MockFileManagerClient({ latencyMs: 0 }), {});
+    vi.spyOn(client, 'searchPhotos').mockRejectedValue(new Error('unavailable'));
+    const root = mount(() => m(PhotoSearchPanel, { client }));
+    const input = root.querySelector('input') as HTMLInputElement;
+    input.value = 'beach';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await flush();
+    m.redraw.sync();
+    expect(root.querySelector('[role="alert"]')).not.toBeNull();
+    expect(root.querySelector('.fm-photo-hit')).toBeNull();
+  });
+});

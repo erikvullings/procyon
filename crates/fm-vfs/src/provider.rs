@@ -5,10 +5,11 @@ use fm_domain::{EntryMetadata, EntrySummary, Location, ProviderId};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    AttributeChange, AttributeSnapshot, AttributeSupport, ChangeTracking, CopyCommitOptions,
-    DirectoryPage, EntryRef, EntryRevision, ListOptions, PreviewRequest, ProviderCapabilities,
-    ProviderChangeStream, ProviderPreview, ProviderReadStream, ProviderWriteStream, RemoveOptions,
-    RemoveReport, TransferCapabilities, TransferEndpoint, VfsError, WriteOptions,
+    AttributeChange, AttributeSnapshot, AttributeSupport, ChangeBatch, ChangeTracking,
+    CopyCommitOptions, DirectoryPage, EntryRef, EntryRevision, ListOptions, PreviewRequest,
+    ProviderCapabilities, ProviderChangeStream, ProviderPreview, ProviderReadStream,
+    ProviderWriteStream, RemoveOptions, RemoveReport, TransferCapabilities, TransferEndpoint,
+    VfsError, WriteOptions,
 };
 
 /// Provider-neutral asynchronous filesystem interface.
@@ -113,6 +114,22 @@ pub trait FileSystemProvider: Send + Sync {
         cancellation: CancellationToken,
     ) -> Result<Option<Vec<EntryRevision>>, VfsError> {
         let _ = (location, cancellation);
+        Ok(None)
+    }
+
+    /// The item-level changes below `location` since `token` (task 0425), or a baseline token
+    /// when `token` is `None` (no changes are reported: the caller lists the folder itself and
+    /// keeps the token for next time).
+    ///
+    /// `Ok(None)` means the provider has no change feed (the default); callers then list and
+    /// compare [`Self::list_revisions`] or size and modification time.
+    async fn changes_since(
+        &self,
+        location: &Location,
+        token: Option<&str>,
+        cancellation: CancellationToken,
+    ) -> Result<Option<ChangeBatch>, VfsError> {
+        let _ = (location, token, cancellation);
         Ok(None)
     }
 

@@ -27,13 +27,16 @@ use uuid::Uuid;
 use crate::error::ApplicationError;
 use crate::files::job_registry::{Job, JobRegistry, JobState};
 
+use super::delta::{DeltaPlan, plan_changes};
+use super::estimate::PhotoEstimate;
 use super::model::PhotoRecord;
 use super::reduced::clean_stale_temp_files;
 use super::scan::{ListedPhoto, match_photos};
 use super::stage::{
     AnnotationStage, ImportXmpStage, PhotoTarget, StageContext, StageError, StageOutput,
+    UnavailableReason,
 };
-use super::store::{Observation, PhotoAnnotationStore};
+use super::store::{DeltaFolder, DeltaState, Observation, PhotoAnnotationStore, StageHistory};
 use super::vectors::PhotoVectorService;
 
 /// Most failures kept (and pageable) per job.
@@ -82,6 +85,21 @@ pub enum PhotoJobStatus {
     Cancelled,
 }
 
+/// A page of the failures of a job.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PhotoFailuresPage {
+    /// Requested offset.
+    pub offset: u64,
+    /// Page size after clamping.
+    pub limit: u16,
+    /// Failures recorded so far.
+    pub total: u64,
+    /// Whether more follow.
+    pub has_more: bool,
+    /// The failures of this page.
+    pub items: Vec<PhotoFailure>,
+}
+
 /// A photo (or folder) that failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PhotoFailure {
@@ -99,7 +117,7 @@ pub struct UnavailableStage {
     /// The stage id.
     pub stage: String,
     /// Why it is unavailable.
-    pub reason: String,
+    pub reason: UnavailableReason,
 }
 
 /// How long a stage took over its successful runs.
@@ -368,9 +386,15 @@ impl PhotoAnnotationService {
         id: Uuid,
         offset: u64,
         limit: u16,
-    ) -> Result<Vec<PhotoFailure>, ApplicationError> {
+    ) -> Result<PhotoFailuresPage, ApplicationError> {
         self.registry
-            .page(id, offset, limit, |_, _, window| window.items)
+            .page(id, offset, limit, |_, _, window| PhotoFailuresPage {
+                offset: window.offset,
+                limit: window.limit,
+                total: window.total,
+                has_more: window.has_more,
+                items: window.items,
+            })
     }
 
     /// Asks a job to stop; finished work stays and a new job resumes.
@@ -380,6 +404,30 @@ impl PhotoAnnotationService {
     /// [`ApplicationError::NotFound`] for an unknown or evicted job.
     pub fn cancel(&self, id: Uuid) -> Result<(), ApplicationError> {
         self.registry.cancel(id)
+    }
+
+    /// What a run over `root` would take, before the person confirms it: a dry listing counts the
+    /// photos and those already done; the time per photo comes from earlier jobs, else from
+    /// timing `sample` pending photos now (their outputs are discarded). Writes nothing.
+    ///
+    /// # Errors
+    ///
+    /// [`ApplicationError::PermissionDenied`] when `root` is not consented;
+    /// [`ApplicationError::Internal`] when listing or the index fails.
+    pub async fn estimate(
+        &self,
+        root: &Location,
+        sample: usize,
+    ) -> Result<PhotoEstimate, ApplicationError> {
+        if !self.context.consent.allows(root) {
+            return Err(ApplicationError::PermissionDenied);
+        }
+        super::estimate::estimate(&self.context, root, sample, &CancellationToken::new())
+            .await
+            .map_err(|message| {
+                tracing::warn!(%message, "photo estimate failed");
+                ApplicationError::Internal
+            })
     }
 
     /// What the index holds for a photo.
@@ -425,6 +473,83 @@ fn internal(error: super::store::PhotoStoreError) -> ApplicationError {
     ApplicationError::Internal
 }
 
+/// What one folder listing found beyond its photos.
+struct FolderListing {
+    /// Subfolders to walk, with their provider item id when the listing carries it.
+    subfolders: Vec<(Location, Option<String>)>,
+    /// The subfolders as change-feed folders (their id, this folder's id and their name).
+    nodes: Vec<DeltaFolder>,
+}
+
+/// How the job finds its work: the change feed of a provider that has one, else the listing.
+enum Feed {
+    /// No change feed (or it failed): walk everything, remember nothing.
+    Listing,
+    /// Walk everything, then remember `token` and the folders found.
+    Baseline { token: String, root_id: String },
+    /// Only what the batch of changes says; remember the next token.
+    Incremental {
+        token: String,
+        root_id: String,
+        plan: DeltaPlan,
+    },
+}
+
+async fn open_feed(
+    context: &JobContext,
+    root: &Location,
+    cancellation: &CancellationToken,
+) -> Feed {
+    let Ok(provider) = context.providers.resolve(root) else {
+        return Feed::Listing;
+    };
+    let saved = match context.store.delta_state(root) {
+        Ok(saved) => saved,
+        Err(error) => {
+            tracing::warn!(%error, "could not read the photo change feed state");
+            None
+        }
+    };
+    let token = saved.as_ref().map(|state| state.token.as_str());
+    let batch = match provider
+        .changes_since(root, token, cancellation.clone())
+        .await
+    {
+        Ok(Some(batch)) => batch,
+        Ok(None) => return Feed::Listing,
+        Err(error) => {
+            tracing::warn!(%error, "the provider change feed failed; walking the folder instead");
+            return Feed::Listing;
+        }
+    };
+    let baseline = |batch: fm_vfs::ChangeBatch| Feed::Baseline {
+        token: batch.token,
+        root_id: batch.root_id,
+    };
+    let Some(saved) = saved else {
+        return baseline(batch);
+    };
+    if batch.reset || batch.root_id != saved.root_id {
+        return baseline(batch);
+    }
+    let store = Arc::clone(&context.store);
+    let plan = plan_changes(
+        root,
+        &saved.root_id,
+        &saved.folders,
+        &batch.items,
+        &move |id| store.locations_for_item(id).unwrap_or_default(),
+    );
+    if plan.incomplete {
+        return baseline(batch);
+    }
+    Feed::Incremental {
+        token: batch.token,
+        root_id: batch.root_id,
+        plan,
+    }
+}
+
 async fn run_job(job: Arc<Job<PhotoJobParams, PhotoJobState>>, context: Arc<JobContext>) {
     if let Err(error) = clean_stale_temp_files(&context.config.temp_dir) {
         tracing::warn!(%error, "could not clean stale photo temp files");
@@ -435,31 +560,74 @@ async fn run_job(job: Arc<Job<PhotoJobParams, PhotoJobState>>, context: Arc<JobC
         tracing::warn!(%error, "photo vector reconciliation failed");
     }
     let cancellation = job.cancellation().clone();
-    let mut pending = vec![job.params().root.clone()];
-    let mut visited: HashSet<String> = HashSet::new();
-    while let Some(folder) = pending.pop() {
-        if cancellation.is_cancelled() {
-            break;
-        }
-        if !visited.insert(folder.uri.clone()) {
-            continue;
-        }
-        if !context.consent.allows(&folder) {
-            job.update(|state| state.skipped_folders += 1);
-            continue;
-        }
-        match process_folder(&job, &context, &folder, &cancellation).await {
-            Ok(subfolders) => pending.extend(subfolders),
-            Err(message) => job.update(|state| {
-                state.fail(PhotoFailure {
-                    location: folder.clone(),
-                    stage: None,
-                    message,
-                });
-            }),
+    let root = job.params().root.clone();
+    let feed = open_feed(&context, &root, &cancellation).await;
+    let mut walker = Walker {
+        job: &job,
+        context: &context,
+        cancellation: &cancellation,
+        visited: HashSet::new(),
+        nodes: Vec::new(),
+        failed: false,
+    };
+    match &feed {
+        Feed::Listing => walker.walk(root.clone(), None).await,
+        Feed::Baseline { root_id, .. } => walker.walk(root.clone(), Some(root_id.clone())).await,
+        Feed::Incremental { plan, .. } => {
+            for folder in &plan.remove {
+                match context.store.remove_under(folder) {
+                    Ok(removed) => job.update(|state| state.removed += removed.len() as u64),
+                    Err(error) => {
+                        walker.failed = true;
+                        job.update(|state| {
+                            state.fail(PhotoFailure {
+                                location: folder.clone(),
+                                stage: None,
+                                message: format!("index cleanup failed: {error}"),
+                            });
+                        });
+                    }
+                }
+            }
+            if !plan.remove.is_empty()
+                && let Some(vectors) = &context.vectors
+                && let Err(error) = vectors.drain_vector_deletes().await
+            {
+                tracing::warn!(%error, "photo vector cleanup failed");
+            }
+            for (folder, id) in &plan.walk {
+                walker.walk(folder.clone(), Some(id.clone())).await;
+            }
+            for (folder, id) in &plan.relist {
+                walker.list_only(folder.clone(), Some(id.clone())).await;
+            }
         }
     }
     let cancelled = cancellation.is_cancelled();
+    let failed = walker.failed;
+    let nodes = std::mem::take(&mut walker.nodes);
+    drop(walker);
+    if !cancelled && !failed {
+        save_feed(&context, &root, feed, nodes);
+    }
+    let history: Vec<StageHistory> = {
+        let mut timings = Vec::new();
+        job.update(|state| {
+            timings = state
+                .stage_timings
+                .iter()
+                .map(|timing| StageHistory {
+                    stage: timing.stage.clone(),
+                    runs: timing.runs,
+                    total: timing.total,
+                })
+                .collect();
+        });
+        timings
+    };
+    if let Err(error) = context.store.add_stage_history(&history) {
+        tracing::warn!(%error, "could not record photo stage timings");
+    }
     job.update(|state| {
         state.status = if cancelled {
             PhotoJobStatus::Cancelled
@@ -469,15 +637,109 @@ async fn run_job(job: Arc<Job<PhotoJobParams, PhotoJobState>>, context: Arc<JobC
     });
 }
 
-/// Lists one folder completely, then processes its photos; returns the subfolders to walk.
-async fn process_folder(
-    job: &Arc<Job<PhotoJobParams, PhotoJobState>>,
-    context: &Arc<JobContext>,
+/// Remembers the change feed token and the folder map after a job that saw every folder.
+fn save_feed(context: &JobContext, root: &Location, feed: Feed, nodes: Vec<DeltaFolder>) {
+    let (token, root_id, mut folders) = match feed {
+        Feed::Listing => return,
+        Feed::Baseline { token, root_id } => (token, root_id, Vec::new()),
+        Feed::Incremental {
+            token,
+            root_id,
+            plan,
+        } => (token, root_id, plan.folders),
+    };
+    for node in nodes {
+        match folders.iter_mut().find(|folder| folder.id == node.id) {
+            Some(existing) => *existing = node,
+            None => folders.push(node),
+        }
+    }
+    folders.sort_by(|a, b| a.id.cmp(&b.id));
+    let state = DeltaState {
+        token,
+        root_id,
+        folders,
+    };
+    if let Err(error) = context.store.save_delta_state(root, &state) {
+        tracing::warn!(%error, "could not save the photo change feed state");
+    }
+}
+
+/// Walks folders for one job, collecting the change-feed folders it sees.
+struct Walker<'a> {
+    job: &'a Arc<Job<PhotoJobParams, PhotoJobState>>,
+    context: &'a Arc<JobContext>,
+    cancellation: &'a CancellationToken,
+    visited: HashSet<String>,
+    nodes: Vec<DeltaFolder>,
+    /// Some folder could not be listed or cleaned: the feed state is then not saved.
+    failed: bool,
+}
+
+impl Walker<'_> {
+    /// Lists `start` and everything below it.
+    async fn walk(&mut self, start: Location, id: Option<String>) {
+        let mut pending = vec![(start, id)];
+        while let Some((folder, id)) = pending.pop() {
+            if self.cancellation.is_cancelled() {
+                break;
+            }
+            pending.extend(self.visit(folder, id).await);
+        }
+    }
+
+    /// Lists one folder without descending.
+    async fn list_only(&mut self, folder: Location, id: Option<String>) {
+        if !self.cancellation.is_cancelled() {
+            self.visit(folder, id).await;
+        }
+    }
+
+    async fn visit(
+        &mut self,
+        folder: Location,
+        id: Option<String>,
+    ) -> Vec<(Location, Option<String>)> {
+        if !self.visited.insert(folder.uri.clone()) {
+            return Vec::new();
+        }
+        if !self.context.consent.allows(&folder) {
+            self.job.update(|state| state.skipped_folders += 1);
+            return Vec::new();
+        }
+        match process_folder(self.job, self.context, &folder, id, self.cancellation).await {
+            Ok(listing) => {
+                self.nodes.extend(listing.nodes);
+                listing.subfolders
+            }
+            Err(message) => {
+                self.failed = true;
+                self.job.update(|state| {
+                    state.fail(PhotoFailure {
+                        location: folder.clone(),
+                        stage: None,
+                        message,
+                    });
+                });
+                Vec::new()
+            }
+        }
+    }
+}
+
+/// The complete listing of one folder.
+pub(crate) struct FolderEntries {
+    pub(crate) entries: Vec<fm_domain::EntrySummary>,
+    pub(crate) revisions: Vec<EntryRevision>,
+}
+
+/// Lists one folder completely (all pages) with its provider revisions; `None` when cancelled.
+pub(crate) async fn list_folder(
+    providers: &ProviderRegistry,
     folder: &Location,
     cancellation: &CancellationToken,
-) -> Result<Vec<Location>, String> {
-    let provider = context
-        .providers
+) -> Result<Option<FolderEntries>, String> {
+    let provider = providers
         .resolve(folder)
         .map_err(|error| error.to_string())?;
     let capabilities = provider
@@ -490,7 +752,7 @@ async fn process_folder(
     let mut continuation_token = None;
     loop {
         if cancellation.is_cancelled() {
-            return Ok(Vec::new());
+            return Ok(None);
         }
         let page = provider
             .list(
@@ -509,17 +771,53 @@ async fn process_folder(
             break;
         }
     }
-    let revisions: Vec<EntryRevision> = provider
+    let revisions = provider
         .list_revisions(folder, cancellation.clone())
         .await
         .map_err(|error| error.to_string())?
         .unwrap_or_default();
+    Ok(Some(FolderEntries { entries, revisions }))
+}
 
-    let subfolders: Vec<Location> = entries
+/// Lists one folder completely, then processes its photos.
+async fn process_folder(
+    job: &Arc<Job<PhotoJobParams, PhotoJobState>>,
+    context: &Arc<JobContext>,
+    folder: &Location,
+    folder_id: Option<String>,
+    cancellation: &CancellationToken,
+) -> Result<FolderListing, String> {
+    let Some(FolderEntries { entries, revisions }) =
+        list_folder(&context.providers, folder, cancellation).await?
+    else {
+        return Ok(FolderListing {
+            subfolders: Vec::new(),
+            nodes: Vec::new(),
+        });
+    };
+    let mut listing = FolderListing {
+        subfolders: Vec::new(),
+        nodes: Vec::new(),
+    };
+    for entry in entries
         .iter()
         .filter(|entry| entry.kind == EntryKind::Directory)
-        .map(|entry| entry.location.clone())
-        .collect();
+    {
+        // `list_revisions` keys entries by name with `<item id>:<tag>`: the id of a subfolder.
+        let item_id = revisions
+            .iter()
+            .find(|revision| revision.name == entry.name)
+            .and_then(|revision| revision.revision.split(':').next())
+            .map(str::to_owned);
+        if let (Some(parent_id), Some(item_id)) = (&folder_id, &item_id) {
+            listing.nodes.push(DeltaFolder {
+                id: item_id.clone(),
+                parent_id: Some(parent_id.clone()),
+                name: entry.name.clone(),
+            });
+        }
+        listing.subfolders.push((entry.location.clone(), item_id));
+    }
     let photos = match_photos(&entries, &revisions);
     job.update(|state| state.discovered += photos.len() as u64);
 
@@ -555,7 +853,7 @@ async fn process_folder(
             Err(error) => return Err(format!("index cleanup failed: {error}")),
         }
     }
-    Ok(subfolders)
+    Ok(listing)
 }
 
 async fn process_photo(
@@ -592,6 +890,7 @@ async fn process_photo(
     let target = PhotoTarget {
         location: photo.location.clone(),
         sidecar: photo.sidecar.clone(),
+        modified_at_ms: photo.modified_at_ms,
     };
     let mut ran_any = false;
     let mut failed = false;
@@ -916,8 +1215,8 @@ mod tests {
 
         let second = run(&service, &root).await;
 
-        assert_eq!(second.skipped_unchanged, 2);
-        assert_eq!(second.processed, 0);
+        // OneDrive has a change feed: with nothing changed the folder is not even listed.
+        assert_eq!((second.discovered, second.processed), (0, 0));
         assert_eq!(caption.calls.load(Ordering::SeqCst), 1);
 
         // The sidecar is replaced by one without a description: the change key includes the
@@ -936,6 +1235,334 @@ mod tests {
         let tags: Vec<&str> = beach.tags.iter().map(|tag| tag.value.as_str()).collect();
         assert_eq!(tags, ["only-tag"]);
         assert_eq!(beach.description.unwrap().source, FieldSource::Generated);
+    }
+
+    /// A drive with `a.jpg` at the top and photos in `Album` and `Other`.
+    async fn seeded_drive() -> GraphFixture {
+        let fixture = GraphFixture::start().await;
+        fixture.create_file("", "a.jpg", &jpeg_bytes(64, 48)).await;
+        fixture.create_folder("", "Album").await;
+        fixture
+            .create_file("Album", "b.jpg", &jpeg_bytes(64, 48))
+            .await;
+        fixture.create_folder("", "Other").await;
+        fixture
+            .create_file("Other", "c.jpg", &jpeg_bytes(64, 48))
+            .await;
+        fixture
+    }
+
+    #[tokio::test]
+    async fn after_a_first_walk_only_the_folders_the_change_feed_names_are_listed() {
+        let fixture = seeded_drive().await;
+        let h = harness();
+        let caption = Arc::new(CaptionStage::default());
+        let service = h.service(
+            registry(Some(&fixture)),
+            Arc::new(AllowAll),
+            vec![caption.clone()],
+            2,
+        );
+        let root = root_of(&fixture);
+        let first = run(&service, &root).await;
+        assert_eq!(first.discovered, 3);
+
+        fixture
+            .create_file("Album", "new.jpg", &jpeg_bytes(64, 48))
+            .await;
+        let second = run(&service, &root).await;
+
+        // Album was listed again (b.jpg unchanged, new.jpg new); Other and the top folder were not.
+        assert_eq!(second.discovered, 2);
+        assert_eq!((second.processed, second.skipped_unchanged), (1, 1));
+        assert_eq!(caption.names(), ["a.jpg", "b.jpg", "c.jpg", "new.jpg"]);
+        assert!(
+            service
+                .record(&onedrive("Album/new.jpg"))
+                .unwrap()
+                .is_some()
+        );
+    }
+
+    #[tokio::test]
+    async fn feed_pages_arriving_out_of_order_with_deletions_still_give_the_right_index() {
+        let fixture = seeded_drive().await;
+        let h = harness();
+        let service = h.service(registry(Some(&fixture)), Arc::new(AllowAll), vec![], 2);
+        let root = root_of(&fixture);
+        run(&service, &root).await;
+        assert_eq!(h.store.photo_count().unwrap(), 3);
+
+        // Newest change first: the photos of the new folders arrive before their folders, and the
+        // deletions before the additions.
+        fixture.reverse_delta_feed(true).await;
+        fixture.create_folder("", "Trip").await;
+        fixture.create_folder("Trip", "Day1").await;
+        fixture
+            .create_file("Trip/Day1", "d.jpg", &jpeg_bytes(64, 48))
+            .await;
+        fixture
+            .create_file("Trip", "e.jpg", &jpeg_bytes(64, 48))
+            .await;
+        assert!(fixture.delete_item("a.jpg").await);
+        assert!(fixture.delete_item("Other").await);
+
+        let progress = run(&service, &root).await;
+
+        assert_eq!(progress.status, PhotoJobStatus::Completed);
+        assert_eq!(progress.failed, 0);
+        assert!(
+            service
+                .record(&onedrive("Trip/Day1/d.jpg"))
+                .unwrap()
+                .is_some()
+        );
+        assert!(service.record(&onedrive("Trip/e.jpg")).unwrap().is_some());
+        assert!(
+            service.record(&onedrive("a.jpg")).unwrap().is_none(),
+            "deleted photo"
+        );
+        assert!(
+            service.record(&onedrive("Other/c.jpg")).unwrap().is_none(),
+            "photo of a deleted folder"
+        );
+        assert!(service.record(&onedrive("Album/b.jpg")).unwrap().is_some());
+        assert_eq!(h.store.photo_count().unwrap(), 3);
+        assert_eq!(progress.removed, 2);
+
+        // The saved folder map now knows the new folders: a later change inside one is listed
+        // without a full walk.
+        fixture
+            .create_file("Trip/Day1", "f.jpg", &jpeg_bytes(64, 48))
+            .await;
+        let next = run(&service, &root).await;
+        assert_eq!(next.discovered, 2);
+        assert!(
+            service
+                .record(&onedrive("Trip/Day1/f.jpg"))
+                .unwrap()
+                .is_some()
+        );
+    }
+
+    #[tokio::test]
+    async fn an_expired_feed_token_falls_back_to_a_full_walk() {
+        let fixture = seeded_drive().await;
+        let h = harness();
+        let service = h.service(registry(Some(&fixture)), Arc::new(AllowAll), vec![], 2);
+        let root = root_of(&fixture);
+        run(&service, &root).await;
+        fixture
+            .create_file("Other", "late.jpg", &jpeg_bytes(64, 48))
+            .await;
+        fixture.expire_next_delta_poll().await;
+
+        let progress = run(&service, &root).await;
+
+        assert_eq!(progress.discovered, 4, "everything is listed again");
+        assert!(
+            service
+                .record(&onedrive("Other/late.jpg"))
+                .unwrap()
+                .is_some()
+        );
+        // And the fresh baseline works for the run after that.
+        let quiet = run(&service, &root).await;
+        assert_eq!(quiet.discovered, 0);
+    }
+
+    #[tokio::test]
+    async fn a_change_in_a_folder_the_map_does_not_know_falls_back_to_a_full_walk() {
+        let fixture = seeded_drive().await;
+        let h = harness();
+        let service = h.service(registry(Some(&fixture)), Arc::new(AllowAll), vec![], 2);
+        let root = root_of(&fixture);
+        run(&service, &root).await;
+        // Forget the folder map but keep the token, as a damaged state would.
+        let mut state = h.store.delta_state(&root).unwrap().expect("state");
+        state.folders.clear();
+        h.store.save_delta_state(&root, &state).unwrap();
+        fixture
+            .create_file("Album", "x.jpg", &jpeg_bytes(64, 48))
+            .await;
+
+        let progress = run(&service, &root).await;
+
+        assert_eq!(progress.discovered, 4);
+        assert!(service.record(&onedrive("Album/x.jpg")).unwrap().is_some());
+    }
+
+    #[tokio::test]
+    async fn a_provider_without_a_change_feed_never_saves_feed_state() {
+        let h = harness();
+        let service = h.service(registry(None), Arc::new(AllowAll), vec![], 1);
+        let dir = tempfile::tempdir().unwrap();
+        // A provider without a feed never saves one.
+        run(&service, &local(dir.path())).await;
+        assert!(h.store.delta_state(&local(dir.path())).unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn stage_timings_are_kept_for_the_next_estimate() {
+        let dir = tempfile::tempdir().unwrap();
+        write_local_album(dir.path());
+        let h = harness();
+        let caption = Arc::new(CaptionStage::default());
+        let service = h.service(registry(None), Arc::new(AllowAll), vec![caption], 1);
+
+        run(&service, &local(dir.path())).await;
+
+        let history = h.store.stage_history().unwrap();
+        assert!(
+            history
+                .iter()
+                .any(|entry| entry.stage == "caption" && entry.runs > 0)
+        );
+    }
+
+    #[tokio::test]
+    async fn an_estimate_counts_photos_and_those_already_done_without_writing_anything() {
+        let dir = tempfile::tempdir().unwrap();
+        write_local_album(dir.path());
+        let h = harness();
+        let caption = Arc::new(CaptionStage::default());
+        let service = h.service(registry(None), Arc::new(AllowAll), vec![caption.clone()], 1);
+        let root = local(dir.path());
+
+        let before = service.estimate(&root, 0).await.expect("estimate");
+        let photos_before = h.store.photo_count().unwrap();
+        run(&service, &root).await;
+        let after = service.estimate(&root, 0).await.expect("estimate");
+
+        assert_eq!(before.already_done, 0);
+        assert_eq!(before.pending, before.photos);
+        assert!(before.photos > 0 && !before.truncated);
+        assert_eq!(photos_before, 0, "the estimate wrote nothing");
+        assert_eq!((after.already_done, after.pending), (after.photos, 0));
+        assert_eq!(after.estimated, None);
+    }
+
+    /// A stage that takes a fixed time per photo and counts how often it ran.
+    struct SlowStage {
+        calls: AtomicUsize,
+    }
+
+    #[async_trait]
+    impl AnnotationStage for SlowStage {
+        fn id(&self) -> &'static str {
+            "slow"
+        }
+
+        fn is_needed(&self, _record: &PhotoRecord) -> bool {
+            true
+        }
+
+        async fn run(&self, _context: &StageContext<'_>) -> Result<StageOutput, StageError> {
+            self.calls.fetch_add(1, Ordering::SeqCst);
+            tokio::time::sleep(Duration::from_millis(40)).await;
+            Ok(StageOutput::Nothing)
+        }
+    }
+
+    #[tokio::test]
+    async fn an_estimate_without_history_times_a_short_sample_and_discards_the_outputs() {
+        let dir = tempfile::tempdir().unwrap();
+        write_local_album(dir.path());
+        let h = harness();
+        let slow = Arc::new(SlowStage {
+            calls: AtomicUsize::new(0),
+        });
+        let service = h.service(registry(None), Arc::new(AllowAll), vec![slow.clone()], 1);
+
+        let estimate = service
+            .estimate(&local(dir.path()), 2)
+            .await
+            .expect("estimate");
+
+        assert_eq!(
+            estimate.basis,
+            crate::photos::estimate::EstimateBasis::Sample
+        );
+        assert_eq!(slow.calls.load(Ordering::SeqCst), 2, "only the sample ran");
+        let per_hour = estimate.photos_per_hour.expect("speed");
+        assert!(
+            per_hour > 0.0 && per_hour < 3600.0 / 0.04 + 1.0,
+            "{per_hour}"
+        );
+        assert!(estimate.estimated.expect("time") >= Duration::from_millis(40));
+        assert_eq!(h.store.photo_count().unwrap(), 0, "nothing was stored");
+    }
+
+    #[tokio::test]
+    async fn an_estimate_prefers_the_timings_of_earlier_jobs_to_sampling() {
+        let dir = tempfile::tempdir().unwrap();
+        write_local_album(dir.path());
+        let h = harness();
+        let history = |stage: &str, total_secs| StageHistory {
+            stage: stage.to_owned(),
+            runs: 10,
+            total: Duration::from_secs(total_secs),
+        };
+        h.store
+            .add_stage_history(&[history("slow", 20), history(XMP_IMPORT_STAGE, 0)])
+            .unwrap();
+        let slow = Arc::new(SlowStage {
+            calls: AtomicUsize::new(0),
+        });
+        let service = h.service(registry(None), Arc::new(AllowAll), vec![slow.clone()], 2);
+
+        let estimate = service
+            .estimate(&local(dir.path()), 3)
+            .await
+            .expect("estimate");
+
+        assert_eq!(
+            estimate.basis,
+            crate::photos::estimate::EstimateBasis::PreviousRuns
+        );
+        assert_eq!(slow.calls.load(Ordering::SeqCst), 0, "no sample was needed");
+        // 2 s for the slow stage + ~0 for the import, over 2 concurrent photos: ~1 s per photo.
+        let per_hour = estimate.photos_per_hour.expect("speed");
+        assert!((per_hour - 3600.0).abs() < 1.0, "{per_hour}");
+        assert_eq!(
+            estimate.estimated,
+            Some(Duration::from_secs(estimate.pending))
+        );
+    }
+
+    #[tokio::test]
+    async fn an_estimate_reports_stages_found_unavailable_and_refuses_unconsented_roots() {
+        let dir = tempfile::tempdir().unwrap();
+        write_local_album(dir.path());
+        let h = harness();
+        let stage = Arc::new(FixedOutcome(Err(|| {
+            StageError::Unavailable(UnavailableReason::NeedsGemmaImageLibrary)
+        })));
+        let service = h.service(registry(None), Arc::new(AllowAll), vec![stage], 1);
+
+        let estimate = service
+            .estimate(&local(dir.path()), 1)
+            .await
+            .expect("estimate");
+
+        assert_eq!(
+            estimate.unavailable_stages,
+            [UnavailableStage {
+                stage: "fixed".to_owned(),
+                reason: UnavailableReason::NeedsGemmaImageLibrary
+            }]
+        );
+        struct DenyAll;
+        impl PhotoConsent for DenyAll {
+            fn allows(&self, _folder: &Location) -> bool {
+                false
+            }
+        }
+        let denied = h.service(registry(None), Arc::new(DenyAll), vec![], 1);
+        assert!(matches!(
+            denied.estimate(&local(dir.path()), 0).await,
+            Err(ApplicationError::PermissionDenied)
+        ));
     }
 
     fn write_local_album(root: &Path) {
@@ -1145,7 +1772,9 @@ mod tests {
         std::fs::write(dir.path().join("a.jpg.xmp"), SIDECAR_WITH_DESCRIPTION).unwrap();
         let h = harness();
         let stage = Arc::new(FixedOutcome(Err(|| {
-            StageError::Unavailable("the library does not use EmbeddingGemma 2".to_owned())
+            StageError::Unavailable(UnavailableReason::Other(
+                "the library does not use EmbeddingGemma 2".to_owned(),
+            ))
         })));
         let service = h.service(registry(None), Arc::new(AllowAll), vec![stage], 1);
 
@@ -1156,7 +1785,9 @@ mod tests {
             progress.unavailable_stages,
             [UnavailableStage {
                 stage: "fixed".to_owned(),
-                reason: "the library does not use EmbeddingGemma 2".to_owned()
+                reason: UnavailableReason::Other(
+                    "the library does not use EmbeddingGemma 2".to_owned()
+                )
             }]
         );
         assert_eq!(progress.xmp_imported, 1);
@@ -1185,9 +1816,10 @@ mod tests {
         );
         assert_eq!(second.skipped_unchanged, 0);
         let failures = service.failures(id, 0, 10).unwrap();
-        assert_eq!(failures.len(), 3);
+        assert_eq!(failures.items.len(), 3);
         assert!(
             failures
+                .items
                 .iter()
                 .all(|failure| failure.stage.as_deref() == Some("fixed")
                     && failure.message == "model crashed")
@@ -1208,8 +1840,8 @@ mod tests {
         assert_eq!(progress.status, PhotoJobStatus::Completed);
         assert_eq!(progress.failed, 1);
         let failures = service.failures(id, 0, 10).unwrap();
-        assert_eq!(failures[0].stage.as_deref(), Some(XMP_IMPORT_STAGE));
-        assert!(failures[0].message.contains("XMP sidecar"));
+        assert_eq!(failures.items[0].stage.as_deref(), Some(XMP_IMPORT_STAGE));
+        assert!(failures.items[0].message.contains("XMP sidecar"));
         assert!(
             service
                 .record(&local(&dir.path().join("trip").join("b.jpg")))

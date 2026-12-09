@@ -427,6 +427,7 @@ impl FileManagerService {
         self.ensure_active_or_enrolled_semantic_root(access, &context, &library)
             .await?;
         let context = self.semantic_consent_context(context).await;
+        self.ensure_photo_cleanup().await;
         library.confirm_exclusion(access, confirmation_id, expected_revision, &context)
     }
 

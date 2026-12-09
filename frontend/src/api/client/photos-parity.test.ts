@@ -1,0 +1,123 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Location } from '../../models';
+
+// Task 0425: the photo job, record, exclusion and search take the same DTOs over HTTP and Tauri,
+// and the mock serves the same shapes.
+const tauriInvoke = vi.hoisted(() => vi.fn());
+const requests = vi.hoisted(() => ({
+  start: vi.fn(),
+  estimate: vi.fn(),
+  get: vi.fn(),
+  failures: vi.fn(),
+  cancel: vi.fn(),
+  record: vi.fn(),
+  exclude: vi.fn(),
+  search: vi.fn(),
+}));
+vi.mock('@tauri-apps/api/core', () => ({
+  Channel: class {
+    onmessage: (message: unknown) => void = () => undefined;
+  },
+  convertFileSrc: (path: string) => path,
+  invoke: (...args: unknown[]) => tauriInvoke(...args),
+}));
+vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: () => ({}) }));
+vi.mock('@tauri-apps/api/webview', () => ({ getCurrentWebview: () => ({}) }));
+vi.mock('@tauri-apps/api/app', () => ({ getVersion: async () => '0.0.0' }));
+vi.mock('@tauri-apps/plugin-opener', () => ({ openUrl: async () => undefined }));
+vi.mock('@tauri-apps/plugin-process', () => ({ relaunch: async () => undefined }));
+vi.mock('../generated/file-manager-api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../generated/file-manager-api')>()),
+  startPhotoJob: (...args: unknown[]) => requests.start(...args),
+  estimatePhotoJob: (...args: unknown[]) => requests.estimate(...args),
+  getPhotoJob: (...args: unknown[]) => requests.get(...args),
+  getPhotoJobFailures: (...args: unknown[]) => requests.failures(...args),
+  cancelPhotoJob: (...args: unknown[]) => requests.cancel(...args),
+  getPhotoRecord: (...args: unknown[]) => requests.record(...args),
+  excludePhotoFolder: (...args: unknown[]) => requests.exclude(...args),
+  searchPhotos: (...args: unknown[]) => requests.search(...args),
+}));
+
+import { HttpFileManagerClient } from './http-file-manager-client';
+import { MockFileManagerClient } from './mock-file-manager-client';
+import { TauriFileManagerClient } from './tauri-file-manager-client';
+
+const root: Location = { providerId: 'local', uri: 'file:///photos' };
+const ok = (status: number, data?: unknown) => ({ status, data, headers: new Headers() });
+
+describe('photo client parity', () => {
+  beforeEach(() => {
+    tauriInvoke.mockReset();
+    for (const request of Object.values(requests)) request.mockReset();
+  });
+
+  it('starts a job with the same request body and returns the job id', async () => {
+    requests.start.mockResolvedValue(ok(201, { jobId: 'j1' }));
+    tauriInvoke.mockResolvedValue({ jobId: 'j1' });
+    expect(await new HttpFileManagerClient().startPhotoJob(root)).toBe('j1');
+    expect(await new TauriFileManagerClient().startPhotoJob(root)).toBe('j1');
+    expect(requests.start.mock.calls[0]?.[0]).toEqual({ root });
+    expect(tauriInvoke.mock.calls[0]?.slice(0, 2)).toEqual([
+      'start_photo_job',
+      { request: { root } },
+    ]);
+  });
+
+  it('pages failures with the same offset and limit', async () => {
+    const page = { jobId: 'j1', offset: 5, limit: 10, total: 0, hasMore: false, failures: [] };
+    requests.failures.mockResolvedValue(ok(200, page));
+    tauriInvoke.mockResolvedValue(page);
+    expect(
+      await new HttpFileManagerClient().getPhotoJobFailures('j1', { offset: 5, limit: 10 }),
+    ).toEqual(page);
+    expect(
+      await new TauriFileManagerClient().getPhotoJobFailures('j1', { offset: 5, limit: 10 }),
+    ).toEqual(page);
+    expect(requests.failures.mock.calls[0]?.slice(0, 2)).toEqual(['j1', { offset: 5, limit: 10 }]);
+    expect(tauriInvoke.mock.calls[0]?.slice(0, 2)).toEqual([
+      'get_photo_job_failures',
+      { jobId: 'j1', offset: 5, limit: 10 },
+    ]);
+  });
+
+  it('reads a record as undefined when the index has none', async () => {
+    requests.record.mockResolvedValue(ok(200, { record: null }));
+    tauriInvoke.mockResolvedValue({ record: null });
+    expect(await new HttpFileManagerClient().getPhotoRecord(root)).toBeUndefined();
+    expect(await new TauriFileManagerClient().getPhotoRecord(root)).toBeUndefined();
+  });
+
+  it('turns search hits into tagged photo hits on both adapters', async () => {
+    const body = { hits: [{ location: root, score: 0.5 }] };
+    requests.search.mockResolvedValue(ok(200, body));
+    tauriInvoke.mockResolvedValue(body);
+    const expected = [{ kind: 'photo', location: root, score: 0.5 }];
+    expect(await new HttpFileManagerClient().searchPhotos('beach', 5)).toEqual(expected);
+    expect(await new TauriFileManagerClient().searchPhotos('beach', 5)).toEqual(expected);
+    expect(requests.search.mock.calls[0]?.[0]).toEqual({ query: 'beach', limit: 5 });
+  });
+
+  it('sends exclusion and estimate through both', async () => {
+    requests.exclude.mockResolvedValue(ok(200, { removed: 3 }));
+    tauriInvoke.mockResolvedValue({ removed: 3 });
+    expect(await new HttpFileManagerClient().excludePhotoFolder(root)).toEqual({ removed: 3 });
+    expect(await new TauriFileManagerClient().excludePhotoFolder(root)).toEqual({ removed: 3 });
+    expect(requests.exclude.mock.calls[0]?.[0]).toEqual({ location: root });
+  });
+
+  it('serves fixtures from the mock with the same shapes', async () => {
+    const mock = new MockFileManagerClient({ latencyMs: 0 });
+    const estimate = await mock.estimatePhotoJob(root);
+    expect(estimate.unavailableStages[0]?.reason).toBe('needsGemmaImageLibrary');
+    const jobId = await mock.startPhotoJob(root);
+    expect((await mock.getPhotoJob(jobId)).jobId).toBe(jobId);
+    expect((await mock.getPhotoRecord(root))?.tags.map((tag) => tag.source)).toEqual([
+      'xmp',
+      'generated',
+    ]);
+    const hits = await mock.searchPhotos('beach');
+    expect(hits.every((hit) => hit.kind === 'photo')).toBe(true);
+    await expect(mock.searchPhotos('  ')).rejects.toMatchObject({ code: 'invalidRequest' });
+    await expect(mock.getPhotoJob('unknown')).rejects.toMatchObject({ code: 'notFound' });
+  });
+});

@@ -1,6 +1,7 @@
 import { EditorView } from '@codemirror/view';
 import m, { type FactoryComponent } from 'mithril';
 import { PaginationControls, Select, Skeleton } from 'mithril-materialized';
+import type { PhotosClient } from '../../api/client/photos-client';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import {
   closeIcon,
@@ -31,6 +32,7 @@ import {
 import { isCsvEntry } from '../geo/geo-document';
 import { GeoView, type GeoViewAttrs } from '../geo/geo-view';
 import { newTabButton } from '../panes/tab-strip';
+import { PhotoRecordSection } from '../photos/photo-record-view';
 import { PlaylistView, type PlaylistViewAttrs } from '../playlist/playlist-view';
 import { copyText } from './clipboard';
 import { previewExtension } from './content-preview';
@@ -127,6 +129,8 @@ export interface FileViewerAttrs {
   readonly onPlayTracks?: PlaylistViewAttrs['onPlay'];
   /** Client used by the geographic map view for settings and tiles (task 0277). */
   readonly mapClient?: GeoViewAttrs['client'];
+  /** Reads a photo's annotation for the image info panel (task 0425); absent hides the section. */
+  readonly photoClient?: Pick<PhotosClient, 'getPhotoRecord'>;
   /** The host window, for the lightbox's full screen; absent means the element Fullscreen API. */
   readonly windowHost?: LightboxWindowHost;
   readonly onSelectGeoFeature?: (index: number | undefined) => void;
@@ -2566,6 +2570,12 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                         ...(attrs.onOpenOnMap === undefined
                           ? {}
                           : { onOpenOnMap: attrs.onOpenOnMap }),
+                      }),
+                  attrs.photoClient === undefined || state.content.kind !== 'image'
+                    ? undefined
+                    : m(PhotoRecordSection, {
+                        client: attrs.photoClient,
+                        location: state.entry.location,
                       }),
                   renderGitHistorySection(state.gitHistory),
                 ],

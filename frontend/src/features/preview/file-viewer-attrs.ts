@@ -18,6 +18,7 @@ export type FileViewerAttrsExtras = Pick<
       | 'onConvertGeo'
       | 'onMinifyGeo'
       | 'mapClient'
+      | 'photoClient'
       | 'links'
       | 'gallery'
       | 'onNewTab'

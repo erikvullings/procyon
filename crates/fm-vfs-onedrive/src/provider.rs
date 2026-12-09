@@ -50,9 +50,9 @@ use crate::{delta, upload};
 
 /// Microsoft Graph (`/me/drive`) `FileSystemProvider` (task 0110).
 pub struct OneDriveFileSystemProvider {
-    resolver: Arc<dyn OneDriveConnectionResolver>,
-    http: reqwest::Client,
-    config: GraphConfig,
+    pub(crate) resolver: Arc<dyn OneDriveConnectionResolver>,
+    pub(crate) http: reqwest::Client,
+    pub(crate) config: GraphConfig,
 }
 
 impl OneDriveFileSystemProvider {
@@ -86,7 +86,7 @@ impl OneDriveFileSystemProvider {
         }
     }
 
-    async fn token_for(
+    pub(crate) async fn token_for(
         &self,
         connection_id: &str,
     ) -> Result<crate::resolver::OneDriveAccessToken, VfsError> {
@@ -126,7 +126,7 @@ impl OneDriveFileSystemProvider {
     /// both [`Self::inspect`] and [`Self::rename`] (to learn a real Graph
     /// item id - task 0110: mutation APIs that require one resolve it fresh
     /// rather than ever caching it in a [`Location`] or [`EntryId`]).
-    async fn fetch_item(
+    pub(crate) async fn fetch_item(
         &self,
         location: &Location,
         cancellation: &CancellationToken,
@@ -746,6 +746,17 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         let from = Parsed::parse(&source.location)?;
         let to = Parsed::parse(destination_directory)?;
         Ok(from.connection_id == to.connection_id)
+    }
+
+    async fn changes_since(
+        &self,
+        location: &Location,
+        token: Option<&str>,
+        cancellation: CancellationToken,
+    ) -> Result<Option<fm_vfs::ChangeBatch>, VfsError> {
+        self.item_changes_since(location, token, &cancellation)
+            .await
+            .map(Some)
     }
 
     async fn watch(

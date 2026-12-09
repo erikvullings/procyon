@@ -36,7 +36,7 @@ use super::model::{
 /// Directory of the annotation index below the semantic-data root.
 pub const PHOTO_INDEX_DIRECTORY: &str = "photos";
 const DATABASE_FILE: &str = "annotations.sqlite";
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 3;
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Why the annotation index failed.
@@ -70,6 +70,40 @@ pub enum Observation {
     PhotoChanged,
     /// Only the sidecar appeared, changed or disappeared: the XMP stage must run again.
     SidecarChanged,
+}
+
+/// A folder of a provider change feed (OneDrive `/delta`): its item id, its parent's and its
+/// name, from which paths are rebuilt without a path in the feed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeltaFolder {
+    /// The provider-native item id.
+    pub id: String,
+    /// The containing folder's id; `None` for the feed's root folder.
+    pub parent_id: Option<String>,
+    /// The folder's name.
+    pub name: String,
+}
+
+/// What a job remembers of a root's change feed between runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DeltaState {
+    /// The opaque token to ask for the next changes with.
+    pub token: String,
+    /// The root folder's item id.
+    pub root_id: String,
+    /// Every folder below the root the index knows.
+    pub folders: Vec<DeltaFolder>,
+}
+
+/// Accumulated time of the successful runs of a stage over earlier jobs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StageHistory {
+    /// The stage id.
+    pub stage: String,
+    /// Successful runs.
+    pub runs: u64,
+    /// Time of all runs added up.
+    pub total: Duration,
 }
 
 /// The annotation index.
@@ -387,8 +421,163 @@ impl PhotoAnnotationStore {
             queue_vector_delete(&tx, uri)?;
             tx.execute("DELETE FROM photos WHERE location = ?1", [uri])?;
         }
+        // Forgetting a folder must not hide it from a later, incremental run (a re-included
+        // folder has no changes to report): the next job over any root walks everything again.
+        tx.execute("DELETE FROM delta_roots", [])?;
         tx.commit()?;
         locations_from_uris(removed)
+    }
+
+    /// The change-feed state saved for `root`, if any.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn delta_state(&self, root: &Location) -> Result<Option<DeltaState>, PhotoStoreError> {
+        let connection = self.connection();
+        let Some((token, root_id)) = connection
+            .query_row(
+                "SELECT token, root_id FROM delta_roots WHERE root = ?1",
+                [&root.uri],
+                |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+            )
+            .optional()?
+        else {
+            return Ok(None);
+        };
+        let mut statement = connection
+            .prepare("SELECT id, parent_id, name FROM delta_folders WHERE root = ?1 ORDER BY id")?;
+        let folders = statement
+            .query_map([&root.uri], |row| {
+                Ok(DeltaFolder {
+                    id: row.get(0)?,
+                    parent_id: row.get(1)?,
+                    name: row.get(2)?,
+                })
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Some(DeltaState {
+            token,
+            root_id,
+            folders,
+        }))
+    }
+
+    /// Replaces the change-feed state of `root` (token and folder map) atomically.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn save_delta_state(
+        &self,
+        root: &Location,
+        state: &DeltaState,
+    ) -> Result<(), PhotoStoreError> {
+        let mut connection = self.connection();
+        let tx = connection.transaction()?;
+        tx.execute("DELETE FROM delta_folders WHERE root = ?1", [&root.uri])?;
+        tx.execute(
+            "INSERT OR REPLACE INTO delta_roots(root, token, root_id) VALUES (?1, ?2, ?3)",
+            params![root.uri, state.token, state.root_id],
+        )?;
+        for folder in &state.folders {
+            tx.execute(
+                "INSERT OR REPLACE INTO delta_folders(root, id, parent_id, name)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![root.uri, folder.id, folder.parent_id, folder.name],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Forgets the change-feed state of `root`: the next job walks it completely.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn clear_delta_state(&self, root: &Location) -> Result<(), PhotoStoreError> {
+        let mut connection = self.connection();
+        let tx = connection.transaction()?;
+        tx.execute("DELETE FROM delta_folders WHERE root = ?1", [&root.uri])?;
+        tx.execute("DELETE FROM delta_roots WHERE root = ?1", [&root.uri])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// The indexed photos whose own key or sidecar key was made from the provider item `item_id`
+    /// (`rev:<id>:<cTag>`): how a deletion in a change feed, which names only an id, finds its
+    /// photos.
+    ///
+    /// # Errors
+    ///
+    /// Database failures or a corrupt location.
+    pub fn locations_for_item(&self, item_id: &str) -> Result<Vec<Location>, PhotoStoreError> {
+        let prefix = format!("rev:{item_id}:");
+        let length = i64::try_from(prefix.chars().count()).unwrap_or(i64::MAX);
+        let uris = {
+            let connection = self.connection();
+            let mut statement = connection.prepare(
+                "SELECT location FROM photos
+                 WHERE substr(photo_key, 1, ?2) = ?1 OR substr(sidecar_key, 1, ?2) = ?1
+                 ORDER BY location",
+            )?;
+            statement
+                .query_map(params![prefix, length], |row| row.get::<_, String>(0))?
+                .collect::<Result<Vec<_>, _>>()?
+        };
+        locations_from_uris(uris)
+    }
+
+    /// Adds the stage timings of a finished job to the history that pre-run estimates use.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn add_stage_history(&self, timings: &[StageHistory]) -> Result<(), PhotoStoreError> {
+        let mut connection = self.connection();
+        let tx = connection.transaction()?;
+        for timing in timings {
+            let runs = i64::try_from(timing.runs).unwrap_or(i64::MAX);
+            let micros = i64::try_from(timing.total.as_micros()).unwrap_or(i64::MAX);
+            tx.execute(
+                "INSERT INTO stage_history(stage, runs, total_micros) VALUES (?1, ?2, ?3)
+                 ON CONFLICT(stage) DO UPDATE SET
+                   runs = runs + excluded.runs,
+                   total_micros = total_micros + excluded.total_micros",
+                params![timing.stage, runs, micros],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// The accumulated stage timings of earlier jobs.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn stage_history(&self) -> Result<Vec<StageHistory>, PhotoStoreError> {
+        let connection = self.connection();
+        let mut statement = connection
+            .prepare("SELECT stage, runs, total_micros FROM stage_history ORDER BY stage")?;
+        let rows = statement
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, i64>(2)?,
+                ))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows
+            .into_iter()
+            .map(|(stage, runs, micros)| StageHistory {
+                stage,
+                runs: u64::try_from(runs).unwrap_or(0),
+                total: Duration::from_micros(u64::try_from(micros).unwrap_or(0)),
+            })
+            .collect())
     }
 
     /// Deletes the photos of `folder` (not of its subfolders) that are not in `keep`: they were
@@ -782,9 +971,14 @@ fn migrate(connection: &Connection) -> Result<(), PhotoStoreError> {
                  PRAGMA user_version = 1;
                  COMMIT;",
             )?;
-            migrate_to_vectors(connection)
+            migrate_to_vectors(connection)?;
+            migrate_to_delta(connection)
         }
-        1 => migrate_to_vectors(connection),
+        1 => {
+            migrate_to_vectors(connection)?;
+            migrate_to_delta(connection)
+        }
+        2 => migrate_to_delta(connection),
         SCHEMA_VERSION => Ok(()),
         newer => Err(PhotoStoreError::UnsupportedSchema(newer)),
     }
@@ -803,6 +997,33 @@ fn migrate_to_vectors(connection: &Connection) -> Result<(), PhotoStoreError> {
            vector_id TEXT PRIMARY KEY
          );
          PRAGMA user_version = 2;
+         COMMIT;",
+    )?;
+    Ok(())
+}
+
+/// Version 3: the change-feed token and folder map per root, and stage timings of earlier jobs.
+fn migrate_to_delta(connection: &Connection) -> Result<(), PhotoStoreError> {
+    connection.execute_batch(
+        "BEGIN;
+         CREATE TABLE delta_roots(
+           root TEXT PRIMARY KEY,
+           token TEXT NOT NULL,
+           root_id TEXT NOT NULL
+         );
+         CREATE TABLE delta_folders(
+           root TEXT NOT NULL REFERENCES delta_roots(root) ON DELETE CASCADE,
+           id TEXT NOT NULL,
+           parent_id TEXT,
+           name TEXT NOT NULL,
+           PRIMARY KEY(root, id)
+         );
+         CREATE TABLE stage_history(
+           stage TEXT PRIMARY KEY,
+           runs INTEGER NOT NULL,
+           total_micros INTEGER NOT NULL
+         );
+         PRAGMA user_version = 3;
          COMMIT;",
     )?;
     Ok(())
@@ -1222,6 +1443,7 @@ mod tests {
             connection
                 .execute_batch(
                     "DROP TABLE photo_vectors; DROP TABLE pending_vector_deletes;
+                     DROP TABLE delta_folders; DROP TABLE delta_roots; DROP TABLE stage_history;
                      PRAGMA user_version = 1;",
                 )
                 .unwrap();
@@ -1229,6 +1451,137 @@ mod tests {
         let store = PhotoAnnotationStore::open(dir.path()).unwrap();
         assert_eq!(store.photo_count().unwrap(), 1);
         assert_eq!(store.vector_count().unwrap(), 0);
+    }
+
+    #[test]
+    fn a_version_two_database_gains_the_change_feed_tables() {
+        let dir = tempfile::tempdir().unwrap();
+        {
+            let store = PhotoAnnotationStore::open(dir.path()).unwrap();
+            let connection = Connection::open(store.path()).unwrap();
+            connection
+                .execute_batch(
+                    "DROP TABLE delta_folders; DROP TABLE delta_roots; DROP TABLE stage_history;
+                     PRAGMA user_version = 2;",
+                )
+                .unwrap();
+        }
+        let store = PhotoAnnotationStore::open(dir.path()).unwrap();
+        assert!(
+            store
+                .delta_state(&local(&dir.path().join("p")))
+                .unwrap()
+                .is_none()
+        );
+        assert!(store.stage_history().unwrap().is_empty());
+    }
+
+    fn state(token: &str) -> DeltaState {
+        DeltaState {
+            token: token.to_owned(),
+            root_id: "root".to_owned(),
+            folders: vec![
+                DeltaFolder {
+                    id: "a".to_owned(),
+                    parent_id: Some("root".to_owned()),
+                    name: "Album".to_owned(),
+                },
+                DeltaFolder {
+                    id: "b".to_owned(),
+                    parent_id: Some("a".to_owned()),
+                    name: "Sub".to_owned(),
+                },
+            ],
+        }
+    }
+
+    #[test]
+    fn change_feed_state_is_saved_replaced_and_cleared_per_root() {
+        let f = fixture();
+        let root = local(&f.root.join("drive"));
+        let other = local(&f.root.join("other"));
+        assert!(f.store.delta_state(&root).unwrap().is_none());
+
+        f.store.save_delta_state(&root, &state("t1")).unwrap();
+        f.store.save_delta_state(&other, &state("o1")).unwrap();
+        f.store.save_delta_state(&root, &state("t2")).unwrap();
+
+        assert_eq!(f.store.delta_state(&root).unwrap(), Some(state("t2")));
+        f.store.clear_delta_state(&root).unwrap();
+        assert!(f.store.delta_state(&root).unwrap().is_none());
+        assert_eq!(f.store.delta_state(&other).unwrap(), Some(state("o1")));
+    }
+
+    #[test]
+    fn removing_a_folder_forgets_change_feed_state_so_a_re_included_folder_is_walked_again() {
+        let f = fixture();
+        let root = local(&f.root.join("drive"));
+        f.store.save_delta_state(&root, &state("t")).unwrap();
+
+        f.store
+            .remove_under(&root.join("private").unwrap())
+            .unwrap();
+
+        assert!(f.store.delta_state(&root).unwrap().is_none());
+    }
+
+    #[test]
+    fn photos_and_sidecars_are_found_by_the_provider_item_id_in_their_keys() {
+        let f = fixture();
+        let folder = local(&f.root.join("album"));
+        let by_photo = folder.join("a.jpg").unwrap();
+        let by_sidecar = folder.join("b.jpg").unwrap();
+        let other = folder.join("c.jpg").unwrap();
+        for (photo, photo_key, sidecar_key) in [
+            (&by_photo, "rev:id1:ctag", None),
+            (&by_sidecar, "rev:id2:ctag", Some("rev:id1x:c".to_owned())),
+            (&other, "rev:id10:ctag", Some("rev:id3:c".to_owned())),
+        ] {
+            f.store
+                .observe(
+                    photo,
+                    &folder,
+                    &PhotoChangeKey {
+                        photo: photo_key.to_owned(),
+                        sidecar: sidecar_key,
+                    },
+                    None,
+                )
+                .unwrap();
+        }
+        let sidecar_of_b = folder.join("b.jpg.xmp").unwrap();
+        f.store
+            .observe(
+                &by_sidecar,
+                &folder,
+                &PhotoChangeKey {
+                    photo: "rev:id2:ctag".to_owned(),
+                    sidecar: Some("rev:id1:cs".to_owned()),
+                },
+                Some(&sidecar_of_b),
+            )
+            .unwrap();
+
+        // `id1` is the key of a.jpg and the sidecar of b.jpg; `id10` and `id1x` do not match it.
+        assert_eq!(
+            f.store.locations_for_item("id1").unwrap(),
+            [by_photo, by_sidecar]
+        );
+        assert!(f.store.locations_for_item("id").unwrap().is_empty());
+    }
+
+    #[test]
+    fn stage_history_accumulates_over_jobs() {
+        let f = fixture();
+        let timing = |runs, secs| StageHistory {
+            stage: "image-embedding".to_owned(),
+            runs,
+            total: Duration::from_secs(secs),
+        };
+        f.store.add_stage_history(&[timing(10, 20)]).unwrap();
+        f.store.add_stage_history(&[timing(5, 10)]).unwrap();
+
+        assert_eq!(f.store.stage_history().unwrap(), [timing(15, 30)]);
     }
 
     #[test]

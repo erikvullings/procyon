@@ -476,6 +476,16 @@ pub(crate) struct DriveItem {
     pub(crate) created_date_time: Option<String>,
     #[serde(rename = "@microsoft.graph.downloadUrl", default)]
     pub(crate) download_url: Option<String>,
+    /// The containing folder (delta feeds carry the id, not always the path; task 0425).
+    #[serde(rename = "parentReference", default)]
+    pub(crate) parent_reference: Option<ParentReference>,
+}
+
+/// The `parentReference` facet: only the folder's item id is used.
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct ParentReference {
+    #[serde(default)]
+    pub(crate) id: Option<String>,
 }
 
 /// Presence-only facet: a `driveItem` is a folder iff Graph includes this

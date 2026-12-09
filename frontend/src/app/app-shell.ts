@@ -99,6 +99,8 @@ import {
 } from '../features/operations/operations-controller';
 import { isParentEntry } from '../features/panes/parent-entry';
 import { createTabController, type TabControllerContext } from '../features/panes/tab-controller';
+import { createPhotoAnnotationController } from '../features/photos/photo-annotation-controller';
+import { PhotoAnnotationView } from '../features/photos/photo-annotation-view';
 import { createMediaAccess, type PrepareMedia } from '../features/player/media-access';
 import { MiniPlayer } from '../features/player/mini-player';
 import { createPlayerController } from '../features/player/player-controller';
@@ -2277,6 +2279,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         initialSubject: subject,
       }),
     openKnowledgeSource: knowledgeWiring.openKnowledgeSource,
+    openPhoto: knowledgeWiring.openPhoto,
     isKnowledgeSourceOpen: (evidence) =>
       [...shellState.viewerByTab.values()].some(
         (viewer) =>
@@ -2709,6 +2712,18 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             }),
           dispose: (controller) => controller.dispose(),
         },
+        photoAnnotation: {
+          create: () =>
+            createPhotoAnnotationController({
+              client: () => attrs.client,
+              state: () => panels(shellState).photoAnnotationState,
+              setState: (state) => {
+                setPanel(shellState, 'photoAnnotationState', state);
+              },
+              redraw: () => m.redraw(),
+            }),
+          dispose: (controller) => controller.dispose(),
+        },
         linkDoctor: {
           create: () =>
             createLinkDoctorController({
@@ -2936,6 +2951,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.musicDuplicatesController = shellControllers.instances.musicDuplicates;
       shellState.notesController = shellControllers.instances.notes;
       shellState.linkDoctorController = shellControllers.instances.linkDoctor;
+      shellState.photoAnnotationController = shellControllers.instances.photoAnnotation;
       shellState.snapshotController = shellControllers.instances.snapshots;
       shellState.navigation = shellControllers.instances.navigation;
       disposeShellControllers = shellControllers.dispose;
@@ -4670,6 +4686,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 onOpenSource: (problem) => shellState.linkDoctorController?.openSource(problem),
                 onCancel: () => void shellState.linkDoctorController?.cancel(),
                 onClose: () => shellState.linkDoctorController?.close(),
+              }),
+            panels(shellState).photoAnnotationState.phase !== 'closed' &&
+              shellState.photoAnnotationController !== undefined &&
+              m(PhotoAnnotationView, {
+                state: panels(shellState).photoAnnotationState,
+                onConfirm: () => void shellState.photoAnnotationController?.confirm(),
+                onCancel: () => void shellState.photoAnnotationController?.cancel(),
+                onClose: () => shellState.photoAnnotationController?.close(),
               }),
             shellState.notesController !== undefined &&
               m(NotesDialogs, {

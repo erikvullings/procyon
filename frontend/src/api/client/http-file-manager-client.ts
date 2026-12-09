@@ -166,6 +166,12 @@ import type {
   Operation,
   OperationId,
   ParseKnowledgeQueryRequest,
+  PhotoEstimate,
+  PhotoExclusionResult,
+  PhotoFailuresPage,
+  PhotoHit,
+  PhotoJobProgress,
+  PhotoRecord,
   PlanKnowledgeSearchRequest,
   PlanSemanticExclusionRequest,
   PlanSemanticModelMigrationRequest,
@@ -292,6 +298,7 @@ import {
 } from '../../models/checksum';
 import { syncPlanItemToDto } from '../../models/comparison';
 import { entryMetadataFromDto, entrySummaryFromDto } from '../../models/entry';
+import { photoHitFromDto } from '../../models/photos';
 import { comparisonPageFromDto, syncPlanFromDto } from '../../models/requests';
 import { directorySnapshotFromDto } from '../../models/snapshot';
 import type { ToolbarLayout } from '../../models/toolbar-layout';
@@ -467,6 +474,14 @@ import {
   undoOperation as requestOperationUndo,
   setPaneActivity as requestPaneActivity,
   parseGeoText as requestParseGeoText,
+  excludePhotoFolder as requestPhotoFolderExclude,
+  cancelPhotoJob as requestPhotoJobCancel,
+  estimatePhotoJob as requestPhotoJobEstimate,
+  getPhotoJobFailures as requestPhotoJobFailures,
+  getPhotoJob as requestPhotoJobGet,
+  startPhotoJob as requestPhotoJobStart,
+  getPhotoRecord as requestPhotoRecordGet,
+  searchPhotos as requestPhotosSearch,
   disablePlugin as requestPluginDisable,
   enablePlugin as requestPluginEnable,
   getPluginIconThemeAsset as requestPluginIconThemeAsset,
@@ -1229,6 +1244,75 @@ export class HttpFileManagerClient implements FileManagerClient {
     if (response.status !== 200)
       throw unexpectedResponseError('manageWatchedFolders', response.status);
     return response.data;
+  }
+
+  async estimatePhotoJob(root: Location, signal?: AbortSignal): Promise<PhotoEstimate> {
+    return expectStatus('estimatePhotoJob', 200, requestPhotoJobEstimate({ root }, init(signal)));
+  }
+
+  async startPhotoJob(root: Location, signal?: AbortSignal): Promise<string> {
+    const data = await expectStatus(
+      'startPhotoJob',
+      201,
+      requestPhotoJobStart({ root }, init(signal)),
+    );
+    return data.jobId;
+  }
+
+  async getPhotoJob(jobId: string, signal?: AbortSignal): Promise<PhotoJobProgress> {
+    return expectStatus('getPhotoJob', 200, requestPhotoJobGet(jobId, init(signal)));
+  }
+
+  async getPhotoJobFailures(
+    jobId: string,
+    options?: { offset?: number; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<PhotoFailuresPage> {
+    return expectStatus(
+      'getPhotoJobFailures',
+      200,
+      requestPhotoJobFailures(
+        jobId,
+        {
+          ...(options?.offset === undefined ? {} : { offset: options.offset }),
+          ...(options?.limit === undefined ? {} : { limit: options.limit }),
+        },
+        init(signal),
+      ),
+    );
+  }
+
+  async cancelPhotoJob(jobId: string, signal?: AbortSignal): Promise<void> {
+    await expectStatus('cancelPhotoJob', 204, requestPhotoJobCancel(jobId, init(signal)));
+  }
+
+  async getPhotoRecord(location: Location, signal?: AbortSignal): Promise<PhotoRecord | undefined> {
+    const data = await expectStatus(
+      'getPhotoRecord',
+      200,
+      requestPhotoRecordGet({ location }, init(signal)),
+    );
+    return data.record ?? undefined;
+  }
+
+  async excludePhotoFolder(
+    location: Location,
+    signal?: AbortSignal,
+  ): Promise<PhotoExclusionResult> {
+    return expectStatus(
+      'excludePhotoFolder',
+      200,
+      requestPhotoFolderExclude({ location }, init(signal)),
+    );
+  }
+
+  async searchPhotos(query: string, limit?: number, signal?: AbortSignal): Promise<PhotoHit[]> {
+    const data = await expectStatus(
+      'searchPhotos',
+      200,
+      requestPhotosSearch({ query, ...(limit === undefined ? {} : { limit }) }, init(signal)),
+    );
+    return data.hits.map(photoHitFromDto);
   }
 
   async getNotesSetup(signal?: AbortSignal): Promise<NotesSetup> {

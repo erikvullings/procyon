@@ -180,6 +180,12 @@ import type {
   Operation,
   OperationId,
   ParseKnowledgeQueryRequest,
+  PhotoEstimate,
+  PhotoExclusionResult,
+  PhotoFailuresPage,
+  PhotoHit,
+  PhotoJobProgress,
+  PhotoRecord,
   PlanKnowledgeSearchRequest,
   PlanSemanticExclusionRequest,
   PlanSemanticModelMigrationRequest,
@@ -301,6 +307,7 @@ import type {
 import { checksumPageFromDto } from '../../models/checksum';
 import { syncPlanItemToDto } from '../../models/comparison';
 import { entryMetadataFromDto, entrySummaryFromDto } from '../../models/entry';
+import { photoHitFromDto } from '../../models/photos';
 import { directorySnapshotFromDto } from '../../models/snapshot';
 import type { ToolbarLayout } from '../../models/toolbar-layout';
 import type { OrganizerRequest, OrganizerResponse } from '../../models/watched-folders';
@@ -1014,6 +1021,61 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   manageWatchedFolders(request: OrganizerRequest): Promise<OrganizerResponse> {
     return invoke<OrganizerResponse>('manage_watched_folders', { request });
+  }
+
+  estimatePhotoJob(root: Location, signal?: AbortSignal): Promise<PhotoEstimate> {
+    return invoke<PhotoEstimate>('estimate_photo_job', { request: { root } }, signal);
+  }
+
+  async startPhotoJob(root: Location, signal?: AbortSignal): Promise<string> {
+    const started = await invoke<{ jobId: string }>(
+      'start_photo_job',
+      { request: { root } },
+      signal,
+    );
+    return started.jobId;
+  }
+
+  getPhotoJob(jobId: string, signal?: AbortSignal): Promise<PhotoJobProgress> {
+    return invoke<PhotoJobProgress>('get_photo_job', { jobId }, signal);
+  }
+
+  getPhotoJobFailures(
+    jobId: string,
+    options?: { offset?: number; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<PhotoFailuresPage> {
+    return invoke<PhotoFailuresPage>(
+      'get_photo_job_failures',
+      { jobId, offset: options?.offset, limit: options?.limit },
+      signal,
+    );
+  }
+
+  async cancelPhotoJob(jobId: string, signal?: AbortSignal): Promise<void> {
+    await invoke('cancel_photo_job', { jobId }, signal);
+  }
+
+  async getPhotoRecord(location: Location, signal?: AbortSignal): Promise<PhotoRecord | undefined> {
+    const response = await invoke<{ record?: PhotoRecord | null }>(
+      'get_photo_record',
+      { request: { location } },
+      signal,
+    );
+    return response.record ?? undefined;
+  }
+
+  excludePhotoFolder(location: Location, signal?: AbortSignal): Promise<PhotoExclusionResult> {
+    return invoke<PhotoExclusionResult>('exclude_photo_folder', { request: { location } }, signal);
+  }
+
+  async searchPhotos(query: string, limit?: number, signal?: AbortSignal): Promise<PhotoHit[]> {
+    const response = await invoke<{ hits: { location: Location; score: number }[] }>(
+      'search_photos',
+      { request: { query, limit } },
+      signal,
+    );
+    return response.hits.map(photoHitFromDto);
   }
 
   getNotesSetup(signal?: AbortSignal): Promise<NotesSetup> {

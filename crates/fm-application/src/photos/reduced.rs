@@ -44,7 +44,14 @@ pub struct ReducedImageLimits {
     pub max_alloc: u64,
     /// Largest embedded JPEG preview cut out of a RAW or HEIC file.
     pub max_embedded_preview_bytes: u64,
+    /// Largest encoded result. A reduced image above it is re-encoded as JPEG at decreasing
+    /// quality and size until it fits (the semantic worker's message ceiling is 1 MiB).
+    pub max_encoded_bytes: usize,
 }
+
+/// The default [`ReducedImageLimits::max_encoded_bytes`]: 960 KiB, below the worker's 1 MiB
+/// message ceiling.
+pub(crate) const MAX_ENCODED_BYTES: usize = 960 * 1024;
 
 impl Default for ReducedImageLimits {
     fn default() -> Self {
@@ -54,6 +61,7 @@ impl Default for ReducedImageLimits {
             max_pixels: 200_000_000,
             max_alloc: 1024 * 1024 * 1024,
             max_embedded_preview_bytes: 64 * 1024 * 1024,
+            max_encoded_bytes: MAX_ENCODED_BYTES,
         }
     }
 }
@@ -256,8 +264,11 @@ fn reduce_file(
         )
     });
     if decodable {
-        return decode_reduced(BufReader::new(file), max_edge, limits);
+        return decode_reduced(BufReader::new(file), max_edge, limits, None);
     }
+    // A RAW's orientation lives in the RAW's own EXIF, not in its embedded preview.
+    let container_orientation = container_orientation(&mut file)?;
+    file.seek(SeekFrom::Start(0))?;
     // RAW (TIFF or Canon CR3), HEIC and the like: decode the embedded JPEG preview only.
     let mut candidates =
         embedded_jpegs(&mut file, limits.max_embedded_preview_bytes, cancellation)?;
@@ -271,7 +282,7 @@ fn reduce_file(
         let mut bytes = Vec::with_capacity(capacity);
         file.seek(SeekFrom::Start(candidate.offset))?;
         (&mut file).take(candidate.length).read_to_end(&mut bytes)?;
-        match decode_reduced(Cursor::new(bytes), max_edge, limits) {
+        match decode_reduced(Cursor::new(bytes), max_edge, limits, container_orientation) {
             Ok(image) => return Ok(image),
             Err(error @ ReducedImageError::TooManyPixels { .. }) => return Err(error),
             Err(error) => last_error = error,
@@ -284,6 +295,7 @@ fn decode_reduced<R: std::io::BufRead + Seek>(
     mut source: R,
     max_edge: u32,
     limits: ReducedImageLimits,
+    fallback_orientation: Option<Orientation>,
 ) -> Result<ReducedImage, ReducedImageError> {
     let decode_error = |error: image::ImageError| ReducedImageError::Decode(error.to_string());
     // The header gives the size without decoding: refuse a huge image before allocating for it.
@@ -306,36 +318,153 @@ fn decode_reduced<R: std::io::BufRead + Seek>(
     // Reduced images are upright: later stages (embeddings, captions, faces) never see a
     // sideways or upside-down photo. A decoder without orientation data leaves it as stored.
     let mut decoder = reader.into_decoder().map_err(decode_error)?;
-    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    // The decoder's own orientation wins; a container's applies only when the image has none.
+    let orientation = match decoder.orientation() {
+        Ok(found) if found != Orientation::NoTransforms => found,
+        _ => fallback_orientation.unwrap_or(Orientation::NoTransforms),
+    };
     let mut decoded = DynamicImage::from_decoder(decoder).map_err(decode_error)?;
     decoded.apply_orientation(orientation);
     let reduced = decoded.thumbnail(max_edge, max_edge);
-    let (format, content_type) = if reduced.color().has_alpha()
+    let has_alpha = reduced.color().has_alpha()
         && reduced
             .to_rgba8()
             .pixels()
-            .any(|pixel| pixel.0[3] < u8::MAX)
-    {
-        (ImageFormat::Png, "image/png")
-    } else {
-        (ImageFormat::Jpeg, "image/jpeg")
-    };
-    let mut bytes = Vec::new();
-    // JPEG has no alpha: flatten an opaque-with-alpha-channel image first.
-    let to_encode = if format == ImageFormat::Jpeg {
-        DynamicImage::ImageRgb8(reduced.to_rgb8())
-    } else {
+            .any(|pixel| pixel.0[3] < u8::MAX);
+    let (bytes, content_type, width, height) = if has_alpha {
+        let mut png = Vec::new();
         reduced
+            .write_to(&mut Cursor::new(&mut png), ImageFormat::Png)
+            .map_err(decode_error)?;
+        if png.len() <= limits.max_encoded_bytes {
+            (png, "image/png", reduced.width(), reduced.height())
+        } else {
+            // A large PNG with alpha: JPEG on a white background fits where the PNG cannot.
+            fit_jpeg(&flatten_on_white(&reduced), limits.max_encoded_bytes)?
+        }
+    } else {
+        fit_jpeg(
+            &DynamicImage::ImageRgb8(reduced.to_rgb8()),
+            limits.max_encoded_bytes,
+        )?
     };
-    to_encode
-        .write_to(&mut Cursor::new(&mut bytes), format)
-        .map_err(decode_error)?;
     Ok(ReducedImage {
         bytes,
         content_type: content_type.to_owned(),
-        width: Some(to_encode.width()),
-        height: Some(to_encode.height()),
+        width: Some(width),
+        height: Some(height),
         source: ReducedImageSource::FullFileFallback,
+    })
+}
+
+/// JPEG qualities tried, best first, before the image is made smaller.
+const JPEG_QUALITIES: [u8; 4] = [85, 70, 55, 40];
+/// Smallest longest edge a fitting loop shrinks to.
+const MIN_FIT_EDGE: u32 = 32;
+
+fn flatten_on_white(image: &DynamicImage) -> DynamicImage {
+    let rgba = image.to_rgba8();
+    let mut out = image::RgbImage::new(rgba.width(), rgba.height());
+    for (x, y, pixel) in rgba.enumerate_pixels() {
+        let alpha = u32::from(pixel.0[3]);
+        let blend = |channel: u8| -> u8 {
+            u8::try_from((u32::from(channel) * alpha + 255 * (255 - alpha)) / 255).unwrap_or(255)
+        };
+        out.put_pixel(
+            x,
+            y,
+            image::Rgb([blend(pixel.0[0]), blend(pixel.0[1]), blend(pixel.0[2])]),
+        );
+    }
+    DynamicImage::ImageRgb8(out)
+}
+
+/// Encodes `image` as JPEG within `limit` bytes: decreasing quality first, then decreasing size.
+fn fit_jpeg(
+    image: &DynamicImage,
+    limit: usize,
+) -> Result<(Vec<u8>, &'static str, u32, u32), ReducedImageError> {
+    let decode_error = |error: image::ImageError| ReducedImageError::Decode(error.to_string());
+    let mut current = image.clone();
+    loop {
+        for quality in JPEG_QUALITIES {
+            let mut bytes = Vec::new();
+            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut bytes, quality)
+                .encode_image(&current)
+                .map_err(decode_error)?;
+            if bytes.len() <= limit {
+                return Ok((bytes, "image/jpeg", current.width(), current.height()));
+            }
+        }
+        let edge = current.width().max(current.height());
+        if edge <= MIN_FIT_EDGE {
+            return Err(ReducedImageError::Decode(
+                "the image does not fit the size limit even when tiny".to_owned(),
+            ));
+        }
+        let next = (edge * 3 / 4).max(MIN_FIT_EDGE);
+        current = current.thumbnail(next, next);
+    }
+}
+
+/// Bytes of a container file searched for its own EXIF.
+const CONTAINER_EXIF_SCAN_BYTES: usize = 256 * 1024;
+
+/// The orientation recorded in a RAW (TIFF based: DNG, NEF, ARW, ...) or ISO-BMFF (CR3, HEIC)
+/// container's own EXIF; `None` when it has none.
+fn container_orientation(file: &mut File) -> std::io::Result<Option<Orientation>> {
+    file.seek(SeekFrom::Start(0))?;
+    let mut head = Vec::new();
+    file.take(CONTAINER_EXIF_SCAN_BYTES as u64)
+        .read_to_end(&mut head)?;
+    if let Some(found) = tiff_orientation(&head, 0) {
+        return Ok(Some(found));
+    }
+    let mut at = 0;
+    while at + 8 <= head.len() {
+        if matches!(&head[at..at + 4], b"II*\0" | b"MM\0*")
+            && let Some(found) = tiff_orientation(&head, at)
+        {
+            return Ok(Some(found));
+        }
+        at += 1;
+    }
+    Ok(None)
+}
+
+/// Reads the orientation of IFD0 of the TIFF structure starting at `base` in `bytes`.
+fn tiff_orientation(bytes: &[u8], base: usize) -> Option<Orientation> {
+    let header = bytes.get(base..base + 8)?;
+    let little = match &header[..4] {
+        b"II*\0" => true,
+        b"MM\0*" => false,
+        _ => return None,
+    };
+    let u16_at = |offset: usize| -> Option<u16> {
+        let raw: [u8; 2] = bytes.get(offset..offset + 2)?.try_into().ok()?;
+        Some(if little {
+            u16::from_le_bytes(raw)
+        } else {
+            u16::from_be_bytes(raw)
+        })
+    };
+    let u32_at = |offset: usize| -> Option<u32> {
+        let raw: [u8; 4] = bytes.get(offset..offset + 4)?.try_into().ok()?;
+        Some(if little {
+            u32::from_le_bytes(raw)
+        } else {
+            u32::from_be_bytes(raw)
+        })
+    };
+    let ifd = base + usize::try_from(u32_at(base + 4)?).ok()?;
+    let count = usize::from(u16_at(ifd)?);
+    (0..count.min(512)).find_map(|index| {
+        let entry = ifd + 2 + index * 12;
+        if u16_at(entry)? != 0x0112 {
+            return None;
+        }
+        let value = u8::try_from(u16_at(entry + 8)?).ok()?;
+        Orientation::from_exif(value).filter(|found| *found != Orientation::NoTransforms)
     })
 }
 
@@ -827,6 +956,105 @@ mod tests {
                 8 => assert!(is_blue(top) && is_red(bottom)),
                 _ => unreachable!(),
             }
+        }
+    }
+
+    /// Pseudo-random noise that neither PNG nor JPEG compresses well.
+    fn noisy_rgba(edge: u32, alpha: u8) -> image::RgbaImage {
+        let mut state = 0x9E37_79B9_u32;
+        let mut image = image::RgbaImage::new(edge, edge);
+        for pixel in image.pixels_mut() {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            let [a, b, c, _] = state.to_le_bytes();
+            *pixel = image::Rgba([a, b, c, alpha]);
+        }
+        image
+    }
+
+    #[tokio::test]
+    async fn an_oversized_png_with_alpha_is_re_encoded_as_jpeg_until_it_fits() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("noise.png");
+        noisy_rgba(900, 128).save(&path).expect("save png");
+
+        let image = read_reduced_image_bounded(
+            &registry(None),
+            &local(&path),
+            768,
+            limits(),
+            &dir.path().join("tmp"),
+            &CancellationToken::new(),
+        )
+        .await
+        .expect("reduced");
+
+        assert!(
+            image.bytes.len() <= MAX_ENCODED_BYTES,
+            "{}",
+            image.bytes.len()
+        );
+        assert_eq!(image.content_type, "image/jpeg");
+        let decoded = image::load_from_memory(&image.bytes).expect("decode");
+        assert_eq!(image.width, Some(decoded.width()));
+    }
+
+    #[tokio::test]
+    async fn quality_then_size_decrease_until_a_tight_limit_is_met() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let path = dir.path().join("noise.png");
+        noisy_rgba(600, 255).save(&path).expect("save png");
+        let tight = ReducedImageLimits {
+            max_encoded_bytes: 12_000,
+            ..limits()
+        };
+
+        let image = read_reduced_image_bounded(
+            &registry(None),
+            &local(&path),
+            600,
+            tight,
+            &dir.path().join("tmp"),
+            &CancellationToken::new(),
+        )
+        .await
+        .expect("reduced");
+
+        assert!(image.bytes.len() <= 12_000, "{}", image.bytes.len());
+        assert!(image.width.is_some_and(|width| width < 600));
+    }
+
+    /// A TIFF-based RAW whose own IFD0 says `orientation`, with an EXIF-less 1200x800 preview.
+    fn raw_with_orientation(orientation: u16) -> Vec<u8> {
+        let mut file = b"II*\0\x08\0\0\0\x01\0".to_vec();
+        file.extend_from_slice(&0x0112_u16.to_le_bytes());
+        file.extend_from_slice(&3_u16.to_le_bytes());
+        file.extend_from_slice(&1_u32.to_le_bytes());
+        file.extend_from_slice(&orientation.to_le_bytes());
+        file.extend_from_slice(&[0, 0, 0, 0, 0, 0]);
+        file.extend(std::iter::repeat_n(0x11_u8, 4000));
+        file.extend(jpeg_bytes(1200, 800));
+        file.extend(std::iter::repeat_n(0x33_u8, 4000));
+        file
+    }
+
+    #[tokio::test]
+    async fn a_raw_previews_orientation_comes_from_the_raws_own_exif() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let providers = registry(None);
+        for (orientation, portrait) in [(1_u16, false), (6, true), (8, true), (3, false)] {
+            let path = dir.path().join(format!("shot{orientation}.nef"));
+            std::fs::write(&path, raw_with_orientation(orientation)).expect("write");
+            let image = reduce(&providers, &local(&path), &dir.path().join("tmp"))
+                .await
+                .expect("reduced");
+            let decoded = image::load_from_memory(&image.bytes).expect("decode");
+            assert_eq!(
+                decoded.height() > decoded.width(),
+                portrait,
+                "orientation {orientation}"
+            );
         }
     }
 

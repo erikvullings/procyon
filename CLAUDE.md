@@ -136,7 +136,11 @@ transport with bounded streaming, wire parsing and thinking-effort negotiation p
 `model_thinking` catalogue, task 0377; saved profiles, roles, consent and host policy stay in
 `fm-application`'s `llm_profiles`, which builds an `LlmProbeRequest` per call),
 `Lessons` (task 0410: opt-in one-line lessons learned from recoveries, stored as notes, injected as hints and retired when they don't help; pure logic in `fm-agent::lessons`), `ConnectionFacade`, `PluginManager`, `SemanticService`, `SemanticComponentService`, and
-`SemanticLibraryService`. Semantic capabilities are optional and lazy: their fake, local-IPC, or
+`SemanticLibraryService`. The photo
+annotation capability (`photos/`, task 0425: incremental job with OneDrive `/delta`, XMP import,
+per-field provenance, image vectors in the semantic index, text-to-photo search) is built lazily by
+`PhotoComposition` and reached through one-line `FileManagerService` delegations; unconsented or
+library-less hosts get a typed `photosUnavailable` rejection. Semantic capabilities are optional and lazy: their fake, local-IPC, or
 managed capabilities are injected explicitly, while ordinary
 `FileManagerService` construction never starts or connects to a worker. Extend the owning service
 when a feature fits one of these capabilities; add a new service only for a genuinely distinct

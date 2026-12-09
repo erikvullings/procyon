@@ -279,6 +279,14 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(
             routes::link_doctor::find_link_replacements
         ))
+        .routes(utoipa_axum::routes!(routes::photos::start_photo_job))
+        .routes(utoipa_axum::routes!(routes::photos::estimate_photo_job))
+        .routes(utoipa_axum::routes!(routes::photos::get_photo_job))
+        .routes(utoipa_axum::routes!(routes::photos::get_photo_job_failures))
+        .routes(utoipa_axum::routes!(routes::photos::cancel_photo_job))
+        .routes(utoipa_axum::routes!(routes::photos::get_photo_record))
+        .routes(utoipa_axum::routes!(routes::photos::exclude_photo_folder))
+        .routes(utoipa_axum::routes!(routes::photos::search_photos))
         .routes(utoipa_axum::routes!(
             routes::folder_views::forget_folder_view
         ))

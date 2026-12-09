@@ -1,6 +1,6 @@
 # 0425 Photo annotation job, XMP import and image embeddings
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, frontend, semantic, remote
 Depends on: 0424, 0415, 0273
@@ -263,3 +263,73 @@ embedded XMP is in the header already read by 0273's reader (`crates/fm-metadata
   proto), so the desktop release gate will require a refreshed Gemma candidate: pushing to `main`
   starts `release-semantic-components.yml` automatically; then `pnpm run release:preflight` prints the
   `resign-gemma-candidate.mjs --qualification-run <id>` command. Not run here.
+- 2026-12-09 claude (piece 3: composition, hosts, frontend, gaps; Status done, deviations below).
+  **Built.**
+  - *Composition (`fm-application/src/photos/capability.rs`, `service/photos.rs`).* `PhotoComposition`
+    resolves a `PhotoCapability` lazily (keyed by data root + library id; nothing is built at
+    `FileManagerService` construction; `ensure_photo_cleanup` only resolves when the photos dir
+    exists): `ImageEmbeddingStage`, `PhotoAnnotationService::with_vectors`, `PhotoVectorService`,
+    `SemanticPhotoVectors`, `PhotoExclusionCleanup` registered via the new
+    `SemanticLibraryService::register_exclusion_observer` (idempotent; the desktop library is rebuilt,
+    so it is re-attached on use). Consent is live (`folder_status`). `FileManagerService` has one-line
+    delegations: `start_photo_job`, `estimate_photo_job`, `photo_job_progress`, `photo_job_failures`,
+    `cancel_photo_job`, `photo_record`, `exclude_photo_folder`, `search_photos`. DTO mapping in
+    `photos/host.rs`; DTOs in `fm-transport-dto/src/photos.rs`. No library or data root gives the typed
+    rejection `photosUnavailable`; a `Unavailable` search gives `photoSearchUnavailable`
+    (`fm-knowledge/src/rejection.rs`, translated in all 8 locales).
+  - *Gaps closed.* (1) OneDrive `/delta`: `FileSystemProvider::changes_since` (default `Ok(None)`),
+    `fm-vfs-onedrive/src/changes.rs` (token baseline, paged feed, 410 -> `reset`), the pure
+    `photos/delta.rs` planner (order independent: present beats deleted; rename = remove + walk) and the
+    `Feed::{Listing, Baseline, Incremental}` flow in `job.rs`; token and folder-id map persisted
+    (schema v3) only when the run was not cancelled/failed; expired token, unknown folder or root change
+    falls back to a full walk with a fresh baseline; other providers keep listing + `list_revisions`.
+    (2) Pre-run estimate (`photos/estimate.rs`): dry listing (bounded by `MAX_ESTIMATE_PHOTOS`), time
+    from stage history (schema v3 `stage_history`), else a sample of stages lacking history; the panel
+    asks the person to confirm. (3) Oversized reduced images re-encode (`fit_jpeg`: quality 85/70/55/40,
+    then shrink) below the worker's 960 KiB. (4) RAW preview orientation read from the RAW's IFD0.
+    (5) `modified_at_ms` reaches the embed through `PhotoTarget`. (6) `UnavailableReason` enum
+    (`NeedsGemmaImageLibrary`, `Other(String)`) replaces the string code end to end.
+  - *Hosts (rule 9).* HTTP (`apps/fm-server/src/routes/photos.rs`, thin): `POST /api/v1/photo-jobs`,
+    `POST /photo-estimates`, `GET /photo-jobs/{jobId}`, `GET /photo-jobs/{jobId}/failures?offset&limit`,
+    `POST /photo-jobs/{jobId}/cancel`, `POST /photo-records`, `POST /photo-exclusions`,
+    `POST /photo-searches`. Tauri commands `start_photo_job`, `estimate_photo_job`, `get_photo_job`,
+    `get_photo_job_failures`, `cancel_photo_job`, `get_photo_record`, `exclude_photo_folder`,
+    `search_photos` (both invoke lists). Client: new `PhotosClient` (`frontend/src/api/client/
+    photos-client.ts`) in `FileManagerClient`; http, tauri and `MockPhotosClient` implement
+    `estimatePhotoJob`, `startPhotoJob`, `getPhotoJob`, `getPhotoJobFailures`, `cancelPhotoJob`,
+    `getPhotoRecord`, `excludePhotoFolder`, `searchPhotos`. `api:export` + `api:generate` run twice:
+    byte-identical.
+  - *Frontend.* `features/photos/`: Meiosis slice `panels.photoAnnotationState`; controller (estimate,
+    confirm, poll, cancel, close); panel "Annotate photos in this folder…" (action
+    `client.annotatePhotos`, tools category, shown in the folder context menu) with XMP versus generated
+    counts, progress, measured photos/hour, ETA, unavailable-stage notice (i18n for
+    `needsGemmaImageLibrary`), failures list, cancel. "Photos" tick in the knowledge search pane swaps in
+    `PhotoSearchPanel` (thumbnails through `getThumbnail`; opens the photo in the other pane). Photo hits
+    are `PhotoHit{kind:'photo'}`, never mixed with evidence. `PhotoRecordView`/`PhotoRecordSection` in the
+    image info panel of the viewer (description, tags, people, XMP/generated badge). Strings in
+    en, nl, de, fr, es, it, pt, pl.
+  **Tests.** `PATH="$HOME/.cargo/bin:$PATH" cargo nextest run -p fm-application -p fm-knowledge -p fm-vfs
+  -p fm-vfs-onedrive -p fm-transport-dto -p fm-server -p fm-test-support`: 2468 passed. Notable:
+  `fm-vfs-onedrive tests/provider.rs` (delta baseline then changes, pages out of order + deletes before
+  adds, expired token -> reset), `photos/delta.rs` (11 planner tests), `photos/job.rs` (incremental
+  listing, out-of-order delta with deletes, expired token, unknown folder, local provider has no feed
+  state, stage history, 4 estimate tests), `photos/reduced.rs` (oversized PNG, tight limit, RAW
+  orientation), `photos/store.rs` (v3 migration, delta state), `service/photos.rs` (lazy construction,
+  full job + search + exclusion cleanup through the library observer, unconsented folder refused, E5
+  unavailable codes, no library), `apps/fm-server/tests/photo_routes.rs` (typed rejections, unknown job).
+  Frontend: `pnpm --dir frontend exec vitest run` 4509 passed (`features/photos/*.test.ts`,
+  `api/client/photos-parity.test.ts`, i18n coverage); `tsc --noEmit` clean; `pnpm run lint` clean.
+  **Acceptance review.** Incremental scan (delta + cTag / path+size+mtime, sidecar key): met. XMP import,
+  provenance, gap filling, cross-device test: met (piece 1). Stage 1 embedding, E5 unavailable with a
+  reason code: met. Vectors in a separate Zvec collection of the semantic index, results tagged as photos:
+  met. Reduced-image fallback without a size cap (temp file, limits, RAW preview, orientation,
+  oversize re-encode): met. Local index and exclusion: met. Budgets and progress with photos/hour and
+  ETA: met. Hosts + api check: met. Tests/lint: met.
+  **Documented deviations.** (a) *Windows/macOS photos/hour numbers are not measured*: no Gemma
+  checkpoint here. The harness exists (`fm-semantic-worker/tests/photo_throughput.rs`), the estimate
+  before a first run is built (history, else a timed sample) and the panel shows the rate measured on
+  the user's own machine. Record numbers here when run on hardware. (b) *Search is not fused with
+  document search*: photos have their own mode and type (rank fusion of scores from different spaces is
+  a follow-up). (c) The server (browser) host has no semantic data root unless one is configured, so it
+  reports `photosUnavailable`; the mock serves fixtures. (d) Cross-process safety of the app-side index
+  is SQLite locking only (piece 1 gap 3).

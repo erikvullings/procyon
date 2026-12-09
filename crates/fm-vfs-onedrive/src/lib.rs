@@ -38,6 +38,7 @@
 //! Graph base URL first, so a compromised or malformed link can never be
 //! used to smuggle the token to an unrelated host.
 
+mod changes;
 mod delta;
 pub mod fixture;
 mod graph;

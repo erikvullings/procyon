@@ -109,6 +109,9 @@ struct Store {
     /// resets to `false` - lets a test force a reset deterministically
     /// without racing to learn an opaque cursor's exact text first.
     expire_next_delta_poll: bool,
+    /// Serve the delta feed newest change first, so children arrive before their folders and
+    /// deletions before earlier additions (task 0425: consumers must not rely on order).
+    delta_reversed: bool,
 }
 
 impl Store {
@@ -416,6 +419,28 @@ impl GraphFixture {
     /// that cannot observe an opaque cursor's exact text ahead of time.
     pub async fn expire_next_delta_poll(&self) {
         self.store.lock().await.expire_next_delta_poll = true;
+    }
+
+    /// Deletes the item at `path` (to the fixture's recycle bin, like Graph); `false` when there
+    /// is none.
+    pub async fn delete_item(&self, path: &str) -> bool {
+        let mut store = self.store.lock().await;
+        let Some(id) = store
+            .items
+            .get(path)
+            .filter(|item| !item.deleted)
+            .map(|item| item.id.clone())
+        else {
+            return false;
+        };
+        delete_item(&mut store, &id);
+        true
+    }
+
+    /// Serves delta changes in reverse order (children before their folders, later changes
+    /// before earlier ones), like a feed whose pages arrive out of order (task 0425).
+    pub async fn reverse_delta_feed(&self, reversed: bool) {
+        self.store.lock().await.delta_reversed = reversed;
     }
 }
 
@@ -1129,17 +1154,19 @@ fn delta_response(
     let Some(since_version) = parse_cursor_version(&cursor) else {
         return FixtureResponse::empty(400);
     };
-    let changed_keys: Vec<String> = store
-        .change_log
-        .iter()
-        .filter(|key| {
-            store
-                .items
-                .get(*key)
-                .is_some_and(|item| item.version > since_version)
-        })
-        .cloned()
-        .collect();
+    let mut changed_keys: Vec<String> = Vec::new();
+    for key in &store.change_log {
+        let changed = store
+            .items
+            .get(key)
+            .is_some_and(|item| item.version > since_version);
+        if changed && !changed_keys.contains(key) {
+            changed_keys.push(key.clone());
+        }
+    }
+    if store.delta_reversed {
+        changed_keys.reverse();
+    }
     let top: usize = query
         .get("$top")
         .and_then(|value| value.parse().ok())
@@ -1157,7 +1184,12 @@ fn delta_response(
             if item.deleted {
                 serde_json::json!({ "id": item.id, "name": item.name, "deleted": { "state": "softDeleted" } })
             } else {
-                item_json(item, addrs.transfer)
+                let mut json = item_json(item, addrs.transfer);
+                // Like OneDrive personal: the parent's id, never its path.
+                if let Some(parent) = item.parent_key.as_ref().and_then(|key| store.items.get(key)) {
+                    json["parentReference"] = serde_json::json!({ "id": parent.id });
+                }
+                json
             }
         })
         .collect();

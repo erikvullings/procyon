@@ -1,0 +1,230 @@
+//! Thin REST adapter for the photo annotation job, its index and photo search (task 0425).
+
+use axum::{
+    Json,
+    extract::{Extension, Path, Query, State},
+    http::StatusCode,
+};
+use fm_transport_dto::{
+    ApplicationErrorDto, PhotoEstimateDto, PhotoExclusionResponseDto, PhotoFailuresPageDto,
+    PhotoJobProgressDto, PhotoLocationRequestDto, PhotoRecordResponseDto, PhotoRootRequestDto,
+    PhotoSearchRequestDto, PhotoSearchResponseDto, StartPhotoJobResponseDto,
+};
+use serde::Deserialize;
+use tower_http::request_id::RequestId;
+use uuid::Uuid;
+
+use crate::{
+    error::{ApiError, extract_request_id, require_within_roots},
+    state::AppState,
+};
+
+/// Paging controls for the failures endpoint.
+#[derive(Debug, Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PhotoFailuresQuery {
+    /// Zero-based offset into the failures.
+    offset: Option<u64>,
+    /// Page size, clamped to 1 through 500.
+    limit: Option<u16>,
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/photo-jobs",
+    operation_id = "startPhotoJob",
+    request_body = PhotoRootRequestDto,
+    responses(
+        (status = 201, body = StartPhotoJobResponseDto),
+        (status = 400, body = ApplicationErrorDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn start_photo_job(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<PhotoRootRequestDto>,
+) -> Result<(StatusCode, Json<StartPhotoJobResponseDto>), ApiError> {
+    let correlation_id = extract_request_id(&request_id);
+    require_within_roots(&request.root, &state.accessible_roots, correlation_id)?;
+    state
+        .service
+        .start_photo_job(request)
+        .await
+        .map(|response| (StatusCode::CREATED, Json(response)))
+        .map_err(|error| ApiError::new(error, correlation_id))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/photo-estimates",
+    operation_id = "estimatePhotoJob",
+    request_body = PhotoRootRequestDto,
+    responses(
+        (status = 200, body = PhotoEstimateDto),
+        (status = 400, body = ApplicationErrorDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn estimate_photo_job(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<PhotoRootRequestDto>,
+) -> Result<Json<PhotoEstimateDto>, ApiError> {
+    let correlation_id = extract_request_id(&request_id);
+    require_within_roots(&request.root, &state.accessible_roots, correlation_id)?;
+    state
+        .service
+        .estimate_photo_job(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, correlation_id))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/photo-jobs/{jobId}",
+    operation_id = "getPhotoJob",
+    params(("jobId" = Uuid, Path)),
+    responses(
+        (status = 200, body = PhotoJobProgressDto),
+        (status = 404, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn get_photo_job(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Path(job_id): Path<Uuid>,
+) -> Result<Json<PhotoJobProgressDto>, ApiError> {
+    state
+        .service
+        .photo_job_progress(job_id)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, extract_request_id(&request_id)))
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/photo-jobs/{jobId}/failures",
+    operation_id = "getPhotoJobFailures",
+    params(("jobId" = Uuid, Path), PhotoFailuresQuery),
+    responses(
+        (status = 200, body = PhotoFailuresPageDto),
+        (status = 404, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn get_photo_job_failures(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Path(job_id): Path<Uuid>,
+    Query(query): Query<PhotoFailuresQuery>,
+) -> Result<Json<PhotoFailuresPageDto>, ApiError> {
+    state
+        .service
+        .photo_job_failures(
+            job_id,
+            query.offset.unwrap_or(0),
+            query.limit.unwrap_or(100),
+        )
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, extract_request_id(&request_id)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/photo-jobs/{jobId}/cancel",
+    operation_id = "cancelPhotoJob",
+    params(("jobId" = Uuid, Path)),
+    responses(
+        (status = 204),
+        (status = 404, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn cancel_photo_job(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Path(job_id): Path<Uuid>,
+) -> Result<StatusCode, ApiError> {
+    state
+        .service
+        .cancel_photo_job(job_id)
+        .await
+        .map(|()| StatusCode::NO_CONTENT)
+        .map_err(|error| ApiError::new(error, extract_request_id(&request_id)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/photo-records",
+    operation_id = "getPhotoRecord",
+    request_body = PhotoLocationRequestDto,
+    responses(
+        (status = 200, body = PhotoRecordResponseDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn get_photo_record(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<PhotoLocationRequestDto>,
+) -> Result<Json<PhotoRecordResponseDto>, ApiError> {
+    let correlation_id = extract_request_id(&request_id);
+    require_within_roots(&request.location, &state.accessible_roots, correlation_id)?;
+    state
+        .service
+        .photo_record(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, correlation_id))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/photo-exclusions",
+    operation_id = "excludePhotoFolder",
+    request_body = PhotoLocationRequestDto,
+    responses(
+        (status = 200, body = PhotoExclusionResponseDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn exclude_photo_folder(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<PhotoLocationRequestDto>,
+) -> Result<Json<PhotoExclusionResponseDto>, ApiError> {
+    let correlation_id = extract_request_id(&request_id);
+    require_within_roots(&request.location, &state.accessible_roots, correlation_id)?;
+    state
+        .service
+        .exclude_photo_folder(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, correlation_id))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/photo-searches",
+    operation_id = "searchPhotos",
+    request_body = PhotoSearchRequestDto,
+    responses(
+        (status = 200, body = PhotoSearchResponseDto),
+        (status = 400, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn search_photos(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<PhotoSearchRequestDto>,
+) -> Result<Json<PhotoSearchResponseDto>, ApiError> {
+    state
+        .service
+        .search_photos(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, extract_request_id(&request_id)))
+}

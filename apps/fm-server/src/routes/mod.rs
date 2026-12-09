@@ -31,6 +31,7 @@ pub(crate) mod music_duplicates;
 pub(crate) mod notes;
 pub(crate) mod onedrive_authorization;
 pub(crate) mod operation;
+pub(crate) mod photos;
 pub(crate) mod plugin;
 pub(crate) mod rag;
 pub(crate) mod runtime;

@@ -29,6 +29,10 @@ import { INITIAL_NOTES_STATE, type NotesState } from '../features/notes/notes-st
 import type { OperationCentreState } from '../features/operations/operation-state';
 import { createOperationsState } from '../features/operations/operation-state';
 import type { OperationConfirmationRequest } from '../features/operations/operations-controller';
+import {
+  INITIAL_PHOTO_ANNOTATION_STATE,
+  type PhotoAnnotationState,
+} from '../features/photos/photo-annotation-state';
 import { createInitialPlayerState, type PlayerState } from '../features/player/player-state';
 import type { SavePlaylistRequest } from '../features/playlist/save-playlist-dialog';
 import type { SelectionPlatform } from '../features/selection/keybindings';
@@ -246,6 +250,7 @@ export interface PanelsState {
   readonly duplicateState: DuplicateState;
   readonly snapshotState: SnapshotPanelState;
   readonly linkDoctorState: LinkDoctorState;
+  readonly photoAnnotationState: PhotoAnnotationState;
   readonly musicDuplicatesState: MusicDuplicatesState;
   readonly notesState: NotesState;
   readonly imageMapState: ImageMapState;
@@ -374,6 +379,7 @@ export function createInitialAppState(kind: RuntimeKind): AppState {
       duplicateState: initialDuplicateState(),
       snapshotState: INITIAL_SNAPSHOT_PANEL_STATE,
       linkDoctorState: INITIAL_LINK_DOCTOR_STATE,
+      photoAnnotationState: INITIAL_PHOTO_ANNOTATION_STATE,
       musicDuplicatesState: INITIAL_MUSIC_DUPLICATES_STATE,
       notesState: INITIAL_NOTES_STATE,
       imageMapState: INITIAL_IMAGE_MAP_STATE,

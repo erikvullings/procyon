@@ -4001,6 +4001,114 @@ pub(crate) fn cancel_link_doctor_scan(
         .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 
+/// Starts a photo annotation job over a consented folder through the shared service (task 0425).
+///
+/// Must be `async` so the job task is spawned on the Tokio runtime.
+#[tauri::command]
+pub(crate) async fn start_photo_job(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoRootRequestDto,
+) -> Result<fm_transport_dto::StartPhotoJobResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .start_photo_job(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Estimates a photo job over a folder before it is confirmed.
+#[tauri::command]
+pub(crate) async fn estimate_photo_job(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoRootRequestDto,
+) -> Result<fm_transport_dto::PhotoEstimateDto, ApplicationErrorDto> {
+    state
+        .service
+        .estimate_photo_job(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Returns the progress of a photo job, identical in shape to `GET /api/v1/photo-jobs/{jobId}`.
+#[tauri::command]
+pub(crate) async fn get_photo_job(
+    state: State<'_, AppState>,
+    job_id: Uuid,
+) -> Result<fm_transport_dto::PhotoJobProgressDto, ApplicationErrorDto> {
+    state
+        .service
+        .photo_job_progress(job_id)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Returns a page of the failures of a photo job.
+#[tauri::command]
+pub(crate) async fn get_photo_job_failures(
+    state: State<'_, AppState>,
+    job_id: Uuid,
+    offset: Option<u64>,
+    limit: Option<u16>,
+) -> Result<fm_transport_dto::PhotoFailuresPageDto, ApplicationErrorDto> {
+    state
+        .service
+        .photo_job_failures(job_id, offset.unwrap_or(0), limit.unwrap_or(100))
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Cancels a running photo job.
+#[tauri::command]
+pub(crate) async fn cancel_photo_job(
+    state: State<'_, AppState>,
+    job_id: Uuid,
+) -> Result<(), ApplicationErrorDto> {
+    state
+        .service
+        .cancel_photo_job(job_id)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Returns what the photo index holds for one photo.
+#[tauri::command]
+pub(crate) async fn get_photo_record(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoLocationRequestDto,
+) -> Result<fm_transport_dto::PhotoRecordResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .photo_record(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Forgets the photo data of a folder.
+#[tauri::command]
+pub(crate) async fn exclude_photo_folder(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoLocationRequestDto,
+) -> Result<fm_transport_dto::PhotoExclusionResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .exclude_photo_folder(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Finds photos by what they show, with a text query.
+#[tauri::command]
+pub(crate) async fn search_photos(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoSearchRequestDto,
+) -> Result<fm_transport_dto::PhotoSearchResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .search_photos(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
 /// Searches for files that could replace a missing link target.
 #[tauri::command]
 pub(crate) async fn find_link_replacements(

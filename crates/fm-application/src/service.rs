@@ -16,6 +16,7 @@ mod llm;
 mod mcp_servers;
 mod notes;
 mod operations;
+mod photos;
 mod platform;
 mod plugins;
 mod search;
@@ -272,6 +273,8 @@ pub struct FileManagerService {
     semantic_ocr: SemanticOcrCoordinator,
     semantic_components: SemanticComponentService,
     semantic_library: SemanticLibraryComposition,
+    photos: crate::photos::capability::PhotoComposition,
+    photo_data_root: Option<std::path::PathBuf>,
 }
 
 impl FileManagerService {
@@ -504,6 +507,8 @@ impl FileManagerService {
             semantic_ocr: semantic.ocr,
             semantic_components: build::build_semantic_components(runtime),
             semantic_library: SemanticLibraryComposition::new(runtime, settings_directory),
+            photos: crate::photos::capability::PhotoComposition::default(),
+            photo_data_root: None,
             settings_store,
             settings,
             platform,

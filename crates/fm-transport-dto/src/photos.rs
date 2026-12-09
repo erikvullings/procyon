@@ -1,0 +1,325 @@
+//! Wire types of the photo annotation job, its index and photo search (task 0425).
+
+use serde::{Deserialize, Serialize};
+use utoipa::ToSchema;
+use uuid::Uuid;
+
+use crate::LocationDto;
+
+/// Starts a photo annotation job (`POST /api/v1/photo-jobs`) or estimates one
+/// (`POST /api/v1/photo-estimates`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoRootRequestDto {
+    /// The folder, walked with everything below it. It must be consented by the semantic library.
+    pub root: LocationDto,
+}
+
+/// Identifies a started photo job.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct StartPhotoJobResponseDto {
+    /// The job, used to read progress and failures and to cancel.
+    pub job_id: Uuid,
+}
+
+/// Where an estimate's speed came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum PhotoEstimateBasisDto {
+    /// Timings of earlier jobs.
+    PreviousRuns,
+    /// A few photos were timed just now.
+    Sample,
+    /// Nothing to measure from.
+    Unknown,
+}
+
+/// Why a stage cannot run; clients localise it by variant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum PhotoUnavailableReasonDto {
+    /// Visual search needs an EmbeddingGemma 2 library with image embeddings. XMP import and
+    /// captions (as text) still work on an E5 library.
+    NeedsGemmaImageLibrary,
+    /// Another reason; see `detail`.
+    Other,
+}
+
+/// A stage that cannot run, with the reason code.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoUnavailableStageDto {
+    /// The stage id (`import-xmp`, `image-embedding`, ...).
+    pub stage: String,
+    /// The reason code.
+    pub reason: PhotoUnavailableReasonDto,
+    /// English text for [`PhotoUnavailableReasonDto::Other`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+}
+
+/// What a run over a folder would take (`POST /api/v1/photo-estimates`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoEstimateDto {
+    /// Folders listed.
+    pub folders: u64,
+    /// Photos found.
+    pub photos: u64,
+    /// Photos with nothing left to do.
+    pub already_done: u64,
+    /// Photos a run would process.
+    pub pending: u64,
+    /// The dry listing stopped early because of its photo budget.
+    pub truncated: bool,
+    /// Expected photos per hour, once measured.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photos_per_hour: Option<f64>,
+    /// Expected seconds for the pending photos.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub estimated_seconds: Option<u64>,
+    /// Where the speed came from.
+    pub basis: PhotoEstimateBasisDto,
+    /// Stages found unavailable.
+    pub unavailable_stages: Vec<PhotoUnavailableStageDto>,
+}
+
+/// How a job stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum PhotoJobStatusDto {
+    /// Still walking.
+    Running,
+    /// Every folder was walked.
+    Completed,
+    /// Stopped on request; a new job resumes.
+    Cancelled,
+}
+
+/// Successful runs of one stage.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoStageRunsDto {
+    /// The stage id.
+    pub stage: String,
+    /// Successful runs.
+    pub runs: u64,
+}
+
+/// Time a stage took over its successful runs (runs overlap when photos run concurrently).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoStageTimingDto {
+    /// The stage id.
+    pub stage: String,
+    /// Successful runs.
+    pub runs: u64,
+    /// Milliseconds of all runs added up.
+    pub total_millis: u64,
+    /// Mean milliseconds of one run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mean_millis: Option<u64>,
+    /// Photos per hour this stage alone manages one at a time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub serial_photos_per_hour: Option<f64>,
+}
+
+/// A snapshot of a photo job (`GET /api/v1/photo-jobs/{jobId}`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoJobProgressDto {
+    /// The job.
+    pub job_id: Uuid,
+    /// Running, completed or cancelled.
+    pub status: PhotoJobStatusDto,
+    /// Photos seen so far.
+    pub discovered: u64,
+    /// Photos with nothing left to do.
+    pub skipped_unchanged: u64,
+    /// Photos put through the pipeline, including failed ones.
+    pub processed: u64,
+    /// Photos for which a stage failed.
+    pub failed: u64,
+    /// Photos that arrived with XMP annotations (imported, not generated).
+    pub xmp_imported: u64,
+    /// Photos removed from the index because they vanished.
+    pub removed: u64,
+    /// Folders not entered for lack of consent.
+    pub skipped_folders: u64,
+    /// Runs per stage.
+    pub stage_runs: Vec<PhotoStageRunsDto>,
+    /// Time per stage, measured at runtime on this machine.
+    pub stage_timings: Vec<PhotoStageTimingDto>,
+    /// Stages that could not run, with the reason code.
+    pub unavailable_stages: Vec<PhotoUnavailableStageDto>,
+    /// Processing speed, once there is something to measure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photos_per_hour: Option<f64>,
+    /// Seconds left for the photos found so far; grows while the walk still discovers photos.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub estimated_remaining_seconds: Option<u64>,
+}
+
+/// A photo or folder that failed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoFailureDto {
+    /// The photo or folder.
+    pub location: LocationDto,
+    /// The stage, absent for a listing failure.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stage: Option<String>,
+    /// What went wrong.
+    pub message: String,
+}
+
+/// A page of job failures (`GET /api/v1/photo-jobs/{jobId}/failures`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoFailuresPageDto {
+    /// The job.
+    pub job_id: Uuid,
+    /// Requested offset.
+    pub offset: u64,
+    /// Page size after clamping.
+    pub limit: u16,
+    /// Failures recorded so far.
+    pub total: u64,
+    /// Whether more follow.
+    pub has_more: bool,
+    /// This page.
+    pub failures: Vec<PhotoFailureDto>,
+}
+
+/// Where an indexed value came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum PhotoFieldSourceDto {
+    /// Imported from an XMP sidecar or an embedded XMP packet; authoritative.
+    Xmp,
+    /// Produced by this application.
+    Generated,
+}
+
+/// A text value with its provenance.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoSourcedTextDto {
+    /// The value.
+    pub value: String,
+    /// Where it came from.
+    pub source: PhotoFieldSourceDto,
+}
+
+/// What an MWG region marks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum PhotoRegionKindDto {
+    /// A person's face.
+    Face,
+    /// A pet.
+    Pet,
+    /// The focus point.
+    Focus,
+    /// A bar code.
+    BarCode,
+    /// Anything else.
+    Other,
+}
+
+/// A face (or other) region with its provenance.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoRegionDto {
+    /// The label, when there is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// What it marks.
+    pub kind: PhotoRegionKindDto,
+    /// Centre x as a fraction of the width.
+    pub x: f64,
+    /// Centre y as a fraction of the height.
+    pub y: f64,
+    /// Width as a fraction of the width.
+    pub w: f64,
+    /// Height as a fraction of the height.
+    pub h: f64,
+    /// Where it came from.
+    pub source: PhotoFieldSourceDto,
+}
+
+/// Everything the index holds for one photo.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoRecordDto {
+    /// The photo.
+    pub location: LocationDto,
+    /// The caption.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<PhotoSourcedTextDto>,
+    /// Keywords.
+    pub tags: Vec<PhotoSourcedTextDto>,
+    /// Hierarchical keyword paths.
+    pub hierarchical_tags: Vec<PhotoSourcedTextDto>,
+    /// Names of the people in the image.
+    pub persons: Vec<PhotoSourcedTextDto>,
+    /// Face regions.
+    pub faces: Vec<PhotoRegionDto>,
+}
+
+/// Asks what the index holds for a photo, or forgets a folder (`POST /api/v1/photo-records`,
+/// `POST /api/v1/photo-exclusions`). The location travels in the body, never in the URL.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoLocationRequestDto {
+    /// The photo, or for an exclusion the folder.
+    pub location: LocationDto,
+}
+
+/// The index entry of a photo, absent when it is not indexed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoRecordResponseDto {
+    /// The record, absent when the photo is not indexed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub record: Option<PhotoRecordDto>,
+}
+
+/// Result of forgetting a folder's photo data.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoExclusionResponseDto {
+    /// Photos removed from the index.
+    pub removed: u64,
+}
+
+/// A text-to-photo search (`POST /api/v1/photo-searches`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoSearchRequestDto {
+    /// The words to find photos for.
+    pub query: String,
+    /// Most hits; clamped to 1 through 200.
+    #[serde(default)]
+    pub limit: Option<u32>,
+}
+
+/// One photo found by a search. Photo hits are a distinct type from document evidence: their
+/// scores come from another vector space and are not comparable with document scores.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoSearchHitDto {
+    /// The photo.
+    pub location: LocationDto,
+    /// Cosine similarity of query and photo.
+    pub score: f64,
+}
+
+/// The hits of a photo search, best first.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoSearchResponseDto {
+    /// The photos.
+    pub hits: Vec<PhotoSearchHitDto>,
+}

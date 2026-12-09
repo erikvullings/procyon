@@ -40,6 +40,10 @@ impl Rejection {
 
 /// Reason codes of [`Rejection`].
 pub mod reason {
+    /// Photo annotation needs a semantic library with a data folder.
+    pub const PHOTOS_UNAVAILABLE: &str = "photosUnavailable";
+    /// Searching photos by their content needs an EmbeddingGemma 2 library with image embeddings.
+    pub const PHOTO_SEARCH_UNAVAILABLE: &str = "photoSearchUnavailable";
     /// A workspace failed structural validation.
     pub const WORKSPACE_INVALID: &str = "workspaceInvalid";
     /// The pane does not exist in the workspace.

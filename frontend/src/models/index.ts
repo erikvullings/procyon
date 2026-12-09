@@ -30,6 +30,7 @@ export * from './music-duplicates';
 export * from './native-menu';
 export * from './notes';
 export * from './operation';
+export * from './photos';
 export * from './plugin';
 export * from './rag';
 export * from './requests';

@@ -6816,6 +6816,70 @@ button.fm-activity-count {
   font-size: var(--fm-type-label);
 }
 
+.photo-annotation__path {
+  font-family: var(--fm-font-mono, monospace);
+  font-size: var(--fm-type-label);
+}
+
+.photo-annotation__unavailable {
+  margin: 0.5rem 0;
+  padding-left: 1rem;
+}
+
+.fm-photo-hits {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fm-photo-hit__button {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 100%;
+  padding: 0.25rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fm-photo-hit__image,
+.fm-photo-hit__placeholder {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  background: var(--fm-surface-muted, color-mix(in srgb, currentColor 15%, transparent));
+}
+
+.fm-photo-hit__score {
+  font-size: var(--fm-type-label);
+  opacity: 0.7;
+}
+
+.fm-photo-source {
+  padding: 0 0.35rem;
+  border-radius: 0.5rem;
+  font-size: var(--fm-type-label);
+  background: var(--fm-surface-muted, color-mix(in srgb, currentColor 20%, transparent));
+}
+
+.fm-photo-record__values {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fm-photo-record__values li {
+  display: inline;
+  margin-right: 0.5rem;
+}
+
 .fm-pane-view-remembered {
   position: relative;
 }

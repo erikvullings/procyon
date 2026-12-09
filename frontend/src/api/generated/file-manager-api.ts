@@ -117,6 +117,7 @@ import type {
   GetGitRepositoryResponseDto,
   GetLinkDoctorScanParams,
   GetMusicDuplicateScanParams,
+  GetPhotoJobFailuresParams,
   GetPluginIconThemeAssetParams,
   GetSemanticFolderStatusRequestDto,
   GetSnapshotJobParams,
@@ -191,6 +192,15 @@ import type {
   OrganizerResponse,
   ParseGeoTextRequestDto,
   ParseKnowledgeQueryRequestDto,
+  PhotoEstimateDto,
+  PhotoExclusionResponseDto,
+  PhotoFailuresPageDto,
+  PhotoJobProgressDto,
+  PhotoLocationRequestDto,
+  PhotoRecordResponseDto,
+  PhotoRootRequestDto,
+  PhotoSearchRequestDto,
+  PhotoSearchResponseDto,
   PlanKnowledgeSearchRequestDto,
   PlanSemanticExclusionRequestDto,
   PlanSemanticModelMigrationRequestDto,
@@ -304,6 +314,7 @@ import type {
   StartMusicDuplicateScanRequestDto,
   StartMusicDuplicateScanResponseDto,
   StartOperationRequestDto,
+  StartPhotoJobResponseDto,
   StartSearchRequestDto,
   StartSearchResponseDto,
   StartSnapshotJobRequestDto,
@@ -7568,6 +7579,345 @@ export const undoOperation = async (operationId: string, options?: Parameters<ty
     method: 'POST'
 
 
+  }
+);}
+
+
+
+export type estimatePhotoJobResponse200 = {
+  data: PhotoEstimateDto
+  status: 200
+}
+
+export type estimatePhotoJobResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type estimatePhotoJobResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type estimatePhotoJobResponseSuccess = (estimatePhotoJobResponse200) & {
+  headers: Headers;
+};
+export type estimatePhotoJobResponseError = (estimatePhotoJobResponse400 | estimatePhotoJobResponse403) & {
+  headers: Headers;
+};
+
+export type estimatePhotoJobResponse = (estimatePhotoJobResponseSuccess | estimatePhotoJobResponseError)
+
+export const getEstimatePhotoJobUrl = () => {
+
+
+
+
+  return `/api/v1/photo-estimates`
+}
+
+export const estimatePhotoJob = async (photoRootRequestDto: PhotoRootRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<estimatePhotoJobResponse> => {
+
+  return fetchMutator<estimatePhotoJobResponse>(getEstimatePhotoJobUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoRootRequestDto)
+  }
+);}
+
+
+
+export type excludePhotoFolderResponse200 = {
+  data: PhotoExclusionResponseDto
+  status: 200
+}
+
+export type excludePhotoFolderResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type excludePhotoFolderResponseSuccess = (excludePhotoFolderResponse200) & {
+  headers: Headers;
+};
+export type excludePhotoFolderResponseError = (excludePhotoFolderResponse403) & {
+  headers: Headers;
+};
+
+export type excludePhotoFolderResponse = (excludePhotoFolderResponseSuccess | excludePhotoFolderResponseError)
+
+export const getExcludePhotoFolderUrl = () => {
+
+
+
+
+  return `/api/v1/photo-exclusions`
+}
+
+export const excludePhotoFolder = async (photoLocationRequestDto: PhotoLocationRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<excludePhotoFolderResponse> => {
+
+  return fetchMutator<excludePhotoFolderResponse>(getExcludePhotoFolderUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoLocationRequestDto)
+  }
+);}
+
+
+
+export type startPhotoJobResponse201 = {
+  data: StartPhotoJobResponseDto
+  status: 201
+}
+
+export type startPhotoJobResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type startPhotoJobResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type startPhotoJobResponseSuccess = (startPhotoJobResponse201) & {
+  headers: Headers;
+};
+export type startPhotoJobResponseError = (startPhotoJobResponse400 | startPhotoJobResponse403) & {
+  headers: Headers;
+};
+
+export type startPhotoJobResponse = (startPhotoJobResponseSuccess | startPhotoJobResponseError)
+
+export const getStartPhotoJobUrl = () => {
+
+
+
+
+  return `/api/v1/photo-jobs`
+}
+
+export const startPhotoJob = async (photoRootRequestDto: PhotoRootRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<startPhotoJobResponse> => {
+
+  return fetchMutator<startPhotoJobResponse>(getStartPhotoJobUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoRootRequestDto)
+  }
+);}
+
+
+
+export type getPhotoJobResponse200 = {
+  data: PhotoJobProgressDto
+  status: 200
+}
+
+export type getPhotoJobResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type getPhotoJobResponseSuccess = (getPhotoJobResponse200) & {
+  headers: Headers;
+};
+export type getPhotoJobResponseError = (getPhotoJobResponse404) & {
+  headers: Headers;
+};
+
+export type getPhotoJobResponse = (getPhotoJobResponseSuccess | getPhotoJobResponseError)
+
+export const getGetPhotoJobUrl = (jobId: string,) => {
+
+
+
+
+  return `/api/v1/photo-jobs/${jobId}`
+}
+
+export const getPhotoJob = async (jobId: string, options?: Parameters<typeof fetchMutator>[1]): Promise<getPhotoJobResponse> => {
+
+  return fetchMutator<getPhotoJobResponse>(getGetPhotoJobUrl(jobId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type cancelPhotoJobResponse204 = {
+  data: void
+  status: 204
+}
+
+export type cancelPhotoJobResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type cancelPhotoJobResponseSuccess = (cancelPhotoJobResponse204) & {
+  headers: Headers;
+};
+export type cancelPhotoJobResponseError = (cancelPhotoJobResponse404) & {
+  headers: Headers;
+};
+
+export type cancelPhotoJobResponse = (cancelPhotoJobResponseSuccess | cancelPhotoJobResponseError)
+
+export const getCancelPhotoJobUrl = (jobId: string,) => {
+
+
+
+
+  return `/api/v1/photo-jobs/${jobId}/cancel`
+}
+
+export const cancelPhotoJob = async (jobId: string, options?: Parameters<typeof fetchMutator>[1]): Promise<cancelPhotoJobResponse> => {
+
+  return fetchMutator<cancelPhotoJobResponse>(getCancelPhotoJobUrl(jobId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export type getPhotoJobFailuresResponse200 = {
+  data: PhotoFailuresPageDto
+  status: 200
+}
+
+export type getPhotoJobFailuresResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type getPhotoJobFailuresResponseSuccess = (getPhotoJobFailuresResponse200) & {
+  headers: Headers;
+};
+export type getPhotoJobFailuresResponseError = (getPhotoJobFailuresResponse404) & {
+  headers: Headers;
+};
+
+export type getPhotoJobFailuresResponse = (getPhotoJobFailuresResponseSuccess | getPhotoJobFailuresResponseError)
+
+export const getGetPhotoJobFailuresUrl = (jobId: string,
+    params?: GetPhotoJobFailuresParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/photo-jobs/${jobId}/failures?${stringifiedParams}` : `/api/v1/photo-jobs/${jobId}/failures`
+}
+
+export const getPhotoJobFailures = async (jobId: string,
+    params?: GetPhotoJobFailuresParams, options?: Parameters<typeof fetchMutator>[1]): Promise<getPhotoJobFailuresResponse> => {
+
+  return fetchMutator<getPhotoJobFailuresResponse>(getGetPhotoJobFailuresUrl(jobId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type getPhotoRecordResponse200 = {
+  data: PhotoRecordResponseDto
+  status: 200
+}
+
+export type getPhotoRecordResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type getPhotoRecordResponseSuccess = (getPhotoRecordResponse200) & {
+  headers: Headers;
+};
+export type getPhotoRecordResponseError = (getPhotoRecordResponse403) & {
+  headers: Headers;
+};
+
+export type getPhotoRecordResponse = (getPhotoRecordResponseSuccess | getPhotoRecordResponseError)
+
+export const getGetPhotoRecordUrl = () => {
+
+
+
+
+  return `/api/v1/photo-records`
+}
+
+export const getPhotoRecord = async (photoLocationRequestDto: PhotoLocationRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<getPhotoRecordResponse> => {
+
+  return fetchMutator<getPhotoRecordResponse>(getGetPhotoRecordUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoLocationRequestDto)
+  }
+);}
+
+
+
+export type searchPhotosResponse200 = {
+  data: PhotoSearchResponseDto
+  status: 200
+}
+
+export type searchPhotosResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type searchPhotosResponseSuccess = (searchPhotosResponse200) & {
+  headers: Headers;
+};
+export type searchPhotosResponseError = (searchPhotosResponse400) & {
+  headers: Headers;
+};
+
+export type searchPhotosResponse = (searchPhotosResponseSuccess | searchPhotosResponseError)
+
+export const getSearchPhotosUrl = () => {
+
+
+
+
+  return `/api/v1/photo-searches`
+}
+
+export const searchPhotos = async (photoSearchRequestDto: PhotoSearchRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<searchPhotosResponse> => {
+
+  return fetchMutator<searchPhotosResponse>(getSearchPhotosUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoSearchRequestDto)
   }
 );}
 

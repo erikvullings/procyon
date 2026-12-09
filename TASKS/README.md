@@ -704,7 +704,7 @@ independent of 0408.
 
 - [ ] 0422 Annotate cloud photos without downloading originals *(backend, frontend, semantic, remote, medium — Graph thumbnails in memory, image embeddings, face clusters named by the person, vision-LLM captions; local index first, opt-in XMP sidecar write-back; parent of 0424–0428; needs 0110, 0273, 0274)*
 - [x] 0424 Provider-level reduced images and OneDrive thumbnails *(backend, remote, medium — `read_preview` + `NATIVE_PREVIEW`, Graph thumbnails in memory, fallback via fm-metadata; needs 0110, 0134)*
-- [ ] 0425 Photo annotation job, XMP import and image embeddings *(backend, frontend, semantic, remote, medium — incremental scan on the job registry, existing XMP sidecars seed the index, text-to-image search; needs 0424, 0415, 0273)*
+- [x] 0425 Photo annotation job, XMP import and image embeddings *(backend, frontend, semantic, remote, medium — incremental scan on the job registry, existing XMP sidecars seed the index, text-to-image search; needs 0424, 0415, 0273)*
 - [ ] 0426 Photo captions with the vision LLM *(backend, semantic, medium — only photos still missing a description, favourites then newest; needs 0424, 0425)*
 - [ ] 0427 Faces, clusters and the people UI *(backend, frontend, semantic, medium — XMP-named regions seed labels, naming never automatic; needs 0424, 0425)*
 - [ ] 0428 Opt-in write-back of annotations (XMP sidecar first) *(backend, frontend, remote, low — merges into existing sidecars, never bulk; needs 0426, 0427, 0274)*

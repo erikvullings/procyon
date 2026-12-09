@@ -18,16 +18,11 @@ use thiserror::Error;
 use super::job::PhotoConsent;
 use super::model::PhotoRecord;
 use super::reduced::{ReducedImageError, ReducedImageLimits, read_reduced_image_bounded};
-use super::stage::{AnnotationStage, StageContext, StageError, StageOutput};
+use super::stage::{AnnotationStage, StageContext, StageError, StageOutput, UnavailableReason};
 use super::store::{PhotoAnnotationStore, PhotoStoreError};
 
 /// Id of the image embedding stage.
 pub const IMAGE_EMBEDDING_STAGE: &str = "image-embedding";
-
-/// Machine-readable reason of an unavailable image embedding stage: the active semantic library
-/// does not embed images (an E5 library, or a Gemma library without image embeddings). Hosts
-/// map it to a localised message.
-pub const REASON_NEEDS_GEMMA_IMAGE_LIBRARY: &str = "needs_gemma_image_library";
 
 /// Longest edge of the reduced image that is embedded.
 pub const EMBEDDING_EDGE: u32 = 768;
@@ -227,7 +222,7 @@ impl ImageEmbeddingStage {
 }
 
 fn unavailable() -> StageError {
-    StageError::Unavailable(REASON_NEEDS_GEMMA_IMAGE_LIBRARY.to_owned())
+    StageError::Unavailable(UnavailableReason::NeedsGemmaImageLibrary)
 }
 
 #[async_trait]
@@ -268,7 +263,7 @@ impl AnnotationStage for ImageEmbeddingStage {
             .map_err(|error| StageError::Failed(error.to_string()))?;
         let embedded = tokio::select! {
             () = context.cancellation.cancelled() => return Err(StageError::Cancelled),
-            result = self.backend.embed(&vector_id, &image.content_type, image.bytes, 0) => result,
+            result = self.backend.embed(&vector_id, &image.content_type, image.bytes, context.photo.modified_at_ms) => result,
         };
         match embedded {
             Ok(()) => {}
@@ -763,7 +758,7 @@ mod tests {
         assert_eq!(progress.unavailable_stages[0].stage, IMAGE_EMBEDDING_STAGE);
         assert_eq!(
             progress.unavailable_stages[0].reason,
-            REASON_NEEDS_GEMMA_IMAGE_LIBRARY
+            UnavailableReason::NeedsGemmaImageLibrary
         );
         assert_eq!(h.fake.photo_embed_calls(), 0);
         assert!(h.stored_ids().is_empty());
@@ -918,6 +913,7 @@ mod tests {
         PhotoTarget {
             location: location.clone(),
             sidecar: None,
+            modified_at_ms: 0,
         }
     }
 

@@ -31,7 +31,30 @@ pub enum StageError {
     /// The stage cannot run at all (for example no Gemma library): the job reports the reason and
     /// skips the stage for the rest of the run, without failing photos.
     #[error("{0}")]
-    Unavailable(String),
+    Unavailable(UnavailableReason),
+}
+
+/// Why a stage cannot run in a job; clients localise it by [`Self::code`].
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum UnavailableReason {
+    /// Visual search needs an EmbeddingGemma 2 library with image embeddings; an E5 library
+    /// still gets XMP import and captions as text.
+    #[error("needs an EmbeddingGemma 2 library with image embeddings")]
+    NeedsGemmaImageLibrary,
+    /// Any other reason, as English text.
+    #[error("{0}")]
+    Other(String),
+}
+
+impl UnavailableReason {
+    /// The stable machine-readable code (`other` for free text).
+    #[must_use]
+    pub const fn code(&self) -> &'static str {
+        match self {
+            Self::NeedsGemmaImageLibrary => "needs_gemma_image_library",
+            Self::Other(_) => "other",
+        }
+    }
 }
 
 /// The photo a stage works on.
@@ -41,6 +64,8 @@ pub struct PhotoTarget {
     pub location: Location,
     /// Its sidecar, when the folder listing showed one.
     pub sidecar: Option<Location>,
+    /// The photo's modification time in milliseconds since the epoch; 0 when unknown.
+    pub modified_at_ms: i64,
 }
 
 /// What a stage may use.

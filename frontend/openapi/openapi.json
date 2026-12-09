@@ -6742,6 +6742,340 @@
         }
       }
     },
+    "/api/v1/photo-estimates": {
+      "post": {
+        "operationId": "estimatePhotoJob",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoRootRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoEstimateDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo-exclusions": {
+      "post": {
+        "operationId": "excludePhotoFolder",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoLocationRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoExclusionResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo-jobs": {
+      "post": {
+        "operationId": "startPhotoJob",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoRootRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartPhotoJobResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo-jobs/{jobId}": {
+      "get": {
+        "operationId": "getPhotoJob",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoJobProgressDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo-jobs/{jobId}/cancel": {
+      "post": {
+        "operationId": "cancelPhotoJob",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo-jobs/{jobId}/failures": {
+      "get": {
+        "operationId": "getPhotoJobFailures",
+        "parameters": [
+          {
+            "name": "jobId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "description": "Zero-based offset into the failures.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, clamped to 1 through 500.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoFailuresPageDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo-records": {
+      "post": {
+        "operationId": "getPhotoRecord",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoLocationRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoRecordResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo-searches": {
+      "post": {
+        "operationId": "searchPhotos",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoSearchRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoSearchResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/plugins": {
       "get": {
         "summary": "Lists valid and disabled discovered plugins.",
@@ -25163,6 +25497,631 @@
           }
         }
       },
+      "PhotoEstimateBasisDto": {
+        "type": "string",
+        "description": "Where an estimate's speed came from.",
+        "enum": [
+          "previousRuns",
+          "sample",
+          "unknown"
+        ]
+      },
+      "PhotoEstimateDto": {
+        "type": "object",
+        "description": "What a run over a folder would take (`POST /api/v1/photo-estimates`).",
+        "required": [
+          "folders",
+          "photos",
+          "alreadyDone",
+          "pending",
+          "truncated",
+          "basis",
+          "unavailableStages"
+        ],
+        "properties": {
+          "alreadyDone": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos with nothing left to do.",
+            "minimum": 0
+          },
+          "basis": {
+            "$ref": "#/components/schemas/PhotoEstimateBasisDto",
+            "description": "Where the speed came from."
+          },
+          "estimatedSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Expected seconds for the pending photos.",
+            "minimum": 0
+          },
+          "folders": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Folders listed.",
+            "minimum": 0
+          },
+          "pending": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos a run would process.",
+            "minimum": 0
+          },
+          "photos": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos found.",
+            "minimum": 0
+          },
+          "photosPerHour": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Expected photos per hour, once measured."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "The dry listing stopped early because of its photo budget."
+          },
+          "unavailableStages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoUnavailableStageDto"
+            },
+            "description": "Stages found unavailable."
+          }
+        }
+      },
+      "PhotoExclusionResponseDto": {
+        "type": "object",
+        "description": "Result of forgetting a folder's photo data.",
+        "required": [
+          "removed"
+        ],
+        "properties": {
+          "removed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos removed from the index.",
+            "minimum": 0
+          }
+        }
+      },
+      "PhotoFailureDto": {
+        "type": "object",
+        "description": "A photo or folder that failed.",
+        "required": [
+          "location",
+          "message"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The photo or folder."
+          },
+          "message": {
+            "type": "string",
+            "description": "What went wrong."
+          },
+          "stage": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The stage, absent for a listing failure."
+          }
+        }
+      },
+      "PhotoFailuresPageDto": {
+        "type": "object",
+        "description": "A page of job failures (`GET /api/v1/photo-jobs/{jobId}/failures`).",
+        "required": [
+          "jobId",
+          "offset",
+          "limit",
+          "total",
+          "hasMore",
+          "failures"
+        ],
+        "properties": {
+          "failures": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoFailureDto"
+            },
+            "description": "This page."
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Whether more follow."
+          },
+          "jobId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The job."
+          },
+          "limit": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Page size after clamping.",
+            "minimum": 0
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Requested offset.",
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Failures recorded so far.",
+            "minimum": 0
+          }
+        }
+      },
+      "PhotoFieldSourceDto": {
+        "type": "string",
+        "description": "Where an indexed value came from.",
+        "enum": [
+          "xmp",
+          "generated"
+        ]
+      },
+      "PhotoJobProgressDto": {
+        "type": "object",
+        "description": "A snapshot of a photo job (`GET /api/v1/photo-jobs/{jobId}`).",
+        "required": [
+          "jobId",
+          "status",
+          "discovered",
+          "skippedUnchanged",
+          "processed",
+          "failed",
+          "xmpImported",
+          "removed",
+          "skippedFolders",
+          "stageRuns",
+          "stageTimings",
+          "unavailableStages"
+        ],
+        "properties": {
+          "discovered": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos seen so far.",
+            "minimum": 0
+          },
+          "estimatedRemainingSeconds": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Seconds left for the photos found so far; grows while the walk still discovers photos.",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos for which a stage failed.",
+            "minimum": 0
+          },
+          "jobId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The job."
+          },
+          "photosPerHour": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Processing speed, once there is something to measure."
+          },
+          "processed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos put through the pipeline, including failed ones.",
+            "minimum": 0
+          },
+          "removed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos removed from the index because they vanished.",
+            "minimum": 0
+          },
+          "skippedFolders": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Folders not entered for lack of consent.",
+            "minimum": 0
+          },
+          "skippedUnchanged": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos with nothing left to do.",
+            "minimum": 0
+          },
+          "stageRuns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoStageRunsDto"
+            },
+            "description": "Runs per stage."
+          },
+          "stageTimings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoStageTimingDto"
+            },
+            "description": "Time per stage, measured at runtime on this machine."
+          },
+          "status": {
+            "$ref": "#/components/schemas/PhotoJobStatusDto",
+            "description": "Running, completed or cancelled."
+          },
+          "unavailableStages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoUnavailableStageDto"
+            },
+            "description": "Stages that could not run, with the reason code."
+          },
+          "xmpImported": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos that arrived with XMP annotations (imported, not generated).",
+            "minimum": 0
+          }
+        }
+      },
+      "PhotoJobStatusDto": {
+        "type": "string",
+        "description": "How a job stands.",
+        "enum": [
+          "running",
+          "completed",
+          "cancelled"
+        ]
+      },
+      "PhotoLocationRequestDto": {
+        "type": "object",
+        "description": "Asks what the index holds for a photo, or forgets a folder (`POST /api/v1/photo-records`,\n`POST /api/v1/photo-exclusions`). The location travels in the body, never in the URL.",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The photo, or for an exclusion the folder."
+          }
+        }
+      },
+      "PhotoRecordDto": {
+        "type": "object",
+        "description": "Everything the index holds for one photo.",
+        "required": [
+          "location",
+          "tags",
+          "hierarchicalTags",
+          "persons",
+          "faces"
+        ],
+        "properties": {
+          "description": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PhotoSourcedTextDto",
+                "description": "The caption."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "faces": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoRegionDto"
+            },
+            "description": "Face regions."
+          },
+          "hierarchicalTags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoSourcedTextDto"
+            },
+            "description": "Hierarchical keyword paths."
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The photo."
+          },
+          "persons": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoSourcedTextDto"
+            },
+            "description": "Names of the people in the image."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoSourcedTextDto"
+            },
+            "description": "Keywords."
+          }
+        }
+      },
+      "PhotoRecordResponseDto": {
+        "type": "object",
+        "description": "The index entry of a photo, absent when it is not indexed.",
+        "properties": {
+          "record": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PhotoRecordDto",
+                "description": "The record, absent when the photo is not indexed."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PhotoRegionDto": {
+        "type": "object",
+        "description": "A face (or other) region with its provenance.",
+        "required": [
+          "kind",
+          "x",
+          "y",
+          "w",
+          "h",
+          "source"
+        ],
+        "properties": {
+          "h": {
+            "type": "number",
+            "format": "double",
+            "description": "Height as a fraction of the height."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/PhotoRegionKindDto",
+            "description": "What it marks."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The label, when there is one."
+          },
+          "source": {
+            "$ref": "#/components/schemas/PhotoFieldSourceDto",
+            "description": "Where it came from."
+          },
+          "w": {
+            "type": "number",
+            "format": "double",
+            "description": "Width as a fraction of the width."
+          },
+          "x": {
+            "type": "number",
+            "format": "double",
+            "description": "Centre x as a fraction of the width."
+          },
+          "y": {
+            "type": "number",
+            "format": "double",
+            "description": "Centre y as a fraction of the height."
+          }
+        }
+      },
+      "PhotoRegionKindDto": {
+        "type": "string",
+        "description": "What an MWG region marks.",
+        "enum": [
+          "face",
+          "pet",
+          "focus",
+          "barCode",
+          "other"
+        ]
+      },
+      "PhotoRootRequestDto": {
+        "type": "object",
+        "description": "Starts a photo annotation job (`POST /api/v1/photo-jobs`) or estimates one\n(`POST /api/v1/photo-estimates`).",
+        "required": [
+          "root"
+        ],
+        "properties": {
+          "root": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The folder, walked with everything below it. It must be consented by the semantic library."
+          }
+        }
+      },
+      "PhotoSearchHitDto": {
+        "type": "object",
+        "description": "One photo found by a search. Photo hits are a distinct type from document evidence: their\nscores come from another vector space and are not comparable with document scores.",
+        "required": [
+          "location",
+          "score"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The photo."
+          },
+          "score": {
+            "type": "number",
+            "format": "double",
+            "description": "Cosine similarity of query and photo."
+          }
+        }
+      },
+      "PhotoSearchRequestDto": {
+        "type": "object",
+        "description": "A text-to-photo search (`POST /api/v1/photo-searches`).",
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Most hits; clamped to 1 through 200.",
+            "minimum": 0
+          },
+          "query": {
+            "type": "string",
+            "description": "The words to find photos for."
+          }
+        }
+      },
+      "PhotoSearchResponseDto": {
+        "type": "object",
+        "description": "The hits of a photo search, best first.",
+        "required": [
+          "hits"
+        ],
+        "properties": {
+          "hits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoSearchHitDto"
+            },
+            "description": "The photos."
+          }
+        }
+      },
+      "PhotoSourcedTextDto": {
+        "type": "object",
+        "description": "A text value with its provenance.",
+        "required": [
+          "value",
+          "source"
+        ],
+        "properties": {
+          "source": {
+            "$ref": "#/components/schemas/PhotoFieldSourceDto",
+            "description": "Where it came from."
+          },
+          "value": {
+            "type": "string",
+            "description": "The value."
+          }
+        }
+      },
+      "PhotoStageRunsDto": {
+        "type": "object",
+        "description": "Successful runs of one stage.",
+        "required": [
+          "stage",
+          "runs"
+        ],
+        "properties": {
+          "runs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Successful runs.",
+            "minimum": 0
+          },
+          "stage": {
+            "type": "string",
+            "description": "The stage id."
+          }
+        }
+      },
+      "PhotoStageTimingDto": {
+        "type": "object",
+        "description": "Time a stage took over its successful runs (runs overlap when photos run concurrently).",
+        "required": [
+          "stage",
+          "runs",
+          "totalMillis"
+        ],
+        "properties": {
+          "meanMillis": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Mean milliseconds of one run.",
+            "minimum": 0
+          },
+          "runs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Successful runs.",
+            "minimum": 0
+          },
+          "serialPhotosPerHour": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Photos per hour this stage alone manages one at a time."
+          },
+          "stage": {
+            "type": "string",
+            "description": "The stage id."
+          },
+          "totalMillis": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Milliseconds of all runs added up.",
+            "minimum": 0
+          }
+        }
+      },
+      "PhotoUnavailableReasonDto": {
+        "type": "string",
+        "description": "Why a stage cannot run; clients localise it by variant.",
+        "enum": [
+          "needsGemmaImageLibrary",
+          "other"
+        ]
+      },
+      "PhotoUnavailableStageDto": {
+        "type": "object",
+        "description": "A stage that cannot run, with the reason code.",
+        "required": [
+          "stage",
+          "reason"
+        ],
+        "properties": {
+          "detail": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "English text for [`PhotoUnavailableReasonDto::Other`]."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/PhotoUnavailableReasonDto",
+            "description": "The reason code."
+          },
+          "stage": {
+            "type": "string",
+            "description": "The stage id (`import-xmp`, `image-embedding`, ...)."
+          }
+        }
+      },
       "PictureInfoSettingsDto": {
         "type": "object",
         "description": "Which picture facts grid tiles and hover tooltips show (task 0347).",
@@ -32816,6 +33775,20 @@
           "verifyTransfer": {
             "type": "boolean",
             "description": "Verify every copied file against its source before it is published (task 0302). Applies\nto `copy` and `duplicate`; other kinds ignore it."
+          }
+        }
+      },
+      "StartPhotoJobResponseDto": {
+        "type": "object",
+        "description": "Identifies a started photo job.",
+        "required": [
+          "jobId"
+        ],
+        "properties": {
+          "jobId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The job, used to read progress and failures and to cancel."
           }
         }
       },

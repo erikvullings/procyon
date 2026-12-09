@@ -1000,7 +1000,7 @@ struct ManagedSemanticLibrary {
     initial_policy: core::SemanticLibraryPolicy,
     estimator: Arc<dyn SemanticEnrolmentEstimator>,
     cleanup: Arc<dyn SemanticCleanupExecutor>,
-    exclusion_observers: Vec<Arc<dyn SemanticExclusionObserver>>,
+    exclusion_observers: Mutex<Vec<Arc<dyn SemanticExclusionObserver>>>,
     commit_observer: Arc<dyn SemanticCommitObserver>,
     server_access: Option<ServerAccess>,
     cache: Mutex<LibraryCache>,
@@ -1207,13 +1207,25 @@ impl SemanticLibraryService {
 
     /// Adds an observer told about every confirmed exclusion.
     #[must_use]
-    pub fn with_exclusion_observer(mut self, observer: Arc<dyn SemanticExclusionObserver>) -> Self {
-        if let SemanticLibraryBackend::Managed(managed) = &mut self.backend
-            && let Some(managed) = Arc::get_mut(managed)
-        {
-            managed.exclusion_observers.push(observer);
-        }
+    pub fn with_exclusion_observer(self, observer: Arc<dyn SemanticExclusionObserver>) -> Self {
+        self.register_exclusion_observer(observer);
         self
+    }
+
+    /// Adds an observer told about every confirmed exclusion, to a library that is already
+    /// shared (a desktop library is composed lazily and rebuilt when components change, so its
+    /// observers are registered after composition). Registering the same observer again is a
+    /// no-op.
+    pub fn register_exclusion_observer(&self, observer: Arc<dyn SemanticExclusionObserver>) {
+        if let SemanticLibraryBackend::Managed(managed) = &self.backend {
+            let mut observers = managed
+                .exclusion_observers
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if !observers.iter().any(|known| Arc::ptr_eq(known, &observer)) {
+                observers.push(observer);
+            }
+        }
     }
 
     /// Replaces the observer consulted before every durable commit step.
@@ -1656,7 +1668,13 @@ impl SemanticLibraryService {
             .begin_exclusion_cleanup(&mut next.policy, pending.root_id, pending.exclusion_id)
             .map_err(map_deletion_error)?;
         locked.commit(next, core::LibraryOperation::ScopeRevocation)?;
-        for observer in &locked.managed.exclusion_observers {
+        let observers: Vec<_> = locked
+            .managed
+            .exclusion_observers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        for observer in observers {
             observer.excluded(&context.location);
         }
         locked.advance_cleanup(plan_id)?;
@@ -3234,7 +3252,7 @@ fn build_managed(
         initial_policy: policy,
         estimator,
         cleanup: Arc::new(CatalogSemanticCleanupExecutor),
-        exclusion_observers: Vec::new(),
+        exclusion_observers: Mutex::new(Vec::new()),
         commit_observer: Arc::new(PermissiveSemanticCommitObserver),
         server_access,
         cache: Mutex::new(LibraryCache {

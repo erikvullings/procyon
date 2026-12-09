@@ -418,6 +418,7 @@ export interface PaneContentContext {
   openThemePassage(passage: ThemePassage): Promise<void>;
   searchThemeSources(sourceIds: readonly string[], subject: string): void;
   openKnowledgeSource(paneId: PaneId, evidence: KnowledgeEvidence): Promise<void>;
+  openPhoto(paneId: PaneId, location: Location): void;
   isKnowledgeSourceOpen(evidence: KnowledgeEvidence): boolean;
   closeEditorTab(paneId: PaneId, tabId: TabId): void;
   /** Actions for paths and URLs in the file edited in `paneId` (task 0271). */
@@ -1513,6 +1514,7 @@ export function createPaneContentBuilder(
                               context.closeKnowledgeSearch(paneId, knowledgeSearch.tabId),
                             onOpenSource: (evidence) =>
                               context.openKnowledgeSource(paneId, evidence),
+                            onOpenPhoto: (location) => context.openPhoto(paneId, location),
                             isSourceOpen: context.isKnowledgeSourceOpen,
                           });
                         }
@@ -1539,6 +1541,7 @@ export function createPaneContentBuilder(
                             openExternalUrl: (url) => void client.openExternalUrl(url),
                             onNewTab: () => context.openNewTab?.(paneId),
                             mapClient: client,
+                            photoClient: client,
                             windowHost: client.windowHost,
                             ...(videoPosterDataUri === undefined ? {} : { videoPosterDataUri }),
                             quickLookAvailable,

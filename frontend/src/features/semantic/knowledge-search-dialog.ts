@@ -2,6 +2,7 @@ import m, { type FactoryComponent } from 'mithril';
 import { FlatButton, IconButton, ModalPanel } from 'mithril-materialized';
 import { technicalTextInputAttrs } from '../../a11y/technical-text-input';
 import type { ConnectionClient } from '../../api/client/connection-client.ts';
+import type { PhotosClient } from '../../api/client/photos-client.ts';
 import type { SemanticClient } from '../../api/client/semantic-client.ts';
 import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
 import {
@@ -42,6 +43,7 @@ import { defaultKnowledgeSearchOptions } from '../../models';
 import { preferredProfile } from '../../models/llm-roles';
 import { lastPathSegment } from '../navigation/navigation';
 import { newTabButton } from '../panes/tab-strip';
+import { PhotoSearchPanel } from '../photos/photo-search-panel';
 import { copyText } from '../preview/clipboard';
 import { SemanticFolderEnrolmentPrompt } from '../settings/semantic-library-management';
 import { pathFromUri } from '../workspace/workspace-layout';
@@ -93,7 +95,7 @@ export interface KnowledgeSearchDialogAttrs {
   readonly open: boolean;
   /** Opens a new tab beside this one; the toolbar offers the button when given. */
   readonly onNewTab?: () => void;
-  readonly client: ConnectionClient & SemanticClient & WorkspaceClient;
+  readonly client: ConnectionClient & SemanticClient & WorkspaceClient & Partial<PhotosClient>;
   readonly workspaceId: string;
   /** Active directory, offered as the default scope when it is indexed. */
   readonly currentFolder: Location | undefined;
@@ -105,6 +107,8 @@ export interface KnowledgeSearchDialogAttrs {
   readonly profileRevision?: number;
   readonly onClose: () => void;
   readonly onOpenSource?: (evidence: KnowledgeEvidence) => void | Promise<void>;
+  /** Opens a photo hit; photo hits are not document evidence. */
+  readonly onOpenPhoto?: (location: Location) => void;
   readonly isSourceOpen?: (evidence: KnowledgeEvidence) => boolean;
   readonly onConfigureAnswers?: () => void;
 }
@@ -138,6 +142,8 @@ export const KnowledgeSearchPane: FactoryComponent<KnowledgeSearchDialogAttrs> =
   let removed = false;
   let busy: 'loading' | 'planning' | 'searching' | undefined;
   let error: string | undefined;
+  /** "Photos" mode: text-to-photo search with thumbnails, separate from document search. */
+  let photosMode = false;
   let rootRefreshError: string | undefined;
   let notice: string | undefined;
   let capabilities: KnowledgeCapabilities | undefined;
@@ -980,6 +986,18 @@ export const KnowledgeSearchPane: FactoryComponent<KnowledgeSearchDialogAttrs> =
     }
   }
 
+  function photoModeToggle(attrs: KnowledgeSearchDialogAttrs): m.Children {
+    if (attrs.client.searchPhotos === undefined) return undefined;
+    return tickBox({
+      className: 'fm-knowledge-photos-mode',
+      checked: photosMode,
+      onToggle: (checked) => {
+        photosMode = checked;
+      },
+      label: t('photoAnnotation', 'photos'),
+    });
+  }
+
   function resultsView(attrs: KnowledgeSearchDialogAttrs): m.Children {
     if (busy === 'searching') {
       return m('p.fm-knowledge-status', { role: 'status' }, t('knowledgeSearch', 'searching'));
@@ -1289,415 +1307,427 @@ export const KnowledgeSearchPane: FactoryComponent<KnowledgeSearchDialogAttrs> =
           'aria-label': t('knowledgeSearch', 'title'),
         },
         [
-          m('.fm-knowledge-composer', [
-            m('.fm-knowledge-search-toolbar.fm-breadcrumb-row', [
-              filterIcon({ className: 'fm-knowledge-search-icon', size: 14 }),
-              m(
-                'select.fm-knowledge-intent.browser-default',
-                {
-                  name: 'knowledge-intent',
-                  value: intent,
-                  disabled: busy === 'searching',
-                  'aria-label': t('knowledgeSearch', 'intent'),
-                  onchange: (event: Event) => {
-                    intent = (event.currentTarget as HTMLSelectElement)
-                      .value as KnowledgeQueryIntent;
-                    edited();
-                  },
-                },
-                INTENTS.map((candidate) =>
-                  m('option', { key: candidate, value: candidate }, intentLabel(candidate)),
-                ),
-              ),
-              m('textarea#fm-knowledge-subjects', {
-                ...technicalTextInputAttrs,
-                name: 'knowledge-subjects',
-                rows: 1,
-                value: subjectsText,
-                disabled: busy === 'searching',
-                'aria-label': t('knowledgeSearch', 'subjects'),
-                placeholder: t('knowledgeSearch', 'subjectsPlaceholder'),
-                onupdate: ({ dom }: m.VnodeDOM) => {
-                  if (!focusSubjectOnOpen) return;
-                  focusSubjectOnOpen = false;
-                  const input = dom as HTMLTextAreaElement;
-                  input.focus();
-                  input.setSelectionRange(input.value.length, input.value.length);
-                },
-                oninput: (event: InputEvent) => {
-                  subjectsText = (event.currentTarget as HTMLTextAreaElement).value;
-                  draft = { ...draft, about: splitSubjects(subjectsText) };
-                  edited();
-                  void reinterpret(attrs);
-                },
-                onkeydown: (event: KeyboardEvent) => {
-                  event.stopPropagation();
-                  if (event.key === 'Escape' && !event.isComposing) {
-                    event.preventDefault();
-                    close(attrs);
-                    return;
-                  }
-                  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
-                    event.preventDefault();
-                    if (busy === 'loading') {
-                      searchAfterLoad = true;
-                      return;
-                    }
-                    void search(attrs);
-                  }
-                },
-              }),
-              busy === 'searching'
-                ? m('span.fm-knowledge-search-spinner', {
-                    role: 'status',
-                    'aria-label': t('knowledgeSearch', 'searching'),
-                  })
-                : undefined,
-              tooltip(
-                t('knowledgeSearch', 'search'),
-                m(
-                  IconButton,
-                  {
-                    type: 'button',
-                    className: 'fm-knowledge-search-submit',
-                    'aria-label': t('knowledgeSearch', 'search'),
-                    disabled: busy !== undefined || !canSearch(attrs),
-                    onclick: () => void search(attrs),
-                  },
-                  cornerDownLeftIcon({ size: 16 }),
-                ),
-              ),
-              tooltip(
-                t('knowledgeSearch', 'settings'),
-                m(
-                  IconButton,
-                  {
-                    type: 'button',
-                    className: 'fm-knowledge-settings-trigger',
-                    'aria-label': t('knowledgeSearch', 'settings'),
-                    onclick: () => {
-                      settingsOpen = true;
+          photoModeToggle(attrs),
+          photosMode && attrs.client.searchPhotos !== undefined
+            ? m(PhotoSearchPanel, {
+                client: attrs.client as PhotosClient & WorkspaceClient,
+                ...(attrs.onOpenPhoto === undefined ? {} : { onOpen: attrs.onOpenPhoto }),
+              })
+            : undefined,
+          photosMode
+            ? undefined
+            : m('.fm-knowledge-composer', [
+                m('.fm-knowledge-search-toolbar.fm-breadcrumb-row', [
+                  filterIcon({ className: 'fm-knowledge-search-icon', size: 14 }),
+                  m(
+                    'select.fm-knowledge-intent.browser-default',
+                    {
+                      name: 'knowledge-intent',
+                      value: intent,
+                      disabled: busy === 'searching',
+                      'aria-label': t('knowledgeSearch', 'intent'),
+                      onchange: (event: Event) => {
+                        intent = (event.currentTarget as HTMLSelectElement)
+                          .value as KnowledgeQueryIntent;
+                        edited();
+                      },
                     },
-                  },
-                  settingsIcon({ size: 16 }),
-                ),
-              ),
-              attrs.onNewTab === undefined ? undefined : newTabButton(attrs.onNewTab),
-            ]),
-            // Indexed: filter to this folder. Not yet indexed: the same row offers inclusion,
-            // which opens the consent prompt; the box stays unticked.
-            openingFolder === undefined || (!currentFolderIndexed && !folderIncludable(attrs))
-              ? undefined
-              : tickBox({
-                  className: 'fm-knowledge-folder-filter',
-                  checked: currentFolderIndexed && scopeKind === 'currentFolder',
-                  disabled: busy === 'searching',
-                  onToggle: (checked) => {
-                    // Not indexed yet: the folder must be enrolled first, so nothing toggles here.
-                    if (!currentFolderIndexed) {
-                      enrolmentOpen = true;
-                      return;
-                    }
-                    pinnedFolder = checked ? openingFolder : undefined;
-                    scopeKind = checked ? 'currentFolder' : 'enrolledRoots';
-                    edited();
-                    void reinterpret(attrs);
-                  },
-                  label: t(
-                    'knowledgeSearch',
-                    currentFolderIndexed ? 'includeOnlyCurrentFolder' : 'includeFolderNamed',
-                    { folder: lastPathSegment(openingFolder) ?? pathFromUri(openingFolder.uri) },
+                    INTENTS.map((candidate) =>
+                      m('option', { key: candidate, value: candidate }, intentLabel(candidate)),
+                    ),
                   ),
-                }),
-            openingFolder === undefined
-              ? undefined
-              : m(ModalPanel, {
-                  className: 'fm-dense-modal fm-semantic-enrolment-modal',
-                  title: t('ragAsk', 'includeFolderTitle'),
-                  isOpen: enrolmentOpen,
-                  closeOnEsc: true,
-                  onToggle: (open: boolean) => {
-                    enrolmentOpen = open;
-                  },
-                  description: enrolmentOpen
-                    ? m(SemanticFolderEnrolmentPrompt, {
-                        client: attrs.client,
-                        workspaceId: attrs.workspaceId,
-                        location: openingFolder,
-                        onEnrolled: () => {
-                          currentFolderIndexed = true;
-                          currentFolderIncludable = false;
-                          scopeKind = 'enrolledRoots';
-                          enrolmentOpen = false;
-                          void refreshRoots(attrs).then(() => {
-                            const included = roots.find(
-                              (root) =>
-                                root.location.providerId === openingFolder?.providerId &&
-                                root.location.uri === openingFolder.uri,
-                            );
-                            if (included !== undefined) selectedRootIds.add(included.rootId);
-                          });
-                          m.redraw();
-                        },
-                        onCancel: () => {
-                          enrolmentOpen = false;
-                        },
+                  m('textarea#fm-knowledge-subjects', {
+                    ...technicalTextInputAttrs,
+                    name: 'knowledge-subjects',
+                    rows: 1,
+                    value: subjectsText,
+                    disabled: busy === 'searching',
+                    'aria-label': t('knowledgeSearch', 'subjects'),
+                    placeholder: t('knowledgeSearch', 'subjectsPlaceholder'),
+                    onupdate: ({ dom }: m.VnodeDOM) => {
+                      if (!focusSubjectOnOpen) return;
+                      focusSubjectOnOpen = false;
+                      const input = dom as HTMLTextAreaElement;
+                      input.focus();
+                      input.setSelectionRange(input.value.length, input.value.length);
+                    },
+                    oninput: (event: InputEvent) => {
+                      subjectsText = (event.currentTarget as HTMLTextAreaElement).value;
+                      draft = { ...draft, about: splitSubjects(subjectsText) };
+                      edited();
+                      void reinterpret(attrs);
+                    },
+                    onkeydown: (event: KeyboardEvent) => {
+                      event.stopPropagation();
+                      if (event.key === 'Escape' && !event.isComposing) {
+                        event.preventDefault();
+                        close(attrs);
+                        return;
+                      }
+                      if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+                        event.preventDefault();
+                        if (busy === 'loading') {
+                          searchAfterLoad = true;
+                          return;
+                        }
+                        void search(attrs);
+                      }
+                    },
+                  }),
+                  busy === 'searching'
+                    ? m('span.fm-knowledge-search-spinner', {
+                        role: 'status',
+                        'aria-label': t('knowledgeSearch', 'searching'),
                       })
                     : undefined,
-                }),
-            m(ModalPanel, {
-              className: 'fm-dense-modal fm-knowledge-settings-modal',
-              title: t('knowledgeSearch', 'settings'),
-              isOpen: settingsOpen,
-              closeOnEsc: true,
-              onToggle: (open: boolean) => {
-                settingsOpen = open;
-              },
-              description: m('.fm-knowledge-settings', [
-                m('.fm-knowledge-advanced-body', [
-                  m('fieldset.fm-knowledge-inline-needs.fm-knowledge-needs', [
-                    m('legend', t('knowledgeSearch', 'searchFor')),
-                    NEEDS.map((need) =>
-                      tickBox({
-                        key: need,
-                        checked: (draft.needs ?? []).includes(need),
-                        disabled: busy === 'searching',
-                        onToggle: (checked) => updateNeed(attrs, need, checked),
-                        label: needLabel(need),
-                      }),
+                  tooltip(
+                    t('knowledgeSearch', 'search'),
+                    m(
+                      IconButton,
+                      {
+                        type: 'button',
+                        className: 'fm-knowledge-search-submit',
+                        'aria-label': t('knowledgeSearch', 'search'),
+                        disabled: busy !== undefined || !canSearch(attrs),
+                        onclick: () => void search(attrs),
+                      },
+                      cornerDownLeftIcon({ size: 16 }),
                     ),
-                  ]),
-                  m('.fm-knowledge-row', [
-                    scopeKind === 'currentFolder'
-                      ? undefined
-                      : m('label.fm-knowledge-field', [
-                          m('span', t('knowledgeSearch', 'scope')),
-                          m(
-                            'select#fm-knowledge-scope.browser-default',
-                            {
-                              name: 'knowledge-scope',
-                              value: scopeKind,
-                              disabled: busy === 'searching',
-                              onchange: (event: Event) => {
-                                scopeKind = (event.currentTarget as HTMLSelectElement)
-                                  .value as KnowledgeScopeKind;
-                                edited();
-                                void reinterpret(attrs);
-                              },
+                  ),
+                  tooltip(
+                    t('knowledgeSearch', 'settings'),
+                    m(
+                      IconButton,
+                      {
+                        type: 'button',
+                        className: 'fm-knowledge-settings-trigger',
+                        'aria-label': t('knowledgeSearch', 'settings'),
+                        onclick: () => {
+                          settingsOpen = true;
+                        },
+                      },
+                      settingsIcon({ size: 16 }),
+                    ),
+                  ),
+                  attrs.onNewTab === undefined ? undefined : newTabButton(attrs.onNewTab),
+                ]),
+                // Indexed: filter to this folder. Not yet indexed: the same row offers inclusion,
+                // which opens the consent prompt; the box stays unticked.
+                openingFolder === undefined || (!currentFolderIndexed && !folderIncludable(attrs))
+                  ? undefined
+                  : tickBox({
+                      className: 'fm-knowledge-folder-filter',
+                      checked: currentFolderIndexed && scopeKind === 'currentFolder',
+                      disabled: busy === 'searching',
+                      onToggle: (checked) => {
+                        // Not indexed yet: the folder must be enrolled first, so nothing toggles here.
+                        if (!currentFolderIndexed) {
+                          enrolmentOpen = true;
+                          return;
+                        }
+                        pinnedFolder = checked ? openingFolder : undefined;
+                        scopeKind = checked ? 'currentFolder' : 'enrolledRoots';
+                        edited();
+                        void reinterpret(attrs);
+                      },
+                      label: t(
+                        'knowledgeSearch',
+                        currentFolderIndexed ? 'includeOnlyCurrentFolder' : 'includeFolderNamed',
+                        {
+                          folder: lastPathSegment(openingFolder) ?? pathFromUri(openingFolder.uri),
+                        },
+                      ),
+                    }),
+                openingFolder === undefined
+                  ? undefined
+                  : m(ModalPanel, {
+                      className: 'fm-dense-modal fm-semantic-enrolment-modal',
+                      title: t('ragAsk', 'includeFolderTitle'),
+                      isOpen: enrolmentOpen,
+                      closeOnEsc: true,
+                      onToggle: (open: boolean) => {
+                        enrolmentOpen = open;
+                      },
+                      description: enrolmentOpen
+                        ? m(SemanticFolderEnrolmentPrompt, {
+                            client: attrs.client,
+                            workspaceId: attrs.workspaceId,
+                            location: openingFolder,
+                            onEnrolled: () => {
+                              currentFolderIndexed = true;
+                              currentFolderIncludable = false;
+                              scopeKind = 'enrolledRoots';
+                              enrolmentOpen = false;
+                              void refreshRoots(attrs).then(() => {
+                                const included = roots.find(
+                                  (root) =>
+                                    root.location.providerId === openingFolder?.providerId &&
+                                    root.location.uri === openingFolder.uri,
+                                );
+                                if (included !== undefined) selectedRootIds.add(included.rootId);
+                              });
+                              m.redraw();
                             },
-                            SCOPE_KINDS.map((kind) =>
+                            onCancel: () => {
+                              enrolmentOpen = false;
+                            },
+                          })
+                        : undefined,
+                    }),
+                m(ModalPanel, {
+                  className: 'fm-dense-modal fm-knowledge-settings-modal',
+                  title: t('knowledgeSearch', 'settings'),
+                  isOpen: settingsOpen,
+                  closeOnEsc: true,
+                  onToggle: (open: boolean) => {
+                    settingsOpen = open;
+                  },
+                  description: m('.fm-knowledge-settings', [
+                    m('.fm-knowledge-advanced-body', [
+                      m('fieldset.fm-knowledge-inline-needs.fm-knowledge-needs', [
+                        m('legend', t('knowledgeSearch', 'searchFor')),
+                        NEEDS.map((need) =>
+                          tickBox({
+                            key: need,
+                            checked: (draft.needs ?? []).includes(need),
+                            disabled: busy === 'searching',
+                            onToggle: (checked) => updateNeed(attrs, need, checked),
+                            label: needLabel(need),
+                          }),
+                        ),
+                      ]),
+                      m('.fm-knowledge-row', [
+                        scopeKind === 'currentFolder'
+                          ? undefined
+                          : m('label.fm-knowledge-field', [
+                              m('span', t('knowledgeSearch', 'scope')),
                               m(
-                                'option',
+                                'select#fm-knowledge-scope.browser-default',
                                 {
-                                  key: kind,
-                                  value: kind,
-                                  disabled: !scopeAvailable(attrs, kind),
+                                  name: 'knowledge-scope',
+                                  value: scopeKind,
+                                  disabled: busy === 'searching',
+                                  onchange: (event: Event) => {
+                                    scopeKind = (event.currentTarget as HTMLSelectElement)
+                                      .value as KnowledgeScopeKind;
+                                    edited();
+                                    void reinterpret(attrs);
+                                  },
                                 },
-                                scopeKindLabel(kind),
+                                SCOPE_KINDS.map((kind) =>
+                                  m(
+                                    'option',
+                                    {
+                                      key: kind,
+                                      value: kind,
+                                      disabled: !scopeAvailable(attrs, kind),
+                                    },
+                                    scopeKindLabel(kind),
+                                  ),
+                                ),
                               ),
+                            ]),
+                        m('fieldset.fm-knowledge-modes', [
+                          m('legend', t('knowledgeSearch', 'mode')),
+                          MODES.map((candidate) =>
+                            m(
+                              'button',
+                              {
+                                key: candidate,
+                                type: 'button',
+                                class:
+                                  mode === candidate
+                                    ? 'fm-knowledge-mode is-selected'
+                                    : 'fm-knowledge-mode',
+                                'aria-pressed': mode === candidate ? 'true' : 'false',
+                                disabled: !modeAvailable(candidate) || busy === 'searching',
+                                title: modeAvailable(candidate)
+                                  ? undefined
+                                  : t('knowledgeSearch', 'modeSemanticUnavailable'),
+                                onclick: () => {
+                                  mode = candidate;
+                                  edited();
+                                },
+                              },
+                              modeLabel(candidate),
                             ),
                           ),
                         ]),
-                    m('fieldset.fm-knowledge-modes', [
-                      m('legend', t('knowledgeSearch', 'mode')),
-                      MODES.map((candidate) =>
-                        m(
-                          'button',
-                          {
-                            key: candidate,
-                            type: 'button',
-                            class:
-                              mode === candidate
-                                ? 'fm-knowledge-mode is-selected'
-                                : 'fm-knowledge-mode',
-                            'aria-pressed': mode === candidate ? 'true' : 'false',
-                            disabled: !modeAvailable(candidate) || busy === 'searching',
-                            title: modeAvailable(candidate)
-                              ? undefined
+                      ]),
+                      capabilities?.semantic === false
+                        ? m(
+                            'p.fm-knowledge-hint',
+                            { role: 'status' },
+                            mode === 'hybrid'
+                              ? t('knowledgeSearch', 'hybridFallsBackToFullText')
                               : t('knowledgeSearch', 'modeSemanticUnavailable'),
-                            onclick: () => {
-                              mode = candidate;
-                              edited();
-                            },
-                          },
-                          modeLabel(candidate),
-                        ),
-                      ),
-                    ]),
-                  ]),
-                  capabilities?.semantic === false
-                    ? m(
-                        'p.fm-knowledge-hint',
-                        { role: 'status' },
-                        mode === 'hybrid'
-                          ? t('knowledgeSearch', 'hybridFallsBackToFullText')
-                          : t('knowledgeSearch', 'modeSemanticUnavailable'),
-                      )
-                    : undefined,
-                  capabilities?.fullText === false
-                    ? m('p.fm-knowledge-warning', t('knowledgeSearch', 'fullTextUnavailable'))
-                    : undefined,
-                  scopeKind === 'enrolledRoots'
-                    ? m('fieldset.fm-knowledge-roots', [
-                        m('legend', t('knowledgeSearch', 'roots')),
-                        roots.some(
-                          (root) => root.pdfImagesEnabled && root.pdfImagePageBudget !== null,
-                        )
-                          ? m(
-                              'p.fm-knowledge-hint',
-                              { role: 'status' },
-                              t('knowledgeSearch', 'pdfImagesLimitedNotice', {
-                                pages: Math.min(
-                                  ...roots
-                                    .filter(
-                                      (root) =>
-                                        root.pdfImagesEnabled && root.pdfImagePageBudget !== null,
-                                    )
-                                    .map((root) => root.pdfImagePageBudget)
-                                    .filter((budget): budget is number => budget !== null),
+                          )
+                        : undefined,
+                      capabilities?.fullText === false
+                        ? m('p.fm-knowledge-warning', t('knowledgeSearch', 'fullTextUnavailable'))
+                        : undefined,
+                      scopeKind === 'enrolledRoots'
+                        ? m('fieldset.fm-knowledge-roots', [
+                            m('legend', t('knowledgeSearch', 'roots')),
+                            roots.some(
+                              (root) => root.pdfImagesEnabled && root.pdfImagePageBudget !== null,
+                            )
+                              ? m(
+                                  'p.fm-knowledge-hint',
+                                  { role: 'status' },
+                                  t('knowledgeSearch', 'pdfImagesLimitedNotice', {
+                                    pages: Math.min(
+                                      ...roots
+                                        .filter(
+                                          (root) =>
+                                            root.pdfImagesEnabled &&
+                                            root.pdfImagePageBudget !== null,
+                                        )
+                                        .map((root) => root.pdfImagePageBudget)
+                                        .filter((budget): budget is number => budget !== null),
+                                    ),
+                                  }),
+                                )
+                              : undefined,
+                            roots.length === 0
+                              ? m('p.fm-knowledge-hint', t('knowledgeSearch', 'rootsEmpty'))
+                              : roots.map((root) =>
+                                  tickBox({
+                                    key: root.rootId,
+                                    checked: selectedRootIds.has(root.rootId),
+                                    disabled: busy === 'searching',
+                                    onToggle: (checked) => {
+                                      if (checked) selectedRootIds.add(root.rootId);
+                                      else selectedRootIds.delete(root.rootId);
+                                      edited();
+                                      void reinterpret(attrs);
+                                    },
+                                    label: root.available
+                                      ? root.label
+                                      : `${root.label} · ${t('knowledgeSearch', 'rootUnavailable')}`,
+                                  }),
                                 ),
-                              }),
+                          ])
+                        : undefined,
+                      m('details.fm-knowledge-dsl', [
+                        m('summary', t('knowledgeSearch', 'dsl')),
+                        m('textarea#fm-knowledge-dsl-input', {
+                          ...technicalTextInputAttrs,
+                          name: 'knowledge-dsl',
+                          rows: 4,
+                          value: dslText,
+                          placeholder: 'about: wind energy\nneed: definition',
+                          disabled: busy === 'searching',
+                          'aria-describedby': 'fm-knowledge-dsl-hint',
+                          oninput: (event: InputEvent) => {
+                            dslText = (event.currentTarget as HTMLTextAreaElement).value;
+                            edited();
+                            void reinterpret(attrs, dslText);
+                          },
+                          onkeydown: stopSettingsTypingKeys,
+                        }),
+                        m(
+                          'small#fm-knowledge-dsl-hint.fm-knowledge-hint',
+                          t('knowledgeSearch', 'dslHint'),
+                        ),
+                        scopeIssues.length === 0
+                          ? undefined
+                          : m('.fm-knowledge-scope-issues', [
+                              m('h4', t('knowledgeSearch', 'dslScopeIssues')),
+                              m(
+                                'ul',
+                                scopeIssues.map((issue, index) =>
+                                  m(
+                                    'li.fm-knowledge-error',
+                                    { key: `scope-issue-${index}`, role: 'alert' },
+                                    scopeIssueText(issue),
+                                  ),
+                                ),
+                              ),
+                            ]),
+                        interpretation?.diagnostics.length
+                          ? m(
+                              'ul.fm-knowledge-diagnostics',
+                              interpretation.diagnostics.map((diagnostic, index) =>
+                                m(
+                                  'li',
+                                  {
+                                    key: `diagnostic-${index}`,
+                                    class:
+                                      diagnostic.severity === 'error'
+                                        ? 'fm-knowledge-error'
+                                        : 'fm-knowledge-warning',
+                                    role: diagnostic.severity === 'error' ? 'alert' : undefined,
+                                  },
+                                  diagnosticText(diagnostic),
+                                ),
+                              ),
                             )
                           : undefined,
-                        roots.length === 0
-                          ? m('p.fm-knowledge-hint', t('knowledgeSearch', 'rootsEmpty'))
-                          : roots.map((root) =>
-                              tickBox({
-                                key: root.rootId,
-                                checked: selectedRootIds.has(root.rootId),
-                                disabled: busy === 'searching',
-                                onToggle: (checked) => {
-                                  if (checked) selectedRootIds.add(root.rootId);
-                                  else selectedRootIds.delete(root.rootId);
-                                  edited();
-                                  void reinterpret(attrs);
-                                },
-                                label: root.available
-                                  ? root.label
-                                  : `${root.label} · ${t('knowledgeSearch', 'rootUnavailable')}`,
-                              }),
-                            ),
-                      ])
-                    : undefined,
-                  m('details.fm-knowledge-dsl', [
-                    m('summary', t('knowledgeSearch', 'dsl')),
-                    m('textarea#fm-knowledge-dsl-input', {
-                      ...technicalTextInputAttrs,
-                      name: 'knowledge-dsl',
-                      rows: 4,
-                      value: dslText,
-                      placeholder: 'about: wind energy\nneed: definition',
-                      disabled: busy === 'searching',
-                      'aria-describedby': 'fm-knowledge-dsl-hint',
-                      oninput: (event: InputEvent) => {
-                        dslText = (event.currentTarget as HTMLTextAreaElement).value;
-                        edited();
-                        void reinterpret(attrs, dslText);
-                      },
-                      onkeydown: stopSettingsTypingKeys,
-                    }),
-                    m(
-                      'small#fm-knowledge-dsl-hint.fm-knowledge-hint',
-                      t('knowledgeSearch', 'dslHint'),
-                    ),
-                    scopeIssues.length === 0
-                      ? undefined
-                      : m('.fm-knowledge-scope-issues', [
-                          m('h4', t('knowledgeSearch', 'dslScopeIssues')),
-                          m(
-                            'ul',
-                            scopeIssues.map((issue, index) =>
+                        interpretation?.excludedFromRetrieval.length
+                          ? m('.fm-knowledge-excluded', [
+                              m('h4', t('knowledgeSearch', 'excludedFromRetrieval')),
                               m(
-                                'li.fm-knowledge-error',
-                                { key: `scope-issue-${index}`, role: 'alert' },
-                                scopeIssueText(issue),
+                                'ul',
+                                interpretation.excludedFromRetrieval.map((field, index) =>
+                                  m(
+                                    'li',
+                                    { key: `excluded-${index}` },
+                                    t('knowledgeSearch', 'excludedField', {
+                                      field: field.field,
+                                      value: field.value,
+                                    }),
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
-                        ]),
-                    interpretation?.diagnostics.length
-                      ? m(
-                          'ul.fm-knowledge-diagnostics',
-                          interpretation.diagnostics.map((diagnostic, index) =>
-                            m(
-                              'li',
-                              {
-                                key: `diagnostic-${index}`,
-                                class:
-                                  diagnostic.severity === 'error'
-                                    ? 'fm-knowledge-error'
-                                    : 'fm-knowledge-warning',
-                                role: diagnostic.severity === 'error' ? 'alert' : undefined,
-                              },
-                              diagnosticText(diagnostic),
-                            ),
-                          ),
-                        )
-                      : undefined,
-                    interpretation?.excludedFromRetrieval.length
-                      ? m('.fm-knowledge-excluded', [
-                          m('h4', t('knowledgeSearch', 'excludedFromRetrieval')),
-                          m(
-                            'ul',
-                            interpretation.excludedFromRetrieval.map((field, index) =>
-                              m(
-                                'li',
-                                { key: `excluded-${index}` },
-                                t('knowledgeSearch', 'excludedField', {
-                                  field: field.field,
-                                  value: field.value,
-                                }),
-                              ),
-                            ),
-                          ),
-                        ])
-                      : undefined,
-                  ]),
-                  m(
-                    'details.fm-knowledge-plan',
-                    {
-                      ontoggle: (event: Event) => {
-                        if (
-                          (event.currentTarget as HTMLDetailsElement).open &&
-                          plan === undefined
-                        ) {
-                          void previewPlan(attrs);
-                        }
-                      },
-                    },
-                    [
-                      m('summary', t('knowledgeSearch', 'plan')),
-                      m('.fm-knowledge-plan-controls', [
-                        tickBox({
-                          className: 'fm-knowledge-trace',
-                          checked: includeTrace,
-                          disabled: busy === 'searching',
-                          onToggle: (checked) => {
-                            includeTrace = checked;
-                          },
-                          label: t('knowledgeSearch', 'trace'),
-                        }),
-                        plan === undefined
-                          ? m(
-                              FlatButton,
-                              {
-                                type: 'button',
-                                disabled: !searchable || busy !== undefined,
-                                onclick: () => void previewPlan(attrs),
-                              },
-                              t('knowledgeSearch', 'showPlan'),
-                            )
+                            ])
                           : undefined,
                       ]),
-                      knowledgeTraceView(result, traceRequested),
-                      plan === undefined ? undefined : knowledgePlanBody(plan),
-                    ],
-                  ),
-                  result === undefined ? undefined : knowledgeResultDetails(result),
-                ]),
+                      m(
+                        'details.fm-knowledge-plan',
+                        {
+                          ontoggle: (event: Event) => {
+                            if (
+                              (event.currentTarget as HTMLDetailsElement).open &&
+                              plan === undefined
+                            ) {
+                              void previewPlan(attrs);
+                            }
+                          },
+                        },
+                        [
+                          m('summary', t('knowledgeSearch', 'plan')),
+                          m('.fm-knowledge-plan-controls', [
+                            tickBox({
+                              className: 'fm-knowledge-trace',
+                              checked: includeTrace,
+                              disabled: busy === 'searching',
+                              onToggle: (checked) => {
+                                includeTrace = checked;
+                              },
+                              label: t('knowledgeSearch', 'trace'),
+                            }),
+                            plan === undefined
+                              ? m(
+                                  FlatButton,
+                                  {
+                                    type: 'button',
+                                    disabled: !searchable || busy !== undefined,
+                                    onclick: () => void previewPlan(attrs),
+                                  },
+                                  t('knowledgeSearch', 'showPlan'),
+                                )
+                              : undefined,
+                          ]),
+                          knowledgeTraceView(result, traceRequested),
+                          plan === undefined ? undefined : knowledgePlanBody(plan),
+                        ],
+                      ),
+                      result === undefined ? undefined : knowledgeResultDetails(result),
+                    ]),
+                  ]),
+                }),
               ]),
-            }),
-          ]),
           error === undefined ? undefined : m('p.fm-knowledge-error', { role: 'alert' }, error),
           rootRefreshError === undefined
             ? undefined
@@ -1708,32 +1738,36 @@ export const KnowledgeSearchPane: FactoryComponent<KnowledgeSearchDialogAttrs> =
           busy === 'loading'
             ? m('p.fm-knowledge-status', { role: 'status' }, t('knowledgeSearch', 'loading'))
             : undefined,
-          m('.fm-knowledge-workspace', [
-            m(
-              'section.fm-knowledge-results-section.fm-knowledge-evidence-panel',
-              {
-                'aria-label': t('knowledgeSearch', 'resultsRegion'),
-                'aria-busy': busy === 'searching' ? 'true' : 'false',
-              },
-              [
+          photosMode
+            ? undefined
+            : m('.fm-knowledge-workspace', [
                 m(
-                  '.fm-knowledge-results-heading',
-                  { role: result === undefined ? undefined : 'status' },
-                  m('h3', [
-                    t('knowledgeSearch', 'results'),
-                    result === undefined
-                      ? undefined
-                      : `: ${t('knowledgeSearch', 'resultsSummary', {
-                          documents: groupEvidenceByDocument(result.evidence).length,
-                          sections: result.evidence.length,
-                        })}`,
-                  ]),
+                  'section.fm-knowledge-results-section.fm-knowledge-evidence-panel',
+                  {
+                    'aria-label': t('knowledgeSearch', 'resultsRegion'),
+                    'aria-busy': busy === 'searching' ? 'true' : 'false',
+                  },
+                  [
+                    m(
+                      '.fm-knowledge-results-heading',
+                      { role: result === undefined ? undefined : 'status' },
+                      m('h3', [
+                        t('knowledgeSearch', 'results'),
+                        result === undefined
+                          ? undefined
+                          : `: ${t('knowledgeSearch', 'resultsSummary', {
+                              documents: groupEvidenceByDocument(result.evidence).length,
+                              sections: result.evidence.length,
+                            })}`,
+                      ]),
+                    ),
+                    m('.fm-knowledge-results-body', { 'aria-live': 'polite' }, [
+                      resultsView(attrs),
+                    ]),
+                  ],
                 ),
-                m('.fm-knowledge-results-body', { 'aria-live': 'polite' }, [resultsView(attrs)]),
-              ],
-            ),
-            answerView(attrs),
-          ]),
+                answerView(attrs),
+              ]),
         ],
       );
     },

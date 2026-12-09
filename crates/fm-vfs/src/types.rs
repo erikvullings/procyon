@@ -122,6 +122,38 @@ pub struct EntryRevision {
     pub revision: String,
 }
 
+/// One item of a provider's item-level change feed (task 0425): OneDrive `/delta`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangedItem {
+    /// The provider-native item id; stable across renames and moves.
+    pub id: String,
+    /// The id of the containing folder, when the feed says.
+    pub parent_id: Option<String>,
+    /// The item's name; absent on some deletions.
+    pub name: Option<String>,
+    /// Whether the item is a folder.
+    pub is_folder: bool,
+    /// Whether the item was deleted.
+    pub deleted: bool,
+}
+
+/// Everything a change feed reported since a token, pages already followed.
+///
+/// Items may come in any order (a child before its folder, a deletion before an addition of
+/// another item): callers must not depend on it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangeBatch {
+    /// The item id of the folder the feed is rooted at.
+    pub root_id: String,
+    /// Changed items; empty for a baseline.
+    pub items: Vec<ChangedItem>,
+    /// The opaque token to ask for the next changes with.
+    pub token: String,
+    /// The old token was no longer valid: the caller must walk the folder again. `items` is empty
+    /// and `token` is a fresh baseline.
+    pub reset: bool,
+}
+
 /// Provider-neutral indication that a watched location may have changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProviderChange {

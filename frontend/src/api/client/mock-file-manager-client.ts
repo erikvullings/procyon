@@ -15,6 +15,7 @@ import type {
   FileManagerClient,
   NotesClient,
   OperationClient,
+  PhotosClient,
   PluginClient,
   SemanticClient,
   WorkspaceClient,
@@ -23,6 +24,7 @@ import { MockConnectionClient } from './mock-connection-client';
 import { MockContext } from './mock-context';
 import { MockNotesClient } from './mock-notes-client';
 import { MockOperationClient } from './mock-operation-client';
+import { MockPhotosClient } from './mock-photos-client';
 import { MockPluginClient } from './mock-plugin-client';
 import { MockSemanticClient } from './mock-semantic-client';
 import { directories, type MockFileManagerClientOptions } from './mock-shared';
@@ -48,7 +50,8 @@ export interface MockFileManagerClient
     OperationClient,
     SemanticClient,
     PluginClient,
-    NotesClient {}
+    NotesClient,
+    PhotosClient {}
 
 export class MockFileManagerClient implements FileManagerClient {
   private readonly ctx: MockContext;
@@ -57,6 +60,8 @@ export class MockFileManagerClient implements FileManagerClient {
   private readonly operationClient: MockOperationClient;
   private readonly semanticClient: MockSemanticClient;
   private readonly pluginClient: MockPluginClient;
+  /** Read by name through `delegateMethods`, hence not `private`. */
+  protected readonly photosClient: MockPhotosClient;
   /** Read by name through `delegateMethods`, hence not `private`. */
   protected readonly notesClient: MockNotesClient;
   private toolbarLayout: ToolbarLayout | undefined;
@@ -70,6 +75,7 @@ export class MockFileManagerClient implements FileManagerClient {
     this.semanticClient = new MockSemanticClient(this.ctx);
     this.pluginClient = new MockPluginClient(this.ctx);
     this.notesClient = new MockNotesClient(this.ctx);
+    this.photosClient = new MockPhotosClient(this.ctx);
     this.ctx.connectionClient = this.connectionClient;
     this.ctx.workspaceClient = this.workspaceClient;
     this.ctx.operationClient = this.operationClient;
@@ -194,4 +200,5 @@ delegateMethods(MockFileManagerClient, {
   semanticClient: MockSemanticClient,
   pluginClient: MockPluginClient,
   notesClient: MockNotesClient,
+  photosClient: MockPhotosClient,
 });

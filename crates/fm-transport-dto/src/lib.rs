@@ -42,6 +42,7 @@ pub mod metadata_tokens;
 pub mod music_duplicates;
 pub mod notes;
 pub mod operation;
+pub mod photos;
 pub mod plugin;
 pub mod rag;
 pub mod redaction;
@@ -266,6 +267,14 @@ pub use operation::{
     OperationPageDto, OperationProgressDto, OperationStateDto, OperationUndoDto,
     OperationVerificationDto, ResolveLinkTargetRequestDto, ResolveOperationConflictRequestDto,
     StartOperationRequestDto, SymlinkPolicyDto, TransferConflictsDto, TransferConflictsRequestDto,
+};
+pub use photos::{
+    PhotoEstimateBasisDto, PhotoEstimateDto, PhotoExclusionResponseDto, PhotoFailureDto,
+    PhotoFailuresPageDto, PhotoFieldSourceDto, PhotoJobProgressDto, PhotoJobStatusDto,
+    PhotoLocationRequestDto, PhotoRecordDto, PhotoRecordResponseDto, PhotoRegionDto,
+    PhotoRegionKindDto, PhotoRootRequestDto, PhotoSearchHitDto, PhotoSearchRequestDto,
+    PhotoSearchResponseDto, PhotoSourcedTextDto, PhotoStageRunsDto, PhotoStageTimingDto,
+    PhotoUnavailableReasonDto, PhotoUnavailableStageDto, StartPhotoJobResponseDto,
 };
 pub use plugin::{
     PluginColumnDto, PluginDescriptorDto, PluginIconDefinitionDto, PluginIconThemeDto,

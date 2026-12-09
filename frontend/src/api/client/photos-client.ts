@@ -1,0 +1,30 @@
+import type {
+  Location,
+  PhotoEstimate,
+  PhotoExclusionResult,
+  PhotoFailuresPage,
+  PhotoHit,
+  PhotoJobProgress,
+  PhotoRecord,
+} from '../../models';
+
+/** Photo annotation: the job, its index and text-to-photo search (task 0425). */
+export interface PhotosClient {
+  /** Lists a folder without annotating, to say how many photos a run would take and how long. */
+  estimatePhotoJob(root: Location, signal?: AbortSignal): Promise<PhotoEstimate>;
+  /** Starts annotating the photos under a consented folder; returns the job id. */
+  startPhotoJob(root: Location, signal?: AbortSignal): Promise<string>;
+  getPhotoJob(jobId: string, signal?: AbortSignal): Promise<PhotoJobProgress>;
+  getPhotoJobFailures(
+    jobId: string,
+    options?: { offset?: number; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<PhotoFailuresPage>;
+  cancelPhotoJob(jobId: string, signal?: AbortSignal): Promise<void>;
+  /** What the index holds for a photo, with per-field provenance; undefined when none. */
+  getPhotoRecord(location: Location, signal?: AbortSignal): Promise<PhotoRecord | undefined>;
+  /** Forgets the photo data under a folder; returns how many photos were removed. */
+  excludePhotoFolder(location: Location, signal?: AbortSignal): Promise<PhotoExclusionResult>;
+  /** Finds photos by what they show. Rejects with a typed code when the capability is missing. */
+  searchPhotos(query: string, limit?: number, signal?: AbortSignal): Promise<PhotoHit[]>;
+}
