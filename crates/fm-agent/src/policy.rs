@@ -20,6 +20,7 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::command_effects::{CommandSite, is_one_command, is_open_ended, rule_refusal};
 use crate::tool::{ToolContext, ToolEffect};
 
 /// How much the agent may do without asking, before rules.
@@ -104,7 +105,8 @@ impl PermissionRule {
 
     /// Whether an `allow` rule covers the whole call. Stricter than [`Self::matches`], which
     /// `deny` and `ask` use: a patterned rule must cover *every* subject, and a command line that
-    /// chains, redirects or substitutes is never covered by a pattern (`git status*` must not
+    /// is not one plain command (it chains, pipes, redirects, groups or substitutes, as the command
+    /// classifier reads it) is never covered by a pattern (`git status*` must not
     /// allow `git status; rm -rf x`).
     fn allows(&self, call: CallFacts<'_>) -> bool {
         if !glob_matches(self.tool.trim(), call.tool) {
@@ -116,7 +118,7 @@ impl PermissionRule {
                 !call.subjects.is_empty()
                     && call.subjects.iter().all(|subject| {
                         glob_matches(pattern, subject)
-                            && !(call.class == ToolClass::Execute && subject.contains(SHELL_SYNTAX))
+                            && !(call.class == ToolClass::Execute && !is_one_command(subject))
                     })
             }
         }
@@ -232,61 +234,6 @@ pub trait PermissionGate: Send + Sync {
     async fn allow(&self, ctx: &ToolContext<'_>, request: PermissionRequest<'_>) -> bool;
 }
 
-/// First words that make a command line too broad to offer as a rule: shells and interpreters run
-/// anything, wrappers run what follows, and destructive commands are never worth a standing yes.
-const BROAD_COMMANDS: &[&str] = &[
-    "bash",
-    "sh",
-    "zsh",
-    "fish",
-    "dash",
-    "ksh",
-    "csh",
-    "tcsh",
-    "pwsh",
-    "powershell",
-    "cmd",
-    "python",
-    "python2",
-    "python3",
-    "node",
-    "deno",
-    "bun",
-    "ruby",
-    "perl",
-    "php",
-    "lua",
-    "osascript",
-    "env",
-    "sudo",
-    "su",
-    "doas",
-    "eval",
-    "exec",
-    "xargs",
-    "nohup",
-    "time",
-    "watch",
-    "ssh",
-    "source",
-    "rm",
-    "rmdir",
-    "del",
-    "dd",
-    "mkfs",
-    "shred",
-    "chmod",
-    "chown",
-    "kill",
-    "killall",
-    "pkill",
-];
-
-/// Characters that chain, redirect or substitute: a command line with one is not one command.
-const SHELL_SYNTAX: &[char] = &[
-    ';', '&', '|', '`', '$', '>', '<', '\n', '\r', '(', ')', '{', '}',
-];
-
 /// File tools whose approvals generalise to a folder.
 const FILE_TOOLS: &[&str] = &["edit_file", "multi_edit", "write_file"];
 
@@ -294,20 +241,26 @@ const FILE_TOOLS: &[&str] = &["edit_file", "multi_edit", "write_file"];
 /// similar call needs no question (task 0409), or `None` when no safe generalisation exists:
 ///
 /// - `exec`: the leading words (a command and its subcommand) up to the first flag or path
-///   (`git status*`); never a shell, an interpreter or a wrapper, a destructive command, or a line
-///   that chains or redirects.
+///   (`git status*`); never a line the command classifier refuses ([`rule_refusal`]: one that is
+///   not a single plain command, is dangerous, runs as another user, deletes, writes outside the
+///   working folder `site.cwd`, runs code it did not read, or cannot be read) and never a shell, an
+///   interpreter, a wrapper or a destructive program ([`is_open_ended`]).
 /// - file tools: the parent folder of the file (`src/features/*`); never the working folder
 ///   itself or anything outside it.
 /// - every other tool (from an MCP server, a plugin): the tool name alone.
 ///
 /// Nothing here writes a rule: the person accepts it.
-pub fn generalize_call(tool: &str, subjects: &[String]) -> Option<PermissionRule> {
+pub fn generalize_call(
+    tool: &str,
+    subjects: &[String],
+    site: &CommandSite,
+) -> Option<PermissionRule> {
     let tool = tool.trim();
     if tool.is_empty() || tool.contains(['*', '?']) {
         return None;
     }
     let pattern = match tool {
-        "exec" => Some(command_pattern(subjects.first()?)?),
+        "exec" => Some(command_pattern(subjects.first()?, site)?),
         _ if FILE_TOOLS.contains(&tool) => Some(folder_pattern(subjects)?),
         _ => None,
     };
@@ -318,9 +271,9 @@ pub fn generalize_call(tool: &str, subjects: &[String]) -> Option<PermissionRule
     })
 }
 
-fn command_pattern(command: &str) -> Option<String> {
+fn command_pattern(command: &str, site: &CommandSite) -> Option<String> {
     let command = command.trim();
-    if command.is_empty() || command.contains(SHELL_SYNTAX) {
+    if command.is_empty() || rule_refusal(command, site).is_some() {
         return None;
     }
     let mut words = Vec::new();
@@ -334,7 +287,7 @@ fn command_pattern(command: &str) -> Option<String> {
         words.push(word);
     }
     let first = words.first()?;
-    if BROAD_COMMANDS.contains(&first.to_ascii_lowercase().as_str()) {
+    if is_open_ended(first) {
         return None;
     }
     Some(format!("{}*", words.join(" ")))

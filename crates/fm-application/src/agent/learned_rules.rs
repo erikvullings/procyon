@@ -17,7 +17,8 @@ use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
 use fm_agent::{
-    Permission, PermissionRule, RuleProposal, conflicts_with_rules, generalize_call, rule_key,
+    CommandSite, Permission, PermissionRule, RuleProposal, conflicts_with_rules, generalize_call,
+    rule_key,
 };
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};
@@ -200,19 +201,26 @@ fn rule_of_key(key: &str) -> Option<PermissionRule> {
     })
 }
 
-/// One request's learning: the store, where accepted rules go, the rules already in force, and the
-/// rules accepted during the request, which cover its later calls at once.
+/// One request's learning: the store, where accepted rules go, the rules already in force, the site
+/// its commands run in, and the rules accepted during the request, which cover its later calls at once.
 pub(crate) struct Learning<'a> {
     tooling: LearningTooling<'a>,
     rules: Vec<PermissionRule>,
+    /// Where the request's commands run: what a command line is judged against (task 0429).
+    site: CommandSite,
     accepted: Mutex<Vec<PermissionRule>>,
 }
 
 impl<'a> Learning<'a> {
-    pub(crate) fn new(tooling: LearningTooling<'a>, rules: Vec<PermissionRule>) -> Self {
+    pub(crate) fn new(
+        tooling: LearningTooling<'a>,
+        rules: Vec<PermissionRule>,
+        site: CommandSite,
+    ) -> Self {
         Self {
             tooling,
             rules,
+            site,
             accepted: Mutex::new(Vec::new()),
         }
     }
@@ -232,7 +240,7 @@ impl<'a> Learning<'a> {
         if self.tooling.threshold == 0 {
             return None;
         }
-        let candidate = generalize_call(call.tool, call.subjects)?;
+        let candidate = generalize_call(call.tool, call.subjects, &self.site)?;
         let key = rule_key(&candidate);
         let settled = conflicts_with_rules(&candidate, &self.rules)
             || self.rules.iter().any(|rule| {
@@ -250,10 +258,7 @@ impl<'a> Learning<'a> {
         if self.tooling.store.count(&rule_key(&candidate)) < self.tooling.threshold {
             return None;
         }
-        Some(RuleProposal {
-            rule: candidate,
-            subject: call.subjects.first().cloned(),
-        })
+        Some(RuleProposal { rule: candidate })
     }
 
     /// The person asked not to be offered `offered` again. It does not decide the call.

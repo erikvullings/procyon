@@ -38,6 +38,10 @@ pub struct FileApprovalDto {
     /// of call several times (task 0409).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub proposal: Option<RuleProposalDto>,
+    /// What the command does, when the approval is for a command line (`exec`, task 0429): the
+    /// backend's own reading of it, never the model's explanation.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub command: Option<crate::CommandAssessmentDto>,
 }
 
 /// An `allow` rule offered next to an approval (task 0409).
@@ -50,10 +54,6 @@ pub struct RuleProposalDto {
     /// tool.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pattern: Option<String>,
-    /// The command line or path of the approved call. The front end checks a command line's
-    /// effects (deleting, writing outside the workspace) and then offers no rule.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub subject: Option<String>,
 }
 
 /// What the person decided about a change.
@@ -105,13 +105,13 @@ mod tests {
             proposal: Some(RuleProposalDto {
                 tool: "exec".into(),
                 pattern: Some("git status*".into()),
-                subject: Some("git status".into()),
             }),
+            command: None,
         };
         let json = serde_json::to_value(&approval).unwrap();
         assert_eq!(
             json["proposal"],
-            serde_json::json!({"tool": "exec", "pattern": "git status*", "subject": "git status"})
+            serde_json::json!({"tool": "exec", "pattern": "git status*"})
         );
         let without = FileApprovalDto {
             proposal: None,

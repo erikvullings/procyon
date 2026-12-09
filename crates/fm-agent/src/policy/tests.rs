@@ -185,8 +185,16 @@ fn subjects(items: &[&str]) -> Vec<String> {
     items.iter().map(|item| (*item).to_owned()).collect()
 }
 
+/// The working folder and home of the calls below; the classifier needs them to judge paths.
+fn site() -> CommandSite {
+    CommandSite {
+        cwd: Some("/work/app".to_owned()),
+        home: Some("/home/me".to_owned()),
+    }
+}
+
 fn candidate(tool: &str, items: &[&str]) -> Option<(String, Option<String>)> {
-    generalize_call(tool, &subjects(items)).map(|rule| (rule.tool, rule.pattern))
+    generalize_call(tool, &subjects(items), &site()).map(|rule| (rule.tool, rule.pattern))
 }
 
 #[test]
@@ -225,6 +233,51 @@ fn forbidden_command_shapes_have_no_candidate() {
     ] {
         assert_eq!(candidate("exec", &[command]), None, "{command}");
     }
+}
+
+/// Task 0429: the command classifier, not a list of names, refuses a command that deletes, writes
+/// outside the working folder, runs as another user or cannot be read.
+#[test]
+fn a_command_that_deletes_or_writes_outside_the_workspace_has_no_candidate() {
+    for command in [
+        "find . -name x -delete",
+        "git clean -fd",
+        "mv a b",
+        "cp a.txt /etc/a.txt",
+        "cp a.txt ../b.txt",
+        "curl -o f https://x.test",
+        "touch ~/x",
+        "sed -i s/a/b/ /etc/hosts",
+        "sudo -n git status",
+        "echo 'unclosed",
+        "python3 -c 'import os; os.remove(1)'",
+    ] {
+        assert_eq!(candidate("exec", &[command]), None, "{command}");
+    }
+    // Inside the working folder is the person's own work.
+    for command in [
+        "cp a.txt out/b.txt",
+        "cp a.txt /work/app/out/b.txt",
+        "mkdir build",
+    ] {
+        assert!(candidate("exec", &[command]).is_some(), "{command}");
+    }
+}
+
+#[test]
+fn quoted_syntax_is_text_for_the_allow_check_but_active_syntax_is_not() {
+    let policy = Policy {
+        mode: PermissionMode::Ask,
+        rules: vec![rule("exec", Some("git commit*"), Permission::Allow)],
+    };
+    let exec = |command: &str| {
+        let subjects = subjects(&[command]);
+        policy.decide(facts("exec", ToolClass::Execute, &subjects))
+    };
+    assert_eq!(exec("git commit -m 'a; b | c'"), Verdict::Allow);
+    assert_eq!(exec("git commit -m \"a $x\""), Verdict::Ask);
+    assert_eq!(exec("git commit -m a; rm x"), Verdict::Ask);
+    assert_eq!(exec("git commit -m 'open"), Verdict::Ask);
 }
 
 #[test]
@@ -276,7 +329,7 @@ fn other_tools_generalise_to_their_name_alone() {
 
 #[test]
 fn a_candidate_that_could_cover_something_denied_or_asked_is_a_conflict() {
-    let allow = generalize_call("exec", &subjects(&["git status --short"])).unwrap();
+    let allow = generalize_call("exec", &subjects(&["git status --short"]), &site()).unwrap();
     let conflicts = |rules: &[PermissionRule]| conflicts_with_rules(&allow, rules);
     assert!(!conflicts(&[]));
     assert!(!conflicts(&[rule(
@@ -305,7 +358,7 @@ fn a_candidate_that_could_cover_something_denied_or_asked_is_a_conflict() {
         Permission::Deny
     )]));
 
-    let edit = generalize_call("edit_file", &subjects(&["src/a.ts"])).unwrap();
+    let edit = generalize_call("edit_file", &subjects(&["src/a.ts"]), &site()).unwrap();
     // `*.env` could name `src/.env`, which the candidate would then cover.
     assert!(conflicts_with_rules(
         &edit,
@@ -323,9 +376,9 @@ fn a_candidate_that_could_cover_something_denied_or_asked_is_a_conflict() {
 
 #[test]
 fn a_rule_key_names_the_candidate_stably() {
-    let a = generalize_call("exec", &subjects(&["git status -s"])).unwrap();
-    let b = generalize_call("exec", &subjects(&["git status"])).unwrap();
+    let a = generalize_call("exec", &subjects(&["git status -s"]), &site()).unwrap();
+    let b = generalize_call("exec", &subjects(&["git status"]), &site()).unwrap();
     assert_eq!(rule_key(&a), rule_key(&b));
-    let c = generalize_call("github__x", &[]).unwrap();
+    let c = generalize_call("github__x", &[], &site()).unwrap();
     assert_ne!(rule_key(&a), rule_key(&c));
 }

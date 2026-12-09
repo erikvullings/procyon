@@ -25,7 +25,7 @@ use super::{
     ApprovalBroker, ApprovalOwner, Approver, ChangeScope, ConversationLedger, FolderChanges,
     FolderTools, GrantAccess, ModelSideCalls, NamedHost, PermissionApprovals, ProcessRunner,
     ProcessTable, ProjectContext, READ_FILE_DESCRIPTION, SkillFolderDocuments, SkillScope,
-    SourceApprovals, ToolHost, WebReader, project_context, tool_calling,
+    SourceApprovals, ToolHost, WebReader, project_context, site_of_folder, tool_calling,
 };
 use crate::agent::chat_generator::ChatGenerator;
 use crate::agent::friction::{FrictionStats, UNKNOWN_PROFILE};
@@ -308,10 +308,16 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             side_calls = side_calls.stopped_when(move || stopped());
         }
         let web = WebReader::new(providers).allowing(scope.named_hosts);
+        // Commands run in the folder on this computer, and are judged against it (task 0429).
+        let site = site_of_folder(self.files.host().and_then(ToolHost::local_root));
         let learning = self.tooling.learned.map(|tooling| {
-            crate::agent::learned_rules::Learning::new(tooling, scope.policy.rules.clone())
+            crate::agent::learned_rules::Learning::new(
+                tooling,
+                scope.policy.rules.clone(),
+                site.clone(),
+            )
         });
-        let approver = Approver::new(self.tooling.approvals, scope.owner).learning(learning);
+        let approver = Approver::new(self.tooling.approvals, scope.owner, site).learning(learning);
         let changes = FolderChanges::new(ChangeScope {
             providers,
             host: self.files.host(),

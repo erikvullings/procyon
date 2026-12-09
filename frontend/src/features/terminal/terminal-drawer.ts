@@ -29,6 +29,7 @@ import {
 import { t } from '../../i18n';
 import type {
   AgentPermissionMode,
+  CommandDangerKind,
   DraftNoteRequest,
   FileApproval,
   FileApprovalDecision,
@@ -42,6 +43,7 @@ import { isThinkingEffort } from '../../models/llm-profile';
 import type { TerminalShellIntegration } from '../../models/settings';
 import { handleTextareaLineKey } from '../../utilities/textarea-line-key';
 import { chatModelName } from '../chat/chat-model-name';
+import { dangerText, effectsList } from '../file-approval/command-assessment';
 import { approvalBody, approvalQuestion } from '../file-approval/file-approval-card';
 import { proposalButtons } from '../file-approval/rule-proposal';
 import { parsePermissionMode, permissionModeLabel } from '../settings/agent-permission-mode';
@@ -56,13 +58,6 @@ import {
   stepsAnsi,
 } from './answer-ansi';
 import { type BlockTracker, type CommandBlock, createBlockTracker } from './block-tracker';
-import {
-  type CommandEffects,
-  effectsOf,
-  isReadOnlyScriptCommand,
-  scriptReadsOnly,
-} from './command-effects';
-import { type CommandSite, type DangerKind, dangerOf } from './dangerous-command';
 import { permissionsOutput, type TerminalPermissions } from './permissions-command';
 import {
   caretOnFirstLine,
@@ -72,7 +67,6 @@ import {
   composerOpening,
   promptIsEmpty,
 } from './question-composer';
-import { isReadOnlyCommand } from './read-only-command';
 import { rememberOutput, type TerminalRemember } from './remember-command';
 import { highlightShell } from './shell-highlight';
 import { parseShellMark } from './shell-integration';
@@ -157,8 +151,6 @@ export interface TerminalDrawerAttrs {
   readonly allowFileWrites?: boolean;
   /** Whether the assistant may read public web pages (task 0363); `/web off` overrides it. */
   readonly allowWeb?: boolean;
-  /** The person's home folder (local), so auto-approve can tell when a command reaches it. */
-  readonly homeDirectory?: string | undefined;
   /** The terminal's shell on `host` (see `terminalHost`) moved to this absolute folder; the pane follows. */
   readonly onFollowFolder?: (host: string, path: string) => void;
   readonly listFolder?: (location: Location) => Promise<readonly string[]>;
@@ -260,99 +252,8 @@ function slashHelp(command: SlashCommandName): string {
   }
 }
 
-/** The native path of a `file://` or `sftp://` folder URI; `undefined` for anything else. */
-export function nativeFolder(uri: string): string | undefined {
-  const match = /^(?:file|sftp):\/\/[^/]*(\/[^?#]*)/.exec(uri);
-  if (match === null) return undefined;
-  let path: string;
-  try {
-    path = decodeURIComponent(match[1] ?? '/');
-  } catch {
-    return undefined;
-  }
-  // `file:///C:/Users` is the Windows path `C:/Users`.
-  return /^\/[A-Za-z]:/.test(path) ? path.slice(1) : path;
-}
-
 /** A command longer than this is folded below its explanation. */
 const LONG_COMMAND_CHARS = 120;
-
-/** What Procyon found a command does, one line per kind of effect (task 0364). */
-export function effectLines(effects: CommandEffects): string[] {
-  if (!effects.readable) return [t('terminal', 'effectsUnreadable')];
-  const lines: string[] = [];
-  if (effects.programs.length > 0) {
-    lines.push(t('terminal', 'effectsRuns', { programs: effects.programs.join(', ') }));
-  }
-  if (effects.privilege) lines.push(t('terminal', 'effectsPrivilege'));
-  if (effects.deletes.length > 0) {
-    lines.push(t('terminal', 'effectsDeletes', { paths: effects.deletes.join(', ') }));
-  }
-  if (effects.writes.length > 0) {
-    lines.push(t('terminal', 'effectsWrites', { paths: effects.writes.join(', ') }));
-  }
-  if (effects.network) lines.push(t('terminal', 'effectsNetwork'));
-  for (const script of effects.scripts) {
-    const name =
-      script.path === undefined
-        ? t('terminal', 'scriptInline', {
-            language: script.language === 'python' ? 'Python' : 'Node',
-          })
-        : script.path;
-    if (scriptReadsOnly(script)) {
-      lines.push(t('terminal', 'scriptReadOnly', { name }));
-      continue;
-    }
-    const parts: string[] = [];
-    if (!script.known) parts.push(t('terminal', 'scriptUnknown'));
-    if (script.dynamicCode) parts.push(t('terminal', 'scriptDynamic'));
-    if (script.deletes) parts.push(t('terminal', 'scriptDeletes'));
-    if (script.writes) parts.push(t('terminal', 'scriptWrites'));
-    if (script.network) parts.push(t('terminal', 'scriptNetwork'));
-    if (script.subprocess) parts.push(t('terminal', 'scriptSubprocess'));
-    if (script.outsideFolder) parts.push(t('terminal', 'scriptOutside'));
-    if (script.modules.length > 0) {
-      parts.push(t('terminal', 'scriptModules', { modules: script.modules.join(', ') }));
-    }
-    lines.push(t('terminal', 'scriptEffects', { name, effects: parts.join('; ') }));
-  }
-  if (
-    effects.deletes.length === 0 &&
-    effects.writes.length === 0 &&
-    !effects.network &&
-    !effects.privilege &&
-    effects.scripts.length === 0
-  ) {
-    lines.push(t('terminal', 'effectsNone'));
-  }
-  return lines;
-}
-
-/** Why a command still asks in auto-approve mode, in words. */
-function dangerText(kind: DangerKind): string {
-  switch (kind) {
-    case 'home':
-      return t('terminal', 'dangerHome');
-    case 'system':
-      return t('terminal', 'dangerSystem');
-    case 'workingFolder':
-      return t('terminal', 'dangerWorkingFolder');
-    case 'unresolved':
-      return t('terminal', 'dangerUnresolved');
-    case 'disk':
-      return t('terminal', 'dangerDisk');
-    case 'privilege':
-      return t('terminal', 'dangerPrivilege');
-    case 'power':
-      return t('terminal', 'dangerPower');
-    case 'remoteScript':
-      return t('terminal', 'dangerRemoteScript');
-    case 'forkBomb':
-      return t('terminal', 'dangerForkBomb');
-    case 'unparsed':
-      return t('terminal', 'dangerUnparsed');
-  }
-}
 
 const IS_MAC = typeof navigator !== 'undefined' && /Mac/i.test(navigator.userAgent);
 const IS_WINDOWS = typeof navigator !== 'undefined' && /Windows/i.test(navigator.userAgent);
@@ -743,12 +644,10 @@ type AssistPanel =
       readonly status: 'approve';
       readonly tabKey: string;
       readonly command: string;
-      /** Why the command asks although auto-approve is on. */
-      readonly danger?: DangerKind;
-      /** The model's explanation and the scripts it runs (task 0364). */
+      /** Why the command asks although auto-approve is on (the backend's verdict). */
+      readonly danger?: CommandDangerKind;
+      /** The model's explanation and the backend's assessment of the command (task 0429). */
       readonly details?: TerminalCommandDetails;
-      /** What Procyon found the command does. */
-      readonly effects?: CommandEffects;
     })
   | { readonly status: 'running'; readonly tabKey: string; readonly command: string }
   | {
@@ -1037,16 +936,14 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
     if (reply.runCommand !== undefined) {
       const command = cleanCommand(reply.runCommand);
       // A read-only command runs at once, and in auto-approve mode any command that is not very
-      // dangerous, unless the person has started typing meanwhile.
+      // dangerous, unless the person has started typing meanwhile. The backend alone judges the
+      // command (task 0429); without its verdict nothing is known and the person is asked.
       const free = live.markSeen && live.typed.known && live.typed.text === '';
-      const site = commandSite(live);
-      const danger = live.autoApprove ? dangerOf(command, site) : undefined;
-      const scripts = reply.runDetails?.scripts ?? [];
-      // A python or node command whose code only reads is as harmless as `ls` (task 0364).
-      const readOnly =
-        currentAttrs?.autoRunReadOnly !== false &&
-        (isReadOnlyCommand(command) || isReadOnlyScriptCommand(command, site, scripts));
-      if (free && (readOnly || (live.autoApprove && danger === undefined))) {
+      const assessment = reply.runDetails?.assessment;
+      const danger = live.autoApprove ? (assessment?.danger ?? undefined) : undefined;
+      const readOnly = currentAttrs?.autoRunReadOnly !== false && assessment?.readOnly === true;
+      const harmless = live.autoApprove && assessment !== undefined && danger === undefined;
+      if (free && (readOnly || harmless)) {
         autoRun = command;
       } else {
         next = {
@@ -1055,7 +952,6 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
           command,
           ...(danger === undefined ? {} : { danger }),
           ...(reply.runDetails === undefined ? {} : { details: reply.runDetails }),
-          effects: effectsOf(command, site, scripts),
         };
       }
     } else {
@@ -1072,17 +968,6 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
     if (next === panel && (next?.status === 'suggest' || next?.status === 'approve')) {
       describeCommand(live, next);
     }
-  }
-
-  /** The working and home folders of a tab's shell, as native paths when they are known. */
-  function commandSite(live: LiveTerminal): CommandSite {
-    const location = currentAttrs?.location;
-    const cwd = location === undefined ? undefined : nativeFolder(location.uri);
-    const home = live.host === 'local' ? currentAttrs?.homeDirectory : undefined;
-    return {
-      ...(cwd === undefined ? {} : { cwd }),
-      ...(home === undefined ? {} : { home }),
-    };
   }
 
   /** Shows `text` in the terminal, then brings the shell prompt back. Dropped if dismissed. */
@@ -3012,7 +2897,8 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
         const canRun = live.markSeen;
         // A long command, or one that runs scripts, is folded below what it does.
         const folded =
-          shown.command.length > LONG_COMMAND_CHARS || (shown.effects?.scripts.length ?? 0) > 0;
+          shown.command.length > LONG_COMMAND_CHARS ||
+          (shown.details?.assessment.effects.scripts.length ?? 0) > 0;
         return m('.fm-terminal-assist-approval', [
           m('.fm-terminal-assist-explanation', [
             shown.details === undefined
@@ -3021,13 +2907,9 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
                   'p.fm-terminal-assist-why',
                   t('terminal', 'commandReason', { text: shown.details.explanation }),
                 ),
-            shown.effects === undefined
+            shown.details === undefined
               ? undefined
-              : m(
-                  'ul.fm-terminal-assist-effects',
-                  { 'aria-label': t('terminal', 'effectsTitle') },
-                  effectLines(shown.effects).map((line) => m('li', line)),
-                ),
+              : effectsList(shown.details.assessment, '.fm-terminal-assist-effects'),
           ]),
           commandSummary(shown),
           folded ? foldedCommand(shown.command) : undefined,
@@ -3075,10 +2957,8 @@ export const TerminalDrawer: FactoryComponent<TerminalDrawerAttrs> = () => {
                 },
                 t('fileApproval', 'thisSession'),
               ),
-              ...proposalButtons(
-                shown.approval,
-                (decision) => answerFile(live, shown.approval, decision),
-                commandSite(live),
+              ...proposalButtons(shown.approval, (decision) =>
+                answerFile(live, shown.approval, decision),
               ),
               shortcutButton(t('terminal', 'assistDecline'), 'Ctrl+C', () =>
                 answerFile(live, shown.approval, 'decline'),

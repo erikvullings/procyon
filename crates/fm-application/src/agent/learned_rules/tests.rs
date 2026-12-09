@@ -38,7 +38,17 @@ fn learning<'a>(
             threshold,
         },
         rules,
+        site(),
     )
+}
+
+/// Where the commands of these tests run: a working folder and a home, as text (the classifier
+/// does no file access).
+fn site() -> CommandSite {
+    CommandSite {
+        cwd: Some("/work/app".to_owned()),
+        home: Some("/home/me".to_owned()),
+    }
 }
 
 fn approve_n(learning: &Learning<'_>, tool: &str, subjects: &[String], times: usize) {
@@ -68,7 +78,6 @@ fn the_proposal_appears_with_the_approval_after_the_threshold_and_not_before() {
         proposal.rule,
         rule("exec", Some("git status*"), Permission::Allow)
     );
-    assert_eq!(proposal.subject.as_deref(), Some("git status"));
     // A call the candidate does not cover has none.
     assert!(
         learning
@@ -116,6 +125,39 @@ fn a_denial_of_a_covered_call_resets_the_count_but_an_unrelated_one_does_not() {
     approve_n(&learning, "exec", &status, 3);
 }
 
+/// Task 0429: whatever the host, a command the classifier refuses is not counted into a proposal,
+/// not offered, and not accepted, even when an answer names a rule for it.
+#[test]
+fn a_command_that_deletes_or_writes_outside_the_workspace_is_never_offered_or_accepted() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = LearnedRules::in_directory(dir.path());
+    let sink = Sink::default();
+    let learning = learning(&store, &sink, 1, Vec::new());
+    for (command, pattern) in [
+        ("rm -rf build", "rm*"),
+        ("find . -name x -delete", "find*"),
+        ("git clean -fd", "git clean*"),
+        ("cp a.txt /etc/a.txt", "cp*"),
+        ("cp a.txt ../b.txt", "cp*"),
+        ("curl -o f https://x.test", "curl*"),
+        ("sudo git status", "sudo*"),
+    ] {
+        let call_subjects = subjects(&[command]);
+        let call = Call {
+            tool: "exec",
+            subjects: &call_subjects,
+        };
+        approve_n(&learning, "exec", &call_subjects, 3);
+        assert!(learning.proposal(call).is_none(), "{command}");
+        let forged = RuleProposal {
+            rule: rule("exec", Some(pattern), Permission::Allow),
+        };
+        learning.approved(call, Some(&forged), Accept::Always);
+        assert!(!learning.accepted_covers(call), "{command}");
+    }
+    assert!(sink.0.lock().unwrap().is_empty());
+}
+
 #[test]
 fn counts_survive_a_new_request_and_a_new_process() {
     let dir = tempfile::tempdir().unwrap();
@@ -150,7 +192,9 @@ fn a_candidate_that_could_cover_something_denied_or_asked_is_never_offered() {
     ] {
         let learning = learning(&store, &sink, 1, vec![restricting]);
         // Counted elsewhere, so the count is high enough.
-        store.approved(&rule_key(&generalize_call("exec", &status).unwrap()));
+        store.approved(&rule_key(
+            &generalize_call("exec", &status, &site()).unwrap(),
+        ));
         assert!(
             learning
                 .proposal(Call {
@@ -168,7 +212,7 @@ fn a_rule_already_allowed_a_suppressed_one_and_a_zero_threshold_are_not_offered(
     let store = LearnedRules::in_directory(dir.path());
     let sink = Sink::default();
     let status = subjects(&["git status"]);
-    let key = rule_key(&generalize_call("exec", &status).unwrap());
+    let key = rule_key(&generalize_call("exec", &status, &site()).unwrap());
     store.approved(&key);
     let call = Call {
         tool: "exec",
@@ -258,7 +302,6 @@ fn an_accepted_rule_must_be_the_one_offered_for_the_call() {
     // A forged or stale proposal for a command the generalisation refuses adds no rule.
     let forged = RuleProposal {
         rule: rule("exec", Some("rm*"), Permission::Allow),
-        subject: Some("rm -rf build".to_owned()),
     };
     learning.approved(call, Some(&forged), Accept::Always);
     // Nor does "always" without any offer.

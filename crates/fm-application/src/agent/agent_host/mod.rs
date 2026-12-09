@@ -6,6 +6,7 @@
 mod approvals;
 mod approver;
 mod changes;
+mod command_assessment;
 mod documents;
 mod edit;
 mod exec;
@@ -41,6 +42,7 @@ pub(crate) use self::approver::Approver;
 pub(crate) use self::changes::{
     ChangeScope, ConversationGrants, FolderChanges, GrantAccess, Grants, approval_dto, line_counts,
 };
+pub(crate) use self::command_assessment::{assessment_dto, site_of_folder, site_of_location};
 pub(crate) use self::documents::{Documents, SkillFolderDocuments, is_document};
 pub(crate) use self::exec::{ProcessRunner, ProcessTable};
 pub(crate) use self::ledger::ConversationLedger;

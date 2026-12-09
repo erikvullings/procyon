@@ -697,7 +697,7 @@ independent of 0408.
 - [x] 0409 Propose permission rules from repeated approvals *(backend, agent, frontend, settings, medium — "approve and always allow `git status*`" after N approvals; never widens rules by itself)*
 - [x] 0410 Lessons store: learn from recoveries, scored by outcome *(backend, agent, frontend, semantic, medium — one-line lessons as notes, opt-in, budgeted injection, retired when they don't help; needs 0408)*
 - [ ] 0411 Offline A/B evaluation with replayed tool results *(backend, agent, low — live model against a recorded world; "keep if not worse" for prompts, descriptions, skills, lessons; needs 0366)*
-- [ ] 0429 One command classifier, in fm-agent *(backend, agent, frontend, medium — port dangerous-command/command-effects to Rust; backend alone decides proposals and read-only runs; UI renders effects from the DTO; needs 0364, 0409)*
+- [x] 0429 One command classifier, in fm-agent *(backend, agent, frontend, medium — port dangerous-command/command-effects to Rust; backend alone decides proposals and read-only runs; UI renders effects from the DTO; needs 0364, 0409)*
 - [ ] 0423 Tool dialects: present tools in the names a model was trained on *(backend, agent, settings, low — per-profile renames of the same tools, probed from unknown names in friction stats, adopted only when 0411 says not worse; needs 0408, 0411)*
 
 ### Cloud photo annotation (tasks 0422–0428)

@@ -162,7 +162,7 @@ describe('chat wiring', () => {
               added: 0,
               removed: 0,
               bytes: 2,
-              proposal: { tool: 'exec', pattern: 'git status*', subject: 'git status' },
+              proposal: { tool: 'exec', pattern: 'git status*' },
             },
           });
           wiringRef?.approve(

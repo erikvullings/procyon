@@ -13563,6 +13563,106 @@
           }
         }
       },
+      "CommandAssessmentDto": {
+        "type": "object",
+        "description": "What the backend found out about a command line.",
+        "required": [
+          "effects",
+          "readOnly"
+        ],
+        "properties": {
+          "danger": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CommandDangerKindDto",
+                "description": "Why it must be approved even in auto-approve mode; absent when it may run."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "effects": {
+            "$ref": "#/components/schemas/CommandEffectsDto",
+            "description": "What the command does."
+          },
+          "readOnly": {
+            "type": "boolean",
+            "description": "Whether the command is read-only, so that it may run without asking."
+          }
+        }
+      },
+      "CommandDangerKindDto": {
+        "type": "string",
+        "description": "Why a command still asks in auto-approve mode.",
+        "enum": [
+          "home",
+          "system",
+          "workingFolder",
+          "unresolved",
+          "disk",
+          "privilege",
+          "power",
+          "remoteScript",
+          "forkBomb",
+          "unparsed"
+        ]
+      },
+      "CommandEffectsDto": {
+        "type": "object",
+        "description": "What a whole command line does.",
+        "required": [
+          "readable",
+          "programs",
+          "writes",
+          "deletes",
+          "network",
+          "privilege",
+          "scripts"
+        ],
+        "properties": {
+          "deletes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths it deletes or moves away."
+          },
+          "network": {
+            "type": "boolean",
+            "description": "It uses the network."
+          },
+          "privilege": {
+            "type": "boolean",
+            "description": "It runs as another user."
+          },
+          "programs": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The programs it runs, in order."
+          },
+          "readable": {
+            "type": "boolean",
+            "description": "Whether the line could be read as shell words."
+          },
+          "scripts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ScriptEffectsDto"
+            },
+            "description": "The `python` / `node` code it runs."
+          },
+          "writes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Paths it writes."
+          }
+        }
+      },
       "ComparisonCriteriaDto": {
         "type": "string",
         "description": "How two directory trees are compared.",
@@ -16922,6 +17022,17 @@
             "format": "int32",
             "description": "Size of the new text, in bytes.",
             "minimum": 0
+          },
+          "command": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CommandAssessmentDto",
+                "description": "What the command does, when the approval is for a command line (`exec`, task 0429): the\nbackend's own reading of it, never the model's explanation."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "diff": {
             "type": "string",
@@ -27280,13 +27391,6 @@
             ],
             "description": "The subjects it covers (`git status*`, `src/features/*`); none covers every call of the\ntool."
           },
-          "subject": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "description": "The command line or path of the approved call. The front end checks a command line's\neffects (deleting, writing outside the workspace) and then offers no rule."
-          },
           "tool": {
             "type": "string",
             "description": "The tool names the rule covers."
@@ -27913,6 +28017,89 @@
             "minimum": 0
           }
         }
+      },
+      "ScriptEffectsDto": {
+        "type": "object",
+        "description": "What one piece of code (inline or a file) a command runs does, as far as a scan can tell.",
+        "required": [
+          "language",
+          "lines",
+          "known",
+          "writes",
+          "deletes",
+          "network",
+          "subprocess",
+          "dynamicCode",
+          "outsideFolder",
+          "modules",
+          "readOnly"
+        ],
+        "properties": {
+          "deletes": {
+            "type": "boolean",
+            "description": "It deletes or moves files."
+          },
+          "dynamicCode": {
+            "type": "boolean",
+            "description": "It builds or loads code at run time, so it cannot be checked."
+          },
+          "known": {
+            "type": "boolean",
+            "description": "Whether the whole text was available to scan."
+          },
+          "language": {
+            "$ref": "#/components/schemas/ScriptLanguageDto",
+            "description": "The language it was scanned as."
+          },
+          "lines": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its length in lines.",
+            "minimum": 0
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Modules it imports that are not known to only read."
+          },
+          "network": {
+            "type": "boolean",
+            "description": "It uses the network."
+          },
+          "outsideFolder": {
+            "type": "boolean",
+            "description": "It names paths outside the working folder, the home folder or the environment."
+          },
+          "path": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The file it was read from; absent for inline code."
+          },
+          "readOnly": {
+            "type": "boolean",
+            "description": "The backend's verdict: the script only reads inside the working folder."
+          },
+          "subprocess": {
+            "type": "boolean",
+            "description": "It starts other programs."
+          },
+          "writes": {
+            "type": "boolean",
+            "description": "It writes files."
+          }
+        }
+      },
+      "ScriptLanguageDto": {
+        "type": "string",
+        "description": "The language of a scanned script.",
+        "enum": [
+          "python",
+          "node"
+        ]
       },
       "SearchConceptPredicateDto": {
         "type": "object",

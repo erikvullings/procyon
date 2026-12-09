@@ -92,6 +92,7 @@ async fn ask_for_call(
         added: 0,
         removed: 0,
         proposal: None,
+        assessment: None,
     };
     let granted = || read(grants, |grants| grants.tool_granted(&tool));
     match approver.ask(ctx, approval, call, &granted).await {

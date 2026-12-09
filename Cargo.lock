@@ -2847,6 +2847,7 @@ version = "0.8.0-12"
 dependencies = [
  "async-trait",
  "futures",
+ "regex",
  "schemars 1.2.3",
  "serde",
  "serde_json",

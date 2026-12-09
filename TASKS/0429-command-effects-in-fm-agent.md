@@ -1,6 +1,6 @@
 # 0429 One command classifier, in fm-agent
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, agent, frontend
 Depends on: 0364, 0409
@@ -72,3 +72,9 @@ for one parser in Rust, not for keeping the TypeScript one.
 
 ## Agent Notes
 - 2026-12-09 claude: drafted after the 0409 audit, which left the effects veto in the frontend only.
+- 2026-12-09 claude: done. Built `fm-agent::command_effects` (pure, no I/O, no `fm-*` deps; `regex` only): `shell.rs` (tables, parser), `danger.rs` (protectedPath/targetDanger/commandDanger/lineDanger port), `scan.rs` (python/node scan), `read_only.rs` (read-only-command.ts port). API: `assess`, `effects_of`, `danger_of`, `rule_refusal`, `is_one_command`, `is_open_ended`, `script_files`, types `CommandSite`, `DangerKind`, `CommandEffects`, `ScriptEffects`, `CommandAssessment`, `RuleRefusal`.
+  - Backend: `generalize_call` refuses via `rule_refusal` (deleting, outside-writing, privilege, unreadable, dangerous, scripts, open-ended programs); allow-rule `SHELL_SYNTAX` replaced by `is_one_command` (quotes are text). `BROAD_COMMANDS`/`SHELL_SYNTAX` gone from policy. `command_details.rs` reads scripts via `script_files`. `Approver` fills `FileApproval.assessment` for `exec`; `Learning` holds the site. Headless has `learned: None`, so no proposal or `alwaysAllow` exists there; covered by a run test.
+  - DTOs: `CommandAssessmentDto{effects, danger?, readOnly}` (+ `CommandEffectsDto`, `ScriptEffectsDto` with `readOnly`, `CommandDangerKindDto`, `ScriptLanguageDto`); `FileApprovalDto.command`; `TerminalCommandDetailsDto.assessment` (required); `RuleProposalDto.subject` removed. Regenerated with `pnpm api:export && pnpm api:generate` twice, stable.
+  - Frontend renders only: new `features/file-approval/command-assessment.ts` (`effectLines`, `dangerText`, `effectsList`); drawer uses `runDetails.assessment` (danger, readOnly; missing verdict means ask); `rule-proposal.ts` has no veto; approval card shows effects and danger. Deleted `dangerous-command.ts`, `command-effects.ts`, `read-only-command.ts` and their tests (read-only one deleted too: the backend `readOnly` verdict replaces it). Mock terminal client answers `run: <cmd>` from a fixture, no parser. `homeDirectory` drawer attr and `nativeFolder` removed. i18n: all effects/script/danger keys are still used, none added, none removed (8 locales unchanged).
+  - Tests: fm-agent 345 passed (`cargo nextest run -p fm-agent`; 32 in command_effects incl. table tests of ~150 rows vs 161 TS cases; the fixed-array rows are ported 1:1, TS `it` wrappers merged into tables); full `cargo nextest run -p fm-agent -p fm-application -p fm-transport-dto -p fm-server -p fm-test-support`: 2309 passed. End-to-end: terminal (`a_deleting_or_outside_writing_command_gets_no_proposal_and_no_rule`, `..._harmless_command_in_the_same_session_is_still_offered`), headless (`a_deleting_command_is_asked_once_and_never_becomes_a_rule`), learned_rules unit. Frontend: full `pnpm --dir frontend exec vitest run` 4490 passed; tsc clean; `pnpm run lint` clean.
+  - Deliberate differences: `open('a', mode='r')` is flagged as a write (TS parity, `mode` not excluded); `FileApproval.assessment` is boxed (clippy large_enum_variant); `rule_refusal` also checks the raw first word, so `env FOO=1 git status` is refused; `cp a /etc/a` is `Dangerous(System)`. Limits: sftp sites have no home, so `~` is unresolved there (asks); mock verdicts cover three fixture commands only.

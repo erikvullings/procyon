@@ -69,6 +69,7 @@
 mod cassette;
 mod change;
 mod checkpoint;
+mod command_effects;
 mod compact;
 mod custom;
 mod edit;
@@ -115,6 +116,11 @@ pub use self::change::{FileChange, fingerprint};
 pub use self::checkpoint::{
     Checkpoint, CheckpointLog, FileSnapshot, MAX_CHECKPOINT_BYTES, MAX_CHECKPOINT_TURNS,
     RewindConflict, RewindFiles, RewindReport, rewind,
+};
+pub use self::command_effects::{
+    CommandAssessment, CommandEffects, CommandSite, DangerKind, RuleRefusal, ScriptEffects,
+    ScriptLanguage, ScriptText, assess, danger_of, effects_of, is_one_command, is_open_ended,
+    rule_refusal, script_files,
 };
 pub use self::compact::{
     COMPACT_AT_PERCENT, COMPACTED_INTRO, COMPACTION_FAILED, COMPACTION_PROGRESS, Compaction,

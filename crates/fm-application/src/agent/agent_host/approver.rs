@@ -2,7 +2,7 @@
 //! 0371 and 0370). File changes and source tool calls share the lock, because the terminal shows a
 //! single card and a second one would replace the first.
 
-use fm_agent::{FileApproval, ToolContext};
+use fm_agent::{CommandSite, FileApproval, ToolContext, assess};
 use fm_transport_dto::FileApprovalDecisionDto;
 
 use super::approvals::{ApprovalBroker, ApprovalOwner};
@@ -30,18 +30,25 @@ pub(crate) struct Approver<'a> {
     one_at_a_time: tokio::sync::Mutex<()>,
     /// What the request learns from its approvals (task 0409); `None` when it learns nothing.
     learning: Option<Learning<'a>>,
+    /// Where the request's commands run: what a command is judged against (task 0429).
+    site: CommandSite,
 }
 
 impl<'a> Approver<'a> {
     /// The approver of a request that starts now: it may ask, even if the owner's last request
     /// was stopped.
-    pub(crate) fn new(broker: &'a ApprovalBroker, owner: &'a ApprovalOwner) -> Self {
+    pub(crate) fn new(
+        broker: &'a ApprovalBroker,
+        owner: &'a ApprovalOwner,
+        site: CommandSite,
+    ) -> Self {
         broker.reopen_owner(owner);
         Self {
             broker,
             owner,
             one_at_a_time: tokio::sync::Mutex::new(()),
             learning: None,
+            site,
         }
     }
 
@@ -82,6 +89,12 @@ impl<'a> Approver<'a> {
             .as_ref()
             .and_then(|learning| learning.proposal(call));
         approval.proposal.clone_from(&offered);
+        // What a command does is the classifier's reading, shown beside the model's own words.
+        if call.tool == "exec"
+            && let Some(command) = call.subjects.first()
+        {
+            approval.assessment = Some(Box::new(assess(command, &self.site, &[])));
+        }
         ctx.announce(approval);
         // A request that ended while waiting (a closed tab, a dropped connection) never answers.
         // "Don't suggest again" is an action beside the answer: it stores the suppression and the

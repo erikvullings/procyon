@@ -13,6 +13,7 @@ use fm_transport_dto::{FileApprovalDecisionDto, FileApprovalDto, FileApprovalKin
 use fm_vfs::ProviderRegistry;
 
 use super::approver::{Answer, Approver};
+use super::command_assessment::assessment_dto;
 use super::edit::{self, NewText, PendingEdit};
 use super::sandbox::ToolHost;
 use super::write::{
@@ -261,6 +262,7 @@ impl<'a> FolderChanges<'a> {
             removed: change.removed,
             bytes,
             proposal: None,
+            assessment: None,
         };
         // The rules name the tool the model called; `multi_edit` asks as an edit.
         let tool = match kind {
@@ -456,7 +458,7 @@ pub(crate) fn approval_dto(approval: &FileApproval) -> FileApprovalDto {
             .map(|proposal| fm_transport_dto::RuleProposalDto {
                 tool: proposal.rule.tool.clone(),
                 pattern: proposal.rule.pattern.clone(),
-                subject: proposal.subject.clone(),
             }),
+        command: approval.assessment.as_deref().map(assessment_dto),
     }
 }

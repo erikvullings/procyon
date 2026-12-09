@@ -13,6 +13,7 @@ pub mod application_uninstall;
 pub mod attributes;
 pub mod chat;
 pub mod checksum;
+pub mod command_assessment;
 pub mod comparison;
 pub mod connection;
 pub mod corpus_themes;
@@ -104,6 +105,10 @@ pub use checksum::{
     StartChecksumResponseDto, StartDuplicateScanRequestDto, StartDuplicateScanResponseDto,
     VerificationReportDto, VerificationResultDto, VerificationStatusDto,
     VerifyChecksumFileRequestDto,
+};
+pub use command_assessment::{
+    CommandAssessmentDto, CommandDangerKindDto, CommandEffectsDto, ScriptEffectsDto,
+    ScriptLanguageDto,
 };
 pub use comparison::{
     ApplySyncPlanRequestDto, ApplySyncPlanResponseDto, ComparisonCriteriaDto, ComparisonEntryDto,

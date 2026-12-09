@@ -5,7 +5,7 @@ import type {
   TerminalClient,
 } from '../../api/client/file-manager-client';
 import { MockTerminalClient } from '../../api/client/mock-terminal-client';
-import type { FileApproval, LlmProfile } from '../../models';
+import type { CommandAssessment, FileApproval, LlmProfile } from '../../models';
 import type { TerminalAssistEvent } from './terminal-assist';
 import {
   folderLabel,
@@ -20,6 +20,53 @@ import {
   type TerminalModels,
   terminalHost,
 } from './terminal-drawer';
+
+/**
+ * What the backend sends with a command it asks to run (task 0429): its readings are given here as
+ * data, so these tests only check how the drawer renders and acts on them.
+ */
+function assessment(overrides: {
+  readonly readOnly?: boolean;
+  readonly danger?: CommandAssessment['danger'];
+  readonly effects?: Partial<CommandAssessment['effects']>;
+}): CommandAssessment {
+  return {
+    effects: {
+      readable: true,
+      programs: [],
+      writes: [],
+      deletes: [],
+      network: false,
+      privilege: false,
+      scripts: [],
+      ...overrides.effects,
+    },
+    readOnly: overrides.readOnly ?? false,
+    ...(overrides.danger === undefined ? {} : { danger: overrides.danger }),
+  };
+}
+
+/** A script the backend scanned. */
+function scanned(
+  path: string,
+  flags: Partial<CommandAssessment['effects']['scripts'][number]> = {},
+): CommandAssessment['effects']['scripts'][number] {
+  return {
+    language: 'python',
+    path,
+    lines: 2,
+    known: true,
+    writes: false,
+    deletes: false,
+    network: false,
+    subprocess: false,
+    dynamicCode: false,
+    outsideFolder: false,
+    modules: [],
+    readOnly: false,
+    ...flags,
+  };
+}
 
 /** The chat input `#` opens, once drawn; `null` while it is closed. */
 function chatInput(root: ParentNode): HTMLTextAreaElement | null {
@@ -1334,7 +1381,14 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
   });
 
   it('runs a read-only command at once, without a Run button', async () => {
-    assist.mockResolvedValueOnce({ text: '', runCommand: 'grep -n foo src | head -5' });
+    assist.mockResolvedValueOnce({
+      text: '',
+      runCommand: 'grep -n foo src | head -5',
+      runDetails: {
+        explanation: 'Finds foo.',
+        assessment: assessment({ readOnly: true, effects: { programs: ['grep', 'head'] } }),
+      },
+    });
     await mount();
     await markPrompt();
     ask('# find foo');
@@ -1358,13 +1412,10 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
       runCommand: 'python3 count.py',
       runDetails: {
         explanation: 'Counts the JSON files.',
-        scripts: [
-          {
-            path: 'count.py',
-            text: 'from pathlib import Path\nprint(len(list(Path(".").glob("*.json"))))',
-            truncated: false,
-          },
-        ],
+        assessment: assessment({
+          readOnly: true,
+          effects: { programs: ['python3'], scripts: [scanned('count.py', { readOnly: true })] },
+        }),
       },
     });
     await mount();
@@ -1385,9 +1436,9 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
       runCommand: 'python3 clean.py',
       runDetails: {
         explanation: 'Removes the cache folders.',
-        scripts: [
-          { path: 'clean.py', text: "import shutil\nshutil.rmtree('cache')", truncated: false },
-        ],
+        assessment: assessment({
+          effects: { programs: ['python3'], scripts: [scanned('clean.py', { deletes: true })] },
+        }),
       },
     });
     let answer: (text: string) => void = () => undefined;
@@ -1422,6 +1473,47 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
     expect(write).not.toHaveBeenCalledWith(
       'session-1',
       new TextEncoder().encode('\x15 python3 clean.py\r'),
+    );
+  });
+
+  it('asks, even in auto-approve mode, when the backend sent no verdict on the command', async () => {
+    assist.mockResolvedValueOnce({ text: '', runCommand: 'rm -rf build' });
+    await mount();
+    await markPrompt();
+    ask('# /auto');
+    await vi.waitFor(() => expect(root.textContent).toContain('Auto-approve is on'));
+    await markPrompt();
+    ask('# clean');
+
+    await vi.waitFor(() => expect(button('Run')).toBeDefined());
+    expect(write).not.toHaveBeenCalledWith(
+      'session-1',
+      new TextEncoder().encode('\x15 rm -rf build\r'),
+    );
+  });
+
+  it('renders what the backend found, not what the command line says', async () => {
+    // The line says it only lists; the backend says it deletes. The drawer shows the backend.
+    assist.mockResolvedValueOnce({
+      text: '',
+      runCommand: 'ls',
+      runDetails: {
+        explanation: 'Lists the folder.',
+        assessment: assessment({
+          effects: { programs: ['rm'], deletes: ['build', 'dist'], network: true },
+        }),
+      },
+    });
+    await mount();
+    await markPrompt();
+    ask('# list');
+
+    await vi.waitFor(() => expect(button('Run')).toBeDefined());
+    const text = root.querySelector('.fm-terminal-assist-effects')?.textContent ?? '';
+    expect(text).toContain('rm');
+    expect(text).toContain('build, dist');
+    expect(root.querySelector('.fm-terminal-assist-effects li:last-child')?.textContent).toMatch(
+      /network/i,
     );
   });
 
@@ -1472,9 +1564,26 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
 
   it('in auto-approve mode runs a command at once, but still asks for a dangerous one', async () => {
     assist
-      .mockResolvedValueOnce({ text: '', runCommand: 'rm -rf build' })
-      .mockResolvedValueOnce({ text: '', runCommand: 'rm -rf ~' });
-    await mount({ homeDirectory: '/home' });
+      .mockResolvedValueOnce({
+        text: '',
+        runCommand: 'rm -rf build',
+        runDetails: {
+          explanation: 'Cleans.',
+          assessment: assessment({ effects: { programs: ['rm'], deletes: ['build'] } }),
+        },
+      })
+      .mockResolvedValueOnce({
+        text: '',
+        runCommand: 'rm -rf ~',
+        runDetails: {
+          explanation: 'Cleans more.',
+          assessment: assessment({
+            danger: 'home',
+            effects: { programs: ['rm'], deletes: ['/home/ann'] },
+          }),
+        },
+      });
+    await mount();
     await markPrompt();
     ask('# /auto');
     await vi.waitFor(() => expect(root.textContent).toContain('Auto-approve is on'));
@@ -1502,7 +1611,11 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
 
   it('still asks for a read-only command when the setting is off', async () => {
     autoRunReadOnly = false;
-    assist.mockResolvedValueOnce({ text: '', runCommand: 'ls -la' });
+    assist.mockResolvedValueOnce({
+      text: '',
+      runCommand: 'ls -la',
+      runDetails: { explanation: 'Lists.', assessment: assessment({ readOnly: true }) },
+    });
     await mount();
     await markPrompt();
     ask('# list');
@@ -2143,7 +2256,7 @@ describe('TerminalDrawer assistant session (task 0336)', () => {
       id: 'p1',
       kind: 'edit',
       path: 'src/a.ts',
-      proposal: { tool: 'edit_file', pattern: 'src/*', subject: 'src/a.ts' },
+      proposal: { tool: 'edit_file', pattern: 'src/*' },
     };
     // The request stays running until the person decides (the action alone must not end it).
     let decided: () => void = () => undefined;

@@ -1,8 +1,37 @@
+import type { CommandAssessment } from '../../models';
 import type { TerminalClient, TerminalEvent } from './terminal-client';
+
+const NOTHING: CommandAssessment['effects'] = {
+  readable: true,
+  programs: [],
+  writes: [],
+  deletes: [],
+  network: false,
+  privilege: false,
+  scripts: [],
+};
+
+/**
+ * What the mock backend "found" for the commands it can be asked to run, from a fixture: the mock
+ * reads no command line (task 0429). Any other command asks, with nothing known about it.
+ */
+const ASSESSMENTS: Readonly<Record<string, CommandAssessment>> = {
+  'ls -la': { readOnly: true, effects: { ...NOTHING, programs: ['ls'] } },
+  'rm -rf build': {
+    readOnly: false,
+    effects: { ...NOTHING, programs: ['rm'], deletes: ['build'] },
+  },
+  'rm -rf ~': {
+    readOnly: false,
+    danger: 'home',
+    effects: { ...NOTHING, programs: ['rm'], deletes: ['~'] },
+  },
+};
+const UNKNOWN: CommandAssessment = { readOnly: false, effects: NOTHING };
 
 /**
  * An in-memory {@link TerminalClient}: sessions echo what is written to them and the assistant
- * answers with a fixed text. Tests inspect `sessions` and `assistRequests`; nothing runs.
+ * answers with a fixed text (or, for `run: <command>`, asks to run it with a fixture verdict). Tests inspect `sessions` and `assistRequests`; nothing runs.
  */
 export class MockTerminalClient implements TerminalClient {
   readonly sessions = new Map<
@@ -45,6 +74,18 @@ export class MockTerminalClient implements TerminalClient {
     request: Parameters<TerminalClient['assist']>[0],
   ): ReturnType<TerminalClient['assist']> {
     this.assistRequests.push(request);
+    // `run: <command>` asks to run a command, with the backend's verdict from the fixtures.
+    const command = /^run: (.+)$/.exec(request.request ?? '')?.[1];
+    if (command !== undefined) {
+      return {
+        text: '',
+        runCommand: command,
+        runDetails: {
+          explanation: 'Mock command.',
+          assessment: ASSESSMENTS[command] ?? UNKNOWN,
+        },
+      };
+    }
     return { text: 'Mock assistant reply.' };
   }
 

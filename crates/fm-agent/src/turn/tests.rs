@@ -843,6 +843,7 @@ impl crate::FileChanges for KeptEdits {
             removed: 0,
             bytes: 0,
             proposal: None,
+            assessment: None,
         });
         let change = FileChange::between(&request.path, Some("old\n"), "new secret diff\n");
         self.0.lock().unwrap().push(request);

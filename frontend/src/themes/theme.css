@@ -623,8 +623,13 @@ main.fm-workspace {
   color: var(--fm-accent);
 }
 
-.fm-terminal-assist-danger {
+.fm-terminal-assist-danger,
+.fm-approval-danger {
   color: var(--fm-warning);
+}
+
+.fm-approval-danger {
+  margin: 0.25rem 0 0;
 }
 
 /* A proposed edit (task 0352): the diff under the question, scrollable, in the terminal's font. */
@@ -971,7 +976,8 @@ main.fm-workspace {
   font-style: italic;
 }
 
-.fm-terminal-assist-effects {
+.fm-terminal-assist-effects,
+.fm-approval-effects {
   margin: 0;
   padding-inline-start: 1.25em;
   color: var(--fm-text-muted);

@@ -13,12 +13,6 @@ export interface RuleProposalDto {
      * @nullable
      */
   pattern?: string | null;
-  /**
-     * The command line or path of the approved call. The front end checks a command line's
-     * effects (deleting, writing outside the workspace) and then offers no rule.
-     * @nullable
-     */
-  subject?: string | null;
   /** The tool names the rule covers. */
   tool: string;
 }

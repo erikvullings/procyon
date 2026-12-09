@@ -1497,6 +1497,13 @@ mod tests {
         assert_eq!(details.scripts[0].path, "count.py");
         assert_eq!(details.scripts[0].text, script);
         assert!(!details.scripts[0].truncated);
+        // The backend alone judges the command and the script it read (task 0429).
+        assert!(details.assessment.read_only);
+        assert_eq!(details.assessment.danger, None);
+        assert_eq!(details.assessment.effects.programs, ["python3"]);
+        assert_eq!(details.assessment.effects.scripts.len(), 1);
+        assert!(details.assessment.effects.scripts[0].known);
+        assert!(details.assessment.effects.scripts[0].read_only);
 
         // What the command does comes from a call that sees only the command and its script:
         // not the question, the conversation or the assistant's own explanation.
@@ -1521,6 +1528,49 @@ mod tests {
         assert!(!sent.contains("secret things"), "{sent}");
         assert!(!sent.contains("Prints one."), "{sent}");
         assert!(call.followups.is_empty());
+    }
+
+    /// Task 0429: whether a command asks even in auto-approve mode, and whether it may run without
+    /// asking at all, is the backend's verdict, worked out against the shell's working folder.
+    #[tokio::test]
+    async fn a_command_comes_with_the_backends_danger_and_read_only_verdicts() {
+        use fm_transport_dto::CommandDangerKindDto::{Privilege, WorkingFolder};
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("count.py"), "print(1)\n").unwrap();
+        std::fs::write(
+            dir.path().join("wipe.py"),
+            "import shutil\nshutil.rmtree('x')\n",
+        )
+        .unwrap();
+        let folder = url::Url::from_directory_path(dir.path())
+            .unwrap()
+            .to_string();
+        let providers = local_providers();
+        for (line, danger, read_only) in [
+            ("ls -la", None, true),
+            ("python3 count.py", None, true),
+            ("python3 wipe.py", None, false),
+            ("python3 missing.py", None, false),
+            ("rm -rf build", None, false),
+            ("rm -rf .", Some(WorkingFolder), false),
+            ("sudo ls", Some(Privilege), false),
+        ] {
+            let request = fm_agent::CommandRequest {
+                command: line.to_owned(),
+                explanation: "Does it.".to_owned(),
+            };
+            let details = super::command_details::details(&request, &providers, &folder).await;
+            assert_eq!(details.assessment.danger, danger, "{line}");
+            assert_eq!(details.assessment.read_only, read_only, "{line}");
+        }
+        // A folder on another machine is judged without this computer's home.
+        let request = fm_agent::CommandRequest {
+            command: "rm -rf /home/ann".to_owned(),
+            explanation: String::new(),
+        };
+        let remote =
+            super::command_details::details(&request, &providers, "sftp://host/home/ann/app").await;
+        assert!(remote.assessment.danger.is_some());
     }
 
     #[tokio::test]
@@ -2818,6 +2868,103 @@ mod tests {
         assert!(shown[4].is_none());
         assert_eq!(still_open, [true]);
         assert!(sink.0.lock().unwrap().is_empty());
+    }
+
+    /// Runs `commands` as `exec` calls in a terminal session that learns rules after one approval,
+    /// answers every card "approve and always allow", and returns every card shown and the rules
+    /// that were added.
+    async fn always_allowing(
+        commands: &[&str],
+    ) -> (
+        Vec<fm_transport_dto::FileApprovalDto>,
+        Vec<fm_agent::PermissionRule>,
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        let store_dir = tempfile::tempdir().unwrap();
+        let store = crate::agent::learned_rules::LearnedRules::in_directory(store_dir.path());
+        let sink = RuleSink::default();
+        let mut replies: Vec<String> = commands
+            .iter()
+            .map(|command| {
+                format!(r#"TOOL {{"tool":"exec","command":"{command}","explanation":"Does it."}}"#)
+            })
+            .collect();
+        replies.push("Done.".to_owned());
+        let replies: Vec<&str> = replies.iter().map(String::as_str).collect();
+        let fake = scripted(&replies);
+        let sessions = Sessions::default();
+        let providers = local_providers();
+        let terminal = TerminalHost {
+            permissions: commands_allowed(fm_settings::AgentPermissionMode::Ask),
+            learned: Some(crate::agent::learned_rules::LearningTooling {
+                store: &store,
+                sink: &sink,
+                threshold: 1,
+            }),
+            ..host(&providers, &sessions, None)
+        };
+        let mut shown = Vec::new();
+        super::reply_streaming(
+            &fake,
+            &terminal,
+            ask_request("t", "look", dir.path()),
+            &mut |event| {
+                if let TerminalAssistEventDto::Approval { approval } = &event {
+                    shown.push(approval.clone());
+                    let always = FileApprovalDecisionDto::AlwaysAllow;
+                    assert!(approvals().decide(&approval.id, &ApprovalOwner::new("t"), always));
+                }
+            },
+        )
+        .await
+        .unwrap();
+        let rules = sink.0.lock().unwrap().clone();
+        (shown, rules)
+    }
+
+    /// Task 0429: a command that deletes or writes outside the working folder is never offered as
+    /// a rule, and answering "always allow" anyway adds none, however often it was approved. The
+    /// commands are harmless where they run: they name files that do not exist.
+    #[tokio::test]
+    async fn a_deleting_or_outside_writing_command_gets_no_proposal_and_no_rule() {
+        let (shown, rules) = always_allowing(&[
+            "rm -f gone-1.txt",
+            "rm -f gone-2.txt",
+            "cp missing-1.txt ../copy-1.txt",
+            "cp missing-2.txt ../copy-2.txt",
+            "find . -name gone-3.txt -delete",
+        ])
+        .await;
+        assert_eq!(shown.len(), 5);
+        assert!(
+            shown.iter().all(|card| card.proposal.is_none()),
+            "{shown:?}"
+        );
+        assert!(rules.is_empty(), "{rules:?}");
+        // Every card carries the backend's reading of the command, not only the model's words.
+        let effects = |index: usize| &shown[index].command.as_ref().unwrap().effects;
+        assert_eq!(effects(0).deletes, ["gone-1.txt"]);
+        assert_eq!(effects(2).writes, ["../copy-1.txt"]);
+        assert_eq!(effects(4).deletes, ["."]);
+        assert!(
+            shown
+                .iter()
+                .all(|card| !card.command.as_ref().unwrap().read_only)
+        );
+    }
+
+    /// The same session still learns a harmless command, so the refusal above is the classifier's
+    /// doing and not a broken learning loop.
+    #[tokio::test]
+    async fn a_harmless_command_in_the_same_session_is_still_offered() {
+        let (shown, rules) = always_allowing(&["pwd", "pwd -L", "pwd -P"]).await;
+        assert!(shown[0].proposal.is_none());
+        assert_eq!(
+            shown[1].proposal.as_ref().unwrap().pattern.as_deref(),
+            Some("pwd*")
+        );
+        assert_eq!(rules.len(), 1);
+        assert_eq!(shown.len(), 2, "the accepted rule covers the third call");
     }
 
     #[tokio::test]

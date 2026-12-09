@@ -275,6 +275,42 @@ async fn with_auto_approve_the_same_approval_is_given() {
     );
 }
 
+/// Task 0429: a headless run has nobody to offer a rule to (`learned` is `None`), so a command that
+/// deletes is asked about once, answered by the request, and teaches nothing. The command names a
+/// file that does not exist, so it is harmless wherever it runs.
+#[tokio::test]
+async fn a_deleting_command_is_asked_once_and_never_becomes_a_rule() {
+    const DELETE: &str =
+        r#"TOOL {"tool":"exec","command":"rm -f gone.txt","explanation":"Removes it."}"#;
+    let folder = folder_with_a();
+    for auto_approve in [false, true] {
+        let model = Scripted::new(&[DELETE, "Done."]);
+        let asking = HeadlessRequest {
+            allow_commands: true,
+            auto_approve,
+            ..request(folder.path(), PermissionMode::Ask)
+        };
+        let report = run(&model, &asking).await.unwrap();
+        assert!(report.ok());
+        let approvals = report
+            .trajectory
+            .events
+            .iter()
+            .filter(|timed| {
+                matches!(&timed.event, TrajectoryEvent::Approval { path, .. } if path == "exec")
+            })
+            .count();
+        assert_eq!(approvals, 1, "auto_approve = {auto_approve}");
+        let (tool, outcome) = &calls(&report)[0];
+        assert_eq!(tool, "exec");
+        assert_eq!(
+            *outcome == CallOutcome::Declined,
+            !auto_approve,
+            "only the request's auto_approve answers yes"
+        );
+    }
+}
+
 #[tokio::test]
 async fn the_step_limit_ends_the_run_without_an_answer() {
     let folder = folder_with_a();

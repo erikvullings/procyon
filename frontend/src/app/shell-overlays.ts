@@ -40,7 +40,7 @@ import type { createActionsWiring } from './actions-wiring';
 import { capabilities } from './capabilities';
 import type { createKnowledgeWiring } from './knowledge-wiring';
 import { isOverlayOpen, setOverlay } from './overlays';
-import { environment, panels, setPanel, setUi, ui } from './panels';
+import { panels, setPanel, setUi, ui } from './panels';
 import { requests, setRequest } from './requests';
 import type { createSettingsWiring } from './settings-wiring';
 import type { ShellDialog } from './shell-chrome';
@@ -131,7 +131,6 @@ export function shellOverlays(ctx: ShellOverlaysContext): readonly ShellDialog[]
           autoRunReadOnly: currentSettings?.terminalAutoRunReadOnly ?? true,
           allowFileWrites: currentSettings?.terminalAllowFileWrites ?? true,
           allowWeb: currentSettings?.assistantWebAccess ?? true,
-          homeDirectory: environment(shellState).homeDirectory,
           onFollowFolder: terminal.followFolder,
           assistantEnabled: currentSettings?.terminalAssistant ?? true,
           registerInsert: (insert) => {
