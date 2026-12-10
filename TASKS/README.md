@@ -705,3 +705,4 @@ this block.
 - [ ] 0451 "What Procyon won't do" and privacy page *(docs, low — every network connection, derived from the code)*
 - [ ] 0452 Ports in use, with the owning process and a stop action *(cross-cutting, medium — needs 0058)*
 - [ ] 0453 Local-network transfer between Procyon instances *(cross-cutting, medium — pairing code, encrypted, resumable, as a VFS destination; needs 0303)*
+- [ ] 0454 Cloud-only OneDrive files through the OneDrive API, unmetered networks only *(backend, medium — reduced copies instead of downloads; shared metered-network gate for all background cloud jobs; needs 0444, 0424, 0425)*
