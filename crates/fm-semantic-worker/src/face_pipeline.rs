@@ -42,6 +42,9 @@ pub enum FaceEngineError {
     /// A model failed.
     #[error("face model failed: {0}")]
     Inference(String),
+    /// The models are not installed, or a file does not match its pinned checksum.
+    #[error("face models unavailable: {0}")]
+    Unavailable(String),
     /// The request was cancelled.
     #[error("cancelled")]
     Cancelled,

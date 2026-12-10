@@ -189,6 +189,7 @@ fn face_error_reason(error: &FaceEngineError) -> &'static str {
     match error {
         FaceEngineError::Decode(_) => "the image could not be decoded",
         FaceEngineError::Inference(_) => "a face model failed",
+        FaceEngineError::Unavailable(_) => "the face models are not available",
         FaceEngineError::Cancelled => "cancelled",
     }
 }

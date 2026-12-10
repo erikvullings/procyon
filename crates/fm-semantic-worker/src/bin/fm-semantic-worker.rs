@@ -86,6 +86,7 @@ async fn main() -> Result<(), fm_semantic_worker::ServerError> {
             arguments.ocrmypdf_executable.as_deref(),
             arguments.idle_timeout,
             arguments.gemma_backend,
+            arguments.face_models.as_ref(),
         )
         .await;
     }
@@ -106,6 +107,8 @@ struct Arguments {
     ocrmypdf_executable: Option<PathBuf>,
     #[cfg(feature = "semantic-runtime")]
     development_mode: bool,
+    #[cfg(feature = "semantic-runtime")]
+    face_models: Option<fm_semantic_worker::face_models::InstalledFaceModelSpec>,
     #[cfg(feature = "semantic-runtime")]
     gemma_backend: fm_semantic_worker::developer_bundle::GemmaBackendSelection,
 }
@@ -140,6 +143,8 @@ fn arguments_from(
     let gemma_backend = GemmaBackendSelection::Automatic;
     #[cfg(feature = "semantic-runtime")]
     let mut ocrmypdf_executable = None;
+    #[cfg(feature = "semantic-runtime")]
+    let mut face_models = None;
     #[cfg(all(feature = "semantic-runtime", feature = "developer-bundle"))]
     let mut development_mode = false;
     #[cfg(all(feature = "semantic-runtime", not(feature = "developer-bundle")))]
@@ -194,6 +199,27 @@ fn arguments_from(
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
                     "--semantic-model-pack requires the opt-in semantic-runtime feature",
+                ));
+            }
+        } else if argument == "--faces-models" {
+            #[cfg(feature = "semantic-runtime")]
+            {
+                let value = arguments.next().ok_or_else(|| {
+                    io::Error::new(
+                        io::ErrorKind::InvalidInput,
+                        "faces models value is required",
+                    )
+                })?;
+                face_models = Some(
+                    serde_json::from_str(&value.to_string_lossy())
+                        .map_err(|error| io::Error::new(io::ErrorKind::InvalidInput, error))?,
+                );
+            }
+            #[cfg(not(feature = "semantic-runtime"))]
+            {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "--faces-models requires the opt-in semantic-runtime feature",
                 ));
             }
         } else if argument == "--ocrmypdf-executable" {
@@ -433,6 +459,8 @@ fn arguments_from(
         ocrmypdf_executable,
         #[cfg(feature = "semantic-runtime")]
         development_mode,
+        #[cfg(feature = "semantic-runtime")]
+        face_models,
     })
 }
 

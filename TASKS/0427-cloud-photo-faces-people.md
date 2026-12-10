@@ -103,3 +103,27 @@ Face embeddings are biometric data and stay local. Names imported from XMP (MWG 
     real hosts; licences `verified: false`; worker not wired to the installed pack; no accuracy measurements; no signed catalog).
     Frontend: cluster detail shows only `sampleFaceIds` (no API lists all faces of a cluster), so split/reject faces act on those;
     no browser/Tauri visual check done (only jsdom + mock client).
+- 2026-12-10 claude (models): pins, worker loading, real-model run of the default pack; Status stays `open`.
+  - Pins (`faces_pack.rs`): all four files now have `sha256`, exact `size_bytes` (replaces `approximate_bytes`; store_file refuses a
+    size mismatch; downloader limit = size + 1), `source_url`s at resolved revisions (opencv_zoo f12e127…, fal/AuraFace-v1 af6d057…,
+    public-data/insightface 33c1063…), licences `verified: true` (YuNet MIT, AuraFace Apache-2.0, buffalo_l non-commercial research,
+    acceptance still required). `NotPinned` is tested with a synthetic unpinned pack.
+  - Worker: `face_models.rs` (`InstalledFaceModelSpec` with per-file sha256, `load_face_engine` re-hashes then loads, `LazyFaceEngine`
+    loads on first request, retries after failure, typed `FaceEngineError::Unavailable`). Host passes the installed pack via
+    `ManagedWorkerLaunch::with_face_models` -> `--faces-models <json>` -> `run_managed_worker` -> `PhotoVectorService::with_faces`;
+    `fm-desktop` `installed_face_models` fills it from `FacesComponent`. A worker built without `faces-onnx` logs and starts without faces.
+  - Real-model test `tests/face_models_real.rs` (env `PROCYON_FACE_MODELS_DIR`, images from `PROCYON_FACE_IMAGES_DIR` or `../face-images`;
+    skips otherwise). Images: two public-domain NASA portraits (Wikimedia Commons, 960px thumbnails, kept outside the repo):
+    File:Neil_Armstrong_pose.jpg, File:Buzz_Aldrin.jpg.
+  - Bugs found and fixed in `face_onnx.rs`: (1) a second ONNX session failed ("only one environment is allowed per process") -> shared
+    `OnceLock` environment; (2) YuNet 2023mar has a static 640x640 input -> letterbox to 640x640 (was padded to a multiple of 32).
+    Decoding, BGR/0..255 input and landmark order were right as written.
+  - Measured (YuNet + AuraFace, debug build, CPU, 2 threads): 1 face in each of 6 inputs (scores 0.93-0.945, boxes ~0.17 of width at
+    plausible head positions). Same person Armstrong vs flipped 0.906, cropped 0.935, half size 0.920; Armstrong vs Aldrin 0.283.
+    Latency per ~960x1200 photo: ~340 ms detect+embed (160 ms at half size); first request incl. sha256 verify + model load ~4.2 s.
+  - Threshold 0.45 / mutual top-8 kept: same-person >= 0.90 and different 0.28 leave wide margin; only one different pair measured, so
+    wrong-merge / wrong-split rates over a real library are still unmeasured.
+  - Gaps: buffalo_l (SCRFD + w600k_r50) ONNX path stays untested against real models (out of scope per user); no signed-catalog
+    integration (release pipeline work); release worker is not yet built with `faces-onnx` (no workflow enables it) and
+    `developer_onnx` builds its own ORT environment, so E5-ONNX and faces in one process would still clash on the single-environment
+    rule; no multi-face / group-photo or side-profile measurements; no accuracy set; worker closure changed -> Gemma candidate re-sign.

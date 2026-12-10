@@ -901,7 +901,9 @@ mod component {
         root.initialize().unwrap();
         let mut pack = *FacePack::get(FacePackId::Default);
         pack.detector.sha256 = Some(leak(b"detector"));
+        pack.detector.size_bytes = b"detector".len() as u64;
         pack.recogniser.sha256 = Some(leak(b"recogniser"));
+        pack.recogniser.size_bytes = b"recogniser".len() as u64;
         FacesComponent::new(&root).with_catalog(vec![pack])
     }
 
@@ -927,11 +929,19 @@ mod component {
     }
 
     #[test]
-    fn the_status_lists_licences_and_the_unpinned_default_catalogue_is_not_installable() {
+    fn the_status_lists_licences_and_an_unpinned_catalogue_is_not_installable() {
         let dir = tempfile::tempdir().unwrap();
         let root = SemanticDataRoot::new(dir.path().canonicalize().unwrap());
         root.initialize().unwrap();
-        let component = FacesComponent::new(&root);
+        let unpinned: Vec<FacePack> = FacePackId::ALL
+            .iter()
+            .map(|id| {
+                let mut pack = *FacePack::get(*id);
+                pack.detector.sha256 = None;
+                pack
+            })
+            .collect();
+        let component = FacesComponent::new(&root).with_catalog(unpinned);
         component
             .enable(
                 FacePackId::HigherAccuracy,
@@ -953,5 +963,15 @@ mod component {
         assert!(status.packs[1].files[0].licence.non_commercial);
         assert_eq!(status.licence_acceptances.len(), 1);
         assert_eq!(status.licence_acceptances[0].user, "anna");
+    }
+
+    #[test]
+    fn the_shipped_catalogue_is_pinned_and_installable() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = SemanticDataRoot::new(dir.path().canonicalize().unwrap());
+        root.initialize().unwrap();
+        let component = FacesComponent::new(&root);
+        let status = status_dto(&component, component.status().unwrap(), false, 0);
+        assert!(status.packs.iter().all(|pack| pack.installable));
     }
 }

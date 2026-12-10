@@ -25,15 +25,24 @@ use crate::face_pipeline::{
 
 /// Longest side the detector sees; larger images are reduced, smaller ones are not enlarged.
 const DETECTOR_EDGE: u32 = 640;
+/// YuNet 2023mar is exported with a static 640 x 640 input.
+const YUNET_EDGE: u32 = 640;
 const STRIDES: [u32; 3] = [8, 16, 32];
 const DETECTOR_FLOOR: f32 = 0.5;
 const THREADS: usize = 2;
 
+/// ONNX Runtime allows one environment per process: the engines share this one.
+fn environment() -> Result<&'static ort::environment::Environment, FaceEngineError> {
+    static ENVIRONMENT: std::sync::OnceLock<Result<ort::environment::Environment, String>> =
+        std::sync::OnceLock::new();
+    ENVIRONMENT
+        .get_or_init(|| ort::init().build().map_err(|error| error.to_string()))
+        .as_ref()
+        .map_err(|error| FaceEngineError::Inference(format!("ONNX Runtime: {error}")))
+}
+
 fn session(path: &Path) -> Result<Session, FaceEngineError> {
-    let environment = ort::init()
-        .build()
-        .map_err(|error| FaceEngineError::Inference(format!("ONNX Runtime: {error}")))?;
-    Session::builder(&environment)
+    Session::builder(environment()?)
         .map_err(failed)?
         .with_optimization_level(GraphOptimizationLevel::Level3)
         .map_err(failed)?
@@ -49,9 +58,19 @@ fn failed<T>(error: ort::Error<T>) -> FaceEngineError {
 
 /// The image reduced to fit [`DETECTOR_EDGE`] and padded (bottom/right) to a multiple of 32.
 /// Returns the padded planar BGR floats, the padded size and the scale applied to the image.
-fn detector_input(image: &RgbImage, bgr: bool, mean: f32, scale: f32) -> (Vec<f32>, u32, u32, f32) {
+fn detector_input(
+    image: &RgbImage,
+    bgr: bool,
+    mean: f32,
+    scale: f32,
+    fixed: Option<u32>,
+) -> (Vec<f32>, u32, u32, f32) {
     let longest = image.width().max(image.height()) as f32;
-    let ratio = (DETECTOR_EDGE as f32 / longest).min(1.0);
+    let ratio = match fixed {
+        // A static graph takes exactly this square: scale the longest side to it.
+        Some(edge) => edge as f32 / longest,
+        None => (DETECTOR_EDGE as f32 / longest).min(1.0),
+    };
     let width = ((image.width() as f32 * ratio).round() as u32).max(1);
     let height = ((image.height() as f32 * ratio).round() as u32).max(1);
     let resized = if width == image.width() && height == image.height() {
@@ -59,8 +78,10 @@ fn detector_input(image: &RgbImage, bgr: bool, mean: f32, scale: f32) -> (Vec<f3
     } else {
         image::imageops::resize(image, width, height, FilterType::Triangle)
     };
-    let padded_width = width.div_ceil(32) * 32;
-    let padded_height = height.div_ceil(32) * 32;
+    let (padded_width, padded_height) = match fixed {
+        Some(edge) => (edge, edge),
+        None => (width.div_ceil(32) * 32, height.div_ceil(32) * 32),
+    };
     let plane = (padded_width * padded_height) as usize;
     let mut data = vec![(0.0 - mean) * scale; plane * 3];
     for (x, y, pixel) in resized.enumerate_pixels() {
@@ -119,7 +140,7 @@ impl YuNetDetector {
 impl FaceDetector for YuNetDetector {
     fn detect(&self, image: &RgbImage) -> Result<Vec<FaceCandidate>, FaceEngineError> {
         // YuNet reads BGR in 0..=255 without normalisation.
-        let (data, width, height, ratio) = detector_input(image, true, 0.0, 1.0);
+        let (data, width, height, ratio) = detector_input(image, true, 0.0, 1.0, Some(YUNET_EDGE));
         let shape = [1_i64, 3, i64::from(height), i64::from(width)];
         let input = Value::from_array((shape, data))
             .map_err(|error| FaceEngineError::Inference(error.to_string()))?;
@@ -168,7 +189,7 @@ impl ScrfdDetector {
 impl FaceDetector for ScrfdDetector {
     fn detect(&self, image: &RgbImage) -> Result<Vec<FaceCandidate>, FaceEngineError> {
         // SCRFD reads RGB normalised with (x - 127.5) / 128.
-        let (data, width, height, ratio) = detector_input(image, false, 127.5, 1.0 / 128.0);
+        let (data, width, height, ratio) = detector_input(image, false, 127.5, 1.0 / 128.0, None);
         let shape = [1_i64, 3, i64::from(height), i64::from(width)];
         let input = Value::from_array((shape, data))
             .map_err(|error| FaceEngineError::Inference(error.to_string()))?;

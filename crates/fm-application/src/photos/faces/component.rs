@@ -90,8 +90,8 @@ pub async fn download_and_install(
 ) -> Result<InstalledFaceModels, ApplicationError> {
     for file in component.pending_files().map_err(component_error)? {
         let limit = file
-            .approximate_bytes
-            .saturating_mul(2)
+            .size_bytes
+            .saturating_add(1)
             .clamp(1024 * 1024, fm_semantic_components::MAX_FACE_MODEL_BYTES);
         let bytes = downloader.download(&file, limit).await.map_err(|error| {
             tracing::warn!(%error, model = file.file_name, "face model download failed");
@@ -148,7 +148,7 @@ fn file_dto(file: &FaceModelFile) -> FaceModelFileDto {
         }
         .to_owned(),
         name: file.name.to_owned(),
-        approximate_bytes: file.approximate_bytes,
+        approximate_bytes: file.size_bytes,
         licence: FaceModelLicenceDto {
             identifier: file.licence.identifier.to_owned(),
             url: file.licence.url.to_owned(),

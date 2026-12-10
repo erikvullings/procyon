@@ -7,10 +7,10 @@
 //! higher-accuracy pack (InsightFace buffalo_l) is licensed for non-commercial research only, so
 //! it cannot be enabled without an acceptance recorded per user and licence revision.
 //!
-//! **Licences are not verified here.** The URLs and revisions below came from model cards and
-//! secondary sources and must be checked against the primary LICENSE files before shipping; the
-//! entries carry `verified: false` until then. Likewise the SHA-256 pins are empty until a release
-//! engineer records them from a reviewed download; an unpinned file is refused at install time.
+//! Every file is pinned to an upstream revision, an exact size and a SHA-256 recorded from a
+//! reviewed download (2026-12-10); the licences were read from the primary files at those
+//! revisions (`verified: true`). A file without a pin is still refused at install time
+//! ([`FacesComponentError::NotPinned`]), so a catalogue entry cannot ship half-pinned.
 
 use std::fs;
 use std::path::PathBuf;
@@ -83,8 +83,7 @@ pub struct ModelLicence {
     pub revision: &'static str,
     /// Restricted to non-commercial research use.
     pub non_commercial: bool,
-    /// Whether the entry was checked against the primary LICENSE file. `false` until a release
-    /// engineer did.
+    /// Whether the entry was checked against the primary licence text at `revision`.
     pub verified: bool,
 }
 
@@ -100,10 +99,10 @@ pub struct FaceModelFile {
     pub file_name: &'static str,
     /// HTTPS location.
     pub source_url: &'static str,
-    /// Lowercase SHA-256 of the file; `None` until pinned (such a file cannot be installed).
+    /// Lowercase SHA-256 of the file; `None` is refused at install (a synthetic or half-pinned entry).
     pub sha256: Option<&'static str>,
-    /// Approximate download size, for the confirmation.
-    pub approximate_bytes: u64,
+    /// Exact size in bytes, shown in the confirmation and checked on install.
+    pub size_bytes: u64,
     /// The file's licence.
     pub licence: ModelLicence,
 }
@@ -130,26 +129,26 @@ pub struct FacePack {
 
 const YUNET_LICENCE: ModelLicence = ModelLicence {
     identifier: "MIT",
-    url: "https://github.com/opencv/opencv_zoo/blob/main/models/face_detection_yunet/LICENSE",
-    revision: "opencv_zoo main, model 2023mar",
+    url: "https://github.com/opencv/opencv_zoo/blob/f12e12798e8314f7c074a6656816c048dcc95b7a/models/face_detection_yunet/LICENSE",
+    revision: "opencv/opencv_zoo f12e12798e8314f7c074a6656816c048dcc95b7a",
     non_commercial: false,
-    verified: false,
+    verified: true,
 };
 
 const AURAFACE_LICENCE: ModelLicence = ModelLicence {
     identifier: "Apache-2.0",
-    url: "https://huggingface.co/fal/AuraFace-v1",
-    revision: "huggingface fal/AuraFace-v1 main",
+    url: "https://huggingface.co/fal/AuraFace-v1/blob/af6d057c9b0ec4071d4c49c80e3539258798b609/README.md",
+    revision: "fal/AuraFace-v1 af6d057c9b0ec4071d4c49c80e3539258798b609",
     non_commercial: false,
-    verified: false,
+    verified: true,
 };
 
 const BUFFALO_LICENCE: ModelLicence = ModelLicence {
     identifier: "InsightFace models: non-commercial research only",
-    url: "https://github.com/deepinsight/insightface/tree/master/model_zoo",
-    revision: "insightface model zoo, buffalo_l",
+    url: "https://huggingface.co/public-data/insightface/blob/33c1063c49c785b7652d3fd529f86fa4f149392b/README.md",
+    revision: "public-data/insightface 33c1063c49c785b7652d3fd529f86fa4f149392b (insightface model zoo, buffalo_l)",
     non_commercial: true,
-    verified: false,
+    verified: true,
 };
 
 const DEFAULT_PACK: FacePack = FacePack {
@@ -160,18 +159,18 @@ const DEFAULT_PACK: FacePack = FacePack {
         role: FaceModelRole::Detector,
         name: "YuNet 2023mar",
         file_name: "face_detection_yunet_2023mar.onnx",
-        source_url: "https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
-        sha256: None,
-        approximate_bytes: 232_000,
+        source_url: "https://github.com/opencv/opencv_zoo/raw/f12e12798e8314f7c074a6656816c048dcc95b7a/models/face_detection_yunet/face_detection_yunet_2023mar.onnx",
+        sha256: Some("8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4"),
+        size_bytes: 232589,
         licence: YUNET_LICENCE,
     },
     recogniser: FaceModelFile {
         role: FaceModelRole::Recogniser,
         name: "AuraFace v1",
         file_name: "glintr100.onnx",
-        source_url: "https://huggingface.co/fal/AuraFace-v1/resolve/main/glintr100.onnx",
-        sha256: None,
-        approximate_bytes: 261_000_000,
+        source_url: "https://huggingface.co/fal/AuraFace-v1/resolve/af6d057c9b0ec4071d4c49c80e3539258798b609/glintr100.onnx",
+        sha256: Some("a7933ea5330113b01c9b60351d8f4c33003f145d8470ac5f0e52ee2effe25c60"),
+        size_bytes: 260694151,
         licence: AURAFACE_LICENCE,
     },
     dimensions: 512,
@@ -186,18 +185,18 @@ const HIGHER_ACCURACY_PACK: FacePack = FacePack {
         role: FaceModelRole::Detector,
         name: "SCRFD 10G",
         file_name: "det_10g.onnx",
-        source_url: "https://huggingface.co/public-data/insightface/resolve/main/models/buffalo_l/det_10g.onnx",
-        sha256: None,
-        approximate_bytes: 16_900_000,
+        source_url: "https://huggingface.co/public-data/insightface/resolve/33c1063c49c785b7652d3fd529f86fa4f149392b/models/buffalo_l/det_10g.onnx",
+        sha256: Some("5838f7fe053675b1c7a08b633df49e7af5495cee0493c7dcf6697200b85b5b91"),
+        size_bytes: 16923827,
         licence: BUFFALO_LICENCE,
     },
     recogniser: FaceModelFile {
         role: FaceModelRole::Recogniser,
         name: "ArcFace w600k_r50",
         file_name: "w600k_r50.onnx",
-        source_url: "https://huggingface.co/public-data/insightface/resolve/main/models/buffalo_l/w600k_r50.onnx",
-        sha256: None,
-        approximate_bytes: 174_400_000,
+        source_url: "https://huggingface.co/public-data/insightface/resolve/33c1063c49c785b7652d3fd529f86fa4f149392b/models/buffalo_l/w600k_r50.onnx",
+        sha256: Some("4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43"),
+        size_bytes: 174383860,
         licence: BUFFALO_LICENCE,
     },
     dimensions: 512,
@@ -510,7 +509,10 @@ impl FacesComponent {
         let expected = file
             .sha256
             .ok_or(FacesComponentError::NotPinned(file.file_name))?;
-        if bytes.len() as u64 > MAX_FACE_MODEL_BYTES || sha256_hex(bytes) != expected {
+        if bytes.len() as u64 > MAX_FACE_MODEL_BYTES
+            || bytes.len() as u64 != file.size_bytes
+            || sha256_hex(bytes) != expected
+        {
             return Err(FacesComponentError::ChecksumMismatch(file.file_name));
         }
         let directory = self.models_root.join(pack.as_str());
@@ -653,12 +655,18 @@ mod tests {
         let higher = FacePack::get(FacePackId::HigherAccuracy);
         assert!(higher.requires_licence_acceptance);
         assert!(higher.recogniser.licence.non_commercial);
-        // Every entry records URL and revision, and is marked as not yet verified.
+        // Every entry records URL, revision, pin and size, and is verified.
         for id in FacePackId::ALL {
             for file in FacePack::get(id).files() {
                 assert!(file.licence.url.starts_with("https://"));
                 assert!(!file.licence.revision.is_empty());
-                assert!(!file.licence.verified);
+                assert!(file.licence.verified);
+                assert!(file.size_bytes > 0 && file.size_bytes <= MAX_FACE_MODEL_BYTES);
+                let sha = file.sha256.expect("pinned");
+                assert!(sha.len() == 64 && sha.bytes().all(|b| b.is_ascii_hexdigit()));
+                // Pinned to a resolved revision, never a moving branch.
+                assert!(!file.source_url.contains("/main/"));
+                assert!(!file.licence.url.contains("/main/"));
                 assert!(file.source_url.starts_with("https://"));
             }
         }
@@ -706,7 +714,9 @@ mod tests {
     fn pinned_catalog(detector: &[u8], recogniser: &[u8]) -> Vec<FacePack> {
         let mut pack = *FacePack::get(FacePackId::Default);
         pack.detector.sha256 = Some(Box::leak(sha256_hex(detector).into_boxed_str()));
+        pack.detector.size_bytes = detector.len() as u64;
         pack.recogniser.sha256 = Some(Box::leak(sha256_hex(recogniser).into_boxed_str()));
+        pack.recogniser.size_bytes = recogniser.len() as u64;
         vec![pack]
     }
 
@@ -744,6 +754,30 @@ mod tests {
         assert!(tampered.installed_models().expect("models").is_none());
         assert!(matches!(
             tampered.finish_install(),
+            Err(FacesComponentError::ChecksumMismatch(_))
+        ));
+    }
+
+    #[test]
+    fn an_unpinned_file_is_refused_and_a_wrong_size_is_not_stored() {
+        let (_directory, component) = component();
+        let mut catalog = pinned_catalog(b"detector-bytes", b"recogniser-bytes");
+        catalog[0].recogniser.sha256 = None;
+        let component = component.with_catalog(catalog);
+        component.enable(FacePackId::Default, None).expect("enable");
+        assert!(matches!(
+            component.pending_files(),
+            Err(FacesComponentError::NotPinned("glintr100.onnx"))
+        ));
+
+        let (_other, sized) = self::component();
+        let mut catalog = pinned_catalog(b"detector-bytes", b"recogniser-bytes");
+        catalog[0].detector.size_bytes += 1;
+        let detector = catalog[0].detector;
+        let sized = sized.with_catalog(catalog);
+        sized.enable(FacePackId::Default, None).expect("enable");
+        assert!(matches!(
+            sized.store_file(&detector, b"detector-bytes"),
             Err(FacesComponentError::ChecksumMismatch(_))
         ));
     }

@@ -14,6 +14,7 @@ pub mod developer_bundle;
 mod developer_onnx;
 pub mod document_summary;
 pub mod embedding;
+pub mod face_models;
 #[cfg(feature = "faces-onnx")]
 pub mod face_onnx;
 #[cfg(feature = "faces")]
@@ -539,6 +540,7 @@ pub struct ManagedWorkerLaunch {
     model: ManagedModel,
     ocrmypdf_executable: Option<PathBuf>,
     ocr_retention_directory: Option<PathBuf>,
+    face_models: Option<face_models::InstalledFaceModelSpec>,
     #[cfg(feature = "gemma-launch")]
     development_cpu_images: bool,
     #[cfg(feature = "gemma-launch")]
@@ -567,6 +569,7 @@ impl ManagedWorkerLaunch {
             model: ManagedModel::Pack(model_pack),
             ocrmypdf_executable: None,
             ocr_retention_directory: None,
+            face_models: None,
             #[cfg(feature = "gemma-launch")]
             development_cpu_images: false,
             #[cfg(feature = "gemma-launch")]
@@ -596,6 +599,7 @@ impl ManagedWorkerLaunch {
             },
             ocrmypdf_executable: None,
             ocr_retention_directory: None,
+            face_models: None,
             development_cpu_images: false,
             forced_cpu: false,
         }
@@ -612,6 +616,15 @@ impl ManagedWorkerLaunch {
     #[must_use]
     pub fn with_ocrmypdf_executable(mut self, executable: Option<PathBuf>) -> Self {
         self.ocrmypdf_executable = sanitize_ocrmypdf_executable(executable);
+        self
+    }
+
+    /// Hands the worker the installed, verified faces pack (task 0427). The worker re-verifies
+    /// each file's SHA-256 and loads the ONNX models lazily on the first face request; `None`
+    /// launches it without face recognition.
+    #[must_use]
+    pub fn with_face_models(mut self, models: Option<face_models::InstalledFaceModelSpec>) -> Self {
+        self.face_models = models;
         self
     }
 
@@ -1340,6 +1353,12 @@ fn validate_managed_launch(
     launch.ocrmypdf_executable = sanitize_ocrmypdf_executable(launch.ocrmypdf_executable);
     launch.ocr_retention_directory =
         sanitize_ocr_retention_directory(launch.ocr_retention_directory);
+    // A stale or relative face pack launches the worker without faces rather than failing it.
+    launch.face_models = launch.face_models.filter(|models| {
+        models.detector.path.is_absolute()
+            && models.recogniser.path.is_absolute()
+            && models.dimensions > 0
+    });
     Ok(launch)
 }
 
@@ -1395,6 +1414,12 @@ fn managed_launch_arguments(launch: &ManagedWorkerLaunch) -> Vec<std::ffi::OsStr
     if let Some(executable) = &launch.ocrmypdf_executable {
         arguments.push(std::ffi::OsString::from("--ocrmypdf-executable"));
         arguments.push(executable.clone().into_os_string());
+    }
+    if let Some(models) = &launch.face_models
+        && let Ok(json) = serde_json::to_string(models)
+    {
+        arguments.push(std::ffi::OsString::from("--faces-models"));
+        arguments.push(json.into());
     }
     arguments
 }
@@ -1681,6 +1706,7 @@ mod developer_connector_tests {
             native_library_directory: native,
             model: ManagedModel::Pack(model),
             ocrmypdf_executable: Some(stale),
+            face_models: None,
             ocr_retention_directory: Some(directory.path().join("removed-retention")),
             #[cfg(feature = "gemma-launch")]
             development_cpu_images: false,
