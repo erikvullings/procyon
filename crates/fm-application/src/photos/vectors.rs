@@ -1335,6 +1335,7 @@ mod tests {
             location: location.clone(),
             sidecar: None,
             modified_at_ms: 0,
+            size_bytes: None,
         }
     }
 

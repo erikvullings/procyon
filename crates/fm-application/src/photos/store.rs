@@ -37,7 +37,7 @@ use super::model::{
 /// Directory of the annotation index below the semantic-data root.
 pub const PHOTO_INDEX_DIRECTORY: &str = "photos";
 const DATABASE_FILE: &str = "annotations.sqlite";
-const SCHEMA_VERSION: i64 = 8;
+const SCHEMA_VERSION: i64 = 9;
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Why the annotation index failed.
@@ -977,6 +977,8 @@ impl PhotoAnnotationStore {
                 "photo_interest",
                 "faces",
                 "written_fields",
+                "photo_sources",
+                "photo_mine",
             ] {
                 tx.execute(
                     &format!("UPDATE {table} SET location = ?2 WHERE location = ?1"),
@@ -1816,6 +1818,7 @@ fn migrate(connection: &Connection) -> Result<(), PhotoStoreError> {
         migrate_to_generated,
         super::faces::store::migrate_to_faces,
         migrate_to_written,
+        super::source_store::migrate_to_sources,
     ];
     let done = usize::try_from(version).unwrap_or(0);
     for step in steps.iter().skip(done) {

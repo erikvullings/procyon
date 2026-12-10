@@ -14,6 +14,9 @@ use fm_transport_dto::{
     PhotoJobStatusDto, PhotoLocationRequestDto, PhotoOrphansPageDto, PhotoOrphansRequestDto,
     PhotoRecordDto, PhotoRecordResponseDto, PhotoRegionDto, PhotoRegionKindDto,
     PhotoRootRequestDto, PhotoSearchHitDto, PhotoSearchRequestDto, PhotoSearchResponseDto,
+    PhotoSourceDto, PhotoSourceEntryDto, PhotoSourceEvidenceDto, PhotoSourceFilterDto,
+    PhotoSourceMarkRequestDto, PhotoSourceMarkResponseDto, PhotoSourcePageDto,
+    PhotoSourceQueryRequestDto, PhotoSourceSelectionDto, PhotoSourceSelectionRequestDto,
     PhotoSourcedTextDto, PhotoStageRunsDto, PhotoStageTimingDto, PhotoTagOriginDto,
     PhotoUnavailableReasonDto, PhotoUnavailableStageDto, StartPhotoJobResponseDto,
 };
@@ -28,8 +31,16 @@ use super::job::{
     PhotoJobOptions, PhotoJobProgress, PhotoJobStatus, StageTiming, UnavailableStage,
 };
 use super::model::{FieldSource, GenerationMethod, PhotoRecord, Sourced};
+use super::source_store::{SourceFilter, SourcedPhoto};
 use super::stage::UnavailableReason;
 use super::vectors::{PhotoVectorError, fuse_photo_hits};
+
+/// Entries of a source query page when the request names no limit.
+const DEFAULT_SOURCE_PAGE: u32 = 100;
+/// Most entries of one source query page.
+const MAX_SOURCE_PAGE: u32 = 500;
+/// Most photos one selection returns; more is reported as truncated.
+const MAX_SOURCE_SELECTION: u64 = 5000;
 
 /// Photos put through the stages and timed when an estimate has no earlier timings.
 const ESTIMATE_SAMPLE: usize = 3;
@@ -129,8 +140,91 @@ impl PhotoCapability {
             // Looking at a photo's details means it matters (task 0433): it is captioned early.
             self.note_interest(std::slice::from_ref(&photo));
         }
-        Ok(PhotoRecordResponseDto {
-            record: record.map(record_dto),
+        let mut record = record.map(record_dto);
+        if let Some(record) = &mut record {
+            record.source = self
+                .store
+                .source_of(&photo)
+                .map_err(|error| {
+                    tracing::warn!(%error, "could not read the source of a photo");
+                    ApplicationError::Internal
+                })?
+                .map(source_entry_dto);
+        }
+        Ok(PhotoRecordResponseDto { record })
+    }
+
+    /// A page of photos by where they came from, newest first, with totals.
+    pub(crate) fn source_page(
+        &self,
+        request: PhotoSourceQueryRequestDto,
+    ) -> Result<PhotoSourcePageDto, ApplicationError> {
+        let limit = u64::from(
+            request
+                .limit
+                .unwrap_or(DEFAULT_SOURCE_PAGE)
+                .clamp(1, MAX_SOURCE_PAGE),
+        );
+        let page = self
+            .store
+            .query_sources(
+                &source_filter(request.filter),
+                self.consent.as_ref(),
+                request.offset,
+                limit,
+            )
+            .map_err(source_failure)?;
+        let shown = u64::try_from(page.photos.len()).unwrap_or(u64::MAX);
+        Ok(PhotoSourcePageDto {
+            has_more: request.offset.saturating_add(shown) < page.total_count,
+            offset: request.offset,
+            total_count: page.total_count,
+            total_size_bytes: page.total_size_bytes,
+            entries: page.photos.into_iter().map(source_entry_dto).collect(),
+        })
+    }
+
+    /// Every photo a source filter matches (bounded), for selecting them all at once.
+    pub(crate) fn source_selection(
+        &self,
+        request: PhotoSourceSelectionRequestDto,
+    ) -> Result<PhotoSourceSelectionDto, ApplicationError> {
+        let page = self
+            .store
+            .query_sources(
+                &source_filter(request.filter),
+                self.consent.as_ref(),
+                0,
+                MAX_SOURCE_SELECTION,
+            )
+            .map_err(source_failure)?;
+        let returned = u64::try_from(page.photos.len()).unwrap_or(u64::MAX);
+        Ok(PhotoSourceSelectionDto {
+            truncated: returned < page.total_count,
+            total_count: page.total_count,
+            total_size_bytes: page.total_size_bytes,
+            locations: page
+                .photos
+                .into_iter()
+                .map(|photo| photo.location.into())
+                .collect(),
+        })
+    }
+
+    /// Marks photos "this is mine", or takes the mark off.
+    pub(crate) fn mark_mine(
+        &self,
+        request: PhotoSourceMarkRequestDto,
+    ) -> Result<PhotoSourceMarkResponseDto, ApplicationError> {
+        let photos: Vec<Location> = request.locations.into_iter().map(Into::into).collect();
+        let changed = if request.mine {
+            self.store.mark_mine(&photos)
+        } else {
+            self.store.unmark_mine(&photos)
+        }
+        .map_err(source_failure)?;
+        Ok(PhotoSourceMarkResponseDto {
+            changed: changed as u64,
         })
     }
 
@@ -429,6 +523,61 @@ fn region_dto(face: Sourced<FaceRegion>) -> PhotoRegionDto {
     }
 }
 
+fn source_failure(error: super::store::PhotoStoreError) -> ApplicationError {
+    tracing::warn!(%error, "photo source query failed");
+    ApplicationError::Internal
+}
+
+fn source_filter(dto: PhotoSourceFilterDto) -> SourceFilter {
+    SourceFilter {
+        sources: dto.sources.into_iter().map(source_of_dto).collect(),
+        folder: dto.folder.map(Into::into),
+        recursive: dto.recursive,
+        from_ms: dto.from_ms,
+        to_ms: dto.to_ms,
+        include_mine: dto.include_mine,
+    }
+}
+
+const fn source_of_dto(source: PhotoSourceDto) -> fm_metadata::PhotoSource {
+    match source {
+        PhotoSourceDto::Camera => fm_metadata::PhotoSource::Camera,
+        PhotoSourceDto::Screenshot => fm_metadata::PhotoSource::Screenshot,
+        PhotoSourceDto::Messaging => fm_metadata::PhotoSource::Messaging,
+        PhotoSourceDto::EditedExported => fm_metadata::PhotoSource::EditedExported,
+        PhotoSourceDto::Unknown => fm_metadata::PhotoSource::Unknown,
+    }
+}
+
+const fn photo_source_dto(source: fm_metadata::PhotoSource) -> PhotoSourceDto {
+    match source {
+        fm_metadata::PhotoSource::Camera => PhotoSourceDto::Camera,
+        fm_metadata::PhotoSource::Screenshot => PhotoSourceDto::Screenshot,
+        fm_metadata::PhotoSource::Messaging => PhotoSourceDto::Messaging,
+        fm_metadata::PhotoSource::EditedExported => PhotoSourceDto::EditedExported,
+        fm_metadata::PhotoSource::Unknown => PhotoSourceDto::Unknown,
+    }
+}
+
+fn source_entry_dto(photo: SourcedPhoto) -> PhotoSourceEntryDto {
+    PhotoSourceEntryDto {
+        location: photo.location.into(),
+        source: photo_source_dto(photo.source),
+        evidence: photo
+            .evidence
+            .into_iter()
+            .map(|evidence| PhotoSourceEvidenceDto {
+                rule: evidence.rule,
+                strong: evidence.strong,
+            })
+            .collect(),
+        rule_version: photo.rule_version,
+        size_bytes: photo.size_bytes,
+        time_ms: photo.time_ms,
+        mine: photo.mine,
+    }
+}
+
 fn record_dto(record: PhotoRecord) -> PhotoRecordDto {
     PhotoRecordDto {
         location: record.location.into(),
@@ -455,6 +604,7 @@ fn record_dto(record: PhotoRecord) -> PhotoRecordDto {
                 method: method_dto(origin.method),
                 from: origin.from.map(Into::into),
             }),
+        source: None,
     }
 }
 

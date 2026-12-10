@@ -193,6 +193,9 @@ import type {
   PhotoJobProgress,
   PhotoOrphansPage,
   PhotoRecord,
+  PhotoSourceFilter,
+  PhotoSourcePage,
+  PhotoSourceSelection,
   PhotoWriteBackOptions,
   PhotoWriteBackPreview,
   PlanKnowledgeSearchRequest,
@@ -319,7 +322,7 @@ import type {
 import { checksumPageFromDto } from '../../models/checksum';
 import { syncPlanItemToDto } from '../../models/comparison';
 import { entryMetadataFromDto, entrySummaryFromDto } from '../../models/entry';
-import { photoHitFromDto } from '../../models/photos';
+import { photoHitFromDto, sourceFilterBody } from '../../models/photos';
 import { directorySnapshotFromDto } from '../../models/snapshot';
 import type { ToolbarLayout } from '../../models/toolbar-layout';
 import type { OrganizerRequest, OrganizerResponse } from '../../models/watched-folders';
@@ -1101,6 +1104,48 @@ export class TauriFileManagerClient implements FileManagerClient {
       signal,
     );
     return response.reset;
+  }
+
+  listPhotosBySource(
+    filter: PhotoSourceFilter,
+    options?: { offset?: number; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<PhotoSourcePage> {
+    return invoke<PhotoSourcePage>(
+      'list_photos_by_source',
+      {
+        request: {
+          filter: sourceFilterBody(filter),
+          offset: options?.offset ?? 0,
+          ...(options?.limit ? { limit: options.limit } : {}),
+        },
+      },
+      signal,
+    );
+  }
+
+  selectPhotosBySource(
+    filter: PhotoSourceFilter,
+    signal?: AbortSignal,
+  ): Promise<PhotoSourceSelection> {
+    return invoke<PhotoSourceSelection>(
+      'select_photos_by_source',
+      { request: { filter: sourceFilterBody(filter) } },
+      signal,
+    );
+  }
+
+  async markPhotosMine(
+    locations: readonly Location[],
+    mine: boolean,
+    signal?: AbortSignal,
+  ): Promise<number> {
+    const response = await invoke<{ changed: number }>(
+      'mark_photos_mine',
+      { request: { locations, mine } },
+      signal,
+    );
+    return response.changed;
   }
 
   getPhotoOrphans(

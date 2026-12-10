@@ -9,7 +9,13 @@ import type { PhotoOrphansPageDto } from '../api/generated/models/photoOrphansPa
 import type { PhotoRecordDto } from '../api/generated/models/photoRecordDto';
 import type { PhotoSearchHitDto } from '../api/generated/models/photoSearchHitDto';
 import type { PhotoSidecarNamingDto } from '../api/generated/models/photoSidecarNamingDto';
+import type { PhotoSourceDto } from '../api/generated/models/photoSourceDto';
 import type { PhotoSourcedTextDto } from '../api/generated/models/photoSourcedTextDto';
+import type { PhotoSourceEntryDto } from '../api/generated/models/photoSourceEntryDto';
+import type { PhotoSourceEvidenceDto } from '../api/generated/models/photoSourceEvidenceDto';
+import type { PhotoSourceFilterDto } from '../api/generated/models/photoSourceFilterDto';
+import type { PhotoSourcePageDto } from '../api/generated/models/photoSourcePageDto';
+import type { PhotoSourceSelectionDto } from '../api/generated/models/photoSourceSelectionDto';
 import type { PhotoTagOriginDto } from '../api/generated/models/photoTagOriginDto';
 import type { PhotoUnavailableStageDto } from '../api/generated/models/photoUnavailableStageDto';
 import type { PhotoWriteBackFieldDto } from '../api/generated/models/photoWriteBackFieldDto';
@@ -35,6 +41,45 @@ export type PhotoUnavailableStage = PhotoUnavailableStageDto;
 export type PhotoExclusionResult = PhotoExclusionResponseDto;
 /** A page of sidecars whose photo is gone (task 0432). Listed, never deleted automatically. */
 export type PhotoOrphansPage = PhotoOrphansPageDto;
+
+/** Where a photo came from (task 0431). */
+export type PhotoSource = PhotoSourceDto;
+/** A rule that decided a photo's source; weak rules count only together. */
+export type PhotoSourceEvidence = PhotoSourceEvidenceDto;
+/** A classified photo with its evidence, size and "this is mine" state. */
+export type PhotoSourceEntry = PhotoSourceEntryDto;
+/** A page of photos by source, with count and total size of everything that matched. */
+export type PhotoSourcePage = PhotoSourcePageDto;
+/** Every photo a source filter matched (bounded), to feed the normal delete operation. */
+export type PhotoSourceSelection = PhotoSourceSelectionDto;
+
+/** What a source query matches (task 0431). */
+export interface PhotoSourceFilter {
+  /** Only these sources; empty or absent means every source. */
+  readonly sources?: readonly PhotoSource[];
+  /** Only photos in this folder. */
+  readonly folder?: Location;
+  /** With a folder: include its subfolders. */
+  readonly recursive?: boolean;
+  /** Only photos at or after this time (ms since the epoch). */
+  readonly fromMs?: number;
+  /** Only photos before this time (ms since the epoch). */
+  readonly toMs?: number;
+  /** Include photos marked "this is mine" (left out by default). */
+  readonly includeMine?: boolean;
+}
+
+/** The wire body of a source filter: absent fields stay absent, arrays are plain copies. */
+export function sourceFilterBody(filter: PhotoSourceFilter): PhotoSourceFilterDto {
+  return {
+    sources: [...(filter.sources ?? [])],
+    ...(filter.folder ? { folder: filter.folder } : {}),
+    recursive: filter.recursive ?? false,
+    ...(filter.fromMs !== undefined ? { fromMs: filter.fromMs } : {}),
+    ...(filter.toMs !== undefined ? { toMs: filter.toMs } : {}),
+    includeMine: filter.includeMine ?? false,
+  };
+}
 
 /** How a generated tag or description was produced (task 0433). */
 export type PhotoGenerationMethod = PhotoGenerationMethodDto;

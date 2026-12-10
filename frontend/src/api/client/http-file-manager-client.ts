@@ -179,6 +179,9 @@ import type {
   PhotoJobProgress,
   PhotoOrphansPage,
   PhotoRecord,
+  PhotoSourceFilter,
+  PhotoSourcePage,
+  PhotoSourceSelection,
   PhotoWriteBackOptions,
   PhotoWriteBackPreview,
   PlanKnowledgeSearchRequest,
@@ -310,7 +313,7 @@ import {
 } from '../../models/checksum';
 import { syncPlanItemToDto } from '../../models/comparison';
 import { entryMetadataFromDto, entrySummaryFromDto } from '../../models/entry';
-import { photoHitFromDto } from '../../models/photos';
+import { photoHitFromDto, sourceFilterBody } from '../../models/photos';
 import { comparisonPageFromDto, syncPlanFromDto } from '../../models/requests';
 import { directorySnapshotFromDto } from '../../models/snapshot';
 import type { ToolbarLayout } from '../../models/toolbar-layout';
@@ -507,8 +510,11 @@ import {
   startPhotoJob as requestPhotoJobStart,
   getPhotoOrphans as requestPhotoOrphansGet,
   getPhotoRecord as requestPhotoRecordGet,
+  listPhotosBySource as requestPhotosBySource,
+  markPhotosMine as requestPhotosMarkMine,
   searchPhotosOfPerson as requestPhotosOfPersonSearch,
   searchPhotos as requestPhotosSearch,
+  selectPhotosBySource as requestPhotosSelectBySource,
   previewPhotoWriteBack as requestPhotoWriteBackPreview,
   startPhotoWriteBack as requestPhotoWriteBackStart,
   disablePlugin as requestPluginDisable,
@@ -1347,6 +1353,49 @@ export class HttpFileManagerClient implements FileManagerClient {
       requestPhotoCaptionsReset({ locations: [...locations] }, init(signal)),
     );
     return data.reset;
+  }
+
+  async listPhotosBySource(
+    filter: PhotoSourceFilter,
+    options?: { offset?: number; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<PhotoSourcePage> {
+    return expectStatus(
+      'listPhotosBySource',
+      200,
+      requestPhotosBySource(
+        {
+          filter: sourceFilterBody(filter),
+          offset: options?.offset ?? 0,
+          ...(options?.limit ? { limit: options.limit } : {}),
+        },
+        init(signal),
+      ),
+    );
+  }
+
+  async selectPhotosBySource(
+    filter: PhotoSourceFilter,
+    signal?: AbortSignal,
+  ): Promise<PhotoSourceSelection> {
+    return expectStatus(
+      'selectPhotosBySource',
+      200,
+      requestPhotosSelectBySource({ filter: sourceFilterBody(filter) }, init(signal)),
+    );
+  }
+
+  async markPhotosMine(
+    locations: readonly Location[],
+    mine: boolean,
+    signal?: AbortSignal,
+  ): Promise<number> {
+    const data = await expectStatus(
+      'markPhotosMine',
+      200,
+      requestPhotosMarkMine({ locations: [...locations], mine }, init(signal)),
+    );
+    return data.changed;
   }
 
   async getPhotoOrphans(

@@ -11,6 +11,9 @@ import type {
   PhotoJobProgress,
   PhotoOrphansPage,
   PhotoRecord,
+  PhotoSourceFilter,
+  PhotoSourcePage,
+  PhotoSourceSelection,
   PhotoWriteBackOptions,
   PhotoWriteBackPreview,
   RejectFacesResult,
@@ -48,6 +51,30 @@ export interface PhotosClient {
    * captions (task 0433). Returns how many photos had a reused caption.
    */
   resetReusedPhotoCaptions(locations: readonly Location[], signal?: AbortSignal): Promise<number>;
+  /**
+   * Photos by where they came from (camera, screenshot, messaging, ...), newest first, with the
+   * count and total size of everything that matched (task 0431). Deleting them is the normal
+   * delete operation on the returned locations.
+   */
+  listPhotosBySource(
+    filter: PhotoSourceFilter,
+    options?: { offset?: number; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<PhotoSourcePage>;
+  /** Every photo a filter matches (bounded), for "select all messaging photos in this folder". */
+  selectPhotosBySource(
+    filter: PhotoSourceFilter,
+    signal?: AbortSignal,
+  ): Promise<PhotoSourceSelection>;
+  /**
+   * Marks photos "this is mine" (a false positive of their source: excluded from that source from
+   * then on) or takes the mark off. Returns how many photos changed.
+   */
+  markPhotosMine(
+    locations: readonly Location[],
+    mine: boolean,
+    signal?: AbortSignal,
+  ): Promise<number>;
   /** Forgets the photo data under a folder; returns how many photos were removed. */
   excludePhotoFolder(location: Location, signal?: AbortSignal): Promise<PhotoExclusionResult>;
   /** Sidecars below a folder whose photo is gone (task 0432). Cleaning up is a normal delete job. */

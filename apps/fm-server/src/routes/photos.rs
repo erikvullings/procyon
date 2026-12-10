@@ -9,7 +9,9 @@ use fm_transport_dto::{
     ApplicationErrorDto, PhotoCaptionResetRequestDto, PhotoCaptionResetResponseDto,
     PhotoEstimateDto, PhotoExclusionResponseDto, PhotoFailuresPageDto, PhotoJobProgressDto,
     PhotoLocationRequestDto, PhotoOrphansPageDto, PhotoOrphansRequestDto, PhotoRecordResponseDto,
-    PhotoRootRequestDto, PhotoSearchRequestDto, PhotoSearchResponseDto, PhotoWriteBackPreviewDto,
+    PhotoRootRequestDto, PhotoSearchRequestDto, PhotoSearchResponseDto, PhotoSourceMarkRequestDto,
+    PhotoSourceMarkResponseDto, PhotoSourcePageDto, PhotoSourceQueryRequestDto,
+    PhotoSourceSelectionDto, PhotoSourceSelectionRequestDto, PhotoWriteBackPreviewDto,
     PhotoWriteBackRequestDto, StartPhotoJobResponseDto, StartPhotoWriteBackResponseDto,
 };
 use serde::Deserialize;
@@ -205,6 +207,87 @@ pub(crate) async fn reset_reused_photo_captions(
     state
         .service
         .reset_reused_photo_captions(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, correlation_id))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/photo-source-queries",
+    operation_id = "listPhotosBySource",
+    request_body = PhotoSourceQueryRequestDto,
+    responses(
+        (status = 200, body = PhotoSourcePageDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn list_photos_by_source(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<PhotoSourceQueryRequestDto>,
+) -> Result<Json<PhotoSourcePageDto>, ApiError> {
+    let correlation_id = extract_request_id(&request_id);
+    if let Some(folder) = &request.filter.folder {
+        require_within_roots(folder, &state.accessible_roots, correlation_id)?;
+    }
+    state
+        .service
+        .photos_by_source(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, correlation_id))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/photo-source-selections",
+    operation_id = "selectPhotosBySource",
+    request_body = PhotoSourceSelectionRequestDto,
+    responses(
+        (status = 200, body = PhotoSourceSelectionDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn select_photos_by_source(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<PhotoSourceSelectionRequestDto>,
+) -> Result<Json<PhotoSourceSelectionDto>, ApiError> {
+    let correlation_id = extract_request_id(&request_id);
+    if let Some(folder) = &request.filter.folder {
+        require_within_roots(folder, &state.accessible_roots, correlation_id)?;
+    }
+    state
+        .service
+        .select_photos_by_source(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, correlation_id))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/photo-source-marks",
+    operation_id = "markPhotosMine",
+    request_body = PhotoSourceMarkRequestDto,
+    responses(
+        (status = 200, body = PhotoSourceMarkResponseDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn mark_photos_mine(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<PhotoSourceMarkRequestDto>,
+) -> Result<Json<PhotoSourceMarkResponseDto>, ApiError> {
+    let correlation_id = extract_request_id(&request_id);
+    for location in &request.locations {
+        require_within_roots(location, &state.accessible_roots, correlation_id)?;
+    }
+    state
+        .service
+        .mark_photos_mine(request)
         .await
         .map(Json)
         .map_err(|error| ApiError::new(error, correlation_id))

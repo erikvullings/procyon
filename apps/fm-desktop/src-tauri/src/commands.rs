@@ -4083,6 +4083,45 @@ pub(crate) async fn get_photo_record(
         .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 
+/// Lists photos by where they came from, newest first, with totals.
+#[tauri::command]
+pub(crate) async fn list_photos_by_source(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoSourceQueryRequestDto,
+) -> Result<fm_transport_dto::PhotoSourcePageDto, ApplicationErrorDto> {
+    state
+        .service
+        .photos_by_source(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Every photo a source filter matches (bounded), for selecting them all.
+#[tauri::command]
+pub(crate) async fn select_photos_by_source(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoSourceSelectionRequestDto,
+) -> Result<fm_transport_dto::PhotoSourceSelectionDto, ApplicationErrorDto> {
+    state
+        .service
+        .select_photos_by_source(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Marks photos "this is mine", or takes the mark off.
+#[tauri::command]
+pub(crate) async fn mark_photos_mine(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoSourceMarkRequestDto,
+) -> Result<fm_transport_dto::PhotoSourceMarkResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .mark_photos_mine(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
 /// Takes reused captions off photos so the next job with captions makes real ones.
 #[tauri::command]
 pub(crate) async fn reset_reused_photo_captions(

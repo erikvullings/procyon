@@ -11,6 +11,7 @@ mod image_summary;
 mod image_tags;
 mod pdf;
 mod photo;
+mod photo_source;
 mod thumbnail;
 mod video;
 mod video_info;
@@ -32,6 +33,11 @@ pub use image_tags::{
 };
 pub use pdf::{SUPPORTED_PDF_EXTENSIONS, generate_pdf_thumbnail, is_supported_pdf_extension};
 pub use photo::{CaptureTime, PhotoInfo, read_photo_info};
+pub use photo_source::{
+    CONTENT_SCORE_THRESHOLD, ContentSignals, Decision, Evidence, ExifSignals, HeaderSignals,
+    PhotoSource, RULE_TABLE_VERSION, SOURCE_HEADER_BYTES, SourceClassification, SourceInputs,
+    Strength, classify_source, read_source_signals, rule_names,
+};
 pub use thumbnail::{
     GeneratedThumbnail, MAX_SOURCE_BYTES, SUPPORTED_IMAGE_EXTENSIONS, ThumbnailError,
     ThumbnailSize, generate_image_preview, generate_image_thumbnail, is_supported_image_extension,

@@ -41,6 +41,18 @@ async fn without_a_library_every_photo_route_reports_a_typed_rejection() {
         ("photo-records", json!({ "location": location })),
         ("photo-exclusions", json!({ "location": location })),
         ("photo-orphans", json!({ "root": location })),
+        (
+            "photo-source-queries",
+            json!({ "filter": { "sources": ["messaging"], "folder": location, "recursive": true } }),
+        ),
+        (
+            "photo-source-selections",
+            json!({ "filter": { "sources": ["messaging"] } }),
+        ),
+        (
+            "photo-source-marks",
+            json!({ "locations": [location], "mine": true }),
+        ),
     ] {
         let response = client
             .post(format!("{base}/api/v1/{path}"))

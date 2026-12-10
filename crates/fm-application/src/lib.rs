@@ -74,6 +74,10 @@ pub use photos::reuse::{
     choose_source,
 };
 pub use photos::scan::is_photo_name;
+pub use photos::source::{
+    ContentSignalSource, SourceEvidence, SourceStage, SourceVerdict, VectorContentSignals,
+};
+pub use photos::source_store::{SOURCE_STAGE, SourceFilter, SourcePage, SourcedPhoto};
 pub use photos::stage::{
     AnnotationStage, EMBEDDED_XMP_HEADER_BYTES, ImportXmpStage, PhotoTarget, StageContext,
     StageError, StageOutput, UnavailableReason,

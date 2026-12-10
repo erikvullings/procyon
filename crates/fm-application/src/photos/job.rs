@@ -978,6 +978,7 @@ async fn process_photo(
         location: photo.location.clone(),
         sidecar: photo.sidecar.clone(),
         modified_at_ms: photo.modified_at_ms,
+        size_bytes: photo.size_bytes,
     };
     let mut ran_any = false;
     let mut failed = false;
@@ -1102,6 +1103,7 @@ async fn run_stage(
                 StageOutput::Xmp(annotations) => context.store.apply_xmp(photo, &annotations),
                 StageOutput::Generated(fields) => context.store.apply_generated(photo, &fields),
                 StageOutput::Tags(tags) => context.store.set_zero_shot_tags(photo, &tags),
+                StageOutput::Source(verdict) => context.store.set_source(photo, &verdict),
                 StageOutput::Reused { description, from } => context
                     .store
                     .apply_reused_description(photo, &description, &from)
@@ -1236,6 +1238,7 @@ async fn run_deferred(
                             location,
                             sidecar,
                             modified_at_ms: 0,
+                            size_bytes: None,
                         },
                     });
                 }

@@ -7593,6 +7593,117 @@
         }
       }
     },
+    "/api/v1/photo-source-marks": {
+      "post": {
+        "operationId": "markPhotosMine",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoSourceMarkRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoSourceMarkResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo-source-queries": {
+      "post": {
+        "operationId": "listPhotosBySource",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoSourceQueryRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoSourcePageDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo-source-selections": {
+      "post": {
+        "operationId": "selectPhotosBySource",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoSourceSelectionRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoSourceSelectionDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/photo-write-back-previews": {
       "post": {
         "operationId": "previewPhotoWriteBack",
@@ -27080,6 +27191,17 @@
             },
             "description": "Names of the people in the image."
           },
+          "source": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PhotoSourceEntryDto",
+                "description": "Where the photo came from, when it is classified (task 0431)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "tagOrigins": {
             "type": "array",
             "items": {
@@ -27254,6 +27376,292 @@
           "photoNameXmp",
           "stemXmp"
         ]
+      },
+      "PhotoSourceDto": {
+        "type": "string",
+        "description": "Where a photo came from (task 0431).",
+        "enum": [
+          "camera",
+          "screenshot",
+          "messaging",
+          "editedExported",
+          "unknown"
+        ]
+      },
+      "PhotoSourceEntryDto": {
+        "type": "object",
+        "description": "A classified photo.",
+        "required": [
+          "location",
+          "source",
+          "evidence",
+          "ruleVersion",
+          "mine"
+        ],
+        "properties": {
+          "evidence": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoSourceEvidenceDto"
+            },
+            "description": "The rules that decided it."
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The photo."
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "The person marked it \"this is mine\" for this source: it is left out of that source's lists."
+          },
+          "ruleVersion": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The version of the rule table that decided it.",
+            "minimum": 0
+          },
+          "sizeBytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "File size in bytes, when known.",
+            "minimum": 0
+          },
+          "source": {
+            "$ref": "#/components/schemas/PhotoSourceDto",
+            "description": "Where it came from."
+          },
+          "timeMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When the photo was taken or last modified, in milliseconds since the epoch."
+          }
+        }
+      },
+      "PhotoSourceEvidenceDto": {
+        "type": "object",
+        "description": "A rule that decided a photo's source.",
+        "required": [
+          "rule",
+          "strong"
+        ],
+        "properties": {
+          "rule": {
+            "type": "string",
+            "description": "The rule's name, such as `name-whatsapp-android`."
+          },
+          "strong": {
+            "type": "boolean",
+            "description": "Whether the rule proves the source alone; weak rules count only together."
+          }
+        }
+      },
+      "PhotoSourceFilterDto": {
+        "type": "object",
+        "description": "Which photos a source query matches.",
+        "properties": {
+          "folder": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LocationDto",
+                "description": "Only photos in this folder."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "fromMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Only photos at or after this time, in milliseconds since the epoch."
+          },
+          "includeMine": {
+            "type": "boolean",
+            "description": "Include photos marked \"this is mine\" (left out by default)."
+          },
+          "recursive": {
+            "type": "boolean",
+            "description": "With a folder: include its subfolders."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoSourceDto"
+            },
+            "description": "Only these sources; empty means every source."
+          },
+          "toMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Only photos before this time, in milliseconds since the epoch."
+          }
+        }
+      },
+      "PhotoSourceMarkRequestDto": {
+        "type": "object",
+        "description": "Marks photos \"this is mine\" (a false positive of their source) or takes the mark off\n(`POST /api/v1/photo-source-marks`).",
+        "required": [
+          "locations",
+          "mine"
+        ],
+        "properties": {
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationDto"
+            },
+            "description": "The photos."
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "`true` marks them, `false` takes the mark off."
+          }
+        }
+      },
+      "PhotoSourceMarkResponseDto": {
+        "type": "object",
+        "description": "How many photos a mark request changed.",
+        "required": [
+          "changed"
+        ],
+        "properties": {
+          "changed": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos whose mark changed (unclassified photos are ignored).",
+            "minimum": 0
+          }
+        }
+      },
+      "PhotoSourcePageDto": {
+        "type": "object",
+        "description": "A page of a source query, with totals over everything that matched.",
+        "required": [
+          "entries",
+          "totalCount",
+          "totalSizeBytes",
+          "offset",
+          "hasMore"
+        ],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoSourceEntryDto"
+            },
+            "description": "The page, newest first."
+          },
+          "hasMore": {
+            "type": "boolean",
+            "description": "Whether more matches follow this page."
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The offset of this page.",
+            "minimum": 0
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos that matched in all.",
+            "minimum": 0
+          },
+          "totalSizeBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Their size in bytes (photos of unknown size count as 0): for the delete confirmation.",
+            "minimum": 0
+          }
+        }
+      },
+      "PhotoSourceQueryRequestDto": {
+        "type": "object",
+        "description": "Lists photos by source, newest first (`POST /api/v1/photo-source-queries`).",
+        "required": [
+          "filter"
+        ],
+        "properties": {
+          "filter": {
+            "$ref": "#/components/schemas/PhotoSourceFilterDto",
+            "description": "What to match."
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Most entries to return; clamped to 1 through 500 (default 100).",
+            "minimum": 0
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Zero-based offset into the matches.",
+            "minimum": 0
+          }
+        }
+      },
+      "PhotoSourceSelectionDto": {
+        "type": "object",
+        "description": "The photos a selection matched: feed them to the normal delete operation.",
+        "required": [
+          "locations",
+          "totalCount",
+          "totalSizeBytes",
+          "truncated"
+        ],
+        "properties": {
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationDto"
+            },
+            "description": "The matching photos (at most 5000), newest first."
+          },
+          "totalCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos that matched in all.",
+            "minimum": 0
+          },
+          "totalSizeBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Their size in bytes.",
+            "minimum": 0
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "More photos matched than `locations` holds."
+          }
+        }
+      },
+      "PhotoSourceSelectionRequestDto": {
+        "type": "object",
+        "description": "Every photo a filter matches, for \"select all messaging photos in this folder\"\n(`POST /api/v1/photo-source-selections`).",
+        "required": [
+          "filter"
+        ],
+        "properties": {
+          "filter": {
+            "$ref": "#/components/schemas/PhotoSourceFilterDto",
+            "description": "What to match."
+          }
+        }
       },
       "PhotoSourcedTextDto": {
         "type": "object",

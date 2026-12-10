@@ -145,6 +145,31 @@ impl FileManagerService {
         self.photo_capability().await?.record(request)
     }
 
+    /// A page of photos by where they came from (camera, screenshot, messaging, ...), newest
+    /// first, with the count and total size of everything that matched (task 0431).
+    pub async fn photos_by_source(
+        &self,
+        request: fm_transport_dto::PhotoSourceQueryRequestDto,
+    ) -> Result<fm_transport_dto::PhotoSourcePageDto, ApplicationError> {
+        self.photo_capability().await?.source_page(request)
+    }
+
+    /// Every photo a source filter matches (bounded), for "select all in this folder".
+    pub async fn select_photos_by_source(
+        &self,
+        request: fm_transport_dto::PhotoSourceSelectionRequestDto,
+    ) -> Result<fm_transport_dto::PhotoSourceSelectionDto, ApplicationError> {
+        self.photo_capability().await?.source_selection(request)
+    }
+
+    /// Marks photos "this is mine" (a false positive of their source), or takes the mark off.
+    pub async fn mark_photos_mine(
+        &self,
+        request: fm_transport_dto::PhotoSourceMarkRequestDto,
+    ) -> Result<fm_transport_dto::PhotoSourceMarkResponseDto, ApplicationError> {
+        self.photo_capability().await?.mark_mine(request)
+    }
+
     /// Takes reused captions off photos so the next job with captions makes real ones.
     pub async fn reset_reused_photo_captions(
         &self,

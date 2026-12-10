@@ -24,6 +24,7 @@ use crate::agent::llm_profiles::LlmProfileService;
 use super::caption::{CaptionStage, LlmCaptionModel, VisionProfileSource};
 use super::faces::{FaceStage, FacesGate, PhotoFaceBackend, PhotoFaceService, SemanticFaceBackend};
 use super::job::{PhotoAnnotationService, PhotoConsent, PhotoJobConfig};
+use super::source::{SourceStage, VectorContentSignals};
 use super::stage::AnnotationStage;
 use super::store::{PHOTO_INDEX_DIRECTORY, PhotoAnnotationStore, PhotoStoreError};
 use super::tags::{CaptionReuseStage, PhotoTagSettingsSource, TagStage};
@@ -81,7 +82,7 @@ pub(crate) struct PhotoCapability {
     pub(crate) vectors: Arc<PhotoVectorService>,
     pub(crate) faces: Arc<PhotoFaceService>,
     pub(crate) providers: Arc<ProviderRegistry>,
-    consent: Arc<LiveConsent>,
+    pub(crate) consent: Arc<LiveConsent>,
     observer: Arc<dyn SemanticExclusionObserver>,
     pub(crate) key: PhotoCapabilityKey,
 }
@@ -151,6 +152,9 @@ impl PhotoCapability {
                 gate,
                 Arc::clone(&faces),
             )),
+            Arc::new(SourceStage::new(Arc::clone(&store)).with_content(Arc::new(
+                VectorContentSignals::new(Arc::clone(&vectors), Arc::clone(&tag_settings)),
+            ))),
             Arc::new(TagStage::new(
                 Arc::clone(&store),
                 Arc::clone(&backend),

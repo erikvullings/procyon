@@ -324,6 +324,9 @@ pub struct PhotoRecordDto {
     /// How a generated description was produced.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description_origin: Option<PhotoDescriptionOriginDto>,
+    /// Where the photo came from, when it is classified (task 0431).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<PhotoSourceEntryDto>,
 }
 
 /// Takes reused captions off photos so a real caption is made for them
@@ -422,4 +425,148 @@ pub struct PhotoOrphansPageDto {
     pub total: u64,
     /// The page.
     pub orphans: Vec<LocationDto>,
+}
+
+/// Where a photo came from (task 0431).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum PhotoSourceDto {
+    /// Taken with a camera or phone camera.
+    Camera,
+    /// A screen capture.
+    Screenshot,
+    /// Received through a messaging app (WhatsApp, Telegram, Signal, ...).
+    Messaging,
+    /// Saved from an editor or an export.
+    EditedExported,
+    /// No telling evidence, or conflicting evidence.
+    Unknown,
+}
+
+/// A rule that decided a photo's source.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoSourceEvidenceDto {
+    /// The rule's name, such as `name-whatsapp-android`.
+    pub rule: String,
+    /// Whether the rule proves the source alone; weak rules count only together.
+    pub strong: bool,
+}
+
+/// A classified photo.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoSourceEntryDto {
+    /// The photo.
+    pub location: LocationDto,
+    /// Where it came from.
+    pub source: PhotoSourceDto,
+    /// The rules that decided it.
+    pub evidence: Vec<PhotoSourceEvidenceDto>,
+    /// The version of the rule table that decided it.
+    pub rule_version: u32,
+    /// File size in bytes, when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size_bytes: Option<u64>,
+    /// When the photo was taken or last modified, in milliseconds since the epoch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub time_ms: Option<i64>,
+    /// The person marked it "this is mine" for this source: it is left out of that source's lists.
+    pub mine: bool,
+}
+
+/// Which photos a source query matches.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoSourceFilterDto {
+    /// Only these sources; empty means every source.
+    #[serde(default)]
+    pub sources: Vec<PhotoSourceDto>,
+    /// Only photos in this folder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub folder: Option<LocationDto>,
+    /// With a folder: include its subfolders.
+    #[serde(default)]
+    pub recursive: bool,
+    /// Only photos at or after this time, in milliseconds since the epoch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_ms: Option<i64>,
+    /// Only photos before this time, in milliseconds since the epoch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_ms: Option<i64>,
+    /// Include photos marked "this is mine" (left out by default).
+    #[serde(default)]
+    pub include_mine: bool,
+}
+
+/// Lists photos by source, newest first (`POST /api/v1/photo-source-queries`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoSourceQueryRequestDto {
+    /// What to match.
+    pub filter: PhotoSourceFilterDto,
+    /// Zero-based offset into the matches.
+    #[serde(default)]
+    pub offset: u64,
+    /// Most entries to return; clamped to 1 through 500 (default 100).
+    #[serde(default)]
+    pub limit: Option<u32>,
+}
+
+/// A page of a source query, with totals over everything that matched.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoSourcePageDto {
+    /// The page, newest first.
+    pub entries: Vec<PhotoSourceEntryDto>,
+    /// Photos that matched in all.
+    pub total_count: u64,
+    /// Their size in bytes (photos of unknown size count as 0): for the delete confirmation.
+    pub total_size_bytes: u64,
+    /// The offset of this page.
+    pub offset: u64,
+    /// Whether more matches follow this page.
+    pub has_more: bool,
+}
+
+/// Every photo a filter matches, for "select all messaging photos in this folder"
+/// (`POST /api/v1/photo-source-selections`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoSourceSelectionRequestDto {
+    /// What to match.
+    pub filter: PhotoSourceFilterDto,
+}
+
+/// The photos a selection matched: feed them to the normal delete operation.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoSourceSelectionDto {
+    /// The matching photos (at most 5000), newest first.
+    pub locations: Vec<LocationDto>,
+    /// Photos that matched in all.
+    pub total_count: u64,
+    /// Their size in bytes.
+    pub total_size_bytes: u64,
+    /// More photos matched than `locations` holds.
+    pub truncated: bool,
+}
+
+/// Marks photos "this is mine" (a false positive of their source) or takes the mark off
+/// (`POST /api/v1/photo-source-marks`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoSourceMarkRequestDto {
+    /// The photos.
+    pub locations: Vec<LocationDto>,
+    /// `true` marks them, `false` takes the mark off.
+    pub mine: bool,
+}
+
+/// How many photos a mark request changed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoSourceMarkResponseDto {
+    /// Photos whose mark changed (unclassified photos are ignored).
+    pub changed: u64,
 }

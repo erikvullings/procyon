@@ -293,6 +293,9 @@ pub use photos::{
     PhotoJobStatusDto, PhotoLocationRequestDto, PhotoOrphansPageDto, PhotoOrphansRequestDto,
     PhotoRecordDto, PhotoRecordResponseDto, PhotoRegionDto, PhotoRegionKindDto,
     PhotoRootRequestDto, PhotoSearchHitDto, PhotoSearchRequestDto, PhotoSearchResponseDto,
+    PhotoSourceDto, PhotoSourceEntryDto, PhotoSourceEvidenceDto, PhotoSourceFilterDto,
+    PhotoSourceMarkRequestDto, PhotoSourceMarkResponseDto, PhotoSourcePageDto,
+    PhotoSourceQueryRequestDto, PhotoSourceSelectionDto, PhotoSourceSelectionRequestDto,
     PhotoSourcedTextDto, PhotoStageRunsDto, PhotoStageTimingDto, PhotoTagOriginDto,
     PhotoUnavailableReasonDto, PhotoUnavailableStageDto, StartPhotoJobResponseDto,
 };

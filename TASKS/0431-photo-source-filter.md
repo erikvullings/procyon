@@ -56,3 +56,80 @@ without a model or a download:
 
 ## Agent Notes
 - 2026-12-09 claude: drafted at the user's request (WhatsApp photos synced to OneDrive).
+- 2026-12-10 claude (piece A: backend; piece B = frontend UI remains, Status stays `open`).
+  **Built.**
+  - *Rule table (pure, `fm-metadata/src/photo_source.rs`, `RULE_TABLE_VERSION = 1`).*
+    `classify_source(&SourceInputs) -> SourceClassification {source, evidence, decision}`;
+    `read_source_signals(header) -> HeaderSignals` (EXIF camera/exposure/GPS/software + displayed
+    size from the first 128 KiB). Sources `camera | screenshot | messaging | edited-exported |
+    unknown`. Name/folder rows are regexes in a `const` table (`RULES`), metadata rows are code in
+    `metadata_evidence`. Strong: `name-whatsapp-android` (`IMG|VID|AUD|PTT|DOC|STK-YYYYMMDD-WA####`),
+    `name-whatsapp-export`, `name-telegram`, `name-signal`, `name-messenger` (`received_`,
+    `FB_IMG_`), `folder-whatsapp`, `folder-messaging-app` (Telegram/Signal/Viber/Messenger/Line),
+    `name-screenshot` (Android `Screenshot_...`, Windows `Screenshot (n)`/`Screenshot YYYY-MM-DD
+    ...`, macOS `Screenshot ... at ...`), `name-screenshot-macos-legacy`, `name-screenshot-localised`
+    (nl/de/fr/es/pt/it/pl), `name-screen-capture`, `folder-screenshots`, `exif-camera-capture`
+    (make/model + exposure or GPS), `software-editor` (Photoshop, Lightroom, GIMP, Snapseed, ...).
+    Weak: `name-ios-png` (`IMG_nnnn.PNG`), `device-screen-size` (phone screen resolutions, no
+    camera EXIF), `name-camera`, `exif-camera-make-model`, `exif-gps`,
+    `exif-stripped-messaging-edge` (JPEG, no camera/exposure/GPS, long edge 1600 or 2560),
+    `messaging-small-file` (stripped JPEG, <= 700 KB and <= 0.2 B/px), `name-edited-suffix`,
+    `content-messaging`/`content-screenshot` (score >= 0.30, unmeasured placeholder like 0433).
+    Decision: one strong source wins; editor beats camera; strong for two sources = `unknown`
+    (`Decision::Conflict`, all evidence listed: a camera photo in `WhatsApp Images` is never offered
+    as messaging); weak alone = `unknown`, two weak for one source decide (`WeakCombined`). The iOS
+    WhatsApp rule is therefore weak+weak (edge + small file); false-positive rate still to measure
+    on a real sample before making it strong.
+  - *Job (`fm-application/src/photos/source.rs`, `source_store.rs`).* `SourceStage` (id
+    `photo-source`, inline, always needed): bounded header read (`read_bounded`, 128 KiB, range
+    read where the provider has one; no download), listing size (`PhotoTarget.size_bytes`,
+    `ListedPhoto.size_bytes`), parent folder name. Only when still not strong: the provider
+    `photo_facet` (Graph: camera, GPS) and the optional content signal
+    (`ContentSignalSource`, `VectorContentSignals` over 0433's `PhotoVectorService::label_scores`,
+    groups messaging + screenshot, best score per group; none without vectors/E5). New
+    `StageOutput::Source(SourceVerdict)`. Stored in `photo_sources` (store schema v9: source,
+    evidence JSON `[{rule, strong}]`, `rule_version`, `size_bytes`); `prepare()` compares the
+    fingerprint `rules-v<N>` through `reset_stage_on_new_fingerprint`, so a new table version
+    re-classifies at the next job; a changed photo re-classifies through the normal stage reset.
+    Wired in `capability.rs` after the embedding stage (before tags).
+  - *Mark.* `photo_mine(location, source)` (own table, so re-classification never drops it):
+    `mark_mine`/`unmark_mine`; applies only while the photo still has the source it was marked
+    for (`SourcedPhoto.mine`); excluded from queries unless `include_mine`. Both tables cascade on
+    photo delete (`forget`, exclusion) and are re-keyed in `relocate` (0432).
+  - *Query.* `PhotoAnnotationStore::query_sources(&SourceFilter, &dyn PhotoConsent, offset, limit)`:
+    sources (empty = all), folder (+ `recursive` via the `ancestors` table), `from_ms`/`to_ms`
+    (listing mtime = `photo_times`, not EXIF date taken), newest first, one pass that also totals
+    count and bytes of everything matched; folders the library does not consent to now are left
+    out of page and totals. Selection = same query with limit 5000 (`truncated` flag).
+  - *Hosts.* DTOs in `fm-transport-dto/src/photos.rs` (`PhotoSourceDto`, `PhotoSourceEntryDto`,
+    `PhotoSourceEvidenceDto`, `PhotoSourceFilterDto`, `PhotoSourceQueryRequestDto`,
+    `PhotoSourcePageDto`, `PhotoSourceSelection{Request,}Dto`, `PhotoSourceMark{Request,Response}Dto`);
+    `PhotoRecordDto.source` (optional). `FileManagerService::{photos_by_source,
+    select_photos_by_source, mark_photos_mine}`. HTTP `POST /api/v1/photo-source-queries`
+    (`listPhotosBySource`), `/photo-source-selections` (`selectPhotosBySource`),
+    `/photo-source-marks` (`markPhotosMine`); Tauri `list_photos_by_source`,
+    `select_photos_by_source`, `mark_photos_mine` (both invoke lists). Client (`PhotosClient`, http,
+    tauri, mock): `listPhotosBySource(filter, {offset, limit}?)`, `selectPhotosBySource(filter)`,
+    `markPhotosMine(locations, mine)`; types `PhotoSource`, `PhotoSourceEntry`, `PhotoSourcePage`,
+    `PhotoSourceSelection`, `PhotoSourceFilter` in `models/photos.ts`. api:export + api:generate run.
+  - *Delete.* No new path: feed `selectPhotosBySource(...).locations` (or the checked entries) to
+    the normal delete/trash operation; 0432 companions follow; confirmation can show `totalCount`
+    and `totalSizeBytes`.
+  **Tests** (`PATH="$HOME/.cargo/bin:$PATH"`): `cargo nextest run -p fm-metadata photo_source` (16:
+  Android/iOS WhatsApp, Telegram, Signal, screenshots Android/iOS/Windows/macOS/localised, stripped
+  vs camera EXIF, editor, conflict, content never overrides, interleaved mixed folder, header
+  signals); `cargo nextest run -p fm-application photos::source` (8: job on a mixed folder with
+  evidence/size/version, unchanged rerun, new rule version re-classifies, content corroborates,
+  filter by source/folder/recursive/date/paging/totals, consent, mark through re-classification +
+  rename + unmark + delete); `cargo nextest run -p fm-server -E 'binary(photo_routes)'`;
+  `pnpm --dir frontend exec vitest run src/api/client/photos-parity.test.ts`.
+  **Seams for piece B.** Filter UI: `listPhotosBySource` pages with thumbnails via `getThumbnail`
+  on `entry.location`; evidence for a "why?" tooltip is `entry.evidence[].rule` (+ `strong`; map
+  rule names to i18n); "select all messaging photos in this folder" = `selectPhotosBySource({
+  sources: ['messaging'], folder, recursive })`; delete = existing confirmed delete operation with
+  `totalCount`/`totalSizeBytes`; false positive = `markPhotosMine(locations, true)`; `entry.mine`
+  is only true with `includeMine`. A photo record's `source` shows in the info panel.
+  **Gaps.** (1) The photo-facet path (Graph camera/GPS when still undecided) has no test against
+  the fake Graph; the stage code path is exercised only for local photos. (2) The date filter uses
+  the listing's modification time, not EXIF/facet date taken. (3) Thresholds (edge/size/content
+  0.30) are unmeasured placeholders. (4) Mark is stored for the source at the time of marking.

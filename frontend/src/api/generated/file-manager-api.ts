@@ -215,6 +215,12 @@ import type {
   PhotoRootRequestDto,
   PhotoSearchRequestDto,
   PhotoSearchResponseDto,
+  PhotoSourceMarkRequestDto,
+  PhotoSourceMarkResponseDto,
+  PhotoSourcePageDto,
+  PhotoSourceQueryRequestDto,
+  PhotoSourceSelectionDto,
+  PhotoSourceSelectionRequestDto,
   PhotoWriteBackPreviewDto,
   PhotoWriteBackRequestDto,
   PlanKnowledgeSearchRequestDto,
@@ -8552,6 +8558,126 @@ export const searchPhotos = async (photoSearchRequestDto: PhotoSearchRequestDto,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(photoSearchRequestDto)
+  }
+);}
+
+
+
+export type markPhotosMineResponse200 = {
+  data: PhotoSourceMarkResponseDto
+  status: 200
+}
+
+export type markPhotosMineResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type markPhotosMineResponseSuccess = (markPhotosMineResponse200) & {
+  headers: Headers;
+};
+export type markPhotosMineResponseError = (markPhotosMineResponse403) & {
+  headers: Headers;
+};
+
+export type markPhotosMineResponse = (markPhotosMineResponseSuccess | markPhotosMineResponseError)
+
+export const getMarkPhotosMineUrl = () => {
+
+
+
+
+  return `/api/v1/photo-source-marks`
+}
+
+export const markPhotosMine = async (photoSourceMarkRequestDto: PhotoSourceMarkRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<markPhotosMineResponse> => {
+
+  return fetchMutator<markPhotosMineResponse>(getMarkPhotosMineUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoSourceMarkRequestDto)
+  }
+);}
+
+
+
+export type listPhotosBySourceResponse200 = {
+  data: PhotoSourcePageDto
+  status: 200
+}
+
+export type listPhotosBySourceResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type listPhotosBySourceResponseSuccess = (listPhotosBySourceResponse200) & {
+  headers: Headers;
+};
+export type listPhotosBySourceResponseError = (listPhotosBySourceResponse403) & {
+  headers: Headers;
+};
+
+export type listPhotosBySourceResponse = (listPhotosBySourceResponseSuccess | listPhotosBySourceResponseError)
+
+export const getListPhotosBySourceUrl = () => {
+
+
+
+
+  return `/api/v1/photo-source-queries`
+}
+
+export const listPhotosBySource = async (photoSourceQueryRequestDto: PhotoSourceQueryRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<listPhotosBySourceResponse> => {
+
+  return fetchMutator<listPhotosBySourceResponse>(getListPhotosBySourceUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoSourceQueryRequestDto)
+  }
+);}
+
+
+
+export type selectPhotosBySourceResponse200 = {
+  data: PhotoSourceSelectionDto
+  status: 200
+}
+
+export type selectPhotosBySourceResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type selectPhotosBySourceResponseSuccess = (selectPhotosBySourceResponse200) & {
+  headers: Headers;
+};
+export type selectPhotosBySourceResponseError = (selectPhotosBySourceResponse403) & {
+  headers: Headers;
+};
+
+export type selectPhotosBySourceResponse = (selectPhotosBySourceResponseSuccess | selectPhotosBySourceResponseError)
+
+export const getSelectPhotosBySourceUrl = () => {
+
+
+
+
+  return `/api/v1/photo-source-selections`
+}
+
+export const selectPhotosBySource = async (photoSourceSelectionRequestDto: PhotoSourceSelectionRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<selectPhotosBySourceResponse> => {
+
+  return fetchMutator<selectPhotosBySourceResponse>(getSelectPhotosBySourceUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoSourceSelectionRequestDto)
   }
 );}
 

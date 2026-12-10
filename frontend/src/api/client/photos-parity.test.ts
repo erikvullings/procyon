@@ -17,6 +17,9 @@ const requests = vi.hoisted(() => ({
   companions: vi.fn(),
   writeBackPreview: vi.fn(),
   writeBackStart: vi.fn(),
+  bySource: vi.fn(),
+  selectBySource: vi.fn(),
+  markMine: vi.fn(),
 }));
 vi.mock('@tauri-apps/api/core', () => ({
   Channel: class {
@@ -44,6 +47,9 @@ vi.mock('../generated/file-manager-api', async (importOriginal) => ({
   getOperationCompanions: (...args: unknown[]) => requests.companions(...args),
   previewPhotoWriteBack: (...args: unknown[]) => requests.writeBackPreview(...args),
   startPhotoWriteBack: (...args: unknown[]) => requests.writeBackStart(...args),
+  listPhotosBySource: (...args: unknown[]) => requests.bySource(...args),
+  selectPhotosBySource: (...args: unknown[]) => requests.selectBySource(...args),
+  markPhotosMine: (...args: unknown[]) => requests.markMine(...args),
 }));
 
 import { HttpFileManagerClient } from './http-file-manager-client';
@@ -238,5 +244,76 @@ describe('photo client parity', () => {
     ]);
     const mock = new MockFileManagerClient({ latencyMs: 0 });
     expect(await mock.getOperationCompanions('trash', [photo])).toEqual(body);
+  });
+
+  it('lists, selects and marks photos by source with the same bodies on both adapters', async () => {
+    const filter = { sources: ['messaging' as const], folder: root, recursive: true };
+    const body = {
+      filter: {
+        sources: ['messaging'],
+        folder: root,
+        recursive: true,
+        includeMine: false,
+      },
+    };
+    const page = { entries: [], totalCount: 0, totalSizeBytes: 0, offset: 5, hasMore: false };
+    requests.bySource.mockResolvedValue(ok(200, page));
+    tauriInvoke.mockResolvedValue(page);
+    expect(
+      await new HttpFileManagerClient().listPhotosBySource(filter, { offset: 5, limit: 10 }),
+    ).toEqual(page);
+    expect(
+      await new TauriFileManagerClient().listPhotosBySource(filter, { offset: 5, limit: 10 }),
+    ).toEqual(page);
+    expect(requests.bySource.mock.calls[0]?.[0]).toEqual({ ...body, offset: 5, limit: 10 });
+    expect(tauriInvoke.mock.calls[0]?.slice(0, 2)).toEqual([
+      'list_photos_by_source',
+      { request: { ...body, offset: 5, limit: 10 } },
+    ]);
+
+    tauriInvoke.mockReset();
+    const selection = { locations: [root], totalCount: 1, totalSizeBytes: 9, truncated: false };
+    requests.selectBySource.mockResolvedValue(ok(200, selection));
+    tauriInvoke.mockResolvedValue(selection);
+    expect(await new HttpFileManagerClient().selectPhotosBySource(filter)).toEqual(selection);
+    expect(await new TauriFileManagerClient().selectPhotosBySource(filter)).toEqual(selection);
+    expect(requests.selectBySource.mock.calls[0]?.[0]).toEqual(body);
+    expect(tauriInvoke.mock.calls[0]?.slice(0, 2)).toEqual([
+      'select_photos_by_source',
+      { request: body },
+    ]);
+
+    tauriInvoke.mockReset();
+    requests.markMine.mockResolvedValue(ok(200, { changed: 2 }));
+    tauriInvoke.mockResolvedValue({ changed: 2 });
+    expect(await new HttpFileManagerClient().markPhotosMine([root], true)).toBe(2);
+    expect(await new TauriFileManagerClient().markPhotosMine([root], true)).toBe(2);
+    expect(requests.markMine.mock.calls[0]?.[0]).toEqual({ locations: [root], mine: true });
+    expect(tauriInvoke.mock.calls[0]?.slice(0, 2)).toEqual([
+      'mark_photos_mine',
+      { request: { locations: [root], mine: true } },
+    ]);
+  });
+
+  it('serves the same source shapes from the mock, and "mine" leaves a photo out', async () => {
+    const mock = new MockFileManagerClient({ latencyMs: 0 });
+    const filter = { sources: ['messaging' as const], folder: root };
+    const page = await mock.listPhotosBySource(filter, { limit: 2 });
+    expect(page.entries).toHaveLength(2);
+    expect(page.hasMore).toBe(true);
+    expect(page.entries.every((entry) => entry.source === 'messaging')).toBe(true);
+    const times = page.entries.map((entry) => entry.timeMs ?? 0);
+    expect(times).toEqual([...times].sort((a, b) => b - a));
+    const everything = await mock.selectPhotosBySource(filter);
+    expect(everything.totalCount).toBe(page.totalCount);
+    const first = everything.locations[0];
+    expect(first).toBeDefined();
+    if (!first) return;
+    expect(await mock.markPhotosMine([first], true)).toBe(1);
+    expect((await mock.selectPhotosBySource(filter)).totalCount).toBe(everything.totalCount - 1);
+    expect((await mock.listPhotosBySource({ ...filter, includeMine: true })).totalCount).toBe(
+      everything.totalCount,
+    );
+    expect(await mock.markPhotosMine([first], false)).toBe(1);
   });
 });

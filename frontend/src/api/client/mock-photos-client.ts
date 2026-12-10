@@ -14,6 +14,11 @@ import type {
   PhotoJobProgress,
   PhotoOrphansPage,
   PhotoRecord,
+  PhotoSource,
+  PhotoSourceEntry,
+  PhotoSourceFilter,
+  PhotoSourcePage,
+  PhotoSourceSelection,
   PhotoWriteBackOptions,
   PhotoWriteBackPhoto,
   PhotoWriteBackPreview,
@@ -27,6 +32,34 @@ import type { PhotoJobOptions, PhotosClient } from './photos-client';
 
 const MOCK_PHOTOS = 24;
 const POLLS_TO_FINISH = 3;
+
+const MOCK_SOURCES: readonly PhotoSource[] = [
+  'messaging',
+  'camera',
+  'screenshot',
+  'messaging',
+  'unknown',
+  'editedExported',
+];
+const MOCK_DAY_MS = 86_400_000;
+const MOCK_NEWEST_MS = Date.UTC(2023, 4, 4);
+
+function mockSourceEntries(folder: Location): PhotoSourceEntry[] {
+  const base = folder.uri.replace(/\/$/, '');
+  return Array.from({ length: MOCK_PHOTOS }, (_, index) => {
+    const source = MOCK_SOURCES[index % MOCK_SOURCES.length] ?? 'unknown';
+    return {
+      location: { providerId: folder.providerId, uri: `${base}/mock-${index}.jpg` },
+      source,
+      evidence:
+        source === 'unknown' ? [] : [{ rule: `mock-${source}-rule`, strong: index % 2 === 0 }],
+      ruleVersion: 1,
+      sizeBytes: 100_000 + index * 1000,
+      timeMs: MOCK_NEWEST_MS - index * MOCK_DAY_MS,
+      mine: false,
+    };
+  });
+}
 
 interface MockPhotoJob {
   readonly root: Location;
@@ -223,6 +256,77 @@ export class MockPhotosClient implements PhotosClient {
 
   resetReusedPhotoCaptions(locations: readonly Location[], signal?: AbortSignal): Promise<number> {
     return this.ctx.perform('resetReusedPhotoCaptions', signal, () => locations.length);
+  }
+
+  /** The mock's "this is mine" marks, by location uri. */
+  private readonly mine = new Set<string>();
+
+  private matchingSources(filter: PhotoSourceFilter): PhotoSourceEntry[] {
+    const folder = filter.folder ?? { providerId: 'local', uri: 'file:///mock/photos' };
+    return mockSourceEntries(folder)
+      .map((entry) => ({ ...entry, mine: this.mine.has(entry.location.uri) }))
+      .filter(
+        (entry) =>
+          (!filter.sources?.length || filter.sources.includes(entry.source)) &&
+          (filter.includeMine || !entry.mine) &&
+          (filter.fromMs === undefined || (entry.timeMs ?? 0) >= filter.fromMs) &&
+          (filter.toMs === undefined || (entry.timeMs ?? 0) < filter.toMs),
+      );
+  }
+
+  listPhotosBySource(
+    filter: PhotoSourceFilter,
+    options?: { offset?: number; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<PhotoSourcePage> {
+    return this.ctx.perform('listPhotosBySource', signal, () => {
+      const matches = this.matchingSources(filter);
+      const offset = options?.offset ?? 0;
+      const entries = matches.slice(offset, offset + (options?.limit ?? 100));
+      return {
+        entries,
+        totalCount: matches.length,
+        totalSizeBytes: matches.reduce((sum, entry) => sum + (entry.sizeBytes ?? 0), 0),
+        offset,
+        hasMore: offset + entries.length < matches.length,
+      };
+    });
+  }
+
+  selectPhotosBySource(
+    filter: PhotoSourceFilter,
+    signal?: AbortSignal,
+  ): Promise<PhotoSourceSelection> {
+    return this.ctx.perform('selectPhotosBySource', signal, () => {
+      const matches = this.matchingSources(filter);
+      return {
+        locations: matches.map((entry) => entry.location),
+        totalCount: matches.length,
+        totalSizeBytes: matches.reduce((sum, entry) => sum + (entry.sizeBytes ?? 0), 0),
+        truncated: false,
+      };
+    });
+  }
+
+  markPhotosMine(
+    locations: readonly Location[],
+    mine: boolean,
+    signal?: AbortSignal,
+  ): Promise<number> {
+    return this.ctx.perform('markPhotosMine', signal, () => {
+      let changed = 0;
+      for (const location of locations) {
+        if (mine !== this.mine.has(location.uri)) {
+          changed += 1;
+        }
+        if (mine) {
+          this.mine.add(location.uri);
+        } else {
+          this.mine.delete(location.uri);
+        }
+      }
+      return changed;
+    });
   }
 
   getPhotoOrphans(

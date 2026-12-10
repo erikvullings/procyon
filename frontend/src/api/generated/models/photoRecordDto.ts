@@ -6,6 +6,7 @@ import type { LocationDto } from './locationDto.ts';
 import type { PhotoDescriptionOriginDto } from './photoDescriptionOriginDto.ts';
 import type { PhotoRegionDto } from './photoRegionDto.ts';
 import type { PhotoSourcedTextDto } from './photoSourcedTextDto.ts';
+import type { PhotoSourceEntryDto } from './photoSourceEntryDto.ts';
 import type { PhotoTagOriginDto } from './photoTagOriginDto.ts';
 
 /**
@@ -22,6 +23,7 @@ export interface PhotoRecordDto {
   location: LocationDto;
   /** Names of the people in the image. */
   persons: PhotoSourcedTextDto[];
+  source?: PhotoSourceEntryDto | null;
   /** Method and score of the zero-shot tags among `tags`. */
   tagOrigins?: PhotoTagOriginDto[];
   /** Keywords. */

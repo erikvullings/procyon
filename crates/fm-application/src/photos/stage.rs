@@ -80,6 +80,8 @@ pub struct PhotoTarget {
     pub sidecar: Option<Location>,
     /// The photo's modification time in milliseconds since the epoch; 0 when unknown.
     pub modified_at_ms: i64,
+    /// The file size the listing showed, when it had one.
+    pub size_bytes: Option<u64>,
 }
 
 /// What a stage may use.
@@ -108,6 +110,8 @@ pub enum StageOutput {
     /// Zero-shot tags with their scores (task 0433); replaces the photo's earlier ones and is
     /// stored beside, never over, XMP tags.
     Tags(Vec<TagScore>),
+    /// Where the photo came from (task 0431).
+    Source(super::source::SourceVerdict),
     /// A description copied from the near-duplicate photo `from` (task 0433).
     Reused {
         /// The copied description.

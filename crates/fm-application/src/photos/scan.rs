@@ -40,6 +40,8 @@ pub(crate) struct ListedPhoto {
     pub key: PhotoChangeKey,
     /// Modification time in milliseconds since the epoch; 0 when the listing has none.
     pub modified_at_ms: i64,
+    /// Size in bytes, when the listing has one.
+    pub size_bytes: Option<u64>,
 }
 
 /// Matches photos with sidecars in the whole listing of one folder. `revisions` are the
@@ -78,6 +80,7 @@ pub(crate) fn match_photos(
                 },
                 sidecar: sidecar.map(|sidecar| sidecar.location.clone()),
                 modified_at_ms: entry.modified_at.map_or(0, |time| time.timestamp_millis()),
+                size_bytes: entry.size,
             }
         })
         .collect();

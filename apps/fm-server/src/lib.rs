@@ -36,6 +36,16 @@ use utoipa_swagger_ui::SwaggerUi;
 use config::ServerConfig;
 use state::AppState;
 
+/// The photo source filter routes (task 0431), built apart for the same reason.
+fn photo_source_router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(routes::photos::list_photos_by_source))
+        .routes(utoipa_axum::routes!(
+            routes::photos::select_photos_by_source
+        ))
+        .routes(utoipa_axum::routes!(routes::photos::mark_photos_mine))
+}
+
 /// The face recognition routes (task 0427), built apart so `api_router`'s stack frame stays small
 /// enough for a debug-build test thread.
 fn faces_router() -> OpenApiRouter<AppState> {
@@ -316,6 +326,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         ))
         .routes(utoipa_axum::routes!(routes::photos::search_photos))
         .merge(faces_router())
+        .merge(photo_source_router())
         .routes(utoipa_axum::routes!(
             routes::folder_views::forget_folder_view
         ))

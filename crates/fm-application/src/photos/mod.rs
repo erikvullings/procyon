@@ -13,6 +13,8 @@ pub(crate) mod model;
 pub(crate) mod reduced;
 pub(crate) mod reuse;
 pub(crate) mod scan;
+pub(crate) mod source;
+pub(crate) mod source_store;
 pub(crate) mod stage;
 pub(crate) mod store;
 pub(crate) mod tags;
@@ -22,6 +24,8 @@ pub(crate) mod write_back_executor;
 
 #[cfg(test)]
 mod caption_tests;
+#[cfg(test)]
+mod source_tests;
 #[cfg(test)]
 mod tag_tests;
 #[cfg(test)]

@@ -241,6 +241,7 @@ async fn sample_stages(
             location: photo.location.clone(),
             sidecar: photo.sidecar.clone(),
             modified_at_ms: photo.modified_at_ms,
+            size_bytes: photo.size_bytes,
         };
         let record = context
             .store
