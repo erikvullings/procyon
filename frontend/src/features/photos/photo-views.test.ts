@@ -196,4 +196,54 @@ describe('photo search panel', () => {
     expect(root.querySelector('[role="alert"]')).not.toBeNull();
     expect(root.querySelector('.fm-photo-hit')).toBeNull();
   });
+
+  it('searches photos of a person and opens the clicked photo', async () => {
+    const client = new MockFileManagerClient({ latencyMs: 0 });
+    await client.enableFaces({ pack: 'default' });
+    await client.installFaces();
+    await client.nameFaceCluster(1, 'Anna');
+    const ofPerson = vi.spyOn(client, 'searchPhotosOfPerson');
+    const byDescription = vi.spyOn(client, 'searchPhotos');
+    const onOpen = vi.fn();
+    const root = mount(() => m(PhotoSearchPanel, { client, onOpen }));
+    root.querySelector<HTMLButtonElement>('.fm-photo-search__mode-person')?.click();
+    await flush();
+    m.redraw.sync();
+    const input = root.querySelector('input') as HTMLInputElement;
+    input.value = 'Anna';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await flush();
+    m.redraw.sync();
+    expect(ofPerson).toHaveBeenCalledWith('Anna', 60);
+    expect(byDescription).not.toHaveBeenCalled();
+    const hits = root.querySelectorAll('.fm-photo-hit__button');
+    expect(hits).toHaveLength(2);
+    (hits[0] as HTMLButtonElement).click();
+    expect(onOpen).toHaveBeenCalledWith({ providerId: 'mock', uri: 'mock:///photos/mock-1.jpg' });
+  });
+
+  it('explains that people search needs face recognition when it is off', async () => {
+    const client = new MockFileManagerClient({ latencyMs: 0 });
+    const root = mount(() => m(PhotoSearchPanel, { client }));
+    root.querySelector<HTMLButtonElement>('.fm-photo-search__mode-person')?.click();
+    await flush();
+    m.redraw.sync();
+    expect(root.querySelector('.fm-photo-search__faces-unavailable')?.textContent).toContain(
+      'Face recognition',
+    );
+  });
+
+  it('badges names that come from faces apart from XMP names', () => {
+    const record: PhotoRecord = {
+      persons: [
+        { value: 'Bo', source: 'xmp' },
+        { value: 'Anna', source: 'generated' },
+      ],
+      tags: [],
+    } as unknown as PhotoRecord;
+    const root = mount(() => m(PhotoRecordView, { record }));
+    const badges = [...root.querySelectorAll('.fm-photo-source')].map((node) => node.textContent);
+    expect(badges).toEqual(['XMP', 'Faces']);
+  });
 });

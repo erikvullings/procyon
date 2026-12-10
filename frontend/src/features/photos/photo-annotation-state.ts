@@ -50,11 +50,17 @@ export const INITIAL_PHOTO_ANNOTATION_STATE: PhotoAnnotationState = {
 /** The i18n key of the explanation for an unavailable stage's reason code. */
 export function unavailableReasonKey(
   stage: PhotoUnavailableStage,
-): 'needsGemmaImageLibrary' | 'needsVisionModel' | 'remoteModelNeedsConsent' | 'otherReason' {
+):
+  | 'needsGemmaImageLibrary'
+  | 'needsVisionModel'
+  | 'remoteModelNeedsConsent'
+  | 'facesUnavailable'
+  | 'otherReason' {
   switch (stage.reason) {
     case 'needsGemmaImageLibrary':
     case 'needsVisionModel':
     case 'remoteModelNeedsConsent':
+    case 'facesUnavailable':
       return stage.reason;
     default:
       return 'otherReason';

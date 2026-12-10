@@ -40,6 +40,7 @@ import { NotesSettingsSection } from '../notes/notes-settings';
 import { type ToolbarLayoutDraft, ToolbarLayoutEditor } from './toolbar-layout-editor';
 import './settings-files.css';
 import { tickBox } from '../../components/tick-box';
+import { FacesManagement } from '../photos/faces-view';
 import { PluginManagement } from '../plugin-management/plugin-management';
 import type { SelectionPlatform } from '../selection/keybindings';
 import { AgentLessonsPanel } from './agent-lessons-panel';
@@ -1433,6 +1434,10 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                             semanticOcrEnabled = status.enabled;
                           },
                         }),
+                      ]),
+                      m('details.fm-settings-semantic-tools', [
+                        m('summary', t('faces', 'title')),
+                        m(FacesManagement, { client: current.client }),
                       ]),
                       m('details.fm-settings-semantic-tools', [
                         m('summary', t('semanticVocabulary', 'title')),

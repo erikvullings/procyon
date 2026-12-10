@@ -4,9 +4,12 @@ import type { WorkspaceClient } from '../../api/client/workspace-client';
 import { errorText, t } from '../../i18n';
 import type { Location, PhotoHit } from '../../models';
 import { thumbnailMimeType } from '../../utilities/image-mime';
+import { facesReady } from './faces-controller';
 
 export interface PhotoSearchPanelAttrs {
-  readonly client: Pick<PhotosClient, 'searchPhotos'> & Pick<WorkspaceClient, 'getThumbnail'>;
+  readonly client: Pick<PhotosClient, 'searchPhotos'> &
+    Partial<Pick<PhotosClient, 'searchPhotosOfPerson' | 'getFacesComponent'>> &
+    Pick<WorkspaceClient, 'getThumbnail'>;
   /** Opens a photo in the active pane. */
   readonly onOpen?: (location: Location) => void;
 }
@@ -68,6 +71,29 @@ export const PhotoSearchPanel: FactoryComponent<PhotoSearchPanelAttrs> = () => {
   let error: string | undefined;
   let busy = false;
   let generation = 0;
+  let mode: 'description' | 'person' = 'description';
+  /** Whether faces are turned on and installed; unknown until the person asks for a person. */
+  let facesAvailable: boolean | undefined;
+
+  function setMode(next: 'description' | 'person', attrs: PhotoSearchPanelAttrs): void {
+    if (next === mode) return;
+    mode = next;
+    generation += 1;
+    busy = false;
+    hits = undefined;
+    error = undefined;
+    if (next === 'person' && attrs.client.getFacesComponent !== undefined) {
+      void attrs.client
+        .getFacesComponent()
+        .then((status) => {
+          facesAvailable = facesReady(status);
+        })
+        .catch(() => {
+          facesAvailable = false;
+        })
+        .finally(() => m.redraw());
+    }
+  }
 
   async function run(attrs: PhotoSearchPanelAttrs): Promise<void> {
     if (query.trim().length === 0 || busy) return;
@@ -76,7 +102,10 @@ export const PhotoSearchPanel: FactoryComponent<PhotoSearchPanelAttrs> = () => {
     busy = true;
     error = undefined;
     try {
-      const found = await attrs.client.searchPhotos(query.trim(), RESULT_LIMIT);
+      const found =
+        mode === 'person' && attrs.client.searchPhotosOfPerson !== undefined
+          ? await attrs.client.searchPhotosOfPerson(query.trim(), RESULT_LIMIT)
+          : await attrs.client.searchPhotos(query.trim(), RESULT_LIMIT);
       if (token === generation) hits = found;
     } catch (cause: unknown) {
       if (token === generation) {
@@ -95,11 +124,40 @@ export const PhotoSearchPanel: FactoryComponent<PhotoSearchPanelAttrs> = () => {
     },
     view: ({ attrs }) =>
       m('section.fm-photo-search', { 'aria-label': t('photoAnnotation', 'photos') }, [
+        attrs.client.searchPhotosOfPerson === undefined
+          ? undefined
+          : m('.fm-photo-search__modes', { role: 'group' }, [
+              m(
+                'button.btn-flat.fm-photo-search__mode-description',
+                {
+                  type: 'button',
+                  'aria-pressed': String(mode === 'description'),
+                  onclick: () => setMode('description', attrs),
+                },
+                t('photoAnnotation', 'photosHint'),
+              ),
+              m(
+                'button.btn-flat.fm-photo-search__mode-person',
+                {
+                  type: 'button',
+                  'aria-pressed': String(mode === 'person'),
+                  onclick: () => setMode('person', attrs),
+                },
+                t('photoAnnotation', 'searchByPerson'),
+              ),
+            ]),
+        mode === 'person' && facesAvailable === false
+          ? m('p.fm-photo-search__faces-unavailable', { role: 'status' }, [
+              t('photoAnnotation', 'facesUnavailable'),
+              ' ',
+              t('faces', 'unavailable'),
+            ])
+          : undefined,
         m('input.fm-photo-search__input', {
           type: 'search',
           value: query,
-          placeholder: t('photoAnnotation', 'photosHint'),
-          'aria-label': t('photoAnnotation', 'photosHint'),
+          placeholder: t('photoAnnotation', mode === 'person' ? 'personHint' : 'photosHint'),
+          'aria-label': t('photoAnnotation', mode === 'person' ? 'personHint' : 'photosHint'),
           oninput: (event: InputEvent) => {
             query = (event.currentTarget as HTMLInputElement).value;
           },

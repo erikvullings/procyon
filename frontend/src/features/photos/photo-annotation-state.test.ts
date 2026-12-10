@@ -34,6 +34,9 @@ describe('photo annotation state', () => {
     expect(key('remoteModelNeedsConsent')).toBe('remoteModelNeedsConsent');
     expect(key('needsGemmaImageLibrary')).toBe('needsGemmaImageLibrary');
     expect(key('other')).toBe('otherReason');
+    expect(unavailableReasonKey({ stage: 'faces', reason: 'facesUnavailable' })).toBe(
+      'facesUnavailable',
+    );
   });
 
   it('formats durations', () => {

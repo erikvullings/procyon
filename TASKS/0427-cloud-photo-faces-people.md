@@ -88,3 +88,18 @@ Face embeddings are biometric data and stay local. Names imported from XMP (MWG 
     re-signed Gemma candidate.
   - Tests: `cargo nextest run -p fm-application photos::faces`, `-p fm-semantic-components`,
     `-p fm-semantic-worker --features zvec,faces face_`, frontend `faces-parity.test.ts`.
+- 2026-12-10 claude (piece B): frontend done; Status stays `open` (see gaps).
+  - UI: `features/photos/faces-view.ts` (`FacesManagement`, in Settings > Semantic tools > "Face recognition"): status, opt-in
+    with biometric/local-only text, pack choice, licence link + accept checkbox gating `higherAccuracy`, download, `NotPinned`
+    ("cannot be downloaded in this version yet", also from `installable: false`), removal confirm. People screen: virtualised
+    cluster list (`calculateVisibleWindow`), sample crops via `FaceCropCache` (object URLs revoked off-screen/on remove), counts,
+    unnamed state, suggestions only applied on click, name (detail view), merge (first ticked keeps its name), split, reject faces/cluster.
+    State in `faces-controller.ts` (patch + client calls, re-reads clusters after each edit).
+  - Search: `PhotoSearchPanel` gets a "Photos with…" mode (`searchPhotosOfPerson`); `FacesUnavailable` notice when faces are off.
+    Record view: person badges from faces read "Faces" (title explains), XMP stays "XMP". `unavailableReasonKey` handles `facesUnavailable`.
+  - i18n: `faces` namespace + 5 `photoAnnotation` keys in all 8 locales (+ 3 loanword allowlist entries). Mock pack `installable` now true.
+  - Tests: `faces-view.test.ts`, `photo-views.test.ts`, `photo-annotation-state.test.ts`; full vitest 4541 green; tsc + biome clean.
+  - Gaps keeping this `open`: piece A's (ONNX engines untested on real models; sha256 pins missing so install is refused in
+    real hosts; licences `verified: false`; worker not wired to the installed pack; no accuracy measurements; no signed catalog).
+    Frontend: cluster detail shows only `sampleFaceIds` (no API lists all faces of a cluster), so split/reject faces act on those;
+    no browser/Tauri visual check done (only jsdom + mock client).

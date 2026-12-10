@@ -36,7 +36,7 @@ function mockPack(id: FacePack, licensed: boolean): FacePackInfo {
     id,
     label: licensed ? 'Higher accuracy (buffalo_l)' : 'Default (YuNet + AuraFace)',
     requiresLicenceAcceptance: licensed,
-    installable: false,
+    installable: true,
     files: [],
   };
 }

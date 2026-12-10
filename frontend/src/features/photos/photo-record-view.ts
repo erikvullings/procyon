@@ -24,7 +24,15 @@ export function tagTitle(record: PhotoRecord, value: string): string | undefined
     : `${method} · ${t('photoAnnotation', 'photoScore', { score: origin.score.toFixed(2) })}`;
 }
 
-function badge(source: PhotoSourcedText['source']) {
+/** Names of people come from XMP or from a face group the person named; never from a model. */
+function badge(source: PhotoSourcedText['source'], fromFaces = false) {
+  if (fromFaces && source === 'generated') {
+    return m(
+      'span.fm-photo-source.is-generated.is-faces',
+      { title: t('photoAnnotation', 'facesProvenance') },
+      t('photoAnnotation', 'sourceFaces'),
+    );
+  }
   return m(
     `span.fm-photo-source.is-${source}`,
     t('photoAnnotation', source === 'xmp' ? 'sourceXmp' : 'sourceGenerated'),
@@ -35,6 +43,7 @@ function sourcedList(
   label: string,
   items: readonly PhotoSourcedText[],
   titleOf?: (value: string) => string | undefined,
+  fromFaces = false,
 ) {
   if (items.length === 0) return undefined;
   return m('.fm-photo-record__field', [
@@ -50,7 +59,7 @@ function sourcedList(
               ? { title: titleOf(item.value) }
               : {}),
           },
-          [item.value, ' ', badge(item.source)],
+          [item.value, ' ', badge(item.source, fromFaces)],
         ),
       ),
     ),
@@ -100,7 +109,7 @@ export const PhotoRecordView: FactoryComponent<PhotoRecordViewAttrs> = () => ({
       sourcedList(t('photoAnnotation', 'recordTags'), record.tags, (value) =>
         tagTitle(record, value),
       ),
-      sourcedList(t('photoAnnotation', 'recordPersons'), record.persons),
+      sourcedList(t('photoAnnotation', 'recordPersons'), record.persons, undefined, true),
     ]),
 });
 

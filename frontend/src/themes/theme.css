@@ -7637,3 +7637,88 @@ button.fm-activity-count {
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
+
+/* Face recognition and people (task 0427) */
+.fm-faces__packs {
+  border: 0;
+  padding: 0;
+  margin: 0.5rem 0;
+}
+
+.fm-faces__pack {
+  display: block;
+  margin: 0.25rem 0;
+}
+
+.fm-faces__unverified,
+.fm-people__counts,
+.fm-people__hint {
+  opacity: 0.7;
+}
+
+.fm-people__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fm-people__row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+}
+
+.fm-people__samples {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.fm-people__crop {
+  display: inline-block;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--fm-surface-muted, color-mix(in srgb, currentColor 15%, transparent));
+}
+
+.fm-people__crop--large {
+  width: 5rem;
+  height: 5rem;
+}
+
+.fm-people__summary {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fm-people__name.is-unnamed {
+  font-style: italic;
+  opacity: 0.8;
+}
+
+.fm-people__faces {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fm-people__actions,
+.fm-people__name-form,
+.fm-photo-search__modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.fm-photo-search__modes button[aria-pressed="true"] {
+  font-weight: 600;
+  text-decoration: underline;
+}
