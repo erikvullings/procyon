@@ -22,6 +22,7 @@ import type {
 import type { GridIconSize } from '../directory-table/directory-grid';
 import type { DirectoryColumnDescriptor } from '../directory-table/directory-table';
 import type { NativeIconLoader } from '../directory-table/native-icon-loader';
+import type { PhotosViewState } from '../directory-table/photos-layout';
 import { ThumbnailLoader } from '../directory-table/thumbnail-loader';
 import type { DropEventState, DropModifiers } from '../drag-drop/drag-drop';
 import type { EntryFormatSettings } from '../entry-formatting/entry-formatting';
@@ -213,6 +214,9 @@ type FlatAttrsInput = Partial<{
   viewMode: 'table' | 'grid';
   iconSize: GridIconSize;
   onViewModeChange: (viewMode: 'table' | 'grid', iconSize: GridIconSize) => void;
+  photos: PhotosViewState;
+  onPhotosChange: (next: PhotosViewState | undefined) => void;
+  onOpenLightbox: (entry: EntrySummary) => void;
   viewRemembered: boolean;
   onForgetView: () => void;
   // Directory summary props
@@ -315,6 +319,9 @@ function attrs(input: FlatAttrsInput = {}): PaneAttrs {
       viewMode: input.viewMode,
       iconSize: input.iconSize,
       onViewModeChange: input.onViewModeChange,
+      photos: input.photos,
+      onPhotosChange: input.onPhotosChange,
+      onOpenLightbox: input.onOpenLightbox,
       viewRemembered: input.viewRemembered,
       onForgetView: input.onForgetView,
     },
@@ -747,6 +754,120 @@ describe('Pane view-mode menu', () => {
 
     expect(root.querySelector('.fm-pane-grid-sort')).toBeNull();
     expect(root.querySelector('.fm-pane-photo-mode')).toBeNull();
+  });
+});
+
+describe('Pane Photos view (task 0450)', () => {
+  const picture = (id: string, name: string, extension: string): EntrySummary => ({
+    id: id as EntryId,
+    location: { providerId: 'file', uri: `file:///home/erik/${name}` },
+    name,
+    kind: 'file',
+    size: 10,
+    hidden: false,
+    readOnly: false,
+    extension,
+    metadataRevision: 1,
+  });
+  const mixed = [
+    picture('a', 'a.jpg', 'jpg'),
+    picture('doc', 'notes.txt', 'txt'),
+    picture('b', 'b.png', 'png'),
+  ];
+
+  it('offers Photos in the view menu, switching to the grid first', () => {
+    const onViewModeChange = vi.fn();
+    const onPhotosChange = vi.fn();
+    mount(attrs({ viewMode: 'table', onViewModeChange, onPhotosChange }));
+    root.querySelector<HTMLButtonElement>('.fm-pane-view-mode')?.click();
+    m.redraw.sync();
+
+    const items = Array.from(root.querySelectorAll('.fm-view-mode-menu-item'));
+    expect(items.at(-1)?.textContent).toBe('Photos (justified)');
+    (items.at(-1) as HTMLButtonElement).click();
+
+    expect(onViewModeChange).toHaveBeenCalledWith('grid', 'medium');
+    expect(onPhotosChange).toHaveBeenCalledWith({ rowHeight: 180, showOthers: false });
+  });
+
+  it('marks Photos checked, and leaving it turns the view off before changing mode', () => {
+    const onViewModeChange = vi.fn();
+    const onPhotosChange = vi.fn();
+    mount(
+      attrs({
+        viewMode: 'grid',
+        photos: { rowHeight: 220, showOthers: false },
+        onViewModeChange,
+        onPhotosChange,
+      }),
+    );
+    expect(root.querySelector('.fm-photos-bar')).not.toBeNull();
+    root.querySelector<HTMLButtonElement>('.fm-pane-view-mode')?.click();
+    m.redraw.sync();
+    const items = Array.from(root.querySelectorAll<HTMLButtonElement>('.fm-view-mode-menu-item'));
+    expect(items.at(-1)?.getAttribute('aria-checked')).toBe('true');
+    expect(items[2]?.getAttribute('aria-checked')).toBe('false');
+
+    items[0]?.click(); // List
+    expect(onPhotosChange).toHaveBeenCalledWith(undefined);
+    expect(onViewModeChange).toHaveBeenCalledWith('table', 'medium');
+  });
+
+  it('opens the lightbox with Space on a picture, and leaves other files to selection', () => {
+    const onOpenLightbox = vi.fn();
+    const onSelectionAction = vi.fn();
+    const paneAttrs = attrs({
+      entries: mixed,
+      viewMode: 'grid',
+      photos: { rowHeight: 180, showOthers: true },
+      onOpenLightbox,
+      onSelectionAction,
+      cursorIndex: 2,
+    });
+    mount(paneAttrs);
+    const pane = root.querySelector<HTMLElement>('.fm-pane');
+    pane?.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    expect(onOpenLightbox).toHaveBeenCalledWith(mixed[2]);
+
+    onOpenLightbox.mockClear();
+    mount({ ...paneAttrs, cursorIndex: 1 });
+    root
+      .querySelector<HTMLElement>('.fm-pane')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    expect(onOpenLightbox).not.toHaveBeenCalled();
+  });
+
+  it('does not take Space outside the Photos view', () => {
+    const onOpenLightbox = vi.fn();
+    mount(
+      attrs({
+        entries: mixed,
+        viewMode: 'grid',
+        onOpenLightbox,
+        cursorIndex: 0,
+      }),
+    );
+    root
+      .querySelector<HTMLElement>('.fm-pane')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+    expect(onOpenLightbox).not.toHaveBeenCalled();
+  });
+
+  it('steps the cursor over the pictures on screen, skipping hidden files', () => {
+    const onSelectionAction = vi.fn();
+    mount(
+      attrs({
+        entries: mixed,
+        viewMode: 'grid',
+        photos: { rowHeight: 180, showOthers: false },
+        onSelectionAction,
+        cursorIndex: 0,
+      }),
+    );
+    root
+      .querySelector<HTMLElement>('.fm-pane')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(onSelectionAction).toHaveBeenCalledWith({ type: 'moveCursor', offset: 2 });
   });
 });
 

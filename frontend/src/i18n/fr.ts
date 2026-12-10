@@ -255,6 +255,7 @@ export const fr = {
     syncBrowsingOn: 'Navigation synchronisée : activée',
     syncBrowsingApart: 'Navigation synchronisée : les volets divergent',
     largeIcons: 'Grandes icônes',
+    photosView: 'Photos (justifié)',
     folderCoversOff: 'Dossiers : icône',
     folderCoversPlain: 'Dossiers : pochette',
     folderCoversCdCase: 'Dossiers : boîtier CD',
@@ -1326,6 +1327,15 @@ export const fr = {
     statusHostKeyMismatch: "Clé d'hôte modifiée",
     statusFailed: 'Échoué',
     lastErrorDetail: 'La connexion a échoué : {detail}',
+  },
+  photos: {
+    rowHeight: 'Hauteur de ligne',
+    toolbar: 'Options de la vue Photos',
+    othersHidden: { 1: '1 autre fichier masqué', n: '{n} autres fichiers masqués' },
+    othersShown: { 1: '1 autre fichier affiché', n: '{n} autres fichiers affichés' },
+    showOthers: 'Afficher',
+    hideOthers: 'Masquer',
+    noPhotos: 'Aucune image ni vidéo dans ce dossier',
   },
   photoGrouping: {
     unknownDate: 'Date inconnue',

@@ -253,6 +253,7 @@ export const it = {
     syncBrowsingOn: 'Navigazione sincronizzata: attiva',
     syncBrowsingApart: 'Navigazione sincronizzata: i pannelli divergono',
     largeIcons: 'Icone grandi',
+    photosView: 'Foto (giustificate)',
     folderCoversOff: 'Cartelle: icona',
     folderCoversPlain: 'Cartelle: copertina',
     folderCoversCdCase: 'Cartelle: custodia CD',
@@ -1319,6 +1320,15 @@ export const it = {
     statusHostKeyMismatch: 'Chiave host modificata',
     statusFailed: 'Non riuscito',
     lastErrorDetail: 'Connessione non riuscita: {detail}',
+  },
+  photos: {
+    rowHeight: 'Altezza riga',
+    toolbar: 'Opzioni della vista foto',
+    othersHidden: { 1: '1 altro file nascosto', n: '{n} altri file nascosti' },
+    othersShown: { 1: '1 altro file visibile', n: '{n} altri file visibili' },
+    showOthers: 'Mostra',
+    hideOthers: 'Nascondi',
+    noPhotos: 'Nessuna immagine o video in questa cartella',
   },
   photoGrouping: {
     unknownDate: 'Data sconosciuta',

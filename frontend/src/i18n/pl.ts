@@ -254,6 +254,7 @@ export const pl = {
     syncBrowsingOn: 'Synchroniczne przeglądanie: włączone',
     syncBrowsingApart: 'Synchroniczne przeglądanie: panele się rozeszły',
     largeIcons: 'Duże ikony',
+    photosView: 'Zdjęcia (wyjustowane)',
     folderCoversOff: 'Foldery: ikona',
     folderCoversPlain: 'Foldery: okładka',
     folderCoversCdCase: 'Foldery: pudełko CD',
@@ -1320,6 +1321,15 @@ export const pl = {
     statusHostKeyMismatch: 'Klucz hosta zmieniony',
     statusFailed: 'Niepowodzenie',
     lastErrorDetail: 'Nie udało się połączyć: {detail}',
+  },
+  photos: {
+    rowHeight: 'Wysokość wiersza',
+    toolbar: 'Opcje widoku zdjęć',
+    othersHidden: { 1: 'Ukryto 1 inny plik', n: 'Ukryto {n} innych plików' },
+    othersShown: { 1: 'Pokazano 1 inny plik', n: 'Pokazano {n} innych plików' },
+    showOthers: 'Pokaż',
+    hideOthers: 'Ukryj',
+    noPhotos: 'Brak obrazów i filmów w tym folderze',
   },
   photoGrouping: {
     unknownDate: 'Nieznana data',

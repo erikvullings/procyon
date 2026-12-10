@@ -260,6 +260,7 @@ export const de = {
     syncBrowsingOn: 'Synchrones Navigieren: ein',
     syncBrowsingApart: 'Synchrones Navigieren: Bereiche weichen ab',
     largeIcons: 'Große Symbole',
+    photosView: 'Fotos (bündig)',
     folderCoversOff: 'Ordner: Symbol',
     folderCoversPlain: 'Ordner: Cover',
     folderCoversCdCase: 'Ordner: CD-Hülle',
@@ -1337,6 +1338,15 @@ export const de = {
     statusHostKeyMismatch: 'Host-Schlüssel geändert',
     statusFailed: 'Fehlgeschlagen',
     lastErrorDetail: 'Die Verbindung ist fehlgeschlagen: {detail}',
+  },
+  photos: {
+    rowHeight: 'Zeilenhöhe',
+    toolbar: 'Optionen der Fotoansicht',
+    othersHidden: { 1: '1 weitere Datei ausgeblendet', n: '{n} weitere Dateien ausgeblendet' },
+    othersShown: { 1: '1 weitere Datei sichtbar', n: '{n} weitere Dateien sichtbar' },
+    showOthers: 'Anzeigen',
+    hideOthers: 'Ausblenden',
+    noPhotos: 'Keine Bilder oder Videos in diesem Ordner',
   },
   photoGrouping: {
     unknownDate: 'Unbekanntes Datum',

@@ -255,6 +255,7 @@ export const nl = {
     syncBrowsingOn: 'Gesynchroniseerd bladeren: aan',
     syncBrowsingApart: 'Gesynchroniseerd bladeren: panelen lopen uiteen',
     largeIcons: 'Grote pictogrammen',
+    photosView: "Foto's (uitgelijnd)",
     folderCoversOff: 'Mappen: pictogram',
     folderCoversPlain: 'Mappen: hoes',
     folderCoversCdCase: 'Mappen: cd-doosje',
@@ -1730,6 +1731,15 @@ export const nl = {
     statusHostKeyMismatch: 'Hostsleutel gewijzigd',
     statusFailed: 'Mislukt',
     lastErrorDetail: 'Verbinden is mislukt: {detail}',
+  },
+  photos: {
+    rowHeight: 'Rijhoogte',
+    toolbar: 'Opties voor fotoweergave',
+    othersHidden: { 1: '1 ander bestand verborgen', n: '{n} andere bestanden verborgen' },
+    othersShown: { 1: '1 ander bestand zichtbaar', n: '{n} andere bestanden zichtbaar' },
+    showOthers: 'Tonen',
+    hideOthers: 'Verbergen',
+    noPhotos: "Geen afbeeldingen of video's in deze map",
   },
   photoGrouping: {
     unknownDate: 'Onbekende datum',

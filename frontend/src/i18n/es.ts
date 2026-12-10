@@ -251,6 +251,7 @@ export const es = {
     syncBrowsingOn: 'Navegación sincronizada: activada',
     syncBrowsingApart: 'Navegación sincronizada: los paneles difieren',
     largeIcons: 'Iconos grandes',
+    photosView: 'Fotos (justificadas)',
     folderCoversOff: 'Carpetas: icono',
     folderCoversPlain: 'Carpetas: portada',
     folderCoversCdCase: 'Carpetas: caja de CD',
@@ -1325,6 +1326,15 @@ export const es = {
     statusHostKeyMismatch: 'Clave de host modificada',
     statusFailed: 'Fallido',
     lastErrorDetail: 'No se pudo conectar: {detail}',
+  },
+  photos: {
+    rowHeight: 'Altura de fila',
+    toolbar: 'Opciones de la vista de fotos',
+    othersHidden: { 1: '1 archivo más oculto', n: '{n} archivos más ocultos' },
+    othersShown: { 1: 'Mostrando 1 archivo más', n: 'Mostrando {n} archivos más' },
+    showOthers: 'Mostrar',
+    hideOthers: 'Ocultar',
+    noPhotos: 'No hay imágenes ni vídeos en esta carpeta',
   },
   photoGrouping: {
     unknownDate: 'Fecha desconocida',

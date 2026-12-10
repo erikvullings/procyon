@@ -701,7 +701,7 @@ this block.
 - [ ] 0447 Read-only control API for launchers and scripts *(desktop, low — state/open/run/search over a local channel; never changes files; needs 0442)*
 - [ ] 0448 Split and multi-volume archives *(backend, medium — `.7z.001`, `.zip` + `.z01`, `.part1.rar`; needs 0076; partial: provider done, `volume_role` not yet wired into pane listing)*
 - [ ] 0449 Command-palette prefix modes *(frontend, low — `>` `@` `#` `$` `=` `?` `:` `!`; needs 0051)*
-- [ ] 0450 Justified Photos view *(frontend, low — rows at each picture's aspect ratio, virtualised; needs 0134)*
+- [ ] 0450 Justified Photos view *(frontend, low — rows at each picture's aspect ratio, virtualised; needs 0134; partial: all but the cloud-placeholder icon, which waits for 0445)*
 - [ ] 0451 "What Procyon won't do" and privacy page *(docs, low — every network connection, derived from the code)*
 - [ ] 0452 Ports in use, with the owning process and a stop action *(cross-cutting, medium — needs 0058)*
 - [ ] 0453 Local-network transfer between Procyon instances *(cross-cutting, medium — pairing code, encrypted, resumable, as a VFS destination; needs 0303)*

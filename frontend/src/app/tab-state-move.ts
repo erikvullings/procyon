@@ -1,5 +1,11 @@
 import type { PaneId, TabId } from '../models';
-import { applyAppPatches, deleteQuickFilterDraftPatch, setQuickFilterDraftPatch } from '../state';
+import {
+  applyAppPatches,
+  deletePhotosViewPatch,
+  deleteQuickFilterDraftPatch,
+  setPhotosViewPatch,
+  setQuickFilterDraftPatch,
+} from '../state';
 import { setUi, ui } from './panels';
 import { tabKey } from './shell-helpers';
 import type { ShellState } from './shell-state';
@@ -97,6 +103,14 @@ export function moveTabState(
       shellState.appState,
       deleteQuickFilterDraftPatch(sourceKey),
       setQuickFilterDraftPatch(targetKey, quickFilterDraft),
+    );
+  }
+  const photosView = shellState.appState?.photosViews.byTabKey[sourceKey];
+  if (shellState.appState !== undefined && photosView !== undefined) {
+    shellState.appState = applyAppPatches(
+      shellState.appState,
+      deletePhotosViewPatch(sourceKey),
+      setPhotosViewPatch(targetKey, photosView),
     );
   }
   if (shellState.openTerminalTabKeys.delete(sourceKey))

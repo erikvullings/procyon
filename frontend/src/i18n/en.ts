@@ -252,6 +252,7 @@ export const en = {
     syncBrowsingOn: 'Synchronized browsing: on',
     syncBrowsingApart: 'Synchronized browsing: panes are apart',
     largeIcons: 'Large icons',
+    photosView: 'Photos (justified)',
     folderCoversOff: 'Folders: icon',
     folderCoversPlain: 'Folders: cover',
     folderCoversCdCase: 'Folders: CD case',
@@ -1702,6 +1703,15 @@ export const en = {
     statusHostKeyMismatch: 'Host key changed',
     statusFailed: 'Failed',
     lastErrorDetail: 'Connecting failed: {detail}',
+  },
+  photos: {
+    rowHeight: 'Row height',
+    toolbar: 'Photos view options',
+    othersHidden: { 1: '1 other file hidden', n: '{n} other files hidden' },
+    othersShown: { 1: 'Showing 1 other file', n: 'Showing {n} other files' },
+    showOthers: 'Show',
+    hideOthers: 'Hide',
+    noPhotos: 'No pictures or videos in this folder',
   },
   photoGrouping: {
     unknownDate: 'Unknown date',

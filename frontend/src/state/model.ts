@@ -6,6 +6,7 @@ import {
   type ComparisonState,
   initialComparisonState,
 } from '../features/comparison/comparison-state';
+import type { PhotosViewState } from '../features/directory-table/photos-layout';
 import type { TreeChildrenState } from '../features/directory-tree/directory-tree-state';
 import { createTreeChildrenState } from '../features/directory-tree/directory-tree-state';
 import {
@@ -132,6 +133,11 @@ export interface ConnectionState {
 /** Uncommitted quick-filter keystroke text per tab key (`${paneId}:${tabId}`). */
 export interface QuickFilterDraftsState {
   readonly byTabKey: Readonly<Partial<Record<string, string>>>;
+}
+
+/** Tabs showing the justified Photos view (task 0450), by tab key (`${paneId}:${tabId}`). */
+export interface PhotosViewsState {
+  readonly byTabKey: Readonly<Partial<Record<string, PhotosViewState>>>;
 }
 
 /** Most recently closed tab per pane — depth-1 stack for `core.reopenClosedTab`. */
@@ -314,6 +320,8 @@ export interface AppState {
   readonly notifications: NotificationsState;
   readonly connection: ConnectionState;
   readonly quickFilterDrafts: QuickFilterDraftsState;
+  /** Which tabs show the justified Photos view, and how. */
+  readonly photosViews: PhotosViewsState;
   readonly closedTabStacks: ClosedTabStacksState;
   readonly contentMatches: ContentMatchesState;
   /** Which shell overlays are open. */
@@ -345,6 +353,7 @@ export function createInitialAppState(kind: RuntimeKind): AppState {
     notifications: { items: [] },
     connection: { status: 'closed' },
     quickFilterDrafts: { byTabKey: {} },
+    photosViews: { byTabKey: {} },
     closedTabStacks: { byPaneId: {} },
     contentMatches: { byEntryUri: {} },
     overlays: {

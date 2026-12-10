@@ -35,7 +35,9 @@ import { DEFAULT_AGENT_PERMISSIONS, type FilterPreset } from '../../models/setti
 import {
   type AppState,
   applyAppPatches,
+  deletePhotosViewPatch,
   deleteQuickFilterDraftPatch,
+  setPhotosViewPatch,
   setQuickFilterDraftPatch,
 } from '../../state';
 import { AssistantTab } from '../assistant/assistant-tab';
@@ -49,6 +51,7 @@ import type { FileTagsLoader } from '../directory-table/file-tags-loader';
 import type { FinderTagsLoader } from '../directory-table/finder-tags-loader';
 import type { ImageSummaryLoader } from '../directory-table/image-summary-loader';
 import type { NativeIconLoader } from '../directory-table/native-icon-loader';
+import type { PhotosViewState } from '../directory-table/photos-layout';
 import { gridPictureInfo } from '../directory-table/picture-info';
 import type { ThumbnailLoader } from '../directory-table/thumbnail-loader';
 import { DiskUsageView, type DiskUsageViewState } from '../disk-usage/disk-usage-view';
@@ -390,6 +393,8 @@ export interface PaneContentContext {
     initialPage?: number,
   ): void;
   closeViewer(paneId: PaneId): void;
+  /** Opens an image or video in the gallery lightbox (task 0450: Space in the Photos view). */
+  openLightbox?(paneId: PaneId, entry: EntrySummary): void;
   /** Position of the pane's open media viewer among its folder's media (lightbox, task 0311). */
   getGallery(paneId: PaneId): GalleryPosition | undefined;
   stepGallery(paneId: PaneId, delta: -1 | 1): boolean;
@@ -1115,6 +1120,23 @@ export function createPaneContentBuilder(
           .then(() => context.state().navigation.load(paneId, { background: true }))
           .catch(() => undefined);
       },
+      ...(key === undefined
+        ? {}
+        : {
+            photos: context.state().appState?.photosViews.byTabKey[key],
+            onPhotosChange: (next: PhotosViewState | undefined) => {
+              const appState = context.state().appState;
+              if (appState === undefined) return;
+              context.setAppState(
+                applyAppPatches(
+                  appState,
+                  next === undefined ? deletePhotosViewPatch(key) : setPhotosViewPatch(key, next),
+                ),
+              );
+              m.redraw();
+            },
+          }),
+      onOpenLightbox: (entry) => context.openLightbox?.(paneId, entry),
       onViewModeChange: (viewMode, iconSize) => {
         const liveWorkspace = context.state().workspace;
         if (liveWorkspace === undefined || tab === undefined) return;

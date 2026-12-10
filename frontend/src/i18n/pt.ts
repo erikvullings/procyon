@@ -254,6 +254,7 @@ export const pt = {
     syncBrowsingOn: 'Navegação sincronizada: ativada',
     syncBrowsingApart: 'Navegação sincronizada: os painéis divergem',
     largeIcons: 'Ícones grandes',
+    photosView: 'Fotografias (justificadas)',
     folderCoversOff: 'Pastas: ícone',
     folderCoversPlain: 'Pastas: capa',
     folderCoversCdCase: 'Pastas: caixa de CD',
@@ -1323,6 +1324,15 @@ export const pt = {
     statusHostKeyMismatch: 'Chave de anfitrião alterada',
     statusFailed: 'Falhou',
     lastErrorDetail: 'Não foi possível ligar: {detail}',
+  },
+  photos: {
+    rowHeight: 'Altura da linha',
+    toolbar: 'Opções da vista de fotografias',
+    othersHidden: { 1: '1 outro ficheiro oculto', n: '{n} outros ficheiros ocultos' },
+    othersShown: { 1: 'A mostrar 1 outro ficheiro', n: 'A mostrar {n} outros ficheiros' },
+    showOthers: 'Mostrar',
+    hideOthers: 'Ocultar',
+    noPhotos: 'Sem imagens nem vídeos nesta pasta',
   },
   photoGrouping: {
     unknownDate: 'Data desconhecida',
