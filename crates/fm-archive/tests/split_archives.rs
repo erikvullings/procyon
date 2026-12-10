@@ -191,6 +191,10 @@ async fn read_entry(provider: &ArchiveFileSystemProvider, root: &Location, name:
 
 /// Lists the root and reads both entries, expecting the fixture content.
 async fn assert_fixture(first_part: &Path) {
+    assert_fixture_with(first_part, true).await;
+}
+
+async fn assert_fixture_with(first_part: &Path, check_summary: bool) {
     let provider = ArchiveFileSystemProvider::new();
     let root = archive_location(first_part);
     let page = provider
@@ -218,6 +222,9 @@ async fn assert_fixture(first_part: &Path) {
     assert_eq!(second.size, Some(second_bytes().len() as u64));
     assert_eq!(read_entry(&provider, &root, FIRST).await, first_bytes());
     assert_eq!(read_entry(&provider, &root, SECOND).await, second_bytes());
+    if !check_summary {
+        return;
+    }
     let metadata = provider
         .summary_metadata(&root)
         .await
@@ -474,4 +481,129 @@ async fn encrypted_multi_volume_rar_checks_the_password() {
     let volumes = builder.build_volumes(None).expect("build volumes");
     write_rar_parts(root.path(), "enc", &volumes);
     assert_password_flow(&root.path().join("enc.part1.rar")).await;
+}
+
+#[test]
+fn listing_roles_fold_every_kind_into_one_leader() {
+    use fm_archive::{ListingRole, listing_role};
+    let root = tempdir().expect("temporary root");
+    let bytes = write_byte_split(root.path(), "data.7z", &seven_zip_bytes(root.path()), 4_000);
+    assert_eq!(
+        listing_role(&bytes[0]),
+        ListingRole::Leader {
+            parts: bytes.clone()
+        }
+    );
+    assert_eq!(listing_role(&bytes[1]), ListingRole::Folded);
+
+    let zip_root = tempdir().expect("zip root");
+    let spanned = write_spanned_zip(zip_root.path(), "span", &zip_bytes(), 4_096);
+    let last = spanned.last().expect("last").clone();
+    assert_eq!(
+        listing_role(&last),
+        ListingRole::Leader {
+            parts: spanned.clone()
+        }
+    );
+    assert_eq!(listing_role(&spanned[0]), ListingRole::Folded);
+    assert_eq!(listing_role(&spanned[1]), ListingRole::Folded);
+
+    let rar_root = tempdir().expect("rar root");
+    write_rar_parts(rar_root.path(), "set", &rar_volumes(None));
+    assert!(matches!(
+        listing_role(&rar_root.path().join("set.part1.rar")),
+        ListingRole::Leader { .. }
+    ));
+    assert_eq!(
+        listing_role(&rar_root.path().join("set.part2.rar")),
+        ListingRole::Folded
+    );
+
+    // A broken set and an ordinary file stay as they are.
+    std::fs::remove_file(&bytes[1]).expect("remove part 2");
+    assert_eq!(listing_role(&bytes[0]), ListingRole::Standalone);
+    assert_eq!(
+        listing_role(&root.path().join("plain.txt")),
+        ListingRole::Standalone
+    );
+}
+
+fn tar_bytes() -> Vec<u8> {
+    let mut builder = tar::Builder::new(Vec::new());
+    for (name, bytes) in [(FIRST, first_bytes()), (SECOND, second_bytes())] {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(bytes.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        builder
+            .append_data(&mut header, name, &bytes[..])
+            .expect("append tar entry");
+    }
+    builder.into_inner().expect("finish tar")
+}
+
+#[tokio::test]
+async fn split_tar_families_open_through_the_concatenated_parts() {
+    let plain = tar_bytes();
+    let gzip = {
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+        encoder.write_all(&plain).expect("gzip");
+        encoder.finish().expect("finish gzip")
+    };
+    let bzip2 = {
+        let mut encoder = bzip2::write::BzEncoder::new(Vec::new(), bzip2::Compression::default());
+        encoder.write_all(&plain).expect("bzip2");
+        encoder.finish().expect("finish bzip2")
+    };
+    let xz = {
+        let mut encoder = xz2::write::XzEncoder::new(Vec::new(), 1);
+        encoder.write_all(&plain).expect("xz");
+        encoder.finish().expect("finish xz")
+    };
+    for (base, bytes) in [
+        ("a.tar", plain),
+        ("b.tar.gz", gzip),
+        ("c.tar.bz2", bzip2),
+        ("d.tar.xz", xz),
+    ] {
+        let root = tempdir().expect("temporary root");
+        let parts = write_byte_split(root.path(), base, &bytes, 3_000);
+        assert!(parts.len() >= 2, "{base} should span several parts");
+        assert_fixture_with(&parts[0], false).await;
+    }
+}
+
+fn stored_zip(second: &[u8]) -> Vec<u8> {
+    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    let mut writer = ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    writer.start_file(FIRST, options).expect("start first");
+    writer.write_all(&first_bytes()).expect("write first");
+    writer.start_file(SECOND, options).expect("start second");
+    writer.write_all(second).expect("write second");
+    writer.finish().expect("finish zip").into_inner()
+}
+
+#[tokio::test]
+async fn cached_expansion_is_dropped_when_any_part_changes() {
+    let root = tempdir().expect("temporary root");
+    let original = stored_zip(&second_bytes());
+    let parts = write_byte_split(root.path(), "data.zip", &original, 4_000);
+    let provider = ArchiveFileSystemProvider::new();
+    let location = archive_location(&parts[0]);
+    assert_eq!(
+        read_entry(&provider, &location, SECOND).await,
+        second_bytes()
+    );
+
+    // Change only a later part: same lengths, different bytes inside the second entry.
+    let replacement = noise(5_000, 99);
+    let changed = stored_zip(&replacement);
+    assert_eq!(changed.len(), original.len());
+    let last = parts.last().expect("last part");
+    let offset = (parts.len() - 1) * 4_000;
+    std::thread::sleep(std::time::Duration::from_millis(20));
+    std::fs::write(last, &changed[offset..]).expect("rewrite last part");
+    let middle = &parts[parts.len() - 2];
+    std::fs::write(middle, &changed[offset - 4_000..offset]).expect("rewrite middle part");
+    assert_eq!(read_entry(&provider, &location, SECOND).await, replacement);
 }

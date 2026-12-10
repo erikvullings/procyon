@@ -72,6 +72,45 @@ pub fn volume_role(path: &Path) -> Result<VolumeRole, VfsError> {
     })
 }
 
+/// How a directory listing should present a local file with respect to volume sets (task 0448).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ListingRole {
+    /// An ordinary file: listed as is.
+    Standalone,
+    /// The one entry that stands for a whole set; `parts` are all its files, in order.
+    Leader {
+        /// Every file of the set, leader included.
+        parts: Vec<PathBuf>,
+    },
+    /// A part folded into its set's leader: left out of the listing.
+    Folded,
+}
+
+/// Decides how a listing shows `path`. For a spanned ZIP the `.zip` leads (it is the archive people
+/// open) and every `.zNN` folds; for the other kinds the first part leads. A set with a missing part
+/// stays [`ListingRole::Standalone`], so its files remain visible and openable to see the error.
+#[must_use]
+pub fn listing_role(path: &Path) -> ListingRole {
+    match classify(path) {
+        Ok(Volumes::Single) | Err(_) => ListingRole::Standalone,
+        Ok(Volumes::Member { .. }) => ListingRole::Folded,
+        Ok(Volumes::Set(set)) => {
+            let leader = if set.kind() == VolumeKind::SpannedZip {
+                set.parts().last()
+            } else {
+                set.parts().first()
+            };
+            if leader.is_some_and(|leader| leader == path) {
+                ListingRole::Leader {
+                    parts: set.parts().to_vec(),
+                }
+            } else {
+                ListingRole::Folded
+            }
+        }
+    }
+}
+
 /// Resource policy applied before an archive entry is expanded.
 #[derive(Clone, Copy, Debug)]
 pub struct ArchiveLimits {
@@ -1110,30 +1149,39 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
 struct CacheKey {
     archive_path: PathBuf,
     window: Option<ByteWindow>,
-    archive_len: u64,
-    archive_modified_nanos: u128,
+    /// Size and modification time of the archive file, or of every part of a volume set (task
+    /// 0448), so a change to any part invalidates the cached expansion.
+    versions: Vec<(u64, u128)>,
     inner: String,
 }
 
 impl CacheKey {
     fn new(archive_path: &Path, window: Option<ByteWindow>, inner: &str) -> Result<Self, VfsError> {
-        let metadata =
-            std::fs::metadata(archive_path).map_err(|error| io_error(error, archive_path))?;
-        let modified = metadata
-            .modified()
-            .map_err(|error| io_error(error, archive_path))?
-            .duration_since(UNIX_EPOCH)
-            .map_err(|_| VfsError::Io {
-                message: format!(
-                    "archive modification time is invalid: {}",
-                    archive_path.display()
-                ),
-            })?;
+        let files = match volume_set(archive_path) {
+            Ok(Some(set)) if window.is_none() => set.parts().to_vec(),
+            _ => vec![archive_path.to_path_buf()],
+        };
+        let versions = files
+            .iter()
+            .map(|file| {
+                let metadata = std::fs::metadata(file).map_err(|error| io_error(error, file))?;
+                let modified = metadata
+                    .modified()
+                    .map_err(|error| io_error(error, file))?
+                    .duration_since(UNIX_EPOCH)
+                    .map_err(|_| VfsError::Io {
+                        message: format!(
+                            "archive modification time is invalid: {}",
+                            file.display()
+                        ),
+                    })?;
+                Ok((metadata.len(), modified.as_nanos()))
+            })
+            .collect::<Result<Vec<_>, VfsError>>()?;
         Ok(Self {
             archive_path: archive_path.to_path_buf(),
             window,
-            archive_len: metadata.len(),
-            archive_modified_nanos: modified.as_nanos(),
+            versions,
             inner: inner.to_owned(),
         })
     }
@@ -2161,14 +2209,7 @@ fn summary_metadata_for_path(
                 TarCompression::Xz => "tar.xz",
                 TarCompression::None => unreachable!("plain tar handled above"),
             };
-            (
-                label,
-                Some(
-                    std::fs::metadata(archive_path)
-                        .map_err(|error| io_error(error, archive_path))?
-                        .len(),
-                ),
-            )
+            (label, Some(archive_size(archive_path)?))
         }
     };
     Ok(ArchiveSummaryMetadata {
@@ -2181,6 +2222,20 @@ fn summary_metadata_for_path(
 fn is_editable_zip(archive_path: &Path) -> Result<bool, VfsError> {
     Ok(detect_format(archive_path)? == ArchiveFormat::Zip
         && matches!(classify(archive_path), Ok(Volumes::Single)))
+}
+
+/// Size of the archive on disk: the file, or every part of a volume set.
+fn archive_size(archive_path: &Path) -> Result<u64, VfsError> {
+    let files = match volume_set(archive_path)? {
+        Some(set) => set.parts().to_vec(),
+        None => vec![archive_path.to_path_buf()],
+    };
+    files.iter().try_fold(0_u64, |total, file| {
+        let length = std::fs::metadata(file)
+            .map_err(|error| io_error(error, file))?
+            .len();
+        Ok(total.saturating_add(length))
+    })
 }
 
 fn require_zip_mutation(
@@ -2247,7 +2302,8 @@ fn list_gzip(archive_path: &Path, requested: &str) -> Result<Vec<RawEntry>, VfsE
 }
 
 fn tar_reader(archive_path: &Path, compression: TarCompression) -> Result<Box<dyn Read>, VfsError> {
-    let file = File::open(archive_path).map_err(|error| io_error(error, archive_path))?;
+    // A split tar (`.tar.gz.001`, ...) reads through the concatenated parts.
+    let file = open_archive_input(archive_path, None)?;
     Ok(match compression {
         TarCompression::None => Box::new(file),
         TarCompression::Gzip => Box::new(flate2::read::GzDecoder::new(file)),

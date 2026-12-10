@@ -157,6 +157,7 @@ impl FileManagerService {
         &self,
         snapshot: DirectorySnapshot,
     ) -> DirectorySnapshotDto {
+        let snapshot = super::volume_sets::fold_volume_sets(snapshot).await;
         let volume_capacity = volume_capacity(&self.platform, &snapshot.location).await;
         let view_remembered = {
             let settings = self

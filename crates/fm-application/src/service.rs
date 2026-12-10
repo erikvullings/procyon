@@ -22,6 +22,7 @@ mod semantic_indexing;
 mod semantic_ocr;
 mod settings;
 mod terminal_assist;
+mod volume_sets;
 mod watched_folders;
 mod workspaces;
 
