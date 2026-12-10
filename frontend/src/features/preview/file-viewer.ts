@@ -242,6 +242,10 @@ function pagedContentInfo(
   // Text is read in fixed byte windows; a window is a page, so long files get page controls too.
   if (content.kind === 'text') {
     if (content.atStart && content.atEnd) return undefined;
+    if (content.markdownPages === true) {
+      const current = content.page ?? 1;
+      return { current, total: content.pageCount ?? current };
+    }
     const totalBytes = Math.max(entrySize ?? content.windowEnd, content.windowEnd);
     return {
       current: Math.floor(content.windowOffset / TEXT_WINDOW_BYTES) + 1,

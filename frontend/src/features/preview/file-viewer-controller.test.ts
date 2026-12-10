@@ -690,6 +690,105 @@ describe('file viewer controller', () => {
     });
   });
 
+  it('keeps long embedded images intact when navigating Markdown pages', async () => {
+    const context = setup();
+    const image = `![image](data:image/png;base64,${'A'.repeat(TEXT_WINDOW_BYTES * 2)})`;
+    const source = `${'a'.repeat(TEXT_WINDOW_BYTES - 20)}\n${image}\n${'b'.repeat(TEXT_WINDOW_BYTES)}\nend`;
+    const bytes = new TextEncoder().encode(source);
+    vi.mocked(context.client.readFileRange).mockImplementation(async ({ offset, length }) => {
+      const part = bytes.slice(offset, offset + length);
+      return {
+        data: Array.from(part),
+        offset,
+        length: part.length,
+        eof: offset + part.length >= bytes.length,
+        probablyBinary: false,
+      };
+    });
+    const controller = createFileViewerController({
+      client: context.client,
+      entry: entry({ name: 'image.md', extension: 'md', size: bytes.length }),
+      update: (state) => context.states.push(state),
+    });
+    await vi.waitFor(() => expect(context.states.at(-1)?.status).toBe('ready'));
+    await controller.loadTextPage(2);
+    expect(textOf(context.states.at(-1))).toContain('end');
+    await controller.loadPrevious();
+    await controller.loadPrevious();
+    expect(textOf(context.states.at(-1))?.includes(image)).toBe(true);
+    await controller.loadTextPage(0);
+    await controller.loadMore();
+    expect(textOf(context.states.at(-1))?.startsWith('b')).toBe(true);
+    vi.mocked(context.client.searchInFile).mockResolvedValue({
+      matches: [{ offset: bytes.length - 3, length: 3, lineNumber: 4 }],
+      truncated: false,
+    });
+    controller.setSearchOptions({ query: 'end' });
+    await controller.runSearch();
+    expect(context.states.at(-1)).toMatchObject({
+      content: { page: 3, highlightLength: 3, atEnd: true },
+    });
+    await controller.loadPrevious();
+    await controller.loadPrevious();
+    expect(textOf(context.states.at(-1))?.includes(image)).toBe(true);
+  });
+
+  it('does not count embedded image data toward Markdown page size', async () => {
+    const context = setup();
+    const source = `# Document\n![image](data:image/jpeg;base64,${'A'.repeat(240_000)})\nThe end.`;
+    const bytes = new TextEncoder().encode(source);
+    vi.mocked(context.client.readFileRange).mockImplementation(async ({ offset, length }) => {
+      const part = bytes.slice(offset, offset + length);
+      return {
+        data: Array.from(part),
+        offset,
+        length: part.length,
+        eof: offset + part.length >= bytes.length,
+      };
+    });
+    createFileViewerController({
+      client: context.client,
+      entry: entry({ name: 'image.md', extension: 'md', size: bytes.length }),
+      update: (state) => context.states.push(state),
+    });
+    await vi.waitFor(() => expect(context.states.at(-1)?.status).toBe('ready'));
+    expect(textOf(context.states.at(-1)) === source).toBe(true);
+    expect(context.states.at(-1)).toMatchObject({
+      content: { page: 1, pageCount: 1, atEnd: true },
+    });
+  });
+
+  it('reconstructs Markdown pages after older pages leave the cache', async () => {
+    const context = setup();
+    const lines = Array.from(
+      { length: 7 },
+      (_, index) => `${index}${'x'.repeat(TEXT_WINDOW_BYTES - 2)}\n`,
+    );
+    const bytes = new TextEncoder().encode(lines.join(''));
+    vi.mocked(context.client.readFileRange).mockImplementation(async ({ offset, length }) => {
+      const part = bytes.slice(offset, offset + length);
+      return {
+        data: Array.from(part),
+        offset,
+        length: part.length,
+        eof: offset + part.length >= bytes.length,
+      };
+    });
+    const controller = createFileViewerController({
+      client: context.client,
+      entry: entry({ name: 'large.md', extension: 'md', size: bytes.length }),
+      update: (state) => context.states.push(state),
+    });
+    await vi.waitFor(() => expect(context.states.at(-1)?.status).toBe('ready'));
+    expect(context.states.at(-1)).toMatchObject({ content: { page: 1, pageCount: 7 } });
+    await controller.loadTextPage(6);
+    expect(textOf(context.states.at(-1))).toBe(lines[6]);
+    await controller.loadTextPage(1);
+    expect(textOf(context.states.at(-1))).toBe(lines[1]);
+    await controller.loadPrevious();
+    expect(textOf(context.states.at(-1))).toBe(lines[0]);
+  });
+
   describe('sqlite databases', () => {
     const database = () => entry({ name: 'shop.sqlite', extension: 'sqlite' });
     const opened = {

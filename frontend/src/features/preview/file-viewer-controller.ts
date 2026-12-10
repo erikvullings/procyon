@@ -64,6 +64,7 @@ import {
   readImageExif,
   textMetadataFor,
 } from './file-metadata';
+import { indexMarkdownPages } from './markdown-page-index';
 import { loadPdfDocument, type PDFDocumentProxy } from './pdf-preview';
 import {
   type PreviewPluginRoute,
@@ -137,6 +138,9 @@ export interface FileViewerTextContent {
    * number cannot be derived from the offset; it is counted as the viewer moves between pages.
    */
   readonly page?: number;
+  /** Markdown pages are discovered as their line boundaries are read. */
+  readonly markdownPages?: boolean;
+  readonly pageCount?: number;
   readonly text: string;
   readonly atStart: boolean;
   readonly atEnd: boolean;
@@ -724,6 +728,72 @@ export function createFileViewerController(
   }
 
   const textWindowCache = new Map<number, FileViewerTextContent>();
+  let markdownPageOffsets = [0];
+  const isMarkdown = editableLanguageForExtension(entry.extension, entry.name) === 'markdown';
+
+  async function markdownPage(
+    index: number,
+    controller: AbortController,
+  ): Promise<FileViewerTextContent | undefined> {
+    const pageCount = markdownPageOffsets.length - 1;
+    const pageIndex = Math.max(0, Math.min(Math.floor(index), pageCount - 1));
+    const offset = markdownPageOffsets[pageIndex];
+    const end = markdownPageOffsets[pageIndex + 1];
+    if (offset === undefined || end === undefined) return undefined;
+    const cached = textWindowCache.get(offset);
+    if (cached !== undefined) return cached;
+    const segments: Uint8Array[] = [];
+    let position = offset;
+    while (position < end) {
+      const chunk = await client.readFileRange(
+        {
+          location: entry.location,
+          offset: position,
+          length: Math.min(TEXT_WINDOW_BYTES, end - position),
+        },
+        controller.signal,
+      );
+      if (!isCurrent(controller)) return undefined;
+      const bytes = Uint8Array.from(chunk.data);
+      if (bytes.length === 0) throw new Error('Unexpected end of Markdown file');
+      segments.push(bytes);
+      position += bytes.length;
+    }
+    const combined = new Uint8Array(end - offset);
+    let cursor = 0;
+    for (const segment of segments) {
+      combined.set(segment, cursor);
+      cursor += segment.length;
+    }
+    const page: FileViewerTextContent = {
+      kind: 'text',
+      page: pageIndex + 1,
+      pageCount,
+      markdownPages: true,
+      windowOffset: offset,
+      windowEnd: end,
+      text: new TextDecoder().decode(combined),
+      atStart: pageIndex === 0,
+      atEnd: pageIndex === pageCount - 1,
+      loadingMore: false,
+    };
+    rememberTextWindow(page);
+    return page;
+  }
+
+  async function showMarkdownPage(index: number): Promise<void> {
+    const content = textContent();
+    if (content === undefined || content.loadingMore) return;
+    const ready = current as Extract<FileViewerState, { status: 'ready' }>;
+    publish({ ...ready, content: { ...content, loadingMore: true } });
+    const controller = beginRequest();
+    try {
+      const page = await markdownPage(index, controller);
+      if (page !== undefined && isCurrent(controller)) publish({ ...ready, content: page });
+    } catch (error: unknown) {
+      if (isCurrent(controller)) publish({ status: 'error', entry, message: errorMessage(error) });
+    }
+  }
 
   function rememberTextWindow(content: FileViewerTextContent): void {
     textWindowCache.delete(content.windowOffset);
@@ -753,6 +823,43 @@ export function createFileViewerController(
   }
 
   async function loadInitialText(controller: AbortController): Promise<void> {
+    if (isMarkdown) {
+      const chunk = await client.readFileRange(
+        { location: entry.location, offset: 0, length: TEXT_WINDOW_BYTES },
+        controller.signal,
+      );
+      if (!isCurrent(controller)) return;
+      if (chunk.probablyBinary === true) {
+        publish({
+          status: 'ready',
+          entry,
+          content: hexWindow(0, chunk),
+          metadataPanelOpen: initialMetadataOpen,
+        });
+        return;
+      }
+      markdownPageOffsets = await indexMarkdownPages(
+        async (offset) =>
+          offset === 0
+            ? chunk
+            : client.readFileRange(
+                { location: entry.location, offset, length: TEXT_WINDOW_BYTES },
+                controller.signal,
+              ),
+        TEXT_WINDOW_BYTES,
+      );
+      if (!isCurrent(controller)) return;
+      const content = await markdownPage(0, controller);
+      if (content === undefined || !isCurrent(controller)) return;
+      publish({
+        status: 'ready',
+        entry,
+        content,
+        metadataPanelOpen: initialMetadataOpen,
+        ...(search === undefined ? {} : { search }),
+      });
+      return;
+    }
     const chunk = await client.readFileRange(
       { location: entry.location, offset: 0, length: TEXT_WINDOW_BYTES },
       controller.signal,
@@ -1694,6 +1801,7 @@ export function createFileViewerController(
   async function loadMore(): Promise<void> {
     const content = textContent();
     if (content === undefined || content.atEnd || content.loadingMore) return;
+    if (isMarkdown) return showMarkdownPage(pageOf(content));
     const readyState = current as Extract<FileViewerState, { status: 'ready' }>;
     publish({ ...readyState, content: { ...content, loadingMore: true } });
     const controller = beginRequest();
@@ -1735,6 +1843,7 @@ export function createFileViewerController(
   async function loadPrevious(): Promise<void> {
     const content = textContent();
     if (content === undefined || content.atStart || content.loadingMore) return;
+    if (isMarkdown) return showMarkdownPage(pageOf(content) - 2);
     const offset = Math.max(0, content.windowOffset - TEXT_WINDOW_BYTES);
     // A cached window only counts when it ends where the current one starts.
     const cached = textWindowCache.get(offset);
@@ -1819,6 +1928,7 @@ export function createFileViewerController(
     }
     const content = textContent();
     if (content === undefined || content.loadingMore) return;
+    if (isMarkdown) return showMarkdownPage(pageIndex);
     // Neighbouring pages step from the current window, since page sizes vary with the breaks.
     const currentPage = pageOf(content);
     if (Math.floor(pageIndex) === currentPage && !content.atEnd) return loadMore();
@@ -2282,6 +2392,24 @@ export function createFileViewerController(
     if (current.status === 'ready') publish({ ...current, search });
     const controller = beginRequest();
     try {
+      if (isMarkdown) {
+        let index = 0;
+        let page = await markdownPage(index, controller);
+        while (page !== undefined && !page.atEnd && match.offset >= page.windowEnd) {
+          index += 1;
+          page = await markdownPage(index, controller);
+        }
+        if (page === undefined || !isCurrent(controller)) return;
+        const bytes = new TextEncoder().encode(page.text);
+        const start = Math.max(0, match.offset - page.windowOffset);
+        const highlightOffset = new TextDecoder().decode(bytes.subarray(0, start)).length;
+        const highlightLength = new TextDecoder().decode(
+          bytes.subarray(start, start + match.length),
+        ).length;
+        if (current.status === 'ready')
+          publish({ ...current, content: { ...page, highlightOffset, highlightLength }, search });
+        return;
+      }
       const chunk = await client.readFileRange(
         { location: entry.location, offset: windowOffset, length },
         controller.signal,
