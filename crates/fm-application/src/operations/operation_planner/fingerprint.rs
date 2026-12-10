@@ -24,22 +24,40 @@ pub(crate) async fn fingerprint(
         )
         .await?;
     let content_hash = if summary.kind == EntryKind::File {
-        let reader = provider
-            .open_read(
-                &EntryRef {
-                    id: summary.id,
-                    location: summary.location.clone(),
-                },
-                cancellation.clone(),
-            )
-            .await?;
-        let hashes = fm_checksum::hash_stream(
-            reader,
-            &[fm_checksum::ChecksumAlgorithm::Blake3],
-            cancellation,
-        )
-        .await
-        .map_err(|error| ExecutionError::Failed(error.to_string()))?;
+        let algorithms = [fm_checksum::ChecksumAlgorithm::Blake3];
+        let hashes = if provider.id().as_str() == "local" {
+            // Keep each local file's open and reads on the same blocking worker. This
+            // avoids dispatching a separate Tokio filesystem job for every read and EOF.
+            let path = summary
+                .location
+                .to_native_path()
+                .map_err(|error| ExecutionError::Failed(error.to_string()))?;
+            let cancellation = cancellation.clone();
+            tokio::task::spawn_blocking(move || {
+                if cancellation.is_cancelled() {
+                    return Err(fm_vfs::VfsError::Cancelled.into());
+                }
+                let reader = std::fs::File::open(&path)
+                    .map_err(|error| ExecutionError::Failed(error.to_string()))?;
+                fm_checksum::hash_blocking(reader, &algorithms, &cancellation)
+                    .map_err(|error| ExecutionError::Failed(error.to_string()))
+            })
+            .await
+            .map_err(|error| ExecutionError::Failed(error.to_string()))??
+        } else {
+            let reader = provider
+                .open_read(
+                    &EntryRef {
+                        id: summary.id,
+                        location: summary.location.clone(),
+                    },
+                    cancellation.clone(),
+                )
+                .await?;
+            fm_checksum::hash_stream(reader, &algorithms, cancellation)
+                .await
+                .map_err(|error| ExecutionError::Failed(error.to_string()))?
+        };
         hashes
             .get(fm_checksum::ChecksumAlgorithm::Blake3)
             .map(str::to_owned)

@@ -3,6 +3,9 @@
 //! Archive paths use `archive:///absolute/file.zip!/inner/path`. Codec work is delegated to
 //! permissively licensed libraries; this crate owns provider semantics and safety policy only.
 
+mod operation_tar;
+pub use operation_tar::OperationTarReader;
+
 use std::{
     collections::{BTreeMap, HashMap},
     fs::{File, OpenOptions},
@@ -61,6 +64,7 @@ impl Default for ArchiveLimits {
 /// Provider that exposes supported archive entries as virtual directories.
 #[derive(Debug)]
 pub struct ArchiveFileSystemProvider {
+    tar_listing: Arc<Mutex<Option<TarListing>>>,
     staged_writes: Mutex<HashMap<String, PathBuf>>,
     passwords: Mutex<HashMap<PathBuf, Zeroizing<String>>>,
     extraction_cache: Arc<Mutex<Option<SessionExtractionCache>>>,
@@ -160,6 +164,7 @@ impl ArchiveFileSystemProvider {
     #[must_use]
     pub fn with_limits(limits: ArchiveLimits) -> Self {
         Self {
+            tar_listing: Arc::default(),
             staged_writes: Mutex::new(HashMap::new()),
             passwords: Mutex::new(HashMap::new()),
             extraction_cache: Arc::new(Mutex::new(SessionExtractionCache::new().ok())),
@@ -660,13 +665,40 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
         let read_only = parsed.read_only;
         let window = parsed.window;
         let password = self.password_for(&archive_path);
+        let cache = Arc::clone(&self.tar_listing);
         let (entries, writable) = tokio::task::spawn_blocking(move || {
-            let entries = list_archive(
-                &archive_path,
-                window,
-                &requested,
-                password.as_ref().map(|value| value.as_str()),
-            )?;
+            let entries = if let ArchiveFormat::Tar(compression) =
+                archive_format(&archive_path, window)?
+                && compression != TarCompression::None
+            {
+                let key = CacheKey::new(&archive_path, window, "")?;
+                let mut cached = cache.lock().unwrap_or_else(|error| error.into_inner());
+                if !cached.as_ref().is_some_and(|listing| listing.key == key) {
+                    let entries = scan_tar(&archive_path, compression)?;
+                    if entries.len() > 100_000 {
+                        return Ok((collect_children(entries, &requested)?, false));
+                    }
+                    if CacheKey::new(&archive_path, window, "")? != key {
+                        return Err(VfsError::Io {
+                            message: "Archive changed while listing".into(),
+                        });
+                    }
+                    *cached = Some(TarListing { key, entries });
+                }
+                collect_children(
+                    cached
+                        .iter()
+                        .flat_map(|listing| listing.entries.iter().cloned()),
+                    &requested,
+                )?
+            } else {
+                list_archive(
+                    &archive_path,
+                    window,
+                    &requested,
+                    password.as_ref().map(|value| value.as_str()),
+                )?
+            };
             Ok::<_, VfsError>((
                 entries,
                 !read_only && detect_format(&archive_path)? == ArchiveFormat::Zip,
@@ -2154,13 +2186,25 @@ fn tar_reader(archive_path: &Path, compression: TarCompression) -> Result<Box<dy
     })
 }
 
+type TarEntry = (String, bool, u64, Option<DateTime<Utc>>);
+
+#[derive(Debug)]
+struct TarListing {
+    key: CacheKey,
+    entries: Vec<TarEntry>,
+}
+
 fn list_tar(
     archive_path: &Path,
     requested: &str,
     compression: TarCompression,
 ) -> Result<Vec<RawEntry>, VfsError> {
+    collect_children(scan_tar(archive_path, compression)?, requested)
+}
+
+fn scan_tar(archive_path: &Path, compression: TarCompression) -> Result<Vec<TarEntry>, VfsError> {
     let mut archive = tar::Archive::new(tar_reader(archive_path, compression)?);
-    let entries = archive
+    archive
         .entries()
         .map_err(|error| io_error(error, archive_path))?
         .map(|entry| {
@@ -2183,8 +2227,7 @@ fn list_tar(
                 entry.header().mtime().ok().and_then(unix_seconds_to_utc),
             ))
         })
-        .collect::<Result<Vec<_>, VfsError>>()?;
-    collect_children(entries, requested)
+        .collect()
 }
 
 fn list_seven_zip(

@@ -110,6 +110,7 @@ fn copy_only_executor(
     CopyExecutor {
         check_capacity: true,
         skip_space_check: false,
+        archive_reader: None,
         space_note: Arc::new(Mutex::new(None)),
         resume_hints: Arc::default(),
         source_provider,

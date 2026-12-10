@@ -18,6 +18,7 @@ use fm_operations::{
 };
 use fm_transport_dto::SymlinkPolicyDto;
 use fm_vfs::{EntryRef, FileSystemProvider, ListOptions, ProviderCapabilities};
+use futures::{StreamExt, TryStreamExt, stream};
 use tokio_util::sync::CancellationToken;
 
 use super::capacity::verify_capacity;
@@ -33,6 +34,7 @@ pub(super) struct PlannedCopyEntry {
 }
 
 pub(super) struct CopyExecutor {
+    pub(super) archive_reader: Option<Arc<fm_archive::OperationTarReader>>,
     /// Source file -> the interrupted private partial to try continuing from (task 0303).
     pub(super) resume_hints: Arc<HashMap<Location, Location>>,
     pub(super) source_provider: Arc<dyn FileSystemProvider>,
@@ -384,10 +386,20 @@ impl OperationExecutor for CopyExecutor {
             .lock()
             .unwrap_or_else(|error| error.into_inner())
             .clone();
-        let mut entries = Vec::with_capacity(locations.len());
-        for location in locations {
-            entries.push(fingerprint(&self.destination_provider, &location, cancellation).await?);
-        }
+        // Independent local reads can overlap without changing the order or strength of undo
+        // evidence. Keep remote reads serial to respect provider connection limits.
+        let concurrency = if self.destination_directory.provider_id.as_str() == "local" {
+            16
+        } else {
+            1
+        };
+        let entries: Vec<_> = stream::iter(locations)
+            .map(|location| async move {
+                fingerprint(&self.destination_provider, &location, cancellation).await
+            })
+            .buffered(concurrency)
+            .try_collect()
+            .await?;
         Ok(if entries.is_empty() {
             OperationUndo::unavailable(
                 fm_operations::codes::undo::NOTHING_TO_UNDO,

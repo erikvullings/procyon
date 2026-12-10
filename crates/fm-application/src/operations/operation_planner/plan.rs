@@ -334,6 +334,7 @@ impl OperationPlanner {
                     .require(ProviderCapabilities::WRITE)
                     .map_err(ApplicationError::from)?;
                 let mut copies = Vec::new();
+                let archive_reader = Arc::new(fm_archive::OperationTarReader::default());
                 for source_dto in &request.sources {
                     let source: Location = source_dto.clone().into();
                     let source_provider = self
@@ -352,6 +353,7 @@ impl OperationPlanner {
                         &destination_directory,
                     )?;
                     copies.push(CopyExecutor {
+                        archive_reader: Some(Arc::clone(&archive_reader)),
                         source_provider,
                         destination_provider: Arc::clone(&destination_provider),
                         destination_directory: destination_directory.clone(),
@@ -404,6 +406,7 @@ impl OperationPlanner {
                         &destination_directory,
                     )?;
                     let copy = CopyExecutor {
+                        archive_reader: None,
                         source_provider: Arc::clone(&source_provider),
                         destination_provider: Arc::clone(&destination_provider),
                         destination_directory: destination_directory.clone(),
@@ -466,6 +469,7 @@ impl OperationPlanner {
                         .map_err(ApplicationError::from)?;
                     let transfer = TransferPlan::resolve(&provider, &source, &provider, &parent)?;
                     copies.push(CopyExecutor {
+                        archive_reader: None,
                         source_provider: Arc::clone(&provider),
                         destination_provider: provider,
                         destination_directory: parent,

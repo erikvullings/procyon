@@ -30,6 +30,7 @@ async fn copy_file_routes_the_already_known_source_size_through_open_write_sized
     let executor = CopyExecutor {
         check_capacity: true,
         skip_space_check: false,
+        archive_reader: None,
         space_note: Arc::new(Mutex::new(None)),
         resume_hints: Arc::default(),
         source_provider,
@@ -126,6 +127,7 @@ async fn copy_file_uses_the_fresh_execution_time_size_not_a_stale_plan_time_size
     let executor = CopyExecutor {
         check_capacity: true,
         skip_space_check: false,
+        archive_reader: None,
         space_note: Arc::new(Mutex::new(None)),
         resume_hints: Arc::default(),
         source_provider,

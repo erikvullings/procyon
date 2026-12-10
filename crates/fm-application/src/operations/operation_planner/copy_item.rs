@@ -22,6 +22,22 @@ use super::errors::{copy_stream_error, execution_entry_error};
 use super::transfer_plan::TransferStrategy;
 
 impl CopyExecutor {
+    async fn open_copy_source(
+        &self,
+        entry: &EntryRef,
+        cancellation: &CancellationToken,
+    ) -> Result<fm_vfs::ProviderReadStream, fm_vfs::VfsError> {
+        if entry.location.provider_id.as_str() == "archive"
+            && let Some(reader) = &self.archive_reader
+            && let Some(stream) = reader.open(&entry.location, cancellation).await?
+        {
+            return Ok(stream);
+        }
+        self.source_provider
+            .open_read(entry, cancellation.clone())
+            .await
+    }
+
     /// Runs one plan item (the body of [`fm_operations::OperationExecutor::execute`]).
     pub(super) async fn execute_item(
         &self,
@@ -378,10 +394,7 @@ impl CopyExecutor {
             Ok(reader) => reader,
             Err(fm_vfs::VfsError::UnsupportedCapability { .. }) => {
                 // The documented reduced-capability path: read and drop the already-sent prefix.
-                let mut reader = self
-                    .source_provider
-                    .open_read(&item.entry, cancellation.clone())
-                    .await?;
+                let mut reader = self.open_copy_source(&item.entry, cancellation).await?;
                 let mut skipped = 0_u64;
                 let mut chunk = vec![0_u8; 128 * 1024];
                 while skipped < resumed.offset {
@@ -458,20 +471,34 @@ impl CopyExecutor {
             // Local sources are never resumed (a restart is always cheap and safe), so
             // only remote ones pay for the revision `stat`.
             let remote_source = item.entry.location.provider_id.as_str() != "local";
-            if remote_source
-                && let Ok(summary) = self
-                    .source_provider
-                    .inspect(&item.entry, cancellation.clone())
-                    .await
-            {
-                progress.note_source_revision(
-                    &item.entry.location,
-                    SourceRevision {
-                        size: summary.size,
-                        modified_at_ms: summary.modified_at.map(|at| at.timestamp_millis()),
+            if remote_source {
+                let staged_revision = if item.entry.location.provider_id.as_str() == "archive"
+                    && let Some(reader) = &self.archive_reader
+                {
+                    reader.revision(&item.entry.location, cancellation).await?
+                } else {
+                    None
+                };
+                let revision = if let Some((size, modified_at_ms)) = staged_revision {
+                    Some(SourceRevision {
+                        size: Some(size),
+                        modified_at_ms,
                         validator: None,
-                    },
-                );
+                    })
+                } else {
+                    self.source_provider
+                        .inspect(&item.entry, cancellation.clone())
+                        .await
+                        .ok()
+                        .map(|summary| SourceRevision {
+                            size: summary.size,
+                            modified_at_ms: summary.modified_at.map(|at| at.timestamp_millis()),
+                            validator: None,
+                        })
+                };
+                if let Some(revision) = revision {
+                    progress.note_source_revision(&item.entry.location, revision);
+                }
             }
             progress.note_partial(&item.entry.location, &temporary, final_destination);
         }
@@ -483,7 +510,23 @@ impl CopyExecutor {
                 .server_side_copy(&item.entry, &temporary, cancellation.clone())
                 .await?;
         pause.checkpoint().await;
-        if !cloned {
+        let staged_bytes = if !cloned
+            && !verify
+            && resumed.is_none()
+            && item.entry.location.provider_id.as_str() == "archive"
+            && temporary.provider_id.as_str() == "local"
+            && let Some(reader) = &self.archive_reader
+            && let Ok(path) = temporary.to_native_path()
+        {
+            reader
+                .stage_small_local_copy(&item.entry.location, &path, cancellation)
+                .await?
+        } else {
+            None
+        };
+        if let Some(bytes) = staged_bytes {
+            progress.report_bytes(bytes);
+        } else if !cloned {
             let (mut reader, mut writer) = match &resumed {
                 Some(resumed) => {
                     self.open_resumed_streams(item, resumed, progress, pause, cancellation)
@@ -521,10 +564,7 @@ impl CopyExecutor {
                     // their own provider, so `SFTP -> FTP` (and the reverse) never
                     // stages bytes in a local temporary file: the reader pulls from
                     // one server while the writer pushes to the other.
-                    let reader = self
-                        .source_provider
-                        .open_read(&item.entry, cancellation.clone())
-                        .await?;
+                    let reader = self.open_copy_source(&item.entry, cancellation).await?;
                     // Routing a known size through `open_write_sized` (task 0110)
                     // rather than the unknown-size `open_write` lets a provider
                     // whose native upload protocol needs the total declared

@@ -22,6 +22,7 @@ async fn copy_plan_rejects_a_destination_without_enough_available_space() {
     let executor = CopyExecutor {
         check_capacity: true,
         skip_space_check: false,
+        archive_reader: None,
         space_note: Arc::new(Mutex::new(None)),
         resume_hints: Arc::default(),
         source_provider: Arc::new(fm_vfs_local::LocalFileSystemProvider::new()),

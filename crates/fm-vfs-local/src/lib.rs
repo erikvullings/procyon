@@ -539,25 +539,34 @@ impl FileSystemProvider for LocalFileSystemProvider {
                 .map_err(|_| invalid_location(&source.location))?;
             preserve_copy_metadata(&source_path, &temporary_path, &source.location.uri).await?;
         }
-        if options.overwrite {
-            tokio::fs::rename(&temporary_path, &destination_path)
-                .await
+        let temporary_uri = temporary.uri.clone();
+        let destination = destination.clone();
+        tokio::task::spawn_blocking(move || {
+            if cancellation.is_cancelled() {
+                return Err(VfsError::Cancelled);
+            }
+            if options.overwrite {
+                std::fs::rename(&temporary_path, &destination_path)
+                    .map_err(|error| map_io_error(error, &destination.uri))?;
+            } else if !rename_copy_exclusive(&temporary_path, &destination_path)
+                .map_err(|error| map_io_error(error, &destination.uri))?
+            {
+                std::fs::hard_link(&temporary_path, &destination_path)
+                    .map_err(|error| map_io_error(error, &destination.uri))?;
+                std::fs::remove_file(&temporary_path)
+                    .map_err(|error| map_io_error(error, &temporary_uri))?;
+            }
+            let metadata = std::fs::symlink_metadata(&destination_path)
                 .map_err(|error| map_io_error(error, &destination.uri))?;
-        } else {
-            tokio::fs::hard_link(&temporary_path, &destination_path)
-                .await
-                .map_err(|error| map_io_error(error, &destination.uri))?;
-            tokio::fs::remove_file(&temporary_path)
-                .await
-                .map_err(|error| map_io_error(error, &temporary.uri))?;
-        }
-        let metadata = tokio::fs::symlink_metadata(&destination_path)
-            .await
-            .map_err(|error| map_io_error(error, &destination.uri))?;
-        Ok(EntryRef {
-            id: stable_entry_id(&metadata, destination),
-            location: destination.clone(),
+            Ok(EntryRef {
+                id: stable_entry_id(&metadata, &destination),
+                location: destination,
+            })
         })
+        .await
+        .map_err(|error| VfsError::Io {
+            message: error.to_string(),
+        })?
     }
 
     async fn server_side_copy(
@@ -1571,6 +1580,23 @@ fn validate_directory_name(name: &str) -> Result<(), VfsError> {
         return Err(VfsError::InvalidNameCharacters);
     }
     Ok(())
+}
+
+// A single exclusive rename publishes the completed file and consumes its private name.
+#[cfg(any(target_os = "linux", target_vendor = "apple"))]
+fn rename_copy_exclusive(source: &Path, destination: &Path) -> std::io::Result<bool> {
+    use rustix::fs::{CWD, RenameFlags, renameat_with};
+    use rustix::io::Errno;
+    match renameat_with(CWD, source, CWD, destination, RenameFlags::NOREPLACE) {
+        Ok(()) => Ok(true),
+        Err(Errno::NOSYS | Errno::INVAL | Errno::NOTSUP) => Ok(false),
+        Err(error) => Err(error.into()),
+    }
+}
+
+#[cfg(not(any(target_os = "linux", target_vendor = "apple")))]
+fn rename_copy_exclusive(_source: &Path, _destination: &Path) -> std::io::Result<bool> {
+    Ok(false)
 }
 
 fn map_io_error(error: io::Error, location: &str) -> VfsError {
