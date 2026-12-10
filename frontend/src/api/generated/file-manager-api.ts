@@ -186,6 +186,8 @@ import type {
   OpenSqliteViewResponseDto,
   OpenStructuredViewRequestDto,
   OpenStructuredViewResponseDto,
+  OperationCompanionsRequestDto,
+  OperationCompanionsResponseDto,
   OperationDto,
   OperationPageDto,
   OrganizerRequest,
@@ -197,6 +199,8 @@ import type {
   PhotoFailuresPageDto,
   PhotoJobProgressDto,
   PhotoLocationRequestDto,
+  PhotoOrphansPageDto,
+  PhotoOrphansRequestDto,
   PhotoRecordResponseDto,
   PhotoRootRequestDto,
   PhotoSearchRequestDto,
@@ -7036,6 +7040,46 @@ export const cancelOneDriveAuthorization = async (attemptId: string, options?: P
 
 
 
+export type getOperationCompanionsResponse200 = {
+  data: OperationCompanionsResponseDto
+  status: 200
+}
+
+export type getOperationCompanionsResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type getOperationCompanionsResponseSuccess = (getOperationCompanionsResponse200) & {
+  headers: Headers;
+};
+export type getOperationCompanionsResponseError = (getOperationCompanionsResponse403) & {
+  headers: Headers;
+};
+
+export type getOperationCompanionsResponse = (getOperationCompanionsResponseSuccess | getOperationCompanionsResponseError)
+
+export const getGetOperationCompanionsUrl = () => {
+
+
+
+
+  return `/api/v1/operation-companions`
+}
+
+export const getOperationCompanions = async (operationCompanionsRequestDto: OperationCompanionsRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<getOperationCompanionsResponse> => {
+
+  return fetchMutator<getOperationCompanionsResponse>(getGetOperationCompanionsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(operationCompanionsRequestDto)
+  }
+);}
+
+
+
 export type listOperationsResponse200 = {
   data: OperationPageDto
   status: 200
@@ -7838,6 +7882,46 @@ export const getPhotoJobFailures = async (jobId: string,
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export type getPhotoOrphansResponse200 = {
+  data: PhotoOrphansPageDto
+  status: 200
+}
+
+export type getPhotoOrphansResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type getPhotoOrphansResponseSuccess = (getPhotoOrphansResponse200) & {
+  headers: Headers;
+};
+export type getPhotoOrphansResponseError = (getPhotoOrphansResponse403) & {
+  headers: Headers;
+};
+
+export type getPhotoOrphansResponse = (getPhotoOrphansResponseSuccess | getPhotoOrphansResponseError)
+
+export const getGetPhotoOrphansUrl = () => {
+
+
+
+
+  return `/api/v1/photo-orphans`
+}
+
+export const getPhotoOrphans = async (photoOrphansRequestDto: PhotoOrphansRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<getPhotoOrphansResponse> => {
+
+  return fetchMutator<getPhotoOrphansResponse>(getGetPhotoOrphansUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoOrphansRequestDto)
   }
 );}
 

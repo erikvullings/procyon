@@ -189,6 +189,12 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'multiRename.preset': ['nl'],
   'musicDuplicates.lossless': ['it'],
   'operation.affectedItems': ['nl'],
+  // "Sidecar" is the common loanword for the companion file; "photo" is the French word too.
+  'operation.sidecarsCount.1': ['nl'],
+  'operation.sidecarsCount.n': ['nl'],
+  'operation.sidecarsLabel': ['nl', 'de'],
+  'operation.photosCount.1': ['fr'],
+  'operation.photosCount.n': ['fr'],
   'operation.destination': ['fr'],
   'operation.itemsProgress.1': ['nl', 'pt'],
   'operation.itemsProgress.n': ['nl'],

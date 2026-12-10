@@ -21,7 +21,10 @@ import {
   SAVE_TERMINAL_NOTE_ACTION_ID,
   SET_UP_NOTES_ACTION_ID,
 } from '../features/notes/notes-actions';
-import { ANNOTATE_PHOTOS_ACTION_ID } from '../features/photos/photo-actions';
+import {
+  ANNOTATE_PHOTOS_ACTION_ID,
+  CLEAN_UP_SIDECARS_ACTION_ID,
+} from '../features/photos/photo-actions';
 import type { QueueMode } from '../features/player/play-selection';
 import {
   collectMedia,
@@ -181,7 +184,10 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     void shellState.linkDoctorController.start(roots);
   }
 
-  function beginPhotoAnnotation(invocation: ActionInvocationContext | undefined): void {
+  function beginPhotoAnnotation(
+    invocation: ActionInvocationContext | undefined,
+    mode: 'annotate' | 'orphans' = 'annotate',
+  ): void {
     const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
     if (shellState.photoAnnotationController === undefined || paneId === undefined) return;
     const directory = shellState.directories.get(core.activeTabKey(paneId));
@@ -202,7 +208,9 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       toast({ html: t('photoAnnotation', 'noFolder') });
       return;
     }
-    void shellState.photoAnnotationController.open(root);
+    void (mode === 'orphans'
+      ? shellState.photoAnnotationController.openOrphans(root)
+      : shellState.photoAnnotationController.open(root));
   }
 
   function beginMusicDuplicateScan(invocation: ActionInvocationContext | undefined): void {
@@ -771,6 +779,10 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     }
     if (actionId === ANNOTATE_PHOTOS_ACTION_ID) {
       beginPhotoAnnotation(invocation);
+      return true;
+    }
+    if (actionId === CLEAN_UP_SIDECARS_ACTION_ID) {
+      beginPhotoAnnotation(invocation, 'orphans');
       return true;
     }
     if (actionId === FIND_BROKEN_LINKS_ACTION_ID) {

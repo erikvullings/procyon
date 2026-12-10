@@ -439,3 +439,35 @@ pub enum ConflictResolutionDto {
     RenameNew,
     CancelOperation,
 }
+
+/// Asks which companion files (a photo's `.xmp` sidecars) would travel with these sources
+/// (`POST /api/v1/operation-companions`), so a confirmation can say "3 photos and 2 sidecars".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OperationCompanionsRequestDto {
+    /// The operation about to start.
+    pub operation_type: OperationKindDto,
+    /// Its sources.
+    pub sources: Vec<LocationDto>,
+}
+
+/// One companion file found for a source.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OperationCompanionDto {
+    /// The companion file.
+    pub location: LocationDto,
+    /// The source it follows.
+    pub primary: LocationDto,
+}
+
+/// The companions an operation would take along. Empty when the setting "Keep sidecars with
+/// their photos" is off or the operation kind has none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OperationCompanionsResponseDto {
+    /// Sources that have companion rules (photos).
+    pub primary_count: u32,
+    /// The companions, each once.
+    pub companions: Vec<OperationCompanionDto>,
+}

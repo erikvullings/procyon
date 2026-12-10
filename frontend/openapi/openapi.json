@@ -6220,6 +6220,43 @@
         }
       }
     },
+    "/api/v1/operation-companions": {
+      "post": {
+        "operationId": "getOperationCompanions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OperationCompanionsRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationCompanionsResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/operations": {
       "get": {
         "operationId": "listOperations",
@@ -6991,6 +7028,43 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo-orphans": {
+      "post": {
+        "operationId": "getPhotoOrphans",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoOrphansRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoOrphansPageDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
@@ -24689,6 +24763,68 @@
           }
         }
       },
+      "OperationCompanionDto": {
+        "type": "object",
+        "description": "One companion file found for a source.",
+        "required": [
+          "location",
+          "primary"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The companion file."
+          },
+          "primary": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The source it follows."
+          }
+        }
+      },
+      "OperationCompanionsRequestDto": {
+        "type": "object",
+        "description": "Asks which companion files (a photo's `.xmp` sidecars) would travel with these sources\n(`POST /api/v1/operation-companions`), so a confirmation can say \"3 photos and 2 sidecars\".",
+        "required": [
+          "operationType",
+          "sources"
+        ],
+        "properties": {
+          "operationType": {
+            "$ref": "#/components/schemas/OperationKindDto",
+            "description": "The operation about to start."
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationDto"
+            },
+            "description": "Its sources."
+          }
+        }
+      },
+      "OperationCompanionsResponseDto": {
+        "type": "object",
+        "description": "The companions an operation would take along. Empty when the setting \"Keep sidecars with\ntheir photos\" is off or the operation kind has none.",
+        "required": [
+          "primaryCount",
+          "companions"
+        ],
+        "properties": {
+          "companions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OperationCompanionDto"
+            },
+            "description": "The companions, each once."
+          },
+          "primaryCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sources that have companion rules (photos).",
+            "minimum": 0
+          }
+        }
+      },
       "OperationConflictPolicyDto": {
         "type": "string",
         "description": "Conflict policy carried by an operation request and snapshot.",
@@ -25801,6 +25937,57 @@
           "location": {
             "$ref": "#/components/schemas/LocationDto",
             "description": "The photo, or for an exclusion the folder."
+          }
+        }
+      },
+      "PhotoOrphansPageDto": {
+        "type": "object",
+        "description": "A page of orphaned sidecars: files the index knows had a photo, which is no longer there.\nNothing is deleted automatically; the person confirms a normal delete job.",
+        "required": [
+          "total",
+          "orphans"
+        ],
+        "properties": {
+          "orphans": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationDto"
+            },
+            "description": "The page."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "All orphans below the folder.",
+            "minimum": 0
+          }
+        }
+      },
+      "PhotoOrphansRequestDto": {
+        "type": "object",
+        "description": "Lists the sidecars whose photo is gone below a folder (`POST /api/v1/photo-orphans`).",
+        "required": [
+          "root"
+        ],
+        "properties": {
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Page size, clamped to 1 through 500.",
+            "minimum": 0
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Zero-based offset into the sorted list.",
+            "minimum": 0
+          },
+          "root": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The folder; its subfolders are included."
           }
         }
       },
@@ -32282,6 +32469,7 @@
           "compactToolbar",
           "confirmPermanentDelete",
           "confirmFileOperations",
+          "keepSidecarsWithPhotos",
           "defaultConflictPolicy",
           "operationConcurrency",
           "defaultPaneLayout",
@@ -32430,6 +32618,10 @@
           "iconTheme": {
             "type": "string",
             "description": "Directory-entry icon set: `\"generic\"` for the built-in glyphs, or a discovered plugin's id."
+          },
+          "keepSidecarsWithPhotos": {
+            "type": "boolean",
+            "description": "Take a photo's sidecars along when it is deleted, moved, renamed or copied."
           },
           "keybindings": {
             "type": "object",

@@ -91,6 +91,7 @@ import {
   summariseActiveOperations,
 } from '../features/operations/operation-state';
 import {
+  type CompanionLookup,
   createOperationsController,
   type OperationConfirmationDecision,
   withActiveSourceGuard,
@@ -2623,6 +2624,12 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 return locations;
               },
             );
+            // Only asked while the setting keeps sidecars with their photos; the answer is
+            // empty otherwise, and a failed lookup just leaves the sidecars out of the text.
+            const lookUpCompanions: CompanionLookup = (kind, sources, signal) =>
+              ui(shellState).currentSettings?.keepSidecarsWithPhotos === false
+                ? Promise.resolve(undefined)
+                : attrs.client.getOperationCompanions(kind, sources, signal).catch(() => undefined);
             return withActiveSourceGuard(
               withPermanentDeleteConfirmation(
                 withOperationConfirmation(
@@ -2638,6 +2645,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                   },
                   (sources, destination, signal) =>
                     attrs.client.findTransferConflicts(sources, destination, signal),
+                  lookUpCompanions,
                 ),
                 (sources) => {
                   shellState.settlePermanentDelete?.(false);
@@ -2647,6 +2655,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                     m.redraw();
                   });
                 },
+                lookUpCompanions,
               ),
               () =>
                 Object.values(panels(shellState).operations.byId).filter(
@@ -2720,6 +2729,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               setState: (state) => {
                 setPanel(shellState, 'photoAnnotationState', state);
               },
+              deleteSidecars: (locations) =>
+                shellState.opsController?.delete(locations, false, false) ?? Promise.resolve(),
               redraw: () => m.redraw(),
             }),
           dispose: (controller) => controller.dispose(),
@@ -4694,6 +4705,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 onConfirm: () => void shellState.photoAnnotationController?.confirm(),
                 onCancel: () => void shellState.photoAnnotationController?.cancel(),
                 onClose: () => shellState.photoAnnotationController?.close(),
+                onDeleteOrphans: () => void shellState.photoAnnotationController?.deleteOrphans(),
               }),
             shellState.notesController !== undefined &&
               m(NotesDialogs, {

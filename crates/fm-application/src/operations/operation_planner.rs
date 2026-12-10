@@ -18,6 +18,7 @@
 //! | `capacity` | Disk-space preflight for copies (0272) |
 //! | `moves` | [`FilingGuard`] and the move executor (rename or copy-then-delete) |
 //! | `group` | Multi-source copy, move and duplicate executors |
+//! | `companion_executor` | Widens a request with the companions (sidecars) of its sources (task 0432) |
 //! | `delete` | Permanent delete (audited) and trash executors |
 //! | `archive` | Archive creation executor and format inference |
 //! | `undo` | Undo executors, including undo guarded by a filing redo |
@@ -31,6 +32,7 @@
 
 mod archive;
 mod capacity;
+mod companion_executor;
 mod conflicts;
 mod copy;
 mod copy_compare;
@@ -45,6 +47,7 @@ mod plan;
 mod transfer_plan;
 mod undo;
 
+pub(crate) use companion_executor::{CompanionExecutor, may_have_companions, transfer_of};
 pub(crate) use conflicts::{conflict_error, copy_name, effective_resolution};
 pub(crate) use fingerprint::fingerprint;
 pub(crate) use moves::FilingGuard;

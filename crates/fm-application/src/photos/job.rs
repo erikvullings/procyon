@@ -19,13 +19,14 @@ use std::time::{Duration, Instant};
 
 use fm_domain::{EntryKind, Location};
 use fm_semantic_library::{ConsentState, SemanticLibraryPolicy};
-use fm_vfs::{EntryRevision, ListOptions, ProviderCapabilities, ProviderRegistry};
+use fm_vfs::{EntryRevision, ProviderRegistry};
 use futures::StreamExt;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::error::ApplicationError;
 use crate::files::job_registry::{Job, JobRegistry, JobState};
+use crate::operations::companions::{list_entries, orphaned_in_folder};
 
 use super::delta::{DeltaPlan, plan_changes};
 use super::estimate::PhotoEstimate;
@@ -41,7 +42,6 @@ use super::vectors::PhotoVectorService;
 
 /// Most failures kept (and pageable) per job.
 const MAX_RECORDED_FAILURES: usize = 1000;
-const LIST_PAGE_SIZE: usize = 500;
 
 /// Whether the annotation job may process a folder.
 pub trait PhotoConsent: Send + Sync {
@@ -742,35 +742,9 @@ pub(crate) async fn list_folder(
     let provider = providers
         .resolve(folder)
         .map_err(|error| error.to_string())?;
-    let capabilities = provider
-        .capabilities_for(folder)
-        .map_err(|error| error.to_string())?;
-    if !capabilities.contains(ProviderCapabilities::LIST) {
-        return Err("the location cannot be listed".to_owned());
-    }
-    let mut entries = Vec::new();
-    let mut continuation_token = None;
-    loop {
-        if cancellation.is_cancelled() {
-            return Ok(None);
-        }
-        let page = provider
-            .list(
-                folder,
-                ListOptions {
-                    page_size: LIST_PAGE_SIZE,
-                    continuation_token: continuation_token.take(),
-                },
-                cancellation.clone(),
-            )
-            .await
-            .map_err(|error| error.to_string())?;
-        entries.extend(page.entries);
-        continuation_token = page.continuation_token;
-        if continuation_token.is_none() {
-            break;
-        }
-    }
+    let Some(entries) = list_entries(providers, folder, cancellation).await? else {
+        return Ok(None);
+    };
     let revisions = provider
         .list_revisions(folder, cancellation.clone())
         .await
@@ -840,6 +814,24 @@ async fn process_folder(
             .iter()
             .map(|photo| photo.location.uri.clone())
             .collect();
+        // Sidecars whose photo is gone (task 0432), found in the same listing: a sidecar of a
+        // photo the index saw a moment ago is remembered, so a stem-named one is recognised.
+        let store_error =
+            |error: super::store::PhotoStoreError| format!("index cleanup failed: {error}");
+        let mut remembered = context
+            .store
+            .sidecars_of_missing_photos(folder, &keep)
+            .map_err(store_error)?;
+        remembered.extend(
+            context
+                .store
+                .orphans_in_folder(folder)
+                .map_err(store_error)?,
+        );
+        context
+            .store
+            .replace_orphans(folder, &orphaned_in_folder(&entries, &remembered))
+            .map_err(store_error)?;
         match context.store.prune_folder(folder, &keep) {
             Ok(removed) => {
                 job.update(|state| state.removed += removed.len() as u64);
@@ -1868,6 +1860,98 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+    }
+
+    fn orphan_names(h: &Harness, root: &Location) -> Vec<String> {
+        h.store
+            .orphans_under(root, 0, 100)
+            .unwrap()
+            .1
+            .iter()
+            .map(|location| location.name().unwrap())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn sidecars_whose_photo_vanished_outside_procyon_are_listed_but_never_deleted() {
+        let dir = tempfile::tempdir().unwrap();
+        write_local_album(dir.path());
+        std::fs::write(dir.path().join("a.jpg.xmp"), SIDECAR_TAGS_ONLY).unwrap();
+        std::fs::write(dir.path().join("trip").join("b.xmp"), SIDECAR_TAGS_ONLY).unwrap();
+        std::fs::write(dir.path().join("preset.xmp"), SIDECAR_TAGS_ONLY).unwrap();
+        std::fs::write(dir.path().join("lonely.jpg.xmp"), SIDECAR_TAGS_ONLY).unwrap();
+        let root = local(dir.path());
+        let h = harness();
+        let service = h.service(registry(None), Arc::new(AllowAll), Vec::new(), 2);
+        run(&service, &root).await;
+        assert_eq!(
+            orphan_names(&h, &root),
+            ["lonely.jpg.xmp"],
+            "only what is certain"
+        );
+
+        std::fs::remove_file(dir.path().join("a.jpg")).unwrap();
+        std::fs::remove_file(dir.path().join("trip").join("b.jpg")).unwrap();
+        run(&service, &root).await;
+
+        assert_eq!(
+            orphan_names(&h, &root),
+            ["a.jpg.xmp", "lonely.jpg.xmp", "b.xmp"],
+            "a stem sidecar is an orphan because the index saw it with its photo"
+        );
+        assert!(
+            dir.path().join("a.jpg.xmp").exists(),
+            "never deleted automatically"
+        );
+        assert!(dir.path().join("preset.xmp").exists());
+    }
+
+    #[tokio::test]
+    async fn a_photo_that_reappears_is_not_an_orphan_and_its_sidecar_is_cleared_from_the_list() {
+        let dir = tempfile::tempdir().unwrap();
+        write_local_album(dir.path());
+        std::fs::write(dir.path().join("a.jpg.xmp"), SIDECAR_TAGS_ONLY).unwrap();
+        std::fs::write(dir.path().join("trip").join("b.xmp"), SIDECAR_TAGS_ONLY).unwrap();
+        let root = local(dir.path());
+        let h = harness();
+        let service = h.service(registry(None), Arc::new(AllowAll), Vec::new(), 2);
+        run(&service, &root).await;
+        let a = std::fs::read(dir.path().join("a.jpg")).unwrap();
+        let b = std::fs::read(dir.path().join("trip").join("b.jpg")).unwrap();
+        std::fs::remove_file(dir.path().join("a.jpg")).unwrap();
+        std::fs::remove_file(dir.path().join("trip").join("b.jpg")).unwrap();
+        run(&service, &root).await;
+        assert_eq!(orphan_names(&h, &root).len(), 2);
+
+        std::fs::write(dir.path().join("a.jpg"), a).unwrap();
+        std::fs::write(dir.path().join("trip").join("b.jpg"), b).unwrap();
+        run(&service, &root).await;
+
+        assert!(orphan_names(&h, &root).is_empty());
+    }
+
+    #[tokio::test]
+    async fn on_the_fake_graph_a_photo_deleted_online_is_pruned_and_its_sidecar_becomes_an_orphan()
+    {
+        let fixture = GraphFixture::start().await;
+        fixture
+            .create_file("", "beach.jpg", &jpeg_bytes(64, 48))
+            .await;
+        fixture
+            .create_file("", "beach.jpg.xmp", SIDECAR_TAGS_ONLY.as_bytes())
+            .await;
+        let h = harness();
+        let service = h.service(registry(Some(&fixture)), Arc::new(AllowAll), Vec::new(), 2);
+        let root = root_of(&fixture);
+        run(&service, &root).await;
+        assert!(orphan_names(&h, &root).is_empty());
+
+        assert!(fixture.delete_item("beach.jpg").await);
+        let progress = run(&service, &root).await;
+
+        assert_eq!(progress.removed, 1);
+        assert_eq!(orphan_names(&h, &root), ["beach.jpg.xmp"]);
+        assert!(fixture.exists("beach.jpg.xmp").await);
     }
 
     #[tokio::test]

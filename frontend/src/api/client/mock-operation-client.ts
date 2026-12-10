@@ -20,7 +20,9 @@ import type {
   Location,
   MusicDuplicatePage,
   Operation,
+  OperationCompanions,
   OperationId,
+  OperationKind,
   ResolveConflictRequest,
   SaveChecksumFileRequest,
   SavedChecksumFile,
@@ -91,6 +93,26 @@ export class MockOperationClient implements OperationClient {
       };
       this.ctx.operations.set(operation.id, operation);
       return operation;
+    });
+  }
+
+  getOperationCompanions(
+    type: OperationKind,
+    sources: readonly Location[],
+    signal?: AbortSignal,
+  ): Promise<OperationCompanions> {
+    return this.ctx.perform('getOperationCompanions', signal, () => {
+      const photos = sources.filter((source) => /\.(jpe?g|png|heic)$/i.test(source.uri));
+      const follows = type === 'delete' || type === 'trash' || type === 'move' || type === 'copy';
+      return {
+        primaryCount: photos.length,
+        companions: follows
+          ? photos.map((primary) => ({
+              primary,
+              location: { providerId: primary.providerId, uri: `${primary.uri}.xmp` },
+            }))
+          : [],
+      };
     });
   }
 

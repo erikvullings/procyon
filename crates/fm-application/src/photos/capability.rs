@@ -67,6 +67,7 @@ impl PhotoConsent for LiveConsent {
 
 /// What a photo operation needs, built once per (data root, library).
 pub(crate) struct PhotoCapability {
+    pub(crate) store: Arc<PhotoAnnotationStore>,
     pub(crate) annotations: PhotoAnnotationService,
     pub(crate) vectors: Arc<PhotoVectorService>,
     consent: Arc<LiveConsent>,
@@ -119,9 +120,12 @@ impl PhotoCapability {
             },
         )
         .with_vectors(Arc::clone(&vectors));
-        let observer: Arc<dyn SemanticExclusionObserver> =
-            Arc::new(PhotoExclusionCleanup::new(store, Arc::clone(&vectors)));
+        let observer: Arc<dyn SemanticExclusionObserver> = Arc::new(PhotoExclusionCleanup::new(
+            Arc::clone(&store),
+            Arc::clone(&vectors),
+        ));
         Ok(Self {
+            store,
             annotations,
             vectors,
             consent,
@@ -150,6 +154,11 @@ pub(crate) struct PhotoComposition {
 }
 
 impl PhotoComposition {
+    /// The capability built so far, if any (nothing is built by asking).
+    pub(crate) async fn current(&self) -> Option<Arc<PhotoCapability>> {
+        self.current.lock().await.clone()
+    }
+
     /// The capability for `key`, built on first use and whenever the key changes.
     pub(crate) async fn resolve(
         &self,

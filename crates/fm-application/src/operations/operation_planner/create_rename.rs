@@ -134,8 +134,16 @@ impl OperationExecutor for RenameGroupExecutor {
     async fn plan(
         &self,
         _operation: &Operation,
-        _cancellation: &CancellationToken,
+        cancellation: &CancellationToken,
     ) -> Result<OperationPlan, ExecutionError> {
+        // Without what each source looked like before, a batch rename leaves no undo evidence.
+        for executor in &self.renames {
+            *executor
+                .source_fingerprint
+                .lock()
+                .unwrap_or_else(|error| error.into_inner()) =
+                Some(fingerprint(&executor.provider, &executor.source, cancellation).await?);
+        }
         Ok(OperationPlan::new(
             self.renames
                 .iter()

@@ -34,6 +34,7 @@ async fn without_a_library_every_photo_route_reports_a_typed_rejection() {
         ("photo-estimates", json!({ "root": location })),
         ("photo-records", json!({ "location": location })),
         ("photo-exclusions", json!({ "location": location })),
+        ("photo-orphans", json!({ "root": location })),
     ] {
         let response = client
             .post(format!("{base}/api/v1/{path}"))

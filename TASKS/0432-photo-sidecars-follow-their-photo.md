@@ -1,6 +1,6 @@
 # 0432 Sidecars and index entries follow their photo
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, frontend, remote
 Depends on: 0425
@@ -44,3 +44,31 @@ Finder) leave orphaned sidecars that nobody cleans up.
 ## Agent Notes
 - 2026-12-09 claude: drafted at the user's request (deleting photos should also delete their XMP
   and index entries).
+- 2026-12-09 claude: implemented.
+  Built: data-driven companion rules (`operations/companions.rs`, resolved through VFS listing, so
+  every provider incl. Graph); `OperationExecutor::prepare` hook (fm-operations) + `CompanionExecutor`
+  widen sources at planning, so conflicts/progress/trash/undo behave normally; `FileChangeHub`
+  (`operations/file_changes.rs`) fed by the operation observer; `PhotoIndexFollower`
+  (`photos/follow.rs`) removes rows + queues vector deletion on delete, re-keys on move/rename
+  keeping annotations, stage marks and a stable vector id; store schema v4 `orphan_sidecars`;
+  job lists orphans per folder, never deletes them, reappearing photo clears them; setting
+  `keepSidecarsWithPhotos` (default on); `POST /api/v1/operation-companions`,
+  `POST /api/v1/photo-orphans` + Tauri commands + mock; confirmations show "N photos and M
+  sidecars" and name sidecars; "Clean up orphaned sidecars…" panel -> normal confirmed delete job.
+  Fixed on the way: batch-rename undo (group rename never recorded source fingerprints).
+  Decisions: shared stem (`photo.xmp` with `photo.jpg`+`photo.cr2`) follows only when every photo
+  of that stem is in the operation; copy copies sidecars, renamed with the photo; rename with a
+  changed extension keeps the stem sidecar; setting off disables widening only.
+  Tests: fm-application `operations::companions` (13), `operations::file_changes`,
+  `photos::follow` (3), `photos::store`/`photos::job` (orphans, re-key), integration
+  `tests/photo_sidecar_operations.rs` (19; temp roots, fake platform trash, fake Graph in
+  companions/job); fm-settings default test; fm-server photo_routes; frontend
+  operations-controller, photo-annotation-controller, photos-parity (HTTP/Tauri/mock) tests.
+  Commands: `cargo nextest run -p fm-operations -p fm-settings -p fm-transport-dto -p fm-application
+  -p fm-vfs -p fm-vfs-onedrive -p fm-test-support -p fm-server` (2608 passed);
+  `pnpm run lint`; `tsc --noEmit`; full vitest (4514 passed); api:export/generate twice stable
+  (`api:check` itself diffs against HEAD, so it needs a commit to read clean).
+  Gaps: partial/failed operations are not followed (next scan catches up); on OneDrive a cTag
+  change after a move may drop generated rows (vector id stays stable); companion lookup fails
+  soft (confirmation just omits sidecars); a stem sidecar is an orphan only if the index saw it
+  with its photo.

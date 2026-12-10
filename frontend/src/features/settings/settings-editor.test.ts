@@ -56,6 +56,7 @@ function fixtureSettings(overrides: Partial<Settings> = {}): Settings {
     compactToolbar: true,
     confirmPermanentDelete: true,
     confirmFileOperations: true,
+    keepSidecarsWithPhotos: true,
     defaultConflictPolicy: 'ask',
     operationConcurrency: 2,
     defaultPaneLayout: 'dual',

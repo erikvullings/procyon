@@ -164,13 +164,16 @@ import type {
   OpenSqliteViewRequest,
   OpenStructuredViewRequest,
   Operation,
+  OperationCompanions,
   OperationId,
+  OperationKind,
   ParseKnowledgeQueryRequest,
   PhotoEstimate,
   PhotoExclusionResult,
   PhotoFailuresPage,
   PhotoHit,
   PhotoJobProgress,
+  PhotoOrphansPage,
   PhotoRecord,
   PlanKnowledgeSearchRequest,
   PlanSemanticExclusionRequest,
@@ -467,6 +470,7 @@ import {
   openSqliteView as requestOpenSqliteView,
   openStructuredView as requestOpenStructuredView,
   cancelOperation as requestOperationCancel,
+  getOperationCompanions as requestOperationCompanionsGet,
   pauseOperation as requestOperationPause,
   resumeOperation as requestOperationResume,
   startOperation as requestOperationStart,
@@ -480,6 +484,7 @@ import {
   getPhotoJobFailures as requestPhotoJobFailures,
   getPhotoJob as requestPhotoJobGet,
   startPhotoJob as requestPhotoJobStart,
+  getPhotoOrphans as requestPhotoOrphansGet,
   getPhotoRecord as requestPhotoRecordGet,
   searchPhotos as requestPhotosSearch,
   disablePlugin as requestPluginDisable,
@@ -1293,6 +1298,33 @@ export class HttpFileManagerClient implements FileManagerClient {
       requestPhotoRecordGet({ location }, init(signal)),
     );
     return data.record ?? undefined;
+  }
+
+  async getPhotoOrphans(
+    root: Location,
+    options?: { offset?: number; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<PhotoOrphansPage> {
+    return expectStatus(
+      'getPhotoOrphans',
+      200,
+      requestPhotoOrphansGet(
+        { root, offset: options?.offset ?? 0, ...(options?.limit ? { limit: options.limit } : {}) },
+        init(signal),
+      ),
+    );
+  }
+
+  async getOperationCompanions(
+    type: OperationKind,
+    sources: readonly Location[],
+    signal?: AbortSignal,
+  ): Promise<OperationCompanions> {
+    return expectStatus(
+      'getOperationCompanions',
+      200,
+      requestOperationCompanionsGet({ operationType: type, sources: [...sources] }, init(signal)),
+    );
   }
 
   async excludePhotoFolder(

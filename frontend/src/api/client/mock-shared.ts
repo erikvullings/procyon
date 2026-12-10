@@ -236,6 +236,8 @@ export type MockClientMethod =
   | 'getPhotoJobFailures'
   | 'cancelPhotoJob'
   | 'getPhotoRecord'
+  | 'getPhotoOrphans'
+  | 'getOperationCompanions'
   | 'excludePhotoFolder'
   | 'searchPhotos'
   | 'getLlmDiscoveryStatus'

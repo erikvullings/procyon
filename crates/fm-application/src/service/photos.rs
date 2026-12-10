@@ -14,6 +14,7 @@ use fm_transport_dto::{
 
 use super::*;
 use crate::photos::capability::{PhotoCapability, PhotoCapabilityKey};
+use crate::photos::follow::{PhotoIndexFollower, resolve_data_root};
 use crate::photos::host::photos_unavailable;
 
 impl FileManagerService {
@@ -22,19 +23,25 @@ impl FileManagerService {
     #[must_use]
     pub fn with_photo_data_root(mut self, root: std::path::PathBuf) -> Self {
         self.photo_data_root = Some(root);
+        self.register_photo_follower();
         self
     }
 
     async fn photo_data_root(&self) -> Option<std::path::PathBuf> {
-        match &self.photo_data_root {
-            Some(root) => Some(root.clone()),
-            None => self
-                .semantic_components
-                .status()
-                .await
-                .ok()
-                .and_then(|status| status.data_root().map(std::path::Path::to_path_buf)),
-        }
+        resolve_data_root(self.photo_data_root.as_deref(), &self.semantic_components).await
+    }
+
+    /// Lets the photo index follow completed operations (task 0432). Registered again whenever
+    /// what it depends on is replaced, so it always sees the current components and root.
+    pub(super) fn register_photo_follower(&self) {
+        self.file_changes.register(
+            "photo-index",
+            Arc::new(PhotoIndexFollower::new(
+                Arc::clone(&self.photos),
+                Arc::clone(&self.semantic_components),
+                self.photo_data_root.clone(),
+            )),
+        );
     }
 
     /// Makes sure an existing photo index hears about folder exclusions: its derived data must
@@ -133,6 +140,15 @@ impl FileManagerService {
         request: PhotoLocationRequestDto,
     ) -> Result<PhotoRecordResponseDto, ApplicationError> {
         self.photo_capability().await?.record(request)
+    }
+
+    /// Sidecars below a folder whose photo is gone. Listed, never deleted: the person confirms a
+    /// normal delete job.
+    pub async fn photo_orphans(
+        &self,
+        request: fm_transport_dto::PhotoOrphansRequestDto,
+    ) -> Result<fm_transport_dto::PhotoOrphansPageDto, ApplicationError> {
+        self.photo_capability().await?.orphans(request)
     }
 
     /// Forgets the photo data of a folder (annotations and vectors).

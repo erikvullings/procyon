@@ -7,6 +7,8 @@ import type {
   LinkRequest,
   Location,
   Operation,
+  OperationCompanions,
+  OperationKind,
   SplitFile,
   TransferConflicts,
 } from '../../models';
@@ -133,17 +135,26 @@ export interface OperationConfirmationRequest {
   /** Sources that already exist in the destination (copy/move), when they could be determined
    * up front; the dialog then asks for the conflict policy itself. */
   readonly conflicts?: TransferConflicts;
+  /** Sidecars that travel with the sources (task 0432), when they could be determined. */
+  readonly companions?: OperationCompanions;
 }
+
+/** Looks up which companion files would follow `sources`; `undefined` when not known. */
+export type CompanionLookup = (
+  kind: OperationKind,
+  sources: readonly Location[],
+  signal?: AbortSignal,
+) => Promise<OperationCompanions | undefined>;
 
 /** How long the confirmation waits for the conflict lookup (e.g. a slow remote destination)
  * before opening without it; the job then still asks per conflict as before. */
 export const CONFLICT_LOOKUP_TIMEOUT_MS = 1_500;
 
 /** Resolves `lookup`, or `undefined` once `timeoutMs` passes or the lookup fails. */
-async function boundedLookup(
-  lookup: Promise<TransferConflicts | undefined>,
+async function boundedLookup<T>(
+  lookup: Promise<T | undefined>,
   timeoutMs: number,
-): Promise<TransferConflicts | undefined> {
+): Promise<T | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<undefined>((resolve) => {
     timer = setTimeout(() => resolve(undefined), timeoutMs);
@@ -177,6 +188,7 @@ export function withOperationConfirmation(
   enabled: () => boolean,
   confirm: (request: OperationConfirmationRequest) => Promise<OperationConfirmationDecision>,
   findConflicts?: TransferConflictLookup,
+  findCompanions?: CompanionLookup,
 ): OperationsController {
   async function confirmed(
     request: OperationConfirmationRequest,
@@ -192,9 +204,20 @@ export function withOperationConfirmation(
             findConflicts(request.sources, request.destination, signal),
             CONFLICT_LOOKUP_TIMEOUT_MS,
           );
+    const companions =
+      findCompanions === undefined
+        ? undefined
+        : await boundedLookup(
+            findCompanions(request.kind, request.sources, signal),
+            CONFLICT_LOOKUP_TIMEOUT_MS,
+          );
     if (signal?.aborted) return undefined;
+    const withConflicts =
+      conflicts === undefined || conflicts.names.length === 0 ? request : { ...request, conflicts };
     const decision = await confirm(
-      conflicts === undefined || conflicts.names.length === 0 ? request : { ...request, conflicts },
+      companions === undefined || companions.companions.length === 0
+        ? withConflicts
+        : { ...withConflicts, companions },
     );
     if (decision === undefined || signal?.aborted) return undefined;
     return start(decision);
@@ -222,12 +245,27 @@ export function withOperationConfirmation(
 export function withPermanentDeleteConfirmation(
   delegate: OperationsController,
   confirm: (sources: readonly Location[]) => Promise<boolean>,
+  findCompanions?: CompanionLookup,
 ): OperationsController {
   return {
     ...delegate,
     async delete(sources, permanentDeleteConfirmed, overrideReadOnly, signal) {
       if (signal?.aborted) return undefined;
-      if (!permanentDeleteConfirmed && !(await confirm(sources))) return undefined;
+      if (!permanentDeleteConfirmed) {
+        // The dialog names every file that will go, sidecars included.
+        const companions =
+          findCompanions === undefined
+            ? undefined
+            : await boundedLookup(
+                findCompanions('delete', sources, signal),
+                CONFLICT_LOOKUP_TIMEOUT_MS,
+              );
+        const named = [
+          ...sources,
+          ...(companions?.companions.map((entry) => entry.location) ?? []),
+        ];
+        if (!(await confirm(named))) return undefined;
+      }
       if (signal?.aborted) return undefined;
       return delegate.delete(sources, true, overrideReadOnly, signal);
     },

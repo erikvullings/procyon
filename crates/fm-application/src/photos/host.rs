@@ -9,10 +9,11 @@ use fm_metadata::{FaceRegion, RegionKind};
 use fm_transport_dto::{
     PhotoEstimateBasisDto, PhotoEstimateDto, PhotoExclusionResponseDto, PhotoFailureDto,
     PhotoFailuresPageDto, PhotoFieldSourceDto, PhotoJobProgressDto, PhotoJobStatusDto,
-    PhotoLocationRequestDto, PhotoRecordDto, PhotoRecordResponseDto, PhotoRegionDto,
-    PhotoRegionKindDto, PhotoRootRequestDto, PhotoSearchHitDto, PhotoSearchRequestDto,
-    PhotoSearchResponseDto, PhotoSourcedTextDto, PhotoStageRunsDto, PhotoStageTimingDto,
-    PhotoUnavailableReasonDto, PhotoUnavailableStageDto, StartPhotoJobResponseDto,
+    PhotoLocationRequestDto, PhotoOrphansPageDto, PhotoOrphansRequestDto, PhotoRecordDto,
+    PhotoRecordResponseDto, PhotoRegionDto, PhotoRegionKindDto, PhotoRootRequestDto,
+    PhotoSearchHitDto, PhotoSearchRequestDto, PhotoSearchResponseDto, PhotoSourcedTextDto,
+    PhotoStageRunsDto, PhotoStageTimingDto, PhotoUnavailableReasonDto, PhotoUnavailableStageDto,
+    StartPhotoJobResponseDto,
 };
 use uuid::Uuid;
 
@@ -115,6 +116,26 @@ impl PhotoCapability {
         let photo: Location = request.location.into();
         Ok(PhotoRecordResponseDto {
             record: self.annotations.record(&photo)?.map(record_dto),
+        })
+    }
+
+    /// Sidecars below a folder whose photo is gone (task 0432).
+    pub(crate) fn orphans(
+        &self,
+        request: PhotoOrphansRequestDto,
+    ) -> Result<PhotoOrphansPageDto, ApplicationError> {
+        let root: Location = request.root.into();
+        let limit = request.limit.unwrap_or(100).clamp(1, 500);
+        let (total, orphans) = self
+            .store
+            .orphans_under(&root, request.offset, limit)
+            .map_err(|error| {
+                tracing::warn!(%error, "photo orphan list failed");
+                ApplicationError::Internal
+            })?;
+        Ok(PhotoOrphansPageDto {
+            total,
+            orphans: orphans.into_iter().map(Into::into).collect(),
         })
     }
 

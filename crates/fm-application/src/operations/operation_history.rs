@@ -209,6 +209,7 @@ pub(crate) struct ApplicationOperationObserver {
     history: Arc<OperationHistory>,
     directories: DirectoryService,
     tags: Arc<crate::files::file_tags::FileTagStore>,
+    changes: Arc<crate::operations::file_changes::FileChangeHub>,
 }
 
 impl ApplicationOperationObserver {
@@ -216,11 +217,31 @@ impl ApplicationOperationObserver {
         history: Arc<OperationHistory>,
         directories: DirectoryService,
         tags: Arc<crate::files::file_tags::FileTagStore>,
+        changes: Arc<crate::operations::file_changes::FileChangeHub>,
     ) -> Self {
         Self {
             history,
             directories,
             tags,
+            changes,
+        }
+    }
+
+    /// Offers what a completed operation did to the registered capabilities (task 0432). Runs on
+    /// the runtime, after the operation is already final: a sink never delays or fails it.
+    fn publish_changes(&self, operation: &Operation) {
+        if self.changes.is_empty() {
+            return;
+        }
+        let original = crate::operations::file_changes::undo_target(operation)
+            .and_then(|id| self.history.record(id));
+        let changes = crate::operations::file_changes::changes_of(operation, original.as_ref());
+        if changes.is_empty() {
+            return;
+        }
+        let hub = Arc::clone(&self.changes);
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            runtime.spawn(async move { hub.publish(&changes).await });
         }
     }
 }
@@ -461,6 +482,7 @@ impl OperationSnapshotObserver for ApplicationOperationObserver {
             return;
         }
         crate::files::file_tags::follow_operation(&self.tags, operation);
+        self.publish_changes(operation);
         let millis = |from: chrono::DateTime<chrono::Utc>,
                       to: Option<chrono::DateTime<chrono::Utc>>| {
             to.map(|to| (to - from).num_milliseconds())

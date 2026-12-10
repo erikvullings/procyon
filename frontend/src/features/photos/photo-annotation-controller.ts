@@ -8,12 +8,20 @@ import {
 
 const POLL_INTERVAL_MS = 1000;
 const FAILURE_PAGE = 100;
+const ORPHAN_PAGE = 500;
 
 export interface PhotoAnnotationControllerContext {
   client(): Pick<
     PhotosClient,
-    'estimatePhotoJob' | 'startPhotoJob' | 'getPhotoJob' | 'getPhotoJobFailures' | 'cancelPhotoJob'
+    | 'estimatePhotoJob'
+    | 'startPhotoJob'
+    | 'getPhotoJob'
+    | 'getPhotoJobFailures'
+    | 'cancelPhotoJob'
+    | 'getPhotoOrphans'
   >;
+  /** Starts the normal, confirmed delete job for these sidecars. */
+  deleteSidecars(locations: readonly Location[]): Promise<unknown>;
   state(): PhotoAnnotationState;
   setState(state: PhotoAnnotationState): void;
   redraw(): void;
@@ -22,6 +30,10 @@ export interface PhotoAnnotationControllerContext {
 export interface PhotoAnnotationController {
   /** Sizes the folder with a dry listing; the person then confirms or closes. */
   open(root: Location): Promise<void>;
+  /** Lists the sidecars below `root` whose photo is gone; nothing is deleted yet. */
+  openOrphans(root: Location): Promise<void>;
+  /** Deletes the listed sidecars through a normal delete job, which asks for confirmation. */
+  deleteOrphans(): Promise<void>;
   /** Starts the job after the estimate was shown. */
   confirm(): Promise<void>;
   cancel(): Promise<void>;
@@ -80,6 +92,31 @@ export function createPhotoAnnotationController(
         if (token === generation) patch({ estimate, phase: 'confirm' });
       } catch (error: unknown) {
         if (token === generation) patch({ error: errorText(error), phase: 'confirm' });
+      }
+    },
+
+    async openOrphans(root) {
+      stop();
+      const token = generation;
+      context.setState({ ...INITIAL_PHOTO_ANNOTATION_STATE, phase: 'orphans', root });
+      context.redraw();
+      try {
+        const page = await context.client().getPhotoOrphans(root, { limit: ORPHAN_PAGE });
+        if (token === generation) patch({ orphans: page.orphans, orphansTotal: page.total });
+      } catch (error: unknown) {
+        if (token === generation) patch({ error: errorText(error) });
+      }
+    },
+
+    async deleteOrphans() {
+      const { orphans, root, phase } = context.state();
+      if (phase !== 'orphans' || root === undefined || orphans.length === 0) return;
+      try {
+        await context.deleteSidecars(orphans);
+        // Whatever the person confirmed is gone by the next listing; show what is left.
+        await this.openOrphans(root);
+      } catch (error: unknown) {
+        patch({ error: errorText(error) });
       }
     },
 

@@ -29,6 +29,7 @@ use super::transfer_plan::TransferPlan;
 use super::undo::{GuardedUndoExecutor, UndoExecutor};
 use crate::error::ApplicationError;
 
+#[derive(Clone)]
 pub(crate) struct OperationPlanner {
     pub(super) providers: ProviderRegistry,
     pub(super) platform: Arc<dyn PlatformAdapter>,
@@ -52,6 +53,18 @@ impl OperationPlanner {
             audit_log_path,
             force_cross_volume_moves,
         }
+    }
+
+    pub(crate) fn providers(&self) -> &ProviderRegistry {
+        &self.providers
+    }
+
+    /// Whether a photo's sidecars follow it (the "Keep sidecars with their photos" setting).
+    pub(crate) fn keeps_sidecars(&self) -> bool {
+        self.settings
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .keep_sidecars_with_photos
     }
 
     pub(crate) fn plan(

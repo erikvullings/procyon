@@ -291,6 +291,7 @@ export interface Settings {
   readonly compactToolbar: boolean;
   readonly confirmPermanentDelete: boolean;
   readonly confirmFileOperations: boolean;
+  readonly keepSidecarsWithPhotos: boolean;
   readonly defaultConflictPolicy: 'ask' | 'overwrite' | 'keepBoth' | 'skip';
   readonly operationConcurrency: number;
   readonly defaultPaneLayout: 'dual' | 'single';

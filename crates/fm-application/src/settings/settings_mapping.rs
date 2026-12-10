@@ -62,6 +62,7 @@ pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
         compact_toolbar: settings.compact_toolbar,
         confirm_permanent_delete: settings.confirm_permanent_delete,
         confirm_file_operations: settings.confirm_file_operations,
+        keep_sidecars_with_photos: settings.keep_sidecars_with_photos,
         default_conflict_policy: match settings.default_conflict_policy {
             ConflictPolicy::Ask => ConflictPolicyDto::Ask,
             ConflictPolicy::Overwrite => ConflictPolicyDto::Overwrite,
@@ -395,6 +396,7 @@ pub(crate) fn settings_from_dto(settings: SettingsDto) -> Settings {
         compact_toolbar: settings.compact_toolbar,
         confirm_permanent_delete: settings.confirm_permanent_delete,
         confirm_file_operations: settings.confirm_file_operations,
+        keep_sidecars_with_photos: settings.keep_sidecars_with_photos,
         default_conflict_policy: match settings.default_conflict_policy {
             ConflictPolicyDto::Ask => ConflictPolicy::Ask,
             ConflictPolicyDto::Overwrite => ConflictPolicy::Overwrite,

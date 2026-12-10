@@ -468,6 +468,7 @@ export const fr = {
     shown: 'Affiché',
     confirmPermanentDelete: 'Confirmer la suppression définitive',
     confirmFileOperations: 'Confirmer la copie, le déplacement et la mise à la corbeille',
+    keepSidecarsWithPhotos: 'Garder les fichiers annexes avec leurs photos',
     viewerInSeparateWindow: 'Ouvrir la visionneuse (F3) dans une fenêtre séparée',
     pictureInfoSection: 'Images',
     documentHubSection: 'Hub de documents',
@@ -800,6 +801,10 @@ export const fr = {
     itemsProgress: { 1: '1 élément', n: '{n} éléments' },
     affectedItems: 'Éléments',
     affectedMore: '+{n} de plus',
+    photosCount: { 1: '1 photo', n: '{n} photos' },
+    sidecarsCount: { 1: '1 fichier annexe', n: '{n} fichiers annexes' },
+    itemsAndSidecars: '{items} et {sidecars}',
+    sidecarsLabel: 'Fichiers annexes',
     filesFound: { 1: '1 fichier trouvé.', n: '{n} fichiers trouvés.' },
     entriesCompared: { 1: '1 élément comparé.', n: '{n} éléments comparés.' },
     itemsCompleted: '{count} éléments terminés ({bytes}).',
@@ -4183,6 +4188,14 @@ export const fr = {
   },
   photoAnnotation: {
     action: 'Annoter les photos de ce dossier…',
+    orphansAction: 'Nettoyer les fichiers annexes orphelins…',
+    orphansTitle: 'Fichiers annexes orphelins',
+    orphansIntro:
+      "Ces fichiers annexes n'ont plus de photo à côté. Rien n'est supprimé sans votre confirmation.",
+    orphansNone:
+      "Aucun fichier annexe orphelin trouvé. Annotez d'abord les photos de ce dossier pour que Procyon sache lesquelles il a vues.",
+    orphansMore: '+{n} de plus non affichés',
+    orphansDelete: 'Supprimer {count} fichiers annexes…',
     noFolder: 'Ouvrez un dossier pour annoter ses photos.',
     title: 'Annotation de photos',
     estimating: 'Comptage des photos…',

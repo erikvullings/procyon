@@ -13,6 +13,7 @@ export interface PhotoAnnotationViewAttrs {
   readonly onConfirm: () => void;
   readonly onCancel: () => void;
   readonly onClose: () => void;
+  readonly onDeleteOrphans?: () => void;
 }
 
 function decoded(uri: string): string {
@@ -116,6 +117,32 @@ function failuresBlock(state: PhotoAnnotationState) {
   ]);
 }
 
+const SHOWN_ORPHANS = 50;
+
+function orphansBlock(state: PhotoAnnotationState, onDelete: (() => void) | undefined) {
+  if (state.error !== undefined && state.orphans.length === 0) return undefined;
+  if (state.orphans.length === 0) return m('p', t('photoAnnotation', 'orphansNone'));
+  const shown = state.orphans.slice(0, SHOWN_ORPHANS);
+  const hidden = state.orphansTotal - shown.length;
+  return m('section.photo-annotation__orphans', [
+    m('p', t('photoAnnotation', 'orphansIntro')),
+    m(
+      'ul',
+      shown.map((location) =>
+        m('li', { key: location.uri }, m('span.photo-annotation__path', decoded(location.uri))),
+      ),
+    ),
+    hidden > 0 ? m('p', t('photoAnnotation', 'orphansMore', { n: hidden })) : undefined,
+    onDelete === undefined
+      ? undefined
+      : m(
+          'button.photo-annotation__delete-orphans',
+          { type: 'button', onclick: () => onDelete() },
+          t('photoAnnotation', 'orphansDelete', { count: state.orphansTotal }),
+        ),
+  ]);
+}
+
 /** The "Annotate photos in this folder…" panel (task 0425). */
 export const PhotoAnnotationView: FactoryComponent<PhotoAnnotationViewAttrs> = () => ({
   view: ({ attrs }) => {
@@ -123,10 +150,10 @@ export const PhotoAnnotationView: FactoryComponent<PhotoAnnotationViewAttrs> = (
     const running = state.phase === 'running';
     return m(
       'section.duplicate-review.photo-annotation',
-      { 'aria-label': t('photoAnnotation', 'title') },
+      { 'aria-label': t('photoAnnotation', state.phase === 'orphans' ? 'orphansTitle' : 'title') },
       [
         m('header.duplicate-review__header', [
-          m('h2', t('photoAnnotation', 'title')),
+          m('h2', t('photoAnnotation', state.phase === 'orphans' ? 'orphansTitle' : 'title')),
           state.root === undefined
             ? undefined
             : m(
@@ -150,6 +177,7 @@ export const PhotoAnnotationView: FactoryComponent<PhotoAnnotationViewAttrs> = (
         state.error === undefined
           ? undefined
           : m('p.duplicate-review__error', { role: 'alert' }, state.error),
+        state.phase === 'orphans' ? orphansBlock(state, attrs.onDeleteOrphans) : undefined,
         state.phase === 'estimating' ? m('p', t('photoAnnotation', 'estimating')) : undefined,
         state.phase === 'confirm'
           ? m('div', [

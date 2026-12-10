@@ -4083,6 +4083,32 @@ pub(crate) async fn get_photo_record(
         .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 
+/// Lists sidecars below a folder whose photo is gone.
+#[tauri::command]
+pub(crate) async fn get_photo_orphans(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoOrphansRequestDto,
+) -> Result<fm_transport_dto::PhotoOrphansPageDto, ApplicationErrorDto> {
+    state
+        .service
+        .photo_orphans(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// The sidecars that would travel with an operation's sources.
+#[tauri::command]
+pub(crate) async fn get_operation_companions(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::OperationCompanionsRequestDto,
+) -> Result<fm_transport_dto::OperationCompanionsResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .operation_companions(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
 /// Forgets the photo data of a folder.
 #[tauri::command]
 pub(crate) async fn exclude_photo_folder(

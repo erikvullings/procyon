@@ -36,7 +36,7 @@ use super::model::{
 /// Directory of the annotation index below the semantic-data root.
 pub const PHOTO_INDEX_DIRECTORY: &str = "photos";
 const DATABASE_FILE: &str = "annotations.sqlite";
-const SCHEMA_VERSION: i64 = 3;
+const SCHEMA_VERSION: i64 = 4;
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Why the annotation index failed.
@@ -196,7 +196,14 @@ impl PhotoAnnotationStore {
                     )?;
                 }
             }
-            Observation::Unchanged => {}
+            Observation::Unchanged => {
+                // The sidecar's name can differ for the same key (a moved pair): keep it current
+                // so a later orphan check knows which file belonged to this photo.
+                tx.execute(
+                    "UPDATE photos SET sidecar_location = ?2 WHERE location = ?1 AND sidecar_location IS NOT ?2",
+                    params![photo.uri, sidecar.map(|location| location.uri.as_str())],
+                )?;
+            }
             Observation::PhotoChanged => {
                 tx.execute("DELETE FROM stages WHERE location = ?1", [&photo.uri])?;
                 tx.execute(
@@ -421,11 +428,233 @@ impl PhotoAnnotationStore {
             queue_vector_delete(&tx, uri)?;
             tx.execute("DELETE FROM photos WHERE location = ?1", [uri])?;
         }
+        delete_orphans_under(&tx, &folder.uri)?;
         // Forgetting a folder must not hide it from a later, incremental run (a re-included
         // folder has no changes to report): the next job over any root walks everything again.
         tx.execute("DELETE FROM delta_roots", [])?;
         tx.commit()?;
         locations_from_uris(removed)
+    }
+
+    /// Forgets what the index holds for `location`, a photo or a folder (a deletion done by
+    /// Procyon, task 0432): the rows, and the vectors, which are queued for deletion in the same
+    /// transaction. Returns the photos removed.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn forget(&self, location: &Location) -> Result<Vec<Location>, PhotoStoreError> {
+        let mut connection = self.connection();
+        let tx = connection.transaction()?;
+        let mut removed: Vec<String> = tx
+            .prepare("SELECT location FROM photos WHERE location = ?1")?
+            .query_map([&location.uri], |row| row.get::<_, String>(0))?
+            .collect::<Result<_, _>>()?;
+        removed.extend(
+            tx.prepare("SELECT location FROM ancestors WHERE ancestor = ?1 ORDER BY location")?
+                .query_map([&location.uri], |row| row.get::<_, String>(0))?
+                .collect::<Result<Vec<_>, _>>()?,
+        );
+        for uri in &removed {
+            queue_vector_delete(&tx, uri)?;
+            tx.execute("DELETE FROM photos WHERE location = ?1", [uri])?;
+        }
+        tx.execute(
+            "DELETE FROM orphan_sidecars WHERE location = ?1",
+            [&location.uri],
+        )?;
+        delete_orphans_under(&tx, &location.uri)?;
+        tx.commit()?;
+        locations_from_uris(removed)
+    }
+
+    /// Re-keys the photo at `from` (or every photo below it, when `from` is a folder) to `to`
+    /// after a move or rename (task 0432). Annotations, generated fields, finished stages and the
+    /// photo's vector (same opaque id) are kept. A photo already indexed at the new location is
+    /// replaced: what moved there is the real one. Returns the new locations.
+    ///
+    /// # Errors
+    ///
+    /// Database failures or an unparseable location.
+    pub fn relocate(
+        &self,
+        from: &Location,
+        to: &Location,
+    ) -> Result<Vec<Location>, PhotoStoreError> {
+        let mut connection = self.connection();
+        let tx = connection.transaction()?;
+        let prefix = format!("{}/", from.uri.trim_end_matches('/'));
+        let mut moved: Vec<(String, String)> = Vec::new();
+        let exact: Option<String> = tx
+            .query_row(
+                "SELECT location FROM photos WHERE location = ?1",
+                [&from.uri],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if exact.is_some() {
+            moved.push((from.uri.clone(), to.uri.clone()));
+        }
+        let below: Vec<String> = tx
+            .prepare("SELECT location FROM ancestors WHERE ancestor = ?1 ORDER BY location")?
+            .query_map([&from.uri], |row| row.get::<_, String>(0))?
+            .collect::<Result<_, _>>()?;
+        for old in below {
+            if let Some(rest) = old.strip_prefix(&prefix) {
+                moved.push((
+                    old.clone(),
+                    format!("{}/{rest}", to.uri.trim_end_matches('/')),
+                ));
+            }
+        }
+        let mut relocated = Vec::with_capacity(moved.len());
+        for (old, new) in moved {
+            if old == new {
+                continue;
+            }
+            let new_location = Location::parse(&new)
+                .map_err(|error| PhotoStoreError::Corrupt(format!("location {new}: {error}")))?;
+            let folder = new_location
+                .parent()
+                .map_err(|_| PhotoStoreError::InvalidLocation)?
+                .ok_or(PhotoStoreError::InvalidLocation)?;
+            // What the index thinks is at the target is stale: the moved photo replaces it.
+            queue_vector_delete(&tx, &new)?;
+            tx.execute("DELETE FROM photos WHERE location = ?1", [&new])?;
+            tx.execute(
+                "INSERT INTO photos(location, folder, photo_key, sidecar_key, sidecar_location)
+                 SELECT ?2, ?3, photo_key, sidecar_key, NULL FROM photos WHERE location = ?1",
+                params![old, new, folder.uri],
+            )?;
+            for table in ["fields", "stages", "photo_vectors"] {
+                tx.execute(
+                    &format!("UPDATE {table} SET location = ?2 WHERE location = ?1"),
+                    params![old, new],
+                )?;
+            }
+            for ancestor in ancestors(&folder)? {
+                tx.execute(
+                    "INSERT INTO ancestors(location, ancestor) VALUES (?1, ?2)",
+                    params![new, ancestor],
+                )?;
+            }
+            tx.execute("DELETE FROM photos WHERE location = ?1", [&old])?;
+            relocated.push(new_location);
+        }
+        // Orphans keyed by the old location are re-found by the next scan of their folder.
+        tx.execute(
+            "DELETE FROM orphan_sidecars WHERE location = ?1",
+            [&from.uri],
+        )?;
+        delete_orphans_under(&tx, &from.uri)?;
+        tx.commit()?;
+        Ok(relocated)
+    }
+
+    /// The sidecars of photos of `folder` (not of its subfolders) that are not in `keep`: the
+    /// photos vanished, and these files may now be orphans. Call before [`Self::prune_folder`].
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn sidecars_of_missing_photos(
+        &self,
+        folder: &Location,
+        keep: &HashSet<String>,
+    ) -> Result<HashSet<String>, PhotoStoreError> {
+        let connection = self.connection();
+        let mut statement = connection.prepare(
+            "SELECT location, sidecar_location FROM photos WHERE folder = ?1 AND sidecar_location IS NOT NULL",
+        )?;
+        let rows = statement
+            .query_map([&folder.uri], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(rows
+            .into_iter()
+            .filter(|(photo, _)| !keep.contains(photo))
+            .map(|(_, sidecar)| sidecar)
+            .collect())
+    }
+
+    /// The orphaned sidecars recorded for exactly `folder`.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn orphans_in_folder(&self, folder: &Location) -> Result<HashSet<String>, PhotoStoreError> {
+        let connection = self.connection();
+        let mut statement =
+            connection.prepare("SELECT location FROM orphan_sidecars WHERE folder = ?1")?;
+        Ok(statement
+            .query_map([&folder.uri], |row| row.get::<_, String>(0))?
+            .collect::<Result<_, _>>()?)
+    }
+
+    /// Replaces the orphans recorded for exactly `folder` with what its latest listing found.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn replace_orphans(
+        &self,
+        folder: &Location,
+        orphans: &[Location],
+    ) -> Result<(), PhotoStoreError> {
+        let mut connection = self.connection();
+        let tx = connection.transaction()?;
+        tx.execute(
+            "DELETE FROM orphan_sidecars WHERE folder = ?1",
+            [&folder.uri],
+        )?;
+        for orphan in orphans {
+            tx.execute(
+                "INSERT OR REPLACE INTO orphan_sidecars(location, folder) VALUES (?1, ?2)",
+                params![orphan.uri, folder.uri],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// A page of the orphaned sidecars at or below `root`, sorted by location, with the total.
+    ///
+    /// # Errors
+    ///
+    /// Database failures or a corrupt location.
+    pub fn orphans_under(
+        &self,
+        root: &Location,
+        offset: u64,
+        limit: u16,
+    ) -> Result<(u64, Vec<Location>), PhotoStoreError> {
+        let connection = self.connection();
+        let prefix = format!("{}/", root.uri.trim_end_matches('/'));
+        let filter = "(folder = ?1 OR substr(folder, 1, length(?2)) = ?2)";
+        let total: i64 = connection.query_row(
+            &format!("SELECT COUNT(*) FROM orphan_sidecars WHERE {filter}"),
+            params![root.uri, prefix],
+            |row| row.get(0),
+        )?;
+        let uris = connection
+            .prepare(&format!(
+                "SELECT location FROM orphan_sidecars WHERE {filter} ORDER BY location LIMIT ?3 OFFSET ?4"
+            ))?
+            .query_map(
+                params![
+                    root.uri,
+                    prefix,
+                    i64::from(limit),
+                    i64::try_from(offset).unwrap_or(i64::MAX)
+                ],
+                |row| row.get::<_, String>(0),
+            )?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok((
+            u64::try_from(total).unwrap_or(0),
+            locations_from_uris(uris)?,
+        ))
     }
 
     /// The change-feed state saved for `root`, if any.
@@ -618,9 +847,22 @@ impl PhotoAnnotationStore {
     ///
     /// Database failures.
     pub fn begin_vector(&self, photo: &Location) -> Result<String, PhotoStoreError> {
-        let id = vector_id(photo);
         let mut connection = self.connection();
         let tx = connection.transaction()?;
+        // A photo keeps the id it was first embedded under, also after a move or rename
+        // re-keyed it (task 0432): the vector in the worker stays valid.
+        let existing: Option<String> = tx
+            .query_row(
+                "SELECT vector_id FROM photo_vectors WHERE location = ?1",
+                [&photo.uri],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if let Some(id) = existing {
+            tx.commit()?;
+            return Ok(id);
+        }
+        let id = fresh_vector_id(&tx, photo)?;
         // A deletion queued for this id (the folder was excluded and later re-included) must
         // not destroy the vector that is about to replace the old one.
         tx.execute(
@@ -778,14 +1020,23 @@ impl PhotoAnnotationStore {
     }
 }
 
-/// The opaque id the worker knows a photo by: a digest of its location, so the worker never
-/// sees a path and the same photo always has the same id.
+/// The opaque id the worker first knows a photo by: a digest of its location, so the worker
+/// never sees a path. A photo keeps its id when a move re-keys it (see
+/// [`PhotoAnnotationStore::relocate`]), so only a photo's *first* id is this digest.
 #[must_use]
 pub fn vector_id(photo: &Location) -> String {
+    vector_id_variant(photo, 0)
+}
+
+fn vector_id_variant(photo: &Location, variant: u32) -> String {
     use sha2::{Digest, Sha256};
     let mut hasher = Sha256::new();
     hasher.update(b"procyon-photo/1\0");
     hasher.update(photo.uri.as_bytes());
+    if variant > 0 {
+        hasher.update(b"\0");
+        hasher.update(variant.to_be_bytes());
+    }
     let digest = hasher.finalize();
     let mut id = String::with_capacity(6 + digest.len() * 2);
     id.push_str("photo-");
@@ -793,6 +1044,26 @@ pub fn vector_id(photo: &Location) -> String {
         id.push_str(&format!("{byte:02x}"));
     }
     id
+}
+
+/// An id no other photo holds: the digest of the location, unless a photo that moved away from
+/// this location still carries it (then the next variant).
+fn fresh_vector_id(tx: &Transaction<'_>, photo: &Location) -> Result<String, PhotoStoreError> {
+    for variant in 0..u32::MAX {
+        let id = vector_id_variant(photo, variant);
+        let taken = tx
+            .query_row(
+                "SELECT 1 FROM photo_vectors WHERE vector_id = ?1",
+                [&id],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some();
+        if !taken {
+            return Ok(id);
+        }
+    }
+    Err(PhotoStoreError::Corrupt("no free vector id".to_owned()))
 }
 
 /// Moves a photo's vector mapping into the pending deletes (same transaction as the photo's
@@ -804,6 +1075,16 @@ fn queue_vector_delete(tx: &Transaction<'_>, uri: &str) -> Result<(), PhotoStore
         [uri],
     )?;
     tx.execute("DELETE FROM photo_vectors WHERE location = ?1", [uri])?;
+    Ok(())
+}
+
+/// Drops the orphan records of every folder at or below `uri`.
+fn delete_orphans_under(tx: &Transaction<'_>, uri: &str) -> Result<(), PhotoStoreError> {
+    let prefix = format!("{}/", uri.trim_end_matches('/'));
+    tx.execute(
+        "DELETE FROM orphan_sidecars WHERE folder = ?1 OR substr(folder, 1, length(?2)) = ?2",
+        params![uri, prefix],
+    )?;
     Ok(())
 }
 
@@ -972,13 +1253,19 @@ fn migrate(connection: &Connection) -> Result<(), PhotoStoreError> {
                  COMMIT;",
             )?;
             migrate_to_vectors(connection)?;
-            migrate_to_delta(connection)
+            migrate_to_delta(connection)?;
+            migrate_to_orphans(connection)
         }
         1 => {
             migrate_to_vectors(connection)?;
-            migrate_to_delta(connection)
+            migrate_to_delta(connection)?;
+            migrate_to_orphans(connection)
         }
-        2 => migrate_to_delta(connection),
+        2 => {
+            migrate_to_delta(connection)?;
+            migrate_to_orphans(connection)
+        }
+        3 => migrate_to_orphans(connection),
         SCHEMA_VERSION => Ok(()),
         newer => Err(PhotoStoreError::UnsupportedSchema(newer)),
     }
@@ -1024,6 +1311,21 @@ fn migrate_to_delta(connection: &Connection) -> Result<(), PhotoStoreError> {
            total_micros INTEGER NOT NULL
          );
          PRAGMA user_version = 3;
+         COMMIT;",
+    )?;
+    Ok(())
+}
+
+/// Version 4: sidecars found without their photo (task 0432).
+fn migrate_to_orphans(connection: &Connection) -> Result<(), PhotoStoreError> {
+    connection.execute_batch(
+        "BEGIN;
+         CREATE TABLE orphan_sidecars(
+           location TEXT PRIMARY KEY,
+           folder TEXT NOT NULL
+         );
+         CREATE INDEX orphan_sidecars_by_folder ON orphan_sidecars(folder);
+         PRAGMA user_version = 4;
          COMMIT;",
     )?;
     Ok(())
@@ -1443,7 +1745,7 @@ mod tests {
             connection
                 .execute_batch(
                     "DROP TABLE photo_vectors; DROP TABLE pending_vector_deletes;
-                     DROP TABLE delta_folders; DROP TABLE delta_roots; DROP TABLE stage_history;
+                     DROP TABLE delta_folders; DROP TABLE delta_roots; DROP TABLE stage_history; DROP TABLE orphan_sidecars;
                      PRAGMA user_version = 1;",
                 )
                 .unwrap();
@@ -1461,7 +1763,7 @@ mod tests {
             let connection = Connection::open(store.path()).unwrap();
             connection
                 .execute_batch(
-                    "DROP TABLE delta_folders; DROP TABLE delta_roots; DROP TABLE stage_history;
+                    "DROP TABLE delta_folders; DROP TABLE delta_roots; DROP TABLE stage_history; DROP TABLE orphan_sidecars;
                      PRAGMA user_version = 2;",
                 )
                 .unwrap();
@@ -1606,6 +1908,131 @@ mod tests {
         assert_eq!(removed, std::slice::from_ref(&gone));
         assert!(f.store.record(&keep).unwrap().is_some());
         assert!(f.store.record(&in_sub).unwrap().is_some());
+    }
+
+    fn album(f: &Fixture, name: &str) -> Location {
+        local(&f.root.join(name))
+    }
+
+    #[test]
+    fn relocating_a_photo_keeps_annotations_stages_and_its_vector_id() {
+        let f = fixture();
+        let from = album(&f, "a");
+        let to = album(&f, "b");
+        let photo = indexed(&f, &from, "x.jpg");
+        f.store
+            .apply_generated(&photo, &generated("a cat", &["cat"]))
+            .unwrap();
+        f.store.mark_stage_done(&photo, "image-embedding").unwrap();
+        let id = f.store.begin_vector(&photo).unwrap();
+
+        let moved = to.join("renamed.jpg").unwrap();
+        let relocated = f.store.relocate(&photo, &moved).unwrap();
+
+        assert_eq!(relocated, ::std::slice::from_ref(&moved));
+        assert!(f.store.record(&photo).unwrap().is_none());
+        let record = f.store.record(&moved).unwrap().expect("re-keyed");
+        assert_eq!(record.description.unwrap().value, "a cat");
+        assert!(f.store.is_stage_done(&moved, "image-embedding").unwrap());
+        assert_eq!(f.store.begin_vector(&moved).unwrap(), id, "same opaque id");
+        assert!(f.store.pending_vector_deletes(10).unwrap().is_empty());
+        assert_eq!(f.store.photo_folders().unwrap(), [to]);
+    }
+
+    #[test]
+    fn a_new_photo_at_a_vacated_location_never_shares_the_moved_photos_vector_id() {
+        let f = fixture();
+        let folder = album(&f, "a");
+        let old = indexed(&f, &folder, "x.jpg");
+        let first = f.store.begin_vector(&old).unwrap();
+        let moved = folder.join("y.jpg").unwrap();
+        f.store.relocate(&old, &moved).unwrap();
+
+        let newcomer = indexed(&f, &folder, "x.jpg");
+        let second = f.store.begin_vector(&newcomer).unwrap();
+
+        assert_ne!(first, second);
+        assert_eq!(f.store.begin_vector(&moved).unwrap(), first);
+    }
+
+    #[test]
+    fn relocating_a_folder_re_keys_every_photo_below_it() {
+        let f = fixture();
+        let trip = album(&f, "trip");
+        let nested = trip.join("day1").unwrap();
+        let a = indexed(&f, &trip, "a.jpg");
+        let b = indexed(&f, &nested, "b.jpg");
+        let id = f.store.begin_vector(&b).unwrap();
+        let renamed = album(&f, "holiday");
+
+        let relocated = f.store.relocate(&trip, &renamed).unwrap();
+
+        assert_eq!(relocated.len(), 2);
+        assert!(f.store.record(&a).unwrap().is_none());
+        let new_b = renamed.join("day1").unwrap().join("b.jpg").unwrap();
+        assert!(f.store.record(&new_b).unwrap().is_some());
+        assert_eq!(f.store.begin_vector(&new_b).unwrap(), id);
+        // The ancestors follow: removing the new folder removes both.
+        assert_eq!(f.store.remove_under(&renamed).unwrap().len(), 2);
+    }
+
+    #[test]
+    fn forgetting_a_photo_or_folder_removes_rows_and_queues_vectors() {
+        let f = fixture();
+        let folder = album(&f, "a");
+        let one = indexed(&f, &folder, "one.jpg");
+        let two = indexed(&f, &folder, "two.jpg");
+        f.store.begin_vector(&one).unwrap();
+        f.store.begin_vector(&two).unwrap();
+
+        assert_eq!(f.store.forget(&one).unwrap(), ::std::slice::from_ref(&one));
+        assert_eq!(f.store.pending_vector_deletes(10).unwrap().len(), 1);
+        assert!(f.store.forget(&one).unwrap().is_empty(), "idempotent");
+        assert_eq!(f.store.forget(&folder).unwrap(), [two]);
+        assert_eq!(f.store.pending_vector_deletes(10).unwrap().len(), 2);
+        assert_eq!(f.store.vector_count().unwrap(), 0);
+    }
+
+    #[test]
+    fn orphans_are_replaced_per_folder_listed_under_a_root_and_forgotten_with_their_file() {
+        let f = fixture();
+        let a = album(&f, "root/a");
+        let b = album(&f, "root/b");
+        let root = album(&f, "root");
+        let s1 = a.join("x.jpg.xmp").unwrap();
+        let s2 = b.join("y.jpg.xmp").unwrap();
+        f.store
+            .replace_orphans(&a, std::slice::from_ref(&s1))
+            .unwrap();
+        f.store
+            .replace_orphans(&b, std::slice::from_ref(&s2))
+            .unwrap();
+
+        let (total, page) = f.store.orphans_under(&root, 0, 10).unwrap();
+        assert_eq!((total, page.len()), (2, 2));
+        assert_eq!(
+            f.store.orphans_under(&a, 0, 10).unwrap().1,
+            ::std::slice::from_ref(&s1)
+        );
+
+        f.store.forget(&s1).unwrap();
+        assert_eq!(f.store.orphans_under(&root, 0, 10).unwrap().1, [s2]);
+        f.store.replace_orphans(&b, &[]).unwrap();
+        assert_eq!(f.store.orphans_under(&root, 0, 10).unwrap().0, 0);
+    }
+
+    #[test]
+    fn a_version_three_database_gains_the_orphan_table() {
+        let dir = tempfile::tempdir().unwrap();
+        {
+            let store = PhotoAnnotationStore::open(dir.path()).unwrap();
+            let connection = Connection::open(store.path()).unwrap();
+            connection
+                .execute_batch("DROP TABLE orphan_sidecars; PRAGMA user_version = 3;")
+                .unwrap();
+        }
+        let store = PhotoAnnotationStore::open(dir.path()).unwrap();
+        assert_eq!(store.orphans_under(&local(dir.path()), 0, 1).unwrap().0, 0);
     }
 
     #[test]

@@ -263,6 +263,7 @@ pub use notes::{
 pub use operation::{
     ArchiveFormatDto, ConflictResolutionDto, EntryRefDto, LinkKindDto, LinkKindOptionDto,
     LinkOptionsDto, LinkOptionsRequestDto, LinkRequestDto, LinkRequirementDto, LinkTargetStyleDto,
+    OperationCompanionDto, OperationCompanionsRequestDto, OperationCompanionsResponseDto,
     OperationConflictPolicyDto, OperationDto, OperationEntryErrorDto, OperationKindDto,
     OperationPageDto, OperationProgressDto, OperationStateDto, OperationUndoDto,
     OperationVerificationDto, ResolveLinkTargetRequestDto, ResolveOperationConflictRequestDto,
@@ -271,10 +272,11 @@ pub use operation::{
 pub use photos::{
     PhotoEstimateBasisDto, PhotoEstimateDto, PhotoExclusionResponseDto, PhotoFailureDto,
     PhotoFailuresPageDto, PhotoFieldSourceDto, PhotoJobProgressDto, PhotoJobStatusDto,
-    PhotoLocationRequestDto, PhotoRecordDto, PhotoRecordResponseDto, PhotoRegionDto,
-    PhotoRegionKindDto, PhotoRootRequestDto, PhotoSearchHitDto, PhotoSearchRequestDto,
-    PhotoSearchResponseDto, PhotoSourcedTextDto, PhotoStageRunsDto, PhotoStageTimingDto,
-    PhotoUnavailableReasonDto, PhotoUnavailableStageDto, StartPhotoJobResponseDto,
+    PhotoLocationRequestDto, PhotoOrphansPageDto, PhotoOrphansRequestDto, PhotoRecordDto,
+    PhotoRecordResponseDto, PhotoRegionDto, PhotoRegionKindDto, PhotoRootRequestDto,
+    PhotoSearchHitDto, PhotoSearchRequestDto, PhotoSearchResponseDto, PhotoSourcedTextDto,
+    PhotoStageRunsDto, PhotoStageTimingDto, PhotoUnavailableReasonDto, PhotoUnavailableStageDto,
+    StartPhotoJobResponseDto,
 };
 pub use plugin::{
     PluginColumnDto, PluginDescriptorDto, PluginIconDefinitionDto, PluginIconThemeDto,

@@ -5,6 +5,7 @@ import type {
   PhotoFailuresPage,
   PhotoHit,
   PhotoJobProgress,
+  PhotoOrphansPage,
   PhotoRecord,
 } from '../../models';
 
@@ -25,6 +26,12 @@ export interface PhotosClient {
   getPhotoRecord(location: Location, signal?: AbortSignal): Promise<PhotoRecord | undefined>;
   /** Forgets the photo data under a folder; returns how many photos were removed. */
   excludePhotoFolder(location: Location, signal?: AbortSignal): Promise<PhotoExclusionResult>;
+  /** Sidecars below a folder whose photo is gone (task 0432). Cleaning up is a normal delete job. */
+  getPhotoOrphans(
+    root: Location,
+    options?: { offset?: number; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<PhotoOrphansPage>;
   /** Finds photos by what they show. Rejects with a typed code when the capability is missing. */
   searchPhotos(query: string, limit?: number, signal?: AbortSignal): Promise<PhotoHit[]>;
 }

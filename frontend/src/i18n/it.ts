@@ -466,6 +466,7 @@ export const it = {
     shown: 'Mostrato',
     confirmPermanentDelete: 'Conferma eliminazione definitiva',
     confirmFileOperations: 'Conferma copia, spostamento e cestino',
+    keepSidecarsWithPhotos: 'Mantieni i file sidecar con le loro foto',
     viewerInSeparateWindow: 'Apri il visualizzatore (F3) in una finestra separata',
     pictureInfoSection: 'Immagini',
     documentHubSection: 'Hub documenti',
@@ -797,6 +798,10 @@ export const it = {
     itemsProgress: { 1: '1 elemento', n: '{n} elementi' },
     affectedItems: 'Elementi',
     affectedMore: '+{n} altri',
+    photosCount: { 1: '1 foto', n: '{n} foto' },
+    sidecarsCount: { 1: '1 file sidecar', n: '{n} file sidecar' },
+    itemsAndSidecars: '{items} e {sidecars}',
+    sidecarsLabel: 'File sidecar',
     filesFound: { 1: '1 file trovato.', n: '{n} file trovati.' },
     entriesCompared: { 1: '1 elemento confrontato.', n: '{n} elementi confrontati.' },
     itemsCompleted: 'Completati {count} elementi ({bytes}).',
@@ -4143,6 +4148,14 @@ export const it = {
   },
   photoAnnotation: {
     action: 'Annota le foto in questa cartella…',
+    orphansAction: 'Pulisci i file sidecar orfani…',
+    orphansTitle: 'File sidecar orfani',
+    orphansIntro:
+      'Questi file sidecar non hanno più una foto accanto. Non viene eliminato nulla senza la tua conferma.',
+    orphansNone:
+      'Nessun file sidecar orfano trovato. Annota prima le foto di questa cartella, così Procyon sa quali foto ha visto.',
+    orphansMore: '+{n} altri non mostrati',
+    orphansDelete: 'Elimina {count} file sidecar…',
     noFolder: 'Apri una cartella per annotarne le foto.',
     title: 'Annotazione delle foto',
     estimating: 'Conteggio delle foto…',

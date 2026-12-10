@@ -455,6 +455,8 @@ pub struct SettingsDto {
     pub confirm_permanent_delete: bool,
     /// Confirm routine copy, move, and Trash operations before they start.
     pub confirm_file_operations: bool,
+    /// Take a photo's sidecars along when it is deleted, moved, renamed or copied.
+    pub keep_sidecars_with_photos: bool,
     /// Default operation conflict policy.
     pub default_conflict_policy: ConflictPolicyDto,
     /// Maximum concurrent operations.

@@ -178,13 +178,16 @@ import type {
   OpenSqliteViewRequest,
   OpenStructuredViewRequest,
   Operation,
+  OperationCompanions,
   OperationId,
+  OperationKind,
   ParseKnowledgeQueryRequest,
   PhotoEstimate,
   PhotoExclusionResult,
   PhotoFailuresPage,
   PhotoHit,
   PhotoJobProgress,
+  PhotoOrphansPage,
   PhotoRecord,
   PlanKnowledgeSearchRequest,
   PlanSemanticExclusionRequest,
@@ -1063,6 +1066,30 @@ export class TauriFileManagerClient implements FileManagerClient {
       signal,
     );
     return response.record ?? undefined;
+  }
+
+  getPhotoOrphans(
+    root: Location,
+    options?: { offset?: number; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<PhotoOrphansPage> {
+    return invoke<PhotoOrphansPage>(
+      'get_photo_orphans',
+      { request: { root, offset: options?.offset ?? 0, limit: options?.limit } },
+      signal,
+    );
+  }
+
+  getOperationCompanions(
+    type: OperationKind,
+    sources: readonly Location[],
+    signal?: AbortSignal,
+  ): Promise<OperationCompanions> {
+    return invoke<OperationCompanions>(
+      'get_operation_companions',
+      { request: { operationType: type, sources: [...sources] } },
+      signal,
+    );
   }
 
   excludePhotoFolder(location: Location, signal?: AbortSignal): Promise<PhotoExclusionResult> {

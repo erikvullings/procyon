@@ -888,6 +888,9 @@ pub struct Settings {
     pub confirm_permanent_delete: bool,
     /// Whether routine copy, move, and Trash operations require confirmation.
     pub confirm_file_operations: bool,
+    /// Whether delete, move, rename and copy of a photo take its sidecars (`photo.jpg.xmp`,
+    /// `photo.xmp`) along, in the same operation (task 0432).
+    pub keep_sidecars_with_photos: bool,
     /// Default operation conflict policy.
     pub default_conflict_policy: ConflictPolicy,
     /// Maximum concurrent operations.
@@ -1062,6 +1065,7 @@ impl Default for Settings {
             compact_toolbar: true,
             confirm_permanent_delete: true,
             confirm_file_operations: true,
+            keep_sidecars_with_photos: true,
             default_conflict_policy: ConflictPolicy::Ask,
             operation_concurrency: 2,
             default_pane_layout: DefaultPaneLayout::Dual,
@@ -2390,6 +2394,15 @@ mod tests {
         assert_eq!(settings.schema_version, CURRENT_SCHEMA_VERSION);
         assert!(settings.check_for_updates_automatically);
         assert!(!settings.check_for_beta_updates);
+    }
+
+    #[test]
+    fn settings_written_before_sidecar_following_keep_sidecars_with_their_photos() {
+        let settings = migrate(br#"{"schemaVersion":6,"theme":"dark"}"#).expect("migrate");
+        assert!(settings.keep_sidecars_with_photos);
+        let off = migrate(br#"{"schemaVersion":6,"keepSidecarsWithPhotos":false}"#)
+            .expect("migrate a stored choice");
+        assert!(!off.keep_sidecars_with_photos);
     }
 
     #[test]

@@ -236,6 +236,7 @@ export class MockContext {
     compactToolbar: true,
     confirmPermanentDelete: true,
     confirmFileOperations: true,
+    keepSidecarsWithPhotos: true,
     defaultConflictPolicy: 'ask',
     operationConcurrency: 2,
     defaultPaneLayout: 'dual',

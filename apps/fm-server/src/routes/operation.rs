@@ -12,9 +12,10 @@ use axum::{
 use fm_domain::OperationId;
 use fm_transport_dto::{
     ApplicationErrorDto, EntrySummaryDto, InterruptedTransferDto, InterruptedTransfersDto,
-    LinkOptionsDto, LinkOptionsRequestDto, OperationDto, OperationPageDto,
-    ResolveLinkTargetRequestDto, ResolveOperationConflictRequestDto, StartOperationRequestDto,
-    TransferConflictsDto, TransferConflictsRequestDto,
+    LinkOptionsDto, LinkOptionsRequestDto, OperationCompanionsRequestDto,
+    OperationCompanionsResponseDto, OperationDto, OperationPageDto, ResolveLinkTargetRequestDto,
+    ResolveOperationConflictRequestDto, StartOperationRequestDto, TransferConflictsDto,
+    TransferConflictsRequestDto,
 };
 use serde::Deserialize;
 use std::time::Instant;
@@ -600,4 +601,31 @@ pub(crate) async fn resolve_operation_conflict(
             Err(ApiError::new(error, correlation_id))
         }
     }
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/operation-companions",
+    operation_id = "getOperationCompanions",
+    request_body = OperationCompanionsRequestDto,
+    responses(
+        (status = 200, body = OperationCompanionsResponseDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn get_operation_companions(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<OperationCompanionsRequestDto>,
+) -> Result<Json<OperationCompanionsResponseDto>, ApiError> {
+    let correlation_id = extract_request_id(&request_id);
+    for source in &request.sources {
+        crate::error::require_within_roots(source, &state.accessible_roots, correlation_id)?;
+    }
+    state
+        .service
+        .operation_companions(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, correlation_id))
 }

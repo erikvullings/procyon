@@ -631,6 +631,15 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                             }),
                             m(Switch, {
                               className: 'col s12 m6',
+                              label: t('settings', 'keepSidecarsWithPhotos'),
+                              checked: activeDraft.keepSidecarsWithPhotos,
+                              left: t('settings', 'off'),
+                              right: t('settings', 'on'),
+                              onchange: (checked: boolean) =>
+                                update(current, { keepSidecarsWithPhotos: checked }),
+                            }),
+                            m(Switch, {
+                              className: 'col s12 m6',
                               label: t('settings', 'viewerInSeparateWindow'),
                               checked: activeDraft.viewerInSeparateWindow,
                               left: t('settings', 'off'),

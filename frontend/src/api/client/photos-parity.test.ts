@@ -13,6 +13,8 @@ const requests = vi.hoisted(() => ({
   record: vi.fn(),
   exclude: vi.fn(),
   search: vi.fn(),
+  orphans: vi.fn(),
+  companions: vi.fn(),
 }));
 vi.mock('@tauri-apps/api/core', () => ({
   Channel: class {
@@ -36,6 +38,8 @@ vi.mock('../generated/file-manager-api', async (importOriginal) => ({
   getPhotoRecord: (...args: unknown[]) => requests.record(...args),
   excludePhotoFolder: (...args: unknown[]) => requests.exclude(...args),
   searchPhotos: (...args: unknown[]) => requests.search(...args),
+  getPhotoOrphans: (...args: unknown[]) => requests.orphans(...args),
+  getOperationCompanions: (...args: unknown[]) => requests.companions(...args),
 }));
 
 import { HttpFileManagerClient } from './http-file-manager-client';
@@ -119,5 +123,47 @@ describe('photo client parity', () => {
     expect(hits.every((hit) => hit.kind === 'photo')).toBe(true);
     await expect(mock.searchPhotos('  ')).rejects.toMatchObject({ code: 'invalidRequest' });
     await expect(mock.getPhotoJob('unknown')).rejects.toMatchObject({ code: 'notFound' });
+  });
+
+  it('lists orphaned sidecars with the same request on both adapters (task 0432)', async () => {
+    const sidecar: Location = { providerId: 'local', uri: 'file:///photos/gone.jpg.xmp' };
+    const page = { total: 1, orphans: [sidecar] };
+    requests.orphans.mockResolvedValue(ok(200, page));
+    tauriInvoke.mockResolvedValue(page);
+    expect(await new HttpFileManagerClient().getPhotoOrphans(root, { limit: 5 })).toEqual(page);
+    expect(await new TauriFileManagerClient().getPhotoOrphans(root, { limit: 5 })).toEqual(page);
+    expect(requests.orphans.mock.calls[0]?.[0]).toEqual({ root, offset: 0, limit: 5 });
+    expect(tauriInvoke.mock.calls[0]?.slice(0, 2)).toEqual([
+      'get_photo_orphans',
+      { request: { root, offset: 0, limit: 5 } },
+    ]);
+    const mock = await new MockFileManagerClient({ latencyMs: 0 }).getPhotoOrphans(root);
+    expect(mock.total).toBe(mock.orphans.length);
+  });
+
+  it('asks which companions follow a delete on both adapters and the mock', async () => {
+    const photo: Location = { providerId: 'local', uri: 'file:///photos/a.jpg' };
+    const body = {
+      primaryCount: 1,
+      companions: [{ primary: photo, location: { ...photo, uri: `${photo.uri}.xmp` } }],
+    };
+    requests.companions.mockResolvedValue(ok(200, body));
+    tauriInvoke.mockResolvedValue(body);
+    expect(await new HttpFileManagerClient().getOperationCompanions('delete', [photo])).toEqual(
+      body,
+    );
+    expect(await new TauriFileManagerClient().getOperationCompanions('delete', [photo])).toEqual(
+      body,
+    );
+    expect(requests.companions.mock.calls[0]?.[0]).toEqual({
+      operationType: 'delete',
+      sources: [photo],
+    });
+    expect(tauriInvoke.mock.calls[0]?.slice(0, 2)).toEqual([
+      'get_operation_companions',
+      { request: { operationType: 'delete', sources: [photo] } },
+    ]);
+    const mock = new MockFileManagerClient({ latencyMs: 0 });
+    expect(await mock.getOperationCompanions('trash', [photo])).toEqual(body);
   });
 });

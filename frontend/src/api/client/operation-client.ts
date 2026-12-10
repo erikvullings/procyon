@@ -19,7 +19,9 @@ import type {
   Location,
   MusicDuplicatePage,
   Operation,
+  OperationCompanions,
   OperationId,
+  OperationKind,
   ResolveConflictRequest,
   SaveChecksumFileRequest,
   SavedChecksumFile,
@@ -230,6 +232,13 @@ export interface OperationClient {
   ): Promise<StartMusicDuplicateScanResult>;
 
   startOperation(request: StartOperationRequest, signal?: AbortSignal): Promise<Operation>;
+
+  /** The sidecars that would travel with these sources, for the confirmation text (task 0432). */
+  getOperationCompanions(
+    type: OperationKind,
+    sources: readonly Location[],
+    signal?: AbortSignal,
+  ): Promise<OperationCompanions>;
 
   startSearch(request: StartSearchRequest, signal?: AbortSignal): Promise<StartSearchResult>;
 

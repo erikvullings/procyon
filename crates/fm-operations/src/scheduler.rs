@@ -202,6 +202,18 @@ where
 /// Planning/execution boundary implemented by future operation-kind tasks.
 #[async_trait]
 pub trait OperationExecutor: Send + Sync + 'static {
+    /// Lets the executor widen the operation's source list before planning (task 0432: the
+    /// sidecars of the photos being moved or deleted). Returns the complete new list, or `None`
+    /// to keep the sources as submitted. The scheduler stores it on the operation, so progress,
+    /// history and undo evidence all describe the same entries the executor works on.
+    async fn prepare(
+        &self,
+        _operation: &Operation,
+        _cancellation: &CancellationToken,
+    ) -> Result<Option<Vec<EntryRef>>, ExecutionError> {
+        Ok(None)
+    }
+
     /// Enumerates work and computes totals without mutating destinations.
     async fn plan(
         &self,
@@ -1016,6 +1028,10 @@ impl Scheduler {
         let run_started = std::time::Instant::now();
         self.transition_job(&job, OperationState::Planning)?;
         let transition_ms = run_started.elapsed().as_secs_f64() * 1000.0;
+        let snapshot = job.snapshot();
+        if let Some(sources) = executor.prepare(&snapshot, &job.cancellation).await? {
+            job.lock().operation.sources = sources;
+        }
         let snapshot = job.snapshot();
         let plan = executor.plan(&snapshot, &job.cancellation).await?;
         let planned_ms = run_started.elapsed().as_secs_f64() * 1000.0;

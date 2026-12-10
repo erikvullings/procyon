@@ -464,6 +464,7 @@ export const es = {
     shown: 'Mostrado',
     confirmPermanentDelete: 'Confirmar eliminación permanente',
     confirmFileOperations: 'Confirmar copia, movimiento y envío a la papelera',
+    keepSidecarsWithPhotos: 'Mantener los archivos auxiliares con sus fotos',
     viewerInSeparateWindow: 'Abrir el visor (F3) en una ventana independiente',
     pictureInfoSection: 'Imágenes',
     documentHubSection: 'Centro de documentos',
@@ -796,6 +797,10 @@ export const es = {
     itemsProgress: { 1: '1 elemento', n: '{n} elementos' },
     affectedItems: 'Elementos',
     affectedMore: '+{n} más',
+    photosCount: { 1: '1 foto', n: '{n} fotos' },
+    sidecarsCount: { 1: '1 archivo auxiliar', n: '{n} archivos auxiliares' },
+    itemsAndSidecars: '{items} y {sidecars}',
+    sidecarsLabel: 'Archivos auxiliares',
     filesFound: { 1: 'Se encontró 1 archivo.', n: 'Se encontraron {n} archivos.' },
     entriesCompared: { 1: 'Se comparó 1 elemento.', n: 'Se compararon {n} elementos.' },
     itemsCompleted: 'Completados {count} elementos ({bytes}).',
@@ -4150,6 +4155,14 @@ export const es = {
   },
   photoAnnotation: {
     action: 'Anotar las fotos de esta carpeta…',
+    orphansAction: 'Limpiar archivos auxiliares huérfanos…',
+    orphansTitle: 'Archivos auxiliares huérfanos',
+    orphansIntro:
+      'Estos archivos auxiliares ya no tienen una foto al lado. No se elimina nada hasta que lo confirmes.',
+    orphansNone:
+      'No se encontraron archivos auxiliares huérfanos. Anota primero las fotos de esta carpeta para que Procyon sepa cuáles ha visto.',
+    orphansMore: '+{n} más sin mostrar',
+    orphansDelete: 'Eliminar {count} archivos auxiliares…',
     noFolder: 'Abra una carpeta para anotar sus fotos.',
     title: 'Anotación de fotos',
     estimating: 'Contando las fotos…',

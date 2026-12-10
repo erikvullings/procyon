@@ -7,7 +7,14 @@ import type {
 } from '../../models';
 
 /** Where the annotation panel is: closed, sizing a folder, waiting for confirmation, or running. */
-export type PhotoAnnotationPhase = 'closed' | 'estimating' | 'confirm' | 'running' | 'finished';
+export type PhotoAnnotationPhase =
+  | 'closed'
+  | 'estimating'
+  | 'confirm'
+  | 'running'
+  | 'finished'
+  /** Listing orphaned sidecars (task 0432). */
+  | 'orphans';
 
 /** Complete state of the photo annotation panel (task 0425). */
 export interface PhotoAnnotationState {
@@ -19,6 +26,9 @@ export interface PhotoAnnotationState {
   readonly failures: readonly PhotoFailure[];
   readonly failuresTotal: number;
   readonly error: string | undefined;
+  /** Sidecars whose photo is gone, below `root` (phase `orphans`). */
+  readonly orphans: readonly Location[];
+  readonly orphansTotal: number;
 }
 
 export const INITIAL_PHOTO_ANNOTATION_STATE: PhotoAnnotationState = {
@@ -30,6 +40,8 @@ export const INITIAL_PHOTO_ANNOTATION_STATE: PhotoAnnotationState = {
   failures: [],
   failuresTotal: 0,
   error: undefined,
+  orphans: [],
+  orphansTotal: 0,
 };
 
 /** The i18n key of the explanation for an unavailable stage's reason code. */

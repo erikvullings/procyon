@@ -467,6 +467,7 @@ export const pl = {
     shown: 'Widoczny',
     confirmPermanentDelete: 'Potwierdź trwałe usunięcie',
     confirmFileOperations: 'Potwierdzaj kopiowanie, przenoszenie i kosz',
+    keepSidecarsWithPhotos: 'Zachowaj pliki sidecar razem ze zdjęciami',
     viewerInSeparateWindow: 'Otwieraj podgląd (F3) w osobnym oknie',
     pictureInfoSection: 'Obrazy',
     documentHubSection: 'Centrum dokumentów',
@@ -794,6 +795,10 @@ export const pl = {
     itemsProgress: { 1: '1 element', n: '{n} elementów' },
     affectedItems: 'Elementy',
     affectedMore: '+{n} więcej',
+    photosCount: { 1: '1 zdjęcie', n: '{n} zdjęć' },
+    sidecarsCount: { 1: '1 plik sidecar', n: '{n} plików sidecar' },
+    itemsAndSidecars: '{items} i {sidecars}',
+    sidecarsLabel: 'Pliki sidecar',
     filesFound: { 1: 'Znaleziono 1 plik.', n: 'Znaleziono {n} plików.' },
     entriesCompared: { 1: 'Porównano 1 element.', n: 'Porównano {n} elementów.' },
     itemsCompleted: 'Ukończono {count} elementów ({bytes}).',
@@ -4122,6 +4127,14 @@ export const pl = {
   },
   photoAnnotation: {
     action: 'Opisz zdjęcia w tym folderze…',
+    orphansAction: 'Wyczyść osierocone pliki sidecar…',
+    orphansTitle: 'Osierocone pliki sidecar',
+    orphansIntro:
+      'Te pliki sidecar nie mają już obok zdjęcia. Nic nie zostanie usunięte bez Twojego potwierdzenia.',
+    orphansNone:
+      'Nie znaleziono osieroconych plików sidecar. Najpierw opisz zdjęcia w tym folderze, aby Procyon wiedział, które widział.',
+    orphansMore: '+{n} więcej, niewyświetlone',
+    orphansDelete: 'Usuń {count} plików sidecar…',
     noFolder: 'Otwórz folder, aby opisać jego zdjęcia.',
     title: 'Opisywanie zdjęć',
     estimating: 'Liczenie zdjęć…',

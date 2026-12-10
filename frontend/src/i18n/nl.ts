@@ -462,6 +462,7 @@ export const nl = {
     shown: 'Getoond',
     confirmPermanentDelete: 'Permanent verwijderen bevestigen',
     confirmFileOperations: 'Kopiëren, verplaatsen en prullenmand bevestigen',
+    keepSidecarsWithPhotos: "Sidecars bij hun foto's houden",
     viewerInSeparateWindow: 'Viewer (F3) in een apart venster openen',
     pictureInfoSection: 'Afbeeldingen',
     documentHubSection: 'Documentenhub',
@@ -796,6 +797,10 @@ export const nl = {
     itemsProgress: { 1: '1 item', n: '{n} items' },
     affectedItems: 'Items',
     affectedMore: '+{n} meer',
+    photosCount: { 1: '1 foto', n: "{n} foto's" },
+    sidecarsCount: { 1: '1 sidecar', n: '{n} sidecars' },
+    itemsAndSidecars: '{items} en {sidecars}',
+    sidecarsLabel: 'Sidecars',
     filesFound: { 1: '1 bestand gevonden.', n: '{n} bestanden gevonden.' },
     entriesCompared: { 1: '1 item vergeleken.', n: '{n} items vergeleken.' },
     itemsCompleted: '{count} items voltooid ({bytes}).',
@@ -4147,6 +4152,14 @@ export const nl = {
   },
   photoAnnotation: {
     action: "Foto's in deze map annoteren…",
+    orphansAction: 'Verweesde sidecars opruimen…',
+    orphansTitle: 'Verweesde sidecars',
+    orphansIntro:
+      'Bij deze sidecarbestanden staat geen foto meer. Er wordt niets verwijderd zonder jouw bevestiging.',
+    orphansNone:
+      "Geen verweesde sidecars gevonden. Annoteer eerst de foto's in deze map, zodat Procyon weet welke foto's het heeft gezien.",
+    orphansMore: '+{n} meer niet getoond',
+    orphansDelete: '{count} sidecars verwijderen…',
     noFolder: "Open een map om de foto's te annoteren.",
     title: 'Foto-annotatie',
     estimating: "Foto's tellen…",

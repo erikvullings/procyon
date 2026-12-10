@@ -12,15 +12,17 @@ const ROOT: Location = { providerId: 'mock', uri: 'mock:///photos' };
 function setup() {
   const client = new MockFileManagerClient({ latencyMs: 0 });
   let state: PhotoAnnotationState = INITIAL_PHOTO_ANNOTATION_STATE;
+  const deleteSidecars = vi.fn().mockResolvedValue(undefined);
   const controller = createPhotoAnnotationController({
     client: () => client,
     state: () => state,
     setState: (next) => {
       state = next;
     },
+    deleteSidecars,
     redraw: () => undefined,
   });
-  return { client, controller, current: () => state };
+  return { client, controller, current: () => state, deleteSidecars };
 }
 
 describe('photo annotation controller', () => {
@@ -77,5 +79,17 @@ describe('photo annotation controller', () => {
     await controller.open(ROOT);
     expect(current().error).toBeDefined();
     expect(current().estimate).toBeUndefined();
+  });
+
+  it('lists orphaned sidecars without deleting anything until the person asks', async () => {
+    const { controller, current, deleteSidecars } = setup();
+    await controller.openOrphans(ROOT);
+    expect(current().phase).toBe('orphans');
+    expect(current().orphans.length).toBe(current().orphansTotal);
+    expect(current().orphans.length).toBeGreaterThan(0);
+    expect(deleteSidecars).not.toHaveBeenCalled();
+
+    await controller.deleteOrphans();
+    expect(deleteSidecars).toHaveBeenCalledWith(current().orphans);
   });
 });

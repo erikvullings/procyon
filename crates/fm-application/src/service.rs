@@ -271,9 +271,10 @@ pub struct FileManagerService {
     semantic: SemanticService,
     semantic_indexing: Arc<SemanticIndexingService>,
     semantic_ocr: SemanticOcrCoordinator,
-    semantic_components: SemanticComponentService,
+    semantic_components: Arc<SemanticComponentService>,
     semantic_library: SemanticLibraryComposition,
-    photos: crate::photos::capability::PhotoComposition,
+    photos: Arc<crate::photos::capability::PhotoComposition>,
+    file_changes: Arc<crate::operations::file_changes::FileChangeHub>,
     photo_data_root: Option<std::path::PathBuf>,
 }
 
@@ -410,7 +411,7 @@ impl FileManagerService {
                 llm_profiles.clone(),
             ))),
         ));
-        Self {
+        let service = Self {
             runtime,
             fresh_install,
             workspaces: WorkspaceService::new(JsonFileWorkspaceRepository::new(
@@ -505,15 +506,18 @@ impl FileManagerService {
             semantic: semantic.semantic,
             semantic_indexing: semantic.indexing,
             semantic_ocr: semantic.ocr,
-            semantic_components: build::build_semantic_components(runtime),
+            semantic_components: Arc::new(build::build_semantic_components(runtime)),
             semantic_library: SemanticLibraryComposition::new(runtime, settings_directory),
-            photos: crate::photos::capability::PhotoComposition::default(),
+            photos: Arc::default(),
+            file_changes: operations.file_changes,
             photo_data_root: None,
             settings_store,
             settings,
             platform,
             events,
-        }
+        };
+        service.register_photo_follower();
+        service
     }
 
     /// Returns the shared backend event bus used by both host adapters.

@@ -5,6 +5,7 @@ import type {
   PhotoFailuresPage,
   PhotoHit,
   PhotoJobProgress,
+  PhotoOrphansPage,
   PhotoRecord,
 } from '../../models';
 import type { MockContext } from './mock-context';
@@ -125,6 +126,22 @@ export class MockPhotosClient implements PhotosClient {
       persons: [{ value: 'Alex', source: 'xmp' as const }],
       faces: [],
     }));
+  }
+
+  getPhotoOrphans(
+    root: Location,
+    options?: { offset?: number; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<PhotoOrphansPage> {
+    return this.ctx.perform('getPhotoOrphans', signal, () => {
+      const base = root.uri.replace(/\/$/, '');
+      const all = ['gone-1.jpg.xmp', 'gone-2.jpg.xmp'].map((name) => ({
+        providerId: root.providerId,
+        uri: `${base}/${name}`,
+      }));
+      const offset = options?.offset ?? 0;
+      return { total: all.length, orphans: all.slice(offset, offset + (options?.limit ?? 100)) };
+    });
   }
 
   excludePhotoFolder(_location: Location, signal?: AbortSignal): Promise<PhotoExclusionResult> {

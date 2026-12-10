@@ -323,3 +323,28 @@ pub struct PhotoSearchResponseDto {
     /// The photos.
     pub hits: Vec<PhotoSearchHitDto>,
 }
+
+/// Lists the sidecars whose photo is gone below a folder (`POST /api/v1/photo-orphans`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoOrphansRequestDto {
+    /// The folder; its subfolders are included.
+    pub root: LocationDto,
+    /// Zero-based offset into the sorted list.
+    #[serde(default)]
+    pub offset: u64,
+    /// Page size, clamped to 1 through 500.
+    #[serde(default)]
+    pub limit: Option<u16>,
+}
+
+/// A page of orphaned sidecars: files the index knows had a photo, which is no longer there.
+/// Nothing is deleted automatically; the person confirms a normal delete job.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoOrphansPageDto {
+    /// All orphans below the folder.
+    pub total: u64,
+    /// The page.
+    pub orphans: Vec<LocationDto>,
+}

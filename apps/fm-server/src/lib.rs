@@ -286,6 +286,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(routes::photos::cancel_photo_job))
         .routes(utoipa_axum::routes!(routes::photos::get_photo_record))
         .routes(utoipa_axum::routes!(routes::photos::exclude_photo_folder))
+        .routes(utoipa_axum::routes!(routes::photos::get_photo_orphans))
         .routes(utoipa_axum::routes!(routes::photos::search_photos))
         .routes(utoipa_axum::routes!(
             routes::folder_views::forget_folder_view
@@ -311,6 +312,9 @@ fn api_router() -> OpenApiRouter<AppState> {
             routes::operation::discard_interrupted_transfer
         ))
         .routes(utoipa_axum::routes!(routes::operation::start_operation))
+        .routes(utoipa_axum::routes!(
+            routes::operation::get_operation_companions
+        ))
         .routes(utoipa_axum::routes!(routes::operation::get_link_options))
         .routes(utoipa_axum::routes!(
             routes::operation::find_transfer_conflicts

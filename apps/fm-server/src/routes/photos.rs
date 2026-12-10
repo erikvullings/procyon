@@ -7,8 +7,9 @@ use axum::{
 };
 use fm_transport_dto::{
     ApplicationErrorDto, PhotoEstimateDto, PhotoExclusionResponseDto, PhotoFailuresPageDto,
-    PhotoJobProgressDto, PhotoLocationRequestDto, PhotoRecordResponseDto, PhotoRootRequestDto,
-    PhotoSearchRequestDto, PhotoSearchResponseDto, StartPhotoJobResponseDto,
+    PhotoJobProgressDto, PhotoLocationRequestDto, PhotoOrphansPageDto, PhotoOrphansRequestDto,
+    PhotoRecordResponseDto, PhotoRootRequestDto, PhotoSearchRequestDto, PhotoSearchResponseDto,
+    StartPhotoJobResponseDto,
 };
 use serde::Deserialize;
 use tower_http::request_id::RequestId;
@@ -227,4 +228,29 @@ pub(crate) async fn search_photos(
         .await
         .map(Json)
         .map_err(|error| ApiError::new(error, extract_request_id(&request_id)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/photo-orphans",
+    operation_id = "getPhotoOrphans",
+    request_body = PhotoOrphansRequestDto,
+    responses(
+        (status = 200, body = PhotoOrphansPageDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn get_photo_orphans(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<PhotoOrphansRequestDto>,
+) -> Result<Json<PhotoOrphansPageDto>, ApiError> {
+    let correlation_id = extract_request_id(&request_id);
+    require_within_roots(&request.root, &state.accessible_roots, correlation_id)?;
+    state
+        .service
+        .photo_orphans(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, correlation_id))
 }

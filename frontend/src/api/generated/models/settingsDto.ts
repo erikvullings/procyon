@@ -90,6 +90,8 @@ export interface SettingsDto {
   fontSize: number;
   /** Directory-entry icon set: `"generic"` for the built-in glyphs, or a discovered plugin's id. */
   iconTheme: string;
+  /** Take a photo's sidecars along when it is deleted, moved, renamed or copied. */
+  keepSidecarsWithPhotos: boolean;
   /** Action-to-shortcut mappings. */
   keybindings: SettingsDtoKeybindings;
   /** UI language. */
