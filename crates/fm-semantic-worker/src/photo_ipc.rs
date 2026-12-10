@@ -81,6 +81,13 @@ mod service {
                         photo_id: embed.photo_id,
                     })
                 }
+                Operation::TextEmbed(embed) => {
+                    self.embed_caption(tenant, library, &embed.photo_id, &embed.text, cancellation)
+                        .map_err(map_error)?;
+                    Outcome::Embedded(v1::PhotoEmbedded {
+                        photo_id: embed.photo_id,
+                    })
+                }
                 Operation::Delete(delete) => {
                     let removed = self
                         .store()
@@ -114,6 +121,7 @@ mod service {
                         dimensions: u32::try_from(self.store().dimensions()).unwrap_or(u32::MAX),
                         stored: status.stored,
                         collection_schema_version: status.collection_schema_version,
+                        images: self.images_enabled(),
                     })
                 }
             };

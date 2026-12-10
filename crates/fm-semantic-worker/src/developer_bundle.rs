@@ -855,7 +855,8 @@ struct DeveloperWorker {
     #[cfg(feature = "gemma-native")]
     gemma_code: Option<Arc<dyn EmbeddingProvider>>,
     index: Arc<ZvecStorage>,
-    /// Photo vectors (task 0425): only a Gemma library with image embeddings enabled has them.
+    /// Photo vectors (task 0425) and caption text vectors (task 0426); image embedding needs a
+    /// Gemma library with images enabled.
     photos: Option<Arc<crate::photo_vectors::PhotoVectorService>>,
     manifest: LibraryIndexManifest,
     identity: EmbeddingModelIdentity,
@@ -1059,23 +1060,20 @@ impl DeveloperWorker {
             }
         }
         #[cfg(feature = "gemma-native")]
-        let photos = match gemma {
-            Some((_, media)) if media.images => {
-                let store = crate::photo_vectors::PhotoVectorStore::open(
-                    catalog.clone(),
-                    &crate::photo_vectors::photo_collection_directory(&model_directory),
-                    model.identity.dimensions,
-                )?;
-                Some(Arc::new(crate::photo_vectors::PhotoVectorService::new(
-                    Arc::new(store),
-                    Arc::clone(&passages),
-                    Arc::clone(&queries),
-                )))
-            }
-            _ => None,
-        };
+        let images_enabled = matches!(gemma, Some((_, media)) if media.images);
         #[cfg(not(feature = "gemma-native"))]
-        let photos = None;
+        let images_enabled = false;
+        // Caption text vectors work on every library; image vectors need Gemma with images.
+        let photos = Some(Arc::new(crate::photo_vectors::PhotoVectorService::new(
+            Arc::new(crate::photo_vectors::PhotoVectorStore::open(
+                catalog.clone(),
+                &crate::photo_vectors::photo_collection_directory(&model_directory),
+                model.identity.dimensions,
+            )?),
+            Arc::clone(&passages),
+            Arc::clone(&queries),
+            images_enabled,
+        )));
         Ok(Self {
             catalog,
             passages,

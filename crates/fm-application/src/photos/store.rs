@@ -36,7 +36,7 @@ use super::model::{
 /// Directory of the annotation index below the semantic-data root.
 pub const PHOTO_INDEX_DIRECTORY: &str = "photos";
 const DATABASE_FILE: &str = "annotations.sqlite";
-const SCHEMA_VERSION: i64 = 4;
+const SCHEMA_VERSION: i64 = 5;
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Why the annotation index failed.
@@ -634,7 +634,7 @@ impl PhotoAnnotationStore {
                  SELECT ?2, ?3, photo_key, sidecar_key, NULL FROM photos WHERE location = ?1",
                 params![old, new, folder.uri],
             )?;
-            for table in ["fields", "stages", "photo_vectors"] {
+            for table in ["fields", "stages", "photo_vectors", "photo_texts"] {
                 tx.execute(
                     &format!("UPDATE {table} SET location = ?2 WHERE location = ?1"),
                     params![old, new],
@@ -983,6 +983,49 @@ impl PhotoAnnotationStore {
         )?;
         tx.commit()?;
         Ok(id)
+    }
+
+    /// Hash of the caption text last embedded for `photo`, if any.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn text_hash(&self, photo: &Location) -> Result<Option<String>, PhotoStoreError> {
+        Ok(self
+            .connection()
+            .query_row(
+                "SELECT hash FROM photo_texts WHERE location = ?1",
+                [&photo.uri],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    /// Forgets the recorded caption text hash of `photo`.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn clear_text_hash(&self, photo: &Location) -> Result<(), PhotoStoreError> {
+        self.connection()
+            .execute("DELETE FROM photo_texts WHERE location = ?1", [&photo.uri])?;
+        Ok(())
+    }
+
+    /// Records the hash of the caption text just embedded for `photo`. A photo that left the
+    /// index in the meantime records nothing.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn set_text_hash(&self, photo: &Location, hash: &str) -> Result<(), PhotoStoreError> {
+        self.connection().execute(
+            "INSERT INTO photo_texts(location, hash)
+             SELECT location, ?2 FROM photos WHERE location = ?1
+             ON CONFLICT(location) DO UPDATE SET hash = excluded.hash",
+            params![photo.uri, hash],
+        )?;
+        Ok(())
     }
 
     /// Whether `vector_id` still belongs to an indexed photo (an exclusion or a vanished photo
@@ -1365,18 +1408,25 @@ fn migrate(connection: &Connection) -> Result<(), PhotoStoreError> {
             )?;
             migrate_to_vectors(connection)?;
             migrate_to_delta(connection)?;
-            migrate_to_orphans(connection)
+            migrate_to_orphans(connection)?;
+            migrate_to_texts(connection)
         }
         1 => {
             migrate_to_vectors(connection)?;
             migrate_to_delta(connection)?;
-            migrate_to_orphans(connection)
+            migrate_to_orphans(connection)?;
+            migrate_to_texts(connection)
         }
         2 => {
             migrate_to_delta(connection)?;
-            migrate_to_orphans(connection)
+            migrate_to_orphans(connection)?;
+            migrate_to_texts(connection)
         }
-        3 => migrate_to_orphans(connection),
+        3 => {
+            migrate_to_orphans(connection)?;
+            migrate_to_texts(connection)
+        }
+        4 => migrate_to_texts(connection),
         SCHEMA_VERSION => Ok(()),
         newer => Err(PhotoStoreError::UnsupportedSchema(newer)),
     }
@@ -1437,6 +1487,21 @@ fn migrate_to_orphans(connection: &Connection) -> Result<(), PhotoStoreError> {
          );
          CREATE INDEX orphan_sidecars_by_folder ON orphan_sidecars(folder);
          PRAGMA user_version = 4;
+         COMMIT;",
+    )?;
+    Ok(())
+}
+
+/// Version 5: the hash of the caption text last embedded per photo (task 0426), so a changed
+/// description or keyword set is embedded again and an unchanged one is not.
+fn migrate_to_texts(connection: &Connection) -> Result<(), PhotoStoreError> {
+    connection.execute_batch(
+        "BEGIN;
+         CREATE TABLE photo_texts(
+           location TEXT PRIMARY KEY REFERENCES photos(location) ON DELETE CASCADE,
+           hash TEXT NOT NULL
+         );
+         PRAGMA user_version = 5;
          COMMIT;",
     )?;
     Ok(())
@@ -1856,7 +1921,7 @@ mod tests {
             connection
                 .execute_batch(
                     "DROP TABLE photo_vectors; DROP TABLE pending_vector_deletes;
-                     DROP TABLE delta_folders; DROP TABLE delta_roots; DROP TABLE stage_history; DROP TABLE orphan_sidecars;
+                     DROP TABLE delta_folders; DROP TABLE delta_roots; DROP TABLE stage_history; DROP TABLE orphan_sidecars; DROP TABLE photo_texts;
                      PRAGMA user_version = 1;",
                 )
                 .unwrap();
@@ -1874,7 +1939,7 @@ mod tests {
             let connection = Connection::open(store.path()).unwrap();
             connection
                 .execute_batch(
-                    "DROP TABLE delta_folders; DROP TABLE delta_roots; DROP TABLE stage_history; DROP TABLE orphan_sidecars;
+                    "DROP TABLE delta_folders; DROP TABLE delta_roots; DROP TABLE stage_history; DROP TABLE orphan_sidecars; DROP TABLE photo_texts;
                      PRAGMA user_version = 2;",
                 )
                 .unwrap();
@@ -2139,7 +2204,9 @@ mod tests {
             let store = PhotoAnnotationStore::open(dir.path()).unwrap();
             let connection = Connection::open(store.path()).unwrap();
             connection
-                .execute_batch("DROP TABLE orphan_sidecars; PRAGMA user_version = 3;")
+                .execute_batch(
+                    "DROP TABLE orphan_sidecars; DROP TABLE photo_texts; PRAGMA user_version = 3;",
+                )
                 .unwrap();
         }
         let store = PhotoAnnotationStore::open(dir.path()).unwrap();

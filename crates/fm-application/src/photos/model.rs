@@ -112,6 +112,26 @@ impl PhotoRecord {
         self.rating.is_some_and(|rating| rating >= FAVOURITE_RATING)
     }
 
+    /// Description, keywords and people as one text for the semantic index (task 0426), or
+    /// `None` when the photo has none of them.
+    #[must_use]
+    pub fn caption_text(&self) -> Option<String> {
+        let mut parts: Vec<&str> = Vec::new();
+        if let Some(description) = &self.description {
+            parts.push(&description.value);
+        }
+        parts.extend(self.persons.iter().map(|v| v.value.as_str()));
+        parts.extend(self.tags.iter().map(|v| v.value.as_str()));
+        parts.extend(self.hierarchical_tags.iter().map(|v| v.value.as_str()));
+        let text = parts
+            .iter()
+            .map(|part| part.trim())
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("\n");
+        (!text.is_empty()).then_some(text)
+    }
+
     /// Whether any value is stored for `field`.
     #[must_use]
     pub fn has(&self, field: PhotoField) -> bool {

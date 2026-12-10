@@ -172,10 +172,22 @@ impl PhotoCapability {
                 return Err(ApplicationError::Internal);
             }
         };
+        // What the caption means: works on every library, E5 included. A worker that cannot
+        // serve it must not break the other two lists.
+        let meaning = match self.vectors.search_captions(&request.query, limit).await {
+            Ok(hits) => hits,
+            Err(PhotoVectorError::Cancelled) => return Err(ApplicationError::OperationCancelled),
+            Err(error) => {
+                tracing::warn!(%error, "photo caption vector search failed");
+                Vec::new()
+            }
+        };
         let hits = match self.vectors.search_text(&request.query, limit).await {
-            Ok(visual) => fuse_photo_hits(visual, text, limit as usize),
+            Ok(visual) => fuse_photo_hits(vec![visual, meaning, text], limit as usize),
             // An E5 library cannot search by what photos show; captions and keywords still work.
-            Err(PhotoVectorError::Unavailable) if !text.is_empty() => text,
+            Err(PhotoVectorError::Unavailable) if !text.is_empty() || !meaning.is_empty() => {
+                fuse_photo_hits(vec![meaning, text], limit as usize)
+            }
             Err(PhotoVectorError::Unavailable) => return Err(search_unavailable()),
             Err(PhotoVectorError::Cancelled) => return Err(ApplicationError::OperationCancelled),
             Err(PhotoVectorError::Failed(message)) => {

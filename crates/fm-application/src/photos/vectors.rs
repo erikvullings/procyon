@@ -11,7 +11,8 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use fm_domain::Location;
 use fm_knowledge::semantic::{
-    PhotoVectorOperation, PhotoVectorOutcome, SemanticError, SemanticScope, SemanticService,
+    LibraryId, PhotoVectorOperation, PhotoVectorOutcome, SemanticError, SemanticScope,
+    SemanticService,
 };
 use thiserror::Error;
 
@@ -100,6 +101,25 @@ pub trait PhotoVectorBackend: Send + Sync {
 
     /// Whether the library can embed images at all.
     async fn available(&self) -> Result<(), PhotoVectorError>;
+
+    /// Embeds a photo's caption text (description, keywords, names as one text) with the
+    /// library's own text model, under the same id as the image vector (task 0426). Works on
+    /// every library, E5 included.
+    async fn embed_text(&self, vector_id: &str, text: &str) -> Result<(), PhotoVectorError>;
+
+    /// Identity of the library and embedding model the caption text vectors belong to. A text
+    /// embedded under another identity is not in this library's index and must be embedded again.
+    async fn text_identity(&self) -> Result<String, PhotoVectorError>;
+
+    /// Deletes caption text vectors only (image vectors stay); unknown ids are ignored.
+    async fn delete_text(&self, vector_ids: Vec<String>) -> Result<(), PhotoVectorError>;
+
+    /// The photos whose caption text is nearest to `query` as `(vector id, score)`, best first.
+    async fn search_captions(
+        &self,
+        query: &str,
+        maximum: u32,
+    ) -> Result<Vec<(String, f64)>, PhotoVectorError>;
 }
 
 /// [`PhotoVectorBackend`] over the semantic capability (a real worker or the fake).
@@ -107,13 +127,50 @@ pub trait PhotoVectorBackend: Send + Sync {
 pub struct SemanticPhotoVectors {
     semantic: SemanticService,
     scope: SemanticScope,
+    /// Caption text vectors live in a scope of their own, so image search never sees them.
+    text_scope: SemanticScope,
 }
 
 impl SemanticPhotoVectors {
     /// Photo vectors in `scope` of the semantic library behind `semantic`.
     #[must_use]
-    pub const fn new(semantic: SemanticService, scope: SemanticScope) -> Self {
-        Self { semantic, scope }
+    pub fn new(semantic: SemanticService, scope: SemanticScope) -> Self {
+        let text_scope = SemanticScope::new(
+            scope.tenant_id.clone(),
+            LibraryId::new(format!("{}-captions", scope.library_id.as_str())),
+        );
+        Self {
+            semantic,
+            scope,
+            text_scope,
+        }
+    }
+
+    async fn search_in(
+        &self,
+        scope: &SemanticScope,
+        query: &str,
+        maximum: u32,
+    ) -> Result<Vec<(String, f64)>, PhotoVectorError> {
+        match self
+            .semantic
+            .photo_vectors(
+                scope,
+                PhotoVectorOperation::Search {
+                    query: query.to_owned(),
+                    maximum_results: maximum,
+                },
+            )
+            .await?
+        {
+            PhotoVectorOutcome::Hits(hits) => Ok(hits
+                .into_iter()
+                .map(|hit| (hit.photo_id, hit.score))
+                .collect()),
+            _ => Err(PhotoVectorError::Failed(
+                "unexpected answer to a search request".to_owned(),
+            )),
+        }
     }
 }
 
@@ -147,10 +204,74 @@ impl PhotoVectorBackend for SemanticPhotoVectors {
     }
 
     async fn delete(&self, vector_ids: Vec<String>) -> Result<(), PhotoVectorError> {
+        // The image vector and the caption text vector share the id: both go.
+        for scope in [&self.scope, &self.text_scope] {
+            match self
+                .semantic
+                .photo_vectors(
+                    scope,
+                    PhotoVectorOperation::Delete {
+                        photo_ids: vector_ids.clone(),
+                    },
+                )
+                .await?
+            {
+                PhotoVectorOutcome::Deleted { .. } => {}
+                _ => {
+                    return Err(PhotoVectorError::Failed(
+                        "unexpected answer to a delete request".to_owned(),
+                    ));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    async fn search(
+        &self,
+        query: &str,
+        maximum: u32,
+    ) -> Result<Vec<(String, f64)>, PhotoVectorError> {
+        self.available().await?;
+        self.search_in(&self.scope, query, maximum).await
+    }
+
+    async fn available(&self) -> Result<(), PhotoVectorError> {
+        match self
+            .semantic
+            .photo_vectors(&self.scope, PhotoVectorOperation::Status)
+            .await?
+        {
+            PhotoVectorOutcome::Status(status) if !status.images => {
+                Err(PhotoVectorError::Unavailable)
+            }
+            _ => Ok(()),
+        }
+    }
+
+    async fn text_identity(&self) -> Result<String, PhotoVectorError> {
+        match self
+            .semantic
+            .photo_vectors(&self.text_scope, PhotoVectorOperation::Status)
+            .await?
+        {
+            PhotoVectorOutcome::Status(status) => Ok(format!(
+                "{}/{}|{}",
+                self.text_scope.tenant_id.as_str(),
+                self.text_scope.library_id.as_str(),
+                status.model
+            )),
+            _ => Err(PhotoVectorError::Failed(
+                "unexpected answer to a status request".to_owned(),
+            )),
+        }
+    }
+
+    async fn delete_text(&self, vector_ids: Vec<String>) -> Result<(), PhotoVectorError> {
         match self
             .semantic
             .photo_vectors(
-                &self.scope,
+                &self.text_scope,
                 PhotoVectorOperation::Delete {
                     photo_ids: vector_ids,
                 },
@@ -164,38 +285,31 @@ impl PhotoVectorBackend for SemanticPhotoVectors {
         }
     }
 
-    async fn search(
-        &self,
-        query: &str,
-        maximum: u32,
-    ) -> Result<Vec<(String, f64)>, PhotoVectorError> {
+    async fn embed_text(&self, vector_id: &str, text: &str) -> Result<(), PhotoVectorError> {
         match self
             .semantic
             .photo_vectors(
-                &self.scope,
-                PhotoVectorOperation::Search {
-                    query: query.to_owned(),
-                    maximum_results: maximum,
+                &self.text_scope,
+                PhotoVectorOperation::EmbedText {
+                    photo_id: vector_id.to_owned(),
+                    text: text.to_owned(),
                 },
             )
             .await?
         {
-            PhotoVectorOutcome::Hits(hits) => Ok(hits
-                .into_iter()
-                .map(|hit| (hit.photo_id, hit.score))
-                .collect()),
+            PhotoVectorOutcome::Embedded => Ok(()),
             _ => Err(PhotoVectorError::Failed(
-                "unexpected answer to a search request".to_owned(),
+                "unexpected answer to a text embed request".to_owned(),
             )),
         }
     }
 
-    async fn available(&self) -> Result<(), PhotoVectorError> {
-        self.semantic
-            .photo_vectors(&self.scope, PhotoVectorOperation::Status)
-            .await
-            .map(|_| ())
-            .map_err(PhotoVectorError::from)
+    async fn search_captions(
+        &self,
+        query: &str,
+        maximum: u32,
+    ) -> Result<Vec<(String, f64)>, PhotoVectorError> {
+        self.search_in(&self.text_scope, query, maximum).await
     }
 }
 
@@ -368,6 +482,76 @@ impl PhotoVectorService {
             .saturating_mul(SEARCH_OVERFETCH)
             .min(WORKER_MAX_RESULTS);
         let candidates = self.backend.search(query, wanted).await?;
+        self.consented_hits(candidates, limit)
+    }
+
+    /// Photos whose caption text is semantically near `query` (task 0426), best first. Works on
+    /// every library, E5 included. Only photos of folders the policy consents to *now* return.
+    ///
+    /// # Errors
+    ///
+    /// Worker or index failures.
+    pub async fn search_captions(
+        &self,
+        query: &str,
+        limit: u32,
+    ) -> Result<Vec<PhotoSearchHit>, PhotoVectorError> {
+        let limit = limit.clamp(1, MAX_SEARCH_RESULTS);
+        if query.trim().is_empty() {
+            return Ok(Vec::new());
+        }
+        let wanted = limit
+            .saturating_mul(SEARCH_OVERFETCH)
+            .min(WORKER_MAX_RESULTS);
+        let candidates = self.backend.search_captions(query, wanted).await?;
+        self.consented_hits(candidates, limit)
+    }
+
+    /// Embeds the photo's description, keywords and names as one text, when it has any and the
+    /// text differs from what was embedded last (a new caption, an XMP re-import). The vector
+    /// shares the photo's opaque id, so deletion, exclusion and re-keying follow the image
+    /// vector's rules. Returns whether a vector was written or removed.
+    ///
+    /// # Errors
+    ///
+    /// Worker or index failures; the hash is only recorded after the worker confirmed, so a
+    /// failure is retried by the next job.
+    pub async fn sync_caption_text(&self, photo: &Location) -> Result<bool, PhotoVectorError> {
+        let Some(record) = self.store.record(photo)? else {
+            return Ok(false);
+        };
+        let Some(text) = record.caption_text() else {
+            // The text became empty: the old vector must not keep matching.
+            if self.store.text_hash(photo)?.is_some() {
+                let vector_id = self.store.begin_vector(photo)?;
+                self.backend.delete_text(vec![vector_id]).await?;
+                self.store.clear_text_hash(photo)?;
+                return Ok(true);
+            }
+            return Ok(false);
+        };
+        let identity = self.backend.text_identity().await?;
+        let hash = text_hash(&identity, &text);
+        if self.store.text_hash(photo)?.as_deref() == Some(hash.as_str()) {
+            return Ok(false);
+        }
+        let vector_id = self.store.begin_vector(photo)?;
+        self.backend.embed_text(&vector_id, &text).await?;
+        // An exclusion that arrived while the embedding was in flight queued the deletion;
+        // send it again now, so no text vector outlives its consent.
+        if !self.store.vector_is_mapped(&vector_id)? {
+            self.backend.delete(vec![vector_id]).await?;
+            return Ok(false);
+        }
+        self.store.set_text_hash(photo, &hash)?;
+        Ok(true)
+    }
+
+    fn consented_hits(
+        &self,
+        candidates: Vec<(String, f64)>,
+        limit: u32,
+    ) -> Result<Vec<PhotoSearchHit>, PhotoVectorError> {
         let ids: Vec<String> = candidates.iter().map(|(id, _)| id.clone()).collect();
         let locations = self.store.locations_for_vectors(&ids)?;
         let mut hits = Vec::new();
@@ -425,17 +609,26 @@ impl PhotoVectorService {
     }
 }
 
-/// Merges the photos found by what they show with those found by their caption and keywords
-/// (reciprocal rank fusion: the two scores are not comparable), best first.
+fn text_hash(identity: &str, text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let mut hasher = Sha256::new();
+    hasher.update(identity.as_bytes());
+    hasher.update([0]);
+    hasher.update(text.as_bytes());
+    hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// Merges ranked lists of photos (what they show, their caption's meaning, their words:
+/// reciprocal rank fusion, as the scores are not comparable), best first.
 #[must_use]
-pub fn fuse_photo_hits(
-    visual: Vec<PhotoSearchHit>,
-    text: Vec<PhotoSearchHit>,
-    limit: usize,
-) -> Vec<PhotoSearchHit> {
+pub fn fuse_photo_hits(lists: Vec<Vec<PhotoSearchHit>>, limit: usize) -> Vec<PhotoSearchHit> {
     const RANK_OFFSET: f64 = 60.0;
     let mut fused: Vec<PhotoSearchHit> = Vec::new();
-    for list in [visual, text] {
+    for list in lists {
         for (rank, hit) in list.into_iter().enumerate() {
             let share = 1.0 / (RANK_OFFSET + rank as f64 + 1.0);
             match fused
@@ -677,6 +870,26 @@ mod tests {
 
         async fn available(&self) -> Result<(), PhotoVectorError> {
             self.inner.available().await
+        }
+
+        async fn embed_text(&self, vector_id: &str, text: &str) -> Result<(), PhotoVectorError> {
+            self.inner.embed_text(vector_id, text).await
+        }
+
+        async fn text_identity(&self) -> Result<String, PhotoVectorError> {
+            self.inner.text_identity().await
+        }
+
+        async fn delete_text(&self, vector_ids: Vec<String>) -> Result<(), PhotoVectorError> {
+            self.inner.delete_text(vector_ids).await
+        }
+
+        async fn search_captions(
+            &self,
+            query: &str,
+            maximum: u32,
+        ) -> Result<Vec<(String, f64)>, PhotoVectorError> {
+            self.inner.search_captions(query, maximum).await
         }
     }
 
@@ -1127,5 +1340,233 @@ mod tests {
         let hits = vectors.search_text("blue", 10).await.unwrap();
         assert!(hits.iter().all(|hit| hit.location != gone));
         assert_eq!(hits.len(), 1);
+    }
+
+    fn text_scope() -> SemanticScope {
+        SemanticScope::new(
+            TenantId::new("device-local"),
+            LibraryId::new("library-captions"),
+        )
+    }
+
+    fn described(description: &str) -> fm_metadata::PhotoAnnotations {
+        fm_metadata::PhotoAnnotations {
+            description: Some(description.to_owned()),
+            ..fm_metadata::PhotoAnnotations::default()
+        }
+    }
+
+    fn indexed(h: &Harness, photo: &Location, description: &str) {
+        let folder = photo.parent().unwrap().unwrap();
+        let key = crate::photos::model::PhotoChangeKey {
+            photo: photo.uri.clone(),
+            sidecar: None,
+        };
+        h.store.observe(photo, &folder, &key, None).unwrap();
+        h.store.apply_xmp(photo, &described(description)).unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_caption_is_embedded_once_and_again_only_when_its_text_changes() {
+        let h = Harness::new(true);
+        let photo = h.photo("a.jpg", "grey");
+        indexed(&h, &photo, "a red car");
+        let vectors = h.vectors(Arc::new(AllowAll));
+
+        assert!(vectors.sync_caption_text(&photo).await.unwrap());
+        assert!(!vectors.sync_caption_text(&photo).await.unwrap());
+        assert_eq!(h.fake.photo_text_embed_calls(), 1);
+        assert_eq!(h.fake.stored_photo_ids(&text_scope()), [vector_id(&photo)]);
+        assert!(h.stored_ids().is_empty(), "image scope is untouched");
+
+        // An XMP re-import changed the description.
+        h.store
+            .apply_xmp(&photo, &described("a dog at the beach"))
+            .unwrap();
+        assert!(vectors.sync_caption_text(&photo).await.unwrap());
+        assert_eq!(h.fake.photo_text_embed_calls(), 2);
+        let hits = vectors.search_captions("beach dog", 5).await.unwrap();
+        assert_eq!(hits[0].location, photo);
+    }
+
+    #[tokio::test]
+    async fn a_photo_without_any_caption_text_is_not_embedded() {
+        let h = Harness::new(true);
+        let photo = h.photo("a.jpg", "grey");
+        let folder = photo.parent().unwrap().unwrap();
+        let key = crate::photos::model::PhotoChangeKey {
+            photo: photo.uri.clone(),
+            sidecar: None,
+        };
+        h.store.observe(&photo, &folder, &key, None).unwrap();
+
+        assert!(
+            !h.vectors(Arc::new(AllowAll))
+                .sync_caption_text(&photo)
+                .await
+                .unwrap()
+        );
+        assert_eq!(h.fake.photo_text_embed_calls(), 0);
+    }
+
+    #[tokio::test]
+    async fn an_e5_library_gets_caption_search_from_the_job_without_any_image_vector() {
+        let h = Harness::new(false);
+        let beach = h.photo("a.jpg", "red");
+        h.photo("b.jpg", "blue");
+        std::fs::write(
+            h.album.path().join("a.jpg.xmp"),
+            crate::photos::test_support::SIDECAR_WITH_DESCRIPTION,
+        )
+        .unwrap();
+        let service = h.service(Arc::new(AllowAll));
+
+        h.run(&service).await;
+
+        assert!(h.stored_ids().is_empty());
+        assert_eq!(h.fake.stored_photo_ids(&text_scope()), [vector_id(&beach)]);
+        let vectors = h.vectors(Arc::new(AllowAll));
+        let hits = vectors.search_captions("beach", 5).await.unwrap();
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].location, beach);
+        assert_eq!(
+            vectors.search_text("beach", 5).await.unwrap_err(),
+            PhotoVectorError::Unavailable
+        );
+        // A second job does not embed an unchanged caption again.
+        h.run(&service).await;
+        assert_eq!(h.fake.photo_text_embed_calls(), 1);
+    }
+
+    #[tokio::test]
+    async fn caption_vectors_follow_exclusion_deletion_and_vanishing_but_survive_a_move() {
+        let h = Harness::new(true);
+        let kept = h.photo("kept/a.jpg", "red");
+        let excluded = h.photo("private/b.jpg", "blue");
+        let vanishes = h.photo("c.jpg", "green");
+        let moves = h.photo("d.jpg", "grey");
+        for photo in [&kept, &excluded, &vanishes, &moves] {
+            indexed(&h, photo, "a cat");
+        }
+        let vectors = h.vectors(Arc::new(AllowAll));
+        for photo in [&kept, &excluded, &vanishes, &moves] {
+            vectors.sync_caption_text(photo).await.unwrap();
+        }
+        assert_eq!(h.fake.stored_photo_ids(&text_scope()).len(), 4);
+
+        // Exclusion.
+        h.store
+            .remove_under(&local(&h.album.path().join("private")))
+            .unwrap();
+        // Deletion by Procyon.
+        h.store.forget(&vanishes).unwrap();
+        vectors.drain_vector_deletes().await.unwrap();
+        assert_eq!(
+            sorted(h.fake.stored_photo_ids(&text_scope())),
+            sorted(vec![vector_id(&kept), vector_id(&moves)])
+        );
+
+        // A move keeps the vector and the recorded hash: nothing is embedded again.
+        let target = local(&h.album.path().join("moved.jpg"));
+        h.store.relocate(&moves, &target).unwrap();
+        assert!(!vectors.sync_caption_text(&target).await.unwrap());
+        assert!(vectors.drain_vector_deletes().await.unwrap() == 0);
+        assert!(
+            h.fake
+                .stored_photo_ids(&text_scope())
+                .contains(&vector_id(&moves))
+        );
+        assert_eq!(h.fake.photo_text_embed_calls(), 4);
+    }
+
+    #[tokio::test]
+    async fn a_failed_text_embedding_is_retried_and_a_late_exclusion_leaves_nothing_behind() {
+        let h = Harness::new(true);
+        let photo = h.photo("private/a.jpg", "red");
+        indexed(&h, &photo, "a cat");
+        let vectors = h.vectors(Arc::new(AllowAll));
+        // Excluded while the embedding is in flight: mapping gone, deletion queued.
+        let id = h.store.begin_vector(&photo).unwrap();
+        h.store
+            .remove_under(&photo.parent().unwrap().unwrap())
+            .unwrap();
+        assert!(!h.store.vector_is_mapped(&id).unwrap());
+        assert!(!vectors.sync_caption_text(&photo).await.unwrap());
+        assert!(h.fake.stored_photo_ids(&text_scope()).is_empty());
+    }
+
+    #[tokio::test]
+    async fn the_worker_receives_one_scope_per_kind_and_deletes_reach_both() {
+        let h = Harness::new(true);
+        let photo = h.photo("a.jpg", "red");
+        let service = h.service(Arc::new(AllowAll));
+        std::fs::write(
+            h.album.path().join("a.jpg.xmp"),
+            crate::photos::test_support::SIDECAR_WITH_DESCRIPTION,
+        )
+        .unwrap();
+        h.run(&service).await;
+        assert_eq!(h.stored_ids(), [vector_id(&photo)]);
+        assert_eq!(h.fake.stored_photo_ids(&text_scope()), [vector_id(&photo)]);
+
+        h.backend.delete(vec![vector_id(&photo)]).await.unwrap();
+
+        assert!(h.stored_ids().is_empty());
+        assert!(h.fake.stored_photo_ids(&text_scope()).is_empty());
+    }
+
+    #[tokio::test]
+    async fn switching_the_library_embeds_the_captions_again() {
+        let h = Harness::new(true);
+        let photo = h.photo("a.jpg", "grey");
+        indexed(&h, &photo, "a red car");
+        let vectors = h.vectors(Arc::new(AllowAll));
+        assert!(vectors.sync_caption_text(&photo).await.unwrap());
+
+        // Another library (another worker store) behind the same annotation index.
+        let other = Arc::new(Controlled::new(SemanticPhotoVectors::new(
+            SemanticService::new(Arc::clone(&h.fake) as Arc<dyn SemanticCapability>),
+            SemanticScope::new(TenantId::new("device-local"), LibraryId::new("other")),
+        )));
+        let switched = PhotoVectorService::new(
+            Arc::clone(&h.store),
+            other as Arc<dyn PhotoVectorBackend>,
+            Arc::new(AllowAll),
+        );
+
+        assert!(switched.sync_caption_text(&photo).await.unwrap());
+        assert!(!switched.sync_caption_text(&photo).await.unwrap());
+        assert_eq!(h.fake.photo_text_embed_calls(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_caption_that_becomes_empty_loses_its_text_vector_only() {
+        let h = Harness::new(true);
+        let photo = h.photo("a.jpg", "red");
+        let service = h.service(Arc::new(AllowAll));
+        indexed(&h, &photo, "a red car");
+        h.store
+            .mark_stage_done(&photo, IMAGE_EMBEDDING_STAGE)
+            .unwrap();
+        let id = h.store.begin_vector(&photo).unwrap();
+        h.backend
+            .embed(&id, "image/jpeg", solid_jpeg("red"), 0)
+            .await
+            .unwrap();
+        let vectors = h.vectors(Arc::new(AllowAll));
+        vectors.sync_caption_text(&photo).await.unwrap();
+        assert_eq!(
+            h.fake.stored_photo_ids(&text_scope()),
+            std::slice::from_ref(&id)
+        );
+
+        h.store.apply_xmp(&photo, &described("")).unwrap();
+        assert!(vectors.sync_caption_text(&photo).await.unwrap());
+
+        assert!(h.fake.stored_photo_ids(&text_scope()).is_empty());
+        assert_eq!(h.stored_ids(), [id], "the image vector stays");
+        assert!(h.store.text_hash(&photo).unwrap().is_none());
+        assert!(!vectors.sync_caption_text(&photo).await.unwrap());
+        drop(service);
     }
 }

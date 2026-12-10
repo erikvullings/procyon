@@ -346,6 +346,14 @@ pub enum PhotoVectorOperation {
         /// Source modification time in Unix milliseconds.
         modified_at_ms: i64,
     },
+    /// Embeds a photo's caption text with the library's own text model and stores it, replacing
+    /// an earlier one. Works on every library; hosts keep these in a scope of their own.
+    EmbedText {
+        /// Opaque photo id.
+        photo_id: String,
+        /// Description, keywords and names as one text.
+        text: String,
+    },
     /// Deletes vectors; unknown ids are ignored.
     Delete {
         /// Opaque photo ids.
@@ -382,6 +390,8 @@ pub struct PhotoVectorStatus {
     pub stored: u64,
     /// Schema version of the photos collection (separate from the document collection's).
     pub collection_schema_version: u32,
+    /// Whether the library embeds images (text vectors work on every library).
+    pub images: bool,
 }
 
 /// The result of a [`PhotoVectorOperation`].
@@ -595,6 +605,7 @@ struct FakePhotos {
     labeler: Option<FakePhotoLabeler>,
     vectors: BTreeMap<(SemanticScope, String), Vec<f32>>,
     embed_calls: u64,
+    text_embed_calls: u64,
 }
 
 /// Words the fake embedding space distinguishes.
@@ -642,6 +653,15 @@ impl FakeSemanticCapability {
             .embed_calls
     }
 
+    /// How many caption texts were embedded.
+    #[must_use]
+    pub fn photo_text_embed_calls(&self) -> u64 {
+        self.photos
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .text_embed_calls
+    }
+
     /// Photo ids stored in `scope`, sorted.
     #[must_use]
     pub fn stored_photo_ids(&self, scope: &SemanticScope) -> Vec<String> {
@@ -667,18 +687,26 @@ impl SemanticCapability for FakeSemanticCapability {
             .photos
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let Some(labeler) = photos.labeler.clone() else {
-            return Err(SemanticError::Unavailable);
-        };
+        let labeler = photos.labeler.clone();
         match operation {
             PhotoVectorOperation::Embed {
                 photo_id, content, ..
             } => {
+                let Some(labeler) = labeler else {
+                    return Err(SemanticError::Unavailable);
+                };
                 photos.embed_calls += 1;
                 photos.vectors.insert(
                     (scope.clone(), photo_id),
                     fake_embedding(&labeler(&content)),
                 );
+                Ok(PhotoVectorOutcome::Embedded)
+            }
+            PhotoVectorOperation::EmbedText { photo_id, text } => {
+                photos.text_embed_calls += 1;
+                photos
+                    .vectors
+                    .insert((scope.clone(), photo_id), fake_embedding(&text));
                 Ok(PhotoVectorOutcome::Embedded)
             }
             PhotoVectorOperation::Delete { photo_ids } => {
@@ -728,6 +756,7 @@ impl SemanticCapability for FakeSemanticCapability {
                     .filter(|(stored_scope, _)| stored_scope == scope)
                     .count() as u64,
                 collection_schema_version: 1,
+                images: labeler.is_some(),
             })),
         }
     }
@@ -1042,6 +1071,9 @@ impl SemanticCapability for IpcSemanticCapability {
                 content,
                 modified_at_ms,
             }),
+            PhotoVectorOperation::EmbedText { photo_id, text } => {
+                Operation::TextEmbed(fm_semantic_protocol::v1::PhotoTextEmbed { photo_id, text })
+            }
             PhotoVectorOperation::Delete { photo_ids } => {
                 Operation::Delete(fm_semantic_protocol::v1::PhotoDelete { photo_ids })
             }
@@ -1090,6 +1122,7 @@ impl SemanticCapability for IpcSemanticCapability {
                 dimensions: status.dimensions,
                 stored: status.stored,
                 collection_schema_version: status.collection_schema_version,
+                images: status.images,
             }),
         })
     }

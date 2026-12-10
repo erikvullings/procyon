@@ -842,8 +842,10 @@ fn fusing_keeps_photos_found_both_ways_first_and_counts_each_photo_once() {
     };
 
     let fused = fuse_photo_hits(
-        vec![hit("a.jpg"), hit("b.jpg")],
-        vec![hit("c.jpg"), hit("b.jpg")],
+        vec![
+            vec![hit("a.jpg"), hit("b.jpg")],
+            vec![hit("c.jpg"), hit("b.jpg")],
+        ],
         3,
     );
 
@@ -852,4 +854,19 @@ fn fusing_keeps_photos_found_both_ways_first_and_counts_each_photo_once() {
         .map(|hit| hit.location.uri.rsplit('/').next().unwrap_or_default())
         .collect();
     assert_eq!(names, ["b.jpg", "a.jpg", "c.jpg"]);
+
+    // Three interleaved lists: b.jpg is in all three, d.jpg leads two, a.jpg and c.jpg one.
+    let fused = fuse_photo_hits(
+        vec![
+            vec![hit("a.jpg"), hit("b.jpg")],
+            vec![hit("d.jpg"), hit("b.jpg"), hit("c.jpg")],
+            vec![hit("d.jpg"), hit("b.jpg")],
+        ],
+        4,
+    );
+    let names: Vec<&str> = fused
+        .iter()
+        .map(|hit| hit.location.uri.rsplit('/').next().unwrap_or_default())
+        .collect();
+    assert_eq!(names, ["b.jpg", "d.jpg", "a.jpg", "c.jpg"]);
 }

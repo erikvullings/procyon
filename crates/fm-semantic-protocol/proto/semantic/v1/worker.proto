@@ -429,7 +429,18 @@ message PhotoVectorRequest {
     PhotoSearch search = 6;
     // Reports whether the active library can embed images, and what is stored.
     PhotoStatusQuery status = 7;
+    // Embeds a photo's caption text (description, keywords, names) with the library's own text
+    // model and stores it under an opaque id. The host keeps these in a separate scope, so
+    // search over them never mixes with image vectors (task 0426).
+    PhotoTextEmbed text_embed = 8;
   }
+}
+
+message PhotoTextEmbed {
+  // Opaque photo identity chosen by the host.
+  string photo_id = 1;
+  // Bounded text; replaces the photo's earlier text vector.
+  string text = 2;
 }
 
 message PhotoEmbed {
@@ -467,6 +478,9 @@ message PhotoVectorStatus {
   uint64 stored = 3;
   // Version of the photos collection schema (separate from the document collection's).
   uint32 collection_schema_version = 4;
+  // Whether this library embeds images (an EmbeddingGemma 2 library with images enabled).
+  // Text vectors work on every library.
+  bool images = 5;
 }
 
 message PhotoVectorResponse {

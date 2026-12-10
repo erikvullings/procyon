@@ -38,6 +38,8 @@ pub const PHOTO_COLLECTION_SCHEMA_VERSION: u32 = 1;
 pub const PHOTO_COLLECTION_DIRECTORY: &str = "zvec-photos";
 /// Largest reduced image accepted for embedding; below the 1 MiB protocol message ceiling.
 pub const MAX_PHOTO_BYTES: usize = 960 * 1024;
+/// Longest caption text accepted for embedding, in bytes.
+pub const MAX_PHOTO_TEXT_BYTES: usize = 16 * 1024;
 /// Most ids in one delete request.
 pub const MAX_PHOTO_DELETE_BATCH: usize = 1_024;
 /// Most hits one search returns.
@@ -729,16 +731,19 @@ pub struct PhotoVectorService {
     images: Arc<dyn EmbeddingProvider>,
     queries: Arc<dyn EmbeddingProvider>,
     model: String,
+    images_enabled: bool,
 }
 
 impl PhotoVectorService {
-    /// `images` embeds reduced images (the document-role provider), `queries` embeds search
-    /// text into the same space.
+    /// `images` embeds reduced images (the document-role provider) and caption text, `queries`
+    /// embeds search text into the same space. `images_enabled` says whether the library can
+    /// embed images at all; caption text works on every library (task 0426).
     #[must_use]
     pub fn new(
         store: Arc<PhotoVectorStore>,
         images: Arc<dyn EmbeddingProvider>,
         queries: Arc<dyn EmbeddingProvider>,
+        images_enabled: bool,
     ) -> Self {
         let identity = images.identity();
         let model = format!("{}@{}", identity.model_id, identity.model_revision);
@@ -747,7 +752,44 @@ impl PhotoVectorService {
             images,
             queries,
             model,
+            images_enabled,
         }
+    }
+
+    /// Whether the library embeds images.
+    #[must_use]
+    pub const fn images_enabled(&self) -> bool {
+        self.images_enabled
+    }
+
+    /// Embeds a photo's caption text with the library's text model (document role) and stores
+    /// it, replacing the photo's earlier text vector. Call it with the host's text scope.
+    ///
+    /// # Errors
+    ///
+    /// Bound, embedding, catalogue or collection failures; cancellation.
+    pub fn embed_caption(
+        &self,
+        tenant_id: &str,
+        library_id: &str,
+        photo_id: &str,
+        text: &str,
+        cancellation: &CancellationToken,
+    ) -> Result<(), PhotoVectorError> {
+        if text.trim().is_empty() || text.len() > MAX_PHOTO_TEXT_BYTES {
+            return Err(PhotoVectorError::Invalid("text length out of range"));
+        }
+        validate_identifier(photo_id, "photo_id")?;
+        let vectors = self.images.embed(&[text.to_owned()], cancellation)?;
+        let vector = vectors
+            .into_iter()
+            .next()
+            .ok_or(PhotoVectorError::Embedding("no vector returned".to_owned()))?;
+        if cancellation.is_cancelled() {
+            return Err(PhotoVectorError::Cancelled);
+        }
+        self.store
+            .put(tenant_id, library_id, photo_id, "text/plain", 0, vector)
     }
 
     /// The embedding model identity the stored vectors belong to.
@@ -780,6 +822,11 @@ impl PhotoVectorService {
             modified_at_ms,
             bytes,
         } = *image;
+        if !self.images_enabled {
+            return Err(PhotoVectorError::Invalid(
+                "this library does not embed images",
+            ));
+        }
         if bytes.is_empty() || bytes.len() > MAX_PHOTO_BYTES {
             return Err(PhotoVectorError::Invalid("image size out of range"));
         }
@@ -907,7 +954,7 @@ pub(crate) mod tests {
                 .expect("store"),
         );
         let embedder = Arc::new(ColourEmbedder::new());
-        PhotoVectorService::new(store, embedder.clone(), embedder)
+        PhotoVectorService::new(store, embedder.clone(), embedder, true)
     }
 
     fn embed(service: &PhotoVectorService, id: &str, colour: &str) {
@@ -1215,6 +1262,7 @@ pub(crate) mod tests {
             Arc::clone(&service.store),
             Arc::new(Cancelling(ColourEmbedder::new())),
             Arc::new(ColourEmbedder::new()),
+            true,
         );
         let result = cancelling.embed_photo(
             TENANT,
@@ -1236,5 +1284,91 @@ pub(crate) mod tests {
                 .stored,
             0
         );
+    }
+
+    #[test]
+    fn caption_text_is_stored_in_its_own_scope_searched_replaced_and_deleted() {
+        let directory = tempfile::tempdir().expect("directory");
+        let service = service(directory.path());
+        let never = CancellationToken::new();
+        let captions = "library-captions";
+        embed(&service, "image-1", "red");
+        service
+            .embed_caption(TENANT, captions, "p1", "red", &never)
+            .expect("embed text");
+        service
+            .embed_caption(TENANT, captions, "p2", "green", &never)
+            .expect("embed text");
+
+        let found = |scope: &str, text: &str| -> Vec<String> {
+            service
+                .search_text(TENANT, scope, text, 10, &never)
+                .expect("search")
+                .into_iter()
+                .map(|hit| hit.photo_id)
+                .collect()
+        };
+        assert_eq!(found(captions, "red")[0], "p1");
+        assert_eq!(found(captions, "red").len(), 2);
+        assert_eq!(
+            found(LIBRARY, "red"),
+            ["image-1"],
+            "image vectors stay in their scope"
+        );
+
+        // A changed caption replaces the vector.
+        service
+            .embed_caption(TENANT, captions, "p2", "red", &never)
+            .expect("re-embed");
+        assert_eq!(
+            service
+                .store()
+                .status(TENANT, captions)
+                .expect("status")
+                .stored,
+            2
+        );
+        service
+            .store()
+            .delete(TENANT, captions, &["p1".to_owned(), "gone".to_owned()])
+            .expect("delete");
+        assert_eq!(found(captions, "red"), ["p2"]);
+    }
+
+    #[test]
+    fn caption_text_is_bounded_and_images_can_be_switched_off() {
+        let directory = tempfile::tempdir().expect("directory");
+        let catalog =
+            SemanticCatalog::open(directory.path().join("catalog.sqlite")).expect("catalog");
+        let store = Arc::new(
+            PhotoVectorStore::open(catalog, &photo_collection_directory(directory.path()), 4)
+                .expect("store"),
+        );
+        let embedder = Arc::new(ColourEmbedder::new());
+        let text_only = PhotoVectorService::new(store, embedder.clone(), embedder, false);
+        let never = CancellationToken::new();
+
+        assert!(matches!(
+            text_only.embed_caption(TENANT, LIBRARY, "p", "  ", &never),
+            Err(PhotoVectorError::Invalid(_))
+        ));
+        let long = "x".repeat(MAX_PHOTO_TEXT_BYTES + 1);
+        assert!(matches!(
+            text_only.embed_caption(TENANT, LIBRARY, "p", &long, &never),
+            Err(PhotoVectorError::Invalid(_))
+        ));
+        text_only
+            .embed_caption(TENANT, LIBRARY, "p", "red", &never)
+            .expect("text works without images");
+        let image = PhotoImage {
+            photo_id: "p",
+            media_type: "image/jpeg",
+            modified_at_ms: 1,
+            bytes: b"red",
+        };
+        assert!(matches!(
+            text_only.embed_photo(TENANT, LIBRARY, &image, &never),
+            Err(PhotoVectorError::Invalid(_))
+        ));
     }
 }

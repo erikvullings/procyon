@@ -7027,6 +7027,35 @@ mod tests {
             panic!("expected status");
         };
         assert_eq!((status.stored, status.dimensions), (2, 4));
+        assert!(status.images);
+        // Caption text goes in a scope of its own and never shows in image search.
+        let text_scope = || super::IngestionScope::new("device-local", "library-captions");
+        let outcome = client
+            .photo_vectors(
+                text_scope(),
+                Operation::TextEmbed(fm_semantic_protocol::v1::PhotoTextEmbed {
+                    photo_id: "p-green".to_owned(),
+                    text: "green".to_owned(),
+                }),
+            )
+            .await
+            .expect("text embed");
+        assert!(matches!(outcome, Outcome::Embedded(_)));
+        let Outcome::Results(text_hits) = client
+            .photo_vectors(
+                text_scope(),
+                Operation::Search(fm_semantic_protocol::v1::PhotoSearch {
+                    query: "green".to_owned(),
+                    maximum_results: 5,
+                }),
+            )
+            .await
+            .expect("text search")
+        else {
+            panic!("expected results");
+        };
+        assert_eq!(text_hits.hits.len(), 1);
+        assert_eq!(text_hits.hits[0].photo_id, "p-green");
         let Outcome::Deleted(deleted) = client
             .photo_vectors(
                 scope(),

@@ -459,6 +459,44 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn an_e5_library_finds_photos_by_the_meaning_of_their_caption_and_by_its_words() {
+        let setup = setup(false, SemanticLibraryService::deterministic_mock());
+        enrol(&setup.service.semantic_library().await, &setup.album);
+        std::fs::write(
+            setup.album.join("red.jpg.xmp"),
+            r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+ <rdf:Description xmlns:dc="http://purl.org/dc/elements/1.1/">
+  <dc:description><rdf:Alt><rdf:li xml:lang="x-default">Dogs on the beach</rdf:li></rdf:Alt></dc:description>
+ </rdf:Description></rdf:RDF></x:xmpmeta>"#,
+        )
+        .expect("sidecar");
+        let started = setup
+            .service
+            .start_photo_job(PhotoRootRequestDto {
+                root: local_dto(&setup.album),
+                captions: false,
+            })
+            .await
+            .expect("start");
+        finish(&setup.service, started.job_id).await;
+
+        // "dog beach" is no substring of the caption in that order, but the meaning matches.
+        let found = setup
+            .service
+            .search_photos(PhotoSearchRequestDto {
+                query: "beach dog".to_owned(),
+                limit: Some(1),
+            })
+            .await
+            .expect("search works on E5 through the caption");
+
+        assert_eq!(
+            found.hits[0].location,
+            local_dto(&setup.album.join("red.jpg"))
+        );
+    }
+
+    #[tokio::test]
     async fn without_a_semantic_library_every_photo_operation_is_a_typed_rejection() {
         let setup = setup(true, SemanticLibraryService::unavailable());
 

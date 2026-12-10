@@ -979,6 +979,7 @@ async fn process_photo(
             return;
         }
     }
+    sync_caption_text(&context, &photo.location).await;
     if job.params().options.captions {
         queue_deferred(&job, &context, &target, &cancellation);
     }
@@ -992,6 +993,16 @@ async fn process_photo(
             state.skipped_unchanged += 1;
         }
     });
+}
+
+/// Embeds the photo's caption text when it changed (task 0426). A failure (a stopped worker) is
+/// logged only: the hash stays unrecorded, so the next job tries again.
+async fn sync_caption_text(context: &JobContext, photo: &Location) {
+    if let Some(vectors) = &context.vectors
+        && let Err(error) = vectors.sync_caption_text(photo).await
+    {
+        tracing::warn!(%error, "could not embed the caption text of a photo");
+    }
 }
 
 /// What running one stage on one photo came to.
@@ -1233,6 +1244,7 @@ async fn run_deferred(
                     return;
                 }
             }
+            sync_caption_text(context, &photo.target.location).await;
             job.update(|state| {
                 state.deferred_remaining = state.deferred_remaining.saturating_sub(1);
                 if failed {
