@@ -24,7 +24,7 @@ describe('map presets', () => {
     const applied = applyPreset(DEFAULT_MAP_SETTINGS, pdok);
     expect(applied.remoteHost).toBe('service.pdok.nl');
     expect(presetFor(applied)?.id).toBe('pdok-brt');
-    expect(presetFor(DEFAULT_MAP_SETTINGS)?.id).toBe('osm');
+    expect(presetFor(DEFAULT_MAP_SETTINGS)?.id).toBe('osm-en');
   });
 
   it('keeps the online switch when a preset is chosen', () => {

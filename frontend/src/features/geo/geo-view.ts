@@ -207,6 +207,18 @@ function describeProperties(
   return root;
 }
 
+/** The feature's name/label on its own, for the hover tooltip while the feature list is visible. */
+function describeLabel(document: GeoDocument, index: number | undefined): HTMLElement | undefined {
+  const feature = index === undefined ? undefined : document.collection.features[index];
+  if (feature === undefined) return undefined;
+  const label = featureLabel(feature);
+  if (label === '') return undefined;
+  const root = window.document.createElement('div');
+  root.className = 'fm-geo-hover-label';
+  root.textContent = label;
+  return root;
+}
+
 /**
  * The map settings fetched by the last viewer. A viewer that opens later starts from them, rather
  * than from the built-in raster default - which, when a vector style is configured, makes the
@@ -428,12 +440,11 @@ export const GeoView: FactoryComponent<GeoViewAttrs> = (initial) => {
             }),
             renderFeaturePopup: (index) =>
               describeFeature(document, visible.originalIndexes[index]),
-            ...(mode === 'collapsed'
-              ? {
-                  renderFeatureHover: (index: number) =>
-                    describeProperties(document, visible.originalIndexes[index]),
-                }
-              : {}),
+            // Hovering a feature names it; with the list hidden the tooltip carries the properties.
+            renderFeatureHover: (index: number) =>
+              mode === 'collapsed'
+                ? describeProperties(document, visible.originalIndexes[index])
+                : describeLabel(document, visible.originalIndexes[index]),
             ...(document.bounds == null ? {} : { dataBounds: document.bounds }),
             ...(shownIndex === undefined || shownIndex < 0 ? {} : { highlightIndex: shownIndex }),
             fitKey: document.displayedFeatures,

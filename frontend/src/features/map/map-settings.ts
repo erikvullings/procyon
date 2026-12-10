@@ -1,9 +1,9 @@
 import type { Location, MapSettings } from '../../models';
 
-export const DEFAULT_TILE_TEMPLATE = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
-export const DEFAULT_ATTRIBUTION = '© OpenStreetMap contributors';
+export const DEFAULT_TILE_TEMPLATE = 'https://maps.wikimedia.org/osm-intl/{z}/{x}/{y}.png?lang=en';
+export const DEFAULT_ATTRIBUTION = '© OpenStreetMap contributors, tiles © Wikimedia';
 
-/** The free default: OpenStreetMap's public raster tiles. */
+/** The free default: OpenStreetMap data with English labels, served by Wikimedia. */
 export const DEFAULT_MAP_SETTINGS: MapSettings = {
   onlineTiles: true,
   basemapKind: 'raster',
@@ -12,7 +12,7 @@ export const DEFAULT_MAP_SETTINGS: MapSettings = {
   pmtilesLocation: null,
   attribution: DEFAULT_ATTRIBUTION,
   maxZoom: 19,
-  remoteHost: 'tile.openstreetmap.org',
+  remoteHost: 'maps.wikimedia.org',
 };
 
 /** i18n keys of the `map` group describing why the settings cannot be saved. */

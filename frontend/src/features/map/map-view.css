@@ -689,12 +689,42 @@
   display: none;
 }
 
+/* Same look as the app's own tooltip (`.fm-tooltip-portal`): the text token as background, the
+   surface token as text, so a map tooltip reads like every other hint in the app. */
 .fm-geo-hover .maplibregl-popup-content {
   max-width: 24rem;
-  border: 1px solid var(--fm-border);
+  background: var(--fm-text);
+  color: var(--fm-surface);
+  border: 0;
+  border-radius: var(--fm-radius);
   font-size: var(--fm-type-label);
-  padding: 0.4rem 0.6rem;
+  padding: 0.2rem 0.5rem;
   pointer-events: none;
+}
+
+.fm-geo-hover.maplibregl-popup-anchor-top .maplibregl-popup-tip,
+.fm-geo-hover.maplibregl-popup-anchor-top-left .maplibregl-popup-tip,
+.fm-geo-hover.maplibregl-popup-anchor-top-right .maplibregl-popup-tip {
+  border-bottom-color: var(--fm-text);
+}
+
+.fm-geo-hover.maplibregl-popup-anchor-bottom .maplibregl-popup-tip,
+.fm-geo-hover.maplibregl-popup-anchor-bottom-left .maplibregl-popup-tip,
+.fm-geo-hover.maplibregl-popup-anchor-bottom-right .maplibregl-popup-tip {
+  border-top-color: var(--fm-text);
+}
+
+.fm-geo-hover.maplibregl-popup-anchor-left .maplibregl-popup-tip {
+  border-right-color: var(--fm-text);
+}
+
+.fm-geo-hover.maplibregl-popup-anchor-right .maplibregl-popup-tip {
+  border-left-color: var(--fm-text);
+}
+
+.fm-geo-hover-label {
+  overflow-wrap: anywhere;
+  font-weight: 600;
 }
 
 .fm-geo-hover-content dl {

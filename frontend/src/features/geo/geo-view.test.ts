@@ -323,9 +323,10 @@ describe('GeoView feature list', () => {
     expect(texts()).toEqual(['nameRoute', '▾meta{2}', 'ownerme', '▸depth{1}']);
   });
 
-  it('collapses to the map only, with a property tooltip on hover, and maximises over the map', () => {
+  it('names a hovered feature and, with the list collapsed, shows its properties in the tooltip', () => {
     const root = render(attrs());
-    expect(captured.attrs?.renderFeatureHover).toBeUndefined();
+    const label = captured.attrs?.renderFeatureHover?.(0) as HTMLElement;
+    expect(label.textContent).toBe('A');
     const buttons = () => [...root.querySelectorAll<HTMLButtonElement>('.fm-geo-panel-button')];
     buttons()[1]?.click();
     m.render(root, m(GeoView, attrs()));

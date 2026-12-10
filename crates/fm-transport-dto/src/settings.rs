@@ -578,6 +578,62 @@ pub struct SettingsDto {
     /// What the assistants may do without asking (task 0391).
     #[serde(default)]
     pub agent_permissions: AgentPermissionSettingsDto,
+    /// Photo tags and caption reuse (task 0433).
+    #[serde(default)]
+    pub photo_tags: PhotoTagSettingsDto,
+}
+
+/// What a photo label of the tagger is about (task 0433).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum PhotoLabelGroupDto {
+    /// Where or what kind of place.
+    Scene,
+    /// Something in the photo.
+    Object,
+    /// What happened.
+    Event,
+    /// A kind of document.
+    DocumentType,
+    /// Memes and picture messages.
+    Messaging,
+    /// Screenshots.
+    Screenshot,
+}
+
+/// A label the person added to the photo tagger's vocabulary (task 0433).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoLabelSettingDto {
+    /// The label as embedded and stored as a tag.
+    pub text: String,
+    /// The group whose threshold applies.
+    pub group: PhotoLabelGroupDto,
+}
+
+/// Photo tags and caption reuse from the photo embeddings (task 0433).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoTagSettingsDto {
+    /// Labels added to the built-in vocabulary.
+    #[serde(default)]
+    pub labels: Vec<PhotoLabelSettingDto>,
+    /// Minutes within which a near-duplicate photo reuses a caption; 0 switches reuse off.
+    #[serde(default = "default_caption_reuse_window_minutes")]
+    pub caption_reuse_window_minutes: u32,
+}
+
+fn default_caption_reuse_window_minutes() -> u32 {
+    60
+}
+
+impl Default for PhotoTagSettingsDto {
+    fn default() -> Self {
+        Self {
+            labels: Vec::new(),
+            caption_reuse_window_minutes: default_caption_reuse_window_minutes(),
+        }
+    }
 }
 
 /// How much an assistant may do without asking, before rules (task 0391).
@@ -878,12 +934,12 @@ impl Default for MapSettingsDto {
         Self {
             online_tiles: true,
             basemap_kind: MapBasemapKindDto::Raster,
-            url_template: "https://tile.openstreetmap.org/{z}/{x}/{y}.png".to_owned(),
+            url_template: "https://maps.wikimedia.org/osm-intl/{z}/{x}/{y}.png?lang=en".to_owned(),
             style_url: String::new(),
             pmtiles_location: None,
-            attribution: "\u{a9} OpenStreetMap contributors".to_owned(),
+            attribution: "\u{a9} OpenStreetMap contributors, tiles © Wikimedia".to_owned(),
             max_zoom: 19,
-            remote_host: Some("tile.openstreetmap.org".to_owned()),
+            remote_host: Some("maps.wikimedia.org".to_owned()),
         }
     }
 }
