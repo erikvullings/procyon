@@ -13,10 +13,12 @@ use tokio_util::sync::CancellationToken;
 pub const ALIGNED_FACE_SIZE: u32 = 112;
 /// Most faces kept from one image (best scores first).
 pub const MAX_FACES_PER_IMAGE: usize = 32;
-/// Faces whose shorter side is below this many pixels are too small to recognise.
-pub const MIN_FACE_PIXELS: f32 = 24.0;
-/// Detections below this confidence are dropped.
-pub const MIN_FACE_SCORE: f32 = 0.6;
+/// Faces whose shorter side is below this many pixels (on the 1024 px input) are too small to
+/// recognise: on a real camera roll they rarely matched anyone (task 0427 measurements).
+pub const MIN_FACE_PIXELS: f32 = 32.0;
+/// Detections below this confidence are dropped. On a real camera roll YuNet scored meter dials,
+/// hands and objects up to 0.71 and real faces from 0.76 up (task 0427 measurements).
+pub const MIN_FACE_SCORE: f32 = 0.75;
 /// Intersection over union above which a weaker detection is a duplicate.
 pub const NMS_IOU: f32 = 0.4;
 
@@ -673,6 +675,53 @@ pub(crate) mod tests {
             assert!((norm - 1.0).abs() < 1e-4);
             assert!(face.bounds.x + face.bounds.width <= 1.0 + f32::EPSILON);
         }
+    }
+
+    /// Reports fixed `(score, side)` candidates side by side, whatever the image.
+    struct FixedDetector(Vec<(f32, f32)>);
+
+    impl FaceDetector for FixedDetector {
+        fn detect(&self, _image: &RgbImage) -> Result<Vec<FaceCandidate>, FaceEngineError> {
+            Ok(self
+                .0
+                .iter()
+                .enumerate()
+                .map(|(index, &(score, side))| {
+                    let x1 = index as f32 * 80.0;
+                    let (cx, cy) = (x1 + side / 2.0, 100.0);
+                    let mut landmarks = ARCFACE_TEMPLATE;
+                    for point in &mut landmarks {
+                        *point = (cx + (point.0 - 56.0) * 0.2, cy + (point.1 - 56.0) * 0.2);
+                    }
+                    FaceCandidate {
+                        bounds: PixelBox {
+                            x1,
+                            y1: cy - side / 2.0,
+                            x2: x1 + side,
+                            y2: cy + side / 2.0,
+                        },
+                        landmarks,
+                        score,
+                    }
+                })
+                .collect())
+        }
+    }
+
+    #[test]
+    fn weak_and_tiny_detections_are_dropped() {
+        // Measured on a real camera roll (task 0427): YuNet scored meter dials, hands and objects up
+        // to 0.71, while real faces from 0.76 up; faces under 32 px on the 1024 px input rarely
+        // matched anyone.
+        let engine = FacePipeline::new(
+            FixedDetector(vec![(0.71, 60.0), (0.78, 34.0), (0.95, 28.0), (0.95, 32.0)]),
+            GreenRecogniser,
+        );
+        let faces = engine
+            .detect_and_embed(&jpeg_with_faces(&[]), &CancellationToken::new())
+            .expect("faces");
+        let scores: Vec<f32> = faces.iter().map(|face| face.score).collect();
+        assert_eq!(scores, vec![0.95, 0.78]);
     }
 
     #[test]
