@@ -15,6 +15,7 @@ use async_trait::async_trait;
 use fm_knowledge::semantic_components::SemanticComponentService;
 
 use super::capability::PhotoComposition;
+use super::model::{PhotoChangeKey, PhotoField};
 use super::store::{PHOTO_INDEX_DIRECTORY, PhotoAnnotationStore, PhotoStoreError};
 use crate::operations::file_changes::{FileChange, FileChangeSink};
 
@@ -46,6 +47,30 @@ pub(crate) fn apply_changes(
             }
             FileChange::Relocated { from, to } => {
                 applied.relocated += store.relocate(from, to)?.len();
+            }
+            FileChange::AnnotationsWritten(written) => {
+                let fields: Vec<PhotoField> = written
+                    .fields
+                    .iter()
+                    .filter_map(|field| PhotoField::parse(field))
+                    .collect();
+                let key = PhotoChangeKey {
+                    photo: written.photo_key.clone(),
+                    sidecar: written.sidecar_key.clone(),
+                };
+                let at_ms = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map_or(0, |elapsed| {
+                        i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
+                    });
+                store.record_written(
+                    &written.photo,
+                    &key,
+                    written.sidecar.as_ref(),
+                    &fields,
+                    &written.target,
+                    at_ms,
+                )?;
             }
         }
     }
@@ -204,6 +229,7 @@ mod tests {
                         initial_content: None,
                         skip_space_check: false,
                         image_metadata_edit: None,
+                        photo_write_back: None,
                         attribute_change: None,
                         split_file: None,
                         geo_transform: None,
@@ -313,6 +339,7 @@ mod tests {
                     initial_content: None,
                     skip_space_check: false,
                     image_metadata_edit: None,
+                    photo_write_back: None,
                     attribute_change: None,
                     split_file: None,
                     geo_transform: None,

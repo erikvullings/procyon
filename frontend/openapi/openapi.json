@@ -7593,6 +7593,81 @@
         }
       }
     },
+    "/api/v1/photo-write-back-previews": {
+      "post": {
+        "operationId": "previewPhotoWriteBack",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoWriteBackRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoWriteBackPreviewDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo-write-backs": {
+      "post": {
+        "summary": "Starts the write-back as an operation of kind `writeBackPhotoAnnotations`; progress,\ncancellation and undo use the operations endpoints with the returned operation.",
+        "operationId": "startPhotoWriteBack",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoWriteBackRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartPhotoWriteBackResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/plugins": {
       "get": {
         "summary": "Lists valid and disabled discovered plugins.",
@@ -25882,6 +25957,7 @@
           "delete",
           "undo",
           "editImageMetadata",
+          "writeBackPhotoAnnotations",
           "changeAttributes",
           "splitFile",
           "combineFiles",
@@ -27171,6 +27247,14 @@
           }
         }
       },
+      "PhotoSidecarNamingDto": {
+        "type": "string",
+        "description": "How a new sidecar is named. An existing sidecar is always written in place.",
+        "enum": [
+          "photoNameXmp",
+          "stemXmp"
+        ]
+      },
       "PhotoSourcedTextDto": {
         "type": "object",
         "description": "A text value with its provenance.",
@@ -27333,6 +27417,388 @@
             "description": "The stage id (`import-xmp`, `image-embedding`, ...)."
           }
         }
+      },
+      "PhotoWriteBackAdditionsDto": {
+        "type": "object",
+        "description": "The fields to add to one photo, as the operation carries them.",
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A caption."
+          },
+          "hierarchicalTags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Hierarchical keyword paths."
+          },
+          "imageHeight": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Height of the (upright) image.",
+            "minimum": 0
+          },
+          "imageWidth": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Width and height of the (upright) image, needed for `regions`.",
+            "minimum": 0
+          },
+          "persons": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "People confirmed by name."
+          },
+          "regions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoWriteBackRegionDto"
+            },
+            "description": "Named face regions."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Keywords."
+          }
+        }
+      },
+      "PhotoWriteBackFieldDto": {
+        "type": "object",
+        "description": "One value that would be written.",
+        "required": [
+          "field",
+          "value"
+        ],
+        "properties": {
+          "field": {
+            "$ref": "#/components/schemas/PhotoWriteBackFieldKindDto",
+            "description": "The field."
+          },
+          "method": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PhotoGenerationMethodDto",
+                "description": "How a generated value was produced; `None` for a person-confirmed one."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "value": {
+            "type": "string",
+            "description": "The value (for a face: the person's name)."
+          }
+        }
+      },
+      "PhotoWriteBackFieldKindDto": {
+        "type": "string",
+        "description": "Which annotation field a value belongs to.",
+        "enum": [
+          "description",
+          "tag",
+          "hierarchicalTag",
+          "person",
+          "face"
+        ]
+      },
+      "PhotoWriteBackItemDto": {
+        "type": "object",
+        "description": "One photo of a `writeBackPhotoAnnotations` operation; its source is the photo itself.",
+        "required": [
+          "photo",
+          "additions"
+        ],
+        "properties": {
+          "additions": {
+            "$ref": "#/components/schemas/PhotoWriteBackAdditionsDto",
+            "description": "What to add; the executor adds only what the target lacks at write time."
+          },
+          "photo": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The photo."
+          },
+          "sidecar": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LocationDto",
+                "description": "The sidecar to write: the existing one, or the one to create."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "PhotoWriteBackOperationDto": {
+        "type": "object",
+        "description": "The payload of a `writeBackPhotoAnnotations` operation request.",
+        "required": [
+          "target",
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoWriteBackItemDto"
+            },
+            "description": "One entry per source, in source order."
+          },
+          "keepBackup": {
+            "type": "boolean",
+            "description": "Keep a `.orig` copy of what is replaced (makes the write undoable)."
+          },
+          "target": {
+            "$ref": "#/components/schemas/PhotoWriteBackTargetDto",
+            "description": "Where to write."
+          }
+        }
+      },
+      "PhotoWriteBackOptionsDto": {
+        "type": "object",
+        "description": "What to write and where.",
+        "properties": {
+          "acceptEmbeddedWarning": {
+            "type": "boolean",
+            "description": "The person read the embedded-write warning (quota, full re-upload). Required for\n`embedded` on a cloud drive."
+          },
+          "includeGeneratedTags": {
+            "type": "boolean",
+            "description": "Also write generated tags. Off unless asked; the caption and the names the person\nconfirmed are always candidates."
+          },
+          "keepBackup": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Keep a `.orig` copy of the file that is replaced, which makes the write undoable. Default:\non for sidecars, off for embedded writes (a copy of the whole photo)."
+          },
+          "minTagScore": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "Skip zero-shot tags scored below this similarity (only with `includeGeneratedTags`)."
+          },
+          "sidecarNaming": {
+            "$ref": "#/components/schemas/PhotoSidecarNamingDto",
+            "description": "Naming of a sidecar that does not exist yet."
+          },
+          "target": {
+            "$ref": "#/components/schemas/PhotoWriteBackTargetDto",
+            "description": "The target."
+          }
+        }
+      },
+      "PhotoWriteBackPhotoDto": {
+        "type": "object",
+        "description": "What would happen to one photo.",
+        "required": [
+          "photo",
+          "targetExists",
+          "status",
+          "fields",
+          "keptFields",
+          "alreadyWritten",
+          "warnings"
+        ],
+        "properties": {
+          "alreadyWritten": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoWriteBackFieldKindDto"
+            },
+            "description": "Fields an earlier write-back already wrote."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoWriteBackFieldDto"
+            },
+            "description": "The values that would be added."
+          },
+          "keptFields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoWriteBackFieldKindDto"
+            },
+            "description": "Fields the target already has, which stay as they are."
+          },
+          "photo": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The photo."
+          },
+          "refusal": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PhotoWriteBackRefusalDto",
+                "description": "Why it is refused."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/PhotoWriteBackStatusDto",
+            "description": "Ready, nothing to write, or refused."
+          },
+          "targetExists": {
+            "type": "boolean",
+            "description": "Whether the sidecar already exists."
+          },
+          "targetLocation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LocationDto",
+                "description": "The file that is written: the sidecar (existing or to be created), the photo itself, or\nthe photo for the provider description."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "warnings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoWriteBackWarningDto"
+            },
+            "description": "Warnings."
+          }
+        }
+      },
+      "PhotoWriteBackPreviewDto": {
+        "type": "object",
+        "description": "The preview of a write-back, one entry per requested photo.",
+        "required": [
+          "photos"
+        ],
+        "properties": {
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoWriteBackPhotoDto"
+            },
+            "description": "One entry per photo, in request order."
+          }
+        }
+      },
+      "PhotoWriteBackRefusalDto": {
+        "type": "string",
+        "description": "Why a photo is refused.",
+        "enum": [
+          "notIndexed",
+          "rawNotEmbeddable",
+          "formatUnsupported",
+          "descriptionUnsupported",
+          "descriptionNotForThisAccount",
+          "notWritable",
+          "sidecarUnusable",
+          "embeddedWarningNotAccepted"
+        ]
+      },
+      "PhotoWriteBackRegionDto": {
+        "type": "object",
+        "description": "A face region to write: a named face, centre-based and normalised.",
+        "required": [
+          "name",
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "properties": {
+          "h": {
+            "type": "number",
+            "format": "double",
+            "description": "Height as a fraction of the height."
+          },
+          "name": {
+            "type": "string",
+            "description": "The person's name."
+          },
+          "w": {
+            "type": "number",
+            "format": "double",
+            "description": "Width as a fraction of the width."
+          },
+          "x": {
+            "type": "number",
+            "format": "double",
+            "description": "Centre x as a fraction of the width."
+          },
+          "y": {
+            "type": "number",
+            "format": "double",
+            "description": "Centre y as a fraction of the height."
+          }
+        }
+      },
+      "PhotoWriteBackRequestDto": {
+        "type": "object",
+        "description": "Previews a write-back (`POST /api/v1/photo-write-back-previews`) or starts it (`POST\n/api/v1/photo-write-backs`). Always an explicit selection of photos, never a folder.",
+        "required": [
+          "photos",
+          "options"
+        ],
+        "properties": {
+          "options": {
+            "$ref": "#/components/schemas/PhotoWriteBackOptionsDto",
+            "description": "What and where."
+          },
+          "photos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationDto"
+            },
+            "description": "The selected photos (at most 5,000)."
+          }
+        }
+      },
+      "PhotoWriteBackStatusDto": {
+        "type": "string",
+        "description": "Whether a photo can be written.",
+        "enum": [
+          "ready",
+          "nothingToWrite",
+          "refused"
+        ]
+      },
+      "PhotoWriteBackTargetDto": {
+        "type": "string",
+        "description": "Where the annotations are written.",
+        "enum": [
+          "sidecar",
+          "embedded",
+          "providerDescription"
+        ]
+      },
+      "PhotoWriteBackWarningDto": {
+        "type": "string",
+        "description": "Something the person should know before writing.",
+        "enum": [
+          "cloudReupload",
+          "facesSkippedNoImageSize",
+          "sidecarChangedSinceRead"
+        ]
       },
       "PictureInfoSettingsDto": {
         "type": "object",
@@ -35048,6 +35514,17 @@
             "type": "boolean",
             "description": "The user explicitly confirmed an irreversible permanent delete."
           },
+          "photoWriteBack": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PhotoWriteBackOperationDto",
+                "description": "The photos and fields of a `writeBackPhotoAnnotations` operation (task 0428)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "skipSpaceCheck": {
             "type": "boolean",
             "description": "The user chose to proceed although the destination volume reported too little free\nspace (task 0272). The decision is recorded in the operation as a warning."
@@ -35095,6 +35572,33 @@
             "type": "string",
             "format": "uuid",
             "description": "The job, used to read progress and failures and to cancel."
+          }
+        }
+      },
+      "StartPhotoWriteBackResponseDto": {
+        "type": "object",
+        "description": "A started write-back: a normal operation (progress, cancel and undo through the operations API)\nand the photos that were left out of it.",
+        "required": [
+          "leftOut"
+        ],
+        "properties": {
+          "leftOut": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoWriteBackPhotoDto"
+            },
+            "description": "The photos that are not part of it (nothing to write, or refused), with the reason."
+          },
+          "operation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OperationDto",
+                "description": "The operation; `null` when no photo had anything to write."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },

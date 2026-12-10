@@ -31,9 +31,9 @@ use async_trait::async_trait;
 use fm_domain::{EntryId, EntryMetadata, EntrySummary, Location, ProviderId};
 use fm_vfs::{
     ChangeTracking, CopyCommitOptions, DirectoryPage, EntryRef, EntryRevision, FileSystemProvider,
-    ListOptions, PhotoFacet, PreviewRequest, ProviderCapabilities, ProviderChangeStream,
-    ProviderPreview, ProviderReadStream, ProviderWriteStream, RemoveOptions, TransferCapabilities,
-    TransferEndpoint, VfsError, WriteOptions,
+    ItemDescriptionSupport, ListOptions, PhotoFacet, PreviewRequest, ProviderCapabilities,
+    ProviderChangeStream, ProviderPreview, ProviderReadStream, ProviderWriteStream, RemoveOptions,
+    TransferCapabilities, TransferEndpoint, VfsError, WriteOptions,
 };
 use reqwest::header::AUTHORIZATION;
 use tokio_util::io::StreamReader;
@@ -378,6 +378,78 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
             longitude: item.location.as_ref().and_then(|geo| geo.longitude),
         };
         Ok((!facet.is_empty()).then_some(facet))
+    }
+
+    /// Graph documents `description` as writable on OneDrive Personal only; a work or school
+    /// drive (`driveType` other than `personal`) refuses it, so the drive is asked first.
+    async fn item_description_support(
+        &self,
+        location: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<ItemDescriptionSupport, VfsError> {
+        cancelled(&cancellation)?;
+        let parsed = Parsed::parse(location)?;
+        let url = build_url(&self.config, "me/drive")?;
+        let drive: crate::graph::DriveInfo = self
+            .get_json(url, &parsed.connection_id, &location.uri, &cancellation)
+            .await?;
+        Ok(match drive.drive_type.as_deref() {
+            Some("personal") => ItemDescriptionSupport::Supported,
+            _ => ItemDescriptionSupport::NotForThisAccount,
+        })
+    }
+
+    async fn set_item_description(
+        &self,
+        entry: &EntryRef,
+        description: &str,
+        cancellation: CancellationToken,
+    ) -> Result<bool, VfsError> {
+        if self
+            .item_description_support(&entry.location, cancellation.clone())
+            .await?
+            != ItemDescriptionSupport::Supported
+        {
+            return Err(VfsError::UnsupportedCapability {
+                capability: ProviderCapabilities::WRITE,
+            });
+        }
+        let parsed = Parsed::parse(&entry.location)?;
+        let item = self.fetch_item(&entry.location, &cancellation).await?;
+        if item
+            .description
+            .as_deref()
+            .is_some_and(|existing| !existing.trim().is_empty())
+        {
+            return Ok(false);
+        }
+        let token = self.token_for(&parsed.connection_id).await?;
+        let url = build_url(
+            &self.config,
+            &format!(
+                "me/drive/items/{}",
+                crate::graph::percent_encode_component(&item.id)
+            ),
+        )?;
+        let body = serde_json::json!({ "description": description });
+        // The body states the desired end value, so resending it is safe.
+        let response = send_with_retry(
+            || {
+                self.http
+                    .patch(url.clone())
+                    .header(AUTHORIZATION, bearer_header_value(&token))
+                    .json(&body)
+            },
+            RetryClass::Idempotent,
+            &self.config.retry,
+            &cancellation,
+        )
+        .await?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(map_status(status, &entry.location.uri));
+        }
+        Ok(true)
     }
 
     async fn file_size(

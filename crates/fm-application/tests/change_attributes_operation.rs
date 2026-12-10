@@ -69,6 +69,7 @@ fn request(
         initial_content: None,
         skip_space_check: false,
         image_metadata_edit: None,
+        photo_write_back: None,
         attribute_change: Some(ChangeAttributesDto {
             change,
             recursive,

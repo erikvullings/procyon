@@ -38,3 +38,20 @@ the Mac) must not be damaged.
 
 ## Agent Notes
 - 2026-12-09 claude: split from 0422.
+- 2026-12-10 claude (piece A, backend + clients done; Status stays `open`, piece B = UI): New
+  `OperationKind::WriteBackPhotoAnnotations` (`writeBackPhotoAnnotations`); the planner precomputes
+  additions per photo, the executor re-reads and merges at write time (3 attempts on a changed
+  sidecar, `write_new` never overwrites, `.orig` backup via `keepBackup`). Pure text-splice merge in
+  `fm-metadata::xmp_write` (field present in any form is never touched; foreign bytes/namespaces
+  preserved; result re-validated). Targets: `sidecar` (`photoNameXmp` default / `stemXmp`; an
+  existing sidecar is merged in place), `embedded` (JPEG only, RAW refused, cloud needs
+  `acceptEmbeddedWarning`), `providerDescription` (OneDrive personal drives only via
+  `ItemDescriptionSupport`; business refused; existing description never overwritten; not undoable).
+  Only generated description, optional generated tags (`minTagScore`), named-cluster persons and MWG
+  regions are candidates. Index follows through `FileChange::AnnotationsWritten` (schema v8
+  `written_fields`). API: `POST /api/v1/photo-write-back-previews`, `POST /api/v1/photo-write-backs`
+  (`startPhotoWriteBack` returns `{operation?, leftOut}`); client `previewPhotoWriteBack` /
+  `startPhotoWriteBack` on http, tauri, mock. Progress/cancel/undo use the operations API. Tests: 12
+  fm-application, 12 xmp_write, onedrive provider, fm-server route, parity. Pre-existing unrelated
+  failure: `fm-server settings_routes map_settings_are_validated_and_gate_the_tile_route` (basemap
+  host). Not done: UI (piece B), Windows CI not checked.

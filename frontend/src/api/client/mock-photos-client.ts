@@ -14,8 +14,12 @@ import type {
   PhotoJobProgress,
   PhotoOrphansPage,
   PhotoRecord,
+  PhotoWriteBackOptions,
+  PhotoWriteBackPhoto,
+  PhotoWriteBackPreview,
   RejectFacesResult,
   RemoveFacesResult,
+  StartPhotoWriteBackResult,
 } from '../../models';
 import type { MockContext } from './mock-context';
 import { MockClientError } from './mock-shared';
@@ -29,6 +33,36 @@ interface MockPhotoJob {
   readonly captions: boolean;
   polls: number;
   cancelled: boolean;
+}
+
+/** What the mock says a write-back would do: a caption into the chosen target, never RAW embedded. */
+function mockWriteBackPhoto(photo: Location, options: PhotoWriteBackOptions): PhotoWriteBackPhoto {
+  const sidecar = { providerId: photo.providerId, uri: `${photo.uri}.xmp` };
+  if (options.target === 'embedded' && /\.(cr2|cr3|nef|arw|dng|raf|orf|rw2)$/i.test(photo.uri)) {
+    return {
+      photo,
+      targetExists: false,
+      status: 'refused',
+      refusal: 'rawNotEmbeddable',
+      fields: [],
+      keptFields: [],
+      alreadyWritten: [],
+      warnings: [],
+    };
+  }
+  return {
+    photo,
+    targetLocation: options.target === 'sidecar' ? sidecar : photo,
+    targetExists: false,
+    status: 'ready',
+    fields: [
+      { field: 'description', value: 'A mock caption', method: 'model' },
+      ...(options.includeGeneratedTags ? [{ field: 'tag' as const, value: 'mock' }] : []),
+    ],
+    keptFields: [],
+    alreadyWritten: [],
+    warnings: options.target === 'embedded' ? ['cloudReupload'] : [],
+  };
 }
 
 function mockPack(id: FacePack, licensed: boolean): FacePackInfo {
@@ -205,6 +239,38 @@ export class MockPhotosClient implements PhotosClient {
       const offset = options?.offset ?? 0;
       return { total: all.length, orphans: all.slice(offset, offset + (options?.limit ?? 100)) };
     });
+  }
+
+  previewPhotoWriteBack(
+    photos: readonly Location[],
+    options: PhotoWriteBackOptions,
+    signal?: AbortSignal,
+  ): Promise<PhotoWriteBackPreview> {
+    return this.ctx.perform('previewPhotoWriteBack', signal, () => ({
+      photos: photos.map((photo) => mockWriteBackPhoto(photo, options)),
+    }));
+  }
+
+  async startPhotoWriteBack(
+    photos: readonly Location[],
+    options: PhotoWriteBackOptions,
+    signal?: AbortSignal,
+  ): Promise<StartPhotoWriteBackResult> {
+    const preview = await this.previewPhotoWriteBack(photos, options, signal);
+    const ready = preview.photos.filter((photo) => photo.status === 'ready');
+    const leftOut = preview.photos.filter((photo) => photo.status !== 'ready');
+    if (ready.length === 0) {
+      return { leftOut };
+    }
+    const operation = await this.ctx.operationClient.startOperation(
+      {
+        type: 'writeBackPhotoAnnotations',
+        sources: ready.map((photo) => photo.photo),
+        conflictPolicy: 'ask',
+      },
+      signal,
+    );
+    return { operation, leftOut };
   }
 
   excludePhotoFolder(_location: Location, signal?: AbortSignal): Promise<PhotoExclusionResult> {

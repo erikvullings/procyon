@@ -771,6 +771,7 @@ export const pl = {
     kindDelete: 'Usuń',
     kindUndo: 'Cofnij',
     kindEditImageMetadata: 'Edytuj metadane obrazu',
+    kindWriteBackPhotoAnnotations: 'Zapisz adnotacje zdjęć',
     kindChangeAttributes: 'Zmiana atrybutów',
     kindSplitFile: 'Podział pliku',
     kindCombineFiles: 'Łączenie plików',

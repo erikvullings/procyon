@@ -1442,6 +1442,9 @@ fn operation_payload(operation: &Operation) -> OperationPayload {
             crate::OperationKind::Delete => OperationKindPayload::Delete,
             crate::OperationKind::Undo => OperationKindPayload::Undo,
             crate::OperationKind::EditImageMetadata => OperationKindPayload::EditImageMetadata,
+            crate::OperationKind::WriteBackPhotoAnnotations => {
+                OperationKindPayload::WriteBackPhotoAnnotations
+            }
             crate::OperationKind::ChangeAttributes => OperationKindPayload::ChangeAttributes,
             crate::OperationKind::SplitFile => OperationKindPayload::SplitFile,
             crate::OperationKind::CombineFiles => OperationKindPayload::CombineFiles,

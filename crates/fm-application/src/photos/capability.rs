@@ -80,6 +80,7 @@ pub(crate) struct PhotoCapability {
     pub(crate) annotations: PhotoAnnotationService,
     pub(crate) vectors: Arc<PhotoVectorService>,
     pub(crate) faces: Arc<PhotoFaceService>,
+    pub(crate) providers: Arc<ProviderRegistry>,
     consent: Arc<LiveConsent>,
     observer: Arc<dyn SemanticExclusionObserver>,
     pub(crate) key: PhotoCapabilityKey,
@@ -113,6 +114,7 @@ impl PhotoCapability {
         let backend: Arc<dyn PhotoVectorBackend> =
             Arc::new(SemanticPhotoVectors::new(semantic, scope));
         let providers = Arc::new(providers);
+        let write_back_providers = Arc::clone(&providers);
         let faces = Arc::new(PhotoFaceService::new(
             Arc::clone(&store),
             Arc::clone(&face_backend),
@@ -183,6 +185,7 @@ impl PhotoCapability {
             annotations,
             vectors,
             faces,
+            providers: write_back_providers,
             consent,
             observer,
             key,

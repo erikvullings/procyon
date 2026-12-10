@@ -3,13 +3,14 @@
 use axum::{
     Json,
     extract::{Extension, Path, Query, State},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
 };
 use fm_transport_dto::{
     ApplicationErrorDto, PhotoCaptionResetRequestDto, PhotoCaptionResetResponseDto,
     PhotoEstimateDto, PhotoExclusionResponseDto, PhotoFailuresPageDto, PhotoJobProgressDto,
     PhotoLocationRequestDto, PhotoOrphansPageDto, PhotoOrphansRequestDto, PhotoRecordResponseDto,
-    PhotoRootRequestDto, PhotoSearchRequestDto, PhotoSearchResponseDto, StartPhotoJobResponseDto,
+    PhotoRootRequestDto, PhotoSearchRequestDto, PhotoSearchResponseDto, PhotoWriteBackPreviewDto,
+    PhotoWriteBackRequestDto, StartPhotoJobResponseDto, StartPhotoWriteBackResponseDto,
 };
 use serde::Deserialize;
 use tower_http::request_id::RequestId;
@@ -279,5 +280,66 @@ pub(crate) async fn get_photo_orphans(
         .photo_orphans(request)
         .await
         .map(Json)
+        .map_err(|error| ApiError::new(error, correlation_id))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/photo-write-back-previews",
+    operation_id = "previewPhotoWriteBack",
+    request_body = PhotoWriteBackRequestDto,
+    responses(
+        (status = 200, body = PhotoWriteBackPreviewDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn preview_photo_write_back(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<PhotoWriteBackRequestDto>,
+) -> Result<Json<PhotoWriteBackPreviewDto>, ApiError> {
+    let correlation_id = extract_request_id(&request_id);
+    for photo in &request.photos {
+        require_within_roots(photo, &state.accessible_roots, correlation_id)?;
+    }
+    state
+        .service
+        .preview_photo_write_back(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, correlation_id))
+}
+
+/// Starts the write-back as an operation of kind `writeBackPhotoAnnotations`; progress,
+/// cancellation and undo use the operations endpoints with the returned operation.
+#[utoipa::path(
+    post,
+    path = "/api/v1/photo-write-backs",
+    operation_id = "startPhotoWriteBack",
+    request_body = PhotoWriteBackRequestDto,
+    responses(
+        (status = 201, body = StartPhotoWriteBackResponseDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn start_photo_write_back(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    headers: HeaderMap,
+    Json(request): Json<PhotoWriteBackRequestDto>,
+) -> Result<(StatusCode, Json<StartPhotoWriteBackResponseDto>), ApiError> {
+    let correlation_id = extract_request_id(&request_id);
+    for photo in &request.photos {
+        require_within_roots(photo, &state.accessible_roots, correlation_id)?;
+    }
+    let key = headers
+        .get("idempotency-key")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned);
+    state
+        .service
+        .start_photo_write_back(request, key)
+        .await
+        .map(|started| (StatusCode::CREATED, Json(started)))
         .map_err(|error| ApiError::new(error, correlation_id))
 }

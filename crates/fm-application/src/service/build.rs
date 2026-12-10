@@ -325,7 +325,8 @@ pub(super) fn build_operations(
         Arc::clone(settings),
         audit_log_path.clone(),
         Arc::clone(&force_cross_volume_moves),
-    );
+    )
+    .with_file_changes(Arc::clone(&file_changes));
     let transfer_recovery = crate::operations::transfer_recovery::TransferRecoveryCoordinator::new(
         providers.clone(),
         journal.clone(),

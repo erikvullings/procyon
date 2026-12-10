@@ -29,7 +29,13 @@ async fn without_a_library_every_photo_route_reports_a_typed_rejection() {
     let base = &server.base_url;
     let location = location_json(root.path());
 
+    let write_back = json!({
+        "photos": [location],
+        "options": { "target": "sidecar", "includeGeneratedTags": true }
+    });
     for (path, body) in [
+        ("photo-write-back-previews", write_back.clone()),
+        ("photo-write-backs", write_back),
         ("photo-jobs", json!({ "root": location })),
         ("photo-estimates", json!({ "root": location })),
         ("photo-records", json!({ "location": location })),

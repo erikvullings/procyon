@@ -179,6 +179,8 @@ import type {
   PhotoJobProgress,
   PhotoOrphansPage,
   PhotoRecord,
+  PhotoWriteBackOptions,
+  PhotoWriteBackPreview,
   PlanKnowledgeSearchRequest,
   PlanSemanticExclusionRequest,
   PlanSemanticModelMigrationRequest,
@@ -269,6 +271,7 @@ import type {
   StartMusicDuplicateScanRequest,
   StartMusicDuplicateScanResult,
   StartOperationRequest,
+  StartPhotoWriteBackResult,
   StartSearchRequest,
   StartSearchResult,
   StartSemanticOcrRemediationRequest,
@@ -506,6 +509,8 @@ import {
   getPhotoRecord as requestPhotoRecordGet,
   searchPhotosOfPerson as requestPhotosOfPersonSearch,
   searchPhotos as requestPhotosSearch,
+  previewPhotoWriteBack as requestPhotoWriteBackPreview,
+  startPhotoWriteBack as requestPhotoWriteBackStart,
   disablePlugin as requestPluginDisable,
   enablePlugin as requestPluginEnable,
   getPluginIconThemeAsset as requestPluginIconThemeAsset,
@@ -1357,6 +1362,34 @@ export class HttpFileManagerClient implements FileManagerClient {
         init(signal),
       ),
     );
+  }
+
+  async previewPhotoWriteBack(
+    photos: readonly Location[],
+    options: PhotoWriteBackOptions,
+    signal?: AbortSignal,
+  ): Promise<PhotoWriteBackPreview> {
+    return expectStatus(
+      'previewPhotoWriteBack',
+      200,
+      requestPhotoWriteBackPreview({ photos: [...photos], options }, init(signal)),
+    );
+  }
+
+  async startPhotoWriteBack(
+    photos: readonly Location[],
+    options: PhotoWriteBackOptions,
+    signal?: AbortSignal,
+  ): Promise<StartPhotoWriteBackResult> {
+    const data = await expectStatus(
+      'startPhotoWriteBack',
+      201,
+      requestPhotoWriteBackStart({ photos: [...photos], options }, init(signal)),
+    );
+    return {
+      ...(data.operation == null ? {} : { operation: operationFromDto(data.operation) }),
+      leftOut: data.leftOut,
+    };
   }
 
   async getOperationCompanions(

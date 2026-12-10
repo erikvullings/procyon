@@ -23,6 +23,7 @@ export const OperationKindDto = {
   delete: 'delete',
   undo: 'undo',
   editImageMetadata: 'editImageMetadata',
+  writeBackPhotoAnnotations: 'writeBackPhotoAnnotations',
   changeAttributes: 'changeAttributes',
   splitFile: 'splitFile',
   combineFiles: 'combineFiles',

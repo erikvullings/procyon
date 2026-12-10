@@ -4109,6 +4109,33 @@ pub(crate) async fn get_photo_orphans(
         .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 
+/// Previews what writing the photo index back to the person's files would add where.
+#[tauri::command]
+pub(crate) async fn preview_photo_write_back(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoWriteBackRequestDto,
+) -> Result<fm_transport_dto::PhotoWriteBackPreviewDto, ApplicationErrorDto> {
+    state
+        .service
+        .preview_photo_write_back(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Starts the write-back of selected photos as an operation (async: it submits to the scheduler).
+#[tauri::command]
+pub(crate) async fn start_photo_write_back(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoWriteBackRequestDto,
+    idempotency_key: Option<String>,
+) -> Result<fm_transport_dto::StartPhotoWriteBackResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .start_photo_write_back(request, idempotency_key)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
 /// The sidecars that would travel with an operation's sources.
 #[tauri::command]
 pub(crate) async fn get_operation_companions(

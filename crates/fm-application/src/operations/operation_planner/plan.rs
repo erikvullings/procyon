@@ -36,6 +36,8 @@ pub(crate) struct OperationPlanner {
     pub(super) settings: Arc<Mutex<Settings>>,
     pub(super) audit_log_path: PathBuf,
     pub(super) force_cross_volume_moves: Arc<AtomicBool>,
+    /// Where operations announce effects other capabilities follow (task 0428 write-back).
+    pub(super) file_changes: Arc<crate::operations::file_changes::FileChangeHub>,
 }
 
 impl OperationPlanner {
@@ -52,7 +54,18 @@ impl OperationPlanner {
             settings,
             audit_log_path,
             force_cross_volume_moves,
+            file_changes: Arc::default(),
         }
+    }
+
+    /// Lets executors announce what they changed to the capabilities that follow files.
+    #[must_use]
+    pub(crate) fn with_file_changes(
+        mut self,
+        file_changes: Arc<crate::operations::file_changes::FileChangeHub>,
+    ) -> Self {
+        self.file_changes = file_changes;
+        self
     }
 
     pub(crate) fn providers(&self) -> &ProviderRegistry {
@@ -231,6 +244,13 @@ impl OperationPlanner {
             OperationKindDto::EditImageMetadata => {
                 crate::media::image_metadata_edit::plan_edit_image_metadata(
                     &self.providers,
+                    request,
+                )?
+            }
+            OperationKindDto::WriteBackPhotoAnnotations => {
+                crate::photos::write_back_executor::plan_write_back(
+                    &self.providers,
+                    &self.file_changes,
                     request,
                 )?
             }
@@ -620,6 +640,7 @@ impl OperationPlanner {
                 initial_content: None,
                 skip_space_check: false,
                 image_metadata_edit: None,
+                photo_write_back: None,
                 attribute_change: None,
                 split_file: None,
                 geo_transform: None,

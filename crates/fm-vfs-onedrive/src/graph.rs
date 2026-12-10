@@ -454,6 +454,13 @@ pub(crate) fn map_join_error(error: fm_domain::LocationError, location: &Locatio
 /// One Microsoft Graph `driveItem` resource, deserialized directly (task
 /// 0110's DriveItem-facet mapping). Only the fields this provider actually
 /// uses are modeled; unknown fields are ignored by `serde_json` by default.
+/// The `drive` resource: only its kind is read (task 0428).
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct DriveInfo {
+    #[serde(rename = "driveType", default)]
+    pub(crate) drive_type: Option<String>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct DriveItem {
     pub(crate) id: String,
@@ -482,6 +489,9 @@ pub(crate) struct DriveItem {
     /// GPS coordinates (photos only; task 0426).
     #[serde(default)]
     pub(crate) location: Option<GeoFacet>,
+    /// The description property (OneDrive Personal only; task 0428).
+    #[serde(default)]
+    pub(crate) description: Option<String>,
     /// The containing folder (delta feeds carry the id, not always the path; task 0425).
     #[serde(rename = "parentReference", default)]
     pub(crate) parent_reference: Option<ParentReference>,

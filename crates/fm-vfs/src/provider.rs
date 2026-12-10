@@ -6,8 +6,8 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     AttributeChange, AttributeSnapshot, AttributeSupport, ChangeBatch, ChangeTracking,
-    CopyCommitOptions, DirectoryPage, EntryRef, EntryRevision, ListOptions, PhotoFacet,
-    PreviewRequest, ProviderCapabilities, ProviderChangeStream, ProviderPreview,
+    CopyCommitOptions, DirectoryPage, EntryRef, EntryRevision, ItemDescriptionSupport, ListOptions,
+    PhotoFacet, PreviewRequest, ProviderCapabilities, ProviderChangeStream, ProviderPreview,
     ProviderReadStream, ProviderWriteStream, RemoveOptions, RemoveReport, TransferCapabilities,
     TransferEndpoint, VfsError, WriteOptions,
 };
@@ -142,6 +142,32 @@ pub trait FileSystemProvider: Send + Sync {
     ) -> Result<Option<PhotoFacet>, VfsError> {
         let _ = (entry, cancellation);
         Ok(None)
+    }
+
+    /// Whether the provider can keep a description on the item itself (task 0428). The default
+    /// is [`ItemDescriptionSupport::NotSupported`].
+    async fn item_description_support(
+        &self,
+        location: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<ItemDescriptionSupport, VfsError> {
+        let _ = (location, cancellation);
+        Ok(ItemDescriptionSupport::NotSupported)
+    }
+
+    /// Sets the description property of an item (task 0428), unless it already has one: `true`
+    /// when it was set, `false` when an existing description was left alone. Only call it after
+    /// [`Self::item_description_support`] said [`ItemDescriptionSupport::Supported`].
+    async fn set_item_description(
+        &self,
+        entry: &EntryRef,
+        description: &str,
+        cancellation: CancellationToken,
+    ) -> Result<bool, VfsError> {
+        let _ = (entry, description, cancellation);
+        Err(VfsError::UnsupportedCapability {
+            capability: ProviderCapabilities::WRITE,
+        })
     }
 
     /// Fetches detailed metadata for an entry.

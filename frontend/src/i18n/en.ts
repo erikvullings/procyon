@@ -763,6 +763,7 @@ export const en = {
     kindDelete: 'Delete',
     kindUndo: 'Undo',
     kindEditImageMetadata: 'Edit image metadata',
+    kindWriteBackPhotoAnnotations: 'Write photo annotations',
     kindChangeAttributes: 'Change attributes',
     kindSplitFile: 'Split file',
     kindCombineFiles: 'Combine files',

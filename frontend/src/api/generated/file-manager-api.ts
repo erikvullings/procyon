@@ -215,6 +215,8 @@ import type {
   PhotoRootRequestDto,
   PhotoSearchRequestDto,
   PhotoSearchResponseDto,
+  PhotoWriteBackPreviewDto,
+  PhotoWriteBackRequestDto,
   PlanKnowledgeSearchRequestDto,
   PlanSemanticExclusionRequestDto,
   PlanSemanticModelMigrationRequestDto,
@@ -334,6 +336,7 @@ import type {
   StartMusicDuplicateScanResponseDto,
   StartOperationRequestDto,
   StartPhotoJobResponseDto,
+  StartPhotoWriteBackResponseDto,
   StartSearchRequestDto,
   StartSearchResponseDto,
   StartSnapshotJobRequestDto,
@@ -8549,6 +8552,90 @@ export const searchPhotos = async (photoSearchRequestDto: PhotoSearchRequestDto,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(photoSearchRequestDto)
+  }
+);}
+
+
+
+export type previewPhotoWriteBackResponse200 = {
+  data: PhotoWriteBackPreviewDto
+  status: 200
+}
+
+export type previewPhotoWriteBackResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type previewPhotoWriteBackResponseSuccess = (previewPhotoWriteBackResponse200) & {
+  headers: Headers;
+};
+export type previewPhotoWriteBackResponseError = (previewPhotoWriteBackResponse403) & {
+  headers: Headers;
+};
+
+export type previewPhotoWriteBackResponse = (previewPhotoWriteBackResponseSuccess | previewPhotoWriteBackResponseError)
+
+export const getPreviewPhotoWriteBackUrl = () => {
+
+
+
+
+  return `/api/v1/photo-write-back-previews`
+}
+
+export const previewPhotoWriteBack = async (photoWriteBackRequestDto: PhotoWriteBackRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<previewPhotoWriteBackResponse> => {
+
+  return fetchMutator<previewPhotoWriteBackResponse>(getPreviewPhotoWriteBackUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoWriteBackRequestDto)
+  }
+);}
+
+
+
+export type startPhotoWriteBackResponse201 = {
+  data: StartPhotoWriteBackResponseDto
+  status: 201
+}
+
+export type startPhotoWriteBackResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type startPhotoWriteBackResponseSuccess = (startPhotoWriteBackResponse201) & {
+  headers: Headers;
+};
+export type startPhotoWriteBackResponseError = (startPhotoWriteBackResponse403) & {
+  headers: Headers;
+};
+
+export type startPhotoWriteBackResponse = (startPhotoWriteBackResponseSuccess | startPhotoWriteBackResponseError)
+
+export const getStartPhotoWriteBackUrl = () => {
+
+
+
+
+  return `/api/v1/photo-write-backs`
+}
+
+/**
+ * @summary Starts the write-back as an operation of kind `writeBackPhotoAnnotations`; progress,
+cancellation and undo use the operations endpoints with the returned operation.
+ */
+export const startPhotoWriteBack = async (photoWriteBackRequestDto: PhotoWriteBackRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<startPhotoWriteBackResponse> => {
+
+  return fetchMutator<startPhotoWriteBackResponse>(getStartPhotoWriteBackUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoWriteBackRequestDto)
   }
 );}
 

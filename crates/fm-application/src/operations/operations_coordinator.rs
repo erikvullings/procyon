@@ -414,6 +414,7 @@ pub(crate) fn copy_request(
         initial_content: None,
         skip_space_check: false,
         image_metadata_edit: None,
+        photo_write_back: None,
         attribute_change: None,
         split_file: None,
         geo_transform: None,
@@ -453,6 +454,7 @@ pub(crate) fn delete_request(
         initial_content: None,
         skip_space_check: false,
         image_metadata_edit: None,
+        photo_write_back: None,
         attribute_change: None,
         split_file: None,
         geo_transform: None,
@@ -479,6 +481,9 @@ pub(crate) fn operation_kind(kind: OperationKindDto) -> fm_operations::Operation
         OperationKindDto::Delete => fm_operations::OperationKind::Delete,
         OperationKindDto::Undo => fm_operations::OperationKind::Undo,
         OperationKindDto::EditImageMetadata => fm_operations::OperationKind::EditImageMetadata,
+        OperationKindDto::WriteBackPhotoAnnotations => {
+            fm_operations::OperationKind::WriteBackPhotoAnnotations
+        }
         OperationKindDto::ChangeAttributes => fm_operations::OperationKind::ChangeAttributes,
         OperationKindDto::SplitFile => fm_operations::OperationKind::SplitFile,
         OperationKindDto::CombineFiles => fm_operations::OperationKind::CombineFiles,
@@ -585,6 +590,7 @@ mod tests {
             initial_content: None,
             skip_space_check: false,
             image_metadata_edit: None,
+            photo_write_back: None,
             attribute_change: None,
             split_file: None,
             geo_transform: None,

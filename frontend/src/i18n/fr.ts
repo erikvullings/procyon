@@ -777,6 +777,7 @@ export const fr = {
     kindDelete: 'Supprimer',
     kindUndo: 'Annuler',
     kindEditImageMetadata: "Modifier les métadonnées d'image",
+    kindWriteBackPhotoAnnotations: 'Écrire les annotations des photos',
     kindChangeAttributes: 'Modifier les attributs',
     kindSplitFile: 'Fractionner un fichier',
     kindCombineFiles: 'Assembler des fichiers',

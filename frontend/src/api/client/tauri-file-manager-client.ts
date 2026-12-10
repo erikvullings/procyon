@@ -193,6 +193,8 @@ import type {
   PhotoJobProgress,
   PhotoOrphansPage,
   PhotoRecord,
+  PhotoWriteBackOptions,
+  PhotoWriteBackPreview,
   PlanKnowledgeSearchRequest,
   PlanSemanticExclusionRequest,
   PlanSemanticModelMigrationRequest,
@@ -282,6 +284,7 @@ import type {
   StartMusicDuplicateScanRequest,
   StartMusicDuplicateScanResult,
   StartOperationRequest,
+  StartPhotoWriteBackResult,
   StartSearchRequest,
   StartSearchResult,
   StartSemanticOcrRemediationRequest,
@@ -329,6 +332,7 @@ import type { EntryMetadataDto } from '../generated/models/entryMetadataDto';
 import type { EntrySummaryDto } from '../generated/models/entrySummaryDto';
 import type { OperationDto } from '../generated/models/operationDto';
 import type { SettingsDto } from '../generated/models/settingsDto';
+import type { StartPhotoWriteBackResponseDto } from '../generated/models/startPhotoWriteBackResponseDto';
 import type { ToolbarLayoutDto } from '../generated/models/toolbarLayoutDto';
 import type { WorkspaceDto } from '../generated/models/workspaceDto';
 import type { FileManagerClient, NativeFileDrop } from './file-manager-client';
@@ -1109,6 +1113,34 @@ export class TauriFileManagerClient implements FileManagerClient {
       { request: { root, offset: options?.offset ?? 0, limit: options?.limit } },
       signal,
     );
+  }
+
+  previewPhotoWriteBack(
+    photos: readonly Location[],
+    options: PhotoWriteBackOptions,
+    signal?: AbortSignal,
+  ): Promise<PhotoWriteBackPreview> {
+    return invoke<PhotoWriteBackPreview>(
+      'preview_photo_write_back',
+      { request: { photos, options } },
+      signal,
+    );
+  }
+
+  async startPhotoWriteBack(
+    photos: readonly Location[],
+    options: PhotoWriteBackOptions,
+    signal?: AbortSignal,
+  ): Promise<StartPhotoWriteBackResult> {
+    const data = await invoke<StartPhotoWriteBackResponseDto>(
+      'start_photo_write_back',
+      { request: { photos, options } },
+      signal,
+    );
+    return {
+      ...(data.operation == null ? {} : { operation: operationFromDto(data.operation) }),
+      leftOut: data.leftOut,
+    };
   }
 
   getOperationCompanions(

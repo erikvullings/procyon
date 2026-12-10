@@ -155,6 +155,40 @@ impl FileManagerService {
             .reset_reused_captions(request)
     }
 
+    /// Previews what writing the index's annotations back would add to which files (task 0428).
+    pub async fn preview_photo_write_back(
+        &self,
+        request: fm_transport_dto::PhotoWriteBackRequestDto,
+    ) -> Result<fm_transport_dto::PhotoWriteBackPreviewDto, ApplicationError> {
+        self.photo_capability()
+            .await?
+            .write_back_preview(request)
+            .await
+    }
+
+    /// Starts the write-back of the selected photos as a normal operation (task 0428): progress,
+    /// cancellation and undo use the operations API. Photos with nothing to write or a refusal
+    /// are returned in `left_out`.
+    pub async fn start_photo_write_back(
+        &self,
+        request: fm_transport_dto::PhotoWriteBackRequestDto,
+        idempotency_key: Option<String>,
+    ) -> Result<fm_transport_dto::StartPhotoWriteBackResponseDto, ApplicationError> {
+        let (operation, left_out) = self
+            .photo_capability()
+            .await?
+            .write_back_request(request)
+            .await?;
+        let operation = match operation {
+            Some(request) => Some(self.start_operation(request, idempotency_key)?),
+            None => None,
+        };
+        Ok(fm_transport_dto::StartPhotoWriteBackResponseDto {
+            operation,
+            left_out,
+        })
+    }
+
     /// Sidecars below a folder whose photo is gone. Listed, never deleted: the person confirms a
     /// normal delete job.
     pub async fn photo_orphans(

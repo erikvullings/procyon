@@ -532,11 +532,11 @@ fn read_region(region: &Node, dimensions: Option<(f64, f64)>) -> Option<FaceRegi
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// Lightroom style: properties as child elements, regions in the long `rdf:Description` form.
-    const LIGHTROOM: &str = r#"<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
+    pub(crate) const LIGHTROOM: &str = r#"<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>
 <x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Adobe XMP Core 7.0">
  <rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
   <rdf:Description rdf:about=""
@@ -569,7 +569,7 @@ mod tests {
 <?xpacket end="w"?>"#;
 
     /// digiKam style: everything as attributes on `rdf:li`/`rdf:Description`, pixel areas.
-    const DIGIKAM: &str = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+    pub(crate) const DIGIKAM: &str = r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
   <rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/"
     xmlns:mwg-rs="http://www.metadataworkinggroup.com/schemas/regions/"
     xmlns:stDim="http://ns.adobe.com/xap/1.0/sType/Dimensions#"
@@ -590,7 +590,7 @@ mod tests {
   </rdf:Description></rdf:RDF></x:xmpmeta>"#;
 
     /// darktable style: a bare description attribute, a different prefix for `dc`, area children.
-    const DARKTABLE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+    pub(crate) const DARKTABLE: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
  <rdf:Description rdf:about="" xmlns:purl="http://purl.org/dc/elements/1.1/"
    xmlns:darktable="http://darktable.sf.net/" darktable:xmp_version="5"

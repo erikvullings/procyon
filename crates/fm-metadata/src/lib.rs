@@ -15,6 +15,7 @@ mod thumbnail;
 mod video;
 mod video_info;
 mod xmp_import;
+mod xmp_write;
 
 pub use audio::{
     AudioInfo, AudioReadError, SUPPORTED_AUDIO_EXTENSIONS, is_supported_audio_extension,
@@ -23,7 +24,7 @@ pub use audio::{
 pub use cache::{ThumbnailCache, ThumbnailCacheError};
 pub use image_edit::{
     Change, EditableField, ImageEdit, ImageEditError, apply_image_edit, editable_fields,
-    shift_capture_time,
+    merge_jpeg_xmp, shift_capture_time,
 };
 pub use image_summary::{ImageSummary, read_image_summary};
 pub use image_tags::{
@@ -44,4 +45,7 @@ pub use video_info::{VideoInfo, read_video_info};
 pub use xmp_import::{
     FaceRegion, MAX_XMP_BYTES, NormalizedBox, PhotoAnnotations, RegionKind, XmpError,
     parse_embedded_xmp, parse_xmp,
+};
+pub use xmp_write::{
+    RegionAdditions, XmpAdditions, XmpField, XmpMerge, XmpWriteError, merge_xmp, upright_image_size,
 };

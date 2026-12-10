@@ -11,8 +11,11 @@ import type {
   PhotoJobProgress,
   PhotoOrphansPage,
   PhotoRecord,
+  PhotoWriteBackOptions,
+  PhotoWriteBackPreview,
   RejectFacesResult,
   RemoveFacesResult,
+  StartPhotoWriteBackResult,
 } from '../../models';
 
 /** What a photo job does beyond importing XMP and embedding images (task 0426). */
@@ -53,6 +56,24 @@ export interface PhotosClient {
     options?: { offset?: number; limit?: number },
     signal?: AbortSignal,
   ): Promise<PhotoOrphansPage>;
+  /**
+   * What writing the index's annotations back would add, per selected photo and target, without
+   * writing (task 0428). Always an explicit selection; never a folder.
+   */
+  previewPhotoWriteBack(
+    photos: readonly Location[],
+    options: PhotoWriteBackOptions,
+    signal?: AbortSignal,
+  ): Promise<PhotoWriteBackPreview>;
+  /**
+   * Writes back the selected photos as an operation (merge only: existing values are never
+   * overwritten). Progress, cancellation and undo go through the operations API.
+   */
+  startPhotoWriteBack(
+    photos: readonly Location[],
+    options: PhotoWriteBackOptions,
+    signal?: AbortSignal,
+  ): Promise<StartPhotoWriteBackResult>;
   /** Finds photos by what they show. Rejects with a typed code when the capability is missing. */
   searchPhotos(query: string, limit?: number, signal?: AbortSignal): Promise<PhotoHit[]>;
 

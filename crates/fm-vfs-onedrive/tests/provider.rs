@@ -1859,6 +1859,65 @@ async fn photo_facet_reports_date_taken_camera_and_coordinates_or_nothing() {
 }
 
 #[tokio::test]
+async fn description_is_set_on_personal_drives_and_refused_on_business_drives() {
+    let fixture = GraphFixture::start().await;
+    fixture.create_folder("", "Trip").await;
+    fixture.create_file("Trip", "beach.jpg", b"one").await;
+    let provider = provider(&fixture).await;
+    let location =
+        Location::parse(&format!("onedrive://{CONNECTION_A}/Trip/beach.jpg")).expect("location");
+    let entry = fm_vfs::EntryRef {
+        id: fm_domain::EntryId::new(),
+        location: location.clone(),
+    };
+
+    assert_eq!(
+        provider
+            .item_description_support(&location, cancel())
+            .await
+            .expect("support"),
+        fm_vfs::ItemDescriptionSupport::Supported
+    );
+    assert!(
+        provider
+            .set_item_description(&entry, "Beach at dusk", cancel())
+            .await
+            .expect("set")
+    );
+    // An existing description is never overwritten.
+    assert!(
+        !provider
+            .set_item_description(&entry, "Replaced", cancel())
+            .await
+            .expect("set again")
+    );
+    assert_eq!(
+        fixture.description_of("Trip/beach.jpg").await.as_deref(),
+        Some("Beach at dusk")
+    );
+
+    fixture.set_drive_type("business").await;
+    assert_eq!(
+        provider
+            .item_description_support(&location, cancel())
+            .await
+            .expect("support"),
+        fm_vfs::ItemDescriptionSupport::NotForThisAccount
+    );
+    let refused = provider
+        .set_item_description(&entry, "Other", cancel())
+        .await;
+    assert!(matches!(
+        refused,
+        Err(VfsError::UnsupportedCapability { .. })
+    ));
+    assert_eq!(
+        fixture.description_of("Trip/beach.jpg").await.as_deref(),
+        Some("Beach at dusk")
+    );
+}
+
+#[tokio::test]
 async fn list_revisions_follows_every_page() {
     let fixture = GraphFixture::start().await;
     for index in 0..205 {

@@ -50,6 +50,9 @@ pub struct StartOperationRequestDto {
     /// The edit applied by an `editImageMetadata` operation (task 0274).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_metadata_edit: Option<crate::ImageMetadataEditDto>,
+    /// The photos and fields of a `writeBackPhotoAnnotations` operation (task 0428).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo_write_back: Option<crate::PhotoWriteBackOperationDto>,
     /// The change applied by a `changeAttributes` operation (task 0258).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attribute_change: Option<crate::ChangeAttributesDto>,
@@ -221,6 +224,8 @@ pub enum OperationKindDto {
     Undo,
     /// Rewrite the metadata of image files in place (task 0274).
     EditImageMetadata,
+    /// Add missing photo annotations to XMP sidecars or files (task 0428).
+    WriteBackPhotoAnnotations,
     /// Change permissions, ownership or attributes in place (task 0258).
     ChangeAttributes,
     /// Cut a file into numbered parts (task 0257).

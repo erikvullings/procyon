@@ -122,6 +122,18 @@ pub struct EntryRevision {
     pub revision: String,
 }
 
+/// Whether a provider can store a free-text description on an item itself (task 0428).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ItemDescriptionSupport {
+    /// The description can be set.
+    Supported,
+    /// The provider has no such property (the default).
+    NotSupported,
+    /// The provider has the property, but not for this kind of account (OneDrive: personal
+    /// accounts only, not work or school accounts).
+    NotForThisAccount,
+}
+
 /// What a provider knows about a photo without reading its bytes (task 0426): OneDrive serves it
 /// in the `photo` and `location` facets of the item.
 #[derive(Debug, Clone, PartialEq, Default)]

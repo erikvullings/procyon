@@ -38,6 +38,7 @@ async fn create_file(
                 initial_content: content.map(str::to_owned),
                 skip_space_check: false,
                 image_metadata_edit: None,
+                photo_write_back: None,
                 attribute_change: None,
                 split_file: None,
                 geo_transform: None,

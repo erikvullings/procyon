@@ -774,6 +774,7 @@ export const it = {
     kindDelete: 'Elimina',
     kindUndo: 'Annulla',
     kindEditImageMetadata: 'Modifica metadati immagine',
+    kindWriteBackPhotoAnnotations: 'Scrivi annotazioni delle foto',
     kindChangeAttributes: 'Cambia attributi',
     kindSplitFile: 'Dividi file',
     kindCombineFiles: 'Unisci file',

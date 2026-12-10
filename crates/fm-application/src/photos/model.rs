@@ -121,6 +121,18 @@ pub enum PhotoField {
 }
 
 impl PhotoField {
+    pub(crate) fn parse(value: &str) -> Option<Self> {
+        match value {
+            "description" => Some(Self::Description),
+            "tag" => Some(Self::Tag),
+            "hierarchical_tag" => Some(Self::HierarchicalTag),
+            "person" => Some(Self::Person),
+            "face" => Some(Self::Face),
+            "rating" => Some(Self::Rating),
+            _ => None,
+        }
+    }
+
     pub(crate) const fn as_str(self) -> &'static str {
         match self {
             Self::Description => "description",

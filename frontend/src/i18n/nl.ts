@@ -773,6 +773,7 @@ export const nl = {
     kindDelete: 'Verwijderen',
     kindUndo: 'Ongedaan maken',
     kindEditImageMetadata: 'Afbeeldingsmetadata bewerken',
+    kindWriteBackPhotoAnnotations: 'Foto-annotaties wegschrijven',
     kindChangeAttributes: 'Kenmerken wijzigen',
     kindSplitFile: 'Bestand splitsen',
     kindCombineFiles: 'Bestanden samenvoegen',

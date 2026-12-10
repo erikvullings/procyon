@@ -15,6 +15,8 @@ const requests = vi.hoisted(() => ({
   search: vi.fn(),
   orphans: vi.fn(),
   companions: vi.fn(),
+  writeBackPreview: vi.fn(),
+  writeBackStart: vi.fn(),
 }));
 vi.mock('@tauri-apps/api/core', () => ({
   Channel: class {
@@ -40,6 +42,8 @@ vi.mock('../generated/file-manager-api', async (importOriginal) => ({
   searchPhotos: (...args: unknown[]) => requests.search(...args),
   getPhotoOrphans: (...args: unknown[]) => requests.orphans(...args),
   getOperationCompanions: (...args: unknown[]) => requests.companions(...args),
+  previewPhotoWriteBack: (...args: unknown[]) => requests.writeBackPreview(...args),
+  startPhotoWriteBack: (...args: unknown[]) => requests.writeBackStart(...args),
 }));
 
 import { HttpFileManagerClient } from './http-file-manager-client';
@@ -166,6 +170,48 @@ describe('photo client parity', () => {
     ]);
     const mock = await new MockFileManagerClient({ latencyMs: 0 }).getPhotoOrphans(root);
     expect(mock.total).toBe(mock.orphans.length);
+  });
+
+  it('previews and starts a write-back with the same request on both adapters (task 0428)', async () => {
+    const photo: Location = { providerId: 'local', uri: 'file:///photos/a.jpg' };
+    const options = {
+      target: 'sidecar',
+      includeGeneratedTags: true,
+      sidecarNaming: 'photoNameXmp',
+      acceptEmbeddedWarning: false,
+    } as const;
+    const preview = { photos: [] };
+    requests.writeBackPreview.mockResolvedValue(ok(200, preview));
+    tauriInvoke.mockResolvedValue(preview);
+    expect(await new HttpFileManagerClient().previewPhotoWriteBack([photo], options)).toEqual(
+      preview,
+    );
+    expect(await new TauriFileManagerClient().previewPhotoWriteBack([photo], options)).toEqual(
+      preview,
+    );
+    expect(requests.writeBackPreview.mock.calls[0]?.[0]).toEqual({ photos: [photo], options });
+    expect(tauriInvoke.mock.calls.at(-1)?.slice(0, 2)).toEqual([
+      'preview_photo_write_back',
+      { request: { photos: [photo], options } },
+    ]);
+
+    requests.writeBackStart.mockResolvedValue(ok(201, { leftOut: [] }));
+    tauriInvoke.mockResolvedValue({ leftOut: [] });
+    expect(await new HttpFileManagerClient().startPhotoWriteBack([photo], options)).toEqual({
+      leftOut: [],
+    });
+    expect(await new TauriFileManagerClient().startPhotoWriteBack([photo], options)).toEqual({
+      leftOut: [],
+    });
+    expect(tauriInvoke.mock.calls.at(-1)?.[0]).toBe('start_photo_write_back');
+
+    const mock = new MockFileManagerClient({ latencyMs: 0 });
+    const started = await mock.startPhotoWriteBack([photo], options);
+    expect(started.operation?.kind).toBe('writeBackPhotoAnnotations');
+    const raw: Location = { providerId: 'local', uri: 'file:///photos/r.cr2' };
+    const refused = await mock.startPhotoWriteBack([raw], { ...options, target: 'embedded' });
+    expect(refused.operation).toBeUndefined();
+    expect(refused.leftOut[0]?.refusal).toBe('rawNotEmbeddable');
   });
 
   it('asks which companions follow a delete on both adapters and the mock', async () => {

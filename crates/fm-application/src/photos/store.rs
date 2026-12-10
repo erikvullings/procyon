@@ -37,7 +37,7 @@ use super::model::{
 /// Directory of the annotation index below the semantic-data root.
 pub const PHOTO_INDEX_DIRECTORY: &str = "photos";
 const DATABASE_FILE: &str = "annotations.sqlite";
-const SCHEMA_VERSION: i64 = 7;
+const SCHEMA_VERSION: i64 = 8;
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Why the annotation index failed.
@@ -976,6 +976,7 @@ impl PhotoAnnotationStore {
                 "photo_times",
                 "photo_interest",
                 "faces",
+                "written_fields",
             ] {
                 tx.execute(
                     &format!("UPDATE {table} SET location = ?2 WHERE location = ?1"),
@@ -999,6 +1000,89 @@ impl PhotoAnnotationStore {
         delete_orphans_under(&tx, &from.uri)?;
         tx.commit()?;
         Ok(relocated)
+    }
+
+    /// The sidecar the index last saw next to a photo, if any (task 0428).
+    ///
+    /// # Errors
+    ///
+    /// Database failures or a corrupt stored location.
+    pub fn sidecar_location(&self, photo: &Location) -> Result<Option<Location>, PhotoStoreError> {
+        let uri: Option<Option<String>> = self
+            .connection()
+            .query_row(
+                "SELECT sidecar_location FROM photos WHERE location = ?1",
+                [&photo.uri],
+                |row| row.get(0),
+            )
+            .optional()?;
+        uri.flatten()
+            .map(|uri| {
+                Location::parse(&uri)
+                    .map_err(|_| PhotoStoreError::Corrupt(format!("location {uri}")))
+            })
+            .transpose()
+    }
+
+    /// Records that `fields` of a photo were written to `target`, and brings the stored change
+    /// key up to date with what the write produced, so the next scan sees the written file as
+    /// the one the index already knows rather than as a change (task 0428). Stored values and
+    /// finished stages stay: a write-back is not a change of the photo.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn record_written(
+        &self,
+        photo: &Location,
+        key: &PhotoChangeKey,
+        sidecar: Option<&Location>,
+        fields: &[PhotoField],
+        target: &str,
+        at_ms: i64,
+    ) -> Result<(), PhotoStoreError> {
+        let mut connection = self.connection();
+        let tx = connection.transaction()?;
+        let known: bool = tx
+            .query_row(
+                "SELECT 1 FROM photos WHERE location = ?1",
+                [&photo.uri],
+                |_| Ok(true),
+            )
+            .optional()?
+            .unwrap_or(false);
+        if !known {
+            return Ok(());
+        }
+        update_keys(&tx, photo, key, sidecar)?;
+        for field in fields {
+            tx.execute(
+                "INSERT OR REPLACE INTO written_fields(location, kind, target, written_ms)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![photo.uri, field.as_str(), target, at_ms],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// The fields an earlier write-back wrote for a photo, as `(field kind, target)`.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn written_fields(
+        &self,
+        photo: &Location,
+    ) -> Result<Vec<(String, String)>, PhotoStoreError> {
+        let connection = self.connection();
+        let mut statement = connection.prepare(
+            "SELECT kind, target FROM written_fields WHERE location = ?1 ORDER BY kind, target",
+        )?;
+        let rows = statement
+            .query_map([&photo.uri], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        Ok(rows)
     }
 
     /// The sidecars of photos of `folder` (not of its subfolders) that are not in `keep`: the
@@ -1731,6 +1815,7 @@ fn migrate(connection: &Connection) -> Result<(), PhotoStoreError> {
         migrate_to_texts,
         migrate_to_generated,
         super::faces::store::migrate_to_faces,
+        migrate_to_written,
     ];
     let done = usize::try_from(version).unwrap_or(0);
     for step in steps.iter().skip(done) {
@@ -1867,6 +1952,23 @@ fn migrate_to_orphans(connection: &Connection) -> Result<(), PhotoStoreError> {
          );
          CREATE INDEX orphan_sidecars_by_folder ON orphan_sidecars(folder);
          PRAGMA user_version = 4;
+         COMMIT;",
+    )?;
+    Ok(())
+}
+
+/// Version 8: which fields were written back to a sidecar or file (task 0428).
+fn migrate_to_written(connection: &Connection) -> Result<(), PhotoStoreError> {
+    connection.execute_batch(
+        "BEGIN;
+         CREATE TABLE written_fields(
+           location TEXT NOT NULL REFERENCES photos(location) ON DELETE CASCADE,
+           kind TEXT NOT NULL,
+           target TEXT NOT NULL,
+           written_ms INTEGER NOT NULL,
+           PRIMARY KEY(location, kind, target)
+         );
+         PRAGMA user_version = 8;
          COMMIT;",
     )?;
     Ok(())
@@ -2301,7 +2403,7 @@ mod tests {
             connection
                 .execute_batch(
                     "DROP TABLE pending_face_deletes; DROP TABLE faces; DROP TABLE face_clusters; DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_times; DROP TABLE photo_interest; DROP TABLE stage_fingerprints; DROP TABLE photo_vectors; DROP TABLE pending_vector_deletes;
-                     DROP TABLE delta_folders; DROP TABLE delta_roots; DROP TABLE stage_history; DROP TABLE orphan_sidecars; DROP TABLE photo_texts;
+                     DROP TABLE delta_folders; DROP TABLE delta_roots; DROP TABLE stage_history; DROP TABLE orphan_sidecars; DROP TABLE photo_texts; DROP TABLE written_fields;
                      PRAGMA user_version = 1;",
                 )
                 .unwrap();
@@ -2328,7 +2430,7 @@ mod tests {
             connection
                 .execute_batch(
                     "DROP TABLE pending_face_deletes; DROP TABLE faces; DROP TABLE face_clusters; DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_times;
-                     DROP TABLE photo_interest; DROP TABLE stage_fingerprints; PRAGMA user_version = 5;",
+                     DROP TABLE photo_interest; DROP TABLE stage_fingerprints; DROP TABLE written_fields; PRAGMA user_version = 5;",
                 )
                 .unwrap();
         }
@@ -2564,7 +2666,7 @@ mod tests {
             let connection = Connection::open(store.path()).unwrap();
             connection
                 .execute_batch(
-                    "DROP TABLE pending_face_deletes; DROP TABLE faces; DROP TABLE face_clusters; DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_times; DROP TABLE photo_interest; DROP TABLE stage_fingerprints; DROP TABLE delta_folders; DROP TABLE delta_roots; DROP TABLE stage_history; DROP TABLE orphan_sidecars; DROP TABLE photo_texts;
+                    "DROP TABLE pending_face_deletes; DROP TABLE faces; DROP TABLE face_clusters; DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_times; DROP TABLE photo_interest; DROP TABLE stage_fingerprints; DROP TABLE delta_folders; DROP TABLE delta_roots; DROP TABLE stage_history; DROP TABLE orphan_sidecars; DROP TABLE photo_texts; DROP TABLE written_fields;
                      PRAGMA user_version = 2;",
                 )
                 .unwrap();
@@ -2830,7 +2932,7 @@ mod tests {
             let connection = Connection::open(store.path()).unwrap();
             connection
                 .execute_batch(
-                    "DROP TABLE pending_face_deletes; DROP TABLE faces; DROP TABLE face_clusters; DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_times; DROP TABLE photo_interest; DROP TABLE stage_fingerprints; DROP TABLE orphan_sidecars; DROP TABLE photo_texts; PRAGMA user_version = 3;",
+                    "DROP TABLE pending_face_deletes; DROP TABLE faces; DROP TABLE face_clusters; DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_times; DROP TABLE photo_interest; DROP TABLE stage_fingerprints; DROP TABLE orphan_sidecars; DROP TABLE photo_texts; DROP TABLE written_fields; PRAGMA user_version = 3;",
                 )
                 .unwrap();
         }

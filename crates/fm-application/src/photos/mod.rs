@@ -17,6 +17,8 @@ pub(crate) mod stage;
 pub(crate) mod store;
 pub(crate) mod tags;
 pub(crate) mod vectors;
+pub(crate) mod write_back;
+pub(crate) mod write_back_executor;
 
 #[cfg(test)]
 mod caption_tests;
@@ -24,3 +26,5 @@ mod caption_tests;
 mod tag_tests;
 #[cfg(test)]
 pub(crate) mod test_support;
+#[cfg(test)]
+mod write_back_tests;

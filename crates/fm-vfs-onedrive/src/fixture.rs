@@ -114,6 +114,8 @@ struct Store {
     /// Serve the delta feed newest change first, so children arrive before their folders and
     /// deletions before earlier additions (task 0425: consumers must not rely on order).
     delta_reversed: bool,
+    /// The `driveType` `GET /me/drive` answers (task 0428); `personal` unless a test changes it.
+    drive_type: Option<String>,
 }
 
 impl Store {
@@ -449,6 +451,24 @@ impl GraphFixture {
             .await
             .expired_delta_cursors
             .insert(cursor.to_owned());
+    }
+
+    /// Sets the `driveType` of the drive (`personal`, `business`) (task 0428).
+    pub async fn set_drive_type(&self, drive_type: &str) {
+        self.store.lock().await.drive_type = Some(drive_type.to_owned());
+    }
+
+    /// The `description` property of the item at `path`, as a `PATCH` set it (task 0428).
+    pub async fn description_of(&self, path: &str) -> Option<String> {
+        let store = self.store.lock().await;
+        store
+            .items
+            .get(path)?
+            .facets
+            .as_ref()?
+            .get("description")?
+            .as_str()
+            .map(str::to_owned)
     }
 
     /// Forces the *next* cursor-bearing delta request - whatever its
@@ -799,6 +819,13 @@ fn route_graph(
     store: &mut Store,
     addrs: Addrs,
 ) -> FixtureResponse {
+    if method == "GET" && path == "/v1.0/me/drive" {
+        let drive_type = store.drive_type.as_deref().unwrap_or("personal");
+        return FixtureResponse::json(
+            200,
+            serde_json::json!({ "id": "graph-drive", "driveType": drive_type }),
+        );
+    }
     if let Some((item_id, suffix)) = extract_item_id(path) {
         return route_by_item_id(method, &item_id, &suffix, query, body, store, addrs);
     }
@@ -1107,6 +1134,17 @@ fn patch_item(
     }
     let version = store.bump_version();
     let mut updated = current.clone();
+    if let Some(description) = json.get("description").and_then(|value| value.as_str()) {
+        let mut facets = match updated.facets.take() {
+            Some(serde_json::Value::Object(facets)) => facets,
+            _ => serde_json::Map::new(),
+        };
+        facets.insert(
+            "description".to_owned(),
+            serde_json::Value::String(description.to_owned()),
+        );
+        updated.facets = Some(serde_json::Value::Object(facets));
+    }
     updated.name = new_name;
     updated.parent_key = Some(new_parent_key);
     updated.path_key = new_path_key.clone();

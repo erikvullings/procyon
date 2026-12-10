@@ -781,6 +781,7 @@ export const de = {
     kindDelete: 'Löschen',
     kindUndo: 'Rückgängig machen',
     kindEditImageMetadata: 'Bildmetadaten bearbeiten',
+    kindWriteBackPhotoAnnotations: 'Fotobeschreibungen schreiben',
     kindChangeAttributes: 'Attribute ändern',
     kindSplitFile: 'Datei teilen',
     kindCombineFiles: 'Dateien zusammenfügen',

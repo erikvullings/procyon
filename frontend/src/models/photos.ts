@@ -8,10 +8,21 @@ import type { PhotoJobProgressDto } from '../api/generated/models/photoJobProgre
 import type { PhotoOrphansPageDto } from '../api/generated/models/photoOrphansPageDto';
 import type { PhotoRecordDto } from '../api/generated/models/photoRecordDto';
 import type { PhotoSearchHitDto } from '../api/generated/models/photoSearchHitDto';
+import type { PhotoSidecarNamingDto } from '../api/generated/models/photoSidecarNamingDto';
 import type { PhotoSourcedTextDto } from '../api/generated/models/photoSourcedTextDto';
 import type { PhotoTagOriginDto } from '../api/generated/models/photoTagOriginDto';
 import type { PhotoUnavailableStageDto } from '../api/generated/models/photoUnavailableStageDto';
+import type { PhotoWriteBackFieldDto } from '../api/generated/models/photoWriteBackFieldDto';
+import type { PhotoWriteBackFieldKindDto } from '../api/generated/models/photoWriteBackFieldKindDto';
+import type { PhotoWriteBackOptionsDto } from '../api/generated/models/photoWriteBackOptionsDto';
+import type { PhotoWriteBackPhotoDto } from '../api/generated/models/photoWriteBackPhotoDto';
+import type { PhotoWriteBackPreviewDto } from '../api/generated/models/photoWriteBackPreviewDto';
+import type { PhotoWriteBackRefusalDto } from '../api/generated/models/photoWriteBackRefusalDto';
+import type { PhotoWriteBackStatusDto } from '../api/generated/models/photoWriteBackStatusDto';
+import type { PhotoWriteBackTargetDto } from '../api/generated/models/photoWriteBackTargetDto';
+import type { PhotoWriteBackWarningDto } from '../api/generated/models/photoWriteBackWarningDto';
 import type { Location } from './location';
+import type { Operation } from './operation';
 
 /** Photo annotation job and index types (task 0425). */
 export type PhotoEstimate = PhotoEstimateDto;
@@ -51,4 +62,26 @@ export type SearchHit = { readonly kind: 'document'; readonly evidenceId: string
 
 export function photoHitFromDto(dto: PhotoSearchHitDto): PhotoHit {
   return { kind: 'photo', location: dto.location, score: dto.score };
+}
+
+/** Opt-in write-back of annotations to sidecars or files (task 0428). */
+export type PhotoWriteBackOptions = PhotoWriteBackOptionsDto;
+export type PhotoWriteBackTarget = PhotoWriteBackTargetDto;
+export type PhotoSidecarNaming = PhotoSidecarNamingDto;
+export type PhotoWriteBackField = PhotoWriteBackFieldDto;
+export type PhotoWriteBackFieldKind = PhotoWriteBackFieldKindDto;
+export type PhotoWriteBackPhoto = PhotoWriteBackPhotoDto;
+export type PhotoWriteBackPreview = PhotoWriteBackPreviewDto;
+export type PhotoWriteBackStatus = PhotoWriteBackStatusDto;
+export type PhotoWriteBackRefusal = PhotoWriteBackRefusalDto;
+export type PhotoWriteBackWarning = PhotoWriteBackWarningDto;
+
+/**
+ * A started write-back: a normal operation of kind `writeBackPhotoAnnotations` (progress, cancel
+ * and undo use the operations API), and the photos left out of it with the reason. No `operation`
+ * when no photo had anything to write.
+ */
+export interface StartPhotoWriteBackResult {
+  readonly operation?: Operation;
+  readonly leftOut: readonly PhotoWriteBackPhoto[];
 }

@@ -126,6 +126,7 @@ fn copy_request(source: Location, destination_directory: Location) -> StartOpera
         initial_content: None,
         skip_space_check: false,
         image_metadata_edit: None,
+        photo_write_back: None,
         attribute_change: None,
         split_file: None,
         geo_transform: None,

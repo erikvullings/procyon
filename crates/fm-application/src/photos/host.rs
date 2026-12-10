@@ -2,6 +2,7 @@
 //!
 //! `FileManagerService` only delegates here, so the HTTP and Tauri hosts share one behaviour.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use fm_domain::Location;
@@ -142,6 +143,50 @@ impl PhotoCapability {
             });
         if let Err(error) = self.store.mark_interest(photos, now) {
             tracing::warn!(%error, "could not record interest in photos");
+        }
+    }
+
+    /// What a write-back would add where, per photo, without writing anything (task 0428).
+    pub(crate) async fn write_back_preview(
+        &self,
+        request: fm_transport_dto::PhotoWriteBackRequestDto,
+    ) -> Result<fm_transport_dto::PhotoWriteBackPreviewDto, ApplicationError> {
+        self.write_back_planner()
+            .preview(request, &tokio_util::sync::CancellationToken::new())
+            .await
+            .map(super::write_back::preview_dto)
+    }
+
+    /// Plans a write-back: the operation request for the photos that have something to write,
+    /// and the photos left out (with the reason).
+    pub(crate) async fn write_back_request(
+        &self,
+        request: fm_transport_dto::PhotoWriteBackRequestDto,
+    ) -> Result<
+        (
+            Option<fm_transport_dto::StartOperationRequestDto>,
+            Vec<fm_transport_dto::PhotoWriteBackPhotoDto>,
+        ),
+        ApplicationError,
+    > {
+        let options = request.options.clone();
+        let planned = self
+            .write_back_planner()
+            .preview(request, &tokio_util::sync::CancellationToken::new())
+            .await?;
+        let operation = super::write_back::WriteBackPlanner::operation_request(&planned, &options);
+        let left_out = planned
+            .into_iter()
+            .filter(|planned| planned.item.is_none())
+            .map(|planned| planned.photo)
+            .collect();
+        Ok((operation, left_out))
+    }
+
+    fn write_back_planner(&self) -> super::write_back::WriteBackPlanner {
+        super::write_back::WriteBackPlanner {
+            providers: Arc::clone(&self.providers),
+            store: Arc::clone(&self.store),
         }
     }
 

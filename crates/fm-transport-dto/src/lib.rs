@@ -43,6 +43,7 @@ pub mod metadata_tokens;
 pub mod music_duplicates;
 pub mod notes;
 pub mod operation;
+pub mod photo_write_back;
 pub mod photos;
 pub mod plugin;
 pub mod rag;
@@ -276,6 +277,14 @@ pub use operation::{
     OperationPageDto, OperationProgressDto, OperationStateDto, OperationUndoDto,
     OperationVerificationDto, ResolveLinkTargetRequestDto, ResolveOperationConflictRequestDto,
     StartOperationRequestDto, SymlinkPolicyDto, TransferConflictsDto, TransferConflictsRequestDto,
+};
+pub use photo_write_back::{
+    PhotoSidecarNamingDto, PhotoWriteBackAdditionsDto, PhotoWriteBackFieldDto,
+    PhotoWriteBackFieldKindDto, PhotoWriteBackItemDto, PhotoWriteBackOperationDto,
+    PhotoWriteBackOptionsDto, PhotoWriteBackPhotoDto, PhotoWriteBackPreviewDto,
+    PhotoWriteBackRefusalDto, PhotoWriteBackRegionDto, PhotoWriteBackRequestDto,
+    PhotoWriteBackStatusDto, PhotoWriteBackTargetDto, PhotoWriteBackWarningDto,
+    StartPhotoWriteBackResponseDto,
 };
 pub use photos::{
     PhotoCaptionResetRequestDto, PhotoCaptionResetResponseDto, PhotoDescriptionOriginDto,

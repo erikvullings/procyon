@@ -317,6 +317,37 @@ impl PhotoAnnotationStore {
             .collect()
     }
 
+    /// The faces of a photo that sit in a cluster the person named, with that name: the only
+    /// face names that are person-confirmed (task 0428). Rejected faces are left out.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn named_faces_of(
+        &self,
+        photo: &Location,
+    ) -> Result<Vec<(FaceRecord, String)>, PhotoStoreError> {
+        let named: std::collections::HashMap<String, String> = {
+            let connection = self.connection();
+            let mut statement = connection.prepare(
+                "SELECT f.face_id, c.name FROM faces f
+                 JOIN face_clusters c ON c.cluster_id = f.cluster_id
+                 WHERE f.location = ?1 AND f.rejected = 0 AND c.name IS NOT NULL",
+            )?;
+            statement
+                .query_map([&photo.uri], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect::<Result<_, _>>()?
+        };
+        Ok(self
+            .faces_of(photo)?
+            .into_iter()
+            .filter_map(|face| {
+                let name = named.get(&face.face_id)?.clone();
+                Some((face, name))
+            })
+            .collect())
+    }
+
     /// One face by its opaque id.
     ///
     /// # Errors

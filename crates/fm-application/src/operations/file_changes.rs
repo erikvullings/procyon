@@ -20,6 +20,27 @@ pub(crate) enum FileChange {
     /// The entry that was at `from` is now at `to`, same content. For a folder it covers
     /// everything below it.
     Relocated { from: Location, to: Location },
+    /// Annotations were written to the photo's sidecar or file (task 0428): the change keys the
+    /// listing now has, and the fields written, so an index can take them over instead of
+    /// seeing a foreign change.
+    AnnotationsWritten(AnnotationsWritten),
+}
+
+/// What a photo annotation write-back produced (see [`FileChange::AnnotationsWritten`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AnnotationsWritten {
+    /// The photo.
+    pub(crate) photo: Location,
+    /// The photo's change key after the write.
+    pub(crate) photo_key: String,
+    /// The sidecar found next to the photo after the write.
+    pub(crate) sidecar: Option<Location>,
+    /// The sidecar's change key after the write.
+    pub(crate) sidecar_key: Option<String>,
+    /// The fields written, by index field name.
+    pub(crate) fields: Vec<String>,
+    /// Where they were written (`sidecar`, `embedded`, `providerDescription`).
+    pub(crate) target: String,
 }
 
 /// Receives the changes of completed operations.
