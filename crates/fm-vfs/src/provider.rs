@@ -196,6 +196,15 @@ pub trait FileSystemProvider: Send + Sync {
         })
     }
 
+    /// Whether reading `location` would first download it: a cloud placeholder such as an iCloud
+    /// Drive, OneDrive Files On-Demand or Dropbox online-only file. Work the user did not ask for
+    /// (thumbnails, metadata columns, indexing) skips these; an explicit open still reads, and the
+    /// operating system downloads the file. Providers without placeholders keep the default.
+    async fn is_online_only(&self, location: &Location) -> bool {
+        let _ = location;
+        false
+    }
+
     /// Opens an entry as a streaming reader.
     async fn open_read(
         &self,

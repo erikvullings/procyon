@@ -2499,6 +2499,7 @@ export const en = {
     reasonGitIgnored: '.gitignore matches',
     reasonUnsupportedMime: 'Unsupported MIME type',
     reasonOversized: 'Over-size files',
+    reasonOnlineOnly: 'Only in the cloud',
     reasonOverBudget: 'Over budget',
     reasonSymlinkOutside: 'Symlink outside root',
     reasonExplicitlyExcluded: 'Explicit exclusion',

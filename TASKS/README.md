@@ -685,3 +685,23 @@ against Pi and OpenCode in mind). Agent track first: it makes the harness measur
 - [x] 0419 One call path per client adapter *(frontend, high — `compose-clients`, `http-call` (`expectStatus`), abortable Tauri invoke; mock adapter 1,756 → 197 lines; needs 0418)*
 - [x] 0420 Move the shell's UI state into the store *(frontend, high — overlays, capabilities, requests, environment, panels, ui and workspace slices; controllers read one `state()` snapshot; per-tab directory caches stay local by design; needs 0290)*
 - [x] 0421 Split AppShell: directory view model, window host, dialog host *(frontend, medium — app-shell.ts 6,248 → 4,739 lines; backend-event, window activity, workspace sync and terminal bridge extracted with direct tests; needs 0418, 0420)*
+
+## 2026-12 competitor review: Sumatra File Manager, Arke, rustyfiles
+
+Gaps found by comparing with three file managers (2026-12-09). Numbers 0440–0459 reserved for
+this block.
+
+- [ ] 0440 Published performance benchmarks against Finder and Explorer *(cross-cutting, high — end-to-end numbers for big folders, memory, trash, copy and search; fix the worst gap; needs 0065)*
+- [ ] 0441 Own whole-disk name index *(backend, high — NTFS MFT + USN journal, bulk walk + FSEvents; covers what Spotlight and Windows Search skip; needs 0166)*
+- [ ] 0442 Default file manager and "Show in folder" takeover *(desktop, medium — opt-in Win+E, folder handler, reveal requests, single instance, a restore path; needs 0060)*
+- [ ] 0443 Copy engine: small-file parallelism, speed cap, keep awake, Dock/taskbar progress *(backend, medium — needs 0303)*
+- [x] 0444 Background work never downloads cloud placeholders *(backend, high — `is_online_only` on the provider; thumbnails and semantic indexing skip iCloud/OneDrive placeholders)*
+- [ ] 0445 Cloud placeholder badge, download action and remaining background readers *(cross-cutting, medium — needs 0444)*
+- [ ] 0446 Offline network shares fail fast and show the last known listing *(backend, medium — needs 0102)*
+- [ ] 0447 Read-only control API for launchers and scripts *(desktop, low — state/open/run/search over a local channel; never changes files; needs 0442)*
+- [ ] 0448 Split and multi-volume archives *(backend, medium — `.7z.001`, `.zip` + `.z01`, `.part1.rar`; needs 0076)*
+- [ ] 0449 Command-palette prefix modes *(frontend, low — `>` `@` `#` `$` `=` `?` `:` `!`; needs 0051)*
+- [ ] 0450 Justified Photos view *(frontend, low — rows at each picture's aspect ratio, virtualised; needs 0134)*
+- [ ] 0451 "What Procyon won't do" and privacy page *(docs, low — every network connection, derived from the code)*
+- [ ] 0452 Ports in use, with the owning process and a stop action *(cross-cutting, medium — needs 0058)*
+- [ ] 0453 Local-network transfer between Procyon instances *(cross-cutting, medium — pairing code, encrypted, resumable, as a VFS destination; needs 0303)*

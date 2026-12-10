@@ -2123,6 +2123,7 @@ export const pl = {
     reasonGitIgnored: 'Dopasowania .gitignore',
     reasonUnsupportedMime: 'Nieobsługiwany typ MIME',
     reasonOversized: 'Zbyt duże pliki',
+    reasonOnlineOnly: 'Tylko w chmurze',
     reasonOverBudget: 'Przekroczony budżet',
     reasonSymlinkOutside: 'Dowiązanie symboliczne poza folderem głównym',
     reasonExplicitlyExcluded: 'Jawne wykluczenie',

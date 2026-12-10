@@ -2141,6 +2141,7 @@ export const fr = {
     reasonGitIgnored: 'Correspondances .gitignore',
     reasonUnsupportedMime: 'Type MIME non pris en charge',
     reasonOversized: 'Fichiers trop volumineux',
+    reasonOnlineOnly: 'Uniquement dans le cloud',
     reasonOverBudget: 'Budget dépassé',
     reasonSymlinkOutside: 'Lien symbolique hors de la racine',
     reasonExplicitlyExcluded: 'Exclusion explicite',

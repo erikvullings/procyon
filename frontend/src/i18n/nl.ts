@@ -2539,6 +2539,7 @@ export const nl = {
     reasonGitIgnored: '.gitignore-overeenkomsten',
     reasonUnsupportedMime: 'Niet-ondersteund MIME-type',
     reasonOversized: 'Te grote bestanden',
+    reasonOnlineOnly: 'Alleen in de cloud',
     reasonOverBudget: 'Boven limiet',
     reasonSymlinkOutside: 'Symbolische koppeling buiten hoofdmap',
     reasonExplicitlyExcluded: 'Expliciete uitsluiting',

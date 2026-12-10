@@ -2133,6 +2133,7 @@ export const es = {
     reasonGitIgnored: 'Coincidencias de .gitignore',
     reasonUnsupportedMime: 'Tipo MIME no compatible',
     reasonOversized: 'Archivos demasiado grandes',
+    reasonOnlineOnly: 'Solo en la nube',
     reasonOverBudget: 'Presupuesto superado',
     reasonSymlinkOutside: 'Enlace simbólico fuera de la raíz',
     reasonExplicitlyExcluded: 'Exclusión explícita',

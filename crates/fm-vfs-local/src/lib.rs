@@ -14,6 +14,7 @@ pub mod bulk_listing;
 mod filing;
 #[cfg(windows)]
 mod junction;
+mod online_only;
 mod remove_tree;
 #[cfg(any(target_os = "linux", target_vendor = "apple", windows))]
 pub use filing::{open_for_filing, rename_for_filing};
@@ -215,6 +216,15 @@ impl FileSystemProvider for LocalFileSystemProvider {
             .to_native_path()
             .map_err(|_| invalid_location(&entry.location))?;
         summarize_path(&path, &entry.location).await
+    }
+
+    async fn is_online_only(&self, location: &Location) -> bool {
+        let Ok(path) = location.to_native_path() else {
+            return false;
+        };
+        tokio::fs::symlink_metadata(path)
+            .await
+            .is_ok_and(|metadata| online_only::is_online_only(&metadata))
     }
 
     async fn file_size(

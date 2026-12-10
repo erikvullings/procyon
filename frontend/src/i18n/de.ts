@@ -2157,6 +2157,7 @@ export const de = {
     reasonGitIgnored: '.gitignore-Treffer',
     reasonUnsupportedMime: 'Nicht unterstützter MIME-Typ',
     reasonOversized: 'Zu große Dateien',
+    reasonOnlineOnly: 'Nur in der Cloud',
     reasonOverBudget: 'Budget überschritten',
     reasonSymlinkOutside: 'Symlink außerhalb des Stammordners',
     reasonExplicitlyExcluded: 'Ausdrücklich ausgeschlossen',

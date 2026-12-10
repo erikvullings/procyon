@@ -4255,3 +4255,159 @@ async fn corpus_theme_export_is_scoped_to_the_chosen_roots_and_written_through_t
     assert!(service.export_corpus_themes(&HOST, empty).await.is_err());
     assert_eq!(themes.scopes.lock().unwrap().len(), calls_before);
 }
+
+/// The local filesystem where every file is a cloud placeholder whose contents were never
+/// downloaded (iCloud Drive, OneDrive Files On-Demand). It counts reads, each of which would
+/// download a real placeholder.
+struct CloudPlaceholders {
+    inner: fm_vfs_local::LocalFileSystemProvider,
+    reads: AtomicUsize,
+}
+
+#[async_trait]
+impl fm_vfs::FileSystemProvider for CloudPlaceholders {
+    fn id(&self) -> fm_domain::ProviderId {
+        self.inner.id()
+    }
+    fn schemes(&self) -> &'static [&'static str] {
+        self.inner.schemes()
+    }
+    fn validate_location(&self, location: &Location) -> Result<(), fm_vfs::VfsError> {
+        self.inner.validate_location(location)
+    }
+    fn capabilities(&self) -> fm_vfs::ProviderCapabilities {
+        self.inner.capabilities()
+    }
+    async fn list(
+        &self,
+        location: &Location,
+        options: fm_vfs::ListOptions,
+        cancellation: CancellationToken,
+    ) -> Result<fm_vfs::DirectoryPage, fm_vfs::VfsError> {
+        self.inner.list(location, options, cancellation).await
+    }
+    async fn metadata(
+        &self,
+        entry: &fm_vfs::EntryRef,
+        cancellation: CancellationToken,
+    ) -> Result<fm_domain::EntryMetadata, fm_vfs::VfsError> {
+        self.inner.metadata(entry, cancellation).await
+    }
+    async fn inspect(
+        &self,
+        entry: &fm_vfs::EntryRef,
+        cancellation: CancellationToken,
+    ) -> Result<fm_domain::EntrySummary, fm_vfs::VfsError> {
+        self.inner.inspect(entry, cancellation).await
+    }
+    async fn create_directory(
+        &self,
+        location: &Location,
+        name: &str,
+        cancellation: CancellationToken,
+    ) -> Result<fm_vfs::EntryRef, fm_vfs::VfsError> {
+        self.inner
+            .create_directory(location, name, cancellation)
+            .await
+    }
+    async fn rename(
+        &self,
+        source: &fm_vfs::EntryRef,
+        destination: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<fm_vfs::EntryRef, fm_vfs::VfsError> {
+        self.inner.rename(source, destination, cancellation).await
+    }
+    async fn remove(
+        &self,
+        entry: &fm_vfs::EntryRef,
+        options: fm_vfs::RemoveOptions,
+        cancellation: CancellationToken,
+    ) -> Result<(), fm_vfs::VfsError> {
+        self.inner.remove(entry, options, cancellation).await
+    }
+    async fn is_online_only(&self, location: &Location) -> bool {
+        location.to_native_path().is_ok_and(|path| path.is_file())
+    }
+    async fn open_read(
+        &self,
+        entry: &fm_vfs::EntryRef,
+        cancellation: CancellationToken,
+    ) -> Result<fm_vfs::ProviderReadStream, fm_vfs::VfsError> {
+        self.reads.fetch_add(1, Ordering::SeqCst);
+        self.inner.open_read(entry, cancellation).await
+    }
+    async fn open_write(
+        &self,
+        destination: &Location,
+        options: fm_vfs::WriteOptions,
+        cancellation: CancellationToken,
+    ) -> Result<fm_vfs::ProviderWriteStream, fm_vfs::VfsError> {
+        self.inner
+            .open_write(destination, options, cancellation)
+            .await
+    }
+    async fn watch(
+        &self,
+        location: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<fm_vfs::ProviderChangeStream, fm_vfs::VfsError> {
+        self.inner.watch(location, cancellation).await
+    }
+}
+
+#[tokio::test]
+async fn files_that_are_only_in_the_cloud_are_skipped_not_downloaded() {
+    let root = project_temp_dir("cloud-only-root-");
+    std::fs::write(
+        root.path().join("notes.txt"),
+        "semantic notes kept in iCloud",
+    )
+    .unwrap();
+    std::fs::write(root.path().join("report.md"), "# Report kept in OneDrive").unwrap();
+    let state = project_temp_dir("cloud-only-state-");
+    let workspace_id = WorkspaceId::from(Uuid::from_u128(0x1950));
+    let library = Arc::new(library(&state));
+    let root_id = enrol(
+        &library,
+        workspace_id,
+        Location::from_native_path(root.path()).unwrap(),
+    );
+    let placeholders = Arc::new(CloudPlaceholders {
+        inner: fm_vfs_local::LocalFileSystemProvider::new(),
+        reads: AtomicUsize::new(0),
+    });
+    let mut providers = fm_vfs::ProviderRegistry::new();
+    providers.register(placeholders.clone());
+    let indexing = fm_application::semantic_indexing::SemanticIndexingService::new(
+        providers,
+        fm_events::EventBus::default(),
+    );
+    indexing.set_semantic(fm_application::semantic::SemanticService::new(Arc::new(
+        FakeSemanticCapability::new(),
+    )));
+    indexing.set_all_workspaces(vec![workspace_id]);
+
+    let report = indexing
+        .reconcile(library, &HOST, root_id, CancellationToken::new())
+        .await
+        .unwrap();
+
+    assert_eq!(
+        placeholders.reads.load(Ordering::SeqCst),
+        0,
+        "nothing was downloaded"
+    );
+    assert_eq!(report.observed_files, 0);
+    assert_eq!(report.unreadable_files, 0, "a placeholder is not an error");
+    let skipped = indexing.skipped_files(root_id);
+    let cloud_only = skipped
+        .iter()
+        .find(|(reason, _)| *reason == EligibilityReason::OnlineOnly)
+        .map(|(_, files)| files.len());
+    assert_eq!(
+        cloud_only,
+        Some(2),
+        "skipped as only in the cloud: {skipped:?}"
+    );
+}

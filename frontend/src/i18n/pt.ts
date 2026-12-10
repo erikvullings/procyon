@@ -2135,6 +2135,7 @@ export const pt = {
     reasonGitIgnored: 'Correspondências do .gitignore',
     reasonUnsupportedMime: 'Tipo MIME não suportado',
     reasonOversized: 'Ficheiros demasiado grandes',
+    reasonOnlineOnly: 'Apenas na nuvem',
     reasonOverBudget: 'Orçamento excedido',
     reasonSymlinkOutside: 'Ligação simbólica fora da raiz',
     reasonExplicitlyExcluded: 'Exclusão explícita',

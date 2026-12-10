@@ -2273,16 +2273,26 @@ fn read_archive_entry(
                 .unwrap_or_else(sevenz_rust2::Password::empty);
             let mut reader = sevenz_rust2::ArchiveReader::open(archive_path, password)
                 .map_err(seven_zip_error)?;
-            let entry = reader
-                .archive()
+            let archive = reader.archive();
+            let index = archive
                 .files
                 .iter()
-                .find(|entry| entry.name == inner)
+                .position(|entry| entry.name == inner)
                 .ok_or_else(|| VfsError::NotFound {
                     location: inner.to_owned(),
                 })?;
+            let entry = &archive.files[index];
             check_limits(entry.size, entry.compressed_size, limits)?;
-            reader.read_file(inner).map_err(seven_zip_error)
+            let encrypted = archive.is_file_encrypted(index);
+            reader.read_file(inner).map_err(|error| {
+                // AES-CBC has no key check: a wrong password decrypts to noise, which the
+                // decompressor or the CRC then rejects. Only encrypted names are checked on open.
+                if encrypted && !matches!(error, sevenz_rust2::Error::PasswordRequired) {
+                    VfsError::InvalidCredential
+                } else {
+                    seven_zip_error(error)
+                }
+            })
         }
         ArchiveFormat::Gzip => read_gzip_entry(archive_path, inner, limits),
         ArchiveFormat::Tar(compression) => read_tar_entry(archive_path, inner, limits, compression),

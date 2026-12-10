@@ -126,6 +126,8 @@ function reasonLabel(reason: SemanticEligibilityReason): string {
       return t('semanticLibrary', 'reasonUnsupportedMime');
     case 'oversized':
       return t('semanticLibrary', 'reasonOversized');
+    case 'onlineOnly':
+      return t('semanticLibrary', 'reasonOnlineOnly');
     case 'overBudget':
       return t('semanticLibrary', 'reasonOverBudget');
     case 'symlinkOutsideRoot':
