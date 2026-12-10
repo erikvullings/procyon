@@ -1,6 +1,6 @@
 # 0431 Find photos by where they came from (camera, screenshot, WhatsApp)
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, frontend, semantic
 Depends on: 0425
@@ -133,3 +133,21 @@ without a model or a download:
   the fake Graph; the stage code path is exercised only for local photos. (2) The date filter uses
   the listing's modification time, not EXIF/facet date taken. (3) Thresholds (edge/size/content
   0.30) are unmeasured placeholders. (4) Mark is stored for the source at the time of marking.
+- 2026-12-10 claude (piece B: frontend; Status `done`). **Built.** Third mode "By source" in the
+  Photos panel of the knowledge search pane (`photo-search-panel.ts`; reached via the "Photos"
+  toggle). Controller `photo-source-controller.ts` (filter -> `listPhotosBySource` pages of 100,
+  `selectPhotosBySource` for "Select all messaging photos in this folder" / "Select all matching",
+  `markPhotosMine` + undo, delete hand-off); view `photo-source-view.ts` (source chips, folder =
+  active folder + recursive toggle, date range, include-mine toggle, count + total size summary,
+  selection count + size, truncation alert, virtualised thumbnail grid (`visibleRows`, only rows in
+  view are rendered, loads the next page near the end), per-tile source badge + "Why?" evidence
+  list with rule names mapped to i18n text (`photoSource.r_*`, unknown rule shows its raw name)).
+  Photo record view shows the source with evidence (`record.source`). Delete: the pane's
+  `onDeletePhotos` -> `context.trashPhotos` -> `opsController.trash(locations)`: the normal
+  confirmed recycle-bin job, 0432 companions named in the confirmation; list refreshes after the
+  job is submitted, plus a Refresh button. i18n group `photoSource` in all 8 locales. No folder
+  context action (the panel is the entry point). Tests: `photo-source-view.test.ts` (query from
+  filter, paging offset, select-all with truncation, exact-location delete hand-off + refresh, mark
+  mine hide/undo, virtualisation, evidence text, record view). Deviations: the delete confirmation
+  is the generic one (names photos + sidecars); count and total size are shown in the selection
+  summary beside the button, not inside the dialog. Rule thresholds remain unmeasured (piece A gap).

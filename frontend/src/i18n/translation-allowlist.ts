@@ -11,6 +11,10 @@ export type Allowlisted = 'all' | readonly Locale[];
 /** Dotted `group.key[.pluralForm]` paths mapped to the locales that may keep the English text. */
 export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> = {
   'action.lightbox': 'all',
+  'photoSource.sourceCamera': ['nl'],
+  'photoSource.sourceScreenshot': ['de', 'it'],
+  'photoSource.summary': ['fr'],
+  'photoSource.folder': ['pl'],
   'photoAnnotation.sourceXmp': 'all',
   'photoWriteBack.namingPhotoName': 'all',
   'photoWriteBack.namingStem': 'all',

@@ -419,6 +419,8 @@ export interface PaneContentContext {
   searchThemeSources(sourceIds: readonly string[], subject: string): void;
   openKnowledgeSource(paneId: PaneId, evidence: KnowledgeEvidence): Promise<void>;
   openPhoto(paneId: PaneId, location: Location): void;
+  /** Moves photos to the recycle bin through the confirmed delete flow (task 0431). */
+  trashPhotos(locations: readonly Location[]): Promise<unknown>;
   isKnowledgeSourceOpen(evidence: KnowledgeEvidence): boolean;
   closeEditorTab(paneId: PaneId, tabId: TabId): void;
   /** Actions for paths and URLs in the file edited in `paneId` (task 0271). */
@@ -1515,6 +1517,7 @@ export function createPaneContentBuilder(
                             onOpenSource: (evidence) =>
                               context.openKnowledgeSource(paneId, evidence),
                             onOpenPhoto: (location) => context.openPhoto(paneId, location),
+                            onDeletePhotos: (locations) => context.trashPhotos(locations),
                             isSourceOpen: context.isKnowledgeSourceOpen,
                           });
                         }

@@ -2283,6 +2283,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       }),
     openKnowledgeSource: knowledgeWiring.openKnowledgeSource,
     openPhoto: knowledgeWiring.openPhoto,
+    trashPhotos: (locations) => shellState.opsController.trash(locations),
     isKnowledgeSourceOpen: (evidence) =>
       [...shellState.viewerByTab.values()].some(
         (viewer) =>

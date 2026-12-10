@@ -109,6 +109,8 @@ export interface KnowledgeSearchDialogAttrs {
   readonly onOpenSource?: (evidence: KnowledgeEvidence) => void | Promise<void>;
   /** Opens a photo hit; photo hits are not document evidence. */
   readonly onOpenPhoto?: (location: Location) => void;
+  /** Moves photos to the recycle bin through the normal confirmed delete flow (task 0431). */
+  readonly onDeletePhotos?: (locations: readonly Location[]) => Promise<unknown>;
   readonly isSourceOpen?: (evidence: KnowledgeEvidence) => boolean;
   readonly onConfigureAnswers?: () => void;
 }
@@ -1312,6 +1314,10 @@ export const KnowledgeSearchPane: FactoryComponent<KnowledgeSearchDialogAttrs> =
             ? m(PhotoSearchPanel, {
                 client: attrs.client as PhotosClient & WorkspaceClient,
                 ...(attrs.onOpenPhoto === undefined ? {} : { onOpen: attrs.onOpenPhoto }),
+                currentFolder: attrs.currentFolder,
+                ...(attrs.onDeletePhotos === undefined
+                  ? {}
+                  : { onDeletePhotos: attrs.onDeletePhotos }),
               })
             : undefined,
           photosMode

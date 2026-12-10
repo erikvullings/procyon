@@ -2,6 +2,7 @@ import m, { type FactoryComponent } from 'mithril';
 import type { PhotosClient } from '../../api/client/photos-client';
 import { t } from '../../i18n';
 import type { Location, PhotoRecord, PhotoSourcedText } from '../../models';
+import { evidenceList, sourceLabel } from './photo-source-view';
 
 export interface PhotoRecordViewAttrs {
   readonly record: PhotoRecord;
@@ -105,6 +106,16 @@ export const PhotoRecordView: FactoryComponent<PhotoRecordViewAttrs> = () => ({
                       ),
                 ]
               : undefined,
+          ]),
+      record.source === undefined || record.source === null
+        ? undefined
+        : m('.fm-photo-record__field.fm-photo-record__origin', [
+            m('strong', `${t('photoSource', 'recordSource')}: `),
+            m(`span.fm-photo-source.is-${record.source.source}`, sourceLabel(record.source.source)),
+            record.source.mine
+              ? m('span.fm-photo-record__mine', ` ${t('photoSource', 'mineMark')}`)
+              : undefined,
+            evidenceList(record.source.evidence),
           ]),
       sourcedList(t('photoAnnotation', 'recordTags'), record.tags, (value) =>
         tagTitle(record, value),
