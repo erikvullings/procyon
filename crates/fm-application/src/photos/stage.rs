@@ -48,6 +48,10 @@ pub enum UnavailableReason {
     /// The model is on a remote endpoint the person has not allowed yet, so no photo is sent.
     #[error("the remote model endpoint has no consent for sending photos")]
     RemoteModelNeedsConsent,
+    /// Face recognition is turned on, but the semantic worker has no face models loaded (the
+    /// component is not installed yet, or the worker was not restarted since).
+    #[error("the semantic worker has no face models loaded")]
+    FacesUnavailable,
     /// Any other reason, as English text.
     #[error("{0}")]
     Other(String),
@@ -61,6 +65,7 @@ impl UnavailableReason {
             Self::NeedsGemmaImageLibrary => "needs_gemma_image_library",
             Self::NeedsVisionModel => "needs_vision_model",
             Self::RemoteModelNeedsConsent => "remote_model_needs_consent",
+            Self::FacesUnavailable => "faces_unavailable",
             Self::Other(_) => "other",
         }
     }

@@ -382,8 +382,47 @@ pub enum PhotoVectorOperation {
         /// Label texts; the answer is aligned with this list.
         labels: Vec<String>,
     },
+    /// Detects and embeds the faces of one reduced image and stores the face vectors under
+    /// `<photo_id>-f<n>` in the faces collection (task 0427). Needs the faces component.
+    FaceDetect {
+        /// Opaque photo id.
+        photo_id: String,
+        /// Bounded reduced-image bytes.
+        content: Vec<u8>,
+        /// Faces an earlier run stored under this photo id.
+        previous_faces: u32,
+    },
+    /// The faces nearest to a stored face, without the face itself (task 0427).
+    FaceNeighbours {
+        /// Opaque face id.
+        face_id: String,
+        /// Most hits wanted.
+        maximum_results: u32,
+    },
+    /// Deletes face vectors by opaque face id; unknown ids are ignored (task 0427).
+    FaceDelete {
+        /// Opaque face ids.
+        face_ids: Vec<String>,
+    },
     /// Reports what the worker can do and what it stores.
     Status,
+}
+
+/// A face found in a photo: its opaque id and box, normalised to the image (task 0427).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DetectedFaceBox {
+    /// Opaque face id.
+    pub face_id: String,
+    /// Left edge, 0..=1.
+    pub x: f32,
+    /// Top edge, 0..=1.
+    pub y: f32,
+    /// Width, 0..=1.
+    pub width: f32,
+    /// Height, 0..=1.
+    pub height: f32,
+    /// Detector confidence.
+    pub score: f32,
 }
 
 /// One photo's similarity to each label of a [`PhotoVectorOperation::LabelScores`] request.
@@ -417,6 +456,8 @@ pub struct PhotoVectorStatus {
     pub collection_schema_version: u32,
     /// Whether the library embeds images (text vectors work on every library).
     pub images: bool,
+    /// Whether the worker has the faces component loaded (task 0427).
+    pub faces: bool,
 }
 
 /// The result of a [`PhotoVectorOperation`].
@@ -433,6 +474,8 @@ pub enum PhotoVectorOutcome {
     Hits(Vec<PhotoVectorHit>),
     /// Label scores per photo that has a stored vector.
     LabelScores(Vec<PhotoLabelScoreRow>),
+    /// Faces found in one image (task 0427).
+    Faces(Vec<DetectedFaceBox>),
     /// Worker status.
     Status(PhotoVectorStatus),
 }
@@ -833,6 +876,9 @@ impl SemanticCapability for FakeSemanticCapability {
                     .collect();
                 Ok(PhotoVectorOutcome::LabelScores(rows))
             }
+            PhotoVectorOperation::FaceDetect { .. }
+            | PhotoVectorOperation::FaceNeighbours { .. }
+            | PhotoVectorOperation::FaceDelete { .. } => Err(SemanticError::Unavailable),
             PhotoVectorOperation::Status => Ok(PhotoVectorOutcome::Status(PhotoVectorStatus {
                 model: "fake-gemma".to_owned(),
                 dimensions: u32::try_from(FAKE_VOCABULARY.len() + 1).unwrap_or(u32::MAX),
@@ -843,6 +889,7 @@ impl SemanticCapability for FakeSemanticCapability {
                     .count() as u64,
                 collection_schema_version: 1,
                 images: labeler.is_some(),
+                faces: false,
             })),
         }
     }
@@ -1183,6 +1230,26 @@ impl SemanticCapability for IpcSemanticCapability {
                     labels,
                 })
             }
+            PhotoVectorOperation::FaceDetect {
+                photo_id,
+                content,
+                previous_faces,
+            } => Operation::FaceDetect(fm_semantic_protocol::v1::FaceDetect {
+                photo_id,
+                media_type: "image/jpeg".to_owned(),
+                content,
+                previous_faces,
+            }),
+            PhotoVectorOperation::FaceNeighbours {
+                face_id,
+                maximum_results,
+            } => Operation::FaceNeighbours(fm_semantic_protocol::v1::FaceNeighbours {
+                face_id,
+                maximum_results,
+            }),
+            PhotoVectorOperation::FaceDelete { face_ids } => {
+                Operation::FaceDelete(fm_semantic_protocol::v1::FaceDelete { face_ids })
+            }
             PhotoVectorOperation::Status => {
                 Operation::Status(fm_semantic_protocol::v1::PhotoStatusQuery {})
             }
@@ -1232,7 +1299,22 @@ impl SemanticCapability for IpcSemanticCapability {
                 stored: status.stored,
                 collection_schema_version: status.collection_schema_version,
                 images: status.images,
+                faces: status.faces,
             }),
+            Outcome::FaceDetections(detections) => PhotoVectorOutcome::Faces(
+                detections
+                    .faces
+                    .into_iter()
+                    .map(|face| DetectedFaceBox {
+                        face_id: face.face_id,
+                        x: face.x,
+                        y: face.y,
+                        width: face.width,
+                        height: face.height,
+                        score: face.score,
+                    })
+                    .collect(),
+            ),
         })
     }
 

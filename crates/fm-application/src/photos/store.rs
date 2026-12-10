@@ -37,7 +37,7 @@ use super::model::{
 /// Directory of the annotation index below the semantic-data root.
 pub const PHOTO_INDEX_DIRECTORY: &str = "photos";
 const DATABASE_FILE: &str = "annotations.sqlite";
-const SCHEMA_VERSION: i64 = 6;
+const SCHEMA_VERSION: i64 = 7;
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Why the annotation index failed.
@@ -144,7 +144,7 @@ impl PhotoAnnotationStore {
         &self.path
     }
 
-    fn connection(&self) -> std::sync::MutexGuard<'_, Connection> {
+    pub(in crate::photos) fn connection(&self) -> std::sync::MutexGuard<'_, Connection> {
         self.connection
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -324,6 +324,8 @@ impl PhotoAnnotationStore {
                 params![photo.uri, field.as_str()],
             )?;
         }
+        // Names in the sidecar are seeds for the faces detected in this photo (task 0427).
+        super::faces::store::rematch_xmp_names(&tx, &photo.uri)?;
         tx.commit()?;
         Ok(())
     }
@@ -704,6 +706,19 @@ impl PhotoAnnotationStore {
             });
         }
         drop(generated);
+        // People the person named in the face clusters (task 0427) are people in the photo.
+        for name in super::faces::store::labels_of_photo(&connection, &photo.uri)? {
+            if !record
+                .persons
+                .iter()
+                .any(|known| known.value.eq_ignore_ascii_case(&name))
+            {
+                record.persons.push(Sourced {
+                    value: name,
+                    source: FieldSource::Generated,
+                });
+            }
+        }
         if record
             .description
             .as_ref()
@@ -960,6 +975,7 @@ impl PhotoAnnotationStore {
                 "description_origins",
                 "photo_times",
                 "photo_interest",
+                "faces",
             ] {
                 tx.execute(
                     &format!("UPDATE {table} SET location = ?2 WHERE location = ?1"),
@@ -1552,6 +1568,8 @@ fn queue_vector_delete(tx: &Transaction<'_>, uri: &str) -> Result<(), PhotoStore
         [uri],
     )?;
     tx.execute("DELETE FROM photo_vectors WHERE location = ?1", [uri])?;
+    // The photo's faces go with it: their vectors are queued, the rows follow by cascade.
+    super::faces::store::queue_face_deletes(tx, uri)?;
     Ok(())
 }
 
@@ -1674,7 +1692,7 @@ fn encode_face(face: &FaceRegion) -> Result<String, PhotoStoreError> {
     .map_err(|error| PhotoStoreError::Corrupt(error.to_string()))
 }
 
-fn decode_face(value: &str) -> Result<FaceRegion, PhotoStoreError> {
+pub(super) fn decode_face(value: &str) -> Result<FaceRegion, PhotoStoreError> {
     let stored: StoredFace =
         serde_json::from_str(value).map_err(|error| PhotoStoreError::Corrupt(error.to_string()))?;
     let kind = match stored.kind.as_str() {
@@ -1712,6 +1730,7 @@ fn migrate(connection: &Connection) -> Result<(), PhotoStoreError> {
         migrate_to_orphans,
         migrate_to_texts,
         migrate_to_generated,
+        super::faces::store::migrate_to_faces,
     ];
     let done = usize::try_from(version).unwrap_or(0);
     for step in steps.iter().skip(done) {
@@ -2281,7 +2300,7 @@ mod tests {
             let connection = Connection::open(store.path()).unwrap();
             connection
                 .execute_batch(
-                    "DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_times; DROP TABLE photo_interest; DROP TABLE stage_fingerprints; DROP TABLE photo_vectors; DROP TABLE pending_vector_deletes;
+                    "DROP TABLE pending_face_deletes; DROP TABLE faces; DROP TABLE face_clusters; DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_times; DROP TABLE photo_interest; DROP TABLE stage_fingerprints; DROP TABLE photo_vectors; DROP TABLE pending_vector_deletes;
                      DROP TABLE delta_folders; DROP TABLE delta_roots; DROP TABLE stage_history; DROP TABLE orphan_sidecars; DROP TABLE photo_texts;
                      PRAGMA user_version = 1;",
                 )
@@ -2308,7 +2327,7 @@ mod tests {
             let connection = Connection::open(store.path()).unwrap();
             connection
                 .execute_batch(
-                    "DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_times;
+                    "DROP TABLE pending_face_deletes; DROP TABLE faces; DROP TABLE face_clusters; DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_times;
                      DROP TABLE photo_interest; DROP TABLE stage_fingerprints; PRAGMA user_version = 5;",
                 )
                 .unwrap();
@@ -2545,7 +2564,7 @@ mod tests {
             let connection = Connection::open(store.path()).unwrap();
             connection
                 .execute_batch(
-                    "DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_times; DROP TABLE photo_interest; DROP TABLE stage_fingerprints; DROP TABLE delta_folders; DROP TABLE delta_roots; DROP TABLE stage_history; DROP TABLE orphan_sidecars; DROP TABLE photo_texts;
+                    "DROP TABLE pending_face_deletes; DROP TABLE faces; DROP TABLE face_clusters; DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_times; DROP TABLE photo_interest; DROP TABLE stage_fingerprints; DROP TABLE delta_folders; DROP TABLE delta_roots; DROP TABLE stage_history; DROP TABLE orphan_sidecars; DROP TABLE photo_texts;
                      PRAGMA user_version = 2;",
                 )
                 .unwrap();
@@ -2811,7 +2830,7 @@ mod tests {
             let connection = Connection::open(store.path()).unwrap();
             connection
                 .execute_batch(
-                    "DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_times; DROP TABLE photo_interest; DROP TABLE stage_fingerprints; DROP TABLE orphan_sidecars; DROP TABLE photo_texts; PRAGMA user_version = 3;",
+                    "DROP TABLE pending_face_deletes; DROP TABLE faces; DROP TABLE face_clusters; DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_times; DROP TABLE photo_interest; DROP TABLE stage_fingerprints; DROP TABLE orphan_sidecars; DROP TABLE photo_texts; PRAGMA user_version = 3;",
                 )
                 .unwrap();
         }

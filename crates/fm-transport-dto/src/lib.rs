@@ -22,6 +22,7 @@ pub mod disk_usage;
 pub mod document_summary;
 pub mod entry;
 pub mod error;
+pub mod faces;
 pub mod file_approval;
 pub mod file_assistant;
 pub mod file_diff;
@@ -155,6 +156,13 @@ pub use entry::{
     MediaMetadataDto, OwnershipInfoDto, PermissionsInfoDto,
 };
 pub use error::{ApplicationErrorCode, ApplicationErrorDto};
+pub use faces::{
+    EnableFacesRequestDto, FaceClusterDto, FaceClusterPageDto, FaceDetailDto,
+    FaceLicenceAcceptanceDto, FaceModelFileDto, FaceModelLicenceDto, FacePackDto, FacePackInfoDto,
+    FacesComponentStatusDto, ListFaceClustersRequestDto, MergeFaceClustersRequestDto,
+    NameFaceClusterRequestDto, RejectFacesRequestDto, RejectFacesResponseDto,
+    RemoveFacesResponseDto, SplitFaceClusterRequestDto, SplitFaceClusterResponseDto,
+};
 pub use file_approval::{
     FileApprovalAnswerDto, FileApprovalDecisionDto, FileApprovalDto, FileApprovalKindDto,
     RuleProposalDto,

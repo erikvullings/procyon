@@ -84,12 +84,16 @@ import type {
   DuplicatePage,
   EditableFile,
   EditableFileSave,
+  EnableFacesRequest,
   EntryMetadata,
   EntryMetadataRequest,
   EntrySummary,
   ExecuteKnowledgeSearchRequest,
   ExportCorpusThemesRequest,
   ExportCorpusThemesResponse,
+  FaceClusterPage,
+  FaceDetail,
+  FacesComponentStatus,
   FileApprovalAnswer,
   FileAssistantEvent,
   FileAssistantRequest,
@@ -208,9 +212,11 @@ import type {
   ReadPptxPreviewPdfRequest,
   ReadStructuredJsonWindowRequest,
   ReadStructuredRowsRequest,
+  RejectFacesResult,
   RememberAgentLessonRequest,
   RemoveApplicationDockIconRequest,
   RemoveApplicationDockIconResult,
+  RemoveFacesResult,
   ResolveArchiveEditRequest,
   ResolveConflictRequest,
   ResolvedRagCitation,
@@ -1124,6 +1130,102 @@ export class TauriFileManagerClient implements FileManagerClient {
   async searchPhotos(query: string, limit?: number, signal?: AbortSignal): Promise<PhotoHit[]> {
     const response = await invoke<{ hits: { location: Location; score: number }[] }>(
       'search_photos',
+      { request: { query, limit } },
+      signal,
+    );
+    return response.hits.map(photoHitFromDto);
+  }
+
+  getFacesComponent(signal?: AbortSignal): Promise<FacesComponentStatus> {
+    return invoke<FacesComponentStatus>('get_faces_component', undefined, signal);
+  }
+
+  enableFaces(request: EnableFacesRequest, signal?: AbortSignal): Promise<FacesComponentStatus> {
+    return invoke<FacesComponentStatus>('enable_faces', { request }, signal);
+  }
+
+  installFaces(signal?: AbortSignal): Promise<FacesComponentStatus> {
+    return invoke<FacesComponentStatus>('install_faces', undefined, signal);
+  }
+
+  removeFacesComponent(signal?: AbortSignal): Promise<RemoveFacesResult> {
+    return invoke<RemoveFacesResult>('remove_faces_component', undefined, signal);
+  }
+
+  listFaceClusters(
+    options?: { offset?: number; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<FaceClusterPage> {
+    return invoke<FaceClusterPage>(
+      'list_face_clusters',
+      { request: { offset: options?.offset ?? 0, limit: options?.limit } },
+      signal,
+    );
+  }
+
+  async nameFaceCluster(
+    clusterId: number,
+    name: string | undefined,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await invoke('name_face_cluster', { request: { clusterId, name } }, signal);
+  }
+
+  async mergeFaceClusters(
+    targetId: number,
+    sourceIds: readonly number[],
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await invoke('merge_face_clusters', { request: { targetId, sourceIds } }, signal);
+  }
+
+  async splitFaceCluster(
+    clusterId: number,
+    faceIds: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<number> {
+    const response = await invoke<{ clusterId: number }>(
+      'split_face_cluster',
+      { request: { clusterId, faceIds } },
+      signal,
+    );
+    return response.clusterId;
+  }
+
+  rejectFaces(
+    target: { faceIds?: readonly string[]; clusterId?: number },
+    signal?: AbortSignal,
+  ): Promise<RejectFacesResult> {
+    return invoke<RejectFacesResult>(
+      'reject_faces',
+      { request: { faceIds: target.faceIds ?? [], clusterId: target.clusterId } },
+      signal,
+    );
+  }
+
+  getFaceDetail(faceId: string, signal?: AbortSignal): Promise<FaceDetail> {
+    return invoke<FaceDetail>('get_face_detail', { faceId }, signal);
+  }
+
+  async getFaceCrop(
+    faceId: string,
+    edge?: number,
+    signal?: AbortSignal,
+  ): Promise<Uint8Array | undefined> {
+    try {
+      return new Uint8Array(await invoke<number[]>('get_face_crop', { faceId, edge }, signal));
+    } catch {
+      return undefined;
+    }
+  }
+
+  async searchPhotosOfPerson(
+    query: string,
+    limit?: number,
+    signal?: AbortSignal,
+  ): Promise<PhotoHit[]> {
+    const response = await invoke<{ hits: { location: Location; score: number }[] }>(
+      'search_photos_of_person',
       { request: { query, limit } },
       signal,
     );

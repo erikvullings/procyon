@@ -1,4 +1,11 @@
 import type {
+  EnableFacesRequest,
+  FaceCluster,
+  FaceClusterPage,
+  FaceDetail,
+  FacePack,
+  FacePackInfo,
+  FacesComponentStatus,
   Location,
   PhotoEstimate,
   PhotoExclusionResult,
@@ -7,6 +14,8 @@ import type {
   PhotoJobProgress,
   PhotoOrphansPage,
   PhotoRecord,
+  RejectFacesResult,
+  RemoveFacesResult,
 } from '../../models';
 import type { MockContext } from './mock-context';
 import { MockClientError } from './mock-shared';
@@ -22,9 +31,43 @@ interface MockPhotoJob {
   cancelled: boolean;
 }
 
+function mockPack(id: FacePack, licensed: boolean): FacePackInfo {
+  return {
+    id,
+    label: licensed ? 'Higher accuracy (buffalo_l)' : 'Default (YuNet + AuraFace)',
+    requiresLicenceAcceptance: licensed,
+    installable: false,
+    files: [],
+  };
+}
+
+function mockClusters(): FaceCluster[] {
+  return [
+    {
+      id: 1,
+      name: null,
+      suggestedName: 'Anna',
+      faceCount: 5,
+      photoCount: 5,
+      sampleFaceIds: ['mock-1-f0', 'mock-2-f0'],
+    },
+    {
+      id: 2,
+      name: null,
+      suggestedName: null,
+      faceCount: 2,
+      photoCount: 2,
+      sampleFaceIds: ['mock-3-f0'],
+    },
+  ];
+}
+
 /** In-memory photo annotation for `pnpm dev:mock`: a job that finishes after a few polls. */
 export class MockPhotosClient implements PhotosClient {
   private readonly jobs = new Map<string, MockPhotoJob>();
+  private facesEnabled: FacePack | undefined;
+  private facesInstalled: FacePack | undefined;
+  private clusters: FaceCluster[] = mockClusters();
 
   constructor(private readonly ctx: MockContext) {}
 
@@ -181,6 +224,189 @@ export class MockPhotosClient implements PhotosClient {
         score: 1 - index / 10,
       }));
     });
+  }
+
+  getFacesComponent(signal?: AbortSignal): Promise<FacesComponentStatus> {
+    return this.ctx.perform('getFacesComponent', signal, () => this.facesStatus());
+  }
+
+  enableFaces(request: EnableFacesRequest, signal?: AbortSignal): Promise<FacesComponentStatus> {
+    return this.ctx.perform('enableFaces', signal, () => {
+      if (request.pack === 'higherAccuracy' && request.acceptLicence !== true) {
+        throw new MockClientError('invalidRequest', 'The licence of this pack must be accepted');
+      }
+      this.facesEnabled = request.pack;
+      return this.facesStatus();
+    });
+  }
+
+  installFaces(signal?: AbortSignal): Promise<FacesComponentStatus> {
+    return this.ctx.perform('installFaces', signal, () => {
+      if (this.facesEnabled === undefined) {
+        throw new MockClientError('invalidRequest', 'Turn faces on first');
+      }
+      this.facesInstalled = this.facesEnabled;
+      return this.facesStatus();
+    });
+  }
+
+  removeFacesComponent(signal?: AbortSignal): Promise<RemoveFacesResult> {
+    return this.ctx.perform('removeFacesComponent', signal, () => {
+      this.facesEnabled = undefined;
+      this.facesInstalled = undefined;
+      this.clusters = mockClusters();
+      return { workerDataErased: true };
+    });
+  }
+
+  listFaceClusters(
+    options?: { offset?: number; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<FaceClusterPage> {
+    return this.ctx.perform('listFaceClusters', signal, () => {
+      const offset = options?.offset ?? 0;
+      const sorted = [...this.clusters].sort((a, b) => b.faceCount - a.faceCount || a.id - b.id);
+      return {
+        total: sorted.length,
+        clusters: sorted.slice(offset, offset + (options?.limit ?? 50)),
+      };
+    });
+  }
+
+  nameFaceCluster(
+    clusterId: number,
+    name: string | undefined,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    return this.ctx.perform('nameFaceCluster', signal, () => {
+      const cluster = this.cluster(clusterId);
+      const trimmed = name?.trim();
+      this.replaceCluster({
+        ...cluster,
+        ...(trimmed === undefined || trimmed === '' ? { name: null } : { name: trimmed }),
+      });
+    });
+  }
+
+  mergeFaceClusters(
+    targetId: number,
+    sourceIds: readonly number[],
+    signal?: AbortSignal,
+  ): Promise<void> {
+    return this.ctx.perform('mergeFaceClusters', signal, () => {
+      const target = this.cluster(targetId);
+      const sources = [...new Set(sourceIds)]
+        .filter((id) => id !== targetId)
+        .map((id) => this.cluster(id));
+      this.clusters = this.clusters.filter((c) => !sources.some((s) => s.id === c.id));
+      this.replaceCluster({
+        ...target,
+        faceCount: target.faceCount + sources.reduce((sum, c) => sum + c.faceCount, 0),
+        photoCount: target.photoCount + sources.reduce((sum, c) => sum + c.photoCount, 0),
+        sampleFaceIds: [...target.sampleFaceIds, ...sources.flatMap((c) => c.sampleFaceIds)].slice(
+          0,
+          6,
+        ),
+      });
+    });
+  }
+
+  splitFaceCluster(
+    clusterId: number,
+    faceIds: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<number> {
+    return this.ctx.perform('splitFaceCluster', signal, () => {
+      const cluster = this.cluster(clusterId);
+      if (faceIds.length === 0 || faceIds.length >= cluster.faceCount) {
+        throw new MockClientError('invalidRequest', 'Split some, but not all, faces of a cluster');
+      }
+      const id = Math.max(0, ...this.clusters.map((c) => c.id)) + 1;
+      this.replaceCluster({ ...cluster, faceCount: cluster.faceCount - faceIds.length });
+      this.clusters.push({
+        id,
+        name: null,
+        suggestedName: null,
+        faceCount: faceIds.length,
+        photoCount: faceIds.length,
+        sampleFaceIds: [...faceIds].slice(0, 6),
+      });
+      return id;
+    });
+  }
+
+  rejectFaces(
+    target: { faceIds?: readonly string[]; clusterId?: number },
+    signal?: AbortSignal,
+  ): Promise<RejectFacesResult> {
+    return this.ctx.perform('rejectFaces', signal, () => {
+      if (target.clusterId !== undefined) {
+        const cluster = this.cluster(target.clusterId);
+        this.clusters = this.clusters.filter((c) => c.id !== cluster.id);
+        return { rejected: cluster.faceCount };
+      }
+      return { rejected: target.faceIds?.length ?? 0 };
+    });
+  }
+
+  getFaceDetail(faceId: string, signal?: AbortSignal): Promise<FaceDetail> {
+    return this.ctx.perform('getFaceDetail', signal, () => ({
+      faceId,
+      location: { providerId: 'mock', uri: 'mock:///photos/mock-1.jpg' },
+      clusterId: this.clusters[0]?.id ?? null,
+      x: 0.3,
+      y: 0.2,
+      width: 0.2,
+      height: 0.3,
+      xmpName: null,
+    }));
+  }
+
+  getFaceCrop(
+    _faceId: string,
+    _edge?: number,
+    signal?: AbortSignal,
+  ): Promise<Uint8Array | undefined> {
+    return this.ctx.perform('getFaceCrop', signal, () => undefined);
+  }
+
+  searchPhotosOfPerson(query: string, limit?: number, signal?: AbortSignal): Promise<PhotoHit[]> {
+    return this.ctx.perform('searchPhotosOfPerson', signal, () => {
+      const wanted = query.trim().toLowerCase();
+      if (wanted === '') {
+        throw new MockClientError('invalidRequest', 'A people search needs a name');
+      }
+      const named = this.clusters.some((c) => c.name?.toLowerCase().includes(wanted) === true);
+      return named
+        ? [1, 2].slice(0, limit ?? 2).map((index) => ({
+            kind: 'photo' as const,
+            location: { providerId: 'mock', uri: `mock:///photos/mock-${index}.jpg` },
+            score: 1,
+          }))
+        : [];
+    });
+  }
+
+  private facesStatus(): FacesComponentStatus {
+    return {
+      packs: [mockPack('default', false), mockPack('higherAccuracy', true)],
+      ...(this.facesEnabled === undefined ? {} : { enabled: this.facesEnabled }),
+      ...(this.facesInstalled === undefined ? {} : { installed: this.facesInstalled }),
+      removalPending: false,
+      workerReady: this.facesInstalled !== undefined,
+      licenceAcceptances: [],
+      clusterCount: this.facesInstalled === undefined ? 0 : this.clusters.length,
+    };
+  }
+
+  private cluster(id: number): FaceCluster {
+    const found = this.clusters.find((c) => c.id === id);
+    if (found === undefined) throw new MockClientError('notFound', 'Unknown face cluster');
+    return found;
+  }
+
+  private replaceCluster(next: FaceCluster): void {
+    this.clusters = this.clusters.map((c) => (c.id === next.id ? next : c));
   }
 
   private job(jobId: string): MockPhotoJob {

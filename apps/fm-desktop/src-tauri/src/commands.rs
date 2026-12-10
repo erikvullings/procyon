@@ -5253,3 +5253,147 @@ mod tests {
         assert_eq!(round_trip, path);
     }
 }
+
+// Face recognition (task 0427): the same shapes as the `/api/v1/faces` routes.
+
+#[tauri::command]
+pub(crate) async fn get_faces_component(
+    state: State<'_, AppState>,
+) -> Result<fm_transport_dto::FacesComponentStatusDto, ApplicationErrorDto> {
+    state
+        .service
+        .faces_status()
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+#[tauri::command]
+pub(crate) async fn remove_faces_component(
+    state: State<'_, AppState>,
+) -> Result<fm_transport_dto::RemoveFacesResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .remove_faces()
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+#[tauri::command]
+pub(crate) async fn enable_faces(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::EnableFacesRequestDto,
+) -> Result<fm_transport_dto::FacesComponentStatusDto, ApplicationErrorDto> {
+    state
+        .service
+        .enable_faces(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+#[tauri::command]
+pub(crate) async fn install_faces(
+    state: State<'_, AppState>,
+) -> Result<fm_transport_dto::FacesComponentStatusDto, ApplicationErrorDto> {
+    state
+        .service
+        .install_faces()
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+#[tauri::command]
+pub(crate) async fn list_face_clusters(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::ListFaceClustersRequestDto,
+) -> Result<fm_transport_dto::FaceClusterPageDto, ApplicationErrorDto> {
+    state
+        .service
+        .face_clusters(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+#[tauri::command]
+pub(crate) async fn name_face_cluster(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::NameFaceClusterRequestDto,
+) -> Result<(), ApplicationErrorDto> {
+    state
+        .service
+        .name_face_cluster(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+#[tauri::command]
+pub(crate) async fn merge_face_clusters(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::MergeFaceClustersRequestDto,
+) -> Result<(), ApplicationErrorDto> {
+    state
+        .service
+        .merge_face_clusters(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+#[tauri::command]
+pub(crate) async fn split_face_cluster(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::SplitFaceClusterRequestDto,
+) -> Result<fm_transport_dto::SplitFaceClusterResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .split_face_cluster(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+#[tauri::command]
+pub(crate) async fn reject_faces(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::RejectFacesRequestDto,
+) -> Result<fm_transport_dto::RejectFacesResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .reject_faces(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+#[tauri::command]
+pub(crate) async fn search_photos_of_person(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoSearchRequestDto,
+) -> Result<fm_transport_dto::PhotoSearchResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .search_photos_of_person(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+#[tauri::command]
+pub(crate) async fn get_face_detail(
+    state: State<'_, AppState>,
+    face_id: String,
+) -> Result<fm_transport_dto::FaceDetailDto, ApplicationErrorDto> {
+    state
+        .service
+        .face_detail(&face_id)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+#[tauri::command]
+pub(crate) async fn get_face_crop(
+    state: State<'_, AppState>,
+    face_id: String,
+    edge: Option<u32>,
+) -> Result<Vec<u8>, ApplicationErrorDto> {
+    state
+        .service
+        .face_crop(&face_id, edge)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}

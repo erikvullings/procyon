@@ -52,6 +52,8 @@ pub enum PhotoUnavailableReasonDto {
     /// The caption model is on a remote endpoint that the person has not allowed to receive
     /// photos yet; nothing was sent.
     RemoteModelNeedsConsent,
+    /// Face recognition is on, but the semantic worker has no face models loaded.
+    FacesUnavailable,
     /// Another reason; see `detail`.
     Other,
 }

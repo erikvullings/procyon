@@ -44,6 +44,18 @@ pub use photos::caption::{
     LlmCaptionModel, PhotoCaptionModel, VisionProfileSource, known_people,
 };
 pub use photos::estimate::{EstimateBasis, MAX_ESTIMATE_PHOTOS, PhotoEstimate};
+pub use photos::faces::cluster::{
+    ClusterPlan, FaceState, MIN_SIMILARITY, NEIGHBOURS_PER_FACE, plan_clusters,
+};
+pub use photos::faces::component::{
+    FaceModelDownloader, HttpFaceModelDownloader, download_and_install,
+};
+pub use photos::faces::service::{ClusterPage, DEFAULT_CROP_EDGE, FaceServiceError, MAX_CROP_EDGE};
+pub use photos::faces::store::{MAX_NAME_CHARS, XMP_MATCH_IOU, match_xmp_regions};
+pub use photos::faces::{
+    ClusterId, ClusterSummary, DetectedFace, FACE_EDGE, FACE_STAGE, FaceBounds, FaceRecord,
+    FaceStage, FacesGate, NewFace, PhotoFaceBackend, PhotoFaceService, SemanticFaceBackend,
+};
 pub use photos::job::{
     PhotoAnnotationService, PhotoConsent, PhotoFailure, PhotoFailuresPage, PhotoJobConfig,
     PhotoJobOptions, PhotoJobProgress, PhotoJobStatus, PolicyConsent, StageTiming,

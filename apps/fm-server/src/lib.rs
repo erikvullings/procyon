@@ -36,6 +36,26 @@ use utoipa_swagger_ui::SwaggerUi;
 use config::ServerConfig;
 use state::AppState;
 
+/// The face recognition routes (task 0427), built apart so `api_router`'s stack frame stays small
+/// enough for a debug-build test thread.
+fn faces_router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(
+            routes::faces::get_faces_component,
+            routes::faces::remove_faces_component
+        ))
+        .routes(utoipa_axum::routes!(routes::faces::enable_faces_component))
+        .routes(utoipa_axum::routes!(routes::faces::install_faces_component))
+        .routes(utoipa_axum::routes!(routes::faces::list_face_clusters))
+        .routes(utoipa_axum::routes!(routes::faces::name_face_cluster))
+        .routes(utoipa_axum::routes!(routes::faces::merge_face_clusters))
+        .routes(utoipa_axum::routes!(routes::faces::split_face_cluster))
+        .routes(utoipa_axum::routes!(routes::faces::reject_faces))
+        .routes(utoipa_axum::routes!(routes::faces::search_photos_of_person))
+        .routes(utoipa_axum::routes!(routes::faces::get_face_detail))
+        .routes(utoipa_axum::routes!(routes::faces::get_face_crop))
+}
+
 /// Registers every route once, shared by [`build_router`] (which serves the
 /// resulting document at `/api/v1/openapi.json`) and [`openapi_document`]
 /// (which the `export-openapi` CLI command uses). Sharing one builder means
@@ -291,6 +311,7 @@ fn api_router() -> OpenApiRouter<AppState> {
             routes::photos::reset_reused_photo_captions
         ))
         .routes(utoipa_axum::routes!(routes::photos::search_photos))
+        .merge(faces_router())
         .routes(utoipa_axum::routes!(
             routes::folder_views::forget_folder_view
         ))

@@ -788,6 +788,10 @@ pub struct PhotoVectorService {
     /// Label text vectors of this model (task 0433); the service is built per library and
     /// model, so the cache is too.
     label_vectors: Mutex<HashMap<String, Vec<f32>>>,
+    /// Face detection and face vectors (task 0427); `None` unless the faces component is
+    /// installed.
+    #[cfg(feature = "faces")]
+    faces: Option<Arc<crate::face_vectors::FaceVectorService>>,
 }
 
 impl PhotoVectorService {
@@ -810,7 +814,24 @@ impl PhotoVectorService {
             model,
             images_enabled,
             label_vectors: Mutex::new(HashMap::new()),
+            #[cfg(feature = "faces")]
+            faces: None,
         }
+    }
+
+    /// Serves face detection and face vectors too (task 0427).
+    #[cfg(feature = "faces")]
+    #[must_use]
+    pub fn with_faces(mut self, faces: Arc<crate::face_vectors::FaceVectorService>) -> Self {
+        self.faces = Some(faces);
+        self
+    }
+
+    /// The face service, when the faces component is loaded.
+    #[cfg(feature = "faces")]
+    #[must_use]
+    pub fn faces(&self) -> Option<&Arc<crate::face_vectors::FaceVectorService>> {
+        self.faces.as_ref()
     }
 
     /// Whether the library embeds images.

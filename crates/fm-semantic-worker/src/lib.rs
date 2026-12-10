@@ -14,6 +14,12 @@ pub mod developer_bundle;
 mod developer_onnx;
 pub mod document_summary;
 pub mod embedding;
+#[cfg(feature = "faces-onnx")]
+pub mod face_onnx;
+#[cfg(feature = "faces")]
+pub mod face_pipeline;
+#[cfg(feature = "faces")]
+pub mod face_vectors;
 #[cfg(feature = "gemma-probe")]
 pub mod gemma_audio;
 #[cfg(feature = "gemma-probe")]

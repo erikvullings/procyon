@@ -438,7 +438,50 @@ message PhotoVectorRequest {
     PhotoNeighbours neighbours = 9;
     // Scores stored photos against label texts (task 0433, zero-shot tags).
     PhotoLabelScores label_scores = 10;
+    // Detects and embeds the faces of one reduced image and stores the face vectors in the
+    // dedicated faces collection (task 0427). Opaque ids and bounded bytes only.
+    FaceDetect face_detect = 11;
+    // Nearest stored faces of a stored face; answers with `results` (`photo_id` carries the
+    // opaque face id), never including the face itself.
+    FaceNeighbours face_neighbours = 12;
+    // Deletes face vectors by opaque face id; unknown ids are ignored. Answers with `deleted`.
+    FaceDelete face_delete = 13;
   }
+}
+
+message FaceDetect {
+  // Opaque id of the photo; the worker derives the face ids `<photo_id>-f<n>` from it and
+  // replaces earlier faces stored under the same photo id.
+  string photo_id = 1;
+  string media_type = 2;
+  // Bounded reduced-image bytes.
+  bytes content = 3;
+  // Number of faces the host stored earlier under this photo id (so the worker can drop faces
+  // that no longer exist).
+  uint32 previous_faces = 4;
+}
+
+message FaceNeighbours {
+  string face_id = 1;
+  uint32 maximum_results = 2;
+}
+
+message FaceDelete {
+  repeated string face_ids = 1;
+}
+
+// One detected face: the box is normalised to the image (top-left origin).
+message FaceDetection {
+  string face_id = 1;
+  float x = 2;
+  float y = 3;
+  float width = 4;
+  float height = 5;
+  float score = 6;
+}
+
+message FaceDetections {
+  repeated FaceDetection faces = 1;
 }
 
 message PhotoNeighbours {
@@ -511,6 +554,8 @@ message PhotoVectorStatus {
   // Whether this library embeds images (an EmbeddingGemma 2 library with images enabled).
   // Text vectors work on every library.
   bool images = 5;
+  // Whether the worker has face models loaded (task 0427; the optional faces component).
+  bool faces = 6;
 }
 
 message PhotoVectorResponse {
@@ -523,6 +568,8 @@ message PhotoVectorResponse {
     PhotoSearchResults results = 3;
     PhotoVectorStatus status = 4;
     PhotoLabelScoreResults label_scores = 5;
+    // Faces found in one image (task 0427).
+    FaceDetections face_detections = 6;
   }
 }
 

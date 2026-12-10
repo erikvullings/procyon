@@ -28,7 +28,7 @@ impl FileManagerService {
         self
     }
 
-    async fn photo_data_root(&self) -> Option<std::path::PathBuf> {
+    pub(super) async fn photo_data_root(&self) -> Option<std::path::PathBuf> {
         resolve_data_root(self.photo_data_root.as_deref(), &self.semantic_components).await
     }
 
@@ -61,7 +61,7 @@ impl FileManagerService {
 
     /// Resolves the photo capability of the active semantic library; nothing is opened, started
     /// or connected until a photo operation asks for it.
-    async fn photo_capability(&self) -> Result<Arc<PhotoCapability>, ApplicationError> {
+    pub(super) async fn photo_capability(&self) -> Result<Arc<PhotoCapability>, ApplicationError> {
         let library = self.semantic_library().await;
         let status = library
             .status(&SemanticAccessContext::Host)

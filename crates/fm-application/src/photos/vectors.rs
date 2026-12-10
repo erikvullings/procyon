@@ -483,6 +483,8 @@ pub struct PhotoVectorService {
     store: Arc<PhotoAnnotationStore>,
     backend: Arc<dyn PhotoVectorBackend>,
     consent: Arc<dyn PhotoConsent>,
+    /// Face vectors waiting for deletion are drained together with the photo vectors (task 0427).
+    faces: Option<Arc<super::faces::PhotoFaceService>>,
 }
 
 impl PhotoVectorService {
@@ -497,7 +499,15 @@ impl PhotoVectorService {
             store,
             backend,
             consent,
+            faces: None,
         }
+    }
+
+    /// Drains the face-vector deletion queue whenever the photo vectors' queue is drained.
+    #[must_use]
+    pub fn with_faces(mut self, faces: Arc<super::faces::PhotoFaceService>) -> Self {
+        self.faces = Some(faces);
+        self
     }
 
     /// Sends every queued vector deletion (from exclusions and vanished photos) to the worker.
@@ -512,6 +522,9 @@ impl PhotoVectorService {
         loop {
             let batch = self.store.pending_vector_deletes(DELETE_BATCH)?;
             if batch.is_empty() {
+                if let Some(faces) = &self.faces {
+                    deleted += faces.drain_face_deletes().await?;
+                }
                 return Ok(deleted);
             }
             self.backend.delete(batch.clone()).await?;

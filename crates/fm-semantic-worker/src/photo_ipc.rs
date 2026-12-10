@@ -53,6 +53,14 @@ mod service {
         }
     }
 
+    #[cfg(feature = "faces")]
+    fn faces_unavailable() -> v1::ProtocolError {
+        protocol_error(
+            v1::ErrorCode::Unavailable,
+            "the faces component is not installed",
+        )
+    }
+
     impl WorkerPhotoBackend for PhotoVectorService {
         fn execute(
             &self,
@@ -151,6 +159,71 @@ mod service {
                             .collect(),
                     })
                 }
+                #[cfg(feature = "faces")]
+                Operation::FaceDetect(detect) => {
+                    let faces = self.faces().ok_or_else(faces_unavailable)?;
+                    let stored = faces
+                        .detect(
+                            tenant,
+                            library,
+                            &detect.photo_id,
+                            &detect.content,
+                            detect.previous_faces as usize,
+                            cancellation,
+                        )
+                        .map_err(map_error)?;
+                    Outcome::FaceDetections(v1::FaceDetections {
+                        faces: stored
+                            .into_iter()
+                            .map(|face| v1::FaceDetection {
+                                face_id: face.face_id,
+                                x: face.bounds.x,
+                                y: face.bounds.y,
+                                width: face.bounds.width,
+                                height: face.bounds.height,
+                                score: face.score,
+                            })
+                            .collect(),
+                    })
+                }
+                #[cfg(feature = "faces")]
+                Operation::FaceNeighbours(request) => {
+                    let faces = self.faces().ok_or_else(faces_unavailable)?;
+                    let maximum = usize::try_from(request.maximum_results)
+                        .unwrap_or(MAX_PHOTO_SEARCH_RESULTS)
+                        .clamp(1, MAX_PHOTO_SEARCH_RESULTS - 1);
+                    let hits = faces
+                        .neighbours(tenant, library, &request.face_id, maximum)
+                        .map_err(map_error)?;
+                    Outcome::Results(v1::PhotoSearchResults {
+                        hits: hits
+                            .into_iter()
+                            .map(|hit| v1::PhotoHit {
+                                photo_id: hit.photo_id,
+                                score: hit.score,
+                            })
+                            .collect(),
+                    })
+                }
+                #[cfg(feature = "faces")]
+                Operation::FaceDelete(delete) => {
+                    let faces = self.faces().ok_or_else(faces_unavailable)?;
+                    let removed = faces
+                        .delete(tenant, library, &delete.face_ids)
+                        .map_err(map_error)?;
+                    Outcome::Deleted(v1::PhotoDeleted {
+                        removed: u32::try_from(removed).unwrap_or(u32::MAX),
+                    })
+                }
+                #[cfg(not(feature = "faces"))]
+                Operation::FaceDetect(_)
+                | Operation::FaceNeighbours(_)
+                | Operation::FaceDelete(_) => {
+                    return Err(protocol_error(
+                        v1::ErrorCode::Unavailable,
+                        "face recognition is not built into this worker",
+                    ));
+                }
                 Operation::Status(_) => {
                     let status = self.store().status(tenant, library).map_err(map_error)?;
                     Outcome::Status(v1::PhotoVectorStatus {
@@ -159,6 +232,10 @@ mod service {
                         stored: status.stored,
                         collection_schema_version: status.collection_schema_version,
                         images: self.images_enabled(),
+                        #[cfg(feature = "faces")]
+                        faces: self.faces().is_some(),
+                        #[cfg(not(feature = "faces"))]
+                        faces: false,
                     })
                 }
             };

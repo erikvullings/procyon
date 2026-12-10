@@ -65,3 +65,26 @@ Face embeddings are biometric data and stay local. Names imported from XMP (MWG 
 - 2026-12-09 claude: split from 0422.
 - 2026-12-09 claude: per user: face recognition opt-in; face vectors in a dedicated Zvec
   collection; clustering on top of Zvec neighbours.
+- 2026-12-10 claude: piece A (backend) done; piece B (UI, i18n) still open.
+  - Runtime: inference in `fm-semantic-worker`, behind cargo features `faces` (store, service,
+    pipeline, fakes; no ONNX) and `faces-onnx` (`ort` engines: YuNet, SCRFD, ArcFace). Face
+    vectors use a second `SemanticCatalog` (`faces.sqlite`) and Zvec dir `zvec-faces`, reusing
+    `PhotoVectorStore` (journal, rebuild). Face id = `{photo_vector_id}-f{n}`, stable across 0432.
+  - App: schema v7 in `photos/annotations.sqlite` (`faces`, `face_clusters`,
+    `pending_face_deletes`); `FaceStage` after image embedding, gated off by default;
+    `plan_clusters` is pure and deterministic (mutual top-8, similarity >= 0.45, union-find;
+    assigned faces never move, no auto-merge). XMP regions seed names by IoU >= 0.3, never
+    overwritten; cluster names reach `known_people` via `PhotoRecord.persons` (Generated).
+  - Component: `fm_semantic_components::FacesComponent` (opt-in, per-user licence acceptance,
+    sha256-verified install, removal erases all face data). API: `/api/v1/faces/*`,
+    `/api/v1/photo-people-searches`; Tauri commands and client methods on all three adapters.
+  - Licences: URLs and revisions recorded per model, all marked `verified: false` ("to verify
+    against primary LICENSE files"). Model sha256 pins are `None`, so install is refused
+    (`NotPinned`) until pinned.
+  - Gaps: ONNX engines untested against real model files; worker does not yet load models from
+    the installed pack (`InstalledFaceModels` paths not wired into `developer_bundle`); no
+    signed-catalog integration; caption text not re-embedded on rename; no automatic merge
+    suggestions; no accuracy measurements; worker closure changed, so the release gate needs a
+    re-signed Gemma candidate.
+  - Tests: `cargo nextest run -p fm-application photos::faces`, `-p fm-semantic-components`,
+    `-p fm-semantic-worker --features zvec,faces face_`, frontend `faces-parity.test.ts`.

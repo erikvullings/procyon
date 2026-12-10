@@ -4,6 +4,7 @@ pub(crate) mod capability;
 pub(crate) mod caption;
 pub(crate) mod delta;
 pub(crate) mod estimate;
+pub(crate) mod faces;
 pub(crate) mod follow;
 pub(crate) mod host;
 pub(crate) mod job;

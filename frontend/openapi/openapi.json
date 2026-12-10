@@ -2407,6 +2407,375 @@
         }
       }
     },
+    "/api/v1/faces/clusters/list": {
+      "post": {
+        "operationId": "listFaceClusters",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ListFaceClustersRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FaceClusterPageDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/faces/clusters/merge": {
+      "post": {
+        "operationId": "mergeFaceClusters",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeFaceClustersRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/faces/clusters/name": {
+      "post": {
+        "operationId": "nameFaceCluster",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NameFaceClusterRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/faces/clusters/split": {
+      "post": {
+        "operationId": "splitFaceCluster",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SplitFaceClusterRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SplitFaceClusterResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/faces/component": {
+      "get": {
+        "operationId": "getFacesComponent",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacesComponentStatusDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "removeFacesComponent",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemoveFacesResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/faces/component/enable": {
+      "post": {
+        "operationId": "enableFaces",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EnableFacesRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacesComponentStatusDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/faces/component/install": {
+      "post": {
+        "operationId": "installFaces",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FacesComponentStatusDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/faces/reject": {
+      "post": {
+        "operationId": "rejectFaces",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectFacesRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RejectFacesResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/faces/{faceId}": {
+      "get": {
+        "operationId": "getFaceDetail",
+        "parameters": [
+          {
+            "name": "faceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FaceDetailDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/faces/{faceId}/crop": {
+      "get": {
+        "summary": "A JPEG of one face, cut in memory from the reduced image of its photo.",
+        "operationId": "getFaceCrop",
+        "parameters": [
+          {
+            "name": "faceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "edge",
+            "in": "query",
+            "description": "Longest edge in pixels, clamped to a safe range.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Face crop (JPEG)",
+            "content": {
+              "image/jpeg": {}
+            }
+          },
+          "404": {
+            "description": "No such face",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/file-assistant/reply/cancel": {
       "post": {
         "summary": "Cancels one running file-assistant reply.",
@@ -7102,6 +7471,43 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo-people-searches": {
+      "post": {
+        "operationId": "searchPhotosOfPerson",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoSearchRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoSearchResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
             "content": {
               "application/json": {
                 "schema": {
@@ -16960,6 +17366,23 @@
           }
         }
       },
+      "EnableFacesRequestDto": {
+        "type": "object",
+        "description": "Turns the faces component on (`POST /api/v1/faces/component`). The models are downloaded by\na separate call after this one.",
+        "required": [
+          "pack"
+        ],
+        "properties": {
+          "acceptLicence": {
+            "type": "boolean",
+            "description": "The person accepts the pack's licence (required when the pack says so)."
+          },
+          "pack": {
+            "$ref": "#/components/schemas/FacePackDto",
+            "description": "The pack to turn on."
+          }
+        }
+      },
       "EntryKindDto": {
         "type": "string",
         "description": "The kind of a directory entry.",
@@ -17388,6 +17811,335 @@
         "properties": {
           "skosJson": {
             "type": "string"
+          }
+        }
+      },
+      "FaceClusterDto": {
+        "type": "object",
+        "description": "One cluster of faces for the people list.",
+        "required": [
+          "id",
+          "faceCount",
+          "photoCount",
+          "sampleFaceIds"
+        ],
+        "properties": {
+          "faceCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Faces in the cluster.",
+            "minimum": 0
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Cluster id."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name the person gave it."
+          },
+          "photoCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos the faces are in.",
+            "minimum": 0
+          },
+          "sampleFaceIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Faces to show, best detections first; fetch each crop by id."
+          },
+          "suggestedName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A name the XMP regions of its faces suggest; never applied without the person."
+          }
+        }
+      },
+      "FaceClusterPageDto": {
+        "type": "object",
+        "description": "A page of clusters, largest first.",
+        "required": [
+          "clusters",
+          "total"
+        ],
+        "properties": {
+          "clusters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FaceClusterDto"
+            },
+            "description": "The clusters."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Clusters in total.",
+            "minimum": 0
+          }
+        }
+      },
+      "FaceDetailDto": {
+        "type": "object",
+        "description": "Where a face is (`GET /api/v1/faces/{faceId}`), to open its photo.",
+        "required": [
+          "faceId",
+          "location",
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "properties": {
+          "clusterId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Its cluster, if any."
+          },
+          "faceId": {
+            "type": "string",
+            "description": "The face."
+          },
+          "height": {
+            "type": "number",
+            "format": "float",
+            "description": "Height, 0 to 1."
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The photo it is in."
+          },
+          "width": {
+            "type": "number",
+            "format": "float",
+            "description": "Width, 0 to 1."
+          },
+          "x": {
+            "type": "number",
+            "format": "float",
+            "description": "Left edge of the box, 0 to 1 of the image width."
+          },
+          "xmpName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name of the XMP region the face overlaps."
+          },
+          "y": {
+            "type": "number",
+            "format": "float",
+            "description": "Top edge, 0 to 1 of the image height."
+          }
+        }
+      },
+      "FaceLicenceAcceptanceDto": {
+        "type": "object",
+        "description": "A recorded licence acceptance.",
+        "required": [
+          "pack",
+          "user",
+          "licenceRevision",
+          "acceptedAtMs"
+        ],
+        "properties": {
+          "acceptedAtMs": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When, in milliseconds since the epoch."
+          },
+          "licenceRevision": {
+            "type": "string",
+            "description": "The licence revision accepted."
+          },
+          "pack": {
+            "$ref": "#/components/schemas/FacePackDto",
+            "description": "The pack."
+          },
+          "user": {
+            "type": "string",
+            "description": "Who accepted."
+          }
+        }
+      },
+      "FaceModelFileDto": {
+        "type": "object",
+        "description": "One downloadable model file of a pack.",
+        "required": [
+          "role",
+          "name",
+          "approximateBytes",
+          "licence"
+        ],
+        "properties": {
+          "approximateBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Approximate download size in bytes.",
+            "minimum": 0
+          },
+          "licence": {
+            "$ref": "#/components/schemas/FaceModelLicenceDto",
+            "description": "The file's licence."
+          },
+          "name": {
+            "type": "string",
+            "description": "Display name."
+          },
+          "role": {
+            "type": "string",
+            "description": "`detector` or `recogniser`."
+          }
+        }
+      },
+      "FaceModelLicenceDto": {
+        "type": "object",
+        "description": "The licence of one model file.",
+        "required": [
+          "identifier",
+          "url",
+          "revision",
+          "nonCommercial",
+          "verified"
+        ],
+        "properties": {
+          "identifier": {
+            "type": "string",
+            "description": "SPDX identifier or a short description."
+          },
+          "nonCommercial": {
+            "type": "boolean",
+            "description": "Restricted to non-commercial research use."
+          },
+          "revision": {
+            "type": "string",
+            "description": "The upstream revision the licence was read at."
+          },
+          "url": {
+            "type": "string",
+            "description": "Where the licence text is."
+          },
+          "verified": {
+            "type": "boolean",
+            "description": "Whether the entry was checked against the primary LICENSE file. `false` until a release\nengineer did."
+          }
+        }
+      },
+      "FacePackDto": {
+        "type": "string",
+        "description": "A face model pack.",
+        "enum": [
+          "default",
+          "higherAccuracy"
+        ]
+      },
+      "FacePackInfoDto": {
+        "type": "object",
+        "description": "A pack the person can turn on.",
+        "required": [
+          "id",
+          "label",
+          "requiresLicenceAcceptance",
+          "installable",
+          "files"
+        ],
+        "properties": {
+          "files": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FaceModelFileDto"
+            },
+            "description": "Detector and recogniser."
+          },
+          "id": {
+            "$ref": "#/components/schemas/FacePackDto",
+            "description": "The pack."
+          },
+          "installable": {
+            "type": "boolean",
+            "description": "Every file has a pinned checksum, so the pack can be downloaded and verified."
+          },
+          "label": {
+            "type": "string",
+            "description": "Display name."
+          },
+          "requiresLicenceAcceptance": {
+            "type": "boolean",
+            "description": "Enabling needs an explicit licence acceptance."
+          }
+        }
+      },
+      "FacesComponentStatusDto": {
+        "type": "object",
+        "description": "The state of the optional faces component (`GET /api/v1/faces/component`).",
+        "required": [
+          "packs",
+          "removalPending",
+          "workerReady",
+          "licenceAcceptances",
+          "clusterCount"
+        ],
+        "properties": {
+          "clusterCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Face clusters in the index.",
+            "minimum": 0
+          },
+          "enabled": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FacePackDto",
+                "description": "The pack the person turned on, if any."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "installed": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/FacePackDto",
+                "description": "The pack whose files are installed and verified, if any."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "licenceAcceptances": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FaceLicenceAcceptanceDto"
+            },
+            "description": "Licence acceptances on record."
+          },
+          "packs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacePackInfoDto"
+            },
+            "description": "Every pack with its licences."
+          },
+          "removalPending": {
+            "type": "boolean",
+            "description": "A removal has not finished."
+          },
+          "workerReady": {
+            "type": "boolean",
+            "description": "The worker has the models loaded (a worker restart may be needed after an install)."
           }
         }
       },
@@ -22591,6 +23343,27 @@
           "showGitStatus": false
         }
       },
+      "ListFaceClustersRequestDto": {
+        "type": "object",
+        "description": "Lists clusters (`POST /api/v1/faces/clusters/list`).",
+        "properties": {
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Page size, clamped to 1 through 200.",
+            "minimum": 0
+          },
+          "offset": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Zero-based offset.",
+            "minimum": 0
+          }
+        }
+      },
       "ListFileTagsResponseDto": {
         "type": "object",
         "description": "Every tag in creation order (`GET /api/v1/tags`).",
@@ -23604,6 +24377,29 @@
           }
         }
       },
+      "MergeFaceClustersRequestDto": {
+        "type": "object",
+        "description": "Merges clusters into one (`POST /api/v1/faces/clusters/merge`).",
+        "required": [
+          "targetId",
+          "sourceIds"
+        ],
+        "properties": {
+          "sourceIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "description": "Clusters merged into it."
+          },
+          "targetId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The cluster that stays (and keeps its name, else takes the first named source's)."
+          }
+        }
+      },
       "MetadataTokenValuesDto": {
         "type": "object",
         "description": "Token values for one file.",
@@ -23955,6 +24751,27 @@
           "grouping",
           "done"
         ]
+      },
+      "NameFaceClusterRequestDto": {
+        "type": "object",
+        "description": "Names a cluster (`POST /api/v1/faces/clusters/name`); a missing or empty name clears it.",
+        "required": [
+          "clusterId"
+        ],
+        "properties": {
+          "clusterId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The cluster."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The name; applies to every face of the cluster."
+          }
+        }
       },
       "NavigateRequest": {
         "type": "object",
@@ -26488,6 +27305,7 @@
           "needsGemmaImageLibrary",
           "needsVisionModel",
           "remoteModelNeedsConsent",
+          "facesUnavailable",
           "other"
         ]
       },
@@ -28360,6 +29178,42 @@
           }
         }
       },
+      "RejectFacesRequestDto": {
+        "type": "object",
+        "description": "Rejects faces (\"not a face\") or a whole cluster (`POST /api/v1/faces/reject`). Exactly one of\nthe two is given.",
+        "properties": {
+          "clusterId": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "A cluster to reject with all its faces."
+          },
+          "faceIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Faces to reject (at most 500)."
+          }
+        }
+      },
+      "RejectFacesResponseDto": {
+        "type": "object",
+        "description": "How many faces a rejection changed.",
+        "required": [
+          "rejected"
+        ],
+        "properties": {
+          "rejected": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Faces rejected.",
+            "minimum": 0
+          }
+        }
+      },
       "RememberAgentLessonRequestDto": {
         "type": "object",
         "description": "\"Remember this\": a lesson in the person's own words.",
@@ -28413,6 +29267,19 @@
         },
         "example": {
           "removed": true
+        }
+      },
+      "RemoveFacesResponseDto": {
+        "type": "object",
+        "description": "What removing the component did (`DELETE /api/v1/faces/component`).",
+        "required": [
+          "workerDataErased"
+        ],
+        "properties": {
+          "workerDataErased": {
+            "type": "boolean",
+            "description": "The worker confirmed the deletion of every face vector. When `false` the deletions stay\nqueued and are retried at the next photo job."
+          }
         }
       },
       "RenameChatConversationRequestDto": {
@@ -33408,6 +34275,42 @@
           "horizontal",
           "vertical"
         ]
+      },
+      "SplitFaceClusterRequestDto": {
+        "type": "object",
+        "description": "Moves faces out of a cluster into a new one (`POST /api/v1/faces/clusters/split`).",
+        "required": [
+          "clusterId",
+          "faceIds"
+        ],
+        "properties": {
+          "clusterId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The cluster to split."
+          },
+          "faceIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Faces that move (at most 500)."
+          }
+        }
+      },
+      "SplitFaceClusterResponseDto": {
+        "type": "object",
+        "description": "The cluster a split created.",
+        "required": [
+          "clusterId"
+        ],
+        "properties": {
+          "clusterId": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The new cluster."
+          }
+        }
       },
       "SplitFileDto": {
         "type": "object",

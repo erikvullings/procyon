@@ -11,6 +11,12 @@ default = []
 # The official SDK dynamically links Zvec and downloads a native artifact at
 # build time unless ZVEC_LIB_DIR is supplied. Keep it out of normal builds.
 zvec = ["dep:zvec-rust"]
+# Face detection, face embeddings and the dedicated faces collection (task 0427). The inference
+# engines are traits, so this builds and tests without ONNX Runtime.
+faces = ["zvec", "dep:image"]
+# ONNX engines for the optional faces component (YuNet / SCRFD detectors, ArcFace-type
+# recognisers). Needs ONNX Runtime, hence its own feature: the default build never links it.
+faces-onnx = ["faces", "dep:ort"]
 # Offline managed semantic runtime used by production and development bundles.
 semantic-runtime = [
   "zvec",

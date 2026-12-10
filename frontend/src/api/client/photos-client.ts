@@ -1,4 +1,8 @@
 import type {
+  EnableFacesRequest,
+  FaceClusterPage,
+  FaceDetail,
+  FacesComponentStatus,
   Location,
   PhotoEstimate,
   PhotoExclusionResult,
@@ -7,6 +11,8 @@ import type {
   PhotoJobProgress,
   PhotoOrphansPage,
   PhotoRecord,
+  RejectFacesResult,
+  RemoveFacesResult,
 } from '../../models';
 
 /** What a photo job does beyond importing XMP and embedding images (task 0426). */
@@ -49,4 +55,43 @@ export interface PhotosClient {
   ): Promise<PhotoOrphansPage>;
   /** Finds photos by what they show. Rejects with a typed code when the capability is missing. */
   searchPhotos(query: string, limit?: number, signal?: AbortSignal): Promise<PhotoHit[]>;
+
+  /** The optional faces component: what is on, installed and ready (task 0427). */
+  getFacesComponent(signal?: AbortSignal): Promise<FacesComponentStatus>;
+  /** Turns a pack on; a licensed pack needs `acceptLicence`. Downloading is `installFaces`. */
+  enableFaces(request: EnableFacesRequest, signal?: AbortSignal): Promise<FacesComponentStatus>;
+  /** Downloads and verifies the models of the enabled pack. */
+  installFaces(signal?: AbortSignal): Promise<FacesComponentStatus>;
+  /** Removes the component and erases every face row, name and vector. */
+  removeFacesComponent(signal?: AbortSignal): Promise<RemoveFacesResult>;
+  /** Face clusters, largest first. */
+  listFaceClusters(
+    options?: { offset?: number; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<FaceClusterPage>;
+  /** Names a cluster, or clears its name with `undefined`. */
+  nameFaceCluster(clusterId: number, name: string | undefined, signal?: AbortSignal): Promise<void>;
+  /** Merges `sourceIds` into `targetId`. */
+  mergeFaceClusters(
+    targetId: number,
+    sourceIds: readonly number[],
+    signal?: AbortSignal,
+  ): Promise<void>;
+  /** Moves faces out of a cluster into a new one; returns the new cluster id. */
+  splitFaceCluster(
+    clusterId: number,
+    faceIds: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<number>;
+  /** Marks faces ("not a face") or a whole cluster as rejected; returns how many faces. */
+  rejectFaces(
+    target: { faceIds?: readonly string[]; clusterId?: number },
+    signal?: AbortSignal,
+  ): Promise<RejectFacesResult>;
+  /** Where a face is: its photo, box and cluster. */
+  getFaceDetail(faceId: string, signal?: AbortSignal): Promise<FaceDetail>;
+  /** A bounded JPEG of one face; undefined when unavailable. */
+  getFaceCrop(faceId: string, edge?: number, signal?: AbortSignal): Promise<Uint8Array | undefined>;
+  /** Photos with the person a query names ("photos with Anna"). */
+  searchPhotosOfPerson(query: string, limit?: number, signal?: AbortSignal): Promise<PhotoHit[]>;
 }

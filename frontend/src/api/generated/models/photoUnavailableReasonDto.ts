@@ -13,5 +13,6 @@ export const PhotoUnavailableReasonDto = {
   needsGemmaImageLibrary: 'needsGemmaImageLibrary',
   needsVisionModel: 'needsVisionModel',
   remoteModelNeedsConsent: 'remoteModelNeedsConsent',
+  facesUnavailable: 'facesUnavailable',
   other: 'other',
 } as const;

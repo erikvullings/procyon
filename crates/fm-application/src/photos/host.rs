@@ -219,11 +219,22 @@ impl PhotoCapability {
                 Vec::new()
             }
         };
+        // Photos of a person the person named (or XMP names), first: an exact name is the
+        // strongest signal a query can give (task 0427).
+        let people = match self.faces.search_people(&request.query, limit as usize) {
+            Ok(hits) => hits,
+            Err(error) => {
+                tracing::warn!(%error, "photo person search failed");
+                Vec::new()
+            }
+        };
         let hits = match self.vectors.search_text(&request.query, limit).await {
-            Ok(visual) => fuse_photo_hits(vec![visual, meaning, text], limit as usize),
+            Ok(visual) => fuse_photo_hits(vec![people, visual, meaning, text], limit as usize),
             // An E5 library cannot search by what photos show; captions and keywords still work.
-            Err(PhotoVectorError::Unavailable) if !text.is_empty() || !meaning.is_empty() => {
-                fuse_photo_hits(vec![meaning, text], limit as usize)
+            Err(PhotoVectorError::Unavailable)
+                if !text.is_empty() || !meaning.is_empty() || !people.is_empty() =>
+            {
+                fuse_photo_hits(vec![people, meaning, text], limit as usize)
             }
             Err(PhotoVectorError::Unavailable) => return Err(search_unavailable()),
             Err(PhotoVectorError::Cancelled) => return Err(ApplicationError::OperationCancelled),
@@ -263,6 +274,7 @@ fn unavailable_dto(stage: UnavailableStage) -> PhotoUnavailableStageDto {
         UnavailableReason::RemoteModelNeedsConsent => {
             (PhotoUnavailableReasonDto::RemoteModelNeedsConsent, None)
         }
+        UnavailableReason::FacesUnavailable => (PhotoUnavailableReasonDto::FacesUnavailable, None),
         UnavailableReason::Other(text) => (PhotoUnavailableReasonDto::Other, Some(text)),
     };
     PhotoUnavailableStageDto {

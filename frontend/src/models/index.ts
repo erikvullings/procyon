@@ -11,6 +11,7 @@ export * from './disk-usage';
 export * from './document-summary';
 export * from './entry';
 export * from './events';
+export * from './faces';
 export * from './file-assistant';
 export * from './file-diff';
 export * from './file-tags';

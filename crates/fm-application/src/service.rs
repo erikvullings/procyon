@@ -7,6 +7,7 @@ mod agent_rewind;
 mod build;
 mod chat;
 mod connections;
+mod faces;
 mod files;
 mod headless;
 mod images;
@@ -276,6 +277,8 @@ pub struct FileManagerService {
     photos: Arc<crate::photos::capability::PhotoComposition>,
     file_changes: Arc<crate::operations::file_changes::FileChangeHub>,
     photo_data_root: Option<std::path::PathBuf>,
+    /// Fetches face model files (task 0427); `None` means HTTPS.
+    face_model_downloader: Option<Arc<dyn crate::photos::faces::component::FaceModelDownloader>>,
 }
 
 impl FileManagerService {
@@ -511,6 +514,7 @@ impl FileManagerService {
             photos: Arc::default(),
             file_changes: operations.file_changes,
             photo_data_root: None,
+            face_model_downloader: None,
             settings_store,
             settings,
             platform,

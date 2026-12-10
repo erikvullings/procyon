@@ -70,12 +70,16 @@ import type {
   DuplicatePage,
   EditableFile,
   EditableFileSave,
+  EnableFacesRequest,
   EntryMetadata,
   EntryMetadataRequest,
   EntrySummary,
   ExecuteKnowledgeSearchRequest,
   ExportCorpusThemesRequest,
   ExportCorpusThemesResponse,
+  FaceClusterPage,
+  FaceDetail,
+  FacesComponentStatus,
   FileApprovalAnswer,
   FileAssistantEvent,
   FileAssistantRequest,
@@ -195,9 +199,11 @@ import type {
   ReadPptxPreviewPdfRequest,
   ReadStructuredJsonWindowRequest,
   ReadStructuredRowsRequest,
+  RejectFacesResult,
   RememberAgentLessonRequest,
   RemoveApplicationDockIconRequest,
   RemoveApplicationDockIconResult,
+  RemoveFacesResult,
   ResolveArchiveEditRequest,
   ResolveConflictRequest,
   ResolvedRagCitation,
@@ -384,6 +390,17 @@ import {
   getDuplicateScan as requestDuplicateScanGet,
   startDuplicateScan as requestDuplicateScanStart,
   getEntryMetadata as requestEntryMetadata,
+  nameFaceCluster as requestFaceClusterName,
+  splitFaceCluster as requestFaceClusterSplit,
+  listFaceClusters as requestFaceClustersList,
+  mergeFaceClusters as requestFaceClustersMerge,
+  getFaceCrop as requestFaceCrop,
+  getFaceDetail as requestFaceDetailGet,
+  getFacesComponent as requestFacesComponentGet,
+  removeFacesComponent as requestFacesComponentRemove,
+  enableFaces as requestFacesEnable,
+  installFaces as requestFacesInstall,
+  rejectFaces as requestFacesReject,
   decideFileApproval as requestFileApprovalDecision,
   cancelFileAssistantReply as requestFileAssistantCancel,
   getFileIcon as requestFileIcon,
@@ -487,6 +504,7 @@ import {
   startPhotoJob as requestPhotoJobStart,
   getPhotoOrphans as requestPhotoOrphansGet,
   getPhotoRecord as requestPhotoRecordGet,
+  searchPhotosOfPerson as requestPhotosOfPersonSearch,
   searchPhotos as requestPhotosSearch,
   disablePlugin as requestPluginDisable,
   enablePlugin as requestPluginEnable,
@@ -1369,6 +1387,131 @@ export class HttpFileManagerClient implements FileManagerClient {
       'searchPhotos',
       200,
       requestPhotosSearch({ query, ...(limit === undefined ? {} : { limit }) }, init(signal)),
+    );
+    return data.hits.map(photoHitFromDto);
+  }
+
+  getFacesComponent(signal?: AbortSignal): Promise<FacesComponentStatus> {
+    return expectStatus('getFacesComponent', 200, requestFacesComponentGet(init(signal)));
+  }
+
+  enableFaces(request: EnableFacesRequest, signal?: AbortSignal): Promise<FacesComponentStatus> {
+    return expectStatus('enableFaces', 200, requestFacesEnable(request, init(signal)));
+  }
+
+  installFaces(signal?: AbortSignal): Promise<FacesComponentStatus> {
+    return expectStatus('installFaces', 200, requestFacesInstall(init(signal)));
+  }
+
+  removeFacesComponent(signal?: AbortSignal): Promise<RemoveFacesResult> {
+    return expectStatus('removeFacesComponent', 200, requestFacesComponentRemove(init(signal)));
+  }
+
+  listFaceClusters(
+    options?: { offset?: number; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<FaceClusterPage> {
+    return expectStatus(
+      'listFaceClusters',
+      200,
+      requestFaceClustersList(
+        {
+          ...(options?.offset === undefined ? {} : { offset: options.offset }),
+          ...(options?.limit === undefined ? {} : { limit: options.limit }),
+        },
+        init(signal),
+      ),
+    );
+  }
+
+  async nameFaceCluster(
+    clusterId: number,
+    name: string | undefined,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await expectStatus(
+      'nameFaceCluster',
+      204,
+      requestFaceClusterName({ clusterId, ...(name === undefined ? {} : { name }) }, init(signal)),
+    );
+  }
+
+  async mergeFaceClusters(
+    targetId: number,
+    sourceIds: readonly number[],
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await expectStatus(
+      'mergeFaceClusters',
+      204,
+      requestFaceClustersMerge({ targetId, sourceIds: [...sourceIds] }, init(signal)),
+    );
+  }
+
+  async splitFaceCluster(
+    clusterId: number,
+    faceIds: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<number> {
+    const data = await expectStatus(
+      'splitFaceCluster',
+      200,
+      requestFaceClusterSplit({ clusterId, faceIds: [...faceIds] }, init(signal)),
+    );
+    return data.clusterId;
+  }
+
+  rejectFaces(
+    target: { faceIds?: readonly string[]; clusterId?: number },
+    signal?: AbortSignal,
+  ): Promise<RejectFacesResult> {
+    return expectStatus(
+      'rejectFaces',
+      200,
+      requestFacesReject(
+        {
+          faceIds: [...(target.faceIds ?? [])],
+          ...(target.clusterId === undefined ? {} : { clusterId: target.clusterId }),
+        },
+        init(signal),
+      ),
+    );
+  }
+
+  getFaceDetail(faceId: string, signal?: AbortSignal): Promise<FaceDetail> {
+    return expectStatus('getFaceDetail', 200, requestFaceDetailGet(faceId, init(signal)));
+  }
+
+  async getFaceCrop(
+    faceId: string,
+    edge?: number,
+    signal?: AbortSignal,
+  ): Promise<Uint8Array | undefined> {
+    try {
+      const response = await requestFaceCrop(
+        faceId,
+        edge === undefined ? undefined : { edge },
+        init(signal),
+      );
+      if (response.status !== 200) return undefined;
+      return new Uint8Array(await response.data.arrayBuffer());
+    } catch {
+      return undefined;
+    }
+  }
+
+  async searchPhotosOfPerson(
+    query: string,
+    limit?: number,
+    signal?: AbortSignal,
+  ): Promise<PhotoHit[]> {
+    const data = await expectStatus(
+      'searchPhotosOfPerson',
+      200,
+      requestPhotosOfPersonSearch(
+        { query, ...(limit === undefined ? {} : { limit }) },
+        init(signal),
+      ),
     );
     return data.hits.map(photoHitFromDto);
   }
