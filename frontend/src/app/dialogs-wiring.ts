@@ -24,6 +24,7 @@ import {
 import {
   ANNOTATE_PHOTOS_ACTION_ID,
   CLEAN_UP_SIDECARS_ACTION_ID,
+  WRITE_BACK_PHOTOS_ACTION_ID,
 } from '../features/photos/photo-actions';
 import type { QueueMode } from '../features/player/play-selection';
 import {
@@ -211,6 +212,26 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     void (mode === 'orphans'
       ? shellState.photoAnnotationController.openOrphans(root)
       : shellState.photoAnnotationController.open(root));
+  }
+
+  /** Opens the write-back dialog for the selected files only; never a folder (task 0428). */
+  function beginPhotoWriteBack(invocation: ActionInvocationContext | undefined): void {
+    const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
+    if (shellState.photoWriteBackController === undefined || paneId === undefined) return;
+    const directory = shellState.directories.get(core.activeTabKey(paneId));
+    const ids = new Set(
+      invocation?.selectedEntryIds ??
+        shellState.selections.get(core.activeTabKey(paneId))?.selectedEntryIds ??
+        [],
+    );
+    const photos = (directory?.entries ?? [])
+      .filter((entry) => ids.has(entry.id) && entry.kind === 'file')
+      .map((entry) => entry.location);
+    if (photos.length === 0) {
+      toast({ html: t('photoWriteBack', 'noSelection') });
+      return;
+    }
+    void shellState.photoWriteBackController.open(photos);
   }
 
   function beginMusicDuplicateScan(invocation: ActionInvocationContext | undefined): void {
@@ -779,6 +800,10 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     }
     if (actionId === ANNOTATE_PHOTOS_ACTION_ID) {
       beginPhotoAnnotation(invocation);
+      return true;
+    }
+    if (actionId === WRITE_BACK_PHOTOS_ACTION_ID) {
+      beginPhotoWriteBack(invocation);
       return true;
     }
     if (actionId === CLEAN_UP_SIDECARS_ACTION_ID) {

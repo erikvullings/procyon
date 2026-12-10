@@ -707,7 +707,7 @@ independent of 0408.
 - [x] 0425 Photo annotation job, XMP import and image embeddings *(backend, frontend, semantic, remote, medium — incremental scan on the job registry, existing XMP sidecars seed the index, text-to-image search; needs 0424, 0415, 0273)*
 - [x] 0426 Photo captions with the vision LLM *(backend, semantic, medium — only photos still missing a description, favourites then newest; needs 0424, 0425)*
 - [ ] 0427 Faces, clusters and the people UI *(backend, frontend, semantic, medium — XMP-named regions seed labels, naming never automatic; needs 0424, 0425)*
-- [ ] 0428 Opt-in write-back of annotations (XMP sidecar first) *(backend, frontend, remote, low — merges into existing sidecars, never bulk; needs 0426, 0427, 0274)*
+- [x] 0428 Opt-in write-back of annotations (XMP sidecar first) *(backend, frontend, remote, low — merges into existing sidecars, never bulk; needs 0426, 0427, 0274)*
 - [ ] 0430 EmbeddingGemma 2 on the GPU on Windows and Linux *(semantic, release, low — opt-in backend like `gemma-metal`, CPU fallback, same tolerances; needs 0425)*
 - [ ] 0431 Find photos by where they came from (camera, screenshot, WhatsApp) *(backend, frontend, semantic, medium — metadata rules first, optional Gemma zero-shot; filter and bulk delete to the recycle bin; needs 0425)*
 - [x] 0432 Sidecars and index entries follow their photo *(backend, frontend, remote, medium — companions in delete/move/rename/copy jobs, index re-key on rename, orphaned-sidecar cleanup on confirmation; needs 0425)*

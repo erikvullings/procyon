@@ -12,6 +12,11 @@ export type Allowlisted = 'all' | readonly Locale[];
 export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> = {
   'action.lightbox': 'all',
   'photoAnnotation.sourceXmp': 'all',
+  'photoWriteBack.namingPhotoName': 'all',
+  'photoWriteBack.namingStem': 'all',
+  'photoWriteBack.fieldTag': ['nl', 'it', 'pl'],
+  'photoWriteBack.columnPhoto': ['fr'],
+  'photoWriteBack.fieldDescription': ['fr'],
   'photoAnnotation.photos': ['fr'],
   'faces.nameLabel': ['de'],
   'faces.photoCount.1': ['fr'],

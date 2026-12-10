@@ -33,6 +33,10 @@ import {
   INITIAL_PHOTO_ANNOTATION_STATE,
   type PhotoAnnotationState,
 } from '../features/photos/photo-annotation-state';
+import {
+  INITIAL_PHOTO_WRITE_BACK_STATE,
+  type PhotoWriteBackState,
+} from '../features/photos/photo-write-back-state';
 import { createInitialPlayerState, type PlayerState } from '../features/player/player-state';
 import type { SavePlaylistRequest } from '../features/playlist/save-playlist-dialog';
 import type { SelectionPlatform } from '../features/selection/keybindings';
@@ -251,6 +255,7 @@ export interface PanelsState {
   readonly snapshotState: SnapshotPanelState;
   readonly linkDoctorState: LinkDoctorState;
   readonly photoAnnotationState: PhotoAnnotationState;
+  readonly photoWriteBackState: PhotoWriteBackState;
   readonly musicDuplicatesState: MusicDuplicatesState;
   readonly notesState: NotesState;
   readonly imageMapState: ImageMapState;
@@ -380,6 +385,7 @@ export function createInitialAppState(kind: RuntimeKind): AppState {
       snapshotState: INITIAL_SNAPSHOT_PANEL_STATE,
       linkDoctorState: INITIAL_LINK_DOCTOR_STATE,
       photoAnnotationState: INITIAL_PHOTO_ANNOTATION_STATE,
+      photoWriteBackState: INITIAL_PHOTO_WRITE_BACK_STATE,
       musicDuplicatesState: INITIAL_MUSIC_DUPLICATES_STATE,
       notesState: INITIAL_NOTES_STATE,
       imageMapState: INITIAL_IMAGE_MAP_STATE,

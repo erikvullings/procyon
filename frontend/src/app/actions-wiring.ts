@@ -15,6 +15,7 @@ import {
 import {
   ANNOTATE_PHOTOS_ACTION_ID,
   CLEAN_UP_SIDECARS_ACTION_ID,
+  WRITE_BACK_PHOTOS_ACTION_ID,
 } from '../features/photos/photo-actions';
 import {
   COMPARE_SNAPSHOT_ACTION_ID,
@@ -192,6 +193,14 @@ export function createActionsWiring(shellState: ShellState) {
         category: 'tools',
         defaultShortcuts: [],
         contextRequirements: {},
+        source: { kind: 'core' as const },
+      },
+      {
+        id: WRITE_BACK_PHOTOS_ACTION_ID,
+        title: t('photoWriteBack', 'action'),
+        category: 'tools',
+        defaultShortcuts: [],
+        contextRequirements: { requiresSelection: true },
         source: { kind: 'core' as const },
       },
       {

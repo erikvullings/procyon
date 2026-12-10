@@ -102,6 +102,8 @@ import { isParentEntry } from '../features/panes/parent-entry';
 import { createTabController, type TabControllerContext } from '../features/panes/tab-controller';
 import { createPhotoAnnotationController } from '../features/photos/photo-annotation-controller';
 import { PhotoAnnotationView } from '../features/photos/photo-annotation-view';
+import { createPhotoWriteBackController } from '../features/photos/photo-write-back-controller';
+import { PhotoWriteBackView } from '../features/photos/photo-write-back-view';
 import { createMediaAccess, type PrepareMedia } from '../features/player/media-access';
 import { MiniPlayer } from '../features/player/mini-player';
 import { createPlayerController } from '../features/player/player-controller';
@@ -2735,6 +2737,18 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             }),
           dispose: (controller) => controller.dispose(),
         },
+        photoWriteBack: {
+          create: () =>
+            createPhotoWriteBackController({
+              client: () => attrs.client,
+              state: () => panels(shellState).photoWriteBackState,
+              setState: (state) => {
+                setPanel(shellState, 'photoWriteBackState', state);
+              },
+              redraw: () => m.redraw(),
+            }),
+          dispose: (controller) => controller.dispose(),
+        },
         linkDoctor: {
           create: () =>
             createLinkDoctorController({
@@ -2963,6 +2977,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.notesController = shellControllers.instances.notes;
       shellState.linkDoctorController = shellControllers.instances.linkDoctor;
       shellState.photoAnnotationController = shellControllers.instances.photoAnnotation;
+      shellState.photoWriteBackController = shellControllers.instances.photoWriteBack;
       shellState.snapshotController = shellControllers.instances.snapshots;
       shellState.navigation = shellControllers.instances.navigation;
       disposeShellControllers = shellControllers.dispose;
@@ -4708,6 +4723,17 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 onCancel: () => void shellState.photoAnnotationController?.cancel(),
                 onClose: () => shellState.photoAnnotationController?.close(),
                 onDeleteOrphans: () => void shellState.photoAnnotationController?.deleteOrphans(),
+              }),
+            panels(shellState).photoWriteBackState.phase !== 'closed' &&
+              shellState.photoWriteBackController !== undefined &&
+              m(PhotoWriteBackView, {
+                state: panels(shellState).photoWriteBackState,
+                descriptionSupported: panels(shellState).photoWriteBackState.photos.some((photo) =>
+                  photo.providerId.includes('onedrive'),
+                ),
+                onOptions: (change) => shellState.photoWriteBackController?.setOptions(change),
+                onStart: () => void shellState.photoWriteBackController?.start(),
+                onClose: () => shellState.photoWriteBackController?.close(),
               }),
             shellState.notesController !== undefined &&
               m(NotesDialogs, {
