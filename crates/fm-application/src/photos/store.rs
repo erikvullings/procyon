@@ -291,6 +291,15 @@ impl PhotoAnnotationStore {
                 supplied.push(field);
             }
         }
+        if let Some(rating) = annotations.rating {
+            insert_values(
+                &tx,
+                photo,
+                PhotoField::Rating,
+                FieldSource::Xmp,
+                &[rating.to_string()],
+            )?;
+        }
         if !annotations.face_regions.is_empty() {
             let faces: Vec<String> = annotations
                 .face_regions
@@ -376,6 +385,7 @@ impl PhotoAnnotationStore {
             hierarchical_tags: Vec::new(),
             persons: Vec::new(),
             faces: Vec::new(),
+            rating: None,
         };
         let mut statement = connection.prepare(
             "SELECT kind, source, value FROM fields WHERE location = ?1
@@ -398,6 +408,7 @@ impl PhotoAnnotationStore {
                 "tag" => record.tags.push(text(value)),
                 "hierarchical_tag" => record.hierarchical_tags.push(text(value)),
                 "person" => record.persons.push(text(value)),
+                "rating" => record.rating = value.parse().ok(),
                 "face" => record.faces.push(Sourced {
                     value: decode_face(&value)?,
                     source,
@@ -406,6 +417,103 @@ impl PhotoAnnotationStore {
             }
         }
         Ok(Some(record))
+    }
+
+    /// Photos whose description, keywords, hierarchical keywords or person names contain every
+    /// word of `query` (case-insensitive; folding is ASCII only), best match first (task 0426:
+    /// captions are searchable as text). The caller filters by consent.
+    ///
+    /// # Errors
+    ///
+    /// Database failures or a corrupt stored location.
+    pub fn search_annotations(
+        &self,
+        query: &str,
+        limit: usize,
+    ) -> Result<Vec<(Location, u32)>, PhotoStoreError> {
+        let words: Vec<String> = query
+            .split_whitespace()
+            .take(MAX_SEARCH_WORDS)
+            .map(str::to_lowercase)
+            .collect();
+        if words.is_empty() {
+            return Ok(Vec::new());
+        }
+        let connection = self.connection();
+        let mut statement = connection.prepare(
+            "SELECT location, COUNT(*) FROM fields
+             WHERE kind IN ('description', 'tag', 'hierarchical_tag', 'person')
+               AND instr(lower(value), ?1) > 0
+             GROUP BY location",
+        )?;
+        let mut matches: Option<std::collections::HashMap<String, u32>> = None;
+        for word in &words {
+            let found = statement
+                .query_map([word], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, u32>(1)?))
+                })?
+                .collect::<Result<Vec<_>, _>>()?;
+            matches = Some(match matches {
+                None => found.into_iter().collect(),
+                Some(mut so_far) => {
+                    let next: std::collections::HashMap<String, u32> = found.into_iter().collect();
+                    so_far.retain(|uri, count| match next.get(uri) {
+                        Some(more) => {
+                            *count += more;
+                            true
+                        }
+                        None => false,
+                    });
+                    so_far
+                }
+            });
+        }
+        let mut ranked: Vec<(String, u32)> = matches.unwrap_or_default().into_iter().collect();
+        ranked.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        ranked.truncate(limit);
+        ranked
+            .into_iter()
+            .map(|(uri, count)| {
+                Location::parse(&uri)
+                    .map(|location| (location, count))
+                    .map_err(|_| PhotoStoreError::Corrupt(format!("location {uri}")))
+            })
+            .collect()
+    }
+
+    /// Photos at or below `root` for which `stage` has not been marked done, with their sidecar
+    /// (task 0426: what a resumed deferred phase still owes).
+    ///
+    /// # Errors
+    ///
+    /// Database failures or a corrupt stored location.
+    pub fn unfinished_photos(
+        &self,
+        root: &Location,
+        stage: &str,
+    ) -> Result<Vec<(Location, Option<Location>)>, PhotoStoreError> {
+        let connection = self.connection();
+        let mut statement = connection.prepare(
+            "SELECT p.location, p.sidecar_location FROM photos p
+             JOIN ancestors a ON a.location = p.location
+             WHERE a.ancestor = ?1
+               AND NOT EXISTS (SELECT 1 FROM stages s WHERE s.location = p.location AND s.stage = ?2)
+             ORDER BY p.location",
+        )?;
+        let rows = statement
+            .query_map(params![root.uri, stage], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+            })?
+            .collect::<Result<Vec<_>, _>>()?;
+        rows.into_iter()
+            .map(|(photo, sidecar)| {
+                let parse = |uri: &str| {
+                    Location::parse(uri)
+                        .map_err(|_| PhotoStoreError::Corrupt(format!("location {uri}")))
+                };
+                Ok((parse(&photo)?, sidecar.as_deref().map(parse).transpose()?))
+            })
+            .collect()
     }
 
     /// Deletes every photo at or below `folder` (a folder exclusion, or a root being removed) and
@@ -1114,6 +1222,9 @@ fn update_keys(
     )?;
     Ok(())
 }
+
+/// Most words of a text query that are matched.
+const MAX_SEARCH_WORDS: usize = 8;
 
 /// The folder and every ancestor, as structural walks of the owning provider's rules.
 fn ancestors(folder: &Location) -> Result<Vec<String>, PhotoStoreError> {

@@ -39,11 +39,15 @@ pub use agent::image_generation_transport;
 pub use agent::llm_profiles;
 pub use agent::model_thinking;
 pub use media::media_stream;
+pub use photos::caption::{
+    CAPTION_EDGE, CAPTION_STAGE, CaptionError, CaptionReply, CaptionRequest, CaptionStage,
+    LlmCaptionModel, PhotoCaptionModel, VisionProfileSource, known_people,
+};
 pub use photos::estimate::{EstimateBasis, MAX_ESTIMATE_PHOTOS, PhotoEstimate};
 pub use photos::job::{
     PhotoAnnotationService, PhotoConsent, PhotoFailure, PhotoFailuresPage, PhotoJobConfig,
-    PhotoJobProgress, PhotoJobStatus, PolicyConsent, StageTiming, UnavailableStage,
-    estimate_throughput,
+    PhotoJobOptions, PhotoJobProgress, PhotoJobStatus, PolicyConsent, StageTiming,
+    UnavailableStage, estimate_throughput,
 };
 pub use photos::model::{
     FieldSource, GeneratedFields, PhotoChangeKey, PhotoField, PhotoRecord, Sourced,
@@ -54,7 +58,7 @@ pub use photos::reduced::{
 pub use photos::scan::is_photo_name;
 pub use photos::stage::{
     AnnotationStage, EMBEDDED_XMP_HEADER_BYTES, ImportXmpStage, PhotoTarget, StageContext,
-    StageError, StageOutput,
+    StageError, StageOutput, UnavailableReason,
 };
 pub use photos::store::vector_id as photo_vector_id;
 pub use photos::store::{
@@ -63,7 +67,7 @@ pub use photos::store::{
 pub use photos::vectors::{
     EMBEDDING_EDGE, IMAGE_EMBEDDING_STAGE, ImageEmbeddingStage, MAX_SEARCH_RESULTS,
     PhotoExclusionCleanup, PhotoSearchHit, PhotoVectorBackend, PhotoVectorError,
-    PhotoVectorService, SemanticPhotoVectors,
+    PhotoVectorService, SemanticPhotoVectors, fuse_photo_hits,
 };
 pub use semantic_host::semantic_component_mapping;
 pub use semantic_host::semantic_indexing_policy::SemanticIndexingPolicy;

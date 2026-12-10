@@ -20,11 +20,22 @@ function progress(change: Partial<PhotoJobProgress>): PhotoJobProgress {
     stageRuns: [],
     stageTimings: [],
     unavailableStages: [],
+    captionsPending: 0,
     ...change,
   };
 }
 
 describe('photo annotation state', () => {
+  it('maps each unavailable reason to its own explanation', () => {
+    const key = (
+      reason: 'needsGemmaImageLibrary' | 'needsVisionModel' | 'remoteModelNeedsConsent' | 'other',
+    ) => unavailableReasonKey({ stage: 's', reason });
+    expect(key('needsVisionModel')).toBe('needsVisionModel');
+    expect(key('remoteModelNeedsConsent')).toBe('remoteModelNeedsConsent');
+    expect(key('needsGemmaImageLibrary')).toBe('needsGemmaImageLibrary');
+    expect(key('other')).toBe('otherReason');
+  });
+
   it('formats durations', () => {
     expect(formatDuration(undefined)).toBe('');
     expect(formatDuration(null)).toBe('');

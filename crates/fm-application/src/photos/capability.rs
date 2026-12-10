@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock};
 
 use fm_domain::{Location, WorkspaceId};
+use fm_knowledge::llm_gateway::KnowledgeLlm;
 use fm_knowledge::semantic::{LibraryId, SemanticScope, SemanticService, TenantId};
 use fm_knowledge::semantic_library::{
     SemanticAccessContext, SemanticExclusionObserver, SemanticFolderConsent, SemanticFolderContext,
@@ -17,6 +18,9 @@ use fm_knowledge::semantic_library::{
 };
 use fm_vfs::ProviderRegistry;
 
+use crate::agent::llm_profiles::LlmProfileService;
+
+use super::caption::{CaptionStage, LlmCaptionModel, VisionProfileSource};
 use super::job::{PhotoAnnotationService, PhotoConsent, PhotoJobConfig};
 use super::stage::AnnotationStage;
 use super::store::{PHOTO_INDEX_DIRECTORY, PhotoAnnotationStore, PhotoStoreError};
@@ -29,6 +33,8 @@ use super::vectors::{
 const PHOTO_TENANT: &str = "device-local";
 /// Photos processed at the same time by a job.
 const JOB_CONCURRENCY: usize = 4;
+/// Model calls in flight at the same time: local vision models answer one request at a time.
+const CAPTION_CALLS: usize = 1;
 
 /// Consent read from the semantic library as it is *now* (enrolled roots, minus exclusions), so
 /// an enrolment or exclusion made while a job runs takes effect for the next folder.
@@ -89,6 +95,7 @@ impl PhotoCapability {
         providers: ProviderRegistry,
         semantic: SemanticService,
         library: Arc<SemanticLibraryService>,
+        llm: LlmProfileService,
     ) -> Result<Self, PhotoStoreError> {
         let store = Arc::new(PhotoAnnotationStore::open(&key.data_root)?);
         let consent = Arc::new(LiveConsent::new(library));
@@ -104,10 +111,15 @@ impl PhotoCapability {
             Arc::clone(&backend),
             Arc::clone(&consent) as Arc<dyn PhotoConsent>,
         ));
-        let stages: Vec<Arc<dyn AnnotationStage>> = vec![Arc::new(ImageEmbeddingStage::new(
-            Arc::clone(&store),
-            backend,
-        ))];
+        let caption_model = LlmCaptionModel::new(
+            Arc::new(llm.clone()) as Arc<dyn KnowledgeLlm>,
+            Arc::new(llm) as Arc<dyn VisionProfileSource>,
+            CAPTION_CALLS,
+        );
+        let stages: Vec<Arc<dyn AnnotationStage>> = vec![
+            Arc::new(ImageEmbeddingStage::new(Arc::clone(&store), backend)),
+            Arc::new(CaptionStage::new(Arc::new(caption_model))),
+        ];
         let annotations = PhotoAnnotationService::new(
             Arc::new(providers),
             Arc::clone(&store),
@@ -116,6 +128,7 @@ impl PhotoCapability {
             PhotoJobConfig {
                 concurrency: JOB_CONCURRENCY,
                 read_embedded_xmp: true,
+                deferred_concurrency: 1,
                 temp_dir: temp_directory(&key.data_root),
             },
         )

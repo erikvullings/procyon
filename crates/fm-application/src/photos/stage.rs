@@ -41,6 +41,13 @@ pub enum UnavailableReason {
     /// still gets XMP import and captions as text.
     #[error("needs an EmbeddingGemma 2 library with image embeddings")]
     NeedsGemmaImageLibrary,
+    /// Captions need a chat model that reads images: none is assigned to the chat role, or the
+    /// assigned one has no vision.
+    #[error("captions need a vision-capable model in the chat role")]
+    NeedsVisionModel,
+    /// The model is on a remote endpoint the person has not allowed yet, so no photo is sent.
+    #[error("the remote model endpoint has no consent for sending photos")]
+    RemoteModelNeedsConsent,
     /// Any other reason, as English text.
     #[error("{0}")]
     Other(String),
@@ -52,6 +59,8 @@ impl UnavailableReason {
     pub const fn code(&self) -> &'static str {
         match self {
             Self::NeedsGemmaImageLibrary => "needs_gemma_image_library",
+            Self::NeedsVisionModel => "needs_vision_model",
+            Self::RemoteModelNeedsConsent => "remote_model_needs_consent",
             Self::Other(_) => "other",
         }
     }
@@ -101,6 +110,12 @@ pub trait AnnotationStage: Send + Sync {
 
     /// Whether the stage still has something to fill for this record (gap filling).
     fn is_needed(&self, record: &PhotoRecord) -> bool;
+
+    /// Whether the stage is slow enough to run after the whole walk, most important photo first
+    /// (captions), instead of inline per photo. Deferred stages run only when the job asks.
+    fn deferred(&self) -> bool {
+        false
+    }
 
     /// Runs the stage.
     async fn run(&self, context: &StageContext<'_>) -> Result<StageOutput, StageError>;

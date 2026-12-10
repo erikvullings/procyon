@@ -31,9 +31,9 @@ use async_trait::async_trait;
 use fm_domain::{EntryId, EntryMetadata, EntrySummary, Location, ProviderId};
 use fm_vfs::{
     ChangeTracking, CopyCommitOptions, DirectoryPage, EntryRef, EntryRevision, FileSystemProvider,
-    ListOptions, PreviewRequest, ProviderCapabilities, ProviderChangeStream, ProviderPreview,
-    ProviderReadStream, ProviderWriteStream, RemoveOptions, TransferCapabilities, TransferEndpoint,
-    VfsError, WriteOptions,
+    ListOptions, PhotoFacet, PreviewRequest, ProviderCapabilities, ProviderChangeStream,
+    ProviderPreview, ProviderReadStream, ProviderWriteStream, RemoveOptions, TransferCapabilities,
+    TransferEndpoint, VfsError, WriteOptions,
 };
 use reqwest::header::AUTHORIZATION;
 use tokio_util::io::StreamReader;
@@ -350,6 +350,34 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
                 .map_err(|error| map_join_error(error, &entry.location))?
         };
         Ok(to_entry_summary(entry.location.clone(), name, &item))
+    }
+
+    async fn photo_facet(
+        &self,
+        entry: &EntryRef,
+        cancellation: CancellationToken,
+    ) -> Result<Option<PhotoFacet>, VfsError> {
+        cancelled(&cancellation)?;
+        let item = self.fetch_item(&entry.location, &cancellation).await?;
+        let camera = item.photo.as_ref().and_then(|photo| {
+            let parts: Vec<&str> = [photo.camera_make.as_deref(), photo.camera_model.as_deref()]
+                .into_iter()
+                .flatten()
+                .map(str::trim)
+                .filter(|part| !part.is_empty())
+                .collect();
+            (!parts.is_empty()).then(|| parts.join(" "))
+        });
+        let facet = PhotoFacet {
+            taken_at: item
+                .photo
+                .as_ref()
+                .and_then(|photo| photo.taken_date_time.clone()),
+            camera,
+            latitude: item.location.as_ref().and_then(|geo| geo.latitude),
+            longitude: item.location.as_ref().and_then(|geo| geo.longitude),
+        };
+        Ok((!facet.is_empty()).then_some(facet))
     }
 
     async fn file_size(

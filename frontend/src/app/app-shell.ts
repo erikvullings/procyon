@@ -4703,6 +4703,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               m(PhotoAnnotationView, {
                 state: panels(shellState).photoAnnotationState,
                 onConfirm: () => void shellState.photoAnnotationController?.confirm(),
+                onToggleCaptions: (captions: boolean) =>
+                  void shellState.photoAnnotationController?.setCaptions(captions),
                 onCancel: () => void shellState.photoAnnotationController?.cancel(),
                 onClose: () => shellState.photoAnnotationController?.close(),
                 onDeleteOrphans: () => void shellState.photoAnnotationController?.deleteOrphans(),

@@ -3573,7 +3573,7 @@ export const pl = {
     photosUnavailable:
       'Opisywanie zdjęć nie jest tu dostępne. Użyj aplikacji desktopowej z biblioteką semantyczną.',
     photoSearchUnavailable:
-      'Wyszukiwanie zdjęć jest niedostępne. Wymaga biblioteki Gemma obsługującej obrazy.',
+      'Żaden opis ani słowo kluczowe nie pasuje, a wyszukiwanie według tego, co przedstawiają zdjęcia, wymaga biblioteki Gemma obsługującej obrazy.',
     imageSourceUnsupported: 'Ten model obrazów nie może zacząć od istniejącego obrazu.',
     workspaceInvalid: 'Obszar roboczy jest nieprawidłowy.',
     notAGitRepository: 'Ten folder nie znajduje się w drzewie roboczym git.',
@@ -4156,6 +4156,14 @@ export const pl = {
     needsGemmaImageLibrary:
       'Wyszukiwanie po obrazie wymaga biblioteki Gemma obsługującej obrazy. Zainstaluj ją w Ustawieniach, aby szukać zdjęć według tego, co przedstawiają.',
     otherReason: 'Ten krok nie mógł zostać wykonany.',
+    captionsOption: 'Opisz także zdjęcia bez opisu',
+    captionsHint:
+      'Używa modelu wizyjnego roli czatu. Zdjęcia są pokazywane modelowi pojedynczo, najpierw ulubione, potem najnowsze.',
+    needsVisionModel:
+      'Opisy wymagają modelu wizyjnego. Wybierz go w Ustawieniach (AI) i przypisz do roli czatu.',
+    remoteModelNeedsConsent:
+      'Model czatu działa na zdalnym serwerze, który nie może jeszcze otrzymywać zdjęć. Zezwól na ten punkt końcowy w Ustawieniach (AI) lub wybierz model lokalny.',
+    captionsPending: 'Pozostało {count} opisów',
     photos: 'Zdjęcia',
     photosHint: 'Szukaj zdjęć według tego, co przedstawiają',
     noPhotoHits: 'Nie znaleziono zdjęć.',

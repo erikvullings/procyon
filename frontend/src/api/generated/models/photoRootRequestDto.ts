@@ -9,6 +9,11 @@ import type { LocationDto } from './locationDto.ts';
  * (`POST /api/v1/photo-estimates`).
  */
 export interface PhotoRootRequestDto {
+  /**
+     * Also describe photos that have no description with the vision model of the chat role
+     * (task 0426). Off unless asked: a photo is only handed to a model on request.
+     */
+  captions?: boolean;
   /** The folder, walked with everything below it. It must be consented by the semantic library. */
   root: LocationDto;
 }

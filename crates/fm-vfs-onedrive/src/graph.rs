@@ -476,9 +476,35 @@ pub(crate) struct DriveItem {
     pub(crate) created_date_time: Option<String>,
     #[serde(rename = "@microsoft.graph.downloadUrl", default)]
     pub(crate) download_url: Option<String>,
+    /// Camera data and date taken (photos only; task 0426).
+    #[serde(default)]
+    pub(crate) photo: Option<PhotoFacetData>,
+    /// GPS coordinates (photos only; task 0426).
+    #[serde(default)]
+    pub(crate) location: Option<GeoFacet>,
     /// The containing folder (delta feeds carry the id, not always the path; task 0425).
     #[serde(rename = "parentReference", default)]
     pub(crate) parent_reference: Option<ParentReference>,
+}
+
+/// The `photo` facet: only what a caption prompt uses.
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct PhotoFacetData {
+    #[serde(rename = "takenDateTime", default)]
+    pub(crate) taken_date_time: Option<String>,
+    #[serde(rename = "cameraMake", default)]
+    pub(crate) camera_make: Option<String>,
+    #[serde(rename = "cameraModel", default)]
+    pub(crate) camera_model: Option<String>,
+}
+
+/// The `location` facet (`geoCoordinates`).
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct GeoFacet {
+    #[serde(default)]
+    pub(crate) latitude: Option<f64>,
+    #[serde(default)]
+    pub(crate) longitude: Option<f64>,
 }
 
 /// The `parentReference` facet: only the folder's item id is used.

@@ -3505,7 +3505,7 @@ export const en = {
     photosUnavailable:
       'Photo annotation is not available here. Use the desktop app with a semantic library.',
     photoSearchUnavailable:
-      'Photo search is not available. It needs the image-capable Gemma library.',
+      'No caption or keyword matches, and searching by what photos show needs the image-capable Gemma library.',
     imageSourceUnsupported: 'This image model cannot start from an existing picture.',
     workspaceInvalid: 'The workspace is not valid.',
     notAGitRepository: 'This folder is not inside a git working tree.',
@@ -4068,6 +4068,14 @@ export const en = {
     needsGemmaImageLibrary:
       'Picture search needs the image-capable Gemma library. Install it in Settings to search photos by what they show.',
     otherReason: 'This step could not run.',
+    captionsOption: 'Also describe photos that have no description',
+    captionsHint:
+      'Uses the vision model of the chat role. Photos are shown to that model one at a time, favourites first, then the newest.',
+    needsVisionModel:
+      'Captions need a vision model. Choose one in Settings (AI) and assign it to the chat role.',
+    remoteModelNeedsConsent:
+      'The chat model runs on a remote server that may not receive photos yet. Allow that endpoint in Settings (AI) or choose a local model.',
+    captionsPending: '{count} captions still to do',
     photos: 'Photos',
     photosHint: 'Search photos by what they show',
     noPhotoHits: 'No photos found.',

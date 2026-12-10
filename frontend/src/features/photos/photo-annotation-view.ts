@@ -11,6 +11,7 @@ import {
 export interface PhotoAnnotationViewAttrs {
   readonly state: PhotoAnnotationState;
   readonly onConfirm: () => void;
+  readonly onToggleCaptions?: (captions: boolean) => void;
   readonly onCancel: () => void;
   readonly onClose: () => void;
   readonly onDeleteOrphans?: () => void;
@@ -39,6 +40,24 @@ function unavailableNotice(stages: readonly PhotoUnavailableStage[]) {
       ]),
     ),
   );
+}
+
+function captionsOption(
+  state: PhotoAnnotationState,
+  onToggle: ((captions: boolean) => void) | undefined,
+) {
+  if (onToggle === undefined) return undefined;
+  return m('label.photo-annotation__captions-option', [
+    m('input', {
+      type: 'checkbox',
+      checked: state.captions,
+      disabled: state.phase !== 'confirm',
+      onchange: (event: Event) => onToggle((event.target as HTMLInputElement).checked),
+    }),
+    ' ',
+    t('photoAnnotation', 'captionsOption'),
+    m('small.photo-annotation__captions-hint', t('photoAnnotation', 'captionsHint')),
+  ]);
 }
 
 function estimateBlock(state: PhotoAnnotationState) {
@@ -93,6 +112,12 @@ function progressBlock(state: PhotoAnnotationState) {
     eta === '' || progress.status !== 'running'
       ? undefined
       : m('p', t('photoAnnotation', 'remaining', { time: eta })),
+    progress.captionsPending > 0
+      ? m(
+          'p.photo-annotation__captions',
+          t('photoAnnotation', 'captionsPending', { count: progress.captionsPending }),
+        )
+      : undefined,
     unavailableNotice(progress.unavailableStages),
   ]);
 }
@@ -179,6 +204,9 @@ export const PhotoAnnotationView: FactoryComponent<PhotoAnnotationViewAttrs> = (
           : m('p.duplicate-review__error', { role: 'alert' }, state.error),
         state.phase === 'orphans' ? orphansBlock(state, attrs.onDeleteOrphans) : undefined,
         state.phase === 'estimating' ? m('p', t('photoAnnotation', 'estimating')) : undefined,
+        state.phase === 'confirm' || state.phase === 'estimating'
+          ? captionsOption(state, attrs.onToggleCaptions)
+          : undefined,
         state.phase === 'confirm'
           ? m('div', [
               estimateBlock(state),

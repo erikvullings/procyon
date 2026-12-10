@@ -29,6 +29,8 @@ export interface PhotoAnnotationState {
   /** Sidecars whose photo is gone, below `root` (phase `orphans`). */
   readonly orphans: readonly Location[];
   readonly orphansTotal: number;
+  /** Also describe photos without a description with the vision model (task 0426). */
+  readonly captions: boolean;
 }
 
 export const INITIAL_PHOTO_ANNOTATION_STATE: PhotoAnnotationState = {
@@ -42,13 +44,21 @@ export const INITIAL_PHOTO_ANNOTATION_STATE: PhotoAnnotationState = {
   error: undefined,
   orphans: [],
   orphansTotal: 0,
+  captions: false,
 };
 
 /** The i18n key of the explanation for an unavailable stage's reason code. */
 export function unavailableReasonKey(
   stage: PhotoUnavailableStage,
-): 'needsGemmaImageLibrary' | 'otherReason' {
-  return stage.reason === 'needsGemmaImageLibrary' ? 'needsGemmaImageLibrary' : 'otherReason';
+): 'needsGemmaImageLibrary' | 'needsVisionModel' | 'remoteModelNeedsConsent' | 'otherReason' {
+  switch (stage.reason) {
+    case 'needsGemmaImageLibrary':
+    case 'needsVisionModel':
+    case 'remoteModelNeedsConsent':
+      return stage.reason;
+    default:
+      return 'otherReason';
+  }
 }
 
 /** `1h 05m`, `4m 10s` or `35s`; empty for unknown. */

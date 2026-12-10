@@ -3589,7 +3589,7 @@ export const pt = {
     photosUnavailable:
       'A anotação de fotos não está disponível aqui. Use a aplicação de ambiente de trabalho com uma biblioteca semântica.',
     photoSearchUnavailable:
-      'A pesquisa de fotos não está disponível. Precisa da biblioteca Gemma com suporte de imagens.',
+      'Nenhuma legenda ou palavra-chave corresponde, e a pesquisa pelo que as fotos mostram precisa da biblioteca Gemma com suporte de imagens.',
     imageSourceUnsupported:
       'Este modelo de imagens não pode começar a partir de uma imagem existente.',
     workspaceInvalid: 'O espaço de trabalho não é válido.',
@@ -4187,6 +4187,14 @@ export const pt = {
     needsGemmaImageLibrary:
       'A pesquisa por imagem precisa da biblioteca Gemma com suporte de imagens. Instale-a nas Definições para pesquisar fotos pelo que mostram.',
     otherReason: 'Este passo não pôde ser executado.',
+    captionsOption: 'Descrever também as fotos sem descrição',
+    captionsHint:
+      'Usa o modelo de visão da função de chat. As fotos são mostradas ao modelo uma a uma, primeiro as favoritas e depois as mais recentes.',
+    needsVisionModel:
+      'As legendas precisam de um modelo de visão. Escolha um nas Definições (IA) e atribua-o à função de chat.',
+    remoteModelNeedsConsent:
+      'O modelo de chat funciona num servidor remoto que ainda não pode receber fotos. Permita esse ponto de acesso nas Definições (IA) ou escolha um modelo local.',
+    captionsPending: 'Faltam {count} legendas',
     photos: 'Fotos',
     photosHint: 'Pesquisar fotos pelo que mostram',
     noPhotoHits: 'Nenhuma foto encontrada.',

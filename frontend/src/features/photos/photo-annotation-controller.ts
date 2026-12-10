@@ -34,6 +34,8 @@ export interface PhotoAnnotationController {
   openOrphans(root: Location): Promise<void>;
   /** Deletes the listed sidecars through a normal delete job, which asks for confirmation. */
   deleteOrphans(): Promise<void>;
+  /** Turns captions on or off while confirming; sizes the run again, as captions change it. */
+  setCaptions(captions: boolean): Promise<void>;
   /** Starts the job after the estimate was shown. */
   confirm(): Promise<void>;
   cancel(): Promise<void>;
@@ -56,6 +58,15 @@ export function createPhotoAnnotationController(
     generation += 1;
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
+  }
+
+  async function estimate(root: Location, captions: boolean, token: number): Promise<void> {
+    try {
+      const result = await context.client().estimatePhotoJob(root, { captions });
+      if (token === generation) patch({ estimate: result, phase: 'confirm' });
+    } catch (error: unknown) {
+      if (token === generation) patch({ error: errorText(error), phase: 'confirm' });
+    }
   }
 
   async function poll(jobId: string, token: number): Promise<void> {
@@ -87,12 +98,16 @@ export function createPhotoAnnotationController(
       const token = generation;
       context.setState({ ...INITIAL_PHOTO_ANNOTATION_STATE, phase: 'estimating', root });
       context.redraw();
-      try {
-        const estimate = await context.client().estimatePhotoJob(root);
-        if (token === generation) patch({ estimate, phase: 'confirm' });
-      } catch (error: unknown) {
-        if (token === generation) patch({ error: errorText(error), phase: 'confirm' });
-      }
+      await estimate(root, false, token);
+    },
+
+    async setCaptions(captions) {
+      const { root, phase } = context.state();
+      if (root === undefined || phase !== 'confirm') return;
+      stop();
+      const token = generation;
+      patch({ captions, estimate: undefined, error: undefined, phase: 'estimating' });
+      await estimate(root, captions, token);
     },
 
     async openOrphans(root) {
@@ -121,13 +136,13 @@ export function createPhotoAnnotationController(
     },
 
     async confirm() {
-      const { root, phase } = context.state();
+      const { root, phase, captions } = context.state();
       if (root === undefined || phase !== 'confirm') return;
       stop();
       const token = generation;
       patch({ phase: 'running', error: undefined });
       try {
-        const jobId = await context.client().startPhotoJob(root);
+        const jobId = await context.client().startPhotoJob(root, { captions });
         if (token !== generation) return;
         patch({ jobId });
         await poll(jobId, token);

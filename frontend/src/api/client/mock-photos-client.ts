@@ -10,13 +10,14 @@ import type {
 } from '../../models';
 import type { MockContext } from './mock-context';
 import { MockClientError } from './mock-shared';
-import type { PhotosClient } from './photos-client';
+import type { PhotoJobOptions, PhotosClient } from './photos-client';
 
 const MOCK_PHOTOS = 24;
 const POLLS_TO_FINISH = 3;
 
 interface MockPhotoJob {
   readonly root: Location;
+  readonly captions: boolean;
   polls: number;
   cancelled: boolean;
 }
@@ -27,7 +28,12 @@ export class MockPhotosClient implements PhotosClient {
 
   constructor(private readonly ctx: MockContext) {}
 
-  estimatePhotoJob(_root: Location, signal?: AbortSignal): Promise<PhotoEstimate> {
+  estimatePhotoJob(
+    _root: Location,
+    options?: PhotoJobOptions,
+    signal?: AbortSignal,
+  ): Promise<PhotoEstimate> {
+    const captions = options?.captions === true;
     return this.ctx.perform('estimatePhotoJob', signal, () => ({
       photos: MOCK_PHOTOS,
       pending: MOCK_PHOTOS,
@@ -39,14 +45,18 @@ export class MockPhotosClient implements PhotosClient {
       estimatedSeconds: Math.round((MOCK_PHOTOS / 1800) * 3600),
       unavailableStages: [
         { stage: 'embedding', reason: 'needsGemmaImageLibrary' as const, detail: null },
+        ...(captions
+          ? [{ stage: 'caption', reason: 'needsVisionModel' as const, detail: null }]
+          : []),
       ],
     }));
   }
 
-  startPhotoJob(root: Location, signal?: AbortSignal): Promise<string> {
+  startPhotoJob(root: Location, options?: PhotoJobOptions, signal?: AbortSignal): Promise<string> {
+    const captions = options?.captions === true;
     return this.ctx.perform('startPhotoJob', signal, () => {
       const jobId = `mock-photo-job-${this.ctx.seed}-${this.jobs.size + 1}`;
-      this.jobs.set(jobId, { root, polls: 0, cancelled: false });
+      this.jobs.set(jobId, { root, captions, polls: 0, cancelled: false });
       return jobId;
     });
   }
@@ -75,7 +85,11 @@ export class MockPhotosClient implements PhotosClient {
         ],
         unavailableStages: [
           { stage: 'embedding', reason: 'needsGemmaImageLibrary' as const, detail: null },
+          ...(job.captions
+            ? [{ stage: 'caption', reason: 'needsVisionModel' as const, detail: null }]
+            : []),
         ],
+        captionsPending: job.captions && !done ? MOCK_PHOTOS - processed : 0,
       };
     });
   }

@@ -11,5 +11,7 @@ export type PhotoUnavailableReasonDto = typeof PhotoUnavailableReasonDto[keyof t
 
 export const PhotoUnavailableReasonDto = {
   needsGemmaImageLibrary: 'needsGemmaImageLibrary',
+  needsVisionModel: 'needsVisionModel',
+  remoteModelNeedsConsent: 'remoteModelNeedsConsent',
   other: 'other',
 } as const;

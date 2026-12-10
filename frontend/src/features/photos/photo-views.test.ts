@@ -48,6 +48,50 @@ describe('photo annotation view', () => {
     expect(onConfirm).toHaveBeenCalledOnce();
   });
 
+  it('offers the captions option with the model notice and reports pending captions', async () => {
+    const client = new MockFileManagerClient({ latencyMs: 0 });
+    const estimate = await client.estimatePhotoJob(
+      { providerId: 'mock', uri: 'mock:///p' },
+      { captions: true },
+    );
+    const onToggleCaptions = vi.fn();
+    const root = mount(() =>
+      m(PhotoAnnotationView, {
+        state: { ...INITIAL_PHOTO_ANNOTATION_STATE, phase: 'confirm', estimate },
+        onConfirm: vi.fn(),
+        onToggleCaptions,
+        onCancel: vi.fn(),
+        onClose: vi.fn(),
+      }),
+    );
+    const checkbox = root.querySelector<HTMLInputElement>(
+      '.photo-annotation__captions-option input',
+    );
+    expect(checkbox?.checked).toBe(false);
+    checkbox?.click();
+    expect(onToggleCaptions).toHaveBeenCalledWith(true);
+    expect(root.querySelector('.photo-annotation__unavailable')?.textContent).toContain(
+      'vision model',
+    );
+
+    const jobId = await client.startPhotoJob(
+      { providerId: 'mock', uri: 'mock:///p' },
+      { captions: true },
+    );
+    const progress = await client.getPhotoJob(jobId);
+    const running = mount(() =>
+      m(PhotoAnnotationView, {
+        state: { ...INITIAL_PHOTO_ANNOTATION_STATE, phase: 'running', progress, captions: true },
+        onConfirm: vi.fn(),
+        onCancel: vi.fn(),
+        onClose: vi.fn(),
+      }),
+    );
+    expect(running.querySelector('.photo-annotation__captions')?.textContent).toContain(
+      String(progress.captionsPending),
+    );
+  });
+
   it('shows imported versus generated counts, rate and failures while running', async () => {
     const client = new MockFileManagerClient({ latencyMs: 0 });
     const progress = await client.getPhotoJob(

@@ -13,9 +13,9 @@ use std::time::{Duration, Instant};
 use fm_domain::{EntryKind, Location};
 use tokio_util::sync::CancellationToken;
 
-use super::job::{JobContext, UnavailableStage, list_folder};
+use super::job::{JobContext, PhotoJobOptions, UnavailableStage, list_folder};
 use super::scan::{ListedPhoto, match_photos};
-use super::stage::{PhotoTarget, StageContext, StageError};
+use super::stage::{AnnotationStage, PhotoTarget, StageContext, StageError};
 use super::store::StageHistory;
 
 /// Most photos a dry listing counts before it stops and reports `truncated`.
@@ -65,8 +65,15 @@ pub(crate) async fn estimate(
     context: &Arc<JobContext>,
     root: &Location,
     sample: usize,
+    options: PhotoJobOptions,
     cancellation: &CancellationToken,
 ) -> Result<PhotoEstimate, String> {
+    let stages: Vec<Arc<dyn AnnotationStage>> = context
+        .stages
+        .iter()
+        .filter(|stage| options.captions || !stage.deferred())
+        .cloned()
+        .collect();
     let mut result = PhotoEstimate {
         folders: 0,
         photos: 0,
@@ -105,7 +112,7 @@ pub(crate) async fn estimate(
                 break;
             }
             result.photos += 1;
-            if is_done(context, &photo) {
+            if is_done(context, &stages, &photo) {
                 result.already_done += 1;
             } else {
                 result.pending += 1;
@@ -120,8 +127,7 @@ pub(crate) async fn estimate(
     }
 
     let history = context.store.stage_history().map_err(|e| e.to_string())?;
-    let mut means: Vec<(&'static str, Option<Duration>)> = context
-        .stages
+    let mut means: Vec<(&'static str, Option<Duration>)> = stages
         .iter()
         .map(|stage| (stage.id(), mean_of(&history, stage.id())))
         .collect();
@@ -134,7 +140,8 @@ pub(crate) async fn estimate(
             .filter(|(_, mean)| mean.is_none())
             .map(|(stage, _)| *stage)
             .collect();
-        let sampled = sample_stages(context, &pending_photos, &lacking, cancellation).await;
+        let sampled =
+            sample_stages(context, &stages, &pending_photos, &lacking, cancellation).await;
         for (stage, mean) in &mut means {
             if mean.is_none() {
                 *mean = sampled
@@ -186,14 +193,14 @@ fn mean_of(history: &[StageHistory], stage: &str) -> Option<Duration> {
 
 /// Whether a run would find nothing to do for `photo`: indexed with the same change key and
 /// every stage that is still needed finished.
-fn is_done(context: &JobContext, photo: &ListedPhoto) -> bool {
+fn is_done(context: &JobContext, stages: &[Arc<dyn AnnotationStage>], photo: &ListedPhoto) -> bool {
     let Ok(Some(record)) = context.store.record(&photo.location) else {
         return false;
     };
     if record.change_key != photo.key {
         return false;
     }
-    context.stages.iter().all(|stage| {
+    stages.iter().all(|stage| {
         context
             .store
             .is_stage_done(&photo.location, stage.id())
@@ -210,6 +217,7 @@ struct Sampled {
 /// Runs every stage on the sample photos, discarding the outputs, and times each.
 async fn sample_stages(
     context: &Arc<JobContext>,
+    stages: &[Arc<dyn AnnotationStage>],
     photos: &[ListedPhoto],
     only: &[&str],
     cancellation: &CancellationToken,
@@ -224,6 +232,7 @@ async fn sample_stages(
         hierarchical_tags: Vec::new(),
         persons: Vec::new(),
         faces: Vec::new(),
+        rating: None,
     };
     for photo in photos {
         let target = PhotoTarget {
@@ -237,7 +246,7 @@ async fn sample_stages(
             .ok()
             .flatten()
             .unwrap_or_else(|| empty_record(photo));
-        for stage in &context.stages {
+        for stage in stages {
             if cancellation.is_cancelled()
                 || !only.contains(&stage.id())
                 || unavailable.iter().any(|u| u.stage == stage.id())

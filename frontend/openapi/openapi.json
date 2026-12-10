@@ -25824,9 +25824,16 @@
           "skippedFolders",
           "stageRuns",
           "stageTimings",
-          "unavailableStages"
+          "unavailableStages",
+          "captionsPending"
         ],
         "properties": {
+          "captionsPending": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos still waiting for their caption, favourites first (0 when captions are off).",
+            "minimum": 0
+          },
           "discovered": {
             "type": "integer",
             "format": "int64",
@@ -26131,6 +26138,10 @@
           "root"
         ],
         "properties": {
+          "captions": {
+            "type": "boolean",
+            "description": "Also describe photos that have no description with the vision model of the chat role\n(task 0426). Off unless asked: a photo is only handed to a model on request."
+          },
           "root": {
             "$ref": "#/components/schemas/LocationDto",
             "description": "The folder, walked with everything below it. It must be consented by the semantic library."
@@ -26281,6 +26292,8 @@
         "description": "Why a stage cannot run; clients localise it by variant.",
         "enum": [
           "needsGemmaImageLibrary",
+          "needsVisionModel",
+          "remoteModelNeedsConsent",
           "other"
         ]
       },

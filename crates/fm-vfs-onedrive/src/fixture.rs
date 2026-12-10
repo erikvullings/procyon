@@ -68,6 +68,8 @@ struct Item {
     /// tests key on this).
     version: u64,
     deleted: bool,
+    /// Seeded `photo` and `location` facets (task 0426).
+    facets: Option<serde_json::Value>,
 }
 
 /// A seeded Graph thumbnail for one item (task 0424).
@@ -130,6 +132,7 @@ impl Store {
                 modified: Utc::now(),
                 version: 0,
                 deleted: false,
+                facets: None,
             },
         );
         store
@@ -289,6 +292,7 @@ impl GraphFixture {
                 modified: Utc::now(),
                 version,
                 deleted: false,
+                facets: None,
             },
         );
         store.change_log.push(path_key);
@@ -315,6 +319,7 @@ impl GraphFixture {
                 modified: Utc::now(),
                 version,
                 deleted: false,
+                facets: None,
             },
         );
         store.change_log.push(path_key);
@@ -360,6 +365,39 @@ impl GraphFixture {
                 height,
             },
         );
+    }
+
+    /// Seeds the `photo` and `location` facets Graph serves for the file at `path` (task 0426).
+    /// `false` when there is no such file.
+    pub async fn set_photo_facet(
+        &self,
+        path: &str,
+        taken: Option<&str>,
+        latitude_longitude: Option<(f64, f64)>,
+    ) -> bool {
+        let mut store = self.store.lock().await;
+        let Some(item) = store.items.get_mut(path).filter(|item| !item.is_folder) else {
+            return false;
+        };
+        let mut facets = serde_json::Map::new();
+        if let Some(taken) = taken {
+            facets.insert(
+                "photo".to_owned(),
+                serde_json::json!({
+                    "takenDateTime": taken,
+                    "cameraMake": "Canon",
+                    "cameraModel": "EOS R6"
+                }),
+            );
+        }
+        if let Some((latitude, longitude)) = latitude_longitude {
+            facets.insert(
+                "location".to_owned(),
+                serde_json::json!({ "latitude": latitude, "longitude": longitude }),
+            );
+        }
+        item.facets = Some(serde_json::Value::Object(facets));
+        true
     }
 
     /// Overrides child ordering for `folder_path` (empty for the root) to
@@ -686,6 +724,11 @@ fn item_json(item: &Item, transfer_addr: SocketAddr) -> serde_json::Value {
             "http://{transfer_addr}/download/{}",
             percent_encode(&item.id)
         ));
+        if let Some(serde_json::Value::Object(facets)) = &item.facets {
+            for (name, facet) in facets {
+                value[name.as_str()] = facet.clone();
+            }
+        }
     }
     value
 }
@@ -936,6 +979,7 @@ fn create_child(
             modified: Utc::now(),
             version,
             deleted: false,
+            facets: None,
         },
     );
     store.change_log.push(child_key.clone());
@@ -983,6 +1027,7 @@ fn upsert_file(
             modified: Utc::now(),
             version,
             deleted: false,
+            facets: None,
         },
     );
     store.change_log.push(path_key.clone());

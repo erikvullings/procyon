@@ -1820,6 +1820,45 @@ async fn list_revisions_pairs_the_item_id_with_a_ctag_that_changes_with_the_cont
 }
 
 #[tokio::test]
+async fn photo_facet_reports_date_taken_camera_and_coordinates_or_nothing() {
+    let fixture = GraphFixture::start().await;
+    fixture.create_folder("", "Trip").await;
+    fixture.create_file("Trip", "beach.jpg", b"one").await;
+    fixture.create_file("Trip", "plain.jpg", b"two").await;
+    assert!(
+        fixture
+            .set_photo_facet(
+                "Trip/beach.jpg",
+                Some("2024-07-14T09:30:00Z"),
+                Some((52.37, 4.89)),
+            )
+            .await
+    );
+    let provider = provider(&fixture).await;
+    let entry = |name: &str| fm_vfs::EntryRef {
+        id: fm_domain::EntryId::new(),
+        location: Location::parse(&format!("onedrive://{CONNECTION_A}/Trip/{name}"))
+            .expect("location"),
+    };
+
+    let facet = provider
+        .photo_facet(&entry("beach.jpg"), cancel())
+        .await
+        .expect("facet")
+        .expect("beach has a facet");
+    let none = provider
+        .photo_facet(&entry("plain.jpg"), cancel())
+        .await
+        .expect("facet");
+
+    assert_eq!(facet.taken_at.as_deref(), Some("2024-07-14T09:30:00Z"));
+    assert_eq!(facet.camera.as_deref(), Some("Canon EOS R6"));
+    assert_eq!(facet.latitude, Some(52.37));
+    assert_eq!(facet.longitude, Some(4.89));
+    assert_eq!(none, None);
+}
+
+#[tokio::test]
 async fn list_revisions_follows_every_page() {
     let fixture = GraphFixture::start().await;
     for index in 0..205 {

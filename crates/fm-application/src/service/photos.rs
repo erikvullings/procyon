@@ -84,6 +84,7 @@ impl FileManagerService {
                     self.providers.clone(),
                     self.semantic.clone(),
                     Arc::clone(&library),
+                    self.llm_profiles.clone(),
                 )
             })
             .await
@@ -305,6 +306,7 @@ mod tests {
         let revision = enrol(&setup.service.semantic_library().await, &setup.album);
         let request = PhotoRootRequestDto {
             root: local_dto(&setup.album),
+            captions: false,
         };
 
         let estimate = setup
@@ -413,6 +415,7 @@ mod tests {
             .service
             .start_photo_job(PhotoRootRequestDto {
                 root: local_dto(&setup.album),
+                captions: false,
             })
             .await
             .expect_err("not enrolled");
@@ -429,6 +432,7 @@ mod tests {
             .service
             .start_photo_job(PhotoRootRequestDto {
                 root: local_dto(&setup.album),
+                captions: false,
             })
             .await
             .expect("start");
@@ -462,6 +466,7 @@ mod tests {
             .service
             .start_photo_job(PhotoRootRequestDto {
                 root: local_dto(&setup.album),
+                captions: false,
             })
             .await
             .expect_err("no library");

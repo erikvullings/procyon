@@ -3579,7 +3579,7 @@ export const nl = {
     photosUnavailable:
       'Foto-annotatie is hier niet beschikbaar. Gebruik de desktop-app met een semantische bibliotheek.',
     photoSearchUnavailable:
-      "Foto's zoeken is niet beschikbaar. Het vraagt de Gemma-bibliotheek met beeldondersteuning.",
+      'Geen bijschrift of trefwoord komt overeen, en zoeken op beeldinhoud vraagt de Gemma-bibliotheek met beeldondersteuning.',
     imageSourceUnsupported: 'Dit beeldmodel kan niet vanuit een bestaande afbeelding beginnen.',
     workspaceInvalid: 'De werkruimte is niet geldig.',
     notAGitRepository: 'Deze map staat niet in een git-werkmap.',
@@ -4181,6 +4181,14 @@ export const nl = {
     needsGemmaImageLibrary:
       "Zoeken op beeld vraagt de Gemma-bibliotheek met beeldondersteuning. Installeer die in Instellingen om foto's op inhoud te zoeken.",
     otherReason: 'Deze stap kon niet worden uitgevoerd.',
+    captionsOption: "Beschrijf ook foto's zonder beschrijving",
+    captionsHint:
+      "Gebruikt het visiemodel van de chatrol. Foto's worden één voor één aan dat model getoond, favorieten eerst, daarna de nieuwste.",
+    needsVisionModel:
+      'Bijschriften vragen een visiemodel. Kies er een in Instellingen (AI) en wijs het toe aan de chatrol.',
+    remoteModelNeedsConsent:
+      "Het chatmodel draait op een externe server die nog geen foto's mag ontvangen. Sta dat eindpunt toe in Instellingen (AI) of kies een lokaal model.",
+    captionsPending: 'Nog {count} bijschriften te doen',
     photos: "Foto's",
     photosHint: "Zoek foto's op wat ze tonen",
     noPhotoHits: "Geen foto's gevonden.",

@@ -38,6 +38,33 @@ describe('photo annotation controller', () => {
     expect(start).not.toHaveBeenCalled();
   });
 
+  it('starts without captions unless the person asks, and sizes the run again when they do', async () => {
+    const { client, controller, current } = setup();
+    const estimate = vi.spyOn(client, 'estimatePhotoJob');
+    const start = vi.spyOn(client, 'startPhotoJob');
+    await controller.open(ROOT);
+    expect(estimate).toHaveBeenLastCalledWith(ROOT, { captions: false });
+
+    await controller.setCaptions(true);
+    expect(current().captions).toBe(true);
+    expect(current().phase).toBe('confirm');
+    expect(estimate).toHaveBeenLastCalledWith(ROOT, { captions: true });
+    expect(current().estimate?.unavailableStages.map((stage) => stage.reason)).toContain(
+      'needsVisionModel',
+    );
+
+    await controller.confirm();
+    expect(start).toHaveBeenCalledWith(ROOT, { captions: true });
+  });
+
+  it('keeps captions off by default when the job starts', async () => {
+    const { client, controller } = setup();
+    const start = vi.spyOn(client, 'startPhotoJob');
+    await controller.open(ROOT);
+    await controller.confirm();
+    expect(start).toHaveBeenCalledWith(ROOT, { captions: false });
+  });
+
   it('runs to completion, reports failures and the unavailable stage', async () => {
     const { controller, current } = setup();
     await controller.open(ROOT);

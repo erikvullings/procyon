@@ -3,6 +3,9 @@
 use fm_domain::Location;
 use fm_metadata::FaceRegion;
 
+/// The lowest star rating that counts as a favourite.
+pub(crate) const FAVOURITE_RATING: u8 = 4;
+
 /// Where an indexed value came from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FieldSource {
@@ -52,6 +55,8 @@ pub enum PhotoField {
     Person,
     /// Face regions.
     Face,
+    /// The star rating (XMP only; a stage never generates one).
+    Rating,
 }
 
 impl PhotoField {
@@ -62,6 +67,7 @@ impl PhotoField {
             Self::HierarchicalTag => "hierarchical_tag",
             Self::Person => "person",
             Self::Face => "face",
+            Self::Rating => "rating",
         }
     }
 }
@@ -95,9 +101,17 @@ pub struct PhotoRecord {
     pub persons: Vec<Sourced<String>>,
     /// Face regions.
     pub faces: Vec<Sourced<FaceRegion>>,
+    /// The XMP star rating (1 to 5), when the photo carries one.
+    pub rating: Option<u8>,
 }
 
 impl PhotoRecord {
+    /// Whether the person marked the photo as a favourite: a rating of four stars or more.
+    #[must_use]
+    pub fn is_favourite(&self) -> bool {
+        self.rating.is_some_and(|rating| rating >= FAVOURITE_RATING)
+    }
+
     /// Whether any value is stored for `field`.
     #[must_use]
     pub fn has(&self, field: PhotoField) -> bool {
@@ -107,6 +121,7 @@ impl PhotoRecord {
             PhotoField::HierarchicalTag => !self.hierarchical_tags.is_empty(),
             PhotoField::Person => !self.persons.is_empty(),
             PhotoField::Face => !self.faces.is_empty(),
+            PhotoField::Rating => self.rating.is_some(),
         }
     }
 
@@ -124,6 +139,7 @@ impl PhotoRecord {
             }
             PhotoField::Person => self.persons.iter().any(|v| v.source == source),
             PhotoField::Face => self.faces.iter().any(|v| v.source == source),
+            PhotoField::Rating => source == FieldSource::Xmp && self.rating.is_some(),
         }
     }
 }

@@ -3618,7 +3618,7 @@ export const de = {
     photosUnavailable:
       'Foto-Annotation ist hier nicht verfügbar. Verwenden Sie die Desktop-App mit einer semantischen Bibliothek.',
     photoSearchUnavailable:
-      'Die Fotosuche ist nicht verfügbar. Sie benötigt die bildfähige Gemma-Bibliothek.',
+      'Keine Beschriftung und kein Stichwort passt, und die Suche nach Bildinhalt benötigt die bildfähige Gemma-Bibliothek.',
     imageSourceUnsupported: 'Dieses Bildmodell kann nicht mit einem vorhandenen Bild beginnen.',
     workspaceInvalid: 'Der Arbeitsbereich ist ungültig.',
     notAGitRepository: 'Dieser Ordner liegt nicht in einem Git-Arbeitsverzeichnis.',
@@ -4231,6 +4231,14 @@ export const de = {
     needsGemmaImageLibrary:
       'Die Bildsuche benötigt die bildfähige Gemma-Bibliothek. Installieren Sie sie in den Einstellungen, um Fotos nach ihrem Inhalt zu suchen.',
     otherReason: 'Dieser Schritt konnte nicht ausgeführt werden.',
+    captionsOption: 'Auch Fotos ohne Beschreibung beschreiben',
+    captionsHint:
+      'Verwendet das Bildmodell der Chat-Rolle. Die Fotos werden dem Modell einzeln gezeigt, zuerst Favoriten, dann die neuesten.',
+    needsVisionModel:
+      'Beschriftungen benötigen ein Bildmodell. Wählen Sie in den Einstellungen (KI) eines aus und weisen Sie es der Chat-Rolle zu.',
+    remoteModelNeedsConsent:
+      'Das Chat-Modell läuft auf einem entfernten Server, der noch keine Fotos erhalten darf. Erlauben Sie diesen Endpunkt in den Einstellungen (KI) oder wählen Sie ein lokales Modell.',
+    captionsPending: 'Noch {count} Beschriftungen offen',
     photos: 'Fotos',
     photosHint: 'Fotos nach ihrem Inhalt suchen',
     noPhotoHits: 'Keine Fotos gefunden.',

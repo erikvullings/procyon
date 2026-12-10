@@ -3580,7 +3580,7 @@ export const it = {
     photosUnavailable:
       'L’annotazione delle foto non è disponibile qui. Usa l’app desktop con una libreria semantica.',
     photoSearchUnavailable:
-      'La ricerca di foto non è disponibile. Richiede la libreria Gemma con supporto per le immagini.',
+      'Nessuna didascalia o parola chiave corrisponde, e la ricerca in base a ciò che mostrano le foto richiede la libreria Gemma con supporto per le immagini.',
     imageSourceUnsupported: 'Questo modello di immagini non può partire da un’immagine esistente.',
     workspaceInvalid: 'Lo spazio di lavoro non è valido.',
     notAGitRepository: 'Questa cartella non si trova in una working tree git.',
@@ -4177,6 +4177,14 @@ export const it = {
     needsGemmaImageLibrary:
       'La ricerca per immagini richiede la libreria Gemma con supporto per le immagini. Installala nelle Impostazioni per cercare le foto in base a ciò che mostrano.',
     otherReason: 'Questo passaggio non è stato eseguito.',
+    captionsOption: 'Descrivi anche le foto senza descrizione',
+    captionsHint:
+      'Usa il modello di visione del ruolo chat. Le foto vengono mostrate al modello una alla volta, prima i preferiti, poi le più recenti.',
+    needsVisionModel:
+      'Le didascalie richiedono un modello di visione. Sceglierne uno nelle Impostazioni (IA) e assegnarlo al ruolo chat.',
+    remoteModelNeedsConsent:
+      'Il modello chat funziona su un server remoto che non può ancora ricevere foto. Consenti quell’endpoint nelle Impostazioni (IA) o scegli un modello locale.',
+    captionsPending: 'Ancora {count} didascalie da creare',
     photos: 'Foto',
     photosHint: 'Cerca foto in base a ciò che mostrano',
     noPhotoHits: 'Nessuna foto trovata.',

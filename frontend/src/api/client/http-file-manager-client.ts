@@ -592,6 +592,7 @@ import { expectStatus, init } from './http-call';
 import { buildMediaUrl } from './media-url';
 import { trustedOneDriveAuthorizationUrl } from './onedrive-authorization-url';
 import { operationFromDto } from './operation-mapping';
+import type { PhotoJobOptions } from './photos-client';
 import { searchScopeToDto, settingsFromDto, settingsToDto } from './settings-mapping';
 import { toolbarLayoutFromDto, toolbarLayoutToDto } from './toolbar-layout-mapping';
 
@@ -1251,15 +1252,27 @@ export class HttpFileManagerClient implements FileManagerClient {
     return response.data;
   }
 
-  async estimatePhotoJob(root: Location, signal?: AbortSignal): Promise<PhotoEstimate> {
-    return expectStatus('estimatePhotoJob', 200, requestPhotoJobEstimate({ root }, init(signal)));
+  async estimatePhotoJob(
+    root: Location,
+    options?: PhotoJobOptions,
+    signal?: AbortSignal,
+  ): Promise<PhotoEstimate> {
+    return expectStatus(
+      'estimatePhotoJob',
+      200,
+      requestPhotoJobEstimate({ root, captions: options?.captions ?? false }, init(signal)),
+    );
   }
 
-  async startPhotoJob(root: Location, signal?: AbortSignal): Promise<string> {
+  async startPhotoJob(
+    root: Location,
+    options?: PhotoJobOptions,
+    signal?: AbortSignal,
+  ): Promise<string> {
     const data = await expectStatus(
       'startPhotoJob',
       201,
-      requestPhotoJobStart({ root }, init(signal)),
+      requestPhotoJobStart({ root, captions: options?.captions ?? false }, init(signal)),
     );
     return data.jobId;
   }

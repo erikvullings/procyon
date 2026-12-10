@@ -6,10 +6,10 @@ use tokio_util::sync::CancellationToken;
 
 use crate::{
     AttributeChange, AttributeSnapshot, AttributeSupport, ChangeBatch, ChangeTracking,
-    CopyCommitOptions, DirectoryPage, EntryRef, EntryRevision, ListOptions, PreviewRequest,
-    ProviderCapabilities, ProviderChangeStream, ProviderPreview, ProviderReadStream,
-    ProviderWriteStream, RemoveOptions, RemoveReport, TransferCapabilities, TransferEndpoint,
-    VfsError, WriteOptions,
+    CopyCommitOptions, DirectoryPage, EntryRef, EntryRevision, ListOptions, PhotoFacet,
+    PreviewRequest, ProviderCapabilities, ProviderChangeStream, ProviderPreview,
+    ProviderReadStream, ProviderWriteStream, RemoveOptions, RemoveReport, TransferCapabilities,
+    TransferEndpoint, VfsError, WriteOptions,
 };
 
 /// Provider-neutral asynchronous filesystem interface.
@@ -130,6 +130,17 @@ pub trait FileSystemProvider: Send + Sync {
         cancellation: CancellationToken,
     ) -> Result<Option<ChangeBatch>, VfsError> {
         let _ = (location, token, cancellation);
+        Ok(None)
+    }
+
+    /// The date taken and location the provider holds for a photo, without reading its bytes
+    /// (task 0426). `Ok(None)` when the provider has no such facet (the default).
+    async fn photo_facet(
+        &self,
+        entry: &EntryRef,
+        cancellation: CancellationToken,
+    ) -> Result<Option<PhotoFacet>, VfsError> {
+        let _ = (entry, cancellation);
         Ok(None)
     }
 

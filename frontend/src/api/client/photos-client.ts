@@ -9,12 +9,22 @@ import type {
   PhotoRecord,
 } from '../../models';
 
+/** What a photo job does beyond importing XMP and embedding images (task 0426). */
+export interface PhotoJobOptions {
+  /** Also describe photos that have no description with the vision model of the chat role. */
+  readonly captions?: boolean;
+}
+
 /** Photo annotation: the job, its index and text-to-photo search (task 0425). */
 export interface PhotosClient {
   /** Lists a folder without annotating, to say how many photos a run would take and how long. */
-  estimatePhotoJob(root: Location, signal?: AbortSignal): Promise<PhotoEstimate>;
+  estimatePhotoJob(
+    root: Location,
+    options?: PhotoJobOptions,
+    signal?: AbortSignal,
+  ): Promise<PhotoEstimate>;
   /** Starts annotating the photos under a consented folder; returns the job id. */
-  startPhotoJob(root: Location, signal?: AbortSignal): Promise<string>;
+  startPhotoJob(root: Location, options?: PhotoJobOptions, signal?: AbortSignal): Promise<string>;
   getPhotoJob(jobId: string, signal?: AbortSignal): Promise<PhotoJobProgress>;
   getPhotoJobFailures(
     jobId: string,

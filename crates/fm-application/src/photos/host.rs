@@ -22,10 +22,12 @@ use crate::rejection::{Rejection, reason};
 
 use super::capability::PhotoCapability;
 use super::estimate::{EstimateBasis, PhotoEstimate};
-use super::job::{PhotoJobProgress, PhotoJobStatus, StageTiming, UnavailableStage};
+use super::job::{
+    PhotoJobOptions, PhotoJobProgress, PhotoJobStatus, StageTiming, UnavailableStage,
+};
 use super::model::{FieldSource, PhotoRecord, Sourced};
 use super::stage::UnavailableReason;
-use super::vectors::PhotoVectorError;
+use super::vectors::{PhotoVectorError, fuse_photo_hits};
 
 /// Photos put through the stages and timed when an estimate has no earlier timings.
 const ESTIMATE_SAMPLE: usize = 3;
@@ -52,8 +54,11 @@ impl PhotoCapability {
         &self,
         request: PhotoRootRequestDto,
     ) -> Result<StartPhotoJobResponseDto, ApplicationError> {
+        let options = PhotoJobOptions {
+            captions: request.captions,
+        };
         self.annotations
-            .start(request.root.into())
+            .start_with(request.root.into(), options)
             .map(|job_id| StartPhotoJobResponseDto { job_id })
     }
 
@@ -62,9 +67,12 @@ impl PhotoCapability {
         &self,
         request: PhotoRootRequestDto,
     ) -> Result<PhotoEstimateDto, ApplicationError> {
+        let options = PhotoJobOptions {
+            captions: request.captions,
+        };
         let root: Location = request.root.into();
         self.annotations
-            .estimate(&root, ESTIMATE_SAMPLE)
+            .estimate_with(&root, ESTIMATE_SAMPLE, options)
             .await
             .map(estimate_dto)
     }
@@ -156,23 +164,34 @@ impl PhotoCapability {
         request: PhotoSearchRequestDto,
     ) -> Result<PhotoSearchResponseDto, ApplicationError> {
         let limit = request.limit.unwrap_or(50);
-        match self.vectors.search_text(&request.query, limit).await {
-            Ok(hits) => Ok(PhotoSearchResponseDto {
-                hits: hits
-                    .into_iter()
-                    .map(|hit| PhotoSearchHitDto {
-                        location: hit.location.into(),
-                        score: hit.score,
-                    })
-                    .collect(),
-            }),
-            Err(PhotoVectorError::Unavailable) => Err(search_unavailable()),
-            Err(PhotoVectorError::Cancelled) => Err(ApplicationError::OperationCancelled),
+        let text = self.vectors.search_annotations(&request.query, limit);
+        let text = match text {
+            Ok(hits) => hits,
+            Err(error) => {
+                tracing::warn!(%error, "photo caption search failed");
+                return Err(ApplicationError::Internal);
+            }
+        };
+        let hits = match self.vectors.search_text(&request.query, limit).await {
+            Ok(visual) => fuse_photo_hits(visual, text, limit as usize),
+            // An E5 library cannot search by what photos show; captions and keywords still work.
+            Err(PhotoVectorError::Unavailable) if !text.is_empty() => text,
+            Err(PhotoVectorError::Unavailable) => return Err(search_unavailable()),
+            Err(PhotoVectorError::Cancelled) => return Err(ApplicationError::OperationCancelled),
             Err(PhotoVectorError::Failed(message)) => {
                 tracing::warn!(%message, "photo search failed");
-                Err(ApplicationError::Internal)
+                return Err(ApplicationError::Internal);
             }
-        }
+        };
+        Ok(PhotoSearchResponseDto {
+            hits: hits
+                .into_iter()
+                .map(|hit| PhotoSearchHitDto {
+                    location: hit.location.into(),
+                    score: hit.score,
+                })
+                .collect(),
+        })
     }
 }
 
@@ -188,6 +207,10 @@ fn unavailable_dto(stage: UnavailableStage) -> PhotoUnavailableStageDto {
     let (reason, detail) = match stage.reason {
         UnavailableReason::NeedsGemmaImageLibrary => {
             (PhotoUnavailableReasonDto::NeedsGemmaImageLibrary, None)
+        }
+        UnavailableReason::NeedsVisionModel => (PhotoUnavailableReasonDto::NeedsVisionModel, None),
+        UnavailableReason::RemoteModelNeedsConsent => {
+            (PhotoUnavailableReasonDto::RemoteModelNeedsConsent, None)
         }
         UnavailableReason::Other(text) => (PhotoUnavailableReasonDto::Other, Some(text)),
     };
@@ -258,6 +281,7 @@ fn progress_dto(job_id: Uuid, progress: PhotoJobProgress) -> PhotoJobProgressDto
             .collect(),
         photos_per_hour: progress.photos_per_hour,
         estimated_remaining_seconds: progress.estimated_remaining.map(seconds),
+        captions_pending: progress.deferred_pending,
     }
 }
 

@@ -13,6 +13,10 @@ use crate::LocationDto;
 pub struct PhotoRootRequestDto {
     /// The folder, walked with everything below it. It must be consented by the semantic library.
     pub root: LocationDto,
+    /// Also describe photos that have no description with the vision model of the chat role
+    /// (task 0426). Off unless asked: a photo is only handed to a model on request.
+    #[serde(default)]
+    pub captions: bool,
 }
 
 /// Identifies a started photo job.
@@ -42,6 +46,12 @@ pub enum PhotoUnavailableReasonDto {
     /// Visual search needs an EmbeddingGemma 2 library with image embeddings. XMP import and
     /// captions (as text) still work on an E5 library.
     NeedsGemmaImageLibrary,
+    /// Captions need a vision-capable model in the chat role: none is assigned, or its model
+    /// cannot read images.
+    NeedsVisionModel,
+    /// The caption model is on a remote endpoint that the person has not allowed to receive
+    /// photos yet; nothing was sent.
+    RemoteModelNeedsConsent,
     /// Another reason; see `detail`.
     Other,
 }
@@ -159,6 +169,8 @@ pub struct PhotoJobProgressDto {
     /// Seconds left for the photos found so far; grows while the walk still discovers photos.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub estimated_remaining_seconds: Option<u64>,
+    /// Photos still waiting for their caption, favourites first (0 when captions are off).
+    pub captions_pending: u64,
 }
 
 /// A photo or folder that failed.

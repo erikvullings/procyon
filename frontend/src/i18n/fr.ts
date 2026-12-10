@@ -3607,7 +3607,7 @@ export const fr = {
     photosUnavailable:
       'L’annotation de photos n’est pas disponible ici. Utilisez l’application de bureau avec une bibliothèque sémantique.',
     photoSearchUnavailable:
-      'La recherche de photos n’est pas disponible. Elle nécessite la bibliothèque Gemma compatible avec les images.',
+      'Aucune légende ni aucun mot-clé ne correspond, et la recherche par contenu visuel nécessite la bibliothèque Gemma compatible avec les images.',
     imageSourceUnsupported: 'Ce modèle d’image ne peut pas partir d’une image existante.',
     workspaceInvalid: 'L’espace de travail n’est pas valide.',
     notAGitRepository: 'Ce dossier n’est pas dans un arbre de travail git.',
@@ -4217,6 +4217,14 @@ export const fr = {
     needsGemmaImageLibrary:
       'La recherche par image nécessite la bibliothèque Gemma compatible avec les images. Installez-la dans les réglages pour chercher les photos selon leur contenu.',
     otherReason: 'Cette étape n’a pas pu s’exécuter.',
+    captionsOption: 'Décrire aussi les photos sans description',
+    captionsHint:
+      'Utilise le modèle de vision du rôle de conversation. Les photos sont montrées au modèle une par une, les favorites d’abord, puis les plus récentes.',
+    needsVisionModel:
+      'Les légendes nécessitent un modèle de vision. Choisissez-en un dans les réglages (IA) et attribuez-le au rôle de conversation.',
+    remoteModelNeedsConsent:
+      'Le modèle de conversation tourne sur un serveur distant qui ne peut pas encore recevoir de photos. Autorisez ce point d’accès dans les réglages (IA) ou choisissez un modèle local.',
+    captionsPending: 'Encore {count} légendes à produire',
     photos: 'Photos',
     photosHint: 'Chercher des photos selon leur contenu',
     noPhotoHits: 'Aucune photo trouvée.',

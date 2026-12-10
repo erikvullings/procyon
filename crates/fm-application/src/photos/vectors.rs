@@ -393,6 +393,68 @@ impl PhotoVectorService {
     }
 }
 
+impl PhotoVectorService {
+    /// Photos whose caption, keywords or names contain every word of `query` (task 0426), best
+    /// match first. Works on any library, E5 included: it reads the annotation index, not the
+    /// worker. Only photos of folders the policy consents to *now* are returned.
+    ///
+    /// # Errors
+    ///
+    /// [`PhotoVectorError::Failed`] when the index fails.
+    pub fn search_annotations(
+        &self,
+        query: &str,
+        limit: u32,
+    ) -> Result<Vec<PhotoSearchHit>, PhotoVectorError> {
+        let limit = limit.clamp(1, MAX_SEARCH_RESULTS) as usize;
+        let candidates = self
+            .store
+            .search_annotations(query, limit.saturating_mul(SEARCH_OVERFETCH as usize))?;
+        Ok(candidates
+            .into_iter()
+            .filter(|(location, _)| match location.parent() {
+                Ok(Some(folder)) => self.consent.allows(&folder),
+                _ => false,
+            })
+            .take(limit)
+            .map(|(location, matches)| PhotoSearchHit {
+                location,
+                score: f64::from(matches),
+            })
+            .collect())
+    }
+}
+
+/// Merges the photos found by what they show with those found by their caption and keywords
+/// (reciprocal rank fusion: the two scores are not comparable), best first.
+#[must_use]
+pub fn fuse_photo_hits(
+    visual: Vec<PhotoSearchHit>,
+    text: Vec<PhotoSearchHit>,
+    limit: usize,
+) -> Vec<PhotoSearchHit> {
+    const RANK_OFFSET: f64 = 60.0;
+    let mut fused: Vec<PhotoSearchHit> = Vec::new();
+    for list in [visual, text] {
+        for (rank, hit) in list.into_iter().enumerate() {
+            let share = 1.0 / (RANK_OFFSET + rank as f64 + 1.0);
+            match fused
+                .iter_mut()
+                .find(|known| known.location == hit.location)
+            {
+                Some(known) => known.score += share,
+                None => fused.push(PhotoSearchHit {
+                    location: hit.location,
+                    score: share,
+                }),
+            }
+        }
+    }
+    fused.sort_by(|a, b| b.score.total_cmp(&a.score));
+    fused.truncate(limit);
+    fused
+}
+
 /// Cleans the photo index and its vectors when the semantic library confirms an exclusion.
 ///
 /// The index part is synchronous and durable (the folder's photos are removed and their vector
@@ -675,6 +737,7 @@ mod tests {
                 PhotoJobConfig {
                     concurrency: 4,
                     read_embedded_xmp: false,
+                    deferred_concurrency: 1,
                     temp_dir: self.data.path().join("tmp"),
                 },
             )

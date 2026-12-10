@@ -12,6 +12,11 @@ import type { PhotoUnavailableStageDto } from './photoUnavailableStageDto.ts';
  */
 export interface PhotoJobProgressDto {
   /**
+     * Photos still waiting for their caption, favourites first (0 when captions are off).
+     * @minimum 0
+     */
+  captionsPending: number;
+  /**
      * Photos seen so far.
      * @minimum 0
      */

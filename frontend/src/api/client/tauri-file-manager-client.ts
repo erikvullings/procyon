@@ -328,6 +328,7 @@ import type { WorkspaceDto } from '../generated/models/workspaceDto';
 import type { FileManagerClient, NativeFileDrop } from './file-manager-client';
 import { trustedOneDriveAuthorizationUrl } from './onedrive-authorization-url';
 import { operationFromDto } from './operation-mapping';
+import type { PhotoJobOptions } from './photos-client';
 import { settingsFromDto, settingsToDto } from './settings-mapping';
 import { toCommandError } from './tauri-command-error';
 import { tauriTerminalClient } from './tauri-terminal-client';
@@ -1026,14 +1027,26 @@ export class TauriFileManagerClient implements FileManagerClient {
     return invoke<OrganizerResponse>('manage_watched_folders', { request });
   }
 
-  estimatePhotoJob(root: Location, signal?: AbortSignal): Promise<PhotoEstimate> {
-    return invoke<PhotoEstimate>('estimate_photo_job', { request: { root } }, signal);
+  estimatePhotoJob(
+    root: Location,
+    options?: PhotoJobOptions,
+    signal?: AbortSignal,
+  ): Promise<PhotoEstimate> {
+    return invoke<PhotoEstimate>(
+      'estimate_photo_job',
+      { request: { root, captions: options?.captions ?? false } },
+      signal,
+    );
   }
 
-  async startPhotoJob(root: Location, signal?: AbortSignal): Promise<string> {
+  async startPhotoJob(
+    root: Location,
+    options?: PhotoJobOptions,
+    signal?: AbortSignal,
+  ): Promise<string> {
     const started = await invoke<{ jobId: string }>(
       'start_photo_job',
-      { request: { root } },
+      { request: { root, captions: options?.captions ?? false } },
       signal,
     );
     return started.jobId;

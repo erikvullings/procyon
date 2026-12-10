@@ -60,10 +60,31 @@ describe('photo client parity', () => {
     tauriInvoke.mockResolvedValue({ jobId: 'j1' });
     expect(await new HttpFileManagerClient().startPhotoJob(root)).toBe('j1');
     expect(await new TauriFileManagerClient().startPhotoJob(root)).toBe('j1');
-    expect(requests.start.mock.calls[0]?.[0]).toEqual({ root });
+    expect(requests.start.mock.calls[0]?.[0]).toEqual({ root, captions: false });
     expect(tauriInvoke.mock.calls[0]?.slice(0, 2)).toEqual([
       'start_photo_job',
-      { request: { root } },
+      { request: { root, captions: false } },
+    ]);
+  });
+
+  it('asks for captions the same way on both adapters, for the estimate and the job', async () => {
+    requests.start.mockResolvedValue(ok(201, { jobId: 'j1' }));
+    requests.estimate.mockResolvedValue(ok(200, {}));
+    tauriInvoke.mockResolvedValue({ jobId: 'j1' });
+    const options = { captions: true };
+    await new HttpFileManagerClient().startPhotoJob(root, options);
+    await new TauriFileManagerClient().startPhotoJob(root, options);
+    await new HttpFileManagerClient().estimatePhotoJob(root, options);
+    await new TauriFileManagerClient().estimatePhotoJob(root, options);
+    expect(requests.start.mock.calls[0]?.[0]).toEqual({ root, captions: true });
+    expect(requests.estimate.mock.calls[0]?.[0]).toEqual({ root, captions: true });
+    expect(tauriInvoke.mock.calls[0]?.slice(0, 2)).toEqual([
+      'start_photo_job',
+      { request: { root, captions: true } },
+    ]);
+    expect(tauriInvoke.mock.calls[1]?.slice(0, 2)).toEqual([
+      'estimate_photo_job',
+      { request: { root, captions: true } },
     ]);
   });
 
@@ -115,6 +136,11 @@ describe('photo client parity', () => {
     expect(estimate.unavailableStages[0]?.reason).toBe('needsGemmaImageLibrary');
     const jobId = await mock.startPhotoJob(root);
     expect((await mock.getPhotoJob(jobId)).jobId).toBe(jobId);
+    expect((await mock.getPhotoJob(jobId)).captionsPending).toBe(0);
+    const captionJob = await mock.startPhotoJob(root, { captions: true });
+    const captioning = await mock.getPhotoJob(captionJob);
+    expect(captioning.captionsPending).toBeGreaterThan(0);
+    expect(captioning.unavailableStages.map((stage) => stage.reason)).toContain('needsVisionModel');
     expect((await mock.getPhotoRecord(root))?.tags.map((tag) => tag.source)).toEqual([
       'xmp',
       'generated',

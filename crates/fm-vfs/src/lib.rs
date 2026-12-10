@@ -33,7 +33,8 @@ pub use registry::ProviderRegistry;
 pub use transfer::{TransferCapabilities, TransferEndpoint};
 pub use types::{
     ChangeBatch, ChangedItem, CopyCommitOptions, DirectoryPage, EntryRef, EntryRevision,
-    ListOptions, ProviderChange, ProviderChangeStream, ProviderReadStream, ProviderWriteStream,
-    RemoveFailure, RemoveFailureKind, RemoveOptions, RemoveReport, WriteOptions,
+    ListOptions, PhotoFacet, ProviderChange, ProviderChangeStream, ProviderReadStream,
+    ProviderWriteStream, RemoveFailure, RemoveFailureKind, RemoveOptions, RemoveReport,
+    WriteOptions,
 };
 pub use upload::{UploadCompletion, upload_pipe};

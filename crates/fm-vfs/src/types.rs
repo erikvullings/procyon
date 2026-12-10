@@ -122,6 +122,31 @@ pub struct EntryRevision {
     pub revision: String,
 }
 
+/// What a provider knows about a photo without reading its bytes (task 0426): OneDrive serves it
+/// in the `photo` and `location` facets of the item.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PhotoFacet {
+    /// When the photo was taken, as the provider reports it (RFC 3339).
+    pub taken_at: Option<String>,
+    /// Camera make and model, when known.
+    pub camera: Option<String>,
+    /// Latitude in degrees, when the photo is geotagged.
+    pub latitude: Option<f64>,
+    /// Longitude in degrees, when the photo is geotagged.
+    pub longitude: Option<f64>,
+}
+
+impl PhotoFacet {
+    /// Whether the provider reported nothing.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.taken_at.is_none()
+            && self.camera.is_none()
+            && self.latitude.is_none()
+            && self.longitude.is_none()
+    }
+}
+
 /// One item of a provider's item-level change feed (task 0425): OneDrive `/delta`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ChangedItem {

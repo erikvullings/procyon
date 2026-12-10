@@ -28,6 +28,7 @@ const MAX_REGIONS: usize = 1024;
 
 const NS_RDF: &str = "http://www.w3.org/1999/02/22-rdf-syntax-ns#";
 const NS_XML: &str = "http://www.w3.org/XML/1998/namespace";
+const NS_XMP: &str = "http://ns.adobe.com/xap/1.0/";
 const NS_DC: &str = "http://purl.org/dc/elements/1.1/";
 const NS_LR: &str = "http://ns.adobe.com/lightroom/1.0/";
 const NS_IPTC_EXT: &str = "http://iptc.org/std/Iptc4xmpExt/2008-02-29/";
@@ -134,10 +135,13 @@ pub struct PhotoAnnotations {
     pub face_regions: Vec<FaceRegion>,
     /// `Iptc4xmpExt:PersonInImage` names, without duplicates.
     pub persons: Vec<String>,
+    /// `xmp:Rating`, 1 to 5 stars (`-1` "rejected" and `0` "unrated" are not kept).
+    pub rating: Option<u8>,
 }
 
 impl PhotoAnnotations {
-    /// Whether the packet carried none of the imported fields.
+    /// Whether the packet carried none of the imported text fields (a rating alone does not make
+    /// it count as imported).
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.description.is_none()
@@ -432,6 +436,11 @@ fn extract(descriptions: &[&Node]) -> PhotoAnnotations {
         if annotations.description.is_none() {
             annotations.description = field(description, NS_DC, "description");
         }
+        if annotations.rating.is_none() {
+            annotations.rating = field(description, NS_XMP, "Rating")
+                .and_then(|value| value.parse::<u8>().ok())
+                .filter(|rating| (1..=5).contains(rating));
+        }
         push_unique(
             &mut annotations.tags,
             list_items(description, NS_DC, "subject"),
@@ -598,6 +607,24 @@ mod tests {
     <mwg-rs:Area rdf:parseType="Resource"><stArea:x>0.5</stArea:x><stArea:y>0.5</stArea:y><stArea:w>0.2</stArea:w><stArea:h>0.2</stArea:h></mwg-rs:Area>
    </rdf:li></rdf:Seq></mwg-rs:RegionList></mwg-rs:Regions>
  </rdf:Description></rdf:RDF></x:xmpmeta>"#;
+
+    #[test]
+    fn rating_is_read_as_attribute_or_element_and_out_of_range_values_are_dropped() {
+        let wrap = |body: &str| {
+            format!(
+                r#"<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:xmp="http://ns.adobe.com/xap/1.0/"><rdf:Description {body}</rdf:Description></rdf:RDF></x:xmpmeta>"#
+            )
+        };
+        let rating = |body: &str| parse_xmp(wrap(body).as_bytes()).expect("parse").rating;
+        assert_eq!(
+            parse_xmp(LIGHTROOM.as_bytes()).expect("parse").rating,
+            Some(3)
+        );
+        assert_eq!(rating(r#"><xmp:Rating>5</xmp:Rating>"#), Some(5));
+        assert_eq!(rating(r#"xmp:Rating="-1">"#), None);
+        assert_eq!(rating(r#"xmp:Rating="0">"#), None);
+        assert_eq!(rating(r#"xmp:Rating="9">"#), None);
+    }
 
     #[test]
     fn lightroom_sidecar_gives_description_tags_persons_and_regions() {

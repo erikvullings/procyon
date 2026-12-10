@@ -1,6 +1,7 @@
 //! Photo annotation: XMP import, the annotation index and the incremental job (task 0425).
 
 pub(crate) mod capability;
+pub(crate) mod caption;
 pub(crate) mod delta;
 pub(crate) mod estimate;
 pub(crate) mod follow;
@@ -13,5 +14,7 @@ pub(crate) mod stage;
 pub(crate) mod store;
 pub(crate) mod vectors;
 
+#[cfg(test)]
+mod caption_tests;
 #[cfg(test)]
 pub(crate) mod test_support;

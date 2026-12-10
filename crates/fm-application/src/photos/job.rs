@@ -70,8 +70,19 @@ pub struct PhotoJobConfig {
     pub concurrency: usize,
     /// Read the header of photos without sidecar for an embedded XMP packet.
     pub read_embedded_xmp: bool,
+    /// Photos in flight in the deferred phase (slow stages such as captions run after the walk,
+    /// most important photo first). One keeps the priority order exact.
+    pub deferred_concurrency: usize,
     /// Directory for temporary files of streamed remote photos; cleaned when a job starts.
     pub temp_dir: PathBuf,
+}
+
+/// What one job is asked to do beyond the cheap stages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct PhotoJobOptions {
+    /// Run the deferred stages (captions with the vision model). Off by default: a photo is only
+    /// handed to a model when the person asked for it.
+    pub captions: bool,
 }
 
 /// How a job ended, or that it has not yet.
@@ -175,6 +186,8 @@ pub struct PhotoJobProgress {
     pub photos_per_hour: Option<f64>,
     /// Time left for the photos found so far; grows while the walk still discovers photos.
     pub estimated_remaining: Option<Duration>,
+    /// Photos still waiting for a deferred stage (captions), most important first.
+    pub deferred_pending: u64,
 }
 
 /// Speed and time left from counts: `processed` photos took `elapsed`, `pending` remain.
@@ -195,6 +208,14 @@ pub fn estimate_throughput(
 #[derive(Debug)]
 pub(crate) struct PhotoJobParams {
     pub(crate) root: Location,
+    pub(crate) options: PhotoJobOptions,
+}
+
+/// A photo waiting for the deferred phase.
+#[derive(Debug, Clone)]
+pub(crate) struct DeferredPhoto {
+    target: PhotoTarget,
+    favourite: bool,
 }
 
 pub(crate) struct PhotoJobState {
@@ -210,6 +231,14 @@ pub(crate) struct PhotoJobState {
     stage_timings: Vec<StageTiming>,
     unavailable: Vec<UnavailableStage>,
     failures: Vec<PhotoFailure>,
+    /// Photos the walk found with a deferred stage still to run.
+    deferred: Vec<DeferredPhoto>,
+    /// Photos the deferred phase has not finished (0 outside the phase).
+    deferred_remaining: u64,
+    /// Ids of the deferred stages, for the speed and time left of the phase.
+    deferred_stages: Vec<String>,
+    /// Mean time of a deferred stage from earlier jobs, used until this job has its own.
+    deferred_mean_hint: Option<Duration>,
 }
 
 impl PhotoJobState {
@@ -227,7 +256,26 @@ impl PhotoJobState {
             stage_timings: Vec::new(),
             unavailable: Vec::new(),
             failures: Vec::new(),
+            deferred: Vec::new(),
+            deferred_remaining: 0,
+            deferred_stages: Vec::new(),
+            deferred_mean_hint: None,
         }
+    }
+
+    /// Mean seconds of one photo through the deferred stages: this job's measurements, else the
+    /// hint from earlier jobs.
+    fn deferred_seconds_per_photo(&self) -> Option<f64> {
+        let measured: Vec<Duration> = self
+            .stage_timings
+            .iter()
+            .filter(|timing| self.deferred_stages.contains(&timing.stage))
+            .filter_map(StageTiming::mean)
+            .collect();
+        if !measured.is_empty() && measured.len() == self.deferred_stages.len() {
+            return Some(measured.iter().map(Duration::as_secs_f64).sum());
+        }
+        self.deferred_mean_hint.map(|mean| mean.as_secs_f64())
     }
 
     fn fail(&mut self, failure: PhotoFailure) {
@@ -252,11 +300,18 @@ impl PhotoJobState {
 
     pub(crate) fn progress(&self) -> PhotoJobProgress {
         let done = self.skipped_unchanged + self.processed;
-        let (photos_per_hour, estimated_remaining) = estimate_throughput(
+        let (mut photos_per_hour, mut estimated_remaining) = estimate_throughput(
             self.processed,
             self.discovered.saturating_sub(done),
             self.started.elapsed(),
         );
+        if self.deferred_remaining > 0 {
+            // The slow phase sets the pace now: one photo at a time through the model.
+            let per_photo = self.deferred_seconds_per_photo().filter(|s| *s > 0.0);
+            photos_per_hour = per_photo.map(|seconds| 3600.0 / seconds);
+            estimated_remaining = per_photo
+                .map(|seconds| Duration::from_secs_f64(seconds * self.deferred_remaining as f64));
+        }
         PhotoJobProgress {
             status: self.status,
             discovered: self.discovered,
@@ -279,6 +334,7 @@ impl PhotoJobState {
             } else {
                 Some(Duration::ZERO)
             },
+            deferred_pending: self.deferred_remaining,
         }
     }
 }
@@ -356,12 +412,25 @@ impl PhotoAnnotationService {
     ///
     /// [`ApplicationError::PermissionDenied`] when `root` is not consented.
     pub fn start(&self, root: Location) -> Result<Uuid, ApplicationError> {
+        self.start_with(root, PhotoJobOptions::default())
+    }
+
+    /// Like [`Self::start`], with options (for example captions).
+    ///
+    /// # Errors
+    ///
+    /// [`ApplicationError::PermissionDenied`] when `root` is not consented.
+    pub fn start_with(
+        &self,
+        root: Location,
+        options: PhotoJobOptions,
+    ) -> Result<Uuid, ApplicationError> {
         if !self.context.consent.allows(&root) {
             return Err(ApplicationError::PermissionDenied);
         }
         let context = Arc::clone(&self.context);
         Ok(self.registry.start(
-            PhotoJobParams { root },
+            PhotoJobParams { root, options },
             PhotoJobState::new(),
             move |job| async move { run_job(job, context).await },
         ))
@@ -419,15 +488,36 @@ impl PhotoAnnotationService {
         root: &Location,
         sample: usize,
     ) -> Result<PhotoEstimate, ApplicationError> {
+        self.estimate_with(root, sample, PhotoJobOptions::default())
+            .await
+    }
+
+    /// Like [`Self::estimate`], for a job started with `options`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::estimate`].
+    pub async fn estimate_with(
+        &self,
+        root: &Location,
+        sample: usize,
+        options: PhotoJobOptions,
+    ) -> Result<PhotoEstimate, ApplicationError> {
         if !self.context.consent.allows(root) {
             return Err(ApplicationError::PermissionDenied);
         }
-        super::estimate::estimate(&self.context, root, sample, &CancellationToken::new())
-            .await
-            .map_err(|message| {
-                tracing::warn!(%message, "photo estimate failed");
-                ApplicationError::Internal
-            })
+        super::estimate::estimate(
+            &self.context,
+            root,
+            sample,
+            options,
+            &CancellationToken::new(),
+        )
+        .await
+        .map_err(|message| {
+            tracing::warn!(%message, "photo estimate failed");
+            ApplicationError::Internal
+        })
     }
 
     /// What the index holds for a photo.
@@ -603,13 +693,17 @@ async fn run_job(job: Arc<Job<PhotoJobParams, PhotoJobState>>, context: Arc<JobC
             }
         }
     }
-    let cancelled = cancellation.is_cancelled();
+    let walk_cancelled = cancellation.is_cancelled();
     let failed = walker.failed;
     let nodes = std::mem::take(&mut walker.nodes);
     drop(walker);
-    if !cancelled && !failed {
+    if !walk_cancelled && !failed {
         save_feed(&context, &root, feed, nodes);
     }
+    if !walk_cancelled {
+        run_deferred(&job, &context, &root, &cancellation).await;
+    }
+    let cancelled = cancellation.is_cancelled();
     let history: Vec<StageHistory> = {
         let mut timings = Vec::new();
         job.update(|state| {
@@ -858,15 +952,6 @@ async fn process_photo(
     if cancellation.is_cancelled() {
         return;
     }
-    let fail = |stage: Option<&str>, message: String| {
-        job.update(|state| {
-            state.fail(PhotoFailure {
-                location: photo.location.clone(),
-                stage: stage.map(str::to_owned),
-                message,
-            });
-        });
-    };
     let observation =
         match context
             .store
@@ -875,7 +960,7 @@ async fn process_photo(
             Ok(observation) => observation,
             Err(error) => {
                 job.update(|state| state.failed += 1);
-                fail(None, error.to_string());
+                record_failure(&job, &photo.location, None, error.to_string());
                 return;
             }
         };
@@ -886,85 +971,16 @@ async fn process_photo(
     };
     let mut ran_any = false;
     let mut failed = false;
-    for stage in &context.stages {
-        if cancellation.is_cancelled() {
+    for stage in context.stages.iter().filter(|stage| !stage.deferred()) {
+        let outcome = run_stage(&job, &context, stage, &target, &cancellation).await;
+        ran_any |= outcome.ran;
+        failed |= outcome.failed;
+        if outcome.stop {
             return;
         }
-        let id = stage.id();
-        let mut unavailable = false;
-        job.update(|state| unavailable = state.unavailable.iter().any(|u| u.stage == id));
-        if unavailable {
-            continue;
-        }
-        match context.store.is_stage_done(&photo.location, id) {
-            Ok(true) => continue,
-            Ok(false) => {}
-            Err(error) => {
-                failed = true;
-                fail(Some(id), error.to_string());
-                continue;
-            }
-        }
-        let record = match context.store.record(&photo.location) {
-            Ok(Some(record)) => record,
-            Ok(None) => return,
-            Err(error) => {
-                failed = true;
-                fail(Some(id), error.to_string());
-                continue;
-            }
-        };
-        if !stage.is_needed(&record) {
-            continue;
-        }
-        let stage_context = StageContext {
-            providers: &context.providers,
-            photo: &target,
-            record: &record,
-            temp_dir: &context.config.temp_dir,
-            cancellation: &cancellation,
-        };
-        ran_any = true;
-        let stage_started = Instant::now();
-        match stage.run(&stage_context).await {
-            Ok(output) => {
-                let imported = matches!(&output, StageOutput::Xmp(a) if !a.is_empty());
-                let stored = match output {
-                    StageOutput::Nothing => Ok(()),
-                    StageOutput::Xmp(annotations) => {
-                        context.store.apply_xmp(&photo.location, &annotations)
-                    }
-                    StageOutput::Generated(fields) => {
-                        context.store.apply_generated(&photo.location, &fields)
-                    }
-                };
-                match stored.and_then(|()| context.store.mark_stage_done(&photo.location, id)) {
-                    Ok(()) => job.update(|state| {
-                        state.count_stage_run(id, stage_started.elapsed());
-                        if imported {
-                            state.xmp_imported += 1;
-                        }
-                    }),
-                    Err(error) => {
-                        failed = true;
-                        fail(Some(id), error.to_string());
-                    }
-                }
-            }
-            Err(StageError::Cancelled) => return,
-            Err(StageError::Unavailable(reason)) => job.update(|state| {
-                if !state.unavailable.iter().any(|u| u.stage == id) {
-                    state.unavailable.push(UnavailableStage {
-                        stage: id.to_owned(),
-                        reason,
-                    });
-                }
-            }),
-            Err(StageError::Failed(message)) => {
-                failed = true;
-                fail(Some(id), message);
-            }
-        }
+    }
+    if job.params().options.captions {
+        queue_deferred(&job, &context, &target, &cancellation);
     }
     job.update(|state| {
         if failed {
@@ -976,6 +992,262 @@ async fn process_photo(
             state.skipped_unchanged += 1;
         }
     });
+}
+
+/// What running one stage on one photo came to.
+#[derive(Debug, Default, Clone, Copy)]
+struct StageOutcome {
+    /// The stage was started.
+    ran: bool,
+    /// The stage or the index failed for this photo.
+    failed: bool,
+    /// Stop with this photo: cancelled, or the photo left the index.
+    stop: bool,
+}
+
+fn record_failure(
+    job: &Arc<Job<PhotoJobParams, PhotoJobState>>,
+    photo: &Location,
+    stage: Option<&str>,
+    message: String,
+) {
+    job.update(|state| {
+        state.fail(PhotoFailure {
+            location: photo.clone(),
+            stage: stage.map(str::to_owned),
+            message,
+        });
+    });
+}
+
+/// Runs one stage on one photo when it is still needed, and stores what it produced.
+async fn run_stage(
+    job: &Arc<Job<PhotoJobParams, PhotoJobState>>,
+    context: &Arc<JobContext>,
+    stage: &Arc<dyn AnnotationStage>,
+    target: &PhotoTarget,
+    cancellation: &CancellationToken,
+) -> StageOutcome {
+    let photo = &target.location;
+    let mut outcome = StageOutcome::default();
+    if cancellation.is_cancelled() {
+        outcome.stop = true;
+        return outcome;
+    }
+    let id = stage.id();
+    let mut unavailable = false;
+    job.update(|state| unavailable = state.unavailable.iter().any(|u| u.stage == id));
+    if unavailable {
+        return outcome;
+    }
+    match context.store.is_stage_done(photo, id) {
+        Ok(true) => return outcome,
+        Ok(false) => {}
+        Err(error) => {
+            outcome.failed = true;
+            record_failure(job, photo, Some(id), error.to_string());
+            return outcome;
+        }
+    }
+    let record = match context.store.record(photo) {
+        Ok(Some(record)) => record,
+        Ok(None) => {
+            outcome.stop = true;
+            return outcome;
+        }
+        Err(error) => {
+            outcome.failed = true;
+            record_failure(job, photo, Some(id), error.to_string());
+            return outcome;
+        }
+    };
+    if !stage.is_needed(&record) {
+        return outcome;
+    }
+    let stage_context = StageContext {
+        providers: &context.providers,
+        photo: target,
+        record: &record,
+        temp_dir: &context.config.temp_dir,
+        cancellation,
+    };
+    outcome.ran = true;
+    let stage_started = Instant::now();
+    match stage.run(&stage_context).await {
+        Ok(output) => {
+            let imported = matches!(&output, StageOutput::Xmp(a) if !a.is_empty());
+            let stored = match output {
+                StageOutput::Nothing => Ok(()),
+                StageOutput::Xmp(annotations) => context.store.apply_xmp(photo, &annotations),
+                StageOutput::Generated(fields) => context.store.apply_generated(photo, &fields),
+            };
+            match stored.and_then(|()| context.store.mark_stage_done(photo, id)) {
+                Ok(()) => job.update(|state| {
+                    state.count_stage_run(id, stage_started.elapsed());
+                    if imported {
+                        state.xmp_imported += 1;
+                    }
+                }),
+                Err(error) => {
+                    outcome.failed = true;
+                    record_failure(job, photo, Some(id), error.to_string());
+                }
+            }
+        }
+        Err(StageError::Cancelled) => outcome.stop = true,
+        Err(StageError::Unavailable(reason)) => job.update(|state| {
+            if !state.unavailable.iter().any(|u| u.stage == id) {
+                state.unavailable.push(UnavailableStage {
+                    stage: id.to_owned(),
+                    reason,
+                });
+            }
+        }),
+        Err(StageError::Failed(message)) => {
+            outcome.failed = true;
+            record_failure(job, photo, Some(id), message);
+        }
+    }
+    outcome
+}
+
+/// Puts a photo on the deferred queue when a deferred stage still has something to fill.
+fn queue_deferred(
+    job: &Arc<Job<PhotoJobParams, PhotoJobState>>,
+    context: &Arc<JobContext>,
+    target: &PhotoTarget,
+    cancellation: &CancellationToken,
+) {
+    if cancellation.is_cancelled() {
+        return;
+    }
+    let Ok(Some(record)) = context.store.record(&target.location) else {
+        return;
+    };
+    let pending = context
+        .stages
+        .iter()
+        .filter(|stage| stage.deferred())
+        .any(|stage| {
+            !context
+                .store
+                .is_stage_done(&target.location, stage.id())
+                .unwrap_or(true)
+                && stage.is_needed(&record)
+        });
+    if pending {
+        let favourite = record.is_favourite();
+        job.update(|state| {
+            state.deferred.push(DeferredPhoto {
+                target: target.clone(),
+                favourite,
+            });
+        });
+    }
+}
+
+/// Runs the deferred stages, most important photo first: favourites, then the newest.
+///
+/// The queue is what the walk found plus photos of earlier runs the walk did not reach (a change
+/// feed lists only changed folders), so a stopped run resumes where it left off.
+async fn run_deferred(
+    job: &Arc<Job<PhotoJobParams, PhotoJobState>>,
+    context: &Arc<JobContext>,
+    root: &Location,
+    cancellation: &CancellationToken,
+) {
+    let stages: Vec<Arc<dyn AnnotationStage>> = context
+        .stages
+        .iter()
+        .filter(|stage| stage.deferred())
+        .cloned()
+        .collect();
+    if !job.params().options.captions || stages.is_empty() {
+        return;
+    }
+    let mut queue: Vec<DeferredPhoto> = Vec::new();
+    job.update(|state| queue = std::mem::take(&mut state.deferred));
+    let mut queued: HashSet<String> = queue
+        .iter()
+        .map(|photo| photo.target.location.uri.clone())
+        .collect();
+    for stage in &stages {
+        match context.store.unfinished_photos(root, stage.id()) {
+            Ok(unfinished) => {
+                for (location, sidecar) in unfinished {
+                    if !queued.insert(location.uri.clone()) {
+                        continue;
+                    }
+                    let Ok(Some(record)) = context.store.record(&location) else {
+                        continue;
+                    };
+                    if !stage.is_needed(&record) {
+                        continue;
+                    }
+                    queue.push(DeferredPhoto {
+                        favourite: record.is_favourite(),
+                        target: PhotoTarget {
+                            location,
+                            sidecar,
+                            modified_at_ms: 0,
+                        },
+                    });
+                }
+            }
+            Err(error) => tracing::warn!(%error, "could not list photos waiting for a stage"),
+        }
+    }
+    queue.sort_by(|a, b| {
+        b.favourite
+            .cmp(&a.favourite)
+            .then(b.target.modified_at_ms.cmp(&a.target.modified_at_ms))
+            .then_with(|| a.target.location.uri.cmp(&b.target.location.uri))
+    });
+    let hint = context.store.stage_history().ok().and_then(|history| {
+        let means: Vec<Duration> = stages
+            .iter()
+            .filter_map(|stage| {
+                history
+                    .iter()
+                    .find(|entry| entry.stage == stage.id() && entry.runs > 0)
+                    .map(|entry| entry.total.div_f64(entry.runs as f64))
+            })
+            .collect();
+        (means.len() == stages.len()).then(|| means.iter().sum::<Duration>())
+    });
+    let total = queue.len() as u64;
+    job.update(|state| {
+        state.deferred_remaining = total;
+        state.deferred_stages = stages.iter().map(|stage| stage.id().to_owned()).collect();
+        state.deferred_mean_hint = hint;
+    });
+    let concurrency = context.config.deferred_concurrency.max(1);
+    futures::stream::iter(queue.into_iter().map(|photo| {
+        let stages = stages.clone();
+        async move {
+            let mut failed = false;
+            for stage in &stages {
+                let outcome = run_stage(job, context, stage, &photo.target, cancellation).await;
+                failed |= outcome.failed;
+                if outcome.stop {
+                    return;
+                }
+            }
+            job.update(|state| {
+                state.deferred_remaining = state.deferred_remaining.saturating_sub(1);
+                if failed {
+                    state.failed += 1;
+                }
+            });
+        }
+    }))
+    .buffer_unordered(concurrency)
+    .for_each(|()| async {})
+    .await;
+    if !cancellation.is_cancelled() {
+        // What stays (an unavailable stage, failures) is not pending work of this run.
+        job.update(|state| state.deferred_remaining = 0);
+    }
 }
 
 #[cfg(test)]
@@ -1083,6 +1355,7 @@ mod tests {
                 PhotoJobConfig {
                     concurrency,
                     read_embedded_xmp: true,
+                    deferred_concurrency: 1,
                     temp_dir: self.temp_dir.clone(),
                 },
             )
@@ -2007,6 +2280,37 @@ mod tests {
         run(&service, &local(dir.path())).await;
 
         assert_eq!(probe.peak.load(Ordering::SeqCst), 2);
+    }
+
+    #[test]
+    fn in_the_deferred_phase_speed_and_time_left_follow_the_slow_stage() {
+        let mut state = PhotoJobState::new();
+        state.processed = 100;
+        state.discovered = 100;
+        state.deferred_remaining = 3;
+        state.deferred_stages = vec!["caption".to_owned()];
+        state.stage_timings = vec![StageTiming {
+            stage: "caption".to_owned(),
+            runs: 2,
+            total: Duration::from_secs(8),
+        }];
+
+        let progress = state.progress();
+
+        assert_eq!(progress.deferred_pending, 3);
+        assert_eq!(progress.photos_per_hour, Some(900.0));
+        assert_eq!(progress.estimated_remaining, Some(Duration::from_secs(12)));
+
+        // Before this job has measured anything, earlier jobs' mean is the hint.
+        state.stage_timings.clear();
+        state.deferred_mean_hint = Some(Duration::from_secs(10));
+        assert_eq!(
+            state.progress().estimated_remaining,
+            Some(Duration::from_secs(30))
+        );
+        // No measurement at all: no promise.
+        state.deferred_mean_hint = None;
+        assert_eq!(state.progress().estimated_remaining, None);
     }
 
     #[test]
