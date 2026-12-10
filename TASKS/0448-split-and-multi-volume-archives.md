@@ -1,6 +1,6 @@
 # 0448 Split and multi-volume archives
 
-Status: open
+Status: partial (provider done; pane listing of parts not wired)
 Priority: medium
 Subsystem: backend
 Depends on: 0076
@@ -25,3 +25,22 @@ split archives. Arke reads `.7z.001`, `.zip.001` and `.zip` with `.z01` parts.
 - About 17 call sites open archives by path in `crates/fm-archive/src/lib.rs`; introduce one
   `ArchiveSource` (single file or ordered parts) and route them through it rather than
   special-casing each format.
+
+## Implementation Status
+Done in `crates/fm-archive` (tests in `tests/split_archives.rs`, 14 cases):
+- `src/volumes.rs` is the one module for sets: `classify(path)` (naming schemes, sibling probing,
+  missing-part detection), `VolumeReader` (seekable concatenation, in-memory segments) and the
+  spanned-ZIP central-directory rewrite. `lib.rs` routes through `open_archive_input` (ZIP, 7z) and
+  `open_rar` (all volumes via `rars::volume_members` / `extract_volumes_to`).
+- Byte splits (`.7z.001`, `.zip.001`, bare `.001`), spanned ZIP (`.z01` ... `.zip`, entered from
+  either end; no ZIP64) and RAR (`.partN.rar`, `.rar` + `.r00`) list, extract, summarise and honour
+  passwords. Sets are read-only (no write capability).
+- A missing part is `VfsError::NotFound` whose location is the missing part's path (no new
+  `VfsError` variant, to avoid touching every transport mapping).
+- `fm_archive::volume_role(path)` returns `Standalone`, `FirstPart { parts }` or
+  `FollowingPart { first }`; opening a following part through the provider fails naming the first.
+
+Remaining: the directory listing (local provider / frontend table) does not yet call
+`volume_role` to show only the first part as enterable and fold the others in as members; byte
+splits of formats other than ZIP/7z (e.g. `.tar.gz.001`) and ZIP64 spanned sets are unsupported;
+nothing was tried in the desktop app.
