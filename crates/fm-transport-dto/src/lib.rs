@@ -325,9 +325,9 @@ pub use transfer_recovery::{
 pub use workspace::{
     ColumnConfigurationDto, CreateWorkspaceRequestDto, DirectoryViewConfigurationDto,
     DirectoryViewModeDto, FolderThumbnailStyleDto, IconSizeDto, NavigationHistoryDto,
-    OperationCentrePreferencesDto, PaneStateDto, PersistedFilterDto, SortDescriptorDto,
-    SortDirectionDto, SplitAxisDto, TabStateDto, WorkspaceDto, WorkspaceLayoutDto,
-    WorkspaceSummaryDto,
+    OperationCentrePreferencesDto, PaneStateDto, PersistedFilterDto, PhotosViewSettingsDto,
+    SortDescriptorDto, SortDirectionDto, SplitAxisDto, TabStateDto, WorkspaceDto,
+    WorkspaceLayoutDto, WorkspaceSummaryDto,
 };
 pub use workspace_command::{
     DirectoryViewPatchDto, ForgetFolderViewRequestDto, NavigationModeDto, QuickFilterPatchDto,

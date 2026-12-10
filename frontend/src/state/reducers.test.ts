@@ -15,7 +15,6 @@ import {
   clipboardPatch,
   connectionPatch,
   deleteClosedTabStackPatch,
-  deletePhotosViewPatch,
   deleteQuickFilterDraftPatch,
   directoryDeltaPatch,
   directorySnapshotPatch,
@@ -30,7 +29,6 @@ import {
   requestPatch,
   runtimePatch,
   setClosedTabStackPatch,
-  setPhotosViewPatch,
   setQuickFilterDraftPatch,
   workspaceSnapshotPatch,
   workspaceViewPatch,
@@ -223,31 +221,6 @@ describe('state slice reducers', () => {
     const deleted = applyAppPatches(withSecond, deleteQuickFilterDraftPatch('pane-1:tab-1'));
     expect(deleted.quickFilterDrafts.byTabKey['pane-1:tab-1']).toBeUndefined();
     expect(deleted.quickFilterDrafts.byTabKey['pane-1:tab-2']).toBe('world');
-  });
-
-  it('puts tabs into the Photos view and takes them out again', () => {
-    const initial = createInitialAppState('mock');
-    expect(initial.photosViews.byTabKey).toEqual({});
-    const one = applyAppPatches(
-      initial,
-      setPhotosViewPatch('pane-1:tab-1', { rowHeight: 220, showOthers: false }),
-    );
-    const two = applyAppPatches(
-      one,
-      setPhotosViewPatch('pane-1:tab-2', { rowHeight: 120, showOthers: true }),
-    );
-    expect(two.photosViews.byTabKey['pane-1:tab-1']).toEqual({ rowHeight: 220, showOthers: false });
-    expect(two.photosViews.byTabKey['pane-1:tab-2']).toEqual({ rowHeight: 120, showOthers: true });
-    const changed = applyAppPatches(
-      two,
-      setPhotosViewPatch('pane-1:tab-1', { rowHeight: 300, showOthers: true }),
-    );
-    expect(changed.photosViews.byTabKey['pane-1:tab-1']?.rowHeight).toBe(300);
-    const removed = applyAppPatches(changed, deletePhotosViewPatch('pane-1:tab-1'));
-    expect(removed.photosViews.byTabKey['pane-1:tab-1']).toBeUndefined();
-    expect(removed.photosViews.byTabKey['pane-1:tab-2']?.rowHeight).toBe(120);
-    expect(two).not.toBe(initial);
-    expect(initial.photosViews.byTabKey).toEqual({});
   });
 
   it('initialises quick-filter drafts as empty', () => {

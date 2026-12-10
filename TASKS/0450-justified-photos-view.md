@@ -1,6 +1,6 @@
 # 0450 Justified Photos view
 
-Status: partial (cloud-placeholder icon waits for 0445)
+Status: done except the cloud-placeholder icon, which is blocked on 0445
 Priority: low
 Subsystem: frontend
 Depends on: 0134
@@ -30,14 +30,22 @@ adapter because it reuses the thumbnail, summary and viewer paths):
   arrive.
 - Non-media entries (folders, documents, audio, the parent row) are hidden, with a status count and
   a Show/Hide toggle; shown they sit in the rows as named square tiles.
-- Tab state lives in the Meiosis tree (`photosViews` slice, `setPhotosViewPatch` /
-  `deletePhotosViewPatch`), is cleaned up when a tab closes and re-keyed when it moves. It is
-  session state, not persisted with the workspace (no `DirectoryViewMode` backend change).
+- The choice persists with the workspace: `DirectoryViewMode::Photos` plus `PhotosViewSettings`
+  (`row_height` 80-400, clamped in the domain, and `show_others`) on the tab's view configuration,
+  carried by the DTOs and the `updateView` patch, remembered per folder like the other view fields.
+  Both use `#[serde(default)]`, so older workspaces and folder memories load unchanged. The OpenAPI
+  document and Orval client were regenerated (`photosViewSettingsDto`). The store-only `photosViews`
+  slice is gone; the pane reads the tab's persisted view. The slider previews while dragging and
+  persists on release.
 - View menu entry "Photos (justified)" in all eight locales (`pane.photosView`, `photos.*`).
-- Keyboard: Up/Down step through the pictures on screen (hidden entries skipped), the cursor row
-  scrolls into view, Space opens the gallery lightbox at the cursor's picture.
+- Keyboard: Up/Down move one visual row to the picture nearest horizontally (pure
+  `photosRowMove`, fed by the rows the grid lays out), Page Up/Down a screen of rows, Left/Right one
+  picture (wrapping into the neighbouring row), Home/End the first/last shown picture; hidden
+  entries are skipped. The cursor row scrolls into view, Space opens the gallery lightbox.
+
+Checked in the browser (mock runtime, Vite from this worktree): the menu entry, mode switch, the
+toolbar, show/hide of other files, justified tiles and Down moving to the tile in the next row.
+The mock folders hold no pictures, so real aspect ratios and thumbnails were not seen.
 
 Not done: the cloud-placeholder icon criterion (needs 0445, which is not implemented). Not tried:
-the real desktop app or a browser against a large photo folder; visual polish (CSS) is unreviewed.
-Up/Down move one picture, not one row; row-aware vertical navigation would need the layout in the
-pane.
+the real desktop app against a large photo folder.

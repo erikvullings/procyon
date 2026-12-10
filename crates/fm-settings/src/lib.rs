@@ -46,8 +46,8 @@ use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use fm_domain::{
-    ColumnConfiguration, DirectoryViewMode, FolderThumbnailStyle, IconSize, Location, SavedSearch,
-    SortDescriptor,
+    ColumnConfiguration, DirectoryViewMode, FolderThumbnailStyle, IconSize, Location,
+    PhotosViewSettings, SavedSearch, SortDescriptor,
 };
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -642,6 +642,9 @@ pub struct FolderViewMemory {
     /// How folders with cover art are drawn (task 0346).
     #[serde(default)]
     pub folder_thumbnails: FolderThumbnailStyle,
+    /// Photos view row height and non-picture toggle (task 0450).
+    #[serde(default)]
+    pub photos: PhotosViewSettings,
 }
 
 fn same_folder(left: &Location, right: &Location) -> bool {
@@ -2674,6 +2677,7 @@ mod tests {
             view_mode: mode,
             icon_size: IconSize::default(),
             folder_thumbnails: FolderThumbnailStyle::default(),
+            photos: PhotosViewSettings::default(),
         }
     }
 

@@ -6,6 +6,7 @@ import type { ColumnConfigurationDto } from './columnConfigurationDto.ts';
 import type { DirectoryViewModeDto } from './directoryViewModeDto.ts';
 import type { FolderThumbnailStyleDto } from './folderThumbnailStyleDto.ts';
 import type { IconSizeDto } from './iconSizeDto.ts';
+import type { PhotosViewSettingsDto } from './photosViewSettingsDto.ts';
 import type { QuickFilterPatchDto } from './quickFilterPatchDto.ts';
 import type { SortDescriptorDto } from './sortDescriptorDto.ts';
 
@@ -26,6 +27,7 @@ export interface DirectoryViewPatchDto {
      */
   foldersFirst?: boolean | null;
   iconSize?: IconSizeDto | null;
+  photos?: PhotosViewSettingsDto | null;
   quickFilter?: QuickFilterPatchDto | null;
   /**
      * Replace whether hidden entries are shown, if present.

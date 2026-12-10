@@ -775,7 +775,7 @@ describe('Pane Photos view (task 0450)', () => {
     picture('b', 'b.png', 'png'),
   ];
 
-  it('offers Photos in the view menu, switching to the grid first', () => {
+  it('offers Photos in the view menu as one persisted change', () => {
     const onViewModeChange = vi.fn();
     const onPhotosChange = vi.fn();
     mount(attrs({ viewMode: 'table', onViewModeChange, onPhotosChange }));
@@ -786,11 +786,11 @@ describe('Pane Photos view (task 0450)', () => {
     expect(items.at(-1)?.textContent).toBe('Photos (justified)');
     (items.at(-1) as HTMLButtonElement).click();
 
-    expect(onViewModeChange).toHaveBeenCalledWith('grid', 'medium');
+    expect(onViewModeChange).not.toHaveBeenCalled();
     expect(onPhotosChange).toHaveBeenCalledWith({ rowHeight: 180, showOthers: false });
   });
 
-  it('marks Photos checked, and leaving it turns the view off before changing mode', () => {
+  it('marks Photos checked, and leaving it just changes the mode', () => {
     const onViewModeChange = vi.fn();
     const onPhotosChange = vi.fn();
     mount(
@@ -809,7 +809,7 @@ describe('Pane Photos view (task 0450)', () => {
     expect(items[2]?.getAttribute('aria-checked')).toBe('false');
 
     items[0]?.click(); // List
-    expect(onPhotosChange).toHaveBeenCalledWith(undefined);
+    expect(onPhotosChange).not.toHaveBeenCalled();
     expect(onViewModeChange).toHaveBeenCalledWith('table', 'medium');
   });
 
@@ -853,20 +853,55 @@ describe('Pane Photos view (task 0450)', () => {
     expect(onOpenLightbox).not.toHaveBeenCalled();
   });
 
-  it('steps the cursor over the pictures on screen, skipping hidden files', () => {
-    const onSelectionAction = vi.fn();
+  function pressOn(key: string) {
+    root
+      .querySelector<HTMLElement>('.fm-pane')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+  }
+
+  function mountPhotos(onSelectionAction: (action: SelectionAction) => void, cursorIndex: number) {
+    // The default 300px viewport fits one picture per row, so each picture is a row of its own.
     mount(
       attrs({
         entries: mixed,
         viewMode: 'grid',
         photos: { rowHeight: 180, showOthers: false },
         onSelectionAction,
-        cursorIndex: 0,
+        cursorIndex,
       }),
     );
-    root
-      .querySelector<HTMLElement>('.fm-pane')
-      ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+  }
+
+  it('Left and Right step one picture on screen, skipping hidden files', () => {
+    const onSelectionAction = vi.fn();
+    mountPhotos(onSelectionAction, 0);
+    pressOn('ArrowRight');
+    expect(onSelectionAction).toHaveBeenCalledWith({ type: 'moveCursor', offset: 2 });
+    onSelectionAction.mockClear();
+    mountPhotos(onSelectionAction, 2);
+    pressOn('ArrowLeft');
+    expect(onSelectionAction).toHaveBeenCalledWith({ type: 'moveCursor', offset: -2 });
+  });
+
+  it('Up and Down move one visual row, landing on the picture in that row', () => {
+    const onSelectionAction = vi.fn();
+    mountPhotos(onSelectionAction, 0);
+    pressOn('ArrowDown');
+    expect(onSelectionAction).toHaveBeenCalledWith({ type: 'positionCursor', entryId: 'b' });
+    onSelectionAction.mockClear();
+    mountPhotos(onSelectionAction, 2);
+    pressOn('ArrowUp');
+    expect(onSelectionAction).toHaveBeenCalledWith({ type: 'positionCursor', entryId: 'a' });
+  });
+
+  it('Page Down jumps a screen of rows, clamped to the last row, and Home/End go to the ends', () => {
+    const onSelectionAction = vi.fn();
+    mountPhotos(onSelectionAction, 0);
+    pressOn('PageDown');
+    expect(onSelectionAction).toHaveBeenCalledWith({ type: 'positionCursor', entryId: 'b' });
+    onSelectionAction.mockClear();
+    mountPhotos(onSelectionAction, 0);
+    pressOn('End');
     expect(onSelectionAction).toHaveBeenCalledWith({ type: 'moveCursor', offset: 2 });
   });
 });

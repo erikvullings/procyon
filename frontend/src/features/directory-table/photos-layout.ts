@@ -221,3 +221,43 @@ export function scrollTopToReveal(
   }
   return undefined;
 }
+
+/** One picture of a laid-out row: its position in the entry list and its horizontal centre. */
+export interface PhotosRowCell {
+  readonly index: number;
+  readonly center: number;
+}
+
+/**
+ * The entry the cursor lands on after moving `rows` rows (negative: up) from `cursorIndex`, picking
+ * the picture whose centre is nearest to the cursor's. Moves past the first or last row clamp to it;
+ * `undefined` means the cursor cannot move (already on the edge row, or not in the layout).
+ */
+export function photosRowMove(
+  rows: readonly (readonly PhotosRowCell[])[],
+  cursorIndex: number,
+  move: { readonly rows: number },
+): number | undefined {
+  const rowIndex = rows.findIndex((row) => row.some((cell) => cell.index === cursorIndex));
+  const current = rows[rowIndex]?.find((cell) => cell.index === cursorIndex);
+  if (rowIndex < 0 || current === undefined) return undefined;
+  const targetRow = Math.min(rows.length - 1, Math.max(0, rowIndex + move.rows));
+  if (targetRow === rowIndex) return undefined;
+  let best: PhotosRowCell | undefined;
+  for (const cell of rows[targetRow] ?? []) {
+    if (
+      best === undefined ||
+      Math.abs(cell.center - current.center) < Math.abs(best.center - current.center)
+    ) {
+      best = cell;
+    }
+  }
+  return best?.index;
+}
+
+/** Where the Photos view put its pictures, shared with the pane so arrow keys can follow the rows. */
+export interface PhotosRowsRef {
+  rows: readonly (readonly PhotosRowCell[])[];
+  /** Rows that fit the viewport, for Page Up/Down. */
+  pageRows: number;
+}

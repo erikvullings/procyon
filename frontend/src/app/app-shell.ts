@@ -195,7 +195,6 @@ import {
   applyAppPatches,
   connectionPatch,
   createInitialAppState,
-  deletePhotosViewPatch,
   deleteQuickFilterDraftPatch,
   playerPatch,
   runtimePatch,
@@ -990,11 +989,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     shellState.sortedEntries.delete(key);
     shellState.sortRequests.delete(key);
     if (shellState.appState !== undefined)
-      shellState.appState = applyAppPatches(
-        shellState.appState,
-        deleteQuickFilterDraftPatch(key),
-        deletePhotosViewPatch(key),
-      );
+      shellState.appState = applyAppPatches(shellState.appState, deleteQuickFilterDraftPatch(key));
     shellState.quickFilterOpen.delete(key);
     shellState.advancedFilters.clear(key);
     shellState.filteredEntries.delete(key);

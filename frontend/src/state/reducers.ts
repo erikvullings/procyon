@@ -1,5 +1,4 @@
 import type { BasketState } from '../features/basket/basket';
-import type { PhotosViewState } from '../features/directory-table/photos-layout';
 import type { PlayerState } from '../features/player/player-state';
 import type {
   BackendNotification,
@@ -246,21 +245,6 @@ export function setQuickFilterDraftPatch(key: string, draft: string): AppPatch {
 export function deleteQuickFilterDraftPatch(key: string): AppPatch {
   return {
     quickFilterDrafts: (s) => {
-      const { [key]: _, ...rest } = s.byTabKey;
-      return { byTabKey: rest };
-    },
-  };
-}
-
-/** Puts one tab into the Photos view, or changes its row height and non-picture choice. */
-export function setPhotosViewPatch(key: string, view: PhotosViewState): AppPatch {
-  return { photosViews: (s) => ({ byTabKey: { ...s.byTabKey, [key]: view } }) };
-}
-
-/** Takes one tab out of the Photos view. */
-export function deletePhotosViewPatch(key: string): AppPatch {
-  return {
-    photosViews: (s) => {
       const { [key]: _, ...rest } = s.byTabKey;
       return { byTabKey: rest };
     },

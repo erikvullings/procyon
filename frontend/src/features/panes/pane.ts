@@ -103,8 +103,10 @@ import {
 import {
   DEFAULT_PHOTOS_VIEW,
   isPhotoEntry,
+  type PhotosRowsRef,
   type PhotosViewState,
   photosDisplayOrder,
+  photosRowMove,
 } from '../directory-table/photos-layout';
 import type { GridPictureInfo } from '../directory-table/picture-info';
 import { pictureTooltip } from '../directory-table/picture-tooltip';
@@ -866,6 +868,19 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
     return offset === undefined ? undefined : { type: 'moveCursor', offset };
   }
 
+  /** Rows of the Photos view as last laid out, shared with the grid (task 0450). */
+  const photosRows: PhotosRowsRef = { rows: [], pageRows: 1 };
+
+  /** Photos view: Up/Down move one visual row (nearest picture horizontally), Page Up/Down a screen
+   * of rows. Returns whether the key was handled. */
+  function movePhotosRows(attrs: PaneAttrs, rows: number): boolean {
+    if (attrs.cursorIndex === undefined) return false;
+    const target = photosRowMove(photosRows.rows, attrs.cursorIndex, { rows });
+    const entry = target === undefined ? undefined : attrs.entries[target];
+    if (entry !== undefined) attrs.onSelectionAction({ type: 'positionCursor', entryId: entry.id });
+    return true;
+  }
+
   function moveVisibleSearchCursor(
     attrs: PaneAttrs,
     offset: number,
@@ -1282,6 +1297,27 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                 return;
               }
             }
+            const photosActive =
+              attrs.tableConfig.viewMode === 'grid' &&
+              attrs.tableConfig.photos !== undefined &&
+              typeaheadCtrl.prefix === undefined &&
+              visibleSearchEntryIndices === undefined;
+            if (
+              photosActive &&
+              !event.ctrlKey &&
+              !event.metaKey &&
+              !event.altKey &&
+              !event.shiftKey &&
+              (event.key === 'ArrowLeft' || event.key === 'ArrowRight')
+            ) {
+              // Task 0450: Left/Right step one picture, wrapping to the neighbouring row.
+              const step = photoDisplayMove(attrs, { steps: event.key === 'ArrowLeft' ? -1 : 1 });
+              if (step !== undefined) {
+                event.preventDefault();
+                attrs.onSelectionAction(step);
+                return;
+              }
+            }
             const typeaheadConsumesSpace =
               event.key === ' ' &&
               typeaheadCtrl.prefix !== undefined &&
@@ -1329,6 +1365,22 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
               event.preventDefault();
               beginEditing(attrs.path);
               return;
+            }
+            if (photosActive) {
+              const rows =
+                actionId === 'core.moveCursorUp'
+                  ? -1
+                  : actionId === 'core.moveCursorDown'
+                    ? 1
+                    : actionId === 'core.moveCursorPageUp'
+                      ? -photosRows.pageRows
+                      : actionId === 'core.moveCursorPageDown'
+                        ? photosRows.pageRows
+                        : undefined;
+              if (rows !== undefined && movePhotosRows(attrs, rows)) {
+                event.preventDefault();
+                return;
+              }
             }
             const command =
               actionId === 'core.moveCursorUp'
@@ -2225,19 +2277,11 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                         onclick: () => {
                           viewMenuOpen = false;
                           if (option.viewMode === 'photos') {
-                            if ((attrs.tableConfig.viewMode ?? 'table') !== 'grid') {
-                              attrs.tableConfig.onViewModeChange?.(
-                                'grid',
-                                attrs.tableConfig.iconSize ?? 'medium',
-                              );
-                            }
+                            // One persisted change: the builder sets the mode and the settings together.
                             attrs.tableConfig.onPhotosChange?.(
                               attrs.tableConfig.photos ?? DEFAULT_PHOTOS_VIEW,
                             );
                             return;
-                          }
-                          if (attrs.tableConfig.photos !== undefined) {
-                            attrs.tableConfig.onPhotosChange?.(undefined);
                           }
                           attrs.tableConfig.onViewModeChange?.(
                             option.viewMode,
@@ -2591,6 +2635,7 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
                     : {
                         photos: {
                           ...attrs.tableConfig.photos,
+                          rowsRef: photosRows,
                           onChange: (next: PhotosViewState) =>
                             attrs.tableConfig.onPhotosChange?.(next),
                         },

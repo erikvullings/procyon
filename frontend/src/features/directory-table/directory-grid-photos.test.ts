@@ -134,6 +134,8 @@ describe('DirectoryGrid Photos view (task 0450)', () => {
     if (slider === null) throw new Error('row height slider missing');
     slider.value = '260';
     slider.dispatchEvent(new Event('input'));
+    expect(onChange).not.toHaveBeenCalled();
+    slider.dispatchEvent(new Event('change'));
     expect(onChange).toHaveBeenCalledWith({ rowHeight: 260, showOthers: false });
   });
 

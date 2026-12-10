@@ -42,6 +42,7 @@ import {
   justifyRows,
   MAX_ROW_HEIGHT,
   MIN_ROW_HEIGHT,
+  type PhotosRowsRef,
   type PhotosViewState,
   ROW_HEIGHT_STEP,
   scrollTopToReveal,
@@ -77,6 +78,8 @@ export type FolderThumbnailStyle = 'off' | 'plain' | 'cdCase';
 export interface DirectoryGridPhotos extends PhotosViewState {
   /** The person changed the row height or the non-picture toggle; the host keeps the choice per tab. */
   readonly onChange: (next: PhotosViewState) => void;
+  /** Receives the laid-out rows after every render, for row-aware keyboard navigation. */
+  readonly rowsRef?: PhotosRowsRef;
 }
 
 /** Rendering inputs, mirroring `DirectoryTableAttrs` (task 0024) closely
@@ -219,6 +222,8 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
   /** Photos view: the cursor the view last scrolled to, so it follows the keyboard but not the wheel. */
   let revealedCursorIndex: number | undefined;
   let photosOthersCount = 0;
+  /** Row height while the slider is being dragged; committed (and persisted) on release. */
+  let draftRowHeight: number | undefined;
   let currentAttrs: DirectoryGridAttrs | undefined;
   let unregisterPointerDropTarget: (() => void) | undefined;
   let scrollTop = 0;
@@ -411,12 +416,19 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
           min: MIN_ROW_HEIGHT,
           max: MAX_ROW_HEIGHT,
           step: ROW_HEIGHT_STEP,
-          value: photos.rowHeight,
-          oninput: (event: Event) =>
+          value: draftRowHeight ?? photos.rowHeight,
+          oninput: (event: Event) => {
+            draftRowHeight = clampRowHeight(
+              Number((event.currentTarget as HTMLInputElement).value),
+            );
+          },
+          onchange: (event: Event) => {
+            draftRowHeight = undefined;
             photos.onChange({
               rowHeight: clampRowHeight(Number((event.currentTarget as HTMLInputElement).value)),
               showOthers: photos.showOthers,
-            }),
+            });
+          },
         }),
       ]),
       othersCount === 0
@@ -433,7 +445,10 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
                 type: 'button',
                 'aria-pressed': String(photos.showOthers),
                 onclick: () =>
-                  photos.onChange({ rowHeight: photos.rowHeight, showOthers: !photos.showOthers }),
+                  photos.onChange({
+                    rowHeight: clampRowHeight(photos.rowHeight),
+                    showOthers: !photos.showOthers,
+                  }),
               },
               t('photos', photos.showOthers ? 'hideOthers' : 'showOthers'),
             ),
@@ -619,7 +634,7 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
 
       const photos = attrs.photos;
       if (photos !== undefined) {
-        const rowHeight = clampRowHeight(photos.rowHeight);
+        const rowHeight = clampRowHeight(draftRowHeight ?? photos.rowHeight);
         const shown: { index: number; entry: EntrySummary }[] = [];
         photosOthersCount = 0;
         if (source !== undefined && state === undefined) {
@@ -663,6 +678,20 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
           }
         }
         contentHeight = layout.totalHeight + 2 * PHOTO_GAP;
+        if (photos.rowsRef !== undefined) {
+          photos.rowsRef.rows = layout.rows.map((row) =>
+            row.items.flatMap((item) => {
+              const shownEntry = shown[item.index];
+              return shownEntry === undefined
+                ? []
+                : [{ index: shownEntry.index, center: item.left + item.width / 2 }];
+            }),
+          );
+          photos.rowsRef.pageRows = Math.max(
+            1,
+            Math.floor(viewportHeight / (rowHeight + PHOTO_GAP)),
+          );
+        }
         const range = visibleRows(
           layout,
           scrollTop,

@@ -1,5 +1,4 @@
 import type { BasketState } from '../features/basket/basket';
-import type { PhotosViewState } from '../features/directory-table/photos-layout';
 import type { PlayerState } from '../features/player/player-state';
 import type {
   BackendNotification,
@@ -31,7 +30,6 @@ import {
   clipboardPatch,
   connectionPatch,
   deleteClosedTabStackPatch,
-  deletePhotosViewPatch,
   deleteQuickFilterDraftPatch,
   directoryDeltaPatch,
   directorySnapshotPatch,
@@ -44,7 +42,6 @@ import {
   requestPatch,
   runtimePatch,
   setClosedTabStackPatch,
-  setPhotosViewPatch,
   setQuickFilterDraftPatch,
   workspaceSnapshotPatch,
   workspaceViewPatch,
@@ -66,8 +63,6 @@ export interface AppActions {
   setConnection(connection: ConnectionState): void;
   setQuickFilterDraft(key: string, draft: string): void;
   deleteQuickFilterDraft(key: string): void;
-  setPhotosView(key: string, view: PhotosViewState): void;
-  deletePhotosView(key: string): void;
   setClosedTabStack(paneId: PaneId, tab: TabProjection): void;
   deleteClosedTabStack(paneId: PaneId): void;
   cacheContentMatches(uri: string, matches: readonly ContentMatchSummary[]): void;
@@ -95,8 +90,6 @@ export function createAppActions(update: AppUpdate): AppActions {
     setConnection: (connection) => update(connectionPatch(connection)),
     setQuickFilterDraft: (key, draft) => update(setQuickFilterDraftPatch(key, draft)),
     deleteQuickFilterDraft: (key) => update(deleteQuickFilterDraftPatch(key)),
-    setPhotosView: (key, view) => update(setPhotosViewPatch(key, view)),
-    deletePhotosView: (key) => update(deletePhotosViewPatch(key)),
     setClosedTabStack: (paneId, tab) => update(setClosedTabStackPatch(paneId, tab)),
     deleteClosedTabStack: (paneId) => update(deleteClosedTabStackPatch(paneId)),
     cacheContentMatches: (uri, matches) => update(cacheContentMatchesPatch(uri, matches)),

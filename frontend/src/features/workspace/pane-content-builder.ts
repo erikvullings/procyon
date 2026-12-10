@@ -35,9 +35,7 @@ import { DEFAULT_AGENT_PERMISSIONS, type FilterPreset } from '../../models/setti
 import {
   type AppState,
   applyAppPatches,
-  deletePhotosViewPatch,
   deleteQuickFilterDraftPatch,
-  setPhotosViewPatch,
   setQuickFilterDraftPatch,
 } from '../../state';
 import { AssistantTab } from '../assistant/assistant-tab';
@@ -51,7 +49,7 @@ import type { FileTagsLoader } from '../directory-table/file-tags-loader';
 import type { FinderTagsLoader } from '../directory-table/finder-tags-loader';
 import type { ImageSummaryLoader } from '../directory-table/image-summary-loader';
 import type { NativeIconLoader } from '../directory-table/native-icon-loader';
-import type { PhotosViewState } from '../directory-table/photos-layout';
+import { DEFAULT_PHOTOS_VIEW, type PhotosViewState } from '../directory-table/photos-layout';
 import { gridPictureInfo } from '../directory-table/picture-info';
 import type { ThumbnailLoader } from '../directory-table/thumbnail-loader';
 import { DiskUsageView, type DiskUsageViewState } from '../disk-usage/disk-usage-view';
@@ -1093,7 +1091,7 @@ export function createPaneContentBuilder(
           })
           .catch(() => undefined);
       },
-      viewMode: tab?.view.viewMode ?? 'table',
+      viewMode: tab?.view.viewMode === 'photos' ? 'grid' : (tab?.view.viewMode ?? 'table'),
       iconSize: tab?.view.iconSize ?? 'medium',
       folderThumbnails: tab?.view.folderThumbnails ?? 'off',
       onFolderThumbnailsChange: (folderThumbnails) => {
@@ -1120,22 +1118,35 @@ export function createPaneContentBuilder(
           .then(() => context.state().navigation.load(paneId, { background: true }))
           .catch(() => undefined);
       },
-      ...(key === undefined
-        ? {}
-        : {
-            photos: context.state().appState?.photosViews.byTabKey[key],
-            onPhotosChange: (next: PhotosViewState | undefined) => {
-              const appState = context.state().appState;
-              if (appState === undefined) return;
-              context.setAppState(
-                applyAppPatches(
-                  appState,
-                  next === undefined ? deletePhotosViewPatch(key) : setPhotosViewPatch(key, next),
-                ),
-              );
-              m.redraw();
+      // The Photos view is a persisted view mode (task 0450); the pane sees it as the grid with
+      // photo settings.
+      ...(tab?.view.viewMode === 'photos'
+        ? {
+            photos: {
+              rowHeight: tab.view.photos?.rowHeight ?? DEFAULT_PHOTOS_VIEW.rowHeight,
+              showOthers: tab.view.photos?.showOthers ?? DEFAULT_PHOTOS_VIEW.showOthers,
             },
-          }),
+          }
+        : {}),
+      onPhotosChange: (next: PhotosViewState | undefined) => {
+        const liveWorkspace = context.state().workspace;
+        if (liveWorkspace === undefined || tab === undefined || next === undefined) return;
+        void dispatchWorkspaceCommand(
+          client,
+          {
+            type: 'updateView',
+            workspaceId: liveWorkspace.id,
+            paneId,
+            tabId: tab.id,
+            patch: {
+              viewMode: 'photos',
+              photos: { rowHeight: next.rowHeight, showOthers: next.showOthers },
+            },
+            expectedRevision: liveWorkspace.revision,
+          },
+          context.replaceWorkspace,
+        ).catch(() => undefined);
+      },
       onOpenLightbox: (entry) => context.openLightbox?.(paneId, entry),
       onViewModeChange: (viewMode, iconSize) => {
         const liveWorkspace = context.state().workspace;

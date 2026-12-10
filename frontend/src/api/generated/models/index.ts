@@ -431,6 +431,7 @@ export * from './parseGeoTextRequestDto.ts';
 export * from './parseKnowledgeQueryRequestDto.ts';
 export * from './permissionsInfoDto.ts';
 export * from './persistedFilterDto.ts';
+export * from './photosViewSettingsDto.ts';
 export * from './pictureInfoSettingsDto.ts';
 export * from './planKnowledgeSearchRequestDto.ts';
 export * from './planSemanticExclusionRequestDto.ts';

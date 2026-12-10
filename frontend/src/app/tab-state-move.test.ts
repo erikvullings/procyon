@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { MockFileManagerClient } from '../api/client/mock-file-manager-client';
-import { createInitialAppState, setPhotosViewPatch, setQuickFilterDraftPatch } from '../state';
+import { createInitialAppState, setQuickFilterDraftPatch } from '../state';
 import { applyAppPatches } from '../state/store';
 import { createShellState } from './shell-state';
 import { moveTabState, swapPaneTabSets } from './tab-state-move';
@@ -11,7 +11,6 @@ function shell() {
   state.appState = applyAppPatches(
     createInitialAppState('mock'),
     setQuickFilterDraftPatch('left:t1', 'draft'),
-    setPhotosViewPatch('left:t1', { rowHeight: 240, showOthers: true }),
   );
   state.navigation = { moveTab: vi.fn() } as unknown as typeof state.navigation;
   return state;
@@ -34,9 +33,6 @@ describe('moveTabState', () => {
     expect(state.openTerminalTabKeys.has('right:t1')).toBe(true);
     expect(state.openTerminalTabKeys.has('left:t1')).toBe(false);
     expect(state.appState?.quickFilterDrafts.byTabKey).toEqual({ 'right:t1': 'draft' });
-    expect(state.appState?.photosViews.byTabKey).toEqual({
-      'right:t1': { rowHeight: 240, showOthers: true },
-    });
     expect(state.navigation.moveTab).toHaveBeenCalledWith('left', 'right', 't1');
   });
 

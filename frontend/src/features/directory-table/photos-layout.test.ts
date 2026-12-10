@@ -9,7 +9,9 @@ import {
   justifyRows,
   MAX_ROW_HEIGHT,
   MIN_ROW_HEIGHT,
+  type PhotosRowCell,
   photosDisplayOrder,
+  photosRowMove,
   scrollTopToReveal,
   visibleRows,
 } from './photos-layout';
@@ -208,5 +210,40 @@ describe('scrollTopToReveal', () => {
       (row?.top ?? 0) + (row?.height ?? 0) - (row?.top ?? 0) / 2,
     );
     expect(scrollTopToReveal(layout, 999, 0, 500)).toBeUndefined();
+  });
+});
+
+describe('photosRowMove', () => {
+  // Entry indices with the horizontal centre of each picture, three rows of different shapes.
+  const rows: PhotosRowCell[][] = [
+    [
+      { index: 0, center: 50 },
+      { index: 1, center: 150 },
+      { index: 2, center: 250 },
+    ],
+    [
+      { index: 3, center: 100 },
+      { index: 4, center: 300 },
+    ],
+    [{ index: 5, center: 40 }],
+  ];
+
+  it('moves one row up or down to the nearest picture horizontally', () => {
+    expect(photosRowMove(rows, 1, { rows: 1 })).toBe(3);
+    expect(photosRowMove(rows, 2, { rows: 1 })).toBe(4);
+    expect(photosRowMove(rows, 4, { rows: -1 })).toBe(2);
+    expect(photosRowMove(rows, 3, { rows: 1 })).toBe(5);
+  });
+
+  it('stays put at the first and last row, and for a cursor outside the layout', () => {
+    expect(photosRowMove(rows, 0, { rows: -1 })).toBeUndefined();
+    expect(photosRowMove(rows, 5, { rows: 1 })).toBeUndefined();
+    expect(photosRowMove(rows, 99, { rows: 1 })).toBeUndefined();
+  });
+
+  it('pages by several rows and clamps at the ends', () => {
+    expect(photosRowMove(rows, 0, { rows: 2 })).toBe(5);
+    expect(photosRowMove(rows, 0, { rows: 10 })).toBe(5);
+    expect(photosRowMove(rows, 5, { rows: -10 })).toBe(0);
   });
 });
