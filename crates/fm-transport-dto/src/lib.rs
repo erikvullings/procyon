@@ -270,13 +270,14 @@ pub use operation::{
     StartOperationRequestDto, SymlinkPolicyDto, TransferConflictsDto, TransferConflictsRequestDto,
 };
 pub use photos::{
+    PhotoCaptionResetRequestDto, PhotoCaptionResetResponseDto, PhotoDescriptionOriginDto,
     PhotoEstimateBasisDto, PhotoEstimateDto, PhotoExclusionResponseDto, PhotoFailureDto,
-    PhotoFailuresPageDto, PhotoFieldSourceDto, PhotoJobProgressDto, PhotoJobStatusDto,
-    PhotoLocationRequestDto, PhotoOrphansPageDto, PhotoOrphansRequestDto, PhotoRecordDto,
-    PhotoRecordResponseDto, PhotoRegionDto, PhotoRegionKindDto, PhotoRootRequestDto,
-    PhotoSearchHitDto, PhotoSearchRequestDto, PhotoSearchResponseDto, PhotoSourcedTextDto,
-    PhotoStageRunsDto, PhotoStageTimingDto, PhotoUnavailableReasonDto, PhotoUnavailableStageDto,
-    StartPhotoJobResponseDto,
+    PhotoFailuresPageDto, PhotoFieldSourceDto, PhotoGenerationMethodDto, PhotoJobProgressDto,
+    PhotoJobStatusDto, PhotoLocationRequestDto, PhotoOrphansPageDto, PhotoOrphansRequestDto,
+    PhotoRecordDto, PhotoRecordResponseDto, PhotoRegionDto, PhotoRegionKindDto,
+    PhotoRootRequestDto, PhotoSearchHitDto, PhotoSearchRequestDto, PhotoSearchResponseDto,
+    PhotoSourcedTextDto, PhotoStageRunsDto, PhotoStageTimingDto, PhotoTagOriginDto,
+    PhotoUnavailableReasonDto, PhotoUnavailableStageDto, StartPhotoJobResponseDto,
 };
 pub use plugin::{
     PluginColumnDto, PluginDescriptorDto, PluginIconDefinitionDto, PluginIconThemeDto,
@@ -316,10 +317,11 @@ pub use settings::{
     FilterCriteriaDto, FilterKindDto, FilterPresetDto, FilterToggleDto, LanguageDto,
     MapBasemapKindDto, MapSettingsDto, McpSecretSettingDto, McpServerSettingsDto,
     McpTransportSettingsDto, MultiRenameCaseTransformDto, MultiRenamePresetDto,
-    MultiRenameRulesDto, MultiRenameSequenceDto, PictureInfoSettingsDto, QuickFilterMatchModeDto,
-    SavedSearchDto, SettingsDto, SizeFormatDto, SyncProfileDto, SyncRunOutcomeDto,
-    SyncRunSummaryDto, SyncRunTriggerDto, SyncScheduleConfirmationDto, SyncScheduleDto,
-    TerminalAppDto, TerminalShellIntegrationDto, ThemeDto,
+    MultiRenameRulesDto, MultiRenameSequenceDto, PhotoLabelGroupDto, PhotoLabelSettingDto,
+    PhotoTagSettingsDto, PictureInfoSettingsDto, QuickFilterMatchModeDto, SavedSearchDto,
+    SettingsDto, SizeFormatDto, SyncProfileDto, SyncRunOutcomeDto, SyncRunSummaryDto,
+    SyncRunTriggerDto, SyncScheduleConfirmationDto, SyncScheduleDto, TerminalAppDto,
+    TerminalShellIntegrationDto, ThemeDto,
 };
 pub use snapshot::{DirectorySnapshotDto, LoadingStateDto, VolumeCapacityDto};
 pub use snapshots::{

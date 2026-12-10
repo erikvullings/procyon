@@ -261,6 +261,44 @@ pub struct PhotoRegionDto {
     pub source: PhotoFieldSourceDto,
 }
 
+/// How a generated value was produced (task 0433).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum PhotoGenerationMethodDto {
+    /// A vision model looked at the photo.
+    Model,
+    /// The photo's embedding was compared with a label's.
+    ZeroShot,
+    /// Copied from a near-duplicate photo that has a description.
+    Reused,
+}
+
+/// Method and score of a generated tag (task 0433). Tags without an entry came from the caption
+/// model.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoTagOriginDto {
+    /// The tag text; equals a value of `tags`.
+    pub tag: String,
+    /// How it was produced.
+    pub method: PhotoGenerationMethodDto,
+    /// Cosine similarity of the photo and the label, when scored.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub score: Option<f32>,
+}
+
+/// Where a generated description came from (task 0433). A generated description without an origin
+/// was written by the caption model.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoDescriptionOriginDto {
+    /// How it was produced.
+    pub method: PhotoGenerationMethodDto,
+    /// For a reused description, the photo it was copied from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<LocationDto>,
+}
+
 /// Everything the index holds for one photo.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -278,6 +316,29 @@ pub struct PhotoRecordDto {
     pub persons: Vec<PhotoSourcedTextDto>,
     /// Face regions.
     pub faces: Vec<PhotoRegionDto>,
+    /// Method and score of the zero-shot tags among `tags`.
+    #[serde(default)]
+    pub tag_origins: Vec<PhotoTagOriginDto>,
+    /// How a generated description was produced.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description_origin: Option<PhotoDescriptionOriginDto>,
+}
+
+/// Takes reused captions off photos so a real caption is made for them
+/// (`POST /api/v1/photo-caption-resets`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoCaptionResetRequestDto {
+    /// The photos; those without a reused caption are ignored.
+    pub locations: Vec<LocationDto>,
+}
+
+/// How many photos lost their reused caption and are queued for a real one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoCaptionResetResponseDto {
+    /// Photos reset.
+    pub reset: u64,
 }
 
 /// Asks what the index holds for a photo, or forgets a folder (`POST /api/v1/photo-records`,

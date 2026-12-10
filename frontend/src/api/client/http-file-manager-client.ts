@@ -478,6 +478,7 @@ import {
   undoOperation as requestOperationUndo,
   setPaneActivity as requestPaneActivity,
   parseGeoText as requestParseGeoText,
+  resetReusedPhotoCaptions as requestPhotoCaptionsReset,
   excludePhotoFolder as requestPhotoFolderExclude,
   cancelPhotoJob as requestPhotoJobCancel,
   estimatePhotoJob as requestPhotoJobEstimate,
@@ -1311,6 +1312,18 @@ export class HttpFileManagerClient implements FileManagerClient {
       requestPhotoRecordGet({ location }, init(signal)),
     );
     return data.record ?? undefined;
+  }
+
+  async resetReusedPhotoCaptions(
+    locations: readonly Location[],
+    signal?: AbortSignal,
+  ): Promise<number> {
+    const data = await expectStatus(
+      'resetReusedPhotoCaptions',
+      200,
+      requestPhotoCaptionsReset({ locations: [...locations] }, init(signal)),
+    );
+    return data.reset;
   }
 
   async getPhotoOrphans(

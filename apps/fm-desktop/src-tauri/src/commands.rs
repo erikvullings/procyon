@@ -4083,6 +4083,19 @@ pub(crate) async fn get_photo_record(
         .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 
+/// Takes reused captions off photos so the next job with captions makes real ones.
+#[tauri::command]
+pub(crate) async fn reset_reused_photo_captions(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoCaptionResetRequestDto,
+) -> Result<fm_transport_dto::PhotoCaptionResetResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .reset_reused_photo_captions(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
 /// Lists sidecars below a folder whose photo is gone.
 #[tauri::command]
 pub(crate) async fn get_photo_orphans(

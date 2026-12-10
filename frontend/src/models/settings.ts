@@ -190,6 +190,45 @@ export const DEFAULT_PICTURE_INFO_SETTINGS: PictureInfoSettings = {
 };
 
 /** What the "Document hub" virtual folder collects (task 0357). */
+/** What a photo label of the tagger is about (task 0433). */
+export type PhotoLabelGroup =
+  | 'scene'
+  | 'object'
+  | 'event'
+  | 'documentType'
+  | 'messaging'
+  | 'screenshot';
+
+/** All label groups, in the order the editor offers them. */
+export const PHOTO_LABEL_GROUPS: readonly PhotoLabelGroup[] = [
+  'scene',
+  'object',
+  'event',
+  'documentType',
+  'messaging',
+  'screenshot',
+];
+
+/** A label the person added to the vocabulary of the photo tagger. */
+export interface PhotoLabelSetting {
+  /** Embedded as written (English works best) and stored as the tag. */
+  readonly text: string;
+  readonly group: PhotoLabelGroup;
+}
+
+/** Photo tags and caption reuse from the photo embeddings (task 0433). */
+export interface PhotoTagSettings {
+  readonly labels: readonly PhotoLabelSetting[];
+  /** Minutes within which a near-duplicate photo reuses a caption; 0 switches reuse off. */
+  readonly captionReuseWindowMinutes: number;
+}
+
+/** Mirrors the backend default. */
+export const DEFAULT_PHOTO_TAG_SETTINGS: PhotoTagSettings = {
+  labels: [],
+  captionReuseWindowMinutes: 60,
+};
+
 export interface DocumentHubSettings {
   readonly showHidden: boolean;
   readonly excludedFileNames: readonly string[];
@@ -326,6 +365,8 @@ export interface Settings {
   /** Picture captions under grid tiles and hover tooltips (task 0347). */
   readonly pictureInfo: PictureInfoSettings;
   readonly documentHub: DocumentHubSettings;
+  /** Photo tag labels and caption reuse (task 0433). */
+  readonly photoTags: PhotoTagSettings;
   /** Largest source file semantic indexing reads, in MiB; 0 means no limit. */
   readonly semanticMaxSourceMib: number;
   /** Indexed roots the themes view analyses; empty means the whole library (task 0298). */

@@ -7056,6 +7056,37 @@ mod tests {
         };
         assert_eq!(text_hits.hits.len(), 1);
         assert_eq!(text_hits.hits[0].photo_id, "p-green");
+        // Neighbours and label scores work on stored vectors by opaque id (task 0433).
+        let Outcome::Results(near) = client
+            .photo_vectors(
+                scope(),
+                Operation::Neighbours(fm_semantic_protocol::v1::PhotoNeighbours {
+                    photo_id: "p-red".to_owned(),
+                    maximum_results: 5,
+                }),
+            )
+            .await
+            .expect("neighbours")
+        else {
+            panic!("expected results");
+        };
+        assert_eq!(near.hits.len(), 1);
+        assert_eq!(near.hits[0].photo_id, "p-blue");
+        let Outcome::LabelScores(scored) = client
+            .photo_vectors(
+                scope(),
+                Operation::LabelScores(fm_semantic_protocol::v1::PhotoLabelScores {
+                    photo_ids: vec!["p-red".to_owned(), "unknown".to_owned()],
+                    labels: vec!["red".to_owned(), "blue".to_owned()],
+                }),
+            )
+            .await
+            .expect("label scores")
+        else {
+            panic!("expected label scores");
+        };
+        assert_eq!(scored.rows.len(), 1);
+        assert!(scored.rows[0].scores[0] > scored.rows[0].scores[1]);
         let Outcome::Deleted(deleted) = client
             .photo_vectors(
                 scope(),

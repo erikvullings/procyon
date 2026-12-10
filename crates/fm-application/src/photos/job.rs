@@ -32,6 +32,7 @@ use super::delta::{DeltaPlan, plan_changes};
 use super::estimate::PhotoEstimate;
 use super::model::PhotoRecord;
 use super::reduced::clean_stale_temp_files;
+use super::reuse::{CaptionPriority, DEFAULT_NEAR_DUPLICATE_SIMILARITY, caption_priority};
 use super::scan::{ListedPhoto, match_photos};
 use super::stage::{
     AnnotationStage, ImportXmpStage, PhotoTarget, StageContext, StageError, StageOutput,
@@ -649,6 +650,9 @@ async fn run_job(job: Arc<Job<PhotoJobParams, PhotoJobState>>, context: Arc<JobC
     {
         tracing::warn!(%error, "photo vector reconciliation failed");
     }
+    for stage in &context.stages {
+        stage.prepare();
+    }
     let cancellation = job.cancellation().clone();
     let root = job.params().root.clone();
     let feed = open_feed(&context, &root, &cancellation).await;
@@ -964,6 +968,12 @@ async fn process_photo(
                 return;
             }
         };
+    if let Err(error) = context
+        .store
+        .set_photo_time(&photo.location, photo.modified_at_ms)
+    {
+        tracing::warn!(%error, "could not record the time of a photo");
+    }
     let target = PhotoTarget {
         location: photo.location.clone(),
         sidecar: photo.sidecar.clone(),
@@ -1091,6 +1101,11 @@ async fn run_stage(
                 StageOutput::Nothing => Ok(()),
                 StageOutput::Xmp(annotations) => context.store.apply_xmp(photo, &annotations),
                 StageOutput::Generated(fields) => context.store.apply_generated(photo, &fields),
+                StageOutput::Tags(tags) => context.store.set_zero_shot_tags(photo, &tags),
+                StageOutput::Reused { description, from } => context
+                    .store
+                    .apply_reused_description(photo, &description, &from)
+                    .map(|_| ()),
             };
             match stored.and_then(|()| context.store.mark_stage_done(photo, id)) {
                 Ok(()) => job.update(|state| {
@@ -1157,7 +1172,27 @@ fn queue_deferred(
     }
 }
 
-/// Runs the deferred stages, most important photo first: favourites, then the newest.
+/// How early a photo is captioned (task 0433): favourites and photos the person opened or searched
+/// for first, then photos that are not near-duplicates (they need their own caption), then
+/// near-duplicates (a neighbour's caption is likely to serve them). A probe that fails counts
+/// as "not a near-duplicate".
+async fn priority_of(context: &JobContext, photo: &DeferredPhoto) -> CaptionPriority {
+    let location = &photo.target.location;
+    let of_interest = context.store.has_interest(location).unwrap_or(false);
+    if photo.favourite || of_interest {
+        return caption_priority(photo.favourite, of_interest, false);
+    }
+    let near_duplicate = match &context.vectors {
+        Some(vectors) => vectors
+            .is_near_duplicate(location, DEFAULT_NEAR_DUPLICATE_SIMILARITY)
+            .await
+            .unwrap_or(false),
+        None => false,
+    };
+    caption_priority(false, false, near_duplicate)
+}
+
+/// Runs the deferred stages, most important photo first (see [`priority_of`]), then the newest.
 ///
 /// The queue is what the walk found plus photos of earlier runs the walk did not reach (a change
 /// feed lists only changed folders), so a stopped run resumes where it left off.
@@ -1208,12 +1243,18 @@ async fn run_deferred(
             Err(error) => tracing::warn!(%error, "could not list photos waiting for a stage"),
         }
     }
-    queue.sort_by(|a, b| {
-        b.favourite
-            .cmp(&a.favourite)
+    let mut ranked: Vec<(CaptionPriority, DeferredPhoto)> = Vec::with_capacity(queue.len());
+    for photo in queue {
+        let priority = priority_of(context, &photo).await;
+        ranked.push((priority, photo));
+    }
+    ranked.sort_by(|(priority_a, a), (priority_b, b)| {
+        priority_a
+            .cmp(priority_b)
             .then(b.target.modified_at_ms.cmp(&a.target.modified_at_ms))
             .then_with(|| a.target.location.uri.cmp(&b.target.location.uri))
     });
+    let queue: Vec<DeferredPhoto> = ranked.into_iter().map(|(_, photo)| photo).collect();
     let hint = context.store.stage_history().ok().and_then(|history| {
         let means: Vec<Duration> = stages
             .iter()

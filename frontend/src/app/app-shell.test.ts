@@ -12,6 +12,7 @@ import type { EditableFile } from '../models/requests';
 import {
   DEFAULT_AGENT_PERMISSIONS,
   DEFAULT_DOCUMENT_HUB_SETTINGS,
+  DEFAULT_PHOTO_TAG_SETTINGS,
   DEFAULT_PICTURE_INFO_SETTINGS,
 } from '../models/settings';
 import {
@@ -6104,6 +6105,7 @@ describe('AppShell', () => {
       semanticMaxSourceMib: 64,
       pictureInfo: DEFAULT_PICTURE_INFO_SETTINGS,
       documentHub: DEFAULT_DOCUMENT_HUB_SETTINGS,
+      photoTags: DEFAULT_PHOTO_TAG_SETTINGS,
       agentPermissions: DEFAULT_AGENT_PERMISSIONS,
       mcpServers: [],
       semanticThemeRootIds: [],

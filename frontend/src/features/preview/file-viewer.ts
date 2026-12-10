@@ -13,7 +13,7 @@ import {
 } from '../../components/tabler-icons';
 import { actionTooltip, tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
-import type { CsvGeoOptions, EntrySummary, GitLogEntry, GpsPosition } from '../../models';
+import type { CsvGeoOptions, EntrySummary, GitLogEntry, GpsPosition, Location } from '../../models';
 import { calculateVisibleWindow } from '../directory-table/windowing';
 import {
   type EditableLanguage,
@@ -130,7 +130,9 @@ export interface FileViewerAttrs {
   /** Client used by the geographic map view for settings and tiles (task 0277). */
   readonly mapClient?: GeoViewAttrs['client'];
   /** Reads a photo's annotation for the image info panel (task 0425); absent hides the section. */
-  readonly photoClient?: Pick<PhotosClient, 'getPhotoRecord'>;
+  readonly photoClient?: Pick<PhotosClient, 'getPhotoRecord' | 'resetReusedPhotoCaptions'>;
+  /** Opens the photo a reused caption came from (task 0433). */
+  readonly onOpenPhoto?: (location: Location) => void;
   /** The host window, for the lightbox's full screen; absent means the element Fullscreen API. */
   readonly windowHost?: LightboxWindowHost;
   readonly onSelectGeoFeature?: (index: number | undefined) => void;
@@ -2576,6 +2578,9 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                     : m(PhotoRecordSection, {
                         client: attrs.photoClient,
                         location: state.entry.location,
+                        ...(attrs.onOpenPhoto === undefined
+                          ? {}
+                          : { onOpenPhoto: attrs.onOpenPhoto }),
                       }),
                   renderGitHistorySection(state.gitHistory),
                 ],

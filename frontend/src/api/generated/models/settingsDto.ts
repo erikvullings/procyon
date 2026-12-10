@@ -14,6 +14,7 @@ import type { LanguageDto } from './languageDto.ts';
 import type { MapSettingsDto } from './mapSettingsDto.ts';
 import type { McpServerSettingsDto } from './mcpServerSettingsDto.ts';
 import type { MultiRenamePresetDto } from './multiRenamePresetDto.ts';
+import type { PhotoTagSettingsDto } from './photoTagSettingsDto.ts';
 import type { PictureInfoSettingsDto } from './pictureInfoSettingsDto.ts';
 import type { QuickFilterMatchModeDto } from './quickFilterMatchModeDto.ts';
 import type { SavedSearchDto } from './savedSearchDto.ts';
@@ -107,6 +108,8 @@ export interface SettingsDto {
      * @minimum 0
      */
   operationConcurrency: number;
+  /** Photo tags and caption reuse (task 0433). */
+  photoTags?: PhotoTagSettingsDto;
   /** Picture captions under grid tiles and hover tooltips (task 0347). */
   pictureInfo?: PictureInfoSettingsDto;
   /** Non-secret plugin settings keyed by plugin identifier. */

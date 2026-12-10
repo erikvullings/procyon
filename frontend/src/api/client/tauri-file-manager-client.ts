@@ -1081,6 +1081,18 @@ export class TauriFileManagerClient implements FileManagerClient {
     return response.record ?? undefined;
   }
 
+  async resetReusedPhotoCaptions(
+    locations: readonly Location[],
+    signal?: AbortSignal,
+  ): Promise<number> {
+    const response = await invoke<{ reset: number }>(
+      'reset_reused_photo_captions',
+      { request: { locations } },
+      signal,
+    );
+    return response.reset;
+  }
+
   getPhotoOrphans(
     root: Location,
     options?: { offset?: number; limit?: number },

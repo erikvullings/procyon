@@ -114,6 +114,43 @@ mod service {
                             .collect(),
                     })
                 }
+                Operation::Neighbours(request) => {
+                    let maximum = usize::try_from(request.maximum_results)
+                        .unwrap_or(MAX_PHOTO_SEARCH_RESULTS)
+                        .clamp(1, MAX_PHOTO_SEARCH_RESULTS - 1);
+                    let hits = self
+                        .neighbours(tenant, library, &request.photo_id, maximum)
+                        .map_err(map_error)?;
+                    Outcome::Results(v1::PhotoSearchResults {
+                        hits: hits
+                            .into_iter()
+                            .map(|hit| v1::PhotoHit {
+                                photo_id: hit.photo_id,
+                                score: hit.score,
+                            })
+                            .collect(),
+                    })
+                }
+                Operation::LabelScores(request) => {
+                    let rows = self
+                        .score_labels(
+                            tenant,
+                            library,
+                            &request.photo_ids,
+                            &request.labels,
+                            cancellation,
+                        )
+                        .map_err(map_error)?;
+                    Outcome::LabelScores(v1::PhotoLabelScoreResults {
+                        rows: rows
+                            .into_iter()
+                            .map(|row| v1::PhotoLabelScoreRow {
+                                photo_id: row.photo_id,
+                                scores: row.scores,
+                            })
+                            .collect(),
+                    })
+                }
                 Operation::Status(_) => {
                     let status = self.store().status(tenant, library).map_err(map_error)?;
                     Outcome::Status(v1::PhotoVectorStatus {

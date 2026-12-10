@@ -30,13 +30,14 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use super::model::{
-    FieldSource, GeneratedFields, PhotoChangeKey, PhotoField, PhotoRecord, Sourced,
+    DescriptionOrigin, FieldSource, GeneratedFields, GenerationMethod, PhotoChangeKey, PhotoField,
+    PhotoRecord, Sourced, TagOrigin, TagScore,
 };
 
 /// Directory of the annotation index below the semantic-data root.
 pub const PHOTO_INDEX_DIRECTORY: &str = "photos";
 const DATABASE_FILE: &str = "annotations.sqlite";
-const SCHEMA_VERSION: i64 = 5;
+const SCHEMA_VERSION: i64 = 6;
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Why the annotation index failed.
@@ -210,6 +211,14 @@ impl PhotoAnnotationStore {
                     "DELETE FROM fields WHERE location = ?1 AND source = 'generated'",
                     [&photo.uri],
                 )?;
+                tx.execute(
+                    "DELETE FROM generated_tags WHERE location = ?1",
+                    [&photo.uri],
+                )?;
+                tx.execute(
+                    "DELETE FROM description_origins WHERE location = ?1",
+                    [&photo.uri],
+                )?;
                 update_keys(&tx, photo, key, sidecar)?;
             }
             Observation::SidecarChanged => {
@@ -351,10 +360,252 @@ impl PhotoAnnotationStore {
                 "DELETE FROM fields WHERE location = ?1 AND kind = ?2 AND source = 'generated'",
                 params![photo.uri, field.as_str()],
             )?;
+            if field == PhotoField::Description {
+                tx.execute(
+                    "DELETE FROM description_origins WHERE location = ?1",
+                    [&photo.uri],
+                )?;
+            }
             insert_values(&tx, photo, field, FieldSource::Generated, values)?;
         }
         tx.commit()?;
         Ok(())
+    }
+
+    /// Stores a description copied from a near-duplicate photo (task 0433): `generated`, method
+    /// `reused`, with the photo it came from. Returns `false` and stores nothing when the photo
+    /// already has a description of any source.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn apply_reused_description(
+        &self,
+        photo: &Location,
+        description: &str,
+        from: &Location,
+    ) -> Result<bool, PhotoStoreError> {
+        let mut connection = self.connection();
+        let tx = connection.transaction()?;
+        let has: bool = tx
+            .query_row(
+                "SELECT 1 FROM fields WHERE location = ?1 AND kind = 'description'",
+                [&photo.uri],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some();
+        if has {
+            return Ok(false);
+        }
+        insert_values(
+            &tx,
+            photo,
+            PhotoField::Description,
+            FieldSource::Generated,
+            &[description.to_owned()],
+        )?;
+        tx.execute(
+            "INSERT OR REPLACE INTO description_origins(location, method, from_location)
+             VALUES (?1, ?2, ?3)",
+            params![photo.uri, GenerationMethod::Reused.as_str(), from.uri],
+        )?;
+        tx.commit()?;
+        Ok(true)
+    }
+
+    /// Takes the reused description off the given photos and makes the caption stage run for
+    /// them again (task 0433: "replace with a real caption"). The reuse stage stays done, so the
+    /// photo is not given a reused caption again. Returns how many photos were reset.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn reset_reused_captions(
+        &self,
+        photos: &[Location],
+        caption_stage: &str,
+    ) -> Result<usize, PhotoStoreError> {
+        let mut connection = self.connection();
+        let tx = connection.transaction()?;
+        let mut reset = 0;
+        for photo in photos {
+            let reused: bool = tx
+                .query_row(
+                    "SELECT 1 FROM description_origins WHERE location = ?1 AND method = 'reused'",
+                    [&photo.uri],
+                    |_| Ok(()),
+                )
+                .optional()?
+                .is_some();
+            if !reused {
+                continue;
+            }
+            tx.execute(
+                "DELETE FROM fields WHERE location = ?1 AND kind = 'description' AND source = 'generated'",
+                [&photo.uri],
+            )?;
+            tx.execute(
+                "DELETE FROM description_origins WHERE location = ?1",
+                [&photo.uri],
+            )?;
+            tx.execute(
+                "DELETE FROM stages WHERE location = ?1 AND stage = ?2",
+                params![photo.uri, caption_stage],
+            )?;
+            reset += 1;
+        }
+        tx.commit()?;
+        Ok(reset)
+    }
+
+    /// Replaces the photo's zero-shot tags (task 0433). Tags that equal an XMP tag (any case)
+    /// are not stored; XMP tags are never touched.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn set_zero_shot_tags(
+        &self,
+        photo: &Location,
+        tags: &[TagScore],
+    ) -> Result<(), PhotoStoreError> {
+        let mut connection = self.connection();
+        let tx = connection.transaction()?;
+        let xmp: Vec<String> = tx
+            .prepare(
+                "SELECT value FROM fields WHERE location = ?1 AND kind = 'tag' AND source = 'xmp'",
+            )?
+            .query_map([&photo.uri], |row| row.get::<_, String>(0))?
+            .collect::<Result<_, _>>()?;
+        tx.execute(
+            "DELETE FROM generated_tags WHERE location = ?1",
+            [&photo.uri],
+        )?;
+        for tag in tags {
+            if xmp.iter().any(|kept| kept.eq_ignore_ascii_case(&tag.tag)) {
+                continue;
+            }
+            tx.execute(
+                "INSERT OR REPLACE INTO generated_tags(location, tag, method, score)
+                 VALUES (?1, ?2, ?3, ?4)",
+                params![
+                    photo.uri,
+                    tag.tag,
+                    GenerationMethod::ZeroShot.as_str(),
+                    f64::from(tag.score)
+                ],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Remembers when the photo was taken or modified, in milliseconds since the epoch (task
+    /// 0433: the window of caption reuse). 0 and negative values are not stored.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn set_photo_time(&self, photo: &Location, at_ms: i64) -> Result<(), PhotoStoreError> {
+        if at_ms <= 0 {
+            return Ok(());
+        }
+        self.connection().execute(
+            "INSERT INTO photo_times(location, at_ms) SELECT location, ?2 FROM photos WHERE location = ?1
+             ON CONFLICT(location) DO UPDATE SET at_ms = excluded.at_ms",
+            params![photo.uri, at_ms],
+        )?;
+        Ok(())
+    }
+
+    /// The time stored by [`Self::set_photo_time`].
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn photo_time(&self, photo: &Location) -> Result<Option<i64>, PhotoStoreError> {
+        Ok(self
+            .connection()
+            .query_row(
+                "SELECT at_ms FROM photo_times WHERE location = ?1",
+                [&photo.uri],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    /// Notes that the person opened or searched for these photos (task 0433): they are
+    /// captioned before the rest. Photos not in the index are ignored.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn mark_interest(&self, photos: &[Location], at_ms: i64) -> Result<(), PhotoStoreError> {
+        let mut connection = self.connection();
+        let tx = connection.transaction()?;
+        for photo in photos {
+            tx.execute(
+                "INSERT INTO photo_interest(location, at_ms) SELECT location, ?2 FROM photos WHERE location = ?1
+                 ON CONFLICT(location) DO UPDATE SET at_ms = excluded.at_ms",
+                params![photo.uri, at_ms],
+            )?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Whether the person opened or searched for the photo.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn has_interest(&self, photo: &Location) -> Result<bool, PhotoStoreError> {
+        Ok(self
+            .connection()
+            .query_row(
+                "SELECT 1 FROM photo_interest WHERE location = ?1",
+                [&photo.uri],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some())
+    }
+
+    /// Records what `stage`'s output depends on (the label vocabulary, say). When it differs from
+    /// the stored one, every photo's mark for the stage and the zero-shot tags are dropped, so
+    /// the stage runs again. Returns whether anything was reset.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn reset_stage_on_new_fingerprint(
+        &self,
+        stage: &str,
+        fingerprint: &str,
+    ) -> Result<bool, PhotoStoreError> {
+        let mut connection = self.connection();
+        let tx = connection.transaction()?;
+        let stored: Option<String> = tx
+            .query_row(
+                "SELECT fingerprint FROM stage_fingerprints WHERE stage = ?1",
+                [stage],
+                |row| row.get(0),
+            )
+            .optional()?;
+        if stored.as_deref() == Some(fingerprint) {
+            return Ok(false);
+        }
+        tx.execute(
+            "INSERT OR REPLACE INTO stage_fingerprints(stage, fingerprint) VALUES (?1, ?2)",
+            params![stage, fingerprint],
+        )?;
+        let reset = stored.is_some();
+        if reset {
+            tx.execute("DELETE FROM stages WHERE stage = ?1", [stage])?;
+        }
+        tx.commit()?;
+        Ok(reset)
     }
 
     /// Everything stored for a photo.
@@ -386,6 +637,8 @@ impl PhotoAnnotationStore {
             persons: Vec::new(),
             faces: Vec::new(),
             rating: None,
+            tag_origins: Vec::new(),
+            description_origin: None,
         };
         let mut statement = connection.prepare(
             "SELECT kind, source, value FROM fields WHERE location = ?1
@@ -416,6 +669,67 @@ impl PhotoAnnotationStore {
                 other => return Err(PhotoStoreError::Corrupt(format!("field {other}"))),
             }
         }
+        drop(statement);
+        let mut generated = connection.prepare(
+            "SELECT tag, method, score FROM generated_tags WHERE location = ?1
+             ORDER BY score DESC, tag",
+        )?;
+        let rows = generated.query_map([&photo.uri], |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, String>(1)?,
+                row.get::<_, f64>(2)?,
+            ))
+        })?;
+        for row in rows {
+            let (tag, method, score) = row?;
+            let method = GenerationMethod::parse(&method)
+                .ok_or_else(|| PhotoStoreError::Corrupt(format!("method {method}")))?;
+            // A tag the photo already has (from XMP or the caption model) is not listed twice.
+            if record
+                .tags
+                .iter()
+                .any(|known| known.value.eq_ignore_ascii_case(&tag))
+            {
+                continue;
+            }
+            record.tags.push(Sourced {
+                value: tag.clone(),
+                source: FieldSource::Generated,
+            });
+            record.tag_origins.push(TagOrigin {
+                tag,
+                method,
+                score: Some(score as f32),
+            });
+        }
+        drop(generated);
+        if record
+            .description
+            .as_ref()
+            .is_some_and(|description| description.source == FieldSource::Generated)
+        {
+            let origin: Option<(String, Option<String>)> = connection
+                .query_row(
+                    "SELECT method, from_location FROM description_origins WHERE location = ?1",
+                    [&photo.uri],
+                    |row| Ok((row.get(0)?, row.get(1)?)),
+                )
+                .optional()?;
+            if let Some((method, from)) = origin {
+                record.description_origin = Some(DescriptionOrigin {
+                    method: GenerationMethod::parse(&method)
+                        .ok_or_else(|| PhotoStoreError::Corrupt(format!("method {method}")))?,
+                    from: from
+                        .as_deref()
+                        .map(|uri| {
+                            Location::parse(uri)
+                                .map_err(|_| PhotoStoreError::Corrupt(format!("location {uri}")))
+                        })
+                        .transpose()?,
+                });
+            }
+        }
         Ok(Some(record))
     }
 
@@ -441,9 +755,12 @@ impl PhotoAnnotationStore {
         }
         let connection = self.connection();
         let mut statement = connection.prepare(
-            "SELECT location, COUNT(*) FROM fields
-             WHERE kind IN ('description', 'tag', 'hierarchical_tag', 'person')
-               AND instr(lower(value), ?1) > 0
+            "SELECT location, COUNT(*) FROM (
+               SELECT location, value FROM fields
+                WHERE kind IN ('description', 'tag', 'hierarchical_tag', 'person')
+               UNION ALL
+               SELECT location, tag AS value FROM generated_tags
+             ) WHERE instr(lower(value), ?1) > 0
              GROUP BY location",
         )?;
         let mut matches: Option<std::collections::HashMap<String, u32>> = None;
@@ -634,7 +951,16 @@ impl PhotoAnnotationStore {
                  SELECT ?2, ?3, photo_key, sidecar_key, NULL FROM photos WHERE location = ?1",
                 params![old, new, folder.uri],
             )?;
-            for table in ["fields", "stages", "photo_vectors", "photo_texts"] {
+            for table in [
+                "fields",
+                "stages",
+                "photo_vectors",
+                "photo_texts",
+                "generated_tags",
+                "description_origins",
+                "photo_times",
+                "photo_interest",
+            ] {
                 tx.execute(
                     &format!("UPDATE {table} SET location = ?2 WHERE location = ?1"),
                     params![old, new],
@@ -1370,66 +1696,101 @@ fn decode_face(value: &str) -> Result<FaceRegion, PhotoStoreError> {
     })
 }
 
+/// One schema migration step.
+type MigrationStep = fn(&Connection) -> Result<(), PhotoStoreError>;
+
 fn migrate(connection: &Connection) -> Result<(), PhotoStoreError> {
     let version: i64 = connection.pragma_query_value(None, "user_version", |row| row.get(0))?;
-    match version {
-        0 => {
-            connection.execute_batch(
-                "BEGIN;
-                 CREATE TABLE photos(
-                   location TEXT PRIMARY KEY,
-                   folder TEXT NOT NULL,
-                   photo_key TEXT NOT NULL,
-                   sidecar_key TEXT,
-                   sidecar_location TEXT
-                 );
-                 CREATE INDEX photos_by_folder ON photos(folder);
-                 CREATE TABLE ancestors(
-                   location TEXT NOT NULL REFERENCES photos(location) ON DELETE CASCADE,
-                   ancestor TEXT NOT NULL,
-                   PRIMARY KEY(location, ancestor)
-                 );
-                 CREATE INDEX ancestors_by_ancestor ON ancestors(ancestor);
-                 CREATE TABLE fields(
-                   location TEXT NOT NULL REFERENCES photos(location) ON DELETE CASCADE,
-                   kind TEXT NOT NULL,
-                   source TEXT NOT NULL,
-                   position INTEGER NOT NULL,
-                   value TEXT NOT NULL,
-                   PRIMARY KEY(location, kind, source, position)
-                 );
-                 CREATE TABLE stages(
-                   location TEXT NOT NULL REFERENCES photos(location) ON DELETE CASCADE,
-                   stage TEXT NOT NULL,
-                   PRIMARY KEY(location, stage)
-                 );
-                 PRAGMA user_version = 1;
-                 COMMIT;",
-            )?;
-            migrate_to_vectors(connection)?;
-            migrate_to_delta(connection)?;
-            migrate_to_orphans(connection)?;
-            migrate_to_texts(connection)
-        }
-        1 => {
-            migrate_to_vectors(connection)?;
-            migrate_to_delta(connection)?;
-            migrate_to_orphans(connection)?;
-            migrate_to_texts(connection)
-        }
-        2 => {
-            migrate_to_delta(connection)?;
-            migrate_to_orphans(connection)?;
-            migrate_to_texts(connection)
-        }
-        3 => {
-            migrate_to_orphans(connection)?;
-            migrate_to_texts(connection)
-        }
-        4 => migrate_to_texts(connection),
-        SCHEMA_VERSION => Ok(()),
-        newer => Err(PhotoStoreError::UnsupportedSchema(newer)),
+    if version > SCHEMA_VERSION {
+        return Err(PhotoStoreError::UnsupportedSchema(version));
     }
+    // Step `n` moves the schema from version `n` to `n + 1`.
+    let steps: [MigrationStep; SCHEMA_VERSION as usize] = [
+        migrate_to_base,
+        migrate_to_vectors,
+        migrate_to_delta,
+        migrate_to_orphans,
+        migrate_to_texts,
+        migrate_to_generated,
+    ];
+    let done = usize::try_from(version).unwrap_or(0);
+    for step in steps.iter().skip(done) {
+        step(connection)?;
+    }
+    Ok(())
+}
+
+/// Version 1: photos, ancestors, fields and finished stages.
+fn migrate_to_base(connection: &Connection) -> Result<(), PhotoStoreError> {
+    connection.execute_batch(
+        "BEGIN;
+         CREATE TABLE photos(
+           location TEXT PRIMARY KEY,
+           folder TEXT NOT NULL,
+           photo_key TEXT NOT NULL,
+           sidecar_key TEXT,
+           sidecar_location TEXT
+         );
+         CREATE INDEX photos_by_folder ON photos(folder);
+         CREATE TABLE ancestors(
+           location TEXT NOT NULL REFERENCES photos(location) ON DELETE CASCADE,
+           ancestor TEXT NOT NULL,
+           PRIMARY KEY(location, ancestor)
+         );
+         CREATE INDEX ancestors_by_ancestor ON ancestors(ancestor);
+         CREATE TABLE fields(
+           location TEXT NOT NULL REFERENCES photos(location) ON DELETE CASCADE,
+           kind TEXT NOT NULL,
+           source TEXT NOT NULL,
+           position INTEGER NOT NULL,
+           value TEXT NOT NULL,
+           PRIMARY KEY(location, kind, source, position)
+         );
+         CREATE TABLE stages(
+           location TEXT NOT NULL REFERENCES photos(location) ON DELETE CASCADE,
+           stage TEXT NOT NULL,
+           PRIMARY KEY(location, stage)
+         );
+         PRAGMA user_version = 1;
+         COMMIT;",
+    )?;
+    Ok(())
+}
+
+/// Version 6 (task 0433): zero-shot tags with method and score, where a generated description
+/// came from, the photo's time, the signal that the person looked at or searched for a photo,
+/// and a fingerprint per stage (what a stage's output depended on, to redo it when that changes).
+fn migrate_to_generated(connection: &Connection) -> Result<(), PhotoStoreError> {
+    connection.execute_batch(
+        "BEGIN;
+         CREATE TABLE generated_tags(
+           location TEXT NOT NULL REFERENCES photos(location) ON DELETE CASCADE,
+           tag TEXT NOT NULL,
+           method TEXT NOT NULL,
+           score REAL NOT NULL,
+           PRIMARY KEY(location, tag)
+         );
+         CREATE TABLE description_origins(
+           location TEXT PRIMARY KEY REFERENCES photos(location) ON DELETE CASCADE,
+           method TEXT NOT NULL,
+           from_location TEXT
+         );
+         CREATE TABLE photo_times(
+           location TEXT PRIMARY KEY REFERENCES photos(location) ON DELETE CASCADE,
+           at_ms INTEGER NOT NULL
+         );
+         CREATE TABLE photo_interest(
+           location TEXT PRIMARY KEY REFERENCES photos(location) ON DELETE CASCADE,
+           at_ms INTEGER NOT NULL
+         );
+         CREATE TABLE stage_fingerprints(
+           stage TEXT PRIMARY KEY,
+           fingerprint TEXT NOT NULL
+         );
+         PRAGMA user_version = 6;
+         COMMIT;",
+    )?;
+    Ok(())
 }
 
 /// Version 2: the map between photos and the opaque ids of their vectors in the semantic
@@ -1920,7 +2281,7 @@ mod tests {
             let connection = Connection::open(store.path()).unwrap();
             connection
                 .execute_batch(
-                    "DROP TABLE photo_vectors; DROP TABLE pending_vector_deletes;
+                    "DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_times; DROP TABLE photo_interest; DROP TABLE stage_fingerprints; DROP TABLE photo_vectors; DROP TABLE pending_vector_deletes;
                      DROP TABLE delta_folders; DROP TABLE delta_roots; DROP TABLE stage_history; DROP TABLE orphan_sidecars; DROP TABLE photo_texts;
                      PRAGMA user_version = 1;",
                 )
@@ -1932,6 +2293,251 @@ mod tests {
     }
 
     #[test]
+    fn a_version_five_database_gains_the_generated_value_tables_and_keeps_its_rows() {
+        let dir = tempfile::tempdir().unwrap();
+        let photo = local(&dir.path().join("album/a.jpg"));
+        {
+            let store = PhotoAnnotationStore::open(dir.path()).unwrap();
+            let folder = photo.parent().unwrap().unwrap();
+            store
+                .observe(&photo, &folder, &key("k", None), None)
+                .unwrap();
+            store
+                .apply_generated(&photo, &generated("A beach", &["sea"]))
+                .unwrap();
+            let connection = Connection::open(store.path()).unwrap();
+            connection
+                .execute_batch(
+                    "DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_times;
+                     DROP TABLE photo_interest; DROP TABLE stage_fingerprints; PRAGMA user_version = 5;",
+                )
+                .unwrap();
+        }
+
+        let store = PhotoAnnotationStore::open(dir.path()).unwrap();
+
+        let record = store.record(&photo).unwrap().unwrap();
+        assert_eq!(record.description.unwrap().value, "A beach");
+        assert!(record.tag_origins.is_empty() && record.description_origin.is_none());
+        store
+            .set_zero_shot_tags(
+                &photo,
+                &[TagScore {
+                    tag: "beach".to_owned(),
+                    score: 0.4,
+                }],
+            )
+            .unwrap();
+        assert_eq!(store.record(&photo).unwrap().unwrap().tag_origins.len(), 1);
+    }
+
+    #[test]
+    fn zero_shot_tags_sit_beside_xmp_and_model_tags_without_duplicates_and_are_replaced_as_a_set() {
+        let f = fixture();
+        let folder = local(&f.root.join("album"));
+        let photo = folder.join("a.jpg").unwrap();
+        f.store
+            .observe(&photo, &folder, &key("p", None), None)
+            .unwrap();
+        f.store
+            .apply_xmp(&photo, &annotations(None, &["Beach", "holiday"]))
+            .unwrap();
+        let model_tagged = folder.join("m.jpg").unwrap();
+        f.store
+            .observe(&model_tagged, &folder, &key("m", None), None)
+            .unwrap();
+        f.store
+            .apply_generated(&model_tagged, &generated("", &["sea", "waves"]))
+            .unwrap();
+        let tag = |name: &str, score: f32| TagScore {
+            tag: name.to_owned(),
+            score,
+        };
+
+        f.store
+            .set_zero_shot_tags(
+                &photo,
+                &[tag("beach", 0.5), tag("dog", 0.31), tag("SEA", 0.4)],
+            )
+            .unwrap();
+
+        let record = f.store.record(&photo).unwrap().unwrap();
+        let values: Vec<&str> = record.tags.iter().map(|t| t.value.as_str()).collect();
+        assert_eq!(
+            values
+                .iter()
+                .filter(|v| v.eq_ignore_ascii_case("beach"))
+                .count(),
+            1
+        );
+        assert!(values.contains(&"dog") && values.contains(&"holiday"));
+        assert_eq!(
+            record.tag_origins.len(),
+            2,
+            "beach is XMP: dog and SEA are new"
+        );
+        // A tag the caption model already gave is not listed twice either.
+        f.store
+            .set_zero_shot_tags(&model_tagged, &[tag("Sea", 0.4), tag("dog", 0.4)])
+            .unwrap();
+        let model_record = f.store.record(&model_tagged).unwrap().unwrap();
+        assert_eq!(
+            model_record
+                .tags
+                .iter()
+                .filter(|t| t.value.eq_ignore_ascii_case("sea"))
+                .count(),
+            1
+        );
+        assert_eq!(model_record.tag_origins.len(), 1);
+
+        f.store
+            .set_zero_shot_tags(&photo, &[tag("cat", 0.9)])
+            .unwrap();
+        let again = f.store.record(&photo).unwrap().unwrap();
+        assert!(!again.tags.iter().any(|t| t.value == "dog"));
+        assert!(again.tags.iter().any(|t| t.value == "cat"));
+        assert!(
+            f.store
+                .search_annotations("cat", 5)
+                .unwrap()
+                .iter()
+                .any(|(l, _)| *l == photo)
+        );
+        // A changed photo drops its generated values.
+        f.store
+            .observe(&photo, &folder, &key("changed", None), None)
+            .unwrap();
+        assert!(
+            f.store
+                .record(&photo)
+                .unwrap()
+                .unwrap()
+                .tag_origins
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn a_reused_description_records_its_source_never_overwrites_and_is_reset_on_request() {
+        let f = fixture();
+        let folder = local(&f.root.join("album"));
+        let (a, b, c) = (
+            folder.join("a.jpg").unwrap(),
+            folder.join("b.jpg").unwrap(),
+            folder.join("c.jpg").unwrap(),
+        );
+        for photo in [&a, &b, &c] {
+            f.store
+                .observe(photo, &folder, &key("p", None), None)
+                .unwrap();
+        }
+        f.store
+            .apply_xmp(&c, &annotations(Some("mine"), &[]))
+            .unwrap();
+
+        assert!(f.store.apply_reused_description(&a, "Dunes", &b).unwrap());
+        assert!(
+            !f.store.apply_reused_description(&c, "Dunes", &b).unwrap(),
+            "XMP wins"
+        );
+        assert!(
+            !f.store.apply_reused_description(&a, "Other", &b).unwrap(),
+            "no overwrite"
+        );
+
+        let record = f.store.record(&a).unwrap().unwrap();
+        let origin = record.description_origin.unwrap();
+        assert_eq!(
+            (origin.method, origin.from),
+            (GenerationMethod::Reused, Some(b.clone()))
+        );
+        assert_eq!(record.description.unwrap().source, FieldSource::Generated);
+        f.store.mark_stage_done(&a, "caption").unwrap();
+        f.store.mark_stage_done(&a, "caption-reuse").unwrap();
+
+        let reset = f
+            .store
+            .reset_reused_captions(&[a.clone(), b.clone(), c.clone()], "caption")
+            .unwrap();
+
+        assert_eq!(reset, 1);
+        let cleared = f.store.record(&a).unwrap().unwrap();
+        assert!(cleared.description.is_none() && cleared.description_origin.is_none());
+        assert!(!f.store.is_stage_done(&a, "caption").unwrap());
+        assert!(f.store.is_stage_done(&a, "caption-reuse").unwrap());
+        assert_eq!(
+            f.store
+                .record(&c)
+                .unwrap()
+                .unwrap()
+                .description
+                .unwrap()
+                .value,
+            "mine"
+        );
+        // A model caption replaces the origin.
+        f.store.apply_reused_description(&a, "Dunes", &b).unwrap();
+        f.store
+            .apply_generated(&a, &generated("Real", &[]))
+            .unwrap();
+        assert!(
+            f.store
+                .record(&a)
+                .unwrap()
+                .unwrap()
+                .description_origin
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn times_interest_and_fingerprints_are_kept_per_photo_and_follow_a_move() {
+        let f = fixture();
+        let folder = local(&f.root.join("album"));
+        let photo = folder.join("a.jpg").unwrap();
+        let moved = local(&f.root.join("other")).join("a.jpg").unwrap();
+        f.store
+            .observe(&photo, &folder, &key("p", None), None)
+            .unwrap();
+
+        f.store.set_photo_time(&photo, 1_000).unwrap();
+        f.store.set_photo_time(&photo, 2_000).unwrap();
+        f.store
+            .mark_interest(std::slice::from_ref(&photo), 5)
+            .unwrap();
+        f.store
+            .mark_interest(&[local(&f.root.join("album/unknown.jpg"))], 5)
+            .unwrap();
+
+        assert_eq!(f.store.photo_time(&photo).unwrap(), Some(2_000));
+        assert!(f.store.has_interest(&photo).unwrap());
+        f.store.relocate(&photo, &moved).unwrap();
+        assert_eq!(f.store.photo_time(&moved).unwrap(), Some(2_000));
+        assert!(f.store.has_interest(&moved).unwrap());
+
+        f.store.mark_stage_done(&moved, "zero-shot-tags").unwrap();
+        assert!(
+            !f.store
+                .reset_stage_on_new_fingerprint("zero-shot-tags", "one")
+                .unwrap(),
+            "first fingerprint resets nothing"
+        );
+        assert!(
+            !f.store
+                .reset_stage_on_new_fingerprint("zero-shot-tags", "one")
+                .unwrap()
+        );
+        assert!(f.store.is_stage_done(&moved, "zero-shot-tags").unwrap());
+        assert!(
+            f.store
+                .reset_stage_on_new_fingerprint("zero-shot-tags", "two")
+                .unwrap()
+        );
+        assert!(!f.store.is_stage_done(&moved, "zero-shot-tags").unwrap());
+    }
+
+    #[test]
     fn a_version_two_database_gains_the_change_feed_tables() {
         let dir = tempfile::tempdir().unwrap();
         {
@@ -1939,7 +2545,7 @@ mod tests {
             let connection = Connection::open(store.path()).unwrap();
             connection
                 .execute_batch(
-                    "DROP TABLE delta_folders; DROP TABLE delta_roots; DROP TABLE stage_history; DROP TABLE orphan_sidecars; DROP TABLE photo_texts;
+                    "DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_times; DROP TABLE photo_interest; DROP TABLE stage_fingerprints; DROP TABLE delta_folders; DROP TABLE delta_roots; DROP TABLE stage_history; DROP TABLE orphan_sidecars; DROP TABLE photo_texts;
                      PRAGMA user_version = 2;",
                 )
                 .unwrap();
@@ -2205,7 +2811,7 @@ mod tests {
             let connection = Connection::open(store.path()).unwrap();
             connection
                 .execute_batch(
-                    "DROP TABLE orphan_sidecars; DROP TABLE photo_texts; PRAGMA user_version = 3;",
+                    "DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_times; DROP TABLE photo_interest; DROP TABLE stage_fingerprints; DROP TABLE orphan_sidecars; DROP TABLE photo_texts; PRAGMA user_version = 3;",
                 )
                 .unwrap();
         }

@@ -33,6 +33,67 @@ impl FieldSource {
     }
 }
 
+/// How a generated value was produced (task 0433). XMP values have no method.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum GenerationMethod {
+    /// A vision model looked at the photo (task 0426).
+    Model,
+    /// The photo's embedding was compared with a label's (zero-shot tag).
+    ZeroShot,
+    /// Copied from a near-duplicate photo that has a description.
+    Reused,
+}
+
+impl GenerationMethod {
+    pub(crate) const fn as_str(self) -> &'static str {
+        match self {
+            Self::Model => "model",
+            Self::ZeroShot => "zero-shot",
+            Self::Reused => "reused",
+        }
+    }
+
+    pub(crate) fn parse(value: &str) -> Option<Self> {
+        match value {
+            "model" => Some(Self::Model),
+            "zero-shot" => Some(Self::ZeroShot),
+            "reused" => Some(Self::Reused),
+            _ => None,
+        }
+    }
+}
+
+/// Where a zero-shot tag came from: its method and the similarity score that passed the label's
+/// threshold.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TagOrigin {
+    /// The tag text (the label).
+    pub tag: String,
+    /// How it was produced.
+    pub method: GenerationMethod,
+    /// Cosine similarity of the photo and the label, when scored.
+    pub score: Option<f32>,
+}
+
+/// Where a generated description came from. A description without an origin was written by the
+/// caption model.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DescriptionOrigin {
+    /// How it was produced.
+    pub method: GenerationMethod,
+    /// For a reused description: the photo it was copied from.
+    pub from: Option<Location>,
+}
+
+/// A zero-shot tag to store.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TagScore {
+    /// The label text.
+    pub tag: String,
+    /// Cosine similarity of the photo and the label.
+    pub score: f32,
+}
+
 /// A value together with its provenance.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Sourced<T> {
@@ -103,6 +164,11 @@ pub struct PhotoRecord {
     pub faces: Vec<Sourced<FaceRegion>>,
     /// The XMP star rating (1 to 5), when the photo carries one.
     pub rating: Option<u8>,
+    /// Method and score of the zero-shot tags among `tags` (task 0433); other generated tags
+    /// came from the caption model.
+    pub tag_origins: Vec<TagOrigin>,
+    /// How a generated description was produced; `None` for XMP and for model captions.
+    pub description_origin: Option<DescriptionOrigin>,
 }
 
 impl PhotoRecord {

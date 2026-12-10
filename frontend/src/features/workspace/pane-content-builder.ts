@@ -1542,6 +1542,7 @@ export function createPaneContentBuilder(
                             onNewTab: () => context.openNewTab?.(paneId),
                             mapClient: client,
                             photoClient: client,
+                            onOpenPhoto: (location) => context.openPhoto(paneId, location),
                             windowHost: client.windowHost,
                             ...(videoPosterDataUri === undefined ? {} : { videoPosterDataUri }),
                             quickLookAvailable,

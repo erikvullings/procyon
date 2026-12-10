@@ -135,11 +135,17 @@ export class MockPhotosClient implements PhotosClient {
       tags: [
         { value: 'beach', source: 'xmp' as const },
         { value: 'sunset', source: 'generated' as const },
+        { value: 'dog', source: 'generated' as const },
       ],
+      tagOrigins: [{ tag: 'dog', method: 'zeroShot' as const, score: 0.41 }],
       hierarchicalTags: [],
       persons: [{ value: 'Alex', source: 'xmp' as const }],
       faces: [],
     }));
+  }
+
+  resetReusedPhotoCaptions(locations: readonly Location[], signal?: AbortSignal): Promise<number> {
+    return this.ctx.perform('resetReusedPhotoCaptions', signal, () => locations.length);
   }
 
   getPhotoOrphans(

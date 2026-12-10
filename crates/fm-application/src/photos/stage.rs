@@ -13,7 +13,7 @@ use thiserror::Error;
 use tokio::io::AsyncReadExt;
 use tokio_util::sync::CancellationToken;
 
-use super::model::{GeneratedFields, PhotoRecord};
+use super::model::{GeneratedFields, PhotoRecord, TagScore};
 use super::store::XMP_IMPORT_STAGE;
 
 /// Leading bytes of an image read when looking for an embedded XMP packet.
@@ -100,6 +100,16 @@ pub enum StageOutput {
     Xmp(PhotoAnnotations),
     /// Generated values: never written over `xmp` ones.
     Generated(GeneratedFields),
+    /// Zero-shot tags with their scores (task 0433); replaces the photo's earlier ones and is
+    /// stored beside, never over, XMP tags.
+    Tags(Vec<TagScore>),
+    /// A description copied from the near-duplicate photo `from` (task 0433).
+    Reused {
+        /// The copied description.
+        description: String,
+        /// The photo it came from.
+        from: Location,
+    },
 }
 
 /// One step of the annotation pipeline.
@@ -116,6 +126,10 @@ pub trait AnnotationStage: Send + Sync {
     fn deferred(&self) -> bool {
         false
     }
+
+    /// Called once when a job starts, before any photo: a stage whose output depends on settings
+    /// (the label vocabulary) invalidates what it did under other settings here.
+    fn prepare(&self) {}
 
     /// Runs the stage.
     async fn run(&self, context: &StageContext<'_>) -> Result<StageOutput, StageError>;

@@ -16,11 +16,14 @@ use fm_knowledge::semantic::{
 };
 use thiserror::Error;
 
+use fm_settings::PhotoLabelGroup;
+
 use super::job::PhotoConsent;
+use super::labels::{LabelVocabulary, ScoredLabel};
 use super::model::PhotoRecord;
 use super::reduced::{ReducedImageError, ReducedImageLimits, read_reduced_image_bounded};
 use super::stage::{AnnotationStage, StageContext, StageError, StageOutput, UnavailableReason};
-use super::store::{PhotoAnnotationStore, PhotoStoreError};
+use super::store::{PhotoAnnotationStore, PhotoStoreError, vector_id};
 
 /// Id of the image embedding stage.
 pub const IMAGE_EMBEDDING_STAGE: &str = "image-embedding";
@@ -120,6 +123,24 @@ pub trait PhotoVectorBackend: Send + Sync {
         query: &str,
         maximum: u32,
     ) -> Result<Vec<(String, f64)>, PhotoVectorError>;
+
+    /// The photos whose image vector is nearest to the stored one of `vector_id` as
+    /// `(vector id, similarity)`, best first, without the photo itself (task 0433). A photo with
+    /// no stored vector has none.
+    async fn neighbours(
+        &self,
+        vector_id: &str,
+        maximum: u32,
+    ) -> Result<Vec<(String, f64)>, PhotoVectorError>;
+
+    /// The similarity of each stored photo vector with each label text, as
+    /// `(vector id, scores aligned with labels)`; photos without a stored vector are left out
+    /// (task 0433). The worker embeds the labels once per model.
+    async fn label_scores(
+        &self,
+        vector_ids: &[String],
+        labels: &[String],
+    ) -> Result<Vec<(String, Vec<f32>)>, PhotoVectorError>;
 }
 
 /// [`PhotoVectorBackend`] over the semantic capability (a real worker or the fake).
@@ -310,6 +331,60 @@ impl PhotoVectorBackend for SemanticPhotoVectors {
         maximum: u32,
     ) -> Result<Vec<(String, f64)>, PhotoVectorError> {
         self.search_in(&self.text_scope, query, maximum).await
+    }
+
+    async fn neighbours(
+        &self,
+        vector_id: &str,
+        maximum: u32,
+    ) -> Result<Vec<(String, f64)>, PhotoVectorError> {
+        self.available().await?;
+        match self
+            .semantic
+            .photo_vectors(
+                &self.scope,
+                PhotoVectorOperation::Neighbours {
+                    photo_id: vector_id.to_owned(),
+                    maximum_results: maximum,
+                },
+            )
+            .await?
+        {
+            PhotoVectorOutcome::Hits(hits) => Ok(hits
+                .into_iter()
+                .map(|hit| (hit.photo_id, hit.score))
+                .collect()),
+            _ => Err(PhotoVectorError::Failed(
+                "unexpected answer to a neighbours request".to_owned(),
+            )),
+        }
+    }
+
+    async fn label_scores(
+        &self,
+        vector_ids: &[String],
+        labels: &[String],
+    ) -> Result<Vec<(String, Vec<f32>)>, PhotoVectorError> {
+        self.available().await?;
+        match self
+            .semantic
+            .photo_vectors(
+                &self.scope,
+                PhotoVectorOperation::LabelScores {
+                    photo_ids: vector_ids.to_vec(),
+                    labels: labels.to_vec(),
+                },
+            )
+            .await?
+        {
+            PhotoVectorOutcome::LabelScores(rows) => Ok(rows
+                .into_iter()
+                .map(|row| (row.photo_id, row.scores))
+                .collect()),
+            _ => Err(PhotoVectorError::Failed(
+                "unexpected answer to a label scores request".to_owned(),
+            )),
+        }
     }
 }
 
@@ -578,6 +653,48 @@ impl PhotoVectorService {
 }
 
 impl PhotoVectorService {
+    /// Whether the photo has a neighbour at least `similarity` close (task 0433: near-duplicates
+    /// are captioned after the unique photos). `false` when the photo has no image vector.
+    ///
+    /// # Errors
+    ///
+    /// Worker or index failures.
+    pub async fn is_near_duplicate(
+        &self,
+        photo: &Location,
+        similarity: f32,
+    ) -> Result<bool, PhotoVectorError> {
+        let hits = self.backend.neighbours(&vector_id(photo), 1).await?;
+        Ok(hits
+            .first()
+            .is_some_and(|(_, score)| *score >= f64::from(similarity)))
+    }
+
+    /// The raw similarity of a photo with the labels of `groups` of `vocabulary`, below
+    /// thresholds too: the content signal of the photo source filter (task 0431), such as
+    /// "messaging/meme" and "screenshot". Empty when the photo has no image vector.
+    ///
+    /// # Errors
+    ///
+    /// Worker or index failures; [`PhotoVectorError::Unavailable`] on a library without images.
+    pub async fn label_scores(
+        &self,
+        photo: &Location,
+        vocabulary: &LabelVocabulary,
+        groups: &[PhotoLabelGroup],
+    ) -> Result<Vec<ScoredLabel>, PhotoVectorError> {
+        let id = vector_id(photo);
+        let rows = self
+            .backend
+            .label_scores(std::slice::from_ref(&id), &vocabulary.prompts())
+            .await?;
+        Ok(rows
+            .into_iter()
+            .find(|(row_id, _)| *row_id == id)
+            .map(|(_, scores)| vocabulary.scores_of_groups(&scores, groups))
+            .unwrap_or_default())
+    }
+
     /// Photos whose caption, keywords or names contain every word of `query` (task 0426), best
     /// match first. Works on any library, E5 included: it reads the annotation index, not the
     /// worker. Only photos of folders the policy consents to *now* are returned.
@@ -706,7 +823,6 @@ mod tests {
     use super::*;
     use crate::photos::job::{PhotoAnnotationService, PhotoJobConfig, PhotoJobStatus};
     use crate::photos::stage::PhotoTarget;
-    use crate::photos::store::vector_id;
     use crate::photos::test_support::{local, registry};
 
     const HOST: SemanticAccessContext = SemanticAccessContext::Host;
@@ -890,6 +1006,22 @@ mod tests {
             maximum: u32,
         ) -> Result<Vec<(String, f64)>, PhotoVectorError> {
             self.inner.search_captions(query, maximum).await
+        }
+
+        async fn neighbours(
+            &self,
+            vector_id: &str,
+            maximum: u32,
+        ) -> Result<Vec<(String, f64)>, PhotoVectorError> {
+            self.inner.neighbours(vector_id, maximum).await
+        }
+
+        async fn label_scores(
+            &self,
+            vector_ids: &[String],
+            labels: &[String],
+        ) -> Result<Vec<(String, Vec<f32>)>, PhotoVectorError> {
+            self.inner.label_scores(vector_ids, labels).await
         }
     }
 

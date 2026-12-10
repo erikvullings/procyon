@@ -55,6 +55,12 @@ Face embeddings are biometric data and stay local. Names imported from XMP (MWG 
     the results.
 - Crops are cut from the reduced image; do not fetch originals.
 
+- **Split into two runs (usage limit, 2026-12-10):** (A) backend: the opt-in component
+  (YuNet + AuraFace, optional buffalo_l behind licence acceptance, `ort` runtime), the face stage,
+  the `faces` Zvec collection, clustering, XMP-name seeds, exclusion/0432 cleanup, service methods,
+  DTOs, HTTP/Tauri/mock, generated client; (B) frontend: the People screen (clusters with crops;
+  name, merge, split, reject), opt-in and licence UI, "photos with …" search, i18n, frontend tests.
+
 ## Agent Notes
 - 2026-12-09 claude: split from 0422.
 - 2026-12-09 claude: per user: face recognition opt-in; face vectors in a dedicated Zvec

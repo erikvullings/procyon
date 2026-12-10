@@ -237,6 +237,7 @@ export type MockClientMethod =
   | 'cancelPhotoJob'
   | 'getPhotoRecord'
   | 'getPhotoOrphans'
+  | 'resetReusedPhotoCaptions'
   | 'getOperationCompanions'
   | 'excludePhotoFolder'
   | 'searchPhotos'

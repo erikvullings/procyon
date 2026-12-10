@@ -59,6 +59,7 @@ import { defaultKnowledgeSearchOptions } from '../../models';
 import {
   DEFAULT_AGENT_PERMISSIONS,
   DEFAULT_DOCUMENT_HUB_SETTINGS,
+  DEFAULT_PHOTO_TAG_SETTINGS,
   DEFAULT_PICTURE_INFO_SETTINGS,
 } from '../../models/settings';
 import { EventStreamSignalRegistry, MutableEventStreamStatus } from '../events/event-stream';
@@ -263,6 +264,7 @@ export class MockContext {
     viewerInSeparateWindow: false,
     pictureInfo: DEFAULT_PICTURE_INFO_SETTINGS,
     documentHub: DEFAULT_DOCUMENT_HUB_SETTINGS,
+    photoTags: DEFAULT_PHOTO_TAG_SETTINGS,
     terminalShellIntegration: 'unset',
     terminalAssistant: true,
     terminalFollowPane: true,

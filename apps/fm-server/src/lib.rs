@@ -287,6 +287,9 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(routes::photos::get_photo_record))
         .routes(utoipa_axum::routes!(routes::photos::exclude_photo_folder))
         .routes(utoipa_axum::routes!(routes::photos::get_photo_orphans))
+        .routes(utoipa_axum::routes!(
+            routes::photos::reset_reused_photo_captions
+        ))
         .routes(utoipa_axum::routes!(routes::photos::search_photos))
         .routes(utoipa_axum::routes!(
             routes::folder_views::forget_folder_view

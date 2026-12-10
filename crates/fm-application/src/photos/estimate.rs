@@ -233,6 +233,8 @@ async fn sample_stages(
         persons: Vec::new(),
         faces: Vec::new(),
         rating: None,
+        tag_origins: Vec::new(),
+        description_origin: None,
     };
     for photo in photos {
         let target = PhotoTarget {

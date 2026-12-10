@@ -5,6 +5,23 @@ import type { Location, PhotoRecord, PhotoSourcedText } from '../../models';
 
 export interface PhotoRecordViewAttrs {
   readonly record: PhotoRecord;
+  /** Opens the photo a reused caption came from (task 0433). */
+  readonly onOpenPhoto?: (location: Location) => void;
+  /** Replaces a reused caption with a real one at the next captioning job. */
+  readonly onReplaceCaption?: () => void;
+}
+
+/** The hover text of a generated tag: how it was made and how sure the model was. */
+export function tagTitle(record: PhotoRecord, value: string): string | undefined {
+  const origin = (record.tagOrigins ?? []).find((candidate) => candidate.tag === value);
+  if (origin === undefined) return undefined;
+  const method = t(
+    'photoAnnotation',
+    origin.method === 'zeroShot' ? 'methodZeroShot' : 'methodModel',
+  );
+  return origin.score === undefined || origin.score === null
+    ? method
+    : `${method} · ${t('photoAnnotation', 'photoScore', { score: origin.score.toFixed(2) })}`;
 }
 
 function badge(source: PhotoSourcedText['source']) {
@@ -14,14 +31,27 @@ function badge(source: PhotoSourcedText['source']) {
   );
 }
 
-function sourcedList(label: string, items: readonly PhotoSourcedText[]) {
+function sourcedList(
+  label: string,
+  items: readonly PhotoSourcedText[],
+  titleOf?: (value: string) => string | undefined,
+) {
   if (items.length === 0) return undefined;
   return m('.fm-photo-record__field', [
     m('strong', `${label}: `),
     m(
       'ul.fm-photo-record__values',
       items.map((item) =>
-        m('li', { key: `${item.source}|${item.value}` }, [item.value, ' ', badge(item.source)]),
+        m(
+          'li',
+          {
+            key: `${item.source}|${item.value}`,
+            ...(item.source === 'generated' && titleOf?.(item.value) !== undefined
+              ? { title: titleOf(item.value) }
+              : {}),
+          },
+          [item.value, ' ', badge(item.source)],
+        ),
       ),
     ),
   ]);
@@ -29,7 +59,7 @@ function sourcedList(label: string, items: readonly PhotoSourcedText[]) {
 
 /** A photo's description, tags and people, each with an XMP or generated badge (task 0425). */
 export const PhotoRecordView: FactoryComponent<PhotoRecordViewAttrs> = () => ({
-  view: ({ attrs: { record } }) =>
+  view: ({ attrs: { record, onOpenPhoto, onReplaceCaption } }) =>
     m('.fm-photo-record', [
       m('h4', t('photoAnnotation', 'recordTitle')),
       record.description === undefined || record.description === null
@@ -39,15 +69,46 @@ export const PhotoRecordView: FactoryComponent<PhotoRecordViewAttrs> = () => ({
             record.description.value,
             ' ',
             badge(record.description.source),
+            record.descriptionOrigin?.method === 'reused' && record.descriptionOrigin.from
+              ? [
+                  ' ',
+                  m('span.fm-photo-record__reused', t('photoAnnotation', 'reusedCaption')),
+                  ' ',
+                  m(
+                    'a.fm-photo-record__source',
+                    {
+                      href: '#',
+                      onclick: (event: Event) => {
+                        event.preventDefault();
+                        if (record.descriptionOrigin?.from) {
+                          onOpenPhoto?.(record.descriptionOrigin.from);
+                        }
+                      },
+                    },
+                    t('photoAnnotation', 'reusedCaptionOpen'),
+                  ),
+                  onReplaceCaption === undefined
+                    ? undefined
+                    : m(
+                        'button.btn-flat.fm-photo-record__replace',
+                        { type: 'button', onclick: onReplaceCaption },
+                        t('photoAnnotation', 'replaceCaption'),
+                      ),
+                ]
+              : undefined,
           ]),
-      sourcedList(t('photoAnnotation', 'recordTags'), record.tags),
+      sourcedList(t('photoAnnotation', 'recordTags'), record.tags, (value) =>
+        tagTitle(record, value),
+      ),
       sourcedList(t('photoAnnotation', 'recordPersons'), record.persons),
     ]),
 });
 
 export interface PhotoRecordSectionAttrs {
-  readonly client: Pick<PhotosClient, 'getPhotoRecord'>;
+  readonly client: Pick<PhotosClient, 'getPhotoRecord'> &
+    Partial<Pick<PhotosClient, 'resetReusedPhotoCaptions'>>;
   readonly location: Location;
+  readonly onOpenPhoto?: (location: Location) => void;
 }
 
 /**
@@ -59,9 +120,12 @@ export const PhotoRecordSection: FactoryComponent<PhotoRecordSectionAttrs> = (in
   let loadedUri = '';
   let generation = 0;
 
+  let replaced = false;
+
   function load(attrs: PhotoRecordSectionAttrs): void {
     if (loadedUri === attrs.location.uri) return;
     loadedUri = attrs.location.uri;
+    replaced = false;
     generation += 1;
     const token = generation;
     record = undefined;
@@ -84,6 +148,24 @@ export const PhotoRecordSection: FactoryComponent<PhotoRecordSectionAttrs> = (in
     onremove: () => {
       generation += 1;
     },
-    view: () => (record === undefined ? undefined : m(PhotoRecordView, { record })),
+    view: ({ attrs }) => {
+      if (record === undefined) return undefined;
+      const reset = attrs.client.resetReusedPhotoCaptions?.bind(attrs.client);
+      return m(PhotoRecordView, {
+        record,
+        ...(attrs.onOpenPhoto === undefined ? {} : { onOpenPhoto: attrs.onOpenPhoto }),
+        ...(reset === undefined || replaced
+          ? {}
+          : {
+              onReplaceCaption: () => {
+                void reset([attrs.location])
+                  .then(() => {
+                    replaced = true;
+                  })
+                  .finally(() => m.redraw());
+              },
+            }),
+      });
+    },
   };
 };

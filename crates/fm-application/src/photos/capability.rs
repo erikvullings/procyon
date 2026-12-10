@@ -24,6 +24,7 @@ use super::caption::{CaptionStage, LlmCaptionModel, VisionProfileSource};
 use super::job::{PhotoAnnotationService, PhotoConsent, PhotoJobConfig};
 use super::stage::AnnotationStage;
 use super::store::{PHOTO_INDEX_DIRECTORY, PhotoAnnotationStore, PhotoStoreError};
+use super::tags::{CaptionReuseStage, PhotoTagSettingsSource, TagStage};
 use super::vectors::{
     ImageEmbeddingStage, PhotoExclusionCleanup, PhotoVectorBackend, PhotoVectorService,
     SemanticPhotoVectors,
@@ -96,6 +97,7 @@ impl PhotoCapability {
         semantic: SemanticService,
         library: Arc<SemanticLibraryService>,
         llm: LlmProfileService,
+        tag_settings: Arc<dyn PhotoTagSettingsSource>,
     ) -> Result<Self, PhotoStoreError> {
         let store = Arc::new(PhotoAnnotationStore::open(&key.data_root)?);
         let consent = Arc::new(LiveConsent::new(library));
@@ -116,8 +118,23 @@ impl PhotoCapability {
             Arc::new(llm) as Arc<dyn VisionProfileSource>,
             CAPTION_CALLS,
         );
+        // Order matters: tags need the vector the embedding stage stored; of the deferred stages
+        // the reuse stage runs first, so a photo that can borrow a caption never reaches the model.
         let stages: Vec<Arc<dyn AnnotationStage>> = vec![
-            Arc::new(ImageEmbeddingStage::new(Arc::clone(&store), backend)),
+            Arc::new(ImageEmbeddingStage::new(
+                Arc::clone(&store),
+                Arc::clone(&backend),
+            )),
+            Arc::new(TagStage::new(
+                Arc::clone(&store),
+                Arc::clone(&backend),
+                Arc::clone(&tag_settings),
+            )),
+            Arc::new(CaptionReuseStage::new(
+                Arc::clone(&store),
+                backend,
+                tag_settings,
+            )),
             Arc::new(CaptionStage::new(Arc::new(caption_model))),
         ];
         let annotations = PhotoAnnotationService::new(

@@ -140,6 +140,27 @@ describe('photo record view', () => {
     expect(root.querySelectorAll('.fm-photo-source.is-generated')).toHaveLength(1);
   });
 
+  it('shows method and score on a generated tag and links a reused caption to its source', () => {
+    const source = { providerId: 'mock', uri: 'mock:///p/first.jpg' };
+    const reused: PhotoRecord = {
+      ...record,
+      tags: [{ value: 'beach', source: 'generated' }],
+      tagOrigins: [{ tag: 'beach', method: 'zeroShot', score: 0.412 }],
+      descriptionOrigin: { method: 'reused', from: source },
+    };
+    const opened = vi.fn();
+    const replace = vi.fn();
+    const root = mount(() =>
+      m(PhotoRecordView, { record: reused, onOpenPhoto: opened, onReplaceCaption: replace }),
+    );
+
+    expect(root.querySelector('li[title]')?.getAttribute('title')).toContain('0.41');
+    (root.querySelector('.fm-photo-record__source') as HTMLElement).click();
+    (root.querySelector('.fm-photo-record__replace') as HTMLElement).click();
+    expect(opened).toHaveBeenCalledWith(source);
+    expect(replace).toHaveBeenCalledOnce();
+  });
+
   it('loads the record of the photo and hides itself when there is none', async () => {
     const present = mount(() =>
       m(PhotoRecordSection, {

@@ -16,6 +16,7 @@ import {
   AGENT_PERMISSION_MODES,
   DEFAULT_AGENT_PERMISSIONS,
   DEFAULT_DOCUMENT_HUB_SETTINGS,
+  DEFAULT_PHOTO_TAG_SETTINGS,
   DEFAULT_PICTURE_INFO_SETTINGS,
   DEFAULT_QUICK_FILTER_MATCH_MODE,
 } from '../../models/settings';
@@ -91,6 +92,12 @@ export function settingsFromDto(settings: SettingsDto): Settings {
     agentPermissions: agentPermissionsFromDto(settings.agentPermissions),
     pictureInfo: settings.pictureInfo ?? DEFAULT_PICTURE_INFO_SETTINGS,
     documentHub: { ...DEFAULT_DOCUMENT_HUB_SETTINGS, ...settings.documentHub },
+    photoTags: {
+      labels: (settings.photoTags?.labels ?? []).map((label) => ({ ...label })),
+      captionReuseWindowMinutes:
+        settings.photoTags?.captionReuseWindowMinutes ??
+        DEFAULT_PHOTO_TAG_SETTINGS.captionReuseWindowMinutes,
+    },
     map: settings.map ?? DEFAULT_MAP_SETTINGS,
   };
 }
@@ -334,6 +341,10 @@ export function settingsToDto(settings: Settings): SettingsDto {
       basePaths: [...settings.documentHub.basePaths],
       excludedFileNames: [...settings.documentHub.excludedFileNames],
       excludedDirectoryNames: [...settings.documentHub.excludedDirectoryNames],
+    },
+    photoTags: {
+      ...settings.photoTags,
+      labels: settings.photoTags.labels.map((label) => ({ ...label })),
     },
     recentLocationsByWorkspace: Object.fromEntries(
       Object.entries(settings.recentLocationsByWorkspace).map(([workspaceId, locations]) => [

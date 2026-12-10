@@ -16,9 +16,9 @@
 //! * search candidates from Zvec are untrusted: they are re-authorised against the catalogue
 //!   before they leave storage.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use rusqlite::{OptionalExtension, params};
 use thiserror::Error;
@@ -44,6 +44,14 @@ pub const MAX_PHOTO_TEXT_BYTES: usize = 16 * 1024;
 pub const MAX_PHOTO_DELETE_BATCH: usize = 1_024;
 /// Most hits one search returns.
 pub const MAX_PHOTO_SEARCH_RESULTS: usize = 500;
+/// Most photos scored against labels in one request (task 0433).
+pub const MAX_LABEL_SCORE_PHOTOS: usize = 64;
+/// Most labels in one scoring request.
+pub const MAX_LABELS: usize = 512;
+/// Longest label text, in bytes.
+pub const MAX_LABEL_BYTES: usize = 256;
+/// Label vectors kept per model; the cache is cleared when it would grow past this.
+const LABEL_CACHE_LIMIT: usize = 4_096;
 
 const PHOTO_ROOT_ID: &str = "photos";
 const SCHEMA_META_KEY: &str = "collection_schema_version";
@@ -615,11 +623,56 @@ impl PhotoVectorStore {
             .is_some())
     }
 
+    /// The stored vector of a photo, when there is one.
+    ///
+    /// # Errors
+    ///
+    /// Catalogue failures.
+    pub fn vector(
+        &self,
+        tenant_id: &str,
+        library_id: &str,
+        photo_id: &str,
+    ) -> Result<Option<Vec<f32>>, PhotoVectorError> {
+        Ok(self
+            .catalog
+            .photo_vector_row(tenant_id, library_id, photo_id)?
+            .map(|row| row.vector))
+    }
+
     /// Dimensions of the stored vectors.
     #[must_use]
     pub const fn dimensions(&self) -> usize {
         self.dimensions
     }
+}
+
+/// Cosine similarity; 0 for a zero vector or vectors of different sizes.
+#[must_use]
+pub fn cosine(a: &[f32], b: &[f32]) -> f32 {
+    if a.len() != b.len() {
+        return 0.0;
+    }
+    let (mut dot, mut norm_a, mut norm_b) = (0.0_f32, 0.0_f32, 0.0_f32);
+    for (x, y) in a.iter().zip(b) {
+        dot += x * y;
+        norm_a += x * x;
+        norm_b += y * y;
+    }
+    if norm_a <= f32::EPSILON || norm_b <= f32::EPSILON {
+        0.0
+    } else {
+        dot / (norm_a.sqrt() * norm_b.sqrt())
+    }
+}
+
+/// One photo's similarity to each requested label.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PhotoLabelRow {
+    /// The host's opaque photo id.
+    pub photo_id: String,
+    /// Cosine similarity per label, in the order of the request.
+    pub scores: Vec<f32>,
 }
 
 fn zvec_record(tenant_id: &str, library_id: &str, photo_id: &str, row: &PhotoRow) -> ZvecRecord {
@@ -732,6 +785,9 @@ pub struct PhotoVectorService {
     queries: Arc<dyn EmbeddingProvider>,
     model: String,
     images_enabled: bool,
+    /// Label text vectors of this model (task 0433); the service is built per library and
+    /// model, so the cache is too.
+    label_vectors: Mutex<HashMap<String, Vec<f32>>>,
 }
 
 impl PhotoVectorService {
@@ -753,6 +809,7 @@ impl PhotoVectorService {
             queries,
             model,
             images_enabled,
+            label_vectors: Mutex::new(HashMap::new()),
         }
     }
 
@@ -846,6 +903,124 @@ impl PhotoVectorService {
             modified_at_ms,
             embedding.vector,
         )
+    }
+
+    /// The photos nearest to a stored photo, best first, without the photo itself (task 0433).
+    /// A photo with no stored vector has no neighbours.
+    ///
+    /// # Errors
+    ///
+    /// Bound, catalogue or collection failures.
+    pub fn neighbours(
+        &self,
+        tenant_id: &str,
+        library_id: &str,
+        photo_id: &str,
+        maximum: usize,
+    ) -> Result<Vec<PhotoHit>, PhotoVectorError> {
+        validate_identifier(photo_id, "photo_id")?;
+        if maximum == 0 || maximum >= MAX_PHOTO_SEARCH_RESULTS {
+            return Err(PhotoVectorError::Invalid("result count out of range"));
+        }
+        let Some(vector) = self.store.vector(tenant_id, library_id, photo_id)? else {
+            return Ok(Vec::new());
+        };
+        let mut hits = self
+            .store
+            .search(tenant_id, library_id, &vector, maximum + 1)?;
+        hits.retain(|hit| hit.photo_id != photo_id);
+        hits.truncate(maximum);
+        Ok(hits)
+    }
+
+    /// Scores stored photos against label texts (task 0433): the cosine similarity of each
+    /// photo vector with each label, embedded as search text. Label vectors are computed once
+    /// per label text and kept for this model. Photos without a stored vector are left out.
+    ///
+    /// # Errors
+    ///
+    /// Bound, embedding or catalogue failures; cancellation.
+    pub fn score_labels(
+        &self,
+        tenant_id: &str,
+        library_id: &str,
+        photo_ids: &[String],
+        labels: &[String],
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<PhotoLabelRow>, PhotoVectorError> {
+        if photo_ids.len() > MAX_LABEL_SCORE_PHOTOS
+            || labels.is_empty()
+            || labels.len() > MAX_LABELS
+            || labels
+                .iter()
+                .any(|label| label.trim().is_empty() || label.len() > MAX_LABEL_BYTES)
+        {
+            return Err(PhotoVectorError::Invalid("label request out of range"));
+        }
+        let label_vectors = self.label_vectors_for(labels, cancellation)?;
+        let mut rows = Vec::with_capacity(photo_ids.len());
+        for photo_id in photo_ids {
+            validate_identifier(photo_id, "photo_id")?;
+            let Some(vector) = self.store.vector(tenant_id, library_id, photo_id)? else {
+                continue;
+            };
+            rows.push(PhotoLabelRow {
+                photo_id: photo_id.clone(),
+                scores: label_vectors
+                    .iter()
+                    .map(|label| cosine(&vector, label))
+                    .collect(),
+            });
+        }
+        Ok(rows)
+    }
+
+    fn label_vectors_for(
+        &self,
+        labels: &[String],
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<Vec<f32>>, PhotoVectorError> {
+        let missing: Vec<String> = {
+            let cache = self
+                .label_vectors
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            let mut missing: Vec<String> = labels
+                .iter()
+                .filter(|label| !cache.contains_key(*label))
+                .cloned()
+                .collect();
+            missing.sort();
+            missing.dedup();
+            missing
+        };
+        if !missing.is_empty() {
+            let embedded = self.queries.embed(&missing, cancellation)?;
+            if embedded.len() != missing.len() {
+                return Err(PhotoVectorError::Embedding("no vector returned".to_owned()));
+            }
+            let mut cache = self
+                .label_vectors
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if cache.len() + missing.len() > LABEL_CACHE_LIMIT {
+                cache.clear();
+            }
+            cache.extend(missing.into_iter().zip(embedded));
+        }
+        let cache = self
+            .label_vectors
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        labels
+            .iter()
+            .map(|label| {
+                cache
+                    .get(label)
+                    .cloned()
+                    .ok_or_else(|| PhotoVectorError::Embedding("label vector missing".to_owned()))
+            })
+            .collect()
     }
 
     /// Embeds `query` and returns the nearest photos.
@@ -1370,5 +1545,82 @@ pub(crate) mod tests {
             text_only.embed_photo(TENANT, LIBRARY, &image, &never),
             Err(PhotoVectorError::Invalid(_))
         ));
+    }
+
+    #[test]
+    fn neighbours_of_a_stored_photo_exclude_itself_and_unknown_photos_have_none() {
+        let dir = tempfile::tempdir().expect("dir");
+        let service = service(dir.path());
+        embed(&service, "red-one", "red");
+        embed(&service, "red-two", "red");
+        embed(&service, "blue-one", "blue");
+
+        let hits = service
+            .neighbours(TENANT, LIBRARY, "red-one", 5)
+            .expect("neighbours");
+
+        assert_eq!(hits[0].photo_id, "red-two");
+        assert!(hits.iter().all(|hit| hit.photo_id != "red-one"));
+        assert!(
+            service
+                .neighbours(TENANT, LIBRARY, "missing", 5)
+                .expect("none")
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn label_scores_rank_labels_per_photo_and_embed_each_label_once() {
+        let dir = tempfile::tempdir().expect("dir");
+        let service = service(dir.path());
+        embed(&service, "p-red", "red");
+        embed(&service, "p-blue", "blue");
+        let labels = vec!["red".to_owned(), "blue".to_owned()];
+        let ids = vec![
+            "p-red".to_owned(),
+            "p-blue".to_owned(),
+            "never-embedded".to_owned(),
+        ];
+
+        let rows = service
+            .score_labels(TENANT, LIBRARY, &ids, &labels, &CancellationToken::new())
+            .expect("scores");
+
+        assert_eq!(rows.len(), 2, "a photo without a vector is left out");
+        assert!(rows[0].scores[0] > rows[0].scores[1]);
+        assert!(rows[1].scores[1] > rows[1].scores[0]);
+        assert_eq!(service.label_vectors.lock().expect("cache").len(), 2);
+        service
+            .score_labels(TENANT, LIBRARY, &ids, &labels, &CancellationToken::new())
+            .expect("again");
+        assert_eq!(service.label_vectors.lock().expect("cache").len(), 2);
+    }
+
+    #[test]
+    fn label_requests_are_bounded() {
+        let dir = tempfile::tempdir().expect("dir");
+        let service = service(dir.path());
+        let cancel = CancellationToken::new();
+        let one = vec!["red".to_owned()];
+
+        assert!(
+            service
+                .score_labels(TENANT, LIBRARY, &[], &[], &cancel)
+                .is_err()
+        );
+        assert!(
+            service
+                .score_labels(TENANT, LIBRARY, &[], &["  ".to_owned()], &cancel)
+                .is_err()
+        );
+        let many = vec!["p".to_owned(); MAX_LABEL_SCORE_PHOTOS + 1];
+        assert!(
+            service
+                .score_labels(TENANT, LIBRARY, &many, &one, &cancel)
+                .is_err()
+        );
+        assert_eq!(cosine(&[1.0, 0.0], &[0.0, 1.0]), 0.0);
+        assert_eq!(cosine(&[0.0, 0.0], &[1.0, 0.0]), 0.0);
+        assert!((cosine(&[2.0, 0.0], &[1.0, 0.0]) - 1.0).abs() < 1e-6);
     }
 }

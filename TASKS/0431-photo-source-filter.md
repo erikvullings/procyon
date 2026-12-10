@@ -48,5 +48,11 @@ without a model or a download:
 - Keep the classifier in a pure module (fm-metadata or a small new crate) so 0425's job only
   calls it.
 
+- **Split into two runs (usage limit, 2026-12-10):** (A) backend: the pure rule table, the
+  classification in the 0425 job, optional 0433 label scores, the "this is mine" mark, the filter
+  query, DTOs, HTTP/Tauri/mock, generated client; (B) frontend: the source filter with thumbnails,
+  "select all messaging photos in this folder", delete through the normal confirmed delete job,
+  the mark, i18n, frontend tests.
+
 ## Agent Notes
 - 2026-12-09 claude: drafted at the user's request (WhatsApp photos synced to OneDrive).

@@ -433,7 +433,37 @@ message PhotoVectorRequest {
     // model and stores it under an opaque id. The host keeps these in a separate scope, so
     // search over them never mixes with image vectors (task 0426).
     PhotoTextEmbed text_embed = 8;
+    // Nearest stored photos of a stored photo (task 0433); answers with `results`, never
+    // including the photo itself.
+    PhotoNeighbours neighbours = 9;
+    // Scores stored photos against label texts (task 0433, zero-shot tags).
+    PhotoLabelScores label_scores = 10;
   }
+}
+
+message PhotoNeighbours {
+  // Opaque id of a photo whose vector is stored.
+  string photo_id = 1;
+  uint32 maximum_results = 2;
+}
+
+message PhotoLabelScores {
+  // Opaque ids of stored photos (at most 64).
+  repeated string photo_ids = 1;
+  // Label texts (at most 512, each at most 256 bytes). The worker embeds them into the shared
+  // space once per model and keeps them; the answer is aligned with this list.
+  repeated string labels = 2;
+}
+
+message PhotoLabelScoreRow {
+  string photo_id = 1;
+  // Cosine similarity per label, in the order of the request's labels.
+  repeated float scores = 2;
+}
+
+message PhotoLabelScoreResults {
+  // One row per requested photo that has a stored vector.
+  repeated PhotoLabelScoreRow rows = 1;
 }
 
 message PhotoTextEmbed {
@@ -492,6 +522,7 @@ message PhotoVectorResponse {
     // Nearest photos, best first.
     PhotoSearchResults results = 3;
     PhotoVectorStatus status = 4;
+    PhotoLabelScoreResults label_scores = 5;
   }
 }
 

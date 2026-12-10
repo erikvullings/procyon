@@ -31,5 +31,10 @@ the Mac) must not be damaged.
 - Uploads use the existing provider write path (`open_write_sized`), so throttling and resumable
   upload rules of 0110 apply.
 
+- **Split into two runs (usage limit, 2026-12-10):** (A) backend: merge-preserving XMP sidecar
+  writer, embedded-XMP via 0274 (RAW disabled), OneDrive `description` (verify), write-back jobs in
+  the operation engine, DTOs, HTTP/Tauri/mock, generated client; (B) frontend: per-selection
+  write-back UI with target choice and warnings, i18n, frontend tests.
+
 ## Agent Notes
 - 2026-12-09 claude: split from 0422.

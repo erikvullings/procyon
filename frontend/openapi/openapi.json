@@ -6779,6 +6779,43 @@
         }
       }
     },
+    "/api/v1/photo-caption-resets": {
+      "post": {
+        "operationId": "resetReusedPhotoCaptions",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoCaptionResetRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoCaptionResetResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/photo-estimates": {
       "post": {
         "operationId": "estimatePhotoJob",
@@ -25633,6 +25670,61 @@
           }
         }
       },
+      "PhotoCaptionResetRequestDto": {
+        "type": "object",
+        "description": "Takes reused captions off photos so a real caption is made for them\n(`POST /api/v1/photo-caption-resets`).",
+        "required": [
+          "locations"
+        ],
+        "properties": {
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationDto"
+            },
+            "description": "The photos; those without a reused caption are ignored."
+          }
+        }
+      },
+      "PhotoCaptionResetResponseDto": {
+        "type": "object",
+        "description": "How many photos lost their reused caption and are queued for a real one.",
+        "required": [
+          "reset"
+        ],
+        "properties": {
+          "reset": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Photos reset.",
+            "minimum": 0
+          }
+        }
+      },
+      "PhotoDescriptionOriginDto": {
+        "type": "object",
+        "description": "Where a generated description came from (task 0433). A generated description without an origin\nwas written by the caption model.",
+        "required": [
+          "method"
+        ],
+        "properties": {
+          "from": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/LocationDto",
+                "description": "For a reused description, the photo it was copied from."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "method": {
+            "$ref": "#/components/schemas/PhotoGenerationMethodDto",
+            "description": "How it was produced."
+          }
+        }
+      },
       "PhotoEstimateBasisDto": {
         "type": "string",
         "description": "Where an estimate's speed came from.",
@@ -25809,6 +25901,15 @@
           "generated"
         ]
       },
+      "PhotoGenerationMethodDto": {
+        "type": "string",
+        "description": "How a generated value was produced (task 0433).",
+        "enum": [
+          "model",
+          "zeroShot",
+          "reused"
+        ]
+      },
       "PhotoJobProgressDto": {
         "type": "object",
         "description": "A snapshot of a photo job (`GET /api/v1/photo-jobs/{jobId}`).",
@@ -25934,6 +26035,36 @@
           "cancelled"
         ]
       },
+      "PhotoLabelGroupDto": {
+        "type": "string",
+        "description": "What a photo label of the tagger is about (task 0433).",
+        "enum": [
+          "scene",
+          "object",
+          "event",
+          "documentType",
+          "messaging",
+          "screenshot"
+        ]
+      },
+      "PhotoLabelSettingDto": {
+        "type": "object",
+        "description": "A label the person added to the photo tagger's vocabulary (task 0433).",
+        "required": [
+          "text",
+          "group"
+        ],
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/PhotoLabelGroupDto",
+            "description": "The group whose threshold applies."
+          },
+          "text": {
+            "type": "string",
+            "description": "The label as embedded and stored as a tag."
+          }
+        }
+      },
       "PhotoLocationRequestDto": {
         "type": "object",
         "description": "Asks what the index holds for a photo, or forgets a folder (`POST /api/v1/photo-records`,\n`POST /api/v1/photo-exclusions`). The location travels in the body, never in the URL.",
@@ -26020,6 +26151,17 @@
               }
             ]
           },
+          "descriptionOrigin": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PhotoDescriptionOriginDto",
+                "description": "How a generated description was produced."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "faces": {
             "type": "array",
             "items": {
@@ -26044,6 +26186,13 @@
               "$ref": "#/components/schemas/PhotoSourcedTextDto"
             },
             "description": "Names of the people in the image."
+          },
+          "tagOrigins": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoTagOriginDto"
+            },
+            "description": "Method and score of the zero-shot tags among `tags`."
           },
           "tags": {
             "type": "array",
@@ -26284,6 +26433,51 @@
             "format": "int64",
             "description": "Milliseconds of all runs added up.",
             "minimum": 0
+          }
+        }
+      },
+      "PhotoTagOriginDto": {
+        "type": "object",
+        "description": "Method and score of a generated tag (task 0433). Tags without an entry came from the caption\nmodel.",
+        "required": [
+          "tag",
+          "method"
+        ],
+        "properties": {
+          "method": {
+            "$ref": "#/components/schemas/PhotoGenerationMethodDto",
+            "description": "How it was produced."
+          },
+          "score": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "Cosine similarity of the photo and the label, when scored."
+          },
+          "tag": {
+            "type": "string",
+            "description": "The tag text; equals a value of `tags`."
+          }
+        }
+      },
+      "PhotoTagSettingsDto": {
+        "type": "object",
+        "description": "Photo tags and caption reuse from the photo embeddings (task 0433).",
+        "properties": {
+          "captionReuseWindowMinutes": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Minutes within which a near-duplicate photo reuses a caption; 0 switches reuse off.",
+            "minimum": 0
+          },
+          "labels": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoLabelSettingDto"
+            },
+            "description": "Labels added to the built-in vocabulary."
           }
         }
       },
@@ -32673,6 +32867,10 @@
             "format": "int32",
             "description": "Maximum concurrent operations.",
             "minimum": 0
+          },
+          "photoTags": {
+            "$ref": "#/components/schemas/PhotoTagSettingsDto",
+            "description": "Photo tags and caption reuse (task 0433)."
           },
           "pictureInfo": {
             "$ref": "#/components/schemas/PictureInfoSettingsDto",

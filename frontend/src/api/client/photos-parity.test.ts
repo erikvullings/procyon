@@ -144,6 +144,7 @@ describe('photo client parity', () => {
     expect((await mock.getPhotoRecord(root))?.tags.map((tag) => tag.source)).toEqual([
       'xmp',
       'generated',
+      'generated',
     ]);
     const hits = await mock.searchPhotos('beach');
     expect(hits.every((hit) => hit.kind === 'photo')).toBe(true);

@@ -34,6 +34,11 @@ export interface PhotosClient {
   cancelPhotoJob(jobId: string, signal?: AbortSignal): Promise<void>;
   /** What the index holds for a photo, with per-field provenance; undefined when none. */
   getPhotoRecord(location: Location, signal?: AbortSignal): Promise<PhotoRecord | undefined>;
+  /**
+   * Takes reused captions off photos so a real caption is made for them by the next job with
+   * captions (task 0433). Returns how many photos had a reused caption.
+   */
+  resetReusedPhotoCaptions(locations: readonly Location[], signal?: AbortSignal): Promise<number>;
   /** Forgets the photo data under a folder; returns how many photos were removed. */
   excludePhotoFolder(location: Location, signal?: AbortSignal): Promise<PhotoExclusionResult>;
   /** Sidecars below a folder whose photo is gone (task 0432). Cleaning up is a normal delete job. */

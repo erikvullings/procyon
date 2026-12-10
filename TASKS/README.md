@@ -711,4 +711,4 @@ independent of 0408.
 - [ ] 0430 EmbeddingGemma 2 on the GPU on Windows and Linux *(semantic, release, low — opt-in backend like `gemma-metal`, CPU fallback, same tolerances; needs 0425)*
 - [ ] 0431 Find photos by where they came from (camera, screenshot, WhatsApp) *(backend, frontend, semantic, medium — metadata rules first, optional Gemma zero-shot; filter and bulk delete to the recycle bin; needs 0425)*
 - [x] 0432 Sidecars and index entries follow their photo *(backend, frontend, remote, medium — companions in delete/move/rename/copy jobs, index re-key on rename, orphaned-sidecar cleanup on confirmation; needs 0425)*
-- [ ] 0433 Photo tags and caption reuse from embeddings *(backend, frontend, semantic, medium — zero-shot tags from photo vectors, near-duplicate caption reuse before 0426's model calls; measured thresholds; needs 0425, 0426)*
+- [x] 0433 Photo tags and caption reuse from embeddings *(backend, frontend, semantic, medium — zero-shot tags from photo vectors, near-duplicate caption reuse before 0426's model calls; measured thresholds; needs 0425, 0426)*

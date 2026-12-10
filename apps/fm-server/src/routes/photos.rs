@@ -6,10 +6,10 @@ use axum::{
     http::StatusCode,
 };
 use fm_transport_dto::{
-    ApplicationErrorDto, PhotoEstimateDto, PhotoExclusionResponseDto, PhotoFailuresPageDto,
-    PhotoJobProgressDto, PhotoLocationRequestDto, PhotoOrphansPageDto, PhotoOrphansRequestDto,
-    PhotoRecordResponseDto, PhotoRootRequestDto, PhotoSearchRequestDto, PhotoSearchResponseDto,
-    StartPhotoJobResponseDto,
+    ApplicationErrorDto, PhotoCaptionResetRequestDto, PhotoCaptionResetResponseDto,
+    PhotoEstimateDto, PhotoExclusionResponseDto, PhotoFailuresPageDto, PhotoJobProgressDto,
+    PhotoLocationRequestDto, PhotoOrphansPageDto, PhotoOrphansRequestDto, PhotoRecordResponseDto,
+    PhotoRootRequestDto, PhotoSearchRequestDto, PhotoSearchResponseDto, StartPhotoJobResponseDto,
 };
 use serde::Deserialize;
 use tower_http::request_id::RequestId;
@@ -177,6 +177,33 @@ pub(crate) async fn get_photo_record(
     state
         .service
         .photo_record(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, correlation_id))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/photo-caption-resets",
+    operation_id = "resetReusedPhotoCaptions",
+    request_body = PhotoCaptionResetRequestDto,
+    responses(
+        (status = 200, body = PhotoCaptionResetResponseDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn reset_reused_photo_captions(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<PhotoCaptionResetRequestDto>,
+) -> Result<Json<PhotoCaptionResetResponseDto>, ApiError> {
+    let correlation_id = extract_request_id(&request_id);
+    for location in &request.locations {
+        require_within_roots(location, &state.accessible_roots, correlation_id)?;
+    }
+    state
+        .service
+        .reset_reused_photo_captions(request)
         .await
         .map(Json)
         .map_err(|error| ApiError::new(error, correlation_id))

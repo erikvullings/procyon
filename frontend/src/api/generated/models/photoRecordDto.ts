@@ -3,14 +3,17 @@
  * Run `pnpm api:generate` (or `pnpm api:check`) to regenerate.
  */
 import type { LocationDto } from './locationDto.ts';
+import type { PhotoDescriptionOriginDto } from './photoDescriptionOriginDto.ts';
 import type { PhotoRegionDto } from './photoRegionDto.ts';
 import type { PhotoSourcedTextDto } from './photoSourcedTextDto.ts';
+import type { PhotoTagOriginDto } from './photoTagOriginDto.ts';
 
 /**
  * Everything the index holds for one photo.
  */
 export interface PhotoRecordDto {
   description?: PhotoSourcedTextDto | null;
+  descriptionOrigin?: PhotoDescriptionOriginDto | null;
   /** Face regions. */
   faces: PhotoRegionDto[];
   /** Hierarchical keyword paths. */
@@ -19,6 +22,8 @@ export interface PhotoRecordDto {
   location: LocationDto;
   /** Names of the people in the image. */
   persons: PhotoSourcedTextDto[];
+  /** Method and score of the zero-shot tags among `tags`. */
+  tagOrigins?: PhotoTagOriginDto[];
   /** Keywords. */
   tags: PhotoSourcedTextDto[];
 }

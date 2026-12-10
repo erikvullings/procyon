@@ -7,18 +7,20 @@ use crate::settings::sync_profile_mapping::{sync_profile_from_dto, sync_profile_
 use fm_settings::{
     ConflictPolicy, DateFormat, DefaultPaneLayout, DocumentHubSettings, FilterCriteria, FilterKind,
     FilterPreset, FilterToggle, Language, MapBasemap, MapSettings, MultiRenameCaseTransform,
-    MultiRenamePreset, MultiRenameRules, MultiRenameSequence, PictureInfoSettings,
-    QuickFilterMatchMode, Settings, SizeFormat, TerminalShellIntegration, Theme,
+    MultiRenamePreset, MultiRenameRules, MultiRenameSequence, PhotoLabelGroup, PhotoLabelSetting,
+    PhotoTagSettings, PictureInfoSettings, QuickFilterMatchMode, Settings, SizeFormat,
+    TerminalShellIntegration, Theme,
 };
 use fm_transport_dto::{
     ConceptHierarchyScopeDto, ConflictPolicyDto, DateFormatDto, DefaultPaneLayoutDto,
     DocumentHubSettingsDto, FilterCriteriaDto, FilterKindDto, FilterPresetDto, FilterToggleDto,
     LanguageDto, MapBasemapKindDto, MapSettingsDto, McpSecretSettingDto, McpServerSettingsDto,
     McpTransportSettingsDto, MultiRenameCaseTransformDto, MultiRenamePresetDto,
-    MultiRenameRulesDto, MultiRenameSequenceDto, PictureInfoSettingsDto, QuickFilterMatchModeDto,
-    SavedSearchDto, SearchConceptPredicateDto, SearchContentPredicateDto, SearchEntryKindDto,
-    SearchGitStatusDto, SearchModeDto, SearchNameModeDto, SearchNamePredicateDto, SearchQueryDto,
-    SearchScopeDto, SearchSemanticPredicateDto, SemanticSearchScopeDto, SettingsDto, SizeFormatDto,
+    MultiRenameRulesDto, MultiRenameSequenceDto, PhotoLabelGroupDto, PhotoLabelSettingDto,
+    PhotoTagSettingsDto, PictureInfoSettingsDto, QuickFilterMatchModeDto, SavedSearchDto,
+    SearchConceptPredicateDto, SearchContentPredicateDto, SearchEntryKindDto, SearchGitStatusDto,
+    SearchModeDto, SearchNameModeDto, SearchNamePredicateDto, SearchQueryDto, SearchScopeDto,
+    SearchSemanticPredicateDto, SemanticSearchScopeDto, SettingsDto, SizeFormatDto,
     TerminalShellIntegrationDto, ThemeDto,
 };
 
@@ -233,6 +235,57 @@ pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
             .map(mcp_server_to_dto)
             .collect(),
         agent_permissions: agent_permissions_to_dto(settings.agent_permissions),
+        photo_tags: photo_tags_to_dto(settings.photo_tags),
+    }
+}
+
+fn photo_group_to_dto(group: PhotoLabelGroup) -> PhotoLabelGroupDto {
+    match group {
+        PhotoLabelGroup::Scene => PhotoLabelGroupDto::Scene,
+        PhotoLabelGroup::Object => PhotoLabelGroupDto::Object,
+        PhotoLabelGroup::Event => PhotoLabelGroupDto::Event,
+        PhotoLabelGroup::DocumentType => PhotoLabelGroupDto::DocumentType,
+        PhotoLabelGroup::Messaging => PhotoLabelGroupDto::Messaging,
+        PhotoLabelGroup::Screenshot => PhotoLabelGroupDto::Screenshot,
+    }
+}
+
+fn photo_group_from_dto(group: PhotoLabelGroupDto) -> PhotoLabelGroup {
+    match group {
+        PhotoLabelGroupDto::Scene => PhotoLabelGroup::Scene,
+        PhotoLabelGroupDto::Object => PhotoLabelGroup::Object,
+        PhotoLabelGroupDto::Event => PhotoLabelGroup::Event,
+        PhotoLabelGroupDto::DocumentType => PhotoLabelGroup::DocumentType,
+        PhotoLabelGroupDto::Messaging => PhotoLabelGroup::Messaging,
+        PhotoLabelGroupDto::Screenshot => PhotoLabelGroup::Screenshot,
+    }
+}
+
+fn photo_tags_to_dto(settings: PhotoTagSettings) -> PhotoTagSettingsDto {
+    PhotoTagSettingsDto {
+        labels: settings
+            .labels
+            .into_iter()
+            .map(|label| PhotoLabelSettingDto {
+                text: label.text,
+                group: photo_group_to_dto(label.group),
+            })
+            .collect(),
+        caption_reuse_window_minutes: settings.caption_reuse_window_minutes,
+    }
+}
+
+fn photo_tags_from_dto(settings: PhotoTagSettingsDto) -> PhotoTagSettings {
+    PhotoTagSettings {
+        labels: settings
+            .labels
+            .into_iter()
+            .map(|label| PhotoLabelSetting {
+                text: label.text,
+                group: photo_group_from_dto(label.group),
+            })
+            .collect(),
+        caption_reuse_window_minutes: settings.caption_reuse_window_minutes,
     }
 }
 
@@ -570,6 +623,7 @@ pub(crate) fn settings_from_dto(settings: SettingsDto) -> Settings {
             .map(mcp_server_from_dto)
             .collect(),
         agent_permissions: agent_permissions_from_dto(settings.agent_permissions),
+        photo_tags: photo_tags_from_dto(settings.photo_tags),
     }
 }
 

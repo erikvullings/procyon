@@ -7,14 +7,19 @@ pub(crate) mod estimate;
 pub(crate) mod follow;
 pub(crate) mod host;
 pub(crate) mod job;
+pub(crate) mod labels;
 pub(crate) mod model;
 pub(crate) mod reduced;
+pub(crate) mod reuse;
 pub(crate) mod scan;
 pub(crate) mod stage;
 pub(crate) mod store;
+pub(crate) mod tags;
 pub(crate) mod vectors;
 
 #[cfg(test)]
 mod caption_tests;
+#[cfg(test)]
+mod tag_tests;
 #[cfg(test)]
 pub(crate) mod test_support;

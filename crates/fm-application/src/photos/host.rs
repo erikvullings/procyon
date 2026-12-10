@@ -7,13 +7,14 @@ use std::time::Duration;
 use fm_domain::Location;
 use fm_metadata::{FaceRegion, RegionKind};
 use fm_transport_dto::{
+    PhotoCaptionResetRequestDto, PhotoCaptionResetResponseDto, PhotoDescriptionOriginDto,
     PhotoEstimateBasisDto, PhotoEstimateDto, PhotoExclusionResponseDto, PhotoFailureDto,
-    PhotoFailuresPageDto, PhotoFieldSourceDto, PhotoJobProgressDto, PhotoJobStatusDto,
-    PhotoLocationRequestDto, PhotoOrphansPageDto, PhotoOrphansRequestDto, PhotoRecordDto,
-    PhotoRecordResponseDto, PhotoRegionDto, PhotoRegionKindDto, PhotoRootRequestDto,
-    PhotoSearchHitDto, PhotoSearchRequestDto, PhotoSearchResponseDto, PhotoSourcedTextDto,
-    PhotoStageRunsDto, PhotoStageTimingDto, PhotoUnavailableReasonDto, PhotoUnavailableStageDto,
-    StartPhotoJobResponseDto,
+    PhotoFailuresPageDto, PhotoFieldSourceDto, PhotoGenerationMethodDto, PhotoJobProgressDto,
+    PhotoJobStatusDto, PhotoLocationRequestDto, PhotoOrphansPageDto, PhotoOrphansRequestDto,
+    PhotoRecordDto, PhotoRecordResponseDto, PhotoRegionDto, PhotoRegionKindDto,
+    PhotoRootRequestDto, PhotoSearchHitDto, PhotoSearchRequestDto, PhotoSearchResponseDto,
+    PhotoSourcedTextDto, PhotoStageRunsDto, PhotoStageTimingDto, PhotoTagOriginDto,
+    PhotoUnavailableReasonDto, PhotoUnavailableStageDto, StartPhotoJobResponseDto,
 };
 use uuid::Uuid;
 
@@ -25,7 +26,7 @@ use super::estimate::{EstimateBasis, PhotoEstimate};
 use super::job::{
     PhotoJobOptions, PhotoJobProgress, PhotoJobStatus, StageTiming, UnavailableStage,
 };
-use super::model::{FieldSource, PhotoRecord, Sourced};
+use super::model::{FieldSource, GenerationMethod, PhotoRecord, Sourced};
 use super::stage::UnavailableReason;
 use super::vectors::{PhotoVectorError, fuse_photo_hits};
 
@@ -122,8 +123,44 @@ impl PhotoCapability {
         request: PhotoLocationRequestDto,
     ) -> Result<PhotoRecordResponseDto, ApplicationError> {
         let photo: Location = request.location.into();
+        let record = self.annotations.record(&photo)?;
+        if record.is_some() {
+            // Looking at a photo's details means it matters (task 0433): it is captioned early.
+            self.note_interest(std::slice::from_ref(&photo));
+        }
         Ok(PhotoRecordResponseDto {
-            record: self.annotations.record(&photo)?.map(record_dto),
+            record: record.map(record_dto),
+        })
+    }
+
+    /// Records that the person opened or searched for these photos.
+    fn note_interest(&self, photos: &[Location]) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |elapsed| {
+                i64::try_from(elapsed.as_millis()).unwrap_or(i64::MAX)
+            });
+        if let Err(error) = self.store.mark_interest(photos, now) {
+            tracing::warn!(%error, "could not record interest in photos");
+        }
+    }
+
+    /// Takes reused captions off photos and queues a real caption for them: the next job with
+    /// captions picks them up.
+    pub(crate) fn reset_reused_captions(
+        &self,
+        request: PhotoCaptionResetRequestDto,
+    ) -> Result<PhotoCaptionResetResponseDto, ApplicationError> {
+        let photos: Vec<Location> = request.locations.into_iter().map(Into::into).collect();
+        let reset = self
+            .store
+            .reset_reused_captions(&photos, super::caption::CAPTION_STAGE)
+            .map_err(|error| {
+                tracing::warn!(%error, "could not reset reused captions");
+                ApplicationError::Internal
+            })?;
+        Ok(PhotoCaptionResetResponseDto {
+            reset: reset as u64,
         })
     }
 
@@ -195,6 +232,8 @@ impl PhotoCapability {
                 return Err(ApplicationError::Internal);
             }
         };
+        let found: Vec<Location> = hits.iter().map(|hit| hit.location.clone()).collect();
+        self.note_interest(&found);
         Ok(PhotoSearchResponseDto {
             hits: hits
                 .into_iter()
@@ -344,5 +383,28 @@ fn record_dto(record: PhotoRecord) -> PhotoRecordDto {
         hierarchical_tags: texts(record.hierarchical_tags),
         persons: texts(record.persons),
         faces: record.faces.into_iter().map(region_dto).collect(),
+        tag_origins: record
+            .tag_origins
+            .into_iter()
+            .map(|origin| PhotoTagOriginDto {
+                tag: origin.tag,
+                method: method_dto(origin.method),
+                score: origin.score,
+            })
+            .collect(),
+        description_origin: record
+            .description_origin
+            .map(|origin| PhotoDescriptionOriginDto {
+                method: method_dto(origin.method),
+                from: origin.from.map(Into::into),
+            }),
+    }
+}
+
+const fn method_dto(method: GenerationMethod) -> PhotoGenerationMethodDto {
+    match method {
+        GenerationMethod::Model => PhotoGenerationMethodDto::Model,
+        GenerationMethod::ZeroShot => PhotoGenerationMethodDto::ZeroShot,
+        GenerationMethod::Reused => PhotoGenerationMethodDto::Reused,
     }
 }

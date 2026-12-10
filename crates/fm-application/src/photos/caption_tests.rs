@@ -386,6 +386,8 @@ fn known_people_are_listed_names_and_labelled_faces_without_duplicates() {
         }],
         faces: vec![face(Some("Anna")), face(Some(" Ben ")), face(None)],
         rating: None,
+        tag_origins: Vec::new(),
+        description_origin: None,
     };
 
     assert_eq!(known_people(&record), ["Anna", "Ben"]);
@@ -777,6 +779,8 @@ fn the_caption_stage_is_deferred_and_needed_only_without_a_description() {
         persons: Vec::new(),
         faces: Vec::new(),
         rating: None,
+        tag_origins: Vec::new(),
+        description_origin: None,
     };
 
     assert!(stage.deferred());

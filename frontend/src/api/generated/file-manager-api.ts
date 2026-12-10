@@ -194,6 +194,8 @@ import type {
   OrganizerResponse,
   ParseGeoTextRequestDto,
   ParseKnowledgeQueryRequestDto,
+  PhotoCaptionResetRequestDto,
+  PhotoCaptionResetResponseDto,
   PhotoEstimateDto,
   PhotoExclusionResponseDto,
   PhotoFailuresPageDto,
@@ -7623,6 +7625,46 @@ export const undoOperation = async (operationId: string, options?: Parameters<ty
     method: 'POST'
 
 
+  }
+);}
+
+
+
+export type resetReusedPhotoCaptionsResponse200 = {
+  data: PhotoCaptionResetResponseDto
+  status: 200
+}
+
+export type resetReusedPhotoCaptionsResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type resetReusedPhotoCaptionsResponseSuccess = (resetReusedPhotoCaptionsResponse200) & {
+  headers: Headers;
+};
+export type resetReusedPhotoCaptionsResponseError = (resetReusedPhotoCaptionsResponse403) & {
+  headers: Headers;
+};
+
+export type resetReusedPhotoCaptionsResponse = (resetReusedPhotoCaptionsResponseSuccess | resetReusedPhotoCaptionsResponseError)
+
+export const getResetReusedPhotoCaptionsUrl = () => {
+
+
+
+
+  return `/api/v1/photo-caption-resets`
+}
+
+export const resetReusedPhotoCaptions = async (photoCaptionResetRequestDto: PhotoCaptionResetRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<resetReusedPhotoCaptionsResponse> => {
+
+  return fetchMutator<resetReusedPhotoCaptionsResponse>(getResetReusedPhotoCaptionsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoCaptionResetRequestDto)
   }
 );}
 

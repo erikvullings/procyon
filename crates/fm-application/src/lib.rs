@@ -49,11 +49,17 @@ pub use photos::job::{
     PhotoJobOptions, PhotoJobProgress, PhotoJobStatus, PolicyConsent, StageTiming,
     UnavailableStage, estimate_throughput,
 };
+pub use photos::labels::{LabelVocabulary, MAX_TAGS_PER_PHOTO, PhotoLabel, ScoredLabel};
 pub use photos::model::{
-    FieldSource, GeneratedFields, PhotoChangeKey, PhotoField, PhotoRecord, Sourced,
+    DescriptionOrigin, FieldSource, GeneratedFields, GenerationMethod, PhotoChangeKey, PhotoField,
+    PhotoRecord, Sourced, TagOrigin, TagScore,
 };
 pub use photos::reduced::{
     ReducedImageError, ReducedImageLimits, clean_stale_temp_files, read_reduced_image_bounded,
+};
+pub use photos::reuse::{
+    CaptionPriority, DEFAULT_NEAR_DUPLICATE_SIMILARITY, Neighbour, ReuseRules, caption_priority,
+    choose_source,
 };
 pub use photos::scan::is_photo_name;
 pub use photos::stage::{
@@ -63,6 +69,10 @@ pub use photos::stage::{
 pub use photos::store::vector_id as photo_vector_id;
 pub use photos::store::{
     Observation, PHOTO_INDEX_DIRECTORY, PhotoAnnotationStore, PhotoStoreError, XMP_IMPORT_STAGE,
+};
+pub use photos::tags::{
+    CAPTION_REUSE_STAGE, CaptionReuseStage, FixedTagSettings, LiveTagSettings,
+    PhotoTagSettingsSource, TAG_STAGE, TagStage, current_vocabulary,
 };
 pub use photos::vectors::{
     EMBEDDING_EDGE, IMAGE_EMBEDDING_STAGE, ImageEmbeddingStage, MAX_SEARCH_RESULTS,

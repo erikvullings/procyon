@@ -13,6 +13,8 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'action.lightbox': 'all',
   'photoAnnotation.sourceXmp': 'all',
   'photoAnnotation.photos': ['fr'],
+  'photoAnnotation.tagLabelText': ['nl', 'de'],
+  'photoAnnotation.groupObject': ['nl'],
   'photoAnnotation.recordDescription': ['fr'],
   'agentLessons.rememberTool': ['de'],
   'agentLessons.statusActive': ['fr'],

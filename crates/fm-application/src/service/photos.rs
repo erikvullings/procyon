@@ -16,6 +16,7 @@ use super::*;
 use crate::photos::capability::{PhotoCapability, PhotoCapabilityKey};
 use crate::photos::follow::{PhotoIndexFollower, resolve_data_root};
 use crate::photos::host::photos_unavailable;
+use crate::photos::tags::LiveTagSettings;
 
 impl FileManagerService {
     /// Uses `root` as the semantic-data root of the photo index instead of the one the managed
@@ -85,6 +86,7 @@ impl FileManagerService {
                     self.semantic.clone(),
                     Arc::clone(&library),
                     self.llm_profiles.clone(),
+                    Arc::new(LiveTagSettings(Arc::clone(&self.settings))),
                 )
             })
             .await
@@ -141,6 +143,16 @@ impl FileManagerService {
         request: PhotoLocationRequestDto,
     ) -> Result<PhotoRecordResponseDto, ApplicationError> {
         self.photo_capability().await?.record(request)
+    }
+
+    /// Takes reused captions off photos so the next job with captions makes real ones.
+    pub async fn reset_reused_photo_captions(
+        &self,
+        request: fm_transport_dto::PhotoCaptionResetRequestDto,
+    ) -> Result<fm_transport_dto::PhotoCaptionResetResponseDto, ApplicationError> {
+        self.photo_capability()
+            .await?
+            .reset_reused_captions(request)
     }
 
     /// Sidecars below a folder whose photo is gone. Listed, never deleted: the person confirms a
@@ -408,6 +420,94 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn opening_or_finding_a_photo_marks_interest_and_tags_show_method_and_score() {
+        let setup = setup(true, SemanticLibraryService::deterministic_mock());
+        enrol(&setup.service.semantic_library().await, &setup.album);
+        // The fake's embedding space knows the word "red"; a label of the person's uses it.
+        setup
+            .service
+            .settings
+            .lock()
+            .expect("settings")
+            .photo_tags
+            .labels
+            .push(fm_settings::PhotoLabelSetting {
+                text: "red".to_owned(),
+                group: fm_settings::PhotoLabelGroup::Object,
+            });
+        let started = setup
+            .service
+            .start_photo_job(PhotoRootRequestDto {
+                root: local_dto(&setup.album),
+                captions: false,
+            })
+            .await
+            .expect("start");
+        finish(&setup.service, started.job_id).await;
+        let red = local_dto(&setup.album.join("red.jpg"));
+        let blue = local_dto(&setup.album.join("blue.jpg"));
+        let capability = setup.service.photo_capability().await.expect("capability");
+        let (red_location, blue_location): (Location, Location) =
+            (red.clone().into(), blue.clone().into());
+        assert!(
+            !capability
+                .store
+                .has_interest(&red_location)
+                .expect("interest")
+        );
+
+        let record = setup
+            .service
+            .photo_record(PhotoLocationRequestDto {
+                location: red.clone(),
+            })
+            .await
+            .expect("record")
+            .record
+            .expect("indexed");
+        setup
+            .service
+            .search_photos(PhotoSearchRequestDto {
+                query: "blue".to_owned(),
+                limit: Some(1),
+            })
+            .await
+            .expect("search");
+
+        assert!(
+            capability
+                .store
+                .has_interest(&red_location)
+                .expect("opened")
+        );
+        assert!(
+            capability
+                .store
+                .has_interest(&blue_location)
+                .expect("found")
+        );
+        assert!(record.tags.iter().any(|tag| tag.value == "red"));
+        let origin = record
+            .tag_origins
+            .iter()
+            .find(|origin| origin.tag == "red")
+            .expect("the red tag has an origin");
+        assert_eq!(
+            origin.method,
+            fm_transport_dto::PhotoGenerationMethodDto::ZeroShot
+        );
+        assert!(origin.score.is_some_and(|score| score > 0.9));
+        let reset = setup
+            .service
+            .reset_reused_photo_captions(fm_transport_dto::PhotoCaptionResetRequestDto {
+                locations: vec![red],
+            })
+            .await
+            .expect("reset");
+        assert_eq!(reset.reset, 0, "nothing was reused");
+    }
+
+    #[tokio::test]
     async fn a_folder_the_library_does_not_consent_to_is_refused() {
         let setup = setup(true, SemanticLibraryService::deterministic_mock());
 
@@ -439,10 +539,13 @@ mod tests {
         let progress = finish(&setup.service, started.job_id).await;
 
         assert_eq!(progress.failed, 0);
-        assert_eq!(progress.unavailable_stages.len(), 1);
-        assert_eq!(
-            progress.unavailable_stages[0].reason,
-            PhotoUnavailableReasonDto::NeedsGemmaImageLibrary
+        // The embedding stage and the zero-shot tag stage need the same Gemma library.
+        assert_eq!(progress.unavailable_stages.len(), 2);
+        assert!(
+            progress
+                .unavailable_stages
+                .iter()
+                .all(|stage| { stage.reason == PhotoUnavailableReasonDto::NeedsGemmaImageLibrary })
         );
         let error = setup
             .service
