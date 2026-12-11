@@ -44,3 +44,4 @@ pub mod semantic_ocr_mapping;
 pub mod semantic_production_evaluation;
 pub mod semantic_residency;
 pub mod semantic_vocabulary;
+pub mod semantic_worker_lock;
