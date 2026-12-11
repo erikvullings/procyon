@@ -3,6 +3,37 @@
 use super::*;
 
 impl FileManagerService {
+    /// Downloads a cloud placeholder's content by reading it (task 0164, phase 2). Local entries
+    /// are not read. Folders are rejected.
+    pub async fn hydrate_entry(
+        &self,
+        location: &Location,
+        cancellation: tokio_util::sync::CancellationToken,
+    ) -> Result<fm_transport_dto::HydrationOutcomeDto, ApplicationError> {
+        crate::files::hydration::hydrate(&self.providers, location, cancellation).await
+    }
+
+    /// Keeps a OneDrive file on this device (task 0164, phase 4).
+    pub async fn keep_downloaded(&self, location: &Location) -> Result<(), ApplicationError> {
+        crate::files::hydration::keep_downloaded(
+            &self.providers,
+            Arc::clone(&self.platform),
+            location,
+        )
+        .await
+    }
+
+    /// Frees the local copy of an iCloud Drive file, keeping it in the cloud (task 0164, phase 3).
+    /// Anything else is rejected before the platform is asked.
+    pub async fn free_local_copy(&self, location: &Location) -> Result<(), ApplicationError> {
+        crate::files::hydration::free_local_copy(
+            &self.providers,
+            Arc::clone(&self.platform),
+            location,
+        )
+        .await
+    }
+
     /// Generates (or reuses a cached) downscaled preview for an image or
     /// CBZ/CBR comic archive entry (task 0134). `size` must be `"small"`,
     /// `"medium"` or `"large"`. Every unsupported/oversized/undecodable

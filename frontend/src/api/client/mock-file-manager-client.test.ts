@@ -1322,7 +1322,7 @@ describe('MockFileManagerClient file range and content search methods', () => {
     });
 
     // mock:///Documents/report.pdf (8192) + mock:///Documents/Projects/file-manager.md (2048)
-    expect(result).toEqual({ totalBytes: 10_240, fileCount: 2 });
+    expect(result).toEqual({ totalBytes: 10_240, fileCount: 2, onDeviceBytes: 10_240 });
   });
 
   it('rejects a folder-size request for an unknown directory', async () => {

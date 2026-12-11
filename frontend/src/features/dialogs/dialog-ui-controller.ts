@@ -5,6 +5,7 @@ import type {
   FileTemplateEntry,
   FinderTag,
   Location,
+  PaneId,
 } from '../../models';
 import type { FileTag } from '../../models/file-tags';
 import type { ColorTagState } from '../entry-metadata/color-tags-dialog';
@@ -41,6 +42,20 @@ export interface ColorTagsDialogRequest {
   readonly tags: readonly FileTag[];
   readonly states: Readonly<Record<string, ColorTagState>>;
   readonly error: string | undefined;
+}
+
+/** Confirms a download of cloud placeholders above the confirmation threshold (task 0164). */
+export interface DownloadConfirmRequest {
+  readonly paneId: PaneId;
+  readonly placeholders: readonly EntrySummary[];
+  readonly totalBytes: number;
+}
+
+/** Progress of a confirmed large download; `signal` is aborted by Cancel (task 0164, phase 3). */
+export interface DownloadProgressState {
+  readonly count: number;
+  readonly completed: number;
+  readonly controller: AbortController;
 }
 
 export interface SpotlightCommentDialogRequest {
@@ -93,6 +108,8 @@ export interface DialogUIState {
   finderTagsDialog: FinderTagsDialogRequest | undefined;
   colorTagsDialog: ColorTagsDialogRequest | undefined;
   spotlightCommentDialog: SpotlightCommentDialogRequest | undefined;
+  downloadConfirmDialog: DownloadConfirmRequest | undefined;
+  downloadProgressDialog: DownloadProgressState | undefined;
   terminalPickerDialog: TerminalPickerDialogRequest | undefined;
   documentSummaryDialog: DocumentSummaryDialogRequest | undefined;
   applicationUninstallDialog: ApplicationUninstallDialogRequest | undefined;
@@ -145,6 +162,13 @@ export interface DialogUIController {
   closeColorTagsDialog(): void;
   cancelFinderTagsDialog(): void;
   openSpotlightCommentDialog(request: SpotlightCommentDialogRequest): void;
+  openDownloadConfirmDialog(request: DownloadConfirmRequest): void;
+  cancelDownloadConfirmDialog(): void;
+  /** Opens the progress dialog for a confirmed download and returns the run's abort controller. */
+  startDownloadProgress(count: number): AbortController;
+  reportDownloadProgress(completed: number): void;
+  /** Closes the progress dialog once the run has stopped. */
+  finishDownloadProgress(): void;
   cancelSpotlightCommentDialog(): void;
   openTerminalPickerDialog(request: TerminalPickerDialogRequest): void;
   cancelTerminalPickerDialog(): void;
@@ -179,6 +203,8 @@ export function createDialogUIController(): DialogUIController {
     finderTagsDialog: undefined,
     colorTagsDialog: undefined,
     spotlightCommentDialog: undefined,
+    downloadConfirmDialog: undefined,
+    downloadProgressDialog: undefined,
     terminalPickerDialog: undefined,
     documentSummaryDialog: undefined,
     applicationUninstallDialog: undefined,
@@ -337,6 +363,29 @@ export function createDialogUIController(): DialogUIController {
 
     cancelSpotlightCommentDialog(): void {
       state.spotlightCommentDialog = undefined;
+    },
+
+    openDownloadConfirmDialog(request): void {
+      state.downloadConfirmDialog = request;
+    },
+
+    cancelDownloadConfirmDialog(): void {
+      state.downloadConfirmDialog = undefined;
+    },
+
+    startDownloadProgress(count): AbortController {
+      const controller = new AbortController();
+      state.downloadProgressDialog = { count, completed: 0, controller };
+      return controller;
+    },
+
+    reportDownloadProgress(completed): void {
+      if (state.downloadProgressDialog === undefined) return;
+      state.downloadProgressDialog = { ...state.downloadProgressDialog, completed };
+    },
+
+    finishDownloadProgress(): void {
+      state.downloadProgressDialog = undefined;
     },
 
     openTerminalPickerDialog(request): void {

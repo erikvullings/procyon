@@ -350,7 +350,7 @@ Everything that reaches a filesystem that isn't the local disk: SSH/SFTP, FTP/FT
 cloud and network locations, and the connection framework underneath them.
 
 - [x] 0101 OS cloud-backed locations
-- [ ] 0164 Cloud file availability controls *(needs 0058, 0101, 0134)*
+- [x] 0164 Cloud file availability controls *(needs 0058, 0101, 0134)*
 - [x] 0102 Mounted network volumes
 - [x] 0103 Remote connection framework
 - [x] 0104 SFTP provider

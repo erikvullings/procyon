@@ -490,6 +490,37 @@ describe('DirectoryTable rows', () => {
     expect(cells.item(5)?.textContent).toBe('');
   });
 
+  it('marks online-only cloud placeholders with an accessible badge and leaves local files unmarked', () => {
+    mount({
+      state: { type: 'loaded' },
+      source: entryArraySource([
+        entry({ id: 'entry-1', name: 'cloud.pdf', availability: 'onlineOnly' }),
+        entry({ id: 'entry-2', name: 'local.pdf', availability: 'local' }),
+        entry({ id: 'entry-3', name: 'unknown.pdf' }),
+      ]),
+    });
+
+    const badges = root.querySelectorAll('.fm-directory-availability');
+    expect(badges.length).toBe(1);
+    expect(badges.item(0)?.getAttribute('aria-label')).toBe('Online only');
+    expect(badges.item(0)?.closest('[role="row"]')?.textContent).toContain('cloud.pdf');
+  });
+
+  it('labels the iCloud states: downloading and a local copy that can be freed (task 0164)', () => {
+    mount({
+      state: { type: 'loaded' },
+      source: entryArraySource([
+        entry({ id: 'entry-1', name: 'busy.pdf', availability: 'downloading' }),
+        entry({ id: 'entry-2', name: 'icloud.pdf', availability: 'localEvictable' }),
+      ]),
+    });
+
+    const labels = [...root.querySelectorAll('.fm-directory-availability')].map((badge) =>
+      badge.getAttribute('aria-label'),
+    );
+    expect(labels).toEqual(['Downloading', 'On this device and in the cloud']);
+  });
+
   it('activates sortable headers by click and keyboard and indicates the active direction', () => {
     const onSortChange = vi.fn();
     mount({

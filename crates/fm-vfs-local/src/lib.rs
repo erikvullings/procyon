@@ -8,6 +8,7 @@
 //! directory and can be listed by navigating into it directly.
 
 mod attributes;
+mod availability;
 #[cfg(target_os = "macos")]
 pub mod bulk_listing;
 #[cfg(any(target_os = "linux", target_vendor = "apple", windows))]
@@ -1188,6 +1189,8 @@ fn unreadable_entry_summary(entry: &std::fs::DirEntry, parent: &Location) -> Opt
         icon_key: None,
         metadata_revision: 0,
         git_status: None,
+        availability: None,
+        cloud_provider: None,
     })
 }
 
@@ -1234,6 +1237,8 @@ fn summarize_entry_sync(
         icon_key: None,
         metadata_revision: 0,
         git_status: None,
+        availability: availability::availability_of(&entry.path(), &metadata),
+        cloud_provider: availability::cloud_provider_of(&entry.path(), &metadata),
     })
 }
 
@@ -1272,6 +1277,8 @@ async fn summarize_path(path: &Path, location: &Location) -> Result<EntrySummary
         icon_key: None,
         metadata_revision: 0,
         git_status: None,
+        availability: availability::availability_of(path, &metadata),
+        cloud_provider: availability::cloud_provider_of(path, &metadata),
     })
 }
 

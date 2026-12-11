@@ -65,6 +65,25 @@ pub trait PlatformAdapter: Send + Sync + std::any::Any {
         })
     }
 
+    /// Frees the local copy of an iCloud Drive file, keeping it in the cloud (task 0164). Only
+    /// items the OS reports as ubiquitous can be freed; others fail with an I/O error.
+    fn evict_local_copy(&self, path: &Path) -> Result<(), PlatformError> {
+        let _ = path;
+        Err(PlatformError::Unsupported {
+            capability: PlatformCapabilities::FREE_LOCAL_SPACE,
+        })
+    }
+
+    /// Keeps a OneDrive file on this device (`pinned`) or makes it online-only again (`!pinned`),
+    /// through OneDrive's Files On-Demand interface (task 0164, phase 4). Only OneDrive files
+    /// qualify; callers check the cloud provider first.
+    fn set_onedrive_pinned(&self, path: &Path, pinned: bool) -> Result<(), PlatformError> {
+        let _ = (path, pinned);
+        Err(PlatformError::Unsupported {
+            capability: PlatformCapabilities::ONEDRIVE_FILES_ON_DEMAND,
+        })
+    }
+
     /// Moves an entry to the system trash/recycle bin.
     fn trash(&self, path: &Path) -> Result<(), PlatformError> {
         let _ = path;

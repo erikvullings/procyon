@@ -39,6 +39,18 @@ describe('entrySummaryFromDto', () => {
     });
   });
 
+  it('passes cloud availability through and omits it when the provider does not report it', () => {
+    expect(
+      entrySummaryFromDto({ ...summaryFixture, availability: 'onlineOnly' }).availability,
+    ).toBe('onlineOnly');
+    expect(entrySummaryFromDto({ ...summaryFixture, availability: 'local' }).availability).toBe(
+      'local',
+    );
+    expect(entrySummaryFromDto({ ...summaryFixture, availability: null })).not.toHaveProperty(
+      'availability',
+    );
+  });
+
   it('normalizes wire `null` optional fields to omitted (`undefined`) properties', () => {
     // The backend serializes `Option<T>::None` fields as JSON `null` rather than omitting the
     // key, so the generated DTO types declare these as `T | null`; the hand-written frontend

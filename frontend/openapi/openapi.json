@@ -2338,6 +2338,166 @@
         }
       }
     },
+    "/api/v1/entries/download": {
+      "post": {
+        "summary": "Downloads an online-only file by reading it through its provider, so the operating system\nmaterialises it. Local files are not read.",
+        "operationId": "downloadEntry",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntryLocationRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The file was downloaded, or was already local",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HydrationOutcomeDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The entry is a folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The entry is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The entry does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/entries/free-local-space": {
+      "post": {
+        "summary": "Frees the local copy of an iCloud Drive file, keeping it in the cloud (task 0164, phase 3).",
+        "operationId": "freeLocalSpace",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntryLocationRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The local copy was freed"
+          },
+          "400": {
+            "description": "The entry is not an iCloud Drive file whose content is on this device",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The entry is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The entry does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/entries/keep-downloaded": {
+      "post": {
+        "summary": "Keeps a OneDrive file on this device, downloading it if needed (task 0164, phase 4).",
+        "operationId": "keepDownloaded",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntryLocationRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The file is kept on this device"
+          },
+          "400": {
+            "description": "The entry is not a OneDrive file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The entry is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The entry does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/entries/metadata": {
       "post": {
         "summary": "Fetches detailed metadata for one entry.",
@@ -13749,13 +13909,20 @@
         "description": "The recursive total size of a directory and how many files were counted.",
         "required": [
           "totalBytes",
-          "fileCount"
+          "fileCount",
+          "onDeviceBytes"
         ],
         "properties": {
           "fileCount": {
             "type": "integer",
             "format": "int64",
             "description": "Number of files (and symlinks) counted.",
+            "minimum": 0
+          },
+          "onDeviceBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The part of `total_bytes` whose content is on this device. Cloud placeholders that are not\ndownloaded contribute nothing; a local file contributes its full logical size, which can\ndiffer slightly from its allocated blocks (task 0164, phase 5).",
             "minimum": 0
           },
           "totalBytes": {
@@ -14574,6 +14741,14 @@
             "type": "string"
           }
         }
+      },
+      "CloudProviderDto": {
+        "type": "string",
+        "description": "The cloud service that owns an entry (task 0164, phase 4).",
+        "enum": [
+          "iCloud",
+          "oneDrive"
+        ]
       },
       "ColumnConfigurationDto": {
         "type": "object",
@@ -17569,6 +17744,16 @@
           }
         }
       },
+      "EntryAvailabilityDto": {
+        "type": "string",
+        "description": "Cloud availability of an entry (task 0164).",
+        "enum": [
+          "local",
+          "onlineOnly",
+          "localEvictable",
+          "downloading"
+        ]
+      },
       "EntryKindDto": {
         "type": "string",
         "description": "The kind of a directory entry.",
@@ -17577,6 +17762,19 @@
           "directory",
           "symlink"
         ]
+      },
+      "EntryLocationRequestDto": {
+        "type": "object",
+        "description": "Request naming one cloud placeholder entry, for download or free-space (task 0164).",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The file to act on."
+          }
+        }
       },
       "EntryMetadataDto": {
         "type": "object",
@@ -17753,6 +17951,28 @@
           "metadataRevision"
         ],
         "properties": {
+          "availability": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EntryAvailabilityDto",
+                "description": "Cloud availability (task 0164), when the provider reports it without hydrating content."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cloudProvider": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CloudProviderDto",
+                "description": "The cloud service whose sync root holds the entry (task 0164, phase 4)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "createdAt": {
             "type": [
               "string",
@@ -20595,6 +20815,48 @@
           }
         ],
         "description": "Result of probing an SSH connection's currently presented host key\nwithout authenticating (task 0104, spec §6.4)."
+      },
+      "HydrationOutcomeDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The entry was online-only; reading it downloaded `bytes` bytes.",
+            "required": [
+              "bytes",
+              "status"
+            ],
+            "properties": {
+              "bytes": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Bytes read from the provider.",
+                "minimum": 0
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "downloaded"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The entry's content was already on this device; nothing was read.",
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "alreadyLocal"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What a download request did for its entry."
       },
       "IconSizeDto": {
         "type": "string",
@@ -30506,6 +30768,7 @@
           "systemTrash",
           "revealInSystemFileManager",
           "openTerminal",
+          "freeLocalSpace",
           "clipboard",
           "plugins",
           "serverAdministration",
@@ -30532,6 +30795,10 @@
           "finderTags": {
             "type": "boolean",
             "description": "Whether Finder tags can be read/written (task 0136)."
+          },
+          "freeLocalSpace": {
+            "type": "boolean",
+            "description": "Whether the local copy of an iCloud Drive file can be freed, keeping it in the cloud\n(task 0164)."
           },
           "freshInstall": {
             "type": "boolean",
@@ -30610,6 +30877,7 @@
           "systemTrash": false,
           "revealInSystemFileManager": false,
           "openTerminal": false,
+          "freeLocalSpace": false,
           "clipboard": true,
           "plugins": false,
           "serverAdministration": false,

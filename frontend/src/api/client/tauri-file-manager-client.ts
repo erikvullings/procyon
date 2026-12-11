@@ -333,6 +333,7 @@ import type { ChecksumPageDto } from '../generated/models/checksumPageDto';
 import type { DirectorySnapshotDto } from '../generated/models/directorySnapshotDto';
 import type { EntryMetadataDto } from '../generated/models/entryMetadataDto';
 import type { EntrySummaryDto } from '../generated/models/entrySummaryDto';
+import type { HydrationOutcomeDto } from '../generated/models/hydrationOutcomeDto';
 import type { OperationDto } from '../generated/models/operationDto';
 import type { SettingsDto } from '../generated/models/settingsDto';
 import type { StartPhotoWriteBackResponseDto } from '../generated/models/startPhotoWriteBackResponseDto';
@@ -982,6 +983,18 @@ export class TauriFileManagerClient implements FileManagerClient {
     } catch {
       return undefined;
     }
+  }
+
+  downloadEntry(location: Location, signal?: AbortSignal): Promise<HydrationOutcomeDto> {
+    return invoke<HydrationOutcomeDto>('download_entry', { uri: location.uri }, signal);
+  }
+
+  freeLocalSpace(location: Location, signal?: AbortSignal): Promise<void> {
+    return invoke<void>('free_local_space', { uri: location.uri }, signal);
+  }
+
+  keepDownloaded(location: Location, signal?: AbortSignal): Promise<void> {
+    return invoke<void>('keep_downloaded', { uri: location.uri }, signal);
   }
 
   async getThumbnail(

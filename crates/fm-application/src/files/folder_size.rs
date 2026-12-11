@@ -10,8 +10,7 @@
 //! counted as their own (unfollowed) size, matching the copy/delete planners' cycle-safety
 //! convention (see `operation_planner.rs`'s `DeleteExecutor::plan`).
 
-use fm_domain::EntryKind;
-use fm_domain::Location;
+use fm_domain::{EntryAvailability, EntryKind, Location};
 use fm_transport_dto::CalculateFolderSizeResponseDto;
 use fm_vfs::{FileSystemProvider, ListOptions, ProviderCapabilities, ProviderRegistry, VfsError};
 use tokio_util::sync::CancellationToken;
@@ -20,6 +19,7 @@ use crate::error::ApplicationError;
 
 pub(crate) struct DirectoryStats {
     pub(crate) total_bytes: u64,
+    pub(crate) on_device_bytes: u64,
     pub(crate) file_count: u64,
     pub(crate) directory_count: u64,
 }
@@ -45,6 +45,7 @@ pub(crate) async fn calculate_folder_size(
     Ok(CalculateFolderSizeResponseDto {
         total_bytes: stats.total_bytes,
         file_count: stats.file_count,
+        on_device_bytes: stats.on_device_bytes,
     })
 }
 
@@ -54,6 +55,7 @@ pub(crate) async fn calculate_directory_stats(
     cancellation: CancellationToken,
 ) -> Result<DirectoryStats, VfsError> {
     let mut total_bytes: u64 = 0;
+    let mut on_device_bytes: u64 = 0;
     let mut file_count: u64 = 0;
     let mut directory_count: u64 = 0;
     let mut stack = vec![location];
@@ -80,7 +82,15 @@ pub(crate) async fn calculate_directory_stats(
                         stack.push(entry.location);
                     }
                     EntryKind::File | EntryKind::Symlink => {
-                        total_bytes += entry.size.unwrap_or(0);
+                        let size = entry.size.unwrap_or(0);
+                        total_bytes += size;
+                        // A cloud placeholder that is not downloaded holds no bytes on this device.
+                        if !matches!(
+                            entry.availability,
+                            Some(EntryAvailability::OnlineOnly | EntryAvailability::Downloading)
+                        ) {
+                            on_device_bytes += size;
+                        }
                         file_count += 1;
                     }
                 }
@@ -93,6 +103,7 @@ pub(crate) async fn calculate_directory_stats(
     }
     Ok(DirectoryStats {
         total_bytes,
+        on_device_bytes,
         file_count,
         directory_count,
     })
@@ -107,5 +118,6 @@ pub(crate) async fn calculate_directory_size(
     Ok(CalculateFolderSizeResponseDto {
         total_bytes: stats.total_bytes,
         file_count: stats.file_count,
+        on_device_bytes: stats.on_device_bytes,
     })
 }

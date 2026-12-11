@@ -21,6 +21,32 @@ pub enum EntryKind {
     Symlink,
 }
 
+/// The cloud service whose sync root holds an entry (task 0164, phase 4). Determines which
+/// platform action can keep or free the entry's local copy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CloudProvider {
+    /// iCloud Drive (macOS).
+    ICloud,
+    /// Microsoft OneDrive Files On-Demand (macOS and Windows).
+    OneDrive,
+}
+
+/// Whether a cloud-backed entry's content is on this device (task 0164). Reported from file
+/// metadata alone, so reading it never downloads content. "Pinned" is not reported.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EntryAvailability {
+    /// The content is stored on this device.
+    Local,
+    /// The entry is a cloud placeholder; its content is not on this device (macOS
+    /// `SF_DATALESS`, as shown by `ls -lO` as `dataless`; Windows `OFFLINE`).
+    OnlineOnly,
+    /// An iCloud Drive file whose content is on this device, so its local copy can be freed
+    /// (task 0164, phase 3).
+    LocalEvictable,
+    /// An iCloud Drive placeholder whose content is being downloaded right now.
+    Downloading,
+}
+
 /// An entry's git working-tree status (task 0135), local provider only.
 ///
 /// For a directory, this is the aggregate of its descendants' statuses
@@ -98,6 +124,12 @@ pub struct EntrySummary {
     /// working tree. `None` outside a working tree, or on non-local
     /// providers, which are out of scope for task 0135.
     pub git_status: Option<GitFileStatus>,
+    /// Cloud availability (task 0164). `None` when the provider does not report it, which is
+    /// every provider except local files on macOS.
+    pub availability: Option<EntryAvailability>,
+    /// The cloud service that owns a local cloud file (task 0164, phase 4). `None` for entries
+    /// outside a recognised cloud root.
+    pub cloud_provider: Option<CloudProvider>,
 }
 
 /// Filesystem permission information for an entry.
@@ -206,6 +238,8 @@ mod tests {
             icon_key: Some("pdf".to_owned()),
             metadata_revision: 0,
             git_status: Some(GitFileStatus::Modified),
+            availability: None,
+            cloud_provider: None,
         }
     }
 

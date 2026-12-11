@@ -19,6 +19,7 @@ pub(crate) mod file_assistant;
 pub(crate) mod files;
 pub(crate) mod folder_views;
 pub(crate) mod health;
+pub(crate) mod hydration;
 pub(crate) mod icons;
 pub(crate) mod image_generation;
 pub(crate) mod image_prompts;
