@@ -1309,3 +1309,107 @@ async fn archives_nested_two_levels_deep_stay_read_only() {
             .is_err()
     );
 }
+
+/// Reads `secret.txt` from `archive_path` three times: with no password, a wrong one and the
+/// right one, and checks each answer the user would see.
+async fn assert_password_flow(archive_path: &std::path::Path) {
+    let provider = ArchiveFileSystemProvider::new();
+    let root_location = zip_location(archive_path);
+    let entry = fm_vfs::EntryRef {
+        id: fm_domain::EntryId::new(),
+        location: root_location.join("secret.txt").expect("entry location"),
+    };
+
+    let missing = provider.open_read(&entry, CancellationToken::new()).await;
+    assert!(
+        matches!(missing, Err(VfsError::CredentialRequired)),
+        "no password: {missing:?}",
+        missing = missing.err()
+    );
+
+    provider
+        .cache_password(&root_location, "wrong".to_owned())
+        .expect("cache wrong password");
+    let wrong = provider.open_read(&entry, CancellationToken::new()).await;
+    assert!(
+        matches!(wrong, Err(VfsError::InvalidCredential)),
+        "wrong password: {wrong:?}",
+        wrong = wrong.err()
+    );
+
+    provider
+        .cache_password(&root_location, "correct".to_owned())
+        .expect("cache correct password");
+    let mut reader = provider
+        .open_read(&entry, CancellationToken::new())
+        .await
+        .expect("read with the correct password");
+    let mut content = Vec::new();
+    reader.read_to_end(&mut content).await.expect("read secret");
+    assert_eq!(content, b"classified");
+}
+
+fn encrypted_seven_zip(path: &std::path::Path, encrypt_names: bool) {
+    let mut writer = sevenz_rust2::ArchiveWriter::create(path).expect("create 7z fixture");
+    writer.set_content_methods(vec![
+        sevenz_rust2::encoder_options::AesEncoderOptions::new("correct".into()).into(),
+        sevenz_rust2::EncoderMethod::LZMA2.into(),
+    ]);
+    writer.set_encrypt_header(encrypt_names);
+    writer
+        .push_archive_entry(
+            sevenz_rust2::ArchiveEntry::new_file("secret.txt"),
+            Some(&b"classified"[..]),
+        )
+        .expect("add encrypted entry");
+    writer.finish().expect("finish 7z fixture");
+}
+
+fn encrypted_rar(path: &std::path::Path, encrypt_names: bool) {
+    let mut builder = rars::Builder::new(rars::ArchiveVersion::Rar50)
+        .password(Some(b"correct".to_vec()))
+        .header_encryption(encrypt_names);
+    builder
+        .add_bytes(
+            b"secret.txt".to_vec(),
+            b"classified".to_vec(),
+            Some(0),
+            None,
+        )
+        .expect("add encrypted entry");
+    builder
+        .write_to_path(path, None)
+        .expect("write RAR fixture");
+}
+
+#[tokio::test]
+async fn encrypted_seven_zip_contents_ask_for_and_check_the_password() {
+    let root = tempdir().expect("temporary root");
+    let path = root.path().join("encrypted.7z");
+    encrypted_seven_zip(&path, false);
+    assert_password_flow(&path).await;
+}
+
+#[tokio::test]
+async fn seven_zip_with_encrypted_names_asks_for_and_checks_the_password() {
+    let root = tempdir().expect("temporary root");
+    let path = root.path().join("names.7z");
+    encrypted_seven_zip(&path, true);
+    assert_password_flow(&path).await;
+}
+
+#[tokio::test]
+async fn encrypted_rar_contents_ask_for_and_check_the_password() {
+    let root = tempdir().expect("temporary root");
+    let path = root.path().join("encrypted.rar");
+    encrypted_rar(&path, false);
+    assert_password_flow(&path).await;
+}
+
+#[tokio::test]
+async fn rar_with_encrypted_names_asks_for_and_checks_the_password() {
+    let root = tempdir().expect("temporary root");
+    let path = root.path().join("names.rar");
+    encrypted_rar(&path, true);
+    assert_password_flow(&path).await;
+}

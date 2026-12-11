@@ -2,6 +2,8 @@
 
 #[cfg(test)]
 pub(crate) mod appendable_test_provider;
+#[cfg(test)]
+pub(crate) mod cloud_placeholder_test_provider;
 pub(crate) mod directory;
 pub(crate) mod disk_usage;
 pub(crate) mod disk_usage_cleanup;

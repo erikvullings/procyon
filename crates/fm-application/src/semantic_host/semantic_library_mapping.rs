@@ -817,6 +817,7 @@ const fn semantic_eligibility_reason_to_dto(
         core::EligibilityReason::GitIgnored => SemanticEligibilityReasonDto::GitIgnored,
         core::EligibilityReason::UnsupportedMime => SemanticEligibilityReasonDto::UnsupportedMime,
         core::EligibilityReason::Oversized => SemanticEligibilityReasonDto::Oversized,
+        core::EligibilityReason::OnlineOnly => SemanticEligibilityReasonDto::OnlineOnly,
         core::EligibilityReason::OverBudget => SemanticEligibilityReasonDto::OverBudget,
         core::EligibilityReason::SymlinkOutsideRoot => {
             SemanticEligibilityReasonDto::SymlinkOutsideRoot
@@ -844,6 +845,7 @@ const fn semantic_eligibility_reason_from_dto(
         SemanticEligibilityReasonDto::GitIgnored => core::EligibilityReason::GitIgnored,
         SemanticEligibilityReasonDto::UnsupportedMime => core::EligibilityReason::UnsupportedMime,
         SemanticEligibilityReasonDto::Oversized => core::EligibilityReason::Oversized,
+        SemanticEligibilityReasonDto::OnlineOnly => core::EligibilityReason::OnlineOnly,
         SemanticEligibilityReasonDto::OverBudget => core::EligibilityReason::OverBudget,
         SemanticEligibilityReasonDto::SymlinkOutsideRoot => {
             core::EligibilityReason::SymlinkOutsideRoot

@@ -139,6 +139,7 @@ async fn read_source_bytes(
     location: &Location,
     size: ThumbnailSize,
 ) -> Result<(Vec<u8>, SourceKind), ApplicationError> {
+    refuse_online_only(providers, location).await?;
     let name = location
         .name()
         .map_err(|_| map_thumbnail_error(ThumbnailError::UnsupportedFormat))?;
@@ -412,10 +413,26 @@ async fn read_first_comic_page(
     read_whole_file(providers, &first_page.location).await
 }
 
+/// A thumbnail never downloads a cloud placeholder: browsing an iCloud Drive or OneDrive photo
+/// folder in grid view would otherwise fetch every picture in it. The tile keeps its icon.
+async fn refuse_online_only(
+    providers: &ProviderRegistry,
+    location: &Location,
+) -> Result<(), ApplicationError> {
+    let provider = providers
+        .resolve(location)
+        .map_err(ApplicationError::from)?;
+    if provider.is_online_only(location).await {
+        return Err(map_thumbnail_error(ThumbnailError::UnsupportedFormat));
+    }
+    Ok(())
+}
+
 pub(crate) async fn read_whole_file(
     providers: &ProviderRegistry,
     location: &Location,
 ) -> Result<Vec<u8>, ApplicationError> {
+    refuse_online_only(providers, location).await?;
     let provider = providers
         .resolve(location)
         .map_err(ApplicationError::from)?;
@@ -502,6 +519,33 @@ mod tests {
 
     fn location_for(path: &std::path::Path) -> Location {
         Location::from_native_path(path).expect("native path to location")
+    }
+
+    #[tokio::test]
+    async fn a_photo_that_is_only_in_the_cloud_is_not_downloaded_for_a_thumbnail() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let photo = dir.path().join("photo.png");
+        std::fs::write(&photo, png_bytes(200, 100)).expect("write fixture");
+        let album = dir.path().join("album");
+        std::fs::create_dir(&album).expect("album folder");
+        std::fs::write(album.join("cover.png"), png_bytes(64, 64)).expect("write cover");
+        let placeholders = Arc::new(
+            crate::files::cloud_placeholder_test_provider::CloudPlaceholderProvider::default(),
+        );
+        let mut providers = ProviderRegistry::new();
+        providers.register(placeholders.clone());
+
+        let service = ThumbnailService::new(dir.path().join("cache"));
+        for location in [location_for(&photo), location_for(&album)] {
+            assert!(
+                service
+                    .thumbnail(&providers, &location, ThumbnailSize::Small)
+                    .await
+                    .is_err(),
+                "no thumbnail for {location:?}"
+            );
+        }
+        assert_eq!(placeholders.reads(), 0, "nothing was downloaded");
     }
 
     #[tokio::test]

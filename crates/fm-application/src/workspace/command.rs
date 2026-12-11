@@ -365,6 +365,9 @@ fn apply_view_patch(view: &mut DirectoryViewConfiguration, patch: DirectoryViewP
     if let Some(folder_thumbnails) = patch.folder_thumbnails {
         view.folder_thumbnails = folder_thumbnails;
     }
+    if let Some(photos) = patch.photos {
+        view.photos = photos.clamped();
+    }
 }
 
 #[cfg(test)]
@@ -1005,6 +1008,40 @@ mod tests {
         assert_eq!(tab.view.view_mode, fm_domain::DirectoryViewMode::Grid);
         assert_eq!(tab.view.icon_size, fm_domain::IconSize::Large);
         assert_eq!(tab.view.sort, original_sort);
+    }
+
+    #[test]
+    fn update_view_stores_photos_mode_and_clamps_the_row_height() {
+        let mut ws = workspace();
+        let workspace_id = ws.id;
+        let expected_revision = ws.revision;
+        let pane_id = ws.active_pane_id;
+        let tab_id = ws.panes[0].tabs[0].id;
+
+        apply(
+            &mut ws,
+            WorkspaceCommand::UpdateView {
+                workspace_id,
+                pane_id,
+                tab_id,
+                patch: DirectoryViewPatch {
+                    view_mode: Some(fm_domain::DirectoryViewMode::Photos),
+                    photos: Some(fm_domain::PhotosViewSettings {
+                        row_height: 5_000,
+                        show_others: true,
+                    }),
+                    ..Default::default()
+                },
+                expected_revision,
+            },
+            home(),
+        )
+        .expect("update view must succeed");
+
+        let view = &ws.panes[0].tabs[0].view;
+        assert_eq!(view.view_mode, fm_domain::DirectoryViewMode::Photos);
+        assert_eq!(view.photos.row_height, 400);
+        assert!(view.photos.show_others);
     }
 
     #[test]

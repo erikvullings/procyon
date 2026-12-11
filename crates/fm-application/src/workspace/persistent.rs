@@ -335,6 +335,7 @@ mod tests {
             view_mode: DirectoryViewMode::Table,
             icon_size: IconSize::Medium,
             folder_thumbnails: fm_domain::FolderThumbnailStyle::Off,
+            photos: fm_domain::PhotosViewSettings::default(),
         };
         let now = Utc::now();
         Workspace {

@@ -168,6 +168,48 @@ pub struct DirectoryViewConfiguration {
     /// workspaces keep showing plain folder icons.
     #[serde(default)]
     pub folder_thumbnails: FolderThumbnailStyle,
+    /// Settings of the justified Photos view, used only when `view_mode` is
+    /// [`DirectoryViewMode::Photos`] (task 0450). `#[serde(default)]` so older workspaces load.
+    #[serde(default)]
+    pub photos: PhotosViewSettings,
+}
+
+/// Row height bounds of the Photos view, in pixels (task 0450).
+pub const PHOTOS_ROW_HEIGHT_RANGE: std::ops::RangeInclusive<u32> = 80..=400;
+
+/// How the justified Photos view lays out a tab (task 0450).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PhotosViewSettings {
+    /// Target height of a row of pictures, in pixels.
+    pub row_height: u32,
+    /// Whether files that are not pictures or videos are shown instead of hidden.
+    pub show_others: bool,
+}
+
+impl PhotosViewSettings {
+    /// The row height a fresh Photos view starts with.
+    pub const DEFAULT_ROW_HEIGHT: u32 = 180;
+
+    /// The same settings with the row height kept inside [`PHOTOS_ROW_HEIGHT_RANGE`].
+    #[must_use]
+    pub fn clamped(self) -> Self {
+        Self {
+            row_height: self.row_height.clamp(
+                *PHOTOS_ROW_HEIGHT_RANGE.start(),
+                *PHOTOS_ROW_HEIGHT_RANGE.end(),
+            ),
+            ..self
+        }
+    }
+}
+
+impl Default for PhotosViewSettings {
+    fn default() -> Self {
+        Self {
+            row_height: Self::DEFAULT_ROW_HEIGHT,
+            show_others: false,
+        }
+    }
 }
 
 /// How a folder tile shows the cover art found inside the folder (task 0346).
@@ -195,6 +237,8 @@ pub enum DirectoryViewMode {
     Table,
     /// A grid of larger thumbnails with the filename below (task 0134).
     Grid,
+    /// Pictures and videos in rows of their own aspect ratios (task 0450).
+    Photos,
 }
 
 /// Grid tile / icon size (task 0134 acceptance criteria: "Icon size is
@@ -564,6 +608,7 @@ mod tests {
             view_mode: DirectoryViewMode::Table,
             icon_size: IconSize::Medium,
             folder_thumbnails: FolderThumbnailStyle::Off,
+            photos: PhotosViewSettings::default(),
         }
     }
 
@@ -714,6 +759,51 @@ mod tests {
             serde_json::from_value(json).expect("pre-0134 JSON must still deserialize");
         assert_eq!(parsed.view_mode, DirectoryViewMode::Table);
         assert_eq!(parsed.icon_size, IconSize::Medium);
+    }
+
+    #[test]
+    fn photos_view_defaults_for_older_json_and_round_trips() {
+        let older = serde_json::json!({
+            "sort": [],
+            "columns": [],
+            "show_hidden": false,
+            "folders_first": false,
+            "quick_filter": null,
+            "view_mode": "Grid",
+        });
+        let parsed: DirectoryViewConfiguration =
+            serde_json::from_value(older).expect("older JSON must still deserialize");
+        assert_eq!(parsed.photos, PhotosViewSettings::default());
+        assert_eq!(parsed.photos.row_height, 180);
+        assert!(!parsed.photos.show_others);
+
+        let view = DirectoryViewConfiguration {
+            view_mode: DirectoryViewMode::Photos,
+            photos: PhotosViewSettings {
+                row_height: 260,
+                show_others: true,
+            },
+            ..sample_view()
+        };
+        let json = serde_json::to_string(&view).expect("serialization must succeed");
+        let again: DirectoryViewConfiguration =
+            serde_json::from_str(&json).expect("deserialization must succeed");
+        assert_eq!(view, again);
+    }
+
+    #[test]
+    fn photos_row_height_is_clamped_into_the_supported_range() {
+        let clamp = |row_height| {
+            PhotosViewSettings {
+                row_height,
+                show_others: false,
+            }
+            .clamped()
+            .row_height
+        };
+        assert_eq!(clamp(10), 80);
+        assert_eq!(clamp(10_000), 400);
+        assert_eq!(clamp(200), 200);
     }
 
     #[test]

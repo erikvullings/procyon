@@ -2244,6 +2244,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         initialPage,
       ),
     closeViewer: previewWiring.closeViewer,
+    openLightbox: (paneId, entry) => previewWiring.openLightbox(shellState.client, paneId, entry),
     getGallery: previewWiring.galleryOf,
     openGalleryEntry: (paneId, entry) =>
       previewWiring.openGalleryEntry(shellState.client, paneId, entry),
