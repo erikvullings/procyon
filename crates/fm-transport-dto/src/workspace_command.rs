@@ -11,7 +11,8 @@ use uuid::Uuid;
 use crate::location::LocationDto;
 use crate::workspace::{
     ColumnConfigurationDto, DirectoryViewModeDto, FolderThumbnailStyleDto, IconSizeDto,
-    OperationCentrePreferencesDto, PersistedFilterDto, SortDescriptorDto, WorkspaceLayoutDto,
+    OperationCentrePreferencesDto, PersistedFilterDto, PhotosViewSettingsDto, SortDescriptorDto,
+    WorkspaceLayoutDto,
 };
 
 /// How a tab's location changed, so navigation history can be updated
@@ -107,6 +108,8 @@ pub struct DirectoryViewPatchDto {
     pub icon_size: Option<IconSizeDto>,
     /// Replace how folders with cover art are drawn, if present (task 0346).
     pub folder_thumbnails: Option<FolderThumbnailStyleDto>,
+    /// Replace the Photos view settings, if present (task 0450).
+    pub photos: Option<PhotosViewSettingsDto>,
 }
 
 impl From<DirectoryViewPatch> for DirectoryViewPatchDto {
@@ -124,6 +127,7 @@ impl From<DirectoryViewPatch> for DirectoryViewPatchDto {
             view_mode: patch.view_mode.map(Into::into),
             icon_size: patch.icon_size.map(Into::into),
             folder_thumbnails: patch.folder_thumbnails.map(Into::into),
+            photos: patch.photos.map(Into::into),
         }
     }
 }
@@ -143,6 +147,7 @@ impl From<DirectoryViewPatchDto> for DirectoryViewPatch {
             view_mode: dto.view_mode.map(Into::into),
             icon_size: dto.icon_size.map(Into::into),
             folder_thumbnails: dto.folder_thumbnails.map(Into::into),
+            photos: dto.photos.map(Into::into),
         }
     }
 }

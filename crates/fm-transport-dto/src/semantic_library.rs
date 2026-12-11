@@ -135,6 +135,7 @@ pub enum SemanticEligibilityReasonDto {
     GitIgnored,
     UnsupportedMime,
     Oversized,
+    OnlineOnly,
     OverBudget,
     SymlinkOutsideRoot,
     ExplicitlyExcluded,

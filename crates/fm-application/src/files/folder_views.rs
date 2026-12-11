@@ -32,6 +32,7 @@ fn touches_remembered_fields(patch: &DirectoryViewPatch) -> bool {
         || patch.view_mode.is_some()
         || patch.icon_size.is_some()
         || patch.folder_thumbnails.is_some()
+        || patch.photos.is_some()
 }
 
 pub(crate) fn hook_for(command: &WorkspaceCommand) -> ViewMemoryHook {
@@ -83,6 +84,7 @@ pub(crate) fn memory_from_view(
         view_mode: view.view_mode,
         icon_size: view.icon_size,
         folder_thumbnails: view.folder_thumbnails,
+        photos: view.photos,
     }
 }
 
@@ -101,6 +103,7 @@ pub(crate) fn patch_to_restore(
         icon_size: (memory.icon_size != view.icon_size).then_some(memory.icon_size),
         folder_thumbnails: (memory.folder_thumbnails != view.folder_thumbnails)
             .then_some(memory.folder_thumbnails),
+        photos: (memory.photos != view.photos).then_some(memory.photos),
     };
     touches_remembered_fields(&patch).then_some(patch)
 }
@@ -131,6 +134,7 @@ mod tests {
             view_mode: DirectoryViewMode::Table,
             icon_size: IconSize::default(),
             folder_thumbnails: fm_domain::FolderThumbnailStyle::default(),
+            photos: fm_domain::PhotosViewSettings::default(),
         }
     }
 
@@ -161,6 +165,22 @@ mod tests {
         assert_eq!(patch.columns, None);
         assert_eq!(patch.show_hidden, None);
         assert_eq!(patch.quick_filter.map(|_| ()), None);
+    }
+
+    #[test]
+    fn photos_settings_are_remembered_and_restored() {
+        let mut changed = view();
+        changed.view_mode = fm_domain::DirectoryViewMode::Photos;
+        changed.photos = fm_domain::PhotosViewSettings {
+            row_height: 240,
+            show_others: true,
+        };
+        let memory = memory_from_view(location(), &changed);
+        assert_eq!(memory.photos.row_height, 240);
+
+        let patch = patch_to_restore(&memory, &view()).expect("differs from the plain view");
+        assert_eq!(patch.view_mode, Some(fm_domain::DirectoryViewMode::Photos));
+        assert_eq!(patch.photos, Some(changed.photos));
     }
 
     #[test]

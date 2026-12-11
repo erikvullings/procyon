@@ -504,6 +504,7 @@ export * from './photoSourceSelectionDto.ts';
 export * from './photoSourceSelectionRequestDto.ts';
 export * from './photoStageRunsDto.ts';
 export * from './photoStageTimingDto.ts';
+export * from './photosViewSettingsDto.ts';
 export * from './photoTagOriginDto.ts';
 export * from './photoTagSettingsDto.ts';
 export * from './photoUnavailableReasonDto.ts';

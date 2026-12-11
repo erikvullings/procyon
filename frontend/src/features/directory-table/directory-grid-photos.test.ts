@@ -1,0 +1,224 @@
+import m from 'mithril';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { EntrySummary } from '../../models';
+import { DirectoryGrid, type DirectoryGridAttrs } from './directory-grid';
+import { entryArraySource } from './directory-table';
+import type { ThumbnailLoader } from './thumbnail-loader';
+
+let root: HTMLElement;
+
+function entry(name: string, kind: EntrySummary['kind'] = 'file'): EntrySummary {
+  const extension = name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : undefined;
+  return {
+    id: name,
+    location: { providerId: 'file', uri: `mock:///${name}` },
+    name,
+    kind,
+    size: 1_024,
+    modifiedAt: '2026-07-30T12:00:00.000Z',
+    hidden: false,
+    readOnly: false,
+    ...(extension === undefined ? {} : { extension }),
+    metadataRevision: 1,
+  };
+}
+
+function pictures(count: number): EntrySummary[] {
+  return Array.from({ length: count }, (_, index) => entry(`p${index}.jpg`));
+}
+
+function mount(attrs: DirectoryGridAttrs): void {
+  m.mount(root, { view: () => m(DirectoryGrid, attrs) });
+}
+
+function photoTiles(): HTMLElement[] {
+  return [...root.querySelectorAll<HTMLElement>('.fm-grid-tile.fm-photo-tile')];
+}
+
+function px(value: string): number {
+  return Number.parseFloat(value);
+}
+
+beforeEach(() => {
+  root = document.createElement('div');
+  document.body.appendChild(root);
+});
+
+afterEach(() => {
+  m.mount(root, null);
+  root.remove();
+});
+
+const photos = (overrides: Partial<NonNullable<DirectoryGridAttrs['photos']>> = {}) => ({
+  rowHeight: 180,
+  showOthers: false,
+  onChange: vi.fn(),
+  ...overrides,
+});
+
+describe('DirectoryGrid Photos view (task 0450)', () => {
+  it('lays pictures out at their aspect ratio with no captions', () => {
+    mount({
+      state: { type: 'loaded' },
+      source: entryArraySource(pictures(5)),
+      viewportHeight: 5_000,
+      photos: photos(),
+    });
+    const tiles = photoTiles();
+    expect(tiles).toHaveLength(5);
+    for (const tile of tiles) {
+      expect(px(tile.style.width) / px(tile.style.height)).toBeCloseTo(1.5, 3);
+    }
+    expect(root.querySelector('.fm-grid-tile-name')).toBeNull();
+    expect(root.querySelector('.fm-grid-tile-captions')).toBeNull();
+    expect(tiles[0]?.title).toBe('p0.jpg');
+  });
+
+  it('hides everything but images and videos, with a count and a toggle', () => {
+    const onChange = vi.fn();
+    mount({
+      state: { type: 'loaded' },
+      source: entryArraySource([
+        entry('folder', 'directory'),
+        entry('a.jpg'),
+        entry('notes.txt'),
+        entry('clip.mp4'),
+        entry('song.mp3'),
+      ]),
+      photos: photos({ onChange }),
+    });
+    expect(photoTiles()).toHaveLength(2);
+    expect(root.querySelectorAll('.fm-grid-tile')).toHaveLength(2);
+    expect(root.querySelector('.fm-photos-others span')?.textContent).toBe('3 other files hidden');
+
+    root.querySelector<HTMLButtonElement>('.fm-photos-others-toggle')?.click();
+    expect(onChange).toHaveBeenCalledWith({ rowHeight: 180, showOthers: true });
+  });
+
+  it('shows the other files, named, once the toggle is on', () => {
+    mount({
+      state: { type: 'loaded' },
+      source: entryArraySource([entry('a.jpg'), entry('notes.txt')]),
+      photos: photos({ showOthers: true }),
+    });
+    expect(root.querySelectorAll('.fm-grid-tile')).toHaveLength(2);
+    expect(photoTiles()).toHaveLength(1);
+    expect(
+      root.querySelector('.fm-grid-tile:not(.fm-photo-tile) .fm-grid-tile-name'),
+    ).not.toBeNull();
+    expect(root.querySelector('.fm-photos-others span')?.textContent).toBe('Showing 1 other file');
+  });
+
+  it('says so when a folder has no pictures', () => {
+    mount({
+      state: { type: 'loaded' },
+      source: entryArraySource([entry('notes.txt')]),
+      photos: photos(),
+    });
+    expect(photoTiles()).toHaveLength(0);
+    expect(root.querySelector('.fm-directory-state')?.textContent).toBe(
+      'No pictures or videos in this folder',
+    );
+  });
+
+  it('reports a row height change from the slider, clamped to the supported range', () => {
+    const onChange = vi.fn();
+    mount({
+      state: { type: 'loaded' },
+      source: entryArraySource(pictures(3)),
+      photos: photos({ onChange }),
+    });
+    const slider = root.querySelector<HTMLInputElement>('.fm-photos-row-height input');
+    expect(slider?.value).toBe('180');
+    if (slider === null) throw new Error('row height slider missing');
+    slider.value = '260';
+    slider.dispatchEvent(new Event('input'));
+    expect(onChange).not.toHaveBeenCalled();
+    slider.dispatchEvent(new Event('change'));
+    expect(onChange).toHaveBeenCalledWith({ rowHeight: 260, showOthers: false });
+  });
+
+  it('renders only the rows in view, and asks for only their thumbnails', () => {
+    const thumbnailDataUri = vi.fn().mockReturnValue(undefined);
+    const thumbnailLoader = {
+      createViewport: () => ({
+        beginFrame: vi.fn(),
+        thumbnailDataUri,
+        endFrame: vi.fn(),
+        dispose: vi.fn(),
+      }),
+    } as unknown as ThumbnailLoader;
+    mount({
+      state: { type: 'loaded' },
+      source: entryArraySource(pictures(10_000)),
+      viewportHeight: 600,
+      photos: photos(),
+      thumbnailLoader,
+    });
+    const rendered = photoTiles().length;
+    expect(rendered).toBeGreaterThan(0);
+    expect(rendered).toBeLessThan(60);
+    expect(thumbnailDataUri.mock.calls.length).toBe(rendered);
+    const content = root.querySelector<HTMLElement>('.fm-directory-grid-content');
+    expect(px(content?.style.height ?? '0')).toBeGreaterThan(10_000 * 20);
+  });
+
+  it('falls back to the thumbnail size and re-justifies once it is known', () => {
+    const thumbnailLoader = {
+      createViewport: () => ({
+        beginFrame: vi.fn(),
+        thumbnailDataUri: vi.fn().mockReturnValue('data:image/jpeg;base64,/9j/4A=='),
+        endFrame: vi.fn(),
+        dispose: vi.fn(),
+      }),
+    } as unknown as ThumbnailLoader;
+    mount({
+      state: { type: 'loaded' },
+      source: entryArraySource([entry('wide.jpg')]),
+      photos: photos(),
+      thumbnailLoader,
+    });
+    const before = photoTiles()[0];
+    expect(px(before?.style.width ?? '0') / px(before?.style.height ?? '1')).toBeCloseTo(1.5, 3);
+
+    const image = root.querySelector<HTMLImageElement>('img.fm-grid-thumbnail');
+    if (image === null) throw new Error('thumbnail missing');
+    Object.defineProperty(image, 'naturalWidth', { value: 400 });
+    Object.defineProperty(image, 'naturalHeight', { value: 100 });
+    image.dispatchEvent(new Event('load'));
+    m.redraw.sync();
+
+    const after = photoTiles()[0];
+    expect(px(after?.style.width ?? '0') / px(after?.style.height ?? '1')).toBeCloseTo(4, 3);
+  });
+
+  it('prefers the dimensions of the picture summary when it has them', () => {
+    const summaryLoader = {
+      createViewport: () => ({
+        beginFrame: vi.fn(),
+        summaryFor: () => ({
+          location: { providerId: 'file', uri: 'mock:///tall.jpg' },
+          width: 100,
+          height: 400,
+        }),
+        endFrame: vi.fn(),
+        dispose: vi.fn(),
+      }),
+    };
+    mount({
+      state: { type: 'loaded' },
+      source: entryArraySource([entry('tall.jpg')]),
+      photos: photos(),
+      pictureInfo: {
+        summaryLoader,
+        captionFields: [],
+        tooltip: { enabled: false, delayMs: 0, fields: [] },
+        formatSettings: {} as never,
+      } as unknown as DirectoryGridAttrs['pictureInfo'],
+    } as DirectoryGridAttrs);
+    m.redraw.sync();
+    const tile = photoTiles()[0];
+    expect(px(tile?.style.width ?? '0') / px(tile?.style.height ?? '1')).toBeCloseTo(0.25, 3);
+  });
+});

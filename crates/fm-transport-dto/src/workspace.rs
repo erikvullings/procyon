@@ -5,8 +5,8 @@ use chrono::{DateTime, Utc};
 use fm_domain::{
     ColumnConfiguration, DirectoryViewConfiguration, DirectoryViewMode, FolderThumbnailStyle,
     IconSize, NavigationHistory, OperationCentrePreferences, PaneId, PaneState, PersistedFilter,
-    SortDescriptor, SortDirection, SplitAxis, TabId, TabState, Workspace, WorkspaceId,
-    WorkspaceLayout,
+    PhotosViewSettings, SortDescriptor, SortDirection, SplitAxis, TabId, TabState, Workspace,
+    WorkspaceId, WorkspaceLayout,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -161,6 +161,8 @@ pub enum DirectoryViewModeDto {
     Table,
     /// A grid of larger thumbnails with the filename below.
     Grid,
+    /// Pictures and videos in rows of their own aspect ratios (task 0450).
+    Photos,
 }
 
 impl From<DirectoryViewMode> for DirectoryViewModeDto {
@@ -168,6 +170,7 @@ impl From<DirectoryViewMode> for DirectoryViewModeDto {
         match mode {
             DirectoryViewMode::Table => Self::Table,
             DirectoryViewMode::Grid => Self::Grid,
+            DirectoryViewMode::Photos => Self::Photos,
         }
     }
 }
@@ -177,6 +180,7 @@ impl From<DirectoryViewModeDto> for DirectoryViewMode {
         match dto {
             DirectoryViewModeDto::Table => Self::Table,
             DirectoryViewModeDto::Grid => Self::Grid,
+            DirectoryViewModeDto::Photos => Self::Photos,
         }
     }
 }
@@ -271,6 +275,44 @@ pub struct DirectoryViewConfigurationDto {
     /// How folders with cover art are drawn in the grid (task 0346).
     #[serde(default)]
     pub folder_thumbnails: FolderThumbnailStyleDto,
+    /// Row height and non-picture toggle of the Photos view (task 0450).
+    #[serde(default)]
+    pub photos: PhotosViewSettingsDto,
+}
+
+/// How the justified Photos view lays out a tab (task 0450).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotosViewSettingsDto {
+    /// Target height of a row of pictures, in pixels (80 to 400).
+    pub row_height: u32,
+    /// Whether files that are not pictures or videos are shown instead of hidden.
+    pub show_others: bool,
+}
+
+impl Default for PhotosViewSettingsDto {
+    fn default() -> Self {
+        PhotosViewSettings::default().into()
+    }
+}
+
+impl From<PhotosViewSettings> for PhotosViewSettingsDto {
+    fn from(settings: PhotosViewSettings) -> Self {
+        Self {
+            row_height: settings.row_height,
+            show_others: settings.show_others,
+        }
+    }
+}
+
+impl From<PhotosViewSettingsDto> for PhotosViewSettings {
+    fn from(dto: PhotosViewSettingsDto) -> Self {
+        Self {
+            row_height: dto.row_height,
+            show_others: dto.show_others,
+        }
+        .clamped()
+    }
 }
 
 impl From<DirectoryViewConfiguration> for DirectoryViewConfigurationDto {
@@ -284,6 +326,7 @@ impl From<DirectoryViewConfiguration> for DirectoryViewConfigurationDto {
             view_mode: view.view_mode.into(),
             icon_size: view.icon_size.into(),
             folder_thumbnails: view.folder_thumbnails.into(),
+            photos: view.photos.into(),
         }
     }
 }
@@ -299,6 +342,7 @@ impl From<DirectoryViewConfigurationDto> for DirectoryViewConfiguration {
             view_mode: dto.view_mode.into(),
             icon_size: dto.icon_size.into(),
             folder_thumbnails: dto.folder_thumbnails.into(),
+            photos: dto.photos.into(),
         }
     }
 }
@@ -667,6 +711,7 @@ mod tests {
             view_mode: DirectoryViewMode::Table,
             icon_size: IconSize::Medium,
             folder_thumbnails: fm_domain::FolderThumbnailStyle::Off,
+            photos: fm_domain::PhotosViewSettings::default(),
         }
     }
 

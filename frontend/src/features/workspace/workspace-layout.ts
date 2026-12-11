@@ -33,6 +33,7 @@ import type {
 import type { FileTagsLoader } from '../directory-table/file-tags-loader';
 import type { FinderTagsLoader } from '../directory-table/finder-tags-loader';
 import type { NativeIconLoader } from '../directory-table/native-icon-loader';
+import type { PhotosViewState } from '../directory-table/photos-layout';
 import type { GridPictureInfo } from '../directory-table/picture-info';
 import type { ThumbnailLoader } from '../directory-table/thumbnail-loader';
 import type { DropEventState, DropModifiers } from '../drag-drop/drag-drop';
@@ -162,6 +163,11 @@ export interface WorkspacePaneContent {
   readonly viewMode?: 'table' | 'grid';
   readonly iconSize?: GridIconSize;
   readonly onViewModeChange?: (viewMode: 'table' | 'grid', iconSize: GridIconSize) => void;
+  /** The justified Photos view of this tab, when it is showing (task 0450). */
+  readonly photos?: PhotosViewState | undefined;
+  readonly onPhotosChange?: (next: PhotosViewState | undefined) => void;
+  /** Opens an image or video in the gallery lightbox (Space in the Photos view). */
+  readonly onOpenLightbox?: (entry: EntrySummary) => void;
   /** How folders with cover art are drawn in the grid (task 0346). */
   readonly folderThumbnails?: FolderThumbnailStyle;
   readonly onFolderThumbnailsChange?: (style: FolderThumbnailStyle) => void;
@@ -724,6 +730,9 @@ export const WorkspaceLayoutView: FactoryComponent<WorkspaceLayoutViewAttrs> = (
             viewMode: content.viewMode,
             iconSize: content.iconSize,
             onViewModeChange: content.onViewModeChange,
+            photos: content.photos,
+            onPhotosChange: content.onPhotosChange,
+            onOpenLightbox: content.onOpenLightbox,
             folderThumbnails: content.folderThumbnails,
             onFolderThumbnailsChange: content.onFolderThumbnailsChange,
             viewRemembered: content.viewRemembered,

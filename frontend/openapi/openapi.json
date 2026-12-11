@@ -16744,6 +16744,10 @@
             "$ref": "#/components/schemas/IconSizeDto",
             "description": "Grid tile size, used only when `view_mode` is `grid` (task 0134)."
           },
+          "photos": {
+            "$ref": "#/components/schemas/PhotosViewSettingsDto",
+            "description": "Row height and non-picture toggle of the Photos view (task 0450)."
+          },
           "quickFilter": {
             "oneOf": [
               {
@@ -16777,7 +16781,8 @@
         "description": "The active view mode for a directory listing tab (task 0134).",
         "enum": [
           "table",
-          "grid"
+          "grid",
+          "photos"
         ]
       },
       "DirectoryViewPatchDto": {
@@ -16817,6 +16822,17 @@
               {
                 "$ref": "#/components/schemas/IconSizeDto",
                 "description": "Replace the grid tile size, if present (task 0134)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "photos": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PhotosViewSettingsDto",
+                "description": "Replace the Photos view settings, if present (task 0450)."
               },
               {
                 "type": "null"
@@ -28470,6 +28486,26 @@
           "sidecarChangedSinceRead"
         ]
       },
+      "PhotosViewSettingsDto": {
+        "type": "object",
+        "description": "How the justified Photos view lays out a tab (task 0450).",
+        "required": [
+          "rowHeight",
+          "showOthers"
+        ],
+        "properties": {
+          "rowHeight": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Target height of a row of pictures, in pixels (80 to 400).",
+            "minimum": 0
+          },
+          "showOthers": {
+            "type": "boolean",
+            "description": "Whether files that are not pictures or videos are shown instead of hidden."
+          }
+        }
+      },
       "PictureInfoSettingsDto": {
         "type": "object",
         "description": "Which picture facts grid tiles and hover tooltips show (task 0347).",
@@ -32915,6 +32951,7 @@
           "gitIgnored",
           "unsupportedMime",
           "oversized",
+          "onlineOnly",
           "overBudget",
           "symlinkOutsideRoot",
           "explicitlyExcluded"

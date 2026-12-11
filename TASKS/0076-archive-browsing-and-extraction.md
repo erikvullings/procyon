@@ -177,3 +177,11 @@ not implement archive codecs or cryptography.
   dialog naming, and the `Alt+F5` / `Alt+Shift+F5` dispatches. `git diff --check` passes. Re-running
   the focused Rust/frontend suites was blocked by another concurrent build/test process holding
   the shared build directory and pnpm database; no feature defect was observed.
+- 2026-12-09: Password support verified per format with new tests in
+  `crates/fm-archive/tests/archive_provider.rs`: 7z with encrypted contents, 7z with encrypted
+  names, RAR 5 with encrypted contents and with encrypted headers, each for no password, a wrong
+  one and the right one. Fixed: a wrong password on 7z with unencrypted names surfaced as
+  "invalid 7z archive: invalid LZMA2 control byte" instead of `InvalidCredential`, so the user
+  was not asked again; AES-CBC has no key check, so any decode failure of an encrypted entry with
+  a password supplied now means a wrong password. Split and multi-volume archives are not
+  supported; task 0448.
