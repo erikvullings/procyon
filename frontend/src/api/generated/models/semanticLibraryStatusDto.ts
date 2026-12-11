@@ -14,6 +14,11 @@ export interface SemanticLibraryStatusDto {
   /** Whether a library is configured. */
   available: boolean;
   gemmaMedia?: GemmaMediaSelectionDto | null;
+  /**
+     * Whether this host indexes enrolled folders itself, so a rescan does something. A browser
+     * server that only reads a library it does not feed answers `false`.
+     */
+  indexingManaged?: boolean;
   library?: SemanticLibraryIdentityDto | null;
   /** Explicit retention disclosure. */
   normalizedExcerptsRetainedLocally: boolean;

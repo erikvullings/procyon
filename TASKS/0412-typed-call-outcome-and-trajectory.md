@@ -40,3 +40,21 @@ evaluation could count, compare or export.
 - `Compaction` is a trajectory event the host adds (`TrajectoryRecorder::compaction`); the loop
   does not know about compaction, so nothing emits it automatically yet.
 - Not done: chat and terminal do not store or show outcomes; showing them needs DTO/frontend work.
+
+### Follow-up (2026-12-08)
+- Hosts now use the outcome: `fm_agent::CallTally` counts a turn's `TurnEvent::Call`s, and
+  `run_reporting` keeps a line with the reply when calls did not work, beside the token line, e.g.
+  `Tools: 1 of 4 calls did not work: list_dir (repeated)`. Chat and terminal show it as a step
+  (no DTO or frontend change; saved with the reply). Declined, skipped and waiting calls are not
+  problems. Headless runs do not add it (their steps are compared on replay; the trajectory has
+  every call).
+- Bug found by a live run: the file tools (`sandbox.rs`, `remote.rs`, `documents.rs`) wrote their
+  `ToolError` as `Error: …` text with outcome `ok`; they now report `failed` (`file_output`).
+- ATIF checked against Harbor's validator rules, read from its source on `main`
+  (`harbor/utils/trajectory_validator.py`, `harbor/models/trajectories/*`): the rules are ported
+  into `trajectory/tests.rs` (`harbor_violations`; a negative test shows it catches four seeded
+  violations). One gap fixed: arguments that are not a JSON object are exported as `{}` with the
+  original in the tool call's `extra.raw_arguments`. Live text-tool and native-tool runs against
+  Ollama (qwen3:14b) produced files that pass the ported rules. Harbor's own validator was still
+  not run here (installing `harbor` from PyPI was not permitted in the session); the command is
+  `uvx --from harbor python -m harbor.utils.trajectory_validator <file>.atif.json`.

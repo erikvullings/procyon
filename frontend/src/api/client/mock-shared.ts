@@ -93,6 +93,7 @@ export type MockClientMethod =
   | 'cancelSemanticOcrRemediation'
   | 'getSemanticLibraryCapabilities'
   | 'getSemanticLibraryStatus'
+  | 'rescanSemanticRoot'
   | 'updateGemmaMedia'
   | 'listSemanticVocabularies'
   | 'importSemanticVocabulary'
@@ -1180,6 +1181,8 @@ export function mockSemanticLibraryStatus(): SemanticLibraryStatus {
     reconciliationIntervalSeconds: 1_800,
     roots: [],
     normalizedExcerptsRetainedLocally: true,
+    // Like the desktop app with managed components: a rescan is offered.
+    indexingManaged: true,
   };
 }
 

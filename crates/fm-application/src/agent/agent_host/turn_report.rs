@@ -117,6 +117,7 @@ impl<'t, I: From<fm_agent::NoteProposal> + Send + 'static> AgentSession<'t, I> {
         H: TurnHost,
     {
         let mut tally = fm_agent::UsageTally::default();
+        let mut calls = fm_agent::CallTally::default();
         let end = self
             .run(generator, host, scope, &mut |event| {
                 sink.event(&event);
@@ -132,12 +133,12 @@ impl<'t, I: From<fm_agent::NoteProposal> + Send + 'static> AgentSession<'t, I> {
                     TurnEvent::FileChanged(change) => sink.file_changed(&change),
                     // Counted for the line kept with the reply (task 0398).
                     TurnEvent::Usage(report) => tally.add(&report),
-                    // Typed outcomes are for hosts that take `event`.
-                    TurnEvent::Call(_) => {}
+                    // Counted for the tool line kept with the reply (task 0412).
+                    TurnEvent::Call(report) => calls.add(&report),
                 }
             })
             .await?;
-        if let Some(line) = tally.line() {
+        for line in [calls.line(), tally.line()].into_iter().flatten() {
             log.record(sink, &line);
         }
         Ok(end.into())

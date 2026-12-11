@@ -160,7 +160,7 @@ pub use self::message::{
     Message, NOT_RUN_RESULT, OMITTED_NOTE, ToolCallRecord, fit_messages, render_text,
 };
 pub use self::notes::{NoteKind, NoteProposal, NoteToolCall, NotesAccess};
-pub use self::outcome::{CallOutcome, CallReport};
+pub use self::outcome::{CallOutcome, CallReport, CallTally};
 pub use self::output::{DEFAULT_OUTPUT_TOOL, OutputHandle, OutputNameTaken, extract_json_object};
 pub use self::packs::{
     ExecPack, FileChangesPack, FilesPack, NotesPack, PackPolicy, PlanPack, RunCommandPack,

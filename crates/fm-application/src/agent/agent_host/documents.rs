@@ -10,7 +10,7 @@ use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
 use super::sandbox::{
-    FileCall, MAX_READ_BYTES, Sandbox, ToolError, ToolHost, ToolOutput, error_text,
+    FileCall, MAX_READ_BYTES, Sandbox, ToolError, ToolHost, ToolOutput, file_output,
 };
 use crate::document_conversion::DocumentConversionService;
 use fm_agent::redact_secrets;
@@ -98,11 +98,8 @@ impl Documents {
         if !is_document(path) {
             return None;
         }
-        let text = self
-            .read(host, path, offset.unwrap_or(0))
-            .await
-            .unwrap_or_else(|error| error_text(&error));
-        Some(ToolOutput::new(format!("Read {path}"), text))
+        let result = self.read(host, path, offset.unwrap_or(0)).await;
+        Some(file_output(format!("Read {path}"), result))
     }
 
     /// The text of a document from byte `offset` of its converted text, bounded and redacted.

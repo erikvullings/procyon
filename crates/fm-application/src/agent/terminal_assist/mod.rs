@@ -1280,6 +1280,39 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_file_that_cannot_be_read_is_a_failed_call() {
+        let dir = tempfile::tempdir().unwrap();
+        let fake = scripted(&[
+            r#"TOOL {"tool":"read_file","path":"missing.txt"}"#,
+            "There is no such file.",
+        ]);
+        let sessions = Sessions::default();
+
+        let reply = ask_in(
+            &fake,
+            &sessions,
+            ask_request("t1", "what is in missing.txt?", dir.path()),
+        )
+        .await
+        .unwrap();
+
+        // The model still reads the error; the typed outcome agrees with it (task 0412).
+        assert!(
+            fake.seen.lock().unwrap()[1]
+                .1
+                .user_prompt
+                .contains("Tool result:\nError: ")
+        );
+        assert_eq!(
+            reply.steps,
+            vec![
+                "Read missing.txt".to_owned(),
+                "Tools: 1 of 1 call did not work: read_file (failed)".to_owned(),
+            ]
+        );
+    }
+
+    #[tokio::test]
     async fn a_summarised_file_stays_out_of_the_conversation() {
         let dir = tempfile::tempdir().unwrap();
         std::fs::write(dir.path().join("paper.md"), "The full text of the paper.").unwrap();
@@ -1785,7 +1818,12 @@ mod tests {
             reply.text,
             "Stopped after repeated calls to list_dir returned the same result."
         );
-        assert_eq!(reply.steps.len(), 4);
+        assert_eq!(reply.steps.len(), 5);
+        // The refused fourth call is named in the tool line kept with the reply (task 0412).
+        assert_eq!(
+            reply.steps.last().map(String::as_str),
+            Some("Tools: 1 of 4 calls did not work: list_dir (repeated)")
+        );
         assert_eq!(fake.seen.lock().unwrap().len(), 4);
     }
 

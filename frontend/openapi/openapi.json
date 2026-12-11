@@ -33541,6 +33541,10 @@
               }
             ]
           },
+          "indexingManaged": {
+            "type": "boolean",
+            "description": "Whether this host indexes enrolled folders itself, so a rescan does something. A browser\nserver that only reads a library it does not feed answers `false`."
+          },
           "library": {
             "oneOf": [
               {

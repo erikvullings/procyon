@@ -194,7 +194,6 @@ function methodNames(adapterClass: { readonly prototype: object }): Set<string> 
 
 /** Optional `FileManagerClient` members only the desktop host provides; the mock omits them on purpose. */
 const DESKTOP_ONLY: ReadonlySet<string> = new Set([
-  'rescanSemanticRoot',
   'dismissSemanticFailedSources',
   'quit',
   'openWorkspaceWindow',

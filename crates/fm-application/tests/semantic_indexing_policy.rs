@@ -301,6 +301,22 @@ async fn an_unmanaged_service_records_consent_without_indexing() {
 }
 
 #[tokio::test]
+async fn the_status_tells_clients_whether_this_host_indexes() {
+    let managed = fixture(SemanticIndexingPolicy::managed(None), false).await;
+    assert!(managed.enrol().await.indexing_managed);
+    let unmanaged = fixture(SemanticIndexingPolicy::Unmanaged, false).await;
+    assert!(!unmanaged.enrol().await.indexing_managed);
+    assert!(
+        !unmanaged
+            .service
+            .semantic_library_status_dto(&HOST)
+            .await
+            .unwrap()
+            .indexing_managed
+    );
+}
+
+#[tokio::test]
 async fn rescanning_a_root_reindexes_it_only_when_managed() {
     let managed = fixture(SemanticIndexingPolicy::managed(None), false).await;
     let status = managed.enrol().await;

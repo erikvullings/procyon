@@ -72,9 +72,16 @@ pub fn semantic_library_capabilities_to_dto(
 }
 
 /// Maps semantic-library status to its safe wire projection.
+///
+/// `indexing_managed` says whether this host feeds enrolled folders to the worker itself
+/// ([`crate::SemanticIndexingPolicy::is_managed`]); clients offer a rescan only when it does.
 #[must_use]
-pub fn semantic_library_status_to_dto(status: SemanticLibraryStatus) -> SemanticLibraryStatusDto {
+pub fn semantic_library_status_to_dto(
+    status: SemanticLibraryStatus,
+    indexing_managed: bool,
+) -> SemanticLibraryStatusDto {
     SemanticLibraryStatusDto {
+        indexing_managed,
         available: status.available,
         revision: status.revision,
         paused: status.paused,
@@ -178,7 +185,11 @@ impl FileManagerService {
             request.confirm_removal,
         )
         .await
-        .map(semantic_library_status_to_dto)
+        .map(|status| self.library_status_to_dto(status))
+    }
+
+    fn library_status_to_dto(&self, status: SemanticLibraryStatus) -> SemanticLibraryStatusDto {
+        semantic_library_status_to_dto(status, self.semantic_indexing_policy().is_managed())
     }
 
     /// Returns semantic-library capabilities as a wire DTO.
@@ -200,7 +211,7 @@ impl FileManagerService {
     ) -> Result<SemanticLibraryStatusDto, SemanticLibraryError> {
         self.semantic_library_status(access)
             .await
-            .map(semantic_library_status_to_dto)
+            .map(|status| self.library_status_to_dto(status))
     }
 
     /// Returns active-folder consent as a wire DTO.
@@ -266,7 +277,7 @@ impl FileManagerService {
                 context,
             )
             .await
-            .map(semantic_library_status_to_dto)?;
+            .map(|status| self.library_status_to_dto(status))?;
         // Under a managed policy the newly included folder is indexed in the background.
         match status
             .roots
@@ -328,7 +339,7 @@ impl FileManagerService {
             context,
         )
         .await
-        .map(semantic_library_status_to_dto)
+        .map(|status| self.library_status_to_dto(status))
     }
 
     /// Resumes a durable cleanup plan.
@@ -348,7 +359,7 @@ impl FileManagerService {
             request.policy_revision,
         )
         .await
-        .map(semantic_library_status_to_dto)
+        .map(|status| self.library_status_to_dto(status))
     }
 
     /// Pauses ingestion without revoking consent.
@@ -364,7 +375,7 @@ impl FileManagerService {
     ) -> Result<SemanticLibraryStatusDto, SemanticLibraryError> {
         self.semantic_library_pause(access, request.policy_revision)
             .await
-            .map(semantic_library_status_to_dto)
+            .map(|status| self.library_status_to_dto(status))
     }
 
     /// Resumes ingestion.
@@ -380,7 +391,7 @@ impl FileManagerService {
     ) -> Result<SemanticLibraryStatusDto, SemanticLibraryError> {
         self.semantic_library_resume(access, request.policy_revision)
             .await
-            .map(semantic_library_status_to_dto)
+            .map(|status| self.library_status_to_dto(status))
     }
 
     /// Replaces fixed reason-based root overrides.
@@ -417,7 +428,7 @@ impl FileManagerService {
             overrides,
         )
         .await
-        .map(semantic_library_status_to_dto)
+        .map(|status| self.library_status_to_dto(status))
     }
 }
 
@@ -451,7 +462,7 @@ impl FileManagerService {
                 request.policy_revision,
             )
             .await
-            .map(semantic_library_status_to_dto)?;
+            .map(|status| self.library_status_to_dto(status))?;
         // Workspaces that gained the root need their own index of it.
         self.start_managed_root_reconcile(access, root_id, "after changing a folder's workspaces")
             .await;
