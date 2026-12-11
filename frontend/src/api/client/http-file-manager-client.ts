@@ -392,6 +392,7 @@ import {
   closeDocxPreview as requestDocxPreviewClose,
   openDocxPreview as requestDocxPreviewOpen,
   readDocxPreviewResource as requestDocxPreviewResource,
+  downloadEntry as requestDownloadEntry,
   cancelDuplicateScan as requestDuplicateScanCancel,
   getDuplicateScan as requestDuplicateScanGet,
   startDuplicateScan as requestDuplicateScanStart,
@@ -417,6 +418,7 @@ import {
   findTransferConflicts as requestFindTransferConflicts,
   calculateFolderSize as requestFolderSizeCalculation,
   forgetFolderView as requestFolderViewForget,
+  freeLocalSpace as requestFreeLocalSpace,
   recordFrontendDiagnostic as requestFrontendDiagnostic,
   updateGemmaMedia as requestGemmaMediaUpdate,
   readGeoFile as requestGeoFile,
@@ -439,6 +441,7 @@ import {
   discardInterruptedTransfer as requestInterruptedTransferDiscard,
   restartInterruptedTransfer as requestInterruptedTransferRestart,
   listInterruptedTransfers as requestInterruptedTransfers,
+  keepDownloaded as requestKeepDownloaded,
   cancelKnowledgeAnswer as requestKnowledgeAnswerCancellation,
   generateKnowledgeAnswer as requestKnowledgeAnswerGeneration,
   getKnowledgeCapabilities as requestKnowledgeCapabilities,
@@ -614,6 +617,7 @@ import {
   listWorkspaces as requestWorkspaces,
 } from '../generated/file-manager-api';
 import type { ActionDescriptorDto } from '../generated/models/actionDescriptorDto';
+import type { HydrationOutcomeDto } from '../generated/models/hydrationOutcomeDto';
 import type { InvokeActionRequestDtoParameters } from '../generated/models/invokeActionRequestDtoParameters';
 import type { PluginIconThemeDto } from '../generated/models/pluginIconThemeDto';
 import { getSessionToken } from '../session-token';
@@ -1213,6 +1217,39 @@ export class HttpFileManagerClient implements FileManagerClient {
     } catch {
       return undefined;
     }
+  }
+
+  async downloadEntry(location: Location, signal?: AbortSignal): Promise<HydrationOutcomeDto> {
+    return expectStatus(
+      'downloadEntry',
+      200,
+      requestDownloadEntry(
+        { location: { providerId: location.providerId, uri: location.uri } },
+        init(signal),
+      ),
+    );
+  }
+
+  async freeLocalSpace(location: Location, signal?: AbortSignal): Promise<void> {
+    await expectStatus(
+      'freeLocalSpace',
+      204,
+      requestFreeLocalSpace(
+        { location: { providerId: location.providerId, uri: location.uri } },
+        init(signal),
+      ),
+    );
+  }
+
+  async keepDownloaded(location: Location, signal?: AbortSignal): Promise<void> {
+    await expectStatus(
+      'keepDownloaded',
+      204,
+      requestKeepDownloaded(
+        { location: { providerId: location.providerId, uri: location.uri } },
+        init(signal),
+      ),
+    );
   }
 
   async getThumbnail(

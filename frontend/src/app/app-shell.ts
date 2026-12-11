@@ -33,6 +33,7 @@ import {
   createActionCommandController,
 } from '../features/actions/action-command-controller';
 import { oppositePaneId } from '../features/assistant/assistant-tab-state';
+import { formatBytes } from '../features/chat/chat-context';
 import {
   type ChecksumControllerContext,
   createChecksumController,
@@ -897,6 +898,16 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             candidate.id === entry.id ? { ...candidate, size: result.totalBytes } : candidate,
           ),
         });
+        // A plain local folder shows one size. Cloud placeholders that are not on this device make
+        // the total differ from what is stored locally, so both figures are shown then.
+        if (result.onDeviceBytes < result.totalBytes) {
+          toast({
+            html: t('shell', 'folderSizeOnDevice', {
+              total: formatBytes(result.totalBytes),
+              onDevice: formatBytes(result.onDeviceBytes),
+            }),
+          });
+        }
         m.redraw();
       })
       .catch((error: unknown) => {
@@ -1985,6 +1996,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     openFinderTagsDialog: (request) => shellState.dialogs.openFinderTagsDialog(request),
     openColorTagsDialog: (entries) => void colorTagsWiring.open(entries),
     openSpotlightCommentDialog: (request) => shellState.dialogs.openSpotlightCommentDialog(request),
+    openDownloadConfirmDialog: (request) => shellState.dialogs.openDownloadConfirmDialog(request),
     openTerminalPickerDialog: (request) => shellState.dialogs.openTerminalPickerDialog(request),
     setArchiveCreateRequest: (request) => shellState.dialogs.openArchiveCreate(request),
     calculateChecksums: () => {
@@ -2232,6 +2244,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         initialPage,
       ),
     closeViewer: previewWiring.closeViewer,
+    openLightbox: (paneId, entry) => previewWiring.openLightbox(shellState.client, paneId, entry),
     getGallery: previewWiring.galleryOf,
     openGalleryEntry: (paneId, entry) =>
       previewWiring.openGalleryEntry(shellState.client, paneId, entry),
@@ -2466,6 +2479,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   }
 
   const appDialogsContext: AppDialogsContext = {
+    reloadPane: (paneId) => shellState.navigation.load(paneId),
     state: () => ({
       homeDirectory: environment(shellState).homeDirectory,
       operationCentreVisible: ui(shellState).workspace?.operationCentre.visible === true,

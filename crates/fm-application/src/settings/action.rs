@@ -544,6 +544,32 @@ fn core_actions(capabilities: PlatformCapabilities) -> Vec<ActionDescriptor> {
             Vec::new(),
             capability_gated_single_selection(extended_attributes_available),
         ),
+        // Reads online-only cloud placeholders so the OS downloads them (task 0164, phase 2). The
+        // frontend decides per selection whether any entry is a placeholder.
+        core_action(
+            "core.downloadNow",
+            "Download Now",
+            "fileOperations",
+            Vec::new(),
+            ActionContextRequirements::selection(),
+        ),
+        // Keeps an iCloud file on this device's disk copy as well as in iCloud by removing the local
+        // copy only (task 0164, phase 3). The frontend offers it for iCloud files with a local copy.
+        core_action(
+            "core.freeLocalSpace",
+            "Free Up Space",
+            "fileOperations",
+            Vec::new(),
+            ActionContextRequirements::selection(),
+        ),
+        // Keeps a OneDrive file on this device, downloading it if needed (task 0164, phase 4).
+        core_action(
+            "core.keepDownloaded",
+            "Keep Downloaded",
+            "fileOperations",
+            Vec::new(),
+            ActionContextRequirements::selection(),
+        ),
         core_action(
             "core.paste",
             "Paste",

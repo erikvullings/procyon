@@ -10,7 +10,8 @@ use crate::ids::{PaneId, TabId, WorkspaceId};
 use crate::location::Location;
 use crate::workspace::{
     ColumnConfiguration, DirectoryViewMode, FolderThumbnailStyle, IconSize,
-    OperationCentrePreferences, PersistedFilter, SortDescriptor, WorkspaceLayout,
+    OperationCentrePreferences, PersistedFilter, PhotosViewSettings, SortDescriptor,
+    WorkspaceLayout,
 };
 
 /// A focused workspace mutation, exactly per spec §5.3.9.
@@ -242,6 +243,8 @@ pub struct DirectoryViewPatch {
     pub icon_size: Option<IconSize>,
     /// Replaces how folders with cover art are drawn, if present (task 0346).
     pub folder_thumbnails: Option<FolderThumbnailStyle>,
+    /// Replaces the Photos view settings, if present (task 0450).
+    pub photos: Option<PhotosViewSettings>,
 }
 
 /// A patch to a tab's persisted quick filter: either clear it or set a new

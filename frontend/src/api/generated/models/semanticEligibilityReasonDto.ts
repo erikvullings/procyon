@@ -19,6 +19,7 @@ export const SemanticEligibilityReasonDto = {
   gitIgnored: 'gitIgnored',
   unsupportedMime: 'unsupportedMime',
   oversized: 'oversized',
+  onlineOnly: 'onlineOnly',
   overBudget: 'overBudget',
   symlinkOutsideRoot: 'symlinkOutsideRoot',
   explicitlyExcluded: 'explicitlyExcluded',

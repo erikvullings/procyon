@@ -251,6 +251,7 @@ describe('PropertiesDialog', () => {
       nativeMenus: false,
       nativeThumbnails: false,
       openTerminal: false,
+      freeLocalSpace: false,
       osFileClipboard: false,
       platform: 'macos',
       platformContextMenu: false,

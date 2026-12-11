@@ -214,6 +214,7 @@ function fixtureCapabilities() {
     platformContextMenu: false,
     nativeThumbnails: false,
     openTerminal: false,
+    freeLocalSpace: false,
     platform: 'macos',
     plugins: false,
     revealInSystemFileManager: true,

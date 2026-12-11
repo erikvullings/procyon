@@ -562,6 +562,18 @@ impl SemanticIndexingService {
                                     continue;
                                 }
                             }
+                            // Reading a cloud placeholder downloads it, which a background scan
+                            // must not do. What was indexed from it before is kept.
+                            if provider.is_online_only(&entry.location).await {
+                                *skipped.entry(EligibilityReason::OnlineOnly).or_insert(0) += 1;
+                                record_skipped_file(
+                                    &mut skipped_files,
+                                    EligibilityReason::OnlineOnly,
+                                    &entry.location,
+                                );
+                                preserved.push(entry.location.clone());
+                                continue;
+                            }
                             match self
                                 .ingest_entry(EntryIngestRequest {
                                     library: &library,

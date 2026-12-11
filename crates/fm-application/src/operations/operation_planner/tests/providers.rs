@@ -54,6 +54,8 @@ impl FileSystemProvider for GatedDestinationProvider {
             icon_key: None,
             metadata_revision: 0,
             git_status: None,
+            availability: None,
+            cloud_provider: None,
         })
     }
 
@@ -348,6 +350,8 @@ impl FileSystemProvider for CountingSourceProvider {
             icon_key: None,
             metadata_revision: 0,
             git_status: None,
+            availability: None,
+            cloud_provider: None,
         })
     }
 
@@ -492,6 +496,8 @@ impl FileSystemProvider for ChangingSourceProvider {
             icon_key: None,
             metadata_revision: 0,
             git_status: None,
+            availability: None,
+            cloud_provider: None,
         })
     }
 
@@ -642,6 +648,8 @@ impl FileSystemProvider for NoFileSizeSourceProvider {
             icon_key: None,
             metadata_revision: 0,
             git_status: None,
+            availability: None,
+            cloud_provider: None,
         })
     }
 

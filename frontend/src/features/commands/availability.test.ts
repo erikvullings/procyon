@@ -340,6 +340,103 @@ describe('command availability', () => {
     ).toEqual(['core.pack', 'core.moveToArchive']);
   });
 
+  it('offers core.downloadNow only for selections that report cloud availability (task 0164)', () => {
+    const download = action('core.downloadNow', { requiresSelection: true });
+    const placeholder: EntrySummary = { ...entry('file'), availability: 'onlineOnly' };
+    const local: EntrySummary = { ...entry('file', false), availability: 'local' };
+
+    // Left out of the menu where the item is not a cloud placeholder at all.
+    expect(
+      menuActionsForContext([download], context({ selectedEntries: [entry('file')] })),
+    ).toMatchObject([{ action: { id: 'core.downloadNow' }, available: false, hidden: true }]);
+    // Enabled for a placeholder, including a mix with local files.
+    expect(
+      menuActionsForContext([download], context({ selectedEntries: [placeholder, local] })).map(
+        (item) => item.action.id,
+      ),
+    ).toEqual(['core.downloadNow']);
+    // Disabled with a reason when every reported file is already local.
+    expect(
+      evaluateActionAvailability(download, context({ selectedEntries: [local] })),
+    ).toMatchObject({ available: false, reason: 'Already on this device' });
+  });
+
+  it('offers core.freeLocalSpace only when a selected iCloud file has a local copy to free (task 0164)', () => {
+    const free = action('core.freeLocalSpace', { requiresSelection: true });
+    const icloud: EntrySummary = { ...entry('file'), availability: 'localEvictable' };
+    const cloud: EntrySummary = { ...entry('file', false), availability: 'onlineOnly' };
+
+    expect(evaluateActionAvailability(free, context({ selectedEntries: [icloud] }))).toMatchObject({
+      available: true,
+    });
+    expect(evaluateActionAvailability(free, context({ selectedEntries: [cloud] }))).toMatchObject({
+      available: false,
+      reason: 'Only cloud files with a local copy can free space',
+    });
+    expect(
+      menuActionsForContext([free], context({ selectedEntries: [entry('file')] })),
+    ).toMatchObject([{ action: { id: 'core.freeLocalSpace' }, available: false, hidden: true }]);
+  });
+
+  it('offers core.keepDownloaded only for OneDrive files, with a reason for other cloud files (task 0164)', () => {
+    const keep = action('core.keepDownloaded', { requiresSelection: true });
+    const oneDrive: EntrySummary = {
+      ...entry('file'),
+      availability: 'onlineOnly',
+      cloudProvider: 'oneDrive',
+    };
+    const icloud: EntrySummary = {
+      ...entry('file', false),
+      availability: 'localEvictable',
+      cloudProvider: 'iCloud',
+    };
+
+    expect(
+      evaluateActionAvailability(keep, context({ selectedEntries: [oneDrive] })),
+    ).toMatchObject({
+      available: true,
+    });
+    expect(evaluateActionAvailability(keep, context({ selectedEntries: [icloud] }))).toMatchObject({
+      available: false,
+      reason: 'Only OneDrive files can be kept downloaded',
+    });
+    expect(
+      menuActionsForContext([keep], context({ selectedEntries: [entry('file')] })),
+    ).toMatchObject([{ action: { id: 'core.keepDownloaded' }, available: false, hidden: true }]);
+  });
+
+  it('counts a placeholder that is already downloading toward downloadNow (task 0164)', () => {
+    const download = action('core.downloadNow', { requiresSelection: true });
+    const busy: EntrySummary = { ...entry('file'), availability: 'downloading', size: 10 };
+
+    expect(
+      evaluateActionAvailability(download, context({ selectedEntries: [busy] })),
+    ).toMatchObject({ available: true });
+  });
+
+  it('disables core.downloadNow with a reason when the selection is too large to download at once', () => {
+    const download = action('core.downloadNow', { requiresSelection: true });
+    const big = (name: string): EntrySummary => ({
+      ...entry('file'),
+      name,
+      size: 1_500_000_000,
+      availability: 'onlineOnly',
+    });
+
+    expect(
+      evaluateActionAvailability(
+        download,
+        context({ selectedEntries: [big('a.bin'), big('b.bin')] }),
+      ),
+    ).toMatchObject({
+      available: false,
+      reason: 'Select less than 2 GB of cloud files at a time',
+    });
+    expect(
+      evaluateActionAvailability(download, context({ selectedEntries: [big('a.bin')] })),
+    ).toMatchObject({ available: true });
+  });
+
   it('shows core.extract for a single selected archive file, and disables it otherwise', () => {
     const actions = [action('core.extract', { requiresSingleSelection: true })];
 

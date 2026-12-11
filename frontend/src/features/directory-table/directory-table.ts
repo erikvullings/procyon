@@ -2,7 +2,15 @@ import m, { type FactoryComponent, type VnodeDOM } from 'mithril';
 import { toast } from 'mithril-materialized';
 import { technicalTextInputAttrs } from '../../a11y/technical-text-input';
 import type { IconBackground } from '../../components/icons';
-import { chevronDownIcon, copyIcon, eyeOffIcon, linkIcon } from '../../components/tabler-icons';
+import {
+  checkIcon,
+  chevronDownIcon,
+  cloudIcon,
+  copyIcon,
+  downloadIcon,
+  eyeOffIcon,
+  linkIcon,
+} from '../../components/tabler-icons';
 import { tooltip } from '../../components/tooltip';
 import { type EnglishCatalogue, errorText, t } from '../../i18n';
 import type {
@@ -64,6 +72,36 @@ export function activeSourceLabel(state: ActiveSourceState): string {
  * for a result the user won't be able to make out. Fall through to the native/generic icon
  * instead; grid view is unaffected. Plain images (including svg) stay thumbnailed even this
  * small, since a tiny real image is still a legible preview of itself. */
+/**
+ * Cloud badge for a file's availability (task 0164): a cloud for an online-only placeholder, a
+ * download arrow while it is being fetched, and a check for a local copy that iCloud can also
+ * keep. Local and unreported entries get no badge.
+ */
+function availabilityBadge(availability: EntrySummary['availability']): m.Children {
+  switch (availability) {
+    case 'onlineOnly':
+      return m(
+        'span.fm-availability-indicator.fm-directory-availability',
+        { title: t('table', 'onlineOnly'), 'aria-label': t('table', 'onlineOnly') },
+        cloudIcon({ size: 14 }),
+      );
+    case 'downloading':
+      return m(
+        'span.fm-availability-indicator.fm-directory-availability',
+        { title: t('table', 'downloading'), 'aria-label': t('table', 'downloading') },
+        downloadIcon({ size: 14 }),
+      );
+    case 'localEvictable':
+      return m(
+        'span.fm-availability-indicator.fm-directory-availability',
+        { title: t('table', 'localCopyInCloud'), 'aria-label': t('table', 'localCopyInCloud') },
+        checkIcon({ size: 14 }),
+      );
+    default:
+      return undefined;
+  }
+}
+
 const LIST_VIEW_THUMBNAIL_SKIP_EXTENSIONS = new Set(['pdf', 'mp4', 'm4v', 'mov', 'cbz', 'cbr']);
 
 function listEntryIcon(
@@ -586,6 +624,7 @@ const INITIAL_COLUMNS: readonly DirectoryColumnDescriptor[] = [
               linkIcon({ size: 14 }),
             )
           : undefined,
+        availabilityBadge(entry.availability),
         entry.hidden
           ? m(
               'span.fm-entry-hidden-indicator',

@@ -87,6 +87,7 @@ export function diagnosticsFromDto(input: unknown): DiagnosticsView {
       systemTrash: false,
       revealInSystemFileManager: false,
       openTerminal: false,
+      freeLocalSpace: false,
       clipboard: false,
       plugins: false,
       semanticComponentAuthority: 'unavailable',

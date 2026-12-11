@@ -324,6 +324,7 @@ pub(crate) fn runtime_capabilities_dto_with_semantic(
         reveal_in_system_file_manager: capabilities
             .contains(PlatformCapabilities::REVEAL_IN_FILE_MANAGER),
         open_terminal: capabilities.contains(PlatformCapabilities::OPEN_TERMINAL),
+        free_local_space: capabilities.contains(PlatformCapabilities::FREE_LOCAL_SPACE),
         // Basic text/data clipboard access works through the browser
         // Clipboard API without any native bridge, on every host. This is
         // deliberately not derived from `PlatformCapabilities::

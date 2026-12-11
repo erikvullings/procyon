@@ -27,6 +27,7 @@ mod semantic_indexing;
 mod semantic_ocr;
 mod settings;
 mod terminal_assist;
+mod volume_sets;
 mod watched_folders;
 mod workspaces;
 
@@ -2142,6 +2143,8 @@ mod tests {
 
         assert_eq!(response.total_bytes, 10 + 20 + 5 + 7);
         assert_eq!(response.file_count, 4);
+        // A plain local folder is entirely on this device.
+        assert_eq!(response.on_device_bytes, response.total_bytes);
     }
 
     #[tokio::test]

@@ -29,6 +29,9 @@ pub enum EligibilityReason {
     UnsupportedMime,
     /// One file exceeds the per-document size ceiling.
     Oversized,
+    /// A cloud placeholder (iCloud Drive, OneDrive Files On-Demand): reading it would download
+    /// it, so indexing leaves it, and anything indexed from it before, alone.
+    OnlineOnly,
     /// Adding the entry would exceed a library budget.
     OverBudget,
     /// A symbolic-link target is outside the enrolled root.

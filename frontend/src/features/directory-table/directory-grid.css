@@ -289,3 +289,64 @@
   opacity: 1;
   font-weight: 600;
 }
+
+/* Justified Photos view (task 0450): tiles are positioned and sized by the row layout, so they
+ * lose the padding and caption space of the regular grid and the picture fills the whole box. */
+.fm-photos-bar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 16px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--fm-border);
+  background: var(--fm-surface-muted, var(--fm-surface));
+  font-size: 12px;
+}
+
+.fm-photos-row-height,
+.fm-photos-others {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fm-photos-row-height input[type="range"] {
+  width: 140px;
+}
+
+.fm-photos-others-toggle {
+  padding: 1px 8px;
+  border: 1px solid var(--fm-border);
+  border-radius: var(--fm-radius);
+  background: var(--fm-surface);
+  color: var(--fm-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.fm-photos-others-toggle:hover {
+  background: var(--fm-hover);
+}
+
+.fm-grid-tile.fm-photo-tile {
+  padding: 0;
+  gap: 0;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.fm-grid-tile.fm-photo-tile .fm-grid-thumbnail {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  object-fit: cover;
+}
+
+.fm-grid-tile.fm-photo-tile .fm-grid-icon {
+  margin: auto;
+}
+
+.fm-grid-tile.fm-photo-tile.fm-selected-tile {
+  outline: 3px solid var(--fm-accent);
+  outline-offset: -3px;
+}

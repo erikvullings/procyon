@@ -48,6 +48,7 @@ pub enum PlatformKindDto {
     "systemTrash": false,
     "revealInSystemFileManager": false,
     "openTerminal": false,
+    "freeLocalSpace": false,
     "clipboard": true,
     "plugins": false,
     "serverAdministration": false,
@@ -81,6 +82,9 @@ pub struct RuntimeCapabilitiesDto {
     pub reveal_in_system_file_manager: bool,
     /// Whether opening a terminal at a location is supported.
     pub open_terminal: bool,
+    /// Whether the local copy of an iCloud Drive file can be freed, keeping it in the cloud
+    /// (task 0164).
+    pub free_local_space: bool,
     /// Whether OS clipboard integration is available.
     pub clipboard: bool,
     /// Whether plugins can be loaded.
@@ -121,6 +125,7 @@ mod tests {
             system_trash: false,
             reveal_in_system_file_manager: false,
             open_terminal: false,
+            free_local_space: false,
             clipboard: true,
             plugins: false,
             server_administration: false,
@@ -155,6 +160,7 @@ mod tests {
             "\"systemTrash\"",
             "\"revealInSystemFileManager\"",
             "\"openTerminal\"",
+            "\"freeLocalSpace\"",
             "\"serverAdministration\"",
             "\"extendedAttributes\"",
             "\"finderTags\"",

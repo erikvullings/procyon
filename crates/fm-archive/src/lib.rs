@@ -29,6 +29,9 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 use zeroize::Zeroizing;
 
+mod volumes;
+use volumes::{VolumeKind, VolumeReader, VolumeSet, Volumes, classify};
+
 const ARCHIVE_PREFIX: &str = "archive://";
 const FILE_PREFIX: &str = "file://";
 const ZIP_MAGIC: &[u8] = b"PK";
@@ -42,6 +45,74 @@ const CACHE_ROOT_NAME: &str = "procyon-archive-cache";
 const CACHE_SESSION_PREFIX: &str = "session-";
 const CACHE_MAX_BYTES: u64 = 512 * 1024 * 1024;
 const CACHE_MAX_ENTRIES: usize = 512;
+
+/// The part a local file plays in a split or multi-volume archive set (task 0448).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum VolumeRole {
+    /// Not part of a set: an ordinary file or single-file archive.
+    Standalone,
+    /// The enterable entry point of a set made of `parts` files.
+    FirstPart {
+        /// Number of files in the set.
+        parts: usize,
+    },
+    /// A later part: shown as a member of the set, opened through `first`.
+    FollowingPart {
+        /// The part to open instead.
+        first: PathBuf,
+    },
+}
+
+/// Classifies `path` against its sibling files. A set with a missing part reports
+/// [`VfsError::NotFound`] naming the part.
+pub fn volume_role(path: &Path) -> Result<VolumeRole, VfsError> {
+    Ok(match classify(path)? {
+        Volumes::Single => VolumeRole::Standalone,
+        Volumes::Set(set) => VolumeRole::FirstPart {
+            parts: set.parts().len(),
+        },
+        Volumes::Member { first } => VolumeRole::FollowingPart { first },
+    })
+}
+
+/// How a directory listing should present a local file with respect to volume sets (task 0448).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ListingRole {
+    /// An ordinary file: listed as is.
+    Standalone,
+    /// The one entry that stands for a whole set; `parts` are all its files, in order.
+    Leader {
+        /// Every file of the set, leader included.
+        parts: Vec<PathBuf>,
+    },
+    /// A part folded into its set's leader: left out of the listing.
+    Folded,
+}
+
+/// Decides how a listing shows `path`. For a spanned ZIP the `.zip` leads (it is the archive people
+/// open) and every `.zNN` folds; for the other kinds the first part leads. A set with a missing part
+/// stays [`ListingRole::Standalone`], so its files remain visible and openable to see the error.
+#[must_use]
+pub fn listing_role(path: &Path) -> ListingRole {
+    match classify(path) {
+        Ok(Volumes::Single) | Err(_) => ListingRole::Standalone,
+        Ok(Volumes::Member { .. }) => ListingRole::Folded,
+        Ok(Volumes::Set(set)) => {
+            let leader = if set.kind() == VolumeKind::SpannedZip {
+                set.parts().last()
+            } else {
+                set.parts().first()
+            };
+            if leader.is_some_and(|leader| leader == path) {
+                ListingRole::Leader {
+                    parts: set.parts().to_vec(),
+                }
+            } else {
+                ListingRole::Folded
+            }
+        }
+    }
+}
 
 /// Resource policy applied before an archive entry is expanded.
 #[derive(Clone, Copy, Debug)]
@@ -192,6 +263,8 @@ impl ArchiveFileSystemProvider {
     async fn resolve(&self, location: &Location) -> Result<ParsedArchiveLocation, VfsError> {
         let mut parsed = ParsedArchiveLocation::parse(location)?;
         if parsed.nested.is_empty() {
+            // Reject a later part of a split set (and a set with a missing part) up front.
+            volume_set(&parsed.archive_path)?;
             return Ok(parsed);
         }
         if parsed.nested.len() == 1
@@ -644,7 +717,7 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
         let mut capabilities = self.capabilities();
         // Archives nested one level deep are edited through a working copy that is written back
         // on request; deeper levels stay read-only.
-        if parsed.nested.len() <= 1 && detect_format(&parsed.archive_path)? == ArchiveFormat::Zip {
+        if parsed.nested.len() <= 1 && is_editable_zip(&parsed.archive_path)? {
             capabilities |= ProviderCapabilities::WRITE
                 | ProviderCapabilities::CREATE_DIRECTORY
                 | ProviderCapabilities::DELETE;
@@ -699,10 +772,7 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
                     password.as_ref().map(|value| value.as_str()),
                 )?
             };
-            Ok::<_, VfsError>((
-                entries,
-                !read_only && detect_format(&archive_path)? == ArchiveFormat::Zip,
-            ))
+            Ok::<_, VfsError>((entries, !read_only && is_editable_zip(&archive_path)?))
         })
         .await
         .map_err(join_error)??;
@@ -765,8 +835,7 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
             }
             .ok_or_else(|| invalid(&entry.location))?;
             let writable = tokio::task::spawn_blocking(move || {
-                detect_format(&archive_path)
-                    .map(|format| !read_only && format == ArchiveFormat::Zip)
+                is_editable_zip(&archive_path).map(|editable| !read_only && editable)
             })
             .await
             .map_err(join_error)??;
@@ -785,6 +854,8 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
                 icon_key: None,
                 metadata_revision: 0,
                 git_status: None,
+                availability: None,
+                cloud_provider: None,
             });
         }
         let parent = entry
@@ -1112,30 +1183,39 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
 struct CacheKey {
     archive_path: PathBuf,
     window: Option<ByteWindow>,
-    archive_len: u64,
-    archive_modified_nanos: u128,
+    /// Size and modification time of the archive file, or of every part of a volume set (task
+    /// 0448), so a change to any part invalidates the cached expansion.
+    versions: Vec<(u64, u128)>,
     inner: String,
 }
 
 impl CacheKey {
     fn new(archive_path: &Path, window: Option<ByteWindow>, inner: &str) -> Result<Self, VfsError> {
-        let metadata =
-            std::fs::metadata(archive_path).map_err(|error| io_error(error, archive_path))?;
-        let modified = metadata
-            .modified()
-            .map_err(|error| io_error(error, archive_path))?
-            .duration_since(UNIX_EPOCH)
-            .map_err(|_| VfsError::Io {
-                message: format!(
-                    "archive modification time is invalid: {}",
-                    archive_path.display()
-                ),
-            })?;
+        let files = match volume_set(archive_path) {
+            Ok(Some(set)) if window.is_none() => set.parts().to_vec(),
+            _ => vec![archive_path.to_path_buf()],
+        };
+        let versions = files
+            .iter()
+            .map(|file| {
+                let metadata = std::fs::metadata(file).map_err(|error| io_error(error, file))?;
+                let modified = metadata
+                    .modified()
+                    .map_err(|error| io_error(error, file))?
+                    .duration_since(UNIX_EPOCH)
+                    .map_err(|_| VfsError::Io {
+                        message: format!(
+                            "archive modification time is invalid: {}",
+                            file.display()
+                        ),
+                    })?;
+                Ok((metadata.len(), modified.as_nanos()))
+            })
+            .collect::<Result<Vec<_>, VfsError>>()?;
         Ok(Self {
             archive_path: archive_path.to_path_buf(),
             window,
-            archive_len: metadata.len(),
-            archive_modified_nanos: modified.as_nanos(),
+            versions,
             inner: inner.to_owned(),
         })
     }
@@ -1476,43 +1556,74 @@ impl Seek for WindowReader {
 }
 
 /// The input of a ZIP reader: a whole file or a window inside one.
-enum ZipInput {
+enum ArchiveInput {
     File(File),
     Window(WindowReader),
+    Volumes(VolumeReader),
 }
 
-impl Read for ZipInput {
+impl Read for ArchiveInput {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         match self {
             Self::File(file) => file.read(buffer),
             Self::Window(window) => window.read(buffer),
+            Self::Volumes(volumes) => volumes.read(buffer),
         }
     }
 }
 
-impl Seek for ZipInput {
+impl Seek for ArchiveInput {
     fn seek(&mut self, target: SeekFrom) -> std::io::Result<u64> {
         match self {
             Self::File(file) => file.seek(target),
             Self::Window(window) => window.seek(target),
+            Self::Volumes(volumes) => volumes.seek(target),
         }
+    }
+}
+
+/// Opens the bytes of an archive: the whole file, a window inside one, or all parts of a split
+/// set as one stream (task 0448).
+fn open_archive_input(
+    archive_path: &Path,
+    window: Option<ByteWindow>,
+) -> Result<ArchiveInput, VfsError> {
+    if window.is_none()
+        && let Some(set) = volume_set(archive_path)?
+    {
+        return set.reader().map(ArchiveInput::Volumes);
+    }
+    let file = File::open(archive_path).map_err(|error| io_error(error, archive_path))?;
+    Ok(match window {
+        Some(window) => ArchiveInput::Window(WindowReader {
+            file,
+            window,
+            position: 0,
+        }),
+        None => ArchiveInput::File(file),
+    })
+}
+
+/// The volume set `archive_path` opens, if it is the entry point of one. A later part of a set
+/// is not enterable and reports the part to open instead.
+fn volume_set(archive_path: &Path) -> Result<Option<VolumeSet>, VfsError> {
+    match classify(archive_path)? {
+        Volumes::Single => Ok(None),
+        Volumes::Set(set) => Ok(Some(set)),
+        Volumes::Member { first } => Err(VfsError::Io {
+            message: format!(
+                "open the first part of this multi-volume archive: {}",
+                first.display()
+            ),
+        }),
     }
 }
 
 fn open_zip_archive(
     archive_path: &Path,
     window: Option<ByteWindow>,
-) -> Result<zip::ZipArchive<ZipInput>, VfsError> {
-    let file = File::open(archive_path).map_err(|error| io_error(error, archive_path))?;
-    let input = match window {
-        Some(window) => ZipInput::Window(WindowReader {
-            file,
-            window,
-            position: 0,
-        }),
-        None => ZipInput::File(file),
-    };
-    zip::ZipArchive::new(input).map_err(zip_error)
+) -> Result<zip::ZipArchive<ArchiveInput>, VfsError> {
+    zip::ZipArchive::new(open_archive_input(archive_path, window)?).map_err(zip_error)
 }
 
 /// Format of a whole archive file, or `Zip` for a [`ByteWindow`] (only ZIPs are read in place).
@@ -1532,6 +1643,10 @@ fn stored_zip_source(
     window: Option<ByteWindow>,
     inner: &str,
 ) -> Result<Option<RangeSource>, VfsError> {
+    if window.is_none() && volume_set(archive_path)?.is_some() {
+        // Entry bytes may straddle parts, so there is no single file to read them from.
+        return Ok(None);
+    }
     let mut archive = open_zip_archive(archive_path, window)?;
     let index = archive
         .index_for_name(inner)
@@ -1912,12 +2027,39 @@ fn zip_entry_archive_info(
     Ok(None)
 }
 
-fn open_rar(archive_path: &Path, password: Option<&str>) -> Result<rars::Archive, VfsError> {
-    rars::ArchiveReader::read_path_with_options(
-        archive_path,
-        rars::ArchiveReadOptions::with_optional_password(password.map(str::as_bytes)),
-    )
-    .map_err(rar_error)
+/// Opens a RAR archive, or every volume of a multi-volume set in order (task 0448).
+fn open_rar(archive_path: &Path, password: Option<&str>) -> Result<Vec<rars::Archive>, VfsError> {
+    let paths = match volume_set(archive_path)? {
+        Some(set) if set.kind() == VolumeKind::Rar => set.parts().to_vec(),
+        _ => vec![archive_path.to_path_buf()],
+    };
+    paths
+        .iter()
+        .map(|path| {
+            rars::ArchiveReader::read_path_with_options(
+                path,
+                rars::ArchiveReadOptions::with_optional_password(password.map(str::as_bytes)),
+            )
+            .map_err(rar_error)
+        })
+        .collect()
+}
+
+/// The logical members of opened RAR volumes (members split across volumes appear once).
+fn rar_members(archives: &[rars::Archive]) -> Result<Vec<rars::ArchiveMember>, VfsError> {
+    rars::volume_members(archives).map_err(rar_error)
+}
+
+/// Opens the 7z archive at `archive_path`, which may be a split set.
+fn open_seven_zip(
+    archive_path: &Path,
+    password: Option<&str>,
+) -> Result<sevenz_rust2::Archive, VfsError> {
+    let password = password
+        .map(sevenz_rust2::Password::from)
+        .unwrap_or_else(sevenz_rust2::Password::empty);
+    let mut input = open_archive_input(archive_path, None)?;
+    sevenz_rust2::Archive::read(&mut input, &password).map_err(seven_zip_error)
 }
 
 fn list_rar(
@@ -1925,14 +2067,14 @@ fn list_rar(
     requested: &str,
     password: Option<&str>,
 ) -> Result<Vec<RawEntry>, VfsError> {
-    let archive = open_rar(archive_path, password)?;
+    let archives = open_rar(archive_path, password)?;
     let prefix = if requested.is_empty() {
         String::new()
     } else {
         format!("{requested}/")
     };
     let mut children: HashMap<String, RawEntry> = HashMap::new();
-    for member in archive.members() {
+    for member in rar_members(&archives)? {
         let name = std::str::from_utf8(member.meta.name_bytes()).map_err(|_| VfsError::Io {
             message: "RAR entry name is not valid UTF-8".into(),
         })?;
@@ -1994,6 +2136,14 @@ enum TarCompression {
 }
 
 fn detect_format(archive_path: &Path) -> Result<ArchiveFormat, VfsError> {
+    // The last disk of a spanned ZIP starts mid-entry, so its own bytes carry no signature.
+    if let Ok(Volumes::Set(set)) = classify(archive_path) {
+        match set.kind() {
+            VolumeKind::SpannedZip => return Ok(ArchiveFormat::Zip),
+            VolumeKind::Rar => return Ok(ArchiveFormat::Rar),
+            VolumeKind::Bytes => {}
+        }
+    }
     let mut file = File::open(archive_path).map_err(|error| io_error(error, archive_path))?;
     let mut magic = [0_u8; 512];
     let count = file
@@ -2057,11 +2207,7 @@ fn summary_metadata_for_path(
             ("zip", Some(packed))
         }
         ArchiveFormat::SevenZip => {
-            let password = password
-                .map(sevenz_rust2::Password::from)
-                .unwrap_or_else(sevenz_rust2::Password::empty);
-            let archive = sevenz_rust2::Archive::open_with_password(archive_path, &password)
-                .map_err(seven_zip_error)?;
+            let archive = open_seven_zip(archive_path, password)?;
             let packed = archive
                 .files
                 .iter()
@@ -2072,9 +2218,9 @@ fn summary_metadata_for_path(
             ("7z", Some(packed))
         }
         ArchiveFormat::Rar => {
-            let archive = open_rar(archive_path, password)?;
-            let packed = archive
-                .members()
+            let archives = open_rar(archive_path, password)?;
+            let packed = rar_members(&archives)?
+                .iter()
                 .filter(|member| !member.meta.is_directory)
                 .fold(0_u64, |total, member| {
                     total.saturating_add(member.meta.packed_size)
@@ -2097,14 +2243,7 @@ fn summary_metadata_for_path(
                 TarCompression::Xz => "tar.xz",
                 TarCompression::None => unreachable!("plain tar handled above"),
             };
-            (
-                label,
-                Some(
-                    std::fs::metadata(archive_path)
-                        .map_err(|error| io_error(error, archive_path))?
-                        .len(),
-                ),
-            )
+            (label, Some(archive_size(archive_path)?))
         }
     };
     Ok(ArchiveSummaryMetadata {
@@ -2113,11 +2252,31 @@ fn summary_metadata_for_path(
     })
 }
 
+/// A single-file ZIP: the only kind rewritten in place. Split and spanned sets stay read-only.
+fn is_editable_zip(archive_path: &Path) -> Result<bool, VfsError> {
+    Ok(detect_format(archive_path)? == ArchiveFormat::Zip
+        && matches!(classify(archive_path), Ok(Volumes::Single)))
+}
+
+/// Size of the archive on disk: the file, or every part of a volume set.
+fn archive_size(archive_path: &Path) -> Result<u64, VfsError> {
+    let files = match volume_set(archive_path)? {
+        Some(set) => set.parts().to_vec(),
+        None => vec![archive_path.to_path_buf()],
+    };
+    files.iter().try_fold(0_u64, |total, file| {
+        let length = std::fs::metadata(file)
+            .map_err(|error| io_error(error, file))?
+            .len();
+        Ok(total.saturating_add(length))
+    })
+}
+
 fn require_zip_mutation(
     archive_path: &Path,
     capability: ProviderCapabilities,
 ) -> Result<(), VfsError> {
-    if detect_format(archive_path)? == ArchiveFormat::Zip {
+    if is_editable_zip(archive_path)? {
         Ok(())
     } else {
         unsupported(capability)
@@ -2177,7 +2336,8 @@ fn list_gzip(archive_path: &Path, requested: &str) -> Result<Vec<RawEntry>, VfsE
 }
 
 fn tar_reader(archive_path: &Path, compression: TarCompression) -> Result<Box<dyn Read>, VfsError> {
-    let file = File::open(archive_path).map_err(|error| io_error(error, archive_path))?;
+    // A split tar (`.tar.gz.001`, ...) reads through the concatenated parts.
+    let file = open_archive_input(archive_path, None)?;
     Ok(match compression {
         TarCompression::None => Box::new(file),
         TarCompression::Gzip => Box::new(flate2::read::GzDecoder::new(file)),
@@ -2235,11 +2395,7 @@ fn list_seven_zip(
     requested: &str,
     password: Option<&str>,
 ) -> Result<Vec<RawEntry>, VfsError> {
-    let password = password
-        .map(sevenz_rust2::Password::from)
-        .unwrap_or_else(sevenz_rust2::Password::empty);
-    let archive = sevenz_rust2::Archive::open_with_password(archive_path, &password)
-        .map_err(seven_zip_error)?;
+    let archive = open_seven_zip(archive_path, password)?;
     let entries = archive
         .files
         .iter()
@@ -2314,18 +2470,29 @@ fn read_archive_entry(
             let password = password
                 .map(sevenz_rust2::Password::from)
                 .unwrap_or_else(sevenz_rust2::Password::empty);
-            let mut reader = sevenz_rust2::ArchiveReader::open(archive_path, password)
-                .map_err(seven_zip_error)?;
-            let entry = reader
-                .archive()
+            let mut reader =
+                sevenz_rust2::ArchiveReader::new(open_archive_input(archive_path, None)?, password)
+                    .map_err(seven_zip_error)?;
+            let archive = reader.archive();
+            let index = archive
                 .files
                 .iter()
-                .find(|entry| entry.name == inner)
+                .position(|entry| entry.name == inner)
                 .ok_or_else(|| VfsError::NotFound {
                     location: inner.to_owned(),
                 })?;
+            let entry = &archive.files[index];
             check_limits(entry.size, entry.compressed_size, limits)?;
-            reader.read_file(inner).map_err(seven_zip_error)
+            let encrypted = archive.is_file_encrypted(index);
+            reader.read_file(inner).map_err(|error| {
+                // AES-CBC has no key check: a wrong password decrypts to noise, which the
+                // decompressor or the CRC then rejects. Only encrypted names are checked on open.
+                if encrypted && !matches!(error, sevenz_rust2::Error::PasswordRequired) {
+                    VfsError::InvalidCredential
+                } else {
+                    seven_zip_error(error)
+                }
+            })
         }
         ArchiveFormat::Gzip => read_gzip_entry(archive_path, inner, limits),
         ArchiveFormat::Tar(compression) => read_tar_entry(archive_path, inner, limits, compression),
@@ -2356,9 +2523,9 @@ fn read_rar_entry(
     limits: ArchiveLimits,
     password: Option<&str>,
 ) -> Result<Vec<u8>, VfsError> {
-    let archive = open_rar(archive_path, password)?;
+    let archives = open_rar(archive_path, password)?;
     let mut found = false;
-    for member in archive.members() {
+    for member in rar_members(&archives)? {
         let name = std::str::from_utf8(member.meta.name_bytes()).map_err(|_| VfsError::Io {
             message: "RAR entry name is not valid UTF-8".into(),
         })?;
@@ -2382,7 +2549,7 @@ fn read_rar_entry(
     let output = Arc::new(Mutex::new(Vec::new()));
     let selected = output.clone();
     let mut selected_complete = false;
-    let result = archive.extract_to(password.map(str::as_bytes), |meta| {
+    let result = rars::extract_volumes_to(&archives, password.map(str::as_bytes), |meta| {
         if selected_complete {
             return Err(rars::Error::Cancelled);
         }
@@ -2782,6 +2949,8 @@ fn paginate(
                 icon_key: None,
                 metadata_revision: 0,
                 git_status: None,
+                availability: None,
+                cloud_provider: None,
             })
         })
         .collect::<Result<_, VfsError>>()?;

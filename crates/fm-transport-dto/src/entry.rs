@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use fm_domain::{
-    ArchiveInfo, EntryId, EntryKind, EntryMetadata, EntrySummary, GitFileStatus, ImageDimensions,
-    MediaMetadata, OwnershipInfo, PermissionsInfo,
+    ArchiveInfo, CloudProvider, EntryAvailability, EntryId, EntryKind, EntryMetadata, EntrySummary,
+    GitFileStatus, ImageDimensions, MediaMetadata, OwnershipInfo, PermissionsInfo,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -42,6 +42,70 @@ impl From<EntryKindDto> for EntryKind {
             EntryKindDto::File => Self::File,
             EntryKindDto::Directory => Self::Directory,
             EntryKindDto::Symlink => Self::Symlink,
+        }
+    }
+}
+
+/// The cloud service that owns an entry (task 0164, phase 4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum CloudProviderDto {
+    /// iCloud Drive.
+    ICloud,
+    /// Microsoft OneDrive.
+    OneDrive,
+}
+
+impl From<CloudProvider> for CloudProviderDto {
+    fn from(provider: CloudProvider) -> Self {
+        match provider {
+            CloudProvider::ICloud => Self::ICloud,
+            CloudProvider::OneDrive => Self::OneDrive,
+        }
+    }
+}
+
+impl From<CloudProviderDto> for CloudProvider {
+    fn from(provider: CloudProviderDto) -> Self {
+        match provider {
+            CloudProviderDto::ICloud => Self::ICloud,
+            CloudProviderDto::OneDrive => Self::OneDrive,
+        }
+    }
+}
+
+/// Cloud availability of an entry (task 0164).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum EntryAvailabilityDto {
+    /// The content is stored on this device.
+    Local,
+    /// The entry is a cloud placeholder; its content is not on this device.
+    OnlineOnly,
+    /// An iCloud Drive file whose content is on this device, so its local copy can be freed.
+    LocalEvictable,
+    /// An iCloud Drive placeholder whose content is being downloaded right now.
+    Downloading,
+}
+
+impl From<EntryAvailability> for EntryAvailabilityDto {
+    fn from(availability: EntryAvailability) -> Self {
+        match availability {
+            EntryAvailability::Local => Self::Local,
+            EntryAvailability::OnlineOnly => Self::OnlineOnly,
+            EntryAvailability::LocalEvictable => Self::LocalEvictable,
+            EntryAvailability::Downloading => Self::Downloading,
+        }
+    }
+}
+
+impl From<EntryAvailabilityDto> for EntryAvailability {
+    fn from(availability: EntryAvailabilityDto) -> Self {
+        match availability {
+            EntryAvailabilityDto::Local => Self::Local,
+            EntryAvailabilityDto::OnlineOnly => Self::OnlineOnly,
+            EntryAvailabilityDto::LocalEvictable => Self::LocalEvictable,
+            EntryAvailabilityDto::Downloading => Self::Downloading,
         }
     }
 }
@@ -134,6 +198,10 @@ pub struct EntrySummaryDto {
     /// Git working-tree status, when this entry sits inside a local git
     /// working tree (task 0135).
     pub git_status: Option<GitFileStatusDto>,
+    /// Cloud availability (task 0164), when the provider reports it without hydrating content.
+    pub availability: Option<EntryAvailabilityDto>,
+    /// The cloud service whose sync root holds the entry (task 0164, phase 4).
+    pub cloud_provider: Option<CloudProviderDto>,
 }
 
 impl From<EntrySummary> for EntrySummaryDto {
@@ -153,6 +221,8 @@ impl From<EntrySummary> for EntrySummaryDto {
             icon_key: entry.icon_key,
             metadata_revision: entry.metadata_revision,
             git_status: entry.git_status.map(Into::into),
+            availability: entry.availability.map(Into::into),
+            cloud_provider: entry.cloud_provider.map(Into::into),
         }
     }
 }
@@ -174,8 +244,31 @@ impl From<EntrySummaryDto> for EntrySummary {
             icon_key: dto.icon_key,
             metadata_revision: dto.metadata_revision,
             git_status: dto.git_status.map(Into::into),
+            availability: dto.availability.map(Into::into),
+            cloud_provider: dto.cloud_provider.map(Into::into),
         }
     }
+}
+
+/// Request naming one cloud placeholder entry, for download or free-space (task 0164).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct EntryLocationRequestDto {
+    /// The file to act on.
+    pub location: LocationDto,
+}
+
+/// What a download request did for its entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum HydrationOutcomeDto {
+    /// The entry was online-only; reading it downloaded `bytes` bytes.
+    Downloaded {
+        /// Bytes read from the provider.
+        bytes: u64,
+    },
+    /// The entry's content was already on this device; nothing was read.
+    AlreadyLocal,
 }
 
 /// Filesystem permission information for an entry.
@@ -420,6 +513,8 @@ mod tests {
             icon_key: Some("pdf".to_owned()),
             metadata_revision: 0,
             git_status: Some(GitFileStatusDto::Modified),
+            availability: None,
+            cloud_provider: None,
         }
     }
 
@@ -479,11 +574,71 @@ mod tests {
             icon_key: Some("pdf".to_owned()),
             metadata_revision: 0,
             git_status: Some(GitFileStatus::Staged),
+            availability: Some(EntryAvailability::OnlineOnly),
+            cloud_provider: Some(CloudProvider::OneDrive),
         };
 
         let dto: EntrySummaryDto = entry.clone().into();
         let round_tripped: EntrySummary = dto.into();
         assert_eq!(entry, round_tripped);
+    }
+
+    #[test]
+    fn cloud_provider_is_serialized_as_a_camel_case_string_and_round_trips() {
+        let json = serde_json::to_value(CloudProviderDto::from(CloudProvider::OneDrive))
+            .expect("serialize");
+        assert_eq!(json, "oneDrive");
+        assert_eq!(
+            CloudProvider::from(CloudProviderDto::ICloud),
+            CloudProvider::ICloud
+        );
+    }
+
+    #[test]
+    fn entry_availability_is_serialized_as_a_camel_case_string_or_null() {
+        let mut dto: EntrySummaryDto = EntrySummary {
+            id: EntryId::new(),
+            location: Location::new(ProviderId::new("local"), "file:///Users/erik/a.pdf"),
+            name: "a.pdf".to_owned(),
+            kind: EntryKind::File,
+            size: Some(1),
+            modified_at: None,
+            created_at: None,
+            hidden: false,
+            read_only: false,
+            extension: Some("pdf".to_owned()),
+            mime_type: None,
+            icon_key: None,
+            metadata_revision: 0,
+            git_status: None,
+            availability: Some(EntryAvailability::OnlineOnly),
+            cloud_provider: None,
+        }
+        .into();
+        let json = serde_json::to_value(&dto).expect("serialize dto");
+        assert_eq!(json["availability"], "onlineOnly");
+
+        dto.availability = Some(EntryAvailabilityDto::Local);
+        assert_eq!(
+            serde_json::to_value(&dto).expect("serialize dto")["availability"],
+            "local"
+        );
+
+        dto.availability = None;
+        assert!(serde_json::to_value(&dto).expect("serialize dto")["availability"].is_null());
+    }
+
+    #[test]
+    fn hydration_outcome_is_tagged_by_status() {
+        let downloaded = HydrationOutcomeDto::Downloaded { bytes: 5 };
+        assert_eq!(
+            serde_json::to_value(downloaded).expect("serialize outcome"),
+            serde_json::json!({ "status": "downloaded", "bytes": 5 })
+        );
+        assert_eq!(
+            serde_json::to_value(HydrationOutcomeDto::AlreadyLocal).expect("serialize outcome"),
+            serde_json::json!({ "status": "alreadyLocal" })
+        );
     }
 
     #[test]

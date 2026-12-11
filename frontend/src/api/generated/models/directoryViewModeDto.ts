@@ -12,4 +12,5 @@ export type DirectoryViewModeDto = typeof DirectoryViewModeDto[keyof typeof Dire
 export const DirectoryViewModeDto = {
   table: 'table',
   grid: 'grid',
+  photos: 'photos',
 } as const;

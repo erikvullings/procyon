@@ -2,6 +2,8 @@
 
 #[cfg(test)]
 pub(crate) mod appendable_test_provider;
+#[cfg(test)]
+pub(crate) mod cloud_placeholder_test_provider;
 pub(crate) mod directory;
 pub(crate) mod disk_usage;
 pub(crate) mod disk_usage_cleanup;
@@ -15,6 +17,7 @@ pub(crate) mod folder_size;
 pub(crate) mod folder_views;
 pub(crate) mod git_repository;
 pub(crate) mod git_sync;
+pub(crate) mod hydration;
 pub(crate) mod job_registry;
 pub(crate) mod link_doctor;
 pub(crate) mod link_extract;

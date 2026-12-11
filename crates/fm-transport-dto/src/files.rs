@@ -533,6 +533,10 @@ pub struct CalculateFolderSizeResponseDto {
     pub total_bytes: u64,
     /// Number of files (and symlinks) counted.
     pub file_count: u64,
+    /// The part of `total_bytes` whose content is on this device. Cloud placeholders that are not
+    /// downloaded contribute nothing; a local file contributes its full logical size, which can
+    /// differ slightly from its allocated blocks (task 0164, phase 5).
+    pub on_device_bytes: u64,
 }
 
 /// Requests an archive's recursively computed summary for the F3 viewer (task 0141).
@@ -849,10 +853,12 @@ mod tests {
         let response = CalculateFolderSizeResponseDto {
             total_bytes: 104_857_600,
             file_count: 42,
+            on_device_bytes: 1_048_576,
         };
         let json = serde_json::to_string(&response).expect("serialization must succeed");
         assert!(json.contains("\"totalBytes\""));
         assert!(json.contains("\"fileCount\""));
+        assert!(json.contains("\"onDeviceBytes\""));
         let parsed: CalculateFolderSizeResponseDto =
             serde_json::from_str(&json).expect("deserialization must succeed");
         assert_eq!(response, parsed);

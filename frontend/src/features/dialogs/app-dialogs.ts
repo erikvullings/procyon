@@ -18,6 +18,9 @@ import type {
   Settings,
   TabId,
 } from '../../models';
+import { DownloadConfirmDialog } from '../actions/download-confirm-dialog';
+import { downloadAndReload } from '../actions/download-now';
+import { DownloadProgressDialog } from '../actions/download-progress-dialog';
 import { ConnectionsManager } from '../connections/connection-editor';
 import {
   acceptSshHostKey as acceptSshHostKeyRequest,
@@ -135,6 +138,8 @@ export interface AppDialogsContext {
   /** Applies the user's answer to the pending "save changes to the nested archive" prompt. */
   resolveArchiveEditPrompt(choice: 'save' | 'discard' | 'later'): void;
   openColorTagsDialog(entries: readonly EntrySummary[]): void;
+  /** Reloads a pane's listing, e.g. so availability badges follow a download (task 0164). */
+  reloadPane(paneId: PaneId): Promise<unknown>;
   toggleColorTag(tagId: string): Promise<void>;
   createColorTag(name: string, color: import('../../models/file-tags').TagColor): Promise<void>;
   updateColorTag(
@@ -765,6 +770,34 @@ export function renderAppDialogs(
             toast({ html: error instanceof Error ? error.message : t('action', 'unableToRun') }),
           );
       },
+    }),
+    m(DownloadConfirmDialog, {
+      open: ds.downloadConfirmDialog !== undefined,
+      count: ds.downloadConfirmDialog?.placeholders.length ?? 0,
+      totalBytes: ds.downloadConfirmDialog?.totalBytes ?? 0,
+      onCancel: () => dialogs.cancelDownloadConfirmDialog(),
+      onConfirm: () => {
+        const request = ds.downloadConfirmDialog;
+        dialogs.cancelDownloadConfirmDialog();
+        if (request === undefined) return;
+        const controller = dialogs.startDownloadProgress(request.placeholders.length);
+        downloadAndReload(client, { load: ctx.reloadPane }, request.paneId, request.placeholders, {
+          signal: controller.signal,
+          onProgress: (completed) => dialogs.reportDownloadProgress(completed),
+        })
+          .catch((error: unknown) => {
+            // A cancelled run is not an error: it stops quietly after the current file.
+            if (controller.signal.aborted) return;
+            toast({ html: error instanceof Error ? error.message : t('action', 'unableToRun') });
+          })
+          .finally(() => dialogs.finishDownloadProgress());
+      },
+    }),
+    m(DownloadProgressDialog, {
+      open: ds.downloadProgressDialog !== undefined,
+      completed: ds.downloadProgressDialog?.completed ?? 0,
+      count: ds.downloadProgressDialog?.count ?? 0,
+      onCancel: () => ds.downloadProgressDialog?.controller.abort(),
     }),
     m(SpotlightCommentDialog, {
       open: ds.spotlightCommentDialog !== undefined,

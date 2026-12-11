@@ -7,6 +7,7 @@ import type { DirectoryViewModeDto } from './directoryViewModeDto.ts';
 import type { FolderThumbnailStyleDto } from './folderThumbnailStyleDto.ts';
 import type { IconSizeDto } from './iconSizeDto.ts';
 import type { PersistedFilterDto } from './persistedFilterDto.ts';
+import type { PhotosViewSettingsDto } from './photosViewSettingsDto.ts';
 import type { SortDescriptorDto } from './sortDescriptorDto.ts';
 
 /**
@@ -22,6 +23,8 @@ export interface DirectoryViewConfigurationDto {
   foldersFirst: boolean;
   /** Grid tile size, used only when `view_mode` is `grid` (task 0134). */
   iconSize?: IconSizeDto;
+  /** Row height and non-picture toggle of the Photos view (task 0450). */
+  photos?: PhotosViewSettingsDto;
   quickFilter?: PersistedFilterDto | null;
   /** Whether hidden entries are shown. */
   showHidden: boolean;

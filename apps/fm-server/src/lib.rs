@@ -205,6 +205,9 @@ fn api_router() -> OpenApiRouter<AppState> {
             routes::attributes::preview_attribute_change
         ))
         .routes(utoipa_axum::routes!(routes::split::inspect_split_set))
+        .routes(utoipa_axum::routes!(routes::hydration::download_entry))
+        .routes(utoipa_axum::routes!(routes::hydration::free_local_space))
+        .routes(utoipa_axum::routes!(routes::hydration::keep_downloaded))
         .routes(utoipa_axum::routes!(routes::files::read_image_gps))
         .routes(utoipa_axum::routes!(routes::files::read_image_summaries))
         .routes(utoipa_axum::routes!(routes::files::read_geo_file))

@@ -8,6 +8,7 @@ import {
   registerPointerFileDropTarget,
 } from '../drag-drop/pointer-file-drag';
 import type { ActiveSourceState } from '../operations/operation-state';
+import { isParentEntry } from '../panes/parent-entry';
 import {
   activeSourceLabel,
   type CursorClickModifiers,
@@ -34,6 +35,19 @@ import {
   type TimelineAxis,
   type TimelineGranularity,
 } from './photo-grouping';
+import {
+  aspectRatioOf,
+  clampRowHeight,
+  isPhotoEntry,
+  justifyRows,
+  MAX_ROW_HEIGHT,
+  MIN_ROW_HEIGHT,
+  type PhotosRowsRef,
+  type PhotosViewState,
+  ROW_HEIGHT_STEP,
+  scrollTopToReveal,
+  visibleRows,
+} from './photos-layout';
 import type { GridPictureInfo } from './picture-info';
 import { pictureTooltip } from './picture-tooltip';
 import type { ThumbnailLoader, ThumbnailSize, ThumbnailViewport } from './thumbnail-loader';
@@ -47,6 +61,10 @@ const DEFAULT_VIEWPORT_HEIGHT = 300;
 const DEFAULT_VIEWPORT_WIDTH = 300;
 const DEFAULT_OVERSCAN = 1;
 const DAY_HEADER_HEIGHT = 40;
+/** Space between pictures and around the Photos view's rows. */
+const PHOTO_GAP = 4;
+/** Most picture sizes remembered for layout; a larger folder just starts learning them again. */
+const MAX_REMEMBERED_SIZES = 50_000;
 
 /** Icon/grid-view mode a pane can be switched to (task 0134). Reuses
  * {@link ThumbnailSize} directly since a tile's on-disk thumbnail size and
@@ -55,6 +73,14 @@ export type GridIconSize = ThumbnailSize;
 
 /** How a folder tile shows the cover art found inside the folder (task 0346). */
 export type FolderThumbnailStyle = 'off' | 'plain' | 'cdCase';
+
+/** The justified Photos layout of a grid (task 0450): rows of pictures at their own aspect ratios. */
+export interface DirectoryGridPhotos extends PhotosViewState {
+  /** The person changed the row height or the non-picture toggle; the host keeps the choice per tab. */
+  readonly onChange: (next: PhotosViewState) => void;
+  /** Receives the laid-out rows after every render, for row-aware keyboard navigation. */
+  readonly rowsRef?: PhotosRowsRef;
+}
 
 /** Rendering inputs, mirroring `DirectoryTableAttrs` (task 0024) closely
  * enough that a pane can swap between the two views with the same callback
@@ -79,6 +105,9 @@ export interface DirectoryGridAttrs {
    * each entry's `modifiedAt`. Only the entries already loaded into `source` can be grouped -
    * exactly like the plain grid, an unloaded tail triggers `onEndReached` rather than guessing. */
   readonly photoMode?: boolean;
+  /** Justified Photos view (task 0450): images and videos in rows at their own aspect ratios,
+   * everything else hidden (with a count and a toggle). Supersedes `photoMode` and `iconSize`. */
+  readonly photos?: DirectoryGridPhotos;
   /** How coarsely photo mode groups (task 0313); `day` when unset. */
   readonly timelineGranularity?: TimelineGranularity;
   /** Which date places an entry on the timeline (task 0313); `modified` when unset. */
@@ -116,8 +145,25 @@ function tileDimensions(element: HTMLElement | undefined): { width: number; heig
   };
 }
 
-function thumbnailImage(src: string): m.Vnode {
-  return m('img.fm-grid-thumbnail', { src, alt: '', 'aria-hidden': 'true' });
+function thumbnailImage(src: string, onload?: (image: HTMLImageElement) => void): m.Vnode {
+  return m('img.fm-grid-thumbnail', {
+    src,
+    alt: '',
+    'aria-hidden': 'true',
+    ...(onload === undefined
+      ? {}
+      : { onload: (event: Event) => onload(event.currentTarget as HTMLImageElement) }),
+  });
+}
+
+/** How a tile is drawn in the Photos view: no caption, and the thumbnail reports its real size. */
+interface PhotoTile {
+  readonly onImageLoad: (image: HTMLImageElement) => void;
+}
+
+/** Thumbnails at least as large as the row's pictures (task 0450). */
+function photoThumbnailSize(rowHeight: number): GridIconSize {
+  return rowHeight > 160 ? 'large' : 'medium';
 }
 
 function stateView(attrs: DirectoryGridAttrs): m.Children | undefined {
@@ -171,6 +217,13 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
   let calendarMonth: string | undefined;
   /** Capture times read so far by file version, `null` when a file has none (axis `taken`). */
   const takenByKey = new Map<string, string | null>();
+  /** Real picture sizes learned from summaries and thumbnails, by file version, for the Photos layout. */
+  const knownSizes = new Map<string, { width: number; height: number }>();
+  /** Photos view: the cursor the view last scrolled to, so it follows the keyboard but not the wheel. */
+  let revealedCursorIndex: number | undefined;
+  let photosOthersCount = 0;
+  /** Row height while the slider is being dragged; committed (and persisted) on release. */
+  let draftRowHeight: number | undefined;
   let currentAttrs: DirectoryGridAttrs | undefined;
   let unregisterPointerDropTarget: (() => void) | undefined;
   let scrollTop = 0;
@@ -188,6 +241,7 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
     entry: EntrySummary,
     x: number,
     y: number,
+    photo?: PhotoTile,
   ): m.Children {
     const cursor = index === attrs.cursorIndex;
     const selected = attrs.selectedEntryIds?.has(entry.id) ?? false;
@@ -218,6 +272,7 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
       '.fm-grid-tile',
       {
         key: entry.id,
+        title: photo === undefined ? undefined : entry.name,
         role: 'gridcell',
         'aria-selected': selected ? 'true' : 'false',
         'data-entry-index': index,
@@ -278,6 +333,7 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
           attrs.contextTargetEntryId === entry.id ? 'fm-context-target-tile' : '',
           attrs.cutEntryIds?.has(entry.id) === true ? 'fm-cut-entry' : '',
           activeSource !== undefined ? 'fm-active-source' : '',
+          photo === undefined ? '' : 'fm-photo-tile',
         ].join(' '),
         style: {
           transform: `translate(${x}px, ${y}px)`,
@@ -289,7 +345,7 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
         thumbnailDataUri !== undefined
           ? cdCase
             ? m('.fm-cd-case', thumbnailImage(thumbnailDataUri))
-            : thumbnailImage(thumbnailDataUri)
+            : thumbnailImage(thumbnailDataUri, photo === undefined ? undefined : photo.onImageLoad)
           : nativeIconDataUri === undefined
             ? entryIcon(entry, { className: 'fm-grid-icon', size: 32 })
             : m('img.fm-grid-icon.fm-native-grid-icon', {
@@ -297,13 +353,15 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
                 alt: '',
                 'aria-hidden': 'true',
               }),
-        m('span.fm-grid-tile-name', [
-          entry.name,
-          activeSource === undefined
-            ? undefined
-            : m('span.fm-source-state', ` · ${activeSourceLabel(activeSource)}`),
-        ]),
-        captionFields.length === 0
+        photo === undefined
+          ? m('span.fm-grid-tile-name', [
+              entry.name,
+              activeSource === undefined
+                ? undefined
+                : m('span.fm-source-state', ` · ${activeSourceLabel(activeSource)}`),
+            ])
+          : undefined,
+        captionFields.length === 0 || photo !== undefined
           ? undefined
           : m(
               '.fm-grid-tile-captions',
@@ -335,6 +393,67 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
       takenByKey.set(key, taken);
       return taken;
     };
+  }
+
+  /** Remembers a picture's size for the Photos layout; true when that changes what is known. */
+  function rememberSize(entry: EntrySummary, width: number, height: number): boolean {
+    if (!(width > 0) || !(height > 0)) return false;
+    const key = summaryKey(entry);
+    const known = knownSizes.get(key);
+    if (known?.width === width && known.height === height) return false;
+    if (knownSizes.size >= MAX_REMEMBERED_SIZES) knownSizes.clear();
+    knownSizes.set(key, { width, height });
+    return true;
+  }
+
+  /** Photos view toolbar (task 0450): row height, and the count of hidden non-picture files. */
+  function photosBar(photos: DirectoryGridPhotos, othersCount: number): m.Children {
+    return m('.fm-photos-bar', { role: 'toolbar', 'aria-label': t('photos', 'toolbar') }, [
+      m('label.fm-photos-row-height', [
+        m('span', t('photos', 'rowHeight')),
+        m('input', {
+          type: 'range',
+          min: MIN_ROW_HEIGHT,
+          max: MAX_ROW_HEIGHT,
+          step: ROW_HEIGHT_STEP,
+          value: draftRowHeight ?? photos.rowHeight,
+          oninput: (event: Event) => {
+            draftRowHeight = clampRowHeight(
+              Number((event.currentTarget as HTMLInputElement).value),
+            );
+          },
+          onchange: (event: Event) => {
+            draftRowHeight = undefined;
+            photos.onChange({
+              rowHeight: clampRowHeight(Number((event.currentTarget as HTMLInputElement).value)),
+              showOthers: photos.showOthers,
+            });
+          },
+        }),
+      ]),
+      othersCount === 0
+        ? undefined
+        : m('.fm-photos-others', [
+            m(
+              'span',
+              { role: 'status' },
+              t('photos', photos.showOthers ? 'othersShown' : 'othersHidden', othersCount),
+            ),
+            m(
+              'button.fm-photos-others-toggle',
+              {
+                type: 'button',
+                'aria-pressed': String(photos.showOthers),
+                onclick: () =>
+                  photos.onChange({
+                    rowHeight: clampRowHeight(photos.rowHeight),
+                    showOthers: !photos.showOthers,
+                  }),
+              },
+              t('photos', photos.showOthers ? 'hideOthers' : 'showOthers'),
+            ),
+          ]),
+    ]);
   }
 
   /** The bucket the top of the view is in: the last one that starts at or above it. */
@@ -513,7 +632,111 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
       let sawUnloadedEntry = false;
       let contentHeight = 0;
 
-      if (attrs.photoMode === true) {
+      const photos = attrs.photos;
+      if (photos !== undefined) {
+        const rowHeight = clampRowHeight(draftRowHeight ?? photos.rowHeight);
+        const shown: { index: number; entry: EntrySummary }[] = [];
+        photosOthersCount = 0;
+        if (source !== undefined && state === undefined) {
+          for (let index = 0; index < entryCount; index += 1) {
+            const entry = source.entryAt(index);
+            if (entry === undefined) {
+              sawUnloadedEntry = true;
+              break;
+            }
+            if (isParentEntry(entry.id)) continue;
+            if (!isPhotoEntry(entry)) {
+              photosOthersCount += 1;
+              if (!photos.showOthers) continue;
+            }
+            shown.push({ index, entry });
+          }
+        }
+        const layout = justifyRows(
+          shown.map(({ entry }) => {
+            if (!isPhotoEntry(entry)) return 1;
+            const known = knownSizes.get(summaryKey(entry));
+            return aspectRatioOf(known?.width, known?.height);
+          }),
+          {
+            width: Math.max(1, viewportWidth - 2 * PHOTO_GAP),
+            targetHeight: rowHeight,
+            gap: PHOTO_GAP,
+          },
+        );
+        if (attrs.cursorIndex !== revealedCursorIndex) {
+          revealedCursorIndex = attrs.cursorIndex;
+          const position = shown.findIndex(({ index }) => index === attrs.cursorIndex);
+          const row = position < 0 ? undefined : layout.rowOfItem[position];
+          const target =
+            row === undefined
+              ? undefined
+              : scrollTopToReveal(layout, row, scrollTop, viewportHeight);
+          if (target !== undefined && element !== undefined) {
+            element.scrollTop = target;
+            scrollTop = target;
+          }
+        }
+        contentHeight = layout.totalHeight + 2 * PHOTO_GAP;
+        if (photos.rowsRef !== undefined) {
+          photos.rowsRef.rows = layout.rows.map((row) =>
+            row.items.flatMap((item) => {
+              const shownEntry = shown[item.index];
+              return shownEntry === undefined
+                ? []
+                : [{ index: shownEntry.index, center: item.left + item.width / 2 }];
+            }),
+          );
+          photos.rowsRef.pageRows = Math.max(
+            1,
+            Math.floor(viewportHeight / (rowHeight + PHOTO_GAP)),
+          );
+        }
+        const range = visibleRows(
+          layout,
+          scrollTop,
+          viewportHeight,
+          (attrs.overscan ?? DEFAULT_OVERSCAN) * rowHeight,
+        );
+        const thumbnailSize = photoThumbnailSize(rowHeight);
+        let learnedSize = false;
+        for (let rowIndex = range.start; rowIndex < range.end; rowIndex += 1) {
+          const row = layout.rows[rowIndex];
+          if (row === undefined) continue;
+          for (const item of row.items) {
+            const shownEntry = shown[item.index];
+            if (shownEntry === undefined) continue;
+            const { index, entry } = shownEntry;
+            const isPhoto = isPhotoEntry(entry);
+            if (isPhoto) {
+              const summary = summaryViewport?.summaryFor(entry);
+              if (summary?.width != null && summary.height != null) {
+                learnedSize = rememberSize(entry, summary.width, summary.height) || learnedSize;
+              }
+            }
+            tiles.push(
+              renderTile(
+                attrs,
+                thumbnailSize,
+                item.width,
+                row.height,
+                index,
+                entry,
+                PHOTO_GAP + item.left,
+                PHOTO_GAP + row.top,
+                isPhoto
+                  ? {
+                      onImageLoad: (image) => {
+                        rememberSize(entry, image.naturalWidth, image.naturalHeight);
+                      },
+                    }
+                  : undefined,
+              ),
+            );
+          }
+        }
+        if (learnedSize) m.redraw();
+      } else if (attrs.photoMode === true) {
         const loadedEntries: EntrySummary[] = [];
         if (source !== undefined && state === undefined) {
           for (let index = 0; index < entryCount; index += 1) {
@@ -627,37 +850,51 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
       thumbnailViewport?.endFrame();
       summaryViewport?.endFrame();
 
-      return m('.fm-directory-grid', { class: `fm-grid-icon-size-${size}` }, [
-        state,
-        attrs.photoMode === true && state === undefined ? timelineBar(attrs) : undefined,
-        m(
-          '.fm-directory-grid-viewport',
-          {
-            role: 'grid',
-            'aria-label': attrs.label,
-            tabindex: -1,
-            oncreate: (vnode: VnodeDOM) => {
-              element = vnode.dom as HTMLElement;
-              unregisterPointerDropTarget = registerPointerFileDropTarget(element, {
-                onDragOver: (index, event) => currentAttrs?.onDragOver?.(index, event) ?? false,
-                onDrop: (index, event) => currentAttrs?.onDrop?.(index, event),
-              });
-            },
-            onscroll: (event: UIEvent) => {
-              const target = event.currentTarget as HTMLElement;
-              scrollTop = target.scrollTop;
-              pictureTooltip.hide();
-              const nearBottom =
-                target.scrollTop + target.clientHeight >= target.scrollHeight - tileHeight * 2;
-              if (nearBottom) attrs.onEndReached?.();
-              m.redraw();
-            },
-          },
-          state === undefined
-            ? m('.fm-directory-grid-content', { style: { height: `${contentHeight}px` } }, tiles)
+      const photosEmpty =
+        photos !== undefined && state === undefined && tiles.length === 0 && entryCount > 0;
+      return m(
+        '.fm-directory-grid',
+        { class: `fm-grid-icon-size-${size}${photos === undefined ? '' : ' fm-photos-grid'}` },
+        [
+          state,
+          photos !== undefined && state === undefined
+            ? photosBar(photos, photosOthersCount)
             : undefined,
-        ),
-      ]);
+          photosEmpty && !sawUnloadedEntry
+            ? m('.fm-directory-state', { role: 'status' }, t('photos', 'noPhotos'))
+            : undefined,
+          attrs.photoMode === true && photos === undefined && state === undefined
+            ? timelineBar(attrs)
+            : undefined,
+          m(
+            '.fm-directory-grid-viewport',
+            {
+              role: 'grid',
+              'aria-label': attrs.label,
+              tabindex: -1,
+              oncreate: (vnode: VnodeDOM) => {
+                element = vnode.dom as HTMLElement;
+                unregisterPointerDropTarget = registerPointerFileDropTarget(element, {
+                  onDragOver: (index, event) => currentAttrs?.onDragOver?.(index, event) ?? false,
+                  onDrop: (index, event) => currentAttrs?.onDrop?.(index, event),
+                });
+              },
+              onscroll: (event: UIEvent) => {
+                const target = event.currentTarget as HTMLElement;
+                scrollTop = target.scrollTop;
+                pictureTooltip.hide();
+                const nearBottom =
+                  target.scrollTop + target.clientHeight >= target.scrollHeight - tileHeight * 2;
+                if (nearBottom) attrs.onEndReached?.();
+                m.redraw();
+              },
+            },
+            state === undefined
+              ? m('.fm-directory-grid-content', { style: { height: `${contentHeight}px` } }, tiles)
+              : undefined,
+          ),
+        ],
+      );
     },
   };
 };

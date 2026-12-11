@@ -899,6 +899,8 @@ fn semantic_result_entry(
         icon_key: None,
         metadata_revision: 0,
         git_status: None,
+        availability: None,
+        cloud_provider: None,
     })
 }
 
@@ -922,6 +924,8 @@ fn unavailable_entry(location: Location) -> EntrySummary {
         icon_key: Some(UNAVAILABLE_ICON_KEY.to_owned()),
         metadata_revision: 0,
         git_status: None,
+        availability: None,
+        cloud_provider: None,
     }
 }
 

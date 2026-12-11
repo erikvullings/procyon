@@ -153,8 +153,9 @@ pub use document_summary::{
     PreviewDocumentSummaryRequestDto, SummaryKeyPassageDto, SummaryProfileDisclosureDto,
 };
 pub use entry::{
-    ArchiveInfoDto, EntryKindDto, EntryMetadataDto, EntrySummaryDto, ImageDimensionsDto,
-    MediaMetadataDto, OwnershipInfoDto, PermissionsInfoDto,
+    ArchiveInfoDto, CloudProviderDto, EntryKindDto, EntryLocationRequestDto, EntryMetadataDto,
+    EntrySummaryDto, HydrationOutcomeDto, ImageDimensionsDto, MediaMetadataDto, OwnershipInfoDto,
+    PermissionsInfoDto,
 };
 pub use error::{ApplicationErrorCode, ApplicationErrorDto};
 pub use faces::{
@@ -374,9 +375,9 @@ pub use transfer_recovery::{
 pub use workspace::{
     ColumnConfigurationDto, CreateWorkspaceRequestDto, DirectoryViewConfigurationDto,
     DirectoryViewModeDto, FolderThumbnailStyleDto, IconSizeDto, NavigationHistoryDto,
-    OperationCentrePreferencesDto, PaneStateDto, PersistedFilterDto, SortDescriptorDto,
-    SortDirectionDto, SplitAxisDto, TabStateDto, WorkspaceDto, WorkspaceLayoutDto,
-    WorkspaceSummaryDto,
+    OperationCentrePreferencesDto, PaneStateDto, PersistedFilterDto, PhotosViewSettingsDto,
+    SortDescriptorDto, SortDirectionDto, SplitAxisDto, TabStateDto, WorkspaceDto,
+    WorkspaceLayoutDto, WorkspaceSummaryDto,
 };
 pub use workspace_command::{
     DirectoryViewPatchDto, ForgetFolderViewRequestDto, NavigationModeDto, QuickFilterPatchDto,

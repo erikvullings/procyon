@@ -100,6 +100,7 @@ import type {
   WorkspaceSummary,
 } from '../../models';
 import { encodeDiskUsageTree } from '../../models';
+import type { HydrationOutcomeDto } from '../generated/models/hydrationOutcomeDto';
 import type { MockContext } from './mock-context';
 import {
   createMockWorkspace,
@@ -160,6 +161,21 @@ export class MockWorkspaceClient implements WorkspaceClient {
       // JPEG magic bytes - just needs to look like an image, not decode as one.
       return new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
     });
+  }
+
+  downloadEntry(_location: Location, signal?: AbortSignal): Promise<HydrationOutcomeDto> {
+    // The mock has no placeholders: every entry is already on this device.
+    return this.ctx.perform('downloadEntry', signal, () => ({ status: 'alreadyLocal' }));
+  }
+
+  freeLocalSpace(_location: Location, signal?: AbortSignal): Promise<void> {
+    // The mock has no iCloud copies to free.
+    return this.ctx.perform('freeLocalSpace', signal, () => undefined);
+  }
+
+  keepDownloaded(_location: Location, signal?: AbortSignal): Promise<void> {
+    // The mock has no OneDrive files to keep.
+    return this.ctx.perform('keepDownloaded', signal, () => undefined);
   }
 
   getFinderTags(locationUri: string, signal?: AbortSignal): Promise<FinderTags | undefined> {
@@ -1267,7 +1283,8 @@ export class MockWorkspaceClient implements WorkspaceClient {
           }
         }
       }
-      return { totalBytes, fileCount };
+      // Mock fixtures have no cloud placeholders, so everything counted is on this device.
+      return { totalBytes, fileCount, onDeviceBytes: totalBytes };
     });
   }
 

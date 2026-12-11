@@ -1066,6 +1066,9 @@ impl WindowsPlatformAdapter {
     }
 }
 
+/// Stops a console window from appearing for a child of this GUI app.
+const CREATE_NO_WINDOW_FLAG: u32 = 0x0800_0000;
+
 impl PlatformAdapter for WindowsPlatformAdapter {
     fn system_locations(&self) -> Result<Vec<SystemLocation>, PlatformError> {
         let candidates = [
@@ -1117,6 +1120,7 @@ impl PlatformAdapter for WindowsPlatformAdapter {
             | PlatformCapabilities::NATIVE_MENUS
             | PlatformCapabilities::PLATFORM_CONTEXT_MENU
             | PlatformCapabilities::CREATE_SHORTCUT
+            | PlatformCapabilities::ONEDRIVE_FILES_ON_DEMAND
             | PlatformCapabilities::CLIPBOARD_FILE_REFERENCES
     }
 
@@ -1146,6 +1150,28 @@ impl PlatformAdapter for WindowsPlatformAdapter {
         // window, so the status is deliberately not treated as a failure.
         let _ = status;
         Ok(())
+    }
+
+    fn set_onedrive_pinned(&self, path: &Path, pinned: bool) -> Result<(), PlatformError> {
+        let target = require_existing(path)?;
+        // Documented Files On-Demand attributes: `+P -U` keeps the file locally, `+U -P` makes it
+        // online-only. `attrib` gets the path as one argument, with no shell involved.
+        let flags: [&str; 2] = if pinned { ["+P", "-U"] } else { ["+U", "-P"] };
+        let status = std::process::Command::new("attrib")
+            .args(flags)
+            .arg(&target)
+            .creation_flags(CREATE_NO_WINDOW_FLAG)
+            .status()
+            .map_err(|error| PlatformError::Io {
+                message: error.to_string(),
+            })?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(PlatformError::Io {
+                message: format!("attrib could not change the OneDrive file ({status})"),
+            })
+        }
     }
 
     fn trash(&self, path: &Path) -> Result<(), PlatformError> {
