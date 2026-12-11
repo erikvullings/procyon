@@ -7,8 +7,8 @@ use std::sync::atomic::Ordering;
 
 use fm_domain::{EntryId, EntryKind, Location};
 use fm_operations::{
-    ConflictResolution, ExecutionError, ExecutionOutcome, Operation, OperationProgressReporter,
-    PauseToken, PlanItem, journal::SourceRevision,
+    ConflictResolution, EntryFingerprint, ExecutionError, ExecutionOutcome, Operation,
+    OperationProgressReporter, PauseToken, PlanItem, journal::SourceRevision,
 };
 use fm_vfs::{CopyCommitOptions, EntryRef, ProviderCapabilities, RemoveOptions, WriteOptions};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -157,11 +157,14 @@ impl CopyExecutor {
             ),
             other => other,
         };
-        if matches!(&outcome, Ok(ExecutionOutcome::Completed)) && !reuse_destination_directory {
+        if matches!(&outcome, Ok(ExecutionOutcome::Completed))
+            && !reuse_destination_directory
+            && planned.kind != EntryKind::File
+        {
             self.created_destinations
                 .lock()
                 .unwrap_or_else(|error| error.into_inner())
-                .push(planned.destination.clone());
+                .push((planned.destination.clone(), None));
         }
 
         if outcome.is_ok() && planned.is_root {
@@ -510,7 +513,7 @@ impl CopyExecutor {
                 .server_side_copy(&item.entry, &temporary, cancellation.clone())
                 .await?;
         pause.checkpoint().await;
-        let staged_bytes = if !cloned
+        let staged = if !cloned
             && !verify
             && resumed.is_none()
             && item.entry.location.provider_id.as_str() == "archive"
@@ -524,8 +527,8 @@ impl CopyExecutor {
         } else {
             None
         };
-        if let Some(bytes) = staged_bytes {
-            progress.report_bytes(bytes);
+        if let Some(staged) = &staged {
+            progress.report_bytes(staged.size);
         } else if !cloned {
             let (mut reader, mut writer) = match &resumed {
                 Some(resumed) => {
@@ -701,7 +704,7 @@ impl CopyExecutor {
         let overwrite = effective == Some(ConflictResolution::Overwrite);
         let mut destination = final_destination.clone();
         let mut suffix = 1_u32;
-        loop {
+        let published = loop {
             match self
                 .destination_provider
                 .commit_copy(
@@ -724,7 +727,7 @@ impl CopyExecutor {
                 )
                 .await
             {
-                Ok(_) => break,
+                Ok(published) => break published,
                 Err(fm_vfs::VfsError::AlreadyExists { .. })
                     if effective == Some(ConflictResolution::RenameNew) =>
                 {
@@ -765,7 +768,19 @@ impl CopyExecutor {
                 }
                 Err(error) => return Err(error.into()),
             }
-        }
+        };
+        let evidence = staged.map(|staged| EntryFingerprint {
+            entry: published,
+            stable_id: true,
+            kind: EntryKind::File,
+            size: Some(staged.size),
+            modified_at: staged.modified_at,
+            content_hash: Some(staged.content_hash),
+        });
+        self.created_destinations
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .push((destination, evidence));
         *self.temporary.lock().unwrap_or_else(|e| e.into_inner()) = None;
         if let Some(outcome) = verified_outcome {
             progress.note_verification(outcome);

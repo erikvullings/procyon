@@ -12,9 +12,9 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use fm_domain::{EntryId, EntryKind, Location};
 use fm_operations::{
-    ConflictResolution, ExecutionError, ExecutionOutcome, Operation, OperationExecutor,
-    OperationPlan, OperationProgressReporter, OperationUndo, PauseToken, PlanItem, UndoAction,
-    UndoPlan,
+    ConflictResolution, EntryFingerprint, ExecutionError, ExecutionOutcome, Operation,
+    OperationExecutor, OperationPlan, OperationProgressReporter, OperationUndo, PauseToken,
+    PlanItem, UndoAction, UndoPlan,
 };
 use fm_transport_dto::SymlinkPolicyDto;
 use fm_vfs::{EntryRef, FileSystemProvider, ListOptions, ProviderCapabilities};
@@ -48,7 +48,7 @@ pub(super) struct CopyExecutor {
     pub(super) source_override: Option<Location>,
     pub(super) continue_on_error: bool,
     pub(super) completed_root_destination: Mutex<Option<Location>>,
-    pub(super) created_destinations: Mutex<Vec<Location>>,
+    pub(super) created_destinations: Mutex<Vec<(Location, Option<EntryFingerprint>)>>,
     pub(super) replaced_existing: AtomicBool,
     /// Strategy chosen by the planner for this source/destination pair
     /// (task 0108). Decided once, up front, from both sides' capabilities —
@@ -394,8 +394,11 @@ impl OperationExecutor for CopyExecutor {
             1
         };
         let entries: Vec<_> = stream::iter(locations)
-            .map(|location| async move {
-                fingerprint(&self.destination_provider, &location, cancellation).await
+            .map(|(location, evidence)| async move {
+                match evidence {
+                    Some(evidence) => Ok(evidence),
+                    None => fingerprint(&self.destination_provider, &location, cancellation).await,
+                }
             })
             .buffered(concurrency)
             .try_collect()

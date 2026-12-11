@@ -8,6 +8,16 @@ pub struct OperationTarReader {
     archives: AsyncMutex<HashMap<PathBuf, Option<Spool>>>,
 }
 
+/// Evidence captured from the bytes and descriptor of a successful private write.
+pub struct StagedLocalCopy {
+    /// Number of bytes written.
+    pub size: u64,
+    /// Modification time of the private file before publication.
+    pub modified_at: Option<DateTime<Utc>>,
+    /// BLAKE3 digest of the bytes written.
+    pub content_hash: String,
+}
+
 struct Spool {
     file: tempfile::NamedTempFile,
     small_reader: Arc<Mutex<File>>,
@@ -65,7 +75,7 @@ impl OperationTarReader {
         source: &Location,
         partial: &Path,
         cancellation: &CancellationToken,
-    ) -> Result<Option<u64>, VfsError> {
+    ) -> Result<Option<StagedLocalCopy>, VfsError> {
         const SMALL_COPY_BYTES: u64 = 128 * 1024;
         let Some((spool, entry)) = self.lookup_with_spool(source, cancellation).await? else {
             return Ok(None);
@@ -104,7 +114,14 @@ impl OperationTarReader {
             output
                 .write_all(&bytes)
                 .map_err(|error| io_error(error, &partial))?;
-            Ok(Some(entry.size))
+            let metadata = output
+                .metadata()
+                .map_err(|error| io_error(error, &partial))?;
+            Ok(Some(StagedLocalCopy {
+                size: entry.size,
+                modified_at: metadata.modified().ok().map(DateTime::<Utc>::from),
+                content_hash: blake3::hash(&bytes).to_hex().to_string(),
+            }))
         })
         .await
         .map_err(join_error)?;

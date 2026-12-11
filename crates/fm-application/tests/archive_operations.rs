@@ -429,3 +429,57 @@ async fn compressed_tar_copy_preserves_existing_file_at_conflict() {
     assert_eq!(fs::read(output.join("fresh.txt")).unwrap(), b"new");
     assert_eq!(fs::read(output.join("existing.txt")).unwrap(), b"keep");
 }
+
+#[tokio::test]
+async fn compressed_tar_undo_checks_content_even_when_size_and_time_match() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("sample.tar.gz");
+    let gzip = flate2::write::GzEncoder::new(
+        fs::File::create(&path).unwrap(),
+        flate2::Compression::fast(),
+    );
+    let mut tar = tar::Builder::new(gzip);
+    let mut header = tar::Header::new_ustar();
+    header.set_mode(0o644);
+    header.set_size(3);
+    tar.append_data(&mut header, "entry.txt", &b"old"[..])
+        .unwrap();
+    tar.into_inner().unwrap().finish().unwrap();
+    let output = root.path().join("output");
+    fs::create_dir(&output).unwrap();
+    let service = service(&root);
+    let result = run(
+        &service,
+        OperationKindDto::Copy,
+        vec![archive_root(&path).join("entry.txt").unwrap()],
+        Some(Location::from_native_path(&output).unwrap()),
+    )
+    .await;
+    assert_eq!(result.state, OperationStateDto::Completed);
+    assert!(result.undo.available);
+    let copied = output.join("entry.txt");
+    let mtime = fs::metadata(&copied).unwrap().modified().unwrap();
+    fs::write(&copied, b"new").unwrap();
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&copied)
+        .unwrap()
+        .set_modified(mtime)
+        .unwrap();
+    assert_eq!(fs::metadata(&copied).unwrap().modified().unwrap(), mtime);
+
+    let undo = service.undo_operation(result.id.into()).unwrap();
+    for _ in 0..1_000 {
+        let state = service.get_operation(undo.id.into()).unwrap().state;
+        if state == OperationStateDto::Failed {
+            assert_eq!(fs::read(copied).unwrap(), b"new");
+            return;
+        }
+        assert!(!matches!(
+            state,
+            OperationStateDto::Completed | OperationStateDto::CompletedWithWarnings
+        ));
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("archive undo did not finish");
+}

@@ -2957,6 +2957,7 @@ name = "fm-archive"
 version = "0.8.0-14"
 dependencies = [
  "async-trait",
+ "blake3",
  "bzip2",
  "chrono",
  "flate2",

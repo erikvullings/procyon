@@ -4,7 +4,7 @@
 //! permissively licensed libraries; this crate owns provider semantics and safety policy only.
 
 mod operation_tar;
-pub use operation_tar::OperationTarReader;
+pub use operation_tar::{OperationTarReader, StagedLocalCopy};
 
 use std::{
     collections::{BTreeMap, HashMap},
