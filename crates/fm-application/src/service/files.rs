@@ -3,6 +3,16 @@
 use super::*;
 
 impl FileManagerService {
+    /// Downloads a cloud placeholder's content by reading it (task 0164, phase 2). Local entries
+    /// are not read. Folders are rejected.
+    pub async fn hydrate_entry(
+        &self,
+        location: &Location,
+        cancellation: tokio_util::sync::CancellationToken,
+    ) -> Result<fm_transport_dto::HydrationOutcomeDto, ApplicationError> {
+        crate::files::hydration::hydrate(&self.providers, location, cancellation).await
+    }
+
     /// Generates (or reuses a cached) downscaled preview for an image or
     /// CBZ/CBR comic archive entry (task 0134). `size` must be `"small"`,
     /// `"medium"` or `"large"`. Every unsupported/oversized/undecodable

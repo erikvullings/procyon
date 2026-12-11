@@ -142,6 +142,7 @@ export type MockClientMethod =
   | 'getEntryMetadata'
   | 'setPaneActivity'
   | 'getFileIcon'
+  | 'downloadEntry'
   | 'getThumbnail'
   | 'getFinderTags'
   | 'setFinderTags'

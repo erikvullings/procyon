@@ -70,6 +70,7 @@ const SELECTION_ACTION_IDS = new Set([
   'core.lightbox',
   'core.quickLook',
   'core.revealInSystemFileManager',
+  'core.downloadNow',
   'core.copy',
   'core.move',
   'core.rename',
@@ -120,6 +121,7 @@ const CONTEXT_MENU_SELECTION_GROUPS: readonly (readonly string[])[] = [
     'core.lightbox',
     'core.quickLook',
     'core.revealInSystemFileManager',
+    'core.downloadNow',
   ],
   ['core.createDirectory', 'core.newFromTemplate'],
   ['client.play', 'client.playNext', 'client.addToQueue', SAVE_PLAYLIST_ACTION_ID],
@@ -205,6 +207,9 @@ export function svgoRequiresLocalFile(pluginId: string, entry: EntrySummary | un
   );
 }
 
+/** Most cloud data one "Download Now" selection may fetch at once (task 0164, phase 2). */
+const BULK_DOWNLOAD_LIMIT_BYTES = 2 * 1024 ** 3;
+
 /**
  * Evaluates the registry requirements plus client-only context that the
  * backend re-validates when a command reaches its operation endpoint.
@@ -287,6 +292,17 @@ export function evaluateActionAvailability(
     !context.selectedEntries.some((entry) => entry.kind === 'file')
   ) {
     return unavailable(action, t('availability', 'selectFiles'));
+  }
+  if (action.id === 'core.downloadNow') {
+    // Only cloud placeholders are downloadable; a selection that reports no availability at all
+    // (not a cloud location) leaves the action out of the menu.
+    const reported = context.selectedEntries.filter((entry) => entry.availability !== undefined);
+    if (reported.length === 0) return notForThisSelection(action, t('availability', 'selectFiles'));
+    const online = reported.filter((entry) => entry.availability === 'onlineOnly');
+    if (online.length === 0) return unavailable(action, t('availability', 'alreadyOnDevice'));
+    const bytes = online.reduce((total, entry) => total + (entry.size ?? 0), 0);
+    if (bytes > BULK_DOWNLOAD_LIMIT_BYTES)
+      return unavailable(action, t('availability', 'downloadTooLarge'));
   }
   if (action.id === 'core.documentSummary' && soleSelectedEntry?.kind !== 'file') {
     return notForThisSelection(action, t('availability', 'selectFiles'));

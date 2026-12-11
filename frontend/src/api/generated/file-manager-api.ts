@@ -75,6 +75,7 @@ import type {
   DocumentSummaryDto,
   DocumentSummaryPreviewDto,
   DocxPreviewSessionRequestDto,
+  DownloadEntryRequestDto,
   DuplicatePageDto,
   EnableFacesRequestDto,
   EntryMetadataDto,
@@ -130,6 +131,7 @@ import type {
   GetThumbnailParams,
   HealthDto,
   HostKeyProbeDto,
+  HydrationOutcomeDto,
   ImageBatchDto,
   ImageGenerationProgressDto,
   ImageGenerationProgressParams,
@@ -2908,6 +2910,60 @@ export const cancelDuplicateScan = async (scanId: string, options?: Parameters<t
     method: 'POST'
 
 
+  }
+);}
+
+
+
+export type downloadEntryResponse200 = {
+  data: HydrationOutcomeDto
+  status: 200
+}
+
+export type downloadEntryResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type downloadEntryResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type downloadEntryResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type downloadEntryResponseSuccess = (downloadEntryResponse200) & {
+  headers: Headers;
+};
+export type downloadEntryResponseError = (downloadEntryResponse400 | downloadEntryResponse403 | downloadEntryResponse404) & {
+  headers: Headers;
+};
+
+export type downloadEntryResponse = (downloadEntryResponseSuccess | downloadEntryResponseError)
+
+export const getDownloadEntryUrl = () => {
+
+
+
+
+  return `/api/v1/entries/download`
+}
+
+/**
+ * @summary Downloads an online-only file by reading it through its provider, so the operating system
+materialises it. Local files are not read.
+ */
+export const downloadEntry = async (downloadEntryRequestDto: DownloadEntryRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<downloadEntryResponse> => {
+
+  return fetchMutator<downloadEntryResponse>(getDownloadEntryUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(downloadEntryRequestDto)
   }
 );}
 

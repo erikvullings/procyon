@@ -15,6 +15,7 @@ pub(crate) mod folder_size;
 pub(crate) mod folder_views;
 pub(crate) mod git_repository;
 pub(crate) mod git_sync;
+pub(crate) mod hydration;
 pub(crate) mod job_registry;
 pub(crate) mod link_doctor;
 pub(crate) mod link_extract;

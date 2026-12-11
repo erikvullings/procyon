@@ -544,6 +544,15 @@ fn core_actions(capabilities: PlatformCapabilities) -> Vec<ActionDescriptor> {
             Vec::new(),
             capability_gated_single_selection(extended_attributes_available),
         ),
+        // Reads online-only cloud placeholders so the OS downloads them (task 0164, phase 2). The
+        // frontend decides per selection whether any entry is a placeholder.
+        core_action(
+            "core.downloadNow",
+            "Download Now",
+            "fileOperations",
+            Vec::new(),
+            ActionContextRequirements::selection(),
+        ),
         core_action(
             "core.paste",
             "Paste",

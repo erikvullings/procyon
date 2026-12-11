@@ -392,6 +392,7 @@ import {
   closeDocxPreview as requestDocxPreviewClose,
   openDocxPreview as requestDocxPreviewOpen,
   readDocxPreviewResource as requestDocxPreviewResource,
+  downloadEntry as requestDownloadEntry,
   cancelDuplicateScan as requestDuplicateScanCancel,
   getDuplicateScan as requestDuplicateScanGet,
   startDuplicateScan as requestDuplicateScanStart,
@@ -614,6 +615,7 @@ import {
   listWorkspaces as requestWorkspaces,
 } from '../generated/file-manager-api';
 import type { ActionDescriptorDto } from '../generated/models/actionDescriptorDto';
+import type { HydrationOutcomeDto } from '../generated/models/hydrationOutcomeDto';
 import type { InvokeActionRequestDtoParameters } from '../generated/models/invokeActionRequestDtoParameters';
 import type { PluginIconThemeDto } from '../generated/models/pluginIconThemeDto';
 import { getSessionToken } from '../session-token';
@@ -1213,6 +1215,17 @@ export class HttpFileManagerClient implements FileManagerClient {
     } catch {
       return undefined;
     }
+  }
+
+  async downloadEntry(location: Location, signal?: AbortSignal): Promise<HydrationOutcomeDto> {
+    return expectStatus(
+      'downloadEntry',
+      200,
+      requestDownloadEntry(
+        { location: { providerId: location.providerId, uri: location.uri } },
+        init(signal),
+      ),
+    );
   }
 
   async getThumbnail(

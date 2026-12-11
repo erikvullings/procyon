@@ -59,3 +59,19 @@ the operating system's download, pin, or local-space reclamation actions.
   unsupported-action UI disabling, and HTTP/Tauri tests for actions. Note: the `directory-table`
   test for the badge was written after the mapper test; the Rust flag helper was written together
   with its tests rather than failing first.
+- 2026-12-11 claude: Phase 2, "Download Now" only. Checked macOS: `fileproviderctl evaluate` on an
+  online-only OneDrive item lists OneDrive's own pin/unpin actions, and no public API lets another
+  process evict or pin a File Provider item. So Keep downloaded and Free local space are not
+  offered, not disabled, and must not be claimed as parity. Download Now reads the file through
+  its provider, which makes macOS materialise it. Server side checks availability before reading
+  (local files and folders are never read) and honours the accessible-roots rule. Added
+  `POST /api/v1/entries/download` (`downloadEntry`), the Tauri `download_entry` command, a
+  `WorkspaceClient.downloadEntry` on all three adapters (mock reports every entry as local), and
+  a `core.downloadNow` action: hidden unless the selection reports availability, disabled with a
+  reason when nothing in it is online-only or when the placeholders total over 2 GB. Limitations:
+  no cancellable progress (the request runs to completion, dropping the HTTP connection stops the
+  read), no confirmation dialog, no HTTP route test. Verified: `cargo test` for hydration (4),
+  transport DTO (1 new), and action catalog tests; vitest 367 files / 4550 tests green; tsc and
+  biome clean; clippy `-D warnings` clean. The `terminal_assist` tests in `fm-application` fail
+  intermittently under parallel test threads and pass serially; they are unrelated to this change.
+  The real OneDrive file was not hydrated, to avoid changing the user's data without asking.

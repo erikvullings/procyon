@@ -100,6 +100,7 @@ import type {
   WorkspaceSummary,
 } from '../../models';
 import { encodeDiskUsageTree } from '../../models';
+import type { HydrationOutcomeDto } from '../generated/models/hydrationOutcomeDto';
 import type { MockContext } from './mock-context';
 import {
   createMockWorkspace,
@@ -160,6 +161,11 @@ export class MockWorkspaceClient implements WorkspaceClient {
       // JPEG magic bytes - just needs to look like an image, not decode as one.
       return new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
     });
+  }
+
+  downloadEntry(_location: Location, signal?: AbortSignal): Promise<HydrationOutcomeDto> {
+    // The mock has no placeholders: every entry is already on this device.
+    return this.ctx.perform('downloadEntry', signal, () => ({ status: 'alreadyLocal' }));
   }
 
   getFinderTags(locationUri: string, signal?: AbortSignal): Promise<FinderTags | undefined> {

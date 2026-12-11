@@ -2338,6 +2338,64 @@
         }
       }
     },
+    "/api/v1/entries/download": {
+      "post": {
+        "summary": "Downloads an online-only file by reading it through its provider, so the operating system\nmaterialises it. Local files are not read.",
+        "operationId": "downloadEntry",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DownloadEntryRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The file was downloaded, or was already local",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HydrationOutcomeDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The entry is a folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The entry is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The entry does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/entries/metadata": {
       "post": {
         "summary": "Fetches detailed metadata for one entry.",
@@ -17304,6 +17362,19 @@
           }
         }
       },
+      "DownloadEntryRequestDto": {
+        "type": "object",
+        "description": "Request to download a cloud placeholder's content (task 0164, phase 2).",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The file to download."
+          }
+        }
+      },
       "DuplicateFileDto": {
         "type": "object",
         "description": "One distinct copy within a duplicate group.",
@@ -20614,6 +20685,48 @@
           }
         ],
         "description": "Result of probing an SSH connection's currently presented host key\nwithout authenticating (task 0104, spec §6.4)."
+      },
+      "HydrationOutcomeDto": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "The entry was online-only; reading it downloaded `bytes` bytes.",
+            "required": [
+              "bytes",
+              "status"
+            ],
+            "properties": {
+              "bytes": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Bytes read from the provider.",
+                "minimum": 0
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "downloaded"
+                ]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The entry's content was already on this device; nothing was read.",
+            "required": [
+              "status"
+            ],
+            "properties": {
+              "status": {
+                "type": "string",
+                "enum": [
+                  "alreadyLocal"
+                ]
+              }
+            }
+          }
+        ],
+        "description": "What a download request did for its entry."
       },
       "IconSizeDto": {
         "type": "string",

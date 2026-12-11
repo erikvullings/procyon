@@ -210,6 +210,27 @@ impl From<EntrySummaryDto> for EntrySummary {
     }
 }
 
+/// Request to download a cloud placeholder's content (task 0164, phase 2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DownloadEntryRequestDto {
+    /// The file to download.
+    pub location: LocationDto,
+}
+
+/// What a download request did for its entry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum HydrationOutcomeDto {
+    /// The entry was online-only; reading it downloaded `bytes` bytes.
+    Downloaded {
+        /// Bytes read from the provider.
+        bytes: u64,
+    },
+    /// The entry's content was already on this device; nothing was read.
+    AlreadyLocal,
+}
+
 /// Filesystem permission information for an entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -551,6 +572,19 @@ mod tests {
 
         dto.availability = None;
         assert!(serde_json::to_value(&dto).expect("serialize dto")["availability"].is_null());
+    }
+
+    #[test]
+    fn hydration_outcome_is_tagged_by_status() {
+        let downloaded = HydrationOutcomeDto::Downloaded { bytes: 5 };
+        assert_eq!(
+            serde_json::to_value(downloaded).expect("serialize outcome"),
+            serde_json::json!({ "status": "downloaded", "bytes": 5 })
+        );
+        assert_eq!(
+            serde_json::to_value(HydrationOutcomeDto::AlreadyLocal).expect("serialize outcome"),
+            serde_json::json!({ "status": "alreadyLocal" })
+        );
     }
 
     #[test]

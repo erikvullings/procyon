@@ -97,6 +97,7 @@ import type {
   WorkspaceProjection,
   WorkspaceSummary,
 } from '../../models';
+import type { HydrationOutcomeDto } from '../generated/models/hydrationOutcomeDto';
 
 /**
  * Workspace lifecycle, navigation, previews, metadata and connected locations.
@@ -234,6 +235,12 @@ export interface WorkspaceClient {
     request: StructuredViewSessionRequest,
     signal?: AbortSignal,
   ): Promise<StructuredViewStatus>;
+
+  /**
+   * Downloads an online-only file by reading it so the OS materialises it (task 0164, phase 2).
+   * Rejects for folders and when the file is outside the accessible roots.
+   */
+  downloadEntry(location: Location, signal?: AbortSignal): Promise<HydrationOutcomeDto>;
 
   /** Lazily fetches a downscaled JPEG preview; unsupported/failure is an icon fallback (task 0134). */
   getThumbnail(

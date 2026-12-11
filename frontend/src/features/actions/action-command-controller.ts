@@ -381,6 +381,29 @@ export function createActionCommandController(
       .catch(reportActionError);
   }
 
+  /**
+   * Downloads the online-only files among `entries`, one at a time, then reloads the pane so the
+   * availability badges follow (task 0164, phase 2). Local files are skipped.
+   */
+  function runDownloadNow(paneId: PaneId | undefined, entries: readonly EntrySummary[]): void {
+    const placeholders = entries.filter(
+      (entry) => entry.kind === 'file' && entry.availability === 'onlineOnly',
+    );
+    if (placeholders.length === 0) return;
+    void (async () => {
+      try {
+        for (const entry of placeholders) {
+          await context.state().client.downloadEntry(entry.location);
+        }
+      } catch (error) {
+        reportActionError(error);
+      } finally {
+        if (paneId !== undefined) await context.state().navigation.load(paneId);
+        context.redraw();
+      }
+    })();
+  }
+
   /** Handles `core.editFinderTags`/`core.editSpotlightComment` (task 0136), shared by the context
    * menu and command palette dispatch paths: both fetch the entry's current tags/comment before
    * opening the pre-filled editor dialog, then let the dialog's own Save button perform the write
@@ -589,6 +612,10 @@ export function createActionCommandController(
       context.openColorTagsDialog(selectedEntries);
       return;
     }
+    if (action.id === 'core.downloadNow') {
+      runDownloadNow(paneId, selectedEntries);
+      return;
+    }
     if (openEntryMetadataDialog(action.id, selectedEntries[0])) return;
     // Discovery-then-review-dialog flow (task 0148), like calculateChecksum/findDuplicates above:
     // the generic `invokeActionById` fallthrough only hits the backend's synchronous action-invoke
@@ -747,6 +774,10 @@ export function createActionCommandController(
     }
     if (action.id === 'core.editColorTags') {
       context.openColorTagsDialog(menu.entries);
+      return;
+    }
+    if (action.id === 'core.downloadNow') {
+      runDownloadNow(menu.paneId, menu.entries);
       return;
     }
     if (openEntryMetadataDialog(action.id, menu.entries[0])) return;

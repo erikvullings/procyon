@@ -1569,6 +1569,23 @@ pub(crate) async fn get_thumbnail(
         .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 
+/// Downloads an online-only file, the same as `POST /api/v1/entries/download` (task 0164).
+#[tauri::command]
+pub(crate) async fn download_entry(
+    state: State<'_, AppState>,
+    uri: String,
+) -> Result<fm_transport_dto::HydrationOutcomeDto, ApplicationErrorDto> {
+    let location = fm_domain::Location::parse(&uri).map_err(|error| {
+        fm_application::ApplicationError::InvalidRequest(format!("invalid `uri`: {error}"))
+            .into_dto(Uuid::new_v4())
+    })?;
+    state
+        .service
+        .hydrate_entry(&location, tokio_util::sync::CancellationToken::new())
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
 /// Returns the same Finder tags as `GET /api/v1/finder-tags` (task 0136).
 #[tauri::command]
 pub(crate) fn get_finder_tags(

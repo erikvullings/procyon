@@ -340,6 +340,50 @@ describe('command availability', () => {
     ).toEqual(['core.pack', 'core.moveToArchive']);
   });
 
+  it('offers core.downloadNow only for selections that report cloud availability (task 0164)', () => {
+    const download = action('core.downloadNow', { requiresSelection: true });
+    const placeholder: EntrySummary = { ...entry('file'), availability: 'onlineOnly' };
+    const local: EntrySummary = { ...entry('file', false), availability: 'local' };
+
+    // Left out of the menu where the item is not a cloud placeholder at all.
+    expect(
+      menuActionsForContext([download], context({ selectedEntries: [entry('file')] })),
+    ).toMatchObject([{ action: { id: 'core.downloadNow' }, available: false, hidden: true }]);
+    // Enabled for a placeholder, including a mix with local files.
+    expect(
+      menuActionsForContext([download], context({ selectedEntries: [placeholder, local] })).map(
+        (item) => item.action.id,
+      ),
+    ).toEqual(['core.downloadNow']);
+    // Disabled with a reason when every reported file is already local.
+    expect(
+      evaluateActionAvailability(download, context({ selectedEntries: [local] })),
+    ).toMatchObject({ available: false, reason: 'Already on this device' });
+  });
+
+  it('disables core.downloadNow with a reason when the selection is too large to download at once', () => {
+    const download = action('core.downloadNow', { requiresSelection: true });
+    const big = (name: string): EntrySummary => ({
+      ...entry('file'),
+      name,
+      size: 1_500_000_000,
+      availability: 'onlineOnly',
+    });
+
+    expect(
+      evaluateActionAvailability(
+        download,
+        context({ selectedEntries: [big('a.bin'), big('b.bin')] }),
+      ),
+    ).toMatchObject({
+      available: false,
+      reason: 'Select less than 2 GB of cloud files at a time',
+    });
+    expect(
+      evaluateActionAvailability(download, context({ selectedEntries: [big('a.bin')] })),
+    ).toMatchObject({ available: true });
+  });
+
   it('shows core.extract for a single selected archive file, and disables it otherwise', () => {
     const actions = [action('core.extract', { requiresSingleSelection: true })];
 
