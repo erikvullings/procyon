@@ -371,11 +371,38 @@ describe('command availability', () => {
     });
     expect(evaluateActionAvailability(free, context({ selectedEntries: [cloud] }))).toMatchObject({
       available: false,
-      reason: 'Only iCloud files with a local copy can free space',
+      reason: 'Only cloud files with a local copy can free space',
     });
     expect(
       menuActionsForContext([free], context({ selectedEntries: [entry('file')] })),
     ).toMatchObject([{ action: { id: 'core.freeLocalSpace' }, available: false, hidden: true }]);
+  });
+
+  it('offers core.keepDownloaded only for OneDrive files, with a reason for other cloud files (task 0164)', () => {
+    const keep = action('core.keepDownloaded', { requiresSelection: true });
+    const oneDrive: EntrySummary = {
+      ...entry('file'),
+      availability: 'onlineOnly',
+      cloudProvider: 'oneDrive',
+    };
+    const icloud: EntrySummary = {
+      ...entry('file', false),
+      availability: 'localEvictable',
+      cloudProvider: 'iCloud',
+    };
+
+    expect(
+      evaluateActionAvailability(keep, context({ selectedEntries: [oneDrive] })),
+    ).toMatchObject({
+      available: true,
+    });
+    expect(evaluateActionAvailability(keep, context({ selectedEntries: [icloud] }))).toMatchObject({
+      available: false,
+      reason: 'Only OneDrive files can be kept downloaded',
+    });
+    expect(
+      menuActionsForContext([keep], context({ selectedEntries: [entry('file')] })),
+    ).toMatchObject([{ action: { id: 'core.keepDownloaded' }, available: false, hidden: true }]);
   });
 
   it('counts a placeholder that is already downloading toward downloadNow (task 0164)', () => {

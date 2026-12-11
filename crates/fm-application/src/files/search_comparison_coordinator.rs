@@ -900,6 +900,7 @@ fn semantic_result_entry(
         metadata_revision: 0,
         git_status: None,
         availability: None,
+        cloud_provider: None,
     })
 }
 
@@ -924,6 +925,7 @@ fn unavailable_entry(location: Location) -> EntrySummary {
         metadata_revision: 0,
         git_status: None,
         availability: None,
+        cloud_provider: None,
     }
 }
 

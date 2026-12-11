@@ -13,6 +13,12 @@ impl FileManagerService {
         crate::files::hydration::hydrate(&self.providers, location, cancellation).await
     }
 
+    /// Keeps a OneDrive file on this device (task 0164, phase 4).
+    pub async fn keep_downloaded(&self, location: &Location) -> Result<(), ApplicationError> {
+        crate::files::hydration::keep_downloaded(&self.providers, self.platform.as_ref(), location)
+            .await
+    }
+
     /// Frees the local copy of an iCloud Drive file, keeping it in the cloud (task 0164, phase 3).
     /// Anything else is rejected before the platform is asked.
     pub async fn free_local_copy(&self, location: &Location) -> Result<(), ApplicationError> {

@@ -71,3 +71,32 @@ pub(crate) async fn free_local_space(
         .map(|()| StatusCode::NO_CONTENT)
         .map_err(|error| ApiError::new(error, request_id))
 }
+
+/// Keeps a OneDrive file on this device, downloading it if needed (task 0164, phase 4).
+#[utoipa::path(
+    post,
+    path = "/api/v1/entries/keep-downloaded",
+    operation_id = "keepDownloaded",
+    request_body = EntryLocationRequestDto,
+    responses(
+        (status = 204, description = "The file is kept on this device"),
+        (status = 400, description = "The entry is not a OneDrive file", body = ApplicationErrorDto),
+        (status = 403, description = "The entry is outside the accessible roots", body = ApplicationErrorDto),
+        (status = 404, description = "The entry does not exist", body = ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn keep_downloaded(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<EntryLocationRequestDto>,
+) -> Result<StatusCode, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    crate::error::require_within_roots(&request.location, &state.accessible_roots, request_id)?;
+    let location = Location::from(request.location);
+    state
+        .service
+        .keep_downloaded(&location)
+        .await
+        .map(|()| StatusCode::NO_CONTENT)
+        .map_err(|error| ApiError::new(error, request_id))
+}

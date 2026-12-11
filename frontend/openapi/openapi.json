@@ -2447,6 +2447,57 @@
         }
       }
     },
+    "/api/v1/entries/keep-downloaded": {
+      "post": {
+        "summary": "Keeps a OneDrive file on this device, downloading it if needed (task 0164, phase 4).",
+        "operationId": "keepDownloaded",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntryLocationRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The file is kept on this device"
+          },
+          "400": {
+            "description": "The entry is not a OneDrive file",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The entry is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The entry does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/entries/metadata": {
       "post": {
         "summary": "Fetches detailed metadata for one entry.",
@@ -14684,6 +14735,14 @@
           }
         }
       },
+      "CloudProviderDto": {
+        "type": "string",
+        "description": "The cloud service that owns an entry (task 0164, phase 4).",
+        "enum": [
+          "iCloud",
+          "oneDrive"
+        ]
+      },
       "ColumnConfigurationDto": {
         "type": "object",
         "description": "Persisted width and visibility for a single directory-table column.",
@@ -17890,6 +17949,17 @@
               {
                 "$ref": "#/components/schemas/EntryAvailabilityDto",
                 "description": "Cloud availability (task 0164), when the provider reports it without hydrating content."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cloudProvider": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/CloudProviderDto",
+                "description": "The cloud service whose sync root holds the entry (task 0164, phase 4)."
               },
               {
                 "type": "null"

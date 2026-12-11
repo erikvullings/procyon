@@ -1580,6 +1580,7 @@ fn archive_member_summary(
         metadata_revision: 0,
         git_status: None,
         availability: None,
+        cloud_provider: None,
     })
 }
 
@@ -1626,6 +1627,7 @@ fn build_entry_summary(path: &Path) -> Option<EntrySummary> {
         metadata_revision: 0,
         git_status: None,
         availability: None,
+        cloud_provider: None,
     })
 }
 
@@ -1770,6 +1772,7 @@ mod tests {
             metadata_revision: 0,
             git_status: None,
             availability: None,
+            cloud_provider: None,
         };
         for entries in [vec![entry], Vec::new()] {
             let subscription = subscribe(&events);
@@ -3213,6 +3216,7 @@ mod tests {
                         metadata_revision: 0,
                         git_status: None,
                         availability: None,
+                        cloud_provider: None,
                     },
                     fm_domain::EntrySummary {
                         id: fm_domain::EntryId::new(),
@@ -3233,6 +3237,7 @@ mod tests {
                         metadata_revision: 0,
                         git_status: None,
                         availability: None,
+                        cloud_provider: None,
                     },
                     fm_domain::EntrySummary {
                         id: fm_domain::EntryId::new(),
@@ -3253,6 +3258,7 @@ mod tests {
                         metadata_revision: 0,
                         git_status: None,
                         availability: None,
+                        cloud_provider: None,
                     },
                 ],
             );
@@ -3277,6 +3283,7 @@ mod tests {
                     metadata_revision: 0,
                     git_status: None,
                     availability: None,
+                    cloud_provider: None,
                 }],
             );
 

@@ -93,3 +93,22 @@ async fn free_space_route_rejects_a_file_that_is_not_an_icloud_copy() {
     assert_eq!(response.status(), reqwest::StatusCode::BAD_REQUEST);
     assert_eq!(std::fs::read(&path).expect("file kept"), b"not in iCloud");
 }
+
+#[tokio::test]
+async fn keep_downloaded_route_rejects_a_file_that_is_not_a_onedrive_file() {
+    let (server, fixtures) = spawn().await;
+    let path = fixtures.path().join("plain.txt");
+    std::fs::write(&path, b"not in OneDrive").expect("must write fixture");
+
+    let response = reqwest::Client::new()
+        .post(format!(
+            "{}/api/v1/entries/keep-downloaded",
+            server.base_url
+        ))
+        .json(&location_body(&path))
+        .send()
+        .await
+        .expect("request must succeed");
+
+    assert_eq!(response.status(), reqwest::StatusCode::BAD_REQUEST);
+}

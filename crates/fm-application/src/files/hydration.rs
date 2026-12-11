@@ -5,7 +5,7 @@
 //! downloaded or freeing its local space needs provider-private Finder actions, so they are not
 //! offered. Entries that are already local are not read at all.
 
-use fm_domain::{EntryAvailability, EntryKind, Location};
+use fm_domain::{CloudProvider, EntryAvailability, EntryKind, Location};
 use fm_platform::PlatformAdapter;
 use fm_transport_dto::HydrationOutcomeDto;
 use fm_vfs::{EntryRef, ProviderRegistry, VfsError};
@@ -31,14 +31,11 @@ pub(crate) fn can_free_local_copy(availability: Option<EntryAvailability>) -> bo
     availability == Some(EntryAvailability::LocalEvictable)
 }
 
-/// Frees the local copy of an iCloud Drive file through the platform adapter, keeping it in the
-/// cloud. Only a file whose content is on this device and that lives in iCloud Drive qualifies;
-/// anything else is rejected before the adapter is asked.
-pub(crate) async fn free_local_copy(
+/// Inspects `location` and checks it is a file that `keep` can act on: a folder never qualifies.
+async fn file_summary(
     providers: &ProviderRegistry,
-    platform: &dyn PlatformAdapter,
     location: &Location,
-) -> Result<(), ApplicationError> {
+) -> Result<fm_domain::EntrySummary, ApplicationError> {
     let provider = providers.resolve(location)?;
     let entry = EntryRef {
         id: fm_domain::EntryId::new(),
@@ -48,17 +45,63 @@ pub(crate) async fn free_local_copy(
         .inspect(&entry, CancellationToken::new())
         .await
         .map_err(ApplicationError::from)?;
-    if summary.kind != EntryKind::File || !can_free_local_copy(summary.availability) {
+    if summary.kind != EntryKind::File {
         return Err(ApplicationError::InvalidRequest(
-            "only an iCloud Drive file whose content is on this device can free local space"
-                .to_owned(),
+            "only a file can be kept or freed; a folder has no single copy".to_owned(),
         ));
     }
-    let path = location
+    Ok(summary)
+}
+
+/// The native path of `location`, for the platform adapter.
+fn native_path(location: &Location) -> Result<std::path::PathBuf, ApplicationError> {
+    location
         .to_native_path()
-        .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?;
+        .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))
+}
+
+/// Frees the local copy of a cloud file, keeping it in the cloud (task 0164, phases 3 and 4).
+/// An iCloud file is evicted; a OneDrive file is made online-only. Anything else, or a file
+/// whose content is not on this device, is rejected before the platform is asked.
+pub(crate) async fn free_local_copy(
+    providers: &ProviderRegistry,
+    platform: &dyn PlatformAdapter,
+    location: &Location,
+) -> Result<(), ApplicationError> {
+    let summary = file_summary(providers, location).await?;
+    if !can_free_local_copy(summary.availability) {
+        return Err(ApplicationError::InvalidRequest(
+            "only a cloud file whose content is on this device can free local space".to_owned(),
+        ));
+    }
+    let path = native_path(location)?;
+    match summary.cloud_provider {
+        Some(CloudProvider::ICloud) => platform
+            .evict_local_copy(&path)
+            .map_err(crate::settings::platform_mapping::platform_failure),
+        Some(CloudProvider::OneDrive) => platform
+            .set_onedrive_pinned(&path, false)
+            .map_err(crate::settings::platform_mapping::platform_failure),
+        None => Err(ApplicationError::InvalidRequest(
+            "only an iCloud Drive or OneDrive file can free local space".to_owned(),
+        )),
+    }
+}
+
+/// Keeps a OneDrive file on this device (task 0164, phase 4). Pinning a placeholder downloads it.
+pub(crate) async fn keep_downloaded(
+    providers: &ProviderRegistry,
+    platform: &dyn PlatformAdapter,
+    location: &Location,
+) -> Result<(), ApplicationError> {
+    let summary = file_summary(providers, location).await?;
+    if summary.cloud_provider != Some(CloudProvider::OneDrive) {
+        return Err(ApplicationError::InvalidRequest(
+            "only a OneDrive file can be kept downloaded".to_owned(),
+        ));
+    }
     platform
-        .evict_local_copy(&path)
+        .set_onedrive_pinned(&native_path(location)?, true)
         .map_err(crate::settings::platform_mapping::platform_failure)
 }
 
@@ -172,6 +215,20 @@ mod tests {
         let platform = RecordingPlatform::default();
 
         let result = free_local_copy(&providers(), &platform, &location).await;
+
+        assert!(matches!(result, Err(ApplicationError::InvalidRequest(_))));
+        assert!(platform.evicted.lock().expect("lock").is_empty());
+    }
+
+    #[tokio::test]
+    async fn keep_downloaded_rejects_a_file_outside_onedrive_before_the_platform_is_asked() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let file = dir.path().join("plain.txt");
+        std::fs::write(&file, b"local").expect("write file");
+        let location = Location::from_native_path(&file).expect("location");
+        let platform = RecordingPlatform::default();
+
+        let result = keep_downloaded(&providers(), &platform, &location).await;
 
         assert!(matches!(result, Err(ApplicationError::InvalidRequest(_))));
         assert!(platform.evicted.lock().expect("lock").is_empty());

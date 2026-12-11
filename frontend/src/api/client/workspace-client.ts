@@ -245,6 +245,9 @@ export interface WorkspaceClient {
   /** Frees the local copy of an iCloud Drive file, keeping it in iCloud (task 0164, phase 3). */
   freeLocalSpace(location: Location, signal?: AbortSignal): Promise<void>;
 
+  /** Keeps a OneDrive file on this device, downloading it if needed (task 0164, phase 4). */
+  keepDownloaded(location: Location, signal?: AbortSignal): Promise<void>;
+
   /** Lazily fetches a downscaled JPEG preview; unsupported/failure is an icon fallback (task 0134). */
   getThumbnail(
     locationUri: string,

@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use fm_domain::{
-    ArchiveInfo, EntryAvailability, EntryId, EntryKind, EntryMetadata, EntrySummary, GitFileStatus,
-    ImageDimensions, MediaMetadata, OwnershipInfo, PermissionsInfo,
+    ArchiveInfo, CloudProvider, EntryAvailability, EntryId, EntryKind, EntryMetadata, EntrySummary,
+    GitFileStatus, ImageDimensions, MediaMetadata, OwnershipInfo, PermissionsInfo,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -42,6 +42,34 @@ impl From<EntryKindDto> for EntryKind {
             EntryKindDto::File => Self::File,
             EntryKindDto::Directory => Self::Directory,
             EntryKindDto::Symlink => Self::Symlink,
+        }
+    }
+}
+
+/// The cloud service that owns an entry (task 0164, phase 4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum CloudProviderDto {
+    /// iCloud Drive.
+    ICloud,
+    /// Microsoft OneDrive.
+    OneDrive,
+}
+
+impl From<CloudProvider> for CloudProviderDto {
+    fn from(provider: CloudProvider) -> Self {
+        match provider {
+            CloudProvider::ICloud => Self::ICloud,
+            CloudProvider::OneDrive => Self::OneDrive,
+        }
+    }
+}
+
+impl From<CloudProviderDto> for CloudProvider {
+    fn from(provider: CloudProviderDto) -> Self {
+        match provider {
+            CloudProviderDto::ICloud => Self::ICloud,
+            CloudProviderDto::OneDrive => Self::OneDrive,
         }
     }
 }
@@ -172,6 +200,8 @@ pub struct EntrySummaryDto {
     pub git_status: Option<GitFileStatusDto>,
     /// Cloud availability (task 0164), when the provider reports it without hydrating content.
     pub availability: Option<EntryAvailabilityDto>,
+    /// The cloud service whose sync root holds the entry (task 0164, phase 4).
+    pub cloud_provider: Option<CloudProviderDto>,
 }
 
 impl From<EntrySummary> for EntrySummaryDto {
@@ -192,6 +222,7 @@ impl From<EntrySummary> for EntrySummaryDto {
             metadata_revision: entry.metadata_revision,
             git_status: entry.git_status.map(Into::into),
             availability: entry.availability.map(Into::into),
+            cloud_provider: entry.cloud_provider.map(Into::into),
         }
     }
 }
@@ -214,6 +245,7 @@ impl From<EntrySummaryDto> for EntrySummary {
             metadata_revision: dto.metadata_revision,
             git_status: dto.git_status.map(Into::into),
             availability: dto.availability.map(Into::into),
+            cloud_provider: dto.cloud_provider.map(Into::into),
         }
     }
 }
@@ -482,6 +514,7 @@ mod tests {
             metadata_revision: 0,
             git_status: Some(GitFileStatusDto::Modified),
             availability: None,
+            cloud_provider: None,
         }
     }
 
@@ -542,11 +575,23 @@ mod tests {
             metadata_revision: 0,
             git_status: Some(GitFileStatus::Staged),
             availability: Some(EntryAvailability::OnlineOnly),
+            cloud_provider: Some(CloudProvider::OneDrive),
         };
 
         let dto: EntrySummaryDto = entry.clone().into();
         let round_tripped: EntrySummary = dto.into();
         assert_eq!(entry, round_tripped);
+    }
+
+    #[test]
+    fn cloud_provider_is_serialized_as_a_camel_case_string_and_round_trips() {
+        let json = serde_json::to_value(CloudProviderDto::from(CloudProvider::OneDrive))
+            .expect("serialize");
+        assert_eq!(json, "oneDrive");
+        assert_eq!(
+            CloudProvider::from(CloudProviderDto::ICloud),
+            CloudProvider::ICloud
+        );
     }
 
     #[test]
@@ -567,6 +612,7 @@ mod tests {
             metadata_revision: 0,
             git_status: None,
             availability: Some(EntryAvailability::OnlineOnly),
+            cloud_provider: None,
         }
         .into();
         let json = serde_json::to_value(&dto).expect("serialize dto");

@@ -21,11 +21,18 @@ pub enum EntryKind {
     Symlink,
 }
 
-/// Whether a cloud-backed entry's content is on this device (task 0164).
-///
-/// Reported from file metadata alone, so reading it never downloads content. Only states the
-/// platform reports without hydrating are represented; "downloading" or "pinned" need platform
-/// actions that are not implemented yet.
+/// The cloud service whose sync root holds an entry (task 0164, phase 4). Determines which
+/// platform action can keep or free the entry's local copy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum CloudProvider {
+    /// iCloud Drive (macOS).
+    ICloud,
+    /// Microsoft OneDrive Files On-Demand (macOS and Windows).
+    OneDrive,
+}
+
+/// Whether a cloud-backed entry's content is on this device (task 0164). Reported from file
+/// metadata alone, so reading it never downloads content. "Pinned" is not reported.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum EntryAvailability {
     /// The content is stored on this device.
@@ -120,6 +127,9 @@ pub struct EntrySummary {
     /// Cloud availability (task 0164). `None` when the provider does not report it, which is
     /// every provider except local files on macOS.
     pub availability: Option<EntryAvailability>,
+    /// The cloud service that owns a local cloud file (task 0164, phase 4). `None` for entries
+    /// outside a recognised cloud root.
+    pub cloud_provider: Option<CloudProvider>,
 }
 
 /// Filesystem permission information for an entry.
@@ -229,6 +239,7 @@ mod tests {
             metadata_revision: 0,
             git_status: Some(GitFileStatus::Modified),
             availability: None,
+            cloud_provider: None,
         }
     }
 

@@ -518,7 +518,7 @@ describe('DirectoryTable rows', () => {
     const labels = [...root.querySelectorAll('.fm-directory-availability')].map((badge) =>
       badge.getAttribute('aria-label'),
     );
-    expect(labels).toEqual(['Downloading', 'On this device and in iCloud']);
+    expect(labels).toEqual(['Downloading', 'On this device and in the cloud']);
   });
 
   it('activates sortable headers by click and keyboard and indicates the active direction', () => {

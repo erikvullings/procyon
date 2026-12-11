@@ -76,6 +76,7 @@ export * from './checksumEntryDtoChecksums.ts';
 export * from './checksumFileDto.ts';
 export * from './checksumPageDto.ts';
 export * from './classifyLlmEndpointRequestDto.ts';
+export * from './cloudProviderDto.ts';
 export * from './columnConfigurationDto.ts';
 export * from './commandAssessmentDto.ts';
 export * from './commandDangerKindDto.ts';

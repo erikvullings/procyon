@@ -1,4 +1,5 @@
 import type { ArchiveInfoDto } from '../api/generated/models/archiveInfoDto';
+import type { CloudProviderDto } from '../api/generated/models/cloudProviderDto';
 import type { EntryAvailabilityDto } from '../api/generated/models/entryAvailabilityDto';
 import type { EntryMetadataDto } from '../api/generated/models/entryMetadataDto';
 import type { EntrySummaryDto } from '../api/generated/models/entrySummaryDto';
@@ -17,6 +18,9 @@ export type GitFileStatus = GitFileStatusDto;
 
 /** Cloud availability of an entry (task 0164), mirroring `fm_domain::EntryAvailability`. */
 export type EntryAvailability = EntryAvailabilityDto;
+
+/** The cloud service that owns an entry (task 0164), mirroring `fm_domain::CloudProvider`. */
+export type CloudProvider = CloudProviderDto;
 
 /**
  * A compact summary of a directory entry, suitable for directory listings
@@ -52,6 +56,8 @@ export interface EntrySummary {
   gitStatus?: GitFileStatus;
   /** Cloud availability, when the provider reports it without hydrating content (task 0164). */
   availability?: EntryAvailability;
+  /** The cloud service whose sync root holds the entry (task 0164). */
+  cloudProvider?: CloudProvider;
 }
 
 /** Filesystem permission information for an entry. */
@@ -160,6 +166,7 @@ export function entrySummaryFromDto(dto: EntrySummaryDto): EntrySummary {
     ...(dto.iconKey == null ? {} : { iconKey: dto.iconKey }),
     ...(dto.gitStatus == null ? {} : { gitStatus: dto.gitStatus }),
     ...(dto.availability == null ? {} : { availability: dto.availability }),
+    ...(dto.cloudProvider == null ? {} : { cloudProvider: dto.cloudProvider }),
   };
 }
 

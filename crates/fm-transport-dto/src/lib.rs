@@ -153,8 +153,8 @@ pub use document_summary::{
     PreviewDocumentSummaryRequestDto, SummaryKeyPassageDto, SummaryProfileDisclosureDto,
 };
 pub use entry::{
-    ArchiveInfoDto, EntryKindDto, EntryLocationRequestDto, EntryMetadataDto, EntrySummaryDto,
-    HydrationOutcomeDto, ImageDimensionsDto, MediaMetadataDto, OwnershipInfoDto,
+    ArchiveInfoDto, CloudProviderDto, EntryKindDto, EntryLocationRequestDto, EntryMetadataDto,
+    EntrySummaryDto, HydrationOutcomeDto, ImageDimensionsDto, MediaMetadataDto, OwnershipInfoDto,
     PermissionsInfoDto,
 };
 pub use error::{ApplicationErrorCode, ApplicationErrorDto};

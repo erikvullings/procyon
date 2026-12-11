@@ -441,6 +441,7 @@ import {
   discardInterruptedTransfer as requestInterruptedTransferDiscard,
   restartInterruptedTransfer as requestInterruptedTransferRestart,
   listInterruptedTransfers as requestInterruptedTransfers,
+  keepDownloaded as requestKeepDownloaded,
   cancelKnowledgeAnswer as requestKnowledgeAnswerCancellation,
   generateKnowledgeAnswer as requestKnowledgeAnswerGeneration,
   getKnowledgeCapabilities as requestKnowledgeCapabilities,
@@ -1234,6 +1235,17 @@ export class HttpFileManagerClient implements FileManagerClient {
       'freeLocalSpace',
       204,
       requestFreeLocalSpace(
+        { location: { providerId: location.providerId, uri: location.uri } },
+        init(signal),
+      ),
+    );
+  }
+
+  async keepDownloaded(location: Location, signal?: AbortSignal): Promise<void> {
+    await expectStatus(
+      'keepDownloaded',
+      204,
+      requestKeepDownloaded(
         { location: { providerId: location.providerId, uri: location.uri } },
         init(signal),
       ),

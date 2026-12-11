@@ -981,6 +981,7 @@ fn build_summary(location: Location, name: String, attrs: FileAttributes) -> Ent
         metadata_revision: 0,
         git_status: None,
         availability: None,
+        cloud_provider: None,
     }
 }
 

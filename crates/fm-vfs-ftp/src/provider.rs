@@ -577,5 +577,6 @@ fn summary(location: Location, f: &File) -> EntrySummary {
         metadata_revision: 0,
         git_status: None,
         availability: None,
+        cloud_provider: None,
     }
 }

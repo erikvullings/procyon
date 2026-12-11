@@ -1,6 +1,6 @@
 # 0164 Cloud file availability controls
 
-Status: done (partial: macOS iCloud free space and downloading state, Windows detection, progress and cancel; OneDrive keep/free and Windows free space not offered, see Agent Notes)
+Status: done (partial: macOS iCloud and OneDrive free space, Keep Downloaded for OneDrive, iCloud downloading state, Windows detection and OneDrive attrib, progress and cancel; Windows free space for iCloud not applicable; OneDrive live behaviour not yet verified, see Agent Notes)
 Priority: medium
 Subsystem: backend, frontend, platform
 Depends on: 0058, 0101, 0134
@@ -116,3 +116,22 @@ the operating system's download, pin, or local-space reclamation actions.
     real Cloud Files placeholder.
   - Still open: Windows free space, OneDrive keep/free (no public API), server-side cancel,
     and an iCloud-specific end-to-end check on a real placeholder.
+- 2026-12-11 claude: Phase 4, OneDrive. Microsoft's documented Files On-Demand interface: macOS
+  `OneDrive /pin|/unpin <path>` (CLI in the app bundle) and Windows `attrib +P -U` / `attrib +U -P`.
+  - `CloudProvider` (iCloud, OneDrive) on every entry, from the sync root: macOS `~/Library/CloudStorage/OneDrive-*`
+    or iCloud Drive; Windows the `OneDrive*` environment roots. A local file in a cloud root is
+    `LocalEvictable`, so Free Up Space now covers OneDrive too.
+  - `PlatformCapabilities::ONEDRIVE_FILES_ON_DEMAND`, `set_onedrive_pinned`. The macOS adapter
+    runs the CLI with the path as one argument (no shell), fails clearly if the app is missing, and
+    reports the CLI's stderr on failure. Windows runs `attrib`.
+  - `core.keepDownloaded` (Keep Downloaded): OneDrive files only; other selections get a reason.
+    Route `POST /api/v1/entries/keep-downloaded`, Tauri `keep_downloaded`.
+  - Free space routes by provider: iCloud evicts, OneDrive unpins. Files only, folders rejected.
+  - Badge text changed to "On this device and in the cloud" (covers both services).
+  - Not verified live. The Microsoft doc asks for OneDrive to be quit first; untested whether `/unpin`
+    works while it runs. No file in the user's OneDrive was changed. Windows commands compile-checked only.
+  - Keep Downloaded does not show a pinned state badge; `/getpin` is not called per listing entry.
+  - Verified: `cargo test` for domain, transport DTO, platform, platform-macos (fake CLI test checks
+    argv and failure), platform-windows, vfs-local, application `--lib` (serial all pass; parallel
+    `terminal_assist` flakes pre-existing), `hydration_routes` 4; clippy `-D warnings` clean; Windows
+    `cargo check` clean; vitest 369 files / 4567 tests; tsc and biome clean.

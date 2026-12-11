@@ -74,6 +74,16 @@ pub trait PlatformAdapter: Send + Sync + std::any::Any {
         })
     }
 
+    /// Keeps a OneDrive file on this device (`pinned`) or makes it online-only again (`!pinned`),
+    /// through OneDrive's Files On-Demand interface (task 0164, phase 4). Only OneDrive files
+    /// qualify; callers check the cloud provider first.
+    fn set_onedrive_pinned(&self, path: &Path, pinned: bool) -> Result<(), PlatformError> {
+        let _ = (path, pinned);
+        Err(PlatformError::Unsupported {
+            capability: PlatformCapabilities::ONEDRIVE_FILES_ON_DEMAND,
+        })
+    }
+
     /// Moves an entry to the system trash/recycle bin.
     fn trash(&self, path: &Path) -> Result<(), PlatformError> {
         let _ = path;

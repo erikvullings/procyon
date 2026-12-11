@@ -30,6 +30,7 @@ import { isParentEntry } from '../panes/parent-entry';
 import type { SelectionAction, SelectionState } from '../selection/selection';
 import { downloadAndReload, needsDownloadConfirmation, placeholdersIn } from './download-now';
 import { freeableCopiesIn, freeLocalCopiesAndReload } from './free-local-space';
+import { keepDownloadedAndReload, oneDriveFilesIn } from './keep-downloaded';
 
 /** Context required by ActionCommandController for state access and dependencies. */
 /** Pane selection actions the palette applies locally instead of invoking on the backend. */
@@ -404,6 +405,14 @@ export function createActionCommandController(
     );
   }
 
+  /** "Keep Downloaded" (task 0164, phase 4): keeps the OneDrive files among `entries` and reloads. */
+  function runKeepDownloaded(paneId: PaneId | undefined, entries: readonly EntrySummary[]): void {
+    const files = oneDriveFilesIn(entries);
+    if (files.length === 0) return;
+    const state = context.state();
+    keepDownloadedAndReload(state.client, state.navigation, paneId, files).catch(reportActionError);
+  }
+
   /** "Free Up Space" (task 0164, phase 3): frees the iCloud copies among `entries` and reloads. */
   function runFreeLocalSpace(paneId: PaneId | undefined, entries: readonly EntrySummary[]): void {
     const freeable = freeableCopiesIn(entries);
@@ -630,6 +639,10 @@ export function createActionCommandController(
       runFreeLocalSpace(paneId, selectedEntries);
       return;
     }
+    if (action.id === 'core.keepDownloaded') {
+      runKeepDownloaded(paneId, selectedEntries);
+      return;
+    }
     if (openEntryMetadataDialog(action.id, selectedEntries[0])) return;
     // Discovery-then-review-dialog flow (task 0148), like calculateChecksum/findDuplicates above:
     // the generic `invokeActionById` fallthrough only hits the backend's synchronous action-invoke
@@ -796,6 +809,10 @@ export function createActionCommandController(
     }
     if (action.id === 'core.freeLocalSpace') {
       runFreeLocalSpace(menu.paneId, menu.entries);
+      return;
+    }
+    if (action.id === 'core.keepDownloaded') {
+      runKeepDownloaded(menu.paneId, menu.entries);
       return;
     }
     if (openEntryMetadataDialog(action.id, menu.entries[0])) return;

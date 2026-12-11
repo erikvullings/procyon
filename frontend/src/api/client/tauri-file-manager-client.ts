@@ -993,6 +993,10 @@ export class TauriFileManagerClient implements FileManagerClient {
     return invoke<void>('free_local_space', { uri: location.uri }, signal);
   }
 
+  keepDownloaded(location: Location, signal?: AbortSignal): Promise<void> {
+    return invoke<void>('keep_downloaded', { uri: location.uri }, signal);
+  }
+
   async getThumbnail(
     locationUri: string,
     size: 'small' | 'medium' | 'large',

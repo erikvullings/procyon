@@ -1604,6 +1604,24 @@ pub(crate) async fn free_local_space(
         .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 
+/// Keeps a OneDrive file on this device, the same as `POST /api/v1/entries/keep-downloaded`
+/// (task 0164, phase 4).
+#[tauri::command]
+pub(crate) async fn keep_downloaded(
+    state: State<'_, AppState>,
+    uri: String,
+) -> Result<(), ApplicationErrorDto> {
+    let location = fm_domain::Location::parse(&uri).map_err(|error| {
+        fm_application::ApplicationError::InvalidRequest(format!("invalid `uri`: {error}"))
+            .into_dto(Uuid::new_v4())
+    })?;
+    state
+        .service
+        .keep_downloaded(&location)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
 /// Returns the same Finder tags as `GET /api/v1/finder-tags` (task 0136).
 #[tauri::command]
 pub(crate) fn get_finder_tags(

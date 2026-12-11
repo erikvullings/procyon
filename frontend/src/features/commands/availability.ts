@@ -72,6 +72,7 @@ const SELECTION_ACTION_IDS = new Set([
   'core.revealInSystemFileManager',
   'core.downloadNow',
   'core.freeLocalSpace',
+  'core.keepDownloaded',
   'core.copy',
   'core.move',
   'core.rename',
@@ -124,6 +125,7 @@ const CONTEXT_MENU_SELECTION_GROUPS: readonly (readonly string[])[] = [
     'core.revealInSystemFileManager',
     'core.downloadNow',
     'core.freeLocalSpace',
+    'core.keepDownloaded',
   ],
   ['core.createDirectory', 'core.newFromTemplate'],
   ['client.play', 'client.playNext', 'client.addToQueue', SAVE_PLAYLIST_ACTION_ID],
@@ -309,11 +311,18 @@ export function evaluateActionAvailability(
       return unavailable(action, t('availability', 'downloadTooLarge'));
   }
   if (action.id === 'core.freeLocalSpace') {
-    // Only an iCloud file whose content is on this device has a copy to free (task 0164, phase 3).
+    // Only a cloud file whose content is on this device has a copy to free (task 0164, phase 3).
     const reported = context.selectedEntries.filter((entry) => entry.availability !== undefined);
     if (reported.length === 0) return notForThisSelection(action, t('availability', 'selectFiles'));
     if (!reported.some((entry) => entry.availability === 'localEvictable'))
       return unavailable(action, t('availability', 'notFreeable'));
+  }
+  if (action.id === 'core.keepDownloaded') {
+    // Keeping a file is a OneDrive Files On-Demand action; other cloud services have none here.
+    const clouded = context.selectedEntries.filter((entry) => entry.cloudProvider !== undefined);
+    if (clouded.length === 0) return notForThisSelection(action, t('availability', 'selectFiles'));
+    if (!clouded.some((entry) => entry.cloudProvider === 'oneDrive'))
+      return unavailable(action, t('availability', 'notOneDrive'));
   }
   if (action.id === 'core.documentSummary' && soleSelectedEntry?.kind !== 'file') {
     return notForThisSelection(action, t('availability', 'selectFiles'));

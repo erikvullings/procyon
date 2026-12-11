@@ -1,15 +1,15 @@
-//! Cloud availability of local entries (task 0164), read from metadata only.
+//! Cloud availability and cloud provider of local entries (task 0164), read from metadata only.
 //!
 //! Classification never reads content:
 //! - macOS marks a cloud placeholder (File Provider or iCloud) with the `SF_DATALESS` BSD flag,
 //!   visible to `lstat`.
 //! - Windows marks one with the `OFFLINE` and `RECALL_ON_DATA_ACCESS` attributes.
-//! - A file under the iCloud Drive container on macOS whose content is on this device can free its
-//!   local copy, so it is `LocalEvictable`.
+//! - A file under an iCloud Drive or OneDrive sync root whose content is on this device can free
+//!   its local copy, so it is `LocalEvictable`.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use fm_domain::EntryAvailability;
+use fm_domain::{CloudProvider, EntryAvailability};
 
 /// macOS `SF_DATALESS`: the entry's content is not stored on this device.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
@@ -27,45 +27,86 @@ const FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS: u32 = 0x0040_0000;
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 const ICLOUD_DRIVE_RELATIVE: &str = "Library/Mobile Documents/com~apple~CloudDocs";
 
-/// Classifies a macOS entry from its BSD flags and whether it lives under iCloud Drive.
+/// The macOS directory holding File Provider sync roots, relative to the home directory. A
+/// OneDrive root there is named `OneDrive-<account>`.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-/// `is_downloading` is only consulted for an iCloud placeholder, so the iCloud query runs for
-/// that case alone.
+const CLOUD_STORAGE_RELATIVE: &str = "Library/CloudStorage";
+
+/// Classifies a macOS entry from its BSD flags and the cloud service that owns it. `is_downloading`
+/// is only consulted for an iCloud placeholder, so the iCloud query runs for that case alone.
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 #[must_use]
 pub(crate) fn classify_macos(
     flags: u32,
-    in_icloud_drive: bool,
+    provider: Option<CloudProvider>,
     is_downloading: impl FnOnce() -> bool,
 ) -> EntryAvailability {
     if flags & SF_DATALESS != 0 {
-        if in_icloud_drive && is_downloading() {
+        if provider == Some(CloudProvider::ICloud) && is_downloading() {
             EntryAvailability::Downloading
         } else {
             EntryAvailability::OnlineOnly
         }
-    } else if in_icloud_drive {
+    } else if provider.is_some() {
         EntryAvailability::LocalEvictable
     } else {
         EntryAvailability::Local
     }
 }
 
-/// Classifies a Windows entry from its file attributes.
+/// Classifies a Windows entry from its file attributes and the cloud service that owns it.
 #[cfg_attr(not(windows), allow(dead_code))]
 #[must_use]
-pub(crate) fn classify_windows_attributes(attributes: u32) -> EntryAvailability {
+pub(crate) fn classify_windows_attributes(
+    attributes: u32,
+    provider: Option<CloudProvider>,
+) -> EntryAvailability {
     if attributes & (FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS) != 0 {
         EntryAvailability::OnlineOnly
+    } else if provider.is_some() {
+        EntryAvailability::LocalEvictable
     } else {
         EntryAvailability::Local
     }
 }
 
-/// Whether `path` is inside the iCloud Drive container of `home`.
+/// The cloud service that owns `path` on macOS: iCloud Drive, or a `OneDrive-*` File Provider root.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 #[must_use]
-pub(crate) fn is_in_icloud_drive(path: &Path, home: Option<&Path>) -> bool {
-    home.is_some_and(|home| path.starts_with(home.join(ICLOUD_DRIVE_RELATIVE)))
+pub(crate) fn macos_cloud_provider(path: &Path, home: Option<&Path>) -> Option<CloudProvider> {
+    let home = home?;
+    if path.starts_with(home.join(ICLOUD_DRIVE_RELATIVE)) {
+        return Some(CloudProvider::ICloud);
+    }
+    let cloud_storage = home.join(CLOUD_STORAGE_RELATIVE);
+    let rest = path.strip_prefix(&cloud_storage).ok()?;
+    let root = rest.components().next()?.as_os_str().to_string_lossy();
+    root.starts_with("OneDrive-")
+        .then_some(CloudProvider::OneDrive)
+}
+
+/// The cloud service that owns `path` on Windows: a OneDrive account folder named by one of the
+/// `OneDrive*` environment variables.
+#[cfg_attr(not(windows), allow(dead_code))]
+#[must_use]
+pub(crate) fn windows_cloud_provider(
+    path: &Path,
+    onedrive_roots: &[PathBuf],
+) -> Option<CloudProvider> {
+    onedrive_roots
+        .iter()
+        .any(|root| path.starts_with(root))
+        .then_some(CloudProvider::OneDrive)
+}
+
+/// The OneDrive account roots named by the environment, for [`windows_cloud_provider`].
+#[cfg(windows)]
+fn windows_onedrive_roots() -> Vec<PathBuf> {
+    ["OneDrive", "OneDriveCommercial", "OneDriveConsumer"]
+        .iter()
+        .filter_map(|name| std::env::var_os(name))
+        .map(PathBuf::from)
+        .collect()
 }
 
 /// Availability of a file, or `None` where the platform does not report it. Directories are not
@@ -81,11 +122,72 @@ pub(crate) fn availability_of(
     if metadata.is_dir() {
         return None;
     }
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
-    let in_icloud = is_in_icloud_drive(path, home.as_deref());
-    Some(classify_macos(metadata.st_flags(), in_icloud, || {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let provider = macos_cloud_provider(path, home.as_deref());
+    Some(classify_macos(metadata.st_flags(), provider, || {
         ubiquitous_item_is_downloading(path)
     }))
+}
+
+/// Availability of a file, or `None` where the platform does not report it.
+#[cfg(windows)]
+#[must_use]
+pub(crate) fn availability_of(
+    path: &Path,
+    metadata: &std::fs::Metadata,
+) -> Option<EntryAvailability> {
+    use std::os::windows::fs::MetadataExt;
+
+    if metadata.is_dir() {
+        return None;
+    }
+    let provider = windows_cloud_provider(path, &windows_onedrive_roots());
+    Some(classify_windows_attributes(
+        metadata.file_attributes(),
+        provider,
+    ))
+}
+
+/// Availability of a file, or `None` where the platform does not report it.
+#[cfg(not(any(target_os = "macos", windows)))]
+#[must_use]
+pub(crate) fn availability_of(
+    _path: &Path,
+    _metadata: &std::fs::Metadata,
+) -> Option<EntryAvailability> {
+    None
+}
+
+/// The cloud service that owns `path`, or `None` outside a recognised cloud root. Reported for
+/// files and folders alike, since a folder's root decides where its files' actions go.
+#[cfg(target_os = "macos")]
+#[must_use]
+pub(crate) fn cloud_provider_of(
+    path: &Path,
+    _metadata: &std::fs::Metadata,
+) -> Option<CloudProvider> {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    macos_cloud_provider(path, home.as_deref())
+}
+
+/// The cloud service that owns `path`, or `None` outside a recognised cloud root.
+#[cfg(windows)]
+#[must_use]
+pub(crate) fn cloud_provider_of(
+    path: &Path,
+    _metadata: &std::fs::Metadata,
+) -> Option<CloudProvider> {
+    windows_cloud_provider(path, &windows_onedrive_roots())
+}
+
+/// The cloud service that owns `path`, or `None` where this platform has no cloud roots.
+#[cfg(not(any(target_os = "macos", windows)))]
+#[must_use]
+pub(crate) fn cloud_provider_of(
+    _path: &Path,
+    _metadata: &std::fs::Metadata,
+) -> Option<CloudProvider> {
+    None
 }
 
 /// Whether iCloud reports `path` as currently downloading. Any failure (not an iCloud item,
@@ -116,31 +218,6 @@ fn ubiquitous_item_is_downloading(path: &Path) -> bool {
         .is_some_and(|flag| flag.as_bool())
 }
 
-/// Availability of a file, or `None` where the platform does not report it.
-#[cfg(windows)]
-#[must_use]
-pub(crate) fn availability_of(
-    _path: &Path,
-    metadata: &std::fs::Metadata,
-) -> Option<EntryAvailability> {
-    use std::os::windows::fs::MetadataExt;
-
-    if metadata.is_dir() {
-        return None;
-    }
-    Some(classify_windows_attributes(metadata.file_attributes()))
-}
-
-/// Availability of a file, or `None` where the platform does not report it.
-#[cfg(not(any(target_os = "macos", windows)))]
-#[must_use]
-pub(crate) fn availability_of(
-    _path: &Path,
-    _metadata: &std::fs::Metadata,
-) -> Option<EntryAvailability> {
-    None
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -152,31 +229,35 @@ mod tests {
     #[test]
     fn a_plain_local_file_is_local_and_a_dataless_one_is_online_only() {
         assert_eq!(
-            classify_macos(0, false, never_downloading),
+            classify_macos(0, None, never_downloading),
             EntryAvailability::Local
         );
         assert_eq!(
-            classify_macos(SF_DATALESS, false, never_downloading),
+            classify_macos(SF_DATALESS, None, never_downloading),
             EntryAvailability::OnlineOnly
         );
     }
 
     #[test]
-    fn dataless_outside_icloud_is_online_only_even_when_flagged_downloading() {
+    fn dataless_outside_a_cloud_root_is_online_only_even_when_flagged_downloading() {
         assert_eq!(
-            classify_macos(SF_DATALESS | 0x8000 | 0x0001_0000, false, || true),
+            classify_macos(SF_DATALESS | 0x8000 | 0x0001_0000, None, || true),
             EntryAvailability::OnlineOnly
         );
         assert_eq!(
-            classify_macos(0x8000 | 0x0001_0000, false, never_downloading),
+            classify_macos(0x8000 | 0x0001_0000, None, never_downloading),
             EntryAvailability::Local
         );
     }
 
     #[test]
-    fn a_local_icloud_file_can_free_its_local_copy() {
+    fn a_local_file_in_a_cloud_root_can_free_its_local_copy() {
         assert_eq!(
-            classify_macos(0, true, never_downloading),
+            classify_macos(0, Some(CloudProvider::ICloud), never_downloading),
+            EntryAvailability::LocalEvictable
+        );
+        assert_eq!(
+            classify_macos(0, Some(CloudProvider::OneDrive), never_downloading),
             EntryAvailability::LocalEvictable
         );
     }
@@ -184,11 +265,20 @@ mod tests {
     #[test]
     fn an_icloud_placeholder_that_is_downloading_reports_downloading() {
         assert_eq!(
-            classify_macos(SF_DATALESS, true, || true),
+            classify_macos(SF_DATALESS, Some(CloudProvider::ICloud), || true),
             EntryAvailability::Downloading
         );
         assert_eq!(
-            classify_macos(SF_DATALESS, true, never_downloading),
+            classify_macos(SF_DATALESS, Some(CloudProvider::ICloud), never_downloading),
+            EntryAvailability::OnlineOnly
+        );
+    }
+
+    #[test]
+    fn a_onedrive_placeholder_is_online_only_and_never_probes_icloud() {
+        let probe = || -> bool { panic!("only iCloud placeholders are probed") };
+        assert_eq!(
+            classify_macos(SF_DATALESS, Some(CloudProvider::OneDrive), probe),
             EntryAvailability::OnlineOnly
         );
     }
@@ -196,37 +286,85 @@ mod tests {
     #[test]
     fn the_downloading_probe_is_not_consulted_when_it_cannot_change_the_answer() {
         let probe = || -> bool { panic!("probe must not run for a local file") };
-        assert_eq!(classify_macos(0, false, probe), EntryAvailability::Local);
+        assert_eq!(classify_macos(0, None, probe), EntryAvailability::Local);
         assert_eq!(
-            classify_macos(0, true, probe),
+            classify_macos(0, Some(CloudProvider::ICloud), probe),
             EntryAvailability::LocalEvictable
         );
     }
 
     #[test]
-    fn only_paths_inside_the_icloud_drive_container_count_as_icloud() {
+    fn macos_cloud_roots_are_icloud_drive_and_onedrive_accounts_only() {
         let home = Path::new("/Users/someone");
-        assert!(is_in_icloud_drive(
-            Path::new("/Users/someone/Library/Mobile Documents/com~apple~CloudDocs/a.pdf"),
-            Some(home)
-        ));
-        assert!(!is_in_icloud_drive(
-            Path::new("/Users/someone/Library/CloudStorage/OneDrive-Personal/a.pdf"),
-            Some(home)
-        ));
-        assert!(!is_in_icloud_drive(Path::new("/Users/someone/a.pdf"), None));
+        assert_eq!(
+            macos_cloud_provider(
+                Path::new("/Users/someone/Library/Mobile Documents/com~apple~CloudDocs/a.pdf"),
+                Some(home)
+            ),
+            Some(CloudProvider::ICloud)
+        );
+        assert_eq!(
+            macos_cloud_provider(
+                Path::new("/Users/someone/Library/CloudStorage/OneDrive-Personal/Pictures/a.jpg"),
+                Some(home)
+            ),
+            Some(CloudProvider::OneDrive)
+        );
+        assert_eq!(
+            macos_cloud_provider(
+                Path::new("/Users/someone/Library/CloudStorage/Dropbox/a.pdf"),
+                Some(home)
+            ),
+            None
+        );
+        assert_eq!(
+            macos_cloud_provider(Path::new("/Users/someone/a.pdf"), Some(home)),
+            None
+        );
+        assert_eq!(
+            macos_cloud_provider(
+                Path::new("/Users/someone/Library/CloudStorage/OneDrive-X"),
+                None
+            ),
+            None
+        );
+    }
+
+    // Windows path syntax: only meaningful where `\\` separates components.
+    #[cfg(windows)]
+    #[test]
+    fn windows_onedrive_roots_match_only_paths_inside_them() {
+        let roots = [PathBuf::from(r"C:\Users\me\OneDrive")];
+        assert_eq!(
+            windows_cloud_provider(Path::new(r"C:\Users\me\OneDrive\photo.jpg"), &roots),
+            Some(CloudProvider::OneDrive)
+        );
+        assert_eq!(
+            windows_cloud_provider(Path::new(r"C:\Users\me\Documents\a.txt"), &roots),
+            None
+        );
     }
 
     #[test]
     fn windows_offline_or_recall_attributes_mark_an_online_only_file() {
-        assert_eq!(classify_windows_attributes(0), EntryAvailability::Local);
         assert_eq!(
-            classify_windows_attributes(FILE_ATTRIBUTE_OFFLINE),
+            classify_windows_attributes(0, None),
+            EntryAvailability::Local
+        );
+        assert_eq!(
+            classify_windows_attributes(FILE_ATTRIBUTE_OFFLINE, None),
             EntryAvailability::OnlineOnly
         );
         assert_eq!(
-            classify_windows_attributes(FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS | 0x20),
+            classify_windows_attributes(
+                FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS | 0x20,
+                Some(CloudProvider::OneDrive)
+            ),
             EntryAvailability::OnlineOnly
+        );
+        assert_eq!(
+            classify_windows_attributes(0, Some(CloudProvider::OneDrive)),
+            EntryAvailability::LocalEvictable
         );
     }
 

@@ -173,6 +173,11 @@ export class MockWorkspaceClient implements WorkspaceClient {
     return this.ctx.perform('freeLocalSpace', signal, () => undefined);
   }
 
+  keepDownloaded(_location: Location, signal?: AbortSignal): Promise<void> {
+    // The mock has no OneDrive files to keep.
+    return this.ctx.perform('keepDownloaded', signal, () => undefined);
+  }
+
   getFinderTags(locationUri: string, signal?: AbortSignal): Promise<FinderTags | undefined> {
     return this.ctx.perform(
       'getFinderTags',

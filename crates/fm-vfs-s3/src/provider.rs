@@ -1424,6 +1424,7 @@ fn directory_summary(location: Location, name: &str) -> EntrySummary {
         metadata_revision: 0,
         git_status: None,
         availability: None,
+        cloud_provider: None,
     }
 }
 
@@ -1449,6 +1450,7 @@ fn file_summary(location: Location, name: &str, size: u64, last_modified: &str) 
         metadata_revision: 0,
         git_status: None,
         availability: None,
+        cloud_provider: None,
     }
 }
 

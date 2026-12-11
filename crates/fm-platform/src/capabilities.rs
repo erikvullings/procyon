@@ -47,6 +47,10 @@ bitflags::bitflags! {
         const CREATE_SHORTCUT = 1 << 17;
         /// Free the local copy of a cloud-backed file, keeping it in the cloud (task 0164).
         const FREE_LOCAL_SPACE = 1 << 18;
+        /// Keep a OneDrive file downloaded, or make it online-only, through the OneDrive
+        /// Files On-Demand interface (macOS `OneDrive /pin` and `/unpin`, Windows `attrib +P -U`
+        /// and `attrib +U -P`; task 0164, phase 4).
+        const ONEDRIVE_FILES_ON_DEMAND = 1 << 19;
     }
 }
 

@@ -120,10 +120,25 @@ fn quick_look_session() -> Result<QuickLookSession, PlatformError> {
 /// files sharing an extension issues a single native icon lookup rather than
 /// one per entry (specification §28). The cache is process-lifetime only and
 /// never persisted to disk.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 pub struct MacosPlatformAdapter {
     fallback: FallbackPlatformAdapter,
     icon_cache: Mutex<HashMap<String, Vec<u8>>>,
+    onedrive_cli: PathBuf,
+}
+
+/// OneDrive's command-line interface, shipped inside the OneDrive app bundle (task 0164,
+/// phase 4). Microsoft documents `/pin`, `/unpin` and `/getpin` for Files On-Demand.
+const ONEDRIVE_CLI: &str = "/Applications/OneDrive.app/Contents/MacOS/OneDrive";
+
+impl Default for MacosPlatformAdapter {
+    fn default() -> Self {
+        Self {
+            fallback: FallbackPlatformAdapter,
+            icon_cache: Mutex::new(HashMap::new()),
+            onedrive_cli: PathBuf::from(ONEDRIVE_CLI),
+        }
+    }
 }
 
 impl MacosPlatformAdapter {
@@ -132,6 +147,21 @@ impl MacosPlatformAdapter {
     pub fn new() -> Self {
         Self::default()
     }
+
+    /// Builds an adapter whose OneDrive commands go to `cli` instead of the installed app.
+    #[cfg(test)]
+    fn with_onedrive_cli(cli: PathBuf) -> Self {
+        Self {
+            onedrive_cli: cli,
+            ..Self::default()
+        }
+    }
+}
+
+/// The OneDrive CLI verb that keeps a file on this device (`/pin`) or makes it online-only
+/// (`/unpin`).
+fn onedrive_verb(pinned: bool) -> &'static str {
+    if pinned { "/pin" } else { "/unpin" }
 }
 
 /// Cache key for a path's icon: the lowercased extension, or a sentinel for
@@ -625,6 +655,7 @@ impl PlatformAdapter for MacosPlatformAdapter {
             | PlatformCapabilities::REVEAL_IN_FILE_MANAGER
             | PlatformCapabilities::TRASH
             | PlatformCapabilities::FREE_LOCAL_SPACE
+            | PlatformCapabilities::ONEDRIVE_FILES_ON_DEMAND
             | PlatformCapabilities::OPEN_TERMINAL
             | PlatformCapabilities::MOUNTED_VOLUMES
             | PlatformCapabilities::NATIVE_MENUS
@@ -695,6 +726,32 @@ impl PlatformAdapter for MacosPlatformAdapter {
             .map_err(|error| PlatformError::Io {
                 message: error.localizedDescription().to_string(),
             })
+    }
+
+    fn set_onedrive_pinned(&self, path: &Path, pinned: bool) -> Result<(), PlatformError> {
+        if !self.onedrive_cli.exists() {
+            return Err(PlatformError::Io {
+                message: "the OneDrive app is not installed".to_owned(),
+            });
+        }
+        // No shell: the path is one argument, however it is spelled.
+        let output = std::process::Command::new(&self.onedrive_cli)
+            .arg(onedrive_verb(pinned))
+            .arg(path)
+            .output()
+            .map_err(|error| PlatformError::Io {
+                message: error.to_string(),
+            })?;
+        if output.status.success() {
+            return Ok(());
+        }
+        Err(PlatformError::Io {
+            message: format!(
+                "OneDrive could not change the file ({}): {}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr).trim()
+            ),
+        })
     }
 
     fn open_with_default_application(&self, path: &Path) -> Result<(), PlatformError> {
@@ -1859,6 +1916,7 @@ mod tests {
             PlatformCapabilities::FINDER_TAGS,
             PlatformCapabilities::APPLICATION_UNINSTALL,
             PlatformCapabilities::FREE_LOCAL_SPACE,
+            PlatformCapabilities::ONEDRIVE_FILES_ON_DEMAND,
             PlatformCapabilities::PLATFORM_CONTEXT_MENU,
             PlatformCapabilities::QUICK_LOOK,
             PlatformCapabilities::CLIPBOARD_FILE_REFERENCES,
@@ -1886,6 +1944,54 @@ mod tests {
             adapter.thumbnail(path, 64).unwrap_err().to_string(),
             fallback.thumbnail(path, 64).unwrap_err().to_string()
         );
+    }
+
+    #[test]
+    fn onedrive_verbs_match_the_documented_cli() {
+        assert_eq!(onedrive_verb(true), "/pin");
+        assert_eq!(onedrive_verb(false), "/unpin");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn onedrive_commands_pass_the_path_as_one_argument_and_report_failure() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempdir().expect("temp dir");
+        let log = dir.path().join("args.log");
+        let cli = dir.path().join("fake-onedrive");
+        std::fs::write(
+            &cli,
+            format!(
+                "#!/bin/sh\nfor a in \"$@\"; do printf '%s\\n' \"$a\"; done >> '{}'\n[ \"$1\" = /pin ] && exit 3\nexit 0\n",
+                log.display()
+            ),
+        )
+        .expect("write fake cli");
+        std::fs::set_permissions(&cli, std::fs::Permissions::from_mode(0o755))
+            .expect("make fake cli executable");
+        let file = dir.path().join("with space; and $(x).txt");
+        std::fs::write(&file, b"x").expect("write file");
+        let adapter = MacosPlatformAdapter::with_onedrive_cli(cli);
+
+        adapter
+            .set_onedrive_pinned(&file, false)
+            .expect("unpin succeeds");
+        let recorded = std::fs::read_to_string(&log).expect("cli was called");
+        assert_eq!(recorded, format!("/unpin\n{}\n", file.display()));
+
+        let failure = adapter.set_onedrive_pinned(&file, true);
+        assert!(matches!(failure, Err(PlatformError::Io { .. })));
+    }
+
+    #[test]
+    fn onedrive_commands_report_a_missing_app_instead_of_running_anything() {
+        let adapter = MacosPlatformAdapter::with_onedrive_cli(PathBuf::from("/no/such/OneDrive"));
+        let file = PathBuf::from("/tmp/whatever.txt");
+        assert!(matches!(
+            adapter.set_onedrive_pinned(&file, false),
+            Err(PlatformError::Io { .. })
+        ));
     }
 
     #[test]

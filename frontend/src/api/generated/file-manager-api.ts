@@ -3022,6 +3022,59 @@ export const freeLocalSpace = async (entryLocationRequestDto: EntryLocationReque
 
 
 
+export type keepDownloadedResponse204 = {
+  data: void
+  status: 204
+}
+
+export type keepDownloadedResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type keepDownloadedResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type keepDownloadedResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type keepDownloadedResponseSuccess = (keepDownloadedResponse204) & {
+  headers: Headers;
+};
+export type keepDownloadedResponseError = (keepDownloadedResponse400 | keepDownloadedResponse403 | keepDownloadedResponse404) & {
+  headers: Headers;
+};
+
+export type keepDownloadedResponse = (keepDownloadedResponseSuccess | keepDownloadedResponseError)
+
+export const getKeepDownloadedUrl = () => {
+
+
+
+
+  return `/api/v1/entries/keep-downloaded`
+}
+
+/**
+ * @summary Keeps a OneDrive file on this device, downloading it if needed (task 0164, phase 4).
+ */
+export const keepDownloaded = async (entryLocationRequestDto: EntryLocationRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<keepDownloadedResponse> => {
+
+  return fetchMutator<keepDownloadedResponse>(getKeepDownloadedUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(entryLocationRequestDto)
+  }
+);}
+
+
+
 export type getEntryMetadataResponse200 = {
   data: EntryMetadataDto
   status: 200

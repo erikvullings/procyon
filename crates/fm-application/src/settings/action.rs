@@ -562,6 +562,14 @@ fn core_actions(capabilities: PlatformCapabilities) -> Vec<ActionDescriptor> {
             Vec::new(),
             ActionContextRequirements::selection(),
         ),
+        // Keeps a OneDrive file on this device, downloading it if needed (task 0164, phase 4).
+        core_action(
+            "core.keepDownloaded",
+            "Keep Downloaded",
+            "fileOperations",
+            Vec::new(),
+            ActionContextRequirements::selection(),
+        ),
         core_action(
             "core.paste",
             "Paste",

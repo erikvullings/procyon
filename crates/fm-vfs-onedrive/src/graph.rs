@@ -632,6 +632,7 @@ pub(crate) fn to_entry_summary(location: Location, name: String, item: &DriveIte
         metadata_revision: 0,
         git_status: None,
         availability: None,
+        cloud_provider: None,
     }
 }
 
