@@ -7,8 +7,10 @@ use async_trait::async_trait;
 use schemars::JsonSchema;
 use serde::Deserialize;
 
+use crate::command_effects::CommandAssessment;
 use crate::edit::{EditFile, EditRequest, MultiEdit};
 use crate::footprint::Footprint;
+use crate::policy::PermissionRule;
 use crate::registry::ToolRegistry;
 use crate::tool::{ToolContext, ToolEffect, ToolOutcome, ToolOutput, Typed, TypedTool};
 
@@ -42,6 +44,20 @@ pub struct FileApproval {
     pub removed: usize,
     /// Size of the new text, in bytes.
     pub bytes: usize,
+    /// A rule the person could accept with this approval, once they approved the same kind of
+    /// call often enough (task 0409). The host fills it in; tools leave it `None`.
+    pub proposal: Option<RuleProposal>,
+    /// What a command line does, when the approval is for one (`exec`, task 0429): worked out by
+    /// the command classifier, never by the model. The host fills it in; tools leave it `None`.
+    pub assessment: Option<Box<CommandAssessment>>,
+}
+
+/// An `allow` rule offered next to an approval. For a command line it was only worked out after
+/// the command classifier cleared the line (task 0429), so the front end offers it as it comes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuleProposal {
+    /// The rule that accepting adds.
+    pub rule: PermissionRule,
 }
 
 /// What the host does when the model changes a file. Every answer is a step line and a text for the

@@ -35,9 +35,10 @@ function changed(
 ): AgentPermissionRule {
   const next = { ...rule, ...patch };
   const pattern = next.pattern?.trim();
+  const learned = next.learned === true ? { learned: true } : {};
   return pattern
-    ? { tool: next.tool, pattern: next.pattern, permission: next.permission }
-    : { tool: next.tool, permission: next.permission };
+    ? { tool: next.tool, pattern: next.pattern, permission: next.permission, ...learned }
+    : { tool: next.tool, permission: next.permission, ...learned };
 }
 
 /**
@@ -59,6 +60,13 @@ export const AgentPermissionsEditor: FactoryComponent<AgentPermissionsEditorAttr
       setRules(attrs, rules);
     };
     return m('.fm-permission-rule', { key: index }, [
+      rule.learned === true
+        ? m(
+            'span.fm-permission-learned',
+            { title: t('agentPermissions', 'learnedHint') },
+            t('agentPermissions', 'learned'),
+          )
+        : undefined,
       m('label.fm-mcp-field', [
         m('span', t('agentPermissions', 'tool')),
         m('input[type=text]', {
@@ -142,6 +150,22 @@ export const AgentPermissionsEditor: FactoryComponent<AgentPermissionsEditorAttr
             attrs.onChange({ ...attrs.permissions, allowCommands: checked }),
         }),
         m('p.helper-text', t('agentPermissions', 'allowCommandsHint')),
+        m('label.fm-mcp-field.fm-permission-threshold', [
+          m('span', t('agentPermissions', 'suggestAfter')),
+          m('input[type=number]', {
+            min: 0,
+            max: 50,
+            value: attrs.permissions.ruleSuggestionThreshold,
+            oninput: (event: InputEvent) => {
+              const value = Number.parseInt((event.currentTarget as HTMLInputElement).value, 10);
+              attrs.onChange({
+                ...attrs.permissions,
+                ruleSuggestionThreshold: Number.isFinite(value) ? Math.max(0, value) : 0,
+              });
+            },
+          }),
+        ]),
+        m('p.helper-text', t('agentPermissions', 'suggestAfterHint')),
         attrs.permissions.rules.length === 0
           ? m('p.fm-mcp-empty', t('agentPermissions', 'empty'))
           : attrs.permissions.rules.map((rule, index) => ruleRow(attrs, rule, index)),

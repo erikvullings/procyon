@@ -182,6 +182,8 @@ export function operationKindLabel(kind: OperationKind | null | undefined): stri
       return t('operation', 'kindUndo');
     case 'editImageMetadata':
       return t('operation', 'kindEditImageMetadata');
+    case 'writeBackPhotoAnnotations':
+      return t('operation', 'kindWriteBackPhotoAnnotations');
     case 'splitFile':
       return t('operation', 'kindSplitFile');
     case 'combineFiles':

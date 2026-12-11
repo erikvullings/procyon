@@ -36,6 +36,36 @@ use utoipa_swagger_ui::SwaggerUi;
 use config::ServerConfig;
 use state::AppState;
 
+/// The photo source filter routes (task 0431), built apart for the same reason.
+fn photo_source_router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(routes::photos::list_photos_by_source))
+        .routes(utoipa_axum::routes!(
+            routes::photos::select_photos_by_source
+        ))
+        .routes(utoipa_axum::routes!(routes::photos::mark_photos_mine))
+}
+
+/// The face recognition routes (task 0427), built apart so `api_router`'s stack frame stays small
+/// enough for a debug-build test thread.
+fn faces_router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(
+            routes::faces::get_faces_component,
+            routes::faces::remove_faces_component
+        ))
+        .routes(utoipa_axum::routes!(routes::faces::enable_faces_component))
+        .routes(utoipa_axum::routes!(routes::faces::install_faces_component))
+        .routes(utoipa_axum::routes!(routes::faces::list_face_clusters))
+        .routes(utoipa_axum::routes!(routes::faces::name_face_cluster))
+        .routes(utoipa_axum::routes!(routes::faces::merge_face_clusters))
+        .routes(utoipa_axum::routes!(routes::faces::split_face_cluster))
+        .routes(utoipa_axum::routes!(routes::faces::reject_faces))
+        .routes(utoipa_axum::routes!(routes::faces::search_photos_of_person))
+        .routes(utoipa_axum::routes!(routes::faces::get_face_detail))
+        .routes(utoipa_axum::routes!(routes::faces::get_face_crop))
+}
+
 /// Registers every route once, shared by [`build_router`] (which serves the
 /// resulting document at `/api/v1/openapi.json`) and [`openapi_document`]
 /// (which the `export-openapi` CLI command uses). Sharing one builder means
@@ -279,6 +309,24 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(
             routes::link_doctor::find_link_replacements
         ))
+        .routes(utoipa_axum::routes!(routes::photos::start_photo_job))
+        .routes(utoipa_axum::routes!(routes::photos::estimate_photo_job))
+        .routes(utoipa_axum::routes!(routes::photos::get_photo_job))
+        .routes(utoipa_axum::routes!(routes::photos::get_photo_job_failures))
+        .routes(utoipa_axum::routes!(routes::photos::cancel_photo_job))
+        .routes(utoipa_axum::routes!(routes::photos::get_photo_record))
+        .routes(utoipa_axum::routes!(routes::photos::exclude_photo_folder))
+        .routes(utoipa_axum::routes!(routes::photos::get_photo_orphans))
+        .routes(utoipa_axum::routes!(
+            routes::photos::preview_photo_write_back
+        ))
+        .routes(utoipa_axum::routes!(routes::photos::start_photo_write_back))
+        .routes(utoipa_axum::routes!(
+            routes::photos::reset_reused_photo_captions
+        ))
+        .routes(utoipa_axum::routes!(routes::photos::search_photos))
+        .merge(faces_router())
+        .merge(photo_source_router())
         .routes(utoipa_axum::routes!(
             routes::folder_views::forget_folder_view
         ))
@@ -303,6 +351,9 @@ fn api_router() -> OpenApiRouter<AppState> {
             routes::operation::discard_interrupted_transfer
         ))
         .routes(utoipa_axum::routes!(routes::operation::start_operation))
+        .routes(utoipa_axum::routes!(
+            routes::operation::get_operation_companions
+        ))
         .routes(utoipa_axum::routes!(routes::operation::get_link_options))
         .routes(utoipa_axum::routes!(
             routes::operation::find_transfer_conflicts
@@ -461,6 +512,13 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(routes::chat::fork_chat_conversation))
         .routes(utoipa_axum::routes!(routes::chat::rewind_chat_conversation))
         .routes(utoipa_axum::routes!(routes::chat::list_agent_checkpoints))
+        .routes(utoipa_axum::routes!(routes::chat::get_agent_friction))
+        .routes(utoipa_axum::routes!(
+            routes::chat::list_agent_lessons,
+            routes::chat::remember_agent_lesson
+        ))
+        .routes(utoipa_axum::routes!(routes::chat::set_agent_lesson_status))
+        .routes(utoipa_axum::routes!(routes::chat::delete_agent_lesson))
         .routes(utoipa_axum::routes!(routes::chat::rewind_agent_files))
         .routes(utoipa_axum::routes!(routes::chat::list_chat_skills))
         .routes(utoipa_axum::routes!(routes::chat::list_chat_files))

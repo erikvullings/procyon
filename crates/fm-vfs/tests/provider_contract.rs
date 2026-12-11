@@ -456,3 +456,57 @@ async fn open_write_sized_defaults_to_open_write_and_ignores_the_size_hint() {
         "open_write_sized must forward to open_write by default"
     );
 }
+
+#[test]
+fn a_provider_without_native_preview_reports_the_capability_unsupported() {
+    let provider = StubProvider {
+        id: ProviderId::new("file"),
+        schemes: &[],
+        capabilities: ProviderCapabilities::LIST,
+    };
+    assert!(
+        !provider
+            .capabilities()
+            .contains(ProviderCapabilities::NATIVE_PREVIEW)
+    );
+    let entry = fm_vfs::EntryRef {
+        id: fm_domain::EntryId::new(),
+        location: Location::new(ProviderId::new("file"), "file:///photo.jpg"),
+    };
+    let result = futures::executor::block_on(provider.read_preview(
+        &entry,
+        fm_vfs::PreviewRequest::new(1024),
+        CancellationToken::new(),
+    ));
+    assert!(matches!(
+        result,
+        Err(VfsError::UnsupportedCapability { capability })
+            if capability == ProviderCapabilities::NATIVE_PREVIEW
+    ));
+}
+
+#[test]
+fn preview_requests_clamp_the_edge_and_carry_a_byte_bound() {
+    let request = fm_vfs::PreviewRequest::new(u32::MAX);
+    assert_eq!(request.max_edge, fm_vfs::MAX_PREVIEW_EDGE);
+    assert_eq!(request.max_bytes, fm_vfs::DEFAULT_PREVIEW_MAX_BYTES);
+    assert_eq!(fm_vfs::PreviewRequest::new(0).max_edge, 1);
+    assert_eq!(request.with_max_bytes(10).max_bytes, 10);
+}
+
+#[tokio::test]
+async fn a_provider_without_native_revisions_reports_none_by_default() {
+    let provider = StubProvider {
+        id: ProviderId::new("local"),
+        schemes: &[],
+        capabilities: ProviderCapabilities::LIST,
+    };
+    let location = Location::parse("local:///x").expect("location");
+
+    let revisions = provider
+        .list_revisions(&location, tokio_util::sync::CancellationToken::new())
+        .await
+        .expect("default is not an error");
+
+    assert!(revisions.is_none());
+}

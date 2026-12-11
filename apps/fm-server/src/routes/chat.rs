@@ -10,10 +10,12 @@ use axum::{
     response::Response,
 };
 use fm_transport_dto::{
-    AgentCheckpointDto, AgentRewindReportDto, CancelChatReplyRequestDto, ChatConversationDto,
+    AgentCheckpointDto, AgentFrictionReportDto, AgentLessonDto, AgentLessonsDto,
+    AgentRewindReportDto, CancelChatReplyRequestDto, ChatConversationDto,
     ChatConversationSummaryDto, ChatReplyEventDto, ChatReplyRequestDto, ChatSkillDto,
-    FileApprovalAnswerDto, ForkChatConversationRequestDto, RenameChatConversationRequestDto,
-    RewindAgentFilesRequestDto, RewindChatConversationRequestDto, TerminalAssistFilesDto,
+    FileApprovalAnswerDto, ForkChatConversationRequestDto, RememberAgentLessonRequestDto,
+    RenameChatConversationRequestDto, RewindAgentFilesRequestDto, RewindChatConversationRequestDto,
+    SetAgentLessonStatusRequestDto, TerminalAssistFilesDto,
 };
 use tokio::sync::mpsc;
 use tower_http::request_id::RequestId;
@@ -250,6 +252,121 @@ pub(crate) async fn list_agent_checkpoints(
     Query(query): Query<AgentCheckpointsQuery>,
 ) -> Json<Vec<AgentCheckpointDto>> {
     Json(state.service.list_agent_checkpoints(&query.key))
+}
+
+/// Ranks the agent's tools by how often their calls fail, are repaired or repeat (task 0408):
+/// counts over the last 30 days, names and error categories only.
+#[utoipa::path(
+    get,
+    path = "/api/v1/agent/friction",
+    operation_id = "getAgentFriction",
+    responses((status = 200, description = "Tool friction, worst first", body = AgentFrictionReportDto))
+)]
+pub(crate) async fn get_agent_friction(
+    State(state): State<AppState>,
+) -> Json<AgentFrictionReportDto> {
+    Json(state.service.agent_friction_report())
+}
+
+/// Lists the lessons the assistants learned, kept as notes in `lessons/` of the notes folder
+/// (task 0410).
+#[utoipa::path(
+    get,
+    path = "/api/v1/agent/lessons",
+    operation_id = "listAgentLessons",
+    responses(
+        (status = 200, description = "The lessons with their status and statistics", body = AgentLessonsDto),
+        (status = 404, description = "The notes folder is not available", body = fm_transport_dto::ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn list_agent_lessons(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+) -> Result<Json<AgentLessonsDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    state
+        .service
+        .agent_lessons()
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+/// "Remember this": an active lesson in the person's own words (task 0410).
+#[utoipa::path(
+    post,
+    path = "/api/v1/agent/lessons",
+    operation_id = "rememberAgentLesson",
+    request_body = RememberAgentLessonRequestDto,
+    responses(
+        (status = 200, description = "The lesson, merged into a near-duplicate when there was one", body = AgentLessonDto),
+        (status = 400, description = "Learning lessons is off or there are no words", body = fm_transport_dto::ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn remember_agent_lesson(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<RememberAgentLessonRequestDto>,
+) -> Result<Json<AgentLessonDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    state
+        .service
+        .remember_agent_lesson(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+/// Activates or retires one lesson (task 0410).
+#[utoipa::path(
+    put,
+    path = "/api/v1/agent/lessons/{id}/status",
+    operation_id = "setAgentLessonStatus",
+    params(("id" = String, Path, description = "The lesson's id")),
+    request_body = SetAgentLessonStatusRequestDto,
+    responses(
+        (status = 200, description = "The lesson after the change", body = AgentLessonDto),
+        (status = 404, description = "No such lesson", body = fm_transport_dto::ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn set_agent_lesson_status(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Path(id): Path<String>,
+    Json(request): Json<SetAgentLessonStatusRequestDto>,
+) -> Result<Json<AgentLessonDto>, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    state
+        .service
+        .set_agent_lesson_status(&id, request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, request_id))
+}
+
+/// Deletes one lesson's note (task 0410).
+#[utoipa::path(
+    delete,
+    path = "/api/v1/agent/lessons/{id}",
+    operation_id = "deleteAgentLesson",
+    params(("id" = String, Path, description = "The lesson's id")),
+    responses(
+        (status = 204, description = "The lesson was deleted"),
+        (status = 404, description = "No such lesson", body = fm_transport_dto::ApplicationErrorDto),
+    )
+)]
+pub(crate) async fn delete_agent_lesson(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, ApiError> {
+    let request_id = extract_request_id(&request_id);
+    state
+        .service
+        .delete_agent_lesson(&id)
+        .await
+        .map_err(|error| ApiError::new(error, request_id))?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 /// Puts back the files an agent changed, from a turn on; a file edited since is reported and

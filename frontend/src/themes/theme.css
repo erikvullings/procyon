@@ -623,8 +623,13 @@ main.fm-workspace {
   color: var(--fm-accent);
 }
 
-.fm-terminal-assist-danger {
+.fm-terminal-assist-danger,
+.fm-approval-danger {
   color: var(--fm-warning);
+}
+
+.fm-approval-danger {
+  margin: 0.25rem 0 0;
 }
 
 /* A proposed edit (task 0352): the diff under the question, scrollable, in the terminal's font. */
@@ -971,7 +976,8 @@ main.fm-workspace {
   font-style: italic;
 }
 
-.fm-terminal-assist-effects {
+.fm-terminal-assist-effects,
+.fm-approval-effects {
   margin: 0;
   padding-inline-start: 1.25em;
   color: var(--fm-text-muted);
@@ -6810,6 +6816,70 @@ button.fm-activity-count {
   font-size: var(--fm-type-label);
 }
 
+.photo-annotation__path {
+  font-family: var(--fm-font-mono, monospace);
+  font-size: var(--fm-type-label);
+}
+
+.photo-annotation__unavailable {
+  margin: 0.5rem 0;
+  padding-left: 1rem;
+}
+
+.fm-photo-hits {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr));
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fm-photo-hit__button {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  width: 100%;
+  padding: 0.25rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fm-photo-hit__image,
+.fm-photo-hit__placeholder {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  background: var(--fm-surface-muted, color-mix(in srgb, currentColor 15%, transparent));
+}
+
+.fm-photo-hit__score {
+  font-size: var(--fm-type-label);
+  opacity: 0.7;
+}
+
+.fm-photo-source {
+  padding: 0 0.35rem;
+  border-radius: 0.5rem;
+  font-size: var(--fm-type-label);
+  background: var(--fm-surface-muted, color-mix(in srgb, currentColor 20%, transparent));
+}
+
+.fm-photo-record__values {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fm-photo-record__values li {
+  display: inline;
+  margin-right: 0.5rem;
+}
+
 .fm-pane-view-remembered {
   position: relative;
 }
@@ -7566,4 +7636,167 @@ button.fm-activity-count {
   border: solid var(--fm-surface);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
+}
+
+/* Face recognition and people (task 0427) */
+.fm-faces__packs {
+  border: 0;
+  padding: 0;
+  margin: 0.5rem 0;
+}
+
+.fm-faces__pack {
+  display: block;
+  margin: 0.25rem 0;
+}
+
+.fm-faces__unverified,
+.fm-people__counts,
+.fm-people__hint {
+  opacity: 0.7;
+}
+
+.fm-people__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fm-people__row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+}
+
+.fm-people__samples {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.fm-people__crop {
+  display: inline-block;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 50%;
+  object-fit: cover;
+  background: var(--fm-surface-muted, color-mix(in srgb, currentColor 15%, transparent));
+}
+
+.fm-people__crop--large {
+  width: 5rem;
+  height: 5rem;
+}
+
+.fm-people__summary {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.fm-people__name.is-unnamed {
+  font-style: italic;
+  opacity: 0.8;
+}
+
+.fm-people__faces {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fm-people__actions,
+.fm-people__name-form,
+.fm-photo-search__modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.fm-photo-search__modes button[aria-pressed="true"] {
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+/* Photos by source (task 0431) */
+.fm-photo-source-chips,
+.fm-photo-source-filter,
+.fm-photo-source-actions,
+.fm-photo-source-selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0.5rem 0;
+}
+
+.fm-photo-source-chip[aria-pressed="true"] {
+  background: var(--fm-selection);
+  color: var(--fm-selected-row-text);
+}
+
+.fm-photo-source-grid {
+  position: relative;
+  height: 28rem;
+  overflow-y: auto;
+}
+
+.fm-photo-source-grid__canvas {
+  position: relative;
+  width: 100%;
+}
+
+.fm-photo-source-tile {
+  position: absolute;
+  top: 0;
+  left: 0;
+  overflow: hidden;
+  border: 2px solid transparent;
+  border-radius: var(--fm-radius);
+}
+
+.fm-photo-source-tile.is-selected {
+  border-color: var(--fm-accent);
+}
+
+.fm-photo-source-tile__open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.fm-photo-source-tile__select {
+  position: absolute;
+  top: 0.15rem;
+  left: 0.15rem;
+}
+
+.fm-photo-source-tile__meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.fm-photo-source-tile__evidence {
+  position: absolute;
+  inset: auto 0 0 0;
+  padding: 0.25rem;
+  background: var(--fm-surface-elevated);
+  font-size: var(--fm-type-label);
+  border-top: 1px solid var(--fm-border);
+}
+
+.fm-photo-source-evidence {
+  margin: 0;
+  padding-left: 1rem;
+  font-size: var(--fm-type-label);
 }

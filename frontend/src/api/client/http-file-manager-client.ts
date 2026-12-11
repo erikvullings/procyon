@@ -3,6 +3,10 @@ import type {
   ActionDescriptor,
   ActionResult,
   AgentCheckpoint,
+  AgentFrictionReport,
+  AgentLesson,
+  AgentLessonStatus,
+  AgentLessons,
   AgentRewindReport,
   AnalyzeCorpusThemesRequest,
   ApplySyncPlanRequest,
@@ -66,12 +70,16 @@ import type {
   DuplicatePage,
   EditableFile,
   EditableFileSave,
+  EnableFacesRequest,
   EntryMetadata,
   EntryMetadataRequest,
   EntrySummary,
   ExecuteKnowledgeSearchRequest,
   ExportCorpusThemesRequest,
   ExportCorpusThemesResponse,
+  FaceClusterPage,
+  FaceDetail,
+  FacesComponentStatus,
   FileApprovalAnswer,
   FileAssistantEvent,
   FileAssistantRequest,
@@ -160,8 +168,22 @@ import type {
   OpenSqliteViewRequest,
   OpenStructuredViewRequest,
   Operation,
+  OperationCompanions,
   OperationId,
+  OperationKind,
   ParseKnowledgeQueryRequest,
+  PhotoEstimate,
+  PhotoExclusionResult,
+  PhotoFailuresPage,
+  PhotoHit,
+  PhotoJobProgress,
+  PhotoOrphansPage,
+  PhotoRecord,
+  PhotoSourceFilter,
+  PhotoSourcePage,
+  PhotoSourceSelection,
+  PhotoWriteBackOptions,
+  PhotoWriteBackPreview,
   PlanKnowledgeSearchRequest,
   PlanSemanticExclusionRequest,
   PlanSemanticModelMigrationRequest,
@@ -182,8 +204,11 @@ import type {
   ReadPptxPreviewPdfRequest,
   ReadStructuredJsonWindowRequest,
   ReadStructuredRowsRequest,
+  RejectFacesResult,
+  RememberAgentLessonRequest,
   RemoveApplicationDockIconRequest,
   RemoveApplicationDockIconResult,
+  RemoveFacesResult,
   ResolveArchiveEditRequest,
   ResolveConflictRequest,
   ResolvedRagCitation,
@@ -249,6 +274,7 @@ import type {
   StartMusicDuplicateScanRequest,
   StartMusicDuplicateScanResult,
   StartOperationRequest,
+  StartPhotoWriteBackResult,
   StartSearchRequest,
   StartSearchResult,
   StartSemanticOcrRemediationRequest,
@@ -287,6 +313,7 @@ import {
 } from '../../models/checksum';
 import { syncPlanItemToDto } from '../../models/comparison';
 import { entryMetadataFromDto, entrySummaryFromDto } from '../../models/entry';
+import { photoHitFromDto, sourceFilterBody } from '../../models/photos';
 import { comparisonPageFromDto, syncPlanFromDto } from '../../models/requests';
 import { directorySnapshotFromDto } from '../../models/snapshot';
 import type { ToolbarLayout } from '../../models/toolbar-layout';
@@ -305,6 +332,11 @@ import {
   listActions as requestActions,
   listAgentCheckpoints as requestAgentCheckpoints,
   rewindAgentFiles as requestAgentFilesRewind,
+  getAgentFriction as requestAgentFriction,
+  deleteAgentLesson as requestAgentLessonDeletion,
+  rememberAgentLesson as requestAgentLessonRemembering,
+  setAgentLessonStatus as requestAgentLessonStatus,
+  listAgentLessons as requestAgentLessons,
   removeApplicationDockIcon as requestApplicationDockIconRemoval,
   discoverApplicationUninstallCandidates as requestApplicationUninstallDiscovery,
   resolveArchiveEdit as requestArchiveEditResolution,
@@ -364,6 +396,17 @@ import {
   getDuplicateScan as requestDuplicateScanGet,
   startDuplicateScan as requestDuplicateScanStart,
   getEntryMetadata as requestEntryMetadata,
+  nameFaceCluster as requestFaceClusterName,
+  splitFaceCluster as requestFaceClusterSplit,
+  listFaceClusters as requestFaceClustersList,
+  mergeFaceClusters as requestFaceClustersMerge,
+  getFaceCrop as requestFaceCrop,
+  getFaceDetail as requestFaceDetailGet,
+  getFacesComponent as requestFacesComponentGet,
+  removeFacesComponent as requestFacesComponentRemove,
+  enableFaces as requestFacesEnable,
+  installFaces as requestFacesInstall,
+  rejectFaces as requestFacesReject,
   decideFileApproval as requestFileApprovalDecision,
   cancelFileAssistantReply as requestFileAssistantCancel,
   getFileIcon as requestFileIcon,
@@ -450,6 +493,7 @@ import {
   openSqliteView as requestOpenSqliteView,
   openStructuredView as requestOpenStructuredView,
   cancelOperation as requestOperationCancel,
+  getOperationCompanions as requestOperationCompanionsGet,
   pauseOperation as requestOperationPause,
   resumeOperation as requestOperationResume,
   startOperation as requestOperationStart,
@@ -457,6 +501,22 @@ import {
   undoOperation as requestOperationUndo,
   setPaneActivity as requestPaneActivity,
   parseGeoText as requestParseGeoText,
+  resetReusedPhotoCaptions as requestPhotoCaptionsReset,
+  excludePhotoFolder as requestPhotoFolderExclude,
+  cancelPhotoJob as requestPhotoJobCancel,
+  estimatePhotoJob as requestPhotoJobEstimate,
+  getPhotoJobFailures as requestPhotoJobFailures,
+  getPhotoJob as requestPhotoJobGet,
+  startPhotoJob as requestPhotoJobStart,
+  getPhotoOrphans as requestPhotoOrphansGet,
+  getPhotoRecord as requestPhotoRecordGet,
+  listPhotosBySource as requestPhotosBySource,
+  markPhotosMine as requestPhotosMarkMine,
+  searchPhotosOfPerson as requestPhotosOfPersonSearch,
+  searchPhotos as requestPhotosSearch,
+  selectPhotosBySource as requestPhotosSelectBySource,
+  previewPhotoWriteBack as requestPhotoWriteBackPreview,
+  startPhotoWriteBack as requestPhotoWriteBackStart,
   disablePlugin as requestPluginDisable,
   enablePlugin as requestPluginEnable,
   getPluginIconThemeAsset as requestPluginIconThemeAsset,
@@ -563,6 +623,7 @@ import { expectStatus, init } from './http-call';
 import { buildMediaUrl } from './media-url';
 import { trustedOneDriveAuthorizationUrl } from './onedrive-authorization-url';
 import { operationFromDto } from './operation-mapping';
+import type { PhotoJobOptions } from './photos-client';
 import { searchScopeToDto, settingsFromDto, settingsToDto } from './settings-mapping';
 import { toolbarLayoutFromDto, toolbarLayoutToDto } from './toolbar-layout-mapping';
 
@@ -1224,6 +1285,322 @@ export class HttpFileManagerClient implements FileManagerClient {
     if (response.status !== 200)
       throw unexpectedResponseError('manageWatchedFolders', response.status);
     return response.data;
+  }
+
+  async estimatePhotoJob(
+    root: Location,
+    options?: PhotoJobOptions,
+    signal?: AbortSignal,
+  ): Promise<PhotoEstimate> {
+    return expectStatus(
+      'estimatePhotoJob',
+      200,
+      requestPhotoJobEstimate({ root, captions: options?.captions ?? false }, init(signal)),
+    );
+  }
+
+  async startPhotoJob(
+    root: Location,
+    options?: PhotoJobOptions,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    const data = await expectStatus(
+      'startPhotoJob',
+      201,
+      requestPhotoJobStart({ root, captions: options?.captions ?? false }, init(signal)),
+    );
+    return data.jobId;
+  }
+
+  async getPhotoJob(jobId: string, signal?: AbortSignal): Promise<PhotoJobProgress> {
+    return expectStatus('getPhotoJob', 200, requestPhotoJobGet(jobId, init(signal)));
+  }
+
+  async getPhotoJobFailures(
+    jobId: string,
+    options?: { offset?: number; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<PhotoFailuresPage> {
+    return expectStatus(
+      'getPhotoJobFailures',
+      200,
+      requestPhotoJobFailures(
+        jobId,
+        {
+          ...(options?.offset === undefined ? {} : { offset: options.offset }),
+          ...(options?.limit === undefined ? {} : { limit: options.limit }),
+        },
+        init(signal),
+      ),
+    );
+  }
+
+  async cancelPhotoJob(jobId: string, signal?: AbortSignal): Promise<void> {
+    await expectStatus('cancelPhotoJob', 204, requestPhotoJobCancel(jobId, init(signal)));
+  }
+
+  async getPhotoRecord(location: Location, signal?: AbortSignal): Promise<PhotoRecord | undefined> {
+    const data = await expectStatus(
+      'getPhotoRecord',
+      200,
+      requestPhotoRecordGet({ location }, init(signal)),
+    );
+    return data.record ?? undefined;
+  }
+
+  async resetReusedPhotoCaptions(
+    locations: readonly Location[],
+    signal?: AbortSignal,
+  ): Promise<number> {
+    const data = await expectStatus(
+      'resetReusedPhotoCaptions',
+      200,
+      requestPhotoCaptionsReset({ locations: [...locations] }, init(signal)),
+    );
+    return data.reset;
+  }
+
+  async listPhotosBySource(
+    filter: PhotoSourceFilter,
+    options?: { offset?: number; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<PhotoSourcePage> {
+    return expectStatus(
+      'listPhotosBySource',
+      200,
+      requestPhotosBySource(
+        {
+          filter: sourceFilterBody(filter),
+          offset: options?.offset ?? 0,
+          ...(options?.limit ? { limit: options.limit } : {}),
+        },
+        init(signal),
+      ),
+    );
+  }
+
+  async selectPhotosBySource(
+    filter: PhotoSourceFilter,
+    signal?: AbortSignal,
+  ): Promise<PhotoSourceSelection> {
+    return expectStatus(
+      'selectPhotosBySource',
+      200,
+      requestPhotosSelectBySource({ filter: sourceFilterBody(filter) }, init(signal)),
+    );
+  }
+
+  async markPhotosMine(
+    locations: readonly Location[],
+    mine: boolean,
+    signal?: AbortSignal,
+  ): Promise<number> {
+    const data = await expectStatus(
+      'markPhotosMine',
+      200,
+      requestPhotosMarkMine({ locations: [...locations], mine }, init(signal)),
+    );
+    return data.changed;
+  }
+
+  async getPhotoOrphans(
+    root: Location,
+    options?: { offset?: number; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<PhotoOrphansPage> {
+    return expectStatus(
+      'getPhotoOrphans',
+      200,
+      requestPhotoOrphansGet(
+        { root, offset: options?.offset ?? 0, ...(options?.limit ? { limit: options.limit } : {}) },
+        init(signal),
+      ),
+    );
+  }
+
+  async previewPhotoWriteBack(
+    photos: readonly Location[],
+    options: PhotoWriteBackOptions,
+    signal?: AbortSignal,
+  ): Promise<PhotoWriteBackPreview> {
+    return expectStatus(
+      'previewPhotoWriteBack',
+      200,
+      requestPhotoWriteBackPreview({ photos: [...photos], options }, init(signal)),
+    );
+  }
+
+  async startPhotoWriteBack(
+    photos: readonly Location[],
+    options: PhotoWriteBackOptions,
+    signal?: AbortSignal,
+  ): Promise<StartPhotoWriteBackResult> {
+    const data = await expectStatus(
+      'startPhotoWriteBack',
+      201,
+      requestPhotoWriteBackStart({ photos: [...photos], options }, init(signal)),
+    );
+    return {
+      ...(data.operation == null ? {} : { operation: operationFromDto(data.operation) }),
+      leftOut: data.leftOut,
+    };
+  }
+
+  async getOperationCompanions(
+    type: OperationKind,
+    sources: readonly Location[],
+    signal?: AbortSignal,
+  ): Promise<OperationCompanions> {
+    return expectStatus(
+      'getOperationCompanions',
+      200,
+      requestOperationCompanionsGet({ operationType: type, sources: [...sources] }, init(signal)),
+    );
+  }
+
+  async excludePhotoFolder(
+    location: Location,
+    signal?: AbortSignal,
+  ): Promise<PhotoExclusionResult> {
+    return expectStatus(
+      'excludePhotoFolder',
+      200,
+      requestPhotoFolderExclude({ location }, init(signal)),
+    );
+  }
+
+  async searchPhotos(query: string, limit?: number, signal?: AbortSignal): Promise<PhotoHit[]> {
+    const data = await expectStatus(
+      'searchPhotos',
+      200,
+      requestPhotosSearch({ query, ...(limit === undefined ? {} : { limit }) }, init(signal)),
+    );
+    return data.hits.map(photoHitFromDto);
+  }
+
+  getFacesComponent(signal?: AbortSignal): Promise<FacesComponentStatus> {
+    return expectStatus('getFacesComponent', 200, requestFacesComponentGet(init(signal)));
+  }
+
+  enableFaces(request: EnableFacesRequest, signal?: AbortSignal): Promise<FacesComponentStatus> {
+    return expectStatus('enableFaces', 200, requestFacesEnable(request, init(signal)));
+  }
+
+  installFaces(signal?: AbortSignal): Promise<FacesComponentStatus> {
+    return expectStatus('installFaces', 200, requestFacesInstall(init(signal)));
+  }
+
+  removeFacesComponent(signal?: AbortSignal): Promise<RemoveFacesResult> {
+    return expectStatus('removeFacesComponent', 200, requestFacesComponentRemove(init(signal)));
+  }
+
+  listFaceClusters(
+    options?: { offset?: number; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<FaceClusterPage> {
+    return expectStatus(
+      'listFaceClusters',
+      200,
+      requestFaceClustersList(
+        {
+          ...(options?.offset === undefined ? {} : { offset: options.offset }),
+          ...(options?.limit === undefined ? {} : { limit: options.limit }),
+        },
+        init(signal),
+      ),
+    );
+  }
+
+  async nameFaceCluster(
+    clusterId: number,
+    name: string | undefined,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await expectStatus(
+      'nameFaceCluster',
+      204,
+      requestFaceClusterName({ clusterId, ...(name === undefined ? {} : { name }) }, init(signal)),
+    );
+  }
+
+  async mergeFaceClusters(
+    targetId: number,
+    sourceIds: readonly number[],
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await expectStatus(
+      'mergeFaceClusters',
+      204,
+      requestFaceClustersMerge({ targetId, sourceIds: [...sourceIds] }, init(signal)),
+    );
+  }
+
+  async splitFaceCluster(
+    clusterId: number,
+    faceIds: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<number> {
+    const data = await expectStatus(
+      'splitFaceCluster',
+      200,
+      requestFaceClusterSplit({ clusterId, faceIds: [...faceIds] }, init(signal)),
+    );
+    return data.clusterId;
+  }
+
+  rejectFaces(
+    target: { faceIds?: readonly string[]; clusterId?: number },
+    signal?: AbortSignal,
+  ): Promise<RejectFacesResult> {
+    return expectStatus(
+      'rejectFaces',
+      200,
+      requestFacesReject(
+        {
+          faceIds: [...(target.faceIds ?? [])],
+          ...(target.clusterId === undefined ? {} : { clusterId: target.clusterId }),
+        },
+        init(signal),
+      ),
+    );
+  }
+
+  getFaceDetail(faceId: string, signal?: AbortSignal): Promise<FaceDetail> {
+    return expectStatus('getFaceDetail', 200, requestFaceDetailGet(faceId, init(signal)));
+  }
+
+  async getFaceCrop(
+    faceId: string,
+    edge?: number,
+    signal?: AbortSignal,
+  ): Promise<Uint8Array | undefined> {
+    try {
+      const response = await requestFaceCrop(
+        faceId,
+        edge === undefined ? undefined : { edge },
+        init(signal),
+      );
+      if (response.status !== 200) return undefined;
+      return new Uint8Array(await response.data.arrayBuffer());
+    } catch {
+      return undefined;
+    }
+  }
+
+  async searchPhotosOfPerson(
+    query: string,
+    limit?: number,
+    signal?: AbortSignal,
+  ): Promise<PhotoHit[]> {
+    const data = await expectStatus(
+      'searchPhotosOfPerson',
+      200,
+      requestPhotosOfPersonSearch(
+        { query, ...(limit === undefined ? {} : { limit }) },
+        init(signal),
+      ),
+    );
+    return data.hits.map(photoHitFromDto);
   }
 
   async getNotesSetup(signal?: AbortSignal): Promise<NotesSetup> {
@@ -2649,6 +3026,41 @@ export class HttpFileManagerClient implements FileManagerClient {
       200,
       requestAgentCheckpoints({ key }, init(signal)),
     );
+  }
+
+  async getAgentFriction(signal?: AbortSignal): Promise<AgentFrictionReport> {
+    return expectStatus('getAgentFriction', 200, requestAgentFriction(init(signal)));
+  }
+
+  async listAgentLessons(signal?: AbortSignal): Promise<AgentLessons> {
+    return expectStatus('listAgentLessons', 200, requestAgentLessons(init(signal)));
+  }
+
+  async rememberAgentLesson(
+    request: RememberAgentLessonRequest,
+    signal?: AbortSignal,
+  ): Promise<AgentLesson> {
+    return expectStatus(
+      'rememberAgentLesson',
+      200,
+      requestAgentLessonRemembering(request, init(signal)),
+    );
+  }
+
+  async setAgentLessonStatus(
+    id: string,
+    status: AgentLessonStatus,
+    signal?: AbortSignal,
+  ): Promise<AgentLesson> {
+    return expectStatus(
+      'setAgentLessonStatus',
+      200,
+      requestAgentLessonStatus(id, { status }, init(signal)),
+    );
+  }
+
+  async deleteAgentLesson(id: string, signal?: AbortSignal): Promise<void> {
+    await expectStatus('deleteAgentLesson', 204, requestAgentLessonDeletion(id, init(signal)));
   }
 
   async rewindAgentFiles(

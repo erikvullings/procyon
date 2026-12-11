@@ -7,10 +7,13 @@
 
 pub mod action;
 pub mod agent_checkpoint;
+pub mod agent_friction;
+pub mod agent_lessons;
 pub mod application_uninstall;
 pub mod attributes;
 pub mod chat;
 pub mod checksum;
+pub mod command_assessment;
 pub mod comparison;
 pub mod connection;
 pub mod corpus_themes;
@@ -19,6 +22,7 @@ pub mod disk_usage;
 pub mod document_summary;
 pub mod entry;
 pub mod error;
+pub mod faces;
 pub mod file_approval;
 pub mod file_assistant;
 pub mod file_diff;
@@ -39,6 +43,8 @@ pub mod metadata_tokens;
 pub mod music_duplicates;
 pub mod notes;
 pub mod operation;
+pub mod photo_write_back;
+pub mod photos;
 pub mod plugin;
 pub mod rag;
 pub mod redaction;
@@ -69,6 +75,14 @@ pub use action::{
 pub use agent_checkpoint::{
     AgentCheckpointDto, AgentRewindProblemDto, AgentRewindReportDto, RewindAgentFilesRequestDto,
 };
+pub use agent_friction::{
+    AgentFrictionCategoryDto, AgentFrictionProfileDto, AgentFrictionReportDto,
+    AgentToolFrictionDto, AgentTurnEndCountDto,
+};
+pub use agent_lessons::{
+    AgentLessonDto, AgentLessonSourceDto, AgentLessonStatusDto, AgentLessonsDto,
+    RememberAgentLessonRequestDto, SetAgentLessonStatusRequestDto,
+};
 pub use application_uninstall::{
     ApplicationUninstallCandidateDto, DiscoverApplicationUninstallCandidatesRequestDto,
     DiscoverApplicationUninstallCandidatesResponseDto, RemoveApplicationDockIconRequestDto,
@@ -94,6 +108,10 @@ pub use checksum::{
     StartChecksumResponseDto, StartDuplicateScanRequestDto, StartDuplicateScanResponseDto,
     VerificationReportDto, VerificationResultDto, VerificationStatusDto,
     VerifyChecksumFileRequestDto,
+};
+pub use command_assessment::{
+    CommandAssessmentDto, CommandDangerKindDto, CommandEffectsDto, ScriptEffectsDto,
+    ScriptLanguageDto,
 };
 pub use comparison::{
     ApplySyncPlanRequestDto, ApplySyncPlanResponseDto, ComparisonCriteriaDto, ComparisonEntryDto,
@@ -139,8 +157,16 @@ pub use entry::{
     MediaMetadataDto, OwnershipInfoDto, PermissionsInfoDto,
 };
 pub use error::{ApplicationErrorCode, ApplicationErrorDto};
+pub use faces::{
+    EnableFacesRequestDto, FaceClusterDto, FaceClusterPageDto, FaceDetailDto,
+    FaceLicenceAcceptanceDto, FaceModelFileDto, FaceModelLicenceDto, FacePackDto, FacePackInfoDto,
+    FacesComponentStatusDto, ListFaceClustersRequestDto, MergeFaceClustersRequestDto,
+    NameFaceClusterRequestDto, RejectFacesRequestDto, RejectFacesResponseDto,
+    RemoveFacesResponseDto, SplitFaceClusterRequestDto, SplitFaceClusterResponseDto,
+};
 pub use file_approval::{
     FileApprovalAnswerDto, FileApprovalDecisionDto, FileApprovalDto, FileApprovalKindDto,
+    RuleProposalDto,
 };
 pub use file_assistant::{
     CancelFileAssistantRequestDto, FileAssistantEventDto, FileAssistantFailureDto,
@@ -246,10 +272,32 @@ pub use notes::{
 pub use operation::{
     ArchiveFormatDto, ConflictResolutionDto, EntryRefDto, LinkKindDto, LinkKindOptionDto,
     LinkOptionsDto, LinkOptionsRequestDto, LinkRequestDto, LinkRequirementDto, LinkTargetStyleDto,
+    OperationCompanionDto, OperationCompanionsRequestDto, OperationCompanionsResponseDto,
     OperationConflictPolicyDto, OperationDto, OperationEntryErrorDto, OperationKindDto,
     OperationPageDto, OperationProgressDto, OperationStateDto, OperationUndoDto,
     OperationVerificationDto, ResolveLinkTargetRequestDto, ResolveOperationConflictRequestDto,
     StartOperationRequestDto, SymlinkPolicyDto, TransferConflictsDto, TransferConflictsRequestDto,
+};
+pub use photo_write_back::{
+    PhotoSidecarNamingDto, PhotoWriteBackAdditionsDto, PhotoWriteBackFieldDto,
+    PhotoWriteBackFieldKindDto, PhotoWriteBackItemDto, PhotoWriteBackOperationDto,
+    PhotoWriteBackOptionsDto, PhotoWriteBackPhotoDto, PhotoWriteBackPreviewDto,
+    PhotoWriteBackRefusalDto, PhotoWriteBackRegionDto, PhotoWriteBackRequestDto,
+    PhotoWriteBackStatusDto, PhotoWriteBackTargetDto, PhotoWriteBackWarningDto,
+    StartPhotoWriteBackResponseDto,
+};
+pub use photos::{
+    PhotoCaptionResetRequestDto, PhotoCaptionResetResponseDto, PhotoDescriptionOriginDto,
+    PhotoEstimateBasisDto, PhotoEstimateDto, PhotoExclusionResponseDto, PhotoFailureDto,
+    PhotoFailuresPageDto, PhotoFieldSourceDto, PhotoGenerationMethodDto, PhotoJobProgressDto,
+    PhotoJobStatusDto, PhotoLocationRequestDto, PhotoOrphansPageDto, PhotoOrphansRequestDto,
+    PhotoRecordDto, PhotoRecordResponseDto, PhotoRegionDto, PhotoRegionKindDto,
+    PhotoRootRequestDto, PhotoSearchHitDto, PhotoSearchRequestDto, PhotoSearchResponseDto,
+    PhotoSourceDto, PhotoSourceEntryDto, PhotoSourceEvidenceDto, PhotoSourceFilterDto,
+    PhotoSourceMarkRequestDto, PhotoSourceMarkResponseDto, PhotoSourcePageDto,
+    PhotoSourceQueryRequestDto, PhotoSourceSelectionDto, PhotoSourceSelectionRequestDto,
+    PhotoSourcedTextDto, PhotoStageRunsDto, PhotoStageTimingDto, PhotoTagOriginDto,
+    PhotoUnavailableReasonDto, PhotoUnavailableStageDto, StartPhotoJobResponseDto,
 };
 pub use plugin::{
     PluginColumnDto, PluginDescriptorDto, PluginIconDefinitionDto, PluginIconThemeDto,
@@ -289,10 +337,11 @@ pub use settings::{
     FilterCriteriaDto, FilterKindDto, FilterPresetDto, FilterToggleDto, LanguageDto,
     MapBasemapKindDto, MapSettingsDto, McpSecretSettingDto, McpServerSettingsDto,
     McpTransportSettingsDto, MultiRenameCaseTransformDto, MultiRenamePresetDto,
-    MultiRenameRulesDto, MultiRenameSequenceDto, PictureInfoSettingsDto, QuickFilterMatchModeDto,
-    SavedSearchDto, SettingsDto, SizeFormatDto, SyncProfileDto, SyncRunOutcomeDto,
-    SyncRunSummaryDto, SyncRunTriggerDto, SyncScheduleConfirmationDto, SyncScheduleDto,
-    TerminalAppDto, TerminalShellIntegrationDto, ThemeDto,
+    MultiRenameRulesDto, MultiRenameSequenceDto, PhotoLabelGroupDto, PhotoLabelSettingDto,
+    PhotoTagSettingsDto, PictureInfoSettingsDto, QuickFilterMatchModeDto, SavedSearchDto,
+    SettingsDto, SizeFormatDto, SyncProfileDto, SyncRunOutcomeDto, SyncRunSummaryDto,
+    SyncRunTriggerDto, SyncScheduleConfirmationDto, SyncScheduleDto, TerminalAppDto,
+    TerminalShellIntegrationDto, ThemeDto,
 };
 pub use snapshot::{DirectorySnapshotDto, LoadingStateDto, VolumeCapacityDto};
 pub use snapshots::{

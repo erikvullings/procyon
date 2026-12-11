@@ -113,6 +113,7 @@ async function callAborted(
 const SWALLOWS_ABORT: Readonly<Record<string, string>> = {
   getFileIcon: 'icon lookup is cosmetic; a failure or cancel yields no icon',
   getThumbnail: 'thumbnail lookup is cosmetic; a failure or cancel yields no thumbnail',
+  getFaceCrop: 'a face crop is cosmetic like a thumbnail; a failure or cancel yields no image',
   getFinderTags: 'Finder tags are optional metadata; failure or cancel yields none',
   getSpotlightComment: 'Spotlight comment is optional metadata; failure or cancel yields none',
 };

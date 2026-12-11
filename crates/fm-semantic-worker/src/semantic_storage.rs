@@ -2693,6 +2693,26 @@ fn initialize_schema(connection: &Connection) -> Result<(), StorageError> {
            completed INTEGER NOT NULL DEFAULT 0,
            total INTEGER NOT NULL DEFAULT 1
          );
+         CREATE TABLE IF NOT EXISTS photo_vectors (
+           tenant_id TEXT NOT NULL,
+           library_id TEXT NOT NULL,
+           photo_id TEXT NOT NULL,
+           media_type TEXT NOT NULL,
+           modified_at_ms INTEGER NOT NULL,
+           dimensions INTEGER NOT NULL,
+           vector BLOB NOT NULL,
+           PRIMARY KEY (tenant_id, library_id, photo_id)
+         );
+         CREATE TABLE IF NOT EXISTS photo_index_journal (
+           tenant_id TEXT NOT NULL,
+           library_id TEXT NOT NULL,
+           photo_id TEXT NOT NULL,
+           PRIMARY KEY (tenant_id, library_id, photo_id)
+         );
+         CREATE TABLE IF NOT EXISTS photo_meta (
+           key TEXT PRIMARY KEY,
+           value TEXT NOT NULL
+         );
          CREATE TABLE IF NOT EXISTS component_versions (
            component_id TEXT PRIMARY KEY,
            revision TEXT NOT NULL

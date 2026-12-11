@@ -107,6 +107,20 @@ pub fn generate_image_thumbnail(
     bytes: &[u8],
     size: ThumbnailSize,
 ) -> Result<GeneratedThumbnail, ThumbnailError> {
+    downscale_image(bytes, size.max_dimension())
+}
+
+/// Like [`generate_image_thumbnail`] for an arbitrary longest edge in pixels, for callers that
+/// need a bigger reduced copy than a grid tile (for example a vision model's input, task 0424).
+/// The same size guard, aspect ratio and JPEG-or-PNG rules apply.
+pub fn generate_image_preview(
+    bytes: &[u8],
+    max_edge: u32,
+) -> Result<GeneratedThumbnail, ThumbnailError> {
+    downscale_image(bytes, max_edge.max(1))
+}
+
+fn downscale_image(bytes: &[u8], max_edge: u32) -> Result<GeneratedThumbnail, ThumbnailError> {
     if bytes.len() as u64 > MAX_SOURCE_BYTES {
         return Err(ThumbnailError::SourceTooLarge {
             size: bytes.len() as u64,
@@ -115,7 +129,7 @@ pub fn generate_image_thumbnail(
     }
     // A favicon-style `.ico` holds several sizes of one image. Decode only the one that fits the
     // requested thumbnail rather than whichever frame the decoder prefers.
-    let single_frame = select_ico_frame(bytes, size.max_dimension());
+    let single_frame = select_ico_frame(bytes, max_edge);
     let bytes = single_frame.as_deref().unwrap_or(bytes);
     let reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
@@ -124,7 +138,7 @@ pub fn generate_image_thumbnail(
         return Err(ThumbnailError::UnsupportedFormat);
     }
     let image = reader.decode()?;
-    let thumbnail = image.thumbnail(size.max_dimension(), size.max_dimension());
+    let thumbnail = image.thumbnail(max_edge, max_edge);
 
     // JPEG has no alpha channel and would paint every transparent pixel black, so an image that
     // really is transparent (a logo, an icon, a cut-out) is kept as PNG. Everything else, photos
@@ -266,6 +280,14 @@ mod tests {
         assert!(decoded.height() <= ThumbnailSize::Medium.max_dimension());
         // Aspect ratio (2:1) must be preserved, not stretched to a square.
         assert_eq!(decoded.width(), decoded.height() * 2);
+    }
+
+    #[test]
+    fn a_preview_fits_an_arbitrary_edge_and_keeps_the_aspect_ratio() {
+        let bytes = fixture_bytes(ImageFormat::Png, 3000, 1500);
+        let preview = generate_image_preview(&bytes, 1280).expect("generate preview");
+        let decoded = image::load_from_memory(&preview.bytes).expect("decode preview");
+        assert_eq!((decoded.width(), decoded.height()), (1280, 640));
     }
 
     #[test]

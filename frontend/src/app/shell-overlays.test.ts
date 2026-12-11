@@ -29,6 +29,8 @@ function context(): ShellOverlaysContext {
       folderNames: () => Promise.resolve([]),
       models: {} as ShellOverlaysContext['terminal']['models'],
       followFolder: () => undefined,
+      permissions: { list: () => Promise.resolve([]), remove: () => Promise.resolve() },
+      remember: () => Promise.resolve(),
       toggle: () => undefined,
     },
     activeDirectory: () => undefined,

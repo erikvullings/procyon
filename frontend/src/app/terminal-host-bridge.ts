@@ -1,4 +1,6 @@
 import { configureChatModelName, loadChatModelName } from '../features/chat/chat-model-name';
+import type { TerminalPermissions } from '../features/terminal/permissions-command';
+import type { TerminalRemember } from '../features/terminal/remember-command';
 import {
   type TerminalModels,
   type TerminalPaneContext,
@@ -6,7 +8,7 @@ import {
 } from '../features/terminal/terminal-drawer';
 import { fileUriOfPath } from '../features/terminal/terminal-paths';
 import type { EntrySummary, Location, PaneId } from '../models';
-import { ui } from './panels';
+import { setUi, ui } from './panels';
 import type { ShellState } from './shell-state';
 
 /** What the terminal drawer asks of the shell: following folders, completion, assistant context. */
@@ -16,6 +18,10 @@ export interface TerminalHostBridge {
   folderNames(location: Location): Promise<readonly string[]>;
   models: TerminalModels;
   paneContext(): TerminalPaneContext;
+  /** The saved permission rules the terminal's `/permissions` lists and edits (task 0409). */
+  permissions: TerminalPermissions;
+  /** Stores a lesson in the person's words for `/remember` (task 0410). */
+  remember: TerminalRemember;
 }
 
 export interface TerminalHostBridgeDeps {
@@ -112,10 +118,38 @@ export function createTerminalHostBridge(deps: TerminalHostBridgeDeps): Terminal
           : shellState.directories.get(activeTabKey(otherPaneId))?.location?.uri,
     };
   }
+  const terminalPermissions: TerminalPermissions = {
+    list: async () => (await shellState.client.getSettings()).agentPermissions.rules,
+    remove: async (rule) => {
+      const settings = await shellState.client.getSettings();
+      const rules = [...settings.agentPermissions.rules];
+      const at = rules.findIndex(
+        (candidate) =>
+          candidate.tool === rule.tool &&
+          candidate.pattern === rule.pattern &&
+          candidate.permission === rule.permission &&
+          candidate.learned === true,
+      );
+      if (at < 0) return;
+      rules.splice(at, 1);
+      setUi(
+        shellState,
+        'currentSettings',
+        await shellState.client.updateSettings({
+          ...settings,
+          agentPermissions: { ...settings.agentPermissions, rules },
+        }),
+      );
+    },
+  };
   return {
     followFolder: followTerminalFolder,
     folderNames: terminalFolderNames,
     models: terminalModels,
     paneContext: terminalPaneContext,
+    permissions: terminalPermissions,
+    remember: async (words) => {
+      await shellState.client.rememberAgentLesson({ words });
+    },
   };
 }

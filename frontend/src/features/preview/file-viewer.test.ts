@@ -1907,6 +1907,27 @@ describe('FileViewer', () => {
   });
 
   describe('markdown search-match highlighting', () => {
+    it('shows the known Markdown page count on the first page', () => {
+      mount(
+        baseAttrs({
+          status: 'ready',
+          entry: entry({ name: 'README.md', extension: 'md' }),
+          content: {
+            kind: 'text',
+            page: 1,
+            pageCount: 3,
+            markdownPages: true,
+            windowOffset: 0,
+            windowEnd: 10,
+            text: '# Title',
+            atStart: true,
+            atEnd: false,
+            loadingMore: false,
+          },
+        }),
+      );
+      expect(root.querySelector('.fm-file-viewer-page-count')?.textContent).toBe('1 / 3');
+    });
     // Rendered markdown stays rendered even with a match highlighted (unlike an earlier approach
     // that fell back to CodeMirror source, which was less intuitive - you'd see rendered HTML,
     // search, and suddenly see raw markdown). The highlight itself is applied via the CSS Custom

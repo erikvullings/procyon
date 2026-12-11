@@ -842,6 +842,8 @@ impl crate::FileChanges for KeptEdits {
             added: 0,
             removed: 0,
             bytes: 0,
+            proposal: None,
+            assessment: None,
         });
         let change = FileChange::between(&request.path, Some("old\n"), "new secret diff\n");
         self.0.lock().unwrap().push(request);
@@ -1781,3 +1783,30 @@ async fn every_model_call_reports_its_usage_and_the_turns_total() {
 }
 
 mod call_outcomes;
+
+#[tokio::test]
+async fn call_reports_say_what_was_repaired_and_whether_the_call_repeats_the_one_before() {
+    let mut host = ScriptedModel::new(&[
+        r#"TOOL {"tool":"shout","word":"hi",}"#,
+        r#"TOOL {"tool":"shout","word":"hi"}"#,
+        r#"TOOL {"tool":"shout","word":"ho"}"#,
+        "Done.",
+    ]);
+    let run = turn(&mut host).await;
+    let reports: Vec<_> = run
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            TurnEvent::Call(report) => Some((report.repairs.clone(), report.repeats_previous)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        reports,
+        [
+            (vec![crate::Repair::Json], false),
+            (Vec::new(), true),
+            (Vec::new(), false),
+        ]
+    );
+}

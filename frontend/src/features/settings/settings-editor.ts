@@ -21,7 +21,11 @@ import type {
   Settings,
   WorkspaceId,
 } from '../../models';
-import { DEFAULT_DOCUMENT_HUB_SETTINGS } from '../../models/settings';
+import {
+  DEFAULT_DOCUMENT_HUB_SETTINGS,
+  PHOTO_LABEL_GROUPS,
+  type PhotoLabelGroup,
+} from '../../models/settings';
 import type { ToolbarLayout } from '../../models/toolbar-layout';
 import { THEME_IDS, THEMES, type ThemeSetting } from '../../themes/theme-registry';
 import { perfEndAfterRender, perfStart } from '../../utilities/perf';
@@ -36,8 +40,10 @@ import { NotesSettingsSection } from '../notes/notes-settings';
 import { type ToolbarLayoutDraft, ToolbarLayoutEditor } from './toolbar-layout-editor';
 import './settings-files.css';
 import { tickBox } from '../../components/tick-box';
+import { FacesManagement } from '../photos/faces-view';
 import { PluginManagement } from '../plugin-management/plugin-management';
 import type { SelectionPlatform } from '../selection/keybindings';
+import { AgentLessonsPanel } from './agent-lessons-panel';
 import { AgentPermissionsEditor } from './agent-permissions-editor';
 import { AppUpdateSettings } from './app-update-settings';
 import { FileTemplatesEditor } from './file-templates-editor';
@@ -66,6 +72,15 @@ import { ToolCallingStatus } from './tool-calling-status';
 import { WatchedFoldersSettings } from './watched-folders-settings';
 
 /** Every column the directory table can show, in the fixed order the table renders them. */
+const PHOTO_GROUP_KEYS = {
+  scene: 'groupScene',
+  object: 'groupObject',
+  event: 'groupEvent',
+  documentType: 'groupDocumentType',
+  messaging: 'groupMessaging',
+  screenshot: 'groupScreenshot',
+} as const satisfies Record<PhotoLabelGroup, keyof typeof en.photoAnnotation>;
+
 const AVAILABLE_DEFAULT_COLUMNS = [
   { id: 'core.name', labelKey: 'name' },
   { id: 'core.extension', labelKey: 'ext' },
@@ -79,6 +94,7 @@ export type FilesPart =
   | 'behavior'
   | 'pictures'
   | 'documentHub'
+  | 'photoTags'
   | 'watchedFolders'
   | 'operations'
   | 'workspaceDefaults'
@@ -156,6 +172,8 @@ export interface SettingsEditorAttrs {
   readonly semanticInstallInProgress?: boolean;
   /** Opens the notes setup dialog (task 0337). */
   readonly onOpenNotesSetup?: () => void;
+  /** Opens a note, by its path in the notes folder, in an editor (task 0410). */
+  readonly onOpenNote?: ((path: string) => void) | undefined;
   /** Opens the semantic consent for the notes folder (task 0337). */
   readonly onIndexNotes?: (root: Location) => void;
 }
@@ -396,6 +414,7 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
         { id: 'pictures', label: t('settings', 'pictureInfoSection') },
         { id: 'watchedFolders', label: 'Automatic filing' },
         { id: 'documentHub', label: t('settings', 'documentHubSection') },
+        { id: 'photoTags', label: t('photoAnnotation', 'tagLabelsTitle') },
         { id: 'operations', label: t('settings', 'operations') },
         { id: 'workspaceDefaults', label: t('settings', 'newWorkspaceDefaults') },
         { id: 'terminal', label: t('settings', 'terminal') },
@@ -628,6 +647,15 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                             }),
                             m(Switch, {
                               className: 'col s12 m6',
+                              label: t('settings', 'keepSidecarsWithPhotos'),
+                              checked: activeDraft.keepSidecarsWithPhotos,
+                              left: t('settings', 'off'),
+                              right: t('settings', 'on'),
+                              onchange: (checked: boolean) =>
+                                update(current, { keepSidecarsWithPhotos: checked }),
+                            }),
+                            m(Switch, {
+                              className: 'col s12 m6',
                               label: t('settings', 'viewerInSeparateWindow'),
                               checked: activeDraft.viewerInSeparateWindow,
                               left: t('settings', 'off'),
@@ -645,6 +673,113 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                                 update(current, { rememberFolderViews: checked }),
                             }),
                           ]),
+                        ]
+                      : undefined,
+                    activeFilesPart === 'photoTags'
+                      ? [
+                          m(
+                            '.row',
+                            m(
+                              'h4.fm-settings-section-heading.col.s12',
+                              t('photoAnnotation', 'tagLabelsTitle'),
+                            ),
+                          ),
+                          m(
+                            '.row',
+                            m('p.col.s12.helper-text', t('photoAnnotation', 'tagLabelsIntro')),
+                          ),
+                          m('.row', [
+                            m(NumberInput, {
+                              className: 'col s12 m6',
+                              label: t('photoAnnotation', 'tagReuseWindow'),
+                              value: activeDraft.photoTags.captionReuseWindowMinutes,
+                              min: 0,
+                              max: 10080,
+                              oninput: (value: number) =>
+                                update(current, {
+                                  photoTags: {
+                                    ...activeDraft.photoTags,
+                                    captionReuseWindowMinutes: value,
+                                  },
+                                }),
+                            }),
+                          ]),
+                          activeDraft.photoTags.labels.map((label, index) =>
+                            m('.row.fm-photo-label-row', { key: index }, [
+                              m(TextInput, {
+                                className: 'col s12 m6',
+                                label: t('photoAnnotation', 'tagLabelText'),
+                                value: label.text,
+                                oninput: (text: string) =>
+                                  update(current, {
+                                    photoTags: {
+                                      ...activeDraft.photoTags,
+                                      labels: activeDraft.photoTags.labels.map((item, at) =>
+                                        at === index ? { ...item, text } : item,
+                                      ),
+                                    },
+                                  }),
+                              }),
+                              m(Select<PhotoLabelGroup>, {
+                                className: 'col s8 m4',
+                                label: t('photoAnnotation', 'tagLabelGroup'),
+                                options: PHOTO_LABEL_GROUPS.map((id) => ({
+                                  id,
+                                  label: t('photoAnnotation', PHOTO_GROUP_KEYS[id]),
+                                })),
+                                checkedId: label.group,
+                                onchange: ([group]) =>
+                                  group !== undefined &&
+                                  update(current, {
+                                    photoTags: {
+                                      ...activeDraft.photoTags,
+                                      labels: activeDraft.photoTags.labels.map((item, at) =>
+                                        at === index ? { ...item, group } : item,
+                                      ),
+                                    },
+                                  }),
+                              }),
+                              m(
+                                'button.btn-flat.col.s4.m2',
+                                {
+                                  type: 'button',
+                                  onclick: () =>
+                                    update(current, {
+                                      photoTags: {
+                                        ...activeDraft.photoTags,
+                                        labels: activeDraft.photoTags.labels.filter(
+                                          (_, at) => at !== index,
+                                        ),
+                                      },
+                                    }),
+                                },
+                                t('photoAnnotation', 'tagLabelRemove'),
+                              ),
+                            ]),
+                          ),
+                          m(
+                            '.row',
+                            m(
+                              '.col.s12',
+                              m(
+                                'button.btn-flat.fm-photo-label-add',
+                                {
+                                  type: 'button',
+                                  onclick: () =>
+                                    update(current, {
+                                      photoTags: {
+                                        ...activeDraft.photoTags,
+                                        labels: [
+                                          ...activeDraft.photoTags.labels,
+                                          { text: '', group: 'scene' },
+                                        ],
+                                      },
+                                    }),
+                                },
+                                t('photoAnnotation', 'tagLabelAdd'),
+                              ),
+                            ),
+                          ),
                         ]
                       : undefined,
                     activeFilesPart === 'pictures'
@@ -988,6 +1123,16 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                               onchange: (checked: boolean) =>
                                 update(current, { assistantSessionMemory: checked }),
                             }),
+                            // Content-free counts per tool and model, kept on this device (0408).
+                            m(Switch, {
+                              className: 'col s12 m6',
+                              label: t('settings', 'agentFrictionStats'),
+                              checked: activeDraft.agentFrictionStats,
+                              left: t('settings', 'off'),
+                              right: t('settings', 'on'),
+                              onchange: (checked: boolean) =>
+                                update(current, { agentFrictionStats: checked }),
+                            }),
                             m(Switch, {
                               className: 'col s12 m6',
                               label: t('settings', 'terminalHideFunctionKeys'),
@@ -1013,6 +1158,17 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                             permissions: activeDraft.agentPermissions,
                             onChange: (agentPermissions: Settings['agentPermissions']) =>
                               update(current, { agentPermissions }),
+                          }),
+
+                          m(AgentLessonsPanel, {
+                            client: current.client,
+                            learn: activeDraft.agentLessons,
+                            autoActivate: activeDraft.agentLessonsAutoActivate,
+                            onLearnChange: (agentLessons: boolean) =>
+                              update(current, { agentLessons }),
+                            onAutoActivateChange: (agentLessonsAutoActivate: boolean) =>
+                              update(current, { agentLessonsAutoActivate }),
+                            onEdit: current.onOpenNote,
                           }),
 
                           m('.row', [
@@ -1278,6 +1434,10 @@ export const SettingsEditor: FactoryComponent<SettingsEditorAttrs> = () => {
                             semanticOcrEnabled = status.enabled;
                           },
                         }),
+                      ]),
+                      m('details.fm-settings-semantic-tools', [
+                        m('summary', t('faces', 'title')),
+                        m(FacesManagement, { client: current.client }),
                       ]),
                       m('details.fm-settings-semantic-tools', [
                         m('summary', t('semanticVocabulary', 'title')),

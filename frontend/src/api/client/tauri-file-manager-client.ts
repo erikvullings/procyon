@@ -14,6 +14,10 @@ import type {
   ActionDescriptor,
   ActionResult,
   AgentCheckpoint,
+  AgentFrictionReport,
+  AgentLesson,
+  AgentLessonStatus,
+  AgentLessons,
   AgentRewindReport,
   AnalyzeCorpusThemesRequest,
   ApplySyncPlanRequest,
@@ -80,12 +84,16 @@ import type {
   DuplicatePage,
   EditableFile,
   EditableFileSave,
+  EnableFacesRequest,
   EntryMetadata,
   EntryMetadataRequest,
   EntrySummary,
   ExecuteKnowledgeSearchRequest,
   ExportCorpusThemesRequest,
   ExportCorpusThemesResponse,
+  FaceClusterPage,
+  FaceDetail,
+  FacesComponentStatus,
   FileApprovalAnswer,
   FileAssistantEvent,
   FileAssistantRequest,
@@ -174,8 +182,22 @@ import type {
   OpenSqliteViewRequest,
   OpenStructuredViewRequest,
   Operation,
+  OperationCompanions,
   OperationId,
+  OperationKind,
   ParseKnowledgeQueryRequest,
+  PhotoEstimate,
+  PhotoExclusionResult,
+  PhotoFailuresPage,
+  PhotoHit,
+  PhotoJobProgress,
+  PhotoOrphansPage,
+  PhotoRecord,
+  PhotoSourceFilter,
+  PhotoSourcePage,
+  PhotoSourceSelection,
+  PhotoWriteBackOptions,
+  PhotoWriteBackPreview,
   PlanKnowledgeSearchRequest,
   PlanSemanticExclusionRequest,
   PlanSemanticModelMigrationRequest,
@@ -195,8 +217,11 @@ import type {
   ReadPptxPreviewPdfRequest,
   ReadStructuredJsonWindowRequest,
   ReadStructuredRowsRequest,
+  RejectFacesResult,
+  RememberAgentLessonRequest,
   RemoveApplicationDockIconRequest,
   RemoveApplicationDockIconResult,
+  RemoveFacesResult,
   ResolveArchiveEditRequest,
   ResolveConflictRequest,
   ResolvedRagCitation,
@@ -262,6 +287,7 @@ import type {
   StartMusicDuplicateScanRequest,
   StartMusicDuplicateScanResult,
   StartOperationRequest,
+  StartPhotoWriteBackResult,
   StartSearchRequest,
   StartSearchResult,
   StartSemanticOcrRemediationRequest,
@@ -296,6 +322,7 @@ import type {
 import { checksumPageFromDto } from '../../models/checksum';
 import { syncPlanItemToDto } from '../../models/comparison';
 import { entryMetadataFromDto, entrySummaryFromDto } from '../../models/entry';
+import { photoHitFromDto, sourceFilterBody } from '../../models/photos';
 import { directorySnapshotFromDto } from '../../models/snapshot';
 import type { ToolbarLayout } from '../../models/toolbar-layout';
 import type { OrganizerRequest, OrganizerResponse } from '../../models/watched-folders';
@@ -308,11 +335,13 @@ import type { EntryMetadataDto } from '../generated/models/entryMetadataDto';
 import type { EntrySummaryDto } from '../generated/models/entrySummaryDto';
 import type { OperationDto } from '../generated/models/operationDto';
 import type { SettingsDto } from '../generated/models/settingsDto';
+import type { StartPhotoWriteBackResponseDto } from '../generated/models/startPhotoWriteBackResponseDto';
 import type { ToolbarLayoutDto } from '../generated/models/toolbarLayoutDto';
 import type { WorkspaceDto } from '../generated/models/workspaceDto';
 import type { FileManagerClient, NativeFileDrop } from './file-manager-client';
 import { trustedOneDriveAuthorizationUrl } from './onedrive-authorization-url';
 import { operationFromDto } from './operation-mapping';
+import type { PhotoJobOptions } from './photos-client';
 import { settingsFromDto, settingsToDto } from './settings-mapping';
 import { toCommandError } from './tauri-command-error';
 import { tauriTerminalClient } from './tauri-terminal-client';
@@ -1009,6 +1038,275 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   manageWatchedFolders(request: OrganizerRequest): Promise<OrganizerResponse> {
     return invoke<OrganizerResponse>('manage_watched_folders', { request });
+  }
+
+  estimatePhotoJob(
+    root: Location,
+    options?: PhotoJobOptions,
+    signal?: AbortSignal,
+  ): Promise<PhotoEstimate> {
+    return invoke<PhotoEstimate>(
+      'estimate_photo_job',
+      { request: { root, captions: options?.captions ?? false } },
+      signal,
+    );
+  }
+
+  async startPhotoJob(
+    root: Location,
+    options?: PhotoJobOptions,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    const started = await invoke<{ jobId: string }>(
+      'start_photo_job',
+      { request: { root, captions: options?.captions ?? false } },
+      signal,
+    );
+    return started.jobId;
+  }
+
+  getPhotoJob(jobId: string, signal?: AbortSignal): Promise<PhotoJobProgress> {
+    return invoke<PhotoJobProgress>('get_photo_job', { jobId }, signal);
+  }
+
+  getPhotoJobFailures(
+    jobId: string,
+    options?: { offset?: number; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<PhotoFailuresPage> {
+    return invoke<PhotoFailuresPage>(
+      'get_photo_job_failures',
+      { jobId, offset: options?.offset, limit: options?.limit },
+      signal,
+    );
+  }
+
+  async cancelPhotoJob(jobId: string, signal?: AbortSignal): Promise<void> {
+    await invoke('cancel_photo_job', { jobId }, signal);
+  }
+
+  async getPhotoRecord(location: Location, signal?: AbortSignal): Promise<PhotoRecord | undefined> {
+    const response = await invoke<{ record?: PhotoRecord | null }>(
+      'get_photo_record',
+      { request: { location } },
+      signal,
+    );
+    return response.record ?? undefined;
+  }
+
+  async resetReusedPhotoCaptions(
+    locations: readonly Location[],
+    signal?: AbortSignal,
+  ): Promise<number> {
+    const response = await invoke<{ reset: number }>(
+      'reset_reused_photo_captions',
+      { request: { locations } },
+      signal,
+    );
+    return response.reset;
+  }
+
+  listPhotosBySource(
+    filter: PhotoSourceFilter,
+    options?: { offset?: number; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<PhotoSourcePage> {
+    return invoke<PhotoSourcePage>(
+      'list_photos_by_source',
+      {
+        request: {
+          filter: sourceFilterBody(filter),
+          offset: options?.offset ?? 0,
+          ...(options?.limit ? { limit: options.limit } : {}),
+        },
+      },
+      signal,
+    );
+  }
+
+  selectPhotosBySource(
+    filter: PhotoSourceFilter,
+    signal?: AbortSignal,
+  ): Promise<PhotoSourceSelection> {
+    return invoke<PhotoSourceSelection>(
+      'select_photos_by_source',
+      { request: { filter: sourceFilterBody(filter) } },
+      signal,
+    );
+  }
+
+  async markPhotosMine(
+    locations: readonly Location[],
+    mine: boolean,
+    signal?: AbortSignal,
+  ): Promise<number> {
+    const response = await invoke<{ changed: number }>(
+      'mark_photos_mine',
+      { request: { locations, mine } },
+      signal,
+    );
+    return response.changed;
+  }
+
+  getPhotoOrphans(
+    root: Location,
+    options?: { offset?: number; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<PhotoOrphansPage> {
+    return invoke<PhotoOrphansPage>(
+      'get_photo_orphans',
+      { request: { root, offset: options?.offset ?? 0, limit: options?.limit } },
+      signal,
+    );
+  }
+
+  previewPhotoWriteBack(
+    photos: readonly Location[],
+    options: PhotoWriteBackOptions,
+    signal?: AbortSignal,
+  ): Promise<PhotoWriteBackPreview> {
+    return invoke<PhotoWriteBackPreview>(
+      'preview_photo_write_back',
+      { request: { photos, options } },
+      signal,
+    );
+  }
+
+  async startPhotoWriteBack(
+    photos: readonly Location[],
+    options: PhotoWriteBackOptions,
+    signal?: AbortSignal,
+  ): Promise<StartPhotoWriteBackResult> {
+    const data = await invoke<StartPhotoWriteBackResponseDto>(
+      'start_photo_write_back',
+      { request: { photos, options } },
+      signal,
+    );
+    return {
+      ...(data.operation == null ? {} : { operation: operationFromDto(data.operation) }),
+      leftOut: data.leftOut,
+    };
+  }
+
+  getOperationCompanions(
+    type: OperationKind,
+    sources: readonly Location[],
+    signal?: AbortSignal,
+  ): Promise<OperationCompanions> {
+    return invoke<OperationCompanions>(
+      'get_operation_companions',
+      { request: { operationType: type, sources: [...sources] } },
+      signal,
+    );
+  }
+
+  excludePhotoFolder(location: Location, signal?: AbortSignal): Promise<PhotoExclusionResult> {
+    return invoke<PhotoExclusionResult>('exclude_photo_folder', { request: { location } }, signal);
+  }
+
+  async searchPhotos(query: string, limit?: number, signal?: AbortSignal): Promise<PhotoHit[]> {
+    const response = await invoke<{ hits: { location: Location; score: number }[] }>(
+      'search_photos',
+      { request: { query, limit } },
+      signal,
+    );
+    return response.hits.map(photoHitFromDto);
+  }
+
+  getFacesComponent(signal?: AbortSignal): Promise<FacesComponentStatus> {
+    return invoke<FacesComponentStatus>('get_faces_component', undefined, signal);
+  }
+
+  enableFaces(request: EnableFacesRequest, signal?: AbortSignal): Promise<FacesComponentStatus> {
+    return invoke<FacesComponentStatus>('enable_faces', { request }, signal);
+  }
+
+  installFaces(signal?: AbortSignal): Promise<FacesComponentStatus> {
+    return invoke<FacesComponentStatus>('install_faces', undefined, signal);
+  }
+
+  removeFacesComponent(signal?: AbortSignal): Promise<RemoveFacesResult> {
+    return invoke<RemoveFacesResult>('remove_faces_component', undefined, signal);
+  }
+
+  listFaceClusters(
+    options?: { offset?: number; limit?: number },
+    signal?: AbortSignal,
+  ): Promise<FaceClusterPage> {
+    return invoke<FaceClusterPage>(
+      'list_face_clusters',
+      { request: { offset: options?.offset ?? 0, limit: options?.limit } },
+      signal,
+    );
+  }
+
+  async nameFaceCluster(
+    clusterId: number,
+    name: string | undefined,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await invoke('name_face_cluster', { request: { clusterId, name } }, signal);
+  }
+
+  async mergeFaceClusters(
+    targetId: number,
+    sourceIds: readonly number[],
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await invoke('merge_face_clusters', { request: { targetId, sourceIds } }, signal);
+  }
+
+  async splitFaceCluster(
+    clusterId: number,
+    faceIds: readonly string[],
+    signal?: AbortSignal,
+  ): Promise<number> {
+    const response = await invoke<{ clusterId: number }>(
+      'split_face_cluster',
+      { request: { clusterId, faceIds } },
+      signal,
+    );
+    return response.clusterId;
+  }
+
+  rejectFaces(
+    target: { faceIds?: readonly string[]; clusterId?: number },
+    signal?: AbortSignal,
+  ): Promise<RejectFacesResult> {
+    return invoke<RejectFacesResult>(
+      'reject_faces',
+      { request: { faceIds: target.faceIds ?? [], clusterId: target.clusterId } },
+      signal,
+    );
+  }
+
+  getFaceDetail(faceId: string, signal?: AbortSignal): Promise<FaceDetail> {
+    return invoke<FaceDetail>('get_face_detail', { faceId }, signal);
+  }
+
+  async getFaceCrop(
+    faceId: string,
+    edge?: number,
+    signal?: AbortSignal,
+  ): Promise<Uint8Array | undefined> {
+    try {
+      return new Uint8Array(await invoke<number[]>('get_face_crop', { faceId, edge }, signal));
+    } catch {
+      return undefined;
+    }
+  }
+
+  async searchPhotosOfPerson(
+    query: string,
+    limit?: number,
+    signal?: AbortSignal,
+  ): Promise<PhotoHit[]> {
+    const response = await invoke<{ hits: { location: Location; score: number }[] }>(
+      'search_photos_of_person',
+      { request: { query, limit } },
+      signal,
+    );
+    return response.hits.map(photoHitFromDto);
   }
 
   getNotesSetup(signal?: AbortSignal): Promise<NotesSetup> {
@@ -2124,6 +2422,33 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   listAgentCheckpoints(key: string, signal?: AbortSignal): Promise<readonly AgentCheckpoint[]> {
     return invoke<AgentCheckpoint[]>('list_agent_checkpoints', { key }, signal);
+  }
+
+  getAgentFriction(signal?: AbortSignal): Promise<AgentFrictionReport> {
+    return invoke<AgentFrictionReport>('get_agent_friction', undefined, signal);
+  }
+
+  listAgentLessons(signal?: AbortSignal): Promise<AgentLessons> {
+    return invoke<AgentLessons>('list_agent_lessons', undefined, signal);
+  }
+
+  rememberAgentLesson(
+    request: RememberAgentLessonRequest,
+    signal?: AbortSignal,
+  ): Promise<AgentLesson> {
+    return invoke<AgentLesson>('remember_agent_lesson', { request }, signal);
+  }
+
+  setAgentLessonStatus(
+    id: string,
+    status: AgentLessonStatus,
+    signal?: AbortSignal,
+  ): Promise<AgentLesson> {
+    return invoke<AgentLesson>('set_agent_lesson_status', { id, request: { status } }, signal);
+  }
+
+  deleteAgentLesson(id: string, signal?: AbortSignal): Promise<void> {
+    return invoke<void>('delete_agent_lesson', { id }, signal);
   }
 
   rewindAgentFiles(

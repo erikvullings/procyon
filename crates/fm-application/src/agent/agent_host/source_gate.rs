@@ -14,6 +14,7 @@ use serde_json::Value;
 
 use super::approver::{Answer, Approver};
 use super::changes::{GrantAccess, read};
+use crate::agent::learned_rules::Call;
 
 /// Most bytes of the arguments shown on the card.
 const MAX_SHOWN_ARGUMENT_BYTES: usize = 4 * 1024;
@@ -28,7 +29,17 @@ pub(crate) struct SourceApprovals<'a> {
 impl SourceGate for SourceApprovals<'_> {
     async fn allow(&self, ctx: &ToolContext<'_>, call: SourceCall<'_>) -> bool {
         // The name the model knows, so the card and the grant say what the model called.
-        ask_for_call(self.approver, self.grants, ctx, call.name, call.arguments).await
+        ask_for_call(
+            self.approver,
+            self.grants,
+            ctx,
+            Call {
+                tool: call.name,
+                subjects: &[],
+            },
+            call.arguments,
+        )
+        .await
     }
 }
 
@@ -46,7 +57,10 @@ impl PermissionGate for PermissionApprovals<'_> {
             self.approver,
             self.grants,
             ctx,
-            request.tool,
+            Call {
+                tool: request.tool,
+                subjects: request.subjects,
+            },
             request.arguments,
         )
         .await
@@ -59,10 +73,10 @@ async fn ask_for_call(
     approver: &Approver<'_>,
     grants: &dyn GrantAccess,
     ctx: &ToolContext<'_>,
-    tool: &str,
+    call: Call<'_>,
     arguments: &Value,
 ) -> bool {
-    let tool = tool.to_owned();
+    let tool = call.tool.to_owned();
     // A plain text argument (a plan) is shown as written, not as an escaped JSON string.
     let shown = match arguments {
         Value::String(text) => text.clone(),
@@ -77,9 +91,11 @@ async fn ask_for_call(
         diff: shown,
         added: 0,
         removed: 0,
+        proposal: None,
+        assessment: None,
     };
     let granted = || read(grants, |grants| grants.tool_granted(&tool));
-    match approver.ask(ctx, approval, &granted).await {
+    match approver.ask(ctx, approval, call, &granted).await {
         Answer::AlreadyAllowed => true,
         Answer::No => false,
         Answer::Yes(decision) => {

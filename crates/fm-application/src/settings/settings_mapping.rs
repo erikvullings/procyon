@@ -7,18 +7,20 @@ use crate::settings::sync_profile_mapping::{sync_profile_from_dto, sync_profile_
 use fm_settings::{
     ConflictPolicy, DateFormat, DefaultPaneLayout, DocumentHubSettings, FilterCriteria, FilterKind,
     FilterPreset, FilterToggle, Language, MapBasemap, MapSettings, MultiRenameCaseTransform,
-    MultiRenamePreset, MultiRenameRules, MultiRenameSequence, PictureInfoSettings,
-    QuickFilterMatchMode, Settings, SizeFormat, TerminalShellIntegration, Theme,
+    MultiRenamePreset, MultiRenameRules, MultiRenameSequence, PhotoLabelGroup, PhotoLabelSetting,
+    PhotoTagSettings, PictureInfoSettings, QuickFilterMatchMode, Settings, SizeFormat,
+    TerminalShellIntegration, Theme,
 };
 use fm_transport_dto::{
     ConceptHierarchyScopeDto, ConflictPolicyDto, DateFormatDto, DefaultPaneLayoutDto,
     DocumentHubSettingsDto, FilterCriteriaDto, FilterKindDto, FilterPresetDto, FilterToggleDto,
     LanguageDto, MapBasemapKindDto, MapSettingsDto, McpSecretSettingDto, McpServerSettingsDto,
     McpTransportSettingsDto, MultiRenameCaseTransformDto, MultiRenamePresetDto,
-    MultiRenameRulesDto, MultiRenameSequenceDto, PictureInfoSettingsDto, QuickFilterMatchModeDto,
-    SavedSearchDto, SearchConceptPredicateDto, SearchContentPredicateDto, SearchEntryKindDto,
-    SearchGitStatusDto, SearchModeDto, SearchNameModeDto, SearchNamePredicateDto, SearchQueryDto,
-    SearchScopeDto, SearchSemanticPredicateDto, SemanticSearchScopeDto, SettingsDto, SizeFormatDto,
+    MultiRenameRulesDto, MultiRenameSequenceDto, PhotoLabelGroupDto, PhotoLabelSettingDto,
+    PhotoTagSettingsDto, PictureInfoSettingsDto, QuickFilterMatchModeDto, SavedSearchDto,
+    SearchConceptPredicateDto, SearchContentPredicateDto, SearchEntryKindDto, SearchGitStatusDto,
+    SearchModeDto, SearchNameModeDto, SearchNamePredicateDto, SearchQueryDto, SearchScopeDto,
+    SearchSemanticPredicateDto, SemanticSearchScopeDto, SettingsDto, SizeFormatDto,
     TerminalShellIntegrationDto, ThemeDto,
 };
 
@@ -62,6 +64,7 @@ pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
         compact_toolbar: settings.compact_toolbar,
         confirm_permanent_delete: settings.confirm_permanent_delete,
         confirm_file_operations: settings.confirm_file_operations,
+        keep_sidecars_with_photos: settings.keep_sidecars_with_photos,
         default_conflict_policy: match settings.default_conflict_policy {
             ConflictPolicy::Ask => ConflictPolicyDto::Ask,
             ConflictPolicy::Overwrite => ConflictPolicyDto::Overwrite,
@@ -208,6 +211,9 @@ pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
         terminal_allow_file_writes: settings.terminal_allow_file_writes,
         assistant_web_access: settings.assistant_web_access,
         assistant_session_memory: settings.assistant_session_memory,
+        agent_friction_stats: settings.agent_friction_stats,
+        agent_lessons: settings.agent_lessons,
+        agent_lessons_auto_activate: settings.agent_lessons_auto_activate,
         terminal_hide_function_keys: settings.terminal_hide_function_keys,
         show_function_keys: settings.show_function_keys,
         picture_info: PictureInfoSettingsDto {
@@ -229,6 +235,57 @@ pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
             .map(mcp_server_to_dto)
             .collect(),
         agent_permissions: agent_permissions_to_dto(settings.agent_permissions),
+        photo_tags: photo_tags_to_dto(settings.photo_tags),
+    }
+}
+
+fn photo_group_to_dto(group: PhotoLabelGroup) -> PhotoLabelGroupDto {
+    match group {
+        PhotoLabelGroup::Scene => PhotoLabelGroupDto::Scene,
+        PhotoLabelGroup::Object => PhotoLabelGroupDto::Object,
+        PhotoLabelGroup::Event => PhotoLabelGroupDto::Event,
+        PhotoLabelGroup::DocumentType => PhotoLabelGroupDto::DocumentType,
+        PhotoLabelGroup::Messaging => PhotoLabelGroupDto::Messaging,
+        PhotoLabelGroup::Screenshot => PhotoLabelGroupDto::Screenshot,
+    }
+}
+
+fn photo_group_from_dto(group: PhotoLabelGroupDto) -> PhotoLabelGroup {
+    match group {
+        PhotoLabelGroupDto::Scene => PhotoLabelGroup::Scene,
+        PhotoLabelGroupDto::Object => PhotoLabelGroup::Object,
+        PhotoLabelGroupDto::Event => PhotoLabelGroup::Event,
+        PhotoLabelGroupDto::DocumentType => PhotoLabelGroup::DocumentType,
+        PhotoLabelGroupDto::Messaging => PhotoLabelGroup::Messaging,
+        PhotoLabelGroupDto::Screenshot => PhotoLabelGroup::Screenshot,
+    }
+}
+
+fn photo_tags_to_dto(settings: PhotoTagSettings) -> PhotoTagSettingsDto {
+    PhotoTagSettingsDto {
+        labels: settings
+            .labels
+            .into_iter()
+            .map(|label| PhotoLabelSettingDto {
+                text: label.text,
+                group: photo_group_to_dto(label.group),
+            })
+            .collect(),
+        caption_reuse_window_minutes: settings.caption_reuse_window_minutes,
+    }
+}
+
+fn photo_tags_from_dto(settings: PhotoTagSettingsDto) -> PhotoTagSettings {
+    PhotoTagSettings {
+        labels: settings
+            .labels
+            .into_iter()
+            .map(|label| PhotoLabelSetting {
+                text: label.text,
+                group: photo_group_from_dto(label.group),
+            })
+            .collect(),
+        caption_reuse_window_minutes: settings.caption_reuse_window_minutes,
     }
 }
 
@@ -250,9 +307,11 @@ fn agent_permissions_to_dto(
                     AgentPermission::Ask => AgentPermissionDto::Ask,
                     AgentPermission::Deny => AgentPermissionDto::Deny,
                 },
+                learned: rule.learned,
             })
             .collect(),
         allow_commands: permissions.allow_commands,
+        rule_suggestion_threshold: permissions.rule_suggestion_threshold,
     }
 }
 
@@ -274,9 +333,11 @@ fn agent_permissions_from_dto(
                     AgentPermissionDto::Ask => AgentPermission::Ask,
                     AgentPermissionDto::Deny => AgentPermission::Deny,
                 },
+                learned: rule.learned,
             })
             .collect(),
         allow_commands: permissions.allow_commands,
+        rule_suggestion_threshold: permissions.rule_suggestion_threshold,
     }
 }
 
@@ -388,6 +449,7 @@ pub(crate) fn settings_from_dto(settings: SettingsDto) -> Settings {
         compact_toolbar: settings.compact_toolbar,
         confirm_permanent_delete: settings.confirm_permanent_delete,
         confirm_file_operations: settings.confirm_file_operations,
+        keep_sidecars_with_photos: settings.keep_sidecars_with_photos,
         default_conflict_policy: match settings.default_conflict_policy {
             ConflictPolicyDto::Ask => ConflictPolicy::Ask,
             ConflictPolicyDto::Overwrite => ConflictPolicy::Overwrite,
@@ -537,6 +599,9 @@ pub(crate) fn settings_from_dto(settings: SettingsDto) -> Settings {
         terminal_allow_file_writes: settings.terminal_allow_file_writes,
         assistant_web_access: settings.assistant_web_access,
         assistant_session_memory: settings.assistant_session_memory,
+        agent_friction_stats: settings.agent_friction_stats,
+        agent_lessons: settings.agent_lessons,
+        agent_lessons_auto_activate: settings.agent_lessons_auto_activate,
         terminal_hide_function_keys: settings.terminal_hide_function_keys,
         show_function_keys: settings.show_function_keys,
         picture_info: PictureInfoSettings {
@@ -558,6 +623,7 @@ pub(crate) fn settings_from_dto(settings: SettingsDto) -> Settings {
             .map(mcp_server_from_dto)
             .collect(),
         agent_permissions: agent_permissions_from_dto(settings.agent_permissions),
+        photo_tags: photo_tags_from_dto(settings.photo_tags),
     }
 }
 

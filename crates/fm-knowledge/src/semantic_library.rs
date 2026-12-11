@@ -880,6 +880,18 @@ impl SemanticCleanupExecutor for CatalogSemanticCleanupExecutor {
     }
 }
 
+/// Told, after an exclusion became durable, which folder was excluded.
+///
+/// Derived stores outside the library catalogue that are keyed by location (the photo
+/// annotation index and its vectors, task 0425) clean up here. The call comes after consent is
+/// durably revoked and must not fail the exclusion: an observer keeps its own durable,
+/// resumable queue (and reconciles against consent when it starts), so a crash between the
+/// commit and this call loses nothing.
+pub trait SemanticExclusionObserver: Send + Sync {
+    /// `location` was excluded; its descendants with it.
+    fn excluded(&self, location: &Location);
+}
+
 /// Observer consulted before every durable commit step.
 ///
 /// The default implementation permits every step. A host — or a durability
@@ -988,6 +1000,7 @@ struct ManagedSemanticLibrary {
     initial_policy: core::SemanticLibraryPolicy,
     estimator: Arc<dyn SemanticEnrolmentEstimator>,
     cleanup: Arc<dyn SemanticCleanupExecutor>,
+    exclusion_observers: Mutex<Vec<Arc<dyn SemanticExclusionObserver>>>,
     commit_observer: Arc<dyn SemanticCommitObserver>,
     server_access: Option<ServerAccess>,
     cache: Mutex<LibraryCache>,
@@ -1190,6 +1203,29 @@ impl SemanticLibraryService {
             managed.cleanup = executor;
         }
         self
+    }
+
+    /// Adds an observer told about every confirmed exclusion.
+    #[must_use]
+    pub fn with_exclusion_observer(self, observer: Arc<dyn SemanticExclusionObserver>) -> Self {
+        self.register_exclusion_observer(observer);
+        self
+    }
+
+    /// Adds an observer told about every confirmed exclusion, to a library that is already
+    /// shared (a desktop library is composed lazily and rebuilt when components change, so its
+    /// observers are registered after composition). Registering the same observer again is a
+    /// no-op.
+    pub fn register_exclusion_observer(&self, observer: Arc<dyn SemanticExclusionObserver>) {
+        if let SemanticLibraryBackend::Managed(managed) = &self.backend {
+            let mut observers = managed
+                .exclusion_observers
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            if !observers.iter().any(|known| Arc::ptr_eq(known, &observer)) {
+                observers.push(observer);
+            }
+        }
     }
 
     /// Replaces the observer consulted before every durable commit step.
@@ -1632,6 +1668,15 @@ impl SemanticLibraryService {
             .begin_exclusion_cleanup(&mut next.policy, pending.root_id, pending.exclusion_id)
             .map_err(map_deletion_error)?;
         locked.commit(next, core::LibraryOperation::ScopeRevocation)?;
+        let observers: Vec<_> = locked
+            .managed
+            .exclusion_observers
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        for observer in observers {
+            observer.excluded(&context.location);
+        }
         locked.advance_cleanup(plan_id)?;
         locked.status()
     }
@@ -3207,6 +3252,7 @@ fn build_managed(
         initial_policy: policy,
         estimator,
         cleanup: Arc::new(CatalogSemanticCleanupExecutor),
+        exclusion_observers: Mutex::new(Vec::new()),
         commit_observer: Arc::new(PermissiveSemanticCommitObserver),
         server_access,
         cache: Mutex::new(LibraryCache {

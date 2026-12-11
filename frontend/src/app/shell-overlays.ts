@@ -24,6 +24,8 @@ import { dismissOperation } from '../features/operations/operation-state';
 import { AppUpdateDialog } from '../features/settings/app-update-dialog';
 import { LlmDiscovery } from '../features/settings/llm-discovery';
 import { SemanticFolderEnrolmentPrompt } from '../features/settings/semantic-library-management';
+import type { TerminalPermissions } from '../features/terminal/permissions-command';
+import type { TerminalRemember } from '../features/terminal/remember-command';
 import {
   TerminalDrawer,
   type TerminalModels,
@@ -38,7 +40,7 @@ import type { createActionsWiring } from './actions-wiring';
 import { capabilities } from './capabilities';
 import type { createKnowledgeWiring } from './knowledge-wiring';
 import { isOverlayOpen, setOverlay } from './overlays';
-import { environment, panels, setPanel, setUi, ui } from './panels';
+import { panels, setPanel, setUi, ui } from './panels';
 import { requests, setRequest } from './requests';
 import type { createSettingsWiring } from './settings-wiring';
 import type { ShellDialog } from './shell-chrome';
@@ -64,6 +66,8 @@ export interface ShellOverlaysContext {
     readonly folderNames: (location: Location) => Promise<readonly string[]>;
     readonly models: TerminalModels;
     readonly followFolder: (host: string, path: string) => void;
+    readonly permissions: TerminalPermissions;
+    readonly remember: TerminalRemember;
     readonly toggle: () => void;
   };
   readonly activeDirectory: () => { paneId: PaneId; location: Location } | undefined;
@@ -121,11 +125,12 @@ export function shellOverlays(ctx: ShellOverlaysContext): readonly ShellDialog[]
           paneContext: terminal.paneContext,
           listFolder: terminal.folderNames,
           models: terminal.models,
+          permissions: terminal.permissions,
+          remember: terminal.remember,
           followPane: currentSettings?.terminalFollowPane ?? true,
           autoRunReadOnly: currentSettings?.terminalAutoRunReadOnly ?? true,
           allowFileWrites: currentSettings?.terminalAllowFileWrites ?? true,
           allowWeb: currentSettings?.assistantWebAccess ?? true,
-          homeDirectory: environment(shellState).homeDirectory,
           onFollowFolder: terminal.followFolder,
           assistantEnabled: currentSettings?.terminalAssistant ?? true,
           registerInsert: (insert) => {

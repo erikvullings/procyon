@@ -36,6 +36,9 @@ bitflags::bitflags! {
         const CREATE_SYMLINK = 1 << 14;
         /// Create an NTFS directory junction (Windows local volumes only).
         const CREATE_JUNCTION = 1 << 15;
+        /// Return a downscaled image without reading the original (task 0424). A provider that
+        /// sets this may still answer `None` for an item that has no reduced copy.
+        const NATIVE_PREVIEW = 1 << 16;
     }
 }
 

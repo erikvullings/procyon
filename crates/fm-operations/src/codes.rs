@@ -27,6 +27,16 @@ pub mod entry_error {
     pub const ATTRIBUTE_FAILED: &str = "attributeFailed";
     /// Metadata editing is unsupported for the container format.
     pub const IMAGE_FORMAT_UNSUPPORTED: &str = "imageFormatUnsupported";
+    /// A photo's annotations were not written: the format cannot carry embedded XMP (`name`).
+    pub const PHOTO_WRITE_BACK_FORMAT_UNSUPPORTED: &str = "photoWriteBackFormatUnsupported";
+    /// The existing XMP sidecar cannot be merged safely and was left alone (`name`, `detail`).
+    pub const PHOTO_SIDECAR_UNUSABLE: &str = "photoSidecarUnusable";
+    /// The provider cannot store a description on this item (`name`).
+    pub const PHOTO_DESCRIPTION_UNSUPPORTED: &str = "photoDescriptionUnsupported";
+    /// The target already holds every value, so nothing was written (`name`).
+    pub const PHOTO_WRITE_BACK_NOTHING_TO_ADD: &str = "photoWriteBackNothingToAdd";
+    /// The sidecar kept changing while it was merged, so it was left alone (`name`).
+    pub const PHOTO_SIDECAR_BUSY: &str = "photoSidecarBusy";
     /// The format cannot store a requested metadata field (`field`).
     pub const IMAGE_FIELD_UNSUPPORTED: &str = "imageFieldUnsupported";
     /// A geo conversion wrote the file but dropped content (`name`, `notes`).

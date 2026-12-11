@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 
 use fm_transport_dto::FileApprovalDecisionDto;
-use tokio::sync::oneshot;
+use tokio::sync::mpsc;
 use uuid::Uuid;
 
 /// Who asked for an approval: a chat reply (its request id) or a terminal session (its id). Only
@@ -32,7 +32,7 @@ pub(crate) struct ApprovalBroker {
 
 struct Waiting {
     owner: ApprovalOwner,
-    answer: oneshot::Sender<FileApprovalDecisionDto>,
+    answer: mpsc::UnboundedSender<FileApprovalDecisionDto>,
 }
 
 impl ApprovalBroker {
@@ -40,7 +40,7 @@ impl ApprovalBroker {
     /// [`decline_owner`](Self::decline_owner)).
     pub(crate) fn expect(&self, owner: &ApprovalOwner) -> Waiter<'_> {
         let id = Uuid::new_v4().to_string();
-        let (answer, receiver) = oneshot::channel();
+        let (answer, receiver) = mpsc::unbounded_channel();
         if self
             .stopped
             .lock()
@@ -72,7 +72,8 @@ impl ApprovalBroker {
     }
 
     /// Gives the waiting call its answer; `false` when nothing waits under `id` any more, or when
-    /// the answer does not come from the request that asked (`owner`).
+    /// the answer does not come from the request that asked (`owner`). `DontSuggest` is an action,
+    /// not an answer: it reaches the waiting call but leaves the question open (task 0409).
     pub(crate) fn decide(
         &self,
         id: &str,
@@ -83,8 +84,11 @@ impl ApprovalBroker {
             .waiting
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if waiting.get(id).is_none_or(|entry| entry.owner != *owner) {
+        let Some(entry) = waiting.get(id).filter(|entry| entry.owner == *owner) else {
             return false;
+        };
+        if decision == FileApprovalDecisionDto::DontSuggest {
+            return entry.answer.send(decision).is_ok();
         }
         waiting
             .remove(id)
@@ -135,7 +139,7 @@ impl ApprovalBroker {
 pub(crate) struct Waiter<'a> {
     id: String,
     broker: &'a ApprovalBroker,
-    receiver: oneshot::Receiver<FileApprovalDecisionDto>,
+    receiver: mpsc::UnboundedReceiver<FileApprovalDecisionDto>,
 }
 
 impl Waiter<'_> {
@@ -144,11 +148,19 @@ impl Waiter<'_> {
         &self.id
     }
 
-    /// The answer; a request that ended without one counts as declined.
-    pub(crate) async fn answer(mut self) -> FileApprovalDecisionDto {
-        (&mut self.receiver)
-            .await
-            .unwrap_or(FileApprovalDecisionDto::Decline)
+    /// The answer; a request that ended without one counts as declined. A `DontSuggest` on the way
+    /// calls `on_dont_suggest` and keeps waiting: it does not decide the question.
+    pub(crate) async fn answer(
+        mut self,
+        mut on_dont_suggest: impl FnMut(),
+    ) -> FileApprovalDecisionDto {
+        loop {
+            match self.receiver.recv().await {
+                Some(FileApprovalDecisionDto::DontSuggest) => on_dont_suggest(),
+                Some(decision) => return decision,
+                None => return FileApprovalDecisionDto::Decline,
+            }
+        }
     }
 }
 
@@ -180,7 +192,10 @@ mod tests {
             &owner("request-1"),
             FileApprovalDecisionDto::ThisSession
         ));
-        assert_eq!(waiter.answer().await, FileApprovalDecisionDto::ThisSession);
+        assert_eq!(
+            waiter.answer(|| {}).await,
+            FileApprovalDecisionDto::ThisSession
+        );
         assert!(!broker.decide(
             &id,
             &owner("request-1"),
@@ -204,7 +219,10 @@ mod tests {
             &owner("request-1"),
             FileApprovalDecisionDto::ThisQuestion
         ));
-        assert_eq!(waiter.answer().await, FileApprovalDecisionDto::ThisQuestion);
+        assert_eq!(
+            waiter.answer(|| {}).await,
+            FileApprovalDecisionDto::ThisQuestion
+        );
     }
 
     #[tokio::test]
@@ -213,7 +231,7 @@ mod tests {
         let mine = broker.expect(&owner("a"));
         let other = broker.expect(&owner("b"));
         broker.decline_owner(&owner("a"));
-        assert_eq!(mine.answer().await, FileApprovalDecisionDto::Decline);
+        assert_eq!(mine.answer(|| {}).await, FileApprovalDecisionDto::Decline);
         let id = other.id().to_owned();
         assert!(broker.decide(&id, &owner("b"), FileApprovalDecisionDto::ThisQuestion));
     }
@@ -223,14 +241,33 @@ mod tests {
         let broker = ApprovalBroker::default();
         broker.decline_owner(&owner("a"));
         assert_eq!(
-            broker.expect(&owner("a")).answer().await,
+            broker.expect(&owner("a")).answer(|| {}).await,
             FileApprovalDecisionDto::Decline
         );
         broker.reopen_owner(&owner("a"));
         let waiter = broker.expect(&owner("a"));
         let id = waiter.id().to_owned();
         assert!(broker.decide(&id, &owner("a"), FileApprovalDecisionDto::ThisSession));
-        assert_eq!(waiter.answer().await, FileApprovalDecisionDto::ThisSession);
+        assert_eq!(
+            waiter.answer(|| {}).await,
+            FileApprovalDecisionDto::ThisSession
+        );
+    }
+
+    #[tokio::test]
+    async fn dont_suggest_reaches_the_waiting_call_without_deciding_it() {
+        let broker = ApprovalBroker::default();
+        let waiter = broker.expect(&owner("a"));
+        let id = waiter.id().to_owned();
+        assert!(broker.decide(&id, &owner("a"), FileApprovalDecisionDto::DontSuggest));
+        // The question is still open: it can be answered, and the action was reported.
+        assert!(broker.decide(&id, &owner("a"), FileApprovalDecisionDto::DontSuggest));
+        assert!(broker.decide(&id, &owner("a"), FileApprovalDecisionDto::ThisQuestion));
+        let mut suggestions = 0;
+        let decision = waiter.answer(|| suggestions += 1).await;
+        assert_eq!(decision, FileApprovalDecisionDto::ThisQuestion);
+        assert_eq!(suggestions, 2);
+        assert!(!broker.decide(&id, &owner("a"), FileApprovalDecisionDto::DontSuggest));
     }
 
     #[tokio::test]

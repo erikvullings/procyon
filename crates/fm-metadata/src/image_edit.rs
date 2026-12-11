@@ -863,6 +863,75 @@ fn edit_jpeg_iptc(segments: &mut [JpegSegment], edit: &ImageEdit) {
 
 /* ----------------------------------- entry ----------------------------------- */
 
+/// Adds the missing annotation fields to the XMP packet of a JPEG, keeping everything else in
+/// the packet and every pixel byte as it is (task 0428). The packet is created when the file has
+/// none. Returns the new file and what [`merge_xmp`] did; the bytes are the input when nothing
+/// was added.
+///
+/// # Errors
+///
+/// [`ImageEditError::UnsupportedFormat`] for anything but JPEG (TIFF and WebP carry XMP in
+/// containers this writer does not rewrite; RAW is never written); `Malformed` for a damaged file
+/// or an existing XMP packet that cannot be merged safely; `Writer` when the packet would not fit
+/// the 64 KiB segment.
+pub fn merge_jpeg_xmp(
+    bytes: &[u8],
+    additions: &crate::XmpAdditions,
+) -> Result<(Vec<u8>, crate::XmpMerge), ImageEditError> {
+    if detect_format(bytes) != Some("JPEG") {
+        return Err(ImageEditError::UnsupportedFormat);
+    }
+    let (mut segments, rest) = split_jpeg(bytes)?;
+    let existing = segments.iter().position(is_xmp);
+    let (prefix, document, suffix) = match existing {
+        Some(index) => {
+            let body = std::str::from_utf8(&segments[index].payload[XMP_HEADER.len()..])
+                .map_err(|_| ImageEditError::Malformed("XMP is not UTF-8".into()))?;
+            match (body.find("<x:xmpmeta"), body.find("</x:xmpmeta>")) {
+                (Some(start), Some(end)) => {
+                    let end = end + "</x:xmpmeta>".len();
+                    (
+                        body[..start].to_owned(),
+                        Some(body[start..end].to_owned()),
+                        body[end..].to_owned(),
+                    )
+                }
+                _ => (String::new(), None, String::new()),
+            }
+        }
+        None => (String::new(), None, String::new()),
+    };
+    let merge = crate::merge_xmp(document.as_deref().map(str::as_bytes), additions)
+        .map_err(|error| ImageEditError::Malformed(error.to_string()))?;
+    if !merge.changed() {
+        return Ok((bytes.to_vec(), merge));
+    }
+    let mut payload = XMP_HEADER.to_vec();
+    payload.extend_from_slice(prefix.as_bytes());
+    payload.extend_from_slice(&merge.bytes);
+    payload.extend_from_slice(suffix.as_bytes());
+    if payload.len() > MAX_SEGMENT_PAYLOAD {
+        return Err(ImageEditError::Writer(
+            "the XMP block would exceed the 64 KiB JPEG segment limit".into(),
+        ));
+    }
+    let segment = JpegSegment {
+        marker: 0xE1,
+        payload,
+    };
+    match existing {
+        Some(index) => segments[index] = segment,
+        None => {
+            let at = segments
+                .iter()
+                .rposition(|segment| segment.marker == 0xE0 || is_exif(segment))
+                .map_or(0, |index| index + 1);
+            segments.insert(at, segment);
+        }
+    }
+    Ok((join_jpeg(&segments, rest)?, merge))
+}
+
 /// Applies `edit` to the bytes of an image and returns the rewritten file.
 ///
 /// # Errors
@@ -1303,5 +1372,48 @@ mod tests {
             Err(ImageEditError::InvalidValue(_))
         ));
         assert!(editable_fields(Some("HEIC")).is_empty());
+    }
+    #[test]
+    fn merge_jpeg_xmp_adds_missing_fields_keeps_the_packet_and_the_pixels() {
+        let additions = crate::XmpAdditions {
+            description: Some("A caption".to_owned()),
+            persons: vec!["Anna".to_owned()],
+            ..crate::XmpAdditions::default()
+        };
+        let source = rich_jpeg();
+        let (merged, merge) = merge_jpeg_xmp(&source, &additions).expect("merge");
+        assert_eq!(
+            merge.added,
+            [crate::XmpField::Description, crate::XmpField::Persons]
+        );
+        assert_eq!(scan_data(&merged), scan_data(&source));
+        let annotations = crate::parse_embedded_xmp(&merged)
+            .expect("xmp")
+            .expect("packet");
+        assert_eq!(annotations.description.as_deref(), Some("A caption"));
+        assert_eq!(annotations.persons, ["Anna"]);
+        // The properties the packet had before are still there.
+        assert_eq!(
+            annotations.rating,
+            crate::parse_embedded_xmp(&source).unwrap().unwrap().rating
+        );
+        // Again: nothing to add, the bytes are the input.
+        let (again, merge) = merge_jpeg_xmp(&merged, &additions).expect("merge again");
+        assert_eq!(again, merged);
+        assert!(!merge.changed());
+        // A file without a packet gets one; other formats are refused.
+        let plain = encode(image::ImageFormat::Jpeg);
+        let (with_packet, _) = merge_jpeg_xmp(&plain, &additions).expect("new packet");
+        assert_eq!(
+            crate::parse_embedded_xmp(&with_packet)
+                .unwrap()
+                .unwrap()
+                .persons,
+            ["Anna"]
+        );
+        assert!(matches!(
+            merge_jpeg_xmp(&encode(image::ImageFormat::Png), &additions),
+            Err(ImageEditError::UnsupportedFormat)
+        ));
     }
 }

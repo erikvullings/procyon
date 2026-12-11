@@ -102,6 +102,21 @@ describe('agentPermissionsFromDto', () => {
       defaultMode: 'auto',
       rules: [{ tool: 'web_fetch', permission: 'deny' }],
       allowCommands: false,
+      ruleSuggestionThreshold: 3,
     });
+  });
+
+  it('keeps the learned mark and the threshold both ways', () => {
+    const dto = {
+      defaultMode: 'ask' as const,
+      rules: [
+        { tool: 'exec', pattern: 'git status*', permission: 'allow' as const, learned: true },
+      ],
+      allowCommands: true,
+      ruleSuggestionThreshold: 5,
+    };
+    const permissions = agentPermissionsFromDto(dto);
+    expect(permissions.rules[0]?.learned).toBe(true);
+    expect(permissions.ruleSuggestionThreshold).toBe(5);
   });
 });

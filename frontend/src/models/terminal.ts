@@ -1,6 +1,23 @@
+import type {
+  CommandAssessmentDto,
+  CommandDangerKindDto,
+  CommandEffectsDto,
+  ScriptEffectsDto,
+} from '../api/generated/models';
 import type { AgentPermissionMode, FileApproval, NoteProposal, ThinkingEffort } from './index';
 
-/** A script file the command runs, as the host read it from the working folder. */
+/**
+ * What the backend found out about a shell command (task 0429): its effects, why it still asks in
+ * auto-approve mode and whether it is read-only. The UI renders these and decides nothing itself.
+ */
+export type {
+  CommandAssessmentDto as CommandAssessment,
+  CommandDangerKindDto as CommandDangerKind,
+  CommandEffectsDto as CommandEffects,
+  ScriptEffectsDto as ScriptEffects,
+};
+
+/** A script file the command runs, as the backend read it from the working folder. */
 export interface ScriptText {
   readonly path: string;
   readonly text: string;
@@ -92,6 +109,8 @@ export interface TerminalCommandDetails {
   readonly explanation: string;
   /** Script files the command runs, read from the working folder. */
   readonly scripts?: readonly ScriptText[];
+  /** The backend's own reading of the command (task 0429); the terminal renders it. */
+  readonly assessment: CommandAssessmentDto;
 }
 
 /**

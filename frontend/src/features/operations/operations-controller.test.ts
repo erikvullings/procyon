@@ -372,6 +372,50 @@ describe('OperationsController', () => {
     expect(client.startOperation).toHaveBeenCalledTimes(3);
   });
 
+  it('tells the confirmation which sidecars travel along, and survives a failed lookup', async () => {
+    const companions = {
+      primaryCount: 1,
+      companions: [{ primary: src, location: { ...src, uri: `${src.uri}.xmp` } }],
+    };
+    const confirm = vi.fn().mockResolvedValue('ask');
+    const guarded = withOperationConfirmation(
+      controller,
+      () => true,
+      confirm,
+      undefined,
+      () => Promise.resolve(companions),
+    );
+    const failing = withOperationConfirmation(
+      controller,
+      () => true,
+      confirm,
+      undefined,
+      () => Promise.reject(new Error('offline')),
+    );
+
+    await guarded.trash([src]);
+    await failing.trash([src2]);
+
+    expect(confirm).toHaveBeenNthCalledWith(1, { kind: 'trash', sources: [src], companions });
+    expect(confirm).toHaveBeenNthCalledWith(2, { kind: 'trash', sources: [src2] });
+  });
+
+  it('names the sidecars in the permanent delete confirmation', async () => {
+    const sidecar = { ...src, uri: `${src.uri}.xmp` };
+    const confirm = vi.fn().mockResolvedValue(true);
+    const guarded = withPermanentDeleteConfirmation(controller, confirm, () =>
+      Promise.resolve({ primaryCount: 1, companions: [{ primary: src, location: sidecar }] }),
+    );
+
+    await guarded.delete([src], false, false);
+
+    expect(confirm).toHaveBeenCalledWith([src, sidecar]);
+    expect(client.startOperation).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'delete', sources: [src] }),
+      undefined,
+    );
+  });
+
   it('asks once with the existing names and starts the job with the chosen policy', async () => {
     const conflicts = { names: ['report.pdf'], complete: true };
     const findConflicts = vi.fn().mockResolvedValue(conflicts);

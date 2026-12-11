@@ -20,6 +20,7 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::command_effects::{CommandSite, is_one_command, is_open_ended, rule_refusal};
 use crate::tool::{ToolContext, ToolEffect};
 
 /// How much the agent may do without asking, before rules.
@@ -102,6 +103,27 @@ impl PermissionRule {
             }
     }
 
+    /// Whether an `allow` rule covers the whole call. Stricter than [`Self::matches`], which
+    /// `deny` and `ask` use: a patterned rule must cover *every* subject, and a command line that
+    /// is not one plain command (it chains, pipes, redirects, groups or substitutes, as the command
+    /// classifier reads it) is never covered by a pattern (`git status*` must not
+    /// allow `git status; rm -rf x`).
+    fn allows(&self, call: CallFacts<'_>) -> bool {
+        if !glob_matches(self.tool.trim(), call.tool) {
+            return false;
+        }
+        match self.pattern.as_deref().map(str::trim) {
+            None | Some("") => true,
+            Some(pattern) => {
+                !call.subjects.is_empty()
+                    && call.subjects.iter().all(|subject| {
+                        glob_matches(pattern, subject)
+                            && !(call.class == ToolClass::Execute && !is_one_command(subject))
+                    })
+            }
+        }
+    }
+
     /// The rule as the model reads it in a refusal.
     fn describe(&self) -> String {
         match self.pattern.as_deref().map(str::trim) {
@@ -170,7 +192,11 @@ impl Policy {
         if matching(Permission::Ask).is_some() {
             return Verdict::Ask;
         }
-        if matching(Permission::Allow).is_some() {
+        if self
+            .rules
+            .iter()
+            .any(|rule| rule.permission == Permission::Allow && rule.allows(call))
+        {
             return Verdict::Allow;
         }
         self.mode_default(call)
@@ -206,6 +232,122 @@ pub struct PermissionRequest<'a> {
 pub trait PermissionGate: Send + Sync {
     /// Whether the call may run.
     async fn allow(&self, ctx: &ToolContext<'_>, request: PermissionRequest<'_>) -> bool;
+}
+
+/// File tools whose approvals generalise to a folder.
+const FILE_TOOLS: &[&str] = &["edit_file", "multi_edit", "write_file"];
+
+/// The `allow` rule that would have covered an approved call, generalised so that the next
+/// similar call needs no question (task 0409), or `None` when no safe generalisation exists:
+///
+/// - `exec`: the leading words (a command and its subcommand) up to the first flag or path
+///   (`git status*`); never a line the command classifier refuses ([`rule_refusal`]: one that is
+///   not a single plain command, is dangerous, runs as another user, deletes, writes outside the
+///   working folder `site.cwd`, runs code it did not read, or cannot be read) and never a shell, an
+///   interpreter, a wrapper or a destructive program ([`is_open_ended`]).
+/// - file tools: the parent folder of the file (`src/features/*`); never the working folder
+///   itself or anything outside it.
+/// - every other tool (from an MCP server, a plugin): the tool name alone.
+///
+/// Nothing here writes a rule: the person accepts it.
+pub fn generalize_call(
+    tool: &str,
+    subjects: &[String],
+    site: &CommandSite,
+) -> Option<PermissionRule> {
+    let tool = tool.trim();
+    if tool.is_empty() || tool.contains(['*', '?']) {
+        return None;
+    }
+    let pattern = match tool {
+        "exec" => Some(command_pattern(subjects.first()?, site)?),
+        _ if FILE_TOOLS.contains(&tool) => Some(folder_pattern(subjects)?),
+        _ => None,
+    };
+    Some(PermissionRule {
+        tool: tool.to_owned(),
+        pattern,
+        permission: Permission::Allow,
+    })
+}
+
+fn command_pattern(command: &str, site: &CommandSite) -> Option<String> {
+    let command = command.trim();
+    if command.is_empty() || rule_refusal(command, site).is_some() {
+        return None;
+    }
+    let mut words = Vec::new();
+    for word in command.split_whitespace() {
+        let valueish = word.starts_with(['-', '~', '.', '/', '\'', '"'])
+            || word.contains(['/', '\\', '=', '*', '?', '.'])
+            || word.chars().nth(1) == Some(':');
+        if valueish || words.len() == 2 {
+            break;
+        }
+        words.push(word);
+    }
+    let first = words.first()?;
+    if is_open_ended(first) {
+        return None;
+    }
+    Some(format!("{}*", words.join(" ")))
+}
+
+fn folder_pattern(subjects: &[String]) -> Option<String> {
+    let mut folder: Option<String> = None;
+    for subject in subjects {
+        let path = subject.trim().replace('\\', "/");
+        let (parent, name) = path.rsplit_once('/')?;
+        let outside = path.starts_with('/')
+            || path
+                .split('/')
+                .any(|part| part == ".." || part == "." || part.is_empty())
+            || path.chars().nth(1) == Some(':');
+        if outside || parent.is_empty() || name.is_empty() {
+            return None;
+        }
+        if folder.as_deref().is_some_and(|known| known != parent) {
+            return None;
+        }
+        folder = Some(parent.to_owned());
+    }
+    folder.map(|folder| format!("{folder}/*"))
+}
+
+/// Whether `candidate` could cover a call that an existing `deny` or `ask` rule is there to stop.
+/// Patterns are compared by their literal prefixes, which errs towards a conflict: a standing yes
+/// must never reach past what the person restricted.
+pub fn conflicts_with_rules(candidate: &PermissionRule, rules: &[PermissionRule]) -> bool {
+    let wanted = candidate.pattern.as_deref().map(literal_prefix);
+    rules
+        .iter()
+        .filter(|rule| matches!(rule.permission, Permission::Deny | Permission::Ask))
+        .filter(|rule| glob_matches(rule.tool.trim(), &candidate.tool))
+        .any(
+            |rule| match (wanted, rule.pattern.as_deref().map(str::trim)) {
+                (None, _) | (_, None | Some("")) => true,
+                (Some(wanted), Some(restricted)) => {
+                    let restricted = literal_prefix(restricted);
+                    restricted.starts_with(wanted) || wanted.starts_with(restricted)
+                }
+            },
+        )
+}
+
+/// The text of a pattern before its first wildcard.
+fn literal_prefix(pattern: &str) -> &str {
+    pattern
+        .find(['*', '?'])
+        .map_or(pattern, |end| &pattern[..end])
+}
+
+/// A stable name for a candidate rule, to count approvals under.
+pub fn rule_key(rule: &PermissionRule) -> String {
+    format!(
+        "{}\u{1f}{}",
+        rule.tool,
+        rule.pattern.as_deref().unwrap_or("")
+    )
 }
 
 /// Whether `text` matches the glob `pattern` (`*` any run, `?` one character).

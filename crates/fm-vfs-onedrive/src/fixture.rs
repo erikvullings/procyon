@@ -68,6 +68,17 @@ struct Item {
     /// tests key on this).
     version: u64,
     deleted: bool,
+    /// Seeded `photo` and `location` facets (task 0426).
+    facets: Option<serde_json::Value>,
+}
+
+/// A seeded Graph thumbnail for one item (task 0424).
+#[derive(Clone)]
+struct ThumbnailData {
+    bytes: Vec<u8>,
+    content_type: String,
+    width: u32,
+    height: u32,
 }
 
 struct PendingUpload {
@@ -87,6 +98,8 @@ struct Store {
     next_id: u64,
     uploads: HashMap<String, PendingUpload>,
     next_upload_id: u64,
+    /// Thumbnails by Graph item id (task 0424); an item without one answers an empty set.
+    thumbnails: HashMap<String, ThumbnailData>,
     /// Statuses to return for the next N Graph-host requests, consumed FIFO
     /// (task 0110's throttling tests).
     throttle_queue: std::collections::VecDeque<(u16, Option<u64>)>,
@@ -98,6 +111,11 @@ struct Store {
     /// resets to `false` - lets a test force a reset deterministically
     /// without racing to learn an opaque cursor's exact text first.
     expire_next_delta_poll: bool,
+    /// Serve the delta feed newest change first, so children arrive before their folders and
+    /// deletions before earlier additions (task 0425: consumers must not rely on order).
+    delta_reversed: bool,
+    /// The `driveType` `GET /me/drive` answers (task 0428); `personal` unless a test changes it.
+    drive_type: Option<String>,
 }
 
 impl Store {
@@ -116,6 +134,7 @@ impl Store {
                 modified: Utc::now(),
                 version: 0,
                 deleted: false,
+                facets: None,
             },
         );
         store
@@ -275,6 +294,7 @@ impl GraphFixture {
                 modified: Utc::now(),
                 version,
                 deleted: false,
+                facets: None,
             },
         );
         store.change_log.push(path_key);
@@ -301,10 +321,85 @@ impl GraphFixture {
                 modified: Utc::now(),
                 version,
                 deleted: false,
+                facets: None,
             },
         );
         store.change_log.push(path_key);
         id
+    }
+
+    /// Replaces the content of an existing file, keeping its item id and bumping its `cTag`
+    /// (task 0425). `false` when there is no such file.
+    pub async fn update_file(&self, path: &str, content: &[u8]) -> bool {
+        let mut store = self.store.lock().await;
+        let version = store.bump_version();
+        let Some(item) = store.items.get_mut(path).filter(|item| !item.is_folder) else {
+            return false;
+        };
+        item.content = content.to_vec();
+        item.modified = Utc::now();
+        item.version = version;
+        store.change_log.push(path.to_owned());
+        true
+    }
+
+    /// Seeds the thumbnail Graph serves for the file at `path` (task 0424). The Graph response
+    /// names the requested size (`select=c{N}x{N}`, default `large`) and points at the transfer
+    /// listener, like the real preauthenticated thumbnail URL.
+    pub async fn set_thumbnail(
+        &self,
+        path: &str,
+        bytes: &[u8],
+        content_type: &str,
+        width: u32,
+        height: u32,
+    ) {
+        let mut store = self.store.lock().await;
+        let Some(id) = store.items.get(path).map(|item| item.id.clone()) else {
+            return;
+        };
+        store.thumbnails.insert(
+            id,
+            ThumbnailData {
+                bytes: bytes.to_vec(),
+                content_type: content_type.to_owned(),
+                width,
+                height,
+            },
+        );
+    }
+
+    /// Seeds the `photo` and `location` facets Graph serves for the file at `path` (task 0426).
+    /// `false` when there is no such file.
+    pub async fn set_photo_facet(
+        &self,
+        path: &str,
+        taken: Option<&str>,
+        latitude_longitude: Option<(f64, f64)>,
+    ) -> bool {
+        let mut store = self.store.lock().await;
+        let Some(item) = store.items.get_mut(path).filter(|item| !item.is_folder) else {
+            return false;
+        };
+        let mut facets = serde_json::Map::new();
+        if let Some(taken) = taken {
+            facets.insert(
+                "photo".to_owned(),
+                serde_json::json!({
+                    "takenDateTime": taken,
+                    "cameraMake": "Canon",
+                    "cameraModel": "EOS R6"
+                }),
+            );
+        }
+        if let Some((latitude, longitude)) = latitude_longitude {
+            facets.insert(
+                "location".to_owned(),
+                serde_json::json!({ "latitude": latitude, "longitude": longitude }),
+            );
+        }
+        item.facets = Some(serde_json::Value::Object(facets));
+        true
     }
 
     /// Overrides child ordering for `folder_path` (empty for the root) to
@@ -358,12 +453,52 @@ impl GraphFixture {
             .insert(cursor.to_owned());
     }
 
+    /// Sets the `driveType` of the drive (`personal`, `business`) (task 0428).
+    pub async fn set_drive_type(&self, drive_type: &str) {
+        self.store.lock().await.drive_type = Some(drive_type.to_owned());
+    }
+
+    /// The `description` property of the item at `path`, as a `PATCH` set it (task 0428).
+    pub async fn description_of(&self, path: &str) -> Option<String> {
+        let store = self.store.lock().await;
+        store
+            .items
+            .get(path)?
+            .facets
+            .as_ref()?
+            .get("description")?
+            .as_str()
+            .map(str::to_owned)
+    }
+
     /// Forces the *next* cursor-bearing delta request - whatever its
     /// specific cursor value turns out to be - to receive `410 Gone` once.
     /// Race-free alternative to [`Self::expire_delta_cursor`] for a test
     /// that cannot observe an opaque cursor's exact text ahead of time.
     pub async fn expire_next_delta_poll(&self) {
         self.store.lock().await.expire_next_delta_poll = true;
+    }
+
+    /// Deletes the item at `path` (to the fixture's recycle bin, like Graph); `false` when there
+    /// is none.
+    pub async fn delete_item(&self, path: &str) -> bool {
+        let mut store = self.store.lock().await;
+        let Some(id) = store
+            .items
+            .get(path)
+            .filter(|item| !item.deleted)
+            .map(|item| item.id.clone())
+        else {
+            return false;
+        };
+        delete_item(&mut store, &id);
+        true
+    }
+
+    /// Serves delta changes in reverse order (children before their folders, later changes
+    /// before earlier ones), like a feed whose pages arrive out of order (task 0425).
+    pub async fn reverse_delta_feed(&self, reversed: bool) {
+        self.store.lock().await.delta_reversed = reversed;
     }
 }
 
@@ -596,6 +731,7 @@ fn item_json(item: &Item, transfer_addr: SocketAddr) -> serde_json::Value {
     let mut value = serde_json::json!({
         "id": item.id,
         "name": item.name,
+        "cTag": format!("c:{}:{}", item.id, item.version),
         "lastModifiedDateTime": item.modified.to_rfc3339(),
         "createdDateTime": item.created.to_rfc3339(),
     });
@@ -608,6 +744,11 @@ fn item_json(item: &Item, transfer_addr: SocketAddr) -> serde_json::Value {
             "http://{transfer_addr}/download/{}",
             percent_encode(&item.id)
         ));
+        if let Some(serde_json::Value::Object(facets)) = &item.facets {
+            for (name, facet) in facets {
+                value[name.as_str()] = facet.clone();
+            }
+        }
     }
     value
 }
@@ -678,6 +819,13 @@ fn route_graph(
     store: &mut Store,
     addrs: Addrs,
 ) -> FixtureResponse {
+    if method == "GET" && path == "/v1.0/me/drive" {
+        let drive_type = store.drive_type.as_deref().unwrap_or("personal");
+        return FixtureResponse::json(
+            200,
+            serde_json::json!({ "id": "graph-drive", "driveType": drive_type }),
+        );
+    }
     if let Some((item_id, suffix)) = extract_item_id(path) {
         return route_by_item_id(method, &item_id, &suffix, query, body, store, addrs);
     }
@@ -715,8 +863,37 @@ fn route_graph(
         ("PUT", "/content") => put_content(store, &path_key, body, addrs.transfer),
         ("POST", "/createUploadSession") => create_upload_session(store, &path_key, addrs.transfer),
         ("GET", "/delta") => delta_response(store, &path_key, query, addrs),
+        ("GET", "/thumbnails") => thumbnails_response(store, &path_key, query, addrs.transfer),
         _ => FixtureResponse::empty(400),
     }
+}
+
+/// `GET .../thumbnails?select=<size>`: one thumbnail set whose single size points at the transfer
+/// listener, or an empty collection for an item without a thumbnail (task 0424).
+fn thumbnails_response(
+    store: &Store,
+    path_key: &str,
+    query: &HashMap<String, String>,
+    transfer_addr: SocketAddr,
+) -> FixtureResponse {
+    let Some(item) = store.items.get(path_key).filter(|item| !item.deleted) else {
+        return FixtureResponse::json(404, not_found_body());
+    };
+    let Some(thumbnail) = store.thumbnails.get(&item.id) else {
+        return FixtureResponse::json(200, serde_json::json!({ "value": [] }));
+    };
+    let size = query.get("select").map_or("large", String::as_str);
+    let mut set = serde_json::Map::new();
+    set.insert("id".to_owned(), serde_json::json!("0"));
+    set.insert(
+        size.to_owned(),
+        serde_json::json!({
+            "url": format!("http://{transfer_addr}/thumbnail/{}", percent_encode(&item.id)),
+            "width": thumbnail.width,
+            "height": thumbnail.height,
+        }),
+    );
+    FixtureResponse::json(200, serde_json::json!({ "value": [set] }))
 }
 
 fn route_by_item_id(
@@ -829,6 +1006,7 @@ fn create_child(
             modified: Utc::now(),
             version,
             deleted: false,
+            facets: None,
         },
     );
     store.change_log.push(child_key.clone());
@@ -876,6 +1054,7 @@ fn upsert_file(
             modified: Utc::now(),
             version,
             deleted: false,
+            facets: None,
         },
     );
     store.change_log.push(path_key.clone());
@@ -955,6 +1134,17 @@ fn patch_item(
     }
     let version = store.bump_version();
     let mut updated = current.clone();
+    if let Some(description) = json.get("description").and_then(|value| value.as_str()) {
+        let mut facets = match updated.facets.take() {
+            Some(serde_json::Value::Object(facets)) => facets,
+            _ => serde_json::Map::new(),
+        };
+        facets.insert(
+            "description".to_owned(),
+            serde_json::Value::String(description.to_owned()),
+        );
+        updated.facets = Some(serde_json::Value::Object(facets));
+    }
     updated.name = new_name;
     updated.parent_key = Some(new_parent_key);
     updated.path_key = new_path_key.clone();
@@ -1047,17 +1237,19 @@ fn delta_response(
     let Some(since_version) = parse_cursor_version(&cursor) else {
         return FixtureResponse::empty(400);
     };
-    let changed_keys: Vec<String> = store
-        .change_log
-        .iter()
-        .filter(|key| {
-            store
-                .items
-                .get(*key)
-                .is_some_and(|item| item.version > since_version)
-        })
-        .cloned()
-        .collect();
+    let mut changed_keys: Vec<String> = Vec::new();
+    for key in &store.change_log {
+        let changed = store
+            .items
+            .get(key)
+            .is_some_and(|item| item.version > since_version);
+        if changed && !changed_keys.contains(key) {
+            changed_keys.push(key.clone());
+        }
+    }
+    if store.delta_reversed {
+        changed_keys.reverse();
+    }
     let top: usize = query
         .get("$top")
         .and_then(|value| value.parse().ok())
@@ -1075,7 +1267,12 @@ fn delta_response(
             if item.deleted {
                 serde_json::json!({ "id": item.id, "name": item.name, "deleted": { "state": "softDeleted" } })
             } else {
-                item_json(item, addrs.transfer)
+                let mut json = item_json(item, addrs.transfer);
+                // Like OneDrive personal: the parent's id, never its path.
+                if let Some(parent) = item.parent_key.as_ref().and_then(|key| store.items.get(key)) {
+                    json["parentReference"] = serde_json::json!({ "id": parent.id });
+                }
+                json
             }
         })
         .collect();
@@ -1125,6 +1322,13 @@ async fn serve_transfer(
             &store_guard,
             &percent_decode(id),
             request.headers.get("range"),
+        )
+    } else if let Some(id) = path_only.strip_prefix("/thumbnail/") {
+        store_guard.thumbnails.get(&percent_decode(id)).map_or_else(
+            || FixtureResponse::empty(404),
+            |thumbnail| {
+                FixtureResponse::bytes(200, &thumbnail.content_type, thumbnail.bytes.clone())
+            },
         )
     } else if let Some(session_id) = path_only.strip_prefix("/upload-sessions/") {
         upload_chunk_response(&mut store_guard, session_id, &request)

@@ -5,7 +5,7 @@ import { t } from '../../i18n';
 import type { ConflictPolicy, Connection, Location, TransferConflicts } from '../../models';
 import { connectionForLocation } from '../connections/connections-model';
 import { parentLocation } from '../navigation/navigation';
-import { affectedItems } from './affected-items';
+import { affectedItems, itemsWithSidecars } from './affected-items';
 import { createDialogFocusCycle } from './dialog-focus';
 import type { OperationConfirmationRequest } from './operations-controller';
 import { readVerifyTransfers, writeVerifyTransfers } from './verify-preference';
@@ -179,7 +179,10 @@ export const OperationConfirmationDialog: FactoryComponent<
                   ? 'confirmMoveSummary'
                   : 'confirmCopySummary',
               {
-                items: itemCount(request.sources.length),
+                items:
+                  request.companions === undefined
+                    ? itemCount(request.sources.length)
+                    : itemsWithSidecars(request.sources.length, request.companions),
               },
             );
       const rows =
@@ -200,7 +203,10 @@ export const OperationConfirmationDialog: FactoryComponent<
                   onremove: focusCycle.unmount,
                 },
                 m('dl.fm-operation-confirmation-facts', [
-                  affectedItems(request.sources),
+                  affectedItems(
+                    request.sources,
+                    request.companions?.companions.map((entry) => entry.location),
+                  ),
                   rows,
                   conflicts === undefined ? undefined : conflictRows(conflicts),
                 ]),

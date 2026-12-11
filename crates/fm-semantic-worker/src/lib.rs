@@ -14,6 +14,13 @@ pub mod developer_bundle;
 mod developer_onnx;
 pub mod document_summary;
 pub mod embedding;
+pub mod face_models;
+#[cfg(feature = "faces-onnx")]
+pub mod face_onnx;
+#[cfg(feature = "faces")]
+pub mod face_pipeline;
+#[cfg(feature = "faces")]
+pub mod face_vectors;
 #[cfg(feature = "gemma-probe")]
 pub mod gemma_audio;
 #[cfg(feature = "gemma-probe")]
@@ -46,6 +53,9 @@ pub mod knowledge_retrieval;
 mod pdf_render_child;
 #[cfg(feature = "experimental-large-pdf")]
 pub mod pdf_text_child;
+pub mod photo_ipc;
+#[cfg(feature = "zvec")]
+pub mod photo_vectors;
 pub mod rag_retrieval;
 pub mod representative_selection;
 pub mod semantic_search;
@@ -530,6 +540,7 @@ pub struct ManagedWorkerLaunch {
     model: ManagedModel,
     ocrmypdf_executable: Option<PathBuf>,
     ocr_retention_directory: Option<PathBuf>,
+    face_models: Option<face_models::InstalledFaceModelSpec>,
     #[cfg(feature = "gemma-launch")]
     development_cpu_images: bool,
     #[cfg(feature = "gemma-launch")]
@@ -558,6 +569,7 @@ impl ManagedWorkerLaunch {
             model: ManagedModel::Pack(model_pack),
             ocrmypdf_executable: None,
             ocr_retention_directory: None,
+            face_models: None,
             #[cfg(feature = "gemma-launch")]
             development_cpu_images: false,
             #[cfg(feature = "gemma-launch")]
@@ -587,6 +599,7 @@ impl ManagedWorkerLaunch {
             },
             ocrmypdf_executable: None,
             ocr_retention_directory: None,
+            face_models: None,
             development_cpu_images: false,
             forced_cpu: false,
         }
@@ -603,6 +616,15 @@ impl ManagedWorkerLaunch {
     #[must_use]
     pub fn with_ocrmypdf_executable(mut self, executable: Option<PathBuf>) -> Self {
         self.ocrmypdf_executable = sanitize_ocrmypdf_executable(executable);
+        self
+    }
+
+    /// Hands the worker the installed, verified faces pack (task 0427). The worker re-verifies
+    /// each file's SHA-256 and loads the ONNX models lazily on the first face request; `None`
+    /// launches it without face recognition.
+    #[must_use]
+    pub fn with_face_models(mut self, models: Option<face_models::InstalledFaceModelSpec>) -> Self {
+        self.face_models = models;
         self
     }
 
@@ -1331,6 +1353,12 @@ fn validate_managed_launch(
     launch.ocrmypdf_executable = sanitize_ocrmypdf_executable(launch.ocrmypdf_executable);
     launch.ocr_retention_directory =
         sanitize_ocr_retention_directory(launch.ocr_retention_directory);
+    // A stale or relative face pack launches the worker without faces rather than failing it.
+    launch.face_models = launch.face_models.filter(|models| {
+        models.detector.path.is_absolute()
+            && models.recogniser.path.is_absolute()
+            && models.dimensions > 0
+    });
     Ok(launch)
 }
 
@@ -1386,6 +1414,12 @@ fn managed_launch_arguments(launch: &ManagedWorkerLaunch) -> Vec<std::ffi::OsStr
     if let Some(executable) = &launch.ocrmypdf_executable {
         arguments.push(std::ffi::OsString::from("--ocrmypdf-executable"));
         arguments.push(executable.clone().into_os_string());
+    }
+    if let Some(models) = &launch.face_models
+        && let Ok(json) = serde_json::to_string(models)
+    {
+        arguments.push(std::ffi::OsString::from("--faces-models"));
+        arguments.push(json.into());
     }
     arguments
 }
@@ -1672,6 +1706,7 @@ mod developer_connector_tests {
             native_library_directory: native,
             model: ManagedModel::Pack(model),
             ocrmypdf_executable: Some(stale),
+            face_models: None,
             ocr_retention_directory: Some(directory.path().join("removed-retention")),
             #[cfg(feature = "gemma-launch")]
             development_cpu_images: false,
@@ -2465,6 +2500,45 @@ impl WorkerClient {
         }
     }
 
+    /// Runs one photo-vector operation (task 0425) for `scope`.
+    ///
+    /// # Errors
+    ///
+    /// A typed failure when the worker lacks the capability (an E5 library cannot embed images)
+    /// or the request failed.
+    pub async fn photo_vectors(
+        &self,
+        scope: IngestionScope,
+        operation: v1::photo_vector_request::Operation,
+    ) -> Result<v1::photo_vector_response::Result, ClientError> {
+        let capability = v1::Capability::PhotoVectors;
+        if !self.supports(capability) {
+            return Err(ClientError::CapabilityUnavailable { capability });
+        }
+        let payload = self
+            .unary(v1::client_frame::Payload::PhotoVectors(
+                v1::PhotoVectorRequest {
+                    session: Some(self.session.clone()),
+                    scope: Some(v1::ResourceScope {
+                        tenant_id: scope.tenant_id,
+                        library_id: scope.library_id,
+                    }),
+                    request_id: format!(
+                        "photo-vectors-{}",
+                        self.inner.next_id.fetch_add(1, Ordering::Relaxed)
+                    ),
+                    operation: Some(operation),
+                },
+            ))
+            .await?;
+        match payload {
+            v1::server_frame::Payload::PhotoVectors(response) => {
+                response.result.ok_or(ClientError::UnexpectedResponse)
+            }
+            _ => Err(ClientError::UnexpectedResponse),
+        }
+    }
+
     /// Executes one corpus-theme operation over the authenticated channel.
     ///
     /// The caller owns authorization: the scope already lists the exact
@@ -3084,6 +3158,10 @@ impl WorkerClient {
                 session: self.session.clone(),
                 request_id: request.request_id.clone(),
             }),
+            v1::client_frame::Payload::PhotoVectors(request) => Some(PendingCancellation {
+                session: self.session.clone(),
+                request_id: request.request_id.clone(),
+            }),
             _ => None,
         };
         let (mut receiver, mut pending_request) = self.register(correlation_id, cancellation);
@@ -3314,6 +3392,7 @@ fn all_capabilities() -> Vec<i32> {
         v1::Capability::KnowledgeSearch,
         v1::Capability::CorpusThemes,
         v1::Capability::TextEmbeddings,
+        v1::Capability::PhotoVectors,
     ]
     .into_iter()
     .map(i32::from)
@@ -3380,6 +3459,7 @@ impl TextEmbeddingBackend {
 
 struct RuntimeState {
     text_embedding_backend: Option<Arc<TextEmbeddingBackend>>,
+    photo_backend: Option<Arc<dyn photo_ipc::WorkerPhotoBackend>>,
     config: WorkerConfig,
     draining: AtomicBool,
     shutdown: CancellationToken,
@@ -3648,6 +3728,7 @@ impl WorkerServer {
         Self {
             state: Arc::new(RuntimeState {
                 text_embedding_backend: None,
+                photo_backend: None,
                 config,
                 draining: AtomicBool::new(false),
                 shutdown: CancellationToken::new(),
@@ -3692,6 +3773,15 @@ impl WorkerServer {
             queries,
             passages,
         }));
+        self
+    }
+
+    /// Serves photo-vector operations (task 0425) from `backend`.
+    #[must_use]
+    pub fn with_photo_vectors(mut self, backend: Arc<dyn photo_ipc::WorkerPhotoBackend>) -> Self {
+        Arc::get_mut(&mut self.state)
+            .expect("unshared worker during construction")
+            .photo_backend = Some(backend);
         self
     }
 
@@ -3885,6 +3975,17 @@ async fn serve_connection(stream: BoxedIo, state: Arc<RuntimeState>) -> Result<(
                         None => RequestRegistration::Duplicate,
                     }
                 }
+                Some(v1::client_frame::Payload::PhotoVectors(request))
+                    if session_matches(&connection, request.session.as_ref())
+                        && !connection.disconnected.is_cancelled()
+                        && !request.request_id.is_empty()
+                        && request.request_id.len() <= 128 =>
+                {
+                    match register_cancellation(&connection, &request.request_id) {
+                        Some(cancellation) => RequestRegistration::Registered(cancellation),
+                        None => RequestRegistration::Duplicate,
+                    }
+                }
                 _ => RequestRegistration::Unregistered,
             };
             let handshake = matches!(
@@ -3966,6 +4067,58 @@ async fn run_text_embeddings(
     }
 }
 
+async fn run_photo_vectors(
+    request: v1::PhotoVectorRequest,
+    state: &RuntimeState,
+    connection: &Arc<ConnectionState>,
+    registration: RequestRegistration,
+) -> Result<v1::PhotoVectorResponse, v1::ProtocolError> {
+    if !session_matches(connection, request.session.as_ref()) {
+        return Err(protocol_error(
+            v1::ErrorCode::Unauthenticated,
+            "session rejected",
+        ));
+    }
+    let RequestRegistration::Registered(cancellation) = registration else {
+        return Err(protocol_error(
+            v1::ErrorCode::InvalidRequest,
+            "request identifier is missing or already active",
+        ));
+    };
+    let _registration = RequestRegistrationGuard {
+        connection: Arc::clone(connection),
+        request_id: request.request_id.clone(),
+    };
+    if state.draining.load(Ordering::Acquire) {
+        return Err(protocol_error(
+            v1::ErrorCode::Unavailable,
+            "semantic worker is draining",
+        ));
+    }
+    let backend = state.photo_backend.clone().ok_or_else(|| {
+        protocol_error(v1::ErrorCode::Unavailable, "photo vectors are unavailable")
+    })?;
+    let (Some(scope), Some(operation)) = (request.scope, request.operation) else {
+        return Err(protocol_error(
+            v1::ErrorCode::InvalidRequest,
+            "photo request needs a scope and an operation",
+        ));
+    };
+    let _cancel_on_exit = cancellation.clone().drop_guard();
+    let task_cancellation = cancellation.clone();
+    let task =
+        tokio::task::spawn_blocking(move || backend.execute(&scope, operation, &task_cancellation));
+    tokio::select! {
+        () = connection.disconnected.cancelled() => Err(protocol_error(v1::ErrorCode::Cancelled, "photo operation cancelled")),
+        () = cancellation.cancelled() => Err(protocol_error(v1::ErrorCode::Cancelled, "photo operation cancelled")),
+        result = tokio::time::timeout(state.config.limits.deadline(DeadlineKind::Request), task) => match result {
+            Ok(Ok(result)) => result,
+            Ok(Err(_)) => Err(protocol_error(v1::ErrorCode::Internal, "photo operation failed")),
+            Err(_) => Err(protocol_error(v1::ErrorCode::DeadlineExceeded, "photo operation deadline exceeded")),
+        },
+    }
+}
+
 async fn handle_frame(
     frame: v1::ClientFrame,
     state: Arc<RuntimeState>,
@@ -3996,6 +4149,9 @@ async fn handle_frame(
             }
             if state.corpus_theme_backend.is_some() {
                 capabilities.push(v1::Capability::CorpusThemes);
+            }
+            if state.photo_backend.is_some() {
+                capabilities.push(v1::Capability::PhotoVectors);
             }
             match Negotiator::new(state.config.versions, capabilities, state.config.limits)
                 .negotiate(&request)
@@ -4973,6 +5129,17 @@ async fn handle_frame(
                 run_text_embeddings(request, &state, &connection, request_registration).await;
             match result {
                 Ok(response) => v1::server_frame::Payload::TextEmbeddings(response),
+                Err(error) => {
+                    send_error(&writer, correlation_id, error, state.config.limits).await;
+                    return;
+                }
+            }
+        }
+        Some(v1::client_frame::Payload::PhotoVectors(request)) => {
+            let result =
+                run_photo_vectors(request, &state, &connection, request_registration).await;
+            match result {
+                Ok(response) => v1::server_frame::Payload::PhotoVectors(response),
                 Err(error) => {
                     send_error(&writer, correlation_id, error, state.config.limits).await;
                     return;
@@ -6804,6 +6971,199 @@ mod tests {
                 .await
                 .is_err()
         );
+        client.shutdown(Duration::from_millis(100)).await.unwrap();
+        server.await.unwrap().unwrap();
+    }
+
+    #[cfg(feature = "zvec")]
+    async fn spawn_photo_worker(
+        backend: Option<std::sync::Arc<dyn super::photo_ipc::WorkerPhotoBackend>>,
+    ) -> (
+        tempfile::TempDir,
+        tokio::task::JoinHandle<Result<(), super::ServerError>>,
+        super::WorkerClient,
+    ) {
+        let root = tempfile::tempdir().expect("temporary root");
+        let runtime = root.path().join("runtime");
+        super::ensure_runtime_directory(&runtime).expect("owner-only runtime directory");
+        let endpoint = Endpoint::for_runtime_directory(&runtime);
+        let secret = LaunchSecret::generate();
+        let mut server =
+            super::WorkerServer::new(WorkerConfig::new(endpoint.clone(), secret.clone()));
+        if let Some(backend) = backend {
+            server = server.with_photo_vectors(backend);
+        }
+        let server = tokio::spawn(server.run());
+        for _ in 0..200 {
+            if endpoint.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let client = super::WorkerClient::connect(&endpoint, secret)
+            .await
+            .expect("connect worker");
+        (root, server, client)
+    }
+
+    #[cfg(feature = "zvec")]
+    #[tokio::test]
+    async fn photo_vectors_embed_search_status_and_delete_over_ipc_by_opaque_id() {
+        use fm_semantic_protocol::v1::photo_vector_request::Operation;
+        use fm_semantic_protocol::v1::photo_vector_response::Result as Outcome;
+        let data = tempfile::tempdir().expect("data");
+        let service = crate::photo_vectors::tests::service(data.path());
+        let (_root, server, client) = spawn_photo_worker(Some(std::sync::Arc::new(service))).await;
+        assert!(client.supports(fm_semantic_protocol::v1::Capability::PhotoVectors));
+        let scope = || super::IngestionScope::new("device-local", "library");
+        for (id, content) in [("p-red", "red"), ("p-blue", "blue")] {
+            let outcome = client
+                .photo_vectors(
+                    scope(),
+                    Operation::Embed(fm_semantic_protocol::v1::PhotoEmbed {
+                        photo_id: id.to_owned(),
+                        media_type: "image/jpeg".to_owned(),
+                        content: content.as_bytes().to_vec(),
+                        modified_at_ms: 1,
+                    }),
+                )
+                .await
+                .expect("embed");
+            assert!(matches!(outcome, Outcome::Embedded(_)));
+        }
+        let Outcome::Results(results) = client
+            .photo_vectors(
+                scope(),
+                Operation::Search(fm_semantic_protocol::v1::PhotoSearch {
+                    query: "red".to_owned(),
+                    maximum_results: 5,
+                }),
+            )
+            .await
+            .expect("search")
+        else {
+            panic!("expected results");
+        };
+        assert_eq!(
+            results.hits.first().map(|hit| hit.photo_id.as_str()),
+            Some("p-red")
+        );
+        let Outcome::Status(status) = client
+            .photo_vectors(
+                scope(),
+                Operation::Status(fm_semantic_protocol::v1::PhotoStatusQuery {}),
+            )
+            .await
+            .expect("status")
+        else {
+            panic!("expected status");
+        };
+        assert_eq!((status.stored, status.dimensions), (2, 4));
+        assert!(status.images);
+        // Caption text goes in a scope of its own and never shows in image search.
+        let text_scope = || super::IngestionScope::new("device-local", "library-captions");
+        let outcome = client
+            .photo_vectors(
+                text_scope(),
+                Operation::TextEmbed(fm_semantic_protocol::v1::PhotoTextEmbed {
+                    photo_id: "p-green".to_owned(),
+                    text: "green".to_owned(),
+                }),
+            )
+            .await
+            .expect("text embed");
+        assert!(matches!(outcome, Outcome::Embedded(_)));
+        let Outcome::Results(text_hits) = client
+            .photo_vectors(
+                text_scope(),
+                Operation::Search(fm_semantic_protocol::v1::PhotoSearch {
+                    query: "green".to_owned(),
+                    maximum_results: 5,
+                }),
+            )
+            .await
+            .expect("text search")
+        else {
+            panic!("expected results");
+        };
+        assert_eq!(text_hits.hits.len(), 1);
+        assert_eq!(text_hits.hits[0].photo_id, "p-green");
+        // Neighbours and label scores work on stored vectors by opaque id (task 0433).
+        let Outcome::Results(near) = client
+            .photo_vectors(
+                scope(),
+                Operation::Neighbours(fm_semantic_protocol::v1::PhotoNeighbours {
+                    photo_id: "p-red".to_owned(),
+                    maximum_results: 5,
+                }),
+            )
+            .await
+            .expect("neighbours")
+        else {
+            panic!("expected results");
+        };
+        assert_eq!(near.hits.len(), 1);
+        assert_eq!(near.hits[0].photo_id, "p-blue");
+        let Outcome::LabelScores(scored) = client
+            .photo_vectors(
+                scope(),
+                Operation::LabelScores(fm_semantic_protocol::v1::PhotoLabelScores {
+                    photo_ids: vec!["p-red".to_owned(), "unknown".to_owned()],
+                    labels: vec!["red".to_owned(), "blue".to_owned()],
+                }),
+            )
+            .await
+            .expect("label scores")
+        else {
+            panic!("expected label scores");
+        };
+        assert_eq!(scored.rows.len(), 1);
+        assert!(scored.rows[0].scores[0] > scored.rows[0].scores[1]);
+        let Outcome::Deleted(deleted) = client
+            .photo_vectors(
+                scope(),
+                Operation::Delete(fm_semantic_protocol::v1::PhotoDelete {
+                    photo_ids: vec!["p-red".to_owned(), "unknown".to_owned()],
+                }),
+            )
+            .await
+            .expect("delete")
+        else {
+            panic!("expected deletion");
+        };
+        assert_eq!(deleted.removed, 1);
+        // Oversized content is refused with a typed error.
+        let refused = client
+            .photo_vectors(
+                scope(),
+                Operation::Embed(fm_semantic_protocol::v1::PhotoEmbed {
+                    photo_id: "big".to_owned(),
+                    media_type: "image/jpeg".to_owned(),
+                    content: vec![0; crate::photo_vectors::MAX_PHOTO_BYTES + 1],
+                    modified_at_ms: 1,
+                }),
+            )
+            .await;
+        assert!(refused.is_err());
+        client.shutdown(Duration::from_millis(100)).await.unwrap();
+        server.await.unwrap().unwrap();
+    }
+
+    #[cfg(feature = "zvec")]
+    #[tokio::test]
+    async fn a_worker_without_a_gemma_image_backend_does_not_advertise_photo_vectors() {
+        use fm_semantic_protocol::v1::photo_vector_request::Operation;
+        let (_root, server, client) = spawn_photo_worker(None).await;
+        assert!(!client.supports(fm_semantic_protocol::v1::Capability::PhotoVectors));
+        assert!(matches!(
+            client
+                .photo_vectors(
+                    super::IngestionScope::new("device-local", "library"),
+                    Operation::Status(fm_semantic_protocol::v1::PhotoStatusQuery {}),
+                )
+                .await,
+            Err(super::ClientError::CapabilityUnavailable { .. })
+        ));
         client.shutdown(Duration::from_millis(100)).await.unwrap();
         server.await.unwrap().unwrap();
     }

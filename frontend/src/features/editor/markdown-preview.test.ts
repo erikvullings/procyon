@@ -17,4 +17,10 @@ describe('safeMarkdownHtml', () => {
     expect(safeMarkdownHtml('[b](0336-x.md)')).toContain('href="0336-x.md"');
     expect(safeMarkdownHtml('[c](javascript:alert(1))')).not.toContain('javascript:');
   });
+
+  it('renders an embedded data URI image', () => {
+    const data = `iVBORw0KGgo${'A'.repeat(240_000)}=`;
+    const html = safeMarkdownHtml(`![image](data:image/png;base64,${data})`);
+    expect(html.includes(`src="data:image/png;base64,${data}"`)).toBe(true);
+  });
 });

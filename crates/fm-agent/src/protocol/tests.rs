@@ -28,12 +28,14 @@ fn tool_lines_in_both_object_forms_are_calls_in_order() {
             RawCall {
                 id: None,
                 name: "echo".into(),
-                args: json!({"text": "a"})
+                args: json!({"text": "a"}),
+                repaired_json: false,
             },
             RawCall {
                 id: None,
                 name: "read_file".into(),
-                args: json!({"path": "x"})
+                args: json!({"path": "x"}),
+                repaired_json: false,
             },
         ]
     );
@@ -146,4 +148,34 @@ fn a_call_garbled_after_a_call_tag_is_still_run() {
     assert_eq!(call.args, serde_json::json!({ "path": "." }));
     // Without the tag, an object in a sentence is still not a call.
     assert!(calls("I could run _call {\"tool\":\"read_file\",\"path\":\".\"} now.").is_empty());
+}
+
+#[test]
+fn only_a_call_whose_json_needed_repair_says_so() {
+    assert!(!one(r#"TOOL {"tool":"echo","text":"a"}"#).repaired_json);
+    assert!(one("TOOL {'tool':'echo','text':'a',}").repaired_json);
+    assert!(!one(r#"TOOL {"name":"echo","arguments":"{\"text\":\"a\"}"}"#).repaired_json);
+    assert!(one(r#"TOOL {"name":"echo","arguments":"{text:'a',}"}"#).repaired_json);
+}
+
+#[test]
+fn a_native_call_with_broken_json_is_flagged_by_the_parser_not_by_a_marker() {
+    let line = native_tool_call_line(Some("c1"), "echo", "{text:'a',}");
+    // The line holds what the endpoint sent and nothing extra, so history and prompts stay clean.
+    let body: serde_json::Value =
+        serde_json::from_str(line.strip_prefix("TOOL ").unwrap()).unwrap();
+    assert_eq!(
+        body,
+        json!({"id": "c1", "name": "echo", "arguments": "{text:'a',}"})
+    );
+    assert!(!line.contains("repaired"));
+    let call = one(&line);
+    assert_eq!(call.args, json!({"text": "a"}));
+    assert!(call.repaired_json, "{line}");
+    let clean = one(&native_tool_call_line(None, "echo", r#"{"text":"a"}"#));
+    assert!(!clean.repaired_json);
+    // Unrepairable text stays a string for the tool's validator, unmarked.
+    let broken = one(&native_tool_call_line(None, "echo", "not json"));
+    assert_eq!(broken.args, json!("not json"));
+    assert!(!broken.repaired_json);
 }

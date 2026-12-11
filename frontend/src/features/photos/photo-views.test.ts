@@ -1,0 +1,249 @@
+import m from 'mithril';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { MockFileManagerClient } from '../../api/client/mock-file-manager-client';
+import type { PhotoRecord } from '../../models';
+import { INITIAL_PHOTO_ANNOTATION_STATE } from './photo-annotation-state';
+import { PhotoAnnotationView } from './photo-annotation-view';
+import { PhotoRecordSection, PhotoRecordView } from './photo-record-view';
+import { PhotoSearchPanel } from './photo-search-panel';
+
+const roots: HTMLElement[] = [];
+afterEach(() => {
+  for (const root of roots) {
+    m.mount(root, null);
+    root.remove();
+  }
+  roots.length = 0;
+});
+
+function mount(vnode: () => m.Children): HTMLElement {
+  const root = document.createElement('div');
+  document.body.appendChild(root);
+  roots.push(root);
+  m.mount(root, { view: vnode });
+  m.redraw.sync();
+  return root;
+}
+
+const flush = async () => {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await new Promise((resolve) => setTimeout(resolve, 0));
+};
+
+describe('photo annotation view', () => {
+  it('explains the unavailable stage and offers a confirmation after the estimate', async () => {
+    const client = new MockFileManagerClient({ latencyMs: 0 });
+    const estimate = await client.estimatePhotoJob({ providerId: 'mock', uri: 'mock:///p' });
+    const onConfirm = vi.fn();
+    const root = mount(() =>
+      m(PhotoAnnotationView, {
+        state: { ...INITIAL_PHOTO_ANNOTATION_STATE, phase: 'confirm', estimate },
+        onConfirm,
+        onCancel: vi.fn(),
+        onClose: vi.fn(),
+      }),
+    );
+    expect(root.querySelector('.photo-annotation__unavailable')?.textContent).toContain('Gemma');
+    root.querySelector<HTMLButtonElement>('.photo-annotation__start')?.click();
+    expect(onConfirm).toHaveBeenCalledOnce();
+  });
+
+  it('offers the captions option with the model notice and reports pending captions', async () => {
+    const client = new MockFileManagerClient({ latencyMs: 0 });
+    const estimate = await client.estimatePhotoJob(
+      { providerId: 'mock', uri: 'mock:///p' },
+      { captions: true },
+    );
+    const onToggleCaptions = vi.fn();
+    const root = mount(() =>
+      m(PhotoAnnotationView, {
+        state: { ...INITIAL_PHOTO_ANNOTATION_STATE, phase: 'confirm', estimate },
+        onConfirm: vi.fn(),
+        onToggleCaptions,
+        onCancel: vi.fn(),
+        onClose: vi.fn(),
+      }),
+    );
+    const checkbox = root.querySelector<HTMLInputElement>(
+      '.photo-annotation__captions-option input',
+    );
+    expect(checkbox?.checked).toBe(false);
+    checkbox?.click();
+    expect(onToggleCaptions).toHaveBeenCalledWith(true);
+    expect(root.querySelector('.photo-annotation__unavailable')?.textContent).toContain(
+      'vision model',
+    );
+
+    const jobId = await client.startPhotoJob(
+      { providerId: 'mock', uri: 'mock:///p' },
+      { captions: true },
+    );
+    const progress = await client.getPhotoJob(jobId);
+    const running = mount(() =>
+      m(PhotoAnnotationView, {
+        state: { ...INITIAL_PHOTO_ANNOTATION_STATE, phase: 'running', progress, captions: true },
+        onConfirm: vi.fn(),
+        onCancel: vi.fn(),
+        onClose: vi.fn(),
+      }),
+    );
+    expect(running.querySelector('.photo-annotation__captions')?.textContent).toContain(
+      String(progress.captionsPending),
+    );
+  });
+
+  it('shows imported versus generated counts, rate and failures while running', async () => {
+    const client = new MockFileManagerClient({ latencyMs: 0 });
+    const progress = await client.getPhotoJob(
+      await client.startPhotoJob({ providerId: 'mock', uri: 'mock:///p' }),
+    );
+    const root = mount(() =>
+      m(PhotoAnnotationView, {
+        state: {
+          ...INITIAL_PHOTO_ANNOTATION_STATE,
+          phase: 'running',
+          progress,
+          failuresTotal: 1,
+          failures: [
+            {
+              location: { providerId: 'mock', uri: 'mock:///p/a.jpg' },
+              message: 'bad',
+              stage: 'xmp',
+            },
+          ],
+        },
+        onConfirm: vi.fn(),
+        onCancel: vi.fn(),
+        onClose: vi.fn(),
+      }),
+    );
+    expect(root.querySelector('.photo-annotation__imported')?.textContent).toContain('XMP');
+    expect(root.textContent).toContain('1800');
+    expect(root.querySelector('.photo-annotation__failures li')?.textContent).toContain('a.jpg');
+    expect(root.querySelector('.duplicate-review__cancel')).not.toBeNull();
+  });
+});
+
+describe('photo record view', () => {
+  const record: PhotoRecord = {
+    location: { providerId: 'mock', uri: 'mock:///p/a.jpg' },
+    description: { value: 'A beach', source: 'generated' },
+    tags: [{ value: 'sea', source: 'xmp' }],
+    hierarchicalTags: [],
+    persons: [{ value: 'Alex', source: 'xmp' }],
+    faces: [],
+  };
+
+  it('badges every field with its source', () => {
+    const root = mount(() => m(PhotoRecordView, { record }));
+    expect(root.querySelectorAll('.fm-photo-source.is-xmp')).toHaveLength(2);
+    expect(root.querySelectorAll('.fm-photo-source.is-generated')).toHaveLength(1);
+  });
+
+  it('shows method and score on a generated tag and links a reused caption to its source', () => {
+    const source = { providerId: 'mock', uri: 'mock:///p/first.jpg' };
+    const reused: PhotoRecord = {
+      ...record,
+      tags: [{ value: 'beach', source: 'generated' }],
+      tagOrigins: [{ tag: 'beach', method: 'zeroShot', score: 0.412 }],
+      descriptionOrigin: { method: 'reused', from: source },
+    };
+    const opened = vi.fn();
+    const replace = vi.fn();
+    const root = mount(() =>
+      m(PhotoRecordView, { record: reused, onOpenPhoto: opened, onReplaceCaption: replace }),
+    );
+
+    expect(root.querySelector('li[title]')?.getAttribute('title')).toContain('0.41');
+    (root.querySelector('.fm-photo-record__source') as HTMLElement).click();
+    (root.querySelector('.fm-photo-record__replace') as HTMLElement).click();
+    expect(opened).toHaveBeenCalledWith(source);
+    expect(replace).toHaveBeenCalledOnce();
+  });
+
+  it('loads the record of the photo and hides itself when there is none', async () => {
+    const present = mount(() =>
+      m(PhotoRecordSection, {
+        client: { getPhotoRecord: async () => record },
+        location: record.location,
+      }),
+    );
+    await flush();
+    m.redraw.sync();
+    expect(present.querySelector('.fm-photo-record')).not.toBeNull();
+    const absent = mount(() =>
+      m(PhotoRecordSection, {
+        client: { getPhotoRecord: async () => undefined },
+        location: record.location,
+      }),
+    );
+    await flush();
+    expect(absent.querySelector('.fm-photo-record')).toBeNull();
+  });
+});
+
+describe('photo search panel', () => {
+  it('shows a typed rejection instead of results', async () => {
+    const client = Object.assign(new MockFileManagerClient({ latencyMs: 0 }), {});
+    vi.spyOn(client, 'searchPhotos').mockRejectedValue(new Error('unavailable'));
+    const root = mount(() => m(PhotoSearchPanel, { client }));
+    const input = root.querySelector('input') as HTMLInputElement;
+    input.value = 'beach';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await flush();
+    m.redraw.sync();
+    expect(root.querySelector('[role="alert"]')).not.toBeNull();
+    expect(root.querySelector('.fm-photo-hit')).toBeNull();
+  });
+
+  it('searches photos of a person and opens the clicked photo', async () => {
+    const client = new MockFileManagerClient({ latencyMs: 0 });
+    await client.enableFaces({ pack: 'default' });
+    await client.installFaces();
+    await client.nameFaceCluster(1, 'Anna');
+    const ofPerson = vi.spyOn(client, 'searchPhotosOfPerson');
+    const byDescription = vi.spyOn(client, 'searchPhotos');
+    const onOpen = vi.fn();
+    const root = mount(() => m(PhotoSearchPanel, { client, onOpen }));
+    root.querySelector<HTMLButtonElement>('.fm-photo-search__mode-person')?.click();
+    await flush();
+    m.redraw.sync();
+    const input = root.querySelector('input') as HTMLInputElement;
+    input.value = 'Anna';
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    await flush();
+    m.redraw.sync();
+    expect(ofPerson).toHaveBeenCalledWith('Anna', 60);
+    expect(byDescription).not.toHaveBeenCalled();
+    const hits = root.querySelectorAll('.fm-photo-hit__button');
+    expect(hits).toHaveLength(2);
+    (hits[0] as HTMLButtonElement).click();
+    expect(onOpen).toHaveBeenCalledWith({ providerId: 'mock', uri: 'mock:///photos/mock-1.jpg' });
+  });
+
+  it('explains that people search needs face recognition when it is off', async () => {
+    const client = new MockFileManagerClient({ latencyMs: 0 });
+    const root = mount(() => m(PhotoSearchPanel, { client }));
+    root.querySelector<HTMLButtonElement>('.fm-photo-search__mode-person')?.click();
+    await flush();
+    m.redraw.sync();
+    expect(root.querySelector('.fm-photo-search__faces-unavailable')?.textContent).toContain(
+      'Face recognition',
+    );
+  });
+
+  it('badges names that come from faces apart from XMP names', () => {
+    const record: PhotoRecord = {
+      persons: [
+        { value: 'Bo', source: 'xmp' },
+        { value: 'Anna', source: 'generated' },
+      ],
+      tags: [],
+    } as unknown as PhotoRecord;
+    const root = mount(() => m(PhotoRecordView, { record }));
+    const badges = [...root.querySelectorAll('.fm-photo-source')].map((node) => node.textContent);
+    expect(badges).toEqual(['XMP', 'Faces']);
+  });
+});

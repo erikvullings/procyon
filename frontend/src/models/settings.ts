@@ -190,6 +190,45 @@ export const DEFAULT_PICTURE_INFO_SETTINGS: PictureInfoSettings = {
 };
 
 /** What the "Document hub" virtual folder collects (task 0357). */
+/** What a photo label of the tagger is about (task 0433). */
+export type PhotoLabelGroup =
+  | 'scene'
+  | 'object'
+  | 'event'
+  | 'documentType'
+  | 'messaging'
+  | 'screenshot';
+
+/** All label groups, in the order the editor offers them. */
+export const PHOTO_LABEL_GROUPS: readonly PhotoLabelGroup[] = [
+  'scene',
+  'object',
+  'event',
+  'documentType',
+  'messaging',
+  'screenshot',
+];
+
+/** A label the person added to the vocabulary of the photo tagger. */
+export interface PhotoLabelSetting {
+  /** Embedded as written (English works best) and stored as the tag. */
+  readonly text: string;
+  readonly group: PhotoLabelGroup;
+}
+
+/** Photo tags and caption reuse from the photo embeddings (task 0433). */
+export interface PhotoTagSettings {
+  readonly labels: readonly PhotoLabelSetting[];
+  /** Minutes within which a near-duplicate photo reuses a caption; 0 switches reuse off. */
+  readonly captionReuseWindowMinutes: number;
+}
+
+/** Mirrors the backend default. */
+export const DEFAULT_PHOTO_TAG_SETTINGS: PhotoTagSettings = {
+  labels: [],
+  captionReuseWindowMinutes: 60,
+};
+
 export interface DocumentHubSettings {
   readonly showHidden: boolean;
   readonly excludedFileNames: readonly string[];
@@ -222,6 +261,8 @@ export interface AgentPermissionRule {
   readonly tool: string;
   readonly pattern?: string | undefined;
   readonly permission: AgentPermission;
+  /** Accepted from an approval prompt rather than written by the person (task 0409). */
+  readonly learned?: boolean | undefined;
 }
 
 /** The default permission mode of new conversations and the person's rules (task 0391). */
@@ -230,6 +271,8 @@ export interface AgentPermissionSettings {
   readonly rules: readonly AgentPermissionRule[];
   /** Whether the assistants may run commands themselves (task 0392); off by default. */
   readonly allowCommands: boolean;
+  /** Approvals of the same kind of call after which a rule is offered; 0 never offers (0409). */
+  readonly ruleSuggestionThreshold: number;
 }
 
 /** Mirrors the backend default: ask before anything but looking things up, no rules. */
@@ -237,6 +280,7 @@ export const DEFAULT_AGENT_PERMISSIONS: AgentPermissionSettings = {
   defaultMode: 'ask',
   rules: [],
   allowCommands: false,
+  ruleSuggestionThreshold: 3,
 };
 
 /** Mirrors the backend default: common office and text documents under the home folder. */
@@ -286,6 +330,7 @@ export interface Settings {
   readonly compactToolbar: boolean;
   readonly confirmPermanentDelete: boolean;
   readonly confirmFileOperations: boolean;
+  readonly keepSidecarsWithPhotos: boolean;
   readonly defaultConflictPolicy: 'ask' | 'overwrite' | 'keepBoth' | 'skip';
   readonly operationConcurrency: number;
   readonly defaultPaneLayout: 'dual' | 'single';
@@ -320,6 +365,8 @@ export interface Settings {
   /** Picture captions under grid tiles and hover tooltips (task 0347). */
   readonly pictureInfo: PictureInfoSettings;
   readonly documentHub: DocumentHubSettings;
+  /** Photo tag labels and caption reuse (task 0433). */
+  readonly photoTags: PhotoTagSettings;
   /** Largest source file semantic indexing reads, in MiB; 0 means no limit. */
   readonly semanticMaxSourceMib: number;
   /** Indexed roots the themes view analyses; empty means the whole library (task 0298). */
@@ -340,6 +387,12 @@ export interface Settings {
   readonly assistantWebAccess: boolean;
   /** Whether summaries of assistant sessions are kept in the notes folder (task 0358). */
   readonly assistantSessionMemory: boolean;
+  /** Whether the assistants count how their tool calls go (names and counts only, task 0408). */
+  readonly agentFrictionStats: boolean;
+  /** Whether the assistants learn lessons into the notes folder and use them as hints (task 0410). */
+  readonly agentLessons: boolean;
+  /** Whether lessons learned from recoveries start active instead of proposed (task 0410). */
+  readonly agentLessonsAutoActivate: boolean;
   /** Whether the function-key bar is hidden while the terminal is open. */
   readonly terminalHideFunctionKeys: boolean;
   /** Whether the function-key bar (F1-F8) is shown. */

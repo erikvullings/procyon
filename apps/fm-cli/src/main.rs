@@ -4,6 +4,7 @@
 //! task 0065. Like the Axum host it is a thin adapter over `fm-application`.
 
 mod agent;
+mod agent_stats;
 mod fixture;
 
 use anyhow::Result;
@@ -28,6 +29,24 @@ enum Commands {
     /// chat role, a saved --profile used as it is, or an --endpoint named for this run; none of
     /// them changes the app's settings.
     Agent(Box<agent::AgentCommand>),
+
+    /// Rank the agent's tools by how often their calls fail, are repaired or repeated
+    ///
+    /// Counts of the last 30 days, kept per tool and model on this device: names and outcome
+    /// categories only, never arguments or results.
+    AgentStats {
+        /// Print the report as JSON instead of text
+        #[arg(long)]
+        json: bool,
+
+        /// Show only the first N tools
+        #[arg(long, default_value_t = 15)]
+        top: usize,
+
+        /// Where the app keeps its settings (default: the app's own directory)
+        #[arg(long)]
+        config_dir: Option<PathBuf>,
+    },
 
     /// Generate performance benchmark fixtures
     Fixture {
@@ -131,6 +150,19 @@ fn main() -> Result<std::process::ExitCode> {
             } else {
                 std::process::ExitCode::FAILURE
             });
+        }
+        Commands::AgentStats {
+            json,
+            top,
+            config_dir,
+        } => {
+            let report = agent_stats::stats(config_dir.as_deref());
+            if json {
+                println!("{}", serde_json::to_string(&report)?);
+            } else {
+                print!("{}", agent_stats::render(&report, top));
+            }
+            return Ok(std::process::ExitCode::SUCCESS);
         }
         Commands::Fixture { command } => match command {
             FixtureCommand::FlatDirectory { count, target } => {

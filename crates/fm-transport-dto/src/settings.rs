@@ -145,6 +145,10 @@ const fn terminal_allow_file_writes_default() -> bool {
     true
 }
 
+const fn agent_friction_stats_default() -> bool {
+    true
+}
+
 const fn assistant_web_access_default() -> bool {
     true
 }
@@ -451,6 +455,8 @@ pub struct SettingsDto {
     pub confirm_permanent_delete: bool,
     /// Confirm routine copy, move, and Trash operations before they start.
     pub confirm_file_operations: bool,
+    /// Take a photo's sidecars along when it is deleted, moved, renamed or copied.
+    pub keep_sidecars_with_photos: bool,
     /// Default operation conflict policy.
     pub default_conflict_policy: ConflictPolicyDto,
     /// Maximum concurrent operations.
@@ -544,6 +550,16 @@ pub struct SettingsDto {
     /// Whether summaries of assistant sessions are kept in the notes folder (task 0358).
     #[serde(default)]
     pub assistant_session_memory: bool,
+    /// Whether the assistants count how their tool calls go (task 0408): names and counts only,
+    /// kept on this device.
+    #[serde(default = "agent_friction_stats_default")]
+    pub agent_friction_stats: bool,
+    /// Whether the assistants learn lessons into the notes folder (task 0410).
+    #[serde(default)]
+    pub agent_lessons: bool,
+    /// Whether learned lessons start active instead of proposed (task 0410).
+    #[serde(default)]
+    pub agent_lessons_auto_activate: bool,
     /// Whether the function-key bar is hidden while the terminal is open.
     #[serde(default = "terminal_hide_function_keys_default")]
     pub terminal_hide_function_keys: bool,
@@ -562,6 +578,62 @@ pub struct SettingsDto {
     /// What the assistants may do without asking (task 0391).
     #[serde(default)]
     pub agent_permissions: AgentPermissionSettingsDto,
+    /// Photo tags and caption reuse (task 0433).
+    #[serde(default)]
+    pub photo_tags: PhotoTagSettingsDto,
+}
+
+/// What a photo label of the tagger is about (task 0433).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum PhotoLabelGroupDto {
+    /// Where or what kind of place.
+    Scene,
+    /// Something in the photo.
+    Object,
+    /// What happened.
+    Event,
+    /// A kind of document.
+    DocumentType,
+    /// Memes and picture messages.
+    Messaging,
+    /// Screenshots.
+    Screenshot,
+}
+
+/// A label the person added to the photo tagger's vocabulary (task 0433).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoLabelSettingDto {
+    /// The label as embedded and stored as a tag.
+    pub text: String,
+    /// The group whose threshold applies.
+    pub group: PhotoLabelGroupDto,
+}
+
+/// Photo tags and caption reuse from the photo embeddings (task 0433).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoTagSettingsDto {
+    /// Labels added to the built-in vocabulary.
+    #[serde(default)]
+    pub labels: Vec<PhotoLabelSettingDto>,
+    /// Minutes within which a near-duplicate photo reuses a caption; 0 switches reuse off.
+    #[serde(default = "default_caption_reuse_window_minutes")]
+    pub caption_reuse_window_minutes: u32,
+}
+
+fn default_caption_reuse_window_minutes() -> u32 {
+    60
+}
+
+impl Default for PhotoTagSettingsDto {
+    fn default() -> Self {
+        Self {
+            labels: Vec::new(),
+            caption_reuse_window_minutes: default_caption_reuse_window_minutes(),
+        }
+    }
 }
 
 /// How much an assistant may do without asking, before rules (task 0391).
@@ -603,10 +675,13 @@ pub struct AgentPermissionRuleDto {
     pub pattern: Option<String>,
     /// What it decides.
     pub permission: AgentPermissionDto,
+    /// Whether the person accepted it from an approval prompt (task 0409), so lists can mark it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub learned: bool,
 }
 
 /// The default permission mode and the rules (task 0391).
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AgentPermissionSettingsDto {
     /// The mode a new conversation or terminal session starts in.
@@ -615,6 +690,20 @@ pub struct AgentPermissionSettingsDto {
     pub rules: Vec<AgentPermissionRuleDto>,
     /// Whether the assistants may run commands themselves (task 0392).
     pub allow_commands: bool,
+    /// Approvals of the same kind of call after which an approval prompt offers a rule (task
+    /// 0409); 0 never offers one.
+    pub rule_suggestion_threshold: u32,
+}
+
+impl Default for AgentPermissionSettingsDto {
+    fn default() -> Self {
+        Self {
+            default_mode: AgentPermissionModeDto::default(),
+            rules: Vec::new(),
+            allow_commands: false,
+            rule_suggestion_threshold: 3,
+        }
+    }
 }
 
 /// A secret value of an MCP server: the variable or header it is for, and the credential store's
@@ -845,12 +934,12 @@ impl Default for MapSettingsDto {
         Self {
             online_tiles: true,
             basemap_kind: MapBasemapKindDto::Raster,
-            url_template: "https://tile.openstreetmap.org/{z}/{x}/{y}.png".to_owned(),
+            url_template: "https://maps.wikimedia.org/osm-intl/{z}/{x}/{y}.png?lang=en".to_owned(),
             style_url: String::new(),
             pmtiles_location: None,
-            attribution: "\u{a9} OpenStreetMap contributors".to_owned(),
+            attribution: "\u{a9} OpenStreetMap contributors, tiles © Wikimedia".to_owned(),
             max_zoom: 19,
-            remote_host: Some("tile.openstreetmap.org".to_owned()),
+            remote_host: Some("maps.wikimedia.org".to_owned()),
         }
     }
 }

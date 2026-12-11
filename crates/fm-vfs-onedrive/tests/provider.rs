@@ -140,6 +140,7 @@ async fn provider_id_capabilities_and_change_tracking_are_reported_honestly() {
     assert!(capabilities.contains(ProviderCapabilities::TRASH));
     assert!(capabilities.contains(ProviderCapabilities::WATCH));
     assert!(capabilities.contains(ProviderCapabilities::RANDOM_ACCESS));
+    assert!(capabilities.contains(ProviderCapabilities::NATIVE_PREVIEW));
     // Never over-advertise: no true permanent delete, no native
     // server-side copy in this slice, no POSIX-style permissions/checksum.
     assert!(!capabilities.contains(ProviderCapabilities::DELETE));
@@ -1574,4 +1575,484 @@ async fn two_saved_connections_use_distinct_tokens_and_never_cross_contaminate()
             .unwrap()
             .endpoint,
     );
+}
+
+// ---- Provider-level reduced images (task 0424) ----
+
+const JPEG_STUB: &[u8] = b"\xFF\xD8\xFF\xE0not-really-a-jpeg-but-bytes";
+
+async fn fixture_with_photo() -> GraphFixture {
+    let fixture = GraphFixture::start().await;
+    fixture.create_folder("", "Pictures").await;
+    fixture
+        .create_file("Pictures", "beach.jpg", b"the-original-is-never-read")
+        .await;
+    fixture
+        .set_thumbnail("Pictures/beach.jpg", JPEG_STUB, "image/jpeg", 1280, 853)
+        .await;
+    fixture
+}
+
+fn photo_entry() -> fm_vfs::EntryRef {
+    entry(
+        root(CONNECTION_A)
+            .join("Pictures")
+            .expect("valid folder name")
+            .join("beach.jpg")
+            .expect("valid file name"),
+    )
+}
+
+#[tokio::test]
+async fn read_preview_returns_the_graph_thumbnail_without_reading_the_original_or_leaking_the_bearer()
+ {
+    let fixture = fixture_with_photo().await;
+    let provider = provider(&fixture).await;
+
+    let preview = provider
+        .read_preview(&photo_entry(), fm_vfs::PreviewRequest::new(1280), cancel())
+        .await
+        .expect("preview must succeed")
+        .expect("the item has a thumbnail");
+
+    assert_eq!(preview.bytes, JPEG_STUB);
+    assert_eq!(preview.content_type, "image/jpeg");
+    assert_eq!((preview.width, preview.height), (Some(1280), Some(853)));
+
+    let graph = fixture.requests().await;
+    assert!(
+        graph
+            .iter()
+            .any(|request| request.path.contains("/thumbnails?select=c1280x1280")),
+        "custom size requested: {graph:?}"
+    );
+    let transfers = fixture.transfer_requests().await;
+    assert!(
+        transfers
+            .iter()
+            .all(|request| request.path.starts_with("/thumbnail/")),
+        "the original must never be downloaded: {transfers:?}"
+    );
+    assert_eq!(transfers.len(), 1);
+    assert!(
+        !transfers[0].has_authorization_header(),
+        "the pre-authenticated thumbnail URL is a bearer secret and must not get our token"
+    );
+}
+
+#[tokio::test]
+async fn read_preview_clamps_the_requested_edge() {
+    let fixture = fixture_with_photo().await;
+    let provider = provider(&fixture).await;
+
+    provider
+        .read_preview(
+            &photo_entry(),
+            fm_vfs::PreviewRequest::new(100_000),
+            cancel(),
+        )
+        .await
+        .unwrap();
+
+    assert!(
+        fixture
+            .requests()
+            .await
+            .iter()
+            .any(|request| request.path.contains("select=c2048x2048"))
+    );
+}
+
+#[tokio::test]
+async fn read_preview_reports_none_for_an_item_without_a_thumbnail() {
+    let fixture = GraphFixture::start().await;
+    fixture.create_file("", "notes.txt", b"plain text").await;
+    let provider = provider(&fixture).await;
+
+    let preview = provider
+        .read_preview(
+            &entry(root(CONNECTION_A).join("notes.txt").unwrap()),
+            fm_vfs::PreviewRequest::new(512),
+            cancel(),
+        )
+        .await
+        .expect("a missing thumbnail is not an error");
+
+    assert!(preview.is_none());
+    assert!(fixture.transfer_requests().await.is_empty());
+}
+
+#[tokio::test]
+async fn read_preview_reports_not_found_for_a_missing_item_and_is_a_directory_for_the_root() {
+    let fixture = GraphFixture::start().await;
+    let provider = provider(&fixture).await;
+
+    let missing = provider
+        .read_preview(
+            &entry(root(CONNECTION_A).join("gone.jpg").unwrap()),
+            fm_vfs::PreviewRequest::new(512),
+            cancel(),
+        )
+        .await
+        .expect_err("missing item");
+    assert!(matches!(missing, VfsError::NotFound { .. }));
+
+    let directory = provider
+        .read_preview(
+            &entry(root(CONNECTION_A)),
+            fm_vfs::PreviewRequest::new(512),
+            cancel(),
+        )
+        .await
+        .expect_err("root is a folder");
+    assert!(matches!(directory, VfsError::IsADirectory { .. }));
+}
+
+#[tokio::test]
+async fn read_preview_honours_graph_throttling() {
+    let fixture = fixture_with_photo().await;
+    fixture.queue_throttle(429, Some(1)).await;
+    let provider = provider(&fixture).await;
+
+    let start = std::time::Instant::now();
+    let preview = provider
+        .read_preview(&photo_entry(), fm_vfs::PreviewRequest::new(512), cancel())
+        .await
+        .expect("must succeed after Retry-After")
+        .expect("thumbnail present");
+
+    assert_eq!(preview.bytes, JPEG_STUB);
+    assert!(start.elapsed() >= Duration::from_millis(900));
+}
+
+#[tokio::test]
+async fn read_preview_refuses_a_thumbnail_over_the_byte_bound() {
+    let fixture = fixture_with_photo().await;
+    let provider = provider(&fixture).await;
+
+    let error = provider
+        .read_preview(
+            &photo_entry(),
+            fm_vfs::PreviewRequest::new(512).with_max_bytes(8),
+            cancel(),
+        )
+        .await
+        .expect_err("a thumbnail larger than the bound must fail");
+
+    let VfsError::Io { message } = error else {
+        panic!("expected Io, got {error:?}");
+    };
+    assert!(message.contains("too large"), "{message}");
+}
+
+#[tokio::test]
+async fn read_preview_refuses_a_response_that_is_not_an_image() {
+    let fixture = GraphFixture::start().await;
+    fixture.create_file("", "page.jpg", b"x").await;
+    fixture
+        .set_thumbnail("page.jpg", b"<html></html>", "text/html", 10, 10)
+        .await;
+    let provider = provider(&fixture).await;
+
+    let error = provider
+        .read_preview(
+            &entry(root(CONNECTION_A).join("page.jpg").unwrap()),
+            fm_vfs::PreviewRequest::new(512),
+            cancel(),
+        )
+        .await
+        .expect_err("non-image content type");
+
+    assert!(matches!(error, VfsError::Io { .. }));
+}
+
+#[tokio::test]
+async fn read_preview_is_cancellable() {
+    let fixture = fixture_with_photo().await;
+    let provider = provider(&fixture).await;
+    let token = CancellationToken::new();
+    token.cancel();
+
+    let error = provider
+        .read_preview(&photo_entry(), fm_vfs::PreviewRequest::new(512), token)
+        .await
+        .expect_err("cancelled before any request");
+
+    assert!(matches!(error, VfsError::Cancelled));
+    assert!(fixture.requests().await.is_empty());
+}
+
+#[tokio::test]
+async fn list_revisions_pairs_the_item_id_with_a_ctag_that_changes_with_the_content() {
+    let fixture = GraphFixture::start().await;
+    fixture.create_folder("", "Trip").await;
+    let beach = fixture.create_file("Trip", "beach.jpg", b"one").await;
+    let sidecar = fixture.create_file("Trip", "beach.jpg.xmp", b"x").await;
+    let provider = provider(&fixture).await;
+    let folder = Location::parse(&format!("onedrive://{CONNECTION_A}/Trip")).expect("folder");
+
+    let before = provider
+        .list_revisions(&folder, cancel())
+        .await
+        .expect("revisions")
+        .expect("onedrive has revisions");
+    assert!(fixture.update_file("Trip/beach.jpg", b"two").await);
+    let after = provider
+        .list_revisions(&folder, cancel())
+        .await
+        .expect("revisions")
+        .expect("onedrive has revisions");
+
+    let find = |revisions: &[fm_vfs::EntryRevision], name: &str| {
+        revisions
+            .iter()
+            .find(|revision| revision.name == name)
+            .map(|revision| revision.revision.clone())
+            .expect("entry listed")
+    };
+    assert!(find(&before, "beach.jpg").starts_with(&format!("{beach}:")));
+    assert!(find(&before, "beach.jpg.xmp").starts_with(&format!("{sidecar}:")));
+    assert_ne!(find(&before, "beach.jpg"), find(&after, "beach.jpg"));
+    assert_eq!(
+        find(&before, "beach.jpg.xmp"),
+        find(&after, "beach.jpg.xmp")
+    );
+}
+
+#[tokio::test]
+async fn photo_facet_reports_date_taken_camera_and_coordinates_or_nothing() {
+    let fixture = GraphFixture::start().await;
+    fixture.create_folder("", "Trip").await;
+    fixture.create_file("Trip", "beach.jpg", b"one").await;
+    fixture.create_file("Trip", "plain.jpg", b"two").await;
+    assert!(
+        fixture
+            .set_photo_facet(
+                "Trip/beach.jpg",
+                Some("2024-07-14T09:30:00Z"),
+                Some((52.37, 4.89)),
+            )
+            .await
+    );
+    let provider = provider(&fixture).await;
+    let entry = |name: &str| fm_vfs::EntryRef {
+        id: fm_domain::EntryId::new(),
+        location: Location::parse(&format!("onedrive://{CONNECTION_A}/Trip/{name}"))
+            .expect("location"),
+    };
+
+    let facet = provider
+        .photo_facet(&entry("beach.jpg"), cancel())
+        .await
+        .expect("facet")
+        .expect("beach has a facet");
+    let none = provider
+        .photo_facet(&entry("plain.jpg"), cancel())
+        .await
+        .expect("facet");
+
+    assert_eq!(facet.taken_at.as_deref(), Some("2024-07-14T09:30:00Z"));
+    assert_eq!(facet.camera.as_deref(), Some("Canon EOS R6"));
+    assert_eq!(facet.latitude, Some(52.37));
+    assert_eq!(facet.longitude, Some(4.89));
+    assert_eq!(none, None);
+}
+
+#[tokio::test]
+async fn description_is_set_on_personal_drives_and_refused_on_business_drives() {
+    let fixture = GraphFixture::start().await;
+    fixture.create_folder("", "Trip").await;
+    fixture.create_file("Trip", "beach.jpg", b"one").await;
+    let provider = provider(&fixture).await;
+    let location =
+        Location::parse(&format!("onedrive://{CONNECTION_A}/Trip/beach.jpg")).expect("location");
+    let entry = fm_vfs::EntryRef {
+        id: fm_domain::EntryId::new(),
+        location: location.clone(),
+    };
+
+    assert_eq!(
+        provider
+            .item_description_support(&location, cancel())
+            .await
+            .expect("support"),
+        fm_vfs::ItemDescriptionSupport::Supported
+    );
+    assert!(
+        provider
+            .set_item_description(&entry, "Beach at dusk", cancel())
+            .await
+            .expect("set")
+    );
+    // An existing description is never overwritten.
+    assert!(
+        !provider
+            .set_item_description(&entry, "Replaced", cancel())
+            .await
+            .expect("set again")
+    );
+    assert_eq!(
+        fixture.description_of("Trip/beach.jpg").await.as_deref(),
+        Some("Beach at dusk")
+    );
+
+    fixture.set_drive_type("business").await;
+    assert_eq!(
+        provider
+            .item_description_support(&location, cancel())
+            .await
+            .expect("support"),
+        fm_vfs::ItemDescriptionSupport::NotForThisAccount
+    );
+    let refused = provider
+        .set_item_description(&entry, "Other", cancel())
+        .await;
+    assert!(matches!(
+        refused,
+        Err(VfsError::UnsupportedCapability { .. })
+    ));
+    assert_eq!(
+        fixture.description_of("Trip/beach.jpg").await.as_deref(),
+        Some("Beach at dusk")
+    );
+}
+
+#[tokio::test]
+async fn list_revisions_follows_every_page() {
+    let fixture = GraphFixture::start().await;
+    for index in 0..205 {
+        fixture
+            .create_file("", &format!("photo-{index}.jpg"), b"x")
+            .await;
+    }
+    let provider = provider(&fixture).await;
+    let root = Location::parse(&format!("onedrive://{CONNECTION_A}/")).expect("root");
+
+    let revisions = provider
+        .list_revisions(&root, cancel())
+        .await
+        .expect("revisions")
+        .expect("onedrive has revisions");
+
+    assert_eq!(revisions.len(), 205);
+}
+
+fn ids(batch: &fm_vfs::ChangeBatch, deleted: bool) -> Vec<String> {
+    let mut found: Vec<String> = batch
+        .items
+        .iter()
+        .filter(|item| item.deleted == deleted)
+        .map(|item| item.id.clone())
+        .collect();
+    found.sort();
+    found
+}
+
+#[tokio::test]
+async fn changes_since_reports_a_baseline_then_only_what_changed_after_it() {
+    let fixture = GraphFixture::start().await;
+    fixture.create_folder("", "Trip").await;
+    fixture.create_file("Trip", "old.jpg", b"1").await;
+    let provider = provider(&fixture).await;
+    let root = Location::parse(&format!("onedrive://{CONNECTION_A}/")).expect("root");
+
+    let baseline = provider
+        .changes_since(&root, None, cancel())
+        .await
+        .expect("baseline")
+        .expect("onedrive has a change feed");
+    assert!(baseline.items.is_empty() && !baseline.reset);
+    let fresh = fixture.create_file("Trip", "new.jpg", b"2").await;
+    let changed = provider
+        .changes_since(&root, Some(&baseline.token), cancel())
+        .await
+        .expect("changes")
+        .expect("feed");
+
+    assert_eq!(ids(&changed, false), std::slice::from_ref(&fresh));
+    let item = &changed.items[0];
+    assert_eq!(item.name.as_deref(), Some("new.jpg"));
+    assert!(item.parent_id.is_some() && !item.is_folder);
+    // The next token starts after these changes.
+    let none = provider
+        .changes_since(&root, Some(&changed.token), cancel())
+        .await
+        .expect("changes")
+        .expect("feed");
+    assert!(none.items.is_empty());
+}
+
+#[tokio::test]
+async fn changes_since_follows_pages_and_reports_deletions_whatever_the_order() {
+    let fixture = GraphFixture::start().await;
+    let mut config = test_config(&fixture);
+    config.delta_page_size = 2;
+    let provider = OneDriveFileSystemProvider::with_config(
+        Arc::new(FixedResolver::single("fixture-bearer-token")),
+        config,
+    );
+    let root = Location::parse(&format!("onedrive://{CONNECTION_A}/")).expect("root");
+    let doomed = fixture.create_file("", "doomed.jpg", b"1").await;
+    let baseline = provider
+        .changes_since(&root, None, cancel())
+        .await
+        .expect("baseline")
+        .expect("feed");
+    fixture.reverse_delta_feed(true).await;
+    let folder = fixture.create_folder("", "Album").await;
+    let mut created = vec![folder];
+    for index in 0..4 {
+        created.push(
+            fixture
+                .create_file("Album", &format!("p{index}.jpg"), b"x")
+                .await,
+        );
+    }
+    assert!(fixture.delete_item("doomed.jpg").await);
+
+    let changed = provider
+        .changes_since(&root, Some(&baseline.token), cancel())
+        .await
+        .expect("changes")
+        .expect("feed");
+
+    created.sort();
+    assert_eq!(ids(&changed, false), created);
+    assert_eq!(ids(&changed, true), [doomed]);
+    // Reversed: the children arrive before their folder.
+    let position = |id: &str| changed.items.iter().position(|item| item.id == id);
+    let album = changed
+        .items
+        .iter()
+        .find(|item| item.is_folder)
+        .expect("album");
+    let child = changed
+        .items
+        .iter()
+        .find(|item| item.name.as_deref() == Some("p0.jpg"))
+        .expect("child");
+    assert!(position(&child.id) < position(&album.id));
+    assert_eq!(child.parent_id.as_deref(), Some(album.id.as_str()));
+}
+
+#[tokio::test]
+async fn an_expired_token_is_reported_as_a_reset_with_a_fresh_baseline() {
+    let fixture = GraphFixture::start().await;
+    let provider = provider(&fixture).await;
+    let root = Location::parse(&format!("onedrive://{CONNECTION_A}/")).expect("root");
+    let baseline = provider
+        .changes_since(&root, None, cancel())
+        .await
+        .expect("baseline")
+        .expect("feed");
+    fixture.expire_next_delta_poll().await;
+
+    let reset = provider
+        .changes_since(&root, Some(&baseline.token), cancel())
+        .await
+        .expect("changes")
+        .expect("feed");
+
+    assert!(reset.reset && reset.items.is_empty());
+    assert!(!reset.token.is_empty());
 }

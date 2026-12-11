@@ -11,9 +11,12 @@ mod image_summary;
 mod image_tags;
 mod pdf;
 mod photo;
+mod photo_source;
 mod thumbnail;
 mod video;
 mod video_info;
+mod xmp_import;
+mod xmp_write;
 
 pub use audio::{
     AudioInfo, AudioReadError, SUPPORTED_AUDIO_EXTENSIONS, is_supported_audio_extension,
@@ -22,7 +25,7 @@ pub use audio::{
 pub use cache::{ThumbnailCache, ThumbnailCacheError};
 pub use image_edit::{
     Change, EditableField, ImageEdit, ImageEditError, apply_image_edit, editable_fields,
-    shift_capture_time,
+    merge_jpeg_xmp, shift_capture_time,
 };
 pub use image_summary::{ImageSummary, read_image_summary};
 pub use image_tags::{
@@ -30,12 +33,25 @@ pub use image_tags::{
 };
 pub use pdf::{SUPPORTED_PDF_EXTENSIONS, generate_pdf_thumbnail, is_supported_pdf_extension};
 pub use photo::{CaptureTime, PhotoInfo, read_photo_info};
+pub use photo_source::{
+    CONTENT_SCORE_THRESHOLD, ContentSignals, Decision, Evidence, ExifSignals, HeaderSignals,
+    PhotoSource, RULE_TABLE_VERSION, SOURCE_HEADER_BYTES, SourceClassification, SourceInputs,
+    Strength, classify_source, read_source_signals, rule_names,
+};
 pub use thumbnail::{
     GeneratedThumbnail, MAX_SOURCE_BYTES, SUPPORTED_IMAGE_EXTENSIONS, ThumbnailError,
-    ThumbnailSize, generate_image_thumbnail, is_supported_image_extension, thumbnail_content_type,
+    ThumbnailSize, generate_image_preview, generate_image_thumbnail, is_supported_image_extension,
+    thumbnail_content_type,
 };
 pub use video::{
     SUPPORTED_VIDEO_EXTENSIONS, SampledVideoFrame, VideoSamplingError, generate_video_thumbnail,
     is_supported_video_extension, sample_video_frames, sample_video_frames_cancellable,
 };
 pub use video_info::{VideoInfo, read_video_info};
+pub use xmp_import::{
+    FaceRegion, MAX_XMP_BYTES, NormalizedBox, PhotoAnnotations, RegionKind, XmpError,
+    parse_embedded_xmp, parse_xmp,
+};
+pub use xmp_write::{
+    RegionAdditions, XmpAdditions, XmpField, XmpMerge, XmpWriteError, merge_xmp, upright_image_size,
+};

@@ -91,6 +91,7 @@ import {
   summariseActiveOperations,
 } from '../features/operations/operation-state';
 import {
+  type CompanionLookup,
   createOperationsController,
   type OperationConfirmationDecision,
   withActiveSourceGuard,
@@ -99,6 +100,10 @@ import {
 } from '../features/operations/operations-controller';
 import { isParentEntry } from '../features/panes/parent-entry';
 import { createTabController, type TabControllerContext } from '../features/panes/tab-controller';
+import { createPhotoAnnotationController } from '../features/photos/photo-annotation-controller';
+import { PhotoAnnotationView } from '../features/photos/photo-annotation-view';
+import { createPhotoWriteBackController } from '../features/photos/photo-write-back-controller';
+import { PhotoWriteBackView } from '../features/photos/photo-write-back-view';
 import { createMediaAccess, type PrepareMedia } from '../features/player/media-access';
 import { MiniPlayer } from '../features/player/mini-player';
 import { createPlayerController } from '../features/player/player-controller';
@@ -1236,6 +1241,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     folderNames: terminalFolderNames,
     models: terminalModels,
     paneContext: terminalPaneContext,
+    permissions: terminalPermissions,
+    remember: terminalRemember,
   } = terminalHostBridge;
 
   /** A short display label for the tree sidebar's root row - the host segment of a remote
@@ -2137,6 +2144,10 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       prepareImagePaste: () => chatWiring.prepareImagePaste(shellState.client),
       pasteImages: (key, files) => void chatWiring.pasteImages(shellState.client, key, files),
       removeImage: (key, id) => chatWiring.removeImage(key, id),
+      remember: async (words, tool) => {
+        await shellState.client.rememberAgentLesson({ words, ...(tool ? { tool } : {}) });
+        toast({ html: t('agentLessons', 'remembered') });
+      },
     },
     assistantActions: {
       send: (key, draft) => void assistantWiring.send(shellState.client, key, draft),
@@ -2271,6 +2282,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         initialSubject: subject,
       }),
     openKnowledgeSource: knowledgeWiring.openKnowledgeSource,
+    openPhoto: knowledgeWiring.openPhoto,
+    trashPhotos: (locations) => shellState.opsController.trash(locations),
     isKnowledgeSourceOpen: (evidence) =>
       [...shellState.viewerByTab.values()].some(
         (viewer) =>
@@ -2614,6 +2627,12 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 return locations;
               },
             );
+            // Only asked while the setting keeps sidecars with their photos; the answer is
+            // empty otherwise, and a failed lookup just leaves the sidecars out of the text.
+            const lookUpCompanions: CompanionLookup = (kind, sources, signal) =>
+              ui(shellState).currentSettings?.keepSidecarsWithPhotos === false
+                ? Promise.resolve(undefined)
+                : attrs.client.getOperationCompanions(kind, sources, signal).catch(() => undefined);
             return withActiveSourceGuard(
               withPermanentDeleteConfirmation(
                 withOperationConfirmation(
@@ -2629,6 +2648,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                   },
                   (sources, destination, signal) =>
                     attrs.client.findTransferConflicts(sources, destination, signal),
+                  lookUpCompanions,
                 ),
                 (sources) => {
                   shellState.settlePermanentDelete?.(false);
@@ -2638,6 +2658,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                     m.redraw();
                   });
                 },
+                lookUpCompanions,
               ),
               () =>
                 Object.values(panels(shellState).operations.byId).filter(
@@ -2700,6 +2721,32 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 for (const paneId of ui(shellState).workspace?.paneOrder ?? [])
                   refetchAffectedPanes(paneId);
               },
+            }),
+          dispose: (controller) => controller.dispose(),
+        },
+        photoAnnotation: {
+          create: () =>
+            createPhotoAnnotationController({
+              client: () => attrs.client,
+              state: () => panels(shellState).photoAnnotationState,
+              setState: (state) => {
+                setPanel(shellState, 'photoAnnotationState', state);
+              },
+              deleteSidecars: (locations) =>
+                shellState.opsController?.delete(locations, false, false) ?? Promise.resolve(),
+              redraw: () => m.redraw(),
+            }),
+          dispose: (controller) => controller.dispose(),
+        },
+        photoWriteBack: {
+          create: () =>
+            createPhotoWriteBackController({
+              client: () => attrs.client,
+              state: () => panels(shellState).photoWriteBackState,
+              setState: (state) => {
+                setPanel(shellState, 'photoWriteBackState', state);
+              },
+              redraw: () => m.redraw(),
             }),
           dispose: (controller) => controller.dispose(),
         },
@@ -2930,6 +2977,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.musicDuplicatesController = shellControllers.instances.musicDuplicates;
       shellState.notesController = shellControllers.instances.notes;
       shellState.linkDoctorController = shellControllers.instances.linkDoctor;
+      shellState.photoAnnotationController = shellControllers.instances.photoAnnotation;
+      shellState.photoWriteBackController = shellControllers.instances.photoWriteBack;
       shellState.snapshotController = shellControllers.instances.snapshots;
       shellState.navigation = shellControllers.instances.navigation;
       disposeShellControllers = shellControllers.dispose;
@@ -4297,6 +4346,28 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                                       m.redraw();
                                     },
                                   }),
+                              onOpenNote: (path: string) => {
+                                const paneId = ui(shellState).workspace?.activePaneId;
+                                if (paneId === undefined) return;
+                                shellState.client.readNote(path).then(
+                                  (note) => {
+                                    settingsWiring.closeSettingsDialog();
+                                    previewWiring.openEditor(shellState.client, paneId, {
+                                      id: crypto.randomUUID(),
+                                      location: note.location,
+                                      name: decodeURIComponent(
+                                        note.location.uri.split('/').pop() ?? path,
+                                      ),
+                                      kind: 'file',
+                                      hidden: false,
+                                      readOnly: false,
+                                      metadataRevision: 0,
+                                    });
+                                    m.redraw();
+                                  },
+                                  (failure: unknown) => toast({ html: errorText(failure) }),
+                                );
+                              },
                               onOpenLocation: (location: Location) => {
                                 const paneId = activeDirectory()?.paneId;
                                 settingsWiring.closeSettingsDialog();
@@ -4643,6 +4714,28 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 onCancel: () => void shellState.linkDoctorController?.cancel(),
                 onClose: () => shellState.linkDoctorController?.close(),
               }),
+            panels(shellState).photoAnnotationState.phase !== 'closed' &&
+              shellState.photoAnnotationController !== undefined &&
+              m(PhotoAnnotationView, {
+                state: panels(shellState).photoAnnotationState,
+                onConfirm: () => void shellState.photoAnnotationController?.confirm(),
+                onToggleCaptions: (captions: boolean) =>
+                  void shellState.photoAnnotationController?.setCaptions(captions),
+                onCancel: () => void shellState.photoAnnotationController?.cancel(),
+                onClose: () => shellState.photoAnnotationController?.close(),
+                onDeleteOrphans: () => void shellState.photoAnnotationController?.deleteOrphans(),
+              }),
+            panels(shellState).photoWriteBackState.phase !== 'closed' &&
+              shellState.photoWriteBackController !== undefined &&
+              m(PhotoWriteBackView, {
+                state: panels(shellState).photoWriteBackState,
+                descriptionSupported: panels(shellState).photoWriteBackState.photos.some((photo) =>
+                  photo.providerId.includes('onedrive'),
+                ),
+                onOptions: (change) => shellState.photoWriteBackController?.setOptions(change),
+                onStart: () => void shellState.photoWriteBackController?.start(),
+                onClose: () => shellState.photoWriteBackController?.close(),
+              }),
             shellState.notesController !== undefined &&
               m(NotesDialogs, {
                 state: panels(shellState).notesState,
@@ -4683,6 +4776,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 folderNames: terminalFolderNames,
                 models: terminalModels,
                 followFolder: followTerminalFolder,
+                permissions: terminalPermissions,
+                remember: terminalRemember,
                 toggle: globalKeydownHandlerContext.toggleTerminal,
               },
               activeDirectory,

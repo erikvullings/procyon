@@ -422,6 +422,11 @@ button.fm-busy-button[aria-busy="true"]::before {
   padding-right: 1.75rem;
   opacity: 1;
   -webkit-text-fill-color: currentColor;
+  /* A long option label must stay on one line; wrapping it would spill the trigger's second
+     line over the field below (e.g. the map service picker over "Tile URL template"). */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .fm-app-shell .select-wrapper svg.caret {

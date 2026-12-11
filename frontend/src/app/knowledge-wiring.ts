@@ -311,6 +311,33 @@ export function createKnowledgeWiring(shellState: ShellState, core: KnowledgeCor
     );
   }
 
+  /** Opens a photo found by the photo search in the viewer of the opposite pane. */
+  function openPhoto(sourcePaneId: PaneId, location: Location): void {
+    const targetPaneId = ui(shellState).workspace?.paneOrder.find(
+      (candidate) => candidate !== sourcePaneId,
+    );
+    if (targetPaneId === undefined) {
+      toast({ html: t('knowledgeSearch', 'openSourceFailed') });
+      return;
+    }
+    const raw = location.uri.split('/').pop() ?? location.uri;
+    let name = raw;
+    try {
+      name = decodeURIComponent(raw);
+    } catch {
+      // Keep the provider's original path segment when it is not URI encoded.
+    }
+    core.openViewer(shellState.client, targetPaneId, {
+      id: crypto.randomUUID(),
+      location,
+      name,
+      kind: 'file',
+      hidden: false,
+      readOnly: false,
+      metadataRevision: 0,
+    });
+  }
+
   /** Whether any indexed folder is assigned to, or shared with, the current workspace. */
   async function workspaceHasIndexedFolder(): Promise<boolean> {
     const workspaceId = ui(shellState).workspace?.id;
@@ -388,6 +415,7 @@ export function createKnowledgeWiring(shellState: ShellState, core: KnowledgeCor
     openKnowledgeSearch,
     openKnowledgeSearchTab,
     openKnowledgeSource,
+    openPhoto,
     refreshKnowledgeSearchAvailability,
     refreshThemesForWorkspaceChange,
     refreshSemanticAssistantAvailability,

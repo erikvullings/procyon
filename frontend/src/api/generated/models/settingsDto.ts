@@ -14,6 +14,7 @@ import type { LanguageDto } from './languageDto.ts';
 import type { MapSettingsDto } from './mapSettingsDto.ts';
 import type { McpServerSettingsDto } from './mcpServerSettingsDto.ts';
 import type { MultiRenamePresetDto } from './multiRenamePresetDto.ts';
+import type { PhotoTagSettingsDto } from './photoTagSettingsDto.ts';
 import type { PictureInfoSettingsDto } from './pictureInfoSettingsDto.ts';
 import type { QuickFilterMatchModeDto } from './quickFilterMatchModeDto.ts';
 import type { SavedSearchDto } from './savedSearchDto.ts';
@@ -31,6 +32,15 @@ import type { ThemeDto } from './themeDto.ts';
  * Versioned global settings. Live workspace content is deliberately absent.
  */
 export interface SettingsDto {
+  /**
+     * Whether the assistants count how their tool calls go (task 0408): names and counts only,
+     * kept on this device.
+     */
+  agentFrictionStats?: boolean;
+  /** Whether the assistants learn lessons into the notes folder (task 0410). */
+  agentLessons?: boolean;
+  /** Whether learned lessons start active instead of proposed (task 0410). */
+  agentLessonsAutoActivate?: boolean;
   /** What the assistants may do without asking (task 0391). */
   agentPermissions?: AgentPermissionSettingsDto;
   /** Whether summaries of assistant sessions are kept in the notes folder (task 0358). */
@@ -81,6 +91,8 @@ export interface SettingsDto {
   fontSize: number;
   /** Directory-entry icon set: `"generic"` for the built-in glyphs, or a discovered plugin's id. */
   iconTheme: string;
+  /** Take a photo's sidecars along when it is deleted, moved, renamed or copied. */
+  keepSidecarsWithPhotos: boolean;
   /** Action-to-shortcut mappings. */
   keybindings: SettingsDtoKeybindings;
   /** UI language. */
@@ -96,6 +108,8 @@ export interface SettingsDto {
      * @minimum 0
      */
   operationConcurrency: number;
+  /** Photo tags and caption reuse (task 0433). */
+  photoTags?: PhotoTagSettingsDto;
   /** Picture captions under grid tiles and hover tooltips (task 0347). */
   pictureInfo?: PictureInfoSettingsDto;
   /** Non-secret plugin settings keyed by plugin identifier. */

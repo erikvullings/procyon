@@ -5,8 +5,9 @@ use fm_domain::{EntryMetadata, EntrySummary, Location, ProviderId};
 use tokio_util::sync::CancellationToken;
 
 use crate::{
-    AttributeChange, AttributeSnapshot, AttributeSupport, ChangeTracking, CopyCommitOptions,
-    DirectoryPage, EntryRef, ListOptions, ProviderCapabilities, ProviderChangeStream,
+    AttributeChange, AttributeSnapshot, AttributeSupport, ChangeBatch, ChangeTracking,
+    CopyCommitOptions, DirectoryPage, EntryRef, EntryRevision, ItemDescriptionSupport, ListOptions,
+    PhotoFacet, PreviewRequest, ProviderCapabilities, ProviderChangeStream, ProviderPreview,
     ProviderReadStream, ProviderWriteStream, RemoveOptions, RemoveReport, TransferCapabilities,
     TransferEndpoint, VfsError, WriteOptions,
 };
@@ -101,6 +102,73 @@ pub trait FileSystemProvider: Send + Sync {
         options: ListOptions,
         cancellation: CancellationToken,
     ) -> Result<DirectoryPage, VfsError>;
+
+    /// Lists the provider-native revision of every entry of a directory (task 0425), for callers
+    /// that detect change without comparing size and modification time.
+    ///
+    /// `Ok(None)` means the provider has no such revision (the default); callers then compare
+    /// the size and modification time of [`Self::list`] instead.
+    async fn list_revisions(
+        &self,
+        location: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<Option<Vec<EntryRevision>>, VfsError> {
+        let _ = (location, cancellation);
+        Ok(None)
+    }
+
+    /// The item-level changes below `location` since `token` (task 0425), or a baseline token
+    /// when `token` is `None` (no changes are reported: the caller lists the folder itself and
+    /// keeps the token for next time).
+    ///
+    /// `Ok(None)` means the provider has no change feed (the default); callers then list and
+    /// compare [`Self::list_revisions`] or size and modification time.
+    async fn changes_since(
+        &self,
+        location: &Location,
+        token: Option<&str>,
+        cancellation: CancellationToken,
+    ) -> Result<Option<ChangeBatch>, VfsError> {
+        let _ = (location, token, cancellation);
+        Ok(None)
+    }
+
+    /// The date taken and location the provider holds for a photo, without reading its bytes
+    /// (task 0426). `Ok(None)` when the provider has no such facet (the default).
+    async fn photo_facet(
+        &self,
+        entry: &EntryRef,
+        cancellation: CancellationToken,
+    ) -> Result<Option<PhotoFacet>, VfsError> {
+        let _ = (entry, cancellation);
+        Ok(None)
+    }
+
+    /// Whether the provider can keep a description on the item itself (task 0428). The default
+    /// is [`ItemDescriptionSupport::NotSupported`].
+    async fn item_description_support(
+        &self,
+        location: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<ItemDescriptionSupport, VfsError> {
+        let _ = (location, cancellation);
+        Ok(ItemDescriptionSupport::NotSupported)
+    }
+
+    /// Sets the description property of an item (task 0428), unless it already has one: `true`
+    /// when it was set, `false` when an existing description was left alone. Only call it after
+    /// [`Self::item_description_support`] said [`ItemDescriptionSupport::Supported`].
+    async fn set_item_description(
+        &self,
+        entry: &EntryRef,
+        description: &str,
+        cancellation: CancellationToken,
+    ) -> Result<bool, VfsError> {
+        let _ = (entry, description, cancellation);
+        Err(VfsError::UnsupportedCapability {
+            capability: ProviderCapabilities::WRITE,
+        })
+    }
 
     /// Fetches detailed metadata for an entry.
     async fn metadata(
@@ -221,6 +289,25 @@ pub trait FileSystemProvider: Send + Sync {
         let _ = (entry, offset, length, cancellation);
         Err(VfsError::UnsupportedCapability {
             capability: ProviderCapabilities::RANDOM_ACCESS,
+        })
+    }
+
+    /// Returns a downscaled copy of an image without reading the original (task 0424), held in
+    /// memory and bounded by `request`.
+    ///
+    /// `Ok(None)` means this item has no reduced copy (the caller falls back to reading and
+    /// downscaling the bytes itself). Providers that set
+    /// [`ProviderCapabilities::NATIVE_PREVIEW`] override this; the default reports that
+    /// capability as unsupported.
+    async fn read_preview(
+        &self,
+        entry: &EntryRef,
+        request: PreviewRequest,
+        cancellation: CancellationToken,
+    ) -> Result<Option<ProviderPreview>, VfsError> {
+        let _ = (entry, request, cancellation);
+        Err(VfsError::UnsupportedCapability {
+            capability: ProviderCapabilities::NATIVE_PREVIEW,
         })
     }
 

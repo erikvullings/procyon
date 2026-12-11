@@ -1,9 +1,13 @@
 //! The `FileManagerService` facade (specification §7).
 
+mod agent_friction;
+mod agent_learned_rules;
+mod agent_lessons;
 mod agent_rewind;
 mod build;
 mod chat;
 mod connections;
+mod faces;
 mod files;
 mod headless;
 mod images;
@@ -13,6 +17,7 @@ mod llm;
 mod mcp_servers;
 mod notes;
 mod operations;
+mod photos;
 mod platform;
 mod plugins;
 mod search;
@@ -210,6 +215,11 @@ pub struct FileManagerService {
     /// What each conversation and terminal session remembers between requests: todo list,
     /// checkpoints, token count and tool limit (task 0401).
     agent_ledger: crate::agent::agent_host::ConversationLedger,
+    /// How the assistants' tool calls go, counted per tool (task 0408).
+    agent_friction: crate::agent::friction::FrictionStats,
+    agent_learned_rules: crate::agent::learned_rules::LearnedRules,
+    /// The lessons the assistants learn and are given as hints (task 0410).
+    agent_lessons: Arc<crate::agent::lessons::Lessons>,
     /// What the person allowed for the file changes of each chat conversation (task 0371).
     chat_grants: crate::agent::agent_host::ConversationGrants,
     /// The MCP servers of the agent and their tools (task 0370).
@@ -262,8 +272,13 @@ pub struct FileManagerService {
     semantic: SemanticService,
     semantic_indexing: Arc<SemanticIndexingService>,
     semantic_ocr: SemanticOcrCoordinator,
-    semantic_components: SemanticComponentService,
+    semantic_components: Arc<SemanticComponentService>,
     semantic_library: SemanticLibraryComposition,
+    photos: Arc<crate::photos::capability::PhotoComposition>,
+    file_changes: Arc<crate::operations::file_changes::FileChangeHub>,
+    photo_data_root: Option<std::path::PathBuf>,
+    /// Fetches face model files (task 0427); `None` means HTTPS.
+    face_model_downloader: Option<Arc<dyn crate::photos::faces::component::FaceModelDownloader>>,
 }
 
 impl FileManagerService {
@@ -335,6 +350,10 @@ impl FileManagerService {
         let agent_ledger = crate::agent::agent_host::ConversationLedger::persisting_in(
             settings_directory.join("agent-checkpoints"),
         );
+        let agent_friction =
+            crate::agent::friction::FrictionStats::in_directory(&settings_directory);
+        let agent_learned_rules =
+            crate::agent::learned_rules::LearnedRules::in_directory(&settings_directory);
         let fresh_install =
             [&workspace_directory, &settings_directory]
                 .into_iter()
@@ -387,7 +406,15 @@ impl FileManagerService {
             &events,
         );
         let registry = &providers.registry;
-        Self {
+        let agent_lessons = Arc::new(crate::agent::lessons::Lessons::new(
+            registry.clone(),
+            settings.clone(),
+            &settings_directory,
+            Some(Arc::new(crate::agent::lessons::OwnedSideModel(
+                llm_profiles.clone(),
+            ))),
+        ));
+        let service = Self {
             runtime,
             fresh_install,
             workspaces: WorkspaceService::new(JsonFileWorkspaceRepository::new(
@@ -408,6 +435,9 @@ impl FileManagerService {
             file_approvals: crate::agent::agent_host::ApprovalBroker::default(),
             agent_processes: crate::agent::agent_host::ProcessTable::default(),
             agent_ledger,
+            agent_friction,
+            agent_learned_rules,
+            agent_lessons,
             chat_grants: crate::agent::agent_host::ConversationGrants::default(),
             mcp: Arc::new(crate::agent::mcp::McpManager::new(credentials.clone())),
             skill_index: Arc::new(fm_agent::SkillIndex::new()),
@@ -479,13 +509,19 @@ impl FileManagerService {
             semantic: semantic.semantic,
             semantic_indexing: semantic.indexing,
             semantic_ocr: semantic.ocr,
-            semantic_components: build::build_semantic_components(runtime),
+            semantic_components: Arc::new(build::build_semantic_components(runtime)),
             semantic_library: SemanticLibraryComposition::new(runtime, settings_directory),
+            photos: Arc::default(),
+            file_changes: operations.file_changes,
+            photo_data_root: None,
+            face_model_downloader: None,
             settings_store,
             settings,
             platform,
             events,
-        }
+        };
+        service.register_photo_follower();
+        service
     }
 
     /// Returns the shared backend event bus used by both host adapters.
@@ -666,6 +702,42 @@ mod tests {
             service.plugin_panel_settings("procyon.svgo"),
             Some(preferences)
         );
+    }
+
+    #[test]
+    fn an_accepted_learned_rule_is_saved_as_a_marked_allow_rule_the_next_call_sees() {
+        use crate::agent::learned_rules::RuleSink;
+        use fm_agent::{Permission, PermissionRule};
+
+        let (_root, service) = service();
+        // The threshold ships at three approvals.
+        assert_eq!(
+            service
+                .get_settings()
+                .agent_permissions
+                .rule_suggestion_threshold,
+            3
+        );
+        let allow = PermissionRule {
+            tool: "exec".to_owned(),
+            pattern: Some("git status*".to_owned()),
+            permission: Permission::Allow,
+        };
+        assert!(service.accept(&allow));
+        // Accepting twice adds nothing; a rule that is not an `allow` is never written.
+        assert!(service.accept(&allow));
+        assert!(!service.accept(&PermissionRule {
+            permission: Permission::Deny,
+            ..allow.clone()
+        }));
+        let saved = service.get_settings().agent_permissions.rules;
+        assert_eq!(saved.len(), 1);
+        assert_eq!(saved[0].pattern.as_deref(), Some("git status*"));
+        assert!(saved[0].learned);
+        // The settings a request reads for its policy include the rule from now on.
+        let rules = service.agent_permissions().rules;
+        assert_eq!(rules.len(), 1);
+        assert!(rules[0].learned);
     }
 
     fn server_with_secret(secret: uuid::Uuid) -> fm_transport_dto::McpServerSettingsDto {
@@ -3331,6 +3403,7 @@ mod tests {
             initial_content: None,
             skip_space_check: false,
             image_metadata_edit: None,
+            photo_write_back: None,
             attribute_change: None,
             split_file: None,
             geo_transform: None,
@@ -3958,6 +4031,7 @@ mod tests {
             initial_content: None,
             skip_space_check: false,
             image_metadata_edit: None,
+            photo_write_back: None,
             attribute_change: None,
             split_file: None,
             geo_transform: None,

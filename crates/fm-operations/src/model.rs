@@ -536,6 +536,8 @@ pub enum OperationKind {
     Undo,
     /// Rewrite the metadata of image files in place (task 0274).
     EditImageMetadata,
+    /// Add missing photo annotations to XMP sidecars or files (task 0428).
+    WriteBackPhotoAnnotations,
     /// Change permissions, ownership or attributes in place (task 0258).
     ChangeAttributes,
     /// Cut a file into numbered parts (task 0257).

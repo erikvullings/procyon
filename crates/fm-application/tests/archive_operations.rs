@@ -46,6 +46,7 @@ async fn run(
                 initial_content: None,
                 skip_space_check: false,
                 image_metadata_edit: None,
+                photo_write_back: None,
                 attribute_change: None,
                 split_file: None,
                 geo_transform: None,
@@ -245,6 +246,7 @@ async fn archive_creation_validates_format_and_compression_options() {
             initial_content: None,
             skip_space_check: false,
             image_metadata_edit: None,
+            photo_write_back: None,
             attribute_change: None,
             split_file: None,
             geo_transform: None,
@@ -280,6 +282,7 @@ async fn archive_creation_validates_format_and_compression_options() {
             initial_content: None,
             skip_space_check: false,
             image_metadata_edit: None,
+            photo_write_back: None,
             attribute_change: None,
             split_file: None,
             geo_transform: None,
@@ -385,4 +388,44 @@ async fn moving_a_zip_entry_to_the_folder_holding_the_zip_extracts_and_removes_i
         fs::read(root.path().join("note.txt")).expect("extracted file"),
         b"note"
     );
+}
+
+#[tokio::test]
+async fn compressed_tar_copy_preserves_existing_file_at_conflict() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("sample.tar.gz");
+    let gzip = flate2::write::GzEncoder::new(
+        fs::File::create(&path).unwrap(),
+        flate2::Compression::fast(),
+    );
+    let mut tar = tar::Builder::new(gzip);
+    for name in ["existing.txt", "fresh.txt"] {
+        let mut header = tar::Header::new_ustar();
+        header.set_mode(0o644);
+        header.set_size(3);
+        tar.append_data(&mut header, name, &b"new"[..]).unwrap();
+    }
+    tar.into_inner().unwrap().finish().unwrap();
+    let output = root.path().join("output");
+    fs::create_dir(&output).unwrap();
+    fs::write(output.join("existing.txt"), b"keep").unwrap();
+    let service = service(&root);
+    let archive = archive_root(&path);
+    let destination = Location::from_native_path(&output).unwrap();
+    let result = run(
+        &service,
+        OperationKindDto::Copy,
+        vec![
+            archive.join("fresh.txt").unwrap(),
+            archive.join("existing.txt").unwrap(),
+        ],
+        Some(destination),
+    )
+    .await;
+    assert_eq!(
+        result.state,
+        OperationStateDto::WaitingForConflictResolution
+    );
+    assert_eq!(fs::read(output.join("fresh.txt")).unwrap(), b"new");
+    assert_eq!(fs::read(output.join("existing.txt")).unwrap(), b"keep");
 }

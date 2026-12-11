@@ -50,6 +50,9 @@ pub struct StartOperationRequestDto {
     /// The edit applied by an `editImageMetadata` operation (task 0274).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub image_metadata_edit: Option<crate::ImageMetadataEditDto>,
+    /// The photos and fields of a `writeBackPhotoAnnotations` operation (task 0428).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub photo_write_back: Option<crate::PhotoWriteBackOperationDto>,
     /// The change applied by a `changeAttributes` operation (task 0258).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attribute_change: Option<crate::ChangeAttributesDto>,
@@ -221,6 +224,8 @@ pub enum OperationKindDto {
     Undo,
     /// Rewrite the metadata of image files in place (task 0274).
     EditImageMetadata,
+    /// Add missing photo annotations to XMP sidecars or files (task 0428).
+    WriteBackPhotoAnnotations,
     /// Change permissions, ownership or attributes in place (task 0258).
     ChangeAttributes,
     /// Cut a file into numbered parts (task 0257).
@@ -438,4 +443,36 @@ pub enum ConflictResolutionDto {
     Overwrite,
     RenameNew,
     CancelOperation,
+}
+
+/// Asks which companion files (a photo's `.xmp` sidecars) would travel with these sources
+/// (`POST /api/v1/operation-companions`), so a confirmation can say "3 photos and 2 sidecars".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OperationCompanionsRequestDto {
+    /// The operation about to start.
+    pub operation_type: OperationKindDto,
+    /// Its sources.
+    pub sources: Vec<LocationDto>,
+}
+
+/// One companion file found for a source.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OperationCompanionDto {
+    /// The companion file.
+    pub location: LocationDto,
+    /// The source it follows.
+    pub primary: LocationDto,
+}
+
+/// The companions an operation would take along. Empty when the setting "Keep sidecars with
+/// their photos" is off or the operation kind has none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct OperationCompanionsResponseDto {
+    /// Sources that have companion rules (photos).
+    pub primary_count: u32,
+    /// The companions, each once.
+    pub companions: Vec<OperationCompanionDto>,
 }

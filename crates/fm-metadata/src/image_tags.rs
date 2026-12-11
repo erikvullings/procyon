@@ -494,7 +494,7 @@ fn find(haystack: &[u8], needle: &[u8], from: usize) -> Option<usize> {
 }
 
 /// Finds the XMP packet by its markers, so it works in every container.
-fn xmp_packet(bytes: &[u8]) -> Option<&[u8]> {
+pub(crate) fn embedded_xmp_packet(bytes: &[u8]) -> Option<&[u8]> {
     let start = find(bytes, b"<x:xmpmeta", 0)?;
     let end_marker = b"</x:xmpmeta>";
     let end = find(bytes, end_marker, start)? + end_marker.len();
@@ -502,7 +502,7 @@ fn xmp_packet(bytes: &[u8]) -> Option<&[u8]> {
 }
 
 fn read_xmp(bytes: &[u8], groups: &mut Vec<ImageTagGroup>) {
-    let Some(packet) = xmp_packet(bytes) else {
+    let Some(packet) = embedded_xmp_packet(bytes) else {
         return;
     };
     let Ok(text) = std::str::from_utf8(packet) else {

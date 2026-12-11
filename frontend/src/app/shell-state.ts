@@ -46,6 +46,8 @@ import type {
 } from '../features/operations/operations-controller';
 import type { PaneRenameRequest } from '../features/panes/pane';
 import type { TabController } from '../features/panes/tab-controller';
+import type { PhotoAnnotationController } from '../features/photos/photo-annotation-controller';
+import type { PhotoWriteBackController } from '../features/photos/photo-write-back-controller';
 import type { PlayerController } from '../features/player/player-controller';
 import { createInitialPlayerState } from '../features/player/player-state';
 import type { PluginPaneState } from '../features/plugins/plugin-panel-host';
@@ -349,6 +351,8 @@ export function createShellState(client: FileManagerClient) {
     imageMapTab: undefined as unknown as { paneId: PaneId; tabId: TabId } | undefined,
     musicDuplicatesController: undefined as unknown as MusicDuplicatesController | undefined,
     linkDoctorController: undefined as unknown as LinkDoctorController | undefined,
+    photoAnnotationController: undefined as unknown as PhotoAnnotationController | undefined,
+    photoWriteBackController: undefined as unknown as PhotoWriteBackController | undefined,
     snapshotController: undefined as unknown as SnapshotController | undefined,
     /** Notes setup and review (task 0337). */
     notesController: undefined as unknown as NotesController | undefined,

@@ -16,6 +16,7 @@ import {
   AGENT_PERMISSION_MODES,
   DEFAULT_AGENT_PERMISSIONS,
   DEFAULT_DOCUMENT_HUB_SETTINGS,
+  DEFAULT_PHOTO_TAG_SETTINGS,
   DEFAULT_PICTURE_INFO_SETTINGS,
   DEFAULT_QUICK_FILTER_MATCH_MODE,
 } from '../../models/settings';
@@ -82,12 +83,21 @@ export function settingsFromDto(settings: SettingsDto): Settings {
     terminalAllowFileWrites: settings.terminalAllowFileWrites ?? true,
     assistantWebAccess: settings.assistantWebAccess ?? true,
     assistantSessionMemory: settings.assistantSessionMemory ?? false,
+    agentFrictionStats: settings.agentFrictionStats ?? true,
+    agentLessons: settings.agentLessons ?? false,
+    agentLessonsAutoActivate: settings.agentLessonsAutoActivate ?? false,
     terminalHideFunctionKeys: settings.terminalHideFunctionKeys ?? true,
     showFunctionKeys: settings.showFunctionKeys ?? true,
     mcpServers: (settings.mcpServers ?? []).map(mcpServerFromDto),
     agentPermissions: agentPermissionsFromDto(settings.agentPermissions),
     pictureInfo: settings.pictureInfo ?? DEFAULT_PICTURE_INFO_SETTINGS,
     documentHub: { ...DEFAULT_DOCUMENT_HUB_SETTINGS, ...settings.documentHub },
+    photoTags: {
+      labels: (settings.photoTags?.labels ?? []).map((label) => ({ ...label })),
+      captionReuseWindowMinutes:
+        settings.photoTags?.captionReuseWindowMinutes ??
+        DEFAULT_PHOTO_TAG_SETTINGS.captionReuseWindowMinutes,
+    },
     map: settings.map ?? DEFAULT_MAP_SETTINGS,
   };
 }
@@ -241,8 +251,11 @@ export function agentPermissionsFromDto(
       tool: rule.tool,
       ...(rule.pattern ? { pattern: rule.pattern } : {}),
       permission: AGENT_PERMISSIONS.includes(rule.permission) ? rule.permission : 'ask',
+      ...(rule.learned === true ? { learned: true } : {}),
     })),
     allowCommands: dto.allowCommands ?? false,
+    ruleSuggestionThreshold:
+      dto.ruleSuggestionThreshold ?? DEFAULT_AGENT_PERMISSIONS.ruleSuggestionThreshold,
   };
 }
 
@@ -259,8 +272,10 @@ export function settingsToDto(settings: Settings): SettingsDto {
         tool: rule.tool,
         ...(rule.pattern ? { pattern: rule.pattern } : {}),
         permission: rule.permission,
+        ...(rule.learned === true ? { learned: true } : {}),
       })),
       allowCommands: settings.agentPermissions.allowCommands,
+      ruleSuggestionThreshold: settings.agentPermissions.ruleSuggestionThreshold,
     },
     fileTemplates: settings.fileTemplates.map((template) => ({ ...template })),
     enabledPlugins: [...settings.enabledPlugins],
@@ -326,6 +341,10 @@ export function settingsToDto(settings: Settings): SettingsDto {
       basePaths: [...settings.documentHub.basePaths],
       excludedFileNames: [...settings.documentHub.excludedFileNames],
       excludedDirectoryNames: [...settings.documentHub.excludedDirectoryNames],
+    },
+    photoTags: {
+      ...settings.photoTags,
+      labels: settings.photoTags.labels.map((label) => ({ ...label })),
     },
     recentLocationsByWorkspace: Object.fromEntries(
       Object.entries(settings.recentLocationsByWorkspace).map(([workspaceId, locations]) => [

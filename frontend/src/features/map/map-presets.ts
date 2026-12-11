@@ -71,6 +71,14 @@ export const MAP_PRESETS: readonly MapPreset[] = [
     19,
   ),
   raster(
+    'osm-en',
+    'OpenStreetMap (English labels)',
+    'Raster, worldwide, labels in the chosen language.',
+    'https://maps.wikimedia.org/osm-intl/{z}/{x}/{y}.png?lang=en',
+    `${OSM_ATTRIBUTION}, tiles © Wikimedia`,
+    19,
+  ),
+  raster(
     'osm-de',
     'OpenStreetMap Germany',
     'Raster, worldwide, local labels.',

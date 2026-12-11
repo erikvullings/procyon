@@ -285,6 +285,8 @@ export interface PaneContentContext {
     /** Adds pasted image files to the next message when the chat endpoint accepts images. */
     pasteImages(key: string, files: Blob[]): void;
     removeImage(key: string, imageId: string): void;
+    /** "Remember this": stores a lesson in the person's own words (task 0410). */
+    remember(words: string, tool?: string): Promise<void>;
   };
   imageSaveFolder?(key: string): { location: Location; name: string } | undefined;
   /** Every folder a save may go to, best first. */
@@ -416,6 +418,9 @@ export interface PaneContentContext {
   openThemePassage(passage: ThemePassage): Promise<void>;
   searchThemeSources(sourceIds: readonly string[], subject: string): void;
   openKnowledgeSource(paneId: PaneId, evidence: KnowledgeEvidence): Promise<void>;
+  openPhoto(paneId: PaneId, location: Location): void;
+  /** Moves photos to the recycle bin through the confirmed delete flow (task 0431). */
+  trashPhotos(locations: readonly Location[]): Promise<unknown>;
   isKnowledgeSourceOpen(evidence: KnowledgeEvidence): boolean;
   closeEditorTab(paneId: PaneId, tabId: TabId): void;
   /** Actions for paths and URLs in the file edited in `paneId` (task 0271). */
@@ -1385,6 +1390,9 @@ export function createPaneContentBuilder(
                   context.chatActions?.removeImage(chat.key, imageId),
                 // The chat's own settings are the AI ones: the role that answers, its endpoint, its consent.
                 onOpenSettings: () => context.openChatSettings?.(),
+                lessonsEnabled: context.state().currentSettings?.agentLessons ?? false,
+                onRemember: (words: string, tool?: string) =>
+                  context.chatActions?.remember(words, tool) ?? Promise.resolve(),
               }),
             }
           : assistant !== undefined
@@ -1508,6 +1516,8 @@ export function createPaneContentBuilder(
                               context.closeKnowledgeSearch(paneId, knowledgeSearch.tabId),
                             onOpenSource: (evidence) =>
                               context.openKnowledgeSource(paneId, evidence),
+                            onOpenPhoto: (location) => context.openPhoto(paneId, location),
+                            onDeletePhotos: (locations) => context.trashPhotos(locations),
                             isSourceOpen: context.isKnowledgeSourceOpen,
                           });
                         }
@@ -1534,6 +1544,8 @@ export function createPaneContentBuilder(
                             openExternalUrl: (url) => void client.openExternalUrl(url),
                             onNewTab: () => context.openNewTab?.(paneId),
                             mapClient: client,
+                            photoClient: client,
+                            onOpenPhoto: (location) => context.openPhoto(paneId, location),
                             windowHost: client.windowHost,
                             ...(videoPosterDataUri === undefined ? {} : { videoPosterDataUri }),
                             quickLookAvailable,

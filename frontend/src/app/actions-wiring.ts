@@ -13,6 +13,11 @@ import {
   SET_UP_NOTES_ACTION_ID,
 } from '../features/notes/notes-actions';
 import {
+  ANNOTATE_PHOTOS_ACTION_ID,
+  CLEAN_UP_SIDECARS_ACTION_ID,
+  WRITE_BACK_PHOTOS_ACTION_ID,
+} from '../features/photos/photo-actions';
+import {
   COMPARE_SNAPSHOT_ACTION_ID,
   FIND_BROKEN_LINKS_ACTION_ID,
   FIND_MUSIC_DUPLICATES_ACTION_ID,
@@ -177,6 +182,30 @@ export function createActionsWiring(shellState: ShellState) {
       {
         id: COMPARE_SNAPSHOT_ACTION_ID,
         title: t('snapshots', 'compareAction'),
+        category: 'tools',
+        defaultShortcuts: [],
+        contextRequirements: {},
+        source: { kind: 'core' as const },
+      },
+      {
+        id: ANNOTATE_PHOTOS_ACTION_ID,
+        title: t('photoAnnotation', 'action'),
+        category: 'tools',
+        defaultShortcuts: [],
+        contextRequirements: {},
+        source: { kind: 'core' as const },
+      },
+      {
+        id: WRITE_BACK_PHOTOS_ACTION_ID,
+        title: t('photoWriteBack', 'action'),
+        category: 'tools',
+        defaultShortcuts: [],
+        contextRequirements: { requiresSelection: true },
+        source: { kind: 'core' as const },
+      },
+      {
+        id: CLEAN_UP_SIDECARS_ACTION_ID,
+        title: t('photoAnnotation', 'orphansAction'),
         category: 'tools',
         defaultShortcuts: [],
         contextRequirements: {},

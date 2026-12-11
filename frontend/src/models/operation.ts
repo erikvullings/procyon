@@ -16,6 +16,7 @@ export type OperationKind =
   | 'delete'
   | 'undo'
   | 'editImageMetadata'
+  | 'writeBackPhotoAnnotations'
   | 'changeAttributes'
   | 'splitFile'
   | 'combineFiles'
@@ -159,4 +160,11 @@ export interface OperationEntryError {
   code?: string;
   /** Interpolation values (names, sizes, counts) for `code`. */
   params?: Readonly<Record<string, string>>;
+}
+
+/** Companion files (a photo's sidecars) that travel with an operation's sources (task 0432). */
+export interface OperationCompanions {
+  /** Sources that have companion rules, shown as "photos". */
+  readonly primaryCount: number;
+  readonly companions: readonly { readonly location: Location; readonly primary: Location }[];
 }

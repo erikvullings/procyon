@@ -47,10 +47,18 @@ pub struct AgentPermissionRule {
     pub pattern: Option<String>,
     /// What it decides.
     pub permission: AgentPermission,
+    /// Whether the person accepted it from an approval prompt rather than writing it (task
+    /// 0409); the permissions list marks such rules so they are easy to review and remove.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub learned: bool,
 }
 
+/// How many approvals of the same kind of call, with no denial between, make the approval prompt
+/// offer a rule (task 0409).
+pub const DEFAULT_RULE_SUGGESTION_THRESHOLD: u32 = 3;
+
 /// The default mode and the rules.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct AgentPermissionSettings {
     /// The mode a new conversation or terminal session starts in.
@@ -60,6 +68,20 @@ pub struct AgentPermissionSettings {
     /// Whether the assistants may run commands themselves (`exec`, task 0392). Off by default:
     /// commands run as the person, without an operating-system sandbox.
     pub allow_commands: bool,
+    /// Approvals of the same kind of call after which a rule is offered; 0 never offers one
+    /// (task 0409).
+    pub rule_suggestion_threshold: u32,
+}
+
+impl Default for AgentPermissionSettings {
+    fn default() -> Self {
+        Self {
+            default_mode: AgentPermissionMode::default(),
+            rules: Vec::new(),
+            allow_commands: false,
+            rule_suggestion_threshold: DEFAULT_RULE_SUGGESTION_THRESHOLD,
+        }
+    }
 }
 
 impl AgentPermissionSettings {
@@ -99,6 +121,7 @@ mod tests {
             tool: tool.to_owned(),
             pattern: pattern.map(str::to_owned),
             permission: AgentPermission::Deny,
+            learned: false,
         }
     }
 
@@ -114,6 +137,7 @@ mod tests {
                 rule(&"x".repeat(MAX_AGENT_PERMISSION_PATTERN_CHARS + 1), None),
             ],
             allow_commands: false,
+            ..AgentPermissionSettings::default()
         };
         settings.sanitize();
         assert_eq!(
@@ -131,6 +155,7 @@ mod tests {
                 .map(|index| rule(&format!("tool{index}"), None))
                 .collect(),
             allow_commands: false,
+            ..AgentPermissionSettings::default()
         };
         settings.sanitize();
         assert_eq!(settings.rules.len(), MAX_AGENT_PERMISSION_RULES);
@@ -144,6 +169,7 @@ mod tests {
             default_mode: AgentPermissionMode::AcceptEdits,
             rules: vec![rule("run_command", Some("rm *"))],
             allow_commands: true,
+            ..AgentPermissionSettings::default()
         })
         .unwrap();
         assert_eq!(
@@ -151,7 +177,8 @@ mod tests {
             serde_json::json!({
                 "defaultMode": "acceptEdits",
                 "rules": [{"tool": "run_command", "pattern": "rm *", "permission": "deny"}],
-                "allowCommands": true
+                "allowCommands": true,
+                "ruleSuggestionThreshold": 3
             })
         );
     }

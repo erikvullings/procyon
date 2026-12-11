@@ -75,8 +75,10 @@ mod tests {
                 tool: "edit_file".to_owned(),
                 pattern: Some("*.env".to_owned()),
                 permission: AgentPermission::Deny,
+                learned: false,
             }],
             allow_commands: false,
+            ..Default::default()
         }
     }
 

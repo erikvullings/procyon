@@ -1,6 +1,12 @@
 import type {
   AgentCheckpointDto,
+  AgentFrictionReportDto,
+  AgentLessonDto,
+  AgentLessonSourceDto,
+  AgentLessonStatusDto,
+  AgentLessonsDto,
   AgentRewindReportDto,
+  AgentToolFrictionDto,
   ChatConversationDto,
   ChatConversationSummaryDto,
   ChatFailureDto,
@@ -12,15 +18,23 @@ import type {
   FileApprovalAnswerDto,
   FileApprovalDecisionDto,
   FileApprovalDto,
+  RememberAgentLessonRequestDto,
   RenameChatConversationRequestDto,
   RewindAgentFilesRequestDto,
+  RuleProposalDto,
   TerminalAssistFilesDto,
 } from '../api/generated/models';
 
 /** Saved chat conversations and replies (task 0324). Conversations stay on this machine. */
 export type {
   AgentCheckpointDto as AgentCheckpoint,
+  AgentFrictionReportDto as AgentFrictionReport,
+  AgentLessonDto as AgentLesson,
+  AgentLessonSourceDto as AgentLessonSource,
+  AgentLessonStatusDto as AgentLessonStatus,
+  AgentLessonsDto as AgentLessons,
   AgentRewindReportDto as AgentRewindReport,
+  AgentToolFrictionDto as AgentToolFriction,
   ChatConversationDto as ChatConversation,
   ChatConversationSummaryDto as ChatConversationSummary,
   ChatFailureDto as ChatFailure,
@@ -32,7 +46,9 @@ export type {
   FileApprovalAnswerDto as FileApprovalAnswer,
   FileApprovalDecisionDto as FileApprovalDecision,
   FileApprovalDto as FileApproval,
+  RememberAgentLessonRequestDto as RememberAgentLessonRequest,
   RenameChatConversationRequestDto as RenameChatConversationRequest,
   RewindAgentFilesRequestDto as RewindAgentFilesRequest,
+  RuleProposalDto as RuleProposal,
   TerminalAssistFilesDto as ChatFiles,
 };

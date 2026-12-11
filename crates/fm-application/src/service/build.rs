@@ -287,6 +287,7 @@ pub(super) fn load_settings(settings_store: &SettingsStore, events: &EventBus) -
 pub(super) struct OperationServices {
     pub(super) directories: DirectoryService,
     pub(super) file_tags: Arc<crate::files::file_tags::FileTagStore>,
+    pub(super) file_changes: Arc<crate::operations::file_changes::FileChangeHub>,
     pub(super) operations: Arc<OperationsCoordinator>,
     pub(super) transfer_recovery: crate::operations::transfer_recovery::TransferRecoveryCoordinator,
     pub(super) audit_log_path: PathBuf,
@@ -309,10 +310,12 @@ pub(super) fn build_operations(
     let file_tags = Arc::new(crate::files::file_tags::FileTagStore::load(
         settings_directory,
     ));
+    let file_changes = Arc::new(crate::operations::file_changes::FileChangeHub::default());
     let observer = Arc::new(ApplicationOperationObserver::new(
         history.clone(),
         directories.clone(),
         file_tags.clone(),
+        Arc::clone(&file_changes),
     ));
     let audit_log_path = settings_directory.join("audit.jsonl");
     let force_cross_volume_moves = Arc::new(AtomicBool::new(false));
@@ -322,7 +325,8 @@ pub(super) fn build_operations(
         Arc::clone(settings),
         audit_log_path.clone(),
         Arc::clone(&force_cross_volume_moves),
-    );
+    )
+    .with_file_changes(Arc::clone(&file_changes));
     let transfer_recovery = crate::operations::transfer_recovery::TransferRecoveryCoordinator::new(
         providers.clone(),
         journal.clone(),
@@ -340,6 +344,7 @@ pub(super) fn build_operations(
     OperationServices {
         directories,
         file_tags,
+        file_changes,
         operations,
         transfer_recovery,
         audit_log_path,

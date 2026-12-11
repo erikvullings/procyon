@@ -12,6 +12,29 @@ impl FileManagerService {
         self.operations.start(request, idempotency_key)
     }
 
+    /// The sidecars that would travel with `request.sources` (task 0432), for confirmations.
+    pub async fn operation_companions(
+        &self,
+        request: fm_transport_dto::OperationCompanionsRequestDto,
+    ) -> Result<fm_transport_dto::OperationCompanionsResponseDto, ApplicationError> {
+        let sources: Vec<Location> = request.sources.into_iter().map(Into::into).collect();
+        let resolved = self
+            .operations
+            .preview_companions(request.operation_type, &sources)
+            .await?;
+        Ok(fm_transport_dto::OperationCompanionsResponseDto {
+            primary_count: u32::try_from(resolved.primary_count).unwrap_or(u32::MAX),
+            companions: resolved
+                .companions
+                .into_iter()
+                .map(|companion| fm_transport_dto::OperationCompanionDto {
+                    location: companion.location.into(),
+                    primary: companion.primary.into(),
+                })
+                .collect(),
+        })
+    }
+
     /// Lists transfers the previous process left queued or running, each with what is safe to
     /// do about it (task 0300). Re-checks the providers on every call.
     pub async fn list_interrupted_transfers(&self) -> InterruptedTransfersDto {

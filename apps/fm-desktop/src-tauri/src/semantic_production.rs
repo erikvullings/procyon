@@ -109,6 +109,7 @@ impl ProductionSemanticBundle {
             Arc::clone(&catalog),
             configuration_directory.to_path_buf(),
             data_root.category_path(DataCategory::Zvec),
+            data_root.clone(),
             native_library_directory,
             ManagedOcrLaunch {
                 policy: Arc::clone(&ocr_policy),
@@ -274,6 +275,7 @@ fn managed_worker_resolver(
     catalog: Arc<TrustedCatalog>,
     configuration_directory: PathBuf,
     data_directory: PathBuf,
+    data_root: SemanticDataRoot,
     native_library_directory: PathBuf,
     ocr: ManagedOcrLaunch,
 ) -> fm_semantic_worker::ManagedWorkerResolver {
@@ -372,11 +374,46 @@ fn managed_worker_resolver(
             _ => return Err("active model has an invalid catalog kind".to_owned()),
         };
         Ok(launch
+            .with_face_models(installed_face_models(&data_root))
             .with_ocrmypdf_executable(ocrmypdf_executable)
             .with_ocr_retention_directory(configured_ocr_retention_directory(
                 ocr.policy.as_ref(),
                 &ocr.retention,
             )))
+    })
+}
+
+/// The installed faces pack, if the person turned faces on and it verified: its files and the
+/// SHA-256 pins the worker re-checks before loading (task 0427).
+fn installed_face_models(
+    data_root: &SemanticDataRoot,
+) -> Option<fm_semantic_worker::face_models::InstalledFaceModelSpec> {
+    use fm_semantic_components::{DetectorKind, FacePack, FacesComponent};
+    use fm_semantic_worker::face_models::{
+        FaceDetectorKind, InstalledFaceModelSpec, PinnedModelFile,
+    };
+    let component = FacesComponent::new(data_root);
+    let installed = component.installed_models().ok().flatten()?;
+    let pack = component
+        .packs()
+        .iter()
+        .find(|pack| pack.id == installed.pack)
+        .copied()
+        .unwrap_or(*FacePack::get(installed.pack));
+    Some(InstalledFaceModelSpec {
+        detector_kind: match installed.detector_kind {
+            DetectorKind::YuNet => FaceDetectorKind::YuNet,
+            DetectorKind::Scrfd => FaceDetectorKind::Scrfd,
+        },
+        detector: PinnedModelFile {
+            path: installed.detector,
+            sha256: pack.detector.sha256?.to_owned(),
+        },
+        recogniser: PinnedModelFile {
+            path: installed.recogniser,
+            sha256: pack.recogniser.sha256?.to_owned(),
+        },
+        dimensions: installed.dimensions,
     })
 }
 

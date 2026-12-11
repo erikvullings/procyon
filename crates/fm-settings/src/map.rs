@@ -9,10 +9,11 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use url::Url;
 
-/// Default raster tile template.
-pub const DEFAULT_TILE_TEMPLATE: &str = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+/// Default raster tile template: OpenStreetMap data with English labels, served by Wikimedia.
+pub const DEFAULT_TILE_TEMPLATE: &str =
+    "https://maps.wikimedia.org/osm-intl/{z}/{x}/{y}.png?lang=en";
 /// Attribution the default tiles require.
-pub const DEFAULT_ATTRIBUTION: &str = "\u{a9} OpenStreetMap contributors";
+pub const DEFAULT_ATTRIBUTION: &str = "\u{a9} OpenStreetMap contributors, tiles \u{a9} Wikimedia";
 /// Highest zoom level the default tiles provide.
 pub const DEFAULT_MAX_ZOOM: u8 = 19;
 const MAX_ZOOM_LIMIT: u8 = 24;
@@ -216,7 +217,7 @@ mod tests {
         assert!(settings.validate().is_ok());
         assert_eq!(
             settings.basemap.remote_host().as_deref(),
-            Some("tile.openstreetmap.org")
+            Some("maps.wikimedia.org")
         );
     }
 

@@ -554,9 +554,7 @@ pub(crate) fn tool_call_line(id: Option<&str>, name: &str, arguments: &str) -> O
     if name.is_empty() {
         return None;
     }
-    let arguments = fm_agent::repair_tool_arguments(arguments)
-        .unwrap_or_else(|| Value::String(arguments.to_owned()));
-    Some(fm_agent::tool_call_line(id, name, &arguments))
+    Some(fm_agent::native_tool_call_line(id, name, arguments))
 }
 
 /// A complete Ollama reply's text; one cut off at a token limit is an error here.

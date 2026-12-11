@@ -855,9 +855,14 @@ struct DeveloperWorker {
     #[cfg(feature = "gemma-native")]
     gemma_code: Option<Arc<dyn EmbeddingProvider>>,
     index: Arc<ZvecStorage>,
+    /// Photo vectors (task 0425) and caption text vectors (task 0426); image embedding needs a
+    /// Gemma library with images enabled.
+    photos: Option<Arc<crate::photo_vectors::PhotoVectorService>>,
     manifest: LibraryIndexManifest,
     identity: EmbeddingModelIdentity,
     data_directory: PathBuf,
+    /// The active model's index directory (catalogue, Zvec collections, faces).
+    model_directory: PathBuf,
     description: String,
     ocr: OcrConfigSource,
 }
@@ -1056,10 +1061,26 @@ impl DeveloperWorker {
                 catalog.finish_gemma_media_cleanup(&pending)?;
             }
         }
+        #[cfg(feature = "gemma-native")]
+        let images_enabled = matches!(gemma, Some((_, media)) if media.images);
+        #[cfg(not(feature = "gemma-native"))]
+        let images_enabled = false;
+        // Caption text vectors work on every library; image vectors need Gemma with images.
+        let photos = Some(Arc::new(crate::photo_vectors::PhotoVectorService::new(
+            Arc::new(crate::photo_vectors::PhotoVectorStore::open(
+                catalog.clone(),
+                &crate::photo_vectors::photo_collection_directory(&model_directory),
+                model.identity.dimensions,
+            )?),
+            Arc::clone(&passages),
+            Arc::clone(&queries),
+            images_enabled,
+        )));
         Ok(Self {
             catalog,
             passages,
             queries,
+            photos,
             #[cfg(feature = "gemma-native")]
             gemma_question,
             #[cfg(feature = "gemma-native")]
@@ -1068,6 +1089,7 @@ impl DeveloperWorker {
             manifest,
             identity: model.identity,
             data_directory: data_directory.to_owned(),
+            model_directory,
             description: model.description,
             ocr,
         })
@@ -1182,6 +1204,54 @@ impl DeveloperWorker {
         (ingestion, query)
     }
 
+    /// Serves faces from the installed pack. The ONNX models are verified and loaded on the first
+    /// face request, so a worker with a damaged pack still starts and answers a typed error.
+    fn with_face_models(
+        self,
+        models: Option<&crate::face_models::InstalledFaceModelSpec>,
+    ) -> Result<Self, DeveloperBundleError> {
+        let Some(models) = models else {
+            return Ok(self);
+        };
+        #[cfg(feature = "faces-onnx")]
+        {
+            let name = |path: &Path| {
+                path.file_name()
+                    .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+            };
+            let faces = Arc::new(crate::face_vectors::FaceVectorService::open(
+                &self.model_directory,
+                Arc::new(crate::face_models::LazyFaceEngine::new(models.clone())),
+                format!(
+                    "{}+{}",
+                    name(&models.detector.path),
+                    name(&models.recogniser.path)
+                ),
+            )?);
+            let photos = self
+                .photos
+                .map(|photos| {
+                    Arc::try_unwrap(photos)
+                        .map(|service| Arc::new(service.with_faces(faces)))
+                        .map_err(|_| {
+                            crate::photo_vectors::PhotoVectorError::Invalid(
+                                "the photo service is already shared",
+                            )
+                        })
+                })
+                .transpose()?;
+            Ok(Self { photos, ..self })
+        }
+        #[cfg(not(feature = "faces-onnx"))]
+        {
+            // The host cannot know how this worker was built: start without faces; the faces
+            // requests then answer the typed "faces component is not installed" error.
+            let _ = (models, &self.model_directory);
+            eprintln!("procyon faces: this worker was built without face recognition");
+            Ok(self)
+        }
+    }
+
     fn into_server(self, config: WorkerConfig) -> WorkerServer {
         let knowledge = self.knowledge_backend();
         let themes: Arc<dyn crate::corpus_theme_ipc::WorkerCorpusThemeBackend> =
@@ -1190,12 +1260,17 @@ impl DeveloperWorker {
                 self.identity.clone(),
             ));
         let (ingestion, query) = self.backends();
-        WorkerServer::with_all_backends_and_themes(config, ingestion, query, knowledge, themes)
-            .with_text_embeddings(
-                &self.manifest.embedding_preprocessing,
-                self.queries,
-                self.passages,
-            )
+        let server =
+            WorkerServer::with_all_backends_and_themes(config, ingestion, query, knowledge, themes)
+                .with_text_embeddings(
+                    &self.manifest.embedding_preprocessing,
+                    self.queries,
+                    self.passages,
+                );
+        match self.photos {
+            Some(photos) => server.with_photo_vectors(photos),
+            None => server,
+        }
     }
 }
 
@@ -1299,6 +1374,7 @@ pub async fn run_managed_worker(
     ocrmypdf_executable: Option<&Path>,
     idle_timeout: Duration,
     gemma_backend: GemmaBackendSelection,
+    face_models: Option<&crate::face_models::InstalledFaceModelSpec>,
 ) -> Result<(), ServerError> {
     run_desktop_worker_with_factory(runtime_directory, idle_timeout, |config| {
         #[cfg(feature = "experimental-large-pdf")]
@@ -1370,6 +1446,10 @@ pub async fn run_managed_worker(
             std::fs::rename(temporary, status)?;
             eprintln!("Procyon semantic managed worker: {}", worker.description);
         }
+        let worker = worker.with_face_models(face_models).map_err(|error| {
+            eprintln!("procyon faces: the faces component could not be opened: {error:?}");
+            ServerError::Io(io::Error::other(error))
+        })?;
         Ok(worker.into_server(config))
     })
     .await
@@ -1411,6 +1491,8 @@ enum DeveloperBundleError {
     Embedding(#[from] EmbeddingError),
     #[error("developer Zvec index failed: {0}")]
     Zvec(#[from] ZvecStorageError),
+    #[error("photo vectors failed: {0}")]
+    Photos(#[from] crate::photo_vectors::PhotoVectorError),
 }
 
 #[cfg(test)]

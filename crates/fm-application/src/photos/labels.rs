@@ -1,0 +1,427 @@
+//! The label vocabulary of the zero-shot photo tagger and its scoring (task 0433).
+//!
+//! Everything here is pure: no I/O, no model. The worker returns the cosine similarity of a photo
+//! with each label's text ([`PhotoLabelScores`](fm_knowledge::semantic::PhotoVectorOperation));
+//! this module decides which labels become tags, so thresholds can be tested and tuned offline
+//! (see the measurement harness in `tests/photo_tag_eval.rs`).
+//!
+//! The built-in vocabulary is data (`labels.json`, versioned): labels with a group, a prompt
+//! template per group and a threshold per group, overridable per label. The text that is embedded
+//! stays English; the UI localises the label for display. The person adds labels in Settings;
+//! they use their group's threshold.
+
+use std::sync::OnceLock;
+
+use fm_settings::{PhotoLabelGroup, PhotoLabelSetting};
+use serde::Deserialize;
+use sha2::{Digest, Sha256};
+
+/// Most tags one photo gets, best score first.
+pub const MAX_TAGS_PER_PHOTO: usize = 6;
+
+const BUILTIN: &str = include_str!("labels.json");
+
+/// Template and threshold of a label group.
+#[derive(Debug, Clone, Deserialize)]
+struct GroupRules {
+    template: String,
+    threshold: f32,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct GroupTable {
+    scene: GroupRules,
+    object: GroupRules,
+    event: GroupRules,
+    #[serde(rename = "documentType")]
+    document_type: GroupRules,
+    messaging: GroupRules,
+    screenshot: GroupRules,
+}
+
+impl GroupTable {
+    fn rules(&self, group: PhotoLabelGroup) -> &GroupRules {
+        match group {
+            PhotoLabelGroup::Scene => &self.scene,
+            PhotoLabelGroup::Object => &self.object,
+            PhotoLabelGroup::Event => &self.event,
+            PhotoLabelGroup::DocumentType => &self.document_type,
+            PhotoLabelGroup::Messaging => &self.messaging,
+            PhotoLabelGroup::Screenshot => &self.screenshot,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct RawLabel {
+    text: String,
+    group: PhotoLabelGroup,
+    #[serde(default)]
+    threshold: Option<f32>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+struct RawVocabulary {
+    version: u32,
+    groups: GroupTable,
+    labels: Vec<RawLabel>,
+}
+
+/// One label of the vocabulary.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PhotoLabel {
+    /// The label as stored as a tag; English.
+    pub text: String,
+    /// Its group.
+    pub group: PhotoLabelGroup,
+    /// The lowest similarity that makes it a tag.
+    pub threshold: f32,
+    /// What is embedded for it (the group's template filled in).
+    pub prompt: String,
+    /// Whether the person added it.
+    pub custom: bool,
+}
+
+/// A label that passed its threshold.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScoredLabel {
+    /// The label text.
+    pub text: String,
+    /// Its group.
+    pub group: PhotoLabelGroup,
+    /// Cosine similarity of the photo and the label.
+    pub score: f32,
+}
+
+/// The labels a photo is compared with.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LabelVocabulary {
+    version: u32,
+    labels: Vec<PhotoLabel>,
+    group_thresholds: Vec<(PhotoLabelGroup, f32)>,
+    templates: Vec<(PhotoLabelGroup, String)>,
+}
+
+const GROUPS: [PhotoLabelGroup; 6] = [
+    PhotoLabelGroup::Scene,
+    PhotoLabelGroup::Object,
+    PhotoLabelGroup::Event,
+    PhotoLabelGroup::DocumentType,
+    PhotoLabelGroup::Messaging,
+    PhotoLabelGroup::Screenshot,
+];
+
+fn fill(template: &str, label: &str) -> String {
+    template.replace("{label}", label)
+}
+
+impl LabelVocabulary {
+    fn from_json(json: &str) -> Result<Self, serde_json::Error> {
+        let raw: RawVocabulary = serde_json::from_str(json)?;
+        let labels = raw
+            .labels
+            .into_iter()
+            .map(|label| {
+                let rules = raw.groups.rules(label.group);
+                PhotoLabel {
+                    prompt: fill(&rules.template, &label.text),
+                    threshold: label.threshold.unwrap_or(rules.threshold),
+                    text: label.text,
+                    group: label.group,
+                    custom: false,
+                }
+            })
+            .collect();
+        Ok(Self {
+            version: raw.version,
+            labels,
+            group_thresholds: GROUPS
+                .iter()
+                .map(|group| (*group, raw.groups.rules(*group).threshold))
+                .collect(),
+            templates: GROUPS
+                .iter()
+                .map(|group| (*group, raw.groups.rules(*group).template.clone()))
+                .collect(),
+        })
+    }
+
+    /// The built-in vocabulary (empty if the shipped data were malformed, which a test rules out).
+    #[must_use]
+    pub fn builtin() -> &'static Self {
+        static VOCABULARY: OnceLock<LabelVocabulary> = OnceLock::new();
+        VOCABULARY.get_or_init(|| {
+            Self::from_json(BUILTIN).unwrap_or_else(|error| {
+                tracing::error!(%error, "the built-in photo label vocabulary is malformed");
+                Self {
+                    version: 0,
+                    labels: Vec::new(),
+                    group_thresholds: Vec::new(),
+                    templates: Vec::new(),
+                }
+            })
+        })
+    }
+
+    /// This vocabulary plus the labels the person added. A custom label whose text equals an
+    /// existing one (any case) is ignored; custom labels use their group's threshold.
+    #[must_use]
+    pub fn with_custom(&self, custom: &[PhotoLabelSetting]) -> Self {
+        let mut merged = self.clone();
+        for label in custom {
+            let text = label.text.trim();
+            if text.is_empty()
+                || merged
+                    .labels
+                    .iter()
+                    .any(|known| known.text.eq_ignore_ascii_case(text))
+            {
+                continue;
+            }
+            let template = merged
+                .templates
+                .iter()
+                .find(|(group, _)| *group == label.group)
+                .map_or("{label}", |(_, template)| template.as_str());
+            let threshold = merged
+                .group_thresholds
+                .iter()
+                .find(|(group, _)| *group == label.group)
+                .map_or(1.0, |(_, threshold)| *threshold);
+            merged.labels.push(PhotoLabel {
+                text: text.to_owned(),
+                group: label.group,
+                threshold,
+                prompt: fill(template, text),
+                custom: true,
+            });
+        }
+        merged
+    }
+
+    /// The version of the built-in data.
+    #[must_use]
+    pub const fn version(&self) -> u32 {
+        self.version
+    }
+
+    /// The labels, in the order scores are aligned with.
+    #[must_use]
+    pub fn labels(&self) -> &[PhotoLabel] {
+        &self.labels
+    }
+
+    /// The texts to embed, aligned with [`Self::labels`].
+    #[must_use]
+    pub fn prompts(&self) -> Vec<String> {
+        self.labels
+            .iter()
+            .map(|label| label.prompt.clone())
+            .collect()
+    }
+
+    /// What the vocabulary's output depends on: the version, every prompt, its group and its
+    /// threshold. A stage compares it with the one a photo was tagged under.
+    #[must_use]
+    pub fn fingerprint(&self) -> String {
+        let mut hasher = Sha256::new();
+        hasher.update(self.version.to_be_bytes());
+        for label in &self.labels {
+            hasher.update(label.prompt.as_bytes());
+            hasher.update([0]);
+            hasher.update(label.text.as_bytes());
+            hasher.update([0]);
+            hasher.update(format!("{:?}{}", label.group, label.threshold).as_bytes());
+            hasher.update([1]);
+        }
+        hasher
+            .finalize()
+            .iter()
+            .take(12)
+            .map(|byte| format!("{byte:02x}"))
+            .collect()
+    }
+
+    /// The labels whose score reaches their threshold, best first, at most
+    /// [`MAX_TAGS_PER_PHOTO`]. `scores` is aligned with [`Self::labels`]; a length mismatch gives
+    /// no tags rather than wrong ones.
+    #[must_use]
+    pub fn select_tags(&self, scores: &[f32]) -> Vec<ScoredLabel> {
+        if scores.len() != self.labels.len() {
+            return Vec::new();
+        }
+        let mut passed: Vec<ScoredLabel> = self
+            .labels
+            .iter()
+            .zip(scores)
+            .filter(|(label, score)| score.is_finite() && **score >= label.threshold)
+            .map(|(label, score)| ScoredLabel {
+                text: label.text.clone(),
+                group: label.group,
+                score: *score,
+            })
+            .collect();
+        passed.sort_by(|a, b| {
+            b.score
+                .total_cmp(&a.score)
+                .then_with(|| a.text.cmp(&b.text))
+        });
+        passed.truncate(MAX_TAGS_PER_PHOTO);
+        passed
+    }
+
+    /// The raw scores of the labels of `groups`, whatever their threshold, in label order: what
+    /// the photo source filter (task 0431) reads for "messaging/meme" and "screenshot".
+    #[must_use]
+    pub fn scores_of_groups(&self, scores: &[f32], groups: &[PhotoLabelGroup]) -> Vec<ScoredLabel> {
+        if scores.len() != self.labels.len() {
+            return Vec::new();
+        }
+        self.labels
+            .iter()
+            .zip(scores)
+            .filter(|(label, _)| groups.contains(&label.group))
+            .map(|(label, score)| ScoredLabel {
+                text: label.text.clone(),
+                group: label.group,
+                score: *score,
+            })
+            .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn custom(text: &str, group: PhotoLabelGroup) -> PhotoLabelSetting {
+        PhotoLabelSetting {
+            text: text.to_owned(),
+            group,
+        }
+    }
+
+    #[test]
+    fn the_built_in_vocabulary_is_versioned_grouped_and_conservative() {
+        let vocabulary = LabelVocabulary::builtin();
+
+        assert_eq!(vocabulary.version(), 1);
+        assert!(vocabulary.labels().len() >= 40);
+        for group in GROUPS {
+            assert!(
+                vocabulary.labels().iter().any(|label| label.group == group),
+                "{group:?} has labels"
+            );
+        }
+        assert!(
+            vocabulary
+                .labels()
+                .iter()
+                .all(|label| label.threshold >= 0.3)
+        );
+        let unique: std::collections::BTreeSet<_> = vocabulary
+            .labels()
+            .iter()
+            .map(|label| label.text.to_lowercase())
+            .collect();
+        assert_eq!(unique.len(), vocabulary.labels().len());
+    }
+
+    #[test]
+    fn prompts_fill_the_group_template_in_label_order() {
+        let vocabulary = LabelVocabulary::builtin();
+        let prompts = vocabulary.prompts();
+
+        assert_eq!(prompts.len(), vocabulary.labels().len());
+        let beach = vocabulary
+            .labels()
+            .iter()
+            .position(|label| label.text == "beach")
+            .expect("beach");
+        assert_eq!(prompts[beach], "a photo of beach");
+        let receipt = vocabulary
+            .labels()
+            .iter()
+            .position(|label| label.text == "receipt")
+            .expect("receipt");
+        assert_eq!(prompts[receipt], "a photo of a receipt");
+    }
+
+    #[test]
+    fn only_labels_at_or_above_their_threshold_become_tags_best_first_and_capped() {
+        let vocabulary = LabelVocabulary::builtin();
+        let mut scores = vec![0.0_f32; vocabulary.labels().len()];
+        scores[0] = 0.31;
+        scores[1] = 0.29;
+        scores[2] = 0.5;
+        scores[3] = f32::NAN;
+
+        let tags = vocabulary.select_tags(&scores);
+
+        assert_eq!(
+            tags.iter().map(|tag| tag.text.as_str()).collect::<Vec<_>>(),
+            [
+                vocabulary.labels()[2].text.as_str(),
+                vocabulary.labels()[0].text.as_str()
+            ]
+        );
+        let everything = vec![0.9_f32; vocabulary.labels().len()];
+        assert_eq!(
+            vocabulary.select_tags(&everything).len(),
+            MAX_TAGS_PER_PHOTO
+        );
+        assert!(
+            vocabulary.select_tags(&[0.9]).is_empty(),
+            "misaligned scores give nothing"
+        );
+    }
+
+    #[test]
+    fn custom_labels_use_their_groups_threshold_and_never_duplicate_a_known_label() {
+        let base = LabelVocabulary::builtin();
+        let merged = base.with_custom(&[
+            custom("  my cat Tom ", PhotoLabelGroup::Object),
+            custom("BEACH", PhotoLabelGroup::Scene),
+            custom("", PhotoLabelGroup::Event),
+        ]);
+
+        assert_eq!(merged.labels().len(), base.labels().len() + 1);
+        let added = merged.labels().last().expect("custom label");
+        assert_eq!(added.text, "my cat Tom");
+        assert!(added.custom);
+        assert_eq!(added.prompt, "a photo of my cat Tom");
+        assert!((added.threshold - 0.3).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn the_fingerprint_changes_with_the_vocabulary_and_nothing_else() {
+        let base = LabelVocabulary::builtin();
+        let same = base.with_custom(&[]);
+        let more = base.with_custom(&[custom("my cat", PhotoLabelGroup::Object)]);
+
+        assert_eq!(base.fingerprint(), same.fingerprint());
+        assert_ne!(base.fingerprint(), more.fingerprint());
+    }
+
+    #[test]
+    fn group_scores_expose_the_raw_values_for_the_photo_source_filter() {
+        let vocabulary = LabelVocabulary::builtin();
+        let scores = vec![0.1_f32; vocabulary.labels().len()];
+
+        let rows = vocabulary.scores_of_groups(
+            &scores,
+            &[PhotoLabelGroup::Messaging, PhotoLabelGroup::Screenshot],
+        );
+
+        assert!(!rows.is_empty());
+        assert!(rows.iter().all(|row| matches!(
+            row.group,
+            PhotoLabelGroup::Messaging | PhotoLabelGroup::Screenshot
+        )));
+        assert!(rows.iter().any(|row| row.text == "meme with text"));
+        assert!(
+            rows.iter().any(|row| row.score < 0.3),
+            "below threshold still reported"
+        );
+    }
+}

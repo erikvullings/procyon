@@ -331,6 +331,155 @@ pub struct SemanticProgressEvent {
     pub phase: String,
 }
 
+/// One photo-vector operation (task 0425). Photos are identified by opaque ids only: the worker
+/// never receives a path or a name.
+#[derive(Debug, Clone, PartialEq)]
+pub enum PhotoVectorOperation {
+    /// Embeds one reduced image and stores its vector, replacing an earlier one.
+    Embed {
+        /// Opaque photo id.
+        photo_id: String,
+        /// Media type of `content` (`image/jpeg`, `image/png` or `image/webp`).
+        media_type: String,
+        /// Bounded reduced-image bytes.
+        content: Vec<u8>,
+        /// Source modification time in Unix milliseconds.
+        modified_at_ms: i64,
+    },
+    /// Embeds a photo's caption text with the library's own text model and stores it, replacing
+    /// an earlier one. Works on every library; hosts keep these in a scope of their own.
+    EmbedText {
+        /// Opaque photo id.
+        photo_id: String,
+        /// Description, keywords and names as one text.
+        text: String,
+    },
+    /// Deletes vectors; unknown ids are ignored.
+    Delete {
+        /// Opaque photo ids.
+        photo_ids: Vec<String>,
+    },
+    /// Embeds `query` into the shared text/image space and returns the nearest photos.
+    Search {
+        /// Query text.
+        query: String,
+        /// Most hits wanted.
+        maximum_results: u32,
+    },
+    /// The photos nearest to a stored photo, without the photo itself (task 0433).
+    Neighbours {
+        /// Opaque id of a photo whose vector is stored.
+        photo_id: String,
+        /// Most hits wanted.
+        maximum_results: u32,
+    },
+    /// Scores stored photos against label texts: the cosine similarity of each photo vector
+    /// with each label embedded as text (task 0433). The labels' vectors are computed once per
+    /// model by the worker.
+    LabelScores {
+        /// Opaque photo ids (at most 64).
+        photo_ids: Vec<String>,
+        /// Label texts; the answer is aligned with this list.
+        labels: Vec<String>,
+    },
+    /// Detects and embeds the faces of one reduced image and stores the face vectors under
+    /// `<photo_id>-f<n>` in the faces collection (task 0427). Needs the faces component.
+    FaceDetect {
+        /// Opaque photo id.
+        photo_id: String,
+        /// Bounded reduced-image bytes.
+        content: Vec<u8>,
+        /// Faces an earlier run stored under this photo id.
+        previous_faces: u32,
+    },
+    /// The faces nearest to a stored face, without the face itself (task 0427).
+    FaceNeighbours {
+        /// Opaque face id.
+        face_id: String,
+        /// Most hits wanted.
+        maximum_results: u32,
+    },
+    /// Deletes face vectors by opaque face id; unknown ids are ignored (task 0427).
+    FaceDelete {
+        /// Opaque face ids.
+        face_ids: Vec<String>,
+    },
+    /// Reports what the worker can do and what it stores.
+    Status,
+}
+
+/// A face found in a photo: its opaque id and box, normalised to the image (task 0427).
+#[derive(Debug, Clone, PartialEq)]
+pub struct DetectedFaceBox {
+    /// Opaque face id.
+    pub face_id: String,
+    /// Left edge, 0..=1.
+    pub x: f32,
+    /// Top edge, 0..=1.
+    pub y: f32,
+    /// Width, 0..=1.
+    pub width: f32,
+    /// Height, 0..=1.
+    pub height: f32,
+    /// Detector confidence.
+    pub score: f32,
+}
+
+/// One photo's similarity to each label of a [`PhotoVectorOperation::LabelScores`] request.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PhotoLabelScoreRow {
+    /// Opaque photo id.
+    pub photo_id: String,
+    /// Cosine similarity per label, in the request's order.
+    pub scores: Vec<f32>,
+}
+
+/// One photo found by a text query.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PhotoVectorHit {
+    /// Opaque photo id.
+    pub photo_id: String,
+    /// Cosine similarity.
+    pub score: f64,
+}
+
+/// What the worker stores for photos.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PhotoVectorStatus {
+    /// Identity of the embedding model of the stored vectors.
+    pub model: String,
+    /// Vector dimensions.
+    pub dimensions: u32,
+    /// Vectors stored in the scope.
+    pub stored: u64,
+    /// Schema version of the photos collection (separate from the document collection's).
+    pub collection_schema_version: u32,
+    /// Whether the library embeds images (text vectors work on every library).
+    pub images: bool,
+    /// Whether the worker has the faces component loaded (task 0427).
+    pub faces: bool,
+}
+
+/// The result of a [`PhotoVectorOperation`].
+#[derive(Debug, Clone, PartialEq)]
+pub enum PhotoVectorOutcome {
+    /// The vector is stored.
+    Embedded,
+    /// Vectors removed.
+    Deleted {
+        /// How many of the ids were stored.
+        removed: u32,
+    },
+    /// Nearest photos, best first.
+    Hits(Vec<PhotoVectorHit>),
+    /// Label scores per photo that has a stored vector.
+    LabelScores(Vec<PhotoLabelScoreRow>),
+    /// Faces found in one image (task 0427).
+    Faces(Vec<DetectedFaceBox>),
+    /// Worker status.
+    Status(PhotoVectorStatus),
+}
+
 /// Provider-neutral semantic operations available to application hosts.
 #[async_trait]
 pub trait SemanticCapability: Send + Sync {
@@ -341,6 +490,17 @@ pub trait SemanticCapability: Send + Sync {
         _query: bool,
         _expected_model: &str,
     ) -> Result<(String, Vec<Vec<f32>>), SemanticError> {
+        Err(SemanticError::Unavailable)
+    }
+
+    /// Runs one photo-vector operation. Only a library whose model embeds images (an
+    /// EmbeddingGemma 2 library with images enabled) provides it; every other capability
+    /// reports [`SemanticError::Unavailable`].
+    async fn photo_vectors(
+        &self,
+        _scope: &SemanticScope,
+        _operation: PhotoVectorOperation,
+    ) -> Result<PhotoVectorOutcome, SemanticError> {
         Err(SemanticError::Unavailable)
     }
 
@@ -499,10 +659,52 @@ struct FakeDocument {
 /// Deterministic in-memory semantic capability for mock mode and tests.
 #[derive(Default)]
 pub struct FakeSemanticCapability {
+    photos: Mutex<FakePhotos>,
     documents: Mutex<BTreeMap<(SemanticScope, DocumentId), FakeDocument>>,
     jobs: Mutex<BTreeMap<(SemanticScope, SemanticJobId), SemanticIngestionJob>>,
     next_job_id: AtomicU64,
     draining: AtomicBool,
+}
+
+/// Turns "image" bytes into a label whose words the fake embeds like query text.
+pub type FakePhotoLabeler = Arc<dyn Fn(&[u8]) -> String + Send + Sync>;
+
+#[derive(Default)]
+struct FakePhotos {
+    /// `Some` once photo vectors are enabled: the fake then behaves like a Gemma library.
+    labeler: Option<FakePhotoLabeler>,
+    vectors: BTreeMap<(SemanticScope, String), Vec<f32>>,
+    embed_calls: u64,
+    text_embed_calls: u64,
+}
+
+/// Words the fake embedding space distinguishes.
+const FAKE_VOCABULARY: [&str; 8] = ["red", "green", "blue", "grey", "cat", "dog", "beach", "car"];
+
+/// Deterministic shared text/image embedding of the fake: a bag of vocabulary words, plus one
+/// "other" dimension that is set when the text holds none of them, so unrelated texts are not
+/// close to each other.
+fn fake_embedding(text: &str) -> Vec<f32> {
+    let lowered = text.to_lowercase();
+    let present: Vec<bool> = FAKE_VOCABULARY
+        .iter()
+        .map(|word| lowered.contains(word))
+        .collect();
+    let any = present.iter().any(|found| *found);
+    let mut vector: Vec<f32> = present
+        .iter()
+        .map(|found| if *found { 1.0 } else { 0.01 })
+        .collect();
+    vector.push(if any { 0.01 } else { 1.0 });
+    let norm = vector.iter().map(|value| value * value).sum::<f32>().sqrt();
+    for value in &mut vector {
+        *value /= norm;
+    }
+    vector
+}
+
+fn fake_cosine(a: &[f32], b: &[f32]) -> f32 {
+    a.iter().zip(b).map(|(x, y)| x * y).sum()
 }
 
 impl FakeSemanticCapability {
@@ -511,10 +713,187 @@ impl FakeSemanticCapability {
     pub fn new() -> Self {
         Self::default()
     }
+
+    /// Makes the fake behave like a Gemma library with images: `labeler` describes an image in
+    /// words, which the fake embeds into the same space as query text. Without this the fake
+    /// reports photo vectors as unavailable, like an E5 library.
+    #[must_use]
+    pub fn with_photo_vectors(self, labeler: FakePhotoLabeler) -> Self {
+        self.photos
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .labeler = Some(labeler);
+        self
+    }
+
+    /// How many images were embedded (not counting replaced duplicates' deletion).
+    #[must_use]
+    pub fn photo_embed_calls(&self) -> u64 {
+        self.photos
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .embed_calls
+    }
+
+    /// How many caption texts were embedded.
+    #[must_use]
+    pub fn photo_text_embed_calls(&self) -> u64 {
+        self.photos
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .text_embed_calls
+    }
+
+    /// Photo ids stored in `scope`, sorted.
+    #[must_use]
+    pub fn stored_photo_ids(&self, scope: &SemanticScope) -> Vec<String> {
+        self.photos
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .vectors
+            .keys()
+            .filter(|(stored_scope, _)| stored_scope == scope)
+            .map(|(_, id)| id.clone())
+            .collect()
+    }
 }
 
 #[async_trait]
 impl SemanticCapability for FakeSemanticCapability {
+    async fn photo_vectors(
+        &self,
+        scope: &SemanticScope,
+        operation: PhotoVectorOperation,
+    ) -> Result<PhotoVectorOutcome, SemanticError> {
+        let mut photos = self
+            .photos
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let labeler = photos.labeler.clone();
+        match operation {
+            PhotoVectorOperation::Embed {
+                photo_id, content, ..
+            } => {
+                let Some(labeler) = labeler else {
+                    return Err(SemanticError::Unavailable);
+                };
+                photos.embed_calls += 1;
+                photos.vectors.insert(
+                    (scope.clone(), photo_id),
+                    fake_embedding(&labeler(&content)),
+                );
+                Ok(PhotoVectorOutcome::Embedded)
+            }
+            PhotoVectorOperation::EmbedText { photo_id, text } => {
+                photos.text_embed_calls += 1;
+                photos
+                    .vectors
+                    .insert((scope.clone(), photo_id), fake_embedding(&text));
+                Ok(PhotoVectorOutcome::Embedded)
+            }
+            PhotoVectorOperation::Delete { photo_ids } => {
+                let removed = photo_ids
+                    .into_iter()
+                    .filter(|id| {
+                        photos
+                            .vectors
+                            .remove(&(scope.clone(), id.clone()))
+                            .is_some()
+                    })
+                    .count();
+                Ok(PhotoVectorOutcome::Deleted {
+                    removed: u32::try_from(removed).unwrap_or(u32::MAX),
+                })
+            }
+            PhotoVectorOperation::Search {
+                query,
+                maximum_results,
+            } => {
+                let needle = fake_embedding(&query);
+                let mut hits: Vec<PhotoVectorHit> = photos
+                    .vectors
+                    .iter()
+                    .filter(|((stored_scope, _), _)| stored_scope == scope)
+                    .map(|((_, id), vector)| PhotoVectorHit {
+                        photo_id: id.clone(),
+                        score: f64::from(
+                            vector.iter().zip(&needle).map(|(a, b)| a * b).sum::<f32>(),
+                        ),
+                    })
+                    .collect();
+                hits.sort_by(|a, b| {
+                    b.score
+                        .total_cmp(&a.score)
+                        .then_with(|| a.photo_id.cmp(&b.photo_id))
+                });
+                hits.truncate(usize::try_from(maximum_results).unwrap_or(usize::MAX));
+                Ok(PhotoVectorOutcome::Hits(hits))
+            }
+            PhotoVectorOperation::Neighbours {
+                photo_id,
+                maximum_results,
+            } => {
+                let Some(source) = photos.vectors.get(&(scope.clone(), photo_id.clone())) else {
+                    return Ok(PhotoVectorOutcome::Hits(Vec::new()));
+                };
+                let mut hits: Vec<PhotoVectorHit> = photos
+                    .vectors
+                    .iter()
+                    .filter(|((stored_scope, id), _)| stored_scope == scope && *id != photo_id)
+                    .map(|((_, id), vector)| PhotoVectorHit {
+                        photo_id: id.clone(),
+                        score: f64::from(fake_cosine(vector, source)),
+                    })
+                    .collect();
+                hits.sort_by(|a, b| {
+                    b.score
+                        .total_cmp(&a.score)
+                        .then_with(|| a.photo_id.cmp(&b.photo_id))
+                });
+                hits.truncate(usize::try_from(maximum_results).unwrap_or(usize::MAX));
+                Ok(PhotoVectorOutcome::Hits(hits))
+            }
+            PhotoVectorOperation::LabelScores { photo_ids, labels } => {
+                if labels.is_empty() {
+                    return Err(SemanticError::InvalidRequest(
+                        "labels out of range".to_owned(),
+                    ));
+                }
+                let label_vectors: Vec<Vec<f32>> =
+                    labels.iter().map(|label| fake_embedding(label)).collect();
+                let rows = photo_ids
+                    .into_iter()
+                    .filter_map(|id| {
+                        let vector = photos.vectors.get(&(scope.clone(), id.clone()))?;
+                        Some(PhotoLabelScoreRow {
+                            photo_id: id,
+                            scores: label_vectors
+                                .iter()
+                                .map(|label| fake_cosine(vector, label))
+                                .collect(),
+                        })
+                    })
+                    .collect();
+                Ok(PhotoVectorOutcome::LabelScores(rows))
+            }
+            PhotoVectorOperation::FaceDetect { .. }
+            | PhotoVectorOperation::FaceNeighbours { .. }
+            | PhotoVectorOperation::FaceDelete { .. } => Err(SemanticError::Unavailable),
+            PhotoVectorOperation::Status => Ok(PhotoVectorOutcome::Status(PhotoVectorStatus {
+                model: "fake-gemma".to_owned(),
+                dimensions: u32::try_from(FAKE_VOCABULARY.len() + 1).unwrap_or(u32::MAX),
+                stored: photos
+                    .vectors
+                    .keys()
+                    .filter(|(stored_scope, _)| stored_scope == scope)
+                    .count() as u64,
+                collection_schema_version: 1,
+                images: labeler.is_some(),
+                faces: false,
+            })),
+        }
+    }
+
     async fn health(&self) -> Result<SemanticHealth, SemanticError> {
         if self.draining.load(Ordering::Relaxed) {
             Ok(SemanticHealth::Draining)
@@ -806,6 +1185,139 @@ impl IpcSemanticCapability {
 
 #[async_trait]
 impl SemanticCapability for IpcSemanticCapability {
+    async fn photo_vectors(
+        &self,
+        scope: &SemanticScope,
+        operation: PhotoVectorOperation,
+    ) -> Result<PhotoVectorOutcome, SemanticError> {
+        use fm_semantic_protocol::v1::photo_vector_request::Operation;
+        use fm_semantic_protocol::v1::photo_vector_response::Result as Outcome;
+        let operation = match operation {
+            PhotoVectorOperation::Embed {
+                photo_id,
+                media_type,
+                content,
+                modified_at_ms,
+            } => Operation::Embed(fm_semantic_protocol::v1::PhotoEmbed {
+                photo_id,
+                media_type,
+                content,
+                modified_at_ms,
+            }),
+            PhotoVectorOperation::EmbedText { photo_id, text } => {
+                Operation::TextEmbed(fm_semantic_protocol::v1::PhotoTextEmbed { photo_id, text })
+            }
+            PhotoVectorOperation::Delete { photo_ids } => {
+                Operation::Delete(fm_semantic_protocol::v1::PhotoDelete { photo_ids })
+            }
+            PhotoVectorOperation::Search {
+                query,
+                maximum_results,
+            } => Operation::Search(fm_semantic_protocol::v1::PhotoSearch {
+                query,
+                maximum_results,
+            }),
+            PhotoVectorOperation::Neighbours {
+                photo_id,
+                maximum_results,
+            } => Operation::Neighbours(fm_semantic_protocol::v1::PhotoNeighbours {
+                photo_id,
+                maximum_results,
+            }),
+            PhotoVectorOperation::LabelScores { photo_ids, labels } => {
+                Operation::LabelScores(fm_semantic_protocol::v1::PhotoLabelScores {
+                    photo_ids,
+                    labels,
+                })
+            }
+            PhotoVectorOperation::FaceDetect {
+                photo_id,
+                content,
+                previous_faces,
+            } => Operation::FaceDetect(fm_semantic_protocol::v1::FaceDetect {
+                photo_id,
+                media_type: "image/jpeg".to_owned(),
+                content,
+                previous_faces,
+            }),
+            PhotoVectorOperation::FaceNeighbours {
+                face_id,
+                maximum_results,
+            } => Operation::FaceNeighbours(fm_semantic_protocol::v1::FaceNeighbours {
+                face_id,
+                maximum_results,
+            }),
+            PhotoVectorOperation::FaceDelete { face_ids } => {
+                Operation::FaceDelete(fm_semantic_protocol::v1::FaceDelete { face_ids })
+            }
+            PhotoVectorOperation::Status => {
+                Operation::Status(fm_semantic_protocol::v1::PhotoStatusQuery {})
+            }
+        };
+        let client = self.worker_client().await?;
+        let outcome = self
+            .adapt_result(
+                client
+                    .photo_vectors(
+                        fm_semantic_worker::IngestionScope::new(
+                            scope.tenant_id.as_str(),
+                            scope.library_id.as_str(),
+                        ),
+                        operation,
+                    )
+                    .await,
+            )
+            .await?;
+        Ok(match outcome {
+            Outcome::Embedded(_) => PhotoVectorOutcome::Embedded,
+            Outcome::Deleted(deleted) => PhotoVectorOutcome::Deleted {
+                removed: deleted.removed,
+            },
+            Outcome::Results(results) => PhotoVectorOutcome::Hits(
+                results
+                    .hits
+                    .into_iter()
+                    .map(|hit| PhotoVectorHit {
+                        photo_id: hit.photo_id,
+                        score: hit.score,
+                    })
+                    .collect(),
+            ),
+            Outcome::LabelScores(results) => PhotoVectorOutcome::LabelScores(
+                results
+                    .rows
+                    .into_iter()
+                    .map(|row| PhotoLabelScoreRow {
+                        photo_id: row.photo_id,
+                        scores: row.scores,
+                    })
+                    .collect(),
+            ),
+            Outcome::Status(status) => PhotoVectorOutcome::Status(PhotoVectorStatus {
+                model: status.model,
+                dimensions: status.dimensions,
+                stored: status.stored,
+                collection_schema_version: status.collection_schema_version,
+                images: status.images,
+                faces: status.faces,
+            }),
+            Outcome::FaceDetections(detections) => PhotoVectorOutcome::Faces(
+                detections
+                    .faces
+                    .into_iter()
+                    .map(|face| DetectedFaceBox {
+                        face_id: face.face_id,
+                        x: face.x,
+                        y: face.y,
+                        width: face.width,
+                        height: face.height,
+                        score: face.score,
+                    })
+                    .collect(),
+            ),
+        })
+    }
+
     async fn text_embeddings(
         &self,
         inputs: &[String],
@@ -1140,6 +1652,20 @@ impl SemanticService {
             .text_embeddings(inputs, query, expected_model)
             .await?
             .1)
+    }
+
+    /// Runs one photo-vector operation in `scope` (see [`PhotoVectorOperation`]).
+    ///
+    /// # Errors
+    ///
+    /// [`SemanticError::Unavailable`] when the library cannot embed images (E5, or Gemma
+    /// without image embeddings), otherwise the worker's typed failure.
+    pub async fn photo_vectors(
+        &self,
+        scope: &SemanticScope,
+        operation: PhotoVectorOperation,
+    ) -> Result<PhotoVectorOutcome, SemanticError> {
+        self.capability.photo_vectors(scope, operation).await
     }
 
     /// Reports the worker's health, starting it when it is not running.

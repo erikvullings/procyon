@@ -28,6 +28,7 @@ async fn cancelling_after_the_private_partial_exists_discards_it_and_reports_can
     let executor = Arc::new(CopyExecutor {
         check_capacity: true,
         skip_space_check: false,
+        archive_reader: None,
         space_note: Arc::new(Mutex::new(None)),
         resume_hints: Arc::default(),
         source_provider,

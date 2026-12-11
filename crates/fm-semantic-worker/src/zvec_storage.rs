@@ -631,6 +631,15 @@ impl ZvecStorage {
             .collect()
     }
 
+    /// Number of stored documents.
+    ///
+    /// # Errors
+    ///
+    /// Returns a typed SDK error.
+    pub fn document_count(&self) -> Result<u64, ZvecStorageError> {
+        Ok(self.collection.stats()?.doc_count)
+    }
+
     /// Flushes the current WAL/segments to durable storage.
     ///
     /// # Errors

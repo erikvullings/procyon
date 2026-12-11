@@ -19,7 +19,8 @@ mod sync_profile;
 
 pub use agent_permissions::{
     AgentPermission, AgentPermissionMode, AgentPermissionRule, AgentPermissionSettings,
-    MAX_AGENT_PERMISSION_PATTERN_CHARS, MAX_AGENT_PERMISSION_RULES,
+    DEFAULT_RULE_SUGGESTION_THRESHOLD, MAX_AGENT_PERMISSION_PATTERN_CHARS,
+    MAX_AGENT_PERMISSION_RULES,
 };
 pub use map::{
     DEFAULT_ATTRIBUTION, DEFAULT_MAX_ZOOM, DEFAULT_TILE_TEMPLATE, MapBasemap, MapSettings,
@@ -860,6 +861,89 @@ impl DocumentHubSettings {
     }
 }
 
+/// What a photo label of the zero-shot tagger is about (task 0433).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PhotoLabelGroup {
+    /// Where or what kind of place: beach, forest, kitchen.
+    Scene,
+    /// Something in the photo: dog, car, cake.
+    Object,
+    /// What happened: birthday, wedding, concert.
+    Event,
+    /// A kind of document: receipt, whiteboard, passport.
+    DocumentType,
+    /// Memes and picture messages that arrive through messengers.
+    Messaging,
+    /// Screenshots of a phone or computer screen.
+    Screenshot,
+}
+
+/// A label the person added to the vocabulary of the photo tagger (task 0433).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoLabelSetting {
+    /// The label as it is embedded and stored as a tag (English works best).
+    pub text: String,
+    /// The group whose threshold applies.
+    pub group: PhotoLabelGroup,
+}
+
+/// Longest label the person can add, in characters.
+pub const MAX_PHOTO_LABEL_CHARS: usize = 64;
+/// Most labels the person can add.
+pub const MAX_PHOTO_LABELS: usize = 128;
+/// Default time window of caption reuse between near-duplicate photos, in minutes.
+pub const DEFAULT_CAPTION_REUSE_WINDOW_MINUTES: u32 = 60;
+/// Longest caption reuse window the settings keep, in minutes (a week).
+pub const MAX_CAPTION_REUSE_WINDOW_MINUTES: u32 = 7 * 24 * 60;
+
+/// Photo tags and caption reuse from the photo embeddings (task 0433).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PhotoTagSettings {
+    /// Labels the person added to the built-in vocabulary.
+    pub labels: Vec<PhotoLabelSetting>,
+    /// How close in time two photos must be for one to reuse the other's caption, in minutes;
+    /// 0 switches caption reuse off.
+    pub caption_reuse_window_minutes: u32,
+}
+
+impl Default for PhotoTagSettings {
+    fn default() -> Self {
+        Self {
+            labels: Vec::new(),
+            caption_reuse_window_minutes: DEFAULT_CAPTION_REUSE_WINDOW_MINUTES,
+        }
+    }
+}
+
+impl PhotoTagSettings {
+    /// Trims labels, drops empty, too long and duplicate ones (case-insensitive), bounds their
+    /// number and the reuse window.
+    fn sanitize(&mut self) {
+        let mut seen = std::collections::BTreeSet::new();
+        self.labels = self
+            .labels
+            .iter()
+            .filter_map(|label| {
+                let text = label.text.split_whitespace().collect::<Vec<_>>().join(" ");
+                (!text.is_empty() && text.chars().count() <= MAX_PHOTO_LABEL_CHARS).then_some(
+                    PhotoLabelSetting {
+                        text,
+                        group: label.group,
+                    },
+                )
+            })
+            .filter(|label| seen.insert(label.text.to_lowercase()))
+            .take(MAX_PHOTO_LABELS)
+            .collect();
+        self.caption_reuse_window_minutes = self
+            .caption_reuse_window_minutes
+            .min(MAX_CAPTION_REUSE_WINDOW_MINUTES);
+    }
+}
+
 /// Versioned, application-wide settings. Live workspace content is excluded.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -887,6 +971,9 @@ pub struct Settings {
     pub confirm_permanent_delete: bool,
     /// Whether routine copy, move, and Trash operations require confirmation.
     pub confirm_file_operations: bool,
+    /// Whether delete, move, rename and copy of a photo take its sidecars (`photo.jpg.xmp`,
+    /// `photo.xmp`) along, in the same operation (task 0432).
+    pub keep_sidecars_with_photos: bool,
     /// Default operation conflict policy.
     pub default_conflict_policy: ConflictPolicy,
     /// Maximum concurrent operations.
@@ -978,6 +1065,17 @@ pub struct Settings {
     /// Whether summaries of assistant sessions are kept as notes in `sessions/` of the notes
     /// folder, where `search_notes` finds them (task 0358). Off by default.
     pub assistant_session_memory: bool,
+    /// Whether the assistants count how their tool calls go (task 0408): per tool and model
+    /// profile, names and counts only, kept for 30 days in app data. On by default, since nothing
+    /// leaves the device and no content is recorded.
+    pub agent_friction_stats: bool,
+    /// Whether the assistants learn lessons from tool calls that failed and were then done right,
+    /// and from "Remember this", as notes in `lessons/` of the notes folder, and hand the active
+    /// ones back to the model as hints (task 0410). Off by default.
+    pub agent_lessons: bool,
+    /// Whether lessons learned from recoveries start `active` instead of `proposed` (task 0410).
+    /// Off by default; lessons from the person always start active.
+    pub agent_lessons_auto_activate: bool,
     /// Whether the function-key bar is hidden while the terminal is open.
     pub terminal_hide_function_keys: bool,
     /// Whether the function-key bar (F1-F8) is shown at all.
@@ -990,6 +1088,8 @@ pub struct Settings {
     pub mcp_servers: Vec<McpServerSettings>,
     /// What the assistants may do without asking (task 0391).
     pub agent_permissions: AgentPermissionSettings,
+    /// Photo tags and caption reuse (task 0433).
+    pub photo_tags: PhotoTagSettings,
 }
 
 impl Settings {
@@ -1050,6 +1150,7 @@ impl Default for Settings {
             compact_toolbar: true,
             confirm_permanent_delete: true,
             confirm_file_operations: true,
+            keep_sidecars_with_photos: true,
             default_conflict_policy: ConflictPolicy::Ask,
             operation_concurrency: 2,
             default_pane_layout: DefaultPaneLayout::Dual,
@@ -1093,11 +1194,15 @@ impl Default for Settings {
             terminal_allow_file_writes: true,
             assistant_web_access: true,
             assistant_session_memory: false,
+            agent_friction_stats: true,
+            agent_lessons: false,
+            agent_lessons_auto_activate: false,
             terminal_hide_function_keys: true,
             show_function_keys: true,
             picture_info: PictureInfoSettings::default(),
             mcp_servers: Vec::new(),
             document_hub: DocumentHubSettings::default(),
+            photo_tags: PhotoTagSettings::default(),
             agent_permissions: AgentPermissionSettings::default(),
         }
     }
@@ -1191,6 +1296,7 @@ impl SettingsStore {
                 mcp::sanitize_mcp_servers(&mut settings.mcp_servers);
                 settings.agent_permissions.sanitize();
                 settings.document_hub.sanitize();
+                settings.photo_tags.sanitize();
                 sync_profile::sanitize_sync_profiles(&mut settings.sync_profiles);
                 Ok(LoadOutcome {
                     settings,
@@ -1250,6 +1356,7 @@ impl SettingsStore {
         mcp::sanitize_mcp_servers(&mut current.mcp_servers);
         current.agent_permissions.sanitize();
         current.document_hub.sanitize();
+        current.photo_tags.sanitize();
         sync_profile::sanitize_sync_profiles(&mut current.sync_profiles);
         let bytes = serde_json::to_vec_pretty(&current)?;
         atomic_write(&self.directory, SETTINGS_FILE_NAME, &bytes)?;
@@ -2375,6 +2482,53 @@ mod tests {
         assert_eq!(settings.schema_version, CURRENT_SCHEMA_VERSION);
         assert!(settings.check_for_updates_automatically);
         assert!(!settings.check_for_beta_updates);
+    }
+
+    #[test]
+    fn settings_written_before_sidecar_following_keep_sidecars_with_their_photos() {
+        let settings = migrate(br#"{"schemaVersion":6,"theme":"dark"}"#).expect("migrate");
+        assert!(settings.keep_sidecars_with_photos);
+        let off = migrate(br#"{"schemaVersion":6,"keepSidecarsWithPhotos":false}"#)
+            .expect("migrate a stored choice");
+        assert!(!off.keep_sidecars_with_photos);
+    }
+
+    #[test]
+    fn photo_tag_settings_default_sanitize_and_survive_older_files() {
+        let old = migrate(br#"{"schemaVersion":10}"#).expect("migrate");
+        assert!(old.photo_tags.labels.is_empty());
+        assert_eq!(
+            old.photo_tags.caption_reuse_window_minutes,
+            DEFAULT_CAPTION_REUSE_WINDOW_MINUTES
+        );
+        let mut settings = PhotoTagSettings {
+            labels: vec![
+                PhotoLabelSetting {
+                    text: "  my   cat ".to_owned(),
+                    group: PhotoLabelGroup::Object,
+                },
+                PhotoLabelSetting {
+                    text: "MY CAT".to_owned(),
+                    group: PhotoLabelGroup::Scene,
+                },
+                PhotoLabelSetting {
+                    text: "   ".to_owned(),
+                    group: PhotoLabelGroup::Scene,
+                },
+                PhotoLabelSetting {
+                    text: "x".repeat(MAX_PHOTO_LABEL_CHARS + 1),
+                    group: PhotoLabelGroup::Event,
+                },
+            ],
+            caption_reuse_window_minutes: u32::MAX,
+        };
+        settings.sanitize();
+        assert_eq!(settings.labels.len(), 1);
+        assert_eq!(settings.labels[0].text, "my cat");
+        assert_eq!(
+            settings.caption_reuse_window_minutes,
+            MAX_CAPTION_REUSE_WINDOW_MINUTES
+        );
     }
 
     #[test]

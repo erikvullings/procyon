@@ -21,6 +21,11 @@ import {
   SAVE_TERMINAL_NOTE_ACTION_ID,
   SET_UP_NOTES_ACTION_ID,
 } from '../features/notes/notes-actions';
+import {
+  ANNOTATE_PHOTOS_ACTION_ID,
+  CLEAN_UP_SIDECARS_ACTION_ID,
+  WRITE_BACK_PHOTOS_ACTION_ID,
+} from '../features/photos/photo-actions';
 import type { QueueMode } from '../features/player/play-selection';
 import {
   collectMedia,
@@ -178,6 +183,55 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       return;
     }
     void shellState.linkDoctorController.start(roots);
+  }
+
+  function beginPhotoAnnotation(
+    invocation: ActionInvocationContext | undefined,
+    mode: 'annotate' | 'orphans' = 'annotate',
+  ): void {
+    const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
+    if (shellState.photoAnnotationController === undefined || paneId === undefined) return;
+    const directory = shellState.directories.get(core.activeTabKey(paneId));
+    const ids = new Set(
+      invocation?.selectedEntryIds ??
+        shellState.selections.get(core.activeTabKey(paneId))?.selectedEntryIds ??
+        [],
+    );
+    const selected = (directory?.entries ?? []).find(
+      (entry) => ids.has(entry.id) && entry.kind === 'directory',
+    );
+    const root =
+      selected?.location ??
+      (directory?.location === undefined || directory.location.providerId === 'basket'
+        ? undefined
+        : directory.location);
+    if (root === undefined) {
+      toast({ html: t('photoAnnotation', 'noFolder') });
+      return;
+    }
+    void (mode === 'orphans'
+      ? shellState.photoAnnotationController.openOrphans(root)
+      : shellState.photoAnnotationController.open(root));
+  }
+
+  /** Opens the write-back dialog for the selected files only; never a folder (task 0428). */
+  function beginPhotoWriteBack(invocation: ActionInvocationContext | undefined): void {
+    const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
+    if (shellState.photoWriteBackController === undefined || paneId === undefined) return;
+    const directory = shellState.directories.get(core.activeTabKey(paneId));
+    const ids = new Set(
+      invocation?.selectedEntryIds ??
+        shellState.selections.get(core.activeTabKey(paneId))?.selectedEntryIds ??
+        [],
+    );
+    const photos = (directory?.entries ?? [])
+      .filter((entry) => ids.has(entry.id) && entry.kind === 'file')
+      .map((entry) => entry.location);
+    if (photos.length === 0) {
+      toast({ html: t('photoWriteBack', 'noSelection') });
+      return;
+    }
+    void shellState.photoWriteBackController.open(photos);
   }
 
   function beginMusicDuplicateScan(invocation: ActionInvocationContext | undefined): void {
@@ -744,6 +798,18 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
       beginSnapshotComparison(invocation);
       return true;
     }
+    if (actionId === ANNOTATE_PHOTOS_ACTION_ID) {
+      beginPhotoAnnotation(invocation);
+      return true;
+    }
+    if (actionId === WRITE_BACK_PHOTOS_ACTION_ID) {
+      beginPhotoWriteBack(invocation);
+      return true;
+    }
+    if (actionId === CLEAN_UP_SIDECARS_ACTION_ID) {
+      beginPhotoAnnotation(invocation, 'orphans');
+      return true;
+    }
     if (actionId === FIND_BROKEN_LINKS_ACTION_ID) {
       beginLinkDoctorScan(invocation);
       return true;
@@ -765,6 +831,7 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     beginSaveSnapshot,
     beginSnapshotComparison,
     beginLinkDoctorScan,
+    beginPhotoAnnotation,
     beginMusicDuplicateScan,
     beginSavePlaylist,
     beginMinifyGeo,

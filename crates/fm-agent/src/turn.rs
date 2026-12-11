@@ -28,6 +28,7 @@ use crate::outcome::{CallOutcome, CallReport};
 use crate::output::OutputHandle;
 use crate::policy::{CallFacts, PermissionRequest, Policy, Verdict};
 use crate::registry::{ParsedCall, ToolRegistry};
+use crate::signal::Repair;
 use crate::stream::LineStreamer;
 use crate::text::truncate_to_bytes;
 use crate::tool::{ToolContext, ToolOutcome, ToolOutput};
@@ -123,6 +124,20 @@ pub enum TurnEnd<I> {
         /// What the tool asks of the person.
         interrupt: I,
     },
+}
+
+impl<I> TurnEnd<I> {
+    /// The stable name of how the turn ended, as [`TurnEndInfo::kind`] gives it.
+    pub fn kind(&self) -> &'static str {
+        match self {
+            Self::Answer(_) => "answer",
+            Self::EmptyReply => "empty_reply",
+            Self::Cancelled => "cancelled",
+            Self::StepLimit => "step_limit",
+            Self::LoopStopped(_) => "loop_stopped",
+            Self::Interrupted { .. } => "interrupted",
+        }
+    }
 }
 
 /// Asks a model that announced more work without calling a tool to go on.
@@ -367,14 +382,11 @@ where
         // Only a turn with an output spec produces these.
         Finish::Output(_) | Finish::Rejected(_) => TurnEnd::StepLimit,
     };
-    let (kind, answer) = match &end {
-        TurnEnd::Answer(text) => ("answer", Some(text.as_str())),
-        TurnEnd::EmptyReply => ("empty_reply", None),
-        TurnEnd::Cancelled => ("cancelled", None),
-        TurnEnd::StepLimit => ("step_limit", None),
-        TurnEnd::LoopStopped(_) => ("loop_stopped", None),
-        TurnEnd::Interrupted { .. } => ("interrupted", None),
+    let answer = match &end {
+        TurnEnd::Answer(text) => Some(text.as_str()),
+        _ => None,
     };
+    let kind = end.kind();
     fire_turn_end(options, TurnEndInfo { kind, answer }, on_event).await;
     Ok(end)
 }
@@ -814,6 +826,8 @@ fn push_result<H: TurnHost>(
         result: text.to_owned(),
         result_bytes: text.len(),
         edit_tier: None,
+        repairs: Vec::new(),
+        repeats_previous: false,
     }));
 }
 
@@ -846,7 +860,11 @@ const REPEAT_WARNING: &str =
 type CallKey = (String, String);
 
 #[derive(Default)]
-struct RepeatedCalls(std::collections::HashMap<CallKey, (u64, usize)>);
+struct RepeatedCalls {
+    seen: std::collections::HashMap<CallKey, (u64, usize)>,
+    /// The call scheduled before the one being looked at, for [`CallReport::repeats_previous`].
+    last: Option<CallKey>,
+}
 
 impl RepeatedCalls {
     fn key<I>(call: &ParsedCall<I>) -> CallKey {
@@ -858,15 +876,22 @@ impl RepeatedCalls {
         (call.name.clone(), args.to_string())
     }
 
+    /// Notes `key` as the latest call; whether it is the same as the one before.
+    fn follows_itself(&mut self, key: &CallKey) -> bool {
+        let repeat = self.last.as_ref() == Some(key);
+        self.last = Some(key.clone());
+        repeat
+    }
+
     fn should_stop(&self, key: &CallKey) -> bool {
-        self.0.get(key).is_some_and(|(_, count)| *count == 3)
+        self.seen.get(key).is_some_and(|(_, count)| *count == 3)
     }
 
     fn observe(&mut self, key: CallKey, text: &str) -> bool {
         let mut hasher = DefaultHasher::new();
         text.hash(&mut hasher);
         let fingerprint = hasher.finish();
-        let (previous, count) = self.0.entry(key).or_default();
+        let (previous, count) = self.seen.entry(key).or_default();
         if *previous != fingerprint {
             *previous = fingerprint;
             *count = 0;
@@ -894,6 +919,47 @@ impl Report {
 /// A call with what it touches. A refused footprint means the call does not run: the model gets
 /// the message as the call's result.
 type Scheduled<I> = (ParsedCall<I>, ToolCallRecord, Result<Footprint, String>);
+
+/// What a call's [`CallReport`] says about it besides its outcome (task 0408).
+struct CallMeta {
+    key: CallKey,
+    repairs: Vec<Repair>,
+    repeats_previous: bool,
+}
+
+impl CallMeta {
+    fn of<I>(
+        call: &ParsedCall<I>,
+        record: &ToolCallRecord,
+        key: CallKey,
+        repeats: &mut RepeatedCalls,
+    ) -> Self {
+        let mut repairs = Vec::new();
+        if call.repaired_json {
+            repairs.push(Repair::Json);
+        }
+        if used_alias(call.tool.as_ref(), &record.arguments) {
+            repairs.push(Repair::Alias);
+        }
+        Self {
+            repeats_previous: repeats.follows_itself(&key),
+            key,
+            repairs,
+        }
+    }
+}
+
+/// Whether the model spelled an argument other than the tool declares it (an alias, or another
+/// letter case); the tool then reads it as the declared one.
+fn used_alias<I>(tool: &dyn crate::AgentTool<I>, arguments: &Value) -> bool {
+    let (Some(written), Ok(Value::Object(normalized))) = (
+        arguments.as_object(),
+        tool.normalize_arguments(arguments.clone()),
+    ) else {
+        return false;
+    };
+    written.keys().any(|name| !normalized.contains_key(name))
+}
 
 /// The footprint of `call` with its paths checked by the host's sandbox rules.
 async fn checked_footprint<I>(
@@ -978,12 +1044,12 @@ where
             on_event(TurnEvent::LoopStopped(note.clone()));
             return Some(TurnEnd::LoopStopped(note));
         }
-        let mut keys = vec![key];
+        let mut metas = vec![CallMeta::of(&first.0, &first.1, key, repeats)];
         let mut prints: Vec<Footprint> = first.2.iter().cloned().collect();
         let mut batch = vec![first];
         // A refused call runs alone; so does one that may touch anything.
         if !prints.is_empty() {
-            while let Some(next) = pending.next_if(|(call, _, footprint)| {
+            while let Some(next) = pending.next_if(|(call, record, footprint)| {
                 let Ok(footprint) = footprint else {
                     return false;
                 };
@@ -991,10 +1057,10 @@ where
                     return false;
                 }
                 let key = RepeatedCalls::key(call);
-                if repeats.should_stop(&key) || keys.contains(&key) {
+                if repeats.should_stop(&key) || metas.iter().any(|meta| meta.key == key) {
                     return false;
                 }
-                keys.push(key);
+                metas.push(CallMeta::of(call, record, key, repeats));
                 prints.push(footprint.clone());
                 true
             }) {
@@ -1002,7 +1068,7 @@ where
             }
         }
         let outcomes = run_batch(ctx, options, batch, on_event).await;
-        for ((outcome, record, duration), key) in outcomes.into_iter().zip(keys) {
+        for ((outcome, record, duration), meta) in outcomes.into_iter().zip(metas) {
             match outcome {
                 ToolOutcome::Output(ToolOutput {
                     step,
@@ -1017,7 +1083,7 @@ where
                     }
                     let text = after_hooks(options, &record, text, on_event).await;
                     let mut result = result_for_model(options, &text);
-                    if repeats.observe(key, &text) {
+                    if repeats.observe(meta.key, &text) {
                         result.push('\n');
                         result.push_str(REPEAT_WARNING);
                     }
@@ -1029,6 +1095,8 @@ where
                         result_bytes: result.len(),
                         result,
                         edit_tier,
+                        repairs: meta.repairs,
+                        repeats_previous: meta.repeats_previous,
                     }));
                 }
                 ToolOutcome::Interrupt(interrupt) if stop.is_none() => {
@@ -1039,6 +1107,8 @@ where
                         result: String::new(),
                         result_bytes: 0,
                         edit_tier: None,
+                        repairs: meta.repairs,
+                        repeats_previous: meta.repeats_previous,
                     }));
                     stop = Some((record, interrupt));
                 }

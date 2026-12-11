@@ -55,7 +55,8 @@ impl FileManagerService {
         mut self,
         capability: Arc<dyn SemanticComponentCapability>,
     ) -> Self {
-        self.semantic_components = SemanticComponentService::new(capability);
+        self.semantic_components = Arc::new(SemanticComponentService::new(capability));
+        self.register_photo_follower();
         self
     }
 

@@ -1,0 +1,255 @@
+//! Content-free facts about how each tool call went (task 0408), derived from the typed
+//! [`CallReport`]s of a turn (task 0412).
+//!
+//! A [`TurnSignal`] carries a tool's name and, for a failure, a *category*: the stable name of the
+//! call's [`CallOutcome`], never the arguments, the result, a path or the free-text message, which
+//! can quote any of them. [`TurnSignal::of_call`] turns one report into its signals, in this
+//! order: one [`Repaired`](TurnSignal::Repaired) for each repair the harness made to the model's
+//! call, [`RepeatedCall`](TurnSignal::RepeatedCall) when it repeats the call before, then at most
+//! one outcome. A call that interrupted the turn for the person has no outcome yet (the host
+//! settles it later); a call the loop never ran (skipped, cancelled) has no signals at all. A host
+//! adds [`TurnEnd`](TurnSignal::TurnEnd) after the last call, from
+//! [`TurnEnd::kind`](crate::TurnEnd::kind).
+
+use crate::outcome::{CallOutcome, CallReport};
+
+/// How the harness repaired a call so it could run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Repair {
+    /// An argument was written under an alias or another spelling of its name (task 0360).
+    Alias,
+    /// The arguments were not valid JSON and were repaired (task 0360).
+    Json,
+}
+
+impl Repair {
+    /// The stable code of the repair.
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::Alias => "alias",
+            Self::Json => "json",
+        }
+    }
+}
+
+/// One fact about a tool call or the end of a turn. See the module docs for the order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TurnSignal {
+    /// The call ran and returned a result.
+    Ok {
+        /// The tool's name as the model called it.
+        tool: String,
+    },
+    /// The harness repaired the call before it ran.
+    Repaired {
+        /// The tool's name as the model called it.
+        tool: String,
+        /// What was repaired.
+        kind: Repair,
+    },
+    /// The arguments did not fit the tool's schema, so it never ran.
+    SchemaRejected {
+        /// The tool's name as the model called it.
+        tool: String,
+        /// The outcome's stable name.
+        category: &'static str,
+    },
+    /// The tool failed, or the call was stopped by the repetition guard.
+    ToolError {
+        /// The tool's name as the model called it; `unknown` for a name no tool has.
+        tool: String,
+        /// The outcome's stable name (`failed`, `edit_no_match`, `unknown_tool`, ...).
+        category: &'static str,
+    },
+    /// The permission policy, a hook or the sandbox refused the call.
+    PolicyDenied {
+        /// The tool's name as the model called it.
+        tool: String,
+    },
+    /// The person was asked and declined the call.
+    PersonDenied {
+        /// The tool's name as the model called it.
+        tool: String,
+    },
+    /// The call has the same tool and (normalised) arguments as the call before it.
+    RepeatedCall {
+        /// The tool's name as the model called it.
+        tool: String,
+    },
+    /// The turn ended.
+    TurnEnd {
+        /// [`TurnEnd::kind`](crate::TurnEnd::kind): `answer`, `step_limit`, ...
+        kind: &'static str,
+    },
+}
+
+/// The tool name signals use for a call of a tool that does not exist, so a made-up name never
+/// becomes a row of its own.
+pub const UNKNOWN_TOOL: &str = "unknown";
+
+impl TurnSignal {
+    /// The signals of one finished call, in the order of the module docs.
+    pub fn of_call(report: &CallReport) -> Vec<Self> {
+        let tool = if report.outcome == CallOutcome::UnknownTool {
+            UNKNOWN_TOOL.to_owned()
+        } else {
+            report.call.name.clone()
+        };
+        let outcome = match report.outcome {
+            CallOutcome::Skipped => return Vec::new(),
+            CallOutcome::Interrupted => None,
+            CallOutcome::Ok => Some(Self::Ok { tool: tool.clone() }),
+            CallOutcome::InvalidArguments => Some(Self::SchemaRejected {
+                tool: tool.clone(),
+                category: report.outcome.as_str(),
+            }),
+            CallOutcome::Denied => Some(Self::PolicyDenied { tool: tool.clone() }),
+            CallOutcome::Declined => Some(Self::PersonDenied { tool: tool.clone() }),
+            CallOutcome::Failed
+            | CallOutcome::UnknownTool
+            | CallOutcome::EditNoMatch
+            | CallOutcome::EditAmbiguous
+            | CallOutcome::RepeatLimit => Some(Self::ToolError {
+                tool: tool.clone(),
+                category: report.outcome.as_str(),
+            }),
+        };
+        let mut signals: Vec<Self> = report
+            .repairs
+            .iter()
+            .map(|kind| Self::Repaired {
+                tool: tool.clone(),
+                kind: *kind,
+            })
+            .collect();
+        if report.repeats_previous {
+            signals.push(Self::RepeatedCall { tool: tool.clone() });
+        }
+        signals.extend(outcome);
+        signals
+    }
+
+    /// The tool the signal is about; `None` for the end of the turn.
+    pub fn tool(&self) -> Option<&str> {
+        match self {
+            Self::Ok { tool }
+            | Self::Repaired { tool, .. }
+            | Self::SchemaRejected { tool, .. }
+            | Self::ToolError { tool, .. }
+            | Self::PolicyDenied { tool }
+            | Self::PersonDenied { tool }
+            | Self::RepeatedCall { tool } => Some(tool),
+            Self::TurnEnd { .. } => None,
+        }
+    }
+
+    /// Whether this is the outcome of a call (as opposed to a note about it or the turn's end).
+    pub fn is_outcome(&self) -> bool {
+        !matches!(
+            self,
+            Self::Repaired { .. } | Self::RepeatedCall { .. } | Self::TurnEnd { .. }
+        )
+    }
+
+    /// Whether the call failed to produce a result.
+    pub fn is_failure(&self) -> bool {
+        self.is_outcome() && !matches!(self, Self::Ok { .. })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use serde_json::json;
+
+    use super::*;
+    use crate::message::ToolCallRecord;
+
+    fn report(name: &str, outcome: CallOutcome, repairs: Vec<Repair>, repeats: bool) -> CallReport {
+        CallReport {
+            call: ToolCallRecord {
+                id: "c1".to_owned(),
+                name: name.to_owned(),
+                arguments: json!({"path": "secret/a.txt"}),
+            },
+            outcome,
+            duration: Duration::ZERO,
+            result: "Error: secret/a.txt not found".to_owned(),
+            result_bytes: 0,
+            edit_tier: None,
+            repairs,
+            repeats_previous: repeats,
+        }
+    }
+
+    #[test]
+    fn a_call_gives_its_repairs_then_a_repeat_then_its_outcome() {
+        let signals = TurnSignal::of_call(&report(
+            "edit_file",
+            CallOutcome::EditNoMatch,
+            vec![Repair::Json, Repair::Alias],
+            true,
+        ));
+        assert_eq!(
+            signals,
+            vec![
+                TurnSignal::Repaired {
+                    tool: "edit_file".into(),
+                    kind: Repair::Json
+                },
+                TurnSignal::Repaired {
+                    tool: "edit_file".into(),
+                    kind: Repair::Alias
+                },
+                TurnSignal::RepeatedCall {
+                    tool: "edit_file".into()
+                },
+                TurnSignal::ToolError {
+                    tool: "edit_file".into(),
+                    category: "edit_no_match"
+                },
+            ]
+        );
+        assert!(!format!("{signals:?}").contains("secret"));
+    }
+
+    #[test]
+    fn each_outcome_maps_to_one_signal_and_skipped_or_interrupted_calls_to_none() {
+        let one = |outcome| TurnSignal::of_call(&report("exec", outcome, Vec::new(), false));
+        assert_eq!(
+            one(CallOutcome::Ok),
+            vec![TurnSignal::Ok {
+                tool: "exec".into()
+            }]
+        );
+        assert_eq!(
+            one(CallOutcome::InvalidArguments),
+            vec![TurnSignal::SchemaRejected {
+                tool: "exec".into(),
+                category: "invalid_arguments"
+            }]
+        );
+        assert_eq!(
+            one(CallOutcome::Denied),
+            vec![TurnSignal::PolicyDenied {
+                tool: "exec".into()
+            }]
+        );
+        assert_eq!(
+            one(CallOutcome::Declined),
+            vec![TurnSignal::PersonDenied {
+                tool: "exec".into()
+            }]
+        );
+        assert_eq!(
+            one(CallOutcome::UnknownTool),
+            vec![TurnSignal::ToolError {
+                tool: UNKNOWN_TOOL.into(),
+                category: "unknown_tool"
+            }]
+        );
+        assert!(one(CallOutcome::Skipped).is_empty());
+        assert!(one(CallOutcome::Interrupted).is_empty());
+    }
+}

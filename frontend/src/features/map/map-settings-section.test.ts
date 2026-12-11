@@ -8,7 +8,7 @@ import { MapSettingsSection, networkNotice } from './map-settings-section';
 
 describe('networkNotice', () => {
   it('says who contacts which host, and when nothing is contacted', () => {
-    expect(networkNotice(DEFAULT_MAP_SETTINGS)).toContain('tile.openstreetmap.org');
+    expect(networkNotice(DEFAULT_MAP_SETTINGS)).toContain('maps.wikimedia.org');
     expect(networkNotice(DEFAULT_MAP_SETTINGS)).toContain('on your behalf');
     expect(
       networkNotice({

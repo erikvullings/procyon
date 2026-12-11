@@ -10,6 +10,7 @@ import type { LinkRequestDto } from './linkRequestDto.ts';
 import type { LocationDto } from './locationDto.ts';
 import type { OperationConflictPolicyDto } from './operationConflictPolicyDto.ts';
 import type { OperationKindDto } from './operationKindDto.ts';
+import type { PhotoWriteBackOperationDto } from './photoWriteBackOperationDto.ts';
 import type { SplitFileDto } from './splitFileDto.ts';
 import type { SymlinkPolicyDto } from './symlinkPolicyDto.ts';
 
@@ -53,6 +54,7 @@ export interface StartOperationRequestDto {
   overrideReadOnly?: boolean;
   /** The user explicitly confirmed an irreversible permanent delete. */
   permanentDeleteConfirmed?: boolean;
+  photoWriteBack?: PhotoWriteBackOperationDto | null;
   /**
      * The user chose to proceed although the destination volume reported too little free
      * space (task 0272). The decision is recorded in the operation as a warning.

@@ -1,6 +1,7 @@
 import { EditorView } from '@codemirror/view';
 import m, { type FactoryComponent } from 'mithril';
 import { PaginationControls, Select, Skeleton } from 'mithril-materialized';
+import type { PhotosClient } from '../../api/client/photos-client';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import {
   closeIcon,
@@ -12,7 +13,7 @@ import {
 } from '../../components/tabler-icons';
 import { actionTooltip, tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
-import type { CsvGeoOptions, EntrySummary, GitLogEntry, GpsPosition } from '../../models';
+import type { CsvGeoOptions, EntrySummary, GitLogEntry, GpsPosition, Location } from '../../models';
 import { calculateVisibleWindow } from '../directory-table/windowing';
 import {
   type EditableLanguage,
@@ -31,6 +32,7 @@ import {
 import { isCsvEntry } from '../geo/geo-document';
 import { GeoView, type GeoViewAttrs } from '../geo/geo-view';
 import { newTabButton } from '../panes/tab-strip';
+import { PhotoRecordSection } from '../photos/photo-record-view';
 import { PlaylistView, type PlaylistViewAttrs } from '../playlist/playlist-view';
 import { copyText } from './clipboard';
 import { previewExtension } from './content-preview';
@@ -127,6 +129,10 @@ export interface FileViewerAttrs {
   readonly onPlayTracks?: PlaylistViewAttrs['onPlay'];
   /** Client used by the geographic map view for settings and tiles (task 0277). */
   readonly mapClient?: GeoViewAttrs['client'];
+  /** Reads a photo's annotation for the image info panel (task 0425); absent hides the section. */
+  readonly photoClient?: Pick<PhotosClient, 'getPhotoRecord' | 'resetReusedPhotoCaptions'>;
+  /** Opens the photo a reused caption came from (task 0433). */
+  readonly onOpenPhoto?: (location: Location) => void;
   /** The host window, for the lightbox's full screen; absent means the element Fullscreen API. */
   readonly windowHost?: LightboxWindowHost;
   readonly onSelectGeoFeature?: (index: number | undefined) => void;
@@ -236,6 +242,10 @@ function pagedContentInfo(
   // Text is read in fixed byte windows; a window is a page, so long files get page controls too.
   if (content.kind === 'text') {
     if (content.atStart && content.atEnd) return undefined;
+    if (content.markdownPages === true) {
+      const current = content.page ?? 1;
+      return { current, total: content.pageCount ?? current };
+    }
     const totalBytes = Math.max(entrySize ?? content.windowEnd, content.windowEnd);
     return {
       current: Math.floor(content.windowOffset / TEXT_WINDOW_BYTES) + 1,
@@ -2566,6 +2576,15 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                         ...(attrs.onOpenOnMap === undefined
                           ? {}
                           : { onOpenOnMap: attrs.onOpenOnMap }),
+                      }),
+                  attrs.photoClient === undefined || state.content.kind !== 'image'
+                    ? undefined
+                    : m(PhotoRecordSection, {
+                        client: attrs.photoClient,
+                        location: state.entry.location,
+                        ...(attrs.onOpenPhoto === undefined
+                          ? {}
+                          : { onOpenPhoto: attrs.onOpenPhoto }),
                       }),
                   renderGitHistorySection(state.gitHistory),
                 ],

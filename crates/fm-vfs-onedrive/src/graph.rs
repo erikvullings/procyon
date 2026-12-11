@@ -393,6 +393,12 @@ impl Parsed {
         format!("me/drive/{}/content", self.item_address())
     }
 
+    /// Relative path for the item's thumbnail sets (task 0424). Callers must not invoke this for
+    /// the drive root.
+    pub(crate) fn thumbnails_relative_path(&self) -> String {
+        format!("me/drive/{}/thumbnails", self.item_address())
+    }
+
     /// Relative path for creating a resumable upload session.
     pub(crate) fn create_upload_session_relative_path(&self) -> String {
         format!("me/drive/{}/createUploadSession", self.item_address())
@@ -448,6 +454,13 @@ pub(crate) fn map_join_error(error: fm_domain::LocationError, location: &Locatio
 /// One Microsoft Graph `driveItem` resource, deserialized directly (task
 /// 0110's DriveItem-facet mapping). Only the fields this provider actually
 /// uses are modeled; unknown fields are ignored by `serde_json` by default.
+/// The `drive` resource: only its kind is read (task 0428).
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct DriveInfo {
+    #[serde(rename = "driveType", default)]
+    pub(crate) drive_type: Option<String>,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 pub(crate) struct DriveItem {
     pub(crate) id: String,
@@ -461,12 +474,54 @@ pub(crate) struct DriveItem {
     pub(crate) file: Option<FileFacet>,
     #[serde(default)]
     pub(crate) deleted: Option<DeletedFacet>,
+    /// Content tag: changes exactly when the item's content does (task 0425).
+    #[serde(rename = "cTag", default)]
+    pub(crate) c_tag: Option<String>,
     #[serde(rename = "lastModifiedDateTime", default)]
     pub(crate) last_modified_date_time: Option<String>,
     #[serde(rename = "createdDateTime", default)]
     pub(crate) created_date_time: Option<String>,
     #[serde(rename = "@microsoft.graph.downloadUrl", default)]
     pub(crate) download_url: Option<String>,
+    /// Camera data and date taken (photos only; task 0426).
+    #[serde(default)]
+    pub(crate) photo: Option<PhotoFacetData>,
+    /// GPS coordinates (photos only; task 0426).
+    #[serde(default)]
+    pub(crate) location: Option<GeoFacet>,
+    /// The description property (OneDrive Personal only; task 0428).
+    #[serde(default)]
+    pub(crate) description: Option<String>,
+    /// The containing folder (delta feeds carry the id, not always the path; task 0425).
+    #[serde(rename = "parentReference", default)]
+    pub(crate) parent_reference: Option<ParentReference>,
+}
+
+/// The `photo` facet: only what a caption prompt uses.
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct PhotoFacetData {
+    #[serde(rename = "takenDateTime", default)]
+    pub(crate) taken_date_time: Option<String>,
+    #[serde(rename = "cameraMake", default)]
+    pub(crate) camera_make: Option<String>,
+    #[serde(rename = "cameraModel", default)]
+    pub(crate) camera_model: Option<String>,
+}
+
+/// The `location` facet (`geoCoordinates`).
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct GeoFacet {
+    #[serde(default)]
+    pub(crate) latitude: Option<f64>,
+    #[serde(default)]
+    pub(crate) longitude: Option<f64>,
+}
+
+/// The `parentReference` facet: only the folder's item id is used.
+#[derive(Debug, Clone, Deserialize)]
+pub(crate) struct ParentReference {
+    #[serde(default)]
+    pub(crate) id: Option<String>,
 }
 
 /// Presence-only facet: a `driveItem` is a folder iff Graph includes this
@@ -622,6 +677,10 @@ mod tests {
         assert_eq!(
             parsed_nested.content_relative_path(),
             "me/drive/root:/Documents/My%20Report.pdf:/content"
+        );
+        assert_eq!(
+            parsed_nested.thumbnails_relative_path(),
+            "me/drive/root:/Documents/My%20Report.pdf:/thumbnails"
         );
         assert_eq!(
             parsed_nested.create_upload_session_relative_path(),

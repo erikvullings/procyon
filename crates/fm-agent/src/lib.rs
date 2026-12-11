@@ -69,6 +69,7 @@
 mod cassette;
 mod change;
 mod checkpoint;
+mod command_effects;
 mod compact;
 mod custom;
 mod edit;
@@ -78,6 +79,7 @@ mod footprint;
 mod frontmatter;
 mod hooks;
 mod instructions;
+mod lessons;
 mod message;
 mod notes;
 mod outcome;
@@ -90,6 +92,7 @@ mod protocol;
 mod redact;
 mod registry;
 mod schema_check;
+mod signal;
 mod skill_tools;
 mod skills;
 mod source;
@@ -114,6 +117,11 @@ pub use self::checkpoint::{
     Checkpoint, CheckpointLog, FileSnapshot, MAX_CHECKPOINT_BYTES, MAX_CHECKPOINT_TURNS,
     RewindConflict, RewindFiles, RewindReport, rewind,
 };
+pub use self::command_effects::{
+    CommandAssessment, CommandEffects, CommandSite, DangerKind, RuleRefusal, ScriptEffects,
+    ScriptLanguage, ScriptText, assess, danger_of, effects_of, is_one_command, is_open_ended,
+    rule_refusal, script_files,
+};
 pub use self::compact::{
     COMPACT_AT_PERCENT, COMPACTED_INTRO, COMPACTION_FAILED, COMPACTION_PROGRESS, Compaction,
     CompactionOutcome, KEEP_AFTER_COMPACTING_PERCENT, compact, compact_history, compact_when,
@@ -131,13 +139,22 @@ pub use self::exec::{
     MAX_EXEC_TIMEOUT_SECS, ProcessOutput, ProcessStop, register_exec,
 };
 pub use self::file_changes::{
-    ApprovalKind, FileApproval, FileChanges, WriteFile, register_file_changes,
+    ApprovalKind, FileApproval, FileChanges, RuleProposal, WriteFile, register_file_changes,
 };
 pub use self::footprint::{Footprint, Scope, normalize_footprint_path};
 pub use self::hooks::{AfterTool, BeforeTool, Hook, HookCall, HookError, OnPrompt, TurnEndInfo};
 pub use self::instructions::{
     INSTRUCTION_FILE_NAMES, InstructionFile, InstructionSource, MAX_INSTRUCTION_BYTES,
     instruction_candidates, instructions_section, read_instructions,
+};
+pub use self::lessons::{
+    CONTENT_FIELDS, Candidate, DEFAULT_MAX_ACTIVE, DEFAULT_MAX_LESSONS, DEFAULT_MAX_TOKENS,
+    DEFAULT_MIN_USES, DUPLICATE_THRESHOLD, Injection, InjectionBudget, Lesson, LessonDraft,
+    LessonError, LessonSource, LessonStatus, MAX_ARGUMENT_CHARS, MAX_DO_CHARS, MAX_ERROR_CHARS,
+    MAX_PERSON_CHARS, MAX_SLUG_CHARS, MAX_WHEN_CHARS, Recovery, RecoveryInput, RecoveryOutcome,
+    ReflectionPrompt, ReflectionRequest, RetirementPolicy, ToolBaseline, detect_recoveries,
+    enforce_cap, filter_arguments, find_duplicate, keyword_overlap, lesson_draft_schema, merge,
+    record_outcome, retire_if_worse, select_lessons, similarity, slug, turn_succeeded,
 };
 pub use self::message::{
     Message, NOT_RUN_RESULT, OMITTED_NOTE, ToolCallRecord, fit_messages, render_text,
@@ -153,12 +170,13 @@ pub use self::paths::{is_credential_folder, is_secret_name};
 pub use self::plan::{PlanBoard, TodoItem, TodoStatus};
 pub use self::policy::{
     CallFacts, Permission, PermissionGate, PermissionMode, PermissionRequest, PermissionRule,
-    Policy, ToolClass, Verdict, glob_matches,
+    Policy, ToolClass, Verdict, conflicts_with_rules, generalize_call, glob_matches, rule_key,
 };
-pub use self::protocol::{repair_tool_arguments, tool_call_line};
+pub use self::protocol::{native_tool_call_line, repair_tool_arguments, tool_call_line};
 pub use self::redact::redact_secrets;
 pub use self::registry::{ParsedCall, ToolCalling, ToolRegistry, ToolSpec, compose_system_prompt};
 pub use self::schema_check::UNSUPPORTED_KEYWORDS;
+pub use self::signal::{Repair, TurnSignal, UNKNOWN_TOOL};
 pub use self::skills::{
     NoteSkill, Skill, SkillCatalogue, SkillFileError, SkillIndex, SkillLocation, SkillRoots,
     SkillSource,

@@ -685,3 +685,30 @@ against Pi and OpenCode in mind). Agent track first: it makes the harness measur
 - [x] 0419 One call path per client adapter *(frontend, high — `compose-clients`, `http-call` (`expectStatus`), abortable Tauri invoke; mock adapter 1,756 → 197 lines; needs 0418)*
 - [x] 0420 Move the shell's UI state into the store *(frontend, high — overlays, capabilities, requests, environment, panels, ui and workspace slices; controllers read one `state()` snapshot; per-tab directory caches stay local by design; needs 0290)*
 - [x] 0421 Split AppShell: directory view model, window host, dialog host *(frontend, medium — app-shell.ts 6,248 → 4,739 lines; backend-event, window activity, workspace sync and terminal bridge extracted with direct tests; needs 0418, 0420)*
+
+### Self-improving agent harness (tasks 0408–0411, 0423)
+
+Cheap improvement loops instead of reflect-rerun-compare on every session. Deterministic signals
+come first (0408, 0409); LLM reflection runs only at error-then-recovery moments (0410); offline
+A/B evaluation (0411) gates learned changes when live scoring is not enough. 0409 and 0411 are
+independent of 0408.
+
+- [ ] 0408 Agent tool friction statistics *(backend, agent, cli, medium — content-free per-call signals from the loop, aggregated per tool and model; `fm-cli agent stats`)*
+- [x] 0409 Propose permission rules from repeated approvals *(backend, agent, frontend, settings, medium — "approve and always allow `git status*`" after N approvals; never widens rules by itself)*
+- [x] 0410 Lessons store: learn from recoveries, scored by outcome *(backend, agent, frontend, semantic, medium — one-line lessons as notes, opt-in, budgeted injection, retired when they don't help; needs 0408)*
+- [ ] 0411 Offline A/B evaluation with replayed tool results *(backend, agent, low — live model against a recorded world; "keep if not worse" for prompts, descriptions, skills, lessons; needs 0366)*
+- [x] 0429 One command classifier, in fm-agent *(backend, agent, frontend, medium — port dangerous-command/command-effects to Rust; backend alone decides proposals and read-only runs; UI renders effects from the DTO; needs 0364, 0409)*
+- [ ] 0423 Tool dialects: present tools in the names a model was trained on *(backend, agent, settings, low — per-profile renames of the same tools, probed from unknown names in friction stats, adopted only when 0411 says not worse; needs 0408, 0411)*
+
+### Cloud photo annotation (tasks 0422–0428)
+
+- [ ] 0422 Annotate cloud photos without downloading originals *(backend, frontend, semantic, remote, medium — Graph thumbnails in memory, image embeddings, face clusters named by the person, vision-LLM captions; local index first, opt-in XMP sidecar write-back; parent of 0424–0428; needs 0110, 0273, 0274)*
+- [x] 0424 Provider-level reduced images and OneDrive thumbnails *(backend, remote, medium — `read_preview` + `NATIVE_PREVIEW`, Graph thumbnails in memory, fallback via fm-metadata; needs 0110, 0134)*
+- [x] 0425 Photo annotation job, XMP import and image embeddings *(backend, frontend, semantic, remote, medium — incremental scan on the job registry, existing XMP sidecars seed the index, text-to-image search; needs 0424, 0415, 0273)*
+- [x] 0426 Photo captions with the vision LLM *(backend, semantic, medium — only photos still missing a description, favourites then newest; needs 0424, 0425)*
+- [ ] 0427 Faces, clusters and the people UI *(backend, frontend, semantic, medium — XMP-named regions seed labels, naming never automatic; needs 0424, 0425)*
+- [x] 0428 Opt-in write-back of annotations (XMP sidecar first) *(backend, frontend, remote, low — merges into existing sidecars, never bulk; needs 0426, 0427, 0274)*
+- [ ] 0430 EmbeddingGemma 2 on the GPU on Windows and Linux *(semantic, release, low — opt-in backend like `gemma-metal`, CPU fallback, same tolerances; needs 0425)*
+- [x] 0431 Find photos by where they came from (camera, screenshot, WhatsApp) *(backend, frontend, semantic, medium — metadata rules first, optional Gemma zero-shot; filter and bulk delete to the recycle bin; needs 0425)*
+- [x] 0432 Sidecars and index entries follow their photo *(backend, frontend, remote, medium — companions in delete/move/rename/copy jobs, index re-key on rename, orphaned-sidecar cleanup on confirmation; needs 0425)*
+- [x] 0433 Photo tags and caption reuse from embeddings *(backend, frontend, semantic, medium — zero-shot tags from photo vectors, near-duplicate caption reuse before 0426's model calls; measured thresholds; needs 0425, 0426)*

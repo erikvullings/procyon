@@ -30,9 +30,10 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use fm_domain::{EntryId, EntryMetadata, EntrySummary, Location, ProviderId};
 use fm_vfs::{
-    ChangeTracking, CopyCommitOptions, DirectoryPage, EntryRef, FileSystemProvider, ListOptions,
-    ProviderCapabilities, ProviderChangeStream, ProviderReadStream, ProviderWriteStream,
-    RemoveOptions, TransferCapabilities, TransferEndpoint, VfsError, WriteOptions,
+    ChangeTracking, CopyCommitOptions, DirectoryPage, EntryRef, EntryRevision, FileSystemProvider,
+    ItemDescriptionSupport, ListOptions, PhotoFacet, PreviewRequest, ProviderCapabilities,
+    ProviderChangeStream, ProviderPreview, ProviderReadStream, ProviderWriteStream, RemoveOptions,
+    TransferCapabilities, TransferEndpoint, VfsError, WriteOptions,
 };
 use reqwest::header::AUTHORIZATION;
 use tokio_util::io::StreamReader;
@@ -49,9 +50,9 @@ use crate::{delta, upload};
 
 /// Microsoft Graph (`/me/drive`) `FileSystemProvider` (task 0110).
 pub struct OneDriveFileSystemProvider {
-    resolver: Arc<dyn OneDriveConnectionResolver>,
-    http: reqwest::Client,
-    config: GraphConfig,
+    pub(crate) resolver: Arc<dyn OneDriveConnectionResolver>,
+    pub(crate) http: reqwest::Client,
+    pub(crate) config: GraphConfig,
 }
 
 impl OneDriveFileSystemProvider {
@@ -85,7 +86,7 @@ impl OneDriveFileSystemProvider {
         }
     }
 
-    async fn token_for(
+    pub(crate) async fn token_for(
         &self,
         connection_id: &str,
     ) -> Result<crate::resolver::OneDriveAccessToken, VfsError> {
@@ -125,7 +126,7 @@ impl OneDriveFileSystemProvider {
     /// both [`Self::inspect`] and [`Self::rename`] (to learn a real Graph
     /// item id - task 0110: mutation APIs that require one resolve it fresh
     /// rather than ever caching it in a [`Location`] or [`EntryId`]).
-    async fn fetch_item(
+    pub(crate) async fn fetch_item(
         &self,
         location: &Location,
         cancellation: &CancellationToken,
@@ -162,6 +163,7 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
             | ProviderCapabilities::TRASH
             | ProviderCapabilities::WATCH
             | ProviderCapabilities::RANDOM_ACCESS
+            | ProviderCapabilities::NATIVE_PREVIEW
     }
 
     /// Task 0108. The endpoint identifies the concrete connection - two
@@ -262,6 +264,56 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         })
     }
 
+    /// `id:cTag` of every child (task 0425): the cTag changes when an item's content does, and
+    /// the id survives renames, so the pair is the change key of a synced photo library.
+    async fn list_revisions(
+        &self,
+        location: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<Option<Vec<EntryRevision>>, VfsError> {
+        let parsed = Parsed::parse(location)?;
+        let mut url = build_url(
+            &self.config,
+            &format!(
+                "{}?$select=id,name,cTag,lastModifiedDateTime,size&$top=200",
+                parsed.children_relative_path()
+            ),
+        )?;
+        let mut revisions = Vec::new();
+        loop {
+            cancelled(&cancellation)?;
+            let page: ChildrenPage = self
+                .get_json(url, &parsed.connection_id, &location.uri, &cancellation)
+                .await?;
+            for item in page.value {
+                let Some(name) = item.name else { continue };
+                if item.deleted.is_some() {
+                    continue;
+                }
+                let revision = match item.c_tag {
+                    Some(c_tag) => format!("{}:{c_tag}", item.id),
+                    None => format!(
+                        "{}:{}",
+                        item.id,
+                        item.last_modified_date_time.unwrap_or_default()
+                    ),
+                };
+                revisions.push(EntryRevision { name, revision });
+            }
+            let Some(next) = page.next_link else { break };
+            if !same_origin_family(&next, &self.config.base_url) {
+                return Err(VfsError::Io {
+                    message: "Microsoft Graph continuation link failed a same-origin safety check"
+                        .to_owned(),
+                });
+            }
+            url = Url::parse(&next).map_err(|_| VfsError::Io {
+                message: "invalid Microsoft Graph continuation link".to_owned(),
+            })?;
+        }
+        Ok(Some(revisions))
+    }
+
     async fn metadata(
         &self,
         entry: &EntryRef,
@@ -298,6 +350,106 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
                 .map_err(|error| map_join_error(error, &entry.location))?
         };
         Ok(to_entry_summary(entry.location.clone(), name, &item))
+    }
+
+    async fn photo_facet(
+        &self,
+        entry: &EntryRef,
+        cancellation: CancellationToken,
+    ) -> Result<Option<PhotoFacet>, VfsError> {
+        cancelled(&cancellation)?;
+        let item = self.fetch_item(&entry.location, &cancellation).await?;
+        let camera = item.photo.as_ref().and_then(|photo| {
+            let parts: Vec<&str> = [photo.camera_make.as_deref(), photo.camera_model.as_deref()]
+                .into_iter()
+                .flatten()
+                .map(str::trim)
+                .filter(|part| !part.is_empty())
+                .collect();
+            (!parts.is_empty()).then(|| parts.join(" "))
+        });
+        let facet = PhotoFacet {
+            taken_at: item
+                .photo
+                .as_ref()
+                .and_then(|photo| photo.taken_date_time.clone()),
+            camera,
+            latitude: item.location.as_ref().and_then(|geo| geo.latitude),
+            longitude: item.location.as_ref().and_then(|geo| geo.longitude),
+        };
+        Ok((!facet.is_empty()).then_some(facet))
+    }
+
+    /// Graph documents `description` as writable on OneDrive Personal only; a work or school
+    /// drive (`driveType` other than `personal`) refuses it, so the drive is asked first.
+    async fn item_description_support(
+        &self,
+        location: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<ItemDescriptionSupport, VfsError> {
+        cancelled(&cancellation)?;
+        let parsed = Parsed::parse(location)?;
+        let url = build_url(&self.config, "me/drive")?;
+        let drive: crate::graph::DriveInfo = self
+            .get_json(url, &parsed.connection_id, &location.uri, &cancellation)
+            .await?;
+        Ok(match drive.drive_type.as_deref() {
+            Some("personal") => ItemDescriptionSupport::Supported,
+            _ => ItemDescriptionSupport::NotForThisAccount,
+        })
+    }
+
+    async fn set_item_description(
+        &self,
+        entry: &EntryRef,
+        description: &str,
+        cancellation: CancellationToken,
+    ) -> Result<bool, VfsError> {
+        if self
+            .item_description_support(&entry.location, cancellation.clone())
+            .await?
+            != ItemDescriptionSupport::Supported
+        {
+            return Err(VfsError::UnsupportedCapability {
+                capability: ProviderCapabilities::WRITE,
+            });
+        }
+        let parsed = Parsed::parse(&entry.location)?;
+        let item = self.fetch_item(&entry.location, &cancellation).await?;
+        if item
+            .description
+            .as_deref()
+            .is_some_and(|existing| !existing.trim().is_empty())
+        {
+            return Ok(false);
+        }
+        let token = self.token_for(&parsed.connection_id).await?;
+        let url = build_url(
+            &self.config,
+            &format!(
+                "me/drive/items/{}",
+                crate::graph::percent_encode_component(&item.id)
+            ),
+        )?;
+        let body = serde_json::json!({ "description": description });
+        // The body states the desired end value, so resending it is safe.
+        let response = send_with_retry(
+            || {
+                self.http
+                    .patch(url.clone())
+                    .header(AUTHORIZATION, bearer_header_value(&token))
+                    .json(&body)
+            },
+            RetryClass::Idempotent,
+            &self.config.retry,
+            &cancellation,
+        )
+        .await?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(map_status(status, &entry.location.uri));
+        }
+        Ok(true)
     }
 
     async fn file_size(
@@ -546,6 +698,28 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         Ok(Box::pin(StreamReader::new(stream)))
     }
 
+    /// A Microsoft Graph thumbnail of the requested size (task 0424): the original is never
+    /// downloaded. `Ok(None)` when Graph has no thumbnail for the item.
+    async fn read_preview(
+        &self,
+        entry: &EntryRef,
+        request: PreviewRequest,
+        cancellation: CancellationToken,
+    ) -> Result<Option<ProviderPreview>, VfsError> {
+        cancelled(&cancellation)?;
+        let parsed = Parsed::parse(&entry.location)?;
+        let token = self.token_for(&parsed.connection_id).await?;
+        crate::preview::read_preview(
+            &self.http,
+            &self.config,
+            &token,
+            &entry.location,
+            request,
+            &cancellation,
+        )
+        .await
+    }
+
     async fn open_write(
         &self,
         destination: &Location,
@@ -672,6 +846,17 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         let from = Parsed::parse(&source.location)?;
         let to = Parsed::parse(destination_directory)?;
         Ok(from.connection_id == to.connection_id)
+    }
+
+    async fn changes_since(
+        &self,
+        location: &Location,
+        token: Option<&str>,
+        cancellation: CancellationToken,
+    ) -> Result<Option<fm_vfs::ChangeBatch>, VfsError> {
+        self.item_changes_since(location, token, &cancellation)
+            .await
+            .map(Some)
     }
 
     async fn watch(

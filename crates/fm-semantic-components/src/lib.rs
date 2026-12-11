@@ -4,6 +4,7 @@ mod catalog;
 mod data_root;
 mod deletion;
 mod docling_pack;
+mod faces_pack;
 mod installer;
 mod model_migration;
 mod model_pack;
@@ -35,6 +36,11 @@ pub use deletion::{
 pub use docling_pack::{
     DOCLING_PDF_PACK_ID, DOCLING_PDF_TARGETS, DOCLING_RS_REVISION, DOCLING_RS_VERSION,
     DoclingPackRelease,
+};
+pub use faces_pack::{
+    DetectorKind, FaceDataEraser, FaceModelFile, FaceModelRole, FacePack, FacePackId,
+    FacesComponent, FacesComponentError, FacesComponentStatus, InstalledFaceModels,
+    LicenceAcceptance, LicenceAcceptanceInput, MAX_FACE_MODEL_BYTES, ModelLicence,
 };
 pub use installer::{
     ActivationError, ActivationProbe, ArtifactChunk, ArtifactRequest, ArtifactSource,

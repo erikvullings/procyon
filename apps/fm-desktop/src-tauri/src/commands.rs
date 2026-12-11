@@ -2871,6 +2871,66 @@ pub(crate) fn list_agent_checkpoints(
     state.service.list_agent_checkpoints(&key)
 }
 
+/// Ranks the agent's tools by how often their calls fail, are repaired or repeat (task 0408).
+#[tauri::command]
+pub(crate) fn get_agent_friction(
+    state: State<'_, AppState>,
+) -> fm_transport_dto::AgentFrictionReportDto {
+    state.service.agent_friction_report()
+}
+
+/// Lists the lessons the assistants learned (task 0410).
+#[tauri::command]
+pub(crate) async fn list_agent_lessons(
+    state: State<'_, AppState>,
+) -> Result<fm_transport_dto::AgentLessonsDto, ApplicationErrorDto> {
+    state
+        .service
+        .agent_lessons()
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// "Remember this": an active lesson in the person's own words (task 0410).
+#[tauri::command]
+pub(crate) async fn remember_agent_lesson(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::RememberAgentLessonRequestDto,
+) -> Result<fm_transport_dto::AgentLessonDto, ApplicationErrorDto> {
+    state
+        .service
+        .remember_agent_lesson(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Activates or retires one lesson (task 0410).
+#[tauri::command]
+pub(crate) async fn set_agent_lesson_status(
+    state: State<'_, AppState>,
+    id: String,
+    request: fm_transport_dto::SetAgentLessonStatusRequestDto,
+) -> Result<fm_transport_dto::AgentLessonDto, ApplicationErrorDto> {
+    state
+        .service
+        .set_agent_lesson_status(&id, request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Deletes one lesson's note (task 0410).
+#[tauri::command]
+pub(crate) async fn delete_agent_lesson(
+    state: State<'_, AppState>,
+    id: String,
+) -> Result<(), ApplicationErrorDto> {
+    state
+        .service
+        .delete_agent_lesson(&id)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
 /// Puts back the files an agent changed, from a turn on (task 0397).
 #[tauri::command]
 pub(crate) async fn rewind_agent_files(
@@ -3938,6 +3998,219 @@ pub(crate) fn cancel_link_doctor_scan(
     state
         .service
         .cancel_link_doctor_scan(scan_id)
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Starts a photo annotation job over a consented folder through the shared service (task 0425).
+///
+/// Must be `async` so the job task is spawned on the Tokio runtime.
+#[tauri::command]
+pub(crate) async fn start_photo_job(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoRootRequestDto,
+) -> Result<fm_transport_dto::StartPhotoJobResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .start_photo_job(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Estimates a photo job over a folder before it is confirmed.
+#[tauri::command]
+pub(crate) async fn estimate_photo_job(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoRootRequestDto,
+) -> Result<fm_transport_dto::PhotoEstimateDto, ApplicationErrorDto> {
+    state
+        .service
+        .estimate_photo_job(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Returns the progress of a photo job, identical in shape to `GET /api/v1/photo-jobs/{jobId}`.
+#[tauri::command]
+pub(crate) async fn get_photo_job(
+    state: State<'_, AppState>,
+    job_id: Uuid,
+) -> Result<fm_transport_dto::PhotoJobProgressDto, ApplicationErrorDto> {
+    state
+        .service
+        .photo_job_progress(job_id)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Returns a page of the failures of a photo job.
+#[tauri::command]
+pub(crate) async fn get_photo_job_failures(
+    state: State<'_, AppState>,
+    job_id: Uuid,
+    offset: Option<u64>,
+    limit: Option<u16>,
+) -> Result<fm_transport_dto::PhotoFailuresPageDto, ApplicationErrorDto> {
+    state
+        .service
+        .photo_job_failures(job_id, offset.unwrap_or(0), limit.unwrap_or(100))
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Cancels a running photo job.
+#[tauri::command]
+pub(crate) async fn cancel_photo_job(
+    state: State<'_, AppState>,
+    job_id: Uuid,
+) -> Result<(), ApplicationErrorDto> {
+    state
+        .service
+        .cancel_photo_job(job_id)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Returns what the photo index holds for one photo.
+#[tauri::command]
+pub(crate) async fn get_photo_record(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoLocationRequestDto,
+) -> Result<fm_transport_dto::PhotoRecordResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .photo_record(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Lists photos by where they came from, newest first, with totals.
+#[tauri::command]
+pub(crate) async fn list_photos_by_source(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoSourceQueryRequestDto,
+) -> Result<fm_transport_dto::PhotoSourcePageDto, ApplicationErrorDto> {
+    state
+        .service
+        .photos_by_source(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Every photo a source filter matches (bounded), for selecting them all.
+#[tauri::command]
+pub(crate) async fn select_photos_by_source(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoSourceSelectionRequestDto,
+) -> Result<fm_transport_dto::PhotoSourceSelectionDto, ApplicationErrorDto> {
+    state
+        .service
+        .select_photos_by_source(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Marks photos "this is mine", or takes the mark off.
+#[tauri::command]
+pub(crate) async fn mark_photos_mine(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoSourceMarkRequestDto,
+) -> Result<fm_transport_dto::PhotoSourceMarkResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .mark_photos_mine(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Takes reused captions off photos so the next job with captions makes real ones.
+#[tauri::command]
+pub(crate) async fn reset_reused_photo_captions(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoCaptionResetRequestDto,
+) -> Result<fm_transport_dto::PhotoCaptionResetResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .reset_reused_photo_captions(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Lists sidecars below a folder whose photo is gone.
+#[tauri::command]
+pub(crate) async fn get_photo_orphans(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoOrphansRequestDto,
+) -> Result<fm_transport_dto::PhotoOrphansPageDto, ApplicationErrorDto> {
+    state
+        .service
+        .photo_orphans(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Previews what writing the photo index back to the person's files would add where.
+#[tauri::command]
+pub(crate) async fn preview_photo_write_back(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoWriteBackRequestDto,
+) -> Result<fm_transport_dto::PhotoWriteBackPreviewDto, ApplicationErrorDto> {
+    state
+        .service
+        .preview_photo_write_back(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Starts the write-back of selected photos as an operation (async: it submits to the scheduler).
+#[tauri::command]
+pub(crate) async fn start_photo_write_back(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoWriteBackRequestDto,
+    idempotency_key: Option<String>,
+) -> Result<fm_transport_dto::StartPhotoWriteBackResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .start_photo_write_back(request, idempotency_key)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// The sidecars that would travel with an operation's sources.
+#[tauri::command]
+pub(crate) async fn get_operation_companions(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::OperationCompanionsRequestDto,
+) -> Result<fm_transport_dto::OperationCompanionsResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .operation_companions(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Forgets the photo data of a folder.
+#[tauri::command]
+pub(crate) async fn exclude_photo_folder(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoLocationRequestDto,
+) -> Result<fm_transport_dto::PhotoExclusionResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .exclude_photo_folder(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Finds photos by what they show, with a text query.
+#[tauri::command]
+pub(crate) async fn search_photos(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoSearchRequestDto,
+) -> Result<fm_transport_dto::PhotoSearchResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .search_photos(request)
+        .await
         .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 
@@ -5045,4 +5318,148 @@ mod tests {
 
         assert_eq!(round_trip, path);
     }
+}
+
+// Face recognition (task 0427): the same shapes as the `/api/v1/faces` routes.
+
+#[tauri::command]
+pub(crate) async fn get_faces_component(
+    state: State<'_, AppState>,
+) -> Result<fm_transport_dto::FacesComponentStatusDto, ApplicationErrorDto> {
+    state
+        .service
+        .faces_status()
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+#[tauri::command]
+pub(crate) async fn remove_faces_component(
+    state: State<'_, AppState>,
+) -> Result<fm_transport_dto::RemoveFacesResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .remove_faces()
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+#[tauri::command]
+pub(crate) async fn enable_faces(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::EnableFacesRequestDto,
+) -> Result<fm_transport_dto::FacesComponentStatusDto, ApplicationErrorDto> {
+    state
+        .service
+        .enable_faces(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+#[tauri::command]
+pub(crate) async fn install_faces(
+    state: State<'_, AppState>,
+) -> Result<fm_transport_dto::FacesComponentStatusDto, ApplicationErrorDto> {
+    state
+        .service
+        .install_faces()
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+#[tauri::command]
+pub(crate) async fn list_face_clusters(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::ListFaceClustersRequestDto,
+) -> Result<fm_transport_dto::FaceClusterPageDto, ApplicationErrorDto> {
+    state
+        .service
+        .face_clusters(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+#[tauri::command]
+pub(crate) async fn name_face_cluster(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::NameFaceClusterRequestDto,
+) -> Result<(), ApplicationErrorDto> {
+    state
+        .service
+        .name_face_cluster(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+#[tauri::command]
+pub(crate) async fn merge_face_clusters(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::MergeFaceClustersRequestDto,
+) -> Result<(), ApplicationErrorDto> {
+    state
+        .service
+        .merge_face_clusters(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+#[tauri::command]
+pub(crate) async fn split_face_cluster(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::SplitFaceClusterRequestDto,
+) -> Result<fm_transport_dto::SplitFaceClusterResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .split_face_cluster(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+#[tauri::command]
+pub(crate) async fn reject_faces(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::RejectFacesRequestDto,
+) -> Result<fm_transport_dto::RejectFacesResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .reject_faces(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+#[tauri::command]
+pub(crate) async fn search_photos_of_person(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoSearchRequestDto,
+) -> Result<fm_transport_dto::PhotoSearchResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .search_photos_of_person(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+#[tauri::command]
+pub(crate) async fn get_face_detail(
+    state: State<'_, AppState>,
+    face_id: String,
+) -> Result<fm_transport_dto::FaceDetailDto, ApplicationErrorDto> {
+    state
+        .service
+        .face_detail(&face_id)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+#[tauri::command]
+pub(crate) async fn get_face_crop(
+    state: State<'_, AppState>,
+    face_id: String,
+    edge: Option<u32>,
+) -> Result<Vec<u8>, ApplicationErrorDto> {
+    state
+        .service
+        .face_crop(&face_id, edge)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
 }

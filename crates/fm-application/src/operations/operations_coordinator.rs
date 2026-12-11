@@ -17,7 +17,9 @@ use fm_vfs::EntryRef;
 
 use crate::error::ApplicationError;
 use crate::operations::operation_history::{OperationHistory, operation_dto};
-use crate::operations::operation_planner::{FilingGuard, OperationPlanner};
+use crate::operations::operation_planner::{
+    CompanionExecutor, FilingGuard, OperationPlanner, may_have_companions, transfer_of,
+};
 use fm_domain::ActionId;
 use fm_transport_dto::OperationKindDto;
 
@@ -105,12 +107,27 @@ impl OperationsCoordinator {
             return self.get(existing);
         }
         let destination: Option<Location> = request.destination.clone().map(Into::into);
-        let executor = self.planner.plan_with_resume(
+        let resume_hints = Arc::new(resume.into_iter().collect());
+        let mut executor = self.planner.plan_with_resume(
             request.operation_type,
             &request,
-            Arc::new(resume.into_iter().collect()),
-            filing,
+            Arc::clone(&resume_hints),
+            filing.clone(),
         )?;
+        // A photo's sidecars follow it (task 0432): found when the job starts planning.
+        if let Some(transfer) = transfer_of(request.operation_type)
+            && self.planner.keeps_sidecars()
+            && may_have_companions(&request)
+        {
+            executor = Arc::new(CompanionExecutor::new(
+                executor,
+                self.planner.clone(),
+                request.clone(),
+                transfer,
+                resume_hints,
+                filing,
+            ));
+        }
         let sources: Vec<EntryRef> = request
             .sources
             .into_iter()
@@ -180,6 +197,32 @@ impl OperationsCoordinator {
             idempotency.insert(key, id);
         }
         self.get(id)
+    }
+
+    /// The companions (sidecars) an operation of `kind` would take along with `sources`: what
+    /// the confirmation dialog mentions. Empty when the setting is off.
+    pub(crate) async fn preview_companions(
+        &self,
+        kind: OperationKindDto,
+        sources: &[Location],
+    ) -> Result<crate::operations::companions::ResolvedCompanions, ApplicationError> {
+        let Some(transfer) = transfer_of(kind) else {
+            return Ok(Default::default());
+        };
+        if !self.planner.keeps_sidecars() {
+            return Ok(Default::default());
+        }
+        crate::operations::companions::resolve(
+            self.planner.providers(),
+            transfer,
+            sources,
+            &tokio_util::sync::CancellationToken::new(),
+        )
+        .await
+        .map_err(|error| {
+            tracing::warn!(%error, "could not preview companions");
+            ApplicationError::Internal
+        })
     }
 
     #[must_use]
@@ -371,6 +414,7 @@ pub(crate) fn copy_request(
         initial_content: None,
         skip_space_check: false,
         image_metadata_edit: None,
+        photo_write_back: None,
         attribute_change: None,
         split_file: None,
         geo_transform: None,
@@ -410,6 +454,7 @@ pub(crate) fn delete_request(
         initial_content: None,
         skip_space_check: false,
         image_metadata_edit: None,
+        photo_write_back: None,
         attribute_change: None,
         split_file: None,
         geo_transform: None,
@@ -436,6 +481,9 @@ pub(crate) fn operation_kind(kind: OperationKindDto) -> fm_operations::Operation
         OperationKindDto::Delete => fm_operations::OperationKind::Delete,
         OperationKindDto::Undo => fm_operations::OperationKind::Undo,
         OperationKindDto::EditImageMetadata => fm_operations::OperationKind::EditImageMetadata,
+        OperationKindDto::WriteBackPhotoAnnotations => {
+            fm_operations::OperationKind::WriteBackPhotoAnnotations
+        }
         OperationKindDto::ChangeAttributes => fm_operations::OperationKind::ChangeAttributes,
         OperationKindDto::SplitFile => fm_operations::OperationKind::SplitFile,
         OperationKindDto::CombineFiles => fm_operations::OperationKind::CombineFiles,
@@ -542,6 +590,7 @@ mod tests {
             initial_content: None,
             skip_space_check: false,
             image_metadata_edit: None,
+            photo_write_back: None,
             attribute_change: None,
             split_file: None,
             geo_transform: None,

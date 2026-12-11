@@ -58,7 +58,7 @@ describe('validateMapSettings', () => {
 
 describe('remoteHostOf', () => {
   it('names the host that receives requests, and none for local files', () => {
-    expect(remoteHostOf(DEFAULT_MAP_SETTINGS)).toBe('tile.openstreetmap.org');
+    expect(remoteHostOf(DEFAULT_MAP_SETTINGS)).toBe('maps.wikimedia.org');
     expect(remoteHostOf({ ...DEFAULT_MAP_SETTINGS, basemapKind: 'pmtiles' })).toBeUndefined();
     expect(
       remoteHostOf({

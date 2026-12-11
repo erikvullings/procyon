@@ -9,6 +9,9 @@ import type {
   ActionResultDto,
   ActivateLlmProfileRequestDto,
   AgentCheckpointDto,
+  AgentFrictionReportDto,
+  AgentLessonDto,
+  AgentLessonsDto,
   AgentRewindReportDto,
   AnalyzeCorpusThemesRequestDto,
   ApplicationErrorDto,
@@ -73,6 +76,7 @@ import type {
   DocumentSummaryPreviewDto,
   DocxPreviewSessionRequestDto,
   DuplicatePageDto,
+  EnableFacesRequestDto,
   EntryMetadataDto,
   EntryMetadataRequest,
   EntrySummaryDto,
@@ -80,6 +84,9 @@ import type {
   ExportCorpusThemesRequestDto,
   ExportCorpusThemesResponseDto,
   ExportSemanticVocabularyResponseDto,
+  FaceClusterPageDto,
+  FaceDetailDto,
+  FacesComponentStatusDto,
   FileApprovalAnswerDto,
   FileAssistantEventDto,
   FileAssistantRequestDto,
@@ -104,6 +111,7 @@ import type {
   GetCorpusThemeStatusRequestDto,
   GetDocumentSummaryRequestDto,
   GetDuplicateScanParams,
+  GetFaceCropParams,
   GetFileGitHistoryRequestDto,
   GetFileGitHistoryResponseDto,
   GetFileIconParams,
@@ -114,6 +122,7 @@ import type {
   GetGitRepositoryResponseDto,
   GetLinkDoctorScanParams,
   GetMusicDuplicateScanParams,
+  GetPhotoJobFailuresParams,
   GetPluginIconThemeAssetParams,
   GetSemanticFolderStatusRequestDto,
   GetSnapshotJobParams,
@@ -150,6 +159,7 @@ import type {
   ListChatSkillsParams,
   ListDirectoryChildrenRequest,
   ListDirectoryRequest,
+  ListFaceClustersRequestDto,
   ListFileTagsResponseDto,
   ListKnowledgeRootsRequestDto,
   ListOperationsParams,
@@ -167,8 +177,10 @@ import type {
   LoadEditableFileResponseDto,
   McpSecretDto,
   McpServerStatusDto,
+  MergeFaceClustersRequestDto,
   MoveSemanticDataRequestDto,
   MusicDuplicatePageDto,
+  NameFaceClusterRequestDto,
   NavigateRequest,
   NoteDto,
   NotesSearchResultDto,
@@ -182,12 +194,35 @@ import type {
   OpenSqliteViewResponseDto,
   OpenStructuredViewRequestDto,
   OpenStructuredViewResponseDto,
+  OperationCompanionsRequestDto,
+  OperationCompanionsResponseDto,
   OperationDto,
   OperationPageDto,
   OrganizerRequest,
   OrganizerResponse,
   ParseGeoTextRequestDto,
   ParseKnowledgeQueryRequestDto,
+  PhotoCaptionResetRequestDto,
+  PhotoCaptionResetResponseDto,
+  PhotoEstimateDto,
+  PhotoExclusionResponseDto,
+  PhotoFailuresPageDto,
+  PhotoJobProgressDto,
+  PhotoLocationRequestDto,
+  PhotoOrphansPageDto,
+  PhotoOrphansRequestDto,
+  PhotoRecordResponseDto,
+  PhotoRootRequestDto,
+  PhotoSearchRequestDto,
+  PhotoSearchResponseDto,
+  PhotoSourceMarkRequestDto,
+  PhotoSourceMarkResponseDto,
+  PhotoSourcePageDto,
+  PhotoSourceQueryRequestDto,
+  PhotoSourceSelectionDto,
+  PhotoSourceSelectionRequestDto,
+  PhotoWriteBackPreviewDto,
+  PhotoWriteBackRequestDto,
   PlanKnowledgeSearchRequestDto,
   PlanSemanticExclusionRequestDto,
   PlanSemanticModelMigrationRequestDto,
@@ -223,8 +258,12 @@ import type {
   ReadStructuredJsonWindowResponseDto,
   ReadStructuredRowsRequestDto,
   ReadStructuredRowsResponseDto,
+  RejectFacesRequestDto,
+  RejectFacesResponseDto,
+  RememberAgentLessonRequestDto,
   RemoveApplicationDockIconRequestDto,
   RemoveApplicationDockIconResponseDto,
+  RemoveFacesResponseDto,
   RenameChatConversationRequestDto,
   RenderChecksumFileRequestDto,
   RenderPluginPreviewRequestDto,
@@ -280,12 +319,15 @@ import type {
   SemanticUninstallReceiptDto,
   SemanticVocabularyDto,
   SemanticWorkerPatchResponseDto,
+  SetAgentLessonStatusRequestDto,
   SetFinderTagsParams,
   SetNotesRootRequestDto,
   SetPaneActivityRequest,
   SetSpotlightCommentParams,
   SettingsDto,
   SnapshotJobPageDto,
+  SplitFaceClusterRequestDto,
+  SplitFaceClusterResponseDto,
   SpotlightCommentDto,
   SqliteViewSessionRequestDto,
   StartChecksumRequestDto,
@@ -299,6 +341,8 @@ import type {
   StartMusicDuplicateScanRequestDto,
   StartMusicDuplicateScanResponseDto,
   StartOperationRequestDto,
+  StartPhotoJobResponseDto,
+  StartPhotoWriteBackResponseDto,
   StartSearchRequestDto,
   StartSearchResponseDto,
   StartSnapshotJobRequestDto,
@@ -481,6 +525,217 @@ export const listAgentCheckpoints = async (params: ListAgentCheckpointsParams, o
     method: 'GET'
 
 
+  }
+);}
+
+
+
+export type getAgentFrictionResponse200 = {
+  data: AgentFrictionReportDto
+  status: 200
+}
+
+export type getAgentFrictionResponseSuccess = (getAgentFrictionResponse200) & {
+  headers: Headers;
+};
+;
+
+export type getAgentFrictionResponse = (getAgentFrictionResponseSuccess)
+
+export const getGetAgentFrictionUrl = () => {
+
+
+
+
+  return `/api/v1/agent/friction`
+}
+
+/**
+ * @summary Ranks the agent's tools by how often their calls fail, are repaired or repeat (task 0408):
+counts over the last 30 days, names and error categories only.
+ */
+export const getAgentFriction = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<getAgentFrictionResponse> => {
+
+  return fetchMutator<getAgentFrictionResponse>(getGetAgentFrictionUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type listAgentLessonsResponse200 = {
+  data: AgentLessonsDto
+  status: 200
+}
+
+export type listAgentLessonsResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type listAgentLessonsResponseSuccess = (listAgentLessonsResponse200) & {
+  headers: Headers;
+};
+export type listAgentLessonsResponseError = (listAgentLessonsResponse404) & {
+  headers: Headers;
+};
+
+export type listAgentLessonsResponse = (listAgentLessonsResponseSuccess | listAgentLessonsResponseError)
+
+export const getListAgentLessonsUrl = () => {
+
+
+
+
+  return `/api/v1/agent/lessons`
+}
+
+/**
+ * @summary Lists the lessons the assistants learned, kept as notes in `lessons/` of the notes folder
+(task 0410).
+ */
+export const listAgentLessons = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<listAgentLessonsResponse> => {
+
+  return fetchMutator<listAgentLessonsResponse>(getListAgentLessonsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type rememberAgentLessonResponse200 = {
+  data: AgentLessonDto
+  status: 200
+}
+
+export type rememberAgentLessonResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type rememberAgentLessonResponseSuccess = (rememberAgentLessonResponse200) & {
+  headers: Headers;
+};
+export type rememberAgentLessonResponseError = (rememberAgentLessonResponse400) & {
+  headers: Headers;
+};
+
+export type rememberAgentLessonResponse = (rememberAgentLessonResponseSuccess | rememberAgentLessonResponseError)
+
+export const getRememberAgentLessonUrl = () => {
+
+
+
+
+  return `/api/v1/agent/lessons`
+}
+
+/**
+ * @summary "Remember this": an active lesson in the person's own words (task 0410).
+ */
+export const rememberAgentLesson = async (rememberAgentLessonRequestDto: RememberAgentLessonRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<rememberAgentLessonResponse> => {
+
+  return fetchMutator<rememberAgentLessonResponse>(getRememberAgentLessonUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rememberAgentLessonRequestDto)
+  }
+);}
+
+
+
+export type deleteAgentLessonResponse204 = {
+  data: void
+  status: 204
+}
+
+export type deleteAgentLessonResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type deleteAgentLessonResponseSuccess = (deleteAgentLessonResponse204) & {
+  headers: Headers;
+};
+export type deleteAgentLessonResponseError = (deleteAgentLessonResponse404) & {
+  headers: Headers;
+};
+
+export type deleteAgentLessonResponse = (deleteAgentLessonResponseSuccess | deleteAgentLessonResponseError)
+
+export const getDeleteAgentLessonUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/agent/lessons/${id}`
+}
+
+/**
+ * @summary Deletes one lesson's note (task 0410).
+ */
+export const deleteAgentLesson = async (id: string, options?: Parameters<typeof fetchMutator>[1]): Promise<deleteAgentLessonResponse> => {
+
+  return fetchMutator<deleteAgentLessonResponse>(getDeleteAgentLessonUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export type setAgentLessonStatusResponse200 = {
+  data: AgentLessonDto
+  status: 200
+}
+
+export type setAgentLessonStatusResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type setAgentLessonStatusResponseSuccess = (setAgentLessonStatusResponse200) & {
+  headers: Headers;
+};
+export type setAgentLessonStatusResponseError = (setAgentLessonStatusResponse404) & {
+  headers: Headers;
+};
+
+export type setAgentLessonStatusResponse = (setAgentLessonStatusResponseSuccess | setAgentLessonStatusResponseError)
+
+export const getSetAgentLessonStatusUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/agent/lessons/${id}/status`
+}
+
+/**
+ * @summary Activates or retires one lesson (task 0410).
+ */
+export const setAgentLessonStatus = async (id: string,
+    setAgentLessonStatusRequestDto: SetAgentLessonStatusRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<setAgentLessonStatusResponse> => {
+
+  return fetchMutator<setAgentLessonStatusResponse>(getSetAgentLessonStatusUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(setAgentLessonStatusRequestDto)
   }
 );}
 
@@ -2737,6 +2992,458 @@ export const getSubscribeEventsUrl = () => {
 export const subscribeEvents = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<subscribeEventsResponse> => {
 
   return fetchMutator<subscribeEventsResponse>(getSubscribeEventsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type listFaceClustersResponse200 = {
+  data: FaceClusterPageDto
+  status: 200
+}
+
+export type listFaceClustersResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type listFaceClustersResponseSuccess = (listFaceClustersResponse200) & {
+  headers: Headers;
+};
+export type listFaceClustersResponseError = (listFaceClustersResponse400) & {
+  headers: Headers;
+};
+
+export type listFaceClustersResponse = (listFaceClustersResponseSuccess | listFaceClustersResponseError)
+
+export const getListFaceClustersUrl = () => {
+
+
+
+
+  return `/api/v1/faces/clusters/list`
+}
+
+export const listFaceClusters = async (listFaceClustersRequestDto: ListFaceClustersRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<listFaceClustersResponse> => {
+
+  return fetchMutator<listFaceClustersResponse>(getListFaceClustersUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(listFaceClustersRequestDto)
+  }
+);}
+
+
+
+export type mergeFaceClustersResponse204 = {
+  data: void
+  status: 204
+}
+
+export type mergeFaceClustersResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type mergeFaceClustersResponseSuccess = (mergeFaceClustersResponse204) & {
+  headers: Headers;
+};
+export type mergeFaceClustersResponseError = (mergeFaceClustersResponse400) & {
+  headers: Headers;
+};
+
+export type mergeFaceClustersResponse = (mergeFaceClustersResponseSuccess | mergeFaceClustersResponseError)
+
+export const getMergeFaceClustersUrl = () => {
+
+
+
+
+  return `/api/v1/faces/clusters/merge`
+}
+
+export const mergeFaceClusters = async (mergeFaceClustersRequestDto: MergeFaceClustersRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<mergeFaceClustersResponse> => {
+
+  return fetchMutator<mergeFaceClustersResponse>(getMergeFaceClustersUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(mergeFaceClustersRequestDto)
+  }
+);}
+
+
+
+export type nameFaceClusterResponse204 = {
+  data: void
+  status: 204
+}
+
+export type nameFaceClusterResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type nameFaceClusterResponseSuccess = (nameFaceClusterResponse204) & {
+  headers: Headers;
+};
+export type nameFaceClusterResponseError = (nameFaceClusterResponse400) & {
+  headers: Headers;
+};
+
+export type nameFaceClusterResponse = (nameFaceClusterResponseSuccess | nameFaceClusterResponseError)
+
+export const getNameFaceClusterUrl = () => {
+
+
+
+
+  return `/api/v1/faces/clusters/name`
+}
+
+export const nameFaceCluster = async (nameFaceClusterRequestDto: NameFaceClusterRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<nameFaceClusterResponse> => {
+
+  return fetchMutator<nameFaceClusterResponse>(getNameFaceClusterUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(nameFaceClusterRequestDto)
+  }
+);}
+
+
+
+export type splitFaceClusterResponse200 = {
+  data: SplitFaceClusterResponseDto
+  status: 200
+}
+
+export type splitFaceClusterResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type splitFaceClusterResponseSuccess = (splitFaceClusterResponse200) & {
+  headers: Headers;
+};
+export type splitFaceClusterResponseError = (splitFaceClusterResponse400) & {
+  headers: Headers;
+};
+
+export type splitFaceClusterResponse = (splitFaceClusterResponseSuccess | splitFaceClusterResponseError)
+
+export const getSplitFaceClusterUrl = () => {
+
+
+
+
+  return `/api/v1/faces/clusters/split`
+}
+
+export const splitFaceCluster = async (splitFaceClusterRequestDto: SplitFaceClusterRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<splitFaceClusterResponse> => {
+
+  return fetchMutator<splitFaceClusterResponse>(getSplitFaceClusterUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(splitFaceClusterRequestDto)
+  }
+);}
+
+
+
+export type getFacesComponentResponse200 = {
+  data: FacesComponentStatusDto
+  status: 200
+}
+
+export type getFacesComponentResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type getFacesComponentResponseSuccess = (getFacesComponentResponse200) & {
+  headers: Headers;
+};
+export type getFacesComponentResponseError = (getFacesComponentResponse400) & {
+  headers: Headers;
+};
+
+export type getFacesComponentResponse = (getFacesComponentResponseSuccess | getFacesComponentResponseError)
+
+export const getGetFacesComponentUrl = () => {
+
+
+
+
+  return `/api/v1/faces/component`
+}
+
+export const getFacesComponent = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<getFacesComponentResponse> => {
+
+  return fetchMutator<getFacesComponentResponse>(getGetFacesComponentUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type removeFacesComponentResponse200 = {
+  data: RemoveFacesResponseDto
+  status: 200
+}
+
+export type removeFacesComponentResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type removeFacesComponentResponseSuccess = (removeFacesComponentResponse200) & {
+  headers: Headers;
+};
+export type removeFacesComponentResponseError = (removeFacesComponentResponse400) & {
+  headers: Headers;
+};
+
+export type removeFacesComponentResponse = (removeFacesComponentResponseSuccess | removeFacesComponentResponseError)
+
+export const getRemoveFacesComponentUrl = () => {
+
+
+
+
+  return `/api/v1/faces/component`
+}
+
+export const removeFacesComponent = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<removeFacesComponentResponse> => {
+
+  return fetchMutator<removeFacesComponentResponse>(getRemoveFacesComponentUrl(),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export type enableFacesResponse200 = {
+  data: FacesComponentStatusDto
+  status: 200
+}
+
+export type enableFacesResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type enableFacesResponseSuccess = (enableFacesResponse200) & {
+  headers: Headers;
+};
+export type enableFacesResponseError = (enableFacesResponse400) & {
+  headers: Headers;
+};
+
+export type enableFacesResponse = (enableFacesResponseSuccess | enableFacesResponseError)
+
+export const getEnableFacesUrl = () => {
+
+
+
+
+  return `/api/v1/faces/component/enable`
+}
+
+export const enableFaces = async (enableFacesRequestDto: EnableFacesRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<enableFacesResponse> => {
+
+  return fetchMutator<enableFacesResponse>(getEnableFacesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(enableFacesRequestDto)
+  }
+);}
+
+
+
+export type installFacesResponse200 = {
+  data: FacesComponentStatusDto
+  status: 200
+}
+
+export type installFacesResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type installFacesResponseSuccess = (installFacesResponse200) & {
+  headers: Headers;
+};
+export type installFacesResponseError = (installFacesResponse400) & {
+  headers: Headers;
+};
+
+export type installFacesResponse = (installFacesResponseSuccess | installFacesResponseError)
+
+export const getInstallFacesUrl = () => {
+
+
+
+
+  return `/api/v1/faces/component/install`
+}
+
+export const installFaces = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<installFacesResponse> => {
+
+  return fetchMutator<installFacesResponse>(getInstallFacesUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export type rejectFacesResponse200 = {
+  data: RejectFacesResponseDto
+  status: 200
+}
+
+export type rejectFacesResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type rejectFacesResponseSuccess = (rejectFacesResponse200) & {
+  headers: Headers;
+};
+export type rejectFacesResponseError = (rejectFacesResponse400) & {
+  headers: Headers;
+};
+
+export type rejectFacesResponse = (rejectFacesResponseSuccess | rejectFacesResponseError)
+
+export const getRejectFacesUrl = () => {
+
+
+
+
+  return `/api/v1/faces/reject`
+}
+
+export const rejectFaces = async (rejectFacesRequestDto: RejectFacesRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<rejectFacesResponse> => {
+
+  return fetchMutator<rejectFacesResponse>(getRejectFacesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(rejectFacesRequestDto)
+  }
+);}
+
+
+
+export type getFaceDetailResponse200 = {
+  data: FaceDetailDto
+  status: 200
+}
+
+export type getFaceDetailResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type getFaceDetailResponseSuccess = (getFaceDetailResponse200) & {
+  headers: Headers;
+};
+export type getFaceDetailResponseError = (getFaceDetailResponse400) & {
+  headers: Headers;
+};
+
+export type getFaceDetailResponse = (getFaceDetailResponseSuccess | getFaceDetailResponseError)
+
+export const getGetFaceDetailUrl = (faceId: string,) => {
+
+
+
+
+  return `/api/v1/faces/${faceId}`
+}
+
+export const getFaceDetail = async (faceId: string, options?: Parameters<typeof fetchMutator>[1]): Promise<getFaceDetailResponse> => {
+
+  return fetchMutator<getFaceDetailResponse>(getGetFaceDetailUrl(faceId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type getFaceCropResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type getFaceCropResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type getFaceCropResponseSuccess = (getFaceCropResponse200) & {
+  headers: Headers;
+};
+export type getFaceCropResponseError = (getFaceCropResponse404) & {
+  headers: Headers;
+};
+
+export type getFaceCropResponse = (getFaceCropResponseSuccess | getFaceCropResponseError)
+
+export const getGetFaceCropUrl = (faceId: string,
+    params?: GetFaceCropParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/faces/${faceId}/crop?${stringifiedParams}` : `/api/v1/faces/${faceId}/crop`
+}
+
+/**
+ * @summary A JPEG of one face, cut in memory from the reduced image of its photo.
+ */
+export const getFaceCrop = async (faceId: string,
+    params?: GetFaceCropParams, options?: Parameters<typeof fetchMutator>[1]): Promise<getFaceCropResponse> => {
+
+  return fetchMutator<getFaceCropResponse>(getGetFaceCropUrl(faceId,params),
   {
     ...options,
     method: 'GET'
@@ -6809,6 +7516,46 @@ export const cancelOneDriveAuthorization = async (attemptId: string, options?: P
 
 
 
+export type getOperationCompanionsResponse200 = {
+  data: OperationCompanionsResponseDto
+  status: 200
+}
+
+export type getOperationCompanionsResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type getOperationCompanionsResponseSuccess = (getOperationCompanionsResponse200) & {
+  headers: Headers;
+};
+export type getOperationCompanionsResponseError = (getOperationCompanionsResponse403) & {
+  headers: Headers;
+};
+
+export type getOperationCompanionsResponse = (getOperationCompanionsResponseSuccess | getOperationCompanionsResponseError)
+
+export const getGetOperationCompanionsUrl = () => {
+
+
+
+
+  return `/api/v1/operation-companions`
+}
+
+export const getOperationCompanions = async (operationCompanionsRequestDto: OperationCompanionsRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<getOperationCompanionsResponse> => {
+
+  return fetchMutator<getOperationCompanionsResponse>(getGetOperationCompanionsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(operationCompanionsRequestDto)
+  }
+);}
+
+
+
 export type listOperationsResponse200 = {
   data: OperationPageDto
   status: 200
@@ -7352,6 +8099,669 @@ export const undoOperation = async (operationId: string, options?: Parameters<ty
     method: 'POST'
 
 
+  }
+);}
+
+
+
+export type resetReusedPhotoCaptionsResponse200 = {
+  data: PhotoCaptionResetResponseDto
+  status: 200
+}
+
+export type resetReusedPhotoCaptionsResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type resetReusedPhotoCaptionsResponseSuccess = (resetReusedPhotoCaptionsResponse200) & {
+  headers: Headers;
+};
+export type resetReusedPhotoCaptionsResponseError = (resetReusedPhotoCaptionsResponse403) & {
+  headers: Headers;
+};
+
+export type resetReusedPhotoCaptionsResponse = (resetReusedPhotoCaptionsResponseSuccess | resetReusedPhotoCaptionsResponseError)
+
+export const getResetReusedPhotoCaptionsUrl = () => {
+
+
+
+
+  return `/api/v1/photo-caption-resets`
+}
+
+export const resetReusedPhotoCaptions = async (photoCaptionResetRequestDto: PhotoCaptionResetRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<resetReusedPhotoCaptionsResponse> => {
+
+  return fetchMutator<resetReusedPhotoCaptionsResponse>(getResetReusedPhotoCaptionsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoCaptionResetRequestDto)
+  }
+);}
+
+
+
+export type estimatePhotoJobResponse200 = {
+  data: PhotoEstimateDto
+  status: 200
+}
+
+export type estimatePhotoJobResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type estimatePhotoJobResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type estimatePhotoJobResponseSuccess = (estimatePhotoJobResponse200) & {
+  headers: Headers;
+};
+export type estimatePhotoJobResponseError = (estimatePhotoJobResponse400 | estimatePhotoJobResponse403) & {
+  headers: Headers;
+};
+
+export type estimatePhotoJobResponse = (estimatePhotoJobResponseSuccess | estimatePhotoJobResponseError)
+
+export const getEstimatePhotoJobUrl = () => {
+
+
+
+
+  return `/api/v1/photo-estimates`
+}
+
+export const estimatePhotoJob = async (photoRootRequestDto: PhotoRootRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<estimatePhotoJobResponse> => {
+
+  return fetchMutator<estimatePhotoJobResponse>(getEstimatePhotoJobUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoRootRequestDto)
+  }
+);}
+
+
+
+export type excludePhotoFolderResponse200 = {
+  data: PhotoExclusionResponseDto
+  status: 200
+}
+
+export type excludePhotoFolderResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type excludePhotoFolderResponseSuccess = (excludePhotoFolderResponse200) & {
+  headers: Headers;
+};
+export type excludePhotoFolderResponseError = (excludePhotoFolderResponse403) & {
+  headers: Headers;
+};
+
+export type excludePhotoFolderResponse = (excludePhotoFolderResponseSuccess | excludePhotoFolderResponseError)
+
+export const getExcludePhotoFolderUrl = () => {
+
+
+
+
+  return `/api/v1/photo-exclusions`
+}
+
+export const excludePhotoFolder = async (photoLocationRequestDto: PhotoLocationRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<excludePhotoFolderResponse> => {
+
+  return fetchMutator<excludePhotoFolderResponse>(getExcludePhotoFolderUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoLocationRequestDto)
+  }
+);}
+
+
+
+export type startPhotoJobResponse201 = {
+  data: StartPhotoJobResponseDto
+  status: 201
+}
+
+export type startPhotoJobResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type startPhotoJobResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type startPhotoJobResponseSuccess = (startPhotoJobResponse201) & {
+  headers: Headers;
+};
+export type startPhotoJobResponseError = (startPhotoJobResponse400 | startPhotoJobResponse403) & {
+  headers: Headers;
+};
+
+export type startPhotoJobResponse = (startPhotoJobResponseSuccess | startPhotoJobResponseError)
+
+export const getStartPhotoJobUrl = () => {
+
+
+
+
+  return `/api/v1/photo-jobs`
+}
+
+export const startPhotoJob = async (photoRootRequestDto: PhotoRootRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<startPhotoJobResponse> => {
+
+  return fetchMutator<startPhotoJobResponse>(getStartPhotoJobUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoRootRequestDto)
+  }
+);}
+
+
+
+export type getPhotoJobResponse200 = {
+  data: PhotoJobProgressDto
+  status: 200
+}
+
+export type getPhotoJobResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type getPhotoJobResponseSuccess = (getPhotoJobResponse200) & {
+  headers: Headers;
+};
+export type getPhotoJobResponseError = (getPhotoJobResponse404) & {
+  headers: Headers;
+};
+
+export type getPhotoJobResponse = (getPhotoJobResponseSuccess | getPhotoJobResponseError)
+
+export const getGetPhotoJobUrl = (jobId: string,) => {
+
+
+
+
+  return `/api/v1/photo-jobs/${jobId}`
+}
+
+export const getPhotoJob = async (jobId: string, options?: Parameters<typeof fetchMutator>[1]): Promise<getPhotoJobResponse> => {
+
+  return fetchMutator<getPhotoJobResponse>(getGetPhotoJobUrl(jobId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type cancelPhotoJobResponse204 = {
+  data: void
+  status: 204
+}
+
+export type cancelPhotoJobResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type cancelPhotoJobResponseSuccess = (cancelPhotoJobResponse204) & {
+  headers: Headers;
+};
+export type cancelPhotoJobResponseError = (cancelPhotoJobResponse404) & {
+  headers: Headers;
+};
+
+export type cancelPhotoJobResponse = (cancelPhotoJobResponseSuccess | cancelPhotoJobResponseError)
+
+export const getCancelPhotoJobUrl = (jobId: string,) => {
+
+
+
+
+  return `/api/v1/photo-jobs/${jobId}/cancel`
+}
+
+export const cancelPhotoJob = async (jobId: string, options?: Parameters<typeof fetchMutator>[1]): Promise<cancelPhotoJobResponse> => {
+
+  return fetchMutator<cancelPhotoJobResponse>(getCancelPhotoJobUrl(jobId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+export type getPhotoJobFailuresResponse200 = {
+  data: PhotoFailuresPageDto
+  status: 200
+}
+
+export type getPhotoJobFailuresResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type getPhotoJobFailuresResponseSuccess = (getPhotoJobFailuresResponse200) & {
+  headers: Headers;
+};
+export type getPhotoJobFailuresResponseError = (getPhotoJobFailuresResponse404) & {
+  headers: Headers;
+};
+
+export type getPhotoJobFailuresResponse = (getPhotoJobFailuresResponseSuccess | getPhotoJobFailuresResponseError)
+
+export const getGetPhotoJobFailuresUrl = (jobId: string,
+    params?: GetPhotoJobFailuresParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/photo-jobs/${jobId}/failures?${stringifiedParams}` : `/api/v1/photo-jobs/${jobId}/failures`
+}
+
+export const getPhotoJobFailures = async (jobId: string,
+    params?: GetPhotoJobFailuresParams, options?: Parameters<typeof fetchMutator>[1]): Promise<getPhotoJobFailuresResponse> => {
+
+  return fetchMutator<getPhotoJobFailuresResponse>(getGetPhotoJobFailuresUrl(jobId,params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type getPhotoOrphansResponse200 = {
+  data: PhotoOrphansPageDto
+  status: 200
+}
+
+export type getPhotoOrphansResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type getPhotoOrphansResponseSuccess = (getPhotoOrphansResponse200) & {
+  headers: Headers;
+};
+export type getPhotoOrphansResponseError = (getPhotoOrphansResponse403) & {
+  headers: Headers;
+};
+
+export type getPhotoOrphansResponse = (getPhotoOrphansResponseSuccess | getPhotoOrphansResponseError)
+
+export const getGetPhotoOrphansUrl = () => {
+
+
+
+
+  return `/api/v1/photo-orphans`
+}
+
+export const getPhotoOrphans = async (photoOrphansRequestDto: PhotoOrphansRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<getPhotoOrphansResponse> => {
+
+  return fetchMutator<getPhotoOrphansResponse>(getGetPhotoOrphansUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoOrphansRequestDto)
+  }
+);}
+
+
+
+export type searchPhotosOfPersonResponse200 = {
+  data: PhotoSearchResponseDto
+  status: 200
+}
+
+export type searchPhotosOfPersonResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type searchPhotosOfPersonResponseSuccess = (searchPhotosOfPersonResponse200) & {
+  headers: Headers;
+};
+export type searchPhotosOfPersonResponseError = (searchPhotosOfPersonResponse400) & {
+  headers: Headers;
+};
+
+export type searchPhotosOfPersonResponse = (searchPhotosOfPersonResponseSuccess | searchPhotosOfPersonResponseError)
+
+export const getSearchPhotosOfPersonUrl = () => {
+
+
+
+
+  return `/api/v1/photo-people-searches`
+}
+
+export const searchPhotosOfPerson = async (photoSearchRequestDto: PhotoSearchRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<searchPhotosOfPersonResponse> => {
+
+  return fetchMutator<searchPhotosOfPersonResponse>(getSearchPhotosOfPersonUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoSearchRequestDto)
+  }
+);}
+
+
+
+export type getPhotoRecordResponse200 = {
+  data: PhotoRecordResponseDto
+  status: 200
+}
+
+export type getPhotoRecordResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type getPhotoRecordResponseSuccess = (getPhotoRecordResponse200) & {
+  headers: Headers;
+};
+export type getPhotoRecordResponseError = (getPhotoRecordResponse403) & {
+  headers: Headers;
+};
+
+export type getPhotoRecordResponse = (getPhotoRecordResponseSuccess | getPhotoRecordResponseError)
+
+export const getGetPhotoRecordUrl = () => {
+
+
+
+
+  return `/api/v1/photo-records`
+}
+
+export const getPhotoRecord = async (photoLocationRequestDto: PhotoLocationRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<getPhotoRecordResponse> => {
+
+  return fetchMutator<getPhotoRecordResponse>(getGetPhotoRecordUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoLocationRequestDto)
+  }
+);}
+
+
+
+export type searchPhotosResponse200 = {
+  data: PhotoSearchResponseDto
+  status: 200
+}
+
+export type searchPhotosResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type searchPhotosResponseSuccess = (searchPhotosResponse200) & {
+  headers: Headers;
+};
+export type searchPhotosResponseError = (searchPhotosResponse400) & {
+  headers: Headers;
+};
+
+export type searchPhotosResponse = (searchPhotosResponseSuccess | searchPhotosResponseError)
+
+export const getSearchPhotosUrl = () => {
+
+
+
+
+  return `/api/v1/photo-searches`
+}
+
+export const searchPhotos = async (photoSearchRequestDto: PhotoSearchRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<searchPhotosResponse> => {
+
+  return fetchMutator<searchPhotosResponse>(getSearchPhotosUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoSearchRequestDto)
+  }
+);}
+
+
+
+export type markPhotosMineResponse200 = {
+  data: PhotoSourceMarkResponseDto
+  status: 200
+}
+
+export type markPhotosMineResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type markPhotosMineResponseSuccess = (markPhotosMineResponse200) & {
+  headers: Headers;
+};
+export type markPhotosMineResponseError = (markPhotosMineResponse403) & {
+  headers: Headers;
+};
+
+export type markPhotosMineResponse = (markPhotosMineResponseSuccess | markPhotosMineResponseError)
+
+export const getMarkPhotosMineUrl = () => {
+
+
+
+
+  return `/api/v1/photo-source-marks`
+}
+
+export const markPhotosMine = async (photoSourceMarkRequestDto: PhotoSourceMarkRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<markPhotosMineResponse> => {
+
+  return fetchMutator<markPhotosMineResponse>(getMarkPhotosMineUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoSourceMarkRequestDto)
+  }
+);}
+
+
+
+export type listPhotosBySourceResponse200 = {
+  data: PhotoSourcePageDto
+  status: 200
+}
+
+export type listPhotosBySourceResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type listPhotosBySourceResponseSuccess = (listPhotosBySourceResponse200) & {
+  headers: Headers;
+};
+export type listPhotosBySourceResponseError = (listPhotosBySourceResponse403) & {
+  headers: Headers;
+};
+
+export type listPhotosBySourceResponse = (listPhotosBySourceResponseSuccess | listPhotosBySourceResponseError)
+
+export const getListPhotosBySourceUrl = () => {
+
+
+
+
+  return `/api/v1/photo-source-queries`
+}
+
+export const listPhotosBySource = async (photoSourceQueryRequestDto: PhotoSourceQueryRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<listPhotosBySourceResponse> => {
+
+  return fetchMutator<listPhotosBySourceResponse>(getListPhotosBySourceUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoSourceQueryRequestDto)
+  }
+);}
+
+
+
+export type selectPhotosBySourceResponse200 = {
+  data: PhotoSourceSelectionDto
+  status: 200
+}
+
+export type selectPhotosBySourceResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type selectPhotosBySourceResponseSuccess = (selectPhotosBySourceResponse200) & {
+  headers: Headers;
+};
+export type selectPhotosBySourceResponseError = (selectPhotosBySourceResponse403) & {
+  headers: Headers;
+};
+
+export type selectPhotosBySourceResponse = (selectPhotosBySourceResponseSuccess | selectPhotosBySourceResponseError)
+
+export const getSelectPhotosBySourceUrl = () => {
+
+
+
+
+  return `/api/v1/photo-source-selections`
+}
+
+export const selectPhotosBySource = async (photoSourceSelectionRequestDto: PhotoSourceSelectionRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<selectPhotosBySourceResponse> => {
+
+  return fetchMutator<selectPhotosBySourceResponse>(getSelectPhotosBySourceUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoSourceSelectionRequestDto)
+  }
+);}
+
+
+
+export type previewPhotoWriteBackResponse200 = {
+  data: PhotoWriteBackPreviewDto
+  status: 200
+}
+
+export type previewPhotoWriteBackResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type previewPhotoWriteBackResponseSuccess = (previewPhotoWriteBackResponse200) & {
+  headers: Headers;
+};
+export type previewPhotoWriteBackResponseError = (previewPhotoWriteBackResponse403) & {
+  headers: Headers;
+};
+
+export type previewPhotoWriteBackResponse = (previewPhotoWriteBackResponseSuccess | previewPhotoWriteBackResponseError)
+
+export const getPreviewPhotoWriteBackUrl = () => {
+
+
+
+
+  return `/api/v1/photo-write-back-previews`
+}
+
+export const previewPhotoWriteBack = async (photoWriteBackRequestDto: PhotoWriteBackRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<previewPhotoWriteBackResponse> => {
+
+  return fetchMutator<previewPhotoWriteBackResponse>(getPreviewPhotoWriteBackUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoWriteBackRequestDto)
+  }
+);}
+
+
+
+export type startPhotoWriteBackResponse201 = {
+  data: StartPhotoWriteBackResponseDto
+  status: 201
+}
+
+export type startPhotoWriteBackResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type startPhotoWriteBackResponseSuccess = (startPhotoWriteBackResponse201) & {
+  headers: Headers;
+};
+export type startPhotoWriteBackResponseError = (startPhotoWriteBackResponse403) & {
+  headers: Headers;
+};
+
+export type startPhotoWriteBackResponse = (startPhotoWriteBackResponseSuccess | startPhotoWriteBackResponseError)
+
+export const getStartPhotoWriteBackUrl = () => {
+
+
+
+
+  return `/api/v1/photo-write-backs`
+}
+
+/**
+ * @summary Starts the write-back as an operation of kind `writeBackPhotoAnnotations`; progress,
+cancellation and undo use the operations endpoints with the returned operation.
+ */
+export const startPhotoWriteBack = async (photoWriteBackRequestDto: PhotoWriteBackRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<startPhotoWriteBackResponse> => {
+
+  return fetchMutator<startPhotoWriteBackResponse>(getStartPhotoWriteBackUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoWriteBackRequestDto)
   }
 );}
 

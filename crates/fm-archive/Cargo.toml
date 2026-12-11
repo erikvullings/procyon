@@ -10,7 +10,7 @@ license.workspace = true
 async-trait.workspace = true
 bzip2.workspace = true
 chrono.workspace = true
-flate2.workspace = true
+flate2 = { workspace = true, features = ["zlib"] }
 fm-domain.workspace = true
 fm-vfs.workspace = true
 fs2.workspace = true

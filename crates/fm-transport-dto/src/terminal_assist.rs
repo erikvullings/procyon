@@ -157,9 +157,9 @@ pub struct TerminalAssistReplyDto {
     pub run_details: Option<TerminalCommandDetailsDto>,
 }
 
-/// What a command the assistant asks to run does (task 0364): the model's explanation and the
-/// scripts it runs from the working folder, so the terminal can check them itself. A description
-/// independent of the conversation is asked for separately.
+/// What a command the assistant asks to run does (task 0364): the model's explanation, the
+/// scripts it runs from the working folder, and the backend's own assessment of the command (task
+/// 0429). A description independent of the conversation is asked for separately.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TerminalCommandDetailsDto {
@@ -168,6 +168,10 @@ pub struct TerminalCommandDetailsDto {
     /// Script files the command runs, read from the working folder.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub scripts: Vec<TerminalScriptDto>,
+    /// What the backend found out about the command (task 0429): its effects (including the
+    /// scan of `scripts`), why it still asks in auto-approve mode, and whether it is read-only.
+    /// The terminal renders these and decides nothing itself.
+    pub assessment: crate::CommandAssessmentDto,
 }
 
 /// A script file a command runs.

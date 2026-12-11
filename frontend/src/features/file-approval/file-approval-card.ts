@@ -1,6 +1,8 @@
 import m from 'mithril';
 import { t } from '../../i18n';
 import type { FileApproval, FileApprovalDecision } from '../../models';
+import { dangerText, effectsList } from './command-assessment';
+import { proposalButtons } from './rule-proposal';
 
 /** A unified diff with added and removed lines marked, for the person to review (task 0371). */
 export function diffView(diff: string): m.Children {
@@ -28,9 +30,24 @@ function argumentsView(text: string): m.Children {
   return m('pre.fm-approval-diff', { 'aria-label': t('fileApproval', 'arguments') }, text);
 }
 
-/** What the card shows below the question: a diff for a file, the arguments for a tool call. */
+/**
+ * What the card shows below the question: a diff for a file; for a tool call its arguments, and
+ * for a command line what the backend found it does (task 0429) and why it needs a person's yes
+ * even where commands may run on their own.
+ */
 export function approvalBody(approval: FileApproval): m.Children {
-  return approval.kind === 'toolCall' ? argumentsView(approval.diff) : diffView(approval.diff);
+  if (approval.kind !== 'toolCall') return diffView(approval.diff);
+  const command = approval.command ?? undefined;
+  return [
+    command === undefined ? undefined : effectsList(command, '.fm-approval-effects'),
+    command?.danger == null
+      ? undefined
+      : m(
+          'p.fm-approval-danger',
+          t('terminal', 'autoApproveAsks', { reason: dangerText(command.danger) }),
+        ),
+    argumentsView(approval.diff),
+  ];
 }
 
 /** What the person is asked: the file and, for a change, how many lines it adds and removes. */
@@ -69,6 +86,7 @@ export function fileApprovalCard(
       m('.fm-approval-buttons', [
         button(t('fileApproval', 'allow'), 'thisQuestion', true),
         button(t('fileApproval', 'thisSession'), 'thisSession'),
+        ...proposalButtons(approval, answer),
         button(t('fileApproval', 'decline'), 'decline'),
       ]),
     ]),

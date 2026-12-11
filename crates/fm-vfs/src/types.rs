@@ -111,6 +111,86 @@ pub type ProviderReadStream = Pin<Box<dyn AsyncRead + Send>>;
 /// Streaming writer returned by a provider.
 pub type ProviderWriteStream = Pin<Box<dyn AsyncWrite + Send>>;
 
+/// A provider-native revision of one directory entry (task 0425): the cheapest value that changes
+/// exactly when the entry's content does (OneDrive: the item id plus its `cTag`). Opaque to
+/// callers, who only compare it for equality.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EntryRevision {
+    /// The entry's name within the listed directory.
+    pub name: String,
+    /// The opaque revision.
+    pub revision: String,
+}
+
+/// Whether a provider can store a free-text description on an item itself (task 0428).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ItemDescriptionSupport {
+    /// The description can be set.
+    Supported,
+    /// The provider has no such property (the default).
+    NotSupported,
+    /// The provider has the property, but not for this kind of account (OneDrive: personal
+    /// accounts only, not work or school accounts).
+    NotForThisAccount,
+}
+
+/// What a provider knows about a photo without reading its bytes (task 0426): OneDrive serves it
+/// in the `photo` and `location` facets of the item.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PhotoFacet {
+    /// When the photo was taken, as the provider reports it (RFC 3339).
+    pub taken_at: Option<String>,
+    /// Camera make and model, when known.
+    pub camera: Option<String>,
+    /// Latitude in degrees, when the photo is geotagged.
+    pub latitude: Option<f64>,
+    /// Longitude in degrees, when the photo is geotagged.
+    pub longitude: Option<f64>,
+}
+
+impl PhotoFacet {
+    /// Whether the provider reported nothing.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.taken_at.is_none()
+            && self.camera.is_none()
+            && self.latitude.is_none()
+            && self.longitude.is_none()
+    }
+}
+
+/// One item of a provider's item-level change feed (task 0425): OneDrive `/delta`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangedItem {
+    /// The provider-native item id; stable across renames and moves.
+    pub id: String,
+    /// The id of the containing folder, when the feed says.
+    pub parent_id: Option<String>,
+    /// The item's name; absent on some deletions.
+    pub name: Option<String>,
+    /// Whether the item is a folder.
+    pub is_folder: bool,
+    /// Whether the item was deleted.
+    pub deleted: bool,
+}
+
+/// Everything a change feed reported since a token, pages already followed.
+///
+/// Items may come in any order (a child before its folder, a deletion before an addition of
+/// another item): callers must not depend on it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ChangeBatch {
+    /// The item id of the folder the feed is rooted at.
+    pub root_id: String,
+    /// Changed items; empty for a baseline.
+    pub items: Vec<ChangedItem>,
+    /// The opaque token to ask for the next changes with.
+    pub token: String,
+    /// The old token was no longer valid: the caller must walk the folder again. `items` is empty
+    /// and `token` is a fresh baseline.
+    pub reset: bool,
+}
+
 /// Provider-neutral indication that a watched location may have changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProviderChange {

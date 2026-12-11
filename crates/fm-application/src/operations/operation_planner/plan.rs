@@ -29,12 +29,15 @@ use super::transfer_plan::TransferPlan;
 use super::undo::{GuardedUndoExecutor, UndoExecutor};
 use crate::error::ApplicationError;
 
+#[derive(Clone)]
 pub(crate) struct OperationPlanner {
     pub(super) providers: ProviderRegistry,
     pub(super) platform: Arc<dyn PlatformAdapter>,
     pub(super) settings: Arc<Mutex<Settings>>,
     pub(super) audit_log_path: PathBuf,
     pub(super) force_cross_volume_moves: Arc<AtomicBool>,
+    /// Where operations announce effects other capabilities follow (task 0428 write-back).
+    pub(super) file_changes: Arc<crate::operations::file_changes::FileChangeHub>,
 }
 
 impl OperationPlanner {
@@ -51,7 +54,30 @@ impl OperationPlanner {
             settings,
             audit_log_path,
             force_cross_volume_moves,
+            file_changes: Arc::default(),
         }
+    }
+
+    /// Lets executors announce what they changed to the capabilities that follow files.
+    #[must_use]
+    pub(crate) fn with_file_changes(
+        mut self,
+        file_changes: Arc<crate::operations::file_changes::FileChangeHub>,
+    ) -> Self {
+        self.file_changes = file_changes;
+        self
+    }
+
+    pub(crate) fn providers(&self) -> &ProviderRegistry {
+        &self.providers
+    }
+
+    /// Whether a photo's sidecars follow it (the "Keep sidecars with their photos" setting).
+    pub(crate) fn keeps_sidecars(&self) -> bool {
+        self.settings
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .keep_sidecars_with_photos
     }
 
     pub(crate) fn plan(
@@ -221,6 +247,13 @@ impl OperationPlanner {
                     request,
                 )?
             }
+            OperationKindDto::WriteBackPhotoAnnotations => {
+                crate::photos::write_back_executor::plan_write_back(
+                    &self.providers,
+                    &self.file_changes,
+                    request,
+                )?
+            }
             OperationKindDto::CreateLink => crate::files::link_operation::plan_create_link(
                 &self.providers,
                 &self.platform,
@@ -321,6 +354,7 @@ impl OperationPlanner {
                     .require(ProviderCapabilities::WRITE)
                     .map_err(ApplicationError::from)?;
                 let mut copies = Vec::new();
+                let archive_reader = Arc::new(fm_archive::OperationTarReader::default());
                 for source_dto in &request.sources {
                     let source: Location = source_dto.clone().into();
                     let source_provider = self
@@ -339,6 +373,7 @@ impl OperationPlanner {
                         &destination_directory,
                     )?;
                     copies.push(CopyExecutor {
+                        archive_reader: Some(Arc::clone(&archive_reader)),
                         source_provider,
                         destination_provider: Arc::clone(&destination_provider),
                         destination_directory: destination_directory.clone(),
@@ -391,6 +426,7 @@ impl OperationPlanner {
                         &destination_directory,
                     )?;
                     let copy = CopyExecutor {
+                        archive_reader: None,
                         source_provider: Arc::clone(&source_provider),
                         destination_provider: Arc::clone(&destination_provider),
                         destination_directory: destination_directory.clone(),
@@ -453,6 +489,7 @@ impl OperationPlanner {
                         .map_err(ApplicationError::from)?;
                     let transfer = TransferPlan::resolve(&provider, &source, &provider, &parent)?;
                     copies.push(CopyExecutor {
+                        archive_reader: None,
                         source_provider: Arc::clone(&provider),
                         destination_provider: provider,
                         destination_directory: parent,
@@ -603,6 +640,7 @@ impl OperationPlanner {
                 initial_content: None,
                 skip_space_check: false,
                 image_metadata_edit: None,
+                photo_write_back: None,
                 attribute_change: None,
                 split_file: None,
                 geo_transform: None,

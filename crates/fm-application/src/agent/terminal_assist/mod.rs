@@ -132,6 +132,12 @@ pub(crate) struct TerminalHost<'a> {
     pub(crate) processes: &'a ProcessTable,
     /// What each conversation and session remembers between requests (task 0401).
     pub(crate) ledger: &'a ConversationLedger,
+    /// Where tool-call statistics are counted; `None` when the person turned them off (0408).
+    pub(crate) friction: Option<&'a crate::agent::friction::FrictionStats>,
+    /// Where proposed permission rules are counted and accepted (task 0409).
+    pub(crate) learned: Option<crate::agent::learned_rules::LearningTooling<'a>>,
+    /// The lessons the assistants learn and are given as hints (task 0410).
+    pub(crate) lessons: Option<&'a std::sync::Arc<crate::agent::lessons::Lessons>>,
 }
 
 impl<'a> TerminalHost<'a> {
@@ -146,6 +152,9 @@ impl<'a> TerminalHost<'a> {
             processes: self.processes,
             ledger: self.ledger,
             extensions: None,
+            friction: self.friction,
+            learned: self.learned,
+            lessons: self.lessons,
         }
     }
 }
@@ -875,6 +884,9 @@ mod tests {
             permissions: fm_settings::AgentPermissionSettings::default(),
             processes: processes(),
             ledger: ledger(),
+            friction: None,
+            learned: None,
+            lessons: None,
         }
     }
 
@@ -1518,6 +1530,13 @@ mod tests {
         assert_eq!(details.scripts[0].path, "count.py");
         assert_eq!(details.scripts[0].text, script);
         assert!(!details.scripts[0].truncated);
+        // The backend alone judges the command and the script it read (task 0429).
+        assert!(details.assessment.read_only);
+        assert_eq!(details.assessment.danger, None);
+        assert_eq!(details.assessment.effects.programs, ["python3"]);
+        assert_eq!(details.assessment.effects.scripts.len(), 1);
+        assert!(details.assessment.effects.scripts[0].known);
+        assert!(details.assessment.effects.scripts[0].read_only);
 
         // What the command does comes from a call that sees only the command and its script:
         // not the question, the conversation or the assistant's own explanation.
@@ -1542,6 +1561,49 @@ mod tests {
         assert!(!sent.contains("secret things"), "{sent}");
         assert!(!sent.contains("Prints one."), "{sent}");
         assert!(call.followups.is_empty());
+    }
+
+    /// Task 0429: whether a command asks even in auto-approve mode, and whether it may run without
+    /// asking at all, is the backend's verdict, worked out against the shell's working folder.
+    #[tokio::test]
+    async fn a_command_comes_with_the_backends_danger_and_read_only_verdicts() {
+        use fm_transport_dto::CommandDangerKindDto::{Privilege, WorkingFolder};
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("count.py"), "print(1)\n").unwrap();
+        std::fs::write(
+            dir.path().join("wipe.py"),
+            "import shutil\nshutil.rmtree('x')\n",
+        )
+        .unwrap();
+        let folder = url::Url::from_directory_path(dir.path())
+            .unwrap()
+            .to_string();
+        let providers = local_providers();
+        for (line, danger, read_only) in [
+            ("ls -la", None, true),
+            ("python3 count.py", None, true),
+            ("python3 wipe.py", None, false),
+            ("python3 missing.py", None, false),
+            ("rm -rf build", None, false),
+            ("rm -rf .", Some(WorkingFolder), false),
+            ("sudo ls", Some(Privilege), false),
+        ] {
+            let request = fm_agent::CommandRequest {
+                command: line.to_owned(),
+                explanation: "Does it.".to_owned(),
+            };
+            let details = super::command_details::details(&request, &providers, &folder).await;
+            assert_eq!(details.assessment.danger, danger, "{line}");
+            assert_eq!(details.assessment.read_only, read_only, "{line}");
+        }
+        // A folder on another machine is judged without this computer's home.
+        let request = fm_agent::CommandRequest {
+            command: "rm -rf /home/ann".to_owned(),
+            explanation: String::new(),
+        };
+        let remote =
+            super::command_details::details(&request, &providers, "sftp://host/home/ann/app").await;
+        assert!(remote.assessment.danger.is_some());
     }
 
     #[tokio::test]
@@ -2474,6 +2536,7 @@ mod tests {
             default_mode: fm_settings::AgentPermissionMode::Ask,
             rules,
             allow_commands: false,
+            ..Default::default()
         };
         ask_with(dir, replies, permissions, answer).await
     }
@@ -2518,6 +2581,7 @@ mod tests {
             tool: tool.to_owned(),
             pattern: Some(pattern.to_owned()),
             permission,
+            learned: false,
         }
     }
 
@@ -2693,6 +2757,7 @@ mod tests {
             default_mode,
             rules: Vec::new(),
             allow_commands: true,
+            ..Default::default()
         }
     }
 
@@ -2712,6 +2777,232 @@ mod tests {
         let transcript = sessions.render("t");
         assert!(transcript.contains("did not allow exec"), "{transcript}");
         assert!(!transcript.contains("Exit code 7."));
+    }
+
+    #[derive(Default)]
+    struct RuleSink(std::sync::Mutex<Vec<fm_agent::PermissionRule>>);
+
+    impl crate::agent::learned_rules::RuleSink for RuleSink {
+        fn accept(&self, rule: &fm_agent::PermissionRule) -> bool {
+            self.0.lock().unwrap().push(rule.clone());
+            true
+        }
+    }
+
+    #[tokio::test]
+    async fn the_fourth_approval_carries_a_rule_and_accepting_it_allows_the_rest() {
+        const PWD: &str =
+            r#"TOOL {"tool":"exec","command":"pwd","explanation":"Shows the folder."}"#;
+        let dir = tempfile::tempdir().unwrap();
+        let store_dir = tempfile::tempdir().unwrap();
+        let store = crate::agent::learned_rules::LearnedRules::in_directory(store_dir.path());
+        let sink = RuleSink::default();
+        let more = |flag: &str| PWD.replace("\"pwd\"", &format!("\"pwd {flag}\""));
+        let fake = scripted(&[
+            PWD,
+            &more("-L"),
+            &more("-P"),
+            &more("-L -P"),
+            &more("-P -L"),
+            "Done.",
+        ]);
+        let sessions = Sessions::default();
+        let providers = local_providers();
+        let terminal = TerminalHost {
+            permissions: commands_allowed(fm_settings::AgentPermissionMode::Ask),
+            learned: Some(crate::agent::learned_rules::LearningTooling {
+                store: &store,
+                sink: &sink,
+                threshold: 3,
+            }),
+            ..host(&providers, &sessions, None)
+        };
+        let mut shown = Vec::new();
+        super::reply_streaming(
+            &fake,
+            &terminal,
+            ask_request("t", "look", dir.path()),
+            &mut |event| {
+                if let TerminalAssistEventDto::Approval { approval } = &event {
+                    shown.push(approval.proposal.clone());
+                    let decision = if approval.proposal.is_some() {
+                        FileApprovalDecisionDto::AlwaysAllow
+                    } else {
+                        YES
+                    };
+                    assert!(approvals().decide(&approval.id, &ApprovalOwner::new("t"), decision));
+                }
+            },
+        )
+        .await
+        .unwrap();
+        // Three plain approvals, then the offer; the accepted rule covers the fifth call.
+        assert_eq!(shown.len(), 4);
+        assert!(shown[..3].iter().all(Option::is_none));
+        let offered = shown[3].as_ref().unwrap();
+        assert_eq!(offered.tool, "exec");
+        assert_eq!(offered.pattern.as_deref(), Some("pwd*"));
+        let accepted = sink.0.lock().unwrap();
+        assert_eq!(accepted.len(), 1);
+        assert_eq!(accepted[0].pattern.as_deref(), Some("pwd*"));
+    }
+
+    #[tokio::test]
+    async fn dont_suggest_again_suppresses_the_rule_and_leaves_the_question_open() {
+        const PWD: &str =
+            r#"TOOL {"tool":"exec","command":"pwd","explanation":"Shows the folder."}"#;
+        let dir = tempfile::tempdir().unwrap();
+        let store_dir = tempfile::tempdir().unwrap();
+        let store = crate::agent::learned_rules::LearnedRules::in_directory(store_dir.path());
+        let sink = RuleSink::default();
+        let more = |flag: &str| PWD.replace("\"pwd\"", &format!("\"pwd {flag}\""));
+        let fake = scripted(&[
+            PWD,
+            &more("-L"),
+            &more("-P"),
+            &more("-L -P"),
+            &more("-P -L"),
+            "Done.",
+        ]);
+        let sessions = Sessions::default();
+        let providers = local_providers();
+        let terminal = TerminalHost {
+            permissions: commands_allowed(fm_settings::AgentPermissionMode::Ask),
+            learned: Some(crate::agent::learned_rules::LearningTooling {
+                store: &store,
+                sink: &sink,
+                threshold: 3,
+            }),
+            ..host(&providers, &sessions, None)
+        };
+        let mut shown = Vec::new();
+        let mut still_open = Vec::new();
+        super::reply_streaming(
+            &fake,
+            &terminal,
+            ask_request("t", "look", dir.path()),
+            &mut |event| {
+                if let TerminalAssistEventDto::Approval { approval } = &event {
+                    shown.push(approval.proposal.clone());
+                    let owner = ApprovalOwner::new("t");
+                    if approval.proposal.is_some() {
+                        // The action alone decides nothing: the question can still be answered.
+                        assert!(approvals().decide(
+                            &approval.id,
+                            &owner,
+                            FileApprovalDecisionDto::DontSuggest
+                        ));
+                        still_open.push(true);
+                    }
+                    assert!(approvals().decide(&approval.id, &owner, YES));
+                }
+            },
+        )
+        .await
+        .unwrap();
+        // Offered on the fourth call; the suppression keeps it off the fifth; no rule was added.
+        assert_eq!(shown.len(), 5);
+        assert!(shown[3].is_some());
+        assert!(shown[4].is_none());
+        assert_eq!(still_open, [true]);
+        assert!(sink.0.lock().unwrap().is_empty());
+    }
+
+    /// Runs `commands` as `exec` calls in a terminal session that learns rules after one approval,
+    /// answers every card "approve and always allow", and returns every card shown and the rules
+    /// that were added.
+    async fn always_allowing(
+        commands: &[&str],
+    ) -> (
+        Vec<fm_transport_dto::FileApprovalDto>,
+        Vec<fm_agent::PermissionRule>,
+    ) {
+        let dir = tempfile::tempdir().unwrap();
+        let store_dir = tempfile::tempdir().unwrap();
+        let store = crate::agent::learned_rules::LearnedRules::in_directory(store_dir.path());
+        let sink = RuleSink::default();
+        let mut replies: Vec<String> = commands
+            .iter()
+            .map(|command| {
+                format!(r#"TOOL {{"tool":"exec","command":"{command}","explanation":"Does it."}}"#)
+            })
+            .collect();
+        replies.push("Done.".to_owned());
+        let replies: Vec<&str> = replies.iter().map(String::as_str).collect();
+        let fake = scripted(&replies);
+        let sessions = Sessions::default();
+        let providers = local_providers();
+        let terminal = TerminalHost {
+            permissions: commands_allowed(fm_settings::AgentPermissionMode::Ask),
+            learned: Some(crate::agent::learned_rules::LearningTooling {
+                store: &store,
+                sink: &sink,
+                threshold: 1,
+            }),
+            ..host(&providers, &sessions, None)
+        };
+        let mut shown = Vec::new();
+        super::reply_streaming(
+            &fake,
+            &terminal,
+            ask_request("t", "look", dir.path()),
+            &mut |event| {
+                if let TerminalAssistEventDto::Approval { approval } = &event {
+                    shown.push(approval.clone());
+                    let always = FileApprovalDecisionDto::AlwaysAllow;
+                    assert!(approvals().decide(&approval.id, &ApprovalOwner::new("t"), always));
+                }
+            },
+        )
+        .await
+        .unwrap();
+        let rules = sink.0.lock().unwrap().clone();
+        (shown, rules)
+    }
+
+    /// Task 0429: a command that deletes or writes outside the working folder is never offered as
+    /// a rule, and answering "always allow" anyway adds none, however often it was approved. The
+    /// commands are harmless where they run: they name files that do not exist.
+    #[tokio::test]
+    async fn a_deleting_or_outside_writing_command_gets_no_proposal_and_no_rule() {
+        let (shown, rules) = always_allowing(&[
+            "rm -f gone-1.txt",
+            "rm -f gone-2.txt",
+            "cp missing-1.txt ../copy-1.txt",
+            "cp missing-2.txt ../copy-2.txt",
+            "find . -name gone-3.txt -delete",
+        ])
+        .await;
+        assert_eq!(shown.len(), 5);
+        assert!(
+            shown.iter().all(|card| card.proposal.is_none()),
+            "{shown:?}"
+        );
+        assert!(rules.is_empty(), "{rules:?}");
+        // Every card carries the backend's reading of the command, not only the model's words.
+        let effects = |index: usize| &shown[index].command.as_ref().unwrap().effects;
+        assert_eq!(effects(0).deletes, ["gone-1.txt"]);
+        assert_eq!(effects(2).writes, ["../copy-1.txt"]);
+        assert_eq!(effects(4).deletes, ["."]);
+        assert!(
+            shown
+                .iter()
+                .all(|card| !card.command.as_ref().unwrap().read_only)
+        );
+    }
+
+    /// The same session still learns a harmless command, so the refusal above is the classifier's
+    /// doing and not a broken learning loop.
+    #[tokio::test]
+    async fn a_harmless_command_in_the_same_session_is_still_offered() {
+        let (shown, rules) = always_allowing(&["pwd", "pwd -L", "pwd -P"]).await;
+        assert!(shown[0].proposal.is_none());
+        assert_eq!(
+            shown[1].proposal.as_ref().unwrap().pattern.as_deref(),
+            Some("pwd*")
+        );
+        assert_eq!(rules.len(), 1);
+        assert_eq!(shown.len(), 2, "the accepted rule covers the third call");
     }
 
     #[tokio::test]
