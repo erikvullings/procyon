@@ -135,3 +135,12 @@ the operating system's download, pin, or local-space reclamation actions.
     argv and failure), platform-windows, vfs-local, application `--lib` (serial all pass; parallel
     `terminal_assist` flakes pre-existing), `hydration_routes` 4; clippy `-D warnings` clean; Windows
     `cargo check` clean; vitest 369 files / 4567 tests; tsc and biome clean.
+- 2026-12-11 claude: OneDrive live test (disposable file created by me in OneDrive, deleted afterwards).
+  Findings with the app running: `OneDrive /unpin` made the file dataless and `/getpin` reported
+  `Unpinned`; `/pin` made it local in about 5 s and reported `Pinned`. The CLI exits 1 after both
+  successful commands, and exits 0 for a missing path, so the exit status is not trusted. The adapter
+  now verifies the file's `SF_DATALESS` state (unpin: online-only within 120 s, pin: local within 120 s).
+  Live check: `cargo test -p fm-platform-macos onedrive_live -- --ignored` with
+  `PROCYON_ONEDRIVE_TEST_FILE` set, passed in about 10 s.
+  Still untested: Windows `attrib` on a real OneDrive file; behaviour under sync conflicts.
+

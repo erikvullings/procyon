@@ -49,6 +49,7 @@ use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use block2::RcBlock;
 use fm_platform::{
@@ -125,6 +126,7 @@ pub struct MacosPlatformAdapter {
     fallback: FallbackPlatformAdapter,
     icon_cache: Mutex<HashMap<String, Vec<u8>>>,
     onedrive_cli: PathBuf,
+    onedrive_settle_timeout: Duration,
 }
 
 /// OneDrive's command-line interface, shipped inside the OneDrive app bundle (task 0164,
@@ -137,6 +139,7 @@ impl Default for MacosPlatformAdapter {
             fallback: FallbackPlatformAdapter,
             icon_cache: Mutex::new(HashMap::new()),
             onedrive_cli: PathBuf::from(ONEDRIVE_CLI),
+            onedrive_settle_timeout: ONEDRIVE_SETTLE_TIMEOUT,
         }
     }
 }
@@ -150,9 +153,10 @@ impl MacosPlatformAdapter {
 
     /// Builds an adapter whose OneDrive commands go to `cli` instead of the installed app.
     #[cfg(test)]
-    fn with_onedrive_cli(cli: PathBuf) -> Self {
+    fn with_onedrive_cli(cli: PathBuf, settle_timeout: Duration) -> Self {
         Self {
             onedrive_cli: cli,
+            onedrive_settle_timeout: settle_timeout,
             ..Self::default()
         }
     }
@@ -162,6 +166,34 @@ impl MacosPlatformAdapter {
 /// (`/unpin`).
 fn onedrive_verb(pinned: bool) -> &'static str {
     if pinned { "/pin" } else { "/unpin" }
+}
+
+/// How long OneDrive gets to change a file's state before the request is reported as failed.
+/// Pinning a placeholder downloads it, so it gets longer than unpinning, which only drops the copy.
+const ONEDRIVE_SETTLE_TIMEOUT: Duration = Duration::from_secs(120);
+const ONEDRIVE_POLL_INTERVAL: Duration = Duration::from_millis(250);
+
+/// The `SF_DATALESS` BSD flag: the file's content is not stored on this device.
+const SF_DATALESS: u32 = 0x4000_0000;
+
+/// Whether `path` is an online-only placeholder, read from its metadata without hydrating it.
+fn is_dataless(path: &Path) -> std::io::Result<bool> {
+    use std::os::macos::fs::MetadataExt;
+    Ok(std::fs::symlink_metadata(path)?.st_flags() & SF_DATALESS != 0)
+}
+
+/// Polls until `path` is (or is not) a placeholder, returning whether that happened in time.
+fn wait_for_placeholder_state(path: &Path, online_only: bool, timeout: Duration) -> bool {
+    let deadline = Instant::now() + timeout;
+    loop {
+        if is_dataless(path).is_ok_and(|dataless| dataless == online_only) {
+            return true;
+        }
+        if Instant::now() >= deadline {
+            return false;
+        }
+        std::thread::sleep(ONEDRIVE_POLL_INTERVAL);
+    }
 }
 
 /// Cache key for a path's icon: the lowercased extension, or a sentinel for
@@ -734,23 +766,26 @@ impl PlatformAdapter for MacosPlatformAdapter {
                 message: "the OneDrive app is not installed".to_owned(),
             });
         }
-        // No shell: the path is one argument, however it is spelled.
-        let output = std::process::Command::new(&self.onedrive_cli)
+        // No shell: the path is one argument, however it is spelled. The CLI's exit status is not
+        // trusted: it exits 1 after a successful `/pin` or `/unpin` and 0 for a missing path. The
+        // file's own state is the evidence, so that is what gets checked.
+        std::process::Command::new(&self.onedrive_cli)
             .arg(onedrive_verb(pinned))
             .arg(path)
             .output()
             .map_err(|error| PlatformError::Io {
                 message: error.to_string(),
             })?;
-        if output.status.success() {
+        // Unpinning must leave a placeholder; pinning must leave the content on this device.
+        if wait_for_placeholder_state(path, !pinned, self.onedrive_settle_timeout) {
             return Ok(());
         }
         Err(PlatformError::Io {
-            message: format!(
-                "OneDrive could not change the file ({}): {}",
-                output.status,
-                String::from_utf8_lossy(&output.stderr).trim()
-            ),
+            message: if pinned {
+                "OneDrive did not finish keeping the file on this device in time".to_owned()
+            } else {
+                "OneDrive did not make the file online-only".to_owned()
+            },
         })
     }
 
@@ -1972,21 +2007,42 @@ mod tests {
             .expect("make fake cli executable");
         let file = dir.path().join("with space; and $(x).txt");
         std::fs::write(&file, b"x").expect("write file");
-        let adapter = MacosPlatformAdapter::with_onedrive_cli(cli);
+        // The fake CLI cannot change the file's state, so the state check reports a failure.
+        let adapter = MacosPlatformAdapter::with_onedrive_cli(cli, Duration::from_millis(50));
+
+        let result = adapter.set_onedrive_pinned(&file, false);
+        assert!(matches!(result, Err(PlatformError::Io { .. })));
+        let recorded = std::fs::read_to_string(&log).expect("cli was called");
+        assert_eq!(recorded, format!("/unpin\n{}\n", file.display()));
+    }
+
+    /// Live check against a disposable file inside OneDrive. Set `PROCYON_ONEDRIVE_TEST_FILE` to
+    /// a file the test may unpin and then re-pin; run with `-- --ignored`.
+    #[test]
+    #[ignore = "changes a real OneDrive file; needs PROCYON_ONEDRIVE_TEST_FILE"]
+    fn onedrive_live_unpin_then_pin_round_trip() {
+        let file = PathBuf::from(
+            std::env::var_os("PROCYON_ONEDRIVE_TEST_FILE")
+                .expect("PROCYON_ONEDRIVE_TEST_FILE must name a disposable OneDrive file"),
+        );
+        let adapter = MacosPlatformAdapter::new();
 
         adapter
             .set_onedrive_pinned(&file, false)
-            .expect("unpin succeeds");
-        let recorded = std::fs::read_to_string(&log).expect("cli was called");
-        assert_eq!(recorded, format!("/unpin\n{}\n", file.display()));
-
-        let failure = adapter.set_onedrive_pinned(&file, true);
-        assert!(matches!(failure, Err(PlatformError::Io { .. })));
+            .expect("unpin makes it online-only");
+        assert!(is_dataless(&file).expect("metadata"));
+        adapter
+            .set_onedrive_pinned(&file, true)
+            .expect("pin brings it back");
+        assert!(!is_dataless(&file).expect("metadata"));
     }
 
     #[test]
     fn onedrive_commands_report_a_missing_app_instead_of_running_anything() {
-        let adapter = MacosPlatformAdapter::with_onedrive_cli(PathBuf::from("/no/such/OneDrive"));
+        let adapter = MacosPlatformAdapter::with_onedrive_cli(
+            PathBuf::from("/no/such/OneDrive"),
+            Duration::from_millis(50),
+        );
         let file = PathBuf::from("/tmp/whatever.txt");
         assert!(matches!(
             adapter.set_onedrive_pinned(&file, false),

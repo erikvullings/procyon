@@ -6,6 +6,8 @@
 //! offered. Entries that are already local are not read at all.
 
 use fm_domain::{CloudProvider, EntryAvailability, EntryKind, Location};
+use std::sync::Arc;
+
 use fm_platform::PlatformAdapter;
 use fm_transport_dto::HydrationOutcomeDto;
 use fm_vfs::{EntryRef, ProviderRegistry, VfsError};
@@ -65,7 +67,7 @@ fn native_path(location: &Location) -> Result<std::path::PathBuf, ApplicationErr
 /// whose content is not on this device, is rejected before the platform is asked.
 pub(crate) async fn free_local_copy(
     providers: &ProviderRegistry,
-    platform: &dyn PlatformAdapter,
+    platform: Arc<dyn PlatformAdapter>,
     location: &Location,
 ) -> Result<(), ApplicationError> {
     let summary = file_summary(providers, location).await?;
@@ -76,22 +78,40 @@ pub(crate) async fn free_local_copy(
     }
     let path = native_path(location)?;
     match summary.cloud_provider {
-        Some(CloudProvider::ICloud) => platform
-            .evict_local_copy(&path)
-            .map_err(crate::settings::platform_mapping::platform_failure),
-        Some(CloudProvider::OneDrive) => platform
-            .set_onedrive_pinned(&path, false)
-            .map_err(crate::settings::platform_mapping::platform_failure),
+        Some(CloudProvider::ICloud) => {
+            run_platform(platform, move |platform| platform.evict_local_copy(&path)).await
+        }
+        Some(CloudProvider::OneDrive) => {
+            run_platform(platform, move |platform| {
+                platform.set_onedrive_pinned(&path, false)
+            })
+            .await
+        }
         None => Err(ApplicationError::InvalidRequest(
             "only an iCloud Drive or OneDrive file can free local space".to_owned(),
         )),
     }
 }
 
+/// Runs a platform call off the async runtime: OneDrive's calls wait for the file to change state,
+/// which can take a while.
+async fn run_platform<F>(
+    platform: Arc<dyn PlatformAdapter>,
+    call: F,
+) -> Result<(), ApplicationError>
+where
+    F: FnOnce(&dyn PlatformAdapter) -> Result<(), fm_platform::PlatformError> + Send + 'static,
+{
+    tokio::task::spawn_blocking(move || call(platform.as_ref()))
+        .await
+        .map_err(|error| ApplicationError::PlatformOperationFailed(error.to_string()))?
+        .map_err(crate::settings::platform_mapping::platform_failure)
+}
+
 /// Keeps a OneDrive file on this device (task 0164, phase 4). Pinning a placeholder downloads it.
 pub(crate) async fn keep_downloaded(
     providers: &ProviderRegistry,
-    platform: &dyn PlatformAdapter,
+    platform: Arc<dyn PlatformAdapter>,
     location: &Location,
 ) -> Result<(), ApplicationError> {
     let summary = file_summary(providers, location).await?;
@@ -100,9 +120,11 @@ pub(crate) async fn keep_downloaded(
             "only a OneDrive file can be kept downloaded".to_owned(),
         ));
     }
-    platform
-        .set_onedrive_pinned(&native_path(location)?, true)
-        .map_err(crate::settings::platform_mapping::platform_failure)
+    let path = native_path(location)?;
+    run_platform(platform, move |platform| {
+        platform.set_onedrive_pinned(&path, true)
+    })
+    .await
 }
 
 /// Reads `reader` to its end, discarding the bytes, and stops early when `cancellation` fires.
@@ -212,9 +234,9 @@ mod tests {
         let file = dir.path().join("plain.txt");
         std::fs::write(&file, b"local").expect("write file");
         let location = Location::from_native_path(&file).expect("location");
-        let platform = RecordingPlatform::default();
+        let platform = Arc::new(RecordingPlatform::default());
 
-        let result = free_local_copy(&providers(), &platform, &location).await;
+        let result = free_local_copy(&providers(), platform.clone(), &location).await;
 
         assert!(matches!(result, Err(ApplicationError::InvalidRequest(_))));
         assert!(platform.evicted.lock().expect("lock").is_empty());
@@ -226,9 +248,9 @@ mod tests {
         let file = dir.path().join("plain.txt");
         std::fs::write(&file, b"local").expect("write file");
         let location = Location::from_native_path(&file).expect("location");
-        let platform = RecordingPlatform::default();
+        let platform = Arc::new(RecordingPlatform::default());
 
-        let result = keep_downloaded(&providers(), &platform, &location).await;
+        let result = keep_downloaded(&providers(), platform.clone(), &location).await;
 
         assert!(matches!(result, Err(ApplicationError::InvalidRequest(_))));
         assert!(platform.evicted.lock().expect("lock").is_empty());
@@ -238,10 +260,10 @@ mod tests {
     async fn a_folder_is_rejected_before_the_platform_is_asked() {
         let dir = tempfile::tempdir().expect("temp dir");
         let location = Location::from_native_path(dir.path()).expect("location");
-        let platform = RecordingPlatform::default();
+        let platform = Arc::new(RecordingPlatform::default());
 
         assert!(matches!(
-            free_local_copy(&providers(), &platform, &location).await,
+            free_local_copy(&providers(), platform.clone(), &location).await,
             Err(ApplicationError::InvalidRequest(_))
         ));
         assert!(platform.evicted.lock().expect("lock").is_empty());
