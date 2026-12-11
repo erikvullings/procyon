@@ -1,4 +1,5 @@
 import type { ArchiveInfoDto } from '../api/generated/models/archiveInfoDto';
+import type { EntryAvailabilityDto } from '../api/generated/models/entryAvailabilityDto';
 import type { EntryMetadataDto } from '../api/generated/models/entryMetadataDto';
 import type { EntrySummaryDto } from '../api/generated/models/entrySummaryDto';
 import type { GitFileStatusDto } from '../api/generated/models/gitFileStatusDto';
@@ -13,6 +14,9 @@ export type EntryKind = 'file' | 'directory' | 'symlink';
 
 /** An entry's git working-tree status (task 0135), mirroring `fm_domain::GitFileStatus`. */
 export type GitFileStatus = GitFileStatusDto;
+
+/** Cloud availability of an entry (task 0164), mirroring `fm_domain::EntryAvailability`. */
+export type EntryAvailability = EntryAvailabilityDto;
 
 /**
  * A compact summary of a directory entry, suitable for directory listings
@@ -46,6 +50,8 @@ export interface EntrySummary {
   contentMatches?: ContentMatchSummary[];
   /** Git working-tree status, when this entry sits inside a local git working tree (task 0135). */
   gitStatus?: GitFileStatus;
+  /** Cloud availability, when the provider reports it without hydrating content (task 0164). */
+  availability?: EntryAvailability;
 }
 
 /** Filesystem permission information for an entry. */
@@ -153,6 +159,7 @@ export function entrySummaryFromDto(dto: EntrySummaryDto): EntrySummary {
     ...(dto.mimeType == null ? {} : { mimeType: dto.mimeType }),
     ...(dto.iconKey == null ? {} : { iconKey: dto.iconKey }),
     ...(dto.gitStatus == null ? {} : { gitStatus: dto.gitStatus }),
+    ...(dto.availability == null ? {} : { availability: dto.availability }),
   };
 }
 

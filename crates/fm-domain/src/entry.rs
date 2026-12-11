@@ -21,6 +21,20 @@ pub enum EntryKind {
     Symlink,
 }
 
+/// Whether a cloud-backed entry's content is on this device (task 0164).
+///
+/// Reported from file metadata alone, so reading it never downloads content. Only states the
+/// platform reports without hydrating are represented; "downloading" or "pinned" need platform
+/// actions that are not implemented yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum EntryAvailability {
+    /// The content is stored on this device.
+    Local,
+    /// The entry is a cloud placeholder; its content is not on this device (macOS
+    /// `SF_DATALESS`, as shown by `ls -lO` as `dataless`).
+    OnlineOnly,
+}
+
 /// An entry's git working-tree status (task 0135), local provider only.
 ///
 /// For a directory, this is the aggregate of its descendants' statuses
@@ -98,6 +112,9 @@ pub struct EntrySummary {
     /// working tree. `None` outside a working tree, or on non-local
     /// providers, which are out of scope for task 0135.
     pub git_status: Option<GitFileStatus>,
+    /// Cloud availability (task 0164). `None` when the provider does not report it, which is
+    /// every provider except local files on macOS.
+    pub availability: Option<EntryAvailability>,
 }
 
 /// Filesystem permission information for an entry.
@@ -206,6 +223,7 @@ mod tests {
             icon_key: Some("pdf".to_owned()),
             metadata_revision: 0,
             git_status: Some(GitFileStatus::Modified),
+            availability: None,
         }
     }
 

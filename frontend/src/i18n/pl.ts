@@ -1005,6 +1005,7 @@ export const pl = {
     gitStaged: 'Dodany do poczekalni',
     gitUntracked: 'Nieśledzony',
     gitIgnored: 'Ignorowany',
+    onlineOnly: 'Tylko online',
   },
   tree: {
     directoryTree: 'Drzewo katalogów',

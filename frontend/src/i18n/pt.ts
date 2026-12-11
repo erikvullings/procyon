@@ -1009,6 +1009,7 @@ export const pt = {
     gitStaged: 'Preparado',
     gitUntracked: 'Não monitorizado',
     gitIgnored: 'Ignorado',
+    onlineOnly: 'Apenas online',
   },
   tree: {
     directoryTree: 'Árvore de pastas',

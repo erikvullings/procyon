@@ -338,6 +338,7 @@ mod tests {
                 icon_key: None,
                 metadata_revision: 0,
                 git_status: None,
+                availability: None,
             })
         }
 
@@ -810,6 +811,7 @@ mod tests {
             icon_key: None,
             metadata_revision: 0,
             git_status: None,
+            availability: None,
         };
         let metadata = trusted_metadata(&summary, 10);
         assert_eq!(metadata.extension(), Some("docx"));

@@ -530,6 +530,7 @@ impl FileSystemProvider for WebDavFileSystemProvider {
                 icon_key: None,
                 metadata_revision: 0,
                 git_status: None,
+                availability: None,
             });
         }
 

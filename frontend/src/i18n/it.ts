@@ -1008,6 +1008,7 @@ export const it = {
     gitStaged: 'In stage',
     gitUntracked: 'Non tracciato',
     gitIgnored: 'Ignorato',
+    onlineOnly: 'Solo online',
   },
   tree: {
     directoryTree: 'Struttura ad albero delle cartelle',

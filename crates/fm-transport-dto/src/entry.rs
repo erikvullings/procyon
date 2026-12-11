@@ -5,8 +5,8 @@ use std::collections::BTreeMap;
 
 use chrono::{DateTime, Utc};
 use fm_domain::{
-    ArchiveInfo, EntryId, EntryKind, EntryMetadata, EntrySummary, GitFileStatus, ImageDimensions,
-    MediaMetadata, OwnershipInfo, PermissionsInfo,
+    ArchiveInfo, EntryAvailability, EntryId, EntryKind, EntryMetadata, EntrySummary, GitFileStatus,
+    ImageDimensions, MediaMetadata, OwnershipInfo, PermissionsInfo,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -42,6 +42,34 @@ impl From<EntryKindDto> for EntryKind {
             EntryKindDto::File => Self::File,
             EntryKindDto::Directory => Self::Directory,
             EntryKindDto::Symlink => Self::Symlink,
+        }
+    }
+}
+
+/// Cloud availability of an entry (task 0164).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum EntryAvailabilityDto {
+    /// The content is stored on this device.
+    Local,
+    /// The entry is a cloud placeholder; its content is not on this device.
+    OnlineOnly,
+}
+
+impl From<EntryAvailability> for EntryAvailabilityDto {
+    fn from(availability: EntryAvailability) -> Self {
+        match availability {
+            EntryAvailability::Local => Self::Local,
+            EntryAvailability::OnlineOnly => Self::OnlineOnly,
+        }
+    }
+}
+
+impl From<EntryAvailabilityDto> for EntryAvailability {
+    fn from(availability: EntryAvailabilityDto) -> Self {
+        match availability {
+            EntryAvailabilityDto::Local => Self::Local,
+            EntryAvailabilityDto::OnlineOnly => Self::OnlineOnly,
         }
     }
 }
@@ -134,6 +162,8 @@ pub struct EntrySummaryDto {
     /// Git working-tree status, when this entry sits inside a local git
     /// working tree (task 0135).
     pub git_status: Option<GitFileStatusDto>,
+    /// Cloud availability (task 0164), when the provider reports it without hydrating content.
+    pub availability: Option<EntryAvailabilityDto>,
 }
 
 impl From<EntrySummary> for EntrySummaryDto {
@@ -153,6 +183,7 @@ impl From<EntrySummary> for EntrySummaryDto {
             icon_key: entry.icon_key,
             metadata_revision: entry.metadata_revision,
             git_status: entry.git_status.map(Into::into),
+            availability: entry.availability.map(Into::into),
         }
     }
 }
@@ -174,6 +205,7 @@ impl From<EntrySummaryDto> for EntrySummary {
             icon_key: dto.icon_key,
             metadata_revision: dto.metadata_revision,
             git_status: dto.git_status.map(Into::into),
+            availability: dto.availability.map(Into::into),
         }
     }
 }
@@ -420,6 +452,7 @@ mod tests {
             icon_key: Some("pdf".to_owned()),
             metadata_revision: 0,
             git_status: Some(GitFileStatusDto::Modified),
+            availability: None,
         }
     }
 
@@ -479,11 +512,45 @@ mod tests {
             icon_key: Some("pdf".to_owned()),
             metadata_revision: 0,
             git_status: Some(GitFileStatus::Staged),
+            availability: Some(EntryAvailability::OnlineOnly),
         };
 
         let dto: EntrySummaryDto = entry.clone().into();
         let round_tripped: EntrySummary = dto.into();
         assert_eq!(entry, round_tripped);
+    }
+
+    #[test]
+    fn entry_availability_is_serialized_as_a_camel_case_string_or_null() {
+        let mut dto: EntrySummaryDto = EntrySummary {
+            id: EntryId::new(),
+            location: Location::new(ProviderId::new("local"), "file:///Users/erik/a.pdf"),
+            name: "a.pdf".to_owned(),
+            kind: EntryKind::File,
+            size: Some(1),
+            modified_at: None,
+            created_at: None,
+            hidden: false,
+            read_only: false,
+            extension: Some("pdf".to_owned()),
+            mime_type: None,
+            icon_key: None,
+            metadata_revision: 0,
+            git_status: None,
+            availability: Some(EntryAvailability::OnlineOnly),
+        }
+        .into();
+        let json = serde_json::to_value(&dto).expect("serialize dto");
+        assert_eq!(json["availability"], "onlineOnly");
+
+        dto.availability = Some(EntryAvailabilityDto::Local);
+        assert_eq!(
+            serde_json::to_value(&dto).expect("serialize dto")["availability"],
+            "local"
+        );
+
+        dto.availability = None;
+        assert!(serde_json::to_value(&dto).expect("serialize dto")["availability"].is_null());
     }
 
     #[test]

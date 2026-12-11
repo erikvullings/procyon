@@ -17569,6 +17569,14 @@
           }
         }
       },
+      "EntryAvailabilityDto": {
+        "type": "string",
+        "description": "Cloud availability of an entry (task 0164).",
+        "enum": [
+          "local",
+          "onlineOnly"
+        ]
+      },
       "EntryKindDto": {
         "type": "string",
         "description": "The kind of a directory entry.",
@@ -17753,6 +17761,17 @@
           "metadataRevision"
         ],
         "properties": {
+          "availability": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EntryAvailabilityDto",
+                "description": "Cloud availability (task 0164), when the provider reports it without hydrating content."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "createdAt": {
             "type": [
               "string",

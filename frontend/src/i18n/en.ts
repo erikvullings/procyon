@@ -997,6 +997,7 @@ export const en = {
     gitStaged: 'Staged',
     gitUntracked: 'Untracked',
     gitIgnored: 'Ignored',
+    onlineOnly: 'Online only',
   },
   tree: {
     directoryTree: 'Directory tree',

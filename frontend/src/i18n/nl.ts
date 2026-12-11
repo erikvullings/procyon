@@ -1007,6 +1007,7 @@ export const nl = {
     gitStaged: 'Voorbereid',
     gitUntracked: 'Niet gevolgd',
     gitIgnored: 'Genegeerd',
+    onlineOnly: 'Alleen online',
   },
   tree: {
     directoryTree: 'Mappenstructuur',

@@ -2,7 +2,13 @@ import m, { type FactoryComponent, type VnodeDOM } from 'mithril';
 import { toast } from 'mithril-materialized';
 import { technicalTextInputAttrs } from '../../a11y/technical-text-input';
 import type { IconBackground } from '../../components/icons';
-import { chevronDownIcon, copyIcon, eyeOffIcon, linkIcon } from '../../components/tabler-icons';
+import {
+  chevronDownIcon,
+  cloudIcon,
+  copyIcon,
+  eyeOffIcon,
+  linkIcon,
+} from '../../components/tabler-icons';
 import { tooltip } from '../../components/tooltip';
 import { type EnglishCatalogue, errorText, t } from '../../i18n';
 import type {
@@ -584,6 +590,13 @@ const INITIAL_COLUMNS: readonly DirectoryColumnDescriptor[] = [
               'span.fm-entry-symlink-indicator',
               { title: t('table', 'linkEntry'), 'aria-label': t('table', 'linkEntry') },
               linkIcon({ size: 14 }),
+            )
+          : undefined,
+        entry.availability === 'onlineOnly'
+          ? m(
+              'span.fm-availability-indicator.fm-directory-availability',
+              { title: t('table', 'onlineOnly'), 'aria-label': t('table', 'onlineOnly') },
+              cloudIcon({ size: 14 }),
             )
           : undefined,
         entry.hidden

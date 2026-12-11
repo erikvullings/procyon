@@ -163,6 +163,7 @@ export * from './duplicateProgressDto.ts';
 export * from './duplicateScanStageDto.ts';
 export * from './duplicateStatsDto.ts';
 export * from './enableFacesRequestDto.ts';
+export * from './entryAvailabilityDto.ts';
 export * from './entryKindDto.ts';
 export * from './entryMetadataDto.ts';
 export * from './entryMetadataDtoChecksums.ts';

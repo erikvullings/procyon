@@ -1015,6 +1015,7 @@ export const de = {
     gitStaged: 'Vorgemerkt',
     gitUntracked: 'Nicht verfolgt',
     gitIgnored: 'Ignoriert',
+    onlineOnly: 'Nur online',
   },
   tree: {
     directoryTree: 'Verzeichnisbaum',

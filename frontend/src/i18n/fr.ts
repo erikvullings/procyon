@@ -1011,6 +1011,7 @@ export const fr = {
     gitStaged: 'Indexé',
     gitUntracked: 'Non suivi',
     gitIgnored: 'Ignoré',
+    onlineOnly: 'En ligne uniquement',
   },
   tree: {
     directoryTree: 'Arborescence des répertoires',

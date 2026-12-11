@@ -785,6 +785,7 @@ impl FileSystemProvider for ArchiveFileSystemProvider {
                 icon_key: None,
                 metadata_revision: 0,
                 git_status: None,
+                availability: None,
             });
         }
         let parent = entry
@@ -2782,6 +2783,7 @@ fn paginate(
                 icon_key: None,
                 metadata_revision: 0,
                 git_status: None,
+                availability: None,
             })
         })
         .collect::<Result<_, VfsError>>()?;

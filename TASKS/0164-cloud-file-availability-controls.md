@@ -38,3 +38,24 @@ the operating system's download, pin, or local-space reclamation actions.
 
 - 2026-08-28: Created as the explicit follow-up to lazy cloud thumbnails. The first phase should be
   read-only availability reporting before adding platform mutation actions.
+- 2026-12-11 claude: Phase 1 (read-only availability reporting) only; task stays `open`. Added
+  `fm_domain::EntryAvailability { Local, OnlineOnly }` and `EntrySummary.availability:
+  Option<_>` (`None` = not reported), mirrored on `EntrySummaryDto` as `availability`
+  (`local`/`onlineOnly`, `null` when absent) and in OpenAPI/Orval output. The macOS local provider
+  sets it from `st_flags` `SF_DATALESS` on the `lstat` it already performs, so no content is read.
+  Other platforms and providers report `None`. Frontend: `EntrySummary.availability` mapping and a
+  cloud badge in the name cell with accessible text "Online only" (`table.onlineOnly`, all 8
+  locales). Verified: `pnpm api:check`-equivalent regeneration, `cargo clippy --workspace
+  --all-targets -D warnings` clean, `cargo test -p fm-vfs-local -p fm-domain -p fm-transport-dto`
+  (incl. 4 new `availability` tests) and `-p fm-application -p fm-server` pass (one
+  `terminal_assist` test failed once in the full run and passed on re-run, unrelated),
+  `vitest run` 367 files / 4548 tests green, `tsc --noEmit` clean, biome clean on touched files.
+  Real-data check: `ls -lO ~/Library/CloudStorage/OneDrive-Personal` shows `dataless` on 26
+  online-only items; the code path matches that flag, but no automated test can create a dataless
+  file, so the listing-level behaviour is verified by the flag-classification unit tests only.
+  Not done (remaining acceptance): downloading/pinned states, Download now / Keep downloaded /
+  Free local space actions and their capability reporting, bulk-action size estimate and
+  confirmation, cancellable download progress, Windows (Cloud Files) and iCloud-specific adapters,
+  unsupported-action UI disabling, and HTTP/Tauri tests for actions. Note: the `directory-table`
+  test for the badge was written after the mapper test; the Rust flag helper was written together
+  with its tests rather than failing first.
