@@ -308,16 +308,25 @@ test('desktop release ignores version bumps, unrelated packages and tests but no
     'rust-toolchain.toml': '[toolchain]\nchannel = "1.0"\n',
   });
 
-  const harmless = commit('Bump version, change unrelated code, tests and members', {
-    'Cargo.toml': manifest('0.2.0', '"crates/*", "apps/*"'),
-    'Cargo.lock': workerLock({ version: '0.2.0', unrelated: '2.0.0' }),
+  const harmless = commit('Change unrelated code, tests and members', {
+    'Cargo.toml': manifest('0.1.0', '"crates/*", "apps/*"'),
+    'Cargo.lock': workerLock({ version: '0.1.0', unrelated: '2.0.0' }),
     'crates/fm-desktop/src/lib.rs': 'pub fn changed() {}\n',
     'crates/fm-semantic-worker/tests/it.rs': '// changed test\n',
   });
   assert.doesNotThrow(() => verifySemanticWorkerSource(signed, harmless, root));
 
+  const release = commit('Bump the workspace version', {
+    'Cargo.toml': manifest('0.2.0', '"crates/*"'),
+    'Cargo.lock': workerLock({ version: '0.2.0', unrelated: '2.0.0' }),
+  });
+  assert.throws(
+    () => verifySemanticWorkerSource(signed, release, root),
+    /Cargo\.lock: fm-semantic-worker 0\.2\.0/u,
+  );
+
   const dependency = commit('Update a worker dependency', {
-    'Cargo.lock': workerLock({ version: '0.2.0', unrelated: '2.0.0', serde: '1.0.1' }),
+    'Cargo.lock': workerLock({ version: '0.1.0', unrelated: '2.0.0', serde: '1.0.1' }),
   });
   assert.throws(
     () => verifySemanticWorkerSource(signed, dependency, root),
@@ -325,7 +334,7 @@ test('desktop release ignores version bumps, unrelated packages and tests but no
   );
 
   const protocol = commit('Change a crate the worker depends on', {
-    'Cargo.lock': workerLock({ version: '0.2.0', unrelated: '2.0.0' }),
+    'Cargo.lock': workerLock({ version: '0.1.0', unrelated: '2.0.0' }),
     'crates/fm-semantic-protocol/src/lib.rs': 'pub fn changed() {}\n',
   });
   assert.throws(
@@ -345,9 +354,9 @@ test('desktop release ignores version bumps, unrelated packages and tests but no
 test('worker lock closure covers only packages reachable from the worker', () => {
   const closure = semanticWorkerLockClosure(workerLock({ version: '0.1.0' }));
   assert.deepEqual([...closure.keys()].sort(), [
-    'fm-semantic-protocol',
-    'fm-semantic-worker',
-    'serde 1.0.0',
+    'fm-semantic-protocol 0.1.0 ',
+    'fm-semantic-worker 0.1.0 ',
+    `serde 1.0.0 ${registry}`,
   ]);
 });
 

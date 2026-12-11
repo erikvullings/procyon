@@ -1653,6 +1653,10 @@ pub fn release_candidate_fingerprint() -> String {
             "scripts/smoke-semantic-production-bundle.mjs",
             include_bytes!("../../../scripts/smoke-semantic-production-bundle.mjs"),
         ),
+        (
+            "semantic_worker_lock.rs",
+            include_bytes!("semantic_worker_lock.rs"),
+        ),
     ];
     // Only the worker's part of the lock file counts: other lock changes do not alter the worker.
     let worker_lock =

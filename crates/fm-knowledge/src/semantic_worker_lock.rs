@@ -1,10 +1,12 @@
 //! The part of `Cargo.lock` that builds the semantic worker, for the release candidate
 //! fingerprint. It mirrors `semanticWorkerLockClosure` in `scripts/check-desktop-gemma-release.mjs`,
 //! the rule the desktop gate and `resign-gemma-candidate.mjs` use, so an unrelated lock change
-//! (a new desktop-only dependency, a release version bump) cannot make the evaluation and the
-//! gate disagree about whether the worker changed.
+//! (a new desktop-only dependency) cannot make the evaluation and the gate disagree about whether
+//! the worker changed. Every reachable package is identified by name, version and source, so a
+//! release version bump (embedded in bundle metadata), a path dependency update, or a
+//! same-name package from another source all change the closure.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 const WORKER_CRATE: &str = "fm-semantic-worker";
 
@@ -17,34 +19,62 @@ struct LockPackage {
     dependencies: Vec<String>,
 }
 
+/// A dependency reference as Cargo writes it: `name`, `name version`, or
+/// `name version (source)` when several locked versions or sources share the name.
+struct Reference<'a> {
+    name: &'a str,
+    version: Option<&'a str>,
+    source: Option<&'a str>,
+}
+
+impl<'a> Reference<'a> {
+    fn parse(text: &'a str) -> Self {
+        let mut parts = text.split_whitespace();
+        let name = parts.next().unwrap_or_default();
+        let mut version = None;
+        let mut source = None;
+        for part in parts {
+            if let Some(inner) = part
+                .strip_prefix('(')
+                .and_then(|rest| rest.strip_suffix(')'))
+            {
+                source = Some(inner);
+            } else if version.is_none() {
+                version = Some(part);
+            }
+        }
+        Self {
+            name,
+            version,
+            source,
+        }
+    }
+
+    fn matches(&self, package: &LockPackage) -> bool {
+        package.name == self.name
+            && self
+                .version
+                .is_none_or(|version| package.version == version)
+            && self
+                .source
+                .is_none_or(|source| package.source.as_deref() == Some(source))
+    }
+}
+
+fn identity(package: &LockPackage) -> String {
+    format!(
+        "{} {} {}",
+        package.name,
+        package.version,
+        package.source.as_deref().unwrap_or("")
+    )
+}
+
 /// Canonical text of every locked package the worker can reach, one line per package in
-/// lock-file identity order. Workspace members are identified by name alone: their own version is
-/// a release number, not a worker build input.
+/// lock-file identity order.
 #[must_use]
 pub fn worker_lock_closure(lock: &str) -> String {
     let packages = parse_lock(lock);
-    let workspace: BTreeSet<&str> = packages
-        .iter()
-        .filter(|package| package.source.is_none())
-        .map(|package| package.name.as_str())
-        .collect();
-    let identity = |package: &LockPackage| -> String {
-        if workspace.contains(package.name.as_str()) {
-            package.name.clone()
-        } else {
-            format!("{} {}", package.name, package.version)
-        }
-    };
-    let resolve = |reference: &str| -> Vec<&LockPackage> {
-        let mut parts = reference.split(' ');
-        let name = parts.next().unwrap_or_default();
-        let version = parts.next();
-        packages
-            .iter()
-            .filter(|package| package.name == name && version.is_none_or(|v| package.version == v))
-            .collect()
-    };
-
     let mut closure: BTreeMap<String, String> = BTreeMap::new();
     let mut pending: Vec<&LockPackage> = packages
         .iter()
@@ -59,23 +89,28 @@ pub fn worker_lock_closure(lock: &str) -> String {
             .dependencies
             .iter()
             .map(|reference| {
-                resolve(reference)
-                    .first()
-                    .map_or_else(|| reference.clone(), |dep| identity(dep))
+                packages
+                    .iter()
+                    .find(|candidate| Reference::parse(reference).matches(candidate))
+                    .map_or_else(|| reference.clone(), identity)
             })
             .collect();
         dependencies.sort();
         closure.insert(
             key.clone(),
             format!(
-                "{key}|{}|{}|{}",
-                package.source.as_deref().unwrap_or(""),
+                "{key}|{}|{}",
                 package.checksum.as_deref().unwrap_or(""),
                 dependencies.join(",")
             ),
         );
         for reference in &package.dependencies {
-            pending.extend(resolve(reference));
+            let reference = Reference::parse(reference);
+            pending.extend(
+                packages
+                    .iter()
+                    .filter(|candidate| reference.matches(candidate)),
+            );
         }
     }
     closure.values().map(|line| format!("{line}\n")).collect()
@@ -171,9 +206,9 @@ checksum = "bbbb"
 "#;
 
     #[test]
-    fn a_workspace_version_bump_does_not_change_the_worker_closure() {
+    fn a_workspace_version_bump_changes_the_worker_closure() {
         let bumped = LOCK.replace("0.8.0-14", "0.8.0-15");
-        assert_eq!(worker_lock_closure(LOCK), worker_lock_closure(&bumped));
+        assert_ne!(worker_lock_closure(LOCK), worker_lock_closure(&bumped));
     }
 
     #[test]
@@ -191,11 +226,42 @@ checksum = "bbbb"
     }
 
     #[test]
+    fn a_path_dependency_version_change_changes_the_closure() {
+        let path_dependency = LOCK.replace(
+            " \"fm-semantic-protocol\",\n]",
+            " \"fm-semantic-protocol\",\n \"local-helper\",\n]",
+        ) + "\n[[package]]\nname = \"local-helper\"\nversion = \"0.1.0\"\n";
+        let bumped = path_dependency.replace(
+            "name = \"local-helper\"\nversion = \"0.1.0\"",
+            "name = \"local-helper\"\nversion = \"0.1.1\"",
+        );
+        assert_ne!(
+            worker_lock_closure(&path_dependency),
+            worker_lock_closure(&bumped)
+        );
+    }
+
+    #[test]
+    fn a_same_name_package_from_another_source_selected_by_the_worker_changes_the_closure() {
+        let other_source = "[[package]]\nname = \"serde\"\nversion = \"1.0.0\"\nsource = \"registry+https://example.test/index\"\nchecksum = \"dddd\"\n";
+        let with_other = format!("{LOCK}\n{other_source}");
+        let selected = with_other.replace(
+            " \"serde\",\n",
+            " \"serde 1.0.0 (registry+https://example.test/index)\",\n",
+        );
+        let altered = selected.replace("checksum = \"dddd\"", "checksum = \"eeee\"");
+        assert_ne!(
+            worker_lock_closure(&selected),
+            worker_lock_closure(&altered)
+        );
+    }
+
+    #[test]
     fn the_closure_lists_only_reachable_packages() {
         let closure = worker_lock_closure(LOCK);
-        assert!(closure.contains("fm-semantic-worker|"));
-        assert!(closure.contains("prost 0.13.0|"));
-        assert!(closure.contains("serde 1.0.0|"));
+        assert!(closure.contains("fm-semantic-worker 0.8.0-14 |"));
+        assert!(closure.contains("prost 0.13.0 registry+"));
+        assert!(closure.contains("serde 1.0.0 registry+"));
         assert!(!closure.contains("objc2"));
     }
 }
