@@ -166,7 +166,13 @@ describe('people screen', () => {
   it('lists clusters with crops, counts and the unnamed state, and revokes crop URLs on removal', async () => {
     const { root } = await mountPeople();
     expect(root.querySelectorAll('.fm-people__row')).toHaveLength(2);
-    expect(root.querySelectorAll('.fm-people__row img.fm-people__crop').length).toBeGreaterThan(0);
+    // Crops load after the cluster list renders; wait for them rather than a fixed number of ticks.
+    await vi.waitFor(() => {
+      m.redraw.sync();
+      expect(root.querySelectorAll('.fm-people__row img.fm-people__crop').length).toBeGreaterThan(
+        0,
+      );
+    });
     expect(root.querySelector('.fm-people__row')?.textContent).toContain('5 faces');
     expect(root.querySelector('.fm-people__name.is-unnamed')?.textContent).toBe('Unnamed');
     expect(created.length).toBeGreaterThan(0);
