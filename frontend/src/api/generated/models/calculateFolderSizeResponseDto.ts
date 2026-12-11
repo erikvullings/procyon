@@ -13,6 +13,13 @@ export interface CalculateFolderSizeResponseDto {
      */
   fileCount: number;
   /**
+     * The part of `total_bytes` whose content is on this device. Cloud placeholders that are not
+     * downloaded contribute nothing; a local file contributes its full logical size, which can
+     * differ slightly from its allocated blocks (task 0164, phase 5).
+     * @minimum 0
+     */
+  onDeviceBytes: number;
+  /**
      * Sum of every descendant file's (and unfollowed symlink's) size, in bytes.
      * @minimum 0
      */

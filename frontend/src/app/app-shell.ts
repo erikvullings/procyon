@@ -33,6 +33,7 @@ import {
   createActionCommandController,
 } from '../features/actions/action-command-controller';
 import { oppositePaneId } from '../features/assistant/assistant-tab-state';
+import { formatBytes } from '../features/chat/chat-context';
 import {
   type ChecksumControllerContext,
   createChecksumController,
@@ -897,6 +898,16 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
             candidate.id === entry.id ? { ...candidate, size: result.totalBytes } : candidate,
           ),
         });
+        // A plain local folder shows one size. Cloud placeholders that are not on this device make
+        // the total differ from what is stored locally, so both figures are shown then.
+        if (result.onDeviceBytes < result.totalBytes) {
+          toast({
+            html: t('shell', 'folderSizeOnDevice', {
+              total: formatBytes(result.totalBytes),
+              onDevice: formatBytes(result.onDeviceBytes),
+            }),
+          });
+        }
         m.redraw();
       })
       .catch((error: unknown) => {

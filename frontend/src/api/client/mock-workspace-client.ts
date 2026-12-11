@@ -1283,7 +1283,8 @@ export class MockWorkspaceClient implements WorkspaceClient {
           }
         }
       }
-      return { totalBytes, fileCount };
+      // Mock fixtures have no cloud placeholders, so everything counted is on this device.
+      return { totalBytes, fileCount, onDeviceBytes: totalBytes };
     });
   }
 

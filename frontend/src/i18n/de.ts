@@ -131,6 +131,7 @@ export const de = {
     showDiagnostics: 'Systemdiagnose anzeigen',
     systemDiagnostics: 'Systemdiagnose',
     folderSizeError: 'Die Größe von "{name}" konnte nicht berechnet werden: {error}',
+    folderSizeOnDevice: '{total} insgesamt, davon {onDevice} auf diesem Gerät',
     closeDiagnostics: 'Diagnose schließen',
     openSettings: 'Einstellungen öffnen',
     settings: 'Einstellungen',

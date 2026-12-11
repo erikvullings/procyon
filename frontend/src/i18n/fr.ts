@@ -127,6 +127,7 @@ export const fr = {
     showDiagnostics: 'Afficher les diagnostics système',
     systemDiagnostics: 'Diagnostics système',
     folderSizeError: 'Impossible de calculer la taille de « {name} » : {error}',
+    folderSizeOnDevice: '{total} au total, dont {onDevice} sur cet appareil',
     closeDiagnostics: 'Fermer les diagnostics',
     openSettings: 'Ouvrir les paramètres',
     settings: 'Paramètres',

@@ -126,6 +126,7 @@ export const pl = {
     showDiagnostics: 'Pokaż diagnostykę systemu',
     systemDiagnostics: 'Diagnostyka systemu',
     folderSizeError: 'Nie można obliczyć rozmiaru „{name}”: {error}',
+    folderSizeOnDevice: 'Łącznie {total}, w tym {onDevice} na tym urządzeniu',
     closeDiagnostics: 'Zamknij diagnostykę',
     openSettings: 'Otwórz ustawienia',
     settings: 'Ustawienia',

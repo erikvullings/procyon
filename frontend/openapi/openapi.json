@@ -13909,13 +13909,20 @@
         "description": "The recursive total size of a directory and how many files were counted.",
         "required": [
           "totalBytes",
-          "fileCount"
+          "fileCount",
+          "onDeviceBytes"
         ],
         "properties": {
           "fileCount": {
             "type": "integer",
             "format": "int64",
             "description": "Number of files (and symlinks) counted.",
+            "minimum": 0
+          },
+          "onDeviceBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The part of `total_bytes` whose content is on this device. Cloud placeholders that are not\ndownloaded contribute nothing; a local file contributes its full logical size, which can\ndiffer slightly from its allocated blocks (task 0164, phase 5).",
             "minimum": 0
           },
           "totalBytes": {

@@ -127,6 +127,7 @@ export const nl = {
     showDiagnostics: 'Systeemdiagnose tonen',
     systemDiagnostics: 'Systeemdiagnose',
     folderSizeError: 'Kon de grootte van "{name}" niet berekenen: {error}',
+    folderSizeOnDevice: '{total} in totaal, waarvan {onDevice} op dit apparaat',
     closeDiagnostics: 'Diagnostiek sluiten',
     openSettings: 'Instellingen openen',
     settings: 'Instellingen',
