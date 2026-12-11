@@ -62,7 +62,7 @@ async fn map_settings_are_validated_and_gate_the_tile_route() {
         .await
         .expect("settings json");
     assert_eq!(settings["map"]["basemapKind"], "raster");
-    assert_eq!(settings["map"]["remoteHost"], "tile.openstreetmap.org");
+    assert_eq!(settings["map"]["remoteHost"], "maps.wikimedia.org");
 
     let mut invalid = settings.clone();
     invalid["map"]["urlTemplate"] = json!("https://tiles.example/{z}/{x}.png");
