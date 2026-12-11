@@ -207,6 +207,8 @@ mod tests {
             result: String::new(),
             result_bytes: 0,
             edit_tier: None,
+            repairs: Vec::new(),
+            repeats_previous: false,
         }
     }
 

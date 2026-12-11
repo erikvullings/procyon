@@ -7182,7 +7182,7 @@ mod tests {
 }
 
 #[cfg(windows)]
-async fn run_local(state: Arc<RuntimeState>) -> Result<(), super::ServerError> {
+async fn run_local(state: Arc<RuntimeState>) -> Result<(), ServerError> {
     use interprocess::local_socket::traits::tokio::Listener as _;
     use interprocess::local_socket::{ListenerOptions, ToFsName};
     use interprocess::os::windows::local_socket::{ListenerOptionsExt, NamedPipe};
