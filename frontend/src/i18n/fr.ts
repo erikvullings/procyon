@@ -313,6 +313,10 @@ export const fr = {
     refresh: 'Actualiser',
     calculateChecksum: 'Calculer les sommes de contrôle de la sélection',
     downloadNow: 'Télécharger maintenant',
+    downloadConfirmTitle: 'Télécharger les fichiers cloud ?',
+    downloadConfirmMessage:
+      'Télécharger {count} fichier(s) cloud, {size} au total, sur cet appareil ?',
+    downloadConfirmAction: 'Télécharger',
     clearQuickFilter: 'Afficher tous les fichiers',
     closeAllTabs: 'Fermer tous les onglets',
     deselectByMask: 'Désélectionner par masque',

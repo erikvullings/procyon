@@ -313,6 +313,10 @@ export const nl = {
     refresh: 'Vernieuwen',
     calculateChecksum: 'Controlesommen berekenen voor selectie',
     downloadNow: 'Nu downloaden',
+    downloadConfirmTitle: 'Clouddbestanden downloaden?',
+    downloadConfirmMessage:
+      '{count} clouddbestand(en), {size} in totaal, naar dit apparaat downloaden?',
+    downloadConfirmAction: 'Downloaden',
     clearQuickFilter: 'Alle bestanden tonen',
     closeAllTabs: 'Alle tabbladen sluiten',
     deselectByMask: 'Selectie opheffen via masker',

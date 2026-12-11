@@ -318,6 +318,10 @@ export const de = {
     refresh: 'Aktualisieren',
     calculateChecksum: 'Prüfsummen für Auswahl berechnen',
     downloadNow: 'Jetzt herunterladen',
+    downloadConfirmTitle: 'Cloud-Dateien herunterladen?',
+    downloadConfirmMessage:
+      '{count} Cloud-Datei(en), insgesamt {size}, auf dieses Gerät herunterladen?',
+    downloadConfirmAction: 'Herunterladen',
     clearQuickFilter: 'Alle Dateien anzeigen',
     closeAllTabs: 'Alle Tabs schließen',
     deselectByMask: 'Auswahl per Maske aufheben',

@@ -1985,6 +1985,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     openFinderTagsDialog: (request) => shellState.dialogs.openFinderTagsDialog(request),
     openColorTagsDialog: (entries) => void colorTagsWiring.open(entries),
     openSpotlightCommentDialog: (request) => shellState.dialogs.openSpotlightCommentDialog(request),
+    openDownloadConfirmDialog: (request) => shellState.dialogs.openDownloadConfirmDialog(request),
     openTerminalPickerDialog: (request) => shellState.dialogs.openTerminalPickerDialog(request),
     setArchiveCreateRequest: (request) => shellState.dialogs.openArchiveCreate(request),
     calculateChecksums: () => {
@@ -2466,6 +2467,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   }
 
   const appDialogsContext: AppDialogsContext = {
+    reloadPane: (paneId) => shellState.navigation.load(paneId),
     state: () => ({
       homeDirectory: environment(shellState).homeDirectory,
       operationCentreVisible: ui(shellState).workspace?.operationCentre.visible === true,

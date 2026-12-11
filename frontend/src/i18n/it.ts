@@ -311,6 +311,10 @@ export const it = {
     refresh: 'Aggiorna',
     calculateChecksum: 'Calcola checksum della selezione',
     downloadNow: 'Scarica ora',
+    downloadConfirmTitle: 'Scaricare i file cloud?',
+    downloadConfirmMessage:
+      'Scaricare {count} file cloud, {size} in totale, su questo dispositivo?',
+    downloadConfirmAction: 'Scarica',
     clearQuickFilter: 'Mostra tutti i file',
     closeAllTabs: 'Chiudi tutte le schede',
     deselectByMask: 'Deseleziona per maschera',

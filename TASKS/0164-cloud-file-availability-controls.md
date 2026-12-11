@@ -75,3 +75,12 @@ the operating system's download, pin, or local-space reclamation actions.
   biome clean; clippy `-D warnings` clean. The `terminal_assist` tests in `fm-application` fail
   intermittently under parallel test threads and pass serially; they are unrelated to this change.
   The real OneDrive file was not hydrated, to avoid changing the user's data without asking.
+- 2026-12-11 claude: Phase 2 follow-up. Selections whose placeholders total over 100 MB now open a
+  confirmation dialog (`DownloadConfirmDialog`, shell-owned state like the other dialogs) before
+  downloading; smaller ones download straight away. Over 2 GB stays refused with a reason. The
+  download helper (`download-now.ts`) runs one file at a time, stops at the first failure and
+  reloads the pane afterwards. Added `fm-server` integration tests for the route (local file
+  reports `alreadyLocal`, folder is 400). Verified: `hydration_routes` 2 passed, `vitest` 368 files /
+  4556 tests green, `tsc` and biome clean. Still open: cancellable progress, Windows Cloud Files and
+  iCloud-specific adapters (iCloud placeholders also carry `SF_DATALESS`, not separately tested),
+  and the pinned/downloading states.

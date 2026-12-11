@@ -101,6 +101,7 @@ function fakeContext(overrides: ContextOverrides = {}): ActionCommandControllerC
     openFinderTagsDialog: () => {},
     openColorTagsDialog: () => {},
     openSpotlightCommentDialog: () => {},
+    openDownloadConfirmDialog: () => {},
     openTerminalPickerDialog: () => {},
     calculateChecksums: () => {},
     findDuplicates: () => {},
@@ -559,6 +560,61 @@ describe('action-command-controller uninstallApplication wiring', () => {
     expect(uninstallApplication).toHaveBeenCalledWith(paneId, bundle);
   });
 
+  it('downloads a small placeholder selection straight away and reloads the pane (task 0164)', async () => {
+    const paneId = 'pane-1' as PaneId;
+    const placeholders = [cloudFile('a.pdf', 10), cloudFile('b.pdf', 20)];
+    const downloadEntry = vi.fn(async () => ({ status: 'downloaded' as const, bytes: 1 }));
+    const load = vi.fn(async () => undefined);
+    const openDownloadConfirmDialog = vi.fn();
+    const context = fakeContext({
+      state: () => ({
+        registeredActions: [downloadAction()],
+        directories: new Map([
+          [paneId, { state: { type: 'loaded' }, entries: placeholders, hasMore: false }],
+        ]),
+        contextMenu: { paneId, entries: placeholders, x: 0, y: 0 },
+        client: { downloadEntry } as unknown as ActionCommandControllerState['client'],
+        navigation: { load } as unknown as ActionCommandControllerState['navigation'],
+      }),
+      getActiveTabKey: () => paneId,
+      openDownloadConfirmDialog,
+    });
+
+    createActionCommandController(context).invokeContextMenuAction('core.downloadNow');
+    await vi.waitFor(() => expect(load).toHaveBeenCalledWith(paneId));
+
+    expect(downloadEntry).toHaveBeenCalledTimes(2);
+    expect(openDownloadConfirmDialog).not.toHaveBeenCalled();
+  });
+
+  it('asks before downloading a large placeholder selection (task 0164)', () => {
+    const paneId = 'pane-1' as PaneId;
+    const placeholders = [cloudFile('big.bin', 500 * 1024 ** 2)];
+    const downloadEntry = vi.fn();
+    const openDownloadConfirmDialog = vi.fn();
+    const context = fakeContext({
+      state: () => ({
+        registeredActions: [downloadAction()],
+        directories: new Map([
+          [paneId, { state: { type: 'loaded' }, entries: placeholders, hasMore: false }],
+        ]),
+        contextMenu: { paneId, entries: placeholders, x: 0, y: 0 },
+        client: { downloadEntry } as unknown as ActionCommandControllerState['client'],
+      }),
+      getActiveTabKey: () => paneId,
+      openDownloadConfirmDialog,
+    });
+
+    createActionCommandController(context).invokeContextMenuAction('core.downloadNow');
+
+    expect(openDownloadConfirmDialog).toHaveBeenCalledWith({
+      paneId,
+      placeholders,
+      totalBytes: 500 * 1024 ** 2,
+    });
+    expect(downloadEntry).not.toHaveBeenCalled();
+  });
+
   it('invokeContextMenuAction does nothing when the action is unavailable (e.g. multi-selection)', () => {
     const paneId = 'pane-1' as PaneId;
     const bundle = bundleEntry();
@@ -585,6 +641,31 @@ describe('action-command-controller uninstallApplication wiring', () => {
     expect(uninstallApplication).not.toHaveBeenCalled();
   });
 });
+
+function downloadAction(): ActionDescriptor {
+  return {
+    id: 'core.downloadNow',
+    title: 'Download Now',
+    category: 'fileOperations',
+    defaultShortcuts: [],
+    contextRequirements: { requiresSelection: true },
+    source: { kind: 'core' },
+  };
+}
+
+function cloudFile(name: string, size: number): EntrySummary {
+  return {
+    id: `cloud-${name}` as EntrySummary['id'],
+    location: { providerId: 'local', uri: `file:///${name}` },
+    name,
+    kind: 'file',
+    size,
+    availability: 'onlineOnly',
+    hidden: false,
+    readOnly: false,
+    metadataRevision: 1,
+  };
+}
 
 function fileOperationAction(id: string): ActionDescriptor {
   return {

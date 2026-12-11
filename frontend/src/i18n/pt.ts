@@ -313,6 +313,10 @@ export const pt = {
     refresh: 'Atualizar',
     calculateChecksum: 'Calcular somas de verificação da seleção',
     downloadNow: 'Transferir agora',
+    downloadConfirmTitle: 'Transferir ficheiros da nuvem?',
+    downloadConfirmMessage:
+      'Transferir {count} ficheiro(s) da nuvem, {size} no total, para este dispositivo?',
+    downloadConfirmAction: 'Transferir',
     clearQuickFilter: 'Mostrar todos os ficheiros',
     closeAllTabs: 'Fechar todos os separadores',
     deselectByMask: 'Desmarcar por máscara',

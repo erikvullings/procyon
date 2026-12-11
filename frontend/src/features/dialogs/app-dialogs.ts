@@ -18,6 +18,8 @@ import type {
   Settings,
   TabId,
 } from '../../models';
+import { DownloadConfirmDialog } from '../actions/download-confirm-dialog';
+import { downloadAndReload } from '../actions/download-now';
 import { ConnectionsManager } from '../connections/connection-editor';
 import {
   acceptSshHostKey as acceptSshHostKeyRequest,
@@ -135,6 +137,8 @@ export interface AppDialogsContext {
   /** Applies the user's answer to the pending "save changes to the nested archive" prompt. */
   resolveArchiveEditPrompt(choice: 'save' | 'discard' | 'later'): void;
   openColorTagsDialog(entries: readonly EntrySummary[]): void;
+  /** Reloads a pane's listing, e.g. so availability badges follow a download (task 0164). */
+  reloadPane(paneId: PaneId): Promise<unknown>;
   toggleColorTag(tagId: string): Promise<void>;
   createColorTag(name: string, color: import('../../models/file-tags').TagColor): Promise<void>;
   updateColorTag(
@@ -764,6 +768,25 @@ export function renderAppDialogs(
           .catch((error: unknown) =>
             toast({ html: error instanceof Error ? error.message : t('action', 'unableToRun') }),
           );
+      },
+    }),
+    m(DownloadConfirmDialog, {
+      open: ds.downloadConfirmDialog !== undefined,
+      count: ds.downloadConfirmDialog?.placeholders.length ?? 0,
+      totalBytes: ds.downloadConfirmDialog?.totalBytes ?? 0,
+      onCancel: () => dialogs.cancelDownloadConfirmDialog(),
+      onConfirm: () => {
+        const request = ds.downloadConfirmDialog;
+        dialogs.cancelDownloadConfirmDialog();
+        if (request === undefined) return;
+        downloadAndReload(
+          client,
+          { load: ctx.reloadPane },
+          request.paneId,
+          request.placeholders,
+        ).catch((error: unknown) =>
+          toast({ html: error instanceof Error ? error.message : t('action', 'unableToRun') }),
+        );
       },
     }),
     m(SpotlightCommentDialog, {

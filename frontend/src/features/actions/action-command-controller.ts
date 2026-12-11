@@ -28,6 +28,7 @@ import type { OperationsController } from '../operations/operations-controller';
 import { canUseSystemTrash } from '../operations/system-trash';
 import { isParentEntry } from '../panes/parent-entry';
 import type { SelectionAction, SelectionState } from '../selection/selection';
+import { downloadAndReload, needsDownloadConfirmation, placeholdersIn } from './download-now';
 
 /** Context required by ActionCommandController for state access and dependencies. */
 /** Pane selection actions the palette applies locally instead of invoking on the backend. */
@@ -117,6 +118,9 @@ export interface ActionCommandControllerContext {
   ): void;
   openSpotlightCommentDialog(
     request: import('../dialogs/dialog-ui-controller').SpotlightCommentDialogRequest,
+  ): void;
+  openDownloadConfirmDialog(
+    request: import('../dialogs/dialog-ui-controller').DownloadConfirmRequest,
   ): void;
   /** Starts a checksum job over the active pane's selection (task 0077). */
   calculateChecksums(): void;
@@ -382,26 +386,21 @@ export function createActionCommandController(
   }
 
   /**
-   * Downloads the online-only files among `entries`, one at a time, then reloads the pane so the
-   * availability badges follow (task 0164, phase 2). Local files are skipped.
+   * "Download Now" (task 0164, phase 2): downloads the placeholders among `entries`, asking first
+   * when they add up to a large download. Errors are reported like other action failures.
    */
   function runDownloadNow(paneId: PaneId | undefined, entries: readonly EntrySummary[]): void {
-    const placeholders = entries.filter(
-      (entry) => entry.kind === 'file' && entry.availability === 'onlineOnly',
-    );
+    const placeholders = placeholdersIn(entries);
     if (placeholders.length === 0) return;
-    void (async () => {
-      try {
-        for (const entry of placeholders) {
-          await context.state().client.downloadEntry(entry.location);
-        }
-      } catch (error) {
-        reportActionError(error);
-      } finally {
-        if (paneId !== undefined) await context.state().navigation.load(paneId);
-        context.redraw();
-      }
-    })();
+    const totalBytes = placeholders.reduce((sum, entry) => sum + (entry.size ?? 0), 0);
+    if (paneId !== undefined && needsDownloadConfirmation(totalBytes)) {
+      context.openDownloadConfirmDialog({ paneId, placeholders, totalBytes });
+      return;
+    }
+    const state = context.state();
+    downloadAndReload(state.client, state.navigation, paneId, placeholders).catch(
+      reportActionError,
+    );
   }
 
   /** Handles `core.editFinderTags`/`core.editSpotlightComment` (task 0136), shared by the context

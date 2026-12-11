@@ -309,6 +309,10 @@ export const es = {
     refresh: 'Actualizar',
     calculateChecksum: 'Calcular sumas de verificación de la selección',
     downloadNow: 'Descargar ahora',
+    downloadConfirmTitle: '¿Descargar archivos de la nube?',
+    downloadConfirmMessage:
+      '¿Descargar {count} archivo(s) de la nube, {size} en total, a este dispositivo?',
+    downloadConfirmAction: 'Descargar',
     clearQuickFilter: 'Mostrar todos los archivos',
     closeAllTabs: 'Cerrar todas las pestañas',
     deselectByMask: 'Deseleccionar por máscara',
