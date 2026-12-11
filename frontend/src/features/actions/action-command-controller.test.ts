@@ -587,6 +587,30 @@ describe('action-command-controller uninstallApplication wiring', () => {
     expect(openDownloadConfirmDialog).not.toHaveBeenCalled();
   });
 
+  it('frees iCloud local copies from the context menu and reloads the pane (task 0164)', async () => {
+    const paneId = 'pane-1' as PaneId;
+    const icloud: EntrySummary = { ...cloudFile('kept.pdf', 10), availability: 'localEvictable' };
+    const freeLocalSpace = vi.fn(async () => undefined);
+    const load = vi.fn(async () => undefined);
+    const context = fakeContext({
+      state: () => ({
+        registeredActions: [freeSpaceAction()],
+        directories: new Map([
+          [paneId, { state: { type: 'loaded' }, entries: [icloud], hasMore: false }],
+        ]),
+        contextMenu: { paneId, entries: [icloud], x: 0, y: 0 },
+        client: { freeLocalSpace } as unknown as ActionCommandControllerState['client'],
+        navigation: { load } as unknown as ActionCommandControllerState['navigation'],
+      }),
+      getActiveTabKey: () => paneId,
+    });
+
+    createActionCommandController(context).invokeContextMenuAction('core.freeLocalSpace');
+    await vi.waitFor(() => expect(load).toHaveBeenCalledWith(paneId));
+
+    expect(freeLocalSpace).toHaveBeenCalledWith(icloud.location);
+  });
+
   it('asks before downloading a large placeholder selection (task 0164)', () => {
     const paneId = 'pane-1' as PaneId;
     const placeholders = [cloudFile('big.bin', 500 * 1024 ** 2)];
@@ -651,6 +675,10 @@ function downloadAction(): ActionDescriptor {
     contextRequirements: { requiresSelection: true },
     source: { kind: 'core' },
   };
+}
+
+function freeSpaceAction(): ActionDescriptor {
+  return { ...downloadAction(), id: 'core.freeLocalSpace', title: 'Free Up Space' };
 }
 
 function cloudFile(name: string, size: number): EntrySummary {

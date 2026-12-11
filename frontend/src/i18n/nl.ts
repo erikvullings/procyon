@@ -317,6 +317,9 @@ export const nl = {
     downloadConfirmMessage:
       '{count} clouddbestand(en), {size} in totaal, naar dit apparaat downloaden?',
     downloadConfirmAction: 'Downloaden',
+    freeLocalSpace: 'Ruimte vrijmaken',
+    downloadProgressTitle: 'Cloudbestanden downloaden',
+    downloadProgressMessage: '{completed} van {count} bestanden gedownload',
     clearQuickFilter: 'Alle bestanden tonen',
     closeAllTabs: 'Alle tabbladen sluiten',
     deselectByMask: 'Selectie opheffen via masker',
@@ -624,6 +627,7 @@ export const nl = {
     checksumsUnsupported: 'Deze locatie ondersteunt geen controlesommen',
     alreadyOnDevice: 'Staat al op dit apparaat',
     downloadTooLarge: 'Selecteer minder dan 2 GB aan clouddbestanden tegelijk',
+    notFreeable: 'Alleen iCloud-bestanden met een lokale kopie kunnen ruimte vrijmaken',
     selectFiles: 'Selecteer een of meer bestanden',
     openDirectoryFirst: 'Open eerst een map',
     locationReadOnly: 'Deze locatie is alleen-lezen',
@@ -1015,6 +1019,8 @@ export const nl = {
     gitUntracked: 'Niet gevolgd',
     gitIgnored: 'Genegeerd',
     onlineOnly: 'Alleen online',
+    downloading: 'Wordt gedownload',
+    localCopyInCloud: 'Op dit apparaat en in iCloud',
   },
   tree: {
     directoryTree: 'Mappenstructuur',

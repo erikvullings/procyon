@@ -506,6 +506,21 @@ describe('DirectoryTable rows', () => {
     expect(badges.item(0)?.closest('[role="row"]')?.textContent).toContain('cloud.pdf');
   });
 
+  it('labels the iCloud states: downloading and a local copy that can be freed (task 0164)', () => {
+    mount({
+      state: { type: 'loaded' },
+      source: entryArraySource([
+        entry({ id: 'entry-1', name: 'busy.pdf', availability: 'downloading' }),
+        entry({ id: 'entry-2', name: 'icloud.pdf', availability: 'localEvictable' }),
+      ]),
+    });
+
+    const labels = [...root.querySelectorAll('.fm-directory-availability')].map((badge) =>
+      badge.getAttribute('aria-label'),
+    );
+    expect(labels).toEqual(['Downloading', 'On this device and in iCloud']);
+  });
+
   it('activates sortable headers by click and keyboard and indicates the active direction', () => {
     const onSortChange = vi.fn();
     mount({

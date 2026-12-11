@@ -20,6 +20,7 @@ import type {
 } from '../../models';
 import { DownloadConfirmDialog } from '../actions/download-confirm-dialog';
 import { downloadAndReload } from '../actions/download-now';
+import { DownloadProgressDialog } from '../actions/download-progress-dialog';
 import { ConnectionsManager } from '../connections/connection-editor';
 import {
   acceptSshHostKey as acceptSshHostKeyRequest,
@@ -779,15 +780,24 @@ export function renderAppDialogs(
         const request = ds.downloadConfirmDialog;
         dialogs.cancelDownloadConfirmDialog();
         if (request === undefined) return;
-        downloadAndReload(
-          client,
-          { load: ctx.reloadPane },
-          request.paneId,
-          request.placeholders,
-        ).catch((error: unknown) =>
-          toast({ html: error instanceof Error ? error.message : t('action', 'unableToRun') }),
-        );
+        const controller = dialogs.startDownloadProgress(request.placeholders.length);
+        downloadAndReload(client, { load: ctx.reloadPane }, request.paneId, request.placeholders, {
+          signal: controller.signal,
+          onProgress: (completed) => dialogs.reportDownloadProgress(completed),
+        })
+          .catch((error: unknown) => {
+            // A cancelled run is not an error: it stops quietly after the current file.
+            if (controller.signal.aborted) return;
+            toast({ html: error instanceof Error ? error.message : t('action', 'unableToRun') });
+          })
+          .finally(() => dialogs.finishDownloadProgress());
       },
+    }),
+    m(DownloadProgressDialog, {
+      open: ds.downloadProgressDialog !== undefined,
+      completed: ds.downloadProgressDialog?.completed ?? 0,
+      count: ds.downloadProgressDialog?.count ?? 0,
+      onCancel: () => ds.downloadProgressDialog?.controller.abort(),
     }),
     m(SpotlightCommentDialog, {
       open: ds.spotlightCommentDialog !== undefined,

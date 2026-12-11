@@ -317,6 +317,9 @@ export const pt = {
     downloadConfirmMessage:
       'Transferir {count} ficheiro(s) da nuvem, {size} no total, para este dispositivo?',
     downloadConfirmAction: 'Transferir',
+    freeLocalSpace: 'Liberar espaço',
+    downloadProgressTitle: 'Baixando arquivos da nuvem',
+    downloadProgressMessage: '{completed} de {count} arquivos baixados',
     clearQuickFilter: 'Mostrar todos os ficheiros',
     closeAllTabs: 'Fechar todos os separadores',
     deselectByMask: 'Desmarcar por máscara',
@@ -626,6 +629,7 @@ export const pt = {
     checksumsUnsupported: 'Esta localização não suporta somas de verificação',
     alreadyOnDevice: 'Já está neste dispositivo',
     downloadTooLarge: 'Selecione menos de 2 GB de ficheiros na nuvem de cada vez',
+    notFreeable: 'Apenas arquivos do iCloud com cópia local podem liberar espaço',
     selectFiles: 'Selecione um ou mais ficheiros',
     openDirectoryFirst: 'Abra primeiro uma pasta',
     locationReadOnly: 'Esta localização é só de leitura',
@@ -1017,6 +1021,8 @@ export const pt = {
     gitUntracked: 'Não monitorizado',
     gitIgnored: 'Ignorado',
     onlineOnly: 'Apenas online',
+    downloading: 'Baixando',
+    localCopyInCloud: 'Neste dispositivo e no iCloud',
   },
   tree: {
     directoryTree: 'Árvore de pastas',

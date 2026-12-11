@@ -168,6 +168,11 @@ export class MockWorkspaceClient implements WorkspaceClient {
     return this.ctx.perform('downloadEntry', signal, () => ({ status: 'alreadyLocal' }));
   }
 
+  freeLocalSpace(_location: Location, signal?: AbortSignal): Promise<void> {
+    // The mock has no iCloud copies to free.
+    return this.ctx.perform('freeLocalSpace', signal, () => undefined);
+  }
+
   getFinderTags(locationUri: string, signal?: AbortSignal): Promise<FinderTags | undefined> {
     return this.ctx.perform(
       'getFinderTags',

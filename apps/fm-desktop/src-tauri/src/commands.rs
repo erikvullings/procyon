@@ -1586,6 +1586,24 @@ pub(crate) async fn download_entry(
         .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 
+/// Frees the local copy of an iCloud Drive file, the same as `POST /api/v1/entries/free-local-space`
+/// (task 0164, phase 3).
+#[tauri::command]
+pub(crate) async fn free_local_space(
+    state: State<'_, AppState>,
+    uri: String,
+) -> Result<(), ApplicationErrorDto> {
+    let location = fm_domain::Location::parse(&uri).map_err(|error| {
+        fm_application::ApplicationError::InvalidRequest(format!("invalid `uri`: {error}"))
+            .into_dto(Uuid::new_v4())
+    })?;
+    state
+        .service
+        .free_local_copy(&location)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
 /// Returns the same Finder tags as `GET /api/v1/finder-tags` (task 0136).
 #[tauri::command]
 pub(crate) fn get_finder_tags(

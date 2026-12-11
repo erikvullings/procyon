@@ -3695,6 +3695,8 @@ dependencies = [
  "fs2",
  "futures",
  "notify",
+ "objc2",
+ "objc2-foundation",
  "rustix",
  "tempfile",
  "tokio",

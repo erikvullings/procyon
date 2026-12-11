@@ -33,6 +33,12 @@ describe('download now', () => {
     expect(placeholdersIn(entries).map((item) => item.name)).toEqual(['cloud.pdf']);
   });
 
+  it('includes a placeholder that is already downloading, since reading it waits for that download', () => {
+    const entries = [entry('busy.pdf', { availability: 'downloading' })];
+
+    expect(placeholdersIn(entries).map((item) => item.name)).toEqual(['busy.pdf']);
+  });
+
   it('asks for confirmation only above the threshold', () => {
     expect(needsDownloadConfirmation(DOWNLOAD_CONFIRM_THRESHOLD_BYTES)).toBe(false);
     expect(needsDownloadConfirmation(DOWNLOAD_CONFIRM_THRESHOLD_BYTES + 1)).toBe(true);
@@ -65,5 +71,44 @@ describe('download now', () => {
       ]),
     ).rejects.toThrow('offline');
     expect(downloadEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports progress after each file completes', async () => {
+    const progress: number[] = [];
+
+    await downloadPlaceholders(
+      { downloadEntry: async () => ({ status: 'downloaded' as const, bytes: 1 }) },
+      [entry('a', { availability: 'onlineOnly' }), entry('b', { availability: 'onlineOnly' })],
+      { onProgress: (completed) => progress.push(completed) },
+    );
+
+    expect(progress).toEqual([1, 2]);
+  });
+
+  it('starts no further file once the run is cancelled, and resolves rather than failing', async () => {
+    const controller = new AbortController();
+    const downloadEntry = vi.fn(async () => {
+      controller.abort();
+      return { status: 'downloaded' as const, bytes: 1 };
+    });
+
+    await downloadPlaceholders(
+      { downloadEntry },
+      [entry('a', { availability: 'onlineOnly' }), entry('b', { availability: 'onlineOnly' })],
+      { signal: controller.signal },
+    );
+
+    expect(downloadEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes the run signal to each request so an in-flight download can be aborted', async () => {
+    const controller = new AbortController();
+    const downloadEntry = vi.fn(async () => ({ status: 'downloaded' as const, bytes: 1 }));
+
+    await downloadPlaceholders({ downloadEntry }, [entry('a', { availability: 'onlineOnly' })], {
+      signal: controller.signal,
+    });
+
+    expect(downloadEntry).toHaveBeenCalledWith(expect.anything(), controller.signal);
   });
 });

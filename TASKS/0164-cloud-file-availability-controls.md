@@ -1,6 +1,6 @@
 # 0164 Cloud file availability controls
 
-Status: open
+Status: done (partial: macOS iCloud free space and downloading state, Windows detection, progress and cancel; OneDrive keep/free and Windows free space not offered, see Agent Notes)
 Priority: medium
 Subsystem: backend, frontend, platform
 Depends on: 0058, 0101, 0134
@@ -84,3 +84,35 @@ the operating system's download, pin, or local-space reclamation actions.
   4556 tests green, `tsc` and biome clean. Still open: cancellable progress, Windows Cloud Files and
   iCloud-specific adapters (iCloud placeholders also carry `SF_DATALESS`, not separately tested),
   and the pinned/downloading states.
+- 2026-12-11 claude: Phase 3, scope option 1. Checked the OS surface first. macOS: `NSFileManager.evictUbiquitousItem`
+  is public and frees a local iCloud copy; `brctl` has no evict command and OneDrive's File Provider
+  pin/evict is provider-private, so OneDrive keep/free stay out. Windows Cloud Files free space
+  (`CfDehydratePlaceholder`) was not built: it cannot be exercised here and dehydrating the wrong file
+  loses data.
+  - `EntryAvailability` gains `LocalEvictable` (iCloud file, content on device) and `Downloading`
+    (dataless iCloud placeholder that iCloud reports as downloading). Classification reads metadata
+    only; the iCloud download query runs for dataless iCloud entries alone. One `unsafe` Foundation
+    read sits in `fm-vfs-local`, scoped with `#[allow(unsafe_code)]`, because the workspace denies
+    unsafe elsewhere. Windows: `OFFLINE` or `RECALL_ON_DATA_ACCESS` marks online-only.
+  - `PlatformCapabilities::FREE_LOCAL_SPACE` and `evict_local_copy`, macOS only. The service
+    rejects anything but an iCloud file with a local copy before the platform is asked.
+  - `POST /api/v1/entries/free-local-space` (`freeLocalSpace`, 204) and the Tauri `free_local_space`
+    command. Request DTO renamed `EntryLocationRequestDto` (it was download-specific).
+  - `core.freeLocalSpace` ("Free Up Space") is offered only when the selection holds an iCloud file
+    with a local copy. Runs one file at a time, then reloads the pane.
+  - Large downloads (over 100 MB, after confirmation) show a progress dialog with `n of m` and
+    Cancel. Cancel aborts the in-flight request and starts no further file. Server-side cancel is
+    not built: the read in flight finishes that one file. The Tauri invoke cannot be aborted, so
+    cancel there waits for the current file.
+  - Badges: cloud (online-only), download arrow (downloading), check (local copy also in iCloud).
+  - Verified: `cargo test` for `fm-domain`, `fm-transport-dto`, `fm-platform`, `fm-platform-macos`,
+    `fm-vfs-local`, `fm-application --lib` (only the known `terminal_assist` parallel flakes; serial
+    pass), `hydration_routes` 3 passed; `cargo clippy --workspace --all-targets -D warnings` clean;
+    `cargo check --target x86_64-pc-windows-msvc -p fm-vfs-local` clean; `vitest` 369 files / 4567
+    tests; `tsc` and biome clean; `api:export`/`api:generate` regenerated.
+  - Not verified: no real iCloud or OneDrive file was freed or downloaded (the user's data was not
+    touched), so the `evictUbiquitousItem` and `downloading` paths run only on the error and
+    classification paths in tests. Windows classification is unit-tested by flag value, not on a
+    real Cloud Files placeholder.
+  - Still open: Windows free space, OneDrive keep/free (no public API), server-side cancel,
+    and an iCloud-specific end-to-end check on a real placeholder.

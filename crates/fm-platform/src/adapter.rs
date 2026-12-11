@@ -65,6 +65,15 @@ pub trait PlatformAdapter: Send + Sync + std::any::Any {
         })
     }
 
+    /// Frees the local copy of an iCloud Drive file, keeping it in the cloud (task 0164). Only
+    /// items the OS reports as ubiquitous can be freed; others fail with an I/O error.
+    fn evict_local_copy(&self, path: &Path) -> Result<(), PlatformError> {
+        let _ = path;
+        Err(PlatformError::Unsupported {
+            capability: PlatformCapabilities::FREE_LOCAL_SPACE,
+        })
+    }
+
     /// Moves an entry to the system trash/recycle bin.
     fn trash(&self, path: &Path) -> Result<(), PlatformError> {
         let _ = path;

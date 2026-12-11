@@ -45,6 +45,8 @@ bitflags::bitflags! {
         const FINDER_ALIASES = 1 << 16;
         /// Create a Windows shell `.lnk` shortcut (distinct from filesystem links).
         const CREATE_SHORTCUT = 1 << 17;
+        /// Free the local copy of a cloud-backed file, keeping it in the cloud (task 0164).
+        const FREE_LOCAL_SPACE = 1 << 18;
     }
 }
 

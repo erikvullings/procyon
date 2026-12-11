@@ -1,4 +1,4 @@
-//! Download-now route coverage (task 0164, phase 2).
+//! Download-now and free-space route coverage (task 0164).
 
 mod common;
 
@@ -72,4 +72,24 @@ async fn download_route_rejects_a_folder() {
         .expect("request must succeed");
 
     assert_eq!(response.status(), reqwest::StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn free_space_route_rejects_a_file_that_is_not_an_icloud_copy() {
+    let (server, fixtures) = spawn().await;
+    let path = fixtures.path().join("plain.txt");
+    std::fs::write(&path, b"not in iCloud").expect("must write fixture");
+
+    let response = reqwest::Client::new()
+        .post(format!(
+            "{}/api/v1/entries/free-local-space",
+            server.base_url
+        ))
+        .json(&location_body(&path))
+        .send()
+        .await
+        .expect("request must succeed");
+
+    assert_eq!(response.status(), reqwest::StatusCode::BAD_REQUEST);
+    assert_eq!(std::fs::read(&path).expect("file kept"), b"not in iCloud");
 }

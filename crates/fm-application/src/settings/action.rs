@@ -553,6 +553,15 @@ fn core_actions(capabilities: PlatformCapabilities) -> Vec<ActionDescriptor> {
             Vec::new(),
             ActionContextRequirements::selection(),
         ),
+        // Keeps an iCloud file on this device's disk copy as well as in iCloud by removing the local
+        // copy only (task 0164, phase 3). The frontend offers it for iCloud files with a local copy.
+        core_action(
+            "core.freeLocalSpace",
+            "Free Up Space",
+            "fileOperations",
+            Vec::new(),
+            ActionContextRequirements::selection(),
+        ),
         core_action(
             "core.paste",
             "Paste",

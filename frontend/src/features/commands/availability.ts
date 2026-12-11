@@ -71,6 +71,7 @@ const SELECTION_ACTION_IDS = new Set([
   'core.quickLook',
   'core.revealInSystemFileManager',
   'core.downloadNow',
+  'core.freeLocalSpace',
   'core.copy',
   'core.move',
   'core.rename',
@@ -122,6 +123,7 @@ const CONTEXT_MENU_SELECTION_GROUPS: readonly (readonly string[])[] = [
     'core.quickLook',
     'core.revealInSystemFileManager',
     'core.downloadNow',
+    'core.freeLocalSpace',
   ],
   ['core.createDirectory', 'core.newFromTemplate'],
   ['client.play', 'client.playNext', 'client.addToQueue', SAVE_PLAYLIST_ACTION_ID],
@@ -298,11 +300,20 @@ export function evaluateActionAvailability(
     // (not a cloud location) leaves the action out of the menu.
     const reported = context.selectedEntries.filter((entry) => entry.availability !== undefined);
     if (reported.length === 0) return notForThisSelection(action, t('availability', 'selectFiles'));
-    const online = reported.filter((entry) => entry.availability === 'onlineOnly');
+    const online = reported.filter(
+      (entry) => entry.availability === 'onlineOnly' || entry.availability === 'downloading',
+    );
     if (online.length === 0) return unavailable(action, t('availability', 'alreadyOnDevice'));
     const bytes = online.reduce((total, entry) => total + (entry.size ?? 0), 0);
     if (bytes > BULK_DOWNLOAD_LIMIT_BYTES)
       return unavailable(action, t('availability', 'downloadTooLarge'));
+  }
+  if (action.id === 'core.freeLocalSpace') {
+    // Only an iCloud file whose content is on this device has a copy to free (task 0164, phase 3).
+    const reported = context.selectedEntries.filter((entry) => entry.availability !== undefined);
+    if (reported.length === 0) return notForThisSelection(action, t('availability', 'selectFiles'));
+    if (!reported.some((entry) => entry.availability === 'localEvictable'))
+      return unavailable(action, t('availability', 'notFreeable'));
   }
   if (action.id === 'core.documentSummary' && soleSelectedEntry?.kind !== 'file') {
     return notForThisSelection(action, t('availability', 'selectFiles'));

@@ -119,6 +119,7 @@ mod tests {
                 system_trash: true,
                 reveal_in_system_file_manager: true,
                 open_terminal: true,
+                free_local_space: true,
                 clipboard: true,
                 plugins: true,
                 server_administration: false,

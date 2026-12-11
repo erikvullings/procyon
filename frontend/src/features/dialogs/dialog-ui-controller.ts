@@ -51,6 +51,13 @@ export interface DownloadConfirmRequest {
   readonly totalBytes: number;
 }
 
+/** Progress of a confirmed large download; `signal` is aborted by Cancel (task 0164, phase 3). */
+export interface DownloadProgressState {
+  readonly count: number;
+  readonly completed: number;
+  readonly controller: AbortController;
+}
+
 export interface SpotlightCommentDialogRequest {
   readonly entry: EntrySummary;
   readonly comment: string;
@@ -102,6 +109,7 @@ export interface DialogUIState {
   colorTagsDialog: ColorTagsDialogRequest | undefined;
   spotlightCommentDialog: SpotlightCommentDialogRequest | undefined;
   downloadConfirmDialog: DownloadConfirmRequest | undefined;
+  downloadProgressDialog: DownloadProgressState | undefined;
   terminalPickerDialog: TerminalPickerDialogRequest | undefined;
   documentSummaryDialog: DocumentSummaryDialogRequest | undefined;
   applicationUninstallDialog: ApplicationUninstallDialogRequest | undefined;
@@ -156,6 +164,11 @@ export interface DialogUIController {
   openSpotlightCommentDialog(request: SpotlightCommentDialogRequest): void;
   openDownloadConfirmDialog(request: DownloadConfirmRequest): void;
   cancelDownloadConfirmDialog(): void;
+  /** Opens the progress dialog for a confirmed download and returns the run's abort controller. */
+  startDownloadProgress(count: number): AbortController;
+  reportDownloadProgress(completed: number): void;
+  /** Closes the progress dialog once the run has stopped. */
+  finishDownloadProgress(): void;
   cancelSpotlightCommentDialog(): void;
   openTerminalPickerDialog(request: TerminalPickerDialogRequest): void;
   cancelTerminalPickerDialog(): void;
@@ -191,6 +204,7 @@ export function createDialogUIController(): DialogUIController {
     colorTagsDialog: undefined,
     spotlightCommentDialog: undefined,
     downloadConfirmDialog: undefined,
+    downloadProgressDialog: undefined,
     terminalPickerDialog: undefined,
     documentSummaryDialog: undefined,
     applicationUninstallDialog: undefined,
@@ -357,6 +371,21 @@ export function createDialogUIController(): DialogUIController {
 
     cancelDownloadConfirmDialog(): void {
       state.downloadConfirmDialog = undefined;
+    },
+
+    startDownloadProgress(count): AbortController {
+      const controller = new AbortController();
+      state.downloadProgressDialog = { count, completed: 0, controller };
+      return controller;
+    },
+
+    reportDownloadProgress(completed): void {
+      if (state.downloadProgressDialog === undefined) return;
+      state.downloadProgressDialog = { ...state.downloadProgressDialog, completed };
+    },
+
+    finishDownloadProgress(): void {
+      state.downloadProgressDialog = undefined;
     },
 
     openTerminalPickerDialog(request): void {

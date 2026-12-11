@@ -989,6 +989,10 @@ export class TauriFileManagerClient implements FileManagerClient {
     return invoke<HydrationOutcomeDto>('download_entry', { uri: location.uri }, signal);
   }
 
+  freeLocalSpace(location: Location, signal?: AbortSignal): Promise<void> {
+    return invoke<void>('free_local_space', { uri: location.uri }, signal);
+  }
+
   async getThumbnail(
     locationUri: string,
     size: 'small' | 'medium' | 'large',

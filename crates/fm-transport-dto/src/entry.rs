@@ -54,6 +54,10 @@ pub enum EntryAvailabilityDto {
     Local,
     /// The entry is a cloud placeholder; its content is not on this device.
     OnlineOnly,
+    /// An iCloud Drive file whose content is on this device, so its local copy can be freed.
+    LocalEvictable,
+    /// An iCloud Drive placeholder whose content is being downloaded right now.
+    Downloading,
 }
 
 impl From<EntryAvailability> for EntryAvailabilityDto {
@@ -61,6 +65,8 @@ impl From<EntryAvailability> for EntryAvailabilityDto {
         match availability {
             EntryAvailability::Local => Self::Local,
             EntryAvailability::OnlineOnly => Self::OnlineOnly,
+            EntryAvailability::LocalEvictable => Self::LocalEvictable,
+            EntryAvailability::Downloading => Self::Downloading,
         }
     }
 }
@@ -70,6 +76,8 @@ impl From<EntryAvailabilityDto> for EntryAvailability {
         match availability {
             EntryAvailabilityDto::Local => Self::Local,
             EntryAvailabilityDto::OnlineOnly => Self::OnlineOnly,
+            EntryAvailabilityDto::LocalEvictable => Self::LocalEvictable,
+            EntryAvailabilityDto::Downloading => Self::Downloading,
         }
     }
 }
@@ -210,11 +218,11 @@ impl From<EntrySummaryDto> for EntrySummary {
     }
 }
 
-/// Request to download a cloud placeholder's content (task 0164, phase 2).
+/// Request naming one cloud placeholder entry, for download or free-space (task 0164).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
-pub struct DownloadEntryRequestDto {
-    /// The file to download.
+pub struct EntryLocationRequestDto {
+    /// The file to act on.
     pub location: LocationDto,
 }
 

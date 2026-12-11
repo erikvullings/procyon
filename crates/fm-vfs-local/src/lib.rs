@@ -1236,7 +1236,7 @@ fn summarize_entry_sync(
         icon_key: None,
         metadata_revision: 0,
         git_status: None,
-        availability: availability::availability_of(&metadata),
+        availability: availability::availability_of(&entry.path(), &metadata),
     })
 }
 
@@ -1275,7 +1275,7 @@ async fn summarize_path(path: &Path, location: &Location) -> Result<EntrySummary
         icon_key: None,
         metadata_revision: 0,
         git_status: None,
-        availability: availability::availability_of(&metadata),
+        availability: availability::availability_of(path, &metadata),
     })
 }
 

@@ -313,6 +313,9 @@ export const es = {
     downloadConfirmMessage:
       '¿Descargar {count} archivo(s) de la nube, {size} en total, a este dispositivo?',
     downloadConfirmAction: 'Descargar',
+    freeLocalSpace: 'Liberar espacio',
+    downloadProgressTitle: 'Descargando archivos en la nube',
+    downloadProgressMessage: '{completed} de {count} archivos descargados',
     clearQuickFilter: 'Mostrar todos los archivos',
     closeAllTabs: 'Cerrar todas las pestañas',
     deselectByMask: 'Deseleccionar por máscara',
@@ -623,6 +626,7 @@ export const es = {
     checksumsUnsupported: 'Esta ubicación no admite sumas de verificación',
     alreadyOnDevice: 'Ya está en este dispositivo',
     downloadTooLarge: 'Selecciona menos de 2 GB de archivos en la nube a la vez',
+    notFreeable: 'Solo los archivos de iCloud con copia local pueden liberar espacio',
     selectFiles: 'Seleccione uno o más archivos',
     openDirectoryFirst: 'Abra primero un directorio',
     locationReadOnly: 'Esta ubicación es de solo lectura',
@@ -1016,6 +1020,8 @@ export const es = {
     gitUntracked: 'Sin seguimiento',
     gitIgnored: 'Ignorado',
     onlineOnly: 'Solo en línea',
+    downloading: 'Descargando',
+    localCopyInCloud: 'En este dispositivo y en iCloud',
   },
   tree: {
     directoryTree: 'Árbol de directorios',

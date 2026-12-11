@@ -317,6 +317,9 @@ export const fr = {
     downloadConfirmMessage:
       'Télécharger {count} fichier(s) cloud, {size} au total, sur cet appareil ?',
     downloadConfirmAction: 'Télécharger',
+    freeLocalSpace: 'Libérer de l’espace',
+    downloadProgressTitle: 'Téléchargement des fichiers cloud',
+    downloadProgressMessage: '{completed} sur {count} fichiers téléchargés',
     clearQuickFilter: 'Afficher tous les fichiers',
     closeAllTabs: 'Fermer tous les onglets',
     deselectByMask: 'Désélectionner par masque',
@@ -627,6 +630,7 @@ export const fr = {
     checksumsUnsupported: 'Cet emplacement ne prend pas en charge les sommes de contrôle',
     alreadyOnDevice: 'Déjà sur cet appareil',
     downloadTooLarge: 'Sélectionnez moins de 2 Go de fichiers cloud à la fois',
+    notFreeable: 'Seuls les fichiers iCloud avec une copie locale peuvent libérer de l’espace',
     selectFiles: 'Sélectionnez un ou plusieurs fichiers',
     openDirectoryFirst: "Ouvrez d'abord un répertoire",
     locationReadOnly: 'Cet emplacement est en lecture seule',
@@ -1019,6 +1023,8 @@ export const fr = {
     gitUntracked: 'Non suivi',
     gitIgnored: 'Ignoré',
     onlineOnly: 'En ligne uniquement',
+    downloading: 'Téléchargement en cours',
+    localCopyInCloud: 'Sur cet appareil et dans iCloud',
   },
   tree: {
     directoryTree: 'Arborescence des répertoires',

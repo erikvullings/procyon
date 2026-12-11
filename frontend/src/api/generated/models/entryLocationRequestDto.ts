@@ -5,9 +5,9 @@
 import type { LocationDto } from './locationDto.ts';
 
 /**
- * Request to download a cloud placeholder's content (task 0164, phase 2).
+ * Request naming one cloud placeholder entry, for download or free-space (task 0164).
  */
-export interface DownloadEntryRequestDto {
-  /** The file to download. */
+export interface EntryLocationRequestDto {
+  /** The file to act on. */
   location: LocationDto;
 }

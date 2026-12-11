@@ -2346,7 +2346,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DownloadEntryRequestDto"
+                "$ref": "#/components/schemas/EntryLocationRequestDto"
               }
             }
           },
@@ -2365,6 +2365,57 @@
           },
           "400": {
             "description": "The entry is a folder",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The entry is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The entry does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/entries/free-local-space": {
+      "post": {
+        "summary": "Frees the local copy of an iCloud Drive file, keeping it in the cloud (task 0164, phase 3).",
+        "operationId": "freeLocalSpace",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EntryLocationRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "The local copy was freed"
+          },
+          "400": {
+            "description": "The entry is not an iCloud Drive file whose content is on this device",
             "content": {
               "application/json": {
                 "schema": {
@@ -17362,19 +17413,6 @@
           }
         }
       },
-      "DownloadEntryRequestDto": {
-        "type": "object",
-        "description": "Request to download a cloud placeholder's content (task 0164, phase 2).",
-        "required": [
-          "location"
-        ],
-        "properties": {
-          "location": {
-            "$ref": "#/components/schemas/LocationDto",
-            "description": "The file to download."
-          }
-        }
-      },
       "DuplicateFileDto": {
         "type": "object",
         "description": "One distinct copy within a duplicate group.",
@@ -17645,7 +17683,9 @@
         "description": "Cloud availability of an entry (task 0164).",
         "enum": [
           "local",
-          "onlineOnly"
+          "onlineOnly",
+          "localEvictable",
+          "downloading"
         ]
       },
       "EntryKindDto": {
@@ -17656,6 +17696,19 @@
           "directory",
           "symlink"
         ]
+      },
+      "EntryLocationRequestDto": {
+        "type": "object",
+        "description": "Request naming one cloud placeholder entry, for download or free-space (task 0164).",
+        "required": [
+          "location"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The file to act on."
+          }
+        }
       },
       "EntryMetadataDto": {
         "type": "object",
@@ -30638,6 +30691,7 @@
           "systemTrash",
           "revealInSystemFileManager",
           "openTerminal",
+          "freeLocalSpace",
           "clipboard",
           "plugins",
           "serverAdministration",
@@ -30664,6 +30718,10 @@
           "finderTags": {
             "type": "boolean",
             "description": "Whether Finder tags can be read/written (task 0136)."
+          },
+          "freeLocalSpace": {
+            "type": "boolean",
+            "description": "Whether the local copy of an iCloud Drive file can be freed, keeping it in the cloud\n(task 0164)."
           },
           "freshInstall": {
             "type": "boolean",
@@ -30742,6 +30800,7 @@
           "systemTrash": false,
           "revealInSystemFileManager": false,
           "openTerminal": false,
+          "freeLocalSpace": false,
           "clipboard": true,
           "plugins": false,
           "serverAdministration": false,

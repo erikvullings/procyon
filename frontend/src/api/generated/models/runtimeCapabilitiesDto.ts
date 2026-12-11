@@ -24,6 +24,11 @@ export interface RuntimeCapabilitiesDto {
   finderAliases: boolean;
   /** Whether Finder tags can be read/written (task 0136). */
   finderTags: boolean;
+  /**
+     * Whether the local copy of an iCloud Drive file can be freed, keeping it in the cloud
+     * (task 0164).
+     */
+  freeLocalSpace: boolean;
   /** Whether the service started without any previously persisted installation data. */
   freshInstall: boolean;
   /** Whether dragging entries out to the OS is supported. */

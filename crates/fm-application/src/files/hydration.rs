@@ -6,6 +6,7 @@
 //! offered. Entries that are already local are not read at all.
 
 use fm_domain::{EntryAvailability, EntryKind, Location};
+use fm_platform::PlatformAdapter;
 use fm_transport_dto::HydrationOutcomeDto;
 use fm_vfs::{EntryRef, ProviderRegistry, VfsError};
 use tokio::io::AsyncRead;
@@ -13,11 +14,52 @@ use tokio_util::sync::CancellationToken;
 
 use crate::ApplicationError;
 
-/// Whether a file with `availability` needs its content read to download it. `None` (not
-/// reported) counts as local, so an unknown provider is never read speculatively.
+/// Whether a file with `availability` needs its content read to download it. A placeholder
+/// already downloading is read too: the read waits for the same download. `None` (not reported)
+/// counts as local, so an unknown provider is never read speculatively.
 #[must_use]
 pub(crate) fn needs_download(availability: Option<EntryAvailability>) -> bool {
-    availability == Some(EntryAvailability::OnlineOnly)
+    matches!(
+        availability,
+        Some(EntryAvailability::OnlineOnly | EntryAvailability::Downloading)
+    )
+}
+
+/// Whether a file's availability lets its local copy be freed (task 0164, phase 3).
+#[must_use]
+pub(crate) fn can_free_local_copy(availability: Option<EntryAvailability>) -> bool {
+    availability == Some(EntryAvailability::LocalEvictable)
+}
+
+/// Frees the local copy of an iCloud Drive file through the platform adapter, keeping it in the
+/// cloud. Only a file whose content is on this device and that lives in iCloud Drive qualifies;
+/// anything else is rejected before the adapter is asked.
+pub(crate) async fn free_local_copy(
+    providers: &ProviderRegistry,
+    platform: &dyn PlatformAdapter,
+    location: &Location,
+) -> Result<(), ApplicationError> {
+    let provider = providers.resolve(location)?;
+    let entry = EntryRef {
+        id: fm_domain::EntryId::new(),
+        location: location.clone(),
+    };
+    let summary = provider
+        .inspect(&entry, CancellationToken::new())
+        .await
+        .map_err(ApplicationError::from)?;
+    if summary.kind != EntryKind::File || !can_free_local_copy(summary.availability) {
+        return Err(ApplicationError::InvalidRequest(
+            "only an iCloud Drive file whose content is on this device can free local space"
+                .to_owned(),
+        ));
+    }
+    let path = location
+        .to_native_path()
+        .map_err(|error| ApplicationError::InvalidRequest(error.to_string()))?;
+    platform
+        .evict_local_copy(&path)
+        .map_err(crate::settings::platform_mapping::platform_failure)
 }
 
 /// Reads `reader` to its end, discarding the bytes, and stops early when `cancellation` fires.
@@ -76,6 +118,77 @@ pub(crate) async fn hydrate(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
+
+    #[test]
+    fn a_downloading_placeholder_is_read_like_an_online_only_one() {
+        assert!(needs_download(Some(EntryAvailability::Downloading)));
+        assert!(needs_download(Some(EntryAvailability::OnlineOnly)));
+        assert!(!needs_download(Some(EntryAvailability::LocalEvictable)));
+        assert!(!needs_download(Some(EntryAvailability::Local)));
+        assert!(!needs_download(None));
+    }
+
+    #[derive(Default)]
+    struct RecordingPlatform {
+        evicted: Mutex<Vec<std::path::PathBuf>>,
+    }
+
+    impl PlatformAdapter for RecordingPlatform {
+        fn capabilities(&self) -> fm_platform::PlatformCapabilities {
+            fm_platform::PlatformCapabilities::FREE_LOCAL_SPACE
+        }
+
+        fn evict_local_copy(
+            &self,
+            path: &std::path::Path,
+        ) -> Result<(), fm_platform::PlatformError> {
+            self.evicted.lock().expect("lock").push(path.to_path_buf());
+            Ok(())
+        }
+    }
+
+    fn providers() -> ProviderRegistry {
+        let mut providers = ProviderRegistry::new();
+        providers.register(std::sync::Arc::new(fm_vfs_local::LocalFileSystemProvider));
+        providers
+    }
+
+    #[test]
+    fn only_local_icloud_files_can_free_their_copy() {
+        assert!(can_free_local_copy(Some(EntryAvailability::LocalEvictable)));
+        assert!(!can_free_local_copy(Some(EntryAvailability::Local)));
+        assert!(!can_free_local_copy(Some(EntryAvailability::OnlineOnly)));
+        assert!(!can_free_local_copy(None));
+        assert!(!can_free_local_copy(Some(EntryAvailability::Downloading)));
+    }
+
+    #[tokio::test]
+    async fn a_file_outside_icloud_drive_is_rejected_before_the_platform_is_asked() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let file = dir.path().join("plain.txt");
+        std::fs::write(&file, b"local").expect("write file");
+        let location = Location::from_native_path(&file).expect("location");
+        let platform = RecordingPlatform::default();
+
+        let result = free_local_copy(&providers(), &platform, &location).await;
+
+        assert!(matches!(result, Err(ApplicationError::InvalidRequest(_))));
+        assert!(platform.evicted.lock().expect("lock").is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_folder_is_rejected_before_the_platform_is_asked() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let location = Location::from_native_path(dir.path()).expect("location");
+        let platform = RecordingPlatform::default();
+
+        assert!(matches!(
+            free_local_copy(&providers(), &platform, &location).await,
+            Err(ApplicationError::InvalidRequest(_))
+        ));
+        assert!(platform.evicted.lock().expect("lock").is_empty());
+    }
 
     #[test]
     fn only_online_only_entries_are_downloaded() {

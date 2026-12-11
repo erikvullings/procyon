@@ -31,8 +31,13 @@ pub enum EntryAvailability {
     /// The content is stored on this device.
     Local,
     /// The entry is a cloud placeholder; its content is not on this device (macOS
-    /// `SF_DATALESS`, as shown by `ls -lO` as `dataless`).
+    /// `SF_DATALESS`, as shown by `ls -lO` as `dataless`; Windows `OFFLINE`).
     OnlineOnly,
+    /// An iCloud Drive file whose content is on this device, so its local copy can be freed
+    /// (task 0164, phase 3).
+    LocalEvictable,
+    /// An iCloud Drive placeholder whose content is being downloaded right now.
+    Downloading,
 }
 
 /// An entry's git working-tree status (task 0135), local provider only.

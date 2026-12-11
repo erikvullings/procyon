@@ -29,6 +29,7 @@ import { canUseSystemTrash } from '../operations/system-trash';
 import { isParentEntry } from '../panes/parent-entry';
 import type { SelectionAction, SelectionState } from '../selection/selection';
 import { downloadAndReload, needsDownloadConfirmation, placeholdersIn } from './download-now';
+import { freeableCopiesIn, freeLocalCopiesAndReload } from './free-local-space';
 
 /** Context required by ActionCommandController for state access and dependencies. */
 /** Pane selection actions the palette applies locally instead of invoking on the backend. */
@@ -403,6 +404,16 @@ export function createActionCommandController(
     );
   }
 
+  /** "Free Up Space" (task 0164, phase 3): frees the iCloud copies among `entries` and reloads. */
+  function runFreeLocalSpace(paneId: PaneId | undefined, entries: readonly EntrySummary[]): void {
+    const freeable = freeableCopiesIn(entries);
+    if (freeable.length === 0) return;
+    const state = context.state();
+    freeLocalCopiesAndReload(state.client, state.navigation, paneId, freeable).catch(
+      reportActionError,
+    );
+  }
+
   /** Handles `core.editFinderTags`/`core.editSpotlightComment` (task 0136), shared by the context
    * menu and command palette dispatch paths: both fetch the entry's current tags/comment before
    * opening the pre-filled editor dialog, then let the dialog's own Save button perform the write
@@ -615,6 +626,10 @@ export function createActionCommandController(
       runDownloadNow(paneId, selectedEntries);
       return;
     }
+    if (action.id === 'core.freeLocalSpace') {
+      runFreeLocalSpace(paneId, selectedEntries);
+      return;
+    }
     if (openEntryMetadataDialog(action.id, selectedEntries[0])) return;
     // Discovery-then-review-dialog flow (task 0148), like calculateChecksum/findDuplicates above:
     // the generic `invokeActionById` fallthrough only hits the backend's synchronous action-invoke
@@ -777,6 +792,10 @@ export function createActionCommandController(
     }
     if (action.id === 'core.downloadNow') {
       runDownloadNow(menu.paneId, menu.entries);
+      return;
+    }
+    if (action.id === 'core.freeLocalSpace') {
+      runFreeLocalSpace(menu.paneId, menu.entries);
       return;
     }
     if (openEntryMetadataDialog(action.id, menu.entries[0])) return;

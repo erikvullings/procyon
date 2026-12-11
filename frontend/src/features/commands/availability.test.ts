@@ -361,6 +361,32 @@ describe('command availability', () => {
     ).toMatchObject({ available: false, reason: 'Already on this device' });
   });
 
+  it('offers core.freeLocalSpace only when a selected iCloud file has a local copy to free (task 0164)', () => {
+    const free = action('core.freeLocalSpace', { requiresSelection: true });
+    const icloud: EntrySummary = { ...entry('file'), availability: 'localEvictable' };
+    const cloud: EntrySummary = { ...entry('file', false), availability: 'onlineOnly' };
+
+    expect(evaluateActionAvailability(free, context({ selectedEntries: [icloud] }))).toMatchObject({
+      available: true,
+    });
+    expect(evaluateActionAvailability(free, context({ selectedEntries: [cloud] }))).toMatchObject({
+      available: false,
+      reason: 'Only iCloud files with a local copy can free space',
+    });
+    expect(
+      menuActionsForContext([free], context({ selectedEntries: [entry('file')] })),
+    ).toMatchObject([{ action: { id: 'core.freeLocalSpace' }, available: false, hidden: true }]);
+  });
+
+  it('counts a placeholder that is already downloading toward downloadNow (task 0164)', () => {
+    const download = action('core.downloadNow', { requiresSelection: true });
+    const busy: EntrySummary = { ...entry('file'), availability: 'downloading', size: 10 };
+
+    expect(
+      evaluateActionAvailability(download, context({ selectedEntries: [busy] })),
+    ).toMatchObject({ available: true });
+  });
+
   it('disables core.downloadNow with a reason when the selection is too large to download at once', () => {
     const download = action('core.downloadNow', { requiresSelection: true });
     const big = (name: string): EntrySummary => ({

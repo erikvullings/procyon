@@ -143,6 +143,7 @@ export type MockClientMethod =
   | 'setPaneActivity'
   | 'getFileIcon'
   | 'downloadEntry'
+  | 'freeLocalSpace'
   | 'getThumbnail'
   | 'getFinderTags'
   | 'setFinderTags'

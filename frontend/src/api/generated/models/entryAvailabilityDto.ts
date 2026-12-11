@@ -12,4 +12,6 @@ export type EntryAvailabilityDto = typeof EntryAvailabilityDto[keyof typeof Entr
 export const EntryAvailabilityDto = {
   local: 'local',
   onlineOnly: 'onlineOnly',
+  localEvictable: 'localEvictable',
+  downloading: 'downloading',
 } as const;

@@ -624,6 +624,7 @@ impl PlatformAdapter for MacosPlatformAdapter {
         PlatformCapabilities::FILE_ICONS
             | PlatformCapabilities::REVEAL_IN_FILE_MANAGER
             | PlatformCapabilities::TRASH
+            | PlatformCapabilities::FREE_LOCAL_SPACE
             | PlatformCapabilities::OPEN_TERMINAL
             | PlatformCapabilities::MOUNTED_VOLUMES
             | PlatformCapabilities::NATIVE_MENUS
@@ -684,6 +685,16 @@ impl PlatformAdapter for MacosPlatformAdapter {
         Ok(resulting_url
             .and_then(|url| url.path())
             .map(|path| PathBuf::from(path.to_string())))
+    }
+
+    fn evict_local_copy(&self, path: &Path) -> Result<(), PlatformError> {
+        let ns_path = NSString::from_str(path_to_str(path)?);
+        let url = NSURL::fileURLWithPath(&ns_path);
+        NSFileManager::defaultManager()
+            .evictUbiquitousItemAtURL_error(&url)
+            .map_err(|error| PlatformError::Io {
+                message: error.localizedDescription().to_string(),
+            })
     }
 
     fn open_with_default_application(&self, path: &Path) -> Result<(), PlatformError> {
@@ -1847,6 +1858,7 @@ mod tests {
             PlatformCapabilities::EXTENDED_ATTRIBUTES,
             PlatformCapabilities::FINDER_TAGS,
             PlatformCapabilities::APPLICATION_UNINSTALL,
+            PlatformCapabilities::FREE_LOCAL_SPACE,
             PlatformCapabilities::PLATFORM_CONTEXT_MENU,
             PlatformCapabilities::QUICK_LOOK,
             PlatformCapabilities::CLIPBOARD_FILE_REFERENCES,
@@ -1873,6 +1885,20 @@ mod tests {
         assert_eq!(
             adapter.thumbnail(path, 64).unwrap_err().to_string(),
             fallback.thumbnail(path, 64).unwrap_err().to_string()
+        );
+    }
+
+    #[test]
+    fn evicting_a_file_outside_icloud_drive_fails_and_leaves_it_in_place() {
+        let adapter = MacosPlatformAdapter::new();
+        let dir = tempdir().expect("temp dir");
+        let file = dir.path().join("not-icloud.txt");
+        std::fs::write(&file, b"keep me").expect("write file");
+
+        assert!(adapter.evict_local_copy(&file).is_err());
+        assert_eq!(
+            std::fs::read(&file).expect("file still readable"),
+            b"keep me"
         );
     }
 

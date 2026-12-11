@@ -75,9 +75,9 @@ import type {
   DocumentSummaryDto,
   DocumentSummaryPreviewDto,
   DocxPreviewSessionRequestDto,
-  DownloadEntryRequestDto,
   DuplicatePageDto,
   EnableFacesRequestDto,
+  EntryLocationRequestDto,
   EntryMetadataDto,
   EntryMetadataRequest,
   EntrySummaryDto,
@@ -2956,14 +2956,67 @@ export const getDownloadEntryUrl = () => {
  * @summary Downloads an online-only file by reading it through its provider, so the operating system
 materialises it. Local files are not read.
  */
-export const downloadEntry = async (downloadEntryRequestDto: DownloadEntryRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<downloadEntryResponse> => {
+export const downloadEntry = async (entryLocationRequestDto: EntryLocationRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<downloadEntryResponse> => {
 
   return fetchMutator<downloadEntryResponse>(getDownloadEntryUrl(),
   {
     ...options,
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
-    body: JSON.stringify(downloadEntryRequestDto)
+    body: JSON.stringify(entryLocationRequestDto)
+  }
+);}
+
+
+
+export type freeLocalSpaceResponse204 = {
+  data: void
+  status: 204
+}
+
+export type freeLocalSpaceResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type freeLocalSpaceResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type freeLocalSpaceResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type freeLocalSpaceResponseSuccess = (freeLocalSpaceResponse204) & {
+  headers: Headers;
+};
+export type freeLocalSpaceResponseError = (freeLocalSpaceResponse400 | freeLocalSpaceResponse403 | freeLocalSpaceResponse404) & {
+  headers: Headers;
+};
+
+export type freeLocalSpaceResponse = (freeLocalSpaceResponseSuccess | freeLocalSpaceResponseError)
+
+export const getFreeLocalSpaceUrl = () => {
+
+
+
+
+  return `/api/v1/entries/free-local-space`
+}
+
+/**
+ * @summary Frees the local copy of an iCloud Drive file, keeping it in the cloud (task 0164, phase 3).
+ */
+export const freeLocalSpace = async (entryLocationRequestDto: EntryLocationRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<freeLocalSpaceResponse> => {
+
+  return fetchMutator<freeLocalSpaceResponse>(getFreeLocalSpaceUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(entryLocationRequestDto)
   }
 );}
 

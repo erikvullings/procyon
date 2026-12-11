@@ -418,6 +418,7 @@ import {
   findTransferConflicts as requestFindTransferConflicts,
   calculateFolderSize as requestFolderSizeCalculation,
   forgetFolderView as requestFolderViewForget,
+  freeLocalSpace as requestFreeLocalSpace,
   recordFrontendDiagnostic as requestFrontendDiagnostic,
   updateGemmaMedia as requestGemmaMediaUpdate,
   readGeoFile as requestGeoFile,
@@ -1222,6 +1223,17 @@ export class HttpFileManagerClient implements FileManagerClient {
       'downloadEntry',
       200,
       requestDownloadEntry(
+        { location: { providerId: location.providerId, uri: location.uri } },
+        init(signal),
+      ),
+    );
+  }
+
+  async freeLocalSpace(location: Location, signal?: AbortSignal): Promise<void> {
+    await expectStatus(
+      'freeLocalSpace',
+      204,
+      requestFreeLocalSpace(
         { location: { providerId: location.providerId, uri: location.uri } },
         init(signal),
       ),
