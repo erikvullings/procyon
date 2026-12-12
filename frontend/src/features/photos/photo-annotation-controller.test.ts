@@ -13,6 +13,7 @@ function setup() {
   const client = new MockFileManagerClient({ latencyMs: 0 });
   let state: PhotoAnnotationState = INITIAL_PHOTO_ANNOTATION_STATE;
   const deleteSidecars = vi.fn().mockResolvedValue(undefined);
+  const ensureIndexed = vi.fn().mockResolvedValue(undefined);
   const controller = createPhotoAnnotationController({
     client: () => client,
     state: () => state,
@@ -20,9 +21,10 @@ function setup() {
       state = next;
     },
     deleteSidecars,
+    ensureIndexed,
     redraw: () => undefined,
   });
-  return { client, controller, current: () => state, deleteSidecars };
+  return { client, controller, current: () => state, deleteSidecars, ensureIndexed };
 }
 
 describe('photo annotation controller', () => {
@@ -121,6 +123,26 @@ describe('photo annotation controller', () => {
     await controller.open(ROOT);
     controller.close();
     expect(current()).toEqual(INITIAL_PHOTO_ANNOTATION_STATE);
+  });
+
+  it('indexes the folder before sizing it, so annotate needs no separate enrolment', async () => {
+    const { client, controller, ensureIndexed } = setup();
+    const estimate = vi.spyOn(client, 'estimatePhotoJob');
+    await controller.open(ROOT);
+    expect(ensureIndexed).toHaveBeenCalledWith(ROOT);
+    expect(ensureIndexed.mock.invocationCallOrder[0]).toBeLessThan(
+      estimate.mock.invocationCallOrder[0] ?? Infinity,
+    );
+  });
+
+  it('shows an indexing failure and sizes nothing', async () => {
+    const { client, controller, current, ensureIndexed } = setup();
+    const estimate = vi.spyOn(client, 'estimatePhotoJob');
+    ensureIndexed.mockRejectedValue(new Error('excluded'));
+    await controller.open(ROOT);
+    expect(current().error).toBe('excluded');
+    expect(current().estimate).toBeUndefined();
+    expect(estimate).not.toHaveBeenCalled();
   });
 
   it('surfaces a typed rejection from the estimate', async () => {

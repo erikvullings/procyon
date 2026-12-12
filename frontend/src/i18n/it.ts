@@ -4208,6 +4208,7 @@ export const it = {
     remaining: 'Mancano circa {time}',
     failures: 'Errori ({count})',
     cancel: 'Annulla',
+    noWorkspace: 'Apri uno spazio di lavoro prima di annotare le foto.',
     jobOpen: 'Apri',
     keepRunningHint:
       "Puoi chiudere la finestra: l'operazione continua. Riaprila dal centro operazioni.",

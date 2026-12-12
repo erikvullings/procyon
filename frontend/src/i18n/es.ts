@@ -4215,6 +4215,7 @@ export const es = {
     remaining: 'Quedan unos {time}',
     failures: 'Errores ({count})',
     cancel: 'Cancelar',
+    noWorkspace: 'Abra un espacio de trabajo antes de anotar fotos.',
     jobOpen: 'Abrir',
     keepRunningHint:
       'Puede cerrar la ventana: el trabajo sigue en marcha. Ábrala de nuevo desde el centro de operaciones.',

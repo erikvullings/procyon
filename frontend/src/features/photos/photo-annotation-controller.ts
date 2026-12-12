@@ -22,6 +22,8 @@ export interface PhotoAnnotationControllerContext {
   >;
   /** Starts the normal, confirmed delete job for these sidecars. */
   deleteSidecars(locations: readonly Location[]): Promise<unknown>;
+  /** Adds the folder to the semantic index when it is not there yet (no separate step for the person). */
+  ensureIndexed(folder: Location): Promise<void>;
   state(): PhotoAnnotationState;
   setState(state: PhotoAnnotationState): void;
   redraw(): void;
@@ -112,6 +114,13 @@ export function createPhotoAnnotationController(
         visible: true,
       });
       context.redraw();
+      try {
+        await context.ensureIndexed(root);
+      } catch (error: unknown) {
+        if (token === generation) patch({ error: errorText(error), phase: 'confirm' });
+        return;
+      }
+      if (token !== generation) return;
       await estimate(root, false, token);
     },
 

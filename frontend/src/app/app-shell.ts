@@ -107,6 +107,7 @@ import { isParentEntry } from '../features/panes/parent-entry';
 import { createTabController, type TabControllerContext } from '../features/panes/tab-controller';
 import { createPhotoAnnotationController } from '../features/photos/photo-annotation-controller';
 import { PhotoAnnotationView } from '../features/photos/photo-annotation-view';
+import { ensureFolderIndexed } from '../features/photos/photo-enrolment';
 import { photoJobCard } from '../features/photos/photo-job-card';
 import { createPhotoWriteBackController } from '../features/photos/photo-write-back-controller';
 import { PhotoWriteBackView } from '../features/photos/photo-write-back-view';
@@ -2763,6 +2764,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               },
               deleteSidecars: (locations) =>
                 shellState.opsController?.delete(locations, false, false) ?? Promise.resolve(),
+              ensureIndexed: async (folder) => {
+                const workspaceId = ui(shellState).workspace?.id;
+                if (workspaceId === undefined) throw new Error(t('photoAnnotation', 'noWorkspace'));
+                await ensureFolderIndexed(attrs.client, workspaceId, folder);
+              },
               redraw: () => m.redraw(),
             }),
           dispose: (controller) => controller.dispose(),

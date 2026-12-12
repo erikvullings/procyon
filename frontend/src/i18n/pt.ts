@@ -4219,6 +4219,7 @@ export const pt = {
     remaining: 'Faltam cerca de {time}',
     failures: 'Falhas ({count})',
     cancel: 'Cancelar',
+    noWorkspace: 'Abra um espaço de trabalho antes de anotar fotos.',
     jobOpen: 'Abrir',
     keepRunningHint:
       'Pode fechar a janela: a tarefa continua. Abra-a novamente a partir do centro de operações.',

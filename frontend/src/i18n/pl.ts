@@ -4186,6 +4186,7 @@ export const pl = {
     remaining: 'Zostało około {time}',
     failures: 'Błędy ({count})',
     cancel: 'Anuluj',
+    noWorkspace: 'Otwórz obszar roboczy przed opisaniem zdjęć.',
     jobOpen: 'Otwórz',
     keepRunningHint:
       'Okno można zamknąć: zadanie działa dalej. Otwórz je ponownie z centrum operacji.',

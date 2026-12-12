@@ -2557,6 +2557,16 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                                                         : { onPlay: attrs.onPlayTracks }),
                                                     })
                                                   : renderImageBody(attrs, state, onImageLoad),
+          // The photo's annotation is shown under the picture itself, not only in the info panel.
+          state.status === 'ready' &&
+          attrs.photoClient !== undefined &&
+          state.content.kind === 'image'
+            ? m(PhotoRecordSection, {
+                client: attrs.photoClient,
+                location: state.entry.location,
+                compact: true,
+              })
+            : undefined,
           state.status === 'ready' && state.metadataPanelOpen === true
             ? m(
                 // A plain text file's details fit one line: shown as a status bar, like the pane's.
@@ -2569,14 +2579,7 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                   : '.fm-file-viewer-info-panel',
                 [
                   renderMetadataPanel(state.metadata),
-                  state.fullMetadata === undefined
-                    ? undefined
-                    : m(ImageMetadataView, {
-                        metadata: state.fullMetadata,
-                        ...(attrs.onOpenOnMap === undefined
-                          ? {}
-                          : { onOpenOnMap: attrs.onOpenOnMap }),
-                      }),
+                  // Above the long EXIF list, so the annotation is in view without scrolling.
                   attrs.photoClient === undefined || state.content.kind !== 'image'
                     ? undefined
                     : m(PhotoRecordSection, {
@@ -2585,6 +2588,14 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                         ...(attrs.onOpenPhoto === undefined
                           ? {}
                           : { onOpenPhoto: attrs.onOpenPhoto }),
+                      }),
+                  state.fullMetadata === undefined
+                    ? undefined
+                    : m(ImageMetadataView, {
+                        metadata: state.fullMetadata,
+                        ...(attrs.onOpenOnMap === undefined
+                          ? {}
+                          : { onOpenOnMap: attrs.onOpenOnMap }),
                       }),
                   renderGitHistorySection(state.gitHistory),
                 ],

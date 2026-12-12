@@ -124,7 +124,24 @@ export const PhotoRecordView: FactoryComponent<PhotoRecordViewAttrs> = () => ({
     ]),
 });
 
+/** The one-line annotation under a photo in the viewer: description, then tags (task 0425). */
+function PhotoRecordStrip(record: PhotoRecord): m.Children {
+  const description = record.description?.value;
+  const tags = record.tags.map((tag) => tag.value);
+  if (description === undefined && tags.length === 0) return undefined;
+  return m(
+    '.fm-photo-record.fm-photo-record--strip',
+    { 'aria-label': t('photoAnnotation', 'recordTitle') },
+    [
+      description === undefined ? undefined : m('span.fm-photo-record__description', description),
+      tags.length === 0 ? undefined : m('span.fm-photo-record__tags', tags.join(' · ')),
+    ],
+  );
+}
+
 export interface PhotoRecordSectionAttrs {
+  /** A one-line summary under the photo, instead of the full section in the info panel. */
+  readonly compact?: boolean;
   readonly client: Pick<PhotosClient, 'getPhotoRecord'> &
     Partial<Pick<PhotosClient, 'resetReusedPhotoCaptions'>>;
   readonly location: Location;
@@ -170,6 +187,7 @@ export const PhotoRecordSection: FactoryComponent<PhotoRecordSectionAttrs> = (in
     },
     view: ({ attrs }) => {
       if (record === undefined) return undefined;
+      if (attrs.compact === true) return PhotoRecordStrip(record);
       const reset = attrs.client.resetReusedPhotoCaptions?.bind(attrs.client);
       return m(PhotoRecordView, {
         record,

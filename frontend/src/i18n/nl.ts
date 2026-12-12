@@ -4212,6 +4212,7 @@ export const nl = {
     remaining: 'Nog ongeveer {time}',
     failures: 'Mislukt ({count})',
     cancel: 'Annuleren',
+    noWorkspace: "Open een werkruimte voordat je foto's annoteert.",
     jobOpen: 'Openen',
     keepRunningHint:
       'Het venster mag dicht: de taak loopt door. Open het opnieuw via het operatiecentrum.',

@@ -4248,6 +4248,7 @@ export const fr = {
     remaining: 'Environ {time} restantes',
     failures: 'Échecs ({count})',
     cancel: 'Annuler',
+    noWorkspace: "Ouvrez un espace de travail avant d'annoter des photos.",
     jobOpen: 'Ouvrir',
     keepRunningHint:
       'Vous pouvez fermer la fenêtre : la tâche continue. Rouvrez-la depuis le centre des opérations.',

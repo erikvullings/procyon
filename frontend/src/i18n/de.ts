@@ -4263,6 +4263,7 @@ export const de = {
     remaining: 'Noch etwa {time}',
     failures: 'Fehler ({count})',
     cancel: 'Abbrechen',
+    noWorkspace: 'Öffnen Sie einen Arbeitsbereich, bevor Sie Fotos annotieren.',
     jobOpen: 'Öffnen',
     keepRunningHint:
       'Das Fenster darf geschlossen bleiben: Der Auftrag läuft weiter. Öffnen Sie es über das Vorgangszentrum erneut.',

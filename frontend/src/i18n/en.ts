@@ -4098,6 +4098,7 @@ export const en = {
     remaining: 'About {time} left',
     failures: 'Failures ({count})',
     cancel: 'Cancel',
+    noWorkspace: 'Open a workspace before annotating photos.',
     jobOpen: 'Open',
     keepRunningHint:
       'Keep the window closed: the job keeps running. Open it again from the operation centre.',

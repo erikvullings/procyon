@@ -6880,6 +6880,20 @@ button.fm-activity-count {
   margin-right: 0.5rem;
 }
 
+.fm-photo-record--strip {
+  display: block;
+  padding: 0.25rem 0.5rem;
+  font-size: var(--fm-type-label);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fm-photo-record__tags {
+  margin-left: 0.5rem;
+  opacity: 0.7;
+}
+
 .fm-pane-view-remembered {
   position: relative;
 }
