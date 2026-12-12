@@ -1032,10 +1032,18 @@ impl WorkerConnector {
         if !requires_fresh_launch {
             return Ok(Some(client));
         }
-        client.shutdown(Duration::from_secs(10)).await?;
-        drop(client);
-        self.wait_until_stopped(Duration::from_secs(12)).await?;
-        Ok(None)
+        match client.shutdown(Duration::from_secs(10)).await {
+            // Other clients (for example a photo job's concurrent stages) keep the worker in use.
+            // Retiring it would fail every request until they leave, so the running worker is
+            // kept; a changed launch takes effect once it is idle.
+            Err(ClientError::ShutdownBlocked { .. }) => Ok(Some(client)),
+            Err(error) => Err(error),
+            Ok(()) => {
+                drop(client);
+                self.wait_until_stopped(Duration::from_secs(12)).await?;
+                Ok(None)
+            }
+        }
     }
 
     /// Connects to a provisioned worker or discovers/starts the desktop worker.
@@ -6946,6 +6954,58 @@ mod tests {
             "attaching must not take the desktop launch lock"
         );
         client.shutdown(Duration::from_millis(100)).await.unwrap();
+        server.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_running_worker_kept_busy_by_another_client_is_reused_not_failed() {
+        let root = tempfile::tempdir().expect("temporary runtime root");
+        let runtime = root.path().join("worker-runtime");
+        let executable = root.path().join("worker");
+        std::fs::write(&executable, b"worker").expect("executable");
+        let pack = root.path().join("pack");
+        let connector = super::WorkerConnector::desktop(&runtime, &executable)
+            .with_developer_model_pack_resolver(std::sync::Arc::new({
+                let pack = pack.clone();
+                move || Ok(Some(pack.clone()))
+            }));
+        super::ensure_runtime_directory(&runtime).expect("owner-only runtime directory");
+        let secret = LaunchSecret::generate();
+        super::write_secret_file(&runtime.join("launch.secret"), &secret).expect("secret file");
+        let endpoint = Endpoint::for_runtime_directory(&runtime);
+        let server = tokio::spawn(
+            super::WorkerServer::new(WorkerConfig::new(endpoint.clone(), secret.clone())).run(),
+        );
+        for _ in 0..200 {
+            if endpoint.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+
+        // No launch identity was recorded, so the running worker does not match and must be
+        // retired; the second client keeps it busy, so the retire is refused.
+        let first = super::WorkerClient::connect(&endpoint, secret.clone())
+            .await
+            .expect("first client");
+        let second = super::WorkerClient::connect(&endpoint, secret)
+            .await
+            .expect("second client");
+        let kept = connector
+            .reuse_existing_client(second, "identity")
+            .await
+            .expect("a busy worker is reused, not failed")
+            .expect("the running worker is kept");
+        drop(kept);
+        // The dropped connection closes asynchronously; retry until the worker is alone.
+        let mut attempts = 0;
+        while let Err(super::ClientError::ShutdownBlocked { .. }) =
+            first.shutdown(Duration::from_millis(100)).await
+        {
+            attempts += 1;
+            assert!(attempts < 200, "the dropped client never disconnected");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
         server.await.unwrap().unwrap();
     }
 
