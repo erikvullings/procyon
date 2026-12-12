@@ -22,6 +22,10 @@ pub const MAX_TAGS_PER_PHOTO: usize = 6;
 /// of all labels for the same photo. The raw scores sit in a narrow band (about 0.55 to 0.75 for
 /// every label and photo), so an absolute threshold alone admits every label.
 pub(crate) const MIN_TAG_Z: f32 = 2.0;
+/// A tag must also score this far above the photo's mean. A flat photo, where every label sits
+/// near the same score, otherwise yields a tag from the smallest bump (a white house tagged
+/// "whiteboard").
+pub(crate) const MIN_TAG_MARGIN: f32 = 0.08;
 
 const BUILTIN: &str = include_str!("labels.json");
 
@@ -247,8 +251,8 @@ impl LabelVocabulary {
     }
 
     /// The labels that stand out for this photo, best first, at most [`MAX_TAGS_PER_PHOTO`]: the
-    /// score reaches the label's threshold and is at least [`MIN_TAG_Z`] standard deviations
-    /// above the mean of all the photo's scores. A flat photo gets no tags. `scores` is aligned
+    /// score reaches the label's threshold, is at least [`MIN_TAG_Z`] standard deviations above
+    /// the mean of all the photo's scores, and at least [`MIN_TAG_MARGIN`] above that mean. A flat photo gets no tags. `scores` is aligned
     /// with [`Self::labels`]; a length mismatch gives no tags rather than wrong ones.
     #[must_use]
     pub fn select_tags(&self, scores: &[f32]) -> Vec<ScoredLabel> {
@@ -274,6 +278,7 @@ impl LabelVocabulary {
                 score.is_finite()
                     && **score >= label.threshold
                     && (**score - mean) / deviation >= MIN_TAG_Z
+                    && **score - mean >= MIN_TAG_MARGIN
             })
             .map(|(label, score)| ScoredLabel {
                 text: label.text.clone(),
@@ -325,7 +330,7 @@ mod tests {
     fn the_built_in_vocabulary_is_versioned_grouped_and_conservative() {
         let vocabulary = LabelVocabulary::builtin();
 
-        assert_eq!(vocabulary.version(), 2);
+        assert_eq!(vocabulary.version(), 3);
         assert!(vocabulary.labels().len() >= 40);
         for group in GROUPS {
             assert!(
@@ -399,6 +404,18 @@ mod tests {
             vocabulary.select_tags(&[0.9]).is_empty(),
             "misaligned scores give nothing"
         );
+    }
+
+    #[test]
+    fn a_small_bump_on_a_flat_photo_is_not_a_tag() {
+        let vocabulary = LabelVocabulary::builtin();
+        let n = vocabulary.labels().len();
+        // Every label near 0.6, one only 0.04 higher: a flat photo, no real standout.
+        let mut scores = vec![0.6_f32; n];
+        scores[0] = 0.64;
+        scores[1] = 0.61;
+
+        assert!(vocabulary.select_tags(&scores).is_empty());
     }
 
     #[test]

@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "groups": {
     "scene": { "template": "a photo of {label}", "threshold": 0.3 },
     "object": { "template": "a photo of {label}", "threshold": 0.3 },

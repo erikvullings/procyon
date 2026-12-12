@@ -232,6 +232,8 @@ pub(crate) struct PhotoJobState {
     stage_timings: Vec<StageTiming>,
     unavailable: Vec<UnavailableStage>,
     failures: Vec<PhotoFailure>,
+    /// Every location that failed in this run, kept beyond the recorded failures' cap.
+    failed_locations: HashSet<String>,
     /// Photos the walk found with a deferred stage still to run.
     deferred: Vec<DeferredPhoto>,
     /// Photos the deferred phase has not finished (0 outside the phase).
@@ -257,6 +259,7 @@ impl PhotoJobState {
             stage_timings: Vec::new(),
             unavailable: Vec::new(),
             failures: Vec::new(),
+            failed_locations: HashSet::new(),
             deferred: Vec::new(),
             deferred_remaining: 0,
             deferred_stages: Vec::new(),
@@ -280,6 +283,7 @@ impl PhotoJobState {
     }
 
     fn fail(&mut self, failure: PhotoFailure) {
+        self.failed_locations.insert(failure.location.uri.clone());
         if self.failures.len() < MAX_RECORDED_FAILURES {
             self.failures.push(failure);
         }
@@ -1204,20 +1208,30 @@ async fn run_deferred(
     root: &Location,
     cancellation: &CancellationToken,
 ) {
+    // Every stage left unfinished is picked up, including photos in folders the change feed
+    // did not walk (a new vocabulary, a stage that failed earlier). Deferred stages (captions)
+    // run only when the person asked for them.
+    let captions = job.params().options.captions;
     let stages: Vec<Arc<dyn AnnotationStage>> = context
         .stages
         .iter()
-        .filter(|stage| stage.deferred())
+        .filter(|stage| captions || !stage.deferred())
         .cloned()
         .collect();
-    if !job.params().options.captions || stages.is_empty() {
+    if stages.is_empty() {
         return;
     }
     let mut queue: Vec<DeferredPhoto> = Vec::new();
-    job.update(|state| queue = std::mem::take(&mut state.deferred));
+    let mut failed: HashSet<String> = HashSet::new();
+    job.update(|state| {
+        queue = std::mem::take(&mut state.deferred);
+        failed = state.failed_locations.clone();
+    });
+    // A photo that failed during the walk is not retried in the same run.
     let mut queued: HashSet<String> = queue
         .iter()
         .map(|photo| photo.target.location.uri.clone())
+        .chain(failed)
         .collect();
     for stage in &stages {
         match context.store.unfinished_photos(root, stage.id()) {
@@ -1232,12 +1246,18 @@ async fn run_deferred(
                     if !stage.is_needed(&record) {
                         continue;
                     }
+                    let modified_at_ms = context
+                        .store
+                        .photo_time(&location)
+                        .ok()
+                        .flatten()
+                        .unwrap_or(0);
                     queue.push(DeferredPhoto {
                         favourite: record.is_favourite(),
                         target: PhotoTarget {
                             location,
                             sidecar,
-                            modified_at_ms: 0,
+                            modified_at_ms,
                             size_bytes: None,
                         },
                     });
