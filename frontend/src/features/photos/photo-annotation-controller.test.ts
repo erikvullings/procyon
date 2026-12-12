@@ -125,6 +125,23 @@ describe('photo annotation controller', () => {
     expect(current()).toEqual(INITIAL_PHOTO_ANNOTATION_STATE);
   });
 
+  it('keeps the estimate and the confirm phase on screen while captions are sized again', async () => {
+    const { client, controller, current } = setup();
+    await controller.open(ROOT);
+    const before = current().estimate;
+    let release: (value: unknown) => void = () => undefined;
+    vi.spyOn(client, 'estimatePhotoJob').mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      }) as never,
+    );
+    const pending = controller.setCaptions(true);
+    expect(current()).toMatchObject({ phase: 'confirm', captions: true });
+    expect(current().estimate).toEqual(before);
+    release(before);
+    await pending;
+  });
+
   it('indexes the folder before sizing it, so annotate needs no separate enrolment', async () => {
     const { client, controller, ensureIndexed } = setup();
     const estimate = vi.spyOn(client, 'estimatePhotoJob');

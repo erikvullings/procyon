@@ -141,7 +141,9 @@ export function createPhotoAnnotationController(
       if (root === undefined || phase !== 'confirm') return;
       stop();
       const token = generation;
-      patch({ captions, estimate: undefined, error: undefined, phase: 'estimating' });
+      // Keeps the current estimate on screen until the new one arrives: clearing it would resize
+      // the window and redraw the whole body on every tick.
+      patch({ captions, error: undefined });
       await estimate(root, captions, token);
     },
 
