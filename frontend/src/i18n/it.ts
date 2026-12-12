@@ -4253,6 +4253,7 @@ export const it = {
     rate: '{rate} foto all’ora (misurato su questo computer)',
     remaining: 'Mancano circa {time}',
     failures: 'Errori ({count})',
+    done: 'Fatto',
     cancel: 'Annulla',
     noWorkspace: 'Apri uno spazio di lavoro prima di annotare le foto.',
     jobOpen: 'Apri',

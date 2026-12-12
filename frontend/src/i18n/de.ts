@@ -4308,6 +4308,7 @@ export const de = {
     rate: '{rate} Fotos pro Stunde (auf diesem Computer gemessen)',
     remaining: 'Noch etwa {time}',
     failures: 'Fehler ({count})',
+    done: 'Fertig',
     cancel: 'Abbrechen',
     noWorkspace: 'Öffnen Sie einen Arbeitsbereich, bevor Sie Fotos annotieren.',
     jobOpen: 'Öffnen',

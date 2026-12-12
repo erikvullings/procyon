@@ -4231,6 +4231,7 @@ export const pl = {
     rate: '{rate} zdjęć na godzinę (zmierzone na tym komputerze)',
     remaining: 'Zostało około {time}',
     failures: 'Błędy ({count})',
+    done: 'Gotowe',
     cancel: 'Anuluj',
     noWorkspace: 'Otwórz obszar roboczy przed opisaniem zdjęć.',
     jobOpen: 'Otwórz',

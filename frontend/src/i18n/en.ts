@@ -4143,6 +4143,7 @@ export const en = {
     rate: '{rate} photos per hour (measured on this computer)',
     remaining: 'About {time} left',
     failures: 'Failures ({count})',
+    done: 'Done',
     cancel: 'Cancel',
     noWorkspace: 'Open a workspace before annotating photos.',
     jobOpen: 'Open',

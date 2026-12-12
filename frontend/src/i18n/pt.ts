@@ -4264,6 +4264,7 @@ export const pt = {
     rate: '{rate} fotos por hora (medido neste computador)',
     remaining: 'Faltam cerca de {time}',
     failures: 'Falhas ({count})',
+    done: 'Concluído',
     cancel: 'Cancelar',
     noWorkspace: 'Abra um espaço de trabalho antes de anotar fotos.',
     jobOpen: 'Abrir',

@@ -50,6 +50,23 @@ describe('photo annotation view', () => {
     expect(onConfirm).toHaveBeenCalledOnce();
   });
 
+  it('closes a finished job with an explicit done button', () => {
+    const onClose = vi.fn();
+    mount(() =>
+      m(PhotoAnnotationView, {
+        state: { ...INITIAL_PHOTO_ANNOTATION_STATE, phase: 'finished', visible: true },
+        onConfirm: vi.fn(),
+        onToggleCaptions: vi.fn(),
+        onCancel: vi.fn(),
+        onClose,
+      }),
+    );
+    const done = document.body.querySelector<HTMLButtonElement>('.photo-annotation__done');
+    expect(done?.textContent).toBe('Done');
+    done?.click();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it('offers the captions option as a visible tick box, without announcing a missing vision model', async () => {
     const client = new MockFileManagerClient({ latencyMs: 0 });
     const estimate = await client.estimatePhotoJob(

@@ -4257,6 +4257,7 @@ export const nl = {
     rate: "{rate} foto's per uur (gemeten op deze computer)",
     remaining: 'Nog ongeveer {time}',
     failures: 'Mislukt ({count})',
+    done: 'Klaar',
     cancel: 'Annuleren',
     noWorkspace: "Open een werkruimte voordat je foto's annoteert.",
     jobOpen: 'Openen',

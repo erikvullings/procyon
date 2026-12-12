@@ -206,7 +206,17 @@ export const PhotoAnnotationView: FactoryComponent<PhotoAnnotationViewAttrs> = (
               },
             ],
           }
-        : {}),
+        : state.phase === 'finished'
+          ? {
+              buttons: [
+                {
+                  label: t('photoAnnotation', 'done'),
+                  className: 'photo-annotation__done',
+                  onclick: () => attrs.onClose(),
+                },
+              ],
+            }
+          : {}),
       content: m('section.photo-annotation', { 'aria-label': title }, [
         state.root === undefined
           ? undefined
