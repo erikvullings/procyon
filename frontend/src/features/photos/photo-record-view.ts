@@ -1,6 +1,6 @@
 import m, { type FactoryComponent } from 'mithril';
 import type { PhotosClient } from '../../api/client/photos-client';
-import { t } from '../../i18n';
+import { catalogues, getLocale, t } from '../../i18n';
 import type { Location, PhotoRecord, PhotoSourcedText } from '../../models';
 import { evidenceList, sourceLabel } from './photo-source-view';
 
@@ -25,12 +25,23 @@ export function tagTitle(record: PhotoRecord, value: string): string | undefined
     : `${method} · ${t('photoAnnotation', 'photoScore', { score: origin.score.toFixed(2) })}`;
 }
 
+/** A built-in label in the interface language; a label the person typed stays as it is. */
+export function labelName(text: string): string {
+  const names = (catalogues[getLocale()] as unknown as { photoLabel?: Record<string, string> })
+    .photoLabel;
+  return names?.[text] ?? text;
+}
+
 /** One line of plain values, for example `Tags: beach, sunset`; no provenance badges. */
-function plainList(label: string, items: readonly PhotoSourcedText[]) {
+function plainList(
+  label: string,
+  items: readonly PhotoSourcedText[],
+  nameOf: (value: string) => string = (value) => value,
+) {
   if (items.length === 0) return undefined;
   return m('.fm-photo-record__field', [
     m('strong', `${label}: `),
-    items.map((item) => item.value).join(', '),
+    items.map((item) => nameOf(item.value)).join(', '),
   ]);
 }
 
@@ -82,7 +93,7 @@ export const PhotoRecordView: FactoryComponent<PhotoRecordViewAttrs> = () => ({
               : undefined,
             evidenceList(record.source.evidence),
           ]),
-      plainList(t('photoAnnotation', 'recordTags'), record.tags),
+      plainList(t('photoAnnotation', 'recordTags'), record.tags, labelName),
       plainList(t('photoAnnotation', 'recordPersons'), record.persons),
     ]),
 });
@@ -90,7 +101,7 @@ export const PhotoRecordView: FactoryComponent<PhotoRecordViewAttrs> = () => ({
 /** The one-line annotation under a photo in the viewer: description, then tags (task 0425). */
 function PhotoRecordStrip(record: PhotoRecord): m.Children {
   const description = record.description?.value;
-  const tags = record.tags.map((tag) => tag.value);
+  const tags = record.tags.map((tag) => labelName(tag.value));
   if (description === undefined && tags.length === 0) return undefined;
   return m(
     '.fm-photo-record.fm-photo-record--strip',
