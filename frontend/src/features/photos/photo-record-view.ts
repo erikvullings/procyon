@@ -25,45 +25,12 @@ export function tagTitle(record: PhotoRecord, value: string): string | undefined
     : `${method} · ${t('photoAnnotation', 'photoScore', { score: origin.score.toFixed(2) })}`;
 }
 
-/** Names of people come from XMP or from a face group the person named; never from a model. */
-function badge(source: PhotoSourcedText['source'], fromFaces = false) {
-  if (fromFaces && source === 'generated') {
-    return m(
-      'span.fm-photo-source.is-generated.is-faces',
-      { title: t('photoAnnotation', 'facesProvenance') },
-      t('photoAnnotation', 'sourceFaces'),
-    );
-  }
-  return m(
-    `span.fm-photo-source.is-${source}`,
-    t('photoAnnotation', source === 'xmp' ? 'sourceXmp' : 'sourceGenerated'),
-  );
-}
-
-function sourcedList(
-  label: string,
-  items: readonly PhotoSourcedText[],
-  titleOf?: (value: string) => string | undefined,
-  fromFaces = false,
-) {
+/** One line of plain values, for example `Tags: beach, sunset`; no provenance badges. */
+function plainList(label: string, items: readonly PhotoSourcedText[]) {
   if (items.length === 0) return undefined;
   return m('.fm-photo-record__field', [
     m('strong', `${label}: `),
-    m(
-      'ul.fm-photo-record__values',
-      items.map((item) =>
-        m(
-          'li',
-          {
-            key: `${item.source}|${item.value}`,
-            ...(item.source === 'generated' && titleOf?.(item.value) !== undefined
-              ? { title: titleOf(item.value) }
-              : {}),
-          },
-          [item.value, ' ', badge(item.source, fromFaces)],
-        ),
-      ),
-    ),
+    items.map((item) => item.value).join(', '),
   ]);
 }
 
@@ -77,8 +44,6 @@ export const PhotoRecordView: FactoryComponent<PhotoRecordViewAttrs> = () => ({
         : m('.fm-photo-record__field', [
             m('strong', `${t('photoAnnotation', 'recordDescription')}: `),
             record.description.value,
-            ' ',
-            badge(record.description.source),
             record.descriptionOrigin?.method === 'reused' && record.descriptionOrigin.from
               ? [
                   ' ',
@@ -117,10 +82,8 @@ export const PhotoRecordView: FactoryComponent<PhotoRecordViewAttrs> = () => ({
               : undefined,
             evidenceList(record.source.evidence),
           ]),
-      sourcedList(t('photoAnnotation', 'recordTags'), record.tags, (value) =>
-        tagTitle(record, value),
-      ),
-      sourcedList(t('photoAnnotation', 'recordPersons'), record.persons, undefined, true),
+      plainList(t('photoAnnotation', 'recordTags'), record.tags),
+      plainList(t('photoAnnotation', 'recordPersons'), record.persons),
     ]),
 });
 

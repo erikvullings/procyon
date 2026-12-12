@@ -18,6 +18,10 @@ use sha2::{Digest, Sha256};
 
 /// Most tags one photo gets, best score first.
 pub const MAX_TAGS_PER_PHOTO: usize = 6;
+/// A label becomes a tag only when its score stands this many standard deviations above the mean
+/// of all labels for the same photo. The raw scores sit in a narrow band (about 0.55 to 0.75 for
+/// every label and photo), so an absolute threshold alone admits every label.
+pub(crate) const MIN_TAG_Z: f32 = 2.0;
 
 const BUILTIN: &str = include_str!("labels.json");
 
@@ -242,19 +246,35 @@ impl LabelVocabulary {
             .collect()
     }
 
-    /// The labels whose score reaches their threshold, best first, at most
-    /// [`MAX_TAGS_PER_PHOTO`]. `scores` is aligned with [`Self::labels`]; a length mismatch gives
-    /// no tags rather than wrong ones.
+    /// The labels that stand out for this photo, best first, at most [`MAX_TAGS_PER_PHOTO`]: the
+    /// score reaches the label's threshold and is at least [`MIN_TAG_Z`] standard deviations
+    /// above the mean of all the photo's scores. A flat photo gets no tags. `scores` is aligned
+    /// with [`Self::labels`]; a length mismatch gives no tags rather than wrong ones.
     #[must_use]
     pub fn select_tags(&self, scores: &[f32]) -> Vec<ScoredLabel> {
         if scores.len() != self.labels.len() {
+            return Vec::new();
+        }
+        let finite: Vec<f32> = scores.iter().copied().filter(|s| s.is_finite()).collect();
+        let count = u16::try_from(finite.len()).map_or(f32::MAX, f32::from);
+        if count < 2.0 {
+            return Vec::new();
+        }
+        let mean = finite.iter().sum::<f32>() / count;
+        let variance = finite.iter().map(|s| (s - mean).powi(2)).sum::<f32>() / count;
+        let deviation = variance.sqrt();
+        if deviation.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
             return Vec::new();
         }
         let mut passed: Vec<ScoredLabel> = self
             .labels
             .iter()
             .zip(scores)
-            .filter(|(label, score)| score.is_finite() && **score >= label.threshold)
+            .filter(|(label, score)| {
+                score.is_finite()
+                    && **score >= label.threshold
+                    && (**score - mean) / deviation >= MIN_TAG_Z
+            })
             .map(|(label, score)| ScoredLabel {
                 text: label.text.clone(),
                 group: label.group,
@@ -305,7 +325,7 @@ mod tests {
     fn the_built_in_vocabulary_is_versioned_grouped_and_conservative() {
         let vocabulary = LabelVocabulary::builtin();
 
-        assert_eq!(vocabulary.version(), 1);
+        assert_eq!(vocabulary.version(), 2);
         assert!(vocabulary.labels().len() >= 40);
         for group in GROUPS {
             assert!(
@@ -348,12 +368,12 @@ mod tests {
     }
 
     #[test]
-    fn only_labels_at_or_above_their_threshold_become_tags_best_first_and_capped() {
+    fn only_labels_that_stand_out_become_tags_best_first_and_capped() {
         let vocabulary = LabelVocabulary::builtin();
-        let mut scores = vec![0.0_f32; vocabulary.labels().len()];
-        scores[0] = 0.31;
-        scores[1] = 0.29;
-        scores[2] = 0.5;
+        let n = vocabulary.labels().len();
+        let mut scores = vec![0.0_f32; n];
+        scores[2] = 0.9;
+        scores[5] = 0.6;
         scores[3] = f32::NAN;
 
         let tags = vocabulary.select_tags(&scores);
@@ -362,18 +382,32 @@ mod tests {
             tags.iter().map(|tag| tag.text.as_str()).collect::<Vec<_>>(),
             [
                 vocabulary.labels()[2].text.as_str(),
-                vocabulary.labels()[0].text.as_str()
+                vocabulary.labels()[5].text.as_str()
             ]
         );
-        let everything = vec![0.9_f32; vocabulary.labels().len()];
-        assert_eq!(
-            vocabulary.select_tags(&everything).len(),
-            MAX_TAGS_PER_PHOTO
+        // Eight clear outliers among zeros: capped, not all of them.
+        let mut crowd = vec![0.0_f32; n];
+        for score in crowd.iter_mut().take(8) {
+            *score = 0.9;
+        }
+        assert_eq!(vocabulary.select_tags(&crowd).len(), MAX_TAGS_PER_PHOTO);
+        assert!(
+            vocabulary.select_tags(&vec![0.6_f32; n]).is_empty(),
+            "a flat photo has no label that stands out"
         );
         assert!(
             vocabulary.select_tags(&[0.9]).is_empty(),
             "misaligned scores give nothing"
         );
+    }
+
+    #[test]
+    fn a_label_just_above_the_rest_but_below_its_threshold_is_not_a_tag() {
+        let vocabulary = LabelVocabulary::builtin();
+        let mut scores = vec![0.0_f32; vocabulary.labels().len()];
+        scores[0] = 0.2;
+
+        assert!(vocabulary.select_tags(&scores).is_empty());
     }
 
     #[test]

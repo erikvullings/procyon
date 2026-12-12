@@ -147,13 +147,13 @@ describe('photo record view', () => {
     faces: [],
   };
 
-  it('badges every field with its source', () => {
+  it('lists every tag on one plain line, without provenance badges', () => {
     mount(() => m(PhotoRecordView, { record }));
-    expect(document.body.querySelectorAll('.fm-photo-source.is-xmp')).toHaveLength(2);
-    expect(document.body.querySelectorAll('.fm-photo-source.is-generated')).toHaveLength(1);
+    expect(document.body.querySelectorAll('.fm-photo-source')).toHaveLength(0);
+    expect(document.body.textContent).toContain(record.tags.map((tag) => tag.value).join(', '));
   });
 
-  it('shows method and score on a generated tag and links a reused caption to its source', () => {
+  it('links a reused caption to its source and offers to replace it', () => {
     const source = { providerId: 'mock', uri: 'mock:///p/first.jpg' };
     const reused: PhotoRecord = {
       ...record,
@@ -167,7 +167,6 @@ describe('photo record view', () => {
       m(PhotoRecordView, { record: reused, onOpenPhoto: opened, onReplaceCaption: replace }),
     );
 
-    expect(document.body.querySelector('li[title]')?.getAttribute('title')).toContain('0.41');
     (document.body.querySelector('.fm-photo-record__source') as HTMLElement).click();
     (document.body.querySelector('.fm-photo-record__replace') as HTMLElement).click();
     expect(opened).toHaveBeenCalledWith(source);
@@ -247,7 +246,7 @@ describe('photo search panel', () => {
     ).toContain('Face recognition');
   });
 
-  it('badges names that come from faces apart from XMP names', () => {
+  it('lists the people in the photo as plain names', () => {
     const record: PhotoRecord = {
       persons: [
         { value: 'Bo', source: 'xmp' },
@@ -256,9 +255,6 @@ describe('photo search panel', () => {
       tags: [],
     } as unknown as PhotoRecord;
     mount(() => m(PhotoRecordView, { record }));
-    const badges = [...document.body.querySelectorAll('.fm-photo-source')].map(
-      (node) => node.textContent,
-    );
-    expect(badges).toEqual(['XMP', 'Faces']);
+    expect(document.body.textContent).toContain('Bo, Anna');
   });
 });
