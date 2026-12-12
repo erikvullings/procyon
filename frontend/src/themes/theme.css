@@ -6892,8 +6892,14 @@ button.fm-activity-count {
 }
 
 .fm-photo-record--strip {
-  display: block;
-  padding: 0.25rem 0.5rem;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  height: var(--fm-status-height, var(--fm-row-height));
+  min-height: var(--fm-status-height, var(--fm-row-height));
+  border-top: 1px solid var(--fm-border);
+  padding: 0 0.5rem;
+  background: var(--fm-surface-elevated);
   font-size: var(--fm-type-label);
   white-space: nowrap;
   overflow: hidden;

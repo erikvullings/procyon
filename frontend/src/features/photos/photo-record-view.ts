@@ -98,13 +98,13 @@ export const PhotoRecordView: FactoryComponent<PhotoRecordViewAttrs> = () => ({
     ]),
 });
 
-/** The one-line annotation under a photo in the viewer: description, then tags (task 0425). */
+/** The viewer's status bar for a photo: description, then tags on one line (task 0425). */
 function PhotoRecordStrip(record: PhotoRecord): m.Children {
   const description = record.description?.value;
   const tags = record.tags.map((tag) => labelName(tag.value));
   if (description === undefined && tags.length === 0) return undefined;
   return m(
-    '.fm-photo-record.fm-photo-record--strip',
+    '.fm-pane-status.fm-photo-record.fm-photo-record--strip',
     { 'aria-label': t('photoAnnotation', 'recordTitle') },
     [
       description === undefined ? undefined : m('span.fm-photo-record__description', description),

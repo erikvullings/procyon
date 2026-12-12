@@ -2557,16 +2557,6 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                                                         : { onPlay: attrs.onPlayTracks }),
                                                     })
                                                   : renderImageBody(attrs, state, onImageLoad),
-          // The photo's annotation is shown under the picture itself, not only in the info panel.
-          state.status === 'ready' &&
-          attrs.photoClient !== undefined &&
-          state.content.kind === 'image'
-            ? m(PhotoRecordSection, {
-                client: attrs.photoClient,
-                location: state.entry.location,
-                compact: true,
-              })
-            : undefined,
           state.status === 'ready' && state.metadataPanelOpen === true
             ? m(
                 // A plain text file's details fit one line: shown as a status bar, like the pane's.
@@ -2632,6 +2622,16 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                   ...moreIndicator('after', attrs.gallery.stripAfter),
                 ],
               ),
+          // The photo's labels and description sit in the viewer's status bar, like the panes'.
+          state.status === 'ready' &&
+          attrs.photoClient !== undefined &&
+          state.content.kind === 'image'
+            ? m(PhotoRecordSection, {
+                client: attrs.photoClient,
+                location: state.entry.location,
+                compact: true,
+              })
+            : undefined,
           m(LazyModalPanel, {
             title: t('viewer', 'openExternalLinkTitle'),
             description: m(
