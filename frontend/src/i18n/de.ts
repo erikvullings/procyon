@@ -4263,6 +4263,9 @@ export const de = {
     remaining: 'Noch etwa {time}',
     failures: 'Fehler ({count})',
     cancel: 'Abbrechen',
+    jobOpen: 'Öffnen',
+    keepRunningHint:
+      'Das Fenster darf geschlossen bleiben: Der Auftrag läuft weiter. Öffnen Sie es über das Vorgangszentrum erneut.',
     cancelled: 'Abgebrochen. Bereits annotierte Fotos bleiben erhalten.',
     needsGemmaImageLibrary:
       'Die Bildsuche benötigt die bildfähige Gemma-Bibliothek. Installieren Sie sie in den Einstellungen, um Fotos nach ihrem Inhalt zu suchen.',

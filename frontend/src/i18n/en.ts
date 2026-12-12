@@ -4098,6 +4098,9 @@ export const en = {
     remaining: 'About {time} left',
     failures: 'Failures ({count})',
     cancel: 'Cancel',
+    jobOpen: 'Open',
+    keepRunningHint:
+      'Keep the window closed: the job keeps running. Open it again from the operation centre.',
     cancelled: 'Cancelled. Photos already annotated are kept.',
     needsGemmaImageLibrary:
       'Picture search needs the image-capable Gemma library. Install it in Settings to search photos by what they show.',

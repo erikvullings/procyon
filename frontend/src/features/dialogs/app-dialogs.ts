@@ -55,7 +55,7 @@ import { CreateDirectoryDialog } from '../operations/create-directory-dialog';
 import { CreateFileDialog } from '../operations/create-file-dialog';
 import { CreateLinkDialog } from '../operations/create-link-dialog';
 import { MultiRenameDialog } from '../operations/multi-rename-dialog';
-import { OperationCentre } from '../operations/operation-centre';
+import { type BackgroundJob, OperationCentre } from '../operations/operation-centre';
 import { OperationConfirmationDialog } from '../operations/operation-confirmation-dialog';
 import {
   dismissOperation,
@@ -92,6 +92,8 @@ export interface AppDialogsState {
   readonly homeDirectory?: string | undefined;
   readonly operationCentreVisible: boolean;
   readonly operations: OperationCentreState;
+  /** Long jobs shown as cards in the operation centre, such as photo annotation. */
+  readonly backgroundJobs: readonly BackgroundJob[];
   readonly pendingConflict: OperationConflict | undefined;
   readonly connections: readonly Connection[];
   readonly connectionsManagerOpen: boolean;
@@ -249,6 +251,7 @@ export function renderAppDialogs(
     ctx.state().operationCentreVisible
       ? m(OperationCentre, {
           state: ctx.state().operations,
+          backgroundJobs: ctx.state().backgroundJobs,
           formatSettings: ctx.state().formatSettings,
           onClose: () => ctx.toggleOperationCentre(),
           onCancel: (operationId) => {

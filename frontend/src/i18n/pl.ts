@@ -4186,6 +4186,9 @@ export const pl = {
     remaining: 'Zostało około {time}',
     failures: 'Błędy ({count})',
     cancel: 'Anuluj',
+    jobOpen: 'Otwórz',
+    keepRunningHint:
+      'Okno można zamknąć: zadanie działa dalej. Otwórz je ponownie z centrum operacji.',
     cancelled: 'Anulowano. Już opisane zdjęcia zostają zachowane.',
     needsGemmaImageLibrary:
       'Wyszukiwanie po obrazie wymaga biblioteki Gemma obsługującej obrazy. Zainstaluj ją w Ustawieniach, aby szukać zdjęć według tego, co przedstawiają.',

@@ -4212,6 +4212,9 @@ export const nl = {
     remaining: 'Nog ongeveer {time}',
     failures: 'Mislukt ({count})',
     cancel: 'Annuleren',
+    jobOpen: 'Openen',
+    keepRunningHint:
+      'Het venster mag dicht: de taak loopt door. Open het opnieuw via het operatiecentrum.',
     cancelled: "Geannuleerd. Reeds geannoteerde foto's blijven bewaard.",
     needsGemmaImageLibrary:
       "Zoeken op beeld vraagt de Gemma-bibliotheek met beeldondersteuning. Installeer die in Instellingen om foto's op inhoud te zoeken.",

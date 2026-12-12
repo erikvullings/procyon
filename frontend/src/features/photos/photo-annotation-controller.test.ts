@@ -90,13 +90,36 @@ describe('photo annotation controller', () => {
     expect(current().phase).toBe('finished');
   });
 
-  it('closing a running job cancels it and resets the state', async () => {
+  it('closing a running job only hides the window; the job keeps running', async () => {
     const { client, controller, current } = setup();
     const cancel = vi.spyOn(client, 'cancelPhotoJob');
     await controller.open(ROOT);
     await controller.confirm();
     controller.close();
-    expect(cancel).toHaveBeenCalledOnce();
+    expect(cancel).not.toHaveBeenCalled();
+    expect(current()).toMatchObject({ phase: 'running', visible: false });
+    controller.show();
+    expect(current().visible).toBe(true);
+    controller.dispose();
+  });
+
+  it('dismissing a finished job clears it; a running job cannot be dismissed', async () => {
+    const { controller, current } = setup();
+    await controller.open(ROOT);
+    await controller.confirm();
+    controller.dismiss();
+    expect(current().phase).toBe('running');
+    await vi.waitFor(() => expect(current().phase).toBe('finished'), { timeout: 10_000 });
+    controller.close();
+    expect(current().visible).toBe(false);
+    controller.dismiss();
+    expect(current()).toEqual(INITIAL_PHOTO_ANNOTATION_STATE);
+  });
+
+  it('closing before a job starts resets the state', async () => {
+    const { controller, current } = setup();
+    await controller.open(ROOT);
+    controller.close();
     expect(current()).toEqual(INITIAL_PHOTO_ANNOTATION_STATE);
   });
 

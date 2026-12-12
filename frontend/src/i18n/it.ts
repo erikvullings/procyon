@@ -4208,6 +4208,9 @@ export const it = {
     remaining: 'Mancano circa {time}',
     failures: 'Errori ({count})',
     cancel: 'Annulla',
+    jobOpen: 'Apri',
+    keepRunningHint:
+      "Puoi chiudere la finestra: l'operazione continua. Riaprila dal centro operazioni.",
     cancelled: 'Annullato. Le foto già annotate vengono mantenute.',
     needsGemmaImageLibrary:
       'La ricerca per immagini richiede la libreria Gemma con supporto per le immagini. Installala nelle Impostazioni per cercare le foto in base a ciò che mostrano.',

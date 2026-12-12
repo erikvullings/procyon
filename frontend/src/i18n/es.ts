@@ -4215,6 +4215,9 @@ export const es = {
     remaining: 'Quedan unos {time}',
     failures: 'Errores ({count})',
     cancel: 'Cancelar',
+    jobOpen: 'Abrir',
+    keepRunningHint:
+      'Puede cerrar la ventana: el trabajo sigue en marcha. Ábrala de nuevo desde el centro de operaciones.',
     cancelled: 'Cancelado. Las fotos ya anotadas se conservan.',
     needsGemmaImageLibrary:
       'La búsqueda por imagen necesita la biblioteca Gemma con soporte de imágenes. Instálela en Ajustes para buscar fotos por lo que muestran.',

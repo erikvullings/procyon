@@ -17,8 +17,23 @@ import {
 import { InterruptedTransfers, type InterruptedTransfersAttrs } from './interrupted-transfers';
 import type { OperationCentreState } from './operation-state';
 
+/** A long job that is not a file operation (for example photo annotation), shown as a card. */
+export interface BackgroundJob {
+  readonly id: string;
+  readonly title: string;
+  readonly detail: string;
+  /** A finished job waits here until it is dismissed; a running one can be cancelled. */
+  readonly finished: boolean;
+  /** Reopens the job's own window. */
+  readonly onOpen: () => void;
+  readonly onCancel?: () => void;
+  readonly onDismiss?: () => void;
+}
+
 export interface OperationCentreAttrs {
   state: OperationCentreState;
+  /** Background jobs listed above the file operations. */
+  backgroundJobs?: readonly BackgroundJob[];
   onCancel: (operationId: OperationId) => void;
   onPause: (operationId: OperationId) => void;
   onResume: (operationId: OperationId) => void;
@@ -294,11 +309,27 @@ export const OperationCentre: Component<OperationCentreAttrs> = {
       .filter(isWorthShowing)
       .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
     const formatSettings = attrs.formatSettings ?? DEFAULT_ENTRY_FORMAT_SETTINGS;
+    const jobs = attrs.backgroundJobs ?? [];
     return m('.fm-operation-centre', { 'aria-label': t('operation', 'centre') }, [
       attrs.interrupted === undefined ? undefined : m(InterruptedTransfers, attrs.interrupted),
-      m(
-        '.fm-operation-list',
-        operations.length === 0
+      m('.fm-operation-list', [
+        ...jobs.map((job) =>
+          m(
+            'article.fm-operation.fm-background-job',
+            { 'data-job-id': job.id, 'data-finished': String(job.finished) },
+            [
+              m('.fm-operation-summary', m('strong', job.title)),
+              m('p.fm-operation-detail', job.detail),
+              m('.fm-operation-controls', [
+                button(t('photoAnnotation', 'jobOpen'), 'open', job.onOpen),
+                job.finished
+                  ? button(t('button', 'dismiss'), 'dismiss', job.onDismiss)
+                  : button(t('button', 'cancel'), 'cancel', job.onCancel),
+              ]),
+            ],
+          ),
+        ),
+        operations.length === 0 && jobs.length === 0
           ? m('p.fm-operation-empty', t('operation', 'empty'))
           : operations.map((operation) => {
               const progress = operation.progress;
@@ -522,7 +553,7 @@ export const OperationCentre: Component<OperationCentreAttrs> = {
                 ],
               );
             }),
-      ),
+      ]),
       attrs.onClose === undefined
         ? undefined
         : m(

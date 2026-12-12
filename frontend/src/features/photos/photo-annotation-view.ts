@@ -1,4 +1,5 @@
 import m, { type FactoryComponent } from 'mithril';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import { t } from '../../i18n';
 import type { PhotoUnavailableStage } from '../../models';
 import {
@@ -168,40 +169,43 @@ function orphansBlock(state: PhotoAnnotationState, onDelete: (() => void) | unde
   ]);
 }
 
-/** The "Annotate photos in this folder…" panel (task 0425). */
+/** The "Annotate photos in this folder…" window (task 0425). Closing it does not stop a running job:
+ * the operation centre card reopens it. */
 export const PhotoAnnotationView: FactoryComponent<PhotoAnnotationViewAttrs> = () => ({
   view: ({ attrs }) => {
     const { state } = attrs;
     const running = state.phase === 'running';
-    return m(
-      'section.duplicate-review.photo-annotation',
-      { 'aria-label': t('photoAnnotation', state.phase === 'orphans' ? 'orphansTitle' : 'title') },
-      [
-        m('header.duplicate-review__header', [
-          m('h2', t('photoAnnotation', state.phase === 'orphans' ? 'orphansTitle' : 'title')),
-          state.root === undefined
-            ? undefined
-            : m(
-                'span.duplicate-review__summary',
-                { title: state.root.uri },
-                decoded(state.root.uri),
-              ),
-          running
-            ? m(
-                'button.duplicate-review__cancel',
-                { type: 'button', onclick: () => attrs.onCancel() },
-                t('photoAnnotation', 'cancel'),
-              )
-            : undefined,
-          m(
-            'button.duplicate-review__close',
-            { type: 'button', onclick: () => attrs.onClose() },
-            t('button', 'close'),
-          ),
-        ]),
+    const title = t('photoAnnotation', state.phase === 'orphans' ? 'orphansTitle' : 'title');
+    return m(LazyModalPanel, {
+      className: 'fm-dense-modal photo-annotation-modal',
+      title,
+      role: 'dialog',
+      isOpen: state.visible,
+      closeOnEsc: true,
+      onToggle: (open: boolean) => {
+        if (!open) attrs.onClose();
+      },
+      ...(running
+        ? {
+            buttons: [
+              {
+                label: t('photoAnnotation', 'cancel'),
+                className: 'photo-annotation__cancel',
+                onclick: () => attrs.onCancel(),
+              },
+            ],
+          }
+        : {}),
+      content: m('section.photo-annotation', { 'aria-label': title }, [
+        state.root === undefined
+          ? undefined
+          : m('p.photo-annotation__root', { title: state.root.uri }, decoded(state.root.uri)),
+        running
+          ? m('p.photo-annotation__keep-running', t('photoAnnotation', 'keepRunningHint'))
+          : undefined,
         state.error === undefined
           ? undefined
-          : m('p.duplicate-review__error', { role: 'alert' }, state.error),
+          : m('p.photo-annotation__error', { role: 'alert' }, state.error),
         state.phase === 'orphans' ? orphansBlock(state, attrs.onDeleteOrphans) : undefined,
         state.phase === 'estimating' ? m('p', t('photoAnnotation', 'estimating')) : undefined,
         state.phase === 'confirm' || state.phase === 'estimating'
@@ -224,7 +228,7 @@ export const PhotoAnnotationView: FactoryComponent<PhotoAnnotationViewAttrs> = (
           ? m('p', t('photoAnnotation', 'cancelled'))
           : undefined,
         failuresBlock(state),
-      ],
-    );
+      ]),
+    });
   },
 });

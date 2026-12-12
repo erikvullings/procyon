@@ -4219,6 +4219,9 @@ export const pt = {
     remaining: 'Faltam cerca de {time}',
     failures: 'Falhas ({count})',
     cancel: 'Cancelar',
+    jobOpen: 'Abrir',
+    keepRunningHint:
+      'Pode fechar a janela: a tarefa continua. Abra-a novamente a partir do centro de operações.',
     cancelled: 'Cancelado. As fotos já anotadas são mantidas.',
     needsGemmaImageLibrary:
       'A pesquisa por imagem precisa da biblioteca Gemma com suporte de imagens. Instale-a nas Definições para pesquisar fotos pelo que mostram.',

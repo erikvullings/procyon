@@ -84,7 +84,11 @@ import {
 } from '../features/navigation/synced-browsing';
 import { createNotesController } from '../features/notes/notes-controller';
 import { NotesDialogs } from '../features/notes/notes-dialogs';
-import { itemProgressSummary, operationKindLabel } from '../features/operations/operation-centre';
+import {
+  type BackgroundJob,
+  itemProgressSummary,
+  operationKindLabel,
+} from '../features/operations/operation-centre';
 import {
   createOperationsState,
   isActiveOperation,
@@ -103,6 +107,7 @@ import { isParentEntry } from '../features/panes/parent-entry';
 import { createTabController, type TabControllerContext } from '../features/panes/tab-controller';
 import { createPhotoAnnotationController } from '../features/photos/photo-annotation-controller';
 import { PhotoAnnotationView } from '../features/photos/photo-annotation-view';
+import { photoJobCard } from '../features/photos/photo-job-card';
 import { createPhotoWriteBackController } from '../features/photos/photo-write-back-controller';
 import { PhotoWriteBackView } from '../features/photos/photo-write-back-view';
 import { createMediaAccess, type PrepareMedia } from '../features/player/media-access';
@@ -2478,12 +2483,22 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     return target;
   }
 
+  /** The photo annotation job as an operation centre card, which reopens or dismisses it (task 0425). */
+  const photoJobCards = (): readonly BackgroundJob[] => {
+    const card = photoJobCard(panels(shellState).photoAnnotationState, {
+      onOpen: () => shellState.photoAnnotationController?.show(),
+      onCancel: () => void shellState.photoAnnotationController?.cancel(),
+      onDismiss: () => shellState.photoAnnotationController?.dismiss(),
+    });
+    return card === undefined ? [] : [card];
+  };
   const appDialogsContext: AppDialogsContext = {
     reloadPane: (paneId) => shellState.navigation.load(paneId),
     state: () => ({
       homeDirectory: environment(shellState).homeDirectory,
       operationCentreVisible: ui(shellState).workspace?.operationCentre.visible === true,
       operations: panels(shellState).operations,
+      backgroundJobs: photoJobCards(),
       pendingConflict: requests(shellState).pendingConflict,
       connections: environment(shellState).connections,
       connectionsManagerOpen: isOverlayOpen(shellState, 'connectionsManager'),

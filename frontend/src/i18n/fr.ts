@@ -4248,6 +4248,9 @@ export const fr = {
     remaining: 'Environ {time} restantes',
     failures: 'Échecs ({count})',
     cancel: 'Annuler',
+    jobOpen: 'Ouvrir',
+    keepRunningHint:
+      'Vous pouvez fermer la fenêtre : la tâche continue. Rouvrez-la depuis le centre des opérations.',
     cancelled: 'Annulé. Les photos déjà annotées sont conservées.',
     needsGemmaImageLibrary:
       'La recherche par image nécessite la bibliothèque Gemma compatible avec les images. Installez-la dans les réglages pour chercher les photos selon leur contenu.',
