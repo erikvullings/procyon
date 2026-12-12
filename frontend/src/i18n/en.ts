@@ -4159,6 +4159,8 @@ export const en = {
       'Captions need a vision model. Choose one in Settings (AI) and assign it to the chat role.',
     remoteModelNeedsConsent:
       'The chat model runs on a remote server that may not receive photos yet. Allow that endpoint in Settings (AI) or choose a local model.',
+    needsVisionHint:
+      'Captions need a model that can read images (a vision model in the chat role).',
     captionsPending: '{count} captions still to do',
     photos: 'Photos',
     photosHint: 'Search photos by what they show',

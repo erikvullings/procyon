@@ -1,5 +1,6 @@
 import m, { type FactoryComponent } from 'mithril';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
+import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
 import type { PhotoUnavailableStage } from '../../models';
 import {
@@ -48,17 +49,20 @@ function captionsOption(
   onToggle: ((captions: boolean) => void) | undefined,
 ) {
   if (onToggle === undefined) return undefined;
-  return m('label.photo-annotation__captions-option', [
-    m('input', {
-      type: 'checkbox',
+  return m('.photo-annotation__captions-option', [
+    tickBox({
       checked: state.captions,
       disabled: state.phase !== 'confirm',
-      onchange: (event: Event) => onToggle((event.target as HTMLInputElement).checked),
+      onToggle,
+      label: t('photoAnnotation', 'captionsOption'),
     }),
-    ' ',
-    t('photoAnnotation', 'captionsOption'),
     m('small.photo-annotation__captions-hint', t('photoAnnotation', 'captionsHint')),
   ]);
+}
+
+/** Vision-model stages are not announced up front: the job reports them only when they fail. */
+function withoutVisionStages(stages: readonly PhotoUnavailableStage[]): PhotoUnavailableStage[] {
+  return stages.filter((stage) => unavailableReasonKey(stage) !== 'needsVisionModel');
 }
 
 function estimateBlock(state: PhotoAnnotationState) {
@@ -78,7 +82,7 @@ function estimateBlock(state: PhotoAnnotationState) {
     eta === ''
       ? m('p', t('photoAnnotation', 'estimateUnknown'))
       : m('p', t('photoAnnotation', 'estimateTime', { time: eta })),
-    unavailableNotice(estimate.unavailableStages),
+    unavailableNotice(withoutVisionStages(estimate.unavailableStages)),
   ]);
 }
 
@@ -119,7 +123,14 @@ function progressBlock(state: PhotoAnnotationState) {
           t('photoAnnotation', 'captionsPending', { count: progress.captionsPending }),
         )
       : undefined,
-    unavailableNotice(progress.unavailableStages),
+    unavailableNotice(withoutVisionStages(progress.unavailableStages)),
+    progress.unavailableStages.some((stage) => unavailableReasonKey(stage) === 'needsVisionModel')
+      ? m(
+          'p.photo-annotation__vision-hint',
+          { role: 'alert' },
+          t('photoAnnotation', 'needsVisionHint'),
+        )
+      : undefined,
   ]);
 }
 

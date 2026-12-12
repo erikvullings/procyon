@@ -4324,6 +4324,8 @@ export const de = {
       'Beschriftungen benötigen ein Bildmodell. Wählen Sie in den Einstellungen (KI) eines aus und weisen Sie es der Chat-Rolle zu.',
     remoteModelNeedsConsent:
       'Das Chat-Modell läuft auf einem entfernten Server, der noch keine Fotos erhalten darf. Erlauben Sie diesen Endpunkt in den Einstellungen (KI) oder wählen Sie ein lokales Modell.',
+    needsVisionHint:
+      'Beschreibungen brauchen ein Modell, das Bilder lesen kann (ein Vision-Modell in der Chat-Rolle).',
     captionsPending: 'Noch {count} Beschriftungen offen',
     photos: 'Fotos',
     photosHint: 'Fotos nach ihrem Inhalt suchen',

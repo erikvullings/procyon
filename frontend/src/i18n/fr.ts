@@ -4309,6 +4309,8 @@ export const fr = {
       'Les légendes nécessitent un modèle de vision. Choisissez-en un dans les réglages (IA) et attribuez-le au rôle de conversation.',
     remoteModelNeedsConsent:
       'Le modèle de conversation tourne sur un serveur distant qui ne peut pas encore recevoir de photos. Autorisez ce point d’accès dans les réglages (IA) ou choisissez un modèle local.',
+    needsVisionHint:
+      'Les descriptions nécessitent un modèle capable de lire les images (un modèle visuel dans le rôle de chat).',
     captionsPending: 'Encore {count} légendes à produire',
     photos: 'Photos',
     photosHint: 'Chercher des photos selon leur contenu',

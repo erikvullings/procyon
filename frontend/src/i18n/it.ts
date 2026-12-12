@@ -4269,6 +4269,8 @@ export const it = {
       'Le didascalie richiedono un modello di visione. Sceglierne uno nelle Impostazioni (IA) e assegnarlo al ruolo chat.',
     remoteModelNeedsConsent:
       'Il modello chat funziona su un server remoto che non può ancora ricevere foto. Consenti quell’endpoint nelle Impostazioni (IA) o scegli un modello locale.',
+    needsVisionHint:
+      'Le descrizioni richiedono un modello in grado di leggere immagini (un modello visivo nel ruolo chat).',
     captionsPending: 'Ancora {count} didascalie da creare',
     photos: 'Foto',
     photosHint: 'Cerca foto in base a ciò che mostrano',

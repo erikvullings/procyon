@@ -50,7 +50,7 @@ describe('photo annotation view', () => {
     expect(onConfirm).toHaveBeenCalledOnce();
   });
 
-  it('offers the captions option with the model notice and reports pending captions', async () => {
+  it('offers the captions option as a visible tick box, without announcing a missing vision model', async () => {
     const client = new MockFileManagerClient({ latencyMs: 0 });
     const estimate = await client.estimatePhotoJob(
       { providerId: 'mock', uri: 'mock:///p' },
@@ -66,15 +66,15 @@ describe('photo annotation view', () => {
         onClose: vi.fn(),
       }),
     );
-    const checkbox = document.body.querySelector<HTMLInputElement>(
-      '.photo-annotation__captions-option input',
+    const box = document.body.querySelector<HTMLElement>(
+      '.photo-annotation__captions-option [role="checkbox"]',
     );
-    expect(checkbox?.checked).toBe(false);
-    checkbox?.click();
+    expect(box?.getAttribute('aria-checked')).toBe('false');
+    box?.click();
     expect(onToggleCaptions).toHaveBeenCalledWith(true);
-    expect(document.body.querySelector('.photo-annotation__unavailable')?.textContent).toContain(
-      'vision model',
-    );
+    expect(
+      document.body.querySelector('.photo-annotation__unavailable')?.textContent ?? '',
+    ).not.toContain('vision');
 
     const jobId = await client.startPhotoJob(
       { providerId: 'mock', uri: 'mock:///p' },

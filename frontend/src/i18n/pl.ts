@@ -4247,6 +4247,8 @@ export const pl = {
       'Opisy wymagają modelu wizyjnego. Wybierz go w Ustawieniach (AI) i przypisz do roli czatu.',
     remoteModelNeedsConsent:
       'Model czatu działa na zdalnym serwerze, który nie może jeszcze otrzymywać zdjęć. Zezwól na ten punkt końcowy w Ustawieniach (AI) lub wybierz model lokalny.',
+    needsVisionHint:
+      'Opisy wymagają modelu, który potrafi czytać obrazy (model wizyjny w roli czatu).',
     captionsPending: 'Pozostało {count} opisów',
     photos: 'Zdjęcia',
     photosHint: 'Szukaj zdjęć według tego, co przedstawiają',

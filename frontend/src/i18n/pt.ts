@@ -4280,6 +4280,8 @@ export const pt = {
       'As legendas precisam de um modelo de visão. Escolha um nas Definições (IA) e atribua-o à função de chat.',
     remoteModelNeedsConsent:
       'O modelo de chat funciona num servidor remoto que ainda não pode receber fotos. Permita esse ponto de acesso nas Definições (IA) ou escolha um modelo local.',
+    needsVisionHint:
+      'As descrições precisam de um modelo que leia imagens (um modelo de visão no papel de chat).',
     captionsPending: 'Faltam {count} legendas',
     photos: 'Fotos',
     photosHint: 'Pesquisar fotos pelo que mostram',

@@ -4273,6 +4273,8 @@ export const nl = {
       'Bijschriften vragen een visiemodel. Kies er een in Instellingen (AI) en wijs het toe aan de chatrol.',
     remoteModelNeedsConsent:
       "Het chatmodel draait op een externe server die nog geen foto's mag ontvangen. Sta dat eindpunt toe in Instellingen (AI) of kies een lokaal model.",
+    needsVisionHint:
+      'Beschrijvingen vereisen een model dat afbeeldingen kan lezen (een visueel model in de chatrol).',
     captionsPending: 'Nog {count} bijschriften te doen',
     photos: "Foto's",
     photosHint: "Zoek foto's op wat ze tonen",
