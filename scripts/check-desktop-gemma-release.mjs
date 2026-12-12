@@ -39,37 +39,53 @@ export function parseCargoLock(text) {
     });
 }
 
+/** A dependency reference as Cargo writes it: `name`, `name version`, or `name version (source)`. */
+function parseReference(reference) {
+  const [name, ...rest] = reference.split(' ');
+  const source = rest.find((part) => part.startsWith('(') && part.endsWith(')'));
+  const version = rest.find((part) => !part.startsWith('('));
+  return {
+    name,
+    version,
+    source: source === undefined ? undefined : source.slice(1, -1),
+  };
+}
+
+const referenceMatches = (reference, entry) =>
+  entry.name === reference.name &&
+  (reference.version === undefined || entry.version === reference.version) &&
+  (reference.source === undefined || entry.source === reference.source);
+
+/** Name, version and source: enough to tell apart every locked package. */
+const packageIdentity = (entry) => `${entry.name} ${entry.version} ${entry.source ?? ''}`;
+
 /**
- * Locked packages reachable from the worker, keyed by lock-file identity. Workspace members have
- * no `source`; their own version is a release number, not a worker build input, so it is left out
- * to keep version bumps from counting as worker changes.
+ * Locked packages reachable from the worker, keyed by name, version and source. Versions count:
+ * a release version bump changes the bundle metadata, so it is a candidate change too.
  */
 export function semanticWorkerLockClosure(lockText) {
   const packages = parseCargoLock(lockText);
-  const workspaceNames = new Set(
-    packages.filter((entry) => entry.source === undefined).map((entry) => entry.name),
-  );
-  const identity = (entry) =>
-    workspaceNames.has(entry.name) ? entry.name : `${entry.name} ${entry.version}`;
-  const resolve = (reference) => {
-    const [name, version] = reference.split(' ');
-    return packages.filter(
-      (entry) => entry.name === name && (version === undefined || entry.version === version),
-    );
-  };
   const closure = new Map();
   const pending = packages.filter((entry) => entry.name === semanticWorkerCrate);
   while (pending.length > 0) {
     const entry = pending.pop();
-    if (closure.has(identity(entry))) continue;
-    closure.set(identity(entry), {
+    const key = packageIdentity(entry);
+    if (closure.has(key)) continue;
+    const dependencies = entry.dependencies.map((reference) => {
+      const parsed = parseReference(reference);
+      const match = packages.find((candidate) => referenceMatches(parsed, candidate));
+      return match === undefined ? reference : packageIdentity(match);
+    });
+    closure.set(key, {
+      name: entry.name,
       source: entry.source,
       checksum: entry.checksum,
-      dependencies: entry.dependencies
-        .map((reference) => identity(resolve(reference)[0] ?? { name: reference }))
-        .sort(),
+      dependencies: dependencies.sort(),
     });
-    pending.push(...entry.dependencies.flatMap(resolve));
+    for (const reference of entry.dependencies) {
+      const parsed = parseReference(reference);
+      pending.push(...packages.filter((candidate) => referenceMatches(parsed, candidate)));
+    }
   }
   return closure;
 }
@@ -107,8 +123,10 @@ export function semanticWorkerChanges(manifestSourceRevision, releaseSourceRevis
   // The worker plus every workspace crate it can pull in.
   const crates = new Set([semanticWorkerCrate]);
   for (const closure of [closureBefore, closureAfter]) {
-    for (const [key, entry] of closure) {
-      if (entry.source === undefined && fs.existsSync(`${cwd}/crates/${key}`)) crates.add(key);
+    for (const entry of closure.values()) {
+      if (entry.source === undefined && fs.existsSync(`${cwd}/crates/${entry.name}`)) {
+        crates.add(entry.name);
+      }
     }
   }
   const pathspecs = [

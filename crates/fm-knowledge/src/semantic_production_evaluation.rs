@@ -1653,8 +1653,14 @@ pub fn release_candidate_fingerprint() -> String {
             "scripts/smoke-semantic-production-bundle.mjs",
             include_bytes!("../../../scripts/smoke-semantic-production-bundle.mjs"),
         ),
-        ("Cargo.lock", include_bytes!("../../../Cargo.lock")),
+        (
+            "semantic_worker_lock.rs",
+            include_bytes!("semantic_worker_lock.rs"),
+        ),
     ];
+    // Only the worker's part of the lock file counts: other lock changes do not alter the worker.
+    let worker_lock =
+        crate::semantic_worker_lock::worker_lock_closure(include_str!("../../../Cargo.lock"));
     let mut hasher = Sha256::new();
     hasher.update(b"semantic-production-candidate/1");
     for (name, source) in SOURCES {
@@ -1663,6 +1669,9 @@ pub fn release_candidate_fingerprint() -> String {
         hasher.update(source.len().to_le_bytes());
         hasher.update(source);
     }
+    hasher.update(b"Cargo.lock:fm-semantic-worker");
+    hasher.update(worker_lock.len().to_le_bytes());
+    hasher.update(worker_lock.as_bytes());
     format!("sha256:{}", hexadecimal(&hasher.finalize()))
 }
 
