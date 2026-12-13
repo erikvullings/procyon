@@ -206,17 +206,36 @@ export const PhotoAnnotationView: FactoryComponent<PhotoAnnotationViewAttrs> = (
               },
             ],
           }
-        : state.phase === 'finished'
+        : state.phase === 'confirm'
           ? {
               buttons: [
                 {
-                  label: t('photoAnnotation', 'done'),
-                  className: 'photo-annotation__done',
+                  label: t('button', 'cancel'),
+                  className: 'photo-annotation__cancel-start',
                   onclick: () => attrs.onClose(),
                 },
+                ...(state.estimate === undefined
+                  ? []
+                  : [
+                      {
+                        label: t('photoAnnotation', 'start'),
+                        className: 'photo-annotation__start',
+                        onclick: () => attrs.onConfirm(),
+                      },
+                    ]),
               ],
             }
-          : {}),
+          : state.phase === 'finished'
+            ? {
+                buttons: [
+                  {
+                    label: t('photoAnnotation', 'done'),
+                    className: 'photo-annotation__done',
+                    onclick: () => attrs.onClose(),
+                  },
+                ],
+              }
+            : {}),
       content: m('section.photo-annotation', { 'aria-label': title }, [
         state.root === undefined
           ? undefined
@@ -232,18 +251,7 @@ export const PhotoAnnotationView: FactoryComponent<PhotoAnnotationViewAttrs> = (
         state.phase === 'confirm' || state.phase === 'estimating'
           ? captionsOption(state, attrs.onToggleCaptions)
           : undefined,
-        state.phase === 'confirm'
-          ? m('div', [
-              estimateBlock(state),
-              state.estimate === undefined
-                ? undefined
-                : m(
-                    'button.photo-annotation__start',
-                    { type: 'button', onclick: () => attrs.onConfirm() },
-                    t('photoAnnotation', 'start'),
-                  ),
-            ])
-          : undefined,
+        state.phase === 'confirm' ? m('div', [estimateBlock(state)]) : undefined,
         state.phase === 'running' || state.phase === 'finished' ? progressBlock(state) : undefined,
         state.phase === 'finished' && state.progress?.status === 'cancelled'
           ? m('p', t('photoAnnotation', 'cancelled'))

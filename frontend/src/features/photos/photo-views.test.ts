@@ -50,6 +50,35 @@ describe('photo annotation view', () => {
     expect(onConfirm).toHaveBeenCalledOnce();
   });
 
+  it('puts Cancel and Start in the modal footer once the estimate is ready', async () => {
+    const client = new MockFileManagerClient({ latencyMs: 0 });
+    const estimate = await client.estimatePhotoJob(
+      { providerId: 'mock', uri: 'mock:///p' },
+      { captions: false },
+    );
+    const onConfirm = vi.fn();
+    const onClose = vi.fn();
+    mount(() =>
+      m(PhotoAnnotationView, {
+        state: { ...INITIAL_PHOTO_ANNOTATION_STATE, phase: 'confirm', estimate, visible: true },
+        onConfirm,
+        onToggleCaptions: vi.fn(),
+        onCancel: vi.fn(),
+        onClose,
+      }),
+    );
+    const start = document.body.querySelector<HTMLButtonElement>('.photo-annotation__start');
+    const cancel = document.body.querySelector<HTMLButtonElement>(
+      '.photo-annotation__cancel-start',
+    );
+    expect(start?.textContent).toBe('Start annotating');
+    expect(cancel?.textContent).toBe('Cancel');
+    start?.click();
+    expect(onConfirm).toHaveBeenCalledOnce();
+    cancel?.click();
+    expect(onClose).toHaveBeenCalledOnce();
+  });
+
   it('closes a finished job with an explicit done button', () => {
     const onClose = vi.fn();
     mount(() =>
