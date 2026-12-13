@@ -103,9 +103,11 @@ function PhotoRecordStrip(record: PhotoRecord): m.Children {
   const description = record.description?.value;
   const tags = record.tags.map((tag) => labelName(tag.value));
   if (description === undefined && tags.length === 0) return undefined;
+  // The full caption and tags, shown by the browser's tooltip when the line is cut short.
+  const full = [description, tags.join(' · ')].filter((part) => part !== undefined && part !== '');
   return m(
     '.fm-pane-status.fm-photo-record.fm-photo-record--strip',
-    { 'aria-label': t('photoAnnotation', 'recordTitle') },
+    { 'aria-label': t('photoAnnotation', 'recordTitle'), title: full.join('\n') },
     [
       description === undefined ? undefined : m('span.fm-photo-record__description', description),
       tags.length === 0 ? undefined : m('span.fm-photo-record__tags', tags.join(' · ')),

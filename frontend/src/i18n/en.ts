@@ -889,6 +889,7 @@ export const en = {
     zoomPercent: 'Zoom percentage',
     galleryPrevious: 'Previous item (K)',
     galleryNext: 'Next item (J)',
+    galleryThumbnails: 'Show or hide thumbnails',
     galleryStrip: 'Thumbnails',
     galleryMore: '{count} more',
     galleryBackdrop: 'Toggle light backdrop (B)',

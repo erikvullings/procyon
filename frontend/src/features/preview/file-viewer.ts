@@ -1822,6 +1822,9 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
   /** Source of the image detected as dark-and-transparent, and the person's own backdrop choice. */
   let darkImageSource: string | undefined;
   let backdropChoice: { readonly source: string; readonly light: boolean } | undefined;
+  /** The person's thumbnail choice; undefined means the default: shown, but hidden in the lightbox. */
+  let thumbnailsChoice: boolean | undefined;
+  const thumbnailsShown = (): boolean => thumbnailsChoice ?? !lightboxOpen;
 
   function onImageLoad(image: HTMLImageElement, source: string): void {
     const dark = imageNeedsLightBackdrop(image);
@@ -2044,6 +2047,21 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                         onclick: attrs.gallery.onNext,
                       },
                       '›',
+                    ),
+                  ),
+                  tooltip(
+                    t('viewer', 'galleryThumbnails'),
+                    m(
+                      'button.fm-file-viewer-thumbnails-toggle',
+                      {
+                        type: 'button',
+                        'aria-label': t('viewer', 'galleryThumbnails'),
+                        'aria-pressed': thumbnailsShown() ? 'true' : 'false',
+                        onclick: () => {
+                          thumbnailsChoice = !thumbnailsShown();
+                        },
+                      },
+                      '▦',
                     ),
                   ),
                   imageSource === undefined
@@ -2591,7 +2609,19 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                 ],
               )
             : undefined,
-          attrs.gallery?.strip === undefined || attrs.gallery.strip.length === 0
+          lightboxOpen &&
+          state.status === 'ready' &&
+          attrs.photoClient !== undefined &&
+          state.content.kind === 'image'
+            ? m(PhotoRecordSection, {
+                client: attrs.photoClient,
+                location: state.entry.location,
+                compact: true,
+              })
+            : undefined,
+          attrs.gallery?.strip === undefined ||
+          attrs.gallery.strip.length === 0 ||
+          !thumbnailsShown()
             ? undefined
             : m(
                 '.fm-file-viewer-strip',
@@ -2622,7 +2652,9 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                   ...moreIndicator('after', attrs.gallery.stripAfter),
                 ],
               ),
-          // The photo's labels and description sit in the viewer's status bar, like the panes'.
+          // The photo's labels and description: a status bar, or in the lightbox a subtitle under the
+          // picture (above the thumbnails).
+          !lightboxOpen &&
           state.status === 'ready' &&
           attrs.photoClient !== undefined &&
           state.content.kind === 'image'

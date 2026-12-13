@@ -2137,3 +2137,45 @@ textarea.fm-sqlite-sql.browser-default {
   font-variant-numeric: tabular-nums;
   opacity: 0.8;
 }
+
+/* The lightbox's title sits clear of the window's own buttons (macOS draws them top left). */
+.fm-file-viewer-lightbox > .fm-file-viewer-header {
+  padding-left: 5.5rem;
+}
+
+/*
+ * The photo's caption as a subtitle under the picture: wrapped, on no background, and outlined so it
+ * reads over both the black and the white backdrop.
+ */
+.fm-file-viewer-lightbox .fm-photo-record--strip {
+  display: block;
+  height: auto;
+  min-height: 0;
+  padding: 0.4rem 1rem;
+  border-top: 0;
+  background: transparent;
+  color: rgb(255 255 255);
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: center;
+  white-space: normal;
+  overflow: visible;
+  text-shadow:
+    0 0 2px rgb(0 0 0),
+    0 0 4px rgb(0 0 0),
+    0 1px 2px rgb(0 0 0);
+}
+
+.fm-file-viewer-lightbox .fm-photo-record--strip > * {
+  display: block;
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+}
+
+.fm-file-viewer-lightbox .fm-photo-record__tags {
+  margin-left: 0;
+  margin-top: 0.2rem;
+  opacity: 0.9;
+}

@@ -6906,9 +6906,29 @@ button.fm-activity-count {
   text-overflow: ellipsis;
 }
 
+/* One line in the status bar: the description shrinks and ends in an ellipsis; the tags keep
+   their own width and are cut only when nothing else is left. The full text is in the title. */
+.fm-photo-record--strip {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.fm-photo-record__description {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .fm-photo-record__tags {
+  flex: 0 1 auto;
+  min-width: 0;
   margin-left: 0.5rem;
   opacity: 0.7;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .fm-pane-view-remembered {

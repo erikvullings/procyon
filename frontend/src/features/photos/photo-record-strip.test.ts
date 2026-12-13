@@ -1,5 +1,5 @@
 import m from 'mithril';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MockFileManagerClient } from '../../api/client/mock-file-manager-client';
 import { PhotoRecordSection } from './photo-record-view';
 
@@ -30,6 +30,31 @@ describe('PhotoRecordSection compact', () => {
     await waitForText(root, 'Two people on a beach');
     expect(root.querySelector('.fm-photo-record--strip')?.textContent).toContain('beach');
     expect(root.querySelector('.fm-photo-record__origin')).toBeNull();
+  });
+});
+
+describe('PhotoRecordSection follows the photo', () => {
+  it('asks for the caption of each photo the viewer moves to', async () => {
+    const client = new MockFileManagerClient({ latencyMs: 0 });
+    const fetched = vi.spyOn(client, 'getPhotoRecord');
+    const root = document.createElement('div');
+    document.body.appendChild(root);
+    roots.push(root);
+    let uri = 'mock:///photos/a.jpg';
+    m.mount(root, {
+      view: () =>
+        m(PhotoRecordSection, {
+          client,
+          compact: true,
+          location: { providerId: 'mock', uri },
+        }),
+    });
+    await waitForText(root, 'Two people on a beach');
+    uri = 'mock:///photos/b.jpg';
+    m.redraw();
+    await vi.waitFor(() =>
+      expect(fetched).toHaveBeenLastCalledWith({ providerId: 'mock', uri: 'mock:///photos/b.jpg' }),
+    );
   });
 });
 

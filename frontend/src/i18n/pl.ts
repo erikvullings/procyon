@@ -897,6 +897,7 @@ export const pl = {
     zoomPercent: 'Procent powiększenia',
     galleryPrevious: 'Poprzedni element (K)',
     galleryNext: 'Następny element (J)',
+    galleryThumbnails: 'Pokaż lub ukryj miniatury',
     galleryStrip: 'Miniatury',
     galleryMore: 'jeszcze {count}',
     galleryBackdrop: 'Przełącz jasne tło (B)',

@@ -900,6 +900,7 @@ export const nl = {
     zoomPercent: 'Zoompercentage',
     galleryPrevious: 'Vorig item (K)',
     galleryNext: 'Volgend item (J)',
+    galleryThumbnails: 'Miniaturen tonen of verbergen',
     galleryStrip: 'Miniaturen',
     galleryMore: '{count} meer',
     galleryBackdrop: 'Lichte achtergrond wisselen (B)',

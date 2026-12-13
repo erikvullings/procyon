@@ -908,6 +908,7 @@ export const de = {
     zoomPercent: 'Zoomstufe',
     galleryPrevious: 'Vorheriges Element (K)',
     galleryNext: 'Nächstes Element (J)',
+    galleryThumbnails: 'Vorschaubilder ein- oder ausblenden',
     galleryStrip: 'Miniaturansichten',
     galleryMore: '{count} weitere',
     galleryBackdrop: 'Helle Hintergrundfarbe umschalten (B)',

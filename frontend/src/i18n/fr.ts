@@ -904,6 +904,7 @@ export const fr = {
     zoomPercent: 'Pourcentage de zoom',
     galleryPrevious: 'Élément précédent (K)',
     galleryNext: 'Élément suivant (J)',
+    galleryThumbnails: 'Afficher ou masquer les miniatures',
     galleryStrip: 'Miniatures',
     galleryMore: '{count} de plus',
     galleryBackdrop: 'Basculer le fond clair (B)',

@@ -901,6 +901,7 @@ export const pt = {
     zoomPercent: 'Percentagem de zoom',
     galleryPrevious: 'Item anterior (K)',
     galleryNext: 'Item seguinte (J)',
+    galleryThumbnails: 'Mostrar ou ocultar miniaturas',
     galleryStrip: 'Miniaturas',
     galleryMore: 'mais {count}',
     galleryBackdrop: 'Alternar fundo claro (B)',
