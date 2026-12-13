@@ -4280,6 +4280,9 @@ export const es = {
       'El modelo de chat funciona en un servidor remoto que aún no puede recibir fotos. Permita ese punto de acceso en Ajustes (IA) o elija un modelo local.',
     needsVisionHint:
       'Las descripciones necesitan un modelo que pueda leer imágenes (un modelo de visión en el rol de chat).',
+    captionsDone: '{done} de {total} descripciones hechas',
+    openModal: 'Abrir',
+    dismissJob: 'Descartar',
     captionsPending: 'Faltan {count} descripciones',
     photos: 'Fotos',
     photosHint: 'Buscar fotos por lo que muestran',

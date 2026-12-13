@@ -4284,6 +4284,9 @@ export const pt = {
       'O modelo de chat funciona num servidor remoto que ainda não pode receber fotos. Permita esse ponto de acesso nas Definições (IA) ou escolha um modelo local.',
     needsVisionHint:
       'As descrições precisam de um modelo que leia imagens (um modelo de visão no papel de chat).',
+    captionsDone: '{done} de {total} descrições feitas',
+    openModal: 'Abrir',
+    dismissJob: 'Descartar',
     captionsPending: 'Faltam {count} legendas',
     photos: 'Fotos',
     photosHint: 'Pesquisar fotos pelo que mostram',

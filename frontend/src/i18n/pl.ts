@@ -4251,6 +4251,9 @@ export const pl = {
       'Model czatu działa na zdalnym serwerze, który nie może jeszcze otrzymywać zdjęć. Zezwól na ten punkt końcowy w Ustawieniach (AI) lub wybierz model lokalny.',
     needsVisionHint:
       'Opisy wymagają modelu, który potrafi czytać obrazy (model wizyjny w roli czatu).',
+    captionsDone: '{done} z {total} opisów gotowe',
+    openModal: 'Otwórz',
+    dismissJob: 'Odrzuć',
     captionsPending: 'Pozostało {count} opisów',
     photos: 'Zdjęcia',
     photosHint: 'Szukaj zdjęć według tego, co przedstawiają',

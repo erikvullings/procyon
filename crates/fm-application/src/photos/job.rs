@@ -189,6 +189,8 @@ pub struct PhotoJobProgress {
     pub estimated_remaining: Option<Duration>,
     /// Photos still waiting for a deferred stage (captions), most important first.
     pub deferred_pending: u64,
+    /// Photos the deferred phase set out to process in this run.
+    pub deferred_total: u64,
 }
 
 /// Speed and time left from counts: `processed` photos took `elapsed`, `pending` remain.
@@ -238,6 +240,8 @@ pub(crate) struct PhotoJobState {
     deferred: Vec<DeferredPhoto>,
     /// Photos the deferred phase has not finished (0 outside the phase).
     deferred_remaining: u64,
+    /// Photos the deferred phase set out to process in this run.
+    deferred_total: u64,
     /// Ids of the deferred stages, for the speed and time left of the phase.
     deferred_stages: Vec<String>,
     /// Mean time of a deferred stage from earlier jobs, used until this job has its own.
@@ -262,6 +266,7 @@ impl PhotoJobState {
             failed_locations: HashSet::new(),
             deferred: Vec::new(),
             deferred_remaining: 0,
+            deferred_total: 0,
             deferred_stages: Vec::new(),
             deferred_mean_hint: None,
         }
@@ -340,6 +345,7 @@ impl PhotoJobState {
                 Some(Duration::ZERO)
             },
             deferred_pending: self.deferred_remaining,
+            deferred_total: self.deferred_total,
         }
     }
 }
@@ -1293,6 +1299,7 @@ async fn run_deferred(
     let total = queue.len() as u64;
     job.update(|state| {
         state.deferred_remaining = total;
+        state.deferred_total = total;
         state.deferred_stages = stages.iter().map(|stage| stage.id().to_owned()).collect();
         state.deferred_mean_hint = hint;
     });

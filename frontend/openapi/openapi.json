@@ -27208,13 +27208,20 @@
           "stageRuns",
           "stageTimings",
           "unavailableStages",
-          "captionsPending"
+          "captionsPending",
+          "captionsTotal"
         ],
         "properties": {
           "captionsPending": {
             "type": "integer",
             "format": "int64",
             "description": "Photos still waiting for their caption, favourites first (0 when captions are off).",
+            "minimum": 0
+          },
+          "captionsTotal": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Captions this run set out to make; with `captions_pending`, the caption progress.",
             "minimum": 0
           },
           "discovered": {

@@ -200,6 +200,7 @@ export class MockPhotosClient implements PhotosClient {
             : []),
         ],
         captionsPending: job.captions && !done ? MOCK_PHOTOS - processed : 0,
+        captionsTotal: job.captions ? MOCK_PHOTOS : 0,
       };
     });
   }

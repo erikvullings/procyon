@@ -92,15 +92,28 @@ function progressBlock(state: PhotoAnnotationState) {
   const { imported, generated } = importedAndGenerated(progress);
   const rate = progress.photosPerHour;
   const eta = formatDuration(progress.estimatedRemainingSeconds);
+  // While captions run, the bar measures them: the walk is finished and the captions are the work.
+  const captioning = progress.captionsTotal > 0;
+  const captionsDone = Math.max(progress.captionsTotal - progress.captionsPending, 0);
   return m('.photo-annotation__progress', [
-    m('progress', { max: Math.max(progress.discovered, 1), value: progress.processed }),
-    m(
-      'p',
-      t('photoAnnotation', 'progress', {
-        processed: progress.processed,
-        discovered: progress.discovered,
-      }),
-    ),
+    captioning
+      ? m('progress', { max: progress.captionsTotal, value: captionsDone })
+      : m('progress', { max: Math.max(progress.discovered, 1), value: progress.processed }),
+    captioning
+      ? m(
+          'p.photo-annotation__caption-progress',
+          t('photoAnnotation', 'captionsDone', {
+            done: captionsDone,
+            total: progress.captionsTotal,
+          }),
+        )
+      : m(
+          'p',
+          t('photoAnnotation', 'progress', {
+            processed: progress.processed,
+            discovered: progress.discovered,
+          }),
+        ),
     m('p.photo-annotation__counts', [
       m('span.photo-annotation__imported', t('photoAnnotation', 'imported', { count: imported })),
       ' · ',

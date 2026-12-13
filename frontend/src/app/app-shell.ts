@@ -3170,11 +3170,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         panels(shellState).checksumState.jobId !== undefined &&
         !isOverlayOpen(shellState, 'checksum');
       const checksumRunning = checksumInBackground && !panels(shellState).checksumState.isComplete;
+      // The photo annotation job (task 0425), while it runs or waits to be dismissed.
+      const photoJob = photoJobCards()[0];
       const activityCount =
         activeOperations.length +
         shellState.semanticJobs.size +
         (checksumInBackground ? 1 : 0) +
-        (duplicateInBackground ? 1 : 0);
+        (duplicateInBackground ? 1 : 0) +
+        (photoJob === undefined ? 0 : 1);
       const activityLabel =
         activityCount === 1
           ? t('shell', 'activitySingle')
@@ -3186,13 +3189,15 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         activeOperations.length > 0 ||
         runningSemanticJobs > 0 ||
         checksumRunning ||
-        duplicatesRunning;
+        duplicatesRunning ||
+        (photoJob !== undefined && !photoJob.finished);
       const activityKinds = [
         ...new Set([
           ...activeOperations.map((operation) => operationKindLabel(operation.kind)),
           ...(runningSemanticJobs > 0 ? [t('shell', 'indexingActivity')] : []),
           ...(checksumInBackground ? [t('checksums', 'activity')] : []),
           ...(duplicateInBackground ? [t('checksums', 'duplicatesActivity')] : []),
+          ...(photoJob === undefined ? [] : [t('photoAnnotation', 'title')]),
           ...(failedSemanticJobs.length > 0 ? [t('shell', 'indexingFailed')] : []),
         ]),
       ];
@@ -3993,6 +3998,40 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                             ],
                           ),
                         ),
+                        ...(photoJob === undefined
+                          ? []
+                          : [
+                              m('.fm-activity-row', { key: 'photo-annotation' }, [
+                                m(
+                                  'button.fm-activity-item',
+                                  {
+                                    type: 'button',
+                                    title: photoJob.title,
+                                    onclick: () => {
+                                      setOverlay(shellState, 'activity', false);
+                                      photoJob.onOpen();
+                                    },
+                                  },
+                                  [
+                                    m('span', photoJob.title),
+                                    m('span', photoJob.detail),
+                                    m('span.fm-activity-target', t('photoAnnotation', 'openModal')),
+                                  ],
+                                ),
+                                photoJob.finished && photoJob.onDismiss !== undefined
+                                  ? m(
+                                      'button.fm-activity-dismiss',
+                                      {
+                                        type: 'button',
+                                        title: t('photoAnnotation', 'dismissJob'),
+                                        'aria-label': t('photoAnnotation', 'dismissJob'),
+                                        onclick: () => photoJob.onDismiss?.(),
+                                      },
+                                      trashIcon({ size: 16 }),
+                                    )
+                                  : undefined,
+                              ]),
+                            ]),
                         ...(duplicateInBackground
                           ? [
                               m(
@@ -4055,7 +4094,6 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                             'button.fm-activity-item',
                             {
                               type: 'button',
-                              key: failed ? undefined : job.jobId,
                               onclick: () => {
                                 setOverlay(shellState, 'activity', false);
                                 if (failed) {
@@ -4087,31 +4125,29 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                           );
                           // A finished-with-errors warning can be cleared right here, without
                           // opening Semantic settings.
-                          return failed
-                            ? m('.fm-activity-row', { key: job.jobId }, [
-                                item,
-                                m(
-                                  'button.fm-activity-dismiss',
-                                  {
-                                    type: 'button',
-                                    title: t('shell', 'dismissIndexingWarning'),
-                                    'aria-label': t('shell', 'dismissIndexingWarning'),
-                                    onclick: () => {
-                                      shellState.semanticJobs.delete(job.jobId);
-                                      acknowledgedJobs.acknowledge(job.jobId);
-                                      if (
-                                        shellState.semanticJobs.size === 0 &&
-                                        summariseActiveOperations(panels(shellState).operations) ===
-                                          undefined
-                                      ) {
-                                        setOverlay(shellState, 'activity', false);
-                                      }
-                                    },
-                                  },
-                                  trashIcon({ size: 16 }),
-                                ),
-                              ])
-                            : item;
+                          return m('.fm-activity-row', { key: job.jobId }, [
+                            item,
+                            m(
+                              'button.fm-activity-dismiss',
+                              {
+                                type: 'button',
+                                title: t('shell', 'dismissIndexingWarning'),
+                                'aria-label': t('shell', 'dismissIndexingWarning'),
+                                onclick: () => {
+                                  shellState.semanticJobs.delete(job.jobId);
+                                  acknowledgedJobs.acknowledge(job.jobId);
+                                  if (
+                                    shellState.semanticJobs.size === 0 &&
+                                    summariseActiveOperations(panels(shellState).operations) ===
+                                      undefined
+                                  ) {
+                                    setOverlay(shellState, 'activity', false);
+                                  }
+                                },
+                              },
+                              trashIcon({ size: 16 }),
+                            ),
+                          ]);
                         }),
                       ],
                     )

@@ -4277,6 +4277,9 @@ export const nl = {
       "Het chatmodel draait op een externe server die nog geen foto's mag ontvangen. Sta dat eindpunt toe in Instellingen (AI) of kies een lokaal model.",
     needsVisionHint:
       'Beschrijvingen vereisen een model dat afbeeldingen kan lezen (een visueel model in de chatrol).',
+    captionsDone: '{done} van {total} beschrijvingen klaar',
+    openModal: 'Openen',
+    dismissJob: 'Verwijderen',
     captionsPending: 'Nog {count} bijschriften te doen',
     photos: "Foto's",
     photosHint: "Zoek foto's op wat ze tonen",

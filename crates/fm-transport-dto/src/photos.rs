@@ -173,6 +173,8 @@ pub struct PhotoJobProgressDto {
     pub estimated_remaining_seconds: Option<u64>,
     /// Photos still waiting for their caption, favourites first (0 when captions are off).
     pub captions_pending: u64,
+    /// Captions this run set out to make; with `captions_pending`, the caption progress.
+    pub captions_total: u64,
 }
 
 /// A photo or folder that failed.

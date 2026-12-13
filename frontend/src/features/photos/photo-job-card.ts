@@ -41,6 +41,11 @@ export function photoJobCard(
     detail = state.error ?? t('photoAnnotation', 'starting');
   } else if (finished && progress.status === 'cancelled') {
     detail = t('photoAnnotation', 'cancelled');
+  } else if (progress.captionsTotal > 0) {
+    detail = t('photoAnnotation', 'captionsDone', {
+      done: Math.max(progress.captionsTotal - progress.captionsPending, 0),
+      total: progress.captionsTotal,
+    });
   } else {
     detail = t('photoAnnotation', 'progress', {
       processed: progress.processed,

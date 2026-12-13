@@ -4313,6 +4313,9 @@ export const fr = {
       'Le modèle de conversation tourne sur un serveur distant qui ne peut pas encore recevoir de photos. Autorisez ce point d’accès dans les réglages (IA) ou choisissez un modèle local.',
     needsVisionHint:
       'Les descriptions nécessitent un modèle capable de lire les images (un modèle visuel dans le rôle de chat).',
+    captionsDone: '{done} sur {total} descriptions faites',
+    openModal: 'Ouvrir',
+    dismissJob: 'Ignorer',
     captionsPending: 'Encore {count} légendes à produire',
     photos: 'Photos',
     photosHint: 'Chercher des photos selon leur contenu',

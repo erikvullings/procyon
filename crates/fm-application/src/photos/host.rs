@@ -484,6 +484,7 @@ fn progress_dto(job_id: Uuid, progress: PhotoJobProgress) -> PhotoJobProgressDto
         photos_per_hour: progress.photos_per_hour,
         estimated_remaining_seconds: progress.estimated_remaining.map(seconds),
         captions_pending: progress.deferred_pending,
+        captions_total: progress.deferred_total,
     }
 }
 
