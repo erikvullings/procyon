@@ -2155,9 +2155,12 @@ textarea.fm-sqlite-sql.browser-default {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  min-height: calc(var(--fm-caption-scale, 1) * var(--fm-caption-base) * 1.35 * 3 + 0.8rem);
+  /* Exactly three lines plus padding: the caption can fill it but never change the picture's size. */
+  height: calc(var(--fm-caption-scale, 1) * var(--fm-caption-base) * 1.35 * 3 + 0.8rem);
   padding: 0.4rem 1rem;
+  overflow: hidden;
   font-size: calc(var(--fm-caption-scale, 1) * var(--fm-caption-base));
+  line-height: 1.35;
 }
 
 .fm-file-viewer-lightbox .fm-photo-record--strip {

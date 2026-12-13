@@ -2712,6 +2712,8 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                   client: attrs.photoClient,
                   location: state.entry.location,
                   compact: true,
+                  // The caption alone: tags make it harder to read under the picture.
+                  withTags: false,
                 }),
               )
             : undefined,

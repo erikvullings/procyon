@@ -100,9 +100,9 @@ export const PhotoRecordView: FactoryComponent<PhotoRecordViewAttrs> = () => ({
 });
 
 /** The viewer's status bar for a photo: description, then tags on one line (task 0425). */
-function PhotoRecordStrip(record: PhotoRecord): m.Children {
+function PhotoRecordStrip(record: PhotoRecord, withTags: boolean): m.Children {
   const description = record.description?.value;
-  const tags = record.tags.map((tag) => labelName(tag.value));
+  const tags = withTags ? record.tags.map((tag) => labelName(tag.value)) : [];
   if (description === undefined && tags.length === 0) return undefined;
   // The full caption and tags, in the app's tooltip when the line is cut short.
   const full = [description, tags.join(' · ')].filter((part) => part !== undefined && part !== '');
@@ -123,6 +123,8 @@ function PhotoRecordStrip(record: PhotoRecord): m.Children {
 export interface PhotoRecordSectionAttrs {
   /** A one-line summary under the photo, instead of the full section in the info panel. */
   readonly compact?: boolean;
+  /** Whether the one-line summary lists the tags after the caption. Defaults to true. */
+  readonly withTags?: boolean;
   readonly client: Pick<PhotosClient, 'getPhotoRecord'> &
     Partial<Pick<PhotosClient, 'resetReusedPhotoCaptions'>>;
   readonly location: Location;
@@ -168,7 +170,7 @@ export const PhotoRecordSection: FactoryComponent<PhotoRecordSectionAttrs> = (in
     },
     view: ({ attrs }) => {
       if (record === undefined) return undefined;
-      if (attrs.compact === true) return PhotoRecordStrip(record);
+      if (attrs.compact === true) return PhotoRecordStrip(record, attrs.withTags !== false);
       const reset = attrs.client.resetReusedPhotoCaptions?.bind(attrs.client);
       return m(PhotoRecordView, {
         record,
