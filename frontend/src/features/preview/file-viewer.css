@@ -2160,10 +2160,6 @@ textarea.fm-sqlite-sql.browser-default {
   font-size: calc(var(--fm-caption-scale, 1) * var(--fm-caption-base));
 }
 
-.fm-file-viewer-caption > * {
-  width: 100%;
-}
-
 .fm-file-viewer-lightbox .fm-photo-record--strip {
   display: block;
   height: auto;

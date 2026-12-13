@@ -116,7 +116,7 @@ function PhotoRecordStrip(record: PhotoRecord): m.Children {
         tags.length === 0 ? undefined : m('span.fm-photo-record__tags', tags.join(' · ')),
       ],
     ),
-    { style: { display: 'block', minWidth: '0' } },
+    { style: { display: 'block', minWidth: '0', width: '100%' } },
   );
 }
 
