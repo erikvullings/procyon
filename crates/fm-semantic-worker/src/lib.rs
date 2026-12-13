@@ -49,6 +49,8 @@ pub mod ingestion;
 mod kmeans;
 pub mod knowledge_ipc;
 pub mod knowledge_retrieval;
+#[cfg(any(feature = "faces-onnx", feature = "semantic-runtime"))]
+mod onnx_environment;
 #[cfg(feature = "experimental-pdf-render")]
 mod pdf_render_child;
 #[cfg(feature = "experimental-large-pdf")]

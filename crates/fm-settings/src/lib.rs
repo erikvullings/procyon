@@ -727,6 +727,53 @@ impl PictureInfoSettings {
     }
 }
 
+/// Lightbox preferences, kept for every folder: whether the caption and thumbnails show, the
+/// caption size and the slideshow pace.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LightboxSettings {
+    /// Whether the photo's caption shows under the picture.
+    pub captions_visible: bool,
+    /// Caption size as a percentage of the default (100 is the default).
+    pub caption_scale_percent: u32,
+    /// Whether the thumbnail strip shows in the lightbox.
+    pub thumbnails_visible: bool,
+    /// Slideshow time per photo, in milliseconds.
+    pub slideshow_interval_ms: u32,
+}
+
+/// Smallest caption size, as a percentage of the default.
+pub const MIN_CAPTION_SCALE_PERCENT: u32 = 60;
+/// Largest caption size, as a percentage of the default.
+pub const MAX_CAPTION_SCALE_PERCENT: u32 = 300;
+/// Fastest slideshow pace, in milliseconds per photo.
+pub const MIN_SLIDESHOW_INTERVAL_MS: u32 = 500;
+/// Slowest slideshow pace, in milliseconds per photo.
+pub const MAX_SLIDESHOW_INTERVAL_MS: u32 = 60_000;
+
+impl Default for LightboxSettings {
+    fn default() -> Self {
+        Self {
+            captions_visible: true,
+            caption_scale_percent: 100,
+            thumbnails_visible: false,
+            slideshow_interval_ms: 4_500,
+        }
+    }
+}
+
+impl LightboxSettings {
+    /// Clamps the caption size and the slideshow pace to their ranges.
+    fn sanitize(&mut self) {
+        self.caption_scale_percent = self
+            .caption_scale_percent
+            .clamp(MIN_CAPTION_SCALE_PERCENT, MAX_CAPTION_SCALE_PERCENT);
+        self.slideshow_interval_ms = self
+            .slideshow_interval_ms
+            .clamp(MIN_SLIDESHOW_INTERVAL_MS, MAX_SLIDESHOW_INTERVAL_MS);
+    }
+}
+
 /// Most extensions kept for the document hub.
 const MAX_HUB_EXTENSIONS: usize = 64;
 /// Longest extension kept for the document hub, in bytes.
@@ -1085,6 +1132,8 @@ pub struct Settings {
     pub show_function_keys: bool,
     /// Picture captions under grid tiles and hover tooltips (task 0347).
     pub picture_info: PictureInfoSettings,
+    /// The lightbox (photo list view): captions, thumbnails and the slideshow pace.
+    pub lightbox: LightboxSettings,
     /// The document hub virtual folder (task 0357).
     pub document_hub: DocumentHubSettings,
     /// MCP servers whose tools the agent may use (task 0370).
@@ -1203,6 +1252,7 @@ impl Default for Settings {
             terminal_hide_function_keys: true,
             show_function_keys: true,
             picture_info: PictureInfoSettings::default(),
+            lightbox: LightboxSettings::default(),
             mcp_servers: Vec::new(),
             document_hub: DocumentHubSettings::default(),
             photo_tags: PhotoTagSettings::default(),
@@ -1296,6 +1346,7 @@ impl SettingsStore {
                 sanitize_file_templates(&mut settings.file_templates);
                 sanitize_template_folder(&mut settings.template_folder);
                 settings.picture_info.sanitize();
+                settings.lightbox.sanitize();
                 mcp::sanitize_mcp_servers(&mut settings.mcp_servers);
                 settings.agent_permissions.sanitize();
                 settings.document_hub.sanitize();
@@ -1356,6 +1407,7 @@ impl SettingsStore {
         sanitize_file_templates(&mut current.file_templates);
         sanitize_template_folder(&mut current.template_folder);
         current.picture_info.sanitize();
+        current.lightbox.sanitize();
         mcp::sanitize_mcp_servers(&mut current.mcp_servers);
         current.agent_permissions.sanitize();
         current.document_hub.sanitize();
@@ -1710,6 +1762,18 @@ mod tests {
     use tempfile::tempdir;
 
     use super::*;
+
+    #[test]
+    fn lightbox_settings_clamp_caption_size_and_slideshow_pace() {
+        let mut lightbox = LightboxSettings {
+            caption_scale_percent: 10_000,
+            slideshow_interval_ms: 1,
+            ..LightboxSettings::default()
+        };
+        lightbox.sanitize();
+        assert_eq!(lightbox.caption_scale_percent, MAX_CAPTION_SCALE_PERCENT);
+        assert_eq!(lightbox.slideshow_interval_ms, MIN_SLIDESHOW_INTERVAL_MS);
+    }
 
     #[test]
     fn default_settings_show_the_extension_column() {

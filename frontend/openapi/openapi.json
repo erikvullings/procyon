@@ -23436,6 +23436,38 @@
           "pl"
         ]
       },
+      "LightboxSettingsDto": {
+        "type": "object",
+        "description": "Lightbox preferences (see `fm_settings::LightboxSettings`).",
+        "required": [
+          "captionsVisible",
+          "captionScalePercent",
+          "thumbnailsVisible",
+          "slideshowIntervalMs"
+        ],
+        "properties": {
+          "captionScalePercent": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Caption size as a percentage of the default.",
+            "minimum": 0
+          },
+          "captionsVisible": {
+            "type": "boolean",
+            "description": "Whether the photo's caption shows under the picture."
+          },
+          "slideshowIntervalMs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Slideshow time per photo, in milliseconds.",
+            "minimum": 0
+          },
+          "thumbnailsVisible": {
+            "type": "boolean",
+            "description": "Whether the thumbnail strip shows in the lightbox."
+          }
+        }
+      },
       "LinkDoctorPageDto": {
         "type": "object",
         "description": "A bounded page of a broken-link scan (`GET /api/v1/link-doctor-scans/{scanId}`).",
@@ -34900,6 +34932,10 @@
           "language": {
             "$ref": "#/components/schemas/LanguageDto",
             "description": "UI language."
+          },
+          "lightbox": {
+            "$ref": "#/components/schemas/LightboxSettingsDto",
+            "description": "The lightbox (photo list view) preferences."
           },
           "map": {
             "$ref": "#/components/schemas/MapSettingsDto",

@@ -18,6 +18,7 @@ import type {
   SortDescriptor,
   WorkspaceProjection,
 } from '../../models';
+import type { LightboxSettings } from '../../models/settings';
 import { type AppState, applyAppPatches, setQuickFilterDraftPatch } from '../../state';
 import {
   clearClipboard,
@@ -36,9 +37,10 @@ import { isParentEntry } from '../panes/parent-entry';
 import type { TabController } from '../panes/tab-controller';
 import { resolvePreviewKind } from '../preview/content-preview';
 import type { FileViewerController, FileViewerState } from '../preview/file-viewer-controller';
-import { changeCaptionScale, toggleCaptions } from '../preview/lightbox-caption';
+import { nextCaptionScalePercent } from '../preview/lightbox-caption';
 import {
-  changeSlideshowSpeed,
+  nextSlideshowPace,
+  setSlideshowPace,
   slideshowRunning,
   startSlideshow,
   stopSlideshow,
@@ -115,6 +117,10 @@ export interface GlobalKeydownContext {
   setArchiveCreateRequest(req: ArchiveCreateRequest | undefined): void;
   /** Flips the pane's open media viewer to the previous/next item of its folder (task 0311). */
   stepGallery(paneId: PaneId, delta: -1 | 1): boolean;
+  /** The lightbox preferences (captions, thumbnails, slideshow pace), shared by every folder. */
+  lightboxSettings(): LightboxSettings;
+  /** Saves a change to the lightbox preferences. */
+  updateLightboxSettings(update: (lightbox: LightboxSettings) => LightboxSettings): void;
   /** Closes the pane's open viewer tab; the folder cursor lands on the last viewed item. */
   closeViewer(paneId: PaneId): void;
   setCreateDirectoryOpen(open: boolean): void;
@@ -620,8 +626,20 @@ const ACTION_KEYDOWN_ROUTES = [
       const content = viewer.state.status === 'ready' ? viewer.state.content : undefined;
       if (content?.kind !== 'image') return false;
       event.preventDefault();
-      if (isToggle) toggleCaptions();
-      else changeCaptionScale(isLarger ? 'larger' : 'smaller');
+      if (isToggle) {
+        context.updateLightboxSettings((lightbox) => ({
+          ...lightbox,
+          captionsVisible: !lightbox.captionsVisible,
+        }));
+      } else {
+        context.updateLightboxSettings((lightbox) => ({
+          ...lightbox,
+          captionScalePercent: nextCaptionScalePercent(
+            lightbox.captionScalePercent,
+            isLarger ? 'larger' : 'smaller',
+          ),
+        }));
+      }
       context.redraw();
       return;
     },
@@ -644,9 +662,15 @@ const ACTION_KEYDOWN_ROUTES = [
       event.preventDefault();
       if (isToggle) {
         if (slideshowRunning()) stopSlideshow();
-        else startSlideshow(() => context.stepGallery(viewerPaneId, 1));
+        else {
+          const pace = context.lightboxSettings().slideshowIntervalMs;
+          startSlideshow(() => context.stepGallery(viewerPaneId, 1), pace);
+        }
       } else {
-        changeSlideshowSpeed(isFaster ? 'faster' : 'slower');
+        const pace = context.lightboxSettings().slideshowIntervalMs;
+        const next = nextSlideshowPace(pace, isFaster ? 'faster' : 'slower');
+        context.updateLightboxSettings((lightbox) => ({ ...lightbox, slideshowIntervalMs: next }));
+        setSlideshowPace(next);
       }
       context.redraw();
       return;

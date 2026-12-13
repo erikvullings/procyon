@@ -31,7 +31,11 @@ import type {
   WorkspaceProjection,
 } from '../../models';
 import type { TagSummary } from '../../models/file-tags';
-import { DEFAULT_AGENT_PERMISSIONS, type FilterPreset } from '../../models/settings';
+import {
+  DEFAULT_AGENT_PERMISSIONS,
+  type FilterPreset,
+  type LightboxSettings,
+} from '../../models/settings';
 import {
   type AppState,
   applyAppPatches,
@@ -237,6 +241,8 @@ export interface PaneContentState {
 
 export interface PaneContentContext {
   state(): PaneContentState;
+  /** Saves a change to the lightbox preferences, which apply to every folder. */
+  updateLightboxSettings(update: (lightbox: LightboxSettings) => LightboxSettings): void;
 
   switchGitBranch(paneId: PaneId, location: Location, branch: string): Promise<void>;
   syncGit(paneId: PaneId, location: Location, direction: GitSyncDirection): Promise<void>;
@@ -1586,6 +1592,10 @@ export function createPaneContentBuilder(
                             mapClient: client,
                             photoClient: client,
                             onOpenPhoto: (location) => context.openPhoto(paneId, location),
+                            ...(currentSettings === undefined
+                              ? {}
+                              : { lightbox: currentSettings.lightbox }),
+                            onLightbox: (update) => context.updateLightboxSettings(update),
                             windowHost: client.windowHost,
                             ...(videoPosterDataUri === undefined ? {} : { videoPosterDataUri }),
                             quickLookAvailable,

@@ -16,6 +16,7 @@ import {
   AGENT_PERMISSION_MODES,
   DEFAULT_AGENT_PERMISSIONS,
   DEFAULT_DOCUMENT_HUB_SETTINGS,
+  DEFAULT_LIGHTBOX_SETTINGS,
   DEFAULT_PHOTO_TAG_SETTINGS,
   DEFAULT_PICTURE_INFO_SETTINGS,
   DEFAULT_QUICK_FILTER_MATCH_MODE,
@@ -91,6 +92,7 @@ export function settingsFromDto(settings: SettingsDto): Settings {
     mcpServers: (settings.mcpServers ?? []).map(mcpServerFromDto),
     agentPermissions: agentPermissionsFromDto(settings.agentPermissions),
     pictureInfo: settings.pictureInfo ?? DEFAULT_PICTURE_INFO_SETTINGS,
+    lightbox: { ...DEFAULT_LIGHTBOX_SETTINGS, ...settings.lightbox },
     documentHub: { ...DEFAULT_DOCUMENT_HUB_SETTINGS, ...settings.documentHub },
     photoTags: {
       labels: (settings.photoTags?.labels ?? []).map((label) => ({ ...label })),
@@ -335,6 +337,7 @@ export function settingsToDto(settings: Settings): SettingsDto {
       captionFields: [...settings.pictureInfo.captionFields],
       tooltipFields: [...settings.pictureInfo.tooltipFields],
     },
+    lightbox: { ...settings.lightbox },
     documentHub: {
       ...settings.documentHub,
       extensions: [...settings.documentHub.extensions],

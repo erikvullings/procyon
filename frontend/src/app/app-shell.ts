@@ -201,7 +201,11 @@ import type {
   WorkspaceProjection,
 } from '../models';
 import { CHECKSUM_ALGORITHMS } from '../models';
-import { DEFAULT_DOCUMENT_HUB_SETTINGS } from '../models/settings';
+import {
+  DEFAULT_DOCUMENT_HUB_SETTINGS,
+  DEFAULT_LIGHTBOX_SETTINGS,
+  type LightboxSettings,
+} from '../models/settings';
 import { splitToolbarLayout, visibleSidebarEntries } from '../models/toolbar-layout';
 import {
   applyAppPatches,
@@ -1541,6 +1545,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       return tabId === undefined ? undefined : shellState.viewerByTab.get(tabKey(paneId, tabId));
     },
     stepGallery: (paneId, delta) => previewWiring.stepGallery(shellState.client, paneId, delta),
+    lightboxSettings: () => ui(shellState).currentSettings?.lightbox ?? DEFAULT_LIGHTBOX_SETTINGS,
+    updateLightboxSettings: updateLightboxSettings,
     closeViewer: (paneId) => previewWiring.closeViewer(paneId),
     getLastQuickFilterQuery: (paneId) =>
       shellState.lastQuickFilterQueryByTabKey.get(activeTabKey(paneId)),
@@ -2108,6 +2114,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       fileTagSummary: environment(shellState).fileTagSummary,
     }),
     switchGitBranch: gitWiring.switchBranch,
+    updateLightboxSettings: updateLightboxSettings,
     syncGit: gitWiring.sync,
     getRenameRequest: (paneId) => shellState.renameRequests.get(paneId),
     getLocationEditRequest: (paneId) => shellState.locationEditRequests.get(paneId),
@@ -2343,6 +2350,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     targetWorkspaceId?: WorkspaceId,
   ): Promise<void> {
     return resyncWorkspaceIn(shellState, client, targetWorkspaceId);
+  }
+
+  /** Saves a lightbox preference change; the settings queue keeps concurrent changes in order. */
+  function updateLightboxSettings(update: (lightbox: LightboxSettings) => LightboxSettings): void {
+    void updateLocationSettings(shellState.client, (settings) => ({
+      ...settings,
+      lightbox: update(settings.lightbox),
+    })).catch(() => undefined);
   }
 
   async function updateLocationSettings(

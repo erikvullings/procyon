@@ -336,13 +336,13 @@ pub use settings::{
     ConflictPolicyDto, DateFormatDto, DefaultPaneLayoutDto, DocumentHubSettingsDto,
     FavouriteLocationDto, FileTemplateDto, FileTemplateEntryDto, FileTemplateSourceDto,
     FilterCriteriaDto, FilterKindDto, FilterPresetDto, FilterToggleDto, LanguageDto,
-    MapBasemapKindDto, MapSettingsDto, McpSecretSettingDto, McpServerSettingsDto,
-    McpTransportSettingsDto, MultiRenameCaseTransformDto, MultiRenamePresetDto,
-    MultiRenameRulesDto, MultiRenameSequenceDto, PhotoLabelGroupDto, PhotoLabelSettingDto,
-    PhotoTagSettingsDto, PictureInfoSettingsDto, QuickFilterMatchModeDto, SavedSearchDto,
-    SettingsDto, SizeFormatDto, SyncProfileDto, SyncRunOutcomeDto, SyncRunSummaryDto,
-    SyncRunTriggerDto, SyncScheduleConfirmationDto, SyncScheduleDto, TerminalAppDto,
-    TerminalShellIntegrationDto, ThemeDto,
+    LightboxSettingsDto, MapBasemapKindDto, MapSettingsDto, McpSecretSettingDto,
+    McpServerSettingsDto, McpTransportSettingsDto, MultiRenameCaseTransformDto,
+    MultiRenamePresetDto, MultiRenameRulesDto, MultiRenameSequenceDto, PhotoLabelGroupDto,
+    PhotoLabelSettingDto, PhotoTagSettingsDto, PictureInfoSettingsDto, QuickFilterMatchModeDto,
+    SavedSearchDto, SettingsDto, SizeFormatDto, SyncProfileDto, SyncRunOutcomeDto,
+    SyncRunSummaryDto, SyncRunTriggerDto, SyncScheduleConfirmationDto, SyncScheduleDto,
+    TerminalAppDto, TerminalShellIntegrationDto, ThemeDto,
 };
 pub use snapshot::{DirectorySnapshotDto, LoadingStateDto, VolumeCapacityDto};
 pub use snapshots::{

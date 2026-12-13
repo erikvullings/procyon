@@ -350,6 +350,7 @@ export * from './knowledgeSearchTraceDto.ts';
 export * from './knowledgeSourceLocationDto.ts';
 export * from './knowledgeTracedQueryDto.ts';
 export * from './languageDto.ts';
+export * from './lightboxSettingsDto.ts';
 export * from './linkDoctorPageDto.ts';
 export * from './linkKindDto.ts';
 export * from './linkKindOptionDto.ts';

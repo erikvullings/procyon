@@ -22,6 +22,8 @@ export type FileViewerAttrsExtras = Pick<
       | 'onOpenPhoto'
       | 'links'
       | 'gallery'
+      | 'lightbox'
+      | 'onLightbox'
       | 'onNewTab'
     >
   > & {

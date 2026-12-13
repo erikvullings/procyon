@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  changeSlideshowSpeed,
+  nextSlideshowPace,
   SLIDESHOW_STEPS_MS,
-  slideshowIntervalMs,
+  setSlideshowPace,
   slideshowRunning,
   startSlideshow,
   stopSlideshow,
@@ -14,41 +14,46 @@ describe('lightbox slideshow', () => {
   });
   afterEach(() => {
     stopSlideshow();
-    for (let index = 0; index < 20; index += 1) changeSlideshowSpeed('faster');
     vi.useRealTimers();
   });
 
-  it('advances once per pace step and stops at the end of the folder', () => {
+  it('advances once per pace and stops at the end of the folder', () => {
     let remaining = 2;
     const next = vi.fn(() => {
       if (remaining === 0) return false;
       remaining -= 1;
       return true;
     });
-    startSlideshow(next);
+    startSlideshow(next, 1000);
     expect(slideshowRunning()).toBe(true);
-    vi.advanceTimersByTime(slideshowIntervalMs() * 2);
+    vi.advanceTimersByTime(2000);
     expect(next).toHaveBeenCalledTimes(2);
-    vi.advanceTimersByTime(slideshowIntervalMs());
+    vi.advanceTimersByTime(1000);
     expect(next).toHaveBeenCalledTimes(3);
     expect(slideshowRunning()).toBe(false);
   });
 
   it('stops when asked, and does not advance afterwards', () => {
     const next = vi.fn(() => true);
-    startSlideshow(next);
+    startSlideshow(next, 1000);
     stopSlideshow();
-    vi.advanceTimersByTime(slideshowIntervalMs() * 3);
+    vi.advanceTimersByTime(3000);
     expect(next).not.toHaveBeenCalled();
   });
 
-  it('changes pace one step at a time, within the limits', () => {
-    const start = slideshowIntervalMs();
-    changeSlideshowSpeed('slower');
-    expect(slideshowIntervalMs()).toBeGreaterThan(start);
-    changeSlideshowSpeed('faster');
-    expect(slideshowIntervalMs()).toBe(start);
-    for (let index = 0; index < 20; index += 1) changeSlideshowSpeed('slower');
-    expect(slideshowIntervalMs()).toBe(SLIDESHOW_STEPS_MS.at(-1));
+  it('a new pace applies to a running slideshow at once', () => {
+    const next = vi.fn(() => true);
+    startSlideshow(next, 4000);
+    setSlideshowPace(1000);
+    vi.advanceTimersByTime(1000);
+    expect(next).toHaveBeenCalledTimes(1);
+  });
+
+  it('steps through the pace list and stops at both ends', () => {
+    const slowest = SLIDESHOW_STEPS_MS.at(-1) ?? 0;
+    expect(nextSlideshowPace(slowest, 'slower')).toBe(slowest);
+    expect(nextSlideshowPace(SLIDESHOW_STEPS_MS[0] ?? 0, 'faster')).toBe(SLIDESHOW_STEPS_MS[0]);
+    expect(nextSlideshowPace(4500, 'faster')).toBe(3000);
+    expect(nextSlideshowPace(4500, 'slower')).toBe(6000);
   });
 });
