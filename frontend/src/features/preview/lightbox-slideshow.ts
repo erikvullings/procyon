@@ -41,11 +41,12 @@ export function setSlideshowPace(pace: number): void {
 
 /** The pace one step faster or slower than `current`, within the pace steps. */
 export function nextSlideshowPace(current: number, direction: 'faster' | 'slower'): number {
-  const nearest = SLIDESHOW_STEPS_MS.reduce(
-    (best, step, index) =>
-      Math.abs(step - current) < Math.abs(SLIDESHOW_STEPS_MS[best]! - current) ? index : best,
-    0,
-  );
+  let nearest = 0;
+  SLIDESHOW_STEPS_MS.forEach((step, index) => {
+    if (Math.abs(step - current) < Math.abs((SLIDESHOW_STEPS_MS[nearest] ?? step) - current)) {
+      nearest = index;
+    }
+  });
   const index = Math.min(
     SLIDESHOW_STEPS_MS.length - 1,
     Math.max(0, nearest + (direction === 'faster' ? -1 : 1)),

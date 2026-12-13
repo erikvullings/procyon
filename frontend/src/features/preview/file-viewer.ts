@@ -1817,6 +1817,9 @@ function renderExternalFallback(attrs: FileViewerAttrs, message: string): m.Chil
   ]);
 }
 
+/** macOS draws its window buttons top left, over the lightbox title. */
+const isMacOS = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform);
+
 /** The lightbox preferences, or the defaults when the host does not keep them. */
 function lightboxOf(attrs: FileViewerAttrs): LightboxSettings {
   return attrs.lightbox ?? DEFAULT_LIGHTBOX_SETTINGS;
@@ -2041,9 +2044,13 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
           class:
             attrs.gallery === undefined
               ? undefined
-              : lightBackdropFor(imageSource)
-                ? 'fm-file-viewer-lightbox is-light-backdrop'
-                : 'fm-file-viewer-lightbox',
+              : [
+                  'fm-file-viewer-lightbox',
+                  lightBackdropFor(imageSource) ? 'is-light-backdrop' : '',
+                  isMacOS ? 'is-macos' : '',
+                ]
+                  .filter((name) => name !== '')
+                  .join(' '),
           ...(attrs.gallery === undefined
             ? {}
             : { role: 'dialog', 'aria-modal': 'true', tabindex: '-1' }),
@@ -2722,24 +2729,28 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
           // The caption has its own room, reserved before its text arrives, so the picture keeps its
           // size when the caption loads (and never sits under it).
           lightboxOpen &&
-          lightboxOf(attrs).captionsVisible &&
           state.status === 'ready' &&
           attrs.photoClient !== undefined &&
           state.content.kind === 'image'
             ? m(
                 '.fm-file-viewer-caption',
                 {
+                  // Hiding the caption keeps its room (empty), so the picture never resizes on toggle.
+                  class: lightboxOf(attrs).captionsVisible ? undefined : 'is-hidden',
+                  'aria-hidden': lightboxOf(attrs).captionsVisible ? undefined : 'true',
                   style: {
                     '--fm-caption-scale': String(lightboxOf(attrs).captionScalePercent / 100),
                   },
                 },
-                m(PhotoRecordSection, {
-                  client: attrs.photoClient,
-                  location: state.entry.location,
-                  compact: true,
-                  // The caption alone: tags make it harder to read under the picture.
-                  withTags: false,
-                }),
+                lightboxOf(attrs).captionsVisible
+                  ? m(PhotoRecordSection, {
+                      client: attrs.photoClient,
+                      location: state.entry.location,
+                      compact: true,
+                      // The caption alone: tags make it harder to read under the picture.
+                      withTags: false,
+                    })
+                  : undefined,
               )
             : undefined,
           attrs.gallery?.strip === undefined ||

@@ -2039,7 +2039,7 @@ textarea.fm-sqlite-sql.browser-default {
   color: white;
 }
 
-/* The lightbox's title sits clear of the window's own buttons (macOS draws them top left). */
+/* The lightbox's title sits clear of the window's own buttons. */
 .fm-file-viewer-lightbox > .fm-file-viewer-header {
   padding-left: 5.5rem;
   flex: 0 0 auto;
@@ -2148,6 +2148,10 @@ textarea.fm-sqlite-sql.browser-default {
  * The caption slot under a lightbox photo. Its size follows the viewport (larger in full screen)
  * times the person's caption scale, and it always keeps room for three lines.
  */
+.fm-file-viewer-caption.is-hidden {
+  visibility: hidden;
+}
+
 .fm-file-viewer-caption {
   --fm-caption-base: clamp(1.1rem, 2.4vh, 2.6rem);
   display: flex;
@@ -2201,4 +2205,9 @@ textarea.fm-sqlite-sql.browser-default {
   margin-left: 0;
   margin-top: 0.2rem;
   opacity: 0.9;
+}
+
+/* macOS's traffic-light buttons take about 70px at the top left; the title starts after them. */
+.fm-file-viewer-lightbox.is-macos > .fm-file-viewer-header {
+  padding-left: 7.5rem;
 }
