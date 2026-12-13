@@ -104,7 +104,7 @@ pub(crate) fn windows_cloud_provider(
 fn windows_onedrive_roots() -> Vec<PathBuf> {
     ["OneDrive", "OneDriveCommercial", "OneDriveConsumer"]
         .iter()
-        .filter_map(|name| std::env::var_os(name))
+        .filter_map(std::env::var_os)
         .map(PathBuf::from)
         .collect()
 }
