@@ -3,7 +3,8 @@
   z-index: 1000;
   box-sizing: border-box;
   width: 320px;
-  max-height: 420px;
+  /* Never taller than the window: the position is fitted to the real height in picture-tooltip.ts. */
+  max-height: calc(100vh - 16px);
   overflow: hidden;
   padding: 10px 12px;
   border: 1px solid var(--fm-border);
