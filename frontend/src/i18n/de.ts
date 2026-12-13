@@ -4309,6 +4309,7 @@ export const de = {
     remaining: 'Noch etwa {time}',
     failures: 'Fehler ({count})',
     done: 'Fertig',
+    runInBackground: 'Im Hintergrund ausführen',
     cancel: 'Abbrechen',
     noWorkspace: 'Öffnen Sie einen Arbeitsbereich, bevor Sie Fotos annotieren.',
     jobOpen: 'Öffnen',

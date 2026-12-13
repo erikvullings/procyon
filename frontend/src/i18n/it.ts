@@ -4254,6 +4254,7 @@ export const it = {
     remaining: 'Mancano circa {time}',
     failures: 'Errori ({count})',
     done: 'Fatto',
+    runInBackground: 'Esegui in background',
     cancel: 'Annulla',
     noWorkspace: 'Apri uno spazio di lavoro prima di annotare le foto.',
     jobOpen: 'Apri',

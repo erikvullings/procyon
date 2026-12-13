@@ -4258,6 +4258,7 @@ export const nl = {
     remaining: 'Nog ongeveer {time}',
     failures: 'Mislukt ({count})',
     done: 'Klaar',
+    runInBackground: 'Op de achtergrond uitvoeren',
     cancel: 'Annuleren',
     noWorkspace: "Open een werkruimte voordat je foto's annoteert.",
     jobOpen: 'Openen',

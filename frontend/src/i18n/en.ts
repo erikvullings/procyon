@@ -4144,6 +4144,7 @@ export const en = {
     remaining: 'About {time} left',
     failures: 'Failures ({count})',
     done: 'Done',
+    runInBackground: 'Run in background',
     cancel: 'Cancel',
     noWorkspace: 'Open a workspace before annotating photos.',
     jobOpen: 'Open',

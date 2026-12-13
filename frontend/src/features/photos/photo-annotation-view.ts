@@ -201,8 +201,18 @@ export const PhotoAnnotationView: FactoryComponent<PhotoAnnotationViewAttrs> = (
             buttons: [
               {
                 label: t('photoAnnotation', 'cancel'),
-                className: 'photo-annotation__cancel',
-                onclick: () => attrs.onCancel(),
+                className: state.cancelRequested
+                  ? 'photo-annotation__cancel is-disabled'
+                  : 'photo-annotation__cancel',
+                onclick: () => {
+                  if (!state.cancelRequested) attrs.onCancel();
+                },
+              },
+              {
+                label: t('photoAnnotation', 'runInBackground'),
+                className: 'photo-annotation__background',
+                // Closing keeps the job running; its card in the operation centre reopens it.
+                onclick: () => attrs.onClose(),
               },
             ],
           }

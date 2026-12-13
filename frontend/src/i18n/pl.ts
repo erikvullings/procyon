@@ -4232,6 +4232,7 @@ export const pl = {
     remaining: 'Zostało około {time}',
     failures: 'Błędy ({count})',
     done: 'Gotowe',
+    runInBackground: 'Uruchom w tle',
     cancel: 'Anuluj',
     noWorkspace: 'Otwórz obszar roboczy przed opisaniem zdjęć.',
     jobOpen: 'Otwórz',

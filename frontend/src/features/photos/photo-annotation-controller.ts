@@ -182,7 +182,7 @@ export function createPhotoAnnotationController(
       if (root === undefined || phase !== 'confirm') return;
       stop();
       const token = generation;
-      patch({ phase: 'running', error: undefined });
+      patch({ phase: 'running', error: undefined, cancelRequested: false });
       try {
         const jobId = await context.client().startPhotoJob(root, { captions });
         if (token !== generation) return;
@@ -194,12 +194,13 @@ export function createPhotoAnnotationController(
     },
 
     async cancel() {
-      const { jobId } = context.state();
-      if (jobId === undefined) return;
+      const { jobId, cancelRequested } = context.state();
+      if (jobId === undefined || cancelRequested) return;
+      patch({ cancelRequested: true });
       try {
         await context.client().cancelPhotoJob(jobId);
       } catch (error: unknown) {
-        patch({ error: errorText(error) });
+        patch({ error: errorText(error), cancelRequested: false });
       }
     },
 

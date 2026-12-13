@@ -26,6 +26,8 @@ export interface PhotoAnnotationState {
   readonly failures: readonly PhotoFailure[];
   readonly failuresTotal: number;
   readonly error: string | undefined;
+  /** Cancel was pressed; the job stops after the photo in progress. */
+  readonly cancelRequested: boolean;
   /** Sidecars whose photo is gone, below `root` (phase `orphans`). */
   readonly orphans: readonly Location[];
   readonly orphansTotal: number;
@@ -47,6 +49,7 @@ export const INITIAL_PHOTO_ANNOTATION_STATE: PhotoAnnotationState = {
   failures: [],
   failuresTotal: 0,
   error: undefined,
+  cancelRequested: false,
   orphans: [],
   orphansTotal: 0,
   captions: false,

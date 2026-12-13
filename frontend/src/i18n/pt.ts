@@ -4265,6 +4265,7 @@ export const pt = {
     remaining: 'Faltam cerca de {time}',
     failures: 'Falhas ({count})',
     done: 'Concluído',
+    runInBackground: 'Executar em segundo plano',
     cancel: 'Cancelar',
     noWorkspace: 'Abra um espaço de trabalho antes de anotar fotos.',
     jobOpen: 'Abrir',

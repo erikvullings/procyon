@@ -79,6 +79,25 @@ describe('photo annotation view', () => {
     expect(onClose).toHaveBeenCalledOnce();
   });
 
+  it('runs a job in the background from the running footer, leaving the job going', () => {
+    const onClose = vi.fn();
+    const onCancel = vi.fn();
+    mount(() =>
+      m(PhotoAnnotationView, {
+        state: { ...INITIAL_PHOTO_ANNOTATION_STATE, phase: 'running', visible: true },
+        onConfirm: vi.fn(),
+        onToggleCaptions: vi.fn(),
+        onCancel,
+        onClose,
+      }),
+    );
+    document.body.querySelector<HTMLButtonElement>('.photo-annotation__background')?.click();
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(onCancel).not.toHaveBeenCalled();
+    document.body.querySelector<HTMLButtonElement>('.photo-annotation__cancel')?.click();
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+
   it('closes a finished job with an explicit done button', () => {
     const onClose = vi.fn();
     mount(() =>

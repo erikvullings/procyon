@@ -4294,6 +4294,7 @@ export const fr = {
     remaining: 'Environ {time} restantes',
     failures: 'Échecs ({count})',
     done: 'Terminé',
+    runInBackground: 'Exécuter en arrière-plan',
     cancel: 'Annuler',
     noWorkspace: "Ouvrez un espace de travail avant d'annoter des photos.",
     jobOpen: 'Ouvrir',
