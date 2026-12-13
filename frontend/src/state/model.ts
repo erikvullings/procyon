@@ -40,6 +40,7 @@ import {
 import { createInitialPlayerState, type PlayerState } from '../features/player/player-state';
 import type { SavePlaylistRequest } from '../features/playlist/save-playlist-dialog';
 import type { SelectionPlatform } from '../features/selection/keybindings';
+import type { JsonlIndexRequest } from '../features/semantic/jsonl-index-dialog';
 import type { SettingsSection } from '../features/settings/settings-editor';
 import type { SaveSnapshotRequest } from '../features/snapshots/save-snapshot-dialog';
 import {
@@ -203,6 +204,7 @@ export interface RequestsState {
   readonly combineFilesRequest?: CombineFilesRequest;
   readonly minifyGeoRequest?: MinifyGeoRequest;
   readonly saveSnapshotRequest?: SaveSnapshotRequest;
+  readonly jsonlIndexRequest?: JsonlIndexRequest;
   readonly semanticEnrolmentRequest?: {
     readonly workspaceId: WorkspaceId;
     readonly location: Location;

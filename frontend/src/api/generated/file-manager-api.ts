@@ -141,6 +141,7 @@ import type {
   ImportSemanticVocabularyRequestDto,
   InspectAttributesRequestDto,
   InspectAttributesResponseDto,
+  InspectSemanticJsonlRequestDto,
   InspectSplitSetRequestDto,
   InspectSplitSetResponseDto,
   InstallSemanticWorkerPatchRequestDto,
@@ -310,6 +311,7 @@ import type {
   SemanticIndexRemovalReceiptDto,
   SemanticInstallReceiptDto,
   SemanticInstallationOfferDto,
+  SemanticJsonlInspectionDto,
   SemanticLibraryCapabilitiesDto,
   SemanticLibraryErrorDto,
   SemanticLibraryRevisionRequestDto,
@@ -11403,6 +11405,56 @@ export const updateGemmaMedia = async (updateGemmaMediaRequestDto: UpdateGemmaMe
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(updateGemmaMediaRequestDto)
+  }
+);}
+
+
+
+export type inspectSemanticJsonlFileResponse200 = {
+  data: SemanticJsonlInspectionDto
+  status: 200
+}
+
+export type inspectSemanticJsonlFileResponse400 = {
+  data: SemanticLibraryErrorDto
+  status: 400
+}
+
+export type inspectSemanticJsonlFileResponse403 = {
+  data: SemanticLibraryErrorDto
+  status: 403
+}
+
+export type inspectSemanticJsonlFileResponse409 = {
+  data: SemanticLibraryErrorDto
+  status: 409
+}
+
+export type inspectSemanticJsonlFileResponseSuccess = (inspectSemanticJsonlFileResponse200) & {
+  headers: Headers;
+};
+export type inspectSemanticJsonlFileResponseError = (inspectSemanticJsonlFileResponse400 | inspectSemanticJsonlFileResponse403 | inspectSemanticJsonlFileResponse409) & {
+  headers: Headers;
+};
+
+export type inspectSemanticJsonlFileResponse = (inspectSemanticJsonlFileResponseSuccess | inspectSemanticJsonlFileResponseError)
+
+export const getInspectSemanticJsonlFileUrl = () => {
+
+
+
+
+  return `/api/v1/semantic/library/jsonl/inspect`
+}
+
+export const inspectSemanticJsonlFile = async (inspectSemanticJsonlRequestDto: InspectSemanticJsonlRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<inspectSemanticJsonlFileResponse> => {
+
+  return fetchMutator<inspectSemanticJsonlFileResponse>(getInspectSemanticJsonlFileUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(inspectSemanticJsonlRequestDto)
   }
 );}
 

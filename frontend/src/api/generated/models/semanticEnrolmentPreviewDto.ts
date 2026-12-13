@@ -4,6 +4,7 @@
  */
 import type { LocationDto } from './locationDto.ts';
 import type { SemanticEnrolmentEstimateDto } from './semanticEnrolmentEstimateDto.ts';
+import type { SemanticJsonlMappingDto } from './semanticJsonlMappingDto.ts';
 
 /**
  * Confirmation-gated enrolment disclosure.
@@ -13,6 +14,7 @@ export interface SemanticEnrolmentPreviewDto {
   confirmationId: string;
   /** Bounded estimate; values are never represented as exact promises. */
   estimate: SemanticEnrolmentEstimateDto;
+  jsonlMapping?: SemanticJsonlMappingDto | null;
   /** Reviewed provider-neutral location. */
   location: LocationDto;
   /** Explicit local normalized-excerpt retention disclosure. */

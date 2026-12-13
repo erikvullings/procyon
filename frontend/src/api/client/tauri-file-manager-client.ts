@@ -139,6 +139,7 @@ import type {
   ImageSummary,
   ImportSemanticLocalModelRequest,
   InspectAttributesResult,
+  InspectSemanticJsonlRequest,
   InspectSplitSetResult,
   InstallSemanticWorkerPatchRequest,
   InterruptedTransfers,
@@ -257,6 +258,7 @@ import type {
   SemanticIndexRemovalReceipt,
   SemanticInstallationOffer,
   SemanticInstallReceipt,
+  SemanticJsonlInspection,
   SemanticLibraryCapabilities,
   SemanticLibraryRevisionRequest,
   SemanticLibraryStatus,
@@ -807,6 +809,13 @@ export class TauriFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<SemanticFolderStatus> {
     return invoke<SemanticFolderStatus>('get_semantic_folder_status', { request }, signal);
+  }
+
+  async inspectSemanticJsonlFile(
+    request: InspectSemanticJsonlRequest,
+    signal?: AbortSignal,
+  ): Promise<SemanticJsonlInspection> {
+    return invoke<SemanticJsonlInspection>('inspect_semantic_jsonl_file', { request }, signal);
   }
 
   async previewSemanticEnrolment(

@@ -102,6 +102,7 @@ export type MockClientMethod =
   | 'reviewSemanticConceptCandidate'
   | 'deleteSemanticVocabulary'
   | 'getSemanticFolderStatus'
+  | 'inspectSemanticJsonlFile'
   | 'previewSemanticEnrolment'
   | 'confirmSemanticEnrolment'
   | 'planSemanticExclusion'

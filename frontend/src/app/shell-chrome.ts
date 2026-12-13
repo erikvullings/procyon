@@ -1,4 +1,5 @@
 import m, { type Children } from 'mithril';
+import { toast } from 'mithril-materialized';
 
 import type { FileManagerClient } from '../api/client/file-manager-client';
 import { ChangeAttributesDialog } from '../features/attributes/change-attributes-dialog';
@@ -8,11 +9,13 @@ import { ConvertGeoDialog } from '../features/geo/convert-geo-dialog';
 import { MinifyGeoDialog } from '../features/geo/minify-geo-dialog';
 import { EditImageMetadataDialog } from '../features/image-metadata/edit-image-metadata-dialog';
 import { SavePlaylistDialog } from '../features/playlist/save-playlist-dialog';
+import { JsonlIndexDialog } from '../features/semantic/jsonl-index-dialog';
 import { SaveSnapshotDialog } from '../features/snapshots/save-snapshot-dialog';
 import { childLocation } from '../features/snapshots/snapshot-state';
 import { CombineFilesDialog } from '../features/split/combine-files-dialog';
 import { SplitFileDialog } from '../features/split/split-file-dialog';
 import { SyncProfilesDialog } from '../features/sync-profiles/sync-profiles-dialog';
+import { t } from '../i18n';
 import type { Location } from '../models';
 import type { createDialogWiring } from './dialogs-wiring';
 import { isOverlayOpen, setOverlay } from './overlays';
@@ -126,6 +129,23 @@ export function requestDialogs(ctx: RequestDialogsContext): readonly ShellDialog
           },
         });
       },
+    },
+    {
+      id: 'JsonlIndexDialog',
+      render: () =>
+        m(JsonlIndexDialog, {
+          request: requests(shellState).jsonlIndexRequest,
+          client,
+          onAdded: (request) => {
+            setRequest(shellState, 'jsonlIndexRequest', undefined);
+            toast({ html: t('jsonlIndex', 'added', { name: request.name }) });
+            m.redraw();
+          },
+          onCancel: () => {
+            setRequest(shellState, 'jsonlIndexRequest', undefined);
+            m.redraw();
+          },
+        }),
     },
     {
       id: 'SplitFileDialog',

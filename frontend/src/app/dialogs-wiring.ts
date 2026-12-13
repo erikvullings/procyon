@@ -45,6 +45,7 @@ import {
 } from '../features/player/player-actions';
 import type { PlaylistExportFormat, PlaylistPathStyle } from '../features/playlist/playlist-writer';
 import { writePlaylist } from '../features/playlist/playlist-writer';
+import { isJsonlFile, JSONL_INDEX_ACTION_ID } from '../features/semantic/jsonl-index';
 import { defaultSnapshotName, isSnapshotFileName } from '../features/snapshots/snapshot-state';
 import {
   COMBINE_FILES_ACTION_ID,
@@ -426,6 +427,22 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     m.redraw();
   }
 
+  function beginIndexJsonl(invocation: ActionInvocationContext | undefined): void {
+    const context = selectionWithOtherFolder(invocation);
+    const file = (context?.selected ?? []).find(isJsonlFile);
+    const workspaceId = ui(shellState).workspace?.id;
+    if (file === undefined || workspaceId === undefined) {
+      toast({ html: t('availability', 'selectFiles') });
+      return;
+    }
+    setRequest(shellState, 'jsonlIndexRequest', {
+      workspaceId,
+      location: file.location,
+      name: file.name,
+    });
+    m.redraw();
+  }
+
   function beginSplitFile(invocation: ActionInvocationContext | undefined): void {
     const context = selectionWithOtherFolder(invocation);
     const files = (context?.selected ?? []).filter(isSplittable);
@@ -752,6 +769,10 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     }
     if (actionId === SPLIT_FILE_ACTION_ID) {
       beginSplitFile(invocation);
+      return true;
+    }
+    if (actionId === JSONL_INDEX_ACTION_ID) {
+      beginIndexJsonl(invocation);
       return true;
     }
     if (actionId === COMBINE_FILES_ACTION_ID) {

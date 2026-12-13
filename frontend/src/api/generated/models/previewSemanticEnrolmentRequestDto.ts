@@ -3,11 +3,13 @@
  * Run `pnpm api:generate` (or `pnpm api:check`) to regenerate.
  */
 import type { LocationDto } from './locationDto.ts';
+import type { SemanticJsonlMappingDto } from './semanticJsonlMappingDto.ts';
 
 /**
  * Requests a pre-consent enrolment disclosure.
  */
 export interface PreviewSemanticEnrolmentRequestDto {
+  jsonlMapping?: SemanticJsonlMappingDto | null;
   /** Active folder. */
   location: LocationDto;
   /**

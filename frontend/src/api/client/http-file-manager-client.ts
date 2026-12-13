@@ -125,6 +125,7 @@ import type {
   ImageSummary,
   ImportSemanticLocalModelRequest,
   InspectAttributesResult,
+  InspectSemanticJsonlRequest,
   InspectSplitSetResult,
   InstallSemanticWorkerPatchRequest,
   InterruptedTransfers,
@@ -244,6 +245,7 @@ import type {
   SemanticIndexRemovalReceipt,
   SemanticInstallationOffer,
   SemanticInstallReceipt,
+  SemanticJsonlInspection,
   SemanticLibraryCapabilities,
   SemanticLibraryRevisionRequest,
   SemanticLibraryStatus,
@@ -563,6 +565,7 @@ import {
   getSemanticFolderStatus as requestSemanticFolderStatus,
   acceptSemanticComponentInstallationOffer as requestSemanticInstallationOfferAcceptance,
   createSemanticComponentInstallationOffer as requestSemanticInstallationOfferCreation,
+  inspectSemanticJsonlFile as requestSemanticJsonlInspection,
   getSemanticLibraryCapabilities as requestSemanticLibraryCapabilities,
   pauseSemanticLibrary as requestSemanticLibraryPause,
   resumeSemanticLibrary as requestSemanticLibraryResume,
@@ -1048,6 +1051,17 @@ export class HttpFileManagerClient implements FileManagerClient {
       'getSemanticFolderStatus',
       200,
       requestSemanticFolderStatus(request, init(signal)),
+    );
+  }
+
+  async inspectSemanticJsonlFile(
+    request: InspectSemanticJsonlRequest,
+    signal?: AbortSignal,
+  ): Promise<SemanticJsonlInspection> {
+    return expectStatus(
+      'inspectSemanticJsonlFile',
+      200,
+      requestSemanticJsonlInspection(request, init(signal)),
     );
   }
 

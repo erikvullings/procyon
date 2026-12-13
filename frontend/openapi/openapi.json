@@ -10416,6 +10416,63 @@
         }
       }
     },
+    "/api/v1/semantic/library/jsonl/inspect": {
+      "post": {
+        "operationId": "inspectSemanticJsonlFile",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InspectSemanticJsonlRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SemanticJsonlInspectionDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SemanticLibraryErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SemanticLibraryErrorDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SemanticLibraryErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/semantic/library/pause": {
       "post": {
         "operationId": "pauseSemanticLibrary",
@@ -21762,6 +21819,26 @@
           }
         }
       },
+      "InspectSemanticJsonlRequestDto": {
+        "type": "object",
+        "description": "Looks at the first records of a JSON Lines file.",
+        "required": [
+          "workspaceId",
+          "location"
+        ],
+        "properties": {
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The `.jsonl` file shown in the active folder."
+          },
+          "workspaceId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Active workspace."
+          }
+        },
+        "additionalProperties": false
+      },
       "InspectSplitSetRequestDto": {
         "type": "object",
         "description": "Asks which split set a selection of part files belongs to.",
@@ -29330,6 +29407,17 @@
           "recursive"
         ],
         "properties": {
+          "jsonlMapping": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SemanticJsonlMappingDto",
+                "description": "Index one `.jsonl` file (not its folder) reading these keys. Requires\n`recursive` to be false."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "location": {
             "$ref": "#/components/schemas/LocationDto",
             "description": "Active folder."
@@ -33086,6 +33174,17 @@
             "$ref": "#/components/schemas/SemanticEnrolmentEstimateDto",
             "description": "Bounded estimate; values are never represented as exact promises."
           },
+          "jsonlMapping": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SemanticJsonlMappingDto",
+                "description": "Chosen JSON Lines keys when the reviewed location is a single file."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "location": {
             "$ref": "#/components/schemas/LocationDto",
             "description": "Reviewed provider-neutral location."
@@ -33520,6 +33619,139 @@
             "description": "Exact model revision resolved by the catalog."
           }
         }
+      },
+      "SemanticJsonlInspectionDto": {
+        "type": "object",
+        "description": "The keys of a JSON Lines file with a suggested mapping.",
+        "required": [
+          "recordsSampled",
+          "linesSkipped",
+          "keys",
+          "suggestedMapping"
+        ],
+        "properties": {
+          "keys": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SemanticJsonlKeyDto"
+            },
+            "description": "Keys found, sorted by name."
+          },
+          "linesSkipped": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sampled lines that were not JSON objects.",
+            "minimum": 0
+          },
+          "recordsSampled": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Records sampled.",
+            "minimum": 0
+          },
+          "suggestedMapping": {
+            "$ref": "#/components/schemas/SemanticJsonlMappingDto",
+            "description": "Mapping suggested from key names and value shapes."
+          }
+        }
+      },
+      "SemanticJsonlKeyDto": {
+        "type": "object",
+        "description": "One key found in the sampled records.",
+        "required": [
+          "key",
+          "present",
+          "kind",
+          "averageChars",
+          "sample"
+        ],
+        "properties": {
+          "averageChars": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Average length of its text values, in characters.",
+            "minimum": 0
+          },
+          "key": {
+            "type": "string",
+            "description": "Dotted key path."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/SemanticJsonlKeyKindDto",
+            "description": "What its values look like."
+          },
+          "present": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Sampled records that have a value for it.",
+            "minimum": 0
+          },
+          "sample": {
+            "type": "string",
+            "description": "First value seen, shortened."
+          }
+        }
+      },
+      "SemanticJsonlKeyKindDto": {
+        "type": "string",
+        "description": "What a JSON Lines key looks like in the sampled records.",
+        "enum": [
+          "text",
+          "number",
+          "boolean",
+          "list",
+          "binary",
+          "mixed"
+        ]
+      },
+      "SemanticJsonlMappingDto": {
+        "type": "object",
+        "description": "Which keys of a JSON Lines record carry which meaning, chosen when a single\n`.jsonl` file is added to the semantic index.\n\nA dotted key (`channel.title`) reaches into a nested object.",
+        "properties": {
+          "body": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Keys whose text forms the searchable body, in order."
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Key holding the publication date."
+          },
+          "extra": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Further keys kept as `key: value` lines after the body."
+          },
+          "reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Key holding a reference back to the original (URL, id)."
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Key naming where the record came from (channel, site, author)."
+          },
+          "title": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Key holding the record title."
+          }
+        },
+        "additionalProperties": false
       },
       "SemanticLibraryAuthorityDto": {
         "type": "string",
@@ -34359,6 +34591,17 @@
             "format": "int64",
             "description": "Last indexed generation.",
             "minimum": 0
+          },
+          "jsonlMapping": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SemanticJsonlMappingDto",
+                "description": "Chosen JSON Lines keys when the root is a single file."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "location": {
             "$ref": "#/components/schemas/LocationDto",

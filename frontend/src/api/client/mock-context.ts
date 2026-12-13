@@ -813,6 +813,18 @@ export class MockContext {
     }
   }
 
+  /** A single file may be enrolled while it is listed in the active folder. */
+  requireActiveSemanticFile(workspaceId: WorkspaceId, location: Location): void {
+    const slash = location.uri.lastIndexOf('/');
+    if (slash <= 0) {
+      throw new MockClientError('workspaceRequired', 'An active workspace/root is required');
+    }
+    this.requireActiveSemanticFolder(workspaceId, {
+      providerId: location.providerId,
+      uri: location.uri.slice(0, slash),
+    });
+  }
+
   requireActiveOrEnrolledSemanticRoot(workspaceId: WorkspaceId, location: Location): void {
     if (
       this.workspaces.has(workspaceId) &&

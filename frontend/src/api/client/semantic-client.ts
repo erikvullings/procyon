@@ -53,6 +53,7 @@ import type {
   ImageGenerationProgress,
   ImagePrompt,
   ImportSemanticLocalModelRequest,
+  InspectSemanticJsonlRequest,
   InstallSemanticWorkerPatchRequest,
   KnowledgeAnswer,
   KnowledgeCapabilities,
@@ -105,6 +106,7 @@ import type {
   SemanticIndexRemovalReceipt,
   SemanticInstallationOffer,
   SemanticInstallReceipt,
+  SemanticJsonlInspection,
   SemanticLibraryCapabilities,
   SemanticLibraryRevisionRequest,
   SemanticLibraryStatus,
@@ -588,6 +590,12 @@ export interface SemanticClient {
   ): Promise<DocumentSummaryPreview>;
 
   previewRag(request: PreviewRagRequest, signal?: AbortSignal): Promise<RagPreview>;
+
+  /** Lists the keys of a visible `.jsonl` file and suggests which ones to index. */
+  inspectSemanticJsonlFile(
+    request: InspectSemanticJsonlRequest,
+    signal?: AbortSignal,
+  ): Promise<SemanticJsonlInspection>;
 
   previewSemanticEnrolment(
     request: PreviewSemanticEnrolmentRequest,

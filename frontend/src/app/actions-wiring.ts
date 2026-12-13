@@ -28,6 +28,7 @@ import {
   SAVE_PLAYLIST_ACTION_ID,
   SAVE_SNAPSHOT_ACTION_ID,
 } from '../features/player/player-actions';
+import { JSONL_INDEX_ACTION_ID } from '../features/semantic/jsonl-index';
 import { COMBINE_FILES_ACTION_ID, SPLIT_FILE_ACTION_ID } from '../features/split/split-actions';
 import { SYNC_PROFILES_ACTION_ID } from '../features/sync-profiles/sync-profile-actions';
 import { actionTitle, t } from '../i18n';
@@ -114,6 +115,13 @@ export function createActionsWiring(shellState: ShellState) {
       descriptor(COMBINE_FILES_ACTION_ID, t('splitCombine', 'combineAction'), {
         requiresSelection: true,
       }),
+      ...(capabilities(shellState).themesAvailable
+        ? [
+            descriptor(JSONL_INDEX_ACTION_ID, t('jsonlIndex', 'action'), {
+              requiresSelection: true,
+            }),
+          ]
+        : []),
       descriptor(CONVERT_GEO_ACTION_ID, t('geoConvert', 'action'), { requiresSelection: true }),
       descriptor(MINIFY_GEO_ACTION_ID, t('geoMinify', 'action'), { requiresSelection: true }),
     ];
