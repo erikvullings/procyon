@@ -61,6 +61,13 @@ import {
   leaveLightboxFullscreen,
   toggleLightboxFullscreen,
 } from './lightbox-fullscreen';
+import {
+  changeSlideshowSpeed,
+  slideshowIntervalMs,
+  slideshowRunning,
+  startSlideshow,
+  stopSlideshow,
+} from './lightbox-slideshow';
 import { renderMarkdownWithHighlight } from './markdown-search-highlight';
 import {
   type PDFDocumentProxy,
@@ -1805,6 +1812,61 @@ function renderExternalFallback(attrs: FileViewerAttrs, message: string): m.Chil
   ]);
 }
 
+/** Play/stop the lightbox slideshow and set its pace; the keys P, Shift+= and Shift+- do the same. */
+function slideshowControls(attrs: FileViewerAttrs): m.Children {
+  const gallery = attrs.gallery;
+  if (gallery === undefined) return undefined;
+  const running = slideshowRunning();
+  const advance = (): boolean => {
+    if (gallery.index >= gallery.count - 1) return false;
+    gallery.onNext();
+    return true;
+  };
+  const seconds = (slideshowIntervalMs() / 1000).toLocaleString(undefined, {
+    maximumFractionDigits: 1,
+  });
+  return m('.fm-file-viewer-slideshow', [
+    tooltip(
+      running ? t('viewer', 'slideshowStop') : t('viewer', 'slideshowStart'),
+      m(
+        'button.fm-file-viewer-slideshow-toggle',
+        {
+          type: 'button',
+          'aria-label': running ? t('viewer', 'slideshowStop') : t('viewer', 'slideshowStart'),
+          'aria-pressed': running ? 'true' : 'false',
+          onclick: () => (running ? stopSlideshow() : startSlideshow(advance)),
+        },
+        running ? '❚❚' : '▶',
+      ),
+    ),
+    tooltip(
+      t('viewer', 'slideshowSlower'),
+      m(
+        'button',
+        {
+          type: 'button',
+          'aria-label': t('viewer', 'slideshowSlower'),
+          onclick: () => changeSlideshowSpeed('slower'),
+        },
+        '−',
+      ),
+    ),
+    m('span.fm-file-viewer-slideshow-pace', t('viewer', 'slideshowPace', { seconds })),
+    tooltip(
+      t('viewer', 'slideshowFaster'),
+      m(
+        'button',
+        {
+          type: 'button',
+          'aria-label': t('viewer', 'slideshowFaster'),
+          onclick: () => changeSlideshowSpeed('faster'),
+        },
+        '+',
+      ),
+    ),
+  ]);
+}
+
 export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
   let searchInput: HTMLInputElement | undefined;
   let editingPage = false;
@@ -1859,6 +1921,7 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
       dom.focus();
       return;
     }
+    stopSlideshow();
     void leaveLightboxFullscreen(dom, host);
     const previous = focusBeforeLightbox;
     focusBeforeLightbox = undefined;
@@ -2049,6 +2112,9 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                       '›',
                     ),
                   ),
+                  lightboxOpen && state.status === 'ready' && state.content.kind === 'image'
+                    ? slideshowControls(attrs)
+                    : undefined,
                   tooltip(
                     t('viewer', 'galleryThumbnails'),
                     m(

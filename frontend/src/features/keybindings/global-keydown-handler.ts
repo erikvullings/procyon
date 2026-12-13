@@ -36,6 +36,12 @@ import { isParentEntry } from '../panes/parent-entry';
 import type { TabController } from '../panes/tab-controller';
 import { resolvePreviewKind } from '../preview/content-preview';
 import type { FileViewerController, FileViewerState } from '../preview/file-viewer-controller';
+import {
+  changeSlideshowSpeed,
+  slideshowRunning,
+  startSlideshow,
+  stopSlideshow,
+} from '../preview/lightbox-slideshow';
 import { FILE_CLIPBOARD_PASSTHROUGH_ATTRIBUTE } from '../quick-filter/quick-filter';
 import type { SelectionPlatform } from '../selection/keybindings';
 import { getSelectedEntriesOrCursor, type SelectionState } from '../selection/selection';
@@ -596,6 +602,32 @@ const ACTION_KEYDOWN_ROUTES = [
       return false;
     },
   },
+  // Lightbox slideshow: P starts or stops it; Shift+= / Shift+- speed it up or slow it down. Esc
+  // stops a running slideshow first (a second Esc closes the lightbox).
+  {
+    id: 'viewer-slideshow',
+    tryHandle: (context, event) => {
+      if (isEditableEvent(event) || event.altKey || event.ctrlKey || event.metaKey) return false;
+      const isToggle = !event.shiftKey && event.key.toLowerCase() === 'p';
+      const isFaster = event.shiftKey && event.code === 'Equal';
+      const isSlower = event.shiftKey && event.code === 'Minus';
+      if (!isToggle && !isFaster && !isSlower) return false;
+      const viewerPaneId = findOpenViewerPaneId(context);
+      const viewer = viewerPaneId === undefined ? undefined : context.getViewer(viewerPaneId);
+      if (viewerPaneId === undefined || viewer?.lightbox !== true) return false;
+      const content = viewer.state.status === 'ready' ? viewer.state.content : undefined;
+      if (content?.kind !== 'image' && content?.kind !== 'video') return false;
+      event.preventDefault();
+      if (isToggle) {
+        if (slideshowRunning()) stopSlideshow();
+        else startSlideshow(() => context.stepGallery(viewerPaneId, 1));
+      } else {
+        changeSlideshowSpeed(isFaster ? 'faster' : 'slower');
+      }
+      context.redraw();
+      return;
+    },
+  },
   // Lightbox (task 0311): J/K page the open image/video viewer through its folder; ArrowLeft/Right
   // do too, except for a zoomed image (which keeps arrows for panning).
   {
@@ -653,6 +685,11 @@ const ACTION_KEYDOWN_ROUTES = [
           : resolvePreviewKind(viewer.state.entry);
       if (kind !== 'image' && kind !== 'video') return false;
       event.preventDefault();
+      if (slideshowRunning()) {
+        stopSlideshow();
+        context.redraw();
+        return;
+      }
       context.closeViewer(viewerPaneId);
       return;
     },

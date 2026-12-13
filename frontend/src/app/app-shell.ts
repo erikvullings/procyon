@@ -1365,6 +1365,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     setImageSummaryLoader: (loader) => {
       shellState.imageSummaryLoader = loader;
     },
+    setPhotoRecordLoader: (loader) => {
+      shellState.photoRecordLoader = loader;
+    },
     setFinderTagsLoader: (loader) => {
       shellState.finderTagsLoader = loader;
     },
@@ -2068,6 +2071,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       nativeIconLoader: shellState.nativeIconLoader,
       thumbnailLoader: shellState.thumbnailLoader,
       imageSummaryLoader: shellState.imageSummaryLoader,
+      photoRecordLoader: shellState.photoRecordLoader,
       finderTagsLoader: shellState.finderTagsLoader,
       fileTagsLoader: shellState.fileTagsLoader,
       get gitRepositoryLoader() {

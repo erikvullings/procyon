@@ -79,6 +79,7 @@ import type { ActiveSourceState } from '../operations/operation-state';
 import type { OperationsController } from '../operations/operations-controller';
 import type { PaneRenameRequest } from '../panes/pane';
 import { isParentEntry, withParentEntry } from '../panes/parent-entry';
+import type { PhotoRecordLoader } from '../photos/photo-record-loader';
 import type { PlaylistViewAttrs } from '../playlist/playlist-view';
 import { PluginPanelHost, type PluginPaneState } from '../plugins/plugin-panel-host';
 import { FileViewer } from '../preview/file-viewer';
@@ -168,6 +169,7 @@ export interface PaneContentState {
   readonly nativeIconLoader: NativeIconLoader | undefined;
   readonly thumbnailLoader: ThumbnailLoader | undefined;
   readonly imageSummaryLoader: ImageSummaryLoader | undefined;
+  readonly photoRecordLoader: PhotoRecordLoader | undefined;
   readonly finderTagsLoader: FinderTagsLoader | undefined;
   readonly fileTagsLoader: FileTagsLoader | undefined;
   /** Lazily resolves the git state of a pane's folder (task 0331). */
@@ -605,7 +607,12 @@ export function createPaneContentBuilder(
     const pictureInfo =
       imageSummaryLoader === undefined || currentSettings === undefined
         ? undefined
-        : gridPictureInfo(currentSettings.pictureInfo, imageSummaryLoader, entryFormatSettings);
+        : gridPictureInfo(
+            currentSettings.pictureInfo,
+            imageSummaryLoader,
+            entryFormatSettings,
+            context.state().photoRecordLoader,
+          );
     const finderTagsLoader = context.state().finderTagsLoader;
     const fileTagsLoader = context.state().fileTagsLoader;
     const gitLocation = tab?.location;

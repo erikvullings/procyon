@@ -47,6 +47,7 @@ import type {
 import type { PaneRenameRequest } from '../features/panes/pane';
 import type { TabController } from '../features/panes/tab-controller';
 import type { PhotoAnnotationController } from '../features/photos/photo-annotation-controller';
+import type { PhotoRecordLoader } from '../features/photos/photo-record-loader';
 import type { PhotoWriteBackController } from '../features/photos/photo-write-back-controller';
 import type { PlayerController } from '../features/player/player-controller';
 import { createInitialPlayerState } from '../features/player/player-state';
@@ -217,6 +218,7 @@ export function createShellState(client: FileManagerClient) {
     nativeIconLoaderSource: undefined as unknown as NativeIconLoader | undefined,
     thumbnailLoader: undefined as unknown as ThumbnailLoader | undefined,
     imageSummaryLoader: undefined as unknown as ImageSummaryLoader | undefined,
+    photoRecordLoader: undefined as unknown as PhotoRecordLoader | undefined,
     finderTagsLoader: undefined as unknown as FinderTagsLoader | undefined,
     /** Procyon colour tags of the rows being drawn (task 0330). */
     fileTagsLoader: undefined as unknown as FileTagsLoader | undefined,

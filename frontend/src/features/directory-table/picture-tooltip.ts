@@ -1,6 +1,7 @@
 import m from 'mithril';
 import { t } from '../../i18n';
 import type { EntrySummary } from '../../models';
+import { labelName } from '../photos/photo-record-view';
 import { type ImageFieldId, tooltipRows } from './image-caption';
 import { isMediaEntry } from './image-summary-loader';
 import type { GridPictureInfo } from './picture-info';
@@ -40,6 +41,9 @@ function view(shown: ShownTooltip): m.Children {
   const fields: readonly ImageFieldId[] = info.tooltip.fields;
   const rows = tooltipRows(fields, entry, summary, info.formatSettings);
   const unavailable = summary?.unreadable === true;
+  const record = info.photoRecords?.recordFor(entry.location);
+  const caption = record?.description?.value;
+  const tags = (record?.tags ?? []).map((tag) => labelName(tag.value));
   return m(
     '.fm-picture-tooltip',
     { role: 'tooltip', style: { left: `${shown.left}px`, top: `${shown.top}px` } },
@@ -49,6 +53,10 @@ function view(shown: ShownTooltip): m.Children {
       preview === undefined
         ? undefined
         : m('img.fm-picture-tooltip-preview', { src: preview, alt: '', 'aria-hidden': 'true' }),
+      caption === undefined || caption === ''
+        ? undefined
+        : m('.fm-picture-tooltip-caption', caption),
+      tags.length === 0 ? undefined : m('.fm-picture-tooltip-tags', tags.join(' · ')),
       rows.length > 0
         ? m(
             'table.fm-picture-tooltip-table',

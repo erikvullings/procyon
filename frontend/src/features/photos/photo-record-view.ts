@@ -1,5 +1,6 @@
 import m, { type FactoryComponent } from 'mithril';
 import type { PhotosClient } from '../../api/client/photos-client';
+import { tooltip } from '../../components/tooltip';
 import { catalogues, getLocale, t } from '../../i18n';
 import type { Location, PhotoRecord, PhotoSourcedText } from '../../models';
 import { evidenceList, sourceLabel } from './photo-source-view';
@@ -103,15 +104,19 @@ function PhotoRecordStrip(record: PhotoRecord): m.Children {
   const description = record.description?.value;
   const tags = record.tags.map((tag) => labelName(tag.value));
   if (description === undefined && tags.length === 0) return undefined;
-  // The full caption and tags, shown by the browser's tooltip when the line is cut short.
+  // The full caption and tags, in the app's tooltip when the line is cut short.
   const full = [description, tags.join(' · ')].filter((part) => part !== undefined && part !== '');
-  return m(
-    '.fm-pane-status.fm-photo-record.fm-photo-record--strip',
-    { 'aria-label': t('photoAnnotation', 'recordTitle'), title: full.join('\n') },
-    [
-      description === undefined ? undefined : m('span.fm-photo-record__description', description),
-      tags.length === 0 ? undefined : m('span.fm-photo-record__tags', tags.join(' · ')),
-    ],
+  return tooltip(
+    full.join(' — '),
+    m(
+      '.fm-pane-status.fm-photo-record.fm-photo-record--strip',
+      { 'aria-label': t('photoAnnotation', 'recordTitle') },
+      [
+        description === undefined ? undefined : m('span.fm-photo-record__description', description),
+        tags.length === 0 ? undefined : m('span.fm-photo-record__tags', tags.join(' · ')),
+      ],
+    ),
+    { style: { display: 'block', minWidth: '0' } },
   );
 }
 
