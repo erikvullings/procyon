@@ -206,8 +206,12 @@ import type {
   OrganizerResponse,
   ParseGeoTextRequestDto,
   ParseKnowledgeQueryRequestDto,
+  PhotoBriefsRequestDto,
+  PhotoBriefsResponseDto,
   PhotoCaptionResetRequestDto,
   PhotoCaptionResetResponseDto,
+  PhotoClustersRequestDto,
+  PhotoClustersResponseDto,
   PhotoEstimateDto,
   PhotoExclusionResponseDto,
   PhotoFailuresPageDto,
@@ -8270,6 +8274,46 @@ export const undoOperation = async (operationId: string, options?: Parameters<ty
 
 
 
+export type getPhotoBriefsResponse200 = {
+  data: PhotoBriefsResponseDto
+  status: 200
+}
+
+export type getPhotoBriefsResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type getPhotoBriefsResponseSuccess = (getPhotoBriefsResponse200) & {
+  headers: Headers;
+};
+export type getPhotoBriefsResponseError = (getPhotoBriefsResponse403) & {
+  headers: Headers;
+};
+
+export type getPhotoBriefsResponse = (getPhotoBriefsResponseSuccess | getPhotoBriefsResponseError)
+
+export const getGetPhotoBriefsUrl = () => {
+
+
+
+
+  return `/api/v1/photo-briefs`
+}
+
+export const getPhotoBriefs = async (photoBriefsRequestDto: PhotoBriefsRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<getPhotoBriefsResponse> => {
+
+  return fetchMutator<getPhotoBriefsResponse>(getGetPhotoBriefsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoBriefsRequestDto)
+  }
+);}
+
+
+
 export type resetReusedPhotoCaptionsResponse200 = {
   data: PhotoCaptionResetResponseDto
   status: 200
@@ -8305,6 +8349,46 @@ export const resetReusedPhotoCaptions = async (photoCaptionResetRequestDto: Phot
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(photoCaptionResetRequestDto)
+  }
+);}
+
+
+
+export type getPhotoClustersResponse200 = {
+  data: PhotoClustersResponseDto
+  status: 200
+}
+
+export type getPhotoClustersResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type getPhotoClustersResponseSuccess = (getPhotoClustersResponse200) & {
+  headers: Headers;
+};
+export type getPhotoClustersResponseError = (getPhotoClustersResponse403) & {
+  headers: Headers;
+};
+
+export type getPhotoClustersResponse = (getPhotoClustersResponseSuccess | getPhotoClustersResponseError)
+
+export const getGetPhotoClustersUrl = () => {
+
+
+
+
+  return `/api/v1/photo-clusters`
+}
+
+export const getPhotoClusters = async (photoClustersRequestDto: PhotoClustersRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<getPhotoClustersResponse> => {
+
+  return fetchMutator<getPhotoClustersResponse>(getGetPhotoClustersUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(photoClustersRequestDto)
   }
 );}
 

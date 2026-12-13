@@ -4136,6 +4136,32 @@ pub(crate) async fn cancel_photo_job(
         .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 
+/// Tags, caption and capture time of many photos, from the index only.
+#[tauri::command]
+pub(crate) async fn get_photo_briefs(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoBriefsRequestDto,
+) -> Result<fm_transport_dto::PhotoBriefsResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .photo_briefs(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Groups photos by what they show, their tags and when they were taken, with a 2D map.
+#[tauri::command]
+pub(crate) async fn get_photo_clusters(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::PhotoClustersRequestDto,
+) -> Result<fm_transport_dto::PhotoClustersResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .photo_clusters(request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
 /// Returns what the photo index holds for one photo.
 #[tauri::command]
 pub(crate) async fn get_photo_record(

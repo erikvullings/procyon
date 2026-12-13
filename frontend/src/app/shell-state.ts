@@ -47,6 +47,8 @@ import type {
 import type { PaneRenameRequest } from '../features/panes/pane';
 import type { TabController } from '../features/panes/tab-controller';
 import type { PhotoAnnotationController } from '../features/photos/photo-annotation-controller';
+import type { PhotoClusterController } from '../features/photos/photo-cluster-controller';
+import type { PhotoRecordLoader } from '../features/photos/photo-record-loader';
 import type { PhotoWriteBackController } from '../features/photos/photo-write-back-controller';
 import type { PlayerController } from '../features/player/player-controller';
 import { createInitialPlayerState } from '../features/player/player-state';
@@ -217,6 +219,7 @@ export function createShellState(client: FileManagerClient) {
     nativeIconLoaderSource: undefined as unknown as NativeIconLoader | undefined,
     thumbnailLoader: undefined as unknown as ThumbnailLoader | undefined,
     imageSummaryLoader: undefined as unknown as ImageSummaryLoader | undefined,
+    photoRecordLoader: undefined as unknown as PhotoRecordLoader | undefined,
     finderTagsLoader: undefined as unknown as FinderTagsLoader | undefined,
     /** Procyon colour tags of the rows being drawn (task 0330). */
     fileTagsLoader: undefined as unknown as FileTagsLoader | undefined,
@@ -352,6 +355,7 @@ export function createShellState(client: FileManagerClient) {
     musicDuplicatesController: undefined as unknown as MusicDuplicatesController | undefined,
     linkDoctorController: undefined as unknown as LinkDoctorController | undefined,
     photoAnnotationController: undefined as unknown as PhotoAnnotationController | undefined,
+    photoClusterController: undefined as unknown as PhotoClusterController | undefined,
     photoWriteBackController: undefined as unknown as PhotoWriteBackController | undefined,
     snapshotController: undefined as unknown as SnapshotController | undefined,
     /** Notes setup and review (task 0337). */

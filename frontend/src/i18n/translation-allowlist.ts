@@ -10,6 +10,14 @@ export type Allowlisted = 'all' | readonly Locale[];
 
 /** Dotted `group.key[.pluralForm]` paths mapped to the locales that may keep the English text. */
 export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> = {
+  // Built-in photo labels whose translation is the same word (a loanword in that language).
+  'photoLabel.restaurant': ['nl', 'fr'],
+  'photoLabel.concert': ['nl', 'fr'],
+  'photoLabel.document': ['nl', 'fr'],
+  'photoLabel.baby': ['nl'],
+  'photoLabel.whiteboard': ['nl'],
+  'photoLabel.ticket': ['nl'],
+  'photoLabel.sticker': ['nl'],
   'action.lightbox': 'all',
   'jsonlIndex.roleSource': ['fr'],
   'jsonlIndex.roleDate': ['fr'],
@@ -24,6 +32,7 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'photoWriteBack.columnPhoto': ['fr'],
   'photoWriteBack.fieldDescription': ['fr'],
   'photoAnnotation.photos': ['fr'],
+  'themes.showDocuments': ['fr'],
   'faces.nameLabel': ['de'],
   'faces.photoCount.1': ['fr'],
   'faces.photoCount.n': ['fr'],

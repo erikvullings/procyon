@@ -569,6 +569,9 @@ pub struct SettingsDto {
     /// Picture captions under grid tiles and hover tooltips (task 0347).
     #[serde(default)]
     pub picture_info: PictureInfoSettingsDto,
+    /// The lightbox (photo list view) preferences.
+    #[serde(default)]
+    pub lightbox: LightboxSettingsDto,
     /// The document hub virtual folder (task 0357).
     #[serde(default)]
     pub document_hub: DocumentHubSettingsDto,
@@ -829,6 +832,32 @@ impl Default for DocumentHubSettingsDto {
             excluded_file_names: default_hub_excluded_file_names(),
             excluded_directory_names: default_hub_excluded_directory_names(),
             show_hidden: false,
+        }
+    }
+}
+
+/// Lightbox preferences (see `fm_settings::LightboxSettings`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct LightboxSettingsDto {
+    /// Whether the photo's caption shows under the picture.
+    pub captions_visible: bool,
+    /// Caption size as a percentage of the default.
+    pub caption_scale_percent: u32,
+    /// Whether the thumbnail strip shows in the lightbox.
+    pub thumbnails_visible: bool,
+    /// Slideshow time per photo, in milliseconds.
+    pub slideshow_interval_ms: u32,
+}
+
+/// Mirrors `fm_settings::LightboxSettings::default()`; a test in `fm-application` keeps them in step.
+impl Default for LightboxSettingsDto {
+    fn default() -> Self {
+        Self {
+            captions_visible: true,
+            caption_scale_percent: 100,
+            thumbnails_visible: false,
+            slideshow_interval_ms: 4_500,
         }
     }
 }

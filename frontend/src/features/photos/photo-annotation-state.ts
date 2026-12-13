@@ -26,11 +26,18 @@ export interface PhotoAnnotationState {
   readonly failures: readonly PhotoFailure[];
   readonly failuresTotal: number;
   readonly error: string | undefined;
+  /** Cancel was pressed; the job stops after the photo in progress. */
+  readonly cancelRequested: boolean;
   /** Sidecars whose photo is gone, below `root` (phase `orphans`). */
   readonly orphans: readonly Location[];
   readonly orphansTotal: number;
   /** Also describe photos without a description with the vision model (task 0426). */
   readonly captions: boolean;
+  /**
+   * Whether the annotation window is on screen. Closing it while a job runs only hides it: the
+   * job keeps going and the operation centre card reopens it.
+   */
+  readonly visible: boolean;
 }
 
 export const INITIAL_PHOTO_ANNOTATION_STATE: PhotoAnnotationState = {
@@ -42,9 +49,11 @@ export const INITIAL_PHOTO_ANNOTATION_STATE: PhotoAnnotationState = {
   failures: [],
   failuresTotal: 0,
   error: undefined,
+  cancelRequested: false,
   orphans: [],
   orphansTotal: 0,
   captions: false,
+  visible: false,
 };
 
 /** The i18n key of the explanation for an unavailable stage's reason code. */

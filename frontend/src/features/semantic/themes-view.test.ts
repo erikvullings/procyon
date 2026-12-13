@@ -195,6 +195,44 @@ describe('ThemesView', () => {
     expect(root.querySelector('.fm-themes-list')).toBeNull();
   });
 
+  it('shows the photo clusters of the opened folder when it holds no documents', async () => {
+    const client = new MockFileManagerClient();
+    vi.spyOn(client, 'analyzeCorpusThemes').mockResolvedValue({
+      outcome: 'noContent',
+      modelId: 'm',
+      themes: null,
+    });
+    const folder = { providerId: 'file', uri: 'mock:///Camera%20Roll' };
+    const photo = (name: string) => ({ providerId: 'file', uri: `${folder.uri}/${name}` });
+    const selectPhotosBySource = vi.fn(async () => ({
+      locations: [photo('a.jpg'), photo('b.jpg')],
+      totalCount: 2,
+      totalSizeBytes: 0,
+      truncated: false,
+    }));
+    const getPhotoClusters = vi.fn(async () => ({
+      clusters: [{ index: 0, size: 2, representative: photo('a.jpg'), topTags: ['beach'] }],
+      points: [
+        { location: photo('a.jpg'), x: 0, y: 0, cluster: 0 },
+        { location: photo('b.jpg'), x: 0.5, y: 0.5, cluster: 0 },
+      ],
+      skipped: 0,
+    }));
+    mount(client, {
+      photos: {
+        client: { selectPhotosBySource, getPhotoClusters },
+        thumbnails: client,
+        folder,
+      },
+    });
+    await vi.waitFor(() => expect(root.querySelector('.fm-photo-cluster canvas')).not.toBeNull());
+    expect(root.querySelector('.fm-themes-notice')).toBeNull();
+    expect(root.querySelector('.fm-photo-cluster__legend')?.textContent).toContain('beach');
+    expect(selectPhotosBySource).toHaveBeenCalledWith(
+      expect.objectContaining({ folder, recursive: true }),
+    );
+  });
+
   it('offers no folder scope when the folder is outside every enrolled root', async () => {
     const client = new MockFileManagerClient();
     mount(client, {

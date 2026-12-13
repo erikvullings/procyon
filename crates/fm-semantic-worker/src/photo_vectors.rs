@@ -26,6 +26,9 @@ use tokio_util::sync::CancellationToken;
 
 use crate::embedding::EmbeddingError;
 use crate::ingestion::EmbeddingProvider;
+use crate::photo_clusters::{
+    MAX_CLUSTER_PHOTOS, PhotoClusterError, PhotoClusterRequest, PhotoClusters, cluster_vectors,
+};
 use crate::semantic_storage::{
     QueryFilters, SemanticCatalog, StorageError, VectorIndexKind, decode_vector, encode_vector,
     validate_identifier,
@@ -994,6 +997,52 @@ impl PhotoVectorService {
             });
         }
         Ok(rows)
+    }
+
+    /// Clusters the photos of `request` (k-means, `k` in the given range chosen by silhouette over
+    /// image vector plus extra features) and names one representative per cluster. Photos without
+    /// a stored vector are left out.
+    ///
+    /// # Errors
+    ///
+    /// More than [`MAX_CLUSTER_PHOTOS`] ids, catalogue failures, cancellation.
+    pub fn cluster_photos(
+        &self,
+        tenant_id: &str,
+        library_id: &str,
+        request: &PhotoClusterRequest,
+        cancellation: &CancellationToken,
+    ) -> Result<PhotoClusters, PhotoVectorError> {
+        if request.photo_ids.len() > MAX_CLUSTER_PHOTOS {
+            return Err(PhotoVectorError::Invalid("too many photos to cluster"));
+        }
+        let mut items = Vec::with_capacity(request.photo_ids.len());
+        let mut seen = BTreeSet::new();
+        for photo_id in &request.photo_ids {
+            validate_identifier(photo_id, "photo_id")?;
+            if !seen.insert(photo_id.as_str()) {
+                continue;
+            }
+            if cancellation.is_cancelled() {
+                return Err(PhotoVectorError::Cancelled);
+            }
+            if let Some(vector) = self.store.vector(tenant_id, library_id, photo_id)? {
+                items.push((photo_id.clone(), vector));
+            }
+        }
+        cluster_vectors(
+            items,
+            &request.features,
+            request.min_clusters,
+            request.max_clusters,
+            request.max_iterations,
+            request.seed,
+            cancellation,
+        )
+        .map_err(|error| match error {
+            PhotoClusterError::Invalid(reason) => PhotoVectorError::Invalid(reason),
+            PhotoClusterError::Cancelled => PhotoVectorError::Cancelled,
+        })
     }
 
     fn label_vectors_for(

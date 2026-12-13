@@ -905,13 +905,38 @@ fn fit_model(
         .collect::<Vec<_>>();
     let maximum = config.max_themes.min(count / 2).max(1);
     let minimum = config.min_themes.min(maximum);
+    let result = fit_best_k(
+        &views,
+        minimum..=maximum,
+        config.seed,
+        config.max_iterations,
+        cancellation,
+    )
+    .map_err(|kmeans::Cancelled| CorpusThemeError::Cancelled)?
+    .ok_or(CorpusThemeError::InvalidConfiguration)?;
+    Ok(describe_clusters(&views, &result, config))
+}
+
+/// Runs k-means for every `k` in `range` and keeps the clustering with the best silhouette
+/// (over a bounded sample), seeding deterministically from `seed` and `k`. `range` must lie in
+/// `1..=views.len()`; an empty range or no points yields `None`.
+pub(crate) fn fit_best_k(
+    views: &[&[f32]],
+    range: std::ops::RangeInclusive<usize>,
+    seed: u64,
+    max_iterations: usize,
+    cancellation: &CancellationToken,
+) -> Result<Option<kmeans::KMeans>, kmeans::Cancelled> {
+    let count = views.len();
+    if count == 0 {
+        return Ok(None);
+    }
     let sample = silhouette_sample(count);
-    let distances = pairwise_distances(&views, &sample);
+    let distances = pairwise_distances(views, &sample);
     let mut best: Option<(f32, kmeans::KMeans)> = None;
-    for clusters in minimum..=maximum {
-        let seed = (usize::try_from(config.seed % count as u64).unwrap_or(0) + clusters) % count;
-        let result = kmeans::run(&views, clusters, seed, config.max_iterations, cancellation)
-            .map_err(|kmeans::Cancelled| CorpusThemeError::Cancelled)?;
+    for clusters in range {
+        let start = (usize::try_from(seed % count as u64).unwrap_or(0) + clusters) % count;
+        let result = kmeans::run(views, clusters, start, max_iterations, cancellation)?;
         let score = silhouette(&sample, &distances, &result.assignments, clusters);
         if best
             .as_ref()
@@ -920,8 +945,7 @@ fn fit_model(
             best = Some((score, result));
         }
     }
-    let (_, result) = best.ok_or(CorpusThemeError::InvalidConfiguration)?;
-    Ok(describe_clusters(&views, &result, config))
+    Ok(best.map(|(_, result)| result))
 }
 
 fn describe_clusters(

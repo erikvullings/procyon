@@ -18,6 +18,7 @@ import type {
   SortDescriptor,
   WorkspaceProjection,
 } from '../../models';
+import type { LightboxSettings } from '../../models/settings';
 import { type AppState, applyAppPatches, setQuickFilterDraftPatch } from '../../state';
 import {
   clearClipboard,
@@ -36,6 +37,14 @@ import { isParentEntry } from '../panes/parent-entry';
 import type { TabController } from '../panes/tab-controller';
 import { resolvePreviewKind } from '../preview/content-preview';
 import type { FileViewerController, FileViewerState } from '../preview/file-viewer-controller';
+import { nextCaptionScalePercent } from '../preview/lightbox-caption';
+import {
+  nextSlideshowPace,
+  setSlideshowPace,
+  slideshowRunning,
+  startSlideshow,
+  stopSlideshow,
+} from '../preview/lightbox-slideshow';
 import { FILE_CLIPBOARD_PASSTHROUGH_ATTRIBUTE } from '../quick-filter/quick-filter';
 import type { SelectionPlatform } from '../selection/keybindings';
 import { getSelectedEntriesOrCursor, type SelectionState } from '../selection/selection';
@@ -108,6 +117,10 @@ export interface GlobalKeydownContext {
   setArchiveCreateRequest(req: ArchiveCreateRequest | undefined): void;
   /** Flips the pane's open media viewer to the previous/next item of its folder (task 0311). */
   stepGallery(paneId: PaneId, delta: -1 | 1): boolean;
+  /** The lightbox preferences (captions, thumbnails, slideshow pace), shared by every folder. */
+  lightboxSettings(): LightboxSettings;
+  /** Saves a change to the lightbox preferences. */
+  updateLightboxSettings(update: (lightbox: LightboxSettings) => LightboxSettings): void;
   /** Closes the pane's open viewer tab; the folder cursor lands on the last viewed item. */
   closeViewer(paneId: PaneId): void;
   setCreateDirectoryOpen(open: boolean): void;
@@ -596,6 +609,73 @@ const ACTION_KEYDOWN_ROUTES = [
       return false;
     },
   },
+  // Lightbox captions: C shows or hides the caption; Cmd/Ctrl +/- make it larger or smaller.
+  {
+    id: 'viewer-caption',
+    tryHandle: (context, event) => {
+      if (isEditableEvent(event) || event.altKey) return false;
+      const primary = hasPrimaryModifier(event, context.state().platform);
+      const isToggle =
+        !primary && !event.shiftKey && !event.ctrlKey && event.key.toLowerCase() === 'c';
+      const isLarger = primary && (event.key === '+' || event.key === '=');
+      const isSmaller = primary && event.key === '-';
+      if (!isToggle && !isLarger && !isSmaller) return false;
+      const viewerPaneId = findOpenViewerPaneId(context);
+      const viewer = viewerPaneId === undefined ? undefined : context.getViewer(viewerPaneId);
+      if (viewerPaneId === undefined || viewer?.lightbox !== true) return false;
+      const content = viewer.state.status === 'ready' ? viewer.state.content : undefined;
+      if (content?.kind !== 'image') return false;
+      event.preventDefault();
+      if (isToggle) {
+        context.updateLightboxSettings((lightbox) => ({
+          ...lightbox,
+          captionsVisible: !lightbox.captionsVisible,
+        }));
+      } else {
+        context.updateLightboxSettings((lightbox) => ({
+          ...lightbox,
+          captionScalePercent: nextCaptionScalePercent(
+            lightbox.captionScalePercent,
+            isLarger ? 'larger' : 'smaller',
+          ),
+        }));
+      }
+      context.redraw();
+      return;
+    },
+  },
+  // Lightbox slideshow: P starts or stops it; Shift+= / Shift+- speed it up or slow it down. Esc
+  // stops a running slideshow first (a second Esc closes the lightbox).
+  {
+    id: 'viewer-slideshow',
+    tryHandle: (context, event) => {
+      if (isEditableEvent(event) || event.altKey || event.ctrlKey || event.metaKey) return false;
+      const isToggle = !event.shiftKey && event.key.toLowerCase() === 'p';
+      const isFaster = event.shiftKey && event.code === 'Equal';
+      const isSlower = event.shiftKey && event.code === 'Minus';
+      if (!isToggle && !isFaster && !isSlower) return false;
+      const viewerPaneId = findOpenViewerPaneId(context);
+      const viewer = viewerPaneId === undefined ? undefined : context.getViewer(viewerPaneId);
+      if (viewerPaneId === undefined || viewer?.lightbox !== true) return false;
+      const content = viewer.state.status === 'ready' ? viewer.state.content : undefined;
+      if (content?.kind !== 'image' && content?.kind !== 'video') return false;
+      event.preventDefault();
+      if (isToggle) {
+        if (slideshowRunning()) stopSlideshow();
+        else {
+          const pace = context.lightboxSettings().slideshowIntervalMs;
+          startSlideshow(() => context.stepGallery(viewerPaneId, 1), pace);
+        }
+      } else {
+        const pace = context.lightboxSettings().slideshowIntervalMs;
+        const next = nextSlideshowPace(pace, isFaster ? 'faster' : 'slower');
+        context.updateLightboxSettings((lightbox) => ({ ...lightbox, slideshowIntervalMs: next }));
+        setSlideshowPace(next);
+      }
+      context.redraw();
+      return;
+    },
+  },
   // Lightbox (task 0311): J/K page the open image/video viewer through its folder; ArrowLeft/Right
   // do too, except for a zoomed image (which keeps arrows for panning).
   {
@@ -653,6 +733,11 @@ const ACTION_KEYDOWN_ROUTES = [
           : resolvePreviewKind(viewer.state.entry);
       if (kind !== 'image' && kind !== 'video') return false;
       event.preventDefault();
+      if (slideshowRunning()) {
+        stopSlideshow();
+        context.redraw();
+        return;
+      }
       context.closeViewer(viewerPaneId);
       return;
     },

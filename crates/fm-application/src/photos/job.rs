@@ -189,6 +189,8 @@ pub struct PhotoJobProgress {
     pub estimated_remaining: Option<Duration>,
     /// Photos still waiting for a deferred stage (captions), most important first.
     pub deferred_pending: u64,
+    /// Photos the deferred phase set out to process in this run.
+    pub deferred_total: u64,
 }
 
 /// Speed and time left from counts: `processed` photos took `elapsed`, `pending` remain.
@@ -232,10 +234,14 @@ pub(crate) struct PhotoJobState {
     stage_timings: Vec<StageTiming>,
     unavailable: Vec<UnavailableStage>,
     failures: Vec<PhotoFailure>,
+    /// Every location that failed in this run, kept beyond the recorded failures' cap.
+    failed_locations: HashSet<String>,
     /// Photos the walk found with a deferred stage still to run.
     deferred: Vec<DeferredPhoto>,
     /// Photos the deferred phase has not finished (0 outside the phase).
     deferred_remaining: u64,
+    /// Photos the deferred phase set out to process in this run.
+    deferred_total: u64,
     /// Ids of the deferred stages, for the speed and time left of the phase.
     deferred_stages: Vec<String>,
     /// Mean time of a deferred stage from earlier jobs, used until this job has its own.
@@ -257,8 +263,10 @@ impl PhotoJobState {
             stage_timings: Vec::new(),
             unavailable: Vec::new(),
             failures: Vec::new(),
+            failed_locations: HashSet::new(),
             deferred: Vec::new(),
             deferred_remaining: 0,
+            deferred_total: 0,
             deferred_stages: Vec::new(),
             deferred_mean_hint: None,
         }
@@ -280,6 +288,7 @@ impl PhotoJobState {
     }
 
     fn fail(&mut self, failure: PhotoFailure) {
+        self.failed_locations.insert(failure.location.uri.clone());
         if self.failures.len() < MAX_RECORDED_FAILURES {
             self.failures.push(failure);
         }
@@ -336,6 +345,7 @@ impl PhotoJobState {
                 Some(Duration::ZERO)
             },
             deferred_pending: self.deferred_remaining,
+            deferred_total: self.deferred_total,
         }
     }
 }
@@ -528,6 +538,27 @@ impl PhotoAnnotationService {
     /// [`ApplicationError::Internal`] when the index fails.
     pub fn record(&self, photo: &Location) -> Result<Option<PhotoRecord>, ApplicationError> {
         self.context.store.record(photo).map_err(internal)
+    }
+
+    /// The capture time the index holds for a photo, in epoch milliseconds.
+    ///
+    /// # Errors
+    ///
+    /// [`ApplicationError::Internal`] when the index fails.
+    pub fn photo_time(&self, photo: &Location) -> Result<Option<i64>, ApplicationError> {
+        self.context.store.photo_time(photo).map_err(internal)
+    }
+
+    /// The GPS position the index holds for a photo, when its EXIF had one.
+    ///
+    /// # Errors
+    ///
+    /// [`ApplicationError::Internal`] when the index fails.
+    pub fn photo_place(
+        &self,
+        photo: &Location,
+    ) -> Result<Option<super::model::PhotoPlace>, ApplicationError> {
+        self.context.store.photo_place(photo).map_err(internal)
     }
 
     /// Deletes the derived data of an excluded folder; returns the photos removed so derived
@@ -1103,7 +1134,13 @@ async fn run_stage(
                 StageOutput::Xmp(annotations) => context.store.apply_xmp(photo, &annotations),
                 StageOutput::Generated(fields) => context.store.apply_generated(photo, &fields),
                 StageOutput::Tags(tags) => context.store.set_zero_shot_tags(photo, &tags),
-                StageOutput::Source(verdict) => context.store.set_source(photo, &verdict),
+                StageOutput::Source(verdict) => {
+                    context.store.set_source(photo, &verdict).and_then(|()| {
+                        context
+                            .store
+                            .set_capture(photo, &verdict.capture, target.modified_at_ms)
+                    })
+                }
                 StageOutput::Reused { description, from } => context
                     .store
                     .apply_reused_description(photo, &description, &from)
@@ -1204,20 +1241,30 @@ async fn run_deferred(
     root: &Location,
     cancellation: &CancellationToken,
 ) {
+    // Every stage left unfinished is picked up, including photos in folders the change feed
+    // did not walk (a new vocabulary, a stage that failed earlier). Deferred stages (captions)
+    // run only when the person asked for them.
+    let captions = job.params().options.captions;
     let stages: Vec<Arc<dyn AnnotationStage>> = context
         .stages
         .iter()
-        .filter(|stage| stage.deferred())
+        .filter(|stage| captions || !stage.deferred())
         .cloned()
         .collect();
-    if !job.params().options.captions || stages.is_empty() {
+    if stages.is_empty() {
         return;
     }
     let mut queue: Vec<DeferredPhoto> = Vec::new();
-    job.update(|state| queue = std::mem::take(&mut state.deferred));
+    let mut failed: HashSet<String> = HashSet::new();
+    job.update(|state| {
+        queue = std::mem::take(&mut state.deferred);
+        failed = state.failed_locations.clone();
+    });
+    // A photo that failed during the walk is not retried in the same run.
     let mut queued: HashSet<String> = queue
         .iter()
         .map(|photo| photo.target.location.uri.clone())
+        .chain(failed)
         .collect();
     for stage in &stages {
         match context.store.unfinished_photos(root, stage.id()) {
@@ -1232,12 +1279,18 @@ async fn run_deferred(
                     if !stage.is_needed(&record) {
                         continue;
                     }
+                    let modified_at_ms = context
+                        .store
+                        .photo_time(&location)
+                        .ok()
+                        .flatten()
+                        .unwrap_or(0);
                     queue.push(DeferredPhoto {
                         favourite: record.is_favourite(),
                         target: PhotoTarget {
                             location,
                             sidecar,
-                            modified_at_ms: 0,
+                            modified_at_ms,
                             size_bytes: None,
                         },
                     });
@@ -1273,6 +1326,7 @@ async fn run_deferred(
     let total = queue.len() as u64;
     job.update(|state| {
         state.deferred_remaining = total;
+        state.deferred_total = total;
         state.deferred_stages = stages.iter().map(|stage| stage.id().to_owned()).collect();
         state.deferred_mean_hint = hint;
     });

@@ -11,6 +11,7 @@ import type { FavouriteLocationDto } from './favouriteLocationDto.ts';
 import type { FileTemplateDto } from './fileTemplateDto.ts';
 import type { FilterPresetDto } from './filterPresetDto.ts';
 import type { LanguageDto } from './languageDto.ts';
+import type { LightboxSettingsDto } from './lightboxSettingsDto.ts';
 import type { MapSettingsDto } from './mapSettingsDto.ts';
 import type { McpServerSettingsDto } from './mcpServerSettingsDto.ts';
 import type { MultiRenamePresetDto } from './multiRenamePresetDto.ts';
@@ -97,6 +98,8 @@ export interface SettingsDto {
   keybindings: SettingsDtoKeybindings;
   /** UI language. */
   language: LanguageDto;
+  /** The lightbox (photo list view) preferences. */
+  lightbox?: LightboxSettingsDto;
   /** Basemap of the shared map component (task 0275). */
   map?: MapSettingsDto;
   /** MCP servers whose tools the agent may use (task 0370). */

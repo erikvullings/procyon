@@ -1,6 +1,7 @@
 import m, { type FactoryComponent } from 'mithril';
 import type { PhotosClient } from '../../api/client/photos-client';
-import { t } from '../../i18n';
+import { tooltip } from '../../components/tooltip';
+import { catalogues, getLocale, t } from '../../i18n';
 import type { Location, PhotoRecord, PhotoSourcedText } from '../../models';
 import { evidenceList, sourceLabel } from './photo-source-view';
 
@@ -25,45 +26,23 @@ export function tagTitle(record: PhotoRecord, value: string): string | undefined
     : `${method} · ${t('photoAnnotation', 'photoScore', { score: origin.score.toFixed(2) })}`;
 }
 
-/** Names of people come from XMP or from a face group the person named; never from a model. */
-function badge(source: PhotoSourcedText['source'], fromFaces = false) {
-  if (fromFaces && source === 'generated') {
-    return m(
-      'span.fm-photo-source.is-generated.is-faces',
-      { title: t('photoAnnotation', 'facesProvenance') },
-      t('photoAnnotation', 'sourceFaces'),
-    );
-  }
-  return m(
-    `span.fm-photo-source.is-${source}`,
-    t('photoAnnotation', source === 'xmp' ? 'sourceXmp' : 'sourceGenerated'),
-  );
+/** A built-in label in the interface language; a label the person typed stays as it is. */
+export function labelName(text: string): string {
+  const names = (catalogues[getLocale()] as unknown as { photoLabel?: Record<string, string> })
+    .photoLabel;
+  return names?.[text] ?? text;
 }
 
-function sourcedList(
+/** One line of plain values, for example `Tags: beach, sunset`; no provenance badges. */
+function plainList(
   label: string,
   items: readonly PhotoSourcedText[],
-  titleOf?: (value: string) => string | undefined,
-  fromFaces = false,
+  nameOf: (value: string) => string = (value) => value,
 ) {
   if (items.length === 0) return undefined;
   return m('.fm-photo-record__field', [
     m('strong', `${label}: `),
-    m(
-      'ul.fm-photo-record__values',
-      items.map((item) =>
-        m(
-          'li',
-          {
-            key: `${item.source}|${item.value}`,
-            ...(item.source === 'generated' && titleOf?.(item.value) !== undefined
-              ? { title: titleOf(item.value) }
-              : {}),
-          },
-          [item.value, ' ', badge(item.source, fromFaces)],
-        ),
-      ),
-    ),
+    items.map((item) => nameOf(item.value)).join(', '),
   ]);
 }
 
@@ -77,8 +56,6 @@ export const PhotoRecordView: FactoryComponent<PhotoRecordViewAttrs> = () => ({
         : m('.fm-photo-record__field', [
             m('strong', `${t('photoAnnotation', 'recordDescription')}: `),
             record.description.value,
-            ' ',
-            badge(record.description.source),
             record.descriptionOrigin?.method === 'reused' && record.descriptionOrigin.from
               ? [
                   ' ',
@@ -117,14 +94,37 @@ export const PhotoRecordView: FactoryComponent<PhotoRecordViewAttrs> = () => ({
               : undefined,
             evidenceList(record.source.evidence),
           ]),
-      sourcedList(t('photoAnnotation', 'recordTags'), record.tags, (value) =>
-        tagTitle(record, value),
-      ),
-      sourcedList(t('photoAnnotation', 'recordPersons'), record.persons, undefined, true),
+      plainList(t('photoAnnotation', 'recordTags'), record.tags, labelName),
+      plainList(t('photoAnnotation', 'recordPersons'), record.persons),
     ]),
 });
 
+/** The viewer's status bar for a photo: description, then tags on one line (task 0425). */
+function PhotoRecordStrip(record: PhotoRecord, withTags: boolean): m.Children {
+  const description = record.description?.value;
+  const tags = withTags ? record.tags.map((tag) => labelName(tag.value)) : [];
+  if (description === undefined && tags.length === 0) return undefined;
+  // The full caption and tags, in the app's tooltip when the line is cut short.
+  const full = [description, tags.join(' · ')].filter((part) => part !== undefined && part !== '');
+  return tooltip(
+    full.join(' — '),
+    m(
+      '.fm-pane-status.fm-photo-record.fm-photo-record--strip',
+      { 'aria-label': t('photoAnnotation', 'recordTitle') },
+      [
+        description === undefined ? undefined : m('span.fm-photo-record__description', description),
+        tags.length === 0 ? undefined : m('span.fm-photo-record__tags', tags.join(' · ')),
+      ],
+    ),
+    { style: { display: 'block', minWidth: '0', width: '100%' } },
+  );
+}
+
 export interface PhotoRecordSectionAttrs {
+  /** A one-line summary under the photo, instead of the full section in the info panel. */
+  readonly compact?: boolean;
+  /** Whether the one-line summary lists the tags after the caption. Defaults to true. */
+  readonly withTags?: boolean;
   readonly client: Pick<PhotosClient, 'getPhotoRecord'> &
     Partial<Pick<PhotosClient, 'resetReusedPhotoCaptions'>>;
   readonly location: Location;
@@ -170,6 +170,7 @@ export const PhotoRecordSection: FactoryComponent<PhotoRecordSectionAttrs> = (in
     },
     view: ({ attrs }) => {
       if (record === undefined) return undefined;
+      if (attrs.compact === true) return PhotoRecordStrip(record, attrs.withTags !== false);
       const reset = attrs.client.resetReusedPhotoCaptions?.bind(attrs.client);
       return m(PhotoRecordView, {
         record,

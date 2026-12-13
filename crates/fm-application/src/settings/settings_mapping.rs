@@ -6,21 +6,21 @@
 use crate::settings::sync_profile_mapping::{sync_profile_from_dto, sync_profile_to_dto};
 use fm_settings::{
     ConflictPolicy, DateFormat, DefaultPaneLayout, DocumentHubSettings, FilterCriteria, FilterKind,
-    FilterPreset, FilterToggle, Language, MapBasemap, MapSettings, MultiRenameCaseTransform,
-    MultiRenamePreset, MultiRenameRules, MultiRenameSequence, PhotoLabelGroup, PhotoLabelSetting,
-    PhotoTagSettings, PictureInfoSettings, QuickFilterMatchMode, Settings, SizeFormat,
-    TerminalShellIntegration, Theme,
+    FilterPreset, FilterToggle, Language, LightboxSettings, MapBasemap, MapSettings,
+    MultiRenameCaseTransform, MultiRenamePreset, MultiRenameRules, MultiRenameSequence,
+    PhotoLabelGroup, PhotoLabelSetting, PhotoTagSettings, PictureInfoSettings,
+    QuickFilterMatchMode, Settings, SizeFormat, TerminalShellIntegration, Theme,
 };
 use fm_transport_dto::{
     ConceptHierarchyScopeDto, ConflictPolicyDto, DateFormatDto, DefaultPaneLayoutDto,
     DocumentHubSettingsDto, FilterCriteriaDto, FilterKindDto, FilterPresetDto, FilterToggleDto,
-    LanguageDto, MapBasemapKindDto, MapSettingsDto, McpSecretSettingDto, McpServerSettingsDto,
-    McpTransportSettingsDto, MultiRenameCaseTransformDto, MultiRenamePresetDto,
-    MultiRenameRulesDto, MultiRenameSequenceDto, PhotoLabelGroupDto, PhotoLabelSettingDto,
-    PhotoTagSettingsDto, PictureInfoSettingsDto, QuickFilterMatchModeDto, SavedSearchDto,
-    SearchConceptPredicateDto, SearchContentPredicateDto, SearchEntryKindDto, SearchGitStatusDto,
-    SearchModeDto, SearchNameModeDto, SearchNamePredicateDto, SearchQueryDto, SearchScopeDto,
-    SearchSemanticPredicateDto, SemanticSearchScopeDto, SettingsDto, SizeFormatDto,
+    LanguageDto, LightboxSettingsDto, MapBasemapKindDto, MapSettingsDto, McpSecretSettingDto,
+    McpServerSettingsDto, McpTransportSettingsDto, MultiRenameCaseTransformDto,
+    MultiRenamePresetDto, MultiRenameRulesDto, MultiRenameSequenceDto, PhotoLabelGroupDto,
+    PhotoLabelSettingDto, PhotoTagSettingsDto, PictureInfoSettingsDto, QuickFilterMatchModeDto,
+    SavedSearchDto, SearchConceptPredicateDto, SearchContentPredicateDto, SearchEntryKindDto,
+    SearchGitStatusDto, SearchModeDto, SearchNameModeDto, SearchNamePredicateDto, SearchQueryDto,
+    SearchScopeDto, SearchSemanticPredicateDto, SemanticSearchScopeDto, SettingsDto, SizeFormatDto,
     TerminalShellIntegrationDto, ThemeDto,
 };
 
@@ -221,6 +221,12 @@ pub(crate) fn settings_to_dto(settings: Settings) -> SettingsDto {
             tooltip_enabled: settings.picture_info.tooltip_enabled,
             tooltip_delay_ms: settings.picture_info.tooltip_delay_ms,
             tooltip_fields: settings.picture_info.tooltip_fields,
+        },
+        lightbox: LightboxSettingsDto {
+            captions_visible: settings.lightbox.captions_visible,
+            caption_scale_percent: settings.lightbox.caption_scale_percent,
+            thumbnails_visible: settings.lightbox.thumbnails_visible,
+            slideshow_interval_ms: settings.lightbox.slideshow_interval_ms,
         },
         document_hub: DocumentHubSettingsDto {
             extensions: settings.document_hub.extensions,
@@ -610,6 +616,12 @@ pub(crate) fn settings_from_dto(settings: SettingsDto) -> Settings {
             tooltip_delay_ms: settings.picture_info.tooltip_delay_ms,
             tooltip_fields: settings.picture_info.tooltip_fields,
         },
+        lightbox: LightboxSettings {
+            captions_visible: settings.lightbox.captions_visible,
+            caption_scale_percent: settings.lightbox.caption_scale_percent,
+            thumbnails_visible: settings.lightbox.thumbnails_visible,
+            slideshow_interval_ms: settings.lightbox.slideshow_interval_ms,
+        },
         document_hub: DocumentHubSettings {
             extensions: settings.document_hub.extensions,
             base_paths: settings.document_hub.base_paths,
@@ -991,6 +1003,19 @@ mod filter_preset_tests {
         };
         let round_tripped = settings_from_dto(settings_to_dto(settings.clone()));
         assert_eq!(round_tripped.filter_presets, settings.filter_presets);
+    }
+
+    #[test]
+    fn lightbox_settings_round_trip_through_the_dto() {
+        assert_eq!(
+            settings_to_dto(Settings::default()).lightbox,
+            LightboxSettingsDto::default()
+        );
+        let mut settings = Settings::default();
+        settings.lightbox.caption_scale_percent = 150;
+        settings.lightbox.thumbnails_visible = true;
+        let back = settings_from_dto(settings_to_dto(settings.clone()));
+        assert_eq!(back.lightbox, settings.lightbox);
     }
 
     #[test]

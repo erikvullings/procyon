@@ -84,7 +84,11 @@ import {
 } from '../features/navigation/synced-browsing';
 import { createNotesController } from '../features/notes/notes-controller';
 import { NotesDialogs } from '../features/notes/notes-dialogs';
-import { itemProgressSummary, operationKindLabel } from '../features/operations/operation-centre';
+import {
+  type BackgroundJob,
+  itemProgressSummary,
+  operationKindLabel,
+} from '../features/operations/operation-centre';
 import {
   createOperationsState,
   isActiveOperation,
@@ -103,6 +107,9 @@ import { isParentEntry } from '../features/panes/parent-entry';
 import { createTabController, type TabControllerContext } from '../features/panes/tab-controller';
 import { createPhotoAnnotationController } from '../features/photos/photo-annotation-controller';
 import { PhotoAnnotationView } from '../features/photos/photo-annotation-view';
+import { PhotoClusterController } from '../features/photos/photo-cluster-controller';
+import { ensureFolderIndexed } from '../features/photos/photo-enrolment';
+import { photoJobCard } from '../features/photos/photo-job-card';
 import { createPhotoWriteBackController } from '../features/photos/photo-write-back-controller';
 import { PhotoWriteBackView } from '../features/photos/photo-write-back-view';
 import { createMediaAccess, type PrepareMedia } from '../features/player/media-access';
@@ -195,7 +202,11 @@ import type {
   WorkspaceProjection,
 } from '../models';
 import { CHECKSUM_ALGORITHMS } from '../models';
-import { DEFAULT_DOCUMENT_HUB_SETTINGS } from '../models/settings';
+import {
+  DEFAULT_DOCUMENT_HUB_SETTINGS,
+  DEFAULT_LIGHTBOX_SETTINGS,
+  type LightboxSettings,
+} from '../models/settings';
 import { splitToolbarLayout, visibleSidebarEntries } from '../models/toolbar-layout';
 import {
   applyAppPatches,
@@ -1359,6 +1370,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     setImageSummaryLoader: (loader) => {
       shellState.imageSummaryLoader = loader;
     },
+    setPhotoRecordLoader: (loader) => {
+      shellState.photoRecordLoader = loader;
+    },
     setFinderTagsLoader: (loader) => {
       shellState.finderTagsLoader = loader;
     },
@@ -1532,6 +1546,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       return tabId === undefined ? undefined : shellState.viewerByTab.get(tabKey(paneId, tabId));
     },
     stepGallery: (paneId, delta) => previewWiring.stepGallery(shellState.client, paneId, delta),
+    lightboxSettings: () => ui(shellState).currentSettings?.lightbox ?? DEFAULT_LIGHTBOX_SETTINGS,
+    updateLightboxSettings: updateLightboxSettings,
     closeViewer: (paneId) => previewWiring.closeViewer(paneId),
     getLastQuickFilterQuery: (paneId) =>
       shellState.lastQuickFilterQueryByTabKey.get(activeTabKey(paneId)),
@@ -2062,6 +2078,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       nativeIconLoader: shellState.nativeIconLoader,
       thumbnailLoader: shellState.thumbnailLoader,
       imageSummaryLoader: shellState.imageSummaryLoader,
+      photoRecordLoader: shellState.photoRecordLoader,
       finderTagsLoader: shellState.finderTagsLoader,
       fileTagsLoader: shellState.fileTagsLoader,
       get gitRepositoryLoader() {
@@ -2098,6 +2115,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       fileTagSummary: environment(shellState).fileTagSummary,
     }),
     switchGitBranch: gitWiring.switchBranch,
+    updateLightboxSettings: updateLightboxSettings,
     syncGit: gitWiring.sync,
     getRenameRequest: (paneId) => shellState.renameRequests.get(paneId),
     getLocationEditRequest: (paneId) => shellState.locationEditRequests.get(paneId),
@@ -2335,6 +2353,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     return resyncWorkspaceIn(shellState, client, targetWorkspaceId);
   }
 
+  /** Saves a lightbox preference change; the settings queue keeps concurrent changes in order. */
+  function updateLightboxSettings(update: (lightbox: LightboxSettings) => LightboxSettings): void {
+    void updateLocationSettings(shellState.client, (settings) => ({
+      ...settings,
+      lightbox: update(settings.lightbox),
+    })).catch(() => undefined);
+  }
+
   async function updateLocationSettings(
     client: FileManagerClient,
     update: (settings: Settings) => Settings,
@@ -2478,12 +2504,24 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     return target;
   }
 
+  /** The photo annotation job as an operation centre card, which reopens or dismisses it (task 0425). */
+  const photoJobCards = (): readonly BackgroundJob[] => {
+    const card = photoJobCard(panels(shellState).photoAnnotationState, {
+      onOpen: () => shellState.photoAnnotationController?.show(),
+      onCancel: () => void shellState.photoAnnotationController?.cancel(),
+      onDismiss: () => shellState.photoAnnotationController?.dismiss(),
+    });
+    return card === undefined ? [] : [card];
+  };
   const appDialogsContext: AppDialogsContext = {
     reloadPane: (paneId) => shellState.navigation.load(paneId),
+    photoCluster: () => shellState.photoClusterController,
+    thumbnailClient: () => shellState.client,
     state: () => ({
       homeDirectory: environment(shellState).homeDirectory,
       operationCentreVisible: ui(shellState).workspace?.operationCentre.visible === true,
       operations: panels(shellState).operations,
+      backgroundJobs: photoJobCards(),
       pendingConflict: requests(shellState).pendingConflict,
       connections: environment(shellState).connections,
       connectionsManagerOpen: isOverlayOpen(shellState, 'connectionsManager'),
@@ -2748,6 +2786,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
               },
               deleteSidecars: (locations) =>
                 shellState.opsController?.delete(locations, false, false) ?? Promise.resolve(),
+              ensureIndexed: async (folder) => {
+                const workspaceId = ui(shellState).workspace?.id;
+                if (workspaceId === undefined) throw new Error(t('photoAnnotation', 'noWorkspace'));
+                await ensureFolderIndexed(attrs.client, workspaceId, folder);
+              },
               redraw: () => m.redraw(),
             }),
           dispose: (controller) => controller.dispose(),
@@ -2992,6 +3035,16 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.notesController = shellControllers.instances.notes;
       shellState.linkDoctorController = shellControllers.instances.linkDoctor;
       shellState.photoAnnotationController = shellControllers.instances.photoAnnotation;
+      shellState.photoClusterController = new PhotoClusterController({
+        client: shellState.client,
+        ops: () => ({
+          createDirectory: (location, name, intermediates) =>
+            shellState.opsController.createDirectory(location, name, intermediates),
+          move: (sources, destination) => shellState.opsController.move(sources, destination),
+          listOperations: () => shellState.client.listOperations(),
+        }),
+        notify: () => m.redraw(),
+      });
       shellState.photoWriteBackController = shellControllers.instances.photoWriteBack;
       shellState.snapshotController = shellControllers.instances.snapshots;
       shellState.navigation = shellControllers.instances.navigation;
@@ -3149,11 +3202,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         panels(shellState).checksumState.jobId !== undefined &&
         !isOverlayOpen(shellState, 'checksum');
       const checksumRunning = checksumInBackground && !panels(shellState).checksumState.isComplete;
+      // The photo annotation job (task 0425), while it runs or waits to be dismissed.
+      const photoJob = photoJobCards()[0];
       const activityCount =
         activeOperations.length +
         shellState.semanticJobs.size +
         (checksumInBackground ? 1 : 0) +
-        (duplicateInBackground ? 1 : 0);
+        (duplicateInBackground ? 1 : 0) +
+        (photoJob === undefined ? 0 : 1);
       const activityLabel =
         activityCount === 1
           ? t('shell', 'activitySingle')
@@ -3165,13 +3221,15 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         activeOperations.length > 0 ||
         runningSemanticJobs > 0 ||
         checksumRunning ||
-        duplicatesRunning;
+        duplicatesRunning ||
+        (photoJob !== undefined && !photoJob.finished);
       const activityKinds = [
         ...new Set([
           ...activeOperations.map((operation) => operationKindLabel(operation.kind)),
           ...(runningSemanticJobs > 0 ? [t('shell', 'indexingActivity')] : []),
           ...(checksumInBackground ? [t('checksums', 'activity')] : []),
           ...(duplicateInBackground ? [t('checksums', 'duplicatesActivity')] : []),
+          ...(photoJob === undefined ? [] : [t('photoAnnotation', 'title')]),
           ...(failedSemanticJobs.length > 0 ? [t('shell', 'indexingFailed')] : []),
         ]),
       ];
@@ -3972,6 +4030,40 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                             ],
                           ),
                         ),
+                        ...(photoJob === undefined
+                          ? []
+                          : [
+                              m('.fm-activity-row', { key: 'photo-annotation' }, [
+                                m(
+                                  'button.fm-activity-item',
+                                  {
+                                    type: 'button',
+                                    title: photoJob.title,
+                                    onclick: () => {
+                                      setOverlay(shellState, 'activity', false);
+                                      photoJob.onOpen();
+                                    },
+                                  },
+                                  [
+                                    m('span', photoJob.title),
+                                    m('span', photoJob.detail),
+                                    m('span.fm-activity-target', t('photoAnnotation', 'openModal')),
+                                  ],
+                                ),
+                                photoJob.finished && photoJob.onDismiss !== undefined
+                                  ? m(
+                                      'button.fm-activity-dismiss',
+                                      {
+                                        type: 'button',
+                                        title: t('photoAnnotation', 'dismissJob'),
+                                        'aria-label': t('photoAnnotation', 'dismissJob'),
+                                        onclick: () => photoJob.onDismiss?.(),
+                                      },
+                                      trashIcon({ size: 16 }),
+                                    )
+                                  : undefined,
+                              ]),
+                            ]),
                         ...(duplicateInBackground
                           ? [
                               m(
@@ -4034,7 +4126,6 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                             'button.fm-activity-item',
                             {
                               type: 'button',
-                              key: failed ? undefined : job.jobId,
                               onclick: () => {
                                 setOverlay(shellState, 'activity', false);
                                 if (failed) {
@@ -4066,31 +4157,29 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                           );
                           // A finished-with-errors warning can be cleared right here, without
                           // opening Semantic settings.
-                          return failed
-                            ? m('.fm-activity-row', { key: job.jobId }, [
-                                item,
-                                m(
-                                  'button.fm-activity-dismiss',
-                                  {
-                                    type: 'button',
-                                    title: t('shell', 'dismissIndexingWarning'),
-                                    'aria-label': t('shell', 'dismissIndexingWarning'),
-                                    onclick: () => {
-                                      shellState.semanticJobs.delete(job.jobId);
-                                      acknowledgedJobs.acknowledge(job.jobId);
-                                      if (
-                                        shellState.semanticJobs.size === 0 &&
-                                        summariseActiveOperations(panels(shellState).operations) ===
-                                          undefined
-                                      ) {
-                                        setOverlay(shellState, 'activity', false);
-                                      }
-                                    },
-                                  },
-                                  trashIcon({ size: 16 }),
-                                ),
-                              ])
-                            : item;
+                          return m('.fm-activity-row', { key: job.jobId }, [
+                            item,
+                            m(
+                              'button.fm-activity-dismiss',
+                              {
+                                type: 'button',
+                                title: t('shell', 'dismissIndexingWarning'),
+                                'aria-label': t('shell', 'dismissIndexingWarning'),
+                                onclick: () => {
+                                  shellState.semanticJobs.delete(job.jobId);
+                                  acknowledgedJobs.acknowledge(job.jobId);
+                                  if (
+                                    shellState.semanticJobs.size === 0 &&
+                                    summariseActiveOperations(panels(shellState).operations) ===
+                                      undefined
+                                  ) {
+                                    setOverlay(shellState, 'activity', false);
+                                  }
+                                },
+                              },
+                              trashIcon({ size: 16 }),
+                            ),
+                          ]);
                         }),
                       ],
                     )

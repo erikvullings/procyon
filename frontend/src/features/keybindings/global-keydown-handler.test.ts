@@ -6,6 +6,7 @@ import type {
   PaneId,
   WorkspaceProjection,
 } from '../../models';
+import { DEFAULT_LIGHTBOX_SETTINGS } from '../../models/settings';
 import { COMPARE_FILES_SHORTCUT } from '../file-diff/file-diff-actions';
 import type { NavigationController, PaneDirectoryView } from '../navigation/navigation';
 import type { OperationsController } from '../operations/operations-controller';
@@ -252,6 +253,8 @@ function makeContext(overrides: ContextOverrides = {}): GlobalKeydownContext {
     setClipboardMessage: vi.fn(),
     setArchiveCreateRequest: vi.fn(),
     stepGallery: vi.fn(() => false),
+    lightboxSettings: () => DEFAULT_LIGHTBOX_SETTINGS,
+    updateLightboxSettings: vi.fn(),
     closeViewer: vi.fn(),
     setCreateDirectoryOpen: vi.fn(),
     setCreateFileOpen: vi.fn(),

@@ -22,6 +22,8 @@ export interface PhotoAnnotationControllerContext {
   >;
   /** Starts the normal, confirmed delete job for these sidecars. */
   deleteSidecars(locations: readonly Location[]): Promise<unknown>;
+  /** Adds the folder to the semantic index when it is not there yet (no separate step for the person). */
+  ensureIndexed(folder: Location): Promise<void>;
   state(): PhotoAnnotationState;
   setState(state: PhotoAnnotationState): void;
   redraw(): void;
@@ -30,6 +32,10 @@ export interface PhotoAnnotationControllerContext {
 export interface PhotoAnnotationController {
   /** Sizes the folder with a dry listing; the person then confirms or closes. */
   open(root: Location): Promise<void>;
+  /** Shows the window again, for a job that is running or finished in the background. */
+  show(): void;
+  /** Removes a finished job's card; a running job is never dismissed. */
+  dismiss(): void;
   /** Lists the sidecars below `root` whose photo is gone; nothing is deleted yet. */
   openOrphans(root: Location): Promise<void>;
   /** Deletes the listed sidecars through a normal delete job, which asks for confirmation. */
@@ -94,11 +100,40 @@ export function createPhotoAnnotationController(
 
   return {
     async open(root) {
+      if (context.state().phase === 'running') {
+        // One job at a time: a running job is shown, not replaced.
+        patch({ visible: true });
+        return;
+      }
       stop();
       const token = generation;
-      context.setState({ ...INITIAL_PHOTO_ANNOTATION_STATE, phase: 'estimating', root });
+      context.setState({
+        ...INITIAL_PHOTO_ANNOTATION_STATE,
+        phase: 'estimating',
+        root,
+        visible: true,
+      });
       context.redraw();
+      try {
+        await context.ensureIndexed(root);
+      } catch (error: unknown) {
+        if (token === generation) patch({ error: errorText(error), phase: 'confirm' });
+        return;
+      }
+      if (token !== generation) return;
       await estimate(root, false, token);
+    },
+
+    show() {
+      if (context.state().phase === 'closed') return;
+      patch({ visible: true });
+    },
+
+    dismiss() {
+      if (context.state().phase !== 'finished') return;
+      stop();
+      context.setState(INITIAL_PHOTO_ANNOTATION_STATE);
+      context.redraw();
     },
 
     async setCaptions(captions) {
@@ -106,14 +141,21 @@ export function createPhotoAnnotationController(
       if (root === undefined || phase !== 'confirm') return;
       stop();
       const token = generation;
-      patch({ captions, estimate: undefined, error: undefined, phase: 'estimating' });
+      // Keeps the current estimate on screen until the new one arrives: clearing it would resize
+      // the window and redraw the whole body on every tick.
+      patch({ captions, error: undefined });
       await estimate(root, captions, token);
     },
 
     async openOrphans(root) {
       stop();
       const token = generation;
-      context.setState({ ...INITIAL_PHOTO_ANNOTATION_STATE, phase: 'orphans', root });
+      context.setState({
+        ...INITIAL_PHOTO_ANNOTATION_STATE,
+        phase: 'orphans',
+        root,
+        visible: true,
+      });
       context.redraw();
       try {
         const page = await context.client().getPhotoOrphans(root, { limit: ORPHAN_PAGE });
@@ -140,7 +182,7 @@ export function createPhotoAnnotationController(
       if (root === undefined || phase !== 'confirm') return;
       stop();
       const token = generation;
-      patch({ phase: 'running', error: undefined });
+      patch({ phase: 'running', error: undefined, cancelRequested: false });
       try {
         const jobId = await context.client().startPhotoJob(root, { captions });
         if (token !== generation) return;
@@ -152,24 +194,24 @@ export function createPhotoAnnotationController(
     },
 
     async cancel() {
-      const { jobId } = context.state();
-      if (jobId === undefined) return;
+      const { jobId, cancelRequested } = context.state();
+      if (jobId === undefined || cancelRequested) return;
+      patch({ cancelRequested: true });
       try {
         await context.client().cancelPhotoJob(jobId);
       } catch (error: unknown) {
-        patch({ error: errorText(error) });
+        patch({ error: errorText(error), cancelRequested: false });
       }
     },
 
     close() {
-      stop();
-      const { jobId, phase } = context.state();
-      if (jobId !== undefined && phase === 'running') {
-        void context
-          .client()
-          .cancelPhotoJob(jobId)
-          .catch(() => undefined);
+      const { phase } = context.state();
+      // A job, running or finished, keeps its card and its polling; closing only hides the window.
+      if (phase === 'running' || phase === 'finished') {
+        patch({ visible: false });
+        return;
       }
+      stop();
       context.setState(INITIAL_PHOTO_ANNOTATION_STATE);
       context.redraw();
     },

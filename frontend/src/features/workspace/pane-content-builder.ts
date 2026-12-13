@@ -31,7 +31,11 @@ import type {
   WorkspaceProjection,
 } from '../../models';
 import type { TagSummary } from '../../models/file-tags';
-import { DEFAULT_AGENT_PERMISSIONS, type FilterPreset } from '../../models/settings';
+import {
+  DEFAULT_AGENT_PERMISSIONS,
+  type FilterPreset,
+  type LightboxSettings,
+} from '../../models/settings';
 import {
   type AppState,
   applyAppPatches,
@@ -79,6 +83,7 @@ import type { ActiveSourceState } from '../operations/operation-state';
 import type { OperationsController } from '../operations/operations-controller';
 import type { PaneRenameRequest } from '../panes/pane';
 import { isParentEntry, withParentEntry } from '../panes/parent-entry';
+import type { PhotoRecordLoader } from '../photos/photo-record-loader';
 import type { PlaylistViewAttrs } from '../playlist/playlist-view';
 import { PluginPanelHost, type PluginPaneState } from '../plugins/plugin-panel-host';
 import { FileViewer } from '../preview/file-viewer';
@@ -105,7 +110,7 @@ import {
   type SelectionState,
 } from '../selection/selection';
 import { KnowledgeSearchPane } from '../semantic/knowledge-search-dialog';
-import { ThemesView } from '../semantic/themes-view';
+import { type ThemesPhotosAttrs, ThemesView } from '../semantic/themes-view';
 import { type SortModel, sortEntriesResponsive } from '../sorting/sorting';
 import { dispatchWorkspaceCommand } from './dispatch-workspace-command';
 import type { WorkspaceController } from './workspace-controller';
@@ -168,6 +173,7 @@ export interface PaneContentState {
   readonly nativeIconLoader: NativeIconLoader | undefined;
   readonly thumbnailLoader: ThumbnailLoader | undefined;
   readonly imageSummaryLoader: ImageSummaryLoader | undefined;
+  readonly photoRecordLoader: PhotoRecordLoader | undefined;
   readonly finderTagsLoader: FinderTagsLoader | undefined;
   readonly fileTagsLoader: FileTagsLoader | undefined;
   /** Lazily resolves the git state of a pane's folder (task 0331). */
@@ -235,6 +241,8 @@ export interface PaneContentState {
 
 export interface PaneContentContext {
   state(): PaneContentState;
+  /** Saves a change to the lightbox preferences, which apply to every folder. */
+  updateLightboxSettings(update: (lightbox: LightboxSettings) => LightboxSettings): void;
 
   switchGitBranch(paneId: PaneId, location: Location, branch: string): Promise<void>;
   syncGit(paneId: PaneId, location: Location, direction: GitSyncDirection): Promise<void>;
@@ -605,7 +613,12 @@ export function createPaneContentBuilder(
     const pictureInfo =
       imageSummaryLoader === undefined || currentSettings === undefined
         ? undefined
-        : gridPictureInfo(currentSettings.pictureInfo, imageSummaryLoader, entryFormatSettings);
+        : gridPictureInfo(
+            currentSettings.pictureInfo,
+            imageSummaryLoader,
+            entryFormatSettings,
+            context.state().photoRecordLoader,
+          );
     const finderTagsLoader = context.state().finderTagsLoader;
     const fileTagsLoader = context.state().fileTagsLoader;
     const gitLocation = tab?.location;
@@ -1511,8 +1524,30 @@ export function createPaneContentBuilder(
                       viewerContent: (() => {
                         if (themes !== undefined) {
                           const exportFolder = exportFolderOf(themes.scopes);
+                          const photos: ThemesPhotosAttrs | undefined =
+                            exportFolder === undefined
+                              ? undefined
+                              : {
+                                  client,
+                                  thumbnails: client,
+                                  folder: exportFolder,
+                                  ops: () => ({
+                                    createDirectory: (location, name, intermediates) =>
+                                      context
+                                        .state()
+                                        .opsController.createDirectory(
+                                          location,
+                                          name,
+                                          intermediates,
+                                        ),
+                                    move: (sources, destination) =>
+                                      context.state().opsController.move(sources, destination),
+                                    listOperations: () => client.listOperations(),
+                                  }),
+                                };
                           return m(ThemesView, {
                             client,
+                            ...(photos === undefined ? {} : { photos }),
                             scopes: themes.scopes,
                             onNewTab: () => context.openNewTab?.(paneId),
                             onOpenPassage: context.openThemePassage,
@@ -1579,6 +1614,10 @@ export function createPaneContentBuilder(
                             mapClient: client,
                             photoClient: client,
                             onOpenPhoto: (location) => context.openPhoto(paneId, location),
+                            ...(currentSettings === undefined
+                              ? {}
+                              : { lightbox: currentSettings.lightbox }),
+                            onLightbox: (update) => context.updateLightboxSettings(update),
                             windowHost: client.windowHost,
                             ...(videoPosterDataUri === undefined ? {} : { videoPosterDataUri }),
                             quickLookAvailable,

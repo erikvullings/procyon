@@ -5,6 +5,7 @@
 
 use std::io::Cursor;
 
+use image::ImageDecoder;
 use image::{ImageFormat, ImageReader};
 
 /// Source file extensions this module can decode directly (case-insensitive,
@@ -137,7 +138,12 @@ fn downscale_image(bytes: &[u8], max_edge: u32) -> Result<GeneratedThumbnail, Th
     if reader.format().is_none() {
         return Err(ThumbnailError::UnsupportedFormat);
     }
-    let image = reader.decode()?;
+    // The decoder reports the EXIF orientation; pixels are stored unrotated, so a portrait phone
+    // photo would otherwise be thumbnailed sideways.
+    let mut decoder = reader.into_decoder()?;
+    let orientation = ImageDecoder::orientation(&mut decoder)?;
+    let mut image = image::DynamicImage::from_decoder(decoder)?;
+    image.apply_orientation(orientation);
     let thumbnail = image.thumbnail(max_edge, max_edge);
 
     // JPEG has no alpha channel and would paint every transparent pixel black, so an image that

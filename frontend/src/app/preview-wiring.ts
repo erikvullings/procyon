@@ -383,14 +383,14 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     paneId: PaneId,
     viewerTabId: TabId,
     entry: EntrySummary,
-  ): void {
+  ): PaneId | undefined {
     const pane = ui(shellState).workspace?.panesById[paneId];
     const viewerTab = pane?.tabsById[viewerTabId];
-    if (pane === undefined || viewerTab === undefined) return;
+    if (pane === undefined || viewerTab === undefined) return undefined;
     // Only a gallery item that the folder actually lists; other viewers leave the cursor alone.
-    if (!isGalleryEntry(entry)) return;
+    if (!isGalleryEntry(entry)) return undefined;
     const listing = listingTabOf(paneId, viewerTab, entry);
-    if (listing === undefined) return;
+    if (listing === undefined) return undefined;
     const key = tabKey(listing.paneId, listing.tab.id);
     const existing = shellState.selections.get(key);
     const keepsSelection = (existing?.selectedEntryIds.length ?? 0) > 1;
@@ -400,6 +400,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
       cursorEntryId: entry.id,
       ...(keepsSelection ? {} : { anchorEntryId: entry.id }),
     });
+    return listing.paneId;
   }
 
   function closeViewer(paneId: PaneId, tabId?: TabId): void {
@@ -408,17 +409,23 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     const key = tabKey(paneId, resolvedTabId);
     const viewer = shellState.viewerByTab.get(key);
     if (viewer === undefined) return;
+    let listingPaneId: PaneId | undefined;
     if (viewer.lightbox === true) {
       // Esc must give the window back its normal size, whatever tears the view down.
       void leaveLightboxFullscreen(undefined, shellState.client.windowHost);
-      returnCursorToViewedEntry(paneId, resolvedTabId, viewer.state.entry);
+      listingPaneId = returnCursorToViewedEntry(paneId, resolvedTabId, viewer.state.entry);
     }
     viewer.controller.dispose();
     shellState.viewerByTab.delete(key);
     releasePreloadIfIdle();
     shellState.tabController.performCloseTab(paneId, resolvedTabId, viewer.restoreTabId);
-    // The lightbox hands focus back to the element that had it; activating the viewer's pane here
-    // would race the close command's reload and make the other pane the active one.
+    // The lightbox hands focus back to the element that had it, which can be the other pane. Esc
+    // from a folder's photos returns to that folder's pane instead, after the lightbox has restored
+    // its focus; activating the pane here would race the close command's reload.
+    if (listingPaneId !== undefined) {
+      const focusListing = listingPaneId;
+      window.setTimeout(() => shellState.focusPane?.(focusListing), 0);
+    }
     m.redraw();
   }
 

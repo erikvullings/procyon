@@ -5,7 +5,6 @@ import type {
   DocumentThemeMixture,
   RagScope,
   ThemeExportLabel,
-  ThemeMapPoint,
 } from '../../models';
 
 /** Number of palette colours defined as `--fm-theme-N` custom properties in the theme sheet. */
@@ -142,14 +141,14 @@ export function toScreen(
 }
 
 /** Nearest point within `radius` pixels of a canvas position, or `undefined`. */
-export function pickPoint(
-  points: readonly ThemeMapPoint[],
+export function pickPoint<P extends { readonly x: number; readonly y: number }>(
+  points: readonly P[],
   px: number,
   py: number,
   geometry: ScatterGeometry,
   radius: number,
-): ThemeMapPoint | undefined {
-  let best: ThemeMapPoint | undefined;
+): P | undefined {
+  let best: P | undefined;
   let bestDistance = radius * radius;
   for (const point of points) {
     const screen = toScreen(point, geometry);

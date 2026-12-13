@@ -28,6 +28,9 @@ fn to_hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+/// Version of how thumbnails are made; bump it when their pixels change.
+const THUMBNAIL_GENERATION: &[u8] = b"thumbnail-oriented-v2";
+
 impl ThumbnailCache {
     /// Creates a cache rooted at `root` (created lazily on first [`Self::put`]),
     /// bounded to `max_total_bytes` on disk.
@@ -45,6 +48,9 @@ impl ThumbnailCache {
     /// content hash + size, invalidated when the source file changes").
     pub fn cache_key(source_bytes: &[u8], size: ThumbnailSize) -> String {
         let mut hasher = Sha256::new();
+        // Thumbnails made by an older generation (before EXIF orientation was applied) must not
+        // be reused: the generation is part of the key.
+        hasher.update(THUMBNAIL_GENERATION);
         hasher.update(source_bytes);
         format!("{}-{}", to_hex(&hasher.finalize()), size.as_str())
     }

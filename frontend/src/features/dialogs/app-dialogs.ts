@@ -1,6 +1,7 @@
 import m from 'mithril';
 import { toast } from 'mithril-materialized';
 import type { FileManagerClient } from '../../api/client/file-manager-client';
+import type { WorkspaceClient } from '../../api/client/workspace-client';
 import { t } from '../../i18n';
 import type {
   Connection,
@@ -55,7 +56,7 @@ import { CreateDirectoryDialog } from '../operations/create-directory-dialog';
 import { CreateFileDialog } from '../operations/create-file-dialog';
 import { CreateLinkDialog } from '../operations/create-link-dialog';
 import { MultiRenameDialog } from '../operations/multi-rename-dialog';
-import { OperationCentre } from '../operations/operation-centre';
+import { type BackgroundJob, OperationCentre } from '../operations/operation-centre';
 import { OperationConfirmationDialog } from '../operations/operation-confirmation-dialog';
 import {
   dismissOperation,
@@ -71,6 +72,8 @@ import { PermanentDeleteDialog } from '../operations/permanent-delete-dialog';
 import { suggestedArchiveName, suggestedFolderName } from '../operations/suggested-names';
 import { CloseLastTabDialog } from '../panes/close-last-tab-dialog';
 import type { TabController } from '../panes/tab-controller';
+import type { PhotoClusterController } from '../photos/photo-cluster-controller';
+import { PhotoClusterDialog } from '../photos/photo-cluster-dialog';
 import { PropertiesDialog } from '../properties/properties-dialog';
 import {
   type FindFilesController,
@@ -92,6 +95,8 @@ export interface AppDialogsState {
   readonly homeDirectory?: string | undefined;
   readonly operationCentreVisible: boolean;
   readonly operations: OperationCentreState;
+  /** Long jobs shown as cards in the operation centre, such as photo annotation. */
+  readonly backgroundJobs: readonly BackgroundJob[];
   readonly pendingConflict: OperationConflict | undefined;
   readonly connections: readonly Connection[];
   readonly connectionsManagerOpen: boolean;
@@ -125,6 +130,11 @@ export interface AppDialogsState {
 
 export interface AppDialogsContext {
   state(): AppDialogsState;
+  /** The photo organiser job, while one exists. */
+  /** The photo cluster map, while it exists. */
+  photoCluster(): PhotoClusterController | undefined;
+  /** The client that loads photo thumbnails. */
+  thumbnailClient(): Pick<WorkspaceClient, 'getThumbnail'>;
 
   toggleOperationCentre(): void;
   setOperations(next: OperationCentreState): void;
@@ -234,6 +244,7 @@ export function renderAppDialogs(
   pendingDelete: OperationCentreState['byId'][string],
   ctx: AppDialogsContext,
 ): m.Children[] {
+  const photoCluster = ctx.photoCluster();
   const dialogs = ctx.state().dialogs;
   const ds = dialogs.getState();
   const operationConfirmation = ctx.state().operationConfirmation;
@@ -249,6 +260,7 @@ export function renderAppDialogs(
     ctx.state().operationCentreVisible
       ? m(OperationCentre, {
           state: ctx.state().operations,
+          backgroundJobs: ctx.state().backgroundJobs,
           formatSettings: ctx.state().formatSettings,
           onClose: () => ctx.toggleOperationCentre(),
           onCancel: (operationId) => {
@@ -317,6 +329,9 @@ export function renderAppDialogs(
           createIntermediateDirectories,
         ),
     }),
+    ...(photoCluster === undefined
+      ? []
+      : [m(PhotoClusterDialog, { controller: photoCluster, client: ctx.thumbnailClient() })]),
     m(CreateFileDialog, {
       open: ds.createFileOpen,
       onCancel: () => dialogs.cancelCreateFile(),

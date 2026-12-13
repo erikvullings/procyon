@@ -1,6 +1,7 @@
 import m from 'mithril';
 import { t } from '../../i18n';
 import type { EntrySummary } from '../../models';
+import { labelName } from '../photos/photo-record-view';
 import { type ImageFieldId, tooltipRows } from './image-caption';
 import { isMediaEntry } from './image-summary-loader';
 import type { GridPictureInfo } from './picture-info';
@@ -9,7 +10,8 @@ import './picture-tooltip.css';
 
 const TOOLTIP_OFFSET_PX = 8;
 const TOOLTIP_WIDTH_PX = 320;
-const TOOLTIP_MAX_HEIGHT_PX = 420;
+/** Gap kept between the tooltip and the window edges when it is fitted into the viewport. */
+const VIEWPORT_EDGE_PX = 8;
 
 interface ShownTooltip {
   readonly entry: EntrySummary;
@@ -24,13 +26,22 @@ function typeLine(entry: EntrySummary): string {
   return entry.mimeType ?? (entry.extension ?? '').toLocaleUpperCase();
 }
 
+/**
+ * Keeps the tooltip inside the window: once rendered, its real height is known, so it is moved up
+ * until its bottom edge fits, starting from the anchor's top. Runs on every redraw, as the
+ * content (and so the height) can change.
+ */
+function fitInViewport(element: HTMLElement, top: number): void {
+  const bottomLimit = window.innerHeight - element.offsetHeight - VIEWPORT_EDGE_PX;
+  element.style.top = `${Math.max(VIEWPORT_EDGE_PX, Math.min(top, bottomLimit))}px`;
+}
+
 function placement(anchor: DOMRect): { left: number; top: number } {
   const fitsRight = anchor.right + TOOLTIP_OFFSET_PX + TOOLTIP_WIDTH_PX <= window.innerWidth;
   const left = fitsRight
     ? anchor.right + TOOLTIP_OFFSET_PX
     : Math.max(0, anchor.left - TOOLTIP_OFFSET_PX - TOOLTIP_WIDTH_PX);
-  const top = Math.max(0, Math.min(anchor.top, window.innerHeight - TOOLTIP_MAX_HEIGHT_PX));
-  return { left, top };
+  return { left, top: anchor.top };
 }
 
 function view(shown: ShownTooltip): m.Children {
@@ -40,15 +51,27 @@ function view(shown: ShownTooltip): m.Children {
   const fields: readonly ImageFieldId[] = info.tooltip.fields;
   const rows = tooltipRows(fields, entry, summary, info.formatSettings);
   const unavailable = summary?.unreadable === true;
+  const record = info.photoRecords?.recordFor(entry.location);
+  const caption = record?.description?.value;
+  const tags = (record?.tags ?? []).map((tag) => labelName(tag.value));
   return m(
     '.fm-picture-tooltip',
-    { role: 'tooltip', style: { left: `${shown.left}px`, top: `${shown.top}px` } },
+    {
+      role: 'tooltip',
+      style: { left: `${shown.left}px`, top: `${shown.top}px` },
+      oncreate: (vnode: m.VnodeDOM) => fitInViewport(vnode.dom as HTMLElement, shown.top),
+      onupdate: (vnode: m.VnodeDOM) => fitInViewport(vnode.dom as HTMLElement, shown.top),
+    },
     [
       m('.fm-picture-tooltip-name', entry.name),
       m('.fm-picture-tooltip-type', typeLine(entry)),
       preview === undefined
         ? undefined
         : m('img.fm-picture-tooltip-preview', { src: preview, alt: '', 'aria-hidden': 'true' }),
+      caption === undefined || caption === ''
+        ? undefined
+        : m('.fm-picture-tooltip-caption', caption),
+      tags.length === 0 ? undefined : m('.fm-picture-tooltip-tags', tags.join(' · ')),
       rows.length > 0
         ? m(
             'table.fm-picture-tooltip-table',

@@ -24,6 +24,7 @@ import {
 import {
   ANNOTATE_PHOTOS_ACTION_ID,
   CLEAN_UP_SIDECARS_ACTION_ID,
+  CLUSTER_PHOTOS_ACTION_ID,
   WRITE_BACK_PHOTOS_ACTION_ID,
 } from '../features/photos/photo-actions';
 import type { QueueMode } from '../features/player/play-selection';
@@ -741,6 +742,23 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
   }
 
   function invokeClientAction(actionId: string, invocation?: ActionInvocationContext): boolean {
+    if (actionId === CLUSTER_PHOTOS_ACTION_ID) {
+      const paneId = invocation?.paneId ?? ui(shellState).workspace?.activePaneId;
+      if (paneId === undefined) return false;
+      const directory = shellState.directories.get(core.activeTabKey(paneId));
+      if (directory?.location === undefined) return false;
+      // Load every page of the listing so the map covers the whole folder.
+      void shellState.navigation
+        .loadAllPages(paneId)
+        .then(() => {
+          const complete = shellState.directories.get(core.activeTabKey(paneId));
+          if (complete?.location !== undefined) {
+            shellState.photoClusterController?.start(complete.location, complete.entries);
+          }
+        })
+        .catch(() => undefined);
+      return true;
+    }
     const player = shellState.playerController;
     if (player === undefined) return false;
     if (actionId === SAVE_PLAYLIST_ACTION_ID) {

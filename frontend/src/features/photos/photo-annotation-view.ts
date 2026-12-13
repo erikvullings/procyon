@@ -1,4 +1,6 @@
 import m, { type FactoryComponent } from 'mithril';
+import { LazyModalPanel } from '../../components/lazy-modal-panel';
+import { tickBox } from '../../components/tick-box';
 import { t } from '../../i18n';
 import type { PhotoUnavailableStage } from '../../models';
 import {
@@ -47,17 +49,20 @@ function captionsOption(
   onToggle: ((captions: boolean) => void) | undefined,
 ) {
   if (onToggle === undefined) return undefined;
-  return m('label.photo-annotation__captions-option', [
-    m('input', {
-      type: 'checkbox',
+  return m('.photo-annotation__captions-option', [
+    tickBox({
       checked: state.captions,
       disabled: state.phase !== 'confirm',
-      onchange: (event: Event) => onToggle((event.target as HTMLInputElement).checked),
+      onToggle,
+      label: t('photoAnnotation', 'captionsOption'),
     }),
-    ' ',
-    t('photoAnnotation', 'captionsOption'),
     m('small.photo-annotation__captions-hint', t('photoAnnotation', 'captionsHint')),
   ]);
+}
+
+/** Vision-model stages are not announced up front: the job reports them only when they fail. */
+function withoutVisionStages(stages: readonly PhotoUnavailableStage[]): PhotoUnavailableStage[] {
+  return stages.filter((stage) => unavailableReasonKey(stage) !== 'needsVisionModel');
 }
 
 function estimateBlock(state: PhotoAnnotationState) {
@@ -77,7 +82,7 @@ function estimateBlock(state: PhotoAnnotationState) {
     eta === ''
       ? m('p', t('photoAnnotation', 'estimateUnknown'))
       : m('p', t('photoAnnotation', 'estimateTime', { time: eta })),
-    unavailableNotice(estimate.unavailableStages),
+    unavailableNotice(withoutVisionStages(estimate.unavailableStages)),
   ]);
 }
 
@@ -87,15 +92,28 @@ function progressBlock(state: PhotoAnnotationState) {
   const { imported, generated } = importedAndGenerated(progress);
   const rate = progress.photosPerHour;
   const eta = formatDuration(progress.estimatedRemainingSeconds);
+  // While captions run, the bar measures them: the walk is finished and the captions are the work.
+  const captioning = progress.captionsTotal > 0;
+  const captionsDone = Math.max(progress.captionsTotal - progress.captionsPending, 0);
   return m('.photo-annotation__progress', [
-    m('progress', { max: Math.max(progress.discovered, 1), value: progress.processed }),
-    m(
-      'p',
-      t('photoAnnotation', 'progress', {
-        processed: progress.processed,
-        discovered: progress.discovered,
-      }),
-    ),
+    captioning
+      ? m('progress', { max: progress.captionsTotal, value: captionsDone })
+      : m('progress', { max: Math.max(progress.discovered, 1), value: progress.processed }),
+    captioning
+      ? m(
+          'p.photo-annotation__caption-progress',
+          t('photoAnnotation', 'captionsDone', {
+            done: captionsDone,
+            total: progress.captionsTotal,
+          }),
+        )
+      : m(
+          'p',
+          t('photoAnnotation', 'progress', {
+            processed: progress.processed,
+            discovered: progress.discovered,
+          }),
+        ),
     m('p.photo-annotation__counts', [
       m('span.photo-annotation__imported', t('photoAnnotation', 'imported', { count: imported })),
       ' · ',
@@ -118,7 +136,14 @@ function progressBlock(state: PhotoAnnotationState) {
           t('photoAnnotation', 'captionsPending', { count: progress.captionsPending }),
         )
       : undefined,
-    unavailableNotice(progress.unavailableStages),
+    unavailableNotice(withoutVisionStages(progress.unavailableStages)),
+    progress.unavailableStages.some((stage) => unavailableReasonKey(stage) === 'needsVisionModel')
+      ? m(
+          'p.photo-annotation__vision-hint',
+          { role: 'alert' },
+          t('photoAnnotation', 'needsVisionHint'),
+        )
+      : undefined,
   ]);
 }
 
@@ -168,63 +193,94 @@ function orphansBlock(state: PhotoAnnotationState, onDelete: (() => void) | unde
   ]);
 }
 
-/** The "Annotate photos in this folder…" panel (task 0425). */
+/** The "Annotate photos in this folder…" window (task 0425). Closing it does not stop a running job:
+ * the operation centre card reopens it. */
 export const PhotoAnnotationView: FactoryComponent<PhotoAnnotationViewAttrs> = () => ({
   view: ({ attrs }) => {
     const { state } = attrs;
     const running = state.phase === 'running';
-    return m(
-      'section.duplicate-review.photo-annotation',
-      { 'aria-label': t('photoAnnotation', state.phase === 'orphans' ? 'orphansTitle' : 'title') },
-      [
-        m('header.duplicate-review__header', [
-          m('h2', t('photoAnnotation', state.phase === 'orphans' ? 'orphansTitle' : 'title')),
-          state.root === undefined
-            ? undefined
-            : m(
-                'span.duplicate-review__summary',
-                { title: state.root.uri },
-                decoded(state.root.uri),
-              ),
-          running
-            ? m(
-                'button.duplicate-review__cancel',
-                { type: 'button', onclick: () => attrs.onCancel() },
-                t('photoAnnotation', 'cancel'),
-              )
-            : undefined,
-          m(
-            'button.duplicate-review__close',
-            { type: 'button', onclick: () => attrs.onClose() },
-            t('button', 'close'),
-          ),
-        ]),
+    const title = t('photoAnnotation', state.phase === 'orphans' ? 'orphansTitle' : 'title');
+    return m(LazyModalPanel, {
+      className: 'fm-dense-modal photo-annotation-modal',
+      title,
+      role: 'dialog',
+      isOpen: state.visible,
+      closeOnEsc: true,
+      onToggle: (open: boolean) => {
+        if (!open) attrs.onClose();
+      },
+      ...(running
+        ? {
+            buttons: [
+              {
+                label: t('photoAnnotation', 'cancel'),
+                className: state.cancelRequested
+                  ? 'photo-annotation__cancel is-disabled'
+                  : 'photo-annotation__cancel',
+                onclick: () => {
+                  if (!state.cancelRequested) attrs.onCancel();
+                },
+              },
+              {
+                label: t('photoAnnotation', 'runInBackground'),
+                className: 'photo-annotation__background',
+                // Closing keeps the job running; its card in the operation centre reopens it.
+                onclick: () => attrs.onClose(),
+              },
+            ],
+          }
+        : state.phase === 'confirm'
+          ? {
+              buttons: [
+                {
+                  label: t('button', 'cancel'),
+                  className: 'photo-annotation__cancel-start',
+                  onclick: () => attrs.onClose(),
+                },
+                ...(state.estimate === undefined
+                  ? []
+                  : [
+                      {
+                        label: t('photoAnnotation', 'start'),
+                        className: 'photo-annotation__start',
+                        onclick: () => attrs.onConfirm(),
+                      },
+                    ]),
+              ],
+            }
+          : state.phase === 'finished'
+            ? {
+                buttons: [
+                  {
+                    label: t('photoAnnotation', 'done'),
+                    className: 'photo-annotation__done',
+                    onclick: () => attrs.onClose(),
+                  },
+                ],
+              }
+            : {}),
+      content: m('section.photo-annotation', { 'aria-label': title }, [
+        state.root === undefined
+          ? undefined
+          : m('p.photo-annotation__root', { title: state.root.uri }, decoded(state.root.uri)),
+        running
+          ? m('p.photo-annotation__keep-running', t('photoAnnotation', 'keepRunningHint'))
+          : undefined,
         state.error === undefined
           ? undefined
-          : m('p.duplicate-review__error', { role: 'alert' }, state.error),
+          : m('p.photo-annotation__error', { role: 'alert' }, state.error),
         state.phase === 'orphans' ? orphansBlock(state, attrs.onDeleteOrphans) : undefined,
         state.phase === 'estimating' ? m('p', t('photoAnnotation', 'estimating')) : undefined,
         state.phase === 'confirm' || state.phase === 'estimating'
           ? captionsOption(state, attrs.onToggleCaptions)
           : undefined,
-        state.phase === 'confirm'
-          ? m('div', [
-              estimateBlock(state),
-              state.estimate === undefined
-                ? undefined
-                : m(
-                    'button.photo-annotation__start',
-                    { type: 'button', onclick: () => attrs.onConfirm() },
-                    t('photoAnnotation', 'start'),
-                  ),
-            ])
-          : undefined,
+        state.phase === 'confirm' ? m('div', [estimateBlock(state)]) : undefined,
         state.phase === 'running' || state.phase === 'finished' ? progressBlock(state) : undefined,
         state.phase === 'finished' && state.progress?.status === 'cancelled'
           ? m('p', t('photoAnnotation', 'cancelled'))
           : undefined,
         failuresBlock(state),
-      ],
-    );
+      ]),
+    });
   },
 });
