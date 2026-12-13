@@ -1432,6 +1432,7 @@ async fn quarantined_roots_are_only_restored_by_a_proven_identity_observation() 
         .preview_semantic_enrolment(
             &HOST,
             PreviewSemanticEnrolmentRequestDto {
+                jsonl_mapping: None,
                 workspace_id: workspace_dto.id,
                 location: tab.location.clone(),
                 recursive: true,
@@ -1636,6 +1637,7 @@ async fn facade_requires_the_active_folder_and_workspace_deletion_only_detaches_
         .preview_semantic_enrolment(
             &HOST,
             PreviewSemanticEnrolmentRequestDto {
+                jsonl_mapping: None,
                 workspace_id: workspace_dto.id,
                 location: tab.location.clone(),
                 recursive: true,
@@ -1663,6 +1665,7 @@ async fn facade_requires_the_active_folder_and_workspace_deletion_only_detaches_
         .preview_semantic_enrolment(
             &HOST,
             PreviewSemanticEnrolmentRequestDto {
+                jsonl_mapping: None,
                 workspace_id: workspace_dto.id,
                 location: fm_transport_dto::LocationDto {
                     provider_id: "local".to_owned(),
@@ -1741,6 +1744,7 @@ async fn facade_removes_an_enrolled_root_even_when_another_folder_is_active() {
         .preview_semantic_enrolment(
             &HOST,
             PreviewSemanticEnrolmentRequestDto {
+                jsonl_mapping: None,
                 workspace_id: workspace.id,
                 location: root.clone(),
                 recursive: true,
@@ -2474,6 +2478,7 @@ async fn the_reconciliation_facade_is_reachable_through_the_file_manager_service
         .preview_semantic_enrolment(
             &HOST,
             PreviewSemanticEnrolmentRequestDto {
+                jsonl_mapping: None,
                 workspace_id: workspace_dto.id,
                 location: tab.location.clone(),
                 recursive: true,

@@ -5,12 +5,13 @@ use axum::extract::{Extension, Path, State};
 use axum::http::StatusCode;
 use fm_transport_dto::{
     ConfirmSemanticEnrolmentRequestDto, ConfirmSemanticExclusionRequestDto,
-    GetSemanticFolderStatusRequestDto, PlanSemanticExclusionRequestDto,
-    PreviewSemanticEnrolmentRequestDto, ResumeSemanticCleanupRequestDto,
-    SemanticEnrolmentPreviewDto, SemanticExclusionPlanDto, SemanticFolderStatusDto,
-    SemanticLibraryCapabilitiesDto, SemanticLibraryErrorDto, SemanticLibraryRevisionRequestDto,
-    SemanticLibraryStatusDto, UpdateGemmaMediaRequestDto,
-    UpdateSemanticEligibilityOverridesRequestDto, UpdateSemanticRootWorkspacesRequestDto,
+    GetSemanticFolderStatusRequestDto, InspectSemanticJsonlRequestDto,
+    PlanSemanticExclusionRequestDto, PreviewSemanticEnrolmentRequestDto,
+    ResumeSemanticCleanupRequestDto, SemanticEnrolmentPreviewDto, SemanticExclusionPlanDto,
+    SemanticFolderStatusDto, SemanticJsonlInspectionDto, SemanticLibraryCapabilitiesDto,
+    SemanticLibraryErrorDto, SemanticLibraryRevisionRequestDto, SemanticLibraryStatusDto,
+    UpdateGemmaMediaRequestDto, UpdateSemanticEligibilityOverridesRequestDto,
+    UpdateSemanticRootWorkspacesRequestDto,
 };
 use tower_http::request_id::RequestId;
 
@@ -104,6 +105,31 @@ pub(crate) async fn get_semantic_folder_status(
     state
         .service
         .semantic_folder_status_dto(state.semantic_access(), request)
+        .await
+        .map(Json)
+        .map_err(|error| SemanticLibraryApiError::new(error, extract_request_id(&request_id)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/semantic/library/jsonl/inspect",
+    operation_id = "inspectSemanticJsonlFile",
+    request_body = InspectSemanticJsonlRequestDto,
+    responses(
+        (status = 200, body = SemanticJsonlInspectionDto),
+        (status = 400, body = SemanticLibraryErrorDto),
+        (status = 403, body = SemanticLibraryErrorDto),
+        (status = 409, body = SemanticLibraryErrorDto)
+    )
+)]
+pub(crate) async fn inspect_semantic_jsonl_file(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<InspectSemanticJsonlRequestDto>,
+) -> Result<Json<SemanticJsonlInspectionDto>, SemanticLibraryApiError> {
+    state
+        .service
+        .inspect_semantic_jsonl_file(state.semantic_access(), request)
         .await
         .map(Json)
         .map_err(|error| SemanticLibraryApiError::new(error, extract_request_id(&request_id)))

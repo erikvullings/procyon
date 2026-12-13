@@ -37,6 +37,7 @@ mod cancellation;
 mod chunk;
 mod converter;
 mod formats;
+mod jsonl_inspect;
 mod jsonl_window;
 mod model;
 mod pdf_report;
@@ -108,6 +109,9 @@ pub use converter::{
 };
 pub use formats::jsonl::JSONL_OVERLONG_LINE_PLACEHOLDER;
 pub use formats::pdf::{PdfWindowMergeError, merge_pdf_text_windows};
+pub use jsonl_inspect::{
+    INSPECT_MAX_RECORDS, JsonlInspection, JsonlKeyStats, JsonlValueKind, inspect_jsonl_sample,
+};
 pub use jsonl_window::{
     DEFAULT_JSONL_WINDOW_BYTES, DEFAULT_JSONL_WINDOW_LINES, JsonlWindow, JsonlWindower,
 };

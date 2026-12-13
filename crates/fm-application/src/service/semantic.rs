@@ -356,16 +356,48 @@ impl FileManagerService {
         pdf_images_enabled: bool,
         pdf_image_page_budget: Option<u32>,
     ) -> Result<SemanticEnrolmentPreview, SemanticLibraryError> {
-        let library = self.semantic_library().await;
-        library.ensure_operation_allowed(access, SemanticLibraryOperation::PreviewEnrolment)?;
-        self.ensure_enrolment_folder(&context).await?;
-        let context = self.semantic_consent_context(context).await;
-        library.preview_enrolment_with_pdf_image_policy(
+        self.semantic_library_preview_enrolment_with_options(
             access,
             context,
             recursive,
             pdf_images_enabled,
             pdf_image_page_budget,
+            None,
+        )
+        .await
+    }
+
+    /// Creates an enrolment disclosure with every per-root choice. A JSON Lines
+    /// key mapping enrols one visible file instead of the active folder.
+    ///
+    /// # Errors
+    ///
+    /// Returns an authority, authorization, workspace, lock, or persistence
+    /// failure.
+    pub async fn semantic_library_preview_enrolment_with_options(
+        &self,
+        access: &SemanticAccessContext,
+        context: SemanticFolderContext,
+        recursive: bool,
+        pdf_images_enabled: bool,
+        pdf_image_page_budget: Option<u32>,
+        jsonl_mapping: Option<fm_semantic_library::JsonlRecordMapping>,
+    ) -> Result<SemanticEnrolmentPreview, SemanticLibraryError> {
+        let library = self.semantic_library().await;
+        library.ensure_operation_allowed(access, SemanticLibraryOperation::PreviewEnrolment)?;
+        if jsonl_mapping.is_some() {
+            self.ensure_enrolment_file(&context).await?;
+        } else {
+            self.ensure_enrolment_folder(&context).await?;
+        }
+        let context = self.semantic_consent_context(context).await;
+        library.preview_enrolment_with_options(
+            access,
+            context,
+            recursive,
+            pdf_images_enabled,
+            pdf_image_page_budget,
+            jsonl_mapping,
         )
     }
 
@@ -384,7 +416,9 @@ impl FileManagerService {
     ) -> Result<SemanticLibraryStatus, SemanticLibraryError> {
         let library = self.semantic_library().await;
         library.ensure_operation_allowed(access, SemanticLibraryOperation::Enrol)?;
-        self.ensure_enrolment_folder(&context).await?;
+        if self.ensure_enrolment_folder(&context).await.is_err() {
+            self.ensure_enrolment_file(&context).await?;
+        }
         let context = self.semantic_consent_context(context).await;
         library.confirm_enrolment(access, confirmation_id, expected_revision, &context)
     }
@@ -719,6 +753,59 @@ impl FileManagerService {
         Err(SemanticLibraryError::WorkspaceRequired)
     }
 
+    pub(crate) async fn read_jsonl_sample(
+        &self,
+        location: &Location,
+    ) -> Result<JsonlSample, fm_vfs::VfsError> {
+        use tokio::io::AsyncReadExt as _;
+        let provider = self.providers.resolve(location)?;
+        let cancellation = tokio_util::sync::CancellationToken::new();
+        let entry = fm_vfs::EntryRef {
+            id: fm_domain::EntryId::new(),
+            location: location.clone(),
+        };
+        let summary = provider.inspect(&entry, cancellation.child_token()).await?;
+        if summary.kind != fm_domain::EntryKind::File {
+            return Err(fm_vfs::VfsError::Io {
+                message: "not a file".to_owned(),
+            });
+        }
+        let reader = provider
+            .open_read(&entry, cancellation.child_token())
+            .await?;
+        let mut bytes = Vec::new();
+        let limit = JSONL_INSPECT_SAMPLE_BYTES as u64 + 1;
+        reader
+            .take(limit)
+            .read_to_end(&mut bytes)
+            .await
+            .map_err(|error| fm_vfs::VfsError::Io {
+                message: error.to_string(),
+            })?;
+        let truncated = bytes.len() > JSONL_INSPECT_SAMPLE_BYTES;
+        bytes.truncate(JSONL_INSPECT_SAMPLE_BYTES);
+        Ok(JsonlSample { bytes, truncated })
+    }
+
+    /// A file may be enrolled on its own while it is listed in the active
+    /// folder (its context menu is where the request starts).
+    pub(crate) async fn ensure_enrolment_file(
+        &self,
+        context: &SemanticFolderContext,
+    ) -> Result<(), SemanticLibraryError> {
+        let parent = context
+            .location
+            .parent()
+            .ok()
+            .flatten()
+            .ok_or(SemanticLibraryError::WorkspaceRequired)?;
+        self.ensure_active_semantic_folder(&SemanticFolderContext::new(
+            context.workspace_id,
+            parent,
+        ))
+        .await
+    }
+
     pub(super) async fn ensure_active_or_enrolled_semantic_root(
         &self,
         access: &SemanticAccessContext,
@@ -789,4 +876,13 @@ impl FileManagerService {
     pub async fn semantic_shutdown(&self, grace: Duration) -> Result<(), SemanticError> {
         self.semantic.shutdown(grace).await
     }
+}
+
+/// Bytes of a JSON Lines file looked at to list its keys.
+const JSONL_INSPECT_SAMPLE_BYTES: usize = 4 * 1024 * 1024;
+
+/// The start of a JSON Lines file.
+pub(crate) struct JsonlSample {
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) truncated: bool,
 }

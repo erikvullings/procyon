@@ -9,6 +9,86 @@ use uuid::Uuid;
 
 use crate::LocationDto;
 
+/// Which keys of a JSON Lines record carry which meaning, chosen when a single
+/// `.jsonl` file is added to the semantic index.
+///
+/// A dotted key (`channel.title`) reaches into a nested object.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct SemanticJsonlMappingDto {
+    /// Key holding the record title.
+    #[serde(default)]
+    pub title: Option<String>,
+    /// Keys whose text forms the searchable body, in order.
+    #[serde(default)]
+    pub body: Vec<String>,
+    /// Key naming where the record came from (channel, site, author).
+    #[serde(default)]
+    pub source: Option<String>,
+    /// Key holding a reference back to the original (URL, id).
+    #[serde(default)]
+    pub reference: Option<String>,
+    /// Key holding the publication date.
+    #[serde(default)]
+    pub date: Option<String>,
+    /// Further keys kept as `key: value` lines after the body.
+    #[serde(default)]
+    pub extra: Vec<String>,
+}
+
+/// Looks at the first records of a JSON Lines file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InspectSemanticJsonlRequestDto {
+    /// Active workspace.
+    pub workspace_id: Uuid,
+    /// The `.jsonl` file shown in the active folder.
+    pub location: LocationDto,
+}
+
+/// What a JSON Lines key looks like in the sampled records.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[allow(missing_docs)]
+pub enum SemanticJsonlKeyKindDto {
+    Text,
+    Number,
+    Boolean,
+    List,
+    Binary,
+    Mixed,
+}
+
+/// One key found in the sampled records.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SemanticJsonlKeyDto {
+    /// Dotted key path.
+    pub key: String,
+    /// Sampled records that have a value for it.
+    pub present: u32,
+    /// What its values look like.
+    pub kind: SemanticJsonlKeyKindDto,
+    /// Average length of its text values, in characters.
+    pub average_chars: u32,
+    /// First value seen, shortened.
+    pub sample: String,
+}
+
+/// The keys of a JSON Lines file with a suggested mapping.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SemanticJsonlInspectionDto {
+    /// Records sampled.
+    pub records_sampled: u32,
+    /// Sampled lines that were not JSON objects.
+    pub lines_skipped: u32,
+    /// Keys found, sorted by name.
+    pub keys: Vec<SemanticJsonlKeyDto>,
+    /// Mapping suggested from key names and value shapes.
+    pub suggested_mapping: SemanticJsonlMappingDto,
+}
+
 /// Principal controlling semantic-library policy in this host.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -229,6 +309,9 @@ pub struct SemanticEnrolmentPreviewDto {
     /// Maximum PDF page images embedded per document, or `None` for no cap.
     #[serde(default)]
     pub pdf_image_page_budget: Option<u32>,
+    /// Chosen JSON Lines keys when the reviewed location is a single file.
+    #[serde(default)]
+    pub jsonl_mapping: Option<SemanticJsonlMappingDto>,
     /// Bounded estimate; values are never represented as exact promises.
     pub estimate: SemanticEnrolmentEstimateDto,
     /// Explicit local normalized-excerpt retention disclosure.
@@ -417,6 +500,9 @@ pub struct SemanticRootStatusDto {
     /// Maximum PDF page images embedded per document, or `None` for no cap.
     #[serde(default)]
     pub pdf_image_page_budget: Option<u32>,
+    /// Chosen JSON Lines keys when the root is a single file.
+    #[serde(default)]
+    pub jsonl_mapping: Option<SemanticJsonlMappingDto>,
     /// Whether a provider supplied stable identity.
     pub stable_identity_verified: bool,
     /// Workspaces attached to this global consent.
@@ -516,6 +602,10 @@ pub struct PreviewSemanticEnrolmentRequestDto {
     /// Per-document page-image budget; `None` allows every page on Metal.
     #[serde(default)]
     pub pdf_image_page_budget: Option<u32>,
+    /// Index one `.jsonl` file (not its folder) reading these keys. Requires
+    /// `recursive` to be false.
+    #[serde(default)]
+    pub jsonl_mapping: Option<SemanticJsonlMappingDto>,
 }
 
 /// Confirms one live enrolment preview.

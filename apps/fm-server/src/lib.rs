@@ -145,6 +145,9 @@ fn api_router() -> OpenApiRouter<AppState> {
             routes::semantic_library::get_semantic_folder_status
         ))
         .routes(utoipa_axum::routes!(
+            routes::semantic_library::inspect_semantic_jsonl_file
+        ))
+        .routes(utoipa_axum::routes!(
             routes::semantic_library::preview_semantic_enrolment
         ))
         .routes(utoipa_axum::routes!(

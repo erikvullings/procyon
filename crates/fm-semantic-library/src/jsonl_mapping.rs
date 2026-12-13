@@ -65,3 +65,57 @@ impl JsonlRecordMapping {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_mapping_needs_a_title_or_body_and_bounded_non_blank_keys() {
+        assert!(JsonlRecordMapping::default().validate().is_err());
+        let ok = JsonlRecordMapping {
+            body: vec!["text".to_owned()],
+            ..JsonlRecordMapping::default()
+        };
+        assert!(ok.validate().is_ok());
+        let blank = JsonlRecordMapping {
+            title: Some("  ".to_owned()),
+            ..ok.clone()
+        };
+        assert!(blank.validate().is_err());
+        let many = JsonlRecordMapping {
+            extra: (0..JsonlRecordMapping::MAX_KEYS)
+                .map(|index| format!("k{index}"))
+                .collect(),
+            ..ok
+        };
+        assert!(many.validate().is_err());
+    }
+
+    #[test]
+    fn a_root_keeps_its_mapping_through_the_persisted_form() {
+        use crate::{EnrolledRoot, RootId};
+        let mut root = EnrolledRoot::new(
+            RootId::from_uuid(uuid::Uuid::from_u128(7)),
+            fm_domain::Location::try_new(fm_domain::ProviderId::new("local"), "file:///a/b.jsonl")
+                .unwrap(),
+            None,
+            false,
+        );
+        let mapping = JsonlRecordMapping {
+            title: Some("title".to_owned()),
+            body: vec!["text".to_owned()],
+            ..JsonlRecordMapping::default()
+        };
+        root.set_jsonl_mapping(Some(mapping.clone())).unwrap();
+        let stored = serde_json::to_string(&root).unwrap();
+        let loaded: EnrolledRoot = serde_json::from_str(&stored).unwrap();
+        assert_eq!(loaded.jsonl_mapping(), Some(&mapping));
+        assert!(
+            root.set_jsonl_mapping(Some(JsonlRecordMapping::default()))
+                .is_err()
+        );
+        let legacy = stored.replace("\"jsonlMapping\"", "\"unrelated\"");
+        assert!(serde_json::from_str::<EnrolledRoot>(&legacy).is_ok());
+    }
+}

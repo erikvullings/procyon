@@ -6,22 +6,24 @@ use fm_domain::{Location, ProviderId, WorkspaceId};
 use fm_semantic_library as core;
 use fm_transport_dto::{
     ConfirmSemanticEnrolmentRequestDto, ConfirmSemanticExclusionRequestDto, GemmaMediaSelectionDto,
-    GetSemanticFolderStatusRequestDto, PlanSemanticExclusionRequestDto,
-    PreviewSemanticEnrolmentRequestDto, ResumeSemanticCleanupRequestDto, SemanticBudgetKindDto,
-    SemanticCleanupStateDto, SemanticCleanupStatusDto, SemanticDeletionCategoryDto,
-    SemanticDeletionCategoryStatusDto, SemanticEligibilityOverrideDto,
-    SemanticEligibilityOverrideStatusDto, SemanticEligibilityReasonCountDto,
-    SemanticEligibilityReasonDto, SemanticEnrolmentEstimateDto, SemanticEnrolmentPreviewDto,
-    SemanticEstimateCompletenessDto, SemanticExclusionPlanDto, SemanticExclusionStatusDto,
-    SemanticFailedSourceDto, SemanticFolderConsentDto, SemanticFolderStatusDto,
-    SemanticLibraryAuthorityDto, SemanticLibraryCapabilitiesDto, SemanticLibraryErrorCodeDto,
-    SemanticLibraryErrorDetailsDto, SemanticLibraryErrorDto, SemanticLibraryIdentityDto,
-    SemanticLibraryModelIdentityDto, SemanticLibraryOperationDto,
-    SemanticLibraryResourceBudgetsDto, SemanticLibraryResourceProfileDto,
-    SemanticLibraryResourceProfileKindDto, SemanticLibraryRevisionRequestDto,
-    SemanticLibraryStatusDto, SemanticRootAvailabilityDto, SemanticRootStatusDto,
-    SemanticSkippedFilesDto, SemanticUnavailableReasonDto, UpdateGemmaMediaRequestDto,
-    UpdateSemanticEligibilityOverridesRequestDto, UpdateSemanticRootWorkspacesRequestDto,
+    GetSemanticFolderStatusRequestDto, InspectSemanticJsonlRequestDto,
+    PlanSemanticExclusionRequestDto, PreviewSemanticEnrolmentRequestDto,
+    ResumeSemanticCleanupRequestDto, SemanticBudgetKindDto, SemanticCleanupStateDto,
+    SemanticCleanupStatusDto, SemanticDeletionCategoryDto, SemanticDeletionCategoryStatusDto,
+    SemanticEligibilityOverrideDto, SemanticEligibilityOverrideStatusDto,
+    SemanticEligibilityReasonCountDto, SemanticEligibilityReasonDto, SemanticEnrolmentEstimateDto,
+    SemanticEnrolmentPreviewDto, SemanticEstimateCompletenessDto, SemanticExclusionPlanDto,
+    SemanticExclusionStatusDto, SemanticFailedSourceDto, SemanticFolderConsentDto,
+    SemanticFolderStatusDto, SemanticJsonlInspectionDto, SemanticJsonlKeyDto,
+    SemanticJsonlKeyKindDto, SemanticJsonlMappingDto, SemanticLibraryAuthorityDto,
+    SemanticLibraryCapabilitiesDto, SemanticLibraryErrorCodeDto, SemanticLibraryErrorDetailsDto,
+    SemanticLibraryErrorDto, SemanticLibraryIdentityDto, SemanticLibraryModelIdentityDto,
+    SemanticLibraryOperationDto, SemanticLibraryResourceBudgetsDto,
+    SemanticLibraryResourceProfileDto, SemanticLibraryResourceProfileKindDto,
+    SemanticLibraryRevisionRequestDto, SemanticLibraryStatusDto, SemanticRootAvailabilityDto,
+    SemanticRootStatusDto, SemanticSkippedFilesDto, SemanticUnavailableReasonDto,
+    UpdateGemmaMediaRequestDto, UpdateSemanticEligibilityOverridesRequestDto,
+    UpdateSemanticRootWorkspacesRequestDto,
 };
 use uuid::Uuid;
 
@@ -243,15 +245,45 @@ impl FileManagerService {
         self.ensure_semantic_library_operation(access, SemanticLibraryOperation::PreviewEnrolment)
             .await?;
         let context = semantic_folder_context(request.workspace_id, request.location)?;
-        self.semantic_library_preview_enrolment_with_pdf_image_policy(
+        let jsonl_mapping = request
+            .jsonl_mapping
+            .map(jsonl_mapping_from_dto)
+            .transpose()?;
+        self.semantic_library_preview_enrolment_with_options(
             access,
             context,
             request.recursive,
             request.pdf_images_enabled,
             request.pdf_image_page_budget,
+            jsonl_mapping,
         )
         .await
         .map(semantic_enrolment_preview_to_dto)
+    }
+
+    /// Reads the first records of a visible `.jsonl` file and lists its keys
+    /// with a suggested mapping, so the user can choose what to index.
+    ///
+    /// # Errors
+    ///
+    /// Returns an authority, workspace, or request failure when the file is not
+    /// a readable file of the active folder.
+    pub async fn inspect_semantic_jsonl_file(
+        &self,
+        access: &SemanticAccessContext,
+        request: InspectSemanticJsonlRequestDto,
+    ) -> Result<SemanticJsonlInspectionDto, SemanticLibraryError> {
+        self.ensure_semantic_library_operation(access, SemanticLibraryOperation::PreviewEnrolment)
+            .await?;
+        let context = semantic_folder_context(request.workspace_id, request.location)?;
+        self.ensure_enrolment_file(&context).await?;
+        let sample = self
+            .read_jsonl_sample(&context.location)
+            .await
+            .map_err(|_| SemanticLibraryError::InvalidRequest)?;
+        Ok(jsonl_inspection_to_dto(
+            &fm_semantic_conversion::inspect_jsonl_sample(&sample.bytes, sample.truncated),
+        ))
     }
 
     /// Confirms one live enrolment disclosure.
@@ -545,6 +577,70 @@ fn semantic_resource_profile_to_dto(
     }
 }
 
+fn jsonl_mapping_from_dto(
+    dto: SemanticJsonlMappingDto,
+) -> Result<core::JsonlRecordMapping, SemanticLibraryError> {
+    let mapping = core::JsonlRecordMapping {
+        title: dto.title,
+        body: dto.body,
+        source: dto.source,
+        reference: dto.reference,
+        date: dto.date,
+        extra: dto.extra,
+    };
+    mapping
+        .validate()
+        .map_err(|_| SemanticLibraryError::InvalidRequest)?;
+    Ok(mapping)
+}
+
+fn jsonl_mapping_to_dto(mapping: core::JsonlRecordMapping) -> SemanticJsonlMappingDto {
+    SemanticJsonlMappingDto {
+        title: mapping.title,
+        body: mapping.body,
+        source: mapping.source,
+        reference: mapping.reference,
+        date: mapping.date,
+        extra: mapping.extra,
+    }
+}
+
+fn jsonl_inspection_to_dto(
+    inspection: &fm_semantic_conversion::JsonlInspection,
+) -> SemanticJsonlInspectionDto {
+    use fm_semantic_conversion::JsonlValueKind as Kind;
+    SemanticJsonlInspectionDto {
+        records_sampled: inspection.records,
+        lines_skipped: inspection.skipped,
+        keys: inspection
+            .keys
+            .iter()
+            .map(|key| SemanticJsonlKeyDto {
+                key: key.key.clone(),
+                present: key.present,
+                kind: match key.kind {
+                    Kind::Text => SemanticJsonlKeyKindDto::Text,
+                    Kind::Number => SemanticJsonlKeyKindDto::Number,
+                    Kind::Boolean => SemanticJsonlKeyKindDto::Boolean,
+                    Kind::List => SemanticJsonlKeyKindDto::List,
+                    Kind::Binary => SemanticJsonlKeyKindDto::Binary,
+                    Kind::Mixed => SemanticJsonlKeyKindDto::Mixed,
+                },
+                average_chars: key.average_chars,
+                sample: key.sample.clone(),
+            })
+            .collect(),
+        suggested_mapping: SemanticJsonlMappingDto {
+            title: inspection.suggested.title.clone(),
+            body: inspection.suggested.body.clone(),
+            source: inspection.suggested.source.clone(),
+            reference: inspection.suggested.reference.clone(),
+            date: inspection.suggested.date.clone(),
+            extra: inspection.suggested.extra.clone(),
+        },
+    }
+}
+
 fn semantic_root_status_to_dto(root: SemanticRootStatus) -> SemanticRootStatusDto {
     SemanticRootStatusDto {
         id: root.id,
@@ -552,6 +648,7 @@ fn semantic_root_status_to_dto(root: SemanticRootStatus) -> SemanticRootStatusDt
         recursive: root.recursive,
         pdf_images_enabled: root.pdf_images_enabled,
         pdf_image_page_budget: root.pdf_image_page_budget,
+        jsonl_mapping: root.jsonl_mapping.map(jsonl_mapping_to_dto),
         stable_identity_verified: root.stable_identity_verified,
         workspace_references: root.workspace_references,
         eligibility_overrides: root
@@ -684,6 +781,7 @@ fn semantic_enrolment_preview_to_dto(
         recursive: preview.recursive,
         pdf_images_enabled: preview.pdf_images_enabled,
         pdf_image_page_budget: preview.pdf_image_page_budget,
+        jsonl_mapping: preview.jsonl_mapping.map(jsonl_mapping_to_dto),
         estimate: semantic_estimate_to_dto(preview.estimate),
         normalized_excerpts_retained_locally: preview.normalized_excerpts_retained_locally,
     }

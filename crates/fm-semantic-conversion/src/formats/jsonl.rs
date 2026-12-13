@@ -304,7 +304,7 @@ fn normalize_key(key: &str) -> String {
 }
 
 /// Whether `value` is an opaque binary payload rather than prose.
-fn is_opaque_blob(value: &str) -> bool {
+pub(crate) fn is_opaque_blob(value: &str) -> bool {
     let trimmed = value.trim_start();
     if trimmed.len() >= 5 && trimmed[..5].eq_ignore_ascii_case("data:") {
         return true;
