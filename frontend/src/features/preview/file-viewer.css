@@ -2039,7 +2039,9 @@ textarea.fm-sqlite-sql.browser-default {
   color: white;
 }
 
+/* The lightbox's title sits clear of the window's own buttons (macOS draws them top left). */
 .fm-file-viewer-lightbox > .fm-file-viewer-header {
+  padding-left: 5.5rem;
   flex: 0 0 auto;
   border-bottom: 0;
   background: rgb(0 0 0 / 0.6);
@@ -2136,11 +2138,6 @@ textarea.fm-sqlite-sql.browser-default {
   font-size: 0.85em;
   font-variant-numeric: tabular-nums;
   opacity: 0.8;
-}
-
-/* The lightbox's title sits clear of the window's own buttons (macOS draws them top left). */
-.fm-file-viewer-lightbox > .fm-file-viewer-header {
-  padding-left: 5.5rem;
 }
 
 /*
