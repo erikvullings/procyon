@@ -4,6 +4,9 @@ import type {
   FaceDetail,
   FacesComponentStatus,
   Location,
+  PhotoBrief,
+  PhotoClusterOptions,
+  PhotoClusters,
   PhotoEstimate,
   PhotoExclusionResult,
   PhotoFailuresPage,
@@ -46,6 +49,20 @@ export interface PhotosClient {
   cancelPhotoJob(jobId: string, signal?: AbortSignal): Promise<void>;
   /** What the index holds for a photo, with per-field provenance; undefined when none. */
   getPhotoRecord(location: Location, signal?: AbortSignal): Promise<PhotoRecord | undefined>;
+  /** Tags, caption and capture time of many photos from the index only; unindexed photos are left out. */
+  getPhotoBriefs(
+    locations: readonly Location[],
+    signal?: AbortSignal,
+  ): Promise<readonly PhotoBrief[]>;
+  /**
+   * Groups indexed photos by what they show, their tags and their capture time, with a 2D map
+   * position per photo. Photos without an index entry or image vector are counted as skipped.
+   */
+  getPhotoClusters(
+    locations: readonly Location[],
+    options: PhotoClusterOptions,
+    signal?: AbortSignal,
+  ): Promise<PhotoClusters>;
   /**
    * Takes reused captions off photos so a real caption is made for them by the next job with
    * captions (task 0433). Returns how many photos had a reused caption.

@@ -21,6 +21,7 @@ function progress(change: Partial<PhotoJobProgress>): PhotoJobProgress {
     stageTimings: [],
     unavailableStages: [],
     captionsPending: 0,
+    captionsTotal: 0,
     ...change,
   };
 }

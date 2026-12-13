@@ -6,13 +6,15 @@ use axum::{
     http::{HeaderMap, StatusCode},
 };
 use fm_transport_dto::{
-    ApplicationErrorDto, PhotoCaptionResetRequestDto, PhotoCaptionResetResponseDto,
-    PhotoEstimateDto, PhotoExclusionResponseDto, PhotoFailuresPageDto, PhotoJobProgressDto,
-    PhotoLocationRequestDto, PhotoOrphansPageDto, PhotoOrphansRequestDto, PhotoRecordResponseDto,
-    PhotoRootRequestDto, PhotoSearchRequestDto, PhotoSearchResponseDto, PhotoSourceMarkRequestDto,
-    PhotoSourceMarkResponseDto, PhotoSourcePageDto, PhotoSourceQueryRequestDto,
-    PhotoSourceSelectionDto, PhotoSourceSelectionRequestDto, PhotoWriteBackPreviewDto,
-    PhotoWriteBackRequestDto, StartPhotoJobResponseDto, StartPhotoWriteBackResponseDto,
+    ApplicationErrorDto, PhotoBriefsRequestDto, PhotoBriefsResponseDto,
+    PhotoCaptionResetRequestDto, PhotoCaptionResetResponseDto, PhotoClustersRequestDto,
+    PhotoClustersResponseDto, PhotoEstimateDto, PhotoExclusionResponseDto, PhotoFailuresPageDto,
+    PhotoJobProgressDto, PhotoLocationRequestDto, PhotoOrphansPageDto, PhotoOrphansRequestDto,
+    PhotoRecordResponseDto, PhotoRootRequestDto, PhotoSearchRequestDto, PhotoSearchResponseDto,
+    PhotoSourceMarkRequestDto, PhotoSourceMarkResponseDto, PhotoSourcePageDto,
+    PhotoSourceQueryRequestDto, PhotoSourceSelectionDto, PhotoSourceSelectionRequestDto,
+    PhotoWriteBackPreviewDto, PhotoWriteBackRequestDto, StartPhotoJobResponseDto,
+    StartPhotoWriteBackResponseDto,
 };
 use serde::Deserialize;
 use tower_http::request_id::RequestId;
@@ -180,6 +182,60 @@ pub(crate) async fn get_photo_record(
     state
         .service
         .photo_record(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, correlation_id))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/photo-briefs",
+    operation_id = "getPhotoBriefs",
+    request_body = PhotoBriefsRequestDto,
+    responses(
+        (status = 200, body = PhotoBriefsResponseDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn get_photo_briefs(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<PhotoBriefsRequestDto>,
+) -> Result<Json<PhotoBriefsResponseDto>, ApiError> {
+    let correlation_id = extract_request_id(&request_id);
+    for location in &request.locations {
+        require_within_roots(location, &state.accessible_roots, correlation_id)?;
+    }
+    state
+        .service
+        .photo_briefs(request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, correlation_id))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/photo-clusters",
+    operation_id = "getPhotoClusters",
+    request_body = PhotoClustersRequestDto,
+    responses(
+        (status = 200, body = PhotoClustersResponseDto),
+        (status = 403, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn get_photo_clusters(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<PhotoClustersRequestDto>,
+) -> Result<Json<PhotoClustersResponseDto>, ApiError> {
+    let correlation_id = extract_request_id(&request_id);
+    for location in &request.locations {
+        require_within_roots(location, &state.accessible_roots, correlation_id)?;
+    }
+    state
+        .service
+        .photo_clusters(request)
         .await
         .map(Json)
         .map_err(|error| ApiError::new(error, correlation_id))

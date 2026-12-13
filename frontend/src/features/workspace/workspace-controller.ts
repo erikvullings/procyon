@@ -17,6 +17,7 @@ import { ImageSummaryLoader } from '../directory-table/image-summary-loader';
 import { NativeIconLoader } from '../directory-table/native-icon-loader';
 import { ThumbnailLoader } from '../directory-table/thumbnail-loader';
 import type { NavigationController } from '../navigation/navigation';
+import { PhotoRecordLoader } from '../photos/photo-record-loader';
 import type { SelectionPlatform } from '../selection/keybindings';
 import { isWorkspaceRevisionConflict } from './dispatch-workspace-command';
 import { firstAvailableWorkspaceId } from './workspace-manager';
@@ -60,6 +61,7 @@ export interface WorkspaceControllerContext {
   setNativeIconLoader(loader?: NativeIconLoader): void;
   setThumbnailLoader(loader?: ThumbnailLoader): void;
   setImageSummaryLoader(loader?: ImageSummaryLoader): void;
+  setPhotoRecordLoader(loader?: PhotoRecordLoader): void;
   setFinderTagsLoader(loader?: FinderTagsLoader): void;
   setFileTagsLoader(loader?: FileTagsLoader): void;
   setRuntimeCapabilities(capabilities?: RuntimeCapabilities): void;
@@ -274,6 +276,7 @@ export function createWorkspaceController(
       // the themed icon, exactly like a `nativeFileIcons: false` host does.
       context.setThumbnailLoader(new ThumbnailLoader(client));
       context.setImageSummaryLoader(new ImageSummaryLoader(client));
+      context.setPhotoRecordLoader(new PhotoRecordLoader(client));
       context.setFinderTagsLoader(
         capabilities.finderTags ? new FinderTagsLoader(client) : undefined,
       );

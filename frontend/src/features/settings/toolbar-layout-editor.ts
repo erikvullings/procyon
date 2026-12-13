@@ -52,6 +52,7 @@ const BUILT_IN_LABELS: Readonly<Record<string, () => string>> = {
   'core.findFiles': () => t('shell', 'findFiles'),
   'client.searchKnowledge': () => t('knowledgeSearch', 'openTitle'),
   'client.exploreThemes': () => t('themes', 'openTitle'),
+  'client.clusterPhotos': () => t('photoCluster', 'openTitle'),
   'client.basketAdd': () => t('basket', 'add'),
   'client.basketToggle': () => t('basket', 'open'),
   'core.compareDirectories': () => t('shell', 'comparePanes'),

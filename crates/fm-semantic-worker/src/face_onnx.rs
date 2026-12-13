@@ -31,13 +31,9 @@ const STRIDES: [u32; 3] = [8, 16, 32];
 const DETECTOR_FLOOR: f32 = 0.5;
 const THREADS: usize = 2;
 
-/// ONNX Runtime allows one environment per process: the engines share this one.
+/// The shared process environment (see `onnx_environment`), as a face-engine error.
 fn environment() -> Result<&'static ort::environment::Environment, FaceEngineError> {
-    static ENVIRONMENT: std::sync::OnceLock<Result<ort::environment::Environment, String>> =
-        std::sync::OnceLock::new();
-    ENVIRONMENT
-        .get_or_init(|| ort::init().build().map_err(|error| error.to_string()))
-        .as_ref()
+    crate::onnx_environment::environment()
         .map_err(|error| FaceEngineError::Inference(format!("ONNX Runtime: {error}")))
 }
 

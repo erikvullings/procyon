@@ -24,6 +24,31 @@ pub struct CaptureTime {
     pub second: u8,
 }
 
+impl CaptureTime {
+    /// Milliseconds since the Unix epoch, reading the camera's wall-clock time as UTC (EXIF
+    /// records no zone). Good for ordering and grouping photos, not for absolute instants.
+    #[must_use]
+    pub fn epoch_ms(self) -> i64 {
+        let (year, month, day) = (
+            i64::from(self.year),
+            i64::from(self.month),
+            i64::from(self.day),
+        );
+        let year = if month <= 2 { year - 1 } else { year };
+        let era = year.div_euclid(400);
+        let year_of_era = year.rem_euclid(400);
+        let month_index = (month + 9) % 12;
+        let day_of_year = (153 * month_index + 2) / 5 + day - 1;
+        let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+        let days = era * 146_097 + day_of_era - 719_468;
+        let seconds = days * 86_400
+            + i64::from(self.hour) * 3_600
+            + i64::from(self.minute) * 60
+            + i64::from(self.second);
+        seconds * 1_000
+    }
+}
+
 /// Properties of a photo.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct PhotoInfo {
@@ -226,5 +251,20 @@ mod tests {
     fn rejects_impossible_dates() {
         assert_eq!(parse_capture_time("2024:13:40 00:00:00"), None);
         assert_eq!(parse_capture_time("garbage"), None);
+    }
+
+    #[test]
+    fn capture_time_converts_to_epoch_milliseconds() {
+        let time = |year, month, day, hour, minute, second| CaptureTime {
+            year,
+            month,
+            day,
+            hour,
+            minute,
+            second,
+        };
+        assert_eq!(time(1970, 1, 1, 0, 0, 0).epoch_ms(), 0);
+        assert_eq!(time(2024, 3, 5, 14, 7, 9).epoch_ms(), 1_709_647_629_000);
+        assert_eq!(time(2000, 2, 29, 0, 0, 1).epoch_ms(), 951_782_401_000);
     }
 }

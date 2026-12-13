@@ -21,7 +21,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use fm_settings::{PhotoLabelSetting, PhotoTagSettings};
 
-use super::labels::LabelVocabulary;
+use super::labels::{LabelCalibration, LabelVocabulary};
 use super::model::{PhotoRecord, TagScore};
 use super::reuse::{Neighbour, ReuseRules, choose_source};
 use super::stage::{AnnotationStage, StageContext, StageError, StageOutput, UnavailableReason};
@@ -125,11 +125,22 @@ fn backend_error(error: PhotoVectorError) -> StageError {
     }
 }
 
-/// Tags a photo with the labels its embedding is close to.
+/// Below this many stored photo vectors the library is too small to average: tags use the raw
+/// scores until there are enough.
+const MIN_CALIBRATION_PHOTOS: usize = 50;
+/// The library sample the averages come from; a stable sample of at most this many vectors.
+const MAX_CALIBRATION_PHOTOS: usize = 5_000;
+/// Vectors scored per worker call while averaging.
+/// Photos per label-score request; the worker accepts at most 64 (`MAX_LABEL_SCORE_PHOTOS`).
+const CALIBRATION_BATCH: usize = 64;
+
+/// Tags a photo with the labels its embedding is close to, relative to how the whole library
+/// scores each label. The library averages are computed once per job (see [`Self::prepare`]).
 pub struct TagStage {
     store: Arc<PhotoAnnotationStore>,
     backend: Arc<dyn PhotoVectorBackend>,
     settings: Arc<dyn PhotoTagSettingsSource>,
+    calibration: Mutex<Option<Arc<LabelCalibration>>>,
 }
 
 impl TagStage {
@@ -144,7 +155,54 @@ impl TagStage {
             store,
             backend,
             settings,
+            calibration: Mutex::new(None),
         }
+    }
+
+    fn remembered(&self) -> Option<Arc<LabelCalibration>> {
+        self.calibration
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+
+    /// The library averages for `vocabulary`, computed on first use within a job. `None` while
+    /// the library is too small to average.
+    async fn calibration(
+        &self,
+        context: &StageContext<'_>,
+        vocabulary: &LabelVocabulary,
+    ) -> Result<Option<Arc<LabelCalibration>>, StageError> {
+        if let Some(known) = self.remembered() {
+            return Ok(Some(known));
+        }
+        let ids = self
+            .store
+            .mapped_vector_ids(MAX_CALIBRATION_PHOTOS)
+            .map_err(|error| StageError::Failed(error.to_string()))?;
+        if ids.len() < MIN_CALIBRATION_PHOTOS {
+            return Ok(None);
+        }
+        let prompts = vocabulary.prompts();
+        let mut rows = Vec::with_capacity(ids.len());
+        for chunk in ids.chunks(CALIBRATION_BATCH) {
+            let scored = tokio::select! {
+                () = context.cancellation.cancelled() => return Err(StageError::Cancelled),
+                rows = self.backend.label_scores(chunk, &prompts) => rows,
+            }
+            .map_err(backend_error)?;
+            rows.extend(scored.into_iter().map(|(_, scores)| scores));
+        }
+        let Some(calibration) = LabelCalibration::from_scores(&rows, vocabulary.labels().len())
+        else {
+            return Ok(None);
+        };
+        let shared = Arc::new(calibration);
+        *self
+            .calibration
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = Some(Arc::clone(&shared));
+        Ok(Some(shared))
     }
 }
 
@@ -159,6 +217,11 @@ impl AnnotationStage for TagStage {
     }
 
     fn prepare(&self) {
+        // The library changes between jobs: its averages are taken again.
+        *self
+            .calibration
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = None;
         // Tags made under another vocabulary are redone.
         let fingerprint = current_vocabulary(self.settings.as_ref()).fingerprint();
         if let Err(error) = self
@@ -182,6 +245,7 @@ impl AnnotationStage for TagStage {
                 "the photo has no image vector to tag".to_owned(),
             ));
         }
+        let calibration = self.calibration(context, &vocabulary).await?;
         let prompts = vocabulary.prompts();
         let rows = tokio::select! {
             () = context.cancellation.cancelled() => return Err(StageError::Cancelled),
@@ -195,9 +259,12 @@ impl AnnotationStage for TagStage {
             .ok_or_else(|| {
                 StageError::Failed("the worker holds no vector for the photo".to_owned())
             })?;
+        let selected = match calibration {
+            Some(library) => vocabulary.select_tags_calibrated(&scores, &library),
+            None => vocabulary.select_tags(&scores),
+        };
         Ok(StageOutput::Tags(
-            vocabulary
-                .select_tags(&scores)
+            selected
                 .into_iter()
                 .map(|label| TagScore {
                     tag: label.text,

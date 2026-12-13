@@ -155,6 +155,25 @@ export interface PictureInfoSettings {
   readonly tooltipFields: readonly string[];
 }
 
+/** Lightbox preferences (F3 photo list view). Mirrors `fm_settings::LightboxSettings`. */
+export interface LightboxSettings {
+  /** Whether the photo's caption shows under the picture. */
+  readonly captionsVisible: boolean;
+  /** Caption size as a percentage of the default. */
+  readonly captionScalePercent: number;
+  /** Whether the thumbnail strip shows in the lightbox. */
+  readonly thumbnailsVisible: boolean;
+  /** Slideshow time per photo, in milliseconds. */
+  readonly slideshowIntervalMs: number;
+}
+
+export const DEFAULT_LIGHTBOX_SETTINGS: LightboxSettings = {
+  captionsVisible: true,
+  captionScalePercent: 100,
+  thumbnailsVisible: false,
+  slideshowIntervalMs: 4500,
+};
+
 /** Mirrors the backend default: size and dimensions under thumbnails, tooltip after 600 ms. */
 export const DEFAULT_PICTURE_INFO_SETTINGS: PictureInfoSettings = {
   captionFields: ['size', 'dimensions'],
@@ -364,6 +383,8 @@ export interface Settings {
   readonly viewerInSeparateWindow: boolean;
   /** Picture captions under grid tiles and hover tooltips (task 0347). */
   readonly pictureInfo: PictureInfoSettings;
+  /** The lightbox (photo list view): captions, thumbnails and the slideshow pace, for every folder. */
+  readonly lightbox: LightboxSettings;
   readonly documentHub: DocumentHubSettings;
   /** Photo tag labels and caption reuse (task 0433). */
   readonly photoTags: PhotoTagSettings;

@@ -1,0 +1,80 @@
+/* The photo cluster map reuses the theme map's canvas, rows and swatches (.fm-themes-*). */
+.photo-cluster-modal {
+  width: min(70rem, 96vw);
+  max-width: 96vw;
+}
+
+.fm-photo-cluster__settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.fm-photo-cluster__field {
+  display: grid;
+  gap: 0.2rem;
+  font-size: var(--fm-type-label);
+}
+
+.fm-photo-cluster__field input {
+  width: 6rem;
+}
+
+.fm-photo-cluster__legend {
+  display: grid;
+  gap: 0.25rem;
+  max-height: 12rem;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.fm-photo-cluster__details {
+  display: grid;
+  align-content: start;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.fm-photo-cluster__focus {
+  /* A fixed box, so hovering never moves the list below. */
+  min-height: 11rem;
+}
+
+.fm-photo-cluster__thumb {
+  margin: 0;
+}
+
+.fm-photo-cluster__thumb figcaption {
+  overflow: hidden;
+  font-size: var(--fm-type-label);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fm-photo-cluster__focus .fm-photo-cluster__thumb {
+  max-width: 11rem;
+}
+
+.fm-photo-cluster__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(6rem, 1fr));
+  gap: 0.4rem;
+  max-height: 20rem;
+  overflow-y: auto;
+}
+
+.fm-photo-cluster__folders {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.fm-photo-cluster__progress {
+  width: 10rem;
+}

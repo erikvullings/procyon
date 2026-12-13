@@ -382,6 +382,14 @@ impl fm_knowledge::llm_gateway::KnowledgeLlm for LlmProfileService {
     }
 
     async fn supports_vision(&self, id: Uuid, cancellation: &CancellationToken) -> bool {
+        // The vision capability the person set on the profile counts, as it does for chat.
+        // The endpoint probe only detects it for Ollama; other endpoints report nothing.
+        if self
+            .profile(id)
+            .is_ok_and(|profile| profile.capabilities.contains(&LlmApiCapability::Vision))
+        {
+            return true;
+        }
         self.model_capabilities(id, cancellation)
             .await
             .map(|capabilities| capabilities.vision)

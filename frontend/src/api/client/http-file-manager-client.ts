@@ -172,6 +172,9 @@ import type {
   OperationId,
   OperationKind,
   ParseKnowledgeQueryRequest,
+  PhotoBrief,
+  PhotoClusterOptions,
+  PhotoClusters,
   PhotoEstimate,
   PhotoExclusionResult,
   PhotoFailuresPage,
@@ -504,7 +507,9 @@ import {
   undoOperation as requestOperationUndo,
   setPaneActivity as requestPaneActivity,
   parseGeoText as requestParseGeoText,
+  getPhotoBriefs as requestPhotoBriefs,
   resetReusedPhotoCaptions as requestPhotoCaptionsReset,
+  getPhotoClusters as requestPhotoClusters,
   excludePhotoFolder as requestPhotoFolderExclude,
   cancelPhotoJob as requestPhotoJobCancel,
   estimatePhotoJob as requestPhotoJobEstimate,
@@ -1383,6 +1388,30 @@ export class HttpFileManagerClient implements FileManagerClient {
       requestPhotoRecordGet({ location }, init(signal)),
     );
     return data.record ?? undefined;
+  }
+
+  async getPhotoBriefs(
+    locations: readonly Location[],
+    signal?: AbortSignal,
+  ): Promise<readonly PhotoBrief[]> {
+    const data = await expectStatus(
+      'getPhotoBriefs',
+      200,
+      requestPhotoBriefs({ locations: [...locations] }, init(signal)),
+    );
+    return data.briefs;
+  }
+
+  async getPhotoClusters(
+    locations: readonly Location[],
+    options: PhotoClusterOptions,
+    signal?: AbortSignal,
+  ): Promise<PhotoClusters> {
+    return expectStatus(
+      'getPhotoClusters',
+      200,
+      requestPhotoClusters({ locations: [...locations], ...options }, init(signal)),
+    );
   }
 
   async resetReusedPhotoCaptions(

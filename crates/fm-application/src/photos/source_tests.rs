@@ -13,7 +13,8 @@ use fm_metadata::{ContentSignals, PhotoSource, RULE_TABLE_VERSION};
 use super::job::{
     PhotoAnnotationService, PhotoConsent, PhotoJobConfig, PhotoJobOptions, PhotoJobStatus,
 };
-use super::source::{ContentSignalSource, SourceStage, SourceVerdict};
+use super::model::PhotoCapture;
+use super::source::{ContentSignalSource, SourceStage, SourceVerdict, read_capture};
 use super::source_store::{SOURCE_STAGE, SourceFilter};
 use super::stage::AnnotationStage;
 use super::store::PhotoAnnotationStore;
@@ -298,6 +299,7 @@ async fn an_unchanged_rerun_does_not_classify_again() {
         evidence: Vec::new(),
         rule_version: RULE_TABLE_VERSION,
         size_bytes: Some(1),
+        capture: PhotoCapture::default(),
     };
     h.store.set_source(&photo, &marker).expect("set");
 
@@ -320,6 +322,7 @@ async fn a_new_rule_table_version_classifies_every_photo_again() {
                 evidence: Vec::new(),
                 rule_version: 0,
                 size_bytes: None,
+                capture: PhotoCapture::default(),
             },
         )
         .expect("set");
@@ -576,9 +579,96 @@ async fn a_mark_does_not_apply_once_the_photo_is_another_source() {
                 evidence: Vec::new(),
                 rule_version: RULE_TABLE_VERSION,
                 size_bytes: None,
+                capture: PhotoCapture::default(),
             },
         )
         .expect("set");
 
     assert_eq!(h.query(&messaging_filter()), vec!["forward.jpg"]);
+}
+
+/// A JPEG with EXIF `DateTimeOriginal` 2024-03-05 14:07:09 and GPS 10°20'30" S, 5° E.
+fn jpeg_with_time_and_gps(with_longitude: bool) -> Vec<u8> {
+    let mut t = b"II*\0".to_vec();
+    t.extend_from_slice(&8_u32.to_le_bytes());
+    let entry = |t: &mut Vec<u8>, tag: u16, kind: u16, count: u32, value: u32| {
+        for part in [tag.to_le_bytes().as_slice(), &kind.to_le_bytes()] {
+            t.extend_from_slice(part);
+        }
+        t.extend_from_slice(&count.to_le_bytes());
+        t.extend_from_slice(&value.to_le_bytes());
+    };
+    // IFD0 at 8 (ends 38): Exif IFD pointer and GPS IFD pointer.
+    t.extend_from_slice(&2_u16.to_le_bytes());
+    entry(&mut t, 0x8769, 4, 1, 38);
+    entry(&mut t, 0x8825, 4, 1, 76);
+    t.extend_from_slice(&0_u32.to_le_bytes());
+    // Exif IFD at 38 (ends 56): DateTimeOriginal at 56.
+    t.extend_from_slice(&1_u16.to_le_bytes());
+    entry(&mut t, 0x9003, 2, 20, 56);
+    t.extend_from_slice(&0_u32.to_le_bytes());
+    t.extend_from_slice(b"2024:03:05 14:07:09\0");
+    // GPS IFD at 76 (ends 130): the longitude entries are left out when incomplete.
+    let entries = if with_longitude { 4_u16 } else { 2 };
+    t.extend_from_slice(&entries.to_le_bytes());
+    entry(&mut t, 1, 2, 2, u32::from_le_bytes([b'S', 0, 0, 0]));
+    entry(&mut t, 2, 5, 3, 76 + 2 + u32::from(entries) * 12 + 4);
+    if with_longitude {
+        entry(&mut t, 3, 2, 2, u32::from_le_bytes([b'E', 0, 0, 0]));
+        entry(&mut t, 4, 5, 3, 76 + 2 + u32::from(entries) * 12 + 4 + 24);
+    }
+    t.extend_from_slice(&0_u32.to_le_bytes());
+    for (numerator, denominator) in [(10_u32, 1_u32), (20, 1), (30, 1), (5, 1), (0, 1), (0, 1)]
+        .into_iter()
+        .take(if with_longitude { 6 } else { 3 })
+    {
+        t.extend_from_slice(&numerator.to_le_bytes());
+        t.extend_from_slice(&denominator.to_le_bytes());
+    }
+    let mut app1 = b"Exif\0\0".to_vec();
+    app1.extend_from_slice(&t);
+    let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE1];
+    jpeg.extend_from_slice(&((app1.len() + 2) as u16).to_be_bytes());
+    jpeg.extend_from_slice(&app1);
+    jpeg.extend_from_slice(&[0xFF, 0xD9]);
+    jpeg
+}
+
+#[test]
+fn the_capture_time_and_gps_come_from_the_exif_header_and_nothing_is_invented() {
+    let capture = read_capture(&jpeg_with_time_and_gps(true));
+    assert_eq!(capture.taken_at_ms, Some(1_709_647_629_000));
+    let place = capture.place.expect("place");
+    assert!((place.latitude + (10.0 + 20.0 / 60.0 + 30.0 / 3600.0)).abs() < 1e-9);
+    assert!((place.longitude - 5.0).abs() < 1e-9);
+
+    // Latitude without longitude is not a position.
+    let partial = read_capture(&jpeg_with_time_and_gps(false));
+    assert_eq!(partial.taken_at_ms, Some(1_709_647_629_000));
+    assert_eq!(partial.place, None);
+
+    assert_eq!(read_capture(b"not an image"), PhotoCapture::default());
+    assert_eq!(read_capture(&png_bytes(4, 4)), PhotoCapture::default());
+}
+
+#[tokio::test]
+async fn the_job_stores_the_exif_capture_time_and_falls_back_to_the_modification_time() {
+    let h = harness();
+    let dated = ExifBlock {
+        main: Vec::new(),
+        exif_ifd: vec![(0x9003, 2, 20, b"2024:03:05 14:07:09\0".to_vec())],
+    };
+    h.write("dated.jpg", &jpeg(64, 48, &dated), 7);
+    h.write("plain.jpg", &jpeg(64, 48, &no_exif()), 7);
+    h.run(&h.service(None)).await;
+
+    assert_eq!(
+        h.store.photo_time(&h.photo("dated.jpg")).unwrap(),
+        Some(1_709_647_629_000)
+    );
+    assert_eq!(
+        h.store.photo_time(&h.photo("plain.jpg")).unwrap(),
+        Some(i64::try_from(T0_SECONDS + 7 * 60).unwrap() * 1_000)
+    );
+    assert_eq!(h.store.photo_place(&h.photo("dated.jpg")).unwrap(), None);
 }

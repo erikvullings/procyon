@@ -2,6 +2,7 @@
 
 pub(crate) mod capability;
 pub(crate) mod caption;
+pub(crate) mod clusters;
 pub(crate) mod delta;
 pub(crate) mod estimate;
 pub(crate) mod faces;

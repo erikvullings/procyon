@@ -240,6 +240,8 @@ export type MockClientMethod =
   | 'getPhotoJobFailures'
   | 'cancelPhotoJob'
   | 'getPhotoRecord'
+  | 'getPhotoBriefs'
+  | 'getPhotoClusters'
   | 'getPhotoOrphans'
   | 'listPhotosBySource'
   | 'selectPhotosBySource'

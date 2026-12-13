@@ -173,6 +173,8 @@ pub struct PhotoJobProgressDto {
     pub estimated_remaining_seconds: Option<u64>,
     /// Photos still waiting for their caption, favourites first (0 when captions are off).
     pub captions_pending: u64,
+    /// Captions this run set out to make; with `captions_pending`, the caption progress.
+    pub captions_total: u64,
 }
 
 /// A photo or folder that failed.
@@ -344,6 +346,117 @@ pub struct PhotoCaptionResetRequestDto {
 pub struct PhotoCaptionResetResponseDto {
     /// Photos reset.
     pub reset: u64,
+}
+
+/// The photos to read in one call of `POST /api/v1/photo-briefs`, bounded by the application.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoBriefsRequestDto {
+    /// The photos, in any order.
+    pub locations: Vec<LocationDto>,
+}
+
+/// What the index holds for one photo, without faces or sources: what grouping needs.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoBriefDto {
+    /// The photo.
+    pub location: LocationDto,
+    /// The tags, as the index holds them.
+    pub tags: Vec<String>,
+    /// The caption, when there is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
+    /// The capture time in epoch milliseconds (EXIF `DateTimeOriginal`, else the file's
+    /// modification time), when the index knows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub taken_at_ms: Option<i64>,
+    /// Where the photo was taken, when its EXIF GPS tags are complete.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gps: Option<PhotoGpsDto>,
+}
+
+/// A GPS position in degrees.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoGpsDto {
+    /// Degrees north (negative is south).
+    pub latitude: f64,
+    /// Degrees east (negative is west).
+    pub longitude: f64,
+}
+
+/// The photos to group and how (`POST /api/v1/photo-clusters`). Each photo becomes one feature
+/// vector: its image vector times `imageWeight`, its tags (bag of the most common tags, unit
+/// length) times `tagWeight`, and its capture time scaled to `0..1` over the selection times
+/// `timeWeight`, and its GPS position as a unit vector on the sphere times `locationWeight` (zero when
+/// it has none); photos without a time sit in the middle. A weight of 0 leaves a part out.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoClustersRequestDto {
+    /// The photos, at most 5000; photos the index does not hold are left out.
+    pub locations: Vec<LocationDto>,
+    /// Fewest clusters to try.
+    pub min_clusters: u32,
+    /// Most clusters to try; the best by silhouette wins.
+    pub max_clusters: u32,
+    /// Weight of what the picture shows (default 1).
+    pub image_weight: f32,
+    /// Weight of the tags (default 0.5).
+    pub tag_weight: f32,
+    /// Weight of the capture time (default 0.5); nearby dates are close.
+    pub time_weight: f32,
+    /// Weight of the GPS position (default 0.5), as a point on the sphere: nearby places are
+    /// close, also across the antimeridian. Photos without GPS keep no position.
+    pub location_weight: f32,
+}
+
+/// One photo on the 2D cluster map.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoClusterPointDto {
+    /// The photo.
+    pub location: LocationDto,
+    /// Map x in `[-1, 1]`.
+    pub x: f32,
+    /// Map y in `[-1, 1]`.
+    pub y: f32,
+    /// Its cluster, 0-based.
+    pub cluster: u32,
+}
+
+/// One group of related photos.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoClusterDto {
+    /// 0-based; matches `PhotoClusterPointDto::cluster`.
+    pub index: u32,
+    /// Photos in the cluster.
+    pub size: u32,
+    /// The member nearest the cluster's centre.
+    pub representative: LocationDto,
+    /// The most common tags of the members, most common first.
+    pub top_tags: Vec<String>,
+}
+
+/// The answer to a clustering request.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoClustersResponseDto {
+    /// The clusters, by index.
+    pub clusters: Vec<PhotoClusterDto>,
+    /// One point per clustered photo.
+    pub points: Vec<PhotoClusterPointDto>,
+    /// Requested photos that were not clustered (not indexed, or without an image vector).
+    pub skipped: u32,
+}
+
+/// The briefs of the photos the index holds; photos it does not hold are left out.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PhotoBriefsResponseDto {
+    /// One brief per indexed photo, in request order.
+    pub briefs: Vec<PhotoBriefDto>,
 }
 
 /// Asks what the index holds for a photo, or forgets a folder (`POST /api/v1/photo-records`,

@@ -13,6 +13,7 @@ function setup() {
   const client = new MockFileManagerClient({ latencyMs: 0 });
   let state: PhotoAnnotationState = INITIAL_PHOTO_ANNOTATION_STATE;
   const deleteSidecars = vi.fn().mockResolvedValue(undefined);
+  const ensureIndexed = vi.fn().mockResolvedValue(undefined);
   const controller = createPhotoAnnotationController({
     client: () => client,
     state: () => state,
@@ -20,9 +21,10 @@ function setup() {
       state = next;
     },
     deleteSidecars,
+    ensureIndexed,
     redraw: () => undefined,
   });
-  return { client, controller, current: () => state, deleteSidecars };
+  return { client, controller, current: () => state, deleteSidecars, ensureIndexed };
 }
 
 describe('photo annotation controller', () => {
@@ -90,14 +92,74 @@ describe('photo annotation controller', () => {
     expect(current().phase).toBe('finished');
   });
 
-  it('closing a running job cancels it and resets the state', async () => {
+  it('closing a running job only hides the window; the job keeps running', async () => {
     const { client, controller, current } = setup();
     const cancel = vi.spyOn(client, 'cancelPhotoJob');
     await controller.open(ROOT);
     await controller.confirm();
     controller.close();
-    expect(cancel).toHaveBeenCalledOnce();
+    expect(cancel).not.toHaveBeenCalled();
+    expect(current()).toMatchObject({ phase: 'running', visible: false });
+    controller.show();
+    expect(current().visible).toBe(true);
+    controller.dispose();
+  });
+
+  it('dismissing a finished job clears it; a running job cannot be dismissed', async () => {
+    const { controller, current } = setup();
+    await controller.open(ROOT);
+    await controller.confirm();
+    controller.dismiss();
+    expect(current().phase).toBe('running');
+    await vi.waitFor(() => expect(current().phase).toBe('finished'), { timeout: 10_000 });
+    controller.close();
+    expect(current().visible).toBe(false);
+    controller.dismiss();
     expect(current()).toEqual(INITIAL_PHOTO_ANNOTATION_STATE);
+  });
+
+  it('closing before a job starts resets the state', async () => {
+    const { controller, current } = setup();
+    await controller.open(ROOT);
+    controller.close();
+    expect(current()).toEqual(INITIAL_PHOTO_ANNOTATION_STATE);
+  });
+
+  it('keeps the estimate and the confirm phase on screen while captions are sized again', async () => {
+    const { client, controller, current } = setup();
+    await controller.open(ROOT);
+    const before = current().estimate;
+    let release: (value: unknown) => void = () => undefined;
+    vi.spyOn(client, 'estimatePhotoJob').mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      }) as never,
+    );
+    const pending = controller.setCaptions(true);
+    expect(current()).toMatchObject({ phase: 'confirm', captions: true });
+    expect(current().estimate).toEqual(before);
+    release(before);
+    await pending;
+  });
+
+  it('indexes the folder before sizing it, so annotate needs no separate enrolment', async () => {
+    const { client, controller, ensureIndexed } = setup();
+    const estimate = vi.spyOn(client, 'estimatePhotoJob');
+    await controller.open(ROOT);
+    expect(ensureIndexed).toHaveBeenCalledWith(ROOT);
+    expect(ensureIndexed.mock.invocationCallOrder[0]).toBeLessThan(
+      estimate.mock.invocationCallOrder[0] ?? Infinity,
+    );
+  });
+
+  it('shows an indexing failure and sizes nothing', async () => {
+    const { client, controller, current, ensureIndexed } = setup();
+    const estimate = vi.spyOn(client, 'estimatePhotoJob');
+    ensureIndexed.mockRejectedValue(new Error('excluded'));
+    await controller.open(ROOT);
+    expect(current().error).toBe('excluded');
+    expect(current().estimate).toBeUndefined();
+    expect(estimate).not.toHaveBeenCalled();
   });
 
   it('surfaces a typed rejection from the estimate', async () => {

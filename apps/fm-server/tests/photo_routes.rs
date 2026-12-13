@@ -39,6 +39,7 @@ async fn without_a_library_every_photo_route_reports_a_typed_rejection() {
         ("photo-jobs", json!({ "root": location })),
         ("photo-estimates", json!({ "root": location })),
         ("photo-records", json!({ "location": location })),
+        ("photo-briefs", json!({ "locations": [location] })),
         ("photo-exclusions", json!({ "location": location })),
         ("photo-orphans", json!({ "root": location })),
         (
@@ -64,6 +65,29 @@ async fn without_a_library_every_photo_route_reports_a_typed_rejection() {
         assert!(status.is_client_error(), "{path}: {status}");
         assert_eq!(reason.as_deref(), Some("photosUnavailable"), "{path}");
     }
+}
+
+#[tokio::test]
+async fn photo_clusters_report_the_typed_unavailable_code() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let server = TestServer::spawn().await;
+    let response = reqwest::Client::new()
+        .post(format!("{}/api/v1/photo-clusters", server.base_url))
+        .json(&json!({
+            "locations": [location_json(root.path())],
+            "minClusters": 2,
+            "maxClusters": 8,
+            "imageWeight": 1.0,
+            "tagWeight": 0.5,
+            "timeWeight": 0.5,
+            "locationWeight": 0.5
+        }))
+        .send()
+        .await
+        .expect("clusters");
+    let (status, reason) = reason(response).await;
+    assert!(status.is_client_error(), "{status}");
+    assert_eq!(reason.as_deref(), Some("photosUnavailable"));
 }
 
 #[tokio::test]

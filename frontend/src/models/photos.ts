@@ -1,9 +1,14 @@
+import type { PhotoBriefDto } from '../api/generated/models/photoBriefDto';
+import type { PhotoClusterDto } from '../api/generated/models/photoClusterDto';
+import type { PhotoClusterPointDto } from '../api/generated/models/photoClusterPointDto';
+import type { PhotoClustersResponseDto } from '../api/generated/models/photoClustersResponseDto';
 import type { PhotoDescriptionOriginDto } from '../api/generated/models/photoDescriptionOriginDto';
 import type { PhotoEstimateDto } from '../api/generated/models/photoEstimateDto';
 import type { PhotoExclusionResponseDto } from '../api/generated/models/photoExclusionResponseDto';
 import type { PhotoFailureDto } from '../api/generated/models/photoFailureDto';
 import type { PhotoFailuresPageDto } from '../api/generated/models/photoFailuresPageDto';
 import type { PhotoGenerationMethodDto } from '../api/generated/models/photoGenerationMethodDto';
+import type { PhotoGpsDto } from '../api/generated/models/photoGpsDto';
 import type { PhotoJobProgressDto } from '../api/generated/models/photoJobProgressDto';
 import type { PhotoOrphansPageDto } from '../api/generated/models/photoOrphansPageDto';
 import type { PhotoRecordDto } from '../api/generated/models/photoRecordDto';
@@ -36,6 +41,31 @@ export type PhotoJobProgress = PhotoJobProgressDto;
 export type PhotoFailure = PhotoFailureDto;
 export type PhotoFailuresPage = PhotoFailuresPageDto;
 export type PhotoRecord = PhotoRecordDto;
+
+/** The tags, caption and capture time the index holds for one photo, for grouping many. */
+export type PhotoBrief = PhotoBriefDto;
+/** Where a photo was taken (EXIF GPS), in degrees. */
+export type PhotoGps = PhotoGpsDto;
+
+/** How photos are grouped: the cluster range and how much each kind of evidence counts. */
+export interface PhotoClusterOptions {
+  readonly minClusters: number;
+  readonly maxClusters: number;
+  /** Weight of what the picture shows. */
+  readonly imageWeight: number;
+  /** Weight of the tags. */
+  readonly tagWeight: number;
+  /** Weight of the capture time (nearby dates are close). */
+  readonly timeWeight: number;
+  /** Weight of the GPS position (photos without GPS keep no position). */
+  readonly locationWeight: number;
+}
+/** A group of related photos, with its representative and most common tags. */
+export type PhotoCluster = PhotoClusterDto;
+/** One photo on the 2D cluster map. */
+export type PhotoClusterPoint = PhotoClusterPointDto;
+/** The groups and map points of a clustering run. */
+export type PhotoClusters = PhotoClustersResponseDto;
 export type PhotoSourcedText = PhotoSourcedTextDto;
 export type PhotoUnavailableStage = PhotoUnavailableStageDto;
 export type PhotoExclusionResult = PhotoExclusionResponseDto;

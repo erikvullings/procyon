@@ -14,6 +14,7 @@ import {
 import { actionTooltip, tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
 import type { CsvGeoOptions, EntrySummary, GitLogEntry, GpsPosition, Location } from '../../models';
+import { DEFAULT_LIGHTBOX_SETTINGS, type LightboxSettings } from '../../models/settings';
 import { calculateVisibleWindow } from '../directory-table/windowing';
 import {
   type EditableLanguage,
@@ -61,6 +62,13 @@ import {
   leaveLightboxFullscreen,
   toggleLightboxFullscreen,
 } from './lightbox-fullscreen';
+import {
+  nextSlideshowPace,
+  setSlideshowPace,
+  slideshowRunning,
+  startSlideshow,
+  stopSlideshow,
+} from './lightbox-slideshow';
 import { renderMarkdownWithHighlight } from './markdown-search-highlight';
 import {
   type PDFDocumentProxy,
@@ -147,6 +155,10 @@ export interface FileViewerAttrs {
   readonly onConvertGeo?: () => void;
   /** Actions for paths and URLs in the viewed text (task 0271). */
   readonly links?: EditorLinkHandlers;
+  /** The lightbox preferences (captions, thumbnails, slideshow pace), shared by every folder. */
+  readonly lightbox?: LightboxSettings;
+  /** Changes the lightbox preferences; the change is saved with the settings. */
+  readonly onLightbox?: (update: (lightbox: LightboxSettings) => LightboxSettings) => void;
   /** Lightbox navigation over the folder's media (task 0311); absent for a single item. */
   readonly gallery?: {
     readonly index: number;
@@ -1805,6 +1817,98 @@ function renderExternalFallback(attrs: FileViewerAttrs, message: string): m.Chil
   ]);
 }
 
+/** macOS draws its window buttons top left, over the lightbox title. */
+const isMacOS = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform);
+
+/** The lightbox preferences, or the defaults when the host does not keep them. */
+function lightboxOf(attrs: FileViewerAttrs): LightboxSettings {
+  return attrs.lightbox ?? DEFAULT_LIGHTBOX_SETTINGS;
+}
+
+/** Shows or hides the caption under a lightbox photo; the key C does the same. */
+function captionToggle(attrs: FileViewerAttrs): m.Children {
+  const on = lightboxOf(attrs).captionsVisible;
+  const label = t('viewer', 'captionToggle');
+  return tooltip(
+    label,
+    m(
+      'button.fm-file-viewer-caption-toggle',
+      {
+        type: 'button',
+        'aria-label': label,
+        'aria-pressed': on ? 'true' : 'false',
+        onclick: () =>
+          attrs.onLightbox?.((lightbox) => ({
+            ...lightbox,
+            captionsVisible: !lightbox.captionsVisible,
+          })),
+      },
+      'CC',
+    ),
+  );
+}
+
+/** Play/stop the lightbox slideshow and set its pace; the keys P, Shift+= and Shift+- do the same. */
+function slideshowControls(attrs: FileViewerAttrs): m.Children {
+  const gallery = attrs.gallery;
+  if (gallery === undefined) return undefined;
+  const running = slideshowRunning();
+  const advance = (): boolean => {
+    if (gallery.index >= gallery.count - 1) return false;
+    gallery.onNext();
+    return true;
+  };
+  const pace = lightboxOf(attrs).slideshowIntervalMs;
+  const changePace = (direction: 'faster' | 'slower'): void => {
+    const next = nextSlideshowPace(pace, direction);
+    attrs.onLightbox?.((lightbox) => ({ ...lightbox, slideshowIntervalMs: next }));
+    setSlideshowPace(next);
+  };
+  const seconds = (pace / 1000).toLocaleString(undefined, {
+    maximumFractionDigits: 1,
+  });
+  return m('.fm-file-viewer-slideshow', [
+    tooltip(
+      running ? t('viewer', 'slideshowStop') : t('viewer', 'slideshowStart'),
+      m(
+        'button.fm-file-viewer-slideshow-toggle',
+        {
+          type: 'button',
+          'aria-label': running ? t('viewer', 'slideshowStop') : t('viewer', 'slideshowStart'),
+          'aria-pressed': running ? 'true' : 'false',
+          onclick: () => (running ? stopSlideshow() : startSlideshow(advance, pace)),
+        },
+        running ? '❚❚' : '▶',
+      ),
+    ),
+    tooltip(
+      t('viewer', 'slideshowSlower'),
+      m(
+        'button',
+        {
+          type: 'button',
+          'aria-label': t('viewer', 'slideshowSlower'),
+          onclick: () => changePace('slower'),
+        },
+        '−',
+      ),
+    ),
+    m('span.fm-file-viewer-slideshow-pace', t('viewer', 'slideshowPace', { seconds })),
+    tooltip(
+      t('viewer', 'slideshowFaster'),
+      m(
+        'button',
+        {
+          type: 'button',
+          'aria-label': t('viewer', 'slideshowFaster'),
+          onclick: () => changePace('faster'),
+        },
+        '+',
+      ),
+    ),
+  ]);
+}
+
 export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
   let searchInput: HTMLInputElement | undefined;
   let editingPage = false;
@@ -1822,6 +1926,9 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
   /** Source of the image detected as dark-and-transparent, and the person's own backdrop choice. */
   let darkImageSource: string | undefined;
   let backdropChoice: { readonly source: string; readonly light: boolean } | undefined;
+  /** The thumbnail strip: shown outside the lightbox; inside it, the saved preference. */
+  const thumbnailsShown = (attrs: FileViewerAttrs): boolean =>
+    lightboxOpen ? lightboxOf(attrs).thumbnailsVisible : true;
 
   function onImageLoad(image: HTMLImageElement, source: string): void {
     const dark = imageNeedsLightBackdrop(image);
@@ -1856,6 +1963,7 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
       dom.focus();
       return;
     }
+    stopSlideshow();
     void leaveLightboxFullscreen(dom, host);
     const previous = focusBeforeLightbox;
     focusBeforeLightbox = undefined;
@@ -1936,9 +2044,13 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
           class:
             attrs.gallery === undefined
               ? undefined
-              : lightBackdropFor(imageSource)
-                ? 'fm-file-viewer-lightbox is-light-backdrop'
-                : 'fm-file-viewer-lightbox',
+              : [
+                  'fm-file-viewer-lightbox',
+                  lightBackdropFor(imageSource) ? 'is-light-backdrop' : '',
+                  isMacOS ? 'is-macos' : '',
+                ]
+                  .filter((name) => name !== '')
+                  .join(' '),
           ...(attrs.gallery === undefined
             ? {}
             : { role: 'dialog', 'aria-modal': 'true', tabindex: '-1' }),
@@ -2044,6 +2156,29 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                         onclick: attrs.gallery.onNext,
                       },
                       '›',
+                    ),
+                  ),
+                  lightboxOpen && state.status === 'ready' && state.content.kind === 'image'
+                    ? slideshowControls(attrs)
+                    : undefined,
+                  lightboxOpen && state.status === 'ready' && state.content.kind === 'image'
+                    ? captionToggle(attrs)
+                    : undefined,
+                  tooltip(
+                    t('viewer', 'galleryThumbnails'),
+                    m(
+                      'button.fm-file-viewer-thumbnails-toggle',
+                      {
+                        type: 'button',
+                        'aria-label': t('viewer', 'galleryThumbnails'),
+                        'aria-pressed': thumbnailsShown(attrs) ? 'true' : 'false',
+                        onclick: () =>
+                          attrs.onLightbox?.((lightbox) => ({
+                            ...lightbox,
+                            thumbnailsVisible: !thumbnailsShown(attrs),
+                          })),
+                      },
+                      '▦',
                     ),
                   ),
                   imageSource === undefined
@@ -2569,14 +2704,7 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                   : '.fm-file-viewer-info-panel',
                 [
                   renderMetadataPanel(state.metadata),
-                  state.fullMetadata === undefined
-                    ? undefined
-                    : m(ImageMetadataView, {
-                        metadata: state.fullMetadata,
-                        ...(attrs.onOpenOnMap === undefined
-                          ? {}
-                          : { onOpenOnMap: attrs.onOpenOnMap }),
-                      }),
+                  // Above the long EXIF list, so the annotation is in view without scrolling.
                   attrs.photoClient === undefined || state.content.kind !== 'image'
                     ? undefined
                     : m(PhotoRecordSection, {
@@ -2586,11 +2714,48 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                           ? {}
                           : { onOpenPhoto: attrs.onOpenPhoto }),
                       }),
+                  state.fullMetadata === undefined
+                    ? undefined
+                    : m(ImageMetadataView, {
+                        metadata: state.fullMetadata,
+                        ...(attrs.onOpenOnMap === undefined
+                          ? {}
+                          : { onOpenOnMap: attrs.onOpenOnMap }),
+                      }),
                   renderGitHistorySection(state.gitHistory),
                 ],
               )
             : undefined,
-          attrs.gallery?.strip === undefined || attrs.gallery.strip.length === 0
+          // The caption has its own room, reserved before its text arrives, so the picture keeps its
+          // size when the caption loads (and never sits under it).
+          lightboxOpen &&
+          state.status === 'ready' &&
+          attrs.photoClient !== undefined &&
+          state.content.kind === 'image'
+            ? m(
+                '.fm-file-viewer-caption',
+                {
+                  // Hiding the caption keeps its room (empty), so the picture never resizes on toggle.
+                  class: lightboxOf(attrs).captionsVisible ? undefined : 'is-hidden',
+                  'aria-hidden': lightboxOf(attrs).captionsVisible ? undefined : 'true',
+                  style: {
+                    '--fm-caption-scale': String(lightboxOf(attrs).captionScalePercent / 100),
+                  },
+                },
+                lightboxOf(attrs).captionsVisible
+                  ? m(PhotoRecordSection, {
+                      client: attrs.photoClient,
+                      location: state.entry.location,
+                      compact: true,
+                      // The caption alone: tags make it harder to read under the picture.
+                      withTags: false,
+                    })
+                  : undefined,
+              )
+            : undefined,
+          attrs.gallery?.strip === undefined ||
+          attrs.gallery.strip.length === 0 ||
+          !thumbnailsShown(attrs)
             ? undefined
             : m(
                 '.fm-file-viewer-strip',
@@ -2621,6 +2786,18 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                   ...moreIndicator('after', attrs.gallery.stripAfter),
                 ],
               ),
+          // The photo's labels and description: a status bar, or in the lightbox a subtitle under the
+          // picture (above the thumbnails).
+          !lightboxOpen &&
+          state.status === 'ready' &&
+          attrs.photoClient !== undefined &&
+          state.content.kind === 'image'
+            ? m(PhotoRecordSection, {
+                client: attrs.photoClient,
+                location: state.entry.location,
+                compact: true,
+              })
+            : undefined,
           m(LazyModalPanel, {
             title: t('viewer', 'openExternalLinkTitle'),
             description: m(

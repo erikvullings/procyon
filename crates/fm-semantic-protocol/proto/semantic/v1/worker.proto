@@ -446,6 +446,9 @@ message PhotoVectorRequest {
     FaceNeighbours face_neighbours = 12;
     // Deletes face vectors by opaque face id; unknown ids are ignored. Answers with `deleted`.
     FaceDelete face_delete = 13;
+    // Clusters the stored image vectors of many photos with k-means, choosing k by silhouette,
+    // and names one representative per cluster. Answers with `clusters`.
+    PhotoCluster cluster = 14;
   }
 }
 
@@ -496,6 +499,46 @@ message PhotoLabelScores {
   // Label texts (at most 512, each at most 256 bytes). The worker embeds them into the shared
   // space once per model and keeps them; the answer is aligned with this list.
   repeated string labels = 2;
+}
+
+message PhotoCluster {
+  // Opaque ids of stored photos (at most 5000). Ids without a stored vector are omitted.
+  repeated string photo_ids = 1;
+  // Range of k to try; the worker clamps the maximum to ids/2 and both to at least 1.
+  uint32 min_clusters = 2;
+  uint32 max_clusters = 3;
+  // K-means iterations per k (the worker clamps to 1..=100).
+  uint32 max_iterations = 4;
+  // Deterministic seed.
+  uint64 seed = 5;
+  // Multiplier of each photo's unit-length image vector in the clustering feature vector.
+  float image_weight = 6;
+  // Extra, already weighted features (tags, capture time) per photo; all rows have one length.
+  // A photo without a row gets zeros.
+  repeated PhotoClusterFeatureRow extra_features = 7;
+}
+
+message PhotoClusterFeatureRow {
+  string photo_id = 1;
+  repeated float values = 2;
+}
+
+message PhotoClusterAssignment {
+  string photo_id = 1;
+  // 0-based, dense cluster index.
+  uint32 cluster = 2;
+  // 2D map position in [-1, 1] (the corpus theme map's PCA projection of the features).
+  float x = 3;
+  float y = 4;
+}
+
+message PhotoClusterResults {
+  uint32 cluster_count = 1;
+  // One per requested photo that has a stored vector.
+  repeated PhotoClusterAssignment assignments = 2;
+  // Vector id of each cluster's representative (the member nearest its centroid), indexed by
+  // cluster.
+  repeated string representatives = 3;
 }
 
 message PhotoLabelScoreRow {
@@ -570,6 +613,7 @@ message PhotoVectorResponse {
     PhotoLabelScoreResults label_scores = 5;
     // Faces found in one image (task 0427).
     FaceDetections face_detections = 6;
+    PhotoClusterResults clusters = 7;
   }
 }
 

@@ -17,6 +17,11 @@ export interface PhotoJobProgressDto {
      */
   captionsPending: number;
   /**
+     * Captions this run set out to make; with `captions_pending`, the caption progress.
+     * @minimum 0
+     */
+  captionsTotal: number;
+  /**
      * Photos seen so far.
      * @minimum 0
      */

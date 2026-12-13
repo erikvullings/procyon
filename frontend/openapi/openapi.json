@@ -7308,6 +7308,43 @@
         }
       }
     },
+    "/api/v1/photo-briefs": {
+      "post": {
+        "operationId": "getPhotoBriefs",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoBriefsRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoBriefsResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/photo-caption-resets": {
       "post": {
         "operationId": "resetReusedPhotoCaptions",
@@ -7328,6 +7365,43 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/PhotoCaptionResetResponseDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/photo-clusters": {
+      "post": {
+        "operationId": "getPhotoClusters",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhotoClustersRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoClustersResponseDto"
                 }
               }
             }
@@ -23436,6 +23510,38 @@
           "pl"
         ]
       },
+      "LightboxSettingsDto": {
+        "type": "object",
+        "description": "Lightbox preferences (see `fm_settings::LightboxSettings`).",
+        "required": [
+          "captionsVisible",
+          "captionScalePercent",
+          "thumbnailsVisible",
+          "slideshowIntervalMs"
+        ],
+        "properties": {
+          "captionScalePercent": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Caption size as a percentage of the default.",
+            "minimum": 0
+          },
+          "captionsVisible": {
+            "type": "boolean",
+            "description": "Whether the photo's caption shows under the picture."
+          },
+          "slideshowIntervalMs": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Slideshow time per photo, in milliseconds.",
+            "minimum": 0
+          },
+          "thumbnailsVisible": {
+            "type": "boolean",
+            "description": "Whether the thumbnail strip shows in the lightbox."
+          }
+        }
+      },
       "LinkDoctorPageDto": {
         "type": "object",
         "description": "A bounded page of a broken-link scan (`GET /api/v1/link-doctor-scans/{scanId}`).",
@@ -26952,6 +27058,85 @@
           }
         }
       },
+      "PhotoBriefDto": {
+        "type": "object",
+        "description": "What the index holds for one photo, without faces or sources: what grouping needs.",
+        "required": [
+          "location",
+          "tags"
+        ],
+        "properties": {
+          "caption": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The caption, when there is one."
+          },
+          "gps": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PhotoGpsDto",
+                "description": "Where the photo was taken, when its EXIF GPS tags are complete."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The photo."
+          },
+          "tags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The tags, as the index holds them."
+          },
+          "takenAtMs": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The capture time in epoch milliseconds (EXIF `DateTimeOriginal`, else the file's\nmodification time), when the index knows it."
+          }
+        }
+      },
+      "PhotoBriefsRequestDto": {
+        "type": "object",
+        "description": "The photos to read in one call of `POST /api/v1/photo-briefs`, bounded by the application.",
+        "required": [
+          "locations"
+        ],
+        "properties": {
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationDto"
+            },
+            "description": "The photos, in any order."
+          }
+        }
+      },
+      "PhotoBriefsResponseDto": {
+        "type": "object",
+        "description": "The briefs of the photos the index holds; photos it does not hold are left out.",
+        "required": [
+          "briefs"
+        ],
+        "properties": {
+          "briefs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoBriefDto"
+            },
+            "description": "One brief per indexed photo, in request order."
+          }
+        }
+      },
       "PhotoCaptionResetRequestDto": {
         "type": "object",
         "description": "Takes reused captions off photos so a real caption is made for them\n(`POST /api/v1/photo-caption-resets`).",
@@ -26979,6 +27164,158 @@
             "type": "integer",
             "format": "int64",
             "description": "Photos reset.",
+            "minimum": 0
+          }
+        }
+      },
+      "PhotoClusterDto": {
+        "type": "object",
+        "description": "One group of related photos.",
+        "required": [
+          "index",
+          "size",
+          "representative",
+          "topTags"
+        ],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "format": "int32",
+            "description": "0-based; matches `PhotoClusterPointDto::cluster`.",
+            "minimum": 0
+          },
+          "representative": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The member nearest the cluster's centre."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Photos in the cluster.",
+            "minimum": 0
+          },
+          "topTags": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The most common tags of the members, most common first."
+          }
+        }
+      },
+      "PhotoClusterPointDto": {
+        "type": "object",
+        "description": "One photo on the 2D cluster map.",
+        "required": [
+          "location",
+          "x",
+          "y",
+          "cluster"
+        ],
+        "properties": {
+          "cluster": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Its cluster, 0-based.",
+            "minimum": 0
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "The photo."
+          },
+          "x": {
+            "type": "number",
+            "format": "float",
+            "description": "Map x in `[-1, 1]`."
+          },
+          "y": {
+            "type": "number",
+            "format": "float",
+            "description": "Map y in `[-1, 1]`."
+          }
+        }
+      },
+      "PhotoClustersRequestDto": {
+        "type": "object",
+        "description": "The photos to group and how (`POST /api/v1/photo-clusters`). Each photo becomes one feature\nvector: its image vector times `imageWeight`, its tags (bag of the most common tags, unit\nlength) times `tagWeight`, and its capture time scaled to `0..1` over the selection times\n`timeWeight`, and its GPS position as a unit vector on the sphere times `locationWeight` (zero when\nit has none); photos without a time sit in the middle. A weight of 0 leaves a part out.",
+        "required": [
+          "locations",
+          "minClusters",
+          "maxClusters",
+          "imageWeight",
+          "tagWeight",
+          "timeWeight",
+          "locationWeight"
+        ],
+        "properties": {
+          "imageWeight": {
+            "type": "number",
+            "format": "float",
+            "description": "Weight of what the picture shows (default 1)."
+          },
+          "locationWeight": {
+            "type": "number",
+            "format": "float",
+            "description": "Weight of the GPS position (default 0.5), as a point on the sphere: nearby places are\nclose, also across the antimeridian. Photos without GPS keep no position."
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LocationDto"
+            },
+            "description": "The photos, at most 5000; photos the index does not hold are left out."
+          },
+          "maxClusters": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Most clusters to try; the best by silhouette wins.",
+            "minimum": 0
+          },
+          "minClusters": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Fewest clusters to try.",
+            "minimum": 0
+          },
+          "tagWeight": {
+            "type": "number",
+            "format": "float",
+            "description": "Weight of the tags (default 0.5)."
+          },
+          "timeWeight": {
+            "type": "number",
+            "format": "float",
+            "description": "Weight of the capture time (default 0.5); nearby dates are close."
+          }
+        }
+      },
+      "PhotoClustersResponseDto": {
+        "type": "object",
+        "description": "The answer to a clustering request.",
+        "required": [
+          "clusters",
+          "points",
+          "skipped"
+        ],
+        "properties": {
+          "clusters": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoClusterDto"
+            },
+            "description": "The clusters, by index."
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PhotoClusterPointDto"
+            },
+            "description": "One point per clustered photo."
+          },
+          "skipped": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Requested photos that were not clustered (not indexed, or without an image vector).",
             "minimum": 0
           }
         }
@@ -27192,6 +27529,26 @@
           "reused"
         ]
       },
+      "PhotoGpsDto": {
+        "type": "object",
+        "description": "A GPS position in degrees.",
+        "required": [
+          "latitude",
+          "longitude"
+        ],
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "format": "double",
+            "description": "Degrees north (negative is south)."
+          },
+          "longitude": {
+            "type": "number",
+            "format": "double",
+            "description": "Degrees east (negative is west)."
+          }
+        }
+      },
       "PhotoJobProgressDto": {
         "type": "object",
         "description": "A snapshot of a photo job (`GET /api/v1/photo-jobs/{jobId}`).",
@@ -27208,13 +27565,20 @@
           "stageRuns",
           "stageTimings",
           "unavailableStages",
-          "captionsPending"
+          "captionsPending",
+          "captionsTotal"
         ],
         "properties": {
           "captionsPending": {
             "type": "integer",
             "format": "int64",
             "description": "Photos still waiting for their caption, favourites first (0 when captions are off).",
+            "minimum": 0
+          },
+          "captionsTotal": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Captions this run set out to make; with `captions_pending`, the caption progress.",
             "minimum": 0
           },
           "discovered": {
@@ -34893,6 +35257,10 @@
           "language": {
             "$ref": "#/components/schemas/LanguageDto",
             "description": "UI language."
+          },
+          "lightbox": {
+            "$ref": "#/components/schemas/LightboxSettingsDto",
+            "description": "The lightbox (photo list view) preferences."
           },
           "map": {
             "$ref": "#/components/schemas/MapSettingsDto",

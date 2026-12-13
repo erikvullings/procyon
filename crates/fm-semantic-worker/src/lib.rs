@@ -49,10 +49,13 @@ pub mod ingestion;
 mod kmeans;
 pub mod knowledge_ipc;
 pub mod knowledge_retrieval;
+#[cfg(any(feature = "faces-onnx", feature = "semantic-runtime"))]
+mod onnx_environment;
 #[cfg(feature = "experimental-pdf-render")]
 mod pdf_render_child;
 #[cfg(feature = "experimental-large-pdf")]
 pub mod pdf_text_child;
+pub mod photo_clusters;
 pub mod photo_ipc;
 #[cfg(feature = "zvec")]
 pub mod photo_vectors;
@@ -65,6 +68,7 @@ pub mod zvec_storage;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
+use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -1005,30 +1009,44 @@ impl WorkerConnector {
         }
     }
 
+    /// Reuses a running desktop worker. A worker launched with a managed or developer
+    /// configuration is reused only when it was started from the same launch identity; a
+    /// changed launch (new executable, model or pack) retires it, as before.
     async fn reuse_existing_client(
         &self,
         client: WorkerClient,
+        identity: &str,
     ) -> Result<Option<WorkerClient>, ClientError> {
-        let requires_fresh_launch = matches!(
-            &self.source,
+        let requires_fresh_launch = match &self.source {
             ConnectorSource::Desktop {
-                managed_worker: Some(_),
+                runtime_directory,
+                managed_worker,
+                developer_managed_worker,
+                developer_model_pack,
                 ..
-            } | ConnectorSource::Desktop {
-                developer_managed_worker: Some(_),
-                ..
-            } | ConnectorSource::Desktop {
-                developer_model_pack: Some(_),
-                ..
+            } if managed_worker.is_some()
+                || developer_managed_worker.is_some()
+                || developer_model_pack.is_some() =>
+            {
+                read_launch_identity(runtime_directory).as_deref() != Some(identity)
             }
-        );
+            _ => false,
+        };
         if !requires_fresh_launch {
             return Ok(Some(client));
         }
-        client.shutdown(Duration::from_secs(10)).await?;
-        drop(client);
-        self.wait_until_stopped(Duration::from_secs(12)).await?;
-        Ok(None)
+        match client.shutdown(Duration::from_secs(10)).await {
+            // Other clients (for example a photo job's concurrent stages) keep the worker in use.
+            // Retiring it would fail every request until they leave, so the running worker is
+            // kept; a changed launch takes effect once it is idle.
+            Err(ClientError::ShutdownBlocked { .. }) => Ok(Some(client)),
+            Err(error) => Err(error),
+            Ok(()) => {
+                drop(client);
+                self.wait_until_stopped(Duration::from_secs(12)).await?;
+                Ok(None)
+            }
+        }
     }
 
     /// Connects to a provisioned worker or discovers/starts the desktop worker.
@@ -1065,9 +1083,30 @@ impl WorkerConnector {
             } => {
                 ensure_runtime_directory(runtime_directory)?;
                 let secret_path = runtime_directory.join("launch.secret");
+                let managed_launch = if let Some(resolver) = managed_worker.as_ref() {
+                    Some(resolve_managed_worker(resolver)?)
+                } else if let Some(resolver) = developer_managed_worker.as_ref() {
+                    resolver()
+                        .map_err(ClientError::InvalidManagedComponents)?
+                        .map(validate_managed_launch)
+                        .transpose()?
+                } else {
+                    None
+                };
+                #[cfg(feature = "gemma-launch")]
+                let managed_launch = managed_launch.map(|launch| {
+                    launch.with_host_cpu_override(
+                        std::env::var_os(gemma_launch::GEMMA_FORCE_CPU_ENV).as_deref(),
+                    )
+                });
+                let identity = launch_identity(
+                    executable,
+                    managed_launch.as_ref(),
+                    resolve_developer_model_pack(developer_model_pack.as_ref())?.as_deref(),
+                );
                 let mut retired_existing_developer_worker = false;
                 if let Some(client) = discover_desktop_worker(&self.endpoint, &secret_path).await? {
-                    if let Some(client) = self.reuse_existing_client(client).await? {
+                    if let Some(client) = self.reuse_existing_client(client, &identity).await? {
                         return Ok(client);
                     }
                     retired_existing_developer_worker = true;
@@ -1091,28 +1130,12 @@ impl WorkerConnector {
                 if !retired_existing_developer_worker
                     && let Some(client) =
                         discover_desktop_worker(&self.endpoint, &secret_path).await?
-                    && let Some(client) = self.reuse_existing_client(client).await?
+                    && let Some(client) = self.reuse_existing_client(client, &identity).await?
                 {
                     drop(lock);
                     return Ok(client);
                 }
 
-                let managed_launch = if let Some(resolver) = managed_worker.as_ref() {
-                    Some(resolve_managed_worker(resolver)?)
-                } else if let Some(resolver) = developer_managed_worker.as_ref() {
-                    resolver()
-                        .map_err(ClientError::InvalidManagedComponents)?
-                        .map(validate_managed_launch)
-                        .transpose()?
-                } else {
-                    None
-                };
-                #[cfg(feature = "gemma-launch")]
-                let managed_launch = managed_launch.map(|launch| {
-                    launch.with_host_cpu_override(
-                        std::env::var_os(gemma_launch::GEMMA_FORCE_CPU_ENV).as_deref(),
-                    )
-                });
                 let launch_executable = managed_launch
                     .as_ref()
                     .map_or(executable.as_path(), |launch| launch.executable.as_path());
@@ -1174,6 +1197,7 @@ impl WorkerConnector {
                     )
                     .spawn()?;
                 spawn_child_reaper(child);
+                write_launch_identity(runtime_directory, &identity)?;
 
                 let deadline = tokio::time::Instant::now() + *startup_timeout;
                 let last_error = loop {
@@ -6508,6 +6532,42 @@ fn now_millis() -> u64 {
         })
 }
 
+/// Name of the file that records which launch identity the running desktop worker was started with.
+const LAUNCH_IDENTITY_FILE: &str = "worker.launch-identity";
+
+/// What a desktop worker was launched from: its executable (path, size and modification time),
+/// the managed launch and the developer model pack. Equal identities mean the same worker can be
+/// reused; a rebuilt executable or a different model changes it.
+fn launch_identity(
+    executable: &Path,
+    managed: Option<&ManagedWorkerLaunch>,
+    model_pack: Option<&Path>,
+) -> String {
+    let stamp = fs::metadata(executable).map_or_else(
+        |_| executable.display().to_string(),
+        |metadata| {
+            let modified = metadata
+                .modified()
+                .ok()
+                .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+                .map_or(0, |since| since.as_nanos());
+            format!("{}|{}|{modified}", executable.display(), metadata.len())
+        },
+    );
+    format!(
+        "{stamp}|{managed:?}|{}",
+        model_pack.map_or_else(String::new, |pack| pack.display().to_string())
+    )
+}
+
+fn read_launch_identity(runtime_directory: &Path) -> Option<String> {
+    fs::read_to_string(runtime_directory.join(LAUNCH_IDENTITY_FILE)).ok()
+}
+
+fn write_launch_identity(runtime_directory: &Path, identity: &str) -> Result<(), io::Error> {
+    fs::write(runtime_directory.join(LAUNCH_IDENTITY_FILE), identity)
+}
+
 fn ensure_runtime_directory(directory: &Path) -> Result<(), io::Error> {
     std::fs::create_dir_all(directory)?;
     #[cfg(unix)]
@@ -6832,7 +6892,30 @@ async fn run_local(state: Arc<RuntimeState>) -> Result<(), ServerError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Endpoint, LaunchSecret, WorkerConfig};
+    use super::{
+        Endpoint, LaunchSecret, WorkerConfig, launch_identity, read_launch_identity,
+        write_launch_identity,
+    };
+
+    #[test]
+    fn a_running_worker_is_reused_only_for_the_same_launch_identity() {
+        let directory = tempfile::tempdir().expect("temporary directory");
+        let executable = directory.path().join("worker");
+        std::fs::write(&executable, b"worker v1").expect("executable");
+        let pack = directory.path().join("pack");
+        let first = launch_identity(&executable, None, Some(&pack));
+        write_launch_identity(directory.path(), &first).expect("identity written");
+
+        assert_eq!(
+            read_launch_identity(directory.path()).as_deref(),
+            Some(first.as_str())
+        );
+        assert_eq!(launch_identity(&executable, None, Some(&pack)), first);
+        let other_pack = directory.path().join("other-pack");
+        assert_ne!(launch_identity(&executable, None, Some(&other_pack)), first);
+        std::fs::write(&executable, b"worker version two, longer").expect("rebuilt executable");
+        assert_ne!(launch_identity(&executable, None, Some(&pack)), first);
+    }
     use std::path::Path;
     use std::time::Duration;
 
@@ -6874,6 +6957,58 @@ mod tests {
             "attaching must not take the desktop launch lock"
         );
         client.shutdown(Duration::from_millis(100)).await.unwrap();
+        server.await.unwrap().unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_running_worker_kept_busy_by_another_client_is_reused_not_failed() {
+        let root = tempfile::tempdir().expect("temporary runtime root");
+        let runtime = root.path().join("worker-runtime");
+        let executable = root.path().join("worker");
+        std::fs::write(&executable, b"worker").expect("executable");
+        let pack = root.path().join("pack");
+        let connector = super::WorkerConnector::desktop(&runtime, &executable)
+            .with_developer_model_pack_resolver(std::sync::Arc::new({
+                let pack = pack.clone();
+                move || Ok(Some(pack.clone()))
+            }));
+        super::ensure_runtime_directory(&runtime).expect("owner-only runtime directory");
+        let secret = LaunchSecret::generate();
+        super::write_secret_file(&runtime.join("launch.secret"), &secret).expect("secret file");
+        let endpoint = Endpoint::for_runtime_directory(&runtime);
+        let server = tokio::spawn(
+            super::WorkerServer::new(WorkerConfig::new(endpoint.clone(), secret.clone())).run(),
+        );
+        for _ in 0..200 {
+            if endpoint.exists() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+
+        // No launch identity was recorded, so the running worker does not match and must be
+        // retired; the second client keeps it busy, so the retire is refused.
+        let first = super::WorkerClient::connect(&endpoint, secret.clone())
+            .await
+            .expect("first client");
+        let second = super::WorkerClient::connect(&endpoint, secret)
+            .await
+            .expect("second client");
+        let kept = connector
+            .reuse_existing_client(second, "identity")
+            .await
+            .expect("a busy worker is reused, not failed")
+            .expect("the running worker is kept");
+        drop(kept);
+        // The dropped connection closes asynchronously; retry until the worker is alone.
+        let mut attempts = 0;
+        while let Err(super::ClientError::ShutdownBlocked { .. }) =
+            first.shutdown(Duration::from_millis(100)).await
+        {
+            attempts += 1;
+            assert!(attempts < 200, "the dropped client never disconnected");
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
         server.await.unwrap().unwrap();
     }
 

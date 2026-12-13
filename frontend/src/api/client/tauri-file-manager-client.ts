@@ -186,6 +186,9 @@ import type {
   OperationId,
   OperationKind,
   ParseKnowledgeQueryRequest,
+  PhotoBrief,
+  PhotoClusterOptions,
+  PhotoClusters,
   PhotoEstimate,
   PhotoExclusionResult,
   PhotoFailuresPage,
@@ -1096,6 +1099,30 @@ export class TauriFileManagerClient implements FileManagerClient {
 
   async cancelPhotoJob(jobId: string, signal?: AbortSignal): Promise<void> {
     await invoke('cancel_photo_job', { jobId }, signal);
+  }
+
+  async getPhotoBriefs(
+    locations: readonly Location[],
+    signal?: AbortSignal,
+  ): Promise<readonly PhotoBrief[]> {
+    const response = await invoke<{ briefs: PhotoBrief[] }>(
+      'get_photo_briefs',
+      { request: { locations: [...locations] } },
+      signal,
+    );
+    return response.briefs;
+  }
+
+  async getPhotoClusters(
+    locations: readonly Location[],
+    options: PhotoClusterOptions,
+    signal?: AbortSignal,
+  ): Promise<PhotoClusters> {
+    return invoke<PhotoClusters>(
+      'get_photo_clusters',
+      { request: { locations: [...locations], ...options } },
+      signal,
+    );
   }
 
   async getPhotoRecord(location: Location, signal?: AbortSignal): Promise<PhotoRecord | undefined> {

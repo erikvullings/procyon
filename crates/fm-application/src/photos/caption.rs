@@ -50,7 +50,7 @@ const MAX_TAG_CHARS: usize = 40;
 /// Most names put in a prompt.
 const MAX_PEOPLE: usize = 12;
 /// Answer tokens a caption may use.
-const MAX_ANSWER_TOKENS: u32 = 400;
+const MAX_ANSWER_TOKENS: u32 = 4096;
 /// Time one model call may take before it counts as failed.
 const CALL_TIMEOUT: Duration = Duration::from_secs(180);
 /// How long "this model reads images" is remembered.
