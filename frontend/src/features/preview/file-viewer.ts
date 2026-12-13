@@ -56,6 +56,7 @@ import { isHtmlPreviewExtension, sandboxedHtmlDocument } from './html-preview';
 import { searchHtml } from './html-search-highlight';
 import { imageNeedsLightBackdrop } from './image-backdrop';
 import { ImageMetadataView } from './image-metadata-view';
+import { captionScale, captionsVisible, toggleCaptions } from './lightbox-caption';
 import {
   type LightboxWindowHost,
   leaveLightboxFullscreen,
@@ -1812,6 +1813,25 @@ function renderExternalFallback(attrs: FileViewerAttrs, message: string): m.Chil
   ]);
 }
 
+/** Shows or hides the caption under a lightbox photo; the key C does the same. */
+function captionToggle(): m.Children {
+  const on = captionsVisible();
+  const label = t('viewer', 'captionToggle');
+  return tooltip(
+    label,
+    m(
+      'button.fm-file-viewer-caption-toggle',
+      {
+        type: 'button',
+        'aria-label': label,
+        'aria-pressed': on ? 'true' : 'false',
+        onclick: toggleCaptions,
+      },
+      'CC',
+    ),
+  );
+}
+
 /** Play/stop the lightbox slideshow and set its pace; the keys P, Shift+= and Shift+- do the same. */
 function slideshowControls(attrs: FileViewerAttrs): m.Children {
   const gallery = attrs.gallery;
@@ -2114,6 +2134,9 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                   ),
                   lightboxOpen && state.status === 'ready' && state.content.kind === 'image'
                     ? slideshowControls(attrs)
+                    : undefined,
+                  lightboxOpen && state.status === 'ready' && state.content.kind === 'image'
+                    ? captionToggle()
                     : undefined,
                   tooltip(
                     t('viewer', 'galleryThumbnails'),
@@ -2675,15 +2698,22 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
                 ],
               )
             : undefined,
+          // The caption has its own room, reserved before its text arrives, so the picture keeps its
+          // size when the caption loads (and never sits under it).
           lightboxOpen &&
+          captionsVisible() &&
           state.status === 'ready' &&
           attrs.photoClient !== undefined &&
           state.content.kind === 'image'
-            ? m(PhotoRecordSection, {
-                client: attrs.photoClient,
-                location: state.entry.location,
-                compact: true,
-              })
+            ? m(
+                '.fm-file-viewer-caption',
+                { style: { '--fm-caption-scale': String(captionScale()) } },
+                m(PhotoRecordSection, {
+                  client: attrs.photoClient,
+                  location: state.entry.location,
+                  compact: true,
+                }),
+              )
             : undefined,
           attrs.gallery?.strip === undefined ||
           attrs.gallery.strip.length === 0 ||

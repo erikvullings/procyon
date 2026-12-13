@@ -902,6 +902,7 @@ export const pt = {
     galleryPrevious: 'Item anterior (K)',
     galleryNext: 'Item seguinte (J)',
     galleryThumbnails: 'Mostrar ou ocultar miniaturas',
+    captionToggle: 'Legendas (C)',
     slideshowStart: 'Iniciar apresentação (P)',
     slideshowStop: 'Parar apresentação (Esc)',
     slideshowSlower: 'Mais lento (Shift+-)',

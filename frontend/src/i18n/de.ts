@@ -909,6 +909,7 @@ export const de = {
     galleryPrevious: 'Vorheriges Element (K)',
     galleryNext: 'Nächstes Element (J)',
     galleryThumbnails: 'Vorschaubilder ein- oder ausblenden',
+    captionToggle: 'Bildunterschriften (C)',
     slideshowStart: 'Diashow starten (P)',
     slideshowStop: 'Diashow beenden (Esc)',
     slideshowSlower: 'Langsamer (Umschalt+-)',

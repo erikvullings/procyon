@@ -898,6 +898,7 @@ export const pl = {
     galleryPrevious: 'Poprzedni element (K)',
     galleryNext: 'Następny element (J)',
     galleryThumbnails: 'Pokaż lub ukryj miniatury',
+    captionToggle: 'Podpisy (C)',
     slideshowStart: 'Uruchom pokaz slajdów (P)',
     slideshowStop: 'Zatrzymaj pokaz slajdów (Esc)',
     slideshowSlower: 'Wolniej (Shift+-)',

@@ -901,6 +901,7 @@ export const nl = {
     galleryPrevious: 'Vorig item (K)',
     galleryNext: 'Volgend item (J)',
     galleryThumbnails: 'Miniaturen tonen of verbergen',
+    captionToggle: 'Bijschriften (C)',
     slideshowStart: 'Diavoorstelling starten (P)',
     slideshowStop: 'Diavoorstelling stoppen (Esc)',
     slideshowSlower: 'Langzamer (Shift+-)',

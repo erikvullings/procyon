@@ -890,6 +890,7 @@ export const en = {
     galleryPrevious: 'Previous item (K)',
     galleryNext: 'Next item (J)',
     galleryThumbnails: 'Show or hide thumbnails',
+    captionToggle: 'Captions (C)',
     slideshowStart: 'Start slideshow (P)',
     slideshowStop: 'Stop slideshow (Esc)',
     slideshowSlower: 'Slower (Shift+-)',

@@ -2144,15 +2144,35 @@ textarea.fm-sqlite-sql.browser-default {
  * The photo's caption as a subtitle under the picture: wrapped, on no background, and outlined so it
  * reads over both the black and the white backdrop.
  */
+/*
+ * The caption slot under a lightbox photo. Its size follows the viewport (larger in full screen)
+ * times the person's caption scale, and it always keeps room for three lines.
+ */
+.fm-file-viewer-caption {
+  --fm-caption-base: clamp(1.1rem, 2.4vh, 2.6rem);
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: calc(var(--fm-caption-scale, 1) * var(--fm-caption-base) * 1.35 * 3 + 0.8rem);
+  padding: 0.4rem 1rem;
+  font-size: calc(var(--fm-caption-scale, 1) * var(--fm-caption-base));
+}
+
+.fm-file-viewer-caption > * {
+  width: 100%;
+}
+
 .fm-file-viewer-lightbox .fm-photo-record--strip {
   display: block;
   height: auto;
   min-height: 0;
-  padding: 0.4rem 1rem;
+  padding: 0;
   border-top: 0;
   background: transparent;
   color: rgb(255 255 255);
-  font-size: 1rem;
+  font-size: 1em;
   font-weight: 600;
   line-height: 1.35;
   text-align: center;
@@ -2169,6 +2189,13 @@ textarea.fm-sqlite-sql.browser-default {
   overflow: visible;
   white-space: normal;
   text-overflow: clip;
+}
+
+.fm-file-viewer-lightbox .fm-photo-record__description {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
 }
 
 .fm-file-viewer-lightbox .fm-photo-record__tags {

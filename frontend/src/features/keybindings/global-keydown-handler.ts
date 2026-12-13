@@ -36,6 +36,7 @@ import { isParentEntry } from '../panes/parent-entry';
 import type { TabController } from '../panes/tab-controller';
 import { resolvePreviewKind } from '../preview/content-preview';
 import type { FileViewerController, FileViewerState } from '../preview/file-viewer-controller';
+import { changeCaptionScale, toggleCaptions } from '../preview/lightbox-caption';
 import {
   changeSlideshowSpeed,
   slideshowRunning,
@@ -600,6 +601,29 @@ const ACTION_KEYDOWN_ROUTES = [
         }
       }
       return false;
+    },
+  },
+  // Lightbox captions: C shows or hides the caption; Cmd/Ctrl +/- make it larger or smaller.
+  {
+    id: 'viewer-caption',
+    tryHandle: (context, event) => {
+      if (isEditableEvent(event) || event.altKey) return false;
+      const primary = hasPrimaryModifier(event, context.state().platform);
+      const isToggle =
+        !primary && !event.shiftKey && !event.ctrlKey && event.key.toLowerCase() === 'c';
+      const isLarger = primary && (event.key === '+' || event.key === '=');
+      const isSmaller = primary && event.key === '-';
+      if (!isToggle && !isLarger && !isSmaller) return false;
+      const viewerPaneId = findOpenViewerPaneId(context);
+      const viewer = viewerPaneId === undefined ? undefined : context.getViewer(viewerPaneId);
+      if (viewerPaneId === undefined || viewer?.lightbox !== true) return false;
+      const content = viewer.state.status === 'ready' ? viewer.state.content : undefined;
+      if (content?.kind !== 'image') return false;
+      event.preventDefault();
+      if (isToggle) toggleCaptions();
+      else changeCaptionScale(isLarger ? 'larger' : 'smaller');
+      context.redraw();
+      return;
     },
   },
   // Lightbox slideshow: P starts or stops it; Shift+= / Shift+- speed it up or slow it down. Esc

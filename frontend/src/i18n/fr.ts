@@ -905,6 +905,7 @@ export const fr = {
     galleryPrevious: 'Élément précédent (K)',
     galleryNext: 'Élément suivant (J)',
     galleryThumbnails: 'Afficher ou masquer les miniatures',
+    captionToggle: 'Légendes (C)',
     slideshowStart: 'Lancer le diaporama (P)',
     slideshowStop: 'Arrêter le diaporama (Échap)',
     slideshowSlower: 'Plus lent (Maj+-)',

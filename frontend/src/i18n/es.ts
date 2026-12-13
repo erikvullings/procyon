@@ -902,6 +902,7 @@ export const es = {
     galleryPrevious: 'Elemento anterior (K)',
     galleryNext: 'Elemento siguiente (J)',
     galleryThumbnails: 'Mostrar u ocultar miniaturas',
+    captionToggle: 'Subtítulos (C)',
     slideshowStart: 'Iniciar presentación (P)',
     slideshowStop: 'Detener presentación (Esc)',
     slideshowSlower: 'Más lento (Mayús+-)',
