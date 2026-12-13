@@ -14,7 +14,7 @@ describe('lightbox slideshow', () => {
   });
   afterEach(() => {
     stopSlideshow();
-    while (slideshowIntervalMs() > SLIDESHOW_STEPS_MS[4]!) changeSlideshowSpeed('faster');
+    for (let index = 0; index < 20; index += 1) changeSlideshowSpeed('faster');
     vi.useRealTimers();
   });
 
