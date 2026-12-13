@@ -254,3 +254,22 @@ pub struct GeneratedFields {
     /// Face regions found.
     pub faces: Vec<FaceRegion>,
 }
+
+/// Where a photo was taken: the EXIF GPS position, in degrees.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PhotoPlace {
+    /// Degrees north (negative is south).
+    pub latitude: f64,
+    /// Degrees east (negative is west).
+    pub longitude: f64,
+}
+
+/// What a photo's own metadata says about when and where it was taken. Both parts are absent when
+/// the file has no such tags: nothing is invented.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct PhotoCapture {
+    /// EXIF `DateTimeOriginal` (else `DateTimeDigitized`), in epoch milliseconds, read as UTC.
+    pub taken_at_ms: Option<i64>,
+    /// The EXIF GPS position, when both latitude and longitude are present.
+    pub place: Option<PhotoPlace>,
+}

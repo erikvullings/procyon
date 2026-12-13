@@ -382,6 +382,24 @@ pub enum PhotoVectorOperation {
         /// Label texts; the answer is aligned with this list.
         labels: Vec<String>,
     },
+    /// Clusters the stored image vectors of many photos (k-means, `k` chosen by silhouette in
+    /// `min_clusters..=max_clusters`) and names one representative per cluster.
+    Cluster {
+        /// Opaque photo ids (at most 5000); ids without a stored vector are omitted.
+        photo_ids: Vec<String>,
+        /// Smallest `k` to try.
+        min_clusters: u32,
+        /// Largest `k` to try (the worker clamps it to half the photos).
+        max_clusters: u32,
+        /// K-means iterations per `k`.
+        max_iterations: u32,
+        /// Deterministic seed.
+        seed: u64,
+        /// Multiplier of each photo's unit-length image vector in its feature vector.
+        image_weight: f32,
+        /// Extra, already weighted features per photo id (tag and time features); equal lengths.
+        extra_features: Vec<(String, Vec<f32>)>,
+    },
     /// Detects and embeds the faces of one reduced image and stores the face vectors under
     /// `<photo_id>-f<n>` in the faces collection (task 0427). Needs the faces component.
     FaceDetect {
@@ -434,6 +452,17 @@ pub struct PhotoLabelScoreRow {
     pub scores: Vec<f32>,
 }
 
+/// The clustering of a [`PhotoVectorOperation::Cluster`] request.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PhotoClusterOutcome {
+    /// `(photo id, 0-based cluster index)` per photo that has a stored vector.
+    pub assignments: Vec<(String, u32)>,
+    /// 2D map position in `[-1, 1]` per assignment, in the same order.
+    pub coordinates: Vec<(f32, f32)>,
+    /// Vector id of each cluster's representative, indexed by cluster.
+    pub representatives: Vec<String>,
+}
+
 /// One photo found by a text query.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PhotoVectorHit {
@@ -474,6 +503,8 @@ pub enum PhotoVectorOutcome {
     Hits(Vec<PhotoVectorHit>),
     /// Label scores per photo that has a stored vector.
     LabelScores(Vec<PhotoLabelScoreRow>),
+    /// The clusters of the requested photos.
+    Clusters(PhotoClusterOutcome),
     /// Faces found in one image (task 0427).
     Faces(Vec<DetectedFaceBox>),
     /// Worker status.
@@ -876,6 +907,40 @@ impl SemanticCapability for FakeSemanticCapability {
                     .collect();
                 Ok(PhotoVectorOutcome::LabelScores(rows))
             }
+            PhotoVectorOperation::Cluster {
+                photo_ids,
+                max_clusters,
+                ..
+            } => {
+                // Deterministic: stored photos, in request order, dealt round-robin into
+                // `max_clusters` (at most photos / 2, at least one) clusters; the first member
+                // of each cluster represents it.
+                let stored: Vec<String> = photo_ids
+                    .into_iter()
+                    .filter(|id| photos.vectors.contains_key(&(scope.clone(), id.clone())))
+                    .collect();
+                let clusters = usize::try_from(max_clusters)
+                    .unwrap_or(usize::MAX)
+                    .min(stored.len() / 2)
+                    .max(1)
+                    .min(stored.len());
+                Ok(PhotoVectorOutcome::Clusters(PhotoClusterOutcome {
+                    representatives: stored.iter().take(clusters).cloned().collect(),
+                    coordinates: (0..stored.len())
+                        .map(|index| {
+                            let angle = index as f32;
+                            (angle.cos(), angle.sin())
+                        })
+                        .collect(),
+                    assignments: stored
+                        .into_iter()
+                        .enumerate()
+                        .map(|(index, id)| {
+                            (id, u32::try_from(index % clusters).unwrap_or(u32::MAX))
+                        })
+                        .collect(),
+                }))
+            }
             PhotoVectorOperation::FaceDetect { .. }
             | PhotoVectorOperation::FaceNeighbours { .. }
             | PhotoVectorOperation::FaceDelete { .. } => Err(SemanticError::Unavailable),
@@ -1230,6 +1295,30 @@ impl SemanticCapability for IpcSemanticCapability {
                     labels,
                 })
             }
+            PhotoVectorOperation::Cluster {
+                photo_ids,
+                min_clusters,
+                max_clusters,
+                max_iterations,
+                seed,
+                image_weight,
+                extra_features,
+            } => {
+                Operation::Cluster(fm_semantic_protocol::v1::PhotoCluster {
+                    photo_ids,
+                    min_clusters,
+                    max_clusters,
+                    max_iterations,
+                    seed,
+                    image_weight,
+                    extra_features: extra_features
+                        .into_iter()
+                        .map(|(photo_id, values)| {
+                            fm_semantic_protocol::v1::PhotoClusterFeatureRow { photo_id, values }
+                        })
+                        .collect(),
+                })
+            }
             PhotoVectorOperation::FaceDetect {
                 photo_id,
                 content,
@@ -1293,6 +1382,19 @@ impl SemanticCapability for IpcSemanticCapability {
                     })
                     .collect(),
             ),
+            Outcome::Clusters(results) => PhotoVectorOutcome::Clusters(PhotoClusterOutcome {
+                coordinates: results
+                    .assignments
+                    .iter()
+                    .map(|row| (row.x, row.y))
+                    .collect(),
+                assignments: results
+                    .assignments
+                    .into_iter()
+                    .map(|row| (row.photo_id, row.cluster))
+                    .collect(),
+                representatives: results.representatives,
+            }),
             Outcome::Status(status) => PhotoVectorOutcome::Status(PhotoVectorStatus {
                 model: status.model,
                 dimensions: status.dimensions,

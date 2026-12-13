@@ -540,6 +540,27 @@ impl PhotoAnnotationService {
         self.context.store.record(photo).map_err(internal)
     }
 
+    /// The capture time the index holds for a photo, in epoch milliseconds.
+    ///
+    /// # Errors
+    ///
+    /// [`ApplicationError::Internal`] when the index fails.
+    pub fn photo_time(&self, photo: &Location) -> Result<Option<i64>, ApplicationError> {
+        self.context.store.photo_time(photo).map_err(internal)
+    }
+
+    /// The GPS position the index holds for a photo, when its EXIF had one.
+    ///
+    /// # Errors
+    ///
+    /// [`ApplicationError::Internal`] when the index fails.
+    pub fn photo_place(
+        &self,
+        photo: &Location,
+    ) -> Result<Option<super::model::PhotoPlace>, ApplicationError> {
+        self.context.store.photo_place(photo).map_err(internal)
+    }
+
     /// Deletes the derived data of an excluded folder; returns the photos removed so derived
     /// stores keyed by photo can follow.
     ///
@@ -1113,7 +1134,13 @@ async fn run_stage(
                 StageOutput::Xmp(annotations) => context.store.apply_xmp(photo, &annotations),
                 StageOutput::Generated(fields) => context.store.apply_generated(photo, &fields),
                 StageOutput::Tags(tags) => context.store.set_zero_shot_tags(photo, &tags),
-                StageOutput::Source(verdict) => context.store.set_source(photo, &verdict),
+                StageOutput::Source(verdict) => {
+                    context.store.set_source(photo, &verdict).and_then(|()| {
+                        context
+                            .store
+                            .set_capture(photo, &verdict.capture, target.modified_at_ms)
+                    })
+                }
                 StageOutput::Reused { description, from } => context
                     .store
                     .apply_reused_description(photo, &description, &from)

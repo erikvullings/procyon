@@ -159,6 +159,45 @@ mod service {
                             .collect(),
                     })
                 }
+                Operation::Cluster(request) => {
+                    let clusters = self
+                        .cluster_photos(
+                            tenant,
+                            library,
+                            &crate::photo_clusters::PhotoClusterRequest {
+                                photo_ids: request.photo_ids,
+                                features: crate::photo_clusters::ClusterFeatures {
+                                    image_weight: request.image_weight,
+                                    extras: request
+                                        .extra_features
+                                        .into_iter()
+                                        .map(|row| (row.photo_id, row.values))
+                                        .collect(),
+                                },
+                                min_clusters: request.min_clusters as usize,
+                                max_clusters: request.max_clusters as usize,
+                                max_iterations: request.max_iterations as usize,
+                                seed: request.seed,
+                            },
+                            cancellation,
+                        )
+                        .map_err(map_error)?;
+                    Outcome::Clusters(v1::PhotoClusterResults {
+                        cluster_count: u32::try_from(clusters.clusters()).unwrap_or(u32::MAX),
+                        assignments: clusters
+                            .assignments
+                            .into_iter()
+                            .zip(clusters.coordinates)
+                            .map(|((photo_id, cluster), (x, y))| v1::PhotoClusterAssignment {
+                                photo_id,
+                                cluster,
+                                x,
+                                y,
+                            })
+                            .collect(),
+                        representatives: clusters.representatives,
+                    })
+                }
                 #[cfg(feature = "faces")]
                 Operation::FaceDetect(detect) => {
                     let faces = self.faces().ok_or_else(faces_unavailable)?;

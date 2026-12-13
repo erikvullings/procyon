@@ -30,14 +30,14 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use super::model::{
-    DescriptionOrigin, FieldSource, GeneratedFields, GenerationMethod, PhotoChangeKey, PhotoField,
-    PhotoRecord, Sourced, TagOrigin, TagScore,
+    DescriptionOrigin, FieldSource, GeneratedFields, GenerationMethod, PhotoCapture,
+    PhotoChangeKey, PhotoField, PhotoPlace, PhotoRecord, Sourced, TagOrigin, TagScore,
 };
 
 /// Directory of the annotation index below the semantic-data root.
 pub const PHOTO_INDEX_DIRECTORY: &str = "photos";
 const DATABASE_FILE: &str = "annotations.sqlite";
-const SCHEMA_VERSION: i64 = 9;
+const SCHEMA_VERSION: i64 = 10;
 const BUSY_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// Why the annotation index failed.
@@ -503,8 +503,9 @@ impl PhotoAnnotationStore {
         Ok(())
     }
 
-    /// Remembers when the photo was taken or modified, in milliseconds since the epoch (task
-    /// 0433: the window of caption reuse). 0 and negative values are not stored.
+    /// Remembers when the photo was modified, in milliseconds since the epoch (task 0433: the
+    /// window of caption reuse), as the stand-in for a capture time. It never replaces a time read
+    /// from the photo's EXIF ([`Self::set_capture`]). 0 and negative values are not stored.
     ///
     /// # Errors
     ///
@@ -514,14 +515,86 @@ impl PhotoAnnotationStore {
             return Ok(());
         }
         self.connection().execute(
-            "INSERT INTO photo_times(location, at_ms) SELECT location, ?2 FROM photos WHERE location = ?1
-             ON CONFLICT(location) DO UPDATE SET at_ms = excluded.at_ms",
+            "INSERT INTO photo_times(location, at_ms, captured) SELECT location, ?2, 0 FROM photos WHERE location = ?1
+             ON CONFLICT(location) DO UPDATE SET at_ms = excluded.at_ms WHERE captured = 0",
             params![photo.uri, at_ms],
         )?;
         Ok(())
     }
 
-    /// The time stored by [`Self::set_photo_time`].
+    /// Stores what the photo's own metadata says: the EXIF capture time (replacing the
+    /// modification-time stand-in) and the GPS position. Without a capture time the stand-in
+    /// `fallback_ms` (the modification time, when known) is stored instead; without a position
+    /// any earlier one is removed. A photo not in the index is ignored.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn set_capture(
+        &self,
+        photo: &Location,
+        capture: &PhotoCapture,
+        fallback_ms: i64,
+    ) -> Result<(), PhotoStoreError> {
+        let mut connection = self.connection();
+        let tx = connection.transaction()?;
+        match capture.taken_at_ms.filter(|at| *at > 0) {
+            Some(at_ms) => {
+                tx.execute(
+                    "INSERT INTO photo_times(location, at_ms, captured) SELECT location, ?2, 1 FROM photos WHERE location = ?1
+                     ON CONFLICT(location) DO UPDATE SET at_ms = excluded.at_ms, captured = 1",
+                    params![photo.uri, at_ms],
+                )?;
+            }
+            None if fallback_ms > 0 => {
+                tx.execute(
+                    "INSERT INTO photo_times(location, at_ms, captured) SELECT location, ?2, 0 FROM photos WHERE location = ?1
+                     ON CONFLICT(location) DO UPDATE SET at_ms = excluded.at_ms, captured = 0",
+                    params![photo.uri, fallback_ms],
+                )?;
+            }
+            None => {
+                tx.execute("DELETE FROM photo_times WHERE location = ?1", [&photo.uri])?;
+            }
+        }
+        match capture.place {
+            Some(place) => {
+                tx.execute(
+                    "INSERT INTO photo_places(location, latitude, longitude) SELECT location, ?2, ?3 FROM photos WHERE location = ?1
+                     ON CONFLICT(location) DO UPDATE SET latitude = excluded.latitude, longitude = excluded.longitude",
+                    params![photo.uri, place.latitude, place.longitude],
+                )?;
+            }
+            None => {
+                tx.execute("DELETE FROM photo_places WHERE location = ?1", [&photo.uri])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// The GPS position stored by [`Self::set_capture`], when the photo had one.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn photo_place(&self, photo: &Location) -> Result<Option<PhotoPlace>, PhotoStoreError> {
+        Ok(self
+            .connection()
+            .query_row(
+                "SELECT latitude, longitude FROM photo_places WHERE location = ?1",
+                [&photo.uri],
+                |row| {
+                    Ok(PhotoPlace {
+                        latitude: row.get(0)?,
+                        longitude: row.get(1)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    /// The capture time (or, without EXIF, the modification time) stored for the photo.
     ///
     /// # Errors
     ///
@@ -974,6 +1047,7 @@ impl PhotoAnnotationStore {
                 "generated_tags",
                 "description_origins",
                 "photo_times",
+                "photo_places",
                 "photo_interest",
                 "faces",
                 "written_fields",
@@ -1586,6 +1660,23 @@ impl PhotoAnnotationStore {
         Ok(u64::try_from(count).unwrap_or(0))
     }
 
+    /// Up to `limit` mapped photo vector ids, in id order. A stable sample of the library: the ids
+    /// are digests of the locations, so an order by id is unrelated to the photos' content.
+    ///
+    /// # Errors
+    ///
+    /// Database failures.
+    pub fn mapped_vector_ids(&self, limit: usize) -> Result<Vec<String>, PhotoStoreError> {
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        let connection = self.connection();
+        let mut statement = connection
+            .prepare("SELECT vector_id FROM photo_vectors ORDER BY vector_id LIMIT ?1")?;
+        let ids = statement
+            .query_map([limit], |row| row.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(ids)
+    }
+
     /// Number of indexed photos.
     ///
     /// # Errors
@@ -1819,6 +1910,7 @@ fn migrate(connection: &Connection) -> Result<(), PhotoStoreError> {
         super::faces::store::migrate_to_faces,
         migrate_to_written,
         super::source_store::migrate_to_sources,
+        migrate_to_places,
     ];
     let done = usize::try_from(version).unwrap_or(0);
     for step in steps.iter().skip(done) {
@@ -1972,6 +2064,23 @@ fn migrate_to_written(connection: &Connection) -> Result<(), PhotoStoreError> {
            PRIMARY KEY(location, kind, target)
          );
          PRAGMA user_version = 8;
+         COMMIT;",
+    )?;
+    Ok(())
+}
+
+/// Version 10: whether a photo's stored time came from its EXIF (`captured`) rather than from its
+/// modification time, and the EXIF GPS position of photos that have one.
+fn migrate_to_places(connection: &Connection) -> Result<(), PhotoStoreError> {
+    connection.execute_batch(
+        "BEGIN;
+         ALTER TABLE photo_times ADD COLUMN captured INTEGER NOT NULL DEFAULT 0;
+         CREATE TABLE IF NOT EXISTS photo_places(
+           location TEXT PRIMARY KEY REFERENCES photos(location) ON DELETE CASCADE,
+           latitude REAL NOT NULL,
+           longitude REAL NOT NULL
+         );
+         PRAGMA user_version = 10;
          COMMIT;",
     )?;
     Ok(())
@@ -2405,7 +2514,7 @@ mod tests {
             let connection = Connection::open(store.path()).unwrap();
             connection
                 .execute_batch(
-                    "DROP TABLE pending_face_deletes; DROP TABLE faces; DROP TABLE face_clusters; DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_times; DROP TABLE photo_interest; DROP TABLE stage_fingerprints; DROP TABLE photo_vectors; DROP TABLE pending_vector_deletes;
+                    "DROP TABLE pending_face_deletes; DROP TABLE faces; DROP TABLE face_clusters; DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_places; DROP TABLE photo_times; DROP TABLE photo_interest; DROP TABLE stage_fingerprints; DROP TABLE photo_vectors; DROP TABLE pending_vector_deletes;
                      DROP TABLE delta_folders; DROP TABLE delta_roots; DROP TABLE stage_history; DROP TABLE orphan_sidecars; DROP TABLE photo_texts; DROP TABLE written_fields;
                      PRAGMA user_version = 1;",
                 )
@@ -2432,7 +2541,7 @@ mod tests {
             let connection = Connection::open(store.path()).unwrap();
             connection
                 .execute_batch(
-                    "DROP TABLE pending_face_deletes; DROP TABLE faces; DROP TABLE face_clusters; DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_times;
+                    "DROP TABLE pending_face_deletes; DROP TABLE faces; DROP TABLE face_clusters; DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_places; DROP TABLE photo_times;
                      DROP TABLE photo_interest; DROP TABLE stage_fingerprints; DROP TABLE written_fields; PRAGMA user_version = 5;",
                 )
                 .unwrap();
@@ -2616,6 +2725,109 @@ mod tests {
     }
 
     #[test]
+    fn a_capture_time_beats_the_modification_time_and_a_place_is_stored_only_when_given() {
+        let f = fixture();
+        let folder = local(&f.root.join("album"));
+        let photo = folder.join("a.jpg").unwrap();
+        let moved = local(&f.root.join("other")).join("a.jpg").unwrap();
+        let bare = folder.join("bare.jpg").unwrap();
+        for location in [&photo, &bare] {
+            f.store
+                .observe(location, &folder, &key("p", None), None)
+                .unwrap();
+        }
+        f.store.set_photo_time(&photo, 9_000).unwrap();
+        f.store.set_photo_time(&bare, 9_000).unwrap();
+        let place = PhotoPlace {
+            latitude: 52.5,
+            longitude: 4.9,
+        };
+        f.store
+            .set_capture(
+                &photo,
+                &PhotoCapture {
+                    taken_at_ms: Some(1_000),
+                    place: Some(place),
+                },
+                9_000,
+            )
+            .unwrap();
+        // A later modification-time write does not replace the EXIF time.
+        f.store.set_photo_time(&photo, 20_000).unwrap();
+        assert_eq!(f.store.photo_time(&photo).unwrap(), Some(1_000));
+        assert_eq!(f.store.photo_place(&photo).unwrap(), Some(place));
+
+        // No EXIF: the modification time stands in and there is no place.
+        f.store
+            .set_capture(&bare, &PhotoCapture::default(), 9_000)
+            .unwrap();
+        assert_eq!(f.store.photo_time(&bare).unwrap(), Some(9_000));
+        assert_eq!(f.store.photo_place(&bare).unwrap(), None);
+
+        // Both follow a move, and a re-read that finds no tags clears them.
+        f.store.relocate(&photo, &moved).unwrap();
+        assert_eq!(f.store.photo_time(&moved).unwrap(), Some(1_000));
+        assert_eq!(f.store.photo_place(&moved).unwrap(), Some(place));
+        f.store
+            .set_capture(&moved, &PhotoCapture::default(), 30_000)
+            .unwrap();
+        assert_eq!(f.store.photo_time(&moved).unwrap(), Some(30_000));
+        assert_eq!(f.store.photo_place(&moved).unwrap(), None);
+    }
+
+    #[test]
+    fn a_place_without_a_capture_time_is_stored() {
+        let f = fixture();
+        let folder = local(&f.root.join("album"));
+        let photo = folder.join("gps_only.jpg").unwrap();
+        f.store
+            .observe(&photo, &folder, &key("p", None), None)
+            .unwrap();
+        let place = PhotoPlace {
+            latitude: 52.5,
+            longitude: 4.9,
+        };
+        f.store
+            .set_capture(
+                &photo,
+                &PhotoCapture {
+                    taken_at_ms: None,
+                    place: Some(place),
+                },
+                0,
+            )
+            .unwrap();
+        assert_eq!(f.store.photo_place(&photo).unwrap(), Some(place));
+        assert_eq!(f.store.photo_time(&photo).unwrap(), None);
+    }
+
+    #[test]
+    fn a_version_nine_database_gains_the_capture_columns() {
+        let dir = tempfile::tempdir().unwrap();
+        {
+            let store = PhotoAnnotationStore::open(dir.path()).unwrap();
+            let folder = local(&dir.path().join("p"));
+            let photo = folder.join("a.jpg").unwrap();
+            store
+                .observe(&photo, &folder, &key("a", None), None)
+                .unwrap();
+            store.set_photo_time(&photo, 5_000).unwrap();
+            let connection = Connection::open(store.path()).unwrap();
+            connection
+                .execute_batch(
+                    "DROP TABLE photo_places;
+                     ALTER TABLE photo_times DROP COLUMN captured;
+                     PRAGMA user_version = 9;",
+                )
+                .unwrap();
+        }
+        let store = PhotoAnnotationStore::open(dir.path()).unwrap();
+        let photo = local(&dir.path().join("p")).join("a.jpg").unwrap();
+        assert_eq!(store.photo_time(&photo).unwrap(), Some(5_000));
+        assert_eq!(store.photo_place(&photo).unwrap(), None);
+    }
+
+    #[test]
     fn times_interest_and_fingerprints_are_kept_per_photo_and_follow_a_move() {
         let f = fixture();
         let folder = local(&f.root.join("album"));
@@ -2669,7 +2881,7 @@ mod tests {
             let connection = Connection::open(store.path()).unwrap();
             connection
                 .execute_batch(
-                    "DROP TABLE pending_face_deletes; DROP TABLE faces; DROP TABLE face_clusters; DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_times; DROP TABLE photo_interest; DROP TABLE stage_fingerprints; DROP TABLE delta_folders; DROP TABLE delta_roots; DROP TABLE stage_history; DROP TABLE orphan_sidecars; DROP TABLE photo_texts; DROP TABLE written_fields;
+                    "DROP TABLE pending_face_deletes; DROP TABLE faces; DROP TABLE face_clusters; DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_places; DROP TABLE photo_times; DROP TABLE photo_interest; DROP TABLE stage_fingerprints; DROP TABLE delta_folders; DROP TABLE delta_roots; DROP TABLE stage_history; DROP TABLE orphan_sidecars; DROP TABLE photo_texts; DROP TABLE written_fields;
                      PRAGMA user_version = 2;",
                 )
                 .unwrap();
@@ -2935,7 +3147,7 @@ mod tests {
             let connection = Connection::open(store.path()).unwrap();
             connection
                 .execute_batch(
-                    "DROP TABLE pending_face_deletes; DROP TABLE faces; DROP TABLE face_clusters; DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_times; DROP TABLE photo_interest; DROP TABLE stage_fingerprints; DROP TABLE orphan_sidecars; DROP TABLE photo_texts; DROP TABLE written_fields; PRAGMA user_version = 3;",
+                    "DROP TABLE pending_face_deletes; DROP TABLE faces; DROP TABLE face_clusters; DROP TABLE generated_tags; DROP TABLE description_origins; DROP TABLE photo_places; DROP TABLE photo_times; DROP TABLE photo_interest; DROP TABLE stage_fingerprints; DROP TABLE orphan_sidecars; DROP TABLE photo_texts; DROP TABLE written_fields; PRAGMA user_version = 3;",
                 )
                 .unwrap();
         }

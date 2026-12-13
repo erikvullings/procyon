@@ -8,24 +8,39 @@ use std::time::Duration;
 use fm_domain::Location;
 use fm_metadata::{FaceRegion, RegionKind};
 use fm_transport_dto::{
-    PhotoCaptionResetRequestDto, PhotoCaptionResetResponseDto, PhotoDescriptionOriginDto,
-    PhotoEstimateBasisDto, PhotoEstimateDto, PhotoExclusionResponseDto, PhotoFailureDto,
-    PhotoFailuresPageDto, PhotoFieldSourceDto, PhotoGenerationMethodDto, PhotoJobProgressDto,
-    PhotoJobStatusDto, PhotoLocationRequestDto, PhotoOrphansPageDto, PhotoOrphansRequestDto,
-    PhotoRecordDto, PhotoRecordResponseDto, PhotoRegionDto, PhotoRegionKindDto,
-    PhotoRootRequestDto, PhotoSearchHitDto, PhotoSearchRequestDto, PhotoSearchResponseDto,
-    PhotoSourceDto, PhotoSourceEntryDto, PhotoSourceEvidenceDto, PhotoSourceFilterDto,
-    PhotoSourceMarkRequestDto, PhotoSourceMarkResponseDto, PhotoSourcePageDto,
-    PhotoSourceQueryRequestDto, PhotoSourceSelectionDto, PhotoSourceSelectionRequestDto,
-    PhotoSourcedTextDto, PhotoStageRunsDto, PhotoStageTimingDto, PhotoTagOriginDto,
-    PhotoUnavailableReasonDto, PhotoUnavailableStageDto, StartPhotoJobResponseDto,
+    PhotoBriefDto, PhotoBriefsRequestDto, PhotoBriefsResponseDto, PhotoCaptionResetRequestDto,
+    PhotoCaptionResetResponseDto, PhotoClusterDto, PhotoClusterPointDto, PhotoClustersRequestDto,
+    PhotoClustersResponseDto, PhotoDescriptionOriginDto, PhotoEstimateBasisDto, PhotoEstimateDto,
+    PhotoExclusionResponseDto, PhotoFailureDto, PhotoFailuresPageDto, PhotoFieldSourceDto,
+    PhotoGenerationMethodDto, PhotoGpsDto, PhotoJobProgressDto, PhotoJobStatusDto,
+    PhotoLocationRequestDto, PhotoOrphansPageDto, PhotoOrphansRequestDto, PhotoRecordDto,
+    PhotoRecordResponseDto, PhotoRegionDto, PhotoRegionKindDto, PhotoRootRequestDto,
+    PhotoSearchHitDto, PhotoSearchRequestDto, PhotoSearchResponseDto, PhotoSourceDto,
+    PhotoSourceEntryDto, PhotoSourceEvidenceDto, PhotoSourceFilterDto, PhotoSourceMarkRequestDto,
+    PhotoSourceMarkResponseDto, PhotoSourcePageDto, PhotoSourceQueryRequestDto,
+    PhotoSourceSelectionDto, PhotoSourceSelectionRequestDto, PhotoSourcedTextDto,
+    PhotoStageRunsDto, PhotoStageTimingDto, PhotoTagOriginDto, PhotoUnavailableReasonDto,
+    PhotoUnavailableStageDto, StartPhotoJobResponseDto,
 };
 use uuid::Uuid;
 
 use crate::error::ApplicationError;
 use crate::rejection::{Rejection, reason};
 
+/// Photos one [`PhotoCapability::clusters`] call may group (the worker's bound).
+const MAX_CLUSTER_PHOTOS: usize = 5_000;
+/// K-means iterations per `k` when grouping photos.
+const CLUSTER_ITERATIONS: u32 = 50;
+/// Seed of the grouping: fixed, so the same photos give the same groups.
+const CLUSTER_SEED: u64 = 0x5043;
+/// Tags shown per cluster.
+const CLUSTER_TOP_TAGS: usize = 3;
+
+/// Photos one [`PhotoCapability::briefs`] call may read.
+const MAX_BRIEFS_PER_CALL: usize = 256;
+
 use super::capability::PhotoCapability;
+use super::clusters::{ClusterPhoto, ClusterWeights, extra_features};
 use super::estimate::{EstimateBasis, PhotoEstimate};
 use super::job::{
     PhotoJobOptions, PhotoJobProgress, PhotoJobStatus, StageTiming, UnavailableStage,
@@ -33,7 +48,8 @@ use super::job::{
 use super::model::{FieldSource, GenerationMethod, PhotoRecord, Sourced};
 use super::source_store::{SourceFilter, SourcedPhoto};
 use super::stage::UnavailableReason;
-use super::vectors::{PhotoVectorError, fuse_photo_hits};
+use super::store::vector_id;
+use super::vectors::{PhotoClusterSpec, PhotoVectorError, fuse_photo_hits};
 
 /// Entries of a source query page when the request names no limit.
 const DEFAULT_SOURCE_PAGE: u32 = 100;
@@ -127,6 +143,144 @@ impl PhotoCapability {
     /// Stops a job.
     pub(crate) fn cancel(&self, job_id: Uuid) -> Result<(), ApplicationError> {
         self.annotations.cancel(job_id)
+    }
+
+    /// What the index holds for many photos at once: tags, caption and capture time, read from the
+    /// index only. Unlike [`Self::record`] it does not count as interest, and it reads no file.
+    pub(crate) fn briefs(
+        &self,
+        request: PhotoBriefsRequestDto,
+    ) -> Result<PhotoBriefsResponseDto, ApplicationError> {
+        if request.locations.len() > MAX_BRIEFS_PER_CALL {
+            return Err(ApplicationError::from(
+                Rejection::new(
+                    reason::SELECTION_SIZE,
+                    format!("at most {MAX_BRIEFS_PER_CALL} photos can be read at once"),
+                )
+                .with("max", MAX_BRIEFS_PER_CALL),
+            ));
+        }
+        let mut briefs = Vec::with_capacity(request.locations.len());
+        for location in request.locations {
+            let photo: Location = location.clone().into();
+            let Some(record) = self.annotations.record(&photo)? else {
+                continue;
+            };
+            briefs.push(PhotoBriefDto {
+                location,
+                tags: record.tags.into_iter().map(|tag| tag.value).collect(),
+                caption: record.description.map(|caption| caption.value),
+                taken_at_ms: self.annotations.photo_time(&photo)?,
+                gps: self
+                    .annotations
+                    .photo_place(&photo)?
+                    .map(|place| PhotoGpsDto {
+                        latitude: place.latitude,
+                        longitude: place.longitude,
+                    }),
+            });
+        }
+        Ok(PhotoBriefsResponseDto { briefs })
+    }
+
+    /// Groups photos by what they show, their tags and their capture time (see
+    /// [`super::clusters`]) and places them on a 2D map. Reads the index and the stored image
+    /// vectors only; no file is read and it does not count as interest.
+    pub(crate) async fn clusters(
+        &self,
+        request: PhotoClustersRequestDto,
+    ) -> Result<PhotoClustersResponseDto, ApplicationError> {
+        if request.locations.len() > MAX_CLUSTER_PHOTOS {
+            return Err(ApplicationError::from(
+                Rejection::new(
+                    reason::SELECTION_SIZE,
+                    format!("at most {MAX_CLUSTER_PHOTOS} photos can be grouped at once"),
+                )
+                .with("max", MAX_CLUSTER_PHOTOS),
+            ));
+        }
+        let mut locations: Vec<Location> =
+            request.locations.into_iter().map(Location::from).collect();
+        locations.sort_by(|left, right| left.uri.cmp(&right.uri));
+        locations.dedup();
+        let requested = locations.len();
+        let mut photos = Vec::with_capacity(requested);
+        for location in locations {
+            let Some(record) = self.annotations.record(&location)? else {
+                continue;
+            };
+            photos.push(ClusterPhoto {
+                taken_at_ms: self.annotations.photo_time(&location)?,
+                place: self.annotations.photo_place(&location)?,
+                tags: record.tags.into_iter().map(|tag| tag.value).collect(),
+                location,
+            });
+        }
+        let weights = ClusterWeights::sanitised(
+            request.image_weight,
+            request.tag_weight,
+            request.time_weight,
+            request.location_weight,
+        );
+        let spec = PhotoClusterSpec {
+            min_clusters: request.min_clusters.max(1),
+            max_clusters: request.max_clusters.max(request.min_clusters).max(1),
+            max_iterations: CLUSTER_ITERATIONS,
+            seed: CLUSTER_SEED,
+            image_weight: weights.image,
+            extra_features: extra_features(&photos, weights),
+        };
+        let ids: Vec<String> = photos
+            .iter()
+            .map(|photo| vector_id(&photo.location))
+            .collect();
+        let clusters = match self.vectors.cluster(&ids, &spec).await {
+            Ok(clusters) => clusters,
+            Err(PhotoVectorError::Unavailable) => return Err(search_unavailable()),
+            Err(PhotoVectorError::Cancelled) => return Err(ApplicationError::OperationCancelled),
+            Err(PhotoVectorError::Failed(message)) => {
+                tracing::warn!(%message, "photo clustering failed");
+                return Err(ApplicationError::Internal);
+            }
+        };
+        let by_id: std::collections::HashMap<&str, &ClusterPhoto> =
+            ids.iter().map(String::as_str).zip(&photos).collect();
+        let mut points = Vec::with_capacity(clusters.assignments.len());
+        let mut members: Vec<Vec<&ClusterPhoto>> = vec![Vec::new(); clusters.representatives.len()];
+        for ((id, cluster), (x, y)) in clusters.assignments.iter().zip(&clusters.coordinates) {
+            let (Some(photo), Some(slot)) =
+                (by_id.get(id.as_str()), members.get_mut(*cluster as usize))
+            else {
+                continue;
+            };
+            slot.push(photo);
+            points.push(PhotoClusterPointDto {
+                location: photo.location.clone().into(),
+                x: *x,
+                y: *y,
+                cluster: *cluster,
+            });
+        }
+        let described = clusters
+            .representatives
+            .iter()
+            .zip(&members)
+            .enumerate()
+            .filter_map(|(index, (representative, cluster_members))| {
+                let photo = by_id.get(representative.as_str())?;
+                Some(PhotoClusterDto {
+                    index: u32::try_from(index).unwrap_or(u32::MAX),
+                    size: u32::try_from(cluster_members.len()).unwrap_or(u32::MAX),
+                    representative: photo.location.clone().into(),
+                    top_tags: top_tags(cluster_members),
+                })
+            })
+            .collect();
+        Ok(PhotoClustersResponseDto {
+            clusters: described,
+            skipped: u32::try_from(requested.saturating_sub(points.len())).unwrap_or(u32::MAX),
+            points,
+        })
     }
 
     /// What the index holds for a photo.
@@ -615,4 +769,22 @@ const fn method_dto(method: GenerationMethod) -> PhotoGenerationMethodDto {
         GenerationMethod::ZeroShot => PhotoGenerationMethodDto::ZeroShot,
         GenerationMethod::Reused => PhotoGenerationMethodDto::Reused,
     }
+}
+
+/// The most common tags among `members`, most common first (ties alphabetical).
+fn top_tags(members: &[&ClusterPhoto]) -> Vec<String> {
+    let mut counts: std::collections::BTreeMap<String, usize> = std::collections::BTreeMap::new();
+    for photo in members {
+        let own: std::collections::BTreeSet<&str> = photo.tags.iter().map(String::as_str).collect();
+        for tag in own {
+            *counts.entry(tag.to_owned()).or_default() += 1;
+        }
+    }
+    let mut ranked: Vec<(String, usize)> = counts.into_iter().collect();
+    ranked.sort_by_key(|entry| std::cmp::Reverse(entry.1));
+    ranked
+        .into_iter()
+        .take(CLUSTER_TOP_TAGS)
+        .map(|(tag, _)| tag)
+        .collect()
 }

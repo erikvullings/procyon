@@ -55,6 +55,7 @@ mod onnx_environment;
 mod pdf_render_child;
 #[cfg(feature = "experimental-large-pdf")]
 pub mod pdf_text_child;
+pub mod photo_clusters;
 pub mod photo_ipc;
 #[cfg(feature = "zvec")]
 pub mod photo_vectors;

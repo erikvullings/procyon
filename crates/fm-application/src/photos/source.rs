@@ -21,7 +21,7 @@ use fm_settings::PhotoLabelGroup;
 use fm_vfs::EntryRef;
 use serde::{Deserialize, Serialize};
 
-use super::model::PhotoRecord;
+use super::model::{PhotoCapture, PhotoPlace, PhotoRecord};
 use super::source_store::SOURCE_STAGE;
 use super::stage::{AnnotationStage, StageContext, StageError, StageOutput, read_bounded};
 use super::store::PhotoAnnotationStore;
@@ -47,7 +47,7 @@ impl From<&Evidence> for SourceEvidence {
 }
 
 /// What the stage stores for a photo.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct SourceVerdict {
     /// The source.
     pub source: PhotoSource,
@@ -57,6 +57,25 @@ pub struct SourceVerdict {
     pub rule_version: u32,
     /// The file size the listing showed, for totals.
     pub size_bytes: Option<u64>,
+    /// When and where the photo says it was taken, read from the same header as the EXIF signals.
+    pub capture: PhotoCapture,
+}
+
+/// The capture time and GPS position in a photo header (what [`SourceStage`] reads anyway).
+/// Nothing is invented: a tag that is absent or incomplete gives `None`.
+#[must_use]
+pub(crate) fn read_capture(header: &[u8]) -> PhotoCapture {
+    PhotoCapture {
+        taken_at_ms: fm_metadata::read_photo_info(header)
+            .date_taken
+            .map(fm_metadata::CaptureTime::epoch_ms),
+        place: fm_metadata::read_image_tags(header)
+            .gps
+            .map(|gps| PhotoPlace {
+                latitude: gps.latitude,
+                longitude: gps.longitude,
+            }),
+    }
 }
 
 /// The content scores of a photo, when the library can give them.
@@ -146,7 +165,8 @@ impl AnnotationStage for SourceStage {
 
     fn prepare(&self) {
         // Photos classified under another rule table are classified again.
-        let fingerprint = format!("rules-v{RULE_TABLE_VERSION}");
+        // `-capture1`: the stage also stores the capture time and GPS, so older rows are read again.
+        let fingerprint = format!("rules-v{RULE_TABLE_VERSION}-capture1");
         if let Err(error) = self
             .store
             .reset_stage_on_new_fingerprint(SOURCE_STAGE, &fingerprint)
@@ -165,6 +185,7 @@ impl AnnotationStage for SourceStage {
         )
         .await?;
         let signals = read_source_signals(&header);
+        let mut capture = read_capture(&header);
         let file_name = location
             .name()
             .map_err(|error| StageError::Failed(error.to_string()))?;
@@ -194,6 +215,14 @@ impl AnnotationStage for SourceStage {
             {
                 exif.camera |= facet.camera.is_some();
                 exif.gps |= facet.latitude.is_some() && facet.longitude.is_some();
+                if capture.place.is_none()
+                    && let (Some(latitude), Some(longitude)) = (facet.latitude, facet.longitude)
+                {
+                    capture.place = Some(PhotoPlace {
+                        latitude,
+                        longitude,
+                    });
+                }
             }
             if let Some(source) = &self.content
                 && let Some(found) = source.signals(location).await
@@ -207,6 +236,7 @@ impl AnnotationStage for SourceStage {
             evidence: verdict.evidence.iter().map(SourceEvidence::from).collect(),
             rule_version: RULE_TABLE_VERSION,
             size_bytes: context.photo.size_bytes,
+            capture,
         }))
     }
 }

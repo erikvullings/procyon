@@ -318,6 +318,8 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(routes::photos::get_photo_job_failures))
         .routes(utoipa_axum::routes!(routes::photos::cancel_photo_job))
         .routes(utoipa_axum::routes!(routes::photos::get_photo_record))
+        .routes(utoipa_axum::routes!(routes::photos::get_photo_briefs))
+        .routes(utoipa_axum::routes!(routes::photos::get_photo_clusters))
         .routes(utoipa_axum::routes!(routes::photos::exclude_photo_folder))
         .routes(utoipa_axum::routes!(routes::photos::get_photo_orphans))
         .routes(utoipa_axum::routes!(

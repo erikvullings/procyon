@@ -141,6 +141,43 @@ pub trait PhotoVectorBackend: Send + Sync {
         vector_ids: &[String],
         labels: &[String],
     ) -> Result<Vec<(String, Vec<f32>)>, PhotoVectorError>;
+
+    /// Clusters the stored image vectors of `vector_ids` (at most 5000) with k-means, choosing
+    /// `k` in `spec.min_clusters..=spec.max_clusters` by silhouette. Photos without a stored
+    /// vector are left out of the answer.
+    async fn cluster(
+        &self,
+        vector_ids: &[String],
+        spec: &PhotoClusterSpec,
+    ) -> Result<PhotoClusters, PhotoVectorError>;
+}
+
+/// How a clustering run is configured.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PhotoClusterSpec {
+    /// Smallest `k` to try.
+    pub min_clusters: u32,
+    /// Largest `k` to try.
+    pub max_clusters: u32,
+    /// K-means iterations per `k`.
+    pub max_iterations: u32,
+    /// Deterministic seed.
+    pub seed: u64,
+    /// Multiplier of the unit-length image vector in each photo's feature vector.
+    pub image_weight: f32,
+    /// Extra, already weighted features per vector id (tags, capture time); equal lengths.
+    pub extra_features: Vec<(String, Vec<f32>)>,
+}
+
+/// The clustering of a set of photos.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct PhotoClusters {
+    /// `(vector id, 0-based cluster index)` per photo that has a stored vector.
+    pub assignments: Vec<(String, u32)>,
+    /// 2D map position in `[-1, 1]` per assignment, in the same order.
+    pub coordinates: Vec<(f32, f32)>,
+    /// Vector id of each cluster's representative, indexed by cluster.
+    pub representatives: Vec<String>,
 }
 
 /// [`PhotoVectorBackend`] over the semantic capability (a real worker or the fake).
@@ -383,6 +420,39 @@ impl PhotoVectorBackend for SemanticPhotoVectors {
                 .collect()),
             _ => Err(PhotoVectorError::Failed(
                 "unexpected answer to a label scores request".to_owned(),
+            )),
+        }
+    }
+
+    async fn cluster(
+        &self,
+        vector_ids: &[String],
+        spec: &PhotoClusterSpec,
+    ) -> Result<PhotoClusters, PhotoVectorError> {
+        self.available().await?;
+        match self
+            .semantic
+            .photo_vectors(
+                &self.scope,
+                PhotoVectorOperation::Cluster {
+                    photo_ids: vector_ids.to_vec(),
+                    min_clusters: spec.min_clusters,
+                    max_clusters: spec.max_clusters,
+                    max_iterations: spec.max_iterations,
+                    seed: spec.seed,
+                    image_weight: spec.image_weight,
+                    extra_features: spec.extra_features.clone(),
+                },
+            )
+            .await?
+        {
+            PhotoVectorOutcome::Clusters(outcome) => Ok(PhotoClusters {
+                assignments: outcome.assignments,
+                coordinates: outcome.coordinates,
+                representatives: outcome.representatives,
+            }),
+            _ => Err(PhotoVectorError::Failed(
+                "unexpected answer to a cluster request".to_owned(),
             )),
         }
     }
@@ -706,6 +776,20 @@ impl PhotoVectorService {
             .find(|(row_id, _)| *row_id == id)
             .map(|(_, scores)| vocabulary.scores_of_groups(&scores, groups))
             .unwrap_or_default())
+    }
+
+    /// Clusters the stored image vectors of `vector_ids` together with `spec`'s extra features;
+    /// photos without a vector are left out.
+    ///
+    /// # Errors
+    ///
+    /// Worker or index failures; [`PhotoVectorError::Unavailable`] on a library without images.
+    pub async fn cluster(
+        &self,
+        vector_ids: &[String],
+        spec: &PhotoClusterSpec,
+    ) -> Result<PhotoClusters, PhotoVectorError> {
+        self.backend.cluster(vector_ids, spec).await
     }
 
     /// Photos whose caption, keywords or names contain every word of `query` (task 0426), best
@@ -1035,6 +1119,14 @@ mod tests {
             labels: &[String],
         ) -> Result<Vec<(String, Vec<f32>)>, PhotoVectorError> {
             self.inner.label_scores(vector_ids, labels).await
+        }
+
+        async fn cluster(
+            &self,
+            vector_ids: &[String],
+            spec: &PhotoClusterSpec,
+        ) -> Result<PhotoClusters, PhotoVectorError> {
+            self.inner.cluster(vector_ids, spec).await
         }
     }
 

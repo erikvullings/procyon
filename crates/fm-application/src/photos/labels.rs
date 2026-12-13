@@ -28,6 +28,8 @@ pub(crate) const MIN_TAG_Z: f32 = 2.0;
 pub(crate) const MIN_TAG_MARGIN: f32 = 0.08;
 
 const BUILTIN: &str = include_str!("labels.json");
+/// Bumped when how tags are chosen from scores changes (see [`LabelCalibration`]).
+const SELECTION_VERSION: &[u8] = b"calibrated-selection-v1";
 
 /// Template and threshold of a label group.
 #[derive(Debug, Clone, Deserialize)]
@@ -234,6 +236,8 @@ impl LabelVocabulary {
     pub fn fingerprint(&self) -> String {
         let mut hasher = Sha256::new();
         hasher.update(self.version.to_be_bytes());
+        // Selection rules are part of the vocabulary's identity: tags made under other rules are redone.
+        hasher.update(SELECTION_VERSION);
         for label in &self.labels {
             hasher.update(label.prompt.as_bytes());
             hasher.update([0]);
@@ -256,10 +260,37 @@ impl LabelVocabulary {
     /// with [`Self::labels`]; a length mismatch gives no tags rather than wrong ones.
     #[must_use]
     pub fn select_tags(&self, scores: &[f32]) -> Vec<ScoredLabel> {
-        if scores.len() != self.labels.len() {
+        self.select_from(scores, scores)
+    }
+
+    /// [`Self::select_tags`] on scores made relative to each label's average over the library:
+    /// a label most photos score high on (a generic prompt such as "screenshot") stops standing
+    /// out, and a label becomes a tag only when this photo scores clearly above its usual value.
+    /// The threshold still applies to the raw score.
+    #[must_use]
+    pub fn select_tags_calibrated(
+        &self,
+        scores: &[f32],
+        calibration: &LabelCalibration,
+    ) -> Vec<ScoredLabel> {
+        if calibration.means().len() != self.labels.len() || scores.len() != self.labels.len() {
             return Vec::new();
         }
-        let finite: Vec<f32> = scores.iter().copied().filter(|s| s.is_finite()).collect();
+        let adjusted: Vec<f32> = scores
+            .iter()
+            .zip(calibration.means())
+            .map(|(score, mean)| score - mean)
+            .collect();
+        self.select_from(scores, &adjusted)
+    }
+
+    /// The labels that stand out in `adjusted` (the scores the statistics read) and reach their
+    /// threshold in the raw `scores`, best first, at most [`MAX_TAGS_PER_PHOTO`].
+    fn select_from(&self, scores: &[f32], adjusted: &[f32]) -> Vec<ScoredLabel> {
+        if scores.len() != self.labels.len() || adjusted.len() != self.labels.len() {
+            return Vec::new();
+        }
+        let finite: Vec<f32> = adjusted.iter().copied().filter(|s| s.is_finite()).collect();
         let count = u16::try_from(finite.len()).map_or(f32::MAX, f32::from);
         if count < 2.0 {
             return Vec::new();
@@ -270,29 +301,35 @@ impl LabelVocabulary {
         if deviation.partial_cmp(&0.0) != Some(std::cmp::Ordering::Greater) {
             return Vec::new();
         }
-        let mut passed: Vec<ScoredLabel> = self
+        let mut passed: Vec<(f32, ScoredLabel)> = self
             .labels
             .iter()
             .zip(scores)
-            .filter(|(label, score)| {
+            .zip(adjusted)
+            .filter(|((label, score), relative)| {
                 score.is_finite()
+                    && relative.is_finite()
                     && **score >= label.threshold
-                    && (**score - mean) / deviation >= MIN_TAG_Z
-                    && **score - mean >= MIN_TAG_MARGIN
+                    && (**relative - mean) / deviation >= MIN_TAG_Z
+                    && **relative - mean >= MIN_TAG_MARGIN
             })
-            .map(|(label, score)| ScoredLabel {
-                text: label.text.clone(),
-                group: label.group,
-                score: *score,
+            .map(|((label, score), relative)| {
+                (
+                    *relative,
+                    ScoredLabel {
+                        text: label.text.clone(),
+                        group: label.group,
+                        score: *score,
+                    },
+                )
             })
             .collect();
-        passed.sort_by(|a, b| {
-            b.score
-                .total_cmp(&a.score)
-                .then_with(|| a.text.cmp(&b.text))
-        });
-        passed.truncate(MAX_TAGS_PER_PHOTO);
+        passed.sort_by(|a, b| b.0.total_cmp(&a.0).then_with(|| a.1.text.cmp(&b.1.text)));
         passed
+            .into_iter()
+            .map(|(_, tag)| tag)
+            .take(MAX_TAGS_PER_PHOTO)
+            .collect()
     }
 
     /// The raw scores of the labels of `groups`, whatever their threshold, in label order: what
@@ -312,6 +349,52 @@ impl LabelVocabulary {
                 score: *score,
             })
             .collect()
+    }
+}
+
+/// Each label's average similarity over the library: what a photo scores on a label when nothing
+/// about the photo is special. Built from the stored photo vectors by the tag stage.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LabelCalibration {
+    means: Vec<f32>,
+}
+
+impl LabelCalibration {
+    /// Averages each label over the rows with a finite score for it, in label order. `rows` that
+    /// do not carry `label_count` scores are skipped. `None` when nothing could be averaged.
+    #[must_use]
+    pub fn from_scores(rows: &[Vec<f32>], label_count: usize) -> Option<Self> {
+        let mut sums = vec![0.0_f32; label_count];
+        let mut counts = vec![0_u32; label_count];
+        for row in rows.iter().filter(|row| row.len() == label_count) {
+            for (index, score) in row.iter().enumerate() {
+                if score.is_finite() {
+                    sums[index] += score;
+                    counts[index] += 1;
+                }
+            }
+        }
+        if counts.iter().all(|count| *count == 0) {
+            return None;
+        }
+        let means = sums
+            .iter()
+            .zip(&counts)
+            .map(|(sum, count)| {
+                if *count == 0 {
+                    0.0
+                } else {
+                    sum / (*count as f32)
+                }
+            })
+            .collect();
+        Some(Self { means })
+    }
+
+    /// The average of each label, aligned with the vocabulary's labels.
+    #[must_use]
+    pub fn means(&self) -> &[f32] {
+        &self.means
     }
 }
 
@@ -442,6 +525,41 @@ mod tests {
         assert!(added.custom);
         assert_eq!(added.prompt, "a photo of my cat Tom");
         assert!((added.threshold - 0.3).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn a_label_most_photos_score_high_on_stops_standing_out_once_calibrated() {
+        let vocabulary = LabelVocabulary::builtin();
+        let n = vocabulary.labels().len();
+        // Label 0 is high on every photo of the library; this photo also stands out on label 4.
+        let library: Vec<Vec<f32>> = (0..20)
+            .map(|_| {
+                let mut row = vec![0.0_f32; n];
+                row[0] = 0.7;
+                row
+            })
+            .collect();
+        let calibration = LabelCalibration::from_scores(&library, n).expect("averages");
+        let mut photo = vec![0.0_f32; n];
+        photo[0] = 0.7;
+        photo[4] = 0.9;
+
+        let tags = vocabulary.select_tags_calibrated(&photo, &calibration);
+
+        assert_eq!(
+            tags.iter().map(|tag| tag.text.as_str()).collect::<Vec<_>>(),
+            [vocabulary.labels()[4].text.as_str()]
+        );
+    }
+
+    #[test]
+    fn calibration_averages_each_label_and_needs_usable_rows() {
+        let calibration =
+            LabelCalibration::from_scores(&[vec![0.2, f32::NAN], vec![0.4, 0.6], vec![1.0]], 2)
+                .expect("averages");
+        assert_eq!(calibration.means(), [0.3, 0.6]);
+        assert!(LabelCalibration::from_scores(&[], 2).is_none());
+        assert!(LabelCalibration::from_scores(&[vec![1.0]], 2).is_none());
     }
 
     #[test]

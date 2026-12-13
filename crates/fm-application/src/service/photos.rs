@@ -145,6 +145,22 @@ impl FileManagerService {
         self.photo_capability().await?.record(request)
     }
 
+    /// Tags, caption and capture time of many photos in one call, from the index only.
+    pub async fn photo_briefs(
+        &self,
+        request: fm_transport_dto::PhotoBriefsRequestDto,
+    ) -> Result<fm_transport_dto::PhotoBriefsResponseDto, ApplicationError> {
+        self.photo_capability().await?.briefs(request)
+    }
+
+    /// Groups photos by what they show, their tags and their capture time, with a 2D map.
+    pub async fn photo_clusters(
+        &self,
+        request: fm_transport_dto::PhotoClustersRequestDto,
+    ) -> Result<fm_transport_dto::PhotoClustersResponseDto, ApplicationError> {
+        self.photo_capability().await?.clusters(request).await
+    }
+
     /// A page of photos by where they came from (camera, screenshot, messaging, ...), newest
     /// first, with the count and total size of everything that matched (task 0431).
     pub async fn photos_by_source(
@@ -252,7 +268,8 @@ mod tests {
     };
     use fm_knowledge::semantic_library::{SemanticFolderContext, SemanticLibraryService};
     use fm_transport_dto::{
-        LocationDto, PhotoJobStatusDto, PhotoUnavailableReasonDto, RuntimeKindDto,
+        LocationDto, PhotoClustersRequestDto, PhotoJobStatusDto, PhotoUnavailableReasonDto,
+        RuntimeKindDto,
     };
 
     use super::*;
@@ -426,6 +443,42 @@ mod tests {
             .await
             .expect("search");
         assert_eq!(found.hits[0].location, red.location);
+
+        // Both photos are grouped and mapped; a photo that is not indexed is skipped, not an error.
+        let missing = local_dto(&setup.album.join("missing.jpg"));
+        let grouped = setup
+            .service
+            .photo_clusters(PhotoClustersRequestDto {
+                locations: vec![
+                    red.location.clone(),
+                    local_dto(&setup.album.join("blue.jpg")),
+                    missing,
+                ],
+                min_clusters: 1,
+                max_clusters: 4,
+                image_weight: 1.0,
+                tag_weight: 0.5,
+                time_weight: 0.5,
+                location_weight: 0.5,
+            })
+            .await
+            .expect("clusters");
+        assert_eq!(grouped.points.len(), 2, "{grouped:?}");
+        assert_eq!(grouped.skipped, 1);
+        assert_eq!(
+            grouped
+                .clusters
+                .iter()
+                .map(|cluster| cluster.size)
+                .sum::<u32>(),
+            2
+        );
+        assert!(
+            grouped
+                .points
+                .iter()
+                .all(|point| (point.cluster as usize) < grouped.clusters.len())
+        );
 
         // The semantic library confirms an exclusion: the observer registered by the capability
         // removes the folder's annotations and vectors.
