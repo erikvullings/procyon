@@ -742,8 +742,26 @@ async fn reads_gpx_tracks_with_statistics_and_rejects_entity_declarations() {
     );
 }
 
-#[tokio::test]
-async fn reads_kml_and_kmz_files_with_styles_icons_and_skipped_elements() {
+/// The KML/KMZ read runs on a 16 MiB thread: a debug build of the server's nested async code
+/// overflows the 2 MiB default test stack (CI sets `RUST_MIN_STACK` for the same reason).
+#[test]
+fn reads_kml_and_kmz_files_with_styles_icons_and_skipped_elements() {
+    std::thread::Builder::new()
+        .name("kml-large-stack-test".to_owned())
+        .stack_size(16 * 1024 * 1024)
+        .spawn(|| {
+            tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+                .expect("must build a runtime")
+                .block_on(reads_kml_and_kmz_files_async());
+        })
+        .expect("must spawn the test thread")
+        .join()
+        .expect("the KML test must pass");
+}
+
+async fn reads_kml_and_kmz_files_async() {
     use std::io::Write;
     let root = tempfile::tempdir().expect("must create a temp directory");
     let kml = br#"<kml><Document><name>Trip</name>
