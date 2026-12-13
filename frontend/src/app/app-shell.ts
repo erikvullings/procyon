@@ -107,6 +107,7 @@ import { isParentEntry } from '../features/panes/parent-entry';
 import { createTabController, type TabControllerContext } from '../features/panes/tab-controller';
 import { createPhotoAnnotationController } from '../features/photos/photo-annotation-controller';
 import { PhotoAnnotationView } from '../features/photos/photo-annotation-view';
+import { PhotoClusterController } from '../features/photos/photo-cluster-controller';
 import { ensureFolderIndexed } from '../features/photos/photo-enrolment';
 import { photoJobCard } from '../features/photos/photo-job-card';
 import { createPhotoWriteBackController } from '../features/photos/photo-write-back-controller';
@@ -2514,6 +2515,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   };
   const appDialogsContext: AppDialogsContext = {
     reloadPane: (paneId) => shellState.navigation.load(paneId),
+    photoCluster: () => shellState.photoClusterController,
+    thumbnailClient: () => shellState.client,
     state: () => ({
       homeDirectory: environment(shellState).homeDirectory,
       operationCentreVisible: ui(shellState).workspace?.operationCentre.visible === true,
@@ -3032,6 +3035,16 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.notesController = shellControllers.instances.notes;
       shellState.linkDoctorController = shellControllers.instances.linkDoctor;
       shellState.photoAnnotationController = shellControllers.instances.photoAnnotation;
+      shellState.photoClusterController = new PhotoClusterController({
+        client: shellState.client,
+        ops: () => ({
+          createDirectory: (location, name, intermediates) =>
+            shellState.opsController.createDirectory(location, name, intermediates),
+          move: (sources, destination) => shellState.opsController.move(sources, destination),
+          listOperations: () => shellState.client.listOperations(),
+        }),
+        notify: () => m.redraw(),
+      });
       shellState.photoWriteBackController = shellControllers.instances.photoWriteBack;
       shellState.snapshotController = shellControllers.instances.snapshots;
       shellState.navigation = shellControllers.instances.navigation;

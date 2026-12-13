@@ -8,7 +8,9 @@ import {
   Skeleton,
   TextInput,
 } from 'mithril-materialized';
+import type { PhotosClient } from '../../api/client/photos-client';
 import type { SemanticClient } from '../../api/client/semantic-client.ts';
+import type { WorkspaceClient } from '../../api/client/workspace-client';
 import { LazyModalPanel } from '../../components/lazy-modal-panel';
 import {
   chevronDownIcon,
@@ -32,7 +34,11 @@ import type {
 } from '../../models';
 import { safeMarkdownHtml } from '../editor/markdown-preview';
 import { newTabButton } from '../panes/tab-strip';
+import type { ClusterOperations } from '../photos/photo-cluster-apply';
+import { PhotoClusterController } from '../photos/photo-cluster-controller';
+import { PhotoClusterBody } from '../photos/photo-cluster-dialog';
 import { knowledgeProvenanceLabel } from './knowledge-evidence-view';
+import { type ClusterSelection, createScatter } from './scatter';
 import {
   cleanTitle,
   decodeEntities,
@@ -42,23 +48,33 @@ import {
   isThemesStale,
   NO_THEME_COLOUR,
   percentText,
-  pickPoint,
   reflowPassage,
-  resolveColour,
-  type ScatterGeometry,
   scopeForRoots,
   themeColour,
   themeExportLabels,
   themeKeywordLabel,
   themesAreStale,
   topDocumentsForTheme,
-  toScreen,
   usableKeywords,
   validRootSelection,
 } from './themes-model';
 
+const Scatter = createScatter<ThemeMapPoint>();
+
+/** What the theme view needs to show the photos of a folder as clusters on the same map. */
+export interface ThemesPhotosAttrs {
+  readonly client: Pick<PhotosClient, 'selectPhotosBySource' | 'getPhotoClusters'>;
+  readonly thumbnails: Pick<WorkspaceClient, 'getThumbnail'>;
+  /** The folder the themes were opened from; its indexed photos, subfolders included, are grouped. */
+  readonly folder: Location;
+  /** Lets the person turn the groups into folders; without it that action is not offered. */
+  readonly ops?: () => ClusterOperations;
+}
+
 export interface ThemesViewAttrs {
   readonly client: SemanticClient;
+  /** Photos of the opened folder: shown as clusters when it holds no documents, or on request. */
+  readonly photos?: ThemesPhotosAttrs;
   /** Scopes offered to analyse, widest first; the backend re-authorizes each request. */
   readonly scopes: readonly RagScope[];
   /** Opens the source of a passage, at its line when the provenance has one. A click on a
@@ -100,12 +116,9 @@ const EXPORT_FORMATS: readonly {
 const isSkos = (format: CorpusThemeExportFormat): boolean => format.startsWith('skos');
 
 /** Selection in the list or on the map; `null` is the "no theme" bucket. */
-type Selection = number | null | undefined;
+type Selection = ClusterSelection;
 
 const STATUS_POLL_MS = 15_000;
-const MAP_HEIGHT = 420;
-const MAP_PADDING = 14;
-const HIT_RADIUS = 9;
 /** Documents listed for a theme: at most this many, each with at least `minDocumentShare`. */
 const TOP_DOCUMENTS = 10;
 const DEFAULT_MIN_DOCUMENT_SHARE = 0.05;
@@ -123,116 +136,6 @@ function errorMessage(error: unknown, fallback: string): string {
   }
   return fallback;
 }
-
-interface ScatterAttrs {
-  readonly points: readonly ThemeMapPoint[];
-  readonly selected: Selection;
-  readonly hovered: ThemeMapPoint | undefined;
-  readonly onHover: (point: ThemeMapPoint | undefined) => void;
-  readonly onPick: (point: ThemeMapPoint) => void;
-}
-
-/** Canvas scatter: thousands of points without one DOM node per point. */
-const Scatter: FactoryComponent<ScatterAttrs> = () => {
-  let canvas: HTMLCanvasElement | undefined;
-
-  function geometry(element: HTMLCanvasElement): ScatterGeometry {
-    return { width: element.clientWidth, height: MAP_HEIGHT, padding: MAP_PADDING };
-  }
-
-  function draw(attrs: ScatterAttrs): void {
-    if (canvas === undefined) return;
-    const width = canvas.clientWidth;
-    if (width === 0) return;
-    const ratio = window.devicePixelRatio || 1;
-    canvas.width = Math.round(width * ratio);
-    canvas.height = Math.round(MAP_HEIGHT * ratio);
-    const context = canvas.getContext('2d');
-    if (context === null) return;
-    context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    context.clearRect(0, 0, width, MAP_HEIGHT);
-    const frame = geometry(canvas);
-    const drawPoint = (point: ThemeMapPoint, emphasised: boolean): void => {
-      const { px, py } = toScreen(point, frame);
-      context.beginPath();
-      context.arc(px, py, emphasised ? 4.5 : 3, 0, Math.PI * 2);
-      context.fill();
-    };
-    const colours = new Map<string, string>();
-    const colourOf = (theme: number | null | undefined): string => {
-      const key = themeColour(theme);
-      let resolved = colours.get(key);
-      if (resolved === undefined) {
-        resolved = resolveColour(key, canvas as HTMLCanvasElement);
-        colours.set(key, resolved);
-      }
-      return resolved;
-    };
-    const matches = (point: ThemeMapPoint): boolean =>
-      attrs.selected === undefined || (point.theme ?? null) === attrs.selected;
-    context.globalAlpha = attrs.selected === undefined ? 0.85 : 0.18;
-    for (const point of attrs.points) {
-      if (matches(point)) continue;
-      context.fillStyle = colourOf(point.theme);
-      drawPoint(point, false);
-    }
-    context.globalAlpha = 0.95;
-    for (const point of attrs.points) {
-      if (!matches(point)) continue;
-      context.fillStyle = colourOf(point.theme);
-      drawPoint(point, attrs.selected !== undefined);
-    }
-    if (attrs.hovered !== undefined) {
-      const { px, py } = toScreen(attrs.hovered, frame);
-      context.globalAlpha = 1;
-      context.lineWidth = 2;
-      context.strokeStyle = getComputedStyle(canvas).color || 'CanvasText';
-      context.beginPath();
-      context.arc(px, py, 7, 0, Math.PI * 2);
-      context.stroke();
-    }
-  }
-
-  function locate(
-    event: PointerEvent,
-    attrs: ScatterAttrs,
-  ): { readonly point: ThemeMapPoint | undefined } {
-    if (canvas === undefined) return { point: undefined };
-    const rect = canvas.getBoundingClientRect();
-    return {
-      point: pickPoint(
-        attrs.points,
-        event.clientX - rect.left,
-        event.clientY - rect.top,
-        geometry(canvas),
-        HIT_RADIUS,
-      ),
-    };
-  }
-
-  return {
-    oncreate: ({ dom, attrs }) => {
-      canvas = dom as HTMLCanvasElement;
-      draw(attrs);
-    },
-    onupdate: ({ attrs }) => draw(attrs),
-    view: ({ attrs }) =>
-      m('canvas.fm-themes-map-canvas', {
-        // The theme list is the accessible alternative; the canvas is decorative.
-        'aria-hidden': 'true',
-        style: { height: `${MAP_HEIGHT}px` },
-        onpointermove: (event: PointerEvent) => {
-          const { point } = locate(event, attrs);
-          if (point !== attrs.hovered) attrs.onHover(point);
-        },
-        onpointerleave: () => attrs.onHover(undefined),
-        onclick: (event: PointerEvent) => {
-          const { point } = locate(event, attrs);
-          if (point !== undefined) attrs.onPick(point);
-        },
-      }),
-  };
-};
 
 /** Readable tail of a SKOS concept identifier (`…/concept/wind-energy` -> `wind energy`). */
 function conceptLabel(conceptId: string): string {
@@ -383,6 +286,10 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
   let baseUri = '';
   let exporting = false;
   let exportResult: { readonly ok: boolean; readonly text: string } | undefined;
+  /** The folder's photo clusters, shown instead of the document themes while `showPhotos`. */
+  let photoController: PhotoClusterController | undefined;
+  let photoCount = 0;
+  let showPhotos = false;
 
   function baseScope(): RagScope | undefined {
     return visibleScopes[Math.min(scopeIndex, visibleScopes.length - 1)];
@@ -648,6 +555,34 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
     m.redraw();
   }
 
+  /** Lists the folder's indexed photos; with no documents to show, the photos are the map. */
+  async function probePhotos(attrs: ThemesViewAttrs, ticket: number): Promise<void> {
+    const photos = attrs.photos;
+    if (photos === undefined) return;
+    try {
+      const found = await photos.client.selectPhotosBySource({
+        folder: photos.folder,
+        recursive: true,
+        includeMine: true,
+      });
+      if (ticket !== generation) return;
+      photoCount = found.locations.length;
+      if (photoCount === 0) {
+        showPhotos = false;
+        return;
+      }
+      photoController ??= new PhotoClusterController({
+        client: photos.client,
+        ...(photos.ops === undefined ? {} : { ops: photos.ops }),
+        notify: () => m.redraw(),
+      });
+      photoController.startWith(photos.folder, found.locations);
+      showPhotos = response?.outcome !== 'ready';
+    } catch {
+      // The photo map is optional; the document themes stay as they are.
+    }
+  }
+
   async function load(attrs: ThemesViewAttrs): Promise<void> {
     const scope = activeScope();
     if (scope === undefined) return;
@@ -664,7 +599,7 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
       if (ticket !== generation) return;
       response = result;
       status = undefined;
-      await refreshStatus(attrs, ticket);
+      await Promise.all([refreshStatus(attrs, ticket), probePhotos(attrs, ticket)]);
     } catch (cause) {
       if (ticket !== generation) return;
       response = undefined;
@@ -895,8 +830,9 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
       stopPolling();
     },
     view: ({ attrs }) => {
-      const themes = response?.themes ?? undefined;
-      const message = response === undefined ? undefined : outcomeMessage(response);
+      const photoMode = showPhotos && photoController !== undefined && attrs.photos !== undefined;
+      const themes = photoMode ? undefined : (response?.themes ?? undefined);
+      const message = response === undefined || photoMode ? undefined : outcomeMessage(response);
       const stale = themes !== undefined && themesAreStale(themes, status);
       return m('.fm-themes.fm-themes-view', [
         m('.fm-breadcrumb-row.fm-themes-breadcrumb', [
@@ -916,7 +852,19 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
                   }),
                 ),
           ]),
-          hasRootsPanel()
+          photoCount > 0 && response?.outcome === 'ready'
+            ? m(
+                'button.btn-flat.fm-themes-photos-toggle',
+                {
+                  type: 'button',
+                  onclick: () => {
+                    showPhotos = !showPhotos;
+                  },
+                },
+                t('themes', showPhotos ? 'showDocuments' : 'showPhotos'),
+              )
+            : undefined,
+          hasRootsPanel() && !photoMode
             ? tooltip(
                 t('themes', 'foldersTab'),
                 m(
@@ -971,6 +919,12 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
                     t('themes', 'refresh'),
                   ),
                 ])
+              : undefined,
+            photoMode && photoController !== undefined && attrs.photos !== undefined
+              ? m(PhotoClusterBody, {
+                  controller: photoController,
+                  client: attrs.photos.thumbnails,
+                })
               : undefined,
             themes === undefined
               ? undefined

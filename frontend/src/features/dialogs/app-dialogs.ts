@@ -1,6 +1,7 @@
 import m from 'mithril';
 import { toast } from 'mithril-materialized';
 import type { FileManagerClient } from '../../api/client/file-manager-client';
+import type { WorkspaceClient } from '../../api/client/workspace-client';
 import { t } from '../../i18n';
 import type {
   Connection,
@@ -71,6 +72,8 @@ import { PermanentDeleteDialog } from '../operations/permanent-delete-dialog';
 import { suggestedArchiveName, suggestedFolderName } from '../operations/suggested-names';
 import { CloseLastTabDialog } from '../panes/close-last-tab-dialog';
 import type { TabController } from '../panes/tab-controller';
+import type { PhotoClusterController } from '../photos/photo-cluster-controller';
+import { PhotoClusterDialog } from '../photos/photo-cluster-dialog';
 import { PropertiesDialog } from '../properties/properties-dialog';
 import {
   type FindFilesController,
@@ -127,6 +130,11 @@ export interface AppDialogsState {
 
 export interface AppDialogsContext {
   state(): AppDialogsState;
+  /** The photo organiser job, while one exists. */
+  /** The photo cluster map, while it exists. */
+  photoCluster(): PhotoClusterController | undefined;
+  /** The client that loads photo thumbnails. */
+  thumbnailClient(): Pick<WorkspaceClient, 'getThumbnail'>;
 
   toggleOperationCentre(): void;
   setOperations(next: OperationCentreState): void;
@@ -236,6 +244,7 @@ export function renderAppDialogs(
   pendingDelete: OperationCentreState['byId'][string],
   ctx: AppDialogsContext,
 ): m.Children[] {
+  const photoCluster = ctx.photoCluster();
   const dialogs = ctx.state().dialogs;
   const ds = dialogs.getState();
   const operationConfirmation = ctx.state().operationConfirmation;
@@ -320,6 +329,9 @@ export function renderAppDialogs(
           createIntermediateDirectories,
         ),
     }),
+    ...(photoCluster === undefined
+      ? []
+      : [m(PhotoClusterDialog, { controller: photoCluster, client: ctx.thumbnailClient() })]),
     m(CreateFileDialog, {
       open: ds.createFileOpen,
       onCancel: () => dialogs.cancelCreateFile(),

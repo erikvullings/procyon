@@ -30,6 +30,7 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'photoWriteBack.columnPhoto': ['fr'],
   'photoWriteBack.fieldDescription': ['fr'],
   'photoAnnotation.photos': ['fr'],
+  'themes.showDocuments': ['fr'],
   'faces.nameLabel': ['de'],
   'faces.photoCount.1': ['fr'],
   'faces.photoCount.n': ['fr'],

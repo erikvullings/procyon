@@ -110,7 +110,7 @@ import {
   type SelectionState,
 } from '../selection/selection';
 import { KnowledgeSearchPane } from '../semantic/knowledge-search-dialog';
-import { ThemesView } from '../semantic/themes-view';
+import { type ThemesPhotosAttrs, ThemesView } from '../semantic/themes-view';
 import { type SortModel, sortEntriesResponsive } from '../sorting/sorting';
 import { dispatchWorkspaceCommand } from './dispatch-workspace-command';
 import type { WorkspaceController } from './workspace-controller';
@@ -1524,8 +1524,30 @@ export function createPaneContentBuilder(
                       viewerContent: (() => {
                         if (themes !== undefined) {
                           const exportFolder = exportFolderOf(themes.scopes);
+                          const photos: ThemesPhotosAttrs | undefined =
+                            exportFolder === undefined
+                              ? undefined
+                              : {
+                                  client,
+                                  thumbnails: client,
+                                  folder: exportFolder,
+                                  ops: () => ({
+                                    createDirectory: (location, name, intermediates) =>
+                                      context
+                                        .state()
+                                        .opsController.createDirectory(
+                                          location,
+                                          name,
+                                          intermediates,
+                                        ),
+                                    move: (sources, destination) =>
+                                      context.state().opsController.move(sources, destination),
+                                    listOperations: () => client.listOperations(),
+                                  }),
+                                };
                           return m(ThemesView, {
                             client,
+                            ...(photos === undefined ? {} : { photos }),
                             scopes: themes.scopes,
                             onNewTab: () => context.openNewTab?.(paneId),
                             onOpenPassage: context.openThemePassage,

@@ -324,6 +324,15 @@ export function createActionsWiring(shellState: ShellState) {
           ]
         : []),
       {
+        id: 'client.clusterPhotos',
+        title: t('photoCluster', 'openTitle'),
+        description: t('photoCluster', 'openDescription'),
+        category: 'tools',
+        defaultShortcuts: [],
+        contextRequirements: {},
+        source: { kind: 'core' as const },
+      },
+      {
         id: 'client.chat',
         title: t('chat', 'title'),
         description: t('chat', 'openDescription'),

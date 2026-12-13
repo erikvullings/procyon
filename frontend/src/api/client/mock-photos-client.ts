@@ -7,6 +7,9 @@ import type {
   FacePackInfo,
   FacesComponentStatus,
   Location,
+  PhotoBrief,
+  PhotoClusterOptions,
+  PhotoClusters,
   PhotoEstimate,
   PhotoExclusionResult,
   PhotoFailuresPage,
@@ -236,6 +239,60 @@ export class MockPhotosClient implements PhotosClient {
   cancelPhotoJob(jobId: string, signal?: AbortSignal): Promise<void> {
     return this.ctx.perform('cancelPhotoJob', signal, () => {
       this.job(jobId).cancelled = true;
+    });
+  }
+
+  getPhotoBriefs(
+    locations: readonly Location[],
+    signal?: AbortSignal,
+  ): Promise<readonly PhotoBrief[]> {
+    return this.ctx.perform('getPhotoBriefs', signal, () =>
+      locations.map((location) => ({
+        location,
+        tags: ['beach', 'sunset'],
+        caption: 'Two people on a beach at sunset.',
+        takenAtMs: Date.UTC(2024, 6, 1),
+        gps: { latitude: 52.37, longitude: 4.9 },
+      })),
+    );
+  }
+
+  getPhotoClusters(
+    locations: readonly Location[],
+    options: PhotoClusterOptions,
+    signal?: AbortSignal,
+  ): Promise<PhotoClusters> {
+    return this.ctx.perform('getPhotoClusters', signal, () => {
+      // Deterministic: photos dealt round-robin into clusters laid out on a ring, each photo
+      // jittered around its cluster centre.
+      const count = Math.max(
+        1,
+        Math.min(options.maxClusters, Math.max(options.minClusters, 3), locations.length),
+      );
+      const centre = (cluster: number): { x: number; y: number } => ({
+        x: 0.6 * Math.cos((2 * Math.PI * cluster) / count),
+        y: 0.6 * Math.sin((2 * Math.PI * cluster) / count),
+      });
+      const points = locations.map((location, index) => {
+        const cluster = index % count;
+        const { x, y } = centre(cluster);
+        return {
+          location,
+          cluster,
+          x: x + 0.25 * Math.cos(index * 2.4),
+          y: y + 0.25 * Math.sin(index * 2.4),
+        };
+      });
+      const clusters = Array.from({ length: count }, (_, index) => {
+        const members = points.filter((point) => point.cluster === index);
+        return {
+          index,
+          size: members.length,
+          representative: (members[0] ?? points[0])?.location ?? { providerId: 'mock', uri: '' },
+          topTags: index % 2 === 0 ? ['beach', 'sunset'] : ['dog', 'park'],
+        };
+      });
+      return { clusters, points, skipped: 0 };
     });
   }
 
