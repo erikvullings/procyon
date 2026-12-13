@@ -4613,6 +4613,19 @@ pub(crate) async fn analyze_corpus_themes(
         .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 
+/// Groups the authorized documents of a scope by the concepts of a SKOS vocabulary.
+#[tauri::command]
+pub(crate) async fn analyze_vocabulary_themes(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::AnalyzeVocabularyThemesRequestDto,
+) -> Result<fm_transport_dto::VocabularyThemesResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .analyze_vocabulary_themes(&desktop_semantic_access(), request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
 /// Exports the themes of a scope to a file.
 #[tauri::command]
 pub(crate) async fn export_corpus_themes(

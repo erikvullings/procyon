@@ -314,6 +314,7 @@ export type MockClientMethod =
   | 'getDocumentSummary'
   | 'getCorpusThemeStatus'
   | 'analyzeCorpusThemes'
+  | 'analyzeVocabularyThemes'
   | 'exportCorpusThemes'
   | 'getCorpusThemeSources'
   | 'previewRag'

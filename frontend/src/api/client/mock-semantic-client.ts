@@ -7,6 +7,7 @@ import type {
   AgentLessons,
   AgentRewindReport,
   AnalyzeCorpusThemesRequest,
+  AnalyzeVocabularyThemesRequest,
   AttachSemanticVocabularyRequest,
   CancelKnowledgeAnswerRequest,
   CancelKnowledgeSearchRequest,
@@ -126,10 +127,15 @@ import type {
   UpdateGemmaMediaRequest,
   UpdateSemanticEligibilityOverridesRequest,
   UpdateSemanticRootWorkspacesRequest,
+  VocabularyThemesResponse,
   WorkspaceId,
 } from '../../models';
 import type { MockContext } from './mock-context';
-import { mockCorpusThemeStatus, mockCorpusThemes } from './mock-corpus-themes';
+import {
+  mockCorpusThemeStatus,
+  mockCorpusThemes,
+  mockVocabularyThemes,
+} from './mock-corpus-themes';
 import {
   batchIsLive,
   mockImageBatch,
@@ -2229,6 +2235,16 @@ export class MockSemanticClient implements SemanticClient {
       outcome: 'ready',
       modelId: 'mock-embedding-model',
       themes: mockCorpusThemes(),
+    }));
+  }
+
+  analyzeVocabularyThemes(
+    request: AnalyzeVocabularyThemesRequest,
+    signal?: AbortSignal,
+  ): Promise<VocabularyThemesResponse> {
+    return this.ctx.perform('analyzeVocabularyThemes', signal, () => ({
+      outcome: 'ready',
+      themes: mockVocabularyThemes(request.vocabularyId),
     }));
   }
 

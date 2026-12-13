@@ -114,6 +114,10 @@ pub fn inspect_jsonl_sample(sample: &[u8], truncated: bool) -> JsonlInspection {
             accumulator.stats
         })
         .collect::<Vec<_>>();
+    // Alphabetical regardless of whether `serde_json` keeps insertion order in this build
+    // (another crate in the graph may enable `preserve_order`).
+    let mut keys = keys;
+    keys.sort_by(|left, right| left.key.cmp(&right.key));
     let suggested = suggest(&keys, records);
     JsonlInspection {
         records,

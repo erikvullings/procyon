@@ -401,7 +401,7 @@ pub(crate) struct DocumentTotals {
 /// Worker-side corpus theme capability.
 #[derive(Clone)]
 pub struct CorpusThemeService {
-    catalog: SemanticCatalog,
+    pub(crate) catalog: SemanticCatalog,
     identity: Arc<EmbeddingModelIdentity>,
 }
 
@@ -1337,14 +1337,14 @@ fn passage_of(chunk: &CorpusChunk, distance: f32) -> ThemePassage {
         source_position: chunk.source_position,
         section_path: chunk.section_path.clone(),
         provenance: chunk.provenance.clone(),
-        excerpt: excerpt(&chunk.text),
+        excerpt: excerpt_of(&chunk.text),
         distance,
     }
 }
 
 /// Bounded opening of a chunk. Words are whitespace-normalised within a line but the line and
 /// paragraph breaks survive, so the text still renders as Markdown.
-fn excerpt(text: &str) -> String {
+pub(crate) fn excerpt_of(text: &str) -> String {
     let mut out = String::new();
     let mut paragraph_break = false;
     for line in text.lines() {
@@ -1367,7 +1367,7 @@ fn excerpt(text: &str) -> String {
 
 /// Cuts at the last whitespace before `limit` chars and marks the cut, so an
 /// excerpt never ends in the middle of a word.
-fn truncate_at_word(text: &str, limit: usize) -> String {
+pub(crate) fn truncate_at_word(text: &str, limit: usize) -> String {
     let Some((cut, _)) = text.char_indices().nth(limit) else {
         return text.to_owned();
     };

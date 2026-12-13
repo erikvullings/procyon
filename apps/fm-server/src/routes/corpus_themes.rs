@@ -3,9 +3,10 @@
 use axum::Json;
 use axum::extract::{Extension, State};
 use fm_transport_dto::{
-    AnalyzeCorpusThemesRequestDto, ApplicationErrorDto, CorpusThemeSourcesDto,
-    CorpusThemeStatusDto, CorpusThemesResponseDto, ExportCorpusThemesRequestDto,
-    ExportCorpusThemesResponseDto, GetCorpusThemeSourcesRequestDto, GetCorpusThemeStatusRequestDto,
+    AnalyzeCorpusThemesRequestDto, AnalyzeVocabularyThemesRequestDto, ApplicationErrorDto,
+    CorpusThemeSourcesDto, CorpusThemeStatusDto, CorpusThemesResponseDto,
+    ExportCorpusThemesRequestDto, ExportCorpusThemesResponseDto, GetCorpusThemeSourcesRequestDto,
+    GetCorpusThemeStatusRequestDto, VocabularyThemesResponseDto,
 };
 use tower_http::request_id::RequestId;
 
@@ -57,6 +58,32 @@ pub(crate) async fn analyze_corpus_themes(
     state
         .service
         .analyze_corpus_themes(state.semantic_access(), request)
+        .await
+        .map(Json)
+        .map_err(|error| ApiError::new(error, extract_request_id(&request_id)))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/semantic/themes/vocabulary",
+    operation_id = "analyzeVocabularyThemes",
+    request_body = AnalyzeVocabularyThemesRequestDto,
+    responses(
+        (status = 200, body = VocabularyThemesResponseDto),
+        (status = 400, body = ApplicationErrorDto),
+        (status = 403, body = ApplicationErrorDto),
+        (status = 404, body = ApplicationErrorDto),
+        (status = 503, body = ApplicationErrorDto)
+    )
+)]
+pub(crate) async fn analyze_vocabulary_themes(
+    State(state): State<AppState>,
+    Extension(request_id): Extension<RequestId>,
+    Json(request): Json<AnalyzeVocabularyThemesRequestDto>,
+) -> Result<Json<VocabularyThemesResponseDto>, ApiError> {
+    state
+        .service
+        .analyze_vocabulary_themes(state.semantic_access(), request)
         .await
         .map(Json)
         .map_err(|error| ApiError::new(error, extract_request_id(&request_id)))

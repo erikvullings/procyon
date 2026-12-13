@@ -9,6 +9,7 @@ import type {
   AgentLessons,
   AgentRewindReport,
   AnalyzeCorpusThemesRequest,
+  AnalyzeVocabularyThemesRequest,
   ApplySyncPlanRequest,
   ApplySyncPlanResult,
   ArchiveCredentialRequest,
@@ -302,6 +303,7 @@ import type {
   UpdateSemanticRootWorkspacesRequest,
   UpdateStructuredViewRequest,
   VerificationReport,
+  VocabularyThemesResponse,
   Volume,
   WorkspaceCommand,
   WorkspaceId,
@@ -609,6 +611,7 @@ import {
   resetToolbarLayout as requestToolbarLayoutReset,
   saveToolbarLayout as requestToolbarLayoutSave,
   updateFileTag as requestUpdateFileTag,
+  analyzeVocabularyThemes as requestVocabularyThemesAnalysis,
   getVolumes as requestVolumes,
   manageWatchedFolders as requestWatchedFolders,
   getWorkspace as requestWorkspace,
@@ -3466,6 +3469,17 @@ export class HttpFileManagerClient implements FileManagerClient {
       'analyzeCorpusThemes',
       200,
       requestCorpusThemesAnalysis(request, init(signal)),
+    );
+  }
+
+  async analyzeVocabularyThemes(
+    request: AnalyzeVocabularyThemesRequest,
+    signal?: AbortSignal,
+  ): Promise<VocabularyThemesResponse> {
+    return expectStatus(
+      'analyzeVocabularyThemes',
+      200,
+      requestVocabularyThemesAnalysis(request, init(signal)),
     );
   }
 

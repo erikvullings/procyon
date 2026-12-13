@@ -18,16 +18,21 @@ use fm_semantic_worker::corpus_themes::{
     CorpusThemeConfig, CorpusThemeError, CorpusThemeService, CorpusThemeStatus, CorpusThemes,
     DocumentThemeMixture, NoTheme, Theme, ThemePassage, ThemeSources,
 };
+use fm_semantic_worker::vocabulary_themes::{
+    VocabularyConceptNode, VocabularyThemeConfig, VocabularyThemes,
+};
 use fm_transport_dto::{
     CorpusThemeDto, CorpusThemeOutcomeDto, CorpusThemeSourcesDto, CorpusThemeStatusDto,
     CorpusThemesDto, CorpusThemesResponseDto, DocumentThemeMixtureDto, NoThemeDto, ThemeConceptDto,
-    ThemeKeywordDto, ThemeMapPointDto, ThemePassageDto, ThemeShareDto,
+    ThemeKeywordDto, ThemeMapPointDto, ThemePassageDto, ThemeShareDto, VocabularyConceptPassageDto,
+    VocabularyConceptThemeDto, VocabularyThemesDto, VocabularyThemesResponseDto,
 };
 use tokio_util::sync::CancellationToken;
 
 use crate::error::KnowledgeError;
 use crate::rejection::{Rejection, reason};
 use crate::semantic_library::{SemanticAccessContext, SemanticLibraryService};
+use crate::semantic_vocabulary::{SkosConcept, Vocabulary};
 use fm_transport_dto::{ExportCorpusThemesRequestDto, ExportCorpusThemesResponseDto, RagScopeDto};
 use fm_vfs::ProviderRegistry;
 use uuid::Uuid;
@@ -72,6 +77,18 @@ pub trait CorpusThemeCapability: Send + Sync {
         limit: usize,
         cancellation: &CancellationToken,
     ) -> Result<ThemeSources, CorpusThemeCapabilityError>;
+
+    /// Groups the scope's chunks by the concepts of a vocabulary (task 0456).
+    async fn vocabulary_themes(
+        &self,
+        _scope: CorpusScope,
+        _vocabulary_id: String,
+        _hierarchy: Vec<VocabularyConceptNode>,
+        _config: VocabularyThemeConfig,
+        _cancellation: &CancellationToken,
+    ) -> Result<VocabularyThemes, CorpusThemeCapabilityError> {
+        Err(CorpusThemeCapabilityError::Unavailable)
+    }
 }
 
 /// Inert capability used until a host configures a semantic worker.
@@ -149,6 +166,25 @@ impl CorpusThemeCapability for CorpusThemeService {
         let _guard = token.clone().drop_guard();
         tokio::task::spawn_blocking(move || {
             service.theme_sources(&scope, theme, &fingerprint, limit, &token)
+        })
+        .await
+        .map_err(|_| CorpusThemeError::Cancelled)?
+        .map_err(CorpusThemeCapabilityError::from)
+    }
+
+    async fn vocabulary_themes(
+        &self,
+        scope: CorpusScope,
+        vocabulary_id: String,
+        hierarchy: Vec<VocabularyConceptNode>,
+        config: VocabularyThemeConfig,
+        cancellation: &CancellationToken,
+    ) -> Result<VocabularyThemes, CorpusThemeCapabilityError> {
+        let service = self.clone();
+        let token = cancellation.child_token();
+        let _guard = token.clone().drop_guard();
+        tokio::task::spawn_blocking(move || {
+            service.analyze_vocabulary(&scope, &vocabulary_id, &hierarchy, &config, &token)
         })
         .await
         .map_err(|_| CorpusThemeError::Cancelled)?
@@ -256,6 +292,31 @@ impl CorpusThemeCapability for SemanticCorpusThemeCapability {
             _ => Err(CorpusThemeError::Remote.into()),
         }
     }
+
+    async fn vocabulary_themes(
+        &self,
+        scope: CorpusScope,
+        vocabulary_id: String,
+        hierarchy: Vec<VocabularyConceptNode>,
+        config: VocabularyThemeConfig,
+        cancellation: &CancellationToken,
+    ) -> Result<VocabularyThemes, CorpusThemeCapabilityError> {
+        match self
+            .call(
+                ThemeRequest::Concepts {
+                    scope,
+                    vocabulary_id,
+                    hierarchy,
+                    config,
+                },
+                Some(cancellation),
+            )
+            .await?
+        {
+            ThemeResponse::Concepts(themes) => Ok(*themes),
+            _ => Err(CorpusThemeError::Remote.into()),
+        }
+    }
 }
 
 /// Largest number of sources handed to a theme-filtered search.
@@ -349,6 +410,62 @@ impl CorpusThemeCoordinator {
             })) => Ok(without_themes(CorpusThemeOutcomeDto::InsufficientContent)),
             Err(CorpusThemeCapabilityError::Worker(CorpusThemeError::EmptyScope)) => {
                 Ok(without_themes(CorpusThemeOutcomeDto::NoContent))
+            }
+            Err(error) => Err(theme_error_to_application(error)),
+        }
+    }
+
+    /// Groups an authorized scope by the concepts of `vocabulary` (task 0456).
+    pub async fn analyze_vocabulary(
+        &self,
+        scope: CorpusScope,
+        vocabulary: &Vocabulary,
+        min_confidence: Option<f32>,
+        titles: &HashMap<String, String>,
+        cancellation: &CancellationToken,
+    ) -> Result<VocabularyThemesResponseDto, KnowledgeError> {
+        let mut config = VocabularyThemeConfig::default();
+        if let Some(min_confidence) = min_confidence {
+            if !(0.0..=1.0).contains(&min_confidence) {
+                return Err(KnowledgeError::InvalidRequest(
+                    "minConfidence must be between 0 and 1".to_owned(),
+                ));
+            }
+            config.min_confidence = min_confidence;
+        }
+        let hierarchy = vocabulary
+            .concepts
+            .values()
+            .map(|concept| VocabularyConceptNode {
+                uri: concept.uri.clone(),
+                broader: concept
+                    .broader
+                    .iter()
+                    .filter(|parent| vocabulary.concepts.contains_key(*parent))
+                    .cloned()
+                    .collect(),
+            })
+            .collect::<Vec<_>>();
+        match self
+            .capability
+            .vocabulary_themes(
+                scope,
+                vocabulary.id.as_str().to_owned(),
+                hierarchy,
+                config,
+                cancellation,
+            )
+            .await
+        {
+            Ok(themes) => Ok(VocabularyThemesResponseDto {
+                outcome: CorpusThemeOutcomeDto::Ready,
+                themes: Some(vocabulary_themes_to_dto(themes, vocabulary, titles)),
+            }),
+            Err(CorpusThemeCapabilityError::Worker(CorpusThemeError::EmptyScope)) => {
+                Ok(VocabularyThemesResponseDto {
+                    outcome: CorpusThemeOutcomeDto::NoContent,
+                    themes: None,
+                })
             }
             Err(error) => Err(theme_error_to_application(error)),
         }
@@ -526,6 +643,69 @@ fn themes_to_dto(
             })
             .collect(),
         map_sampled: themes.map_sampled,
+    }
+}
+
+/// Preferred label: Dutch first (the police use case), then English, then any.
+fn concept_label(concept: &SkosConcept) -> String {
+    concept
+        .pref_labels
+        .get("nl")
+        .or_else(|| concept.pref_labels.get("en"))
+        .or_else(|| concept.pref_labels.values().next())
+        .cloned()
+        .unwrap_or_else(|| concept.uri.clone())
+}
+
+fn vocabulary_themes_to_dto(
+    themes: VocabularyThemes,
+    vocabulary: &Vocabulary,
+    titles: &HashMap<String, String>,
+) -> VocabularyThemesDto {
+    let title = |source_id: &str| titles.get(source_id).cloned().unwrap_or_default();
+    VocabularyThemesDto {
+        vocabulary_id: themes.vocabulary_id,
+        vocabulary_name: vocabulary.name.clone(),
+        index_revision: themes.index_revision,
+        chunk_count: themes.chunk_count,
+        document_count: themes.document_count,
+        matched_chunk_count: themes.matched_chunk_count,
+        matched_document_count: themes.matched_document_count,
+        unmatched_chunk_count: themes.unmatched_chunk_count,
+        labelled: themes.labelled,
+        concepts: themes
+            .concepts
+            .into_iter()
+            .filter_map(|concept| {
+                let definition = vocabulary.concepts.get(&concept.concept_uri)?;
+                Some(VocabularyConceptThemeDto {
+                    label: concept_label(definition),
+                    broader: definition
+                        .broader
+                        .iter()
+                        .filter(|parent| vocabulary.concepts.contains_key(*parent))
+                        .cloned()
+                        .collect(),
+                    concept_uri: concept.concept_uri,
+                    chunk_count: concept.chunk_count,
+                    document_count: concept.document_count,
+                    own_chunk_count: concept.own_chunk_count,
+                    own_document_count: concept.own_document_count,
+                    share: concept.share,
+                    max_confidence: concept.max_confidence,
+                    passages: concept
+                        .passages
+                        .into_iter()
+                        .map(|hit| VocabularyConceptPassageDto {
+                            confidence: hit.confidence,
+                            passage: passage_to_dto(hit.passage, &title),
+                        })
+                        .collect(),
+                    source_ids: concept.source_ids,
+                    sources_truncated: concept.sources_truncated,
+                })
+            })
+            .collect(),
     }
 }
 

@@ -1,6 +1,6 @@
 # 0456 Cluster the corpus by a user-supplied SKOS vocabulary
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, frontend, semantic
 Depends on: 0284, 0187, 0455
@@ -28,3 +28,14 @@ corpus-level view grouped by those concepts.
 
 ## Agent Notes
 - 2026-12-13 claude: created; starts after 0455.
+- 2026-12-13 claude: done. Worker `vocabulary_themes.rs`: one ordered pass over the vocabulary's active
+  annotations (no vectors), exact distinct chunk/document counts, hierarchy roll-up (cycle-safe),
+  bounded best-document passages and source ids per concept; `ThemeRequest::Concepts` over the
+  existing JSON-in-protobuf envelope (no proto change), thinning in `encode_response_bounded`. Host:
+  `CorpusThemeCapability::vocabulary_themes` (default Unavailable), coordinator, DTOs, route
+  `POST /api/v1/semantic/themes/vocabulary`, Tauri command, mock/http/tauri client, Themes tab
+  "By vocabulary" (`vocabulary-themes-view.ts`, tree model + tests). Dutch example vocabulary
+  `docs/examples/subversieve-themas-nl.skos.json` (test imports it) and `docs/vocabulary-themes.md`.
+  Limits: relies on the 0187 labelling phase (vocabulary must be attached); lists bounded, no CSV
+  export of per-concept documents yet; example SKOS is illustrative, not validated. Not verified: real
+  IPC worker run with EmbeddingGemma/E5 on the YouTube corpus.

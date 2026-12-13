@@ -2608,6 +2608,22 @@ export const de = {
     applyFolders: 'Themen für diese Ordner anzeigen',
     selectAllFolders: 'Alle auswählen',
     folderDocuments: '{count} Dokumente',
+    modeClusters: 'Entdeckte Themen',
+    modeVocabulary: 'Nach Vokabular',
+    vocabularyLabel: 'Vokabular',
+    vocabularyNone:
+      'Noch kein SKOS-Vokabular. Importiere eines unter Einstellungen → Semantische Bibliothek, verknüpfe es mit dem indizierten Ordner oder der Datei und komme dann zurück.',
+    vocabularyUnlabelled:
+      'Dieses Vokabular hat noch keinen indizierten Text beschriftet. Verknüpfe es mit dem indizierten Ordner oder der Datei und warte, bis die Indizierung fertig ist.',
+    vocabularyNoMatches: 'Kein Konzept des Vokabulars kam im indizierten Text vor.',
+    vocabularySummary:
+      '{matched} von {documents} Dokumenten passen zu einem Konzept ({chunks} Passagen)',
+    vocabularyFailed: 'Die Vokabular-Themen konnten nicht berechnet werden.',
+    conceptNoMatch: 'kein Treffer',
+    conceptDocuments: '{count} Dokumente ({percent} %)',
+    conceptDetail: '{documents} Dokumente, {chunks} Passagen, beste Übereinstimmung {confidence} %',
+    searchConcept: 'In diesem Konzept suchen',
+    conceptTruncated: 'Die Suche umfasst die {count} stärksten Dokumente.',
     exportTitle: 'Exportieren…',
     exportFormat: 'Format',
     exportFormatMarkdown: 'Markdown (.md)',

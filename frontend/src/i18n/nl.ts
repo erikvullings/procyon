@@ -1285,6 +1285,23 @@ export const nl = {
     applyFolders: 'Thema’s voor deze mappen tonen',
     selectAllFolders: 'Alles selecteren',
     folderDocuments: '{count} documenten',
+    modeClusters: 'Ontdekte thema’s',
+    modeVocabulary: 'Op vocabulaire',
+    vocabularyLabel: 'Vocabulaire',
+    vocabularyNone:
+      'Nog geen SKOS-vocabulaire. Importeer er een via Instellingen → Semantische bibliotheek, koppel het aan de geïndexeerde map of het bestand en kom dan terug.',
+    vocabularyUnlabelled:
+      'Dit vocabulaire heeft nog geen geïndexeerde tekst gelabeld. Koppel het aan de geïndexeerde map of het bestand en wacht tot het indexeren klaar is.',
+    vocabularyNoMatches:
+      'Geen enkel begrip van het vocabulaire kwam voor in de geïndexeerde tekst.',
+    vocabularySummary:
+      '{matched} van {documents} documenten komen overeen met een begrip ({chunks} passages)',
+    vocabularyFailed: 'De vocabulaire-thema’s konden niet worden berekend.',
+    conceptNoMatch: 'geen treffers',
+    conceptDocuments: '{count} documenten ({percent}%)',
+    conceptDetail: '{documents} documenten, {chunks} passages, beste match {confidence}%',
+    searchConcept: 'Zoek binnen dit begrip',
+    conceptTruncated: 'De zoekopdracht omvat de {count} sterkste documenten.',
     exportTitle: 'Exporteren…',
     exportFormat: 'Indeling',
     exportFormatMarkdown: 'Markdown (.md)',

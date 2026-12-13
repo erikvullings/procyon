@@ -129,7 +129,9 @@ impl WorkerCorpusThemeBackend for StubBackend {
             ThemeRequest::Analyze { .. } => {
                 Ok(ThemeResponse::Themes(Box::new(themes_with_points(4_000))))
             }
-            ThemeRequest::Sources { .. } => Err(CorpusThemeError::ThemesStale),
+            ThemeRequest::Sources { .. } | ThemeRequest::Concepts { .. } => {
+                Err(CorpusThemeError::ThemesStale)
+            }
         }
     }
 }

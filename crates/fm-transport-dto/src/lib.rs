@@ -130,12 +130,13 @@ pub use connection::{
     WebDavConnectionConfigurationDto,
 };
 pub use corpus_themes::{
-    AnalyzeCorpusThemesRequestDto, CorpusThemeDto, CorpusThemeExportFormatDto,
-    CorpusThemeOutcomeDto, CorpusThemeSourcesDto, CorpusThemeStatusDto, CorpusThemesDto,
-    CorpusThemesResponseDto, DocumentThemeMixtureDto, ExportCorpusThemesRequestDto,
-    ExportCorpusThemesResponseDto, GetCorpusThemeSourcesRequestDto, GetCorpusThemeStatusRequestDto,
-    NoThemeDto, ThemeConceptDto, ThemeExportLabelDto, ThemeKeywordDto, ThemeMapPointDto,
-    ThemePassageDto, ThemeShareDto,
+    AnalyzeCorpusThemesRequestDto, AnalyzeVocabularyThemesRequestDto, CorpusThemeDto,
+    CorpusThemeExportFormatDto, CorpusThemeOutcomeDto, CorpusThemeSourcesDto, CorpusThemeStatusDto,
+    CorpusThemesDto, CorpusThemesResponseDto, DocumentThemeMixtureDto,
+    ExportCorpusThemesRequestDto, ExportCorpusThemesResponseDto, GetCorpusThemeSourcesRequestDto,
+    GetCorpusThemeStatusRequestDto, NoThemeDto, ThemeConceptDto, ThemeExportLabelDto,
+    ThemeKeywordDto, ThemeMapPointDto, ThemePassageDto, ThemeShareDto, VocabularyConceptPassageDto,
+    VocabularyConceptThemeDto, VocabularyThemesDto, VocabularyThemesResponseDto,
 };
 pub use diagnostics::{
     ConnectionStateDto, DiagnosticErrorDto, DiagnosticsDto, OperationQueueStatusDto,

@@ -6,6 +6,10 @@ use crate::semantic_storage::{
     ConceptAnnotation, ConceptAnnotationGeneration, DistanceMetric, LibraryIndexManifest,
     Occurrence, StagedGeneration, StagedRecord,
 };
+use crate::vocabulary_themes::{
+    ConceptTheme, VocabularyConceptNode, VocabularyThemeConfig, VocabularyThemes,
+};
+use tokio_util::sync::CancellationToken;
 
 const DIMENSIONS: usize = 8;
 const TENANT: &str = "tenant-a";
@@ -1041,4 +1045,163 @@ fn relabelling_makes_a_cached_analysis_stale_and_recomputes_the_concepts() {
         .find(|theme| theme.id == theme_for(&after, "harbour"))
         .unwrap();
     assert_eq!(harbour.concepts[0].concept_id, concept);
+}
+
+const CONCEPT_ROOT: &str = "https://example.test/concepts/root";
+const CONCEPT_A: &str = "https://example.test/concepts/a";
+const CONCEPT_B: &str = "https://example.test/concepts/b";
+const CONCEPT_UNUSED: &str = "https://example.test/concepts/unused";
+
+fn hierarchy() -> Vec<VocabularyConceptNode> {
+    let node = |uri: &str, broader: &[&str]| VocabularyConceptNode {
+        uri: uri.into(),
+        broader: broader.iter().map(|b| (*b).to_owned()).collect(),
+    };
+    vec![
+        node(CONCEPT_ROOT, &[]),
+        node(CONCEPT_A, &[CONCEPT_ROOT]),
+        node(CONCEPT_B, &[CONCEPT_ROOT]),
+        node(CONCEPT_UNUSED, &[]),
+    ]
+}
+
+fn vocabulary_themes(
+    service: &CorpusThemeService,
+    config: &VocabularyThemeConfig,
+) -> Result<VocabularyThemes, CorpusThemeError> {
+    service.analyze_vocabulary(
+        &scope_of(&ALL_DOCS),
+        "topics",
+        &hierarchy(),
+        config,
+        &CancellationToken::new(),
+    )
+}
+
+fn concept<'a>(themes: &'a VocabularyThemes, uri: &str) -> &'a ConceptTheme {
+    themes
+        .concepts
+        .iter()
+        .find(|c| c.concept_uri == uri)
+        .unwrap()
+}
+
+#[test]
+fn vocabulary_themes_count_distinct_chunks_and_documents_and_roll_up() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &ALL_DOCS);
+    // doc-a: all four chunks carry A (two also B); doc-b: one chunk carries B.
+    let mut labels = vec![
+        ("doc-a-g1-c0", CONCEPT_A, 0.9),
+        ("doc-a-g1-c1", CONCEPT_A, 0.8),
+        ("doc-a-g1-c2", CONCEPT_A, 0.7),
+        ("doc-a-g1-c3", CONCEPT_A, 0.6),
+        ("doc-a-g1-c0", CONCEPT_B, 0.5),
+        ("doc-a-g1-c1", CONCEPT_B, 0.5),
+        ("doc-b-g1-c2", CONCEPT_B, 0.95),
+    ];
+    labels.sort_by_key(|label| label.0);
+    annotate(&catalog, 1, &labels);
+    let service = CorpusThemeService::new(catalog, identity());
+    let themes = vocabulary_themes(&service, &VocabularyThemeConfig::default()).unwrap();
+
+    assert!(themes.labelled);
+    assert_eq!(themes.document_count, 8);
+    assert_eq!(themes.matched_chunk_count, 5);
+    assert_eq!(themes.matched_document_count, 2);
+    assert_eq!(
+        themes.unmatched_chunk_count,
+        themes.chunk_count - themes.matched_chunk_count
+    );
+    let a = concept(&themes, CONCEPT_A);
+    assert_eq!((a.chunk_count, a.document_count), (4, 1));
+    let b = concept(&themes, CONCEPT_B);
+    assert_eq!((b.chunk_count, b.document_count), (3, 2));
+    // Roll-up counts a chunk once even when both children matched it.
+    let root = concept(&themes, CONCEPT_ROOT);
+    assert_eq!((root.chunk_count, root.document_count), (5, 2));
+    assert_eq!((root.own_chunk_count, root.own_document_count), (0, 0));
+    assert!((root.max_confidence - 0.95).abs() < 1e-6);
+    // One passage per distinct document, strongest first.
+    assert_eq!(root.passages.len(), 2);
+    assert_eq!(root.passages[0].passage.document_id, "doc-b");
+    assert_eq!(root.source_ids, vec!["source-doc-b", "source-doc-a"]);
+    assert!(!root.sources_truncated);
+    // Concepts with no match are still listed, sorted after the matched ones.
+    let unused = concept(&themes, CONCEPT_UNUSED);
+    assert_eq!(unused.chunk_count, 0);
+    assert!(unused.passages.is_empty());
+    assert_eq!(themes.concepts.len(), 4);
+    assert_eq!(themes.concepts[0].concept_uri, CONCEPT_ROOT);
+}
+
+#[test]
+fn vocabulary_themes_honour_the_confidence_floor_and_bound_the_lists() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &ALL_DOCS);
+    annotate(
+        &catalog,
+        1,
+        &[
+            ("doc-a-g1-c0", CONCEPT_A, 0.9),
+            ("doc-b-g1-c0", CONCEPT_A, 0.8),
+            ("doc-c-g1-c0", CONCEPT_A, 0.3),
+        ],
+    );
+    let service = CorpusThemeService::new(catalog, identity());
+    let floor = VocabularyThemeConfig {
+        min_confidence: 0.5,
+        passages_per_concept: 1,
+        sources_per_concept: 1,
+    };
+    let themes = vocabulary_themes(&service, &floor).unwrap();
+    let a = concept(&themes, CONCEPT_A);
+    assert_eq!(a.document_count, 2);
+    assert_eq!(a.passages.len(), 1);
+    assert_eq!(a.source_ids, vec!["source-doc-a"]);
+    assert!(a.sources_truncated);
+}
+
+#[test]
+fn vocabulary_themes_ignore_superseded_labels_and_report_an_unlabelled_library() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &ALL_DOCS);
+    let service = CorpusThemeService::new(catalog.clone(), identity());
+    let before = vocabulary_themes(&service, &VocabularyThemeConfig::default()).unwrap();
+    assert!(!before.labelled);
+    assert_eq!(before.matched_chunk_count, 0);
+
+    annotate(&catalog, 1, &[("doc-a-g1-c0", CONCEPT_A, 0.9)]);
+    annotate(&catalog, 2, &[("doc-b-g1-c0", CONCEPT_B, 0.9)]);
+    let after = vocabulary_themes(&service, &VocabularyThemeConfig::default()).unwrap();
+    assert!(after.labelled);
+    assert_eq!(concept(&after, CONCEPT_A).chunk_count, 0);
+    assert_eq!(concept(&after, CONCEPT_B).chunk_count, 1);
+}
+
+#[test]
+fn vocabulary_themes_refuse_bad_input_and_cancellation() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &ALL_DOCS);
+    let service = CorpusThemeService::new(catalog, identity());
+    let bad = VocabularyThemeConfig {
+        min_confidence: 2.0,
+        ..VocabularyThemeConfig::default()
+    };
+    assert!(matches!(
+        vocabulary_themes(&service, &bad),
+        Err(CorpusThemeError::InvalidConfiguration)
+    ));
+    let cancelled = CancellationToken::new();
+    cancelled.cancel();
+    assert!(matches!(
+        service.analyze_vocabulary(
+            &scope_of(&ALL_DOCS),
+            "topics",
+            &hierarchy(),
+            &VocabularyThemeConfig::default(),
+            &cancelled
+        ),
+        Err(CorpusThemeError::Cancelled)
+    ));
 }

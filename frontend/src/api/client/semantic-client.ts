@@ -7,6 +7,7 @@ import type {
   AgentLessons,
   AgentRewindReport,
   AnalyzeCorpusThemesRequest,
+  AnalyzeVocabularyThemesRequest,
   AttachSemanticVocabularyRequest,
   CancelKnowledgeAnswerRequest,
   CancelKnowledgeSearchRequest,
@@ -124,6 +125,7 @@ import type {
   UpdateGemmaMediaRequest,
   UpdateSemanticEligibilityOverridesRequest,
   UpdateSemanticRootWorkspacesRequest,
+  VocabularyThemesResponse,
   WorkspaceId,
 } from '../../models';
 
@@ -155,6 +157,15 @@ export interface SemanticClient {
     request: AnalyzeCorpusThemesRequest,
     signal?: AbortSignal,
   ): Promise<CorpusThemesResponse>;
+
+  /**
+   * Groups the documents of a scope by the concepts of a device SKOS vocabulary: which concepts
+   * occur, how often, and in which documents. Reads the stored concept labelling.
+   */
+  analyzeVocabularyThemes(
+    request: AnalyzeVocabularyThemesRequest,
+    signal?: AbortSignal,
+  ): Promise<VocabularyThemesResponse>;
 
   /**
    * Exports the themes of a scope to a file written through the destination provider

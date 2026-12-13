@@ -14,6 +14,7 @@ import type {
   AgentLessonsDto,
   AgentRewindReportDto,
   AnalyzeCorpusThemesRequestDto,
+  AnalyzeVocabularyThemesRequestDto,
   ApplicationErrorDto,
   ApplySyncPlanRequestDto,
   ApplySyncPlanResponseDto,
@@ -374,6 +375,7 @@ import type {
   VerificationReportDto,
   VerifyChecksumFileRequestDto,
   VocabularyIdRequestDto,
+  VocabularyThemesResponseDto,
   VolumeDto,
   WorkspaceCommandDto,
   WorkspaceDto,
@@ -11890,6 +11892,61 @@ export const getCorpusThemeStatus = async (getCorpusThemeStatusRequestDto: GetCo
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(getCorpusThemeStatusRequestDto)
+  }
+);}
+
+
+
+export type analyzeVocabularyThemesResponse200 = {
+  data: VocabularyThemesResponseDto
+  status: 200
+}
+
+export type analyzeVocabularyThemesResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type analyzeVocabularyThemesResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type analyzeVocabularyThemesResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type analyzeVocabularyThemesResponse503 = {
+  data: ApplicationErrorDto
+  status: 503
+}
+
+export type analyzeVocabularyThemesResponseSuccess = (analyzeVocabularyThemesResponse200) & {
+  headers: Headers;
+};
+export type analyzeVocabularyThemesResponseError = (analyzeVocabularyThemesResponse400 | analyzeVocabularyThemesResponse403 | analyzeVocabularyThemesResponse404 | analyzeVocabularyThemesResponse503) & {
+  headers: Headers;
+};
+
+export type analyzeVocabularyThemesResponse = (analyzeVocabularyThemesResponseSuccess | analyzeVocabularyThemesResponseError)
+
+export const getAnalyzeVocabularyThemesUrl = () => {
+
+
+
+
+  return `/api/v1/semantic/themes/vocabulary`
+}
+
+export const analyzeVocabularyThemes = async (analyzeVocabularyThemesRequestDto: AnalyzeVocabularyThemesRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<analyzeVocabularyThemesResponse> => {
+
+  return fetchMutator<analyzeVocabularyThemesResponse>(getAnalyzeVocabularyThemesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(analyzeVocabularyThemesRequestDto)
   }
 );}
 

@@ -112,6 +112,35 @@ impl FileManagerService {
             .map_err(ApplicationError::from)
     }
 
+    /// Groups the authorized documents of a scope by the concepts of one device SKOS vocabulary
+    /// (task 0456). Reads the already-published concept annotations; computes no embeddings.
+    pub async fn analyze_vocabulary_themes(
+        &self,
+        access: &SemanticAccessContext,
+        request: fm_transport_dto::AnalyzeVocabularyThemesRequestDto,
+    ) -> Result<fm_transport_dto::VocabularyThemesResponseDto, ApplicationError> {
+        let (scope, titles) = self
+            .resolve_corpus_theme_scope(access, &request.scope)
+            .await?;
+        let vocabulary = self
+            .vocabularies
+            .open()
+            .and_then(|store| store.get(&request.vocabulary_id))
+            .map_err(|error| {
+                ApplicationError::from(crate::semantic_vocabulary::vocabulary_error(error))
+            })?;
+        self.corpus_themes
+            .analyze_vocabulary(
+                scope,
+                &vocabulary,
+                request.min_confidence,
+                &titles,
+                &tokio_util::sync::CancellationToken::new(),
+            )
+            .await
+            .map_err(ApplicationError::from)
+    }
+
     /// Exports the themes of a re-authorized scope to a file (task 0298).
     ///
     /// The analysis is computed on the backend for the authorized scope; nothing the caller

@@ -13,6 +13,7 @@ use crate::corpus_themes::{
     CorpusThemeConfig, CorpusThemeError, CorpusThemeService, CorpusThemeStatus, CorpusThemes,
     ThemeSources,
 };
+use crate::vocabulary_themes::{VocabularyConceptNode, VocabularyThemeConfig, VocabularyThemes};
 
 /// One corpus-theme operation.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -41,6 +42,17 @@ pub enum ThemeRequest {
         /// Maximum number of sources.
         limit: usize,
     },
+    /// Group the scope by the concepts of a user-supplied vocabulary (task 0456).
+    Concepts {
+        /// Authorized scope.
+        scope: CorpusScope,
+        /// Vocabulary whose active annotations are read.
+        vocabulary_id: String,
+        /// The vocabulary's concept hierarchy.
+        hierarchy: Vec<VocabularyConceptNode>,
+        /// Bounded analysis parameters.
+        config: VocabularyThemeConfig,
+    },
 }
 
 /// Typed outcome of a corpus-theme operation.
@@ -53,6 +65,8 @@ pub enum ThemeResponse {
     Themes(Box<CorpusThemes>),
     /// Answer to [`ThemeRequest::Sources`].
     Sources(ThemeSources),
+    /// Answer to [`ThemeRequest::Concepts`].
+    Concepts(Box<VocabularyThemes>),
     /// The operation failed in a way the host maps to a typed rejection.
     Failure(ThemeFailure),
 }
@@ -188,6 +202,23 @@ pub fn encode_response_bounded(
                 };
                 themes.map_sampled = true;
             }
+            ThemeResponse::Concepts(themes) => {
+                // Drop the longest per-concept lists first: sources, then passages.
+                let sources = themes.concepts.iter().map(|c| c.source_ids.len()).max();
+                let passages = themes.concepts.iter().map(|c| c.passages.len()).max();
+                if sources.is_some_and(|longest| longest > 0) {
+                    for concept in &mut themes.concepts {
+                        concept.source_ids.truncate(concept.source_ids.len() / 2);
+                        concept.sources_truncated = true;
+                    }
+                } else if passages.is_some_and(|longest| longest > 0) {
+                    for concept in &mut themes.concepts {
+                        concept.passages.truncate(concept.passages.len() / 2);
+                    }
+                } else {
+                    return Err(ThemeWireError::ResponseTooLarge { maximum: budget });
+                }
+            }
             _ => return Err(ThemeWireError::ResponseTooLarge { maximum: budget }),
         }
     }
@@ -226,6 +257,14 @@ impl WorkerCorpusThemeBackend for CorpusThemeService {
             } => self
                 .theme_sources(&scope, theme, &fingerprint, limit, cancellation)
                 .map(ThemeResponse::Sources),
+            ThemeRequest::Concepts {
+                scope,
+                vocabulary_id,
+                hierarchy,
+                config,
+            } => self
+                .analyze_vocabulary(&scope, &vocabulary_id, &hierarchy, &config, cancellation)
+                .map(|themes| ThemeResponse::Concepts(Box::new(themes))),
         }
     }
 }

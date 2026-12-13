@@ -2578,6 +2578,22 @@ export const pl = {
     applyFolders: 'Pokaż tematy dla tych folderów',
     selectAllFolders: 'Zaznacz wszystko',
     folderDocuments: 'Dokumentów: {count}',
+    modeClusters: 'Wykryte tematy',
+    modeVocabulary: 'Według słownika',
+    vocabularyLabel: 'Słownik',
+    vocabularyNone:
+      'Brak słownika SKOS. Zaimportuj go w Ustawienia → Biblioteka semantyczna, powiąż z zindeksowanym folderem lub plikiem i wróć tutaj.',
+    vocabularyUnlabelled:
+      'Ten słownik nie oznaczył jeszcze żadnego zindeksowanego tekstu. Powiąż go z zindeksowanym folderem lub plikiem i poczekaj na koniec indeksowania.',
+    vocabularyNoMatches: 'Żadne pojęcie słownika nie pasuje do zindeksowanego tekstu.',
+    vocabularySummary: '{matched} z {documents} dokumentów pasuje do pojęcia ({chunks} fragmentów)',
+    vocabularyFailed: 'Nie udało się obliczyć tematów słownika.',
+    conceptNoMatch: 'brak trafień',
+    conceptDocuments: '{count} dokumentów ({percent}%)',
+    conceptDetail:
+      '{documents} dokumentów, {chunks} fragmentów, najlepsze dopasowanie {confidence}%',
+    searchConcept: 'Szukaj w tym pojęciu',
+    conceptTruncated: 'Wyszukiwanie obejmuje {count} najlepiej pasujących dokumentów.',
     exportTitle: 'Eksportuj…',
     exportFormat: 'Format',
     exportFormatMarkdown: 'Markdown (.md)',

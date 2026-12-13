@@ -2587,6 +2587,23 @@ export const it = {
     applyFolders: 'Mostra i temi per queste cartelle',
     selectAllFolders: 'Seleziona tutto',
     folderDocuments: '{count} documenti',
+    modeClusters: 'Temi individuati',
+    modeVocabulary: 'Per vocabolario',
+    vocabularyLabel: 'Vocabolario',
+    vocabularyNone:
+      'Nessun vocabolario SKOS per ora. Importane uno in Impostazioni → Libreria semantica, associalo alla cartella o al file indicizzato e torna qui.',
+    vocabularyUnlabelled:
+      'Questo vocabolario non ha ancora etichettato alcun testo indicizzato. Associalo alla cartella o al file indicizzato e attendi la fine dell’indicizzazione.',
+    vocabularyNoMatches: 'Nessun concetto del vocabolario corrisponde al testo indicizzato.',
+    vocabularySummary:
+      '{matched} documenti su {documents} corrispondono a un concetto ({chunks} passaggi)',
+    vocabularyFailed: 'Impossibile calcolare i temi del vocabolario.',
+    conceptNoMatch: 'nessuna corrispondenza',
+    conceptDocuments: '{count} documenti ({percent}%)',
+    conceptDetail:
+      '{documents} documenti, {chunks} passaggi, corrispondenza migliore {confidence}%',
+    searchConcept: 'Cerca in questo concetto',
+    conceptTruncated: 'La ricerca copre i {count} documenti più rilevanti.',
     exportTitle: 'Esporta…',
     exportFormat: 'Formato',
     exportFormatMarkdown: 'Markdown (.md)',

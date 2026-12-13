@@ -20,6 +20,7 @@ import type {
   AgentLessons,
   AgentRewindReport,
   AnalyzeCorpusThemesRequest,
+  AnalyzeVocabularyThemesRequest,
   ApplySyncPlanRequest,
   ApplySyncPlanResult,
   AppUpdateCheck,
@@ -315,6 +316,7 @@ import type {
   UpdateSemanticRootWorkspacesRequest,
   UpdateStructuredViewRequest,
   VerificationReport,
+  VocabularyThemesResponse,
   Volume,
   WorkspaceCommand,
   WorkspaceId,
@@ -2751,6 +2753,13 @@ export class TauriFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<CorpusThemesResponse> {
     return invoke<CorpusThemesResponse>('analyze_corpus_themes', { request }, signal);
+  }
+
+  analyzeVocabularyThemes(
+    request: AnalyzeVocabularyThemesRequest,
+    signal?: AbortSignal,
+  ): Promise<VocabularyThemesResponse> {
+    return invoke<VocabularyThemesResponse>('analyze_vocabulary_themes', { request }, signal);
   }
 
   exportCorpusThemes(

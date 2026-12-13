@@ -1396,4 +1396,29 @@ mod tests {
             Err(VocabularyError::UnknownVocabulary(_))
         ));
     }
+    /// The shipped Dutch example for vocabulary-driven themes (task 0456) must stay importable.
+    #[test]
+    fn the_dutch_example_vocabulary_imports_with_a_consistent_hierarchy() {
+        let source = include_str!("../../../docs/examples/subversieve-themas-nl.skos.json");
+        let vocabulary = import_skos_json(source).unwrap();
+        assert_eq!(vocabulary.id.as_str(), "subversieve-themas-nl");
+        assert!(vocabulary.concepts.len() >= 30);
+        assert!(
+            vocabulary
+                .concepts
+                .values()
+                .all(|concept| concept.pref_labels.contains_key("nl")
+                    && concept.definitions.contains_key("nl")),
+            "every concept has a Dutch label and definition"
+        );
+        let tops = vocabulary
+            .concepts
+            .values()
+            .filter(|concept| concept.broader.is_empty())
+            .count();
+        assert!((6..=12).contains(&tops), "{tops} top concepts");
+        // The Dutch label is what the themes view shows.
+        let labels = preferred_labels(std::slice::from_ref(&vocabulary));
+        assert!(labels.values().any(|label| label == "Complotdenken"));
+    }
 }

@@ -1,6 +1,6 @@
 # 0455 Single-file JSONL enrolment with a chosen field mapping
 
-Status: in_progress
+Status: done
 Priority: medium
 Subsystem: backend, frontend, semantic
 Depends on: 0283
@@ -35,3 +35,12 @@ user to say which keys are the title, body, source and reference, and which extr
 
 ## Agent Notes
 - 2026-12-13 claude: created; starting.
+- 2026-12-13 claude: done. Converter `JsonlFieldMapping` (dotted paths, body list, extras, reference as
+  3rd section-path element) + `jsonl_inspect.rs` sampler; `fm-semantic-library` root stores its own
+  `JsonlRecordMapping` (+ policy validation); `semantic_library.rs` rejects a mapping on recursive
+  roots; `semantic_indexing.rs` handles a file root (synthetic one-entry page) and hashes the mapping
+  into the source fingerprint (mapping change => re-index); worker parses `jsonl_mapping` metadata.
+  Inspect endpoint `POST /api/v1/semantic/library/jsonl/inspect` (+ Tauri command, mock). Frontend
+  dialog `features/semantic/jsonl-index-dialog.ts`, action `client.indexJsonlFile` (only when themes
+  are available). Limits: 4 MiB sample, keys alphabetical, file inside an enrolled recursive folder
+  not special-cased. Not verified: a real worker/embedding run over the 585 MB file.

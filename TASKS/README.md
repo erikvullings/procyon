@@ -735,5 +735,5 @@ this block.
 
 ## 2026-12 JSONL feeds and vocabulary-driven themes
 
-- [ ] 0455 Single-file JSONL enrolment with a chosen field mapping *(backend, frontend, semantic, medium — needs 0283)*
-- [ ] 0456 Cluster the corpus by a user-supplied SKOS vocabulary *(backend, frontend, semantic, medium — needs 0284, 0187, 0455)*
+- [x] 0455 Single-file JSONL enrolment with a chosen field mapping *(backend, frontend, semantic, medium — needs 0283)*
+- [x] 0456 Cluster the corpus by a user-supplied SKOS vocabulary *(backend, frontend, semantic, medium — needs 0284, 0187, 0455)*

@@ -10931,6 +10931,73 @@
         }
       }
     },
+    "/api/v1/semantic/themes/vocabulary": {
+      "post": {
+        "operationId": "analyzeVocabularyThemes",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnalyzeVocabularyThemesRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VocabularyThemesResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/semantic/vocabularies": {
       "get": {
         "operationId": "listSemanticVocabularies",
@@ -13382,6 +13449,32 @@
           "scope": {
             "$ref": "#/components/schemas/RagScopeDto",
             "description": "Visible authorized scope; re-authorized on every request."
+          }
+        }
+      },
+      "AnalyzeVocabularyThemesRequestDto": {
+        "type": "object",
+        "description": "Groups the documents of a scope by the concepts of one SKOS vocabulary (task 0456).",
+        "required": [
+          "scope",
+          "vocabularyId"
+        ],
+        "properties": {
+          "minConfidence": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "float",
+            "description": "Annotations weaker than this (0 to 1) are ignored; defaults to 0 (every stored annotation)."
+          },
+          "scope": {
+            "$ref": "#/components/schemas/RagScopeDto",
+            "description": "Visible authorized scope; re-authorized on every request."
+          },
+          "vocabularyId": {
+            "type": "string",
+            "description": "Device vocabulary whose concept annotations are read."
           }
         }
       },
@@ -38488,6 +38581,112 @@
           }
         }
       },
+      "VocabularyConceptPassageDto": {
+        "type": "object",
+        "description": "A chunk carrying a concept, with the strength of the match.",
+        "required": [
+          "confidence",
+          "passage"
+        ],
+        "properties": {
+          "confidence": {
+            "type": "number",
+            "format": "float",
+            "description": "Match confidence in 0 to 1."
+          },
+          "passage": {
+            "$ref": "#/components/schemas/ThemePassageDto",
+            "description": "The matching chunk, with provenance to open its source."
+          }
+        }
+      },
+      "VocabularyConceptThemeDto": {
+        "type": "object",
+        "description": "What one vocabulary concept (with its narrower concepts) matched in the scope.",
+        "required": [
+          "conceptUri",
+          "label",
+          "broader",
+          "chunkCount",
+          "documentCount",
+          "ownChunkCount",
+          "ownDocumentCount",
+          "share",
+          "maxConfidence",
+          "passages",
+          "sourceIds",
+          "sourcesTruncated"
+        ],
+        "properties": {
+          "broader": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Broader concepts inside the vocabulary; empty for top concepts."
+          },
+          "chunkCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Distinct chunks carrying the concept or a narrower one.",
+            "minimum": 0
+          },
+          "conceptUri": {
+            "type": "string",
+            "description": "Stable concept identity."
+          },
+          "documentCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Distinct documents with such a chunk.",
+            "minimum": 0
+          },
+          "label": {
+            "type": "string",
+            "description": "Preferred label (Dutch first, then English, then any)."
+          },
+          "maxConfidence": {
+            "type": "number",
+            "format": "float",
+            "description": "Strongest match confidence."
+          },
+          "ownChunkCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Distinct chunks carrying exactly this concept.",
+            "minimum": 0
+          },
+          "ownDocumentCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Distinct documents with a chunk carrying exactly this concept.",
+            "minimum": 0
+          },
+          "passages": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VocabularyConceptPassageDto"
+            },
+            "description": "Best matching documents, strongest first, one chunk per document."
+          },
+          "share": {
+            "type": "number",
+            "format": "float",
+            "description": "Share of all analysed chunks."
+          },
+          "sourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Opaque sources of the strongest matching documents, for a concept-filtered search."
+          },
+          "sourcesTruncated": {
+            "type": "boolean",
+            "description": "Whether more documents matched than `sourceIds` lists."
+          }
+        }
+      },
       "VocabularyIdRequestDto": {
         "type": "object",
         "required": [
@@ -38496,6 +38695,101 @@
         "properties": {
           "vocabularyId": {
             "type": "string"
+          }
+        }
+      },
+      "VocabularyThemesDto": {
+        "type": "object",
+        "description": "Concept-driven themes of a scope.",
+        "required": [
+          "vocabularyId",
+          "vocabularyName",
+          "indexRevision",
+          "chunkCount",
+          "documentCount",
+          "matchedChunkCount",
+          "matchedDocumentCount",
+          "unmatchedChunkCount",
+          "labelled",
+          "concepts"
+        ],
+        "properties": {
+          "chunkCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Chunks analysed.",
+            "minimum": 0
+          },
+          "concepts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VocabularyConceptThemeDto"
+            },
+            "description": "Every concept of the vocabulary, matched or not, largest first."
+          },
+          "documentCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Documents analysed.",
+            "minimum": 0
+          },
+          "indexRevision": {
+            "type": "string",
+            "description": "Digest of the indexed documents and labelling these counts describe."
+          },
+          "labelled": {
+            "type": "boolean",
+            "description": "Whether the labelling phase has produced annotations for this vocabulary; when false,\nattach it to the enrolled folder or file and wait for indexing to finish."
+          },
+          "matchedChunkCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Chunks carrying at least one concept of the vocabulary.",
+            "minimum": 0
+          },
+          "matchedDocumentCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Documents with at least one such chunk.",
+            "minimum": 0
+          },
+          "unmatchedChunkCount": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Chunks carrying no concept of the vocabulary.",
+            "minimum": 0
+          },
+          "vocabularyId": {
+            "type": "string",
+            "description": "Vocabulary analysed."
+          },
+          "vocabularyName": {
+            "type": "string",
+            "description": "Vocabulary display name."
+          }
+        }
+      },
+      "VocabularyThemesResponseDto": {
+        "type": "object",
+        "description": "Concept themes of a scope, or the typed reason there are none.",
+        "required": [
+          "outcome"
+        ],
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/CorpusThemeOutcomeDto",
+            "description": "Typed outcome (`ready` or `noContent`)."
+          },
+          "themes": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VocabularyThemesDto",
+                "description": "Present only when the outcome is ready."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
