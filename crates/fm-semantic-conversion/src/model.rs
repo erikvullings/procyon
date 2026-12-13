@@ -107,6 +107,75 @@ pub struct DocumentMetadata {
     language_hint: Option<String>,
     byte_length: Option<u64>,
     jsonl_origin: Option<JsonlOrigin>,
+    jsonl_mapping: Option<JsonlFieldMapping>,
+}
+
+/// Which keys of a JSON Lines record carry which meaning.
+///
+/// Keys are field names; a dotted name (`channel.title`) reaches into a nested
+/// object, unless the record has a top-level key spelled exactly that way. When
+/// a mapping is given the converter indexes exactly these keys and never guesses
+/// from alias tables.
+#[derive(Debug, Clone, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct JsonlFieldMapping {
+    /// Key holding the record title.
+    pub title: Option<String>,
+    /// Keys whose text forms the searchable body, in order.
+    pub body: Vec<String>,
+    /// Key naming where the record came from (channel, site, author).
+    pub source: Option<String>,
+    /// Key holding a reference back to the original (URL, id).
+    pub reference: Option<String>,
+    /// Key holding the publication date (text or Unix epoch).
+    pub date: Option<String>,
+    /// Further keys kept as `key: value` lines after the body.
+    pub extra: Vec<String>,
+}
+
+impl JsonlFieldMapping {
+    /// Most keys one mapping may name.
+    pub const MAX_KEYS: usize = 64;
+    /// Longest key path accepted.
+    pub const MAX_KEY_CHARS: usize = 256;
+
+    /// Every key the mapping names.
+    pub fn keys(&self) -> impl Iterator<Item = &str> {
+        self.title
+            .iter()
+            .chain(self.source.iter())
+            .chain(self.reference.iter())
+            .chain(self.date.iter())
+            .chain(self.body.iter())
+            .chain(self.extra.iter())
+            .map(String::as_str)
+    }
+
+    /// Checks that the mapping is usable: bounded, with no blank key, and
+    /// naming at least a title or a body key.
+    ///
+    /// # Errors
+    ///
+    /// Returns a description of the first problem found.
+    pub fn validate(&self) -> Result<(), String> {
+        if self.title.is_none() && self.body.is_empty() {
+            return Err("a mapping needs a title key or at least one body key".to_owned());
+        }
+        let mut count = 0_usize;
+        for key in self.keys() {
+            count += 1;
+            if key.trim().is_empty() {
+                return Err("a mapped key is blank".to_owned());
+            }
+            if key.chars().count() > Self::MAX_KEY_CHARS {
+                return Err("a mapped key is too long".to_owned());
+            }
+        }
+        if count > Self::MAX_KEYS {
+            return Err("a mapping names too many keys".to_owned());
+        }
+        Ok(())
+    }
 }
 
 /// Where a JSON Lines window starts inside its complete source.
@@ -131,6 +200,19 @@ impl JsonlOrigin {
 }
 
 impl DocumentMetadata {
+    /// Sets how the keys of a JSON Lines record are read.
+    #[must_use]
+    pub fn with_jsonl_mapping(mut self, mapping: JsonlFieldMapping) -> Self {
+        self.jsonl_mapping = Some(mapping);
+        self
+    }
+
+    /// The configured JSON Lines key mapping, if any.
+    #[must_use]
+    pub fn jsonl_mapping(&self) -> Option<&JsonlFieldMapping> {
+        self.jsonl_mapping.as_ref()
+    }
+
     /// Metadata with no hints at all; the format is then decided by sniffing.
     #[must_use]
     pub fn unknown() -> Self {

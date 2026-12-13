@@ -26,8 +26,8 @@ use serde_json::{Map, Value};
 use crate::budget::{BudgetKind, Stop};
 use crate::builder::{DocumentBuilder, UnitDraft};
 use crate::model::{
-    ConversionWarning, JsonlOrigin, Omission, Provenance, SkippedRecordReason, TopLevelBoundary,
-    UnitKind,
+    ConversionWarning, JsonlFieldMapping, JsonlOrigin, Omission, Provenance, SkippedRecordReason,
+    TopLevelBoundary, UnitKind,
 };
 use crate::text::sanitize;
 
@@ -253,6 +253,7 @@ struct Record {
     title: Option<String>,
     channel: Option<String>,
     date: Option<String>,
+    reference: Option<String>,
     body: Vec<String>,
     omitted_blobs: u64,
 }
@@ -263,6 +264,7 @@ impl Record {
             title,
             channel,
             date,
+            reference,
             mut body,
             ..
         } = self;
@@ -279,6 +281,7 @@ impl Record {
         let section_path = title
             .into_iter()
             .chain((!metadata.is_empty()).then_some(metadata))
+            .chain(reference)
             .collect();
         Some(UnitDraft {
             kind: UnitKind::Paragraph,
@@ -483,10 +486,101 @@ fn extract_record(object: &Map<String, Value>, constants: &mut ConstantFilter) -
     record
 }
 
+/// Longest value of an extra key kept in the body.
+const MAX_EXTRA_VALUE_CHARS: usize = 512;
+
+/// Follows a key to its value: a top-level key spelled exactly as given wins,
+/// otherwise dots descend through nested objects.
+fn resolve<'a>(object: &'a Map<String, Value>, key: &str) -> Option<&'a Value> {
+    if let Some(value) = object.get(key) {
+        return (!value.is_null()).then_some(value);
+    }
+    let mut parts = key.split('.');
+    let mut current = object.get(parts.next()?)?;
+    for part in parts {
+        current = current.as_object()?.get(part)?;
+    }
+    (!current.is_null()).then_some(current)
+}
+
+/// Text of a string, number, boolean or an array of those.
+fn flat_text(value: &Value) -> Option<String> {
+    match value {
+        Value::String(text) => Some(text.clone()),
+        Value::Number(number) => Some(number.to_string()),
+        Value::Bool(flag) => Some(flag.to_string()),
+        Value::Array(items) => {
+            let parts = items.iter().filter_map(flat_text).collect::<Vec<_>>();
+            (!parts.is_empty()).then(|| parts.join(", "))
+        }
+        _ => None,
+    }
+}
+
+/// Reads a record through an explicit mapping; unmapped keys are ignored.
+fn extract_mapped(object: &Map<String, Value>, mapping: &JsonlFieldMapping) -> Record {
+    let mut record = Record::default();
+    let metadata = |key: &Option<String>, as_date: bool, record: &mut Record| {
+        let value = resolve(object, key.as_deref()?)?;
+        let raw = scalar(value, as_date)?;
+        if is_opaque_blob(&raw) {
+            record.omitted_blobs += 1;
+            return None;
+        }
+        clean(&raw, MAX_METADATA_CHARS)
+    };
+    record.title = metadata(&mapping.title, false, &mut record);
+    record.channel = metadata(&mapping.source, false, &mut record);
+    record.date = metadata(&mapping.date, true, &mut record);
+    record.reference = metadata(&mapping.reference, false, &mut record);
+
+    for key in &mapping.body {
+        let Some(value) = resolve(object, key) else {
+            continue;
+        };
+        let raw = match value {
+            Value::String(text) => Some(text.clone()),
+            Value::Array(items) => {
+                let parts = items.iter().filter_map(Value::as_str).collect::<Vec<_>>();
+                (!parts.is_empty()).then(|| parts.join("\n"))
+            }
+            _ => None,
+        };
+        let Some(raw) = raw else { continue };
+        if is_opaque_blob(&raw) {
+            record.omitted_blobs += 1;
+            continue;
+        }
+        let sanitized = sanitize(&raw, 0).text;
+        let trimmed = sanitized.trim();
+        if !trimmed.is_empty() {
+            record.body.push(trimmed.to_owned());
+        }
+    }
+
+    let extras = mapping
+        .extra
+        .iter()
+        .filter_map(|key| {
+            let raw = flat_text(resolve(object, key)?)?;
+            if is_opaque_blob(&raw) {
+                record.omitted_blobs += 1;
+                return None;
+            }
+            Some(format!("{key}: {}", clean(&raw, MAX_EXTRA_VALUE_CHARS)?))
+        })
+        .collect::<Vec<_>>();
+    if !extras.is_empty() {
+        record.body.push(extras.join("\n"));
+    }
+    record
+}
+
 /// Parses one line. `Ok(None)` is a blank line.
 fn parse_line(
     content: &[u8],
     constants: &mut ConstantFilter,
+    mapping: Option<&JsonlFieldMapping>,
 ) -> Result<Option<Record>, SkippedRecordReason> {
     let Ok(text) = std::str::from_utf8(content) else {
         return Err(SkippedRecordReason::InvalidUtf8);
@@ -495,7 +589,10 @@ fn parse_line(
         return Ok(None);
     }
     match serde_json::from_str::<Value>(text) {
-        Ok(Value::Object(object)) => Ok(Some(extract_record(&object, constants))),
+        Ok(Value::Object(object)) => Ok(Some(match mapping {
+            Some(mapping) => extract_mapped(&object, mapping),
+            None => extract_record(&object, constants),
+        })),
         Ok(_) => Err(SkippedRecordReason::NotAnObject),
         Err(_) => Err(SkippedRecordReason::InvalidJson),
     }
@@ -524,6 +621,7 @@ pub(crate) fn convert(
     reader: &mut dyn Read,
     window_bytes: usize,
     origin: JsonlOrigin,
+    mapping: Option<&JsonlFieldMapping>,
 ) -> Result<JsonlStats, JsonlError> {
     let mut lines = LineReader::new(reader, window_bytes, MAX_LINE_BYTES, origin);
     let mut buffer = Vec::new();
@@ -557,7 +655,7 @@ pub(crate) fn convert(
         let skip = if line.overlong || buffer == OVERLONG_LINE_PLACEHOLDER {
             Some(SkippedRecordReason::LineTooLong)
         } else {
-            match parse_line(&buffer, &mut constants) {
+            match parse_line(&buffer, &mut constants, mapping) {
                 Ok(None) => None,
                 Ok(Some(record)) => {
                     omitted_blobs += record.omitted_blobs;
@@ -629,6 +727,17 @@ mod tests {
         cancellation: &Cancellation,
         clock: &ManualClock,
     ) -> Result<Outcome, JsonlError> {
+        run_mapped(source, window_bytes, budgets, cancellation, clock, None)
+    }
+
+    fn run_mapped(
+        source: &[u8],
+        window_bytes: usize,
+        budgets: &ConversionBudgets,
+        cancellation: &Cancellation,
+        clock: &ManualClock,
+        mapping: Option<&JsonlFieldMapping>,
+    ) -> Result<Outcome, JsonlError> {
         let mut tracker = BudgetTracker::new(budgets, cancellation, clock);
         let mut builder = DocumentBuilder::new(
             ComponentVersion::new("baseline", 1),
@@ -636,7 +745,13 @@ mod tests {
             &mut tracker,
         );
         let mut reader = Cursor::new(source.to_vec());
-        let stats = convert(&mut builder, &mut reader, window_bytes, JsonlOrigin::START)?;
+        let stats = convert(
+            &mut builder,
+            &mut reader,
+            window_bytes,
+            JsonlOrigin::START,
+            mapping,
+        )?;
         Ok(Outcome {
             document: builder.finish(),
             stats,
@@ -652,6 +767,94 @@ mod tests {
             &ManualClock::new(),
         )
         .expect("conversion")
+    }
+
+    fn convert_mapped(source: &str, mapping: &JsonlFieldMapping) -> Outcome {
+        run_mapped(
+            source.as_bytes(),
+            WINDOW_BYTES,
+            &ConversionBudgets::default(),
+            &Cancellation::none(),
+            &ManualClock::new(),
+            Some(mapping),
+        )
+        .expect("conversion")
+    }
+
+    fn video_mapping() -> JsonlFieldMapping {
+        JsonlFieldMapping {
+            title: Some("title".to_owned()),
+            body: vec!["text".to_owned()],
+            source: Some("channel.title".to_owned()),
+            reference: Some("url".to_owned()),
+            date: Some("pub_date".to_owned()),
+            extra: vec!["viewsCount".to_owned(), "tags".to_owned()],
+        }
+    }
+
+    #[test]
+    fn a_mapping_reads_exactly_the_named_keys_including_nested_ones() {
+        let outcome = convert_mapped(
+            r#"{"title":"Sermon","text":"Body words.","summary":"IGNORED","channel":{"title":"Radio X"},"url":"https://y.example/1","pub_date":1700000000,"viewsCount":12,"tags":["a","b"],"other":"dropped"}"#,
+            &video_mapping(),
+        );
+        let unit = &outcome.document.units()[0];
+        assert_eq!(
+            unit.section_path,
+            ["Sermon", "Radio X \u{b7} 2023-11-14", "https://y.example/1"]
+        );
+        assert_eq!(unit.text, "Body words.\n\nviewsCount: 12\ntags: a, b");
+        assert!(!unit.text.contains("IGNORED") && !unit.text.contains("dropped"));
+        assert_eq!(
+            unit.provenance,
+            Provenance::JsonlRecord {
+                line: 1,
+                byte_offset: 0
+            }
+        );
+    }
+
+    #[test]
+    fn a_literal_dotted_key_wins_over_nesting_and_missing_keys_are_skipped() {
+        let mapping = JsonlFieldMapping {
+            body: vec![
+                "a.b".to_owned(),
+                "missing".to_owned(),
+                "n.deep.text".to_owned(),
+            ],
+            ..JsonlFieldMapping::default()
+        };
+        let outcome = convert_mapped(
+            r#"{"a.b":"literal","a":{"b":"nested"},"n":{"deep":{"text":"deep text"}}}"#,
+            &mapping,
+        );
+        assert_eq!(outcome.document.units()[0].text, "literal\n\ndeep text");
+    }
+
+    #[test]
+    fn a_record_with_only_unmapped_keys_is_skipped_with_a_typed_warning() {
+        let outcome = convert_mapped("{\"other\":\"x\"}\n{\"text\":\"kept\"}\n", &video_mapping());
+        assert_eq!(outcome.document.units().len(), 1);
+        assert_eq!(outcome.stats.skipped, 1);
+    }
+
+    #[test]
+    fn mapping_validation_demands_a_title_or_body_and_bounds_keys() {
+        assert!(JsonlFieldMapping::default().validate().is_err());
+        assert!(video_mapping().validate().is_ok());
+        let blank = JsonlFieldMapping {
+            body: vec![" ".to_owned()],
+            ..JsonlFieldMapping::default()
+        };
+        assert!(blank.validate().is_err());
+        let many = JsonlFieldMapping {
+            body: vec!["x".to_owned()],
+            extra: (0..JsonlFieldMapping::MAX_KEYS)
+                .map(|n| format!("k{n}"))
+                .collect(),
+            ..JsonlFieldMapping::default()
+        };
+        assert!(many.validate().is_err());
     }
 
     fn lines_of(source: &[u8], window_bytes: usize) -> Vec<(u64, u64, bool, Vec<u8>)> {
@@ -1085,7 +1288,7 @@ mod tests {
             data: Cursor::new(b"{\"text\":\"a\"}\n{\"text\":\"b\"}\n{\"text\":\"c\"}\n".to_vec()),
             clock: &clock,
         };
-        convert(&mut builder, &mut reader, 13, JsonlOrigin::START).expect("conversion");
+        convert(&mut builder, &mut reader, 13, JsonlOrigin::START, None).expect("conversion");
         let document = builder.finish();
         assert!(document.is_partial());
         assert!(document.omissions().iter().any(

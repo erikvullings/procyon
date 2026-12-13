@@ -185,6 +185,8 @@ pub struct JsonlWindowSet {
     pub line: u64,
     /// 0-based source byte offset of the window's first line.
     pub byte_offset: u64,
+    /// How the record keys are read, when the root was enrolled with a choice.
+    pub mapping: Option<fm_semantic_conversion::JsonlFieldMapping>,
 }
 
 impl JsonlWindowSet {
@@ -481,12 +483,24 @@ fn parse_jsonl_window(
     {
         return Err("ingestion metadata describes an inconsistent JSON Lines window".into());
     }
+    let mapping = match metadata.get("jsonl_mapping") {
+        None => None,
+        Some(raw) => {
+            let mapping = serde_json::from_str::<fm_semantic_conversion::JsonlFieldMapping>(raw)
+                .map_err(|_| "ingestion metadata `jsonl_mapping` is not a valid mapping")?;
+            mapping.validate().map_err(|detail| {
+                format!("ingestion metadata `jsonl_mapping` is invalid: {detail}")
+            })?;
+            Some(mapping)
+        }
+    };
     Ok(Some(JsonlWindowSet {
         set_id: set_id.clone(),
         index,
         count,
         line,
         byte_offset,
+        mapping,
     }))
 }
 
@@ -890,6 +904,9 @@ impl IngestionCoordinator {
             .with_byte_length(document.bytes.len() as u64);
         if let Some(window) = &document.jsonl_window {
             metadata = metadata.with_jsonl_origin(window.line, window.byte_offset);
+            if let Some(mapping) = &window.mapping {
+                metadata = metadata.with_jsonl_mapping(mapping.clone());
+            }
         }
         let context = ConversionContext::new()
             .with_budgets(self.conversion_budgets.clone())
@@ -3880,6 +3897,7 @@ mod tests {
                 count,
                 line: window.line,
                 byte_offset: window.byte_offset,
+                mapping: None,
             });
             fixture
                 .coordinator
@@ -3998,6 +4016,25 @@ mod tests {
             parse_jsonl_window(&metadata(&[]), "text/plain", "occ").expect("none"),
             None
         );
+        let mut mapped = good.clone();
+        mapped.insert(
+            "jsonl_mapping".to_owned(),
+            r#"{"title":"title","body":["text"]}"#.to_owned(),
+        );
+        let parsed = parse_jsonl_window(&mapped, "application/x-ndjson", "occ#w1")
+            .expect("valid")
+            .expect("window");
+        assert_eq!(
+            parsed.mapping.expect("mapping").body,
+            vec!["text".to_owned()]
+        );
+        for bad in [r#"{"body":[]}"#, r#"{"nope":1}"#, "not json"] {
+            mapped.insert("jsonl_mapping".to_owned(), bad.to_owned());
+            assert!(
+                parse_jsonl_window(&mapped, "application/x-ndjson", "occ#w1").is_err(),
+                "{bad}"
+            );
+        }
     }
 
     #[test]

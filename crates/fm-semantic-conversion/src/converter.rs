@@ -326,6 +326,7 @@ impl BaselineConverter {
             reader,
             jsonl::WINDOW_BYTES,
             metadata.jsonl_origin().unwrap_or(JsonlOrigin::START),
+            metadata.jsonl_mapping(),
         ) {
             Ok(stats) => stats,
             Err(jsonl::JsonlError::Read(error)) => return Err(ConversionError::Read(error)),
