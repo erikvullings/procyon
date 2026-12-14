@@ -2078,6 +2078,9 @@ export const pl = {
       'Dodawany jest tylko ten plik, nie jego folder. Każdy wiersz jest indeksowany jako osobny dokument. Tekst jest przetwarzany na tym urządzeniu.',
     reading: 'Odczyt pierwszych rekordów…',
     sampled: 'Na podstawie pierwszych {count} rekordów pliku.',
+    chunkingNote:
+      'Klucze treści są dzielone na fragmenty po około 400 tokenów; długi tekst jest cięty na granicach akapitów i zdań, z niewielkim nakładaniem tylko wtedy, gdy trzeba podzielić jeden akapit. Tytuł, źródło, odnośnik i data są dołączane do każdego fragmentu jako kontekst. Klucze ustawione na „{none}” nie są indeksowane.',
+    indexedSummary: 'Zostanie zindeksowanych {count} z {total} kluczy.',
     columnKey: 'Klucz',
     columnExample: 'Przykład',
     columnUse: 'Użyj jako',

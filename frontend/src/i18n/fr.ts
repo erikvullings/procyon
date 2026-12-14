@@ -2099,6 +2099,9 @@ export const fr = {
       'Seul ce fichier est ajouté, pas son dossier. Chaque ligne est indexée comme un document distinct. Le texte est traité sur cet appareil.',
     reading: 'Lecture des premiers enregistrements…',
     sampled: 'D’après les {count} premiers enregistrements du fichier.',
+    chunkingNote:
+      'Les clés de corps sont découpées en passages d’environ 400 jetons ; un long texte est coupé aux limites de paragraphes et de phrases, avec un léger chevauchement seulement quand un paragraphe doit être scindé. Le titre, la source, la référence et la date sont joints à chaque passage comme contexte. Les clés réglées sur « {none} » ne sont pas indexées.',
+    indexedSummary: '{count} clés sur {total} seront indexées.',
     columnKey: 'Clé',
     columnExample: 'Exemple',
     columnUse: 'Utiliser comme',

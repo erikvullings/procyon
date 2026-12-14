@@ -2514,6 +2514,9 @@ export const nl = {
       'Alleen dit bestand wordt toegevoegd, niet de map. Elke regel wordt als apart document geïndexeerd. Tekst wordt op dit apparaat verwerkt.',
     reading: 'De eerste records worden gelezen…',
     sampled: 'Gebaseerd op de eerste {count} records van het bestand.',
+    chunkingNote:
+      'Body-sleutels worden verdeeld in passages van ongeveer 400 tokens; een lange tekst wordt bij alinea- en zinsgrenzen geknipt, met alleen een kleine overlap als één alinea gesplitst moet worden. Titel, bron, verwijzing en datum worden als context aan elke passage gekoppeld. Sleutels met “{none}” worden niet geïndexeerd.',
+    indexedSummary: '{count} van {total} sleutels worden geïndexeerd.',
     columnKey: 'Sleutel',
     columnExample: 'Voorbeeld',
     columnUse: 'Gebruiken als',

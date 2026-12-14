@@ -2089,6 +2089,9 @@ export const pt = {
       'Apenas este ficheiro é adicionado, não a respetiva pasta. Cada linha é indexada como um documento separado. O texto é processado neste dispositivo.',
     reading: 'A ler os primeiros registos…',
     sampled: 'Com base nos primeiros {count} registos do ficheiro.',
+    chunkingNote:
+      'As chaves do corpo são divididas em passagens de cerca de 400 tokens; um texto longo é cortado em limites de parágrafo e frase, com uma pequena sobreposição apenas quando um parágrafo tem de ser dividido. O título, a fonte, a referência e a data são juntos a cada passagem como contexto. As chaves em «{none}» não são indexadas.',
+    indexedSummary: 'Serão indexadas {count} de {total} chaves.',
     columnKey: 'Chave',
     columnExample: 'Exemplo',
     columnUse: 'Utilizar como',

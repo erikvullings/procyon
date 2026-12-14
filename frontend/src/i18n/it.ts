@@ -2087,6 +2087,9 @@ export const it = {
       'Viene aggiunto solo questo file, non la sua cartella. Ogni riga è indicizzata come documento separato. Il testo è elaborato su questo dispositivo.',
     reading: 'Lettura dei primi record…',
     sampled: 'In base ai primi {count} record del file.',
+    chunkingNote:
+      'Le chiavi del corpo vengono divise in passaggi di circa 400 token; un testo lungo è tagliato ai confini di paragrafo e frase, con una piccola sovrapposizione solo quando un paragrafo va spezzato. Titolo, fonte, riferimento e data sono allegati a ogni passaggio come contesto. Le chiavi impostate su «{none}» non vengono indicizzate.',
+    indexedSummary: 'Verranno indicizzate {count} chiavi su {total}.',
     columnKey: 'Chiave',
     columnExample: 'Esempio',
     columnUse: 'Usa come',

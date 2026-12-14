@@ -123,7 +123,7 @@ export const JsonlIndexDialog: FactoryComponent<JsonlIndexDialogAttrs> = () => {
       }
       return m(LazyModalPanel, {
         title: t('jsonlIndex', 'title'),
-        className: 'fm-dense-modal fm-jsonl-index-modal',
+        className: 'fm-jsonl-index-modal',
         isOpen: true,
         closeOnEsc: true,
         onToggle: (open: boolean) => {
@@ -132,10 +132,22 @@ export const JsonlIndexDialog: FactoryComponent<JsonlIndexDialogAttrs> = () => {
         description: m('.fm-jsonl-index', [
           m('p.fm-semantic-library-location', request.name),
           m('p', t('jsonlIndex', 'explanation')),
+          m(
+            'p.fm-jsonl-index-note',
+            t('jsonlIndex', 'chunkingNote', { none: t('jsonlIndex', 'roleNone') }),
+          ),
           loading ? m('p', { role: 'status' }, t('jsonlIndex', 'reading')) : undefined,
           inspection === undefined || inspection.keys.length === 0
             ? undefined
             : [
+                m(
+                  'p.fm-jsonl-index-summary',
+                  { role: 'status' },
+                  t('jsonlIndex', 'indexedSummary', {
+                    count: [...roles.values()].filter((role) => role !== 'none').length,
+                    total: inspection.keys.length,
+                  }),
+                ),
                 m(
                   'p.fm-jsonl-index-sampled',
                   t('jsonlIndex', 'sampled', { count: inspection.recordsSampled }),

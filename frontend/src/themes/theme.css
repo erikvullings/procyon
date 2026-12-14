@@ -7938,3 +7938,54 @@ button.fm-activity-count {
     grid-template-columns: 1fr;
   }
 }
+
+/* "Add to semantic index" for a JSONL file (task 0455): wide enough to read the key table.
+   ModalPanel sets its size inline, so this overrides it, as the results dialogs do. */
+/* biome-ignore-start lint/complexity/noImportantStyles: overrides ModalPanel's inline styles */
+.modal.fm-jsonl-index-modal {
+  --mm-modal-width: min(70rem, 90vw);
+  --mm-modal-max-width: min(70rem, 90vw);
+  width: min(70rem, 90vw) !important;
+  max-width: min(70rem, 90vw) !important;
+  max-height: 90vh !important;
+}
+/* biome-ignore-end lint/complexity/noImportantStyles: overrides ModalPanel's inline styles */
+
+.fm-jsonl-index-note,
+.fm-jsonl-index-sampled {
+  color: var(--fm-text-muted);
+}
+
+.fm-jsonl-index-keys {
+  max-height: 55vh;
+  overflow: auto;
+}
+
+.fm-jsonl-index-keys table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.fm-jsonl-index-keys th,
+.fm-jsonl-index-keys td {
+  padding: 0.25rem 0.5rem;
+  text-align: start;
+  vertical-align: middle;
+}
+
+.fm-jsonl-index-keys th {
+  position: sticky;
+  top: 0;
+  background: var(--fm-surface);
+}
+
+.fm-jsonl-index-sample {
+  max-width: 28rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.fm-jsonl-index-keys select {
+  min-width: 9rem;
+}

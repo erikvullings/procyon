@@ -2088,6 +2088,9 @@ export const es = {
       'Solo se añade este archivo, no su carpeta. Cada línea se indexa como un documento independiente. El texto se procesa en este dispositivo.',
     reading: 'Leyendo los primeros registros…',
     sampled: 'Basado en los primeros {count} registros del archivo.',
+    chunkingNote:
+      'Las claves del cuerpo se dividen en pasajes de unos 400 tokens; un texto largo se corta en límites de párrafo y frase, con un pequeño solapamiento solo cuando hay que partir un párrafo. El título, la fuente, la referencia y la fecha se añaden a cada pasaje como contexto. Las claves en «{none}» no se indexan.',
+    indexedSummary: 'Se indexarán {count} de {total} claves.',
     columnKey: 'Clave',
     columnExample: 'Ejemplo',
     columnUse: 'Usar como',

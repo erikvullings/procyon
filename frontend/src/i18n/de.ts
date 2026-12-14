@@ -2111,6 +2111,9 @@ export const de = {
       'Nur diese Datei wird hinzugefügt, nicht ihr Ordner. Jede Zeile wird als eigenes Dokument indiziert. Text wird auf diesem Gerät verarbeitet.',
     reading: 'Die ersten Datensätze werden gelesen…',
     sampled: 'Basiert auf den ersten {count} Datensätzen der Datei.',
+    chunkingNote:
+      'Body-Schlüssel werden in Passagen von etwa 400 Tokens geteilt; lange Texte werden an Absatz- und Satzgrenzen getrennt, mit kleiner Überlappung nur, wenn ein Absatz geteilt werden muss. Titel, Quelle, Verweis und Datum hängen als Kontext an jeder Passage. Schlüssel mit „{none}“ werden nicht indiziert.',
+    indexedSummary: '{count} von {total} Schlüsseln werden indiziert.',
     columnKey: 'Schlüssel',
     columnExample: 'Beispiel',
     columnUse: 'Verwenden als',

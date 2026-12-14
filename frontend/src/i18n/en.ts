@@ -2468,6 +2468,9 @@ export const en = {
       'Only this file is added, not its folder. Every line is indexed as a separate document. Text is processed on this device.',
     reading: 'Reading the first records…',
     sampled: 'Based on the first {count} records of the file.',
+    chunkingNote:
+      'Body keys are split into passages of about 400 tokens; a long text is cut at paragraph and sentence boundaries, with a small overlap only when one paragraph must be split. Title, source, reference and date are attached to every passage as context. Keys set to “{none}” are not indexed.',
+    indexedSummary: '{count} of {total} keys will be indexed.',
     columnKey: 'Key',
     columnExample: 'Example',
     columnUse: 'Use as',
