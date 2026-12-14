@@ -2039,8 +2039,8 @@ impl SemanticCatalog {
         Ok(())
     }
 
-    /// The complete, source-complete generation of a document that was published with exactly
-    /// `signature`, with its record count: such a document needs no new ingestion.
+    /// The complete generation of a document that was published with exactly `signature`
+    /// (only recorded for generations that need no retry), with its record count: such a document needs no new ingestion.
     ///
     /// # Errors
     ///
@@ -2060,7 +2060,7 @@ impl SemanticCatalog {
                  JOIN occurrences o
                    ON o.document_id = g.document_id AND o.generation = g.generation
                  WHERE g.tenant_id = ?1 AND g.library_id = ?2 AND g.document_id = ?3
-                   AND g.state = 'complete' AND g.source_complete = 1
+                   AND g.state = 'complete'
                    AND g.ingest_signature = ?5 AND o.occurrence_id = ?4",
                 params![tenant_id, library_id, document_id, occurrence_id, signature],
                 |row| row.get::<_, i64>(0),

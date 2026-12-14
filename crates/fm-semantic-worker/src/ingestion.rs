@@ -882,22 +882,6 @@ impl IngestionCoordinator {
         let content_hash = sha256_hex(&document.bytes);
         self.check_cancelled(document, attempts, cancellation)?;
 
-        if is_media_type(&document.media_type) {
-            return self.ingest_media(document, attempts, content_hash, cancellation);
-        }
-        if (document.pdf_images_consented
-            && (document.media_type != "application/pdf"
-                || self.embedder.identity().model_id != "google-embeddinggemma-2"))
-            || (pdf_image_page_budget.is_some()
-                && (!document.pdf_images_consented || document.media_type != "application/pdf"))
-        {
-            return Err(self.fail(
-                document,
-                attempts,
-                "PDF images require an authorized Gemma image-enabled library".into(),
-            ));
-        }
-
         // A document published before with exactly the same source, identity and pipeline needs
         // no conversion, embedding or new generation.
         let signature = self.ingest_signature(document, &content_hash);
@@ -922,6 +906,22 @@ impl IngestionCoordinator {
                 embedded: 0,
                 reused: chunks,
             });
+        }
+
+        if is_media_type(&document.media_type) {
+            return self.ingest_media(document, attempts, content_hash, &signature, cancellation);
+        }
+        if (document.pdf_images_consented
+            && (document.media_type != "application/pdf"
+                || self.embedder.identity().model_id != "google-embeddinggemma-2"))
+            || (pdf_image_page_budget.is_some()
+                && (!document.pdf_images_consented || document.media_type != "application/pdf"))
+        {
+            return Err(self.fail(
+                document,
+                attempts,
+                "PDF images require an authorized Gemma image-enabled library".into(),
+            ));
         }
 
         self.transition(document, IngestionStage::Converting, attempts, None, 0, 1)?;
@@ -1365,14 +1365,15 @@ impl IngestionCoordinator {
             0,
             derived_records.len() as u64,
         )?;
+        let source_complete = !converted.is_partial()
+            && excluded_chunks == 0
+            && converted.visual_omissions().is_empty();
         self.catalog.stage_generation(&StagedGeneration {
             tenant_id: document.tenant_id.clone(),
             library_id: document.library_id.clone(),
             document_id: document.document_id.clone(),
             content_hash,
-            source_complete: !converted.is_partial()
-                && excluded_chunks == 0
-                && converted.visual_omissions().is_empty(),
+            source_complete,
             pdf_image_skipped_pages: Some(
                 u32::try_from(image_pages_skipped.len())
                     .map_err(|_| IngestionError::InvalidImageCoverage)?,
@@ -1399,13 +1400,17 @@ impl IngestionCoordinator {
             &document.document_id,
             generation,
         )?;
-        self.catalog.record_ingest_signature(
-            &document.tenant_id,
-            &document.library_id,
-            &document.document_id,
-            generation,
-            &signature,
-        )?;
+        // Only a document that kept all its source text is recognised as unchanged later;
+        // the others (partial, with omissions) are ingested again each time, as before.
+        if source_complete && omission_detail.is_none() {
+            self.catalog.record_ingest_signature(
+                &document.tenant_id,
+                &document.library_id,
+                &document.document_id,
+                generation,
+                &signature,
+            )?;
+        }
         if let Some(window) = &document.jsonl_window {
             self.prune_stale_jsonl_windows(window)?;
         }
@@ -1494,6 +1499,7 @@ impl IngestionCoordinator {
         document: &IngestionDocument,
         attempts: u32,
         content_hash: String,
+        signature: &str,
         cancellation: &CancellationToken,
     ) -> Result<IngestionReceipt, IngestionError> {
         self.transition(document, IngestionStage::Embedding, attempts, None, 0, 1)?;
@@ -1613,6 +1619,13 @@ impl IngestionCoordinator {
             &document.library_id,
             &document.document_id,
             generation,
+        )?;
+        self.catalog.record_ingest_signature(
+            &document.tenant_id,
+            &document.library_id,
+            &document.document_id,
+            generation,
+            signature,
         )?;
         match self.catalog.reclaim_superseded() {
             Ok(reclaimed) => self
@@ -2300,6 +2313,10 @@ mod tests {
             .ingest(&document, &CancellationToken::new())
             .unwrap();
         assert_eq!(repeated.reused, 1);
+        assert_eq!(
+            repeated.generation, receipt.generation,
+            "an unchanged photo or clip is not published again"
+        );
         assert_eq!(calls.load(std::sync::atomic::Ordering::Relaxed), 1);
     }
 
