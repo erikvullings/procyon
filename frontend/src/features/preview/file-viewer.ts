@@ -202,6 +202,30 @@ interface MarkdownPreviewAttrs {
   readonly highlightLength: number | undefined;
 }
 
+/** Select-all inside a focused piece of viewed content selects just that content (not the
+ * directory's entries); copy stays with the browser so the selected text reaches the clipboard. */
+function selectContentOnShortcut(event: KeyboardEvent): void {
+  if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+  const key = event.key.toLowerCase();
+  if (key === 'a') {
+    event.preventDefault();
+    event.stopPropagation();
+    const range = document.createRange();
+    range.selectNodeContents(event.currentTarget as HTMLElement);
+    const selection = document.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(range);
+  } else if (key === 'c') {
+    event.stopPropagation();
+  }
+}
+
+/** Attributes that make a piece of viewed content focusable, mouse-selectable and Cmd/Ctrl+A-able. */
+const selectableContent = {
+  tabindex: 0,
+  onkeydown: selectContentOnShortcut,
+} as const;
+
 const MarkdownPreview: FactoryComponent<MarkdownPreviewAttrs> = () => {
   let lastKey: string | undefined;
   function render(vnode: m.VnodeDOM<MarkdownPreviewAttrs>): void {
@@ -225,21 +249,7 @@ const MarkdownPreview: FactoryComponent<MarkdownPreviewAttrs> = () => {
         tabindex: 0,
         onclick: (event: MouseEvent) =>
           markdownLinkClickHandler(vnode.attrs.links, vnode.attrs.onExternalLink)(event),
-        onkeydown: (event: KeyboardEvent) => {
-          if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
-          const key = event.key.toLowerCase();
-          if (key === 'a') {
-            event.preventDefault();
-            event.stopPropagation();
-            const range = document.createRange();
-            range.selectNodeContents(event.currentTarget as HTMLElement);
-            const selection = document.getSelection();
-            selection?.removeAllRanges();
-            selection?.addRange(range);
-          } else if (key === 'c') {
-            event.stopPropagation();
-          }
-        },
+        onkeydown: selectContentOnShortcut,
       }),
   };
 };
@@ -732,7 +742,11 @@ function renderHexBody(
   const paginated = !content.atStart || !content.atEnd;
   const totalBytes = Math.max(state.entry.size ?? content.windowEnd, content.windowEnd);
   return m('.fm-file-viewer-body.fm-file-viewer-body-hex', {}, [
-    m('pre.fm-file-viewer-hex', formatHexDump(content.bytes, content.windowOffset)),
+    m(
+      'pre.fm-file-viewer-hex',
+      selectableContent,
+      formatHexDump(content.bytes, content.windowOffset),
+    ),
     content.loadingMore ? m('.fm-file-viewer-loading-more', t('viewer', 'loadingMore')) : undefined,
     paginated
       ? m(
@@ -759,7 +773,7 @@ function renderPluginPreviewBody(state: Extract<FileViewerState, { status: 'read
       : undefined,
     content.format === 'html'
       ? m('.fm-file-viewer-plugin-preview-html', m.trust(content.body))
-      : m('pre.fm-file-viewer-plugin-preview-text', content.body),
+      : m('pre.fm-file-viewer-plugin-preview-text', selectableContent, content.body),
   ]);
 }
 
@@ -1097,7 +1111,7 @@ function renderStructuredJson(state: Extract<FileViewerState, { status: 'ready' 
   // Paging is in the breadcrumb bar (see `pagedContentInfo`), like text and PDF pages.
   return m('.fm-structured-json', [
     content.warning === undefined ? undefined : m('.fm-structured-warning', content.warning),
-    m('pre.fm-structured-json-source.fm-structured-json-source-wrap', parts),
+    m('pre.fm-structured-json-source.fm-structured-json-source-wrap', selectableContent, parts),
   ]);
 }
 

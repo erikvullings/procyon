@@ -29,6 +29,7 @@ import {
   SAVE_SNAPSHOT_ACTION_ID,
 } from '../features/player/player-actions';
 import { JSONL_INDEX_ACTION_ID } from '../features/semantic/jsonl-index';
+import { SKOS_IMPORT_ACTION_ID } from '../features/semantic/skos-import';
 import { COMBINE_FILES_ACTION_ID, SPLIT_FILE_ACTION_ID } from '../features/split/split-actions';
 import { SYNC_PROFILES_ACTION_ID } from '../features/sync-profiles/sync-profile-actions';
 import { actionTitle, t } from '../i18n';
@@ -118,6 +119,9 @@ export function createActionsWiring(shellState: ShellState) {
       ...(capabilities(shellState).themesAvailable
         ? [
             descriptor(JSONL_INDEX_ACTION_ID, t('jsonlIndex', 'action'), {
+              requiresSelection: true,
+            }),
+            descriptor(SKOS_IMPORT_ACTION_ID, t('semanticVocabulary', 'importFileAction'), {
               requiresSelection: true,
             }),
           ]
