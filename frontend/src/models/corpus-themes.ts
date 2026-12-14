@@ -1,5 +1,6 @@
 export type {
   AnalyzeCorpusThemesRequestDto as AnalyzeCorpusThemesRequest,
+  AnalyzeVocabularyThemesRequestDto as AnalyzeVocabularyThemesRequest,
   CorpusThemeDto as CorpusTheme,
   CorpusThemeExportFormatDto as CorpusThemeExportFormat,
   CorpusThemeOutcomeDto as CorpusThemeOutcome,
@@ -19,4 +20,8 @@ export type {
   ThemeMapPointDto as ThemeMapPoint,
   ThemePassageDto as ThemePassage,
   ThemeShareDto as ThemeShare,
+  VocabularyConceptPassageDto as VocabularyConceptPassage,
+  VocabularyConceptThemeDto as VocabularyConceptTheme,
+  VocabularyThemesDto as VocabularyThemes,
+  VocabularyThemesResponseDto as VocabularyThemesResponse,
 } from '../api/generated/models';

@@ -403,6 +403,13 @@ unreadable path, symbolic link, stale capture, or evidence change fails the targ
 Remote LLM requests always show their profile, locality, scope, minimized metadata, and exact
 content preview before transmission. The semantic worker itself has no network authority.
 
+## JSONL feeds and vocabulary themes
+
+A single `.jsonl` file can be enrolled from its context menu with a chosen field mapping, and the
+Themes view can group documents by an imported SKOS vocabulary. See
+[vocabulary-themes.md](vocabulary-themes.md) and the Dutch example
+`docs/examples/subversieve-themas-nl.skos.json`.
+
 ## Optional SKOS starter vocabularies
 
 **Find Files > Find by concept** offers six opt-in English-language excerpts:

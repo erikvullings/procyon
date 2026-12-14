@@ -2,6 +2,7 @@
 export type { ConfirmSemanticEnrolmentRequestDto as ConfirmSemanticEnrolmentRequest } from '../api/generated/models/confirmSemanticEnrolmentRequestDto';
 export type { ConfirmSemanticExclusionRequestDto as ConfirmSemanticExclusionRequest } from '../api/generated/models/confirmSemanticExclusionRequestDto';
 export type { GetSemanticFolderStatusRequestDto as GetSemanticFolderStatusRequest } from '../api/generated/models/getSemanticFolderStatusRequestDto';
+export type { InspectSemanticJsonlRequestDto as InspectSemanticJsonlRequest } from '../api/generated/models/inspectSemanticJsonlRequestDto';
 export type { PlanSemanticExclusionRequestDto as PlanSemanticExclusionRequest } from '../api/generated/models/planSemanticExclusionRequestDto';
 export type { PreviewSemanticEnrolmentRequestDto as PreviewSemanticEnrolmentRequest } from '../api/generated/models/previewSemanticEnrolmentRequestDto';
 export type { ResumeSemanticCleanupRequestDto as ResumeSemanticCleanupRequest } from '../api/generated/models/resumeSemanticCleanupRequestDto';
@@ -21,6 +22,10 @@ export type { SemanticExclusionPlanDto as SemanticExclusionPlan } from '../api/g
 export type { SemanticExclusionStatusDto as SemanticExclusionStatus } from '../api/generated/models/semanticExclusionStatusDto';
 export type { SemanticFolderConsentDto as SemanticFolderConsent } from '../api/generated/models/semanticFolderConsentDto';
 export type { SemanticFolderStatusDto as SemanticFolderStatus } from '../api/generated/models/semanticFolderStatusDto';
+export type { SemanticJsonlInspectionDto as SemanticJsonlInspection } from '../api/generated/models/semanticJsonlInspectionDto';
+export type { SemanticJsonlKeyDto as SemanticJsonlKey } from '../api/generated/models/semanticJsonlKeyDto';
+export type { SemanticJsonlKeyKindDto as SemanticJsonlKeyKind } from '../api/generated/models/semanticJsonlKeyKindDto';
+export type { SemanticJsonlMappingDto as SemanticJsonlMapping } from '../api/generated/models/semanticJsonlMappingDto';
 export type { SemanticLibraryAuthorityDto as SemanticLibraryAuthority } from '../api/generated/models/semanticLibraryAuthorityDto';
 export type { SemanticLibraryCapabilitiesDto as SemanticLibraryCapabilities } from '../api/generated/models/semanticLibraryCapabilitiesDto';
 export type { SemanticLibraryErrorCodeDto as SemanticLibraryErrorCode } from '../api/generated/models/semanticLibraryErrorCodeDto';

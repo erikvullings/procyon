@@ -42,8 +42,8 @@ use fm_transport_dto::{
     GetFileGitHistoryRequestDto, GetFileGitHistoryResponseDto, GetGitRepositoryRequestDto,
     GetGitRepositoryResponseDto, GetSemanticFolderStatusRequestDto, HostKeyProbeDto,
     ImportSemanticLocalModelRequestDto, ImportSemanticVocabularyRequestDto,
-    InstallSemanticWorkerPatchRequestDto, InvokeActionRequestDto, LinkOptionsDto,
-    LinkOptionsRequestDto, ListDirectoryChildrenRequest, ListDirectoryRequest,
+    InspectSemanticJsonlRequestDto, InstallSemanticWorkerPatchRequestDto, InvokeActionRequestDto,
+    LinkOptionsDto, LinkOptionsRequestDto, ListDirectoryChildrenRequest, ListDirectoryRequest,
     LlmEndpointLocalityDto, LlmModelLimitsDto, LlmProfileDto, LlmProfileExportDto,
     LlmProfilePresetDto, LlmProfileTestResultDto, LlmRoleDto, LlmRolesDto, LocationDto,
     MoveSemanticDataRequestDto, NavigateRequest, OneDriveAuthorizationAttemptDto,
@@ -66,12 +66,12 @@ use fm_transport_dto::{
     SemanticComponentCapabilitiesDto, SemanticComponentErrorDto, SemanticComponentStatusDto,
     SemanticDataMoveReceiptDto, SemanticEnrolmentPreviewDto, SemanticExclusionPlanDto,
     SemanticFolderStatusDto, SemanticIndexRemovalPlanDto, SemanticIndexRemovalReceiptDto,
-    SemanticInstallReceiptDto, SemanticInstallationOfferDto, SemanticLibraryCapabilitiesDto,
-    SemanticLibraryErrorDto, SemanticLibraryRevisionRequestDto, SemanticLibraryStatusDto,
-    SemanticModelMigrationPlanDto, SemanticModelMigrationProgressDto, SemanticModelProfileDto,
-    SemanticModelSelectionDto, SemanticOcrErrorDto, SemanticOcrJobDto, SemanticOcrStatusDto,
-    SemanticUninstallReceiptDto, SemanticVocabularyDto, SemanticWorkerPatchResponseDto,
-    SetPaneActivityRequest, SetSemanticOcrConsentRequestDto,
+    SemanticInstallReceiptDto, SemanticInstallationOfferDto, SemanticJsonlInspectionDto,
+    SemanticLibraryCapabilitiesDto, SemanticLibraryErrorDto, SemanticLibraryRevisionRequestDto,
+    SemanticLibraryStatusDto, SemanticModelMigrationPlanDto, SemanticModelMigrationProgressDto,
+    SemanticModelProfileDto, SemanticModelSelectionDto, SemanticOcrErrorDto, SemanticOcrJobDto,
+    SemanticOcrStatusDto, SemanticUninstallReceiptDto, SemanticVocabularyDto,
+    SemanticWorkerPatchResponseDto, SetPaneActivityRequest, SetSemanticOcrConsentRequestDto,
     SetSemanticOcrReplaceOriginalRequestDto, SettingsDto, SpotlightCommentDto,
     StartChecksumRequestDto, StartChecksumResponseDto, StartComparisonRequestDto,
     StartComparisonResponseDto, StartDuplicateScanRequestDto, StartDuplicateScanResponseDto,
@@ -1355,6 +1355,19 @@ pub(crate) async fn get_semantic_folder_status(
     state
         .service
         .semantic_folder_status_dto(&desktop_semantic_access(), request)
+        .await
+        .map_err(semantic_library_error)
+}
+
+/// Lists the keys of a visible JSON Lines file and suggests which to index.
+#[tauri::command]
+pub(crate) async fn inspect_semantic_jsonl_file(
+    state: State<'_, AppState>,
+    request: InspectSemanticJsonlRequestDto,
+) -> Result<SemanticJsonlInspectionDto, SemanticLibraryErrorDto> {
+    state
+        .service
+        .inspect_semantic_jsonl_file(&desktop_semantic_access(), request)
         .await
         .map_err(semantic_library_error)
 }
@@ -4622,6 +4635,19 @@ pub(crate) async fn analyze_corpus_themes(
     state
         .service
         .analyze_corpus_themes(&desktop_semantic_access(), request)
+        .await
+        .map_err(|error| error.into_dto(Uuid::new_v4()))
+}
+
+/// Groups the authorized documents of a scope by the concepts of a SKOS vocabulary.
+#[tauri::command]
+pub(crate) async fn analyze_vocabulary_themes(
+    state: State<'_, AppState>,
+    request: fm_transport_dto::AnalyzeVocabularyThemesRequestDto,
+) -> Result<fm_transport_dto::VocabularyThemesResponseDto, ApplicationErrorDto> {
+    state
+        .service
+        .analyze_vocabulary_themes(&desktop_semantic_access(), request)
         .await
         .map_err(|error| error.into_dto(Uuid::new_v4()))
 }

@@ -20,6 +20,7 @@ import type {
   AgentLessons,
   AgentRewindReport,
   AnalyzeCorpusThemesRequest,
+  AnalyzeVocabularyThemesRequest,
   ApplySyncPlanRequest,
   ApplySyncPlanResult,
   AppUpdateCheck,
@@ -139,6 +140,7 @@ import type {
   ImageSummary,
   ImportSemanticLocalModelRequest,
   InspectAttributesResult,
+  InspectSemanticJsonlRequest,
   InspectSplitSetResult,
   InstallSemanticWorkerPatchRequest,
   InterruptedTransfers,
@@ -260,6 +262,7 @@ import type {
   SemanticIndexRemovalReceipt,
   SemanticInstallationOffer,
   SemanticInstallReceipt,
+  SemanticJsonlInspection,
   SemanticLibraryCapabilities,
   SemanticLibraryRevisionRequest,
   SemanticLibraryStatus,
@@ -316,6 +319,7 @@ import type {
   UpdateSemanticRootWorkspacesRequest,
   UpdateStructuredViewRequest,
   VerificationReport,
+  VocabularyThemesResponse,
   Volume,
   WorkspaceCommand,
   WorkspaceId,
@@ -810,6 +814,13 @@ export class TauriFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<SemanticFolderStatus> {
     return invoke<SemanticFolderStatus>('get_semantic_folder_status', { request }, signal);
+  }
+
+  async inspectSemanticJsonlFile(
+    request: InspectSemanticJsonlRequest,
+    signal?: AbortSignal,
+  ): Promise<SemanticJsonlInspection> {
+    return invoke<SemanticJsonlInspection>('inspect_semantic_jsonl_file', { request }, signal);
   }
 
   async previewSemanticEnrolment(
@@ -2769,6 +2780,13 @@ export class TauriFileManagerClient implements FileManagerClient {
     signal?: AbortSignal,
   ): Promise<CorpusThemesResponse> {
     return invoke<CorpusThemesResponse>('analyze_corpus_themes', { request }, signal);
+  }
+
+  analyzeVocabularyThemes(
+    request: AnalyzeVocabularyThemesRequest,
+    signal?: AbortSignal,
+  ): Promise<VocabularyThemesResponse> {
+    return invoke<VocabularyThemesResponse>('analyze_vocabulary_themes', { request }, signal);
   }
 
   exportCorpusThemes(

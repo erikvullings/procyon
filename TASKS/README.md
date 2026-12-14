@@ -732,3 +732,8 @@ this block.
 - [ ] 0452 Ports in use, with the owning process and a stop action *(cross-cutting, medium — needs 0058)*
 - [ ] 0453 Local-network transfer between Procyon instances *(cross-cutting, medium — pairing code, encrypted, resumable, as a VFS destination; needs 0303)*
 - [ ] 0454 Cloud-only OneDrive files through the OneDrive API, unmetered networks only *(backend, medium — reduced copies instead of downloads; shared metered-network gate for all background cloud jobs; needs 0444, 0424, 0425)*
+
+## 2026-12 JSONL feeds and vocabulary-driven themes
+
+- [x] 0455 Single-file JSONL enrolment with a chosen field mapping *(backend, frontend, semantic, medium — needs 0283)*
+- [x] 0456 Cluster the corpus by a user-supplied SKOS vocabulary *(backend, frontend, semantic, medium — needs 0284, 0187, 0455)*

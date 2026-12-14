@@ -19,6 +19,8 @@ export const ENGLISH_IDENTICAL_ALLOWLIST: Readonly<Record<string, Allowlisted>> 
   'photoLabel.ticket': ['nl'],
   'photoLabel.sticker': ['nl'],
   'action.lightbox': 'all',
+  'jsonlIndex.roleSource': ['fr'],
+  'jsonlIndex.roleDate': ['fr'],
   'photoSource.sourceCamera': ['nl'],
   'photoSource.sourceScreenshot': ['de', 'it'],
   'photoSource.summary': ['fr'],

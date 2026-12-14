@@ -10,6 +10,7 @@ mod hierarchy;
 mod identity;
 mod ids;
 mod journal;
+mod jsonl_mapping;
 mod lock;
 mod policy;
 mod preview;
@@ -47,6 +48,7 @@ pub use journal::{
     RecoveredTransaction, RecoveryOutcome, SemanticLibraryCoordinator, TransactionId,
     TransactionParticipant,
 };
+pub use jsonl_mapping::JsonlRecordMapping;
 pub use lock::LibraryLockGuard;
 pub use policy::{
     CPU_PDF_IMAGE_PAGE_BUDGET, CURRENT_POLICY_SCHEMA_VERSION, DescendantExclusion,

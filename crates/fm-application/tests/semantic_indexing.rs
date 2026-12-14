@@ -3287,6 +3287,7 @@ async fn cancelling_running_ocr_stops_worker_ingestion_and_persists_cancelled_st
 struct MediaRecordingCapability {
     inner: FakeSemanticCapability,
     ingested: Mutex<Vec<(String, Vec<u8>)>>,
+    metadata: Mutex<Vec<std::collections::BTreeMap<String, String>>>,
 }
 
 #[async_trait]
@@ -3300,6 +3301,10 @@ impl SemanticCapability for MediaRecordingCapability {
             .lock()
             .unwrap()
             .push((ingestion.media_type.clone(), ingestion.content.clone()));
+        self.metadata
+            .lock()
+            .unwrap()
+            .push(ingestion.metadata.clone());
         self.inner.ingest(ingestion).await
     }
 
@@ -3359,6 +3364,7 @@ async fn json_lines_files_are_eligible_and_reindexed_as_ndjson_after_a_change() 
     let capability = Arc::new(MediaRecordingCapability {
         inner: FakeSemanticCapability::new(),
         ingested: Mutex::new(Vec::new()),
+        metadata: Mutex::new(Vec::new()),
     });
     let service = FileManagerService::new(
         RuntimeKindDto::Tauri,
@@ -4409,5 +4415,88 @@ async fn files_that_are_only_in_the_cloud_are_skipped_not_downloaded() {
         cloud_only,
         Some(2),
         "skipped as only in the cloud: {skipped:?}"
+    );
+}
+
+fn enrol_single_file(
+    library: &SemanticLibraryService,
+    workspace_id: WorkspaceId,
+    file: Location,
+    mapping: fm_semantic_library::JsonlRecordMapping,
+) -> RootId {
+    let context = SemanticFolderContext::new(workspace_id, file.clone());
+    let preview = library
+        .preview_enrolment_with_options(&HOST, context.clone(), false, false, None, Some(mapping))
+        .unwrap();
+    let status = library
+        .confirm_enrolment(
+            &HOST,
+            &preview.confirmation_id,
+            preview.policy_revision,
+            &context,
+        )
+        .unwrap();
+    status
+        .roots
+        .iter()
+        .find(|candidate| candidate.location == file)
+        .expect("newly enrolled file root")
+        .id
+        .parse()
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_single_jsonl_file_is_enrolled_alone_and_its_key_mapping_reaches_the_worker() {
+    let root = project_temp_dir("jsonl-file-root-");
+    let feed = root.path().join("feed.jsonl");
+    std::fs::write(
+        &feed,
+        "{\"headline\":\"Dam\",\"transcript\":\"floods\",\"link\":\"https://v.example/1\"}\n",
+    )
+    .unwrap();
+    std::fs::write(root.path().join("sibling.jsonl"), "{\"text\":\"other\"}\n").unwrap();
+    let state = project_temp_dir("jsonl-file-state-");
+    let workspace_id = WorkspaceId::from(Uuid::from_u128(0x2832));
+    let library = library(&state);
+    let mapping = |reference: Option<&str>| fm_semantic_library::JsonlRecordMapping {
+        title: Some("headline".to_owned()),
+        body: vec!["transcript".to_owned()],
+        reference: reference.map(str::to_owned),
+        ..fm_semantic_library::JsonlRecordMapping::default()
+    };
+    let file = Location::from_native_path(&feed).unwrap();
+    let root_id = enrol_single_file(&library, workspace_id, file.clone(), mapping(None));
+    let capability = Arc::new(MediaRecordingCapability {
+        inner: FakeSemanticCapability::new(),
+        ingested: Mutex::new(Vec::new()),
+        metadata: Mutex::new(Vec::new()),
+    });
+    let service = FileManagerService::new(
+        RuntimeKindDto::Tauri,
+        state.path().join("workspaces"),
+        state.path().join("settings"),
+    )
+    .with_semantic_library_service(library)
+    .with_semantic_capability(capability.clone());
+
+    let first = service
+        .semantic_reconcile_enrolled_root(&HOST, root_id, CancellationToken::new())
+        .await
+        .unwrap();
+    assert_eq!(first.observed_files, 1, "the sibling file is not indexed");
+    {
+        let metadata = capability.metadata.lock().unwrap();
+        assert_eq!(metadata.len(), 1);
+        let sent = metadata[0]
+            .get("jsonl_mapping")
+            .expect("mapping reaches the worker");
+        let parsed: fm_semantic_library::JsonlRecordMapping = serde_json::from_str(sent).unwrap();
+        assert_eq!(parsed, mapping(None));
+    }
+
+    assert_eq!(
+        service.semantic_library_status(&HOST).await.unwrap().roots[0].indexed_occurrences,
+        1
     );
 }

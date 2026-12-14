@@ -9,6 +9,7 @@ import type {
   AgentLessons,
   AgentRewindReport,
   AnalyzeCorpusThemesRequest,
+  AnalyzeVocabularyThemesRequest,
   ApplySyncPlanRequest,
   ApplySyncPlanResult,
   ArchiveCredentialRequest,
@@ -125,6 +126,7 @@ import type {
   ImageSummary,
   ImportSemanticLocalModelRequest,
   InspectAttributesResult,
+  InspectSemanticJsonlRequest,
   InspectSplitSetResult,
   InstallSemanticWorkerPatchRequest,
   InterruptedTransfers,
@@ -247,6 +249,7 @@ import type {
   SemanticIndexRemovalReceipt,
   SemanticInstallationOffer,
   SemanticInstallReceipt,
+  SemanticJsonlInspection,
   SemanticLibraryCapabilities,
   SemanticLibraryRevisionRequest,
   SemanticLibraryStatus,
@@ -303,6 +306,7 @@ import type {
   UpdateSemanticRootWorkspacesRequest,
   UpdateStructuredViewRequest,
   VerificationReport,
+  VocabularyThemesResponse,
   Volume,
   WorkspaceCommand,
   WorkspaceId,
@@ -568,6 +572,7 @@ import {
   getSemanticFolderStatus as requestSemanticFolderStatus,
   acceptSemanticComponentInstallationOffer as requestSemanticInstallationOfferAcceptance,
   createSemanticComponentInstallationOffer as requestSemanticInstallationOfferCreation,
+  inspectSemanticJsonlFile as requestSemanticJsonlInspection,
   getSemanticLibraryCapabilities as requestSemanticLibraryCapabilities,
   pauseSemanticLibrary as requestSemanticLibraryPause,
   resumeSemanticLibrary as requestSemanticLibraryResume,
@@ -611,6 +616,7 @@ import {
   resetToolbarLayout as requestToolbarLayoutReset,
   saveToolbarLayout as requestToolbarLayoutSave,
   updateFileTag as requestUpdateFileTag,
+  analyzeVocabularyThemes as requestVocabularyThemesAnalysis,
   getVolumes as requestVolumes,
   manageWatchedFolders as requestWatchedFolders,
   getWorkspace as requestWorkspace,
@@ -1053,6 +1059,17 @@ export class HttpFileManagerClient implements FileManagerClient {
       'getSemanticFolderStatus',
       200,
       requestSemanticFolderStatus(request, init(signal)),
+    );
+  }
+
+  async inspectSemanticJsonlFile(
+    request: InspectSemanticJsonlRequest,
+    signal?: AbortSignal,
+  ): Promise<SemanticJsonlInspection> {
+    return expectStatus(
+      'inspectSemanticJsonlFile',
+      200,
+      requestSemanticJsonlInspection(request, init(signal)),
     );
   }
 
@@ -3481,6 +3498,17 @@ export class HttpFileManagerClient implements FileManagerClient {
       'analyzeCorpusThemes',
       200,
       requestCorpusThemesAnalysis(request, init(signal)),
+    );
+  }
+
+  async analyzeVocabularyThemes(
+    request: AnalyzeVocabularyThemesRequest,
+    signal?: AbortSignal,
+  ): Promise<VocabularyThemesResponse> {
+    return expectStatus(
+      'analyzeVocabularyThemes',
+      200,
+      requestVocabularyThemesAnalysis(request, init(signal)),
     );
   }
 

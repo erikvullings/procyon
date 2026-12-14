@@ -285,6 +285,10 @@ fn semantic_library_openapi_contains_parity_operations() {
             "getSemanticFolderStatus",
         ),
         (
+            "/api/v1/semantic/library/jsonl/inspect",
+            "inspectSemanticJsonlFile",
+        ),
+        (
             "/api/v1/semantic/library/enrolment/preview",
             "previewSemanticEnrolment",
         ),

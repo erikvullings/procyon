@@ -7,6 +7,7 @@ import type {
   AgentLessons,
   AgentRewindReport,
   AnalyzeCorpusThemesRequest,
+  AnalyzeVocabularyThemesRequest,
   AttachSemanticVocabularyRequest,
   CancelKnowledgeAnswerRequest,
   CancelKnowledgeSearchRequest,
@@ -53,6 +54,7 @@ import type {
   ImageGenerationProgress,
   ImagePrompt,
   ImportSemanticLocalModelRequest,
+  InspectSemanticJsonlRequest,
   InstallSemanticWorkerPatchRequest,
   KnowledgeAnswer,
   KnowledgeCapabilities,
@@ -105,6 +107,7 @@ import type {
   SemanticIndexRemovalReceipt,
   SemanticInstallationOffer,
   SemanticInstallReceipt,
+  SemanticJsonlInspection,
   SemanticLibraryCapabilities,
   SemanticLibraryRevisionRequest,
   SemanticLibraryStatus,
@@ -122,6 +125,7 @@ import type {
   UpdateGemmaMediaRequest,
   UpdateSemanticEligibilityOverridesRequest,
   UpdateSemanticRootWorkspacesRequest,
+  VocabularyThemesResponse,
   WorkspaceId,
 } from '../../models';
 
@@ -153,6 +157,15 @@ export interface SemanticClient {
     request: AnalyzeCorpusThemesRequest,
     signal?: AbortSignal,
   ): Promise<CorpusThemesResponse>;
+
+  /**
+   * Groups the documents of a scope by the concepts of a device SKOS vocabulary: which concepts
+   * occur, how often, and in which documents. Reads the stored concept labelling.
+   */
+  analyzeVocabularyThemes(
+    request: AnalyzeVocabularyThemesRequest,
+    signal?: AbortSignal,
+  ): Promise<VocabularyThemesResponse>;
 
   /**
    * Exports the themes of a scope to a file written through the destination provider
@@ -588,6 +601,12 @@ export interface SemanticClient {
   ): Promise<DocumentSummaryPreview>;
 
   previewRag(request: PreviewRagRequest, signal?: AbortSignal): Promise<RagPreview>;
+
+  /** Lists the keys of a visible `.jsonl` file and suggests which ones to index. */
+  inspectSemanticJsonlFile(
+    request: InspectSemanticJsonlRequest,
+    signal?: AbortSignal,
+  ): Promise<SemanticJsonlInspection>;
 
   previewSemanticEnrolment(
     request: PreviewSemanticEnrolmentRequest,

@@ -7,6 +7,7 @@ import type { SemanticEligibilityOverrideStatusDto } from './semanticEligibility
 import type { SemanticEligibilityReasonCountDto } from './semanticEligibilityReasonCountDto.ts';
 import type { SemanticExclusionStatusDto } from './semanticExclusionStatusDto.ts';
 import type { SemanticFailedSourceDto } from './semanticFailedSourceDto.ts';
+import type { SemanticJsonlMappingDto } from './semanticJsonlMappingDto.ts';
 import type { SemanticRootAvailabilityDto } from './semanticRootAvailabilityDto.ts';
 import type { SemanticSkippedFilesDto } from './semanticSkippedFilesDto.ts';
 
@@ -33,6 +34,7 @@ export interface SemanticRootStatusDto {
      * @minimum 0
      */
   indexedGeneration: number;
+  jsonlMapping?: SemanticJsonlMappingDto | null;
   /** Provider-neutral location already visible to the user. */
   location: LocationDto;
   /** Files whose latest completed reconciliation requires OCR. */

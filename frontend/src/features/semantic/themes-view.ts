@@ -58,6 +58,7 @@ import {
   usableKeywords,
   validRootSelection,
 } from './themes-model';
+import { VocabularyThemesPanel } from './vocabulary-themes-view';
 
 const Scatter = createScatter<ThemeMapPoint>();
 
@@ -278,6 +279,7 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
   /** Roots the shown themes were computed for, and the checkboxes' not yet applied state. */
   let appliedRoots: readonly string[] = [];
   let draftRoots: readonly string[] = [];
+  let mode: 'clusters' | 'vocabulary' = 'clusters';
   let dialog: 'folders' | 'export' | undefined;
   let exportFormat: CorpusThemeExportFormat = 'markdown';
   let exportOnlySelected = false;
@@ -900,74 +902,109 @@ export const ThemesView: FactoryComponent<ThemesViewAttrs> = () => {
         ]),
         m('.fm-themes-scroll', [
           m('.fm-themes-content', [
-            busy
-              ? m('.fm-themes-progress', { role: 'status', 'aria-busy': 'true' }, [
-                  m('span', t('themes', 'analyzing')),
-                  m(Skeleton, { count: 4, className: 'fm-themes-skeleton' }),
-                ])
-              : undefined,
-            error === undefined ? undefined : m('p.fm-themes-error', { role: 'alert' }, error),
-            message === undefined
+            photoMode
               ? undefined
-              : m('p.fm-themes-notice', { role: 'status' }, message),
-            stale
-              ? m('.fm-themes-notice.fm-themes-stale', { role: 'status' }, [
-                  m('span', t('themes', 'stale')),
-                  m(
-                    'button.btn-flat',
-                    { type: 'button', disabled: busy, onclick: () => void load(attrs) },
-                    t('themes', 'refresh'),
+              : m(
+                  '.fm-themes-modes',
+                  { role: 'tablist' },
+                  (['clusters', 'vocabulary'] as const).map((id) =>
+                    m(
+                      'button.btn-flat.fm-themes-mode',
+                      {
+                        type: 'button',
+                        role: 'tab',
+                        'aria-selected': String(mode === id),
+                        class: mode === id ? 'is-active' : '',
+                        onclick: () => {
+                          mode = id;
+                        },
+                      },
+                      t('themes', id === 'clusters' ? 'modeClusters' : 'modeVocabulary'),
+                    ),
                   ),
-                ])
-              : undefined,
-            photoMode && photoController !== undefined && attrs.photos !== undefined
-              ? m(PhotoClusterBody, {
-                  controller: photoController,
-                  client: attrs.photos.thumbnails,
+                ),
+            mode === 'vocabulary' && !photoMode
+              ? m(VocabularyThemesPanel, {
+                  client: attrs.client,
+                  scope: activeScope(),
+                  renderPassage: (passage, failed) => passageRow(passage, attrs, failed),
+                  onSearchSources: attrs.onSearchSources,
                 })
               : undefined,
-            themes === undefined
-              ? undefined
-              : m('.fm-themes-body', [
-                  m('.fm-themes-layout', [
-                    m('.fm-themes-map', [
-                      m('h4', t('themes', 'mapHeading')),
-                      m(Scatter, {
-                        points: themes.mapPoints,
-                        selected,
-                        hovered,
-                        onHover: (point) => {
-                          hovered = point;
-                        },
-                        onPick: (point) => {
-                          selected = point.theme ?? null;
-                          selectedPoint = point;
-                          void Promise.resolve(attrs.onOpenPassage(point.passage)).catch(
-                            (cause: unknown) => {
-                              error = errorMessage(cause, t('themes', 'openSourceFailed'));
-                              m.redraw();
-                            },
-                          );
-                        },
-                      }),
-                      m('p.fm-themes-muted', t('themes', 'mapLabel')),
-                    ]),
-                    m('.fm-themes-listing', [
-                      m('h4', t('themes', 'listHeading')),
-                      themeList(themes),
-                    ]),
-                  ]),
-                  m(
-                    'p.fm-themes-hover',
-                    { role: 'status' },
-                    hovered === undefined
-                      ? undefined
-                      : [
-                          m('strong', cleanTitle(hovered.passage.title)),
-                          ` — ${decodeEntities(hovered.passage.excerpt)}`,
-                        ],
-                  ),
-                  themeDetails(themes, attrs),
+            ...(mode === 'vocabulary' && !photoMode
+              ? []
+              : [
+                  busy
+                    ? m('.fm-themes-progress', { role: 'status', 'aria-busy': 'true' }, [
+                        m('span', t('themes', 'analyzing')),
+                        m(Skeleton, { count: 4, className: 'fm-themes-skeleton' }),
+                      ])
+                    : undefined,
+                  error === undefined
+                    ? undefined
+                    : m('p.fm-themes-error', { role: 'alert' }, error),
+                  message === undefined
+                    ? undefined
+                    : m('p.fm-themes-notice', { role: 'status' }, message),
+                  stale
+                    ? m('.fm-themes-notice.fm-themes-stale', { role: 'status' }, [
+                        m('span', t('themes', 'stale')),
+                        m(
+                          'button.btn-flat',
+                          { type: 'button', disabled: busy, onclick: () => void load(attrs) },
+                          t('themes', 'refresh'),
+                        ),
+                      ])
+                    : undefined,
+                  photoMode && photoController !== undefined && attrs.photos !== undefined
+                    ? m(PhotoClusterBody, {
+                        controller: photoController,
+                        client: attrs.photos.thumbnails,
+                      })
+                    : undefined,
+                  themes === undefined
+                    ? undefined
+                    : m('.fm-themes-body', [
+                        m('.fm-themes-layout', [
+                          m('.fm-themes-map', [
+                            m('h4', t('themes', 'mapHeading')),
+                            m(Scatter, {
+                              points: themes.mapPoints,
+                              selected,
+                              hovered,
+                              onHover: (point) => {
+                                hovered = point;
+                              },
+                              onPick: (point) => {
+                                selected = point.theme ?? null;
+                                selectedPoint = point;
+                                void Promise.resolve(attrs.onOpenPassage(point.passage)).catch(
+                                  (cause: unknown) => {
+                                    error = errorMessage(cause, t('themes', 'openSourceFailed'));
+                                    m.redraw();
+                                  },
+                                );
+                              },
+                            }),
+                            m('p.fm-themes-muted', t('themes', 'mapLabel')),
+                          ]),
+                          m('.fm-themes-listing', [
+                            m('h4', t('themes', 'listHeading')),
+                            themeList(themes),
+                          ]),
+                        ]),
+                        m(
+                          'p.fm-themes-hover',
+                          { role: 'status' },
+                          hovered === undefined
+                            ? undefined
+                            : [
+                                m('strong', cleanTitle(hovered.passage.title)),
+                                ` — ${decodeEntities(hovered.passage.excerpt)}`,
+                              ],
+                        ),
+                        themeDetails(themes, attrs),
+                      ]),
                 ]),
           ]),
         ]),

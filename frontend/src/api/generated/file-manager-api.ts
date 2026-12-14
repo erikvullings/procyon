@@ -14,6 +14,7 @@ import type {
   AgentLessonsDto,
   AgentRewindReportDto,
   AnalyzeCorpusThemesRequestDto,
+  AnalyzeVocabularyThemesRequestDto,
   ApplicationErrorDto,
   ApplySyncPlanRequestDto,
   ApplySyncPlanResponseDto,
@@ -141,6 +142,7 @@ import type {
   ImportSemanticVocabularyRequestDto,
   InspectAttributesRequestDto,
   InspectAttributesResponseDto,
+  InspectSemanticJsonlRequestDto,
   InspectSplitSetRequestDto,
   InspectSplitSetResponseDto,
   InstallSemanticWorkerPatchRequestDto,
@@ -314,6 +316,7 @@ import type {
   SemanticIndexRemovalReceiptDto,
   SemanticInstallReceiptDto,
   SemanticInstallationOfferDto,
+  SemanticJsonlInspectionDto,
   SemanticLibraryCapabilitiesDto,
   SemanticLibraryErrorDto,
   SemanticLibraryRevisionRequestDto,
@@ -376,6 +379,7 @@ import type {
   VerificationReportDto,
   VerifyChecksumFileRequestDto,
   VocabularyIdRequestDto,
+  VocabularyThemesResponseDto,
   VolumeDto,
   WorkspaceCommandDto,
   WorkspaceDto,
@@ -11492,6 +11496,56 @@ export const updateGemmaMedia = async (updateGemmaMediaRequestDto: UpdateGemmaMe
 
 
 
+export type inspectSemanticJsonlFileResponse200 = {
+  data: SemanticJsonlInspectionDto
+  status: 200
+}
+
+export type inspectSemanticJsonlFileResponse400 = {
+  data: SemanticLibraryErrorDto
+  status: 400
+}
+
+export type inspectSemanticJsonlFileResponse403 = {
+  data: SemanticLibraryErrorDto
+  status: 403
+}
+
+export type inspectSemanticJsonlFileResponse409 = {
+  data: SemanticLibraryErrorDto
+  status: 409
+}
+
+export type inspectSemanticJsonlFileResponseSuccess = (inspectSemanticJsonlFileResponse200) & {
+  headers: Headers;
+};
+export type inspectSemanticJsonlFileResponseError = (inspectSemanticJsonlFileResponse400 | inspectSemanticJsonlFileResponse403 | inspectSemanticJsonlFileResponse409) & {
+  headers: Headers;
+};
+
+export type inspectSemanticJsonlFileResponse = (inspectSemanticJsonlFileResponseSuccess | inspectSemanticJsonlFileResponseError)
+
+export const getInspectSemanticJsonlFileUrl = () => {
+
+
+
+
+  return `/api/v1/semantic/library/jsonl/inspect`
+}
+
+export const inspectSemanticJsonlFile = async (inspectSemanticJsonlRequestDto: InspectSemanticJsonlRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<inspectSemanticJsonlFileResponse> => {
+
+  return fetchMutator<inspectSemanticJsonlFileResponse>(getInspectSemanticJsonlFileUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(inspectSemanticJsonlRequestDto)
+  }
+);}
+
+
+
 export type pauseSemanticLibraryResponse200 = {
   data: SemanticLibraryStatusDto
   status: 200
@@ -11922,6 +11976,61 @@ export const getCorpusThemeStatus = async (getCorpusThemeStatusRequestDto: GetCo
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(getCorpusThemeStatusRequestDto)
+  }
+);}
+
+
+
+export type analyzeVocabularyThemesResponse200 = {
+  data: VocabularyThemesResponseDto
+  status: 200
+}
+
+export type analyzeVocabularyThemesResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type analyzeVocabularyThemesResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type analyzeVocabularyThemesResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type analyzeVocabularyThemesResponse503 = {
+  data: ApplicationErrorDto
+  status: 503
+}
+
+export type analyzeVocabularyThemesResponseSuccess = (analyzeVocabularyThemesResponse200) & {
+  headers: Headers;
+};
+export type analyzeVocabularyThemesResponseError = (analyzeVocabularyThemesResponse400 | analyzeVocabularyThemesResponse403 | analyzeVocabularyThemesResponse404 | analyzeVocabularyThemesResponse503) & {
+  headers: Headers;
+};
+
+export type analyzeVocabularyThemesResponse = (analyzeVocabularyThemesResponseSuccess | analyzeVocabularyThemesResponseError)
+
+export const getAnalyzeVocabularyThemesUrl = () => {
+
+
+
+
+  return `/api/v1/semantic/themes/vocabulary`
+}
+
+export const analyzeVocabularyThemes = async (analyzeVocabularyThemesRequestDto: AnalyzeVocabularyThemesRequestDto, options?: Parameters<typeof fetchMutator>[1]): Promise<analyzeVocabularyThemesResponse> => {
+
+  return fetchMutator<analyzeVocabularyThemesResponse>(getAnalyzeVocabularyThemesUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(analyzeVocabularyThemesRequestDto)
   }
 );}
 

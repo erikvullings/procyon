@@ -11,7 +11,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
-use fm_domain::{EntryKind, EntrySummary, GitFileStatus, Location, LocationError, WorkspaceId};
+use fm_domain::{
+    EntryId, EntryKind, EntrySummary, GitFileStatus, Location, LocationError, WorkspaceId,
+};
 use fm_events::{BackendEventPayload, EventAudience, EventBus};
 use fm_semantic_conversion::{
     DEFAULT_JSONL_WINDOW_BYTES, DEFAULT_JSONL_WINDOW_LINES, JsonlWindower,
@@ -23,7 +25,8 @@ use fm_semantic_library::{
 use fm_semantic_worker::ingestion::JsonlWindowSet;
 use fm_vcs_status::{GitIgnoreError, ignored_entries};
 use fm_vfs::{
-    EntryRef, FileSystemProvider, ListOptions, ProviderCapabilities, ProviderRegistry, VfsError,
+    DirectoryPage, EntryRef, FileSystemProvider, ListOptions, ProviderCapabilities,
+    ProviderRegistry, VfsError,
 };
 use sha2::{Digest, Sha256};
 use thiserror::Error;
@@ -459,6 +462,12 @@ impl SemanticIndexingService {
             self.resolve_root_context(&library, access, root_id).await?;
         let library_id = context.library_id.clone();
 
+        // A root can be one file (a JSON Lines feed enrolled from its context menu).
+        let single_file = if context.recursive {
+            None
+        } else {
+            root_file_entry(provider.as_ref(), &context.location, &cancellation).await
+        };
         let mut pending = VecDeque::from([(context.location.clone(), 0_u16)]);
         let mut directory_count = 0_u64;
         let mut entry_count = 0_u64;
@@ -489,16 +498,26 @@ impl SemanticIndexingService {
             let mut continuation_token = None;
             let mut seen_tokens = BTreeSet::new();
             loop {
-                let listed = provider
-                    .list(
-                        &directory,
-                        ListOptions {
-                            page_size: PAGE_SIZE,
-                            continuation_token: continuation_token.clone(),
-                        },
-                        cancellation.child_token(),
-                    )
-                    .await;
+                let listed = match (&single_file, depth) {
+                    (Some(entry), 0) => Ok(DirectoryPage {
+                        entries: vec![entry.clone()],
+                        total_known_entries: Some(1),
+                        has_more: false,
+                        continuation_token: None,
+                    }),
+                    _ => {
+                        provider
+                            .list(
+                                &directory,
+                                ListOptions {
+                                    page_size: PAGE_SIZE,
+                                    continuation_token: continuation_token.clone(),
+                                },
+                                cancellation.child_token(),
+                            )
+                            .await
+                    }
+                };
                 let mut page = match listed {
                     Ok(page) => page,
                     Err(error) if depth > 0 && is_entry_local_failure(&error) => {
@@ -512,7 +531,9 @@ impl SemanticIndexingService {
                 if page.entries.len() > PAGE_SIZE {
                     return Err(SemanticIndexingError::InvalidProviderPage);
                 }
-                annotate_git_ignored(&directory, &mut page.entries).await?;
+                if single_file.is_none() {
+                    annotate_git_ignored(&directory, &mut page.entries).await?;
+                }
                 for entry in page.entries {
                     check_cancelled(&cancellation)?;
                     entry_count = entry_count.saturating_add(1);
@@ -808,6 +829,10 @@ impl SemanticIndexingService {
                 recursive: root.recursive,
                 pdf_images_enabled: root.pdf_images_enabled,
                 pdf_image_page_budget: root.pdf_image_page_budget,
+                jsonl_mapping: root.jsonl_mapping.as_ref().map(|mapping| {
+                    serde_json::to_string(mapping)
+                        .expect("a validated key mapping always serialises")
+                }),
             },
             provider,
             semantic,
@@ -867,8 +892,9 @@ impl SemanticIndexingService {
             }
             Err(error) => return Err(error),
         };
-        let fingerprint = ContentFingerprint::new(source.fingerprint())
-            .map_err(|_| SemanticLibraryError::InvalidRequest)?;
+        let fingerprint =
+            ContentFingerprint::new(source.fingerprint(context.jsonl_mapping.as_deref()))
+                .map_err(|_| SemanticLibraryError::InvalidRequest)?;
         let occurrence_id = library.record_indexing_observation(
             access,
             SemanticIndexingObservation {
@@ -1253,6 +1279,7 @@ impl SemanticIndexingService {
                         count: feed.count,
                         line: window.line,
                         byte_offset: window.byte_offset,
+                        mapping: feed.context.jsonl_mapping.clone(),
                     }),
                     content: FeedContent::Buffered(window.bytes.clone()),
                 },
@@ -1430,6 +1457,8 @@ struct RootIngestContext {
     recursive: bool,
     pdf_images_enabled: bool,
     pdf_image_page_budget: Option<u32>,
+    /// The root's chosen JSON Lines keys, already serialised for the worker.
+    jsonl_mapping: Option<String>,
 }
 
 struct EntryIngestRequest<'a> {
@@ -1498,6 +1527,24 @@ fn eligibility_candidate(entry: EntrySummary) -> EligibilityCandidate {
 }
 
 /// Media type under which JSON Lines files are indexed.
+/// The entry of a root that is a single file, or `None` for a folder (or an
+/// unreadable location, which the directory listing then reports as before).
+async fn root_file_entry(
+    provider: &dyn FileSystemProvider,
+    location: &Location,
+    cancellation: &CancellationToken,
+) -> Option<EntrySummary> {
+    let entry = EntryRef {
+        id: EntryId::new(),
+        location: location.clone(),
+    };
+    provider
+        .inspect(&entry, cancellation.child_token())
+        .await
+        .ok()
+        .filter(|summary| summary.kind == EntryKind::File)
+}
+
 const NDJSON_MEDIA_TYPE: &str = "application/x-ndjson";
 
 fn media_type(entry: &EntrySummary) -> Option<&'static str> {
@@ -1665,11 +1712,22 @@ impl SourceBytes {
         }
     }
 
-    fn fingerprint(&self) -> String {
+    /// Identity of the indexable content. A JSON Lines file's identity also
+    /// covers the key mapping, so choosing other keys re-indexes the file.
+    fn fingerprint(&self, jsonl_mapping: Option<&str>) -> String {
         match self {
             Self::Buffered(bytes) => sha256_fingerprint(bytes),
             Self::Pdf(snapshot) => sha256_fingerprint_digest(&snapshot.digest),
-            Self::Jsonl(snapshot) => sha256_fingerprint_digest(&snapshot.digest),
+            Self::Jsonl(snapshot) => match jsonl_mapping {
+                None => sha256_fingerprint_digest(&snapshot.digest),
+                Some(mapping) => {
+                    let mut hasher = Sha256::new();
+                    hasher.update(snapshot.digest);
+                    hasher.update(b"\0jsonl-key-mapping\0");
+                    hasher.update(mapping.as_bytes());
+                    sha256_fingerprint_digest(&hasher.finalize().into())
+                }
+            },
         }
     }
 }
@@ -1802,6 +1860,7 @@ struct JsonlFeedWindow {
     count: u32,
     line: u64,
     byte_offset: u64,
+    mapping: Option<String>,
 }
 
 enum IngestionOutcome {
@@ -1893,6 +1952,9 @@ async fn ingest_and_wait(
                 window.byte_offset.to_string(),
             ),
         ]);
+        if let Some(mapping) = &window.mapping {
+            metadata.insert("jsonl_mapping".to_owned(), mapping.clone());
+        }
     }
     if let Some(page_budget) = document.pdf_image_page_budget {
         metadata.insert("pdf_image_page_budget".to_owned(), page_budget.to_string());
@@ -2070,5 +2132,26 @@ mod failure_detail_tests {
             354,
             true
         ));
+    }
+}
+
+#[cfg(test)]
+mod jsonl_mapping_tests {
+    use super::*;
+
+    #[test]
+    fn choosing_other_keys_changes_the_identity_of_an_unchanged_file() {
+        let source = SourceBytes::Jsonl(JsonlSnapshot {
+            len: 10,
+            digest: [7; 32],
+            windows: 1,
+        });
+        let plain = source.fingerprint(None);
+        let title = source.fingerprint(Some(r#"{"title":"a"}"#));
+        let body = source.fingerprint(Some(r#"{"body":["a"]}"#));
+        assert_ne!(plain, title);
+        assert_ne!(title, body);
+        assert_eq!(title, source.fingerprint(Some(r#"{"title":"a"}"#)));
+        assert!(plain.starts_with("sha256:") && title.starts_with("sha256:"));
     }
 }

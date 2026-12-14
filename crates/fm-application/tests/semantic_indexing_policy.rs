@@ -220,6 +220,7 @@ impl Fixture {
             .preview_semantic_enrolment(
                 &HOST,
                 PreviewSemanticEnrolmentRequestDto {
+                    jsonl_mapping: None,
                     workspace_id: self.workspace,
                     location: location.clone(),
                     recursive: true,

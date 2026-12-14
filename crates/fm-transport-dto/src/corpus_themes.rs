@@ -245,6 +245,96 @@ pub struct CorpusThemesResponseDto {
     pub themes: Option<CorpusThemesDto>,
 }
 
+/// Groups the documents of a scope by the concepts of one SKOS vocabulary (task 0456).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AnalyzeVocabularyThemesRequestDto {
+    /// Visible authorized scope; re-authorized on every request.
+    pub scope: RagScopeDto,
+    /// Device vocabulary whose concept annotations are read.
+    pub vocabulary_id: String,
+    /// Annotations weaker than this (0 to 1) are ignored; defaults to 0 (every stored annotation).
+    #[serde(default)]
+    pub min_confidence: Option<f32>,
+}
+
+/// A chunk carrying a concept, with the strength of the match.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VocabularyConceptPassageDto {
+    /// Match confidence in 0 to 1.
+    pub confidence: f32,
+    /// The matching chunk, with provenance to open its source.
+    pub passage: ThemePassageDto,
+}
+
+/// What one vocabulary concept (with its narrower concepts) matched in the scope.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VocabularyConceptThemeDto {
+    /// Stable concept identity.
+    pub concept_uri: String,
+    /// Preferred label (Dutch first, then English, then any).
+    pub label: String,
+    /// Broader concepts inside the vocabulary; empty for top concepts.
+    pub broader: Vec<String>,
+    /// Distinct chunks carrying the concept or a narrower one.
+    pub chunk_count: u64,
+    /// Distinct documents with such a chunk.
+    pub document_count: u32,
+    /// Distinct chunks carrying exactly this concept.
+    pub own_chunk_count: u64,
+    /// Distinct documents with a chunk carrying exactly this concept.
+    pub own_document_count: u32,
+    /// Share of all analysed chunks.
+    pub share: f32,
+    /// Strongest match confidence.
+    pub max_confidence: f32,
+    /// Best matching documents, strongest first, one chunk per document.
+    pub passages: Vec<VocabularyConceptPassageDto>,
+    /// Opaque sources of the strongest matching documents, for a concept-filtered search.
+    pub source_ids: Vec<String>,
+    /// Whether more documents matched than `sourceIds` lists.
+    pub sources_truncated: bool,
+}
+
+/// Concept-driven themes of a scope.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VocabularyThemesDto {
+    /// Vocabulary analysed.
+    pub vocabulary_id: String,
+    /// Vocabulary display name.
+    pub vocabulary_name: String,
+    /// Digest of the indexed documents and labelling these counts describe.
+    pub index_revision: String,
+    /// Chunks analysed.
+    pub chunk_count: u64,
+    /// Documents analysed.
+    pub document_count: u32,
+    /// Chunks carrying at least one concept of the vocabulary.
+    pub matched_chunk_count: u64,
+    /// Documents with at least one such chunk.
+    pub matched_document_count: u32,
+    /// Chunks carrying no concept of the vocabulary.
+    pub unmatched_chunk_count: u64,
+    /// Whether the labelling phase has produced annotations for this vocabulary; when false,
+    /// attach it to the enrolled folder or file and wait for indexing to finish.
+    pub labelled: bool,
+    /// Every concept of the vocabulary, matched or not, largest first.
+    pub concepts: Vec<VocabularyConceptThemeDto>,
+}
+
+/// Concept themes of a scope, or the typed reason there are none.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VocabularyThemesResponseDto {
+    /// Typed outcome (`ready` or `noContent`).
+    pub outcome: CorpusThemeOutcomeDto,
+    /// Present only when the outcome is ready.
+    pub themes: Option<VocabularyThemesDto>,
+}
+
 /// File format of an exported theme report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]

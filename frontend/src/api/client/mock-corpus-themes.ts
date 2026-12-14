@@ -1,4 +1,11 @@
-import type { CorpusThemeStatus, CorpusThemes, ThemeMapPoint, ThemePassage } from '../../models';
+import type {
+  CorpusThemeStatus,
+  CorpusThemes,
+  ThemeMapPoint,
+  ThemePassage,
+  VocabularyConceptTheme,
+  VocabularyThemes,
+} from '../../models';
 
 /** Index revision of the in-process fixture library. */
 export const MOCK_THEME_INDEX_REVISION = 'mock-revision-1';
@@ -150,3 +157,70 @@ export const mockCorpusThemeStatus = (): CorpusThemeStatus => ({
   modelId: 'mock-embedding-model',
   profileTooWeak: false,
 });
+
+const MOCK_CONCEPT_ROOT = 'https://example.test/concepts/radicalisation';
+const MOCK_CONCEPT_CHILD = 'https://example.test/concepts/conspiracy';
+
+const mockConcept = (
+  uri: string,
+  label: string,
+  broader: string[],
+  documents: number,
+  sourceIds: string[],
+): VocabularyConceptTheme => ({
+  conceptUri: uri,
+  label,
+  broader,
+  chunkCount: documents * 3,
+  documentCount: documents,
+  ownChunkCount: documents * 3,
+  ownDocumentCount: documents,
+  share: (documents * 3) / 30,
+  maxConfidence: 0.91,
+  passages: sourceIds.map((sourceId, index) => ({
+    confidence: 0.91 - index * 0.1,
+    passage: passage(
+      `concept-chunk-${label}-${index}`,
+      sourceId,
+      `Transcript ${sourceId}`,
+      index,
+      `Passage about ${label.toLowerCase()} in ${sourceId}.`,
+    ),
+  })),
+  sourceIds,
+  sourcesTruncated: false,
+});
+
+/** Deterministic concept themes: a root with one matched child and one unmatched concept. */
+export const mockVocabularyThemes = (vocabularyId: string): VocabularyThemes => {
+  const child = mockConcept(MOCK_CONCEPT_CHILD, 'Complotdenken', [MOCK_CONCEPT_ROOT], 2, [
+    'mock-source-a',
+    'mock-source-b',
+  ]);
+  return {
+    vocabularyId,
+    vocabularyName: 'Mock vocabulary',
+    indexRevision: MOCK_THEME_INDEX_REVISION,
+    chunkCount: 30,
+    documentCount: 4,
+    matchedChunkCount: 6,
+    matchedDocumentCount: 2,
+    unmatchedChunkCount: 24,
+    labelled: true,
+    concepts: [
+      {
+        ...child,
+        conceptUri: MOCK_CONCEPT_ROOT,
+        label: 'Radicalisering',
+        broader: [],
+        ownChunkCount: 0,
+        ownDocumentCount: 0,
+      },
+      child,
+      {
+        ...mockConcept('https://example.test/concepts/unused', 'Geweld', [], 0, []),
+        maxConfidence: 0,
+      },
+    ],
+  };
+};

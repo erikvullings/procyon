@@ -7,6 +7,7 @@ import type {
   AgentLessons,
   AgentRewindReport,
   AnalyzeCorpusThemesRequest,
+  AnalyzeVocabularyThemesRequest,
   AttachSemanticVocabularyRequest,
   CancelKnowledgeAnswerRequest,
   CancelKnowledgeSearchRequest,
@@ -53,6 +54,7 @@ import type {
   ImageGenerationProgress,
   ImagePrompt,
   ImportSemanticLocalModelRequest,
+  InspectSemanticJsonlRequest,
   InstallSemanticWorkerPatchRequest,
   KnowledgeAnswer,
   KnowledgeCapabilities,
@@ -106,6 +108,7 @@ import type {
   SemanticIndexRemovalReceipt,
   SemanticInstallationOffer,
   SemanticInstallReceipt,
+  SemanticJsonlInspection,
   SemanticLibraryCapabilities,
   SemanticLibraryRevisionRequest,
   SemanticLibraryStatus,
@@ -124,10 +127,15 @@ import type {
   UpdateGemmaMediaRequest,
   UpdateSemanticEligibilityOverridesRequest,
   UpdateSemanticRootWorkspacesRequest,
+  VocabularyThemesResponse,
   WorkspaceId,
 } from '../../models';
 import type { MockContext } from './mock-context';
-import { mockCorpusThemeStatus, mockCorpusThemes } from './mock-corpus-themes';
+import {
+  mockCorpusThemeStatus,
+  mockCorpusThemes,
+  mockVocabularyThemes,
+} from './mock-corpus-themes';
 import {
   batchIsLive,
   mockImageBatch,
@@ -229,6 +237,46 @@ const llmPresetDefaults: Pick<LlmProfilePreset, 'model' | 'advanced' | 'capabili
     customHeaders: {},
   },
   capabilities: ['chatCompletions', 'modelDiscovery'],
+};
+
+const MOCK_JSONL_INSPECTION: SemanticJsonlInspection = {
+  recordsSampled: 3,
+  linesSkipped: 0,
+  keys: [
+    { key: 'channel.title', present: 3, kind: 'text', averageChars: 9, sample: 'Voorbeeld' },
+    { key: 'id', present: 3, kind: 'text', averageChars: 36, sample: 'f9d5704d-9dfc-5f78' },
+    { key: 'pub_date', present: 3, kind: 'number', averageChars: 0, sample: '1764201600' },
+    {
+      key: 'text',
+      present: 3,
+      kind: 'text',
+      averageChars: 2400,
+      sample: 'Deze chronische ziekte is wat mij betreft een communicatieziekte…',
+    },
+    {
+      key: 'title',
+      present: 3,
+      kind: 'text',
+      averageChars: 60,
+      sample: 'De verborgen oorzaak van jouw klachten',
+    },
+    {
+      key: 'url',
+      present: 3,
+      kind: 'text',
+      averageChars: 43,
+      sample: 'https://www.youtube.com/watch?v=XLcHvJLLaKs',
+    },
+    { key: 'viewsCount', present: 3, kind: 'number', averageChars: 0, sample: '12453' },
+  ],
+  suggestedMapping: {
+    title: 'title',
+    body: ['text'],
+    source: 'channel.title',
+    reference: 'url',
+    date: 'pub_date',
+    extra: [],
+  },
 };
 
 export class MockSemanticClient implements SemanticClient {
@@ -941,12 +989,26 @@ export class MockSemanticClient implements SemanticClient {
     });
   }
 
+  inspectSemanticJsonlFile(
+    request: InspectSemanticJsonlRequest,
+    signal?: AbortSignal,
+  ): Promise<SemanticJsonlInspection> {
+    return this.ctx.perform('inspectSemanticJsonlFile', signal, () => {
+      this.ctx.requireActiveSemanticFile(request.workspaceId, request.location);
+      return structuredClone(MOCK_JSONL_INSPECTION);
+    });
+  }
+
   previewSemanticEnrolment(
     request: PreviewSemanticEnrolmentRequest,
     signal?: AbortSignal,
   ): Promise<SemanticEnrolmentPreview> {
     return this.ctx.perform('previewSemanticEnrolment', signal, () => {
-      this.ctx.requireActiveSemanticFolder(request.workspaceId, request.location);
+      if (request.jsonlMapping == null) {
+        this.ctx.requireActiveSemanticFolder(request.workspaceId, request.location);
+      } else {
+        this.ctx.requireActiveSemanticFile(request.workspaceId, request.location);
+      }
       this.ctx.semanticLibrarySequence += 1;
       const confirmationId = `mock-enrol-confirmation-${this.ctx.semanticLibrarySequence}`;
       this.ctx.semanticEnrolmentPreviews.set(confirmationId, {
@@ -960,6 +1022,7 @@ export class MockSemanticClient implements SemanticClient {
         recursive: request.recursive,
         pdfImagesEnabled: request.pdfImagesEnabled ?? false,
         pdfImagePageBudget: request.pdfImagePageBudget ?? null,
+        jsonlMapping: request.jsonlMapping ?? null,
         normalizedExcerptsRetainedLocally: true,
         estimate: {
           completeness: 'partial',
@@ -985,7 +1048,11 @@ export class MockSemanticClient implements SemanticClient {
     signal?: AbortSignal,
   ): Promise<SemanticLibraryStatus> {
     return this.ctx.perform('confirmSemanticEnrolment', signal, () => {
-      this.ctx.requireActiveSemanticFolder(request.workspaceId, request.location);
+      try {
+        this.ctx.requireActiveSemanticFolder(request.workspaceId, request.location);
+      } catch {
+        this.ctx.requireActiveSemanticFile(request.workspaceId, request.location);
+      }
       this.ctx.requireSemanticLibraryRevision(request.policyRevision);
       const preview = this.ctx.semanticEnrolmentPreviews.get(request.confirmationId);
       if (
@@ -1014,6 +1081,7 @@ export class MockSemanticClient implements SemanticClient {
           recursive: preview.recursive,
           pdfImagesEnabled: preview.pdfImagesEnabled ?? false,
           pdfImagePageBudget: preview.pdfImagePageBudget ?? null,
+          jsonlMapping: preview.jsonlMapping ?? null,
           stableIdentityVerified: true,
           workspaceReferences: [request.workspaceId],
           eligibilityOverrides: [],
@@ -1032,6 +1100,7 @@ export class MockSemanticClient implements SemanticClient {
       } else {
         existing.pdfImagesEnabled = preview.pdfImagesEnabled ?? false;
         existing.pdfImagePageBudget = preview.pdfImagePageBudget ?? null;
+        existing.jsonlMapping = preview.jsonlMapping ?? null;
         if (
           existing.workspaceReferences.length > 0 &&
           !existing.workspaceReferences.includes(request.workspaceId)
@@ -2166,6 +2235,16 @@ export class MockSemanticClient implements SemanticClient {
       outcome: 'ready',
       modelId: 'mock-embedding-model',
       themes: mockCorpusThemes(),
+    }));
+  }
+
+  analyzeVocabularyThemes(
+    request: AnalyzeVocabularyThemesRequest,
+    signal?: AbortSignal,
+  ): Promise<VocabularyThemesResponse> {
+    return this.ctx.perform('analyzeVocabularyThemes', signal, () => ({
+      outcome: 'ready',
+      themes: mockVocabularyThemes(request.vocabularyId),
     }));
   }
 

@@ -344,6 +344,8 @@ pub struct SemanticEnrolmentPreview {
     pub pdf_images_enabled: bool,
     /// Per-document page-image budget, or `None` for no cap.
     pub pdf_image_page_budget: Option<u32>,
+    /// Chosen JSON Lines keys when the reviewed location is a single file.
+    pub jsonl_mapping: Option<core::JsonlRecordMapping>,
     /// Bounded estimate projection.
     pub estimate: SemanticEnrolmentEstimateStatus,
     /// Explicit retention disclosure.
@@ -451,6 +453,8 @@ pub struct SemanticRootStatus {
     pub pdf_images_enabled: bool,
     /// Per-document page-image budget, or `None` for no cap.
     pub pdf_image_page_budget: Option<u32>,
+    /// Chosen JSON Lines keys when the root is a single file.
+    pub jsonl_mapping: Option<core::JsonlRecordMapping>,
     /// Whether the provider supplied stable filesystem identity.
     pub stable_identity_verified: bool,
     /// Workspaces referring to this global consent.
@@ -1404,7 +1408,38 @@ impl SemanticLibraryService {
         pdf_images_enabled: bool,
         pdf_image_page_budget: Option<u32>,
     ) -> Result<SemanticEnrolmentPreview, SemanticLibraryError> {
+        self.preview_enrolment_with_options(
+            access,
+            context,
+            recursive,
+            pdf_images_enabled,
+            pdf_image_page_budget,
+            None,
+        )
+    }
+
+    /// Creates a bounded enrolment disclosure with every per-root choice: the
+    /// PDF page-image policy and, for a single JSON Lines file, which keys to
+    /// index. A mapping is only valid on a non-recursive root, which is how a
+    /// file (not a folder) is enrolled.
+    ///
+    /// # Errors
+    ///
+    /// Returns an authority, authorization, request-validation, lock, or
+    /// persistence failure.
+    pub fn preview_enrolment_with_options(
+        &self,
+        access: &SemanticAccessContext,
+        context: SemanticFolderContext,
+        recursive: bool,
+        pdf_images_enabled: bool,
+        pdf_image_page_budget: Option<u32>,
+        jsonl_mapping: Option<core::JsonlRecordMapping>,
+    ) -> Result<SemanticEnrolmentPreview, SemanticLibraryError> {
         self.ensure_operation_allowed(access, SemanticLibraryOperation::PreviewEnrolment)?;
+        if jsonl_mapping.is_some() && recursive {
+            return Err(SemanticLibraryError::InvalidRequest);
+        }
         let managed = self.managed_backend()?;
         managed.authorize(access)?;
         if context.location.provider_id.as_str() != "local" {
@@ -1469,6 +1504,8 @@ impl SemanticLibraryService {
         });
         root.set_pdf_image_policy(pdf_images_enabled, pdf_image_page_budget)
             .map_err(map_policy_error)?;
+        root.set_jsonl_mapping(jsonl_mapping.clone())
+            .map_err(map_policy_error)?;
         if !root_was_all_workspaces {
             root.attach_workspace(context.workspace_id);
         }
@@ -1489,6 +1526,7 @@ impl SemanticLibraryService {
             recursive,
             pdf_images_enabled,
             pdf_image_page_budget,
+            jsonl_mapping,
             estimate: project_estimate(&estimate, budgets),
             normalized_excerpts_retained_locally: true,
         })
@@ -1540,6 +1578,8 @@ impl SemanticLibraryService {
                 pending.root.pdf_image_page_budget(),
             )
             .map_err(map_policy_error)?;
+            root.set_jsonl_mapping(pending.root.jsonl_mapping().cloned())
+                .map_err(map_policy_error)?;
             existing
         } else {
             let root_id = pending.root.id();
@@ -3811,6 +3851,7 @@ fn project_root(
         recursive: root.recursive(),
         pdf_images_enabled: root.pdf_images_enabled(),
         pdf_image_page_budget: root.pdf_image_page_budget(),
+        jsonl_mapping: root.jsonl_mapping().cloned(),
         stable_identity_verified: root.filesystem_identity().is_some(),
         workspace_references: root
             .workspace_references()

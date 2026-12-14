@@ -17,6 +17,7 @@ import {
   MEDIA_QUEUE_ACTIONS,
   SAVE_PLAYLIST_ACTION_ID,
 } from '../player/player-actions';
+import { isJsonlFile, JSONL_INDEX_ACTION_ID } from '../semantic/jsonl-index';
 import {
   COMBINE_FILES_ACTION_ID,
   isCombinablePart,
@@ -99,6 +100,7 @@ const SELECTION_ACTION_IDS = new Set([
   SPLIT_FILE_ACTION_ID,
   COMBINE_FILES_ACTION_ID,
   COMPARE_FILES_ACTION_ID,
+  JSONL_INDEX_ACTION_ID,
 ]);
 
 /**
@@ -130,7 +132,14 @@ const CONTEXT_MENU_SELECTION_GROUPS: readonly (readonly string[])[] = [
   ['core.createDirectory', 'core.newFromTemplate'],
   ['client.play', 'client.playNext', 'client.addToQueue', SAVE_PLAYLIST_ACTION_ID],
   ['core.copyName', 'core.copyPath', 'core.copyRelativePath'],
-  ['core.rename', 'core.copy', 'core.move', 'core.createLink', 'core.documentSummary'],
+  [
+    'core.rename',
+    'core.copy',
+    'core.move',
+    'core.createLink',
+    'core.documentSummary',
+    JSONL_INDEX_ACTION_ID,
+  ],
   ['core.editFinderTags', 'core.editColorTags', 'core.editSpotlightComment'],
   ['core.pack', 'core.moveToArchive', 'core.extract'],
   [
@@ -199,6 +208,7 @@ const CONTEXT_SUBMENU_BY_ACTION: ReadonlyMap<string, ContextSubmenuId> = new Map
   [COMPARE_FILES_ACTION_ID, 'tools'],
   [SPLIT_FILE_ACTION_ID, 'tools'],
   [COMBINE_FILES_ACTION_ID, 'tools'],
+  [JSONL_INDEX_ACTION_ID, 'tools'],
   [CONVERT_GEO_ACTION_ID, 'tools'],
   [MINIFY_GEO_ACTION_ID, 'tools'],
 ]);
@@ -323,6 +333,10 @@ export function evaluateActionAvailability(
     if (clouded.length === 0) return notForThisSelection(action, t('availability', 'selectFiles'));
     if (!clouded.some((entry) => entry.cloudProvider === 'oneDrive'))
       return unavailable(action, t('availability', 'notOneDrive'));
+  }
+  if (action.id === JSONL_INDEX_ACTION_ID) {
+    if (soleSelectedEntry === undefined || !isJsonlFile(soleSelectedEntry))
+      return notForThisSelection(action, t('availability', 'selectFiles'));
   }
   if (action.id === 'core.documentSummary' && soleSelectedEntry?.kind !== 'file') {
     return notForThisSelection(action, t('availability', 'selectFiles'));

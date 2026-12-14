@@ -375,6 +375,8 @@ pub struct EnrolledRoot {
     #[serde(default)]
     pdf_image_page_budget: Option<u32>,
     #[serde(default)]
+    jsonl_mapping: Option<crate::JsonlRecordMapping>,
+    #[serde(default)]
     exclusions: Vec<DescendantExclusion>,
     #[serde(default)]
     eligibility_overrides: BTreeMap<EligibilityReason, EligibilityOverride>,
@@ -400,6 +402,7 @@ impl EnrolledRoot {
             recursive,
             pdf_images_enabled: false,
             pdf_image_page_budget: None,
+            jsonl_mapping: None,
             exclusions: Vec::new(),
             eligibility_overrides: BTreeMap::new(),
             vocabulary_ids: BTreeSet::new(),
@@ -478,6 +481,30 @@ impl EnrolledRoot {
         }
         self.pdf_images_enabled = enabled;
         self.pdf_image_page_budget = page_budget;
+        Ok(())
+    }
+
+    /// The JSON Lines keys chosen for this root, when it is a single file.
+    #[must_use]
+    pub const fn jsonl_mapping(&self) -> Option<&crate::JsonlRecordMapping> {
+        self.jsonl_mapping.as_ref()
+    }
+
+    /// Sets or clears the JSON Lines key choice.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PolicyError::InvalidJsonlMapping`] for an unusable mapping.
+    pub fn set_jsonl_mapping(
+        &mut self,
+        mapping: Option<crate::JsonlRecordMapping>,
+    ) -> Result<(), PolicyError> {
+        if let Some(mapping) = &mapping {
+            mapping
+                .validate()
+                .map_err(PolicyError::InvalidJsonlMapping)?;
+        }
+        self.jsonl_mapping = mapping;
         Ok(())
     }
 
@@ -955,6 +982,11 @@ impl SemanticLibraryPolicy {
             {
                 return Err(PolicyError::InvalidPdfImagePolicy);
             }
+            if let Some(mapping) = &root.jsonl_mapping {
+                mapping
+                    .validate()
+                    .map_err(PolicyError::InvalidJsonlMapping)?;
+            }
             if root.eligibility_overrides.iter().any(|(reason, action)| {
                 *action == EligibilityOverride::Include && !reason.can_be_explicitly_included()
             }) {
@@ -1015,6 +1047,9 @@ pub enum PolicyError {
     /// Per-root PDF page-image policy is internally inconsistent.
     #[error("PDF page-image policy is invalid")]
     InvalidPdfImagePolicy,
+    /// The per-root JSON Lines key mapping is unusable.
+    #[error("JSON Lines key mapping is invalid: {0}")]
+    InvalidJsonlMapping(&'static str),
     /// The persisted schema cannot be loaded.
     #[error("unsupported semantic policy schema version {0}")]
     UnsupportedSchema(u32),

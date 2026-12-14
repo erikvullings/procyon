@@ -36,6 +36,78 @@ use utoipa_swagger_ui::SwaggerUi;
 use config::ServerConfig;
 use state::AppState;
 
+/// The semantic library routes, built apart so `api_router`'s stack frame stays small enough for
+/// a debug-build test thread.
+fn semantic_library_router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(
+            routes::semantic_library::get_semantic_library_capabilities
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::semantic_library::get_semantic_library_status
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::semantic_library::update_gemma_media
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::semantic_library::get_semantic_folder_status
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::semantic_library::inspect_semantic_jsonl_file
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::semantic_library::preview_semantic_enrolment
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::semantic_library::confirm_semantic_enrolment
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::semantic_library::plan_semantic_exclusion
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::semantic_library::confirm_semantic_exclusion
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::semantic_library::resume_semantic_cleanup
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::semantic_library::pause_semantic_library
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::semantic_library::resume_semantic_library
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::semantic_library::update_semantic_eligibility_overrides
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::semantic_library::update_semantic_root_workspaces
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::semantic_library::rescan_semantic_root
+        ))
+}
+
+/// The corpus theme routes (tasks 0284, 0456), built apart so `api_router`'s stack frame stays
+/// small enough for a debug-build test thread.
+fn corpus_themes_router() -> OpenApiRouter<AppState> {
+    OpenApiRouter::new()
+        .routes(utoipa_axum::routes!(
+            routes::corpus_themes::get_corpus_theme_status
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::corpus_themes::analyze_corpus_themes
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::corpus_themes::analyze_vocabulary_themes
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::corpus_themes::get_corpus_theme_sources
+        ))
+        .routes(utoipa_axum::routes!(
+            routes::corpus_themes::export_corpus_themes
+        ))
+}
+
 /// The photo source filter routes (task 0431), built apart for the same reason.
 fn photo_source_router() -> OpenApiRouter<AppState> {
     OpenApiRouter::new()
@@ -132,48 +204,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(
             routes::semantic_components::complete_semantic_component_model_migration
         ))
-        .routes(utoipa_axum::routes!(
-            routes::semantic_library::get_semantic_library_capabilities
-        ))
-        .routes(utoipa_axum::routes!(
-            routes::semantic_library::get_semantic_library_status
-        ))
-        .routes(utoipa_axum::routes!(
-            routes::semantic_library::update_gemma_media
-        ))
-        .routes(utoipa_axum::routes!(
-            routes::semantic_library::get_semantic_folder_status
-        ))
-        .routes(utoipa_axum::routes!(
-            routes::semantic_library::preview_semantic_enrolment
-        ))
-        .routes(utoipa_axum::routes!(
-            routes::semantic_library::confirm_semantic_enrolment
-        ))
-        .routes(utoipa_axum::routes!(
-            routes::semantic_library::plan_semantic_exclusion
-        ))
-        .routes(utoipa_axum::routes!(
-            routes::semantic_library::confirm_semantic_exclusion
-        ))
-        .routes(utoipa_axum::routes!(
-            routes::semantic_library::resume_semantic_cleanup
-        ))
-        .routes(utoipa_axum::routes!(
-            routes::semantic_library::pause_semantic_library
-        ))
-        .routes(utoipa_axum::routes!(
-            routes::semantic_library::resume_semantic_library
-        ))
-        .routes(utoipa_axum::routes!(
-            routes::semantic_library::update_semantic_eligibility_overrides
-        ))
-        .routes(utoipa_axum::routes!(
-            routes::semantic_library::update_semantic_root_workspaces
-        ))
-        .routes(utoipa_axum::routes!(
-            routes::semantic_library::rescan_semantic_root
-        ))
+        .merge(semantic_library_router())
         .routes(utoipa_axum::routes!(routes::semantic_vocabulary::list))
         .routes(utoipa_axum::routes!(routes::semantic_vocabulary::import))
         .routes(utoipa_axum::routes!(routes::semantic_vocabulary::export))
@@ -465,18 +496,7 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(
             routes::document_summary::get_document_summary
         ))
-        .routes(utoipa_axum::routes!(
-            routes::corpus_themes::get_corpus_theme_status
-        ))
-        .routes(utoipa_axum::routes!(
-            routes::corpus_themes::analyze_corpus_themes
-        ))
-        .routes(utoipa_axum::routes!(
-            routes::corpus_themes::get_corpus_theme_sources
-        ))
-        .routes(utoipa_axum::routes!(
-            routes::corpus_themes::export_corpus_themes
-        ))
+        .merge(corpus_themes_router())
         .routes(utoipa_axum::routes!(routes::rag::preview_rag))
         .routes(utoipa_axum::routes!(routes::rag::generate_rag_answer))
         .routes(utoipa_axum::routes!(routes::rag::save_rag_conversation))
