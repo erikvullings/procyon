@@ -139,6 +139,8 @@ export function createShellState(client: FileManagerClient) {
     /** Whether the compact toolbar's overflow menu is open. */
     /** The user's saved toolbar layout; `undefined` while the shipped default applies. */
     /** Inline action count while the custom toolbar fits; `undefined` shows every action. */
+    /** Display names of the enrolled folders and files, by root id, for the activity list. */
+    semanticRootNames: new Map<string, string>(),
     semanticJobs: new Map<
       string,
       Extract<BackendEvent['payload'], { type: 'semantic.ingestionProgress' }>

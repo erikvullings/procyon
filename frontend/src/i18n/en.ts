@@ -99,6 +99,9 @@ export const en = {
     activityCount: '{count} background activities',
     activitySingle: '1 background activity',
     indexingActivity: 'Updating semantic index',
+    indexingActivityNamed: 'Updating semantic index: {name}',
+    operationCentreDescription:
+      'Operations, activities and history of file operations and background tasks',
     indexingFailed: 'Semantic indexing failed',
     indexingFailures: {
       1: '1 source failed to index',

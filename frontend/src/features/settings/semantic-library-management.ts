@@ -872,26 +872,31 @@ export const SemanticLibraryManagement: FactoryComponent<SemanticLibraryManageme
       status = nextStatus;
       selectedMedia = nextStatus.gemmaMedia ? { ...nextStatus.gemmaMedia } : undefined;
       confirmMediaRemoval = false;
-      indexedRoots =
+      // These calls are independent, so they run side by side: one after another each costs a
+      // round trip to a library that may be busy indexing, which made the tab open slowly.
+      const [roots, component, workspaceSummaries, folderStatus] = await Promise.all([
         attrs.workspaceId === undefined || !nextStatus.available
-          ? []
-          : await attrs.client.listKnowledgeRoots({ workspaceId: attrs.workspaceId });
-      const component = await attrs.client.getSemanticComponentStatus();
+          ? Promise.resolve([])
+          : attrs.client.listKnowledgeRoots({ workspaceId: attrs.workspaceId }),
+        attrs.client.getSemanticComponentStatus(),
+        attrs.client.listWorkspaces(),
+        attrs.workspaceId === undefined || attrs.location === undefined || !nextStatus.available
+          ? Promise.resolve(undefined)
+          : attrs.client.getSemanticFolderStatus({
+              workspaceId: attrs.workspaceId,
+              location: attrs.location,
+            }),
+      ]);
+      indexedRoots = roots;
       gemmaActive = component.activeModel?.profile === 'embeddingGemma2';
       const gemmaSetup = gemmaActive ? await attrs.client.getGemmaLibrarySetup() : null;
-      workspaces = (await attrs.client.listWorkspaces())
+      workspaces = workspaceSummaries
         .filter((workspace) => !workspace.ephemeral)
         .map((workspace) => ({ id: workspace.id as WorkspaceId, name: workspace.name }));
       showPdfImageOption = nextStatus.gemmaMedia?.images ?? gemmaSetup?.images === true;
       pdfImagePageBudget = gemmaSetup?.pdfImagePageBudget ?? null;
       pdfImageEnabled = showPdfImageOption && gemmaSetup?.imageDevice === 'metal';
-      folder =
-        attrs.workspaceId === undefined || attrs.location === undefined || !nextStatus.available
-          ? undefined
-          : await attrs.client.getSemanticFolderStatus({
-              workspaceId: attrs.workspaceId,
-              location: attrs.location,
-            });
+      folder = folderStatus;
       loadState = 'loaded';
     } catch (cause) {
       error = errorMessage(cause);

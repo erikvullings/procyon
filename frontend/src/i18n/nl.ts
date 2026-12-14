@@ -100,6 +100,9 @@ export const nl = {
     activityCount: '{count} achtergrondactiviteiten',
     activitySingle: '1 achtergrondactiviteit',
     indexingActivity: 'Semantische index bijwerken',
+    indexingActivityNamed: 'Semantische index bijwerken: {name}',
+    operationCentreDescription:
+      'Bewerkingen, activiteiten en geschiedenis van bestandsbewerkingen en achtergrondtaken',
     indexingFailed: 'Semantisch indexeren mislukt',
     indexingFailures: {
       1: '1 bron niet geïndexeerd',

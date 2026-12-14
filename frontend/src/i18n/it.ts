@@ -101,6 +101,9 @@ export const it = {
     activityCount: '{count} attività in background',
     activitySingle: '1 attività in background',
     indexingActivity: 'Aggiornamento dell’indice semantico',
+    indexingActivityNamed: "Aggiornamento dell'indice semantico: {name}",
+    operationCentreDescription:
+      'Operazioni, attività e cronologia delle operazioni sui file e delle attività in background',
     indexingFailed: 'Indicizzazione semantica non riuscita',
     indexingFailures: { 1: '1 origine non indicizzata', n: '{n} origini non indicizzate' },
     indexingScanned: '{count} elementi analizzati',

@@ -100,6 +100,7 @@ export function createBackendEventContext(deps: BackendEventContextDeps): Backen
         }
       } else {
         shellState.semanticJobs.set(progress.jobId, progress);
+        void learnSemanticRootNames(shellState, progress.jobId);
       }
     },
     clearDismissedOperation: opsWiring.clearDismissedOperation,
@@ -245,4 +246,31 @@ export function createBackendEventContext(deps: BackendEventContextDeps): Backen
     applyDiskUsageFailure: opsWiring.applyDiskUsageFailure,
     redraw: () => m.redraw(),
   };
+}
+
+const ROOT_JOB_PREFIX = 'root:';
+
+/** The last path segment of a location URI: the folder or file a root is named after. */
+function rootDisplayName(uri: string): string {
+  const segment = uri.replace(/\/+$/, '').split('/').at(-1) ?? uri;
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+}
+
+/** Looks up what a running root job is indexing, once, so the activity list can name it. */
+async function learnSemanticRootNames(shellState: ShellState, jobId: string): Promise<void> {
+  if (!jobId.startsWith(ROOT_JOB_PREFIX)) return;
+  if (shellState.semanticRootNames.has(jobId.slice(ROOT_JOB_PREFIX.length))) return;
+  try {
+    const status = await shellState.client.getSemanticLibraryStatus();
+    for (const root of status.roots) {
+      shellState.semanticRootNames.set(root.id, rootDisplayName(root.location.uri));
+    }
+    m.redraw();
+  } catch {
+    // The activity then simply stays unnamed.
+  }
 }

@@ -102,6 +102,9 @@ export const fr = {
     activityCount: '{count} activités en arrière-plan',
     activitySingle: '1 activité en arrière-plan',
     indexingActivity: 'Mise à jour de l’index sémantique',
+    indexingActivityNamed: "Mise à jour de l'index sémantique : {name}",
+    operationCentreDescription:
+      'Opérations, activités et historique des opérations sur fichiers et tâches en arrière-plan',
     indexingFailed: 'Échec de l’indexation sémantique',
     indexingFailures: { 1: '1 source non indexée', n: '{n} sources non indexées' },
     indexingScanned: '{count} éléments analysés',

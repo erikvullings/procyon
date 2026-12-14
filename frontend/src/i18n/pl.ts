@@ -102,6 +102,9 @@ export const pl = {
     activityCount: '{count} aktywności w tle',
     activitySingle: '1 aktywność w tle',
     indexingActivity: 'Aktualizowanie indeksu semantycznego',
+    indexingActivityNamed: 'Aktualizowanie indeksu semantycznego: {name}',
+    operationCentreDescription:
+      'Operacje, aktywności i historia operacji na plikach oraz zadań w tle',
     indexingFailed: 'Indeksowanie semantyczne nie powiodło się',
     indexingFailures: { 1: 'Nie zindeksowano 1 źródła', n: 'Nie zindeksowano {n} źródeł' },
     indexingScanned: '{count} przeskanowanych elementów',

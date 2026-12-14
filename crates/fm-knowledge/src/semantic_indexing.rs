@@ -680,6 +680,24 @@ impl SemanticIndexingService {
                                                 .unwrap_or_else(|| "indexing failed".to_owned()),
                                         });
                                     }
+                                    // A JSON Lines file the worker declined to index is not a quiet
+                                    // success: it would show "0 documents" with nothing to explain
+                                    // it, so the worker's reason is listed as the failure.
+                                    if report.failed == 0
+                                        && report.ingested == 0
+                                        && report.excluded > 0
+                                        && media_type(&entry) == Some(NDJSON_MEDIA_TYPE)
+                                    {
+                                        failed_occurrences = failed_occurrences.saturating_add(1);
+                                        failed_sources.push(SemanticFailedSource {
+                                            location: entry.location.clone(),
+                                            reason: report
+                                                .exclusion_details
+                                                .first()
+                                                .cloned()
+                                                .unwrap_or_else(|| "not indexed".to_owned()),
+                                        });
+                                    }
                                     for detail in report.failure_details {
                                         retain_failure_detail(
                                             &mut failure_details,

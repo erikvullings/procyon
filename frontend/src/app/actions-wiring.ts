@@ -284,6 +284,7 @@ export function createActionsWiring(shellState: ShellState) {
           currentWorkspace?.operationCentre.visible === true
             ? t('shell', 'hideOperationCentre')
             : t('shell', 'showOperationCentre'),
+        description: t('shell', 'operationCentreDescription'),
         category: 'navigation',
         defaultShortcuts: [{ key: 'z', alt: true }],
         contextRequirements: {},
