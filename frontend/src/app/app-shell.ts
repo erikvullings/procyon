@@ -263,6 +263,13 @@ import {
   resyncWorkspace as resyncWorkspaceIn,
 } from './workspace-sync';
 
+/** "Updating semantic index", naming the folder or file once it is known. */
+function indexingActivityLabel(name: string | undefined): string {
+  return name === undefined
+    ? t('shell', 'indexingActivity')
+    : t('shell', 'indexingActivityNamed', { name });
+}
+
 export { knowledgeEvidencePage } from '../features/semantic/evidence-provenance';
 export {
   locationForPath,
@@ -4142,7 +4149,11 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                                   ? job.errors > 0
                                     ? t('shell', 'indexingFailures', job.errors)
                                     : t('shell', 'indexingFailed')
-                                  : t('shell', 'indexingActivity'),
+                                  : indexingActivityLabel(
+                                      shellState.semanticRootNames.get(
+                                        job.jobId.replace(/^root:/, ''),
+                                      ),
+                                    ),
                               ),
                               failed
                                 ? undefined

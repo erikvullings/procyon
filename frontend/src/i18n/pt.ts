@@ -101,6 +101,9 @@ export const pt = {
     activityCount: '{count} atividades em segundo plano',
     activitySingle: '1 atividade em segundo plano',
     indexingActivity: 'A atualizar o índice semântico',
+    indexingActivityNamed: 'A atualizar o índice semântico: {name}',
+    operationCentreDescription:
+      'Operações, atividades e histórico de operações de ficheiros e tarefas em segundo plano',
     indexingFailed: 'Falha na indexação semântica',
     indexingFailures: { 1: '1 fonte não indexada', n: '{n} fontes não indexadas' },
     indexingScanned: '{count} itens analisados',

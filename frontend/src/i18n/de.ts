@@ -103,6 +103,9 @@ export const de = {
     activityCount: '{count} Hintergrundaktivitäten',
     activitySingle: '1 Hintergrundaktivität',
     indexingActivity: 'Semantischen Index aktualisieren',
+    indexingActivityNamed: 'Semantischen Index aktualisieren: {name}',
+    operationCentreDescription:
+      'Vorgänge, Aktivitäten und Verlauf von Dateioperationen und Hintergrundaufgaben',
     indexingFailed: 'Semantische Indizierung fehlgeschlagen',
     indexingFailures: {
       1: '1 Quelle konnte nicht indiziert werden',
