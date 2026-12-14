@@ -306,7 +306,10 @@ fn normalize_key(key: &str) -> String {
 /// Whether `value` is an opaque binary payload rather than prose.
 pub(crate) fn is_opaque_blob(value: &str) -> bool {
     let trimmed = value.trim_start();
-    if trimmed.len() >= 5 && trimmed[..5].eq_ignore_ascii_case("data:") {
+    if trimmed
+        .get(..5)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("data:"))
+    {
         return true;
     }
     if value.chars().count() < BLOB_MIN_CHARS {
@@ -1309,5 +1312,12 @@ mod tests {
             &ManualClock::new(),
         );
         assert!(matches!(result, Err(JsonlError::Stopped(Stop::Cancelled))));
+    }
+
+    #[test]
+    fn blob_detection_does_not_split_a_multibyte_character() {
+        // The fifth byte of "🙏 hi" falls inside the emoji; slicing there used to panic.
+        assert!(!is_opaque_blob("🙏🙏 thank you"));
+        assert!(is_opaque_blob("DATA:image/png;base64,AAAA"));
     }
 }

@@ -202,23 +202,15 @@ export const JsonlIndexDialog: FactoryComponent<JsonlIndexDialogAttrs> = () => {
           error === undefined
             ? undefined
             : m('p.fm-semantic-library-error', { role: 'alert' }, error),
-          m('.fm-jsonl-index-actions', [
-            m(
-              'button.fm-semantic-library-action',
-              {
-                type: 'button',
-                disabled: adding || inspection === undefined || !canIndex(roles),
-                onclick: () => void add(attrs, request),
-              },
-              t('jsonlIndex', 'add'),
-            ),
-            m(
-              'button.fm-semantic-library-action',
-              { type: 'button', onclick: attrs.onCancel },
-              t('button', 'cancel'),
-            ),
-          ]),
         ]),
+        buttons: [
+          { label: t('button', 'cancel'), onclick: attrs.onCancel },
+          {
+            label: t('jsonlIndex', 'add'),
+            disabled: adding || inspection === undefined || !canIndex(roles),
+            onclick: () => void add(attrs, request),
+          },
+        ],
       });
     },
   };
