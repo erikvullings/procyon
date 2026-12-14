@@ -1,8 +1,8 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    CatalogError, ConsentState, DocumentId, LibraryId, OccurrenceId, SemanticCatalog,
-    SemanticLibraryPolicy, SemanticLibraryState, TenantId,
+    CatalogError, ConsentState, DocumentId, LibraryId, OccurrenceId, OccurrenceRecord,
+    SemanticCatalog, SemanticLibraryPolicy, SemanticLibraryState, TenantId,
 };
 
 /// Path-free action the host may send to the isolated semantic worker.
@@ -83,23 +83,58 @@ impl SemanticCatalog {
         }
         let mut decisions = Vec::new();
         for occurrence in self.occurrences() {
-            if !matches!(
-                policy.consent_state(occurrence.location()),
-                Ok(ConsentState::IncludedHere { .. } | ConsentState::InheritedFromParent { .. })
-            ) {
-                continue;
+            if let Some(decision) = self.feed_decision(policy, occurrence, &tenant_id)? {
+                decisions.push(decision);
             }
-            if !self.feedable_scopes(policy, occurrence)? {
-                continue;
-            }
-            decisions.push(WorkerFeedDecision {
-                tenant_id: tenant_id.clone(),
-                library_id: self.library_id(),
-                document_id: occurrence.document_id(),
-                occurrence_id: occurrence.id(),
-                action: WorkerFeedAction::Upsert,
-            });
         }
         Ok(decisions)
+    }
+
+    /// The feed decision for one occurrence, without evaluating the rest.
+    ///
+    /// Equivalent to filtering [`Self::worker_feed_decisions`] by occurrence,
+    /// but constant in the catalog size: a scan asks once per file, so
+    /// computing every decision each time made a scan quadratic.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`Self::worker_feed_decisions`].
+    pub fn worker_feed_decision_for(
+        &self,
+        policy: &SemanticLibraryPolicy,
+        state: &SemanticLibraryState,
+        tenant_id: TenantId,
+        occurrence_id: OccurrenceId,
+    ) -> Result<Option<WorkerFeedDecision>, CatalogError> {
+        self.ensure_library(policy, state)?;
+        if state.is_paused() {
+            return Err(CatalogError::IngestionPaused);
+        }
+        let Some(occurrence) = self.occurrences.get(&occurrence_id) else {
+            return Ok(None);
+        };
+        self.feed_decision(policy, occurrence, &tenant_id)
+    }
+
+    fn feed_decision(
+        &self,
+        policy: &SemanticLibraryPolicy,
+        occurrence: &OccurrenceRecord,
+        tenant_id: &TenantId,
+    ) -> Result<Option<WorkerFeedDecision>, CatalogError> {
+        if !matches!(
+            policy.consent_state(occurrence.location()),
+            Ok(ConsentState::IncludedHere { .. } | ConsentState::InheritedFromParent { .. })
+        ) || !self.feedable_scopes(policy, occurrence)?
+        {
+            return Ok(None);
+        }
+        Ok(Some(WorkerFeedDecision {
+            tenant_id: tenant_id.clone(),
+            library_id: self.library_id(),
+            document_id: occurrence.document_id(),
+            occurrence_id: occurrence.id(),
+            action: WorkerFeedAction::Upsert,
+        }))
     }
 }

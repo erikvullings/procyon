@@ -2219,6 +2219,7 @@ impl SemanticLibraryService {
             candidates,
             crate::semantic_indexing::MAX_SOURCE_BYTES,
             crate::semantic_indexing::MAX_SOURCE_BYTES,
+            FeedDecisionScope::All,
         )
     }
 
@@ -2228,6 +2229,7 @@ impl SemanticLibraryService {
         candidates: &[SemanticFeedCandidate],
         max_pdf_source_bytes: u64,
         max_source_bytes: u64,
+        feed_scope: FeedDecisionScope,
     ) -> Result<SemanticWorkerFeedPlan, SemanticLibraryError> {
         if !(crate::semantic_indexing::MAX_SOURCE_BYTES
             ..=fm_semantic_protocol::MAX_PDF_INGESTION_BYTES)
@@ -2301,9 +2303,19 @@ impl SemanticLibraryService {
         let worker_decisions = if paused {
             Vec::new()
         } else {
-            data.catalog
-                .worker_feed_decisions(&data.policy, &data.state, tenant)
-                .map_err(|_| SemanticLibraryError::InvalidRequest)?
+            match feed_scope {
+                FeedDecisionScope::None => Vec::new(),
+                FeedDecisionScope::Occurrence(occurrence_id) => data
+                    .catalog
+                    .worker_feed_decision_for(&data.policy, &data.state, tenant, occurrence_id)
+                    .map_err(|_| SemanticLibraryError::InvalidRequest)?
+                    .into_iter()
+                    .collect(),
+                FeedDecisionScope::All => data
+                    .catalog
+                    .worker_feed_decisions(&data.policy, &data.state, tenant)
+                    .map_err(|_| SemanticLibraryError::InvalidRequest)?,
+            }
         };
         Ok(SemanticWorkerFeedPlan {
             paused,
@@ -4252,6 +4264,20 @@ const fn root_unavailability_message(reason: core::RootUnavailabilityReason) -> 
 
 fn map_store_error(_error: core::StoreError) -> SemanticLibraryError {
     SemanticLibraryError::Persistence
+}
+
+/// Which worker feed decisions a plan computes.
+///
+/// A scan asks about one file at a time, so computing a decision for every
+/// occurrence in the catalog on each call made a scan quadratic.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum FeedDecisionScope {
+    /// Eligibility only; no worker decisions.
+    None,
+    /// The decision of one occurrence.
+    Occurrence(core::OccurrenceId),
+    /// Every occurrence's decision.
+    All,
 }
 
 fn map_policy_error(error: core::PolicyError) -> SemanticLibraryError {

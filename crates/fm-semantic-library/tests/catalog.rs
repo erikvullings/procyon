@@ -407,6 +407,18 @@ fn worker_feed_decisions_are_opaque_and_never_contain_filesystem_paths() {
     assert!(!serialized.contains("file:///"));
     assert!(!serialized.contains("secret-name"));
     assert!(!serialized.contains("location"));
+
+    // The single-occurrence form agrees with the full list.
+    let occurrence_id = decisions[0].occurrence_id();
+    let single = catalog
+        .worker_feed_decision_for(
+            &policy,
+            &active(&policy),
+            TenantId::new("device-local").unwrap(),
+            occurrence_id,
+        )
+        .unwrap();
+    assert_eq!(single.as_ref(), decisions.first());
 }
 
 #[test]
