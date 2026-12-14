@@ -898,6 +898,32 @@ impl IngestionCoordinator {
             ));
         }
 
+        // A document published before with exactly the same source, identity and pipeline needs
+        // no conversion, embedding or new generation.
+        let signature = self.ingest_signature(document, &content_hash);
+        if let Some((generation, chunks)) = self.catalog.generation_with_signature(
+            &document.tenant_id,
+            &document.library_id,
+            &document.document_id,
+            &document.occurrence_id,
+            &signature,
+        )? {
+            self.transition(
+                document,
+                IngestionStage::Complete,
+                attempts,
+                None,
+                chunks as u64,
+                chunks as u64,
+            )?;
+            return Ok(IngestionReceipt {
+                generation,
+                chunks,
+                embedded: 0,
+                reused: chunks,
+            });
+        }
+
         self.transition(document, IngestionStage::Converting, attempts, None, 0, 1)?;
         let mut metadata = DocumentMetadata::unknown()
             .with_media_type(&document.media_type)
@@ -1373,6 +1399,13 @@ impl IngestionCoordinator {
             &document.document_id,
             generation,
         )?;
+        self.catalog.record_ingest_signature(
+            &document.tenant_id,
+            &document.library_id,
+            &document.document_id,
+            generation,
+            &signature,
+        )?;
         if let Some(window) = &document.jsonl_window {
             self.prune_stale_jsonl_windows(window)?;
         }
@@ -1401,6 +1434,41 @@ impl IngestionCoordinator {
                 .len()
                 .saturating_sub(embedded_count + image_embedded),
         })
+    }
+
+    /// Digest of everything that shapes a document's published records: the source bytes, who
+    /// and where it is, how it is read, and the pipeline and model that process it.
+    fn ingest_signature(&self, document: &IngestionDocument, content_hash: &str) -> String {
+        let window = document.jsonl_window.as_ref().map(|window| {
+            format!(
+                "{}/{}/{}/{}/{}/{}",
+                window.set_id,
+                window.index,
+                window.count,
+                window.line,
+                window.byte_offset,
+                serde_json::to_string(&window.mapping).unwrap_or_default()
+            )
+        });
+        let identity = self.embedder.identity();
+        let parts = [
+            content_hash.to_owned(),
+            document.media_type.clone(),
+            document.title.clone().unwrap_or_default(),
+            document.source_id.clone(),
+            document.root_id.clone(),
+            document.workspace_id.clone().unwrap_or_default(),
+            document.modified_at_ms.to_string(),
+            document.pdf_images_consented.to_string(),
+            format!("{:?}", document.pdf_image_page_budget),
+            window.unwrap_or_default(),
+            format!("{:?}", self.converter.version()),
+            fm_semantic_conversion::STRUCTURAL_CHUNKER_VERSION.to_string(),
+            identity.model_id.clone(),
+            identity.model_revision.clone(),
+            self.embedder.preprocessing_version().to_owned(),
+        ];
+        sha256_hex(parts.join("\u{0}").as_bytes())
     }
 
     /// Removes windows of a JSON Lines file that a shorter current version no
@@ -4116,6 +4184,45 @@ mod tests {
             fixture.catalog.job(&updated.job_id).unwrap().unwrap().stage,
             "failed"
         );
+    }
+
+    #[test]
+    fn unchanged_document_is_not_ingested_again() {
+        let fixture = Fixture::new(healthy_resources());
+        let first = fixture.document("stable evidence");
+        let published = fixture
+            .coordinator
+            .ingest(&first, &CancellationToken::new())
+            .expect("first");
+        let tenant = &first.tenant_id;
+
+        let mut again = fixture.document("stable evidence");
+        again.job_id = "job-again".into();
+        let repeated = fixture
+            .coordinator
+            .ingest(&again, &CancellationToken::new())
+            .expect("repeat");
+        assert_eq!(repeated.generation, published.generation);
+        assert_eq!(repeated.embedded, 0);
+        assert_eq!(repeated.chunks, published.chunks);
+        assert_eq!(
+            fixture
+                .catalog
+                .next_generation(tenant, &first.library_id, &first.document_id)
+                .expect("next"),
+            published.generation + 1,
+            "no new generation was staged for identical input"
+        );
+
+        // A changed title, or other changed input, is ingested for real.
+        let mut retitled = fixture.document("stable evidence");
+        retitled.job_id = "job-retitled".into();
+        retitled.title = Some("A new title".into());
+        let changed = fixture
+            .coordinator
+            .ingest(&retitled, &CancellationToken::new())
+            .expect("retitled");
+        assert!(changed.generation > published.generation);
     }
 
     #[test]

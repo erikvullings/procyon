@@ -102,7 +102,7 @@ export const de = {
     operationCentre: 'Vorgänge',
     activityCount: '{count} Hintergrundaktivitäten',
     activitySingle: '1 Hintergrundaktivität',
-    indexingActivity: 'Semantische Indizierung',
+    indexingActivity: 'Semantischen Index aktualisieren',
     indexingFailed: 'Semantische Indizierung fehlgeschlagen',
     indexingFailures: {
       1: '1 Quelle konnte nicht indiziert werden',

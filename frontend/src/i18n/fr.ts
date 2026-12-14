@@ -101,7 +101,7 @@ export const fr = {
     operationCentre: 'Opérations',
     activityCount: '{count} activités en arrière-plan',
     activitySingle: '1 activité en arrière-plan',
-    indexingActivity: 'Indexation sémantique',
+    indexingActivity: 'Mise à jour de l’index sémantique',
     indexingFailed: 'Échec de l’indexation sémantique',
     indexingFailures: { 1: '1 source non indexée', n: '{n} sources non indexées' },
     indexingScanned: '{count} éléments analysés',

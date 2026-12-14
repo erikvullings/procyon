@@ -2300,7 +2300,7 @@ describe('AppShell', () => {
     );
     expect(root.querySelector('.fm-activity-count .fm-icon-activity')).not.toBeNull();
     expect(root.querySelector('.fm-activity-count')?.getAttribute('title')).toBe(
-      '1 background activity: Semantic indexing',
+      '1 background activity: Updating semantic index',
     );
     expect(root.querySelector('.fm-activity-count')?.classList.contains('fm-activity-busy')).toBe(
       true,
@@ -2321,7 +2321,7 @@ describe('AppShell', () => {
       '1 background activity',
     );
     const activity = root.querySelector<HTMLButtonElement>('.fm-activity-item');
-    expect(activity?.textContent).toContain('Semantic indexing');
+    expect(activity?.textContent).toContain('Updating semantic index');
     expect(activity?.textContent).toContain('Open Semantic settings');
     client.emit({
       eventId: 802,

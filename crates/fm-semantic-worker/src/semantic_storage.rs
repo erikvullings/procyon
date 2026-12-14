@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::embedding::{EmbeddingCacheKey, VectorNormalization};
 
-const CATALOG_SCHEMA_VERSION: i64 = 8;
+const CATALOG_SCHEMA_VERSION: i64 = 9;
 /// Maximum untrusted derived-index candidates re-authorized in one call.
 const MAX_VISIBILITY_CANDIDATES: usize = 4_096;
 
@@ -2011,6 +2011,76 @@ impl SemanticCatalog {
         .collect()
     }
 
+    /// Remembers the signature of everything that shaped a published generation.
+    ///
+    /// # Errors
+    ///
+    /// Returns a typed database error.
+    pub fn record_ingest_signature(
+        &self,
+        tenant_id: &str,
+        library_id: &str,
+        document_id: &str,
+        generation: u64,
+        signature: &str,
+    ) -> Result<(), StorageError> {
+        self.connection()?.execute(
+            "UPDATE generations SET ingest_signature = ?5
+             WHERE tenant_id = ?1 AND library_id = ?2 AND document_id = ?3 AND generation = ?4
+               AND state = 'complete'",
+            params![
+                tenant_id,
+                library_id,
+                document_id,
+                i64_generation(generation)?,
+                signature
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// The complete, source-complete generation of a document that was published with exactly
+    /// `signature`, with its record count: such a document needs no new ingestion.
+    ///
+    /// # Errors
+    ///
+    /// Returns a typed database or persisted-data error.
+    pub fn generation_with_signature(
+        &self,
+        tenant_id: &str,
+        library_id: &str,
+        document_id: &str,
+        occurrence_id: &str,
+        signature: &str,
+    ) -> Result<Option<(u64, usize)>, StorageError> {
+        let connection = self.connection()?;
+        let generation = connection
+            .query_row(
+                "SELECT g.generation FROM generations g
+                 JOIN occurrences o
+                   ON o.document_id = g.document_id AND o.generation = g.generation
+                 WHERE g.tenant_id = ?1 AND g.library_id = ?2 AND g.document_id = ?3
+                   AND g.state = 'complete' AND g.source_complete = 1
+                   AND g.ingest_signature = ?5 AND o.occurrence_id = ?4",
+                params![tenant_id, library_id, document_id, occurrence_id, signature],
+                |row| row.get::<_, i64>(0),
+            )
+            .optional()?;
+        let Some(generation) = generation else {
+            return Ok(None);
+        };
+        let records = connection.query_row(
+            "SELECT COUNT(*) FROM records
+             WHERE tenant_id = ?1 AND library_id = ?2 AND document_id = ?3 AND generation = ?4",
+            params![tenant_id, library_id, document_id, generation],
+            |row| row.get::<_, i64>(0),
+        )?;
+        Ok(Some((
+            u64::try_from(generation).map_err(|_| StorageError::CorruptCatalog)?,
+            usize::try_from(records).map_err(|_| StorageError::CorruptCatalog)?,
+        )))
+    }
+
     /// Returns the next generation for one logical document.
     ///
     /// # Errors
@@ -2855,6 +2925,17 @@ fn initialize_schema(connection: &Connection) -> Result<(), StorageError> {
              COMMIT;",
         )?;
         version = 8;
+    }
+    if version == 8 {
+        // The signature of everything that shaped a published generation, so an unchanged
+        // document can be recognised without converting and embedding it again.
+        connection.execute_batch(
+            "BEGIN IMMEDIATE;
+             ALTER TABLE generations ADD COLUMN ingest_signature TEXT;
+             UPDATE catalog_meta SET schema_version = 9;
+             COMMIT;",
+        )?;
+        version = 9;
     }
     if version != CATALOG_SCHEMA_VERSION {
         return Err(StorageError::MigrationRequired {
@@ -3839,8 +3920,8 @@ mod tests {
                 .query_row("SELECT schema_version FROM catalog_meta", [], |row| row
                     .get::<_, i64>(0))
                 .unwrap(),
-            8,
-            "the new coverage field is part of the current catalog schema"
+            9,
+            "the ingest signature is part of the current catalog schema"
         );
         rollback
             .execute(
@@ -3856,6 +3937,7 @@ mod tests {
                 "ALTER TABLE jobs DROP COLUMN completed;
                  ALTER TABLE jobs DROP COLUMN total;
                  ALTER TABLE generations DROP COLUMN pdf_image_skipped_pages;
+                 ALTER TABLE generations DROP COLUMN ingest_signature;
                  UPDATE catalog_meta SET schema_version = 7;",
             )
             .unwrap();
@@ -4190,6 +4272,7 @@ mod tests {
                  ALTER TABLE document_summaries DROP COLUMN selection_chunk_ids_json;
                  ALTER TABLE generations DROP COLUMN source_complete;
                  ALTER TABLE generations DROP COLUMN pdf_image_skipped_pages;
+                 ALTER TABLE generations DROP COLUMN ingest_signature;
                  UPDATE catalog_meta SET schema_version = 5;",
             )
             .unwrap();

@@ -99,7 +99,7 @@ export const nl = {
     operationCentre: 'Bewerkingen',
     activityCount: '{count} achtergrondactiviteiten',
     activitySingle: '1 achtergrondactiviteit',
-    indexingActivity: 'Semantisch indexeren',
+    indexingActivity: 'Semantische index bijwerken',
     indexingFailed: 'Semantisch indexeren mislukt',
     indexingFailures: {
       1: '1 bron niet geïndexeerd',

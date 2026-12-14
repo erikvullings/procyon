@@ -98,7 +98,7 @@ export const en = {
     operationCentre: 'Operations',
     activityCount: '{count} background activities',
     activitySingle: '1 background activity',
-    indexingActivity: 'Semantic indexing',
+    indexingActivity: 'Updating semantic index',
     indexingFailed: 'Semantic indexing failed',
     indexingFailures: {
       1: '1 source failed to index',
