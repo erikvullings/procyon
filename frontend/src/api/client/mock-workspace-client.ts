@@ -370,7 +370,10 @@ export class MockWorkspaceClient implements WorkspaceClient {
               ...current.panesById,
               [pane.id]: {
                 ...pane,
-                tabOrder: [...pane.tabOrder, tabId],
+                // Right of the active tab, like the backend.
+                tabOrder: pane.tabOrder.flatMap((id) =>
+                  id === pane.activeTabId ? [id, tabId] : [id],
+                ),
                 tabsById: { ...pane.tabsById, [tabId]: tab },
                 activeTabId: tabId,
               },

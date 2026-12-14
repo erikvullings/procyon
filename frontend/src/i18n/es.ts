@@ -104,7 +104,7 @@ export const es = {
     indexingFailures: { 1: 'No se pudo indexar 1 fuente', n: 'No se pudieron indexar {n} fuentes' },
     indexingScanned: '{count} elementos analizados',
     indexingScannedOne: '1 elemento analizado',
-    indexingParts: '{done} de {total} partes del feed ({percent} %)',
+    indexingParts: '{done} de {total} ({percent} %)',
     showActivity: 'Mostrar actividades en segundo plano',
     openOperation: 'Abrir operación',
     openSemanticStatus: 'Abrir ajustes semánticos',

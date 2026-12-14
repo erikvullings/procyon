@@ -42,12 +42,18 @@ export interface TabController {
   openTab(paneId: PaneId): void;
   /** Opens a new tab at an arbitrary location rather than duplicating the active tab. */
   openTabAt(paneId: PaneId, location: Location, historyOrigin?: Location): void;
-  activateTab(paneId: PaneId, tabId: TabId): void;
+  /** `keepActivePane` leaves that pane (not `paneId`) the active one, for restoring a hidden tab. */
+  activateTab(paneId: PaneId, tabId: TabId, keepActivePane?: PaneId): void;
   /**
    * Closes the tab. `activateAfter` names the tab to show afterwards (e.g. the one a transient
    * viewer tab was opened from) instead of the closed tab's left neighbour, when it still exists.
    */
-  performCloseTab(paneId: PaneId, tabId: TabId, activateAfter?: TabId): void;
+  performCloseTab(
+    paneId: PaneId,
+    tabId: TabId,
+    activateAfter?: TabId,
+    keepActivePane?: PaneId,
+  ): void;
   requestCloseTab(paneId: PaneId, tabId: TabId): void;
   /** Closes every tab in `paneId` except the active one (Ctrl+Shift+W). */
   closeAllTabs(paneId: PaneId): void;
@@ -124,7 +130,7 @@ export function createTabController(
       ).catch(() => undefined);
     },
 
-    activateTab(paneId: PaneId, tabId: TabId): void {
+    activateTab(paneId: PaneId, tabId: TabId, keepActivePane?: PaneId): void {
       const workspace = context.state().workspace;
       if (workspace === undefined) return;
       const pane = workspace.panesById[paneId];
@@ -140,7 +146,7 @@ export function createTabController(
       const previousTabId = pane.activeTabId;
       context.setWorkspace({
         ...workspace,
-        activePaneId: paneId,
+        activePaneId: keepActivePane ?? paneId,
         panesById: {
           ...workspace.panesById,
           [paneId]: { ...pane, activeTabId: tabId },
@@ -167,6 +173,18 @@ export function createTabController(
         },
         (next) => {
           replaceWorkspace(next);
+          if (keepActivePane !== undefined && next.activePaneId !== keepActivePane) {
+            void dispatchWorkspaceCommand(
+              client,
+              {
+                type: 'setActivePane',
+                workspaceId: next.id,
+                paneId: keepActivePane,
+                expectedRevision: next.revision,
+              },
+              replaceWorkspace,
+            ).catch(() => undefined);
+          }
         },
       ).catch(() => {
         const current = context.state().workspace;
@@ -178,7 +196,12 @@ export function createTabController(
       });
     },
 
-    performCloseTab(paneId: PaneId, tabId: TabId, activateAfter?: TabId): void {
+    performCloseTab(
+      paneId: PaneId,
+      tabId: TabId,
+      activateAfter?: TabId,
+      keepActivePane?: PaneId,
+    ): void {
       const workspace = context.state().workspace;
       if (workspace === undefined) return;
       const closedTab = workspace.panesById[paneId]?.tabsById[tabId];
@@ -205,7 +228,7 @@ export function createTabController(
             nextPane?.tabsById[activateAfter] !== undefined &&
             nextPane.activeTabId !== activateAfter
           ) {
-            this.activateTab(paneId, activateAfter);
+            this.activateTab(paneId, activateAfter, keepActivePane);
             return;
           }
           void context.state().navigation.load(paneId);

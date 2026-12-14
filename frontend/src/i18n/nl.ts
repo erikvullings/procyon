@@ -107,7 +107,7 @@ export const nl = {
     },
     indexingScanned: '{count} items gescand',
     indexingScannedOne: '1 item gescand',
-    indexingParts: '{done} van {total} delen van de feed ({percent}%)',
+    indexingParts: '{done} van {total} ({percent}%)',
     showActivity: 'Achtergrondactiviteiten tonen',
     openOperation: 'Bewerking openen',
     openSemanticStatus: 'Semantische instellingen openen',

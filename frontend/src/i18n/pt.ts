@@ -105,7 +105,7 @@ export const pt = {
     indexingFailures: { 1: '1 fonte não indexada', n: '{n} fontes não indexadas' },
     indexingScanned: '{count} itens analisados',
     indexingScannedOne: '1 item analisado',
-    indexingParts: '{done} de {total} partes do feed ({percent}%)',
+    indexingParts: '{done} de {total} ({percent}%)',
     showActivity: 'Mostrar atividades em segundo plano',
     openOperation: 'Abrir operação',
     openSemanticStatus: 'Abrir definições semânticas',

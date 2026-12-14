@@ -106,7 +106,7 @@ export const en = {
     },
     indexingScanned: '{count} entries scanned',
     indexingScannedOne: '1 entry scanned',
-    indexingParts: '{done} of {total} parts of the feed ({percent}%)',
+    indexingParts: '{done} of {total} ({percent}%)',
     showActivity: 'Show background activity',
     openOperation: 'Open operation',
     openSemanticStatus: 'Open Semantic settings',

@@ -110,7 +110,7 @@ export const de = {
     },
     indexingScanned: '{count} Einträge durchsucht',
     indexingScannedOne: '1 Eintrag durchsucht',
-    indexingParts: '{done} von {total} Teilen des Feeds ({percent} %)',
+    indexingParts: '{done} von {total} ({percent} %)',
     showActivity: 'Hintergrundaktivitäten anzeigen',
     openOperation: 'Vorgang öffnen',
     openSemanticStatus: 'Semantische Einstellungen öffnen',

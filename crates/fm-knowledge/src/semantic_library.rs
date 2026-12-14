@@ -2381,6 +2381,20 @@ impl SemanticLibraryService {
         Ok(occurrence_id)
     }
 
+    /// How many files the root held at its last scan: the expectation a running scan measures
+    /// its progress against.
+    pub(crate) fn known_root_files(
+        &self,
+        access: &SemanticAccessContext,
+        root_id: core::RootId,
+    ) -> Result<u64, SemanticLibraryError> {
+        let managed = self.managed_backend()?;
+        managed.authorize(access)?;
+        let mut locked = managed.lock()?;
+        let count = locked.data()?.catalog.root_occurrence_count(root_id);
+        Ok(u64::try_from(count).unwrap_or(u64::MAX))
+    }
+
     /// The occurrence already recorded for this entry when the worker has confirmed its content
     /// for every one of `scopes`: the content that was indexed, which a still-matching file
     /// stamp lets the host skip reading again.

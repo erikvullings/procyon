@@ -106,7 +106,7 @@ export const pl = {
     indexingFailures: { 1: 'Nie zindeksowano 1 źródła', n: 'Nie zindeksowano {n} źródeł' },
     indexingScanned: '{count} przeskanowanych elementów',
     indexingScannedOne: '1 przeskanowany element',
-    indexingParts: '{done} z {total} części źródła ({percent}%)',
+    indexingParts: '{done} z {total} ({percent}%)',
     showActivity: 'Pokaż aktywności w tle',
     openOperation: 'Otwórz operację',
     openSemanticStatus: 'Otwórz ustawienia semantyczne',
