@@ -313,6 +313,39 @@ fn exclusion_plan_is_authoritative_and_cleanup_covers_every_artifact_category() 
 }
 
 #[test]
+fn adding_a_removed_root_again_lifts_its_exclusion_so_it_is_indexed_again() {
+    let service = SemanticLibraryService::deterministic_mock();
+    let root = SemanticFolderContext::new(workspace(10), location("file:///docs/articles.jsonl"));
+    enrol(&service, &root);
+    exclude(&service, &root).unwrap();
+    assert_eq!(
+        service.folder_status(&HOST, &root).unwrap().consent,
+        SemanticFolderConsent::Excluded
+    );
+
+    let status = {
+        let preview = service
+            .preview_enrolment(&HOST, root.clone(), false)
+            .unwrap();
+        service
+            .confirm_enrolment(
+                &HOST,
+                &preview.confirmation_id,
+                preview.policy_revision,
+                &root,
+            )
+            .unwrap()
+    };
+
+    assert_eq!(status.roots.len(), 1, "the removed root is reused");
+    assert!(status.roots[0].exclusions.is_empty());
+    assert_ne!(
+        service.folder_status(&HOST, &root).unwrap().consent,
+        SemanticFolderConsent::Excluded
+    );
+}
+
+#[test]
 fn workspace_detach_preserves_global_root_consent() {
     let service = SemanticLibraryService::deterministic_mock();
     let context = SemanticFolderContext::new(workspace(10), location("file:///shared"));
