@@ -7948,6 +7948,15 @@ button.fm-activity-count {
   width: min(70rem, 90vw) !important;
   max-width: min(70rem, 90vw) !important;
   max-height: 90vh !important;
+  overflow: hidden !important;
+}
+
+/* The title and body share the modal's single scroll region above the fixed button row. */
+.modal.fm-jsonl-index-modal .modal-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none !important;
+  overflow-y: auto !important;
 }
 /* biome-ignore-end lint/complexity/noImportantStyles: overrides ModalPanel's inline styles */
 
@@ -7957,8 +7966,7 @@ button.fm-activity-count {
 }
 
 .fm-jsonl-index-keys {
-  max-height: 55vh;
-  overflow: auto;
+  overflow: visible;
 }
 
 .fm-jsonl-index-keys table {
@@ -7966,7 +7974,13 @@ button.fm-activity-count {
   border-collapse: collapse;
 }
 
-.fm-jsonl-index-keys th,
+.fm-jsonl-index-keys th {
+  padding: 0.25rem 0.5rem;
+  text-align: start;
+  vertical-align: middle;
+}
+
+/* biome-ignore lint/style/noDescendingSpecificity: unrelated to the checksum table rule above */
 .fm-jsonl-index-keys td {
   padding: 0.25rem 0.5rem;
   text-align: start;

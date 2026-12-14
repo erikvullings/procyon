@@ -142,12 +142,25 @@ pub enum SemanticIndexingError {
     Cancelled,
 }
 
+/// Clears the JSON Lines feed progress when its file is done, however it ends.
+struct FeedProgressGuard<'a>(&'a AtomicU64);
+
+impl Drop for FeedProgressGuard<'_> {
+    fn drop(&mut self) {
+        self.0.store(0, Ordering::Relaxed);
+    }
+}
+
 /// Deep application capability coordinating VFS, catalog, and worker state.
 pub struct SemanticIndexingService {
     providers: ProviderRegistry,
     events: EventBus,
     reconciling: AtomicBool,
     scanned_entries: AtomicU64,
+    /// Windows fed so far and in total for the JSON Lines file being indexed (0 when none), so
+    /// progress can show how far a very large feed is instead of a count that never moves.
+    feed_done: AtomicU64,
+    feed_total: AtomicU64,
     semantic: std::sync::RwLock<SemanticService>,
     ocr_required_files: std::sync::RwLock<BTreeMap<RootId, Vec<Location>>>,
     failed_sources: std::sync::RwLock<BTreeMap<RootId, Vec<SemanticFailedSource>>>,
@@ -176,6 +189,8 @@ impl SemanticIndexingService {
             events,
             reconciling: AtomicBool::new(false),
             scanned_entries: AtomicU64::new(0),
+            feed_done: AtomicU64::new(0),
+            feed_total: AtomicU64::new(0),
             semantic: std::sync::RwLock::new(SemanticService::unavailable()),
             ocr_required_files: std::sync::RwLock::new(BTreeMap::new()),
             failed_sources: std::sync::RwLock::new(BTreeMap::new()),
@@ -380,6 +395,8 @@ impl SemanticIndexingService {
         self.reconciling.store(true, Ordering::SeqCst);
         let _active = ReconciliationGuard(&self.reconciling);
         self.scanned_entries.store(0, Ordering::Relaxed);
+        self.feed_done.store(0, Ordering::Relaxed);
+        self.feed_total.store(0, Ordering::Relaxed);
         let job_id = format!("root:{root_id}");
         self.publish_progress(&job_id, "reconciling", 0, 0);
         let work = self.reconcile_root(library, access, root_id, cancellation, None);
@@ -420,13 +437,20 @@ impl SemanticIndexingService {
     }
 
     fn publish_progress(&self, job_id: &str, stage: &str, completed: u64, errors: u64) {
+        // While a JSON Lines feed is being indexed, report its windows (done of total).
+        let total = self.feed_total.load(Ordering::Relaxed);
+        let (completed, total) = if total > 0 && stage == "reconciling" {
+            (self.feed_done.load(Ordering::Relaxed), total)
+        } else {
+            (completed, 0)
+        };
         self.events.publish(
             EventAudience::Global,
             BackendEventPayload::SemanticIngestionProgress {
                 job_id: job_id.to_owned(),
                 stage: stage.to_owned(),
                 completed,
-                total: 0,
+                total,
                 errors,
             },
         );
@@ -1155,6 +1179,10 @@ impl SemanticIndexingService {
             }
             Err(error) => return Err(error.into()),
         };
+        self.feed_total
+            .store(u64::from(snapshot.windows), Ordering::Relaxed);
+        self.feed_done.store(0, Ordering::Relaxed);
+        let _progress = FeedProgressGuard(&self.feed_total);
         let mut windower = self.jsonl_windower();
         let mut hasher = Sha256::new();
         let mut len = 0_u64;
@@ -1187,6 +1215,7 @@ impl SemanticIndexingService {
                     return Ok(changed());
                 }
                 fed += 1;
+                self.feed_done.store(u64::from(fed), Ordering::Relaxed);
                 self.feed_jsonl_window(
                     JsonlWindowFeed {
                         context,

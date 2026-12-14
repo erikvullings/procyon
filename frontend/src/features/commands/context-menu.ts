@@ -61,12 +61,20 @@ const NEW_SUBMENU_ACTION_IDS: ReadonlySet<string> = CONTEXT_NEW_ACTION_IDS;
 /** Titles of the grouped submenus (task 0312 follow-up). */
 const SUBMENU_TITLE_KEY: Record<
   ContextSubmenuId,
-  'submenuMedia' | 'submenuArchive' | 'submenuTools'
+  'submenuMedia' | 'submenuArchive' | 'submenuTools' | 'submenuTags'
 > = {
   media: 'submenuMedia',
   archive: 'submenuArchive',
   tools: 'submenuTools',
+  tags: 'submenuTags',
 };
+
+/** The row title of an action; the system file manager is the Finder on macOS. */
+function actionTitle(item: AvailableAction, platform: SelectionPlatform | undefined): string {
+  return item.action.id === 'core.revealInSystemFileManager' && platform === 'macos'
+    ? t('contextMenu', 'revealInFinder')
+    : item.action.title;
+}
 
 /** One row of the menu, in the order it is shown and navigated. */
 type MenuRow =
@@ -514,7 +522,7 @@ export const ContextMenu: FactoryComponent<ContextMenuAttrs> = () => {
               onclick: () => invoke(attrs, row),
             },
             [
-              m('span.fm-context-menu-label', item.action.title),
+              m('span.fm-context-menu-label', actionTitle(item, attrs.platform)),
               shortcut === undefined
                 ? undefined
                 : m(
@@ -755,7 +763,10 @@ export const ContextMenu: FactoryComponent<ContextMenuAttrs> = () => {
                     },
                   },
                   [
-                    m('span.fm-context-menu-label', item?.action.title),
+                    m(
+                      'span.fm-context-menu-label',
+                      item === undefined ? undefined : actionTitle(item, attrs.platform),
+                    ),
                     shortcut === undefined
                       ? undefined
                       : m(

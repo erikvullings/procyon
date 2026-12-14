@@ -355,10 +355,10 @@ describe('command availability', () => {
         (item) => item.action.id,
       ),
     ).toEqual(['core.downloadNow']);
-    // Disabled with a reason when every reported file is already local.
+    // Left out too when every reported file is already local: nothing to download.
     expect(
       evaluateActionAvailability(download, context({ selectedEntries: [local] })),
-    ).toMatchObject({ available: false, reason: 'Already on this device' });
+    ).toMatchObject({ available: false, hidden: true, reason: 'Already on this device' });
   });
 
   it('offers core.freeLocalSpace only when a selected iCloud file has a local copy to free (task 0164)', () => {
@@ -371,6 +371,7 @@ describe('command availability', () => {
     });
     expect(evaluateActionAvailability(free, context({ selectedEntries: [cloud] }))).toMatchObject({
       available: false,
+      hidden: true,
       reason: 'Only cloud files with a local copy can free space',
     });
     expect(
