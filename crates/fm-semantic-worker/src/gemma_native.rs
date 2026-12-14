@@ -29,6 +29,15 @@ use crate::gemma_visual::{
 
 pub use crate::gemma_launch::{GemmaMedia, GemmaNativeFiles};
 
+/// Which compute a text embedding runs on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GemmaTextLane {
+    /// The encoder's own compute: the GPU when opened with Metal, otherwise the CPU.
+    Preferred,
+    /// The CPU, even when the encoder also has a GPU.
+    Cpu,
+}
+
 /// A video embedding and the sampled source timestamps that support it.
 pub struct GemmaVideoEmbedding {
     /// Unit-length vector with the selected embedding dimension.
@@ -256,8 +265,25 @@ impl GemmaNativeEncoder {
     }
 
     /// Embed a text query or document while honoring cancellation.
+    ///
+    /// Runs on the GPU when this encoder was opened with Metal, otherwise on the CPU.
     pub fn encode_text_cancellable(
         &self,
+        task: GemmaTextTask,
+        text: &str,
+        title: Option<&str>,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<f32>, GemmaNativeError> {
+        self.encode_text_on(GemmaTextLane::Preferred, task, text, title, cancellation)
+    }
+
+    /// Embed a text query or document on a chosen compute lane.
+    ///
+    /// [`GemmaTextLane::Cpu`] bypasses Metal, so a caller can keep the GPU and several CPU
+    /// threads busy at once. Both lanes agree within the parity tolerance of the CPU reference.
+    pub fn encode_text_on(
+        &self,
+        lane: GemmaTextLane,
         task: GemmaTextTask,
         text: &str,
         title: Option<&str>,
@@ -272,7 +298,9 @@ impl GemmaNativeEncoder {
             return Err(GemmaNativeError::Cancelled);
         }
         #[cfg(all(target_os = "macos", feature = "gemma-metal"))]
-        if let Some(state) = &self.upstream_metal {
+        if lane == GemmaTextLane::Preferred
+            && let Some(state) = &self.upstream_metal
+        {
             let mut state = state.lock().map_err(|_| GemmaNativeError::Poisoned)?;
             let mut vectors =
                 self.upstream
@@ -282,6 +310,8 @@ impl GemmaNativeEncoder {
                 .pop()
                 .ok_or(GemmaNativeError::Input("empty embedding"));
         }
+        #[cfg(not(all(target_os = "macos", feature = "gemma-metal")))]
+        let _ = lane;
         let mut vectors = self
             .upstream
             .encode_ids_at_widths(&ids, &[self.dimensions])?;
