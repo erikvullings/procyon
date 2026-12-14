@@ -276,6 +276,7 @@ const MOCK_JSONL_INSPECTION: SemanticJsonlInspection = {
     reference: 'url',
     date: 'pub_date',
     extra: [],
+    keep: [],
   },
 };
 

@@ -2469,8 +2469,8 @@ export const en = {
     reading: 'Reading the first records…',
     sampled: 'Based on the first {count} records of the file.',
     chunkingNote:
-      'Body keys are split into passages of about 400 tokens; a long text is cut at paragraph and sentence boundaries, with a small overlap only when one paragraph must be split. Title, source, reference and date are attached to every passage as context. Keys set to “{none}” are not indexed.',
-    indexedSummary: '{count} of {total} keys will be indexed.',
+      'Body keys are split into passages of about 400 tokens; a long text is cut at paragraph and sentence boundaries, with a small overlap only when one paragraph must be split. Title, source, reference and date are attached to every passage as context. Keys set to “{none}” are not indexed. Keys set to “Keep” are stored and shown beside the passage, but not searched.',
+    indexedSummary: '{count} of {total} keys will be indexed, {kept} kept for display.',
     columnKey: 'Key',
     columnExample: 'Example',
     columnUse: 'Use as',
@@ -2481,6 +2481,7 @@ export const en = {
     roleReference: 'Reference (link or id)',
     roleDate: 'Date',
     roleExtra: 'Extra field',
+    roleKeep: 'Keep (not indexed)',
     binary: 'binary data, cannot be indexed',
     needTitleOrBody: 'Choose a title or at least one body key.',
     noRecords: 'No JSON records were found at the start of this file.',

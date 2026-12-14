@@ -7989,3 +7989,22 @@ button.fm-activity-count {
 .fm-jsonl-index-keys select {
   min-width: 9rem;
 }
+
+/* Values kept beside a passage but not indexed (task 0457). */
+.fm-retained-fields {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0 0.75rem;
+  margin: 0.25rem 0;
+  color: var(--fm-text-muted);
+  font-size: var(--fm-type-label);
+}
+
+.fm-retained-fields dt {
+  font-weight: 600;
+}
+
+.fm-retained-fields dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

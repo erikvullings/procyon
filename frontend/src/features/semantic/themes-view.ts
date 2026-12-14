@@ -38,6 +38,7 @@ import type { ClusterOperations } from '../photos/photo-cluster-apply';
 import { PhotoClusterController } from '../photos/photo-cluster-controller';
 import { PhotoClusterBody } from '../photos/photo-cluster-dialog';
 import { knowledgeProvenanceLabel } from './knowledge-evidence-view';
+import { retainedFieldsView } from './retained-fields-view';
 import { type ClusterSelection, createScatter } from './scatter';
 import {
   cleanTitle,
@@ -233,6 +234,7 @@ const PassageItem: FactoryComponent<PassageAttrs> = () => {
               )
             : undefined,
         ]),
+        retainedFieldsView(passage.provenance),
         m('.fm-themes-excerpt', {
           class: expanded ? '' : 'is-clamped',
           oncreate: (vnode: VnodeDOM) => {

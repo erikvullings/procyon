@@ -2079,8 +2079,9 @@ export const pl = {
     reading: 'Odczyt pierwszych rekordów…',
     sampled: 'Na podstawie pierwszych {count} rekordów pliku.',
     chunkingNote:
-      'Klucze treści są dzielone na fragmenty po około 400 tokenów; długi tekst jest cięty na granicach akapitów i zdań, z niewielkim nakładaniem tylko wtedy, gdy trzeba podzielić jeden akapit. Tytuł, źródło, odnośnik i data są dołączane do każdego fragmentu jako kontekst. Klucze ustawione na „{none}” nie są indeksowane.',
-    indexedSummary: 'Zostanie zindeksowanych {count} z {total} kluczy.',
+      'Klucze treści są dzielone na fragmenty po około 400 tokenów; długi tekst jest cięty na granicach akapitów i zdań, z niewielkim nakładaniem tylko wtedy, gdy trzeba podzielić jeden akapit. Tytuł, źródło, odnośnik i data są dołączane do każdego fragmentu jako kontekst. Klucze ustawione na „{none}” nie są indeksowane. Klucze ustawione na „Zachowaj” są zapisywane i pokazywane przy fragmencie, ale nie są przeszukiwane.',
+    indexedSummary:
+      'Zostanie zindeksowanych {count} z {total} kluczy, {kept} zachowanych do wyświetlenia.',
     columnKey: 'Klucz',
     columnExample: 'Przykład',
     columnUse: 'Użyj jako',
@@ -2091,6 +2092,7 @@ export const pl = {
     roleReference: 'Odwołanie (łącze lub id)',
     roleDate: 'Data',
     roleExtra: 'Pole dodatkowe',
+    roleKeep: 'Zachowaj (bez indeksowania)',
     binary: 'dane binarne, nie można ich indeksować',
     needTitleOrBody: 'Wybierz tytuł lub co najmniej jeden klucz treści.',
     noRecords: 'Na początku tego pliku nie znaleziono rekordów JSON.',

@@ -2100,8 +2100,8 @@ export const fr = {
     reading: 'Lecture des premiers enregistrements…',
     sampled: 'D’après les {count} premiers enregistrements du fichier.',
     chunkingNote:
-      'Les clés de corps sont découpées en passages d’environ 400 jetons ; un long texte est coupé aux limites de paragraphes et de phrases, avec un léger chevauchement seulement quand un paragraphe doit être scindé. Le titre, la source, la référence et la date sont joints à chaque passage comme contexte. Les clés réglées sur « {none} » ne sont pas indexées.',
-    indexedSummary: '{count} clés sur {total} seront indexées.',
+      'Les clés de corps sont découpées en passages d’environ 400 jetons ; un long texte est coupé aux limites de paragraphes et de phrases, avec un léger chevauchement seulement quand un paragraphe doit être scindé. Le titre, la source, la référence et la date sont joints à chaque passage comme contexte. Les clés réglées sur « {none} » ne sont pas indexées. Les clés réglées sur « Conserver » sont stockées et affichées avec le passage, mais pas recherchées.',
+    indexedSummary: '{count} clés sur {total} seront indexées, {kept} conservées pour l’affichage.',
     columnKey: 'Clé',
     columnExample: 'Exemple',
     columnUse: 'Utiliser comme',
@@ -2112,6 +2112,7 @@ export const fr = {
     roleReference: 'Référence (lien ou identifiant)',
     roleDate: 'Date',
     roleExtra: 'Champ supplémentaire',
+    roleKeep: 'Conserver (non indexé)',
     binary: 'données binaires, non indexables',
     needTitleOrBody: 'Choisissez un titre ou au moins une clé de corps.',
     noRecords: 'Aucun enregistrement JSON n’a été trouvé au début de ce fichier.',

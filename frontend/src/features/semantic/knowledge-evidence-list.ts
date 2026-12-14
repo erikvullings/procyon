@@ -20,6 +20,7 @@ import {
   knowledgeProvenanceLabel,
 } from './knowledge-evidence-view';
 import { mediaDescription, mediaKind, mediaLabel, mediaModifiedLabel } from './media-evidence';
+import { retainedFieldsView } from './retained-fields-view';
 
 /** What the evidence renderers need from the host dialog; no dialog state leaks in. */
 export interface KnowledgeEvidenceContext {
@@ -181,6 +182,7 @@ export function evidenceSection(
             ]),
             redundantImageDescription ? undefined : m('p', description),
           ]),
+    retainedFieldsView(row.provenance),
     states.length === 0
       ? undefined
       : m(

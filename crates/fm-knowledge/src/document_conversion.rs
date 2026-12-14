@@ -731,7 +731,8 @@ mod tests {
             document.units()[499].provenance,
             fm_semantic_conversion::Provenance::JsonlRecord {
                 line: 500,
-                byte_offset: jsonl_feed(499).len() as u64
+                byte_offset: jsonl_feed(499).len() as u64,
+                retained: Vec::new()
             }
         );
     }

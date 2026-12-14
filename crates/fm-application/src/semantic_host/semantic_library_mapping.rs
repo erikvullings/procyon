@@ -587,6 +587,7 @@ fn jsonl_mapping_from_dto(
         reference: dto.reference,
         date: dto.date,
         extra: dto.extra,
+        keep: dto.keep,
     };
     mapping
         .validate()
@@ -602,6 +603,7 @@ fn jsonl_mapping_to_dto(mapping: core::JsonlRecordMapping) -> SemanticJsonlMappi
         reference: mapping.reference,
         date: mapping.date,
         extra: mapping.extra,
+        keep: mapping.keep,
     }
 }
 
@@ -637,6 +639,7 @@ fn jsonl_inspection_to_dto(
             reference: inspection.suggested.reference.clone(),
             date: inspection.suggested.date.clone(),
             extra: inspection.suggested.extra.clone(),
+            keep: inspection.suggested.keep.clone(),
         },
     }
 }

@@ -4,7 +4,15 @@ import type { EntrySummary, SemanticJsonlKey, SemanticJsonlMapping } from '../..
 export const JSONL_INDEX_ACTION_ID = 'client.indexJsonlFile';
 
 /** What a key of a JSONL record is used for when the file is indexed. */
-export type JsonlRole = 'none' | 'title' | 'body' | 'source' | 'reference' | 'date' | 'extra';
+export type JsonlRole =
+  | 'none'
+  | 'title'
+  | 'body'
+  | 'source'
+  | 'reference'
+  | 'date'
+  | 'extra'
+  | 'keep';
 
 export const JSONL_ROLES: readonly JsonlRole[] = [
   'none',
@@ -14,6 +22,7 @@ export const JSONL_ROLES: readonly JsonlRole[] = [
   'reference',
   'date',
   'extra',
+  'keep',
 ];
 
 /** Roles of which a record has exactly one; the others take any number of keys. */
@@ -39,6 +48,7 @@ export function rolesFromMapping(mapping: SemanticJsonlMapping): JsonlRoles {
   for (const [key, role] of single) if (key != null) roles.set(key, role);
   for (const key of mapping.body ?? []) roles.set(key, 'body');
   for (const key of mapping.extra ?? []) roles.set(key, 'extra');
+  for (const key of mapping.keep ?? []) roles.set(key, 'keep');
   return roles;
 }
 
@@ -70,6 +80,7 @@ export function mappingFromRoles(
     reference: first('reference'),
     date: first('date'),
     extra: keysOf('extra'),
+    keep: keysOf('keep'),
   };
 }
 

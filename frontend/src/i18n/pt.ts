@@ -2090,8 +2090,9 @@ export const pt = {
     reading: 'A ler os primeiros registos…',
     sampled: 'Com base nos primeiros {count} registos do ficheiro.',
     chunkingNote:
-      'As chaves do corpo são divididas em passagens de cerca de 400 tokens; um texto longo é cortado em limites de parágrafo e frase, com uma pequena sobreposição apenas quando um parágrafo tem de ser dividido. O título, a fonte, a referência e a data são juntos a cada passagem como contexto. As chaves em «{none}» não são indexadas.',
-    indexedSummary: 'Serão indexadas {count} de {total} chaves.',
+      'As chaves do corpo são divididas em passagens de cerca de 400 tokens; um texto longo é cortado em limites de parágrafo e frase, com uma pequena sobreposição apenas quando um parágrafo tem de ser dividido. O título, a fonte, a referência e a data são juntos a cada passagem como contexto. As chaves em «{none}» não são indexadas. As chaves em «Manter» são guardadas e mostradas junto à passagem, mas não pesquisadas.',
+    indexedSummary:
+      'Serão indexadas {count} de {total} chaves e {kept} mantidas para visualização.',
     columnKey: 'Chave',
     columnExample: 'Exemplo',
     columnUse: 'Utilizar como',
@@ -2102,6 +2103,7 @@ export const pt = {
     roleReference: 'Referência (ligação ou id)',
     roleDate: 'Data',
     roleExtra: 'Campo adicional',
+    roleKeep: 'Manter (não indexado)',
     binary: 'dados binários, não podem ser indexados',
     needTitleOrBody: 'Escolha um título ou pelo menos uma chave de corpo.',
     noRecords: 'Não foram encontrados registos JSON no início deste ficheiro.',

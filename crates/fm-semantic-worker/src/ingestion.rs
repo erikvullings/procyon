@@ -4019,15 +4019,14 @@ mod tests {
         let mut mapped = good.clone();
         mapped.insert(
             "jsonl_mapping".to_owned(),
-            r#"{"title":"title","body":["text"]}"#.to_owned(),
+            r#"{"title":"title","body":["text"],"keep":["viewsCount"]}"#.to_owned(),
         );
         let parsed = parse_jsonl_window(&mapped, "application/x-ndjson", "occ#w1")
             .expect("valid")
             .expect("window");
-        assert_eq!(
-            parsed.mapping.expect("mapping").body,
-            vec!["text".to_owned()]
-        );
+        let mapping = parsed.mapping.expect("mapping");
+        assert_eq!(mapping.body, vec!["text".to_owned()]);
+        assert_eq!(mapping.keep, vec!["viewsCount".to_owned()]);
         for bad in [r#"{"body":[]}"#, r#"{"nope":1}"#, "not json"] {
             mapped.insert("jsonl_mapping".to_owned(), bad.to_owned());
             assert!(

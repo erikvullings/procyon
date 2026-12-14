@@ -329,9 +329,9 @@ mod tests {
                         .units()
                         .iter()
                         .map(|unit| match unit.provenance {
-                            Provenance::JsonlRecord { line, byte_offset } => {
-                                (line, byte_offset, unit.text.clone())
-                            }
+                            Provenance::JsonlRecord {
+                                line, byte_offset, ..
+                            } => (line, byte_offset, unit.text.clone()),
                             ref other => panic!("unexpected {other:?}"),
                         })
                         .collect::<Vec<_>>()

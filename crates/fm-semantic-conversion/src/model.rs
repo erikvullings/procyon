@@ -131,6 +131,8 @@ pub struct JsonlFieldMapping {
     pub date: Option<String>,
     /// Further keys kept as `key: value` lines after the body.
     pub extra: Vec<String>,
+    /// Keys stored with each record and shown beside its passages, but never indexed.
+    pub keep: Vec<String>,
 }
 
 impl JsonlFieldMapping {
@@ -148,6 +150,7 @@ impl JsonlFieldMapping {
             .chain(self.date.iter())
             .chain(self.body.iter())
             .chain(self.extra.iter())
+            .chain(self.keep.iter())
             .map(String::as_str)
     }
 
@@ -371,6 +374,15 @@ pub enum UnitKind {
     Quote,
 }
 
+/// A record value kept for display next to its passages, not indexed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RetainedField {
+    /// Key path the value was read from.
+    pub key: String,
+    /// The value as short text.
+    pub value: String,
+}
+
 /// Where a unit came from, expressed only as precisely as the format allows.
 ///
 /// There is no "page" variant for formats that have no pages: DOCX pagination
@@ -454,6 +466,9 @@ pub enum Provenance {
         line: u64,
         /// 0-based byte offset of the first byte of that line in the source.
         byte_offset: u64,
+        /// Mapped keys kept for display only (never embedded), in mapping order.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        retained: Vec<RetainedField>,
     },
     /// Inclusive 1-based line range in one EPUB spine item.
     EpubText {

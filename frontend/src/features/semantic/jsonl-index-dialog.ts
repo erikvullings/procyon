@@ -37,6 +37,7 @@ const ROLE_LABELS = {
   reference: 'roleReference',
   date: 'roleDate',
   extra: 'roleExtra',
+  keep: 'roleKeep',
 } as const satisfies Record<JsonlRole, string>;
 
 function failure(cause: unknown): string {
@@ -144,7 +145,9 @@ export const JsonlIndexDialog: FactoryComponent<JsonlIndexDialogAttrs> = () => {
                   'p.fm-jsonl-index-summary',
                   { role: 'status' },
                   t('jsonlIndex', 'indexedSummary', {
-                    count: [...roles.values()].filter((role) => role !== 'none').length,
+                    count: [...roles.values()].filter((role) => role !== 'none' && role !== 'keep')
+                      .length,
+                    kept: [...roles.values()].filter((role) => role === 'keep').length,
                     total: inspection.keys.length,
                   }),
                 ),

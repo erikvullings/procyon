@@ -2112,8 +2112,8 @@ export const de = {
     reading: 'Die ersten Datensätze werden gelesen…',
     sampled: 'Basiert auf den ersten {count} Datensätzen der Datei.',
     chunkingNote:
-      'Body-Schlüssel werden in Passagen von etwa 400 Tokens geteilt; lange Texte werden an Absatz- und Satzgrenzen getrennt, mit kleiner Überlappung nur, wenn ein Absatz geteilt werden muss. Titel, Quelle, Verweis und Datum hängen als Kontext an jeder Passage. Schlüssel mit „{none}“ werden nicht indiziert.',
-    indexedSummary: '{count} von {total} Schlüsseln werden indiziert.',
+      'Body-Schlüssel werden in Passagen von etwa 400 Tokens geteilt; lange Texte werden an Absatz- und Satzgrenzen getrennt, mit kleiner Überlappung nur, wenn ein Absatz geteilt werden muss. Titel, Quelle, Verweis und Datum hängen als Kontext an jeder Passage. Schlüssel mit „{none}“ werden nicht indiziert. Schlüssel mit „Behalten“ werden gespeichert und bei der Passage angezeigt, aber nicht durchsucht.',
+    indexedSummary: '{count} von {total} Schlüsseln werden indiziert, {kept} zur Anzeige behalten.',
     columnKey: 'Schlüssel',
     columnExample: 'Beispiel',
     columnUse: 'Verwenden als',
@@ -2124,6 +2124,7 @@ export const de = {
     roleReference: 'Verweis (Link oder ID)',
     roleDate: 'Datum',
     roleExtra: 'Zusatzfeld',
+    roleKeep: 'Behalten (nicht indiziert)',
     binary: 'Binärdaten, nicht indizierbar',
     needTitleOrBody: 'Wählen Sie einen Titel oder mindestens einen Inhaltsschlüssel.',
     noRecords: 'Am Anfang dieser Datei wurden keine JSON-Datensätze gefunden.',

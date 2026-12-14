@@ -2515,8 +2515,9 @@ export const nl = {
     reading: 'De eerste records worden gelezen…',
     sampled: 'Gebaseerd op de eerste {count} records van het bestand.',
     chunkingNote:
-      'Body-sleutels worden verdeeld in passages van ongeveer 400 tokens; een lange tekst wordt bij alinea- en zinsgrenzen geknipt, met alleen een kleine overlap als één alinea gesplitst moet worden. Titel, bron, verwijzing en datum worden als context aan elke passage gekoppeld. Sleutels met “{none}” worden niet geïndexeerd.',
-    indexedSummary: '{count} van {total} sleutels worden geïndexeerd.',
+      'Body-sleutels worden verdeeld in passages van ongeveer 400 tokens; een lange tekst wordt bij alinea- en zinsgrenzen geknipt, met alleen een kleine overlap als één alinea gesplitst moet worden. Titel, bron, verwijzing en datum worden als context aan elke passage gekoppeld. Sleutels met “{none}” worden niet geïndexeerd. Sleutels met “Bewaren” worden opgeslagen en bij de passage getoond, maar niet doorzocht.',
+    indexedSummary:
+      '{count} van {total} sleutels worden geïndexeerd, {kept} bewaard voor weergave.',
     columnKey: 'Sleutel',
     columnExample: 'Voorbeeld',
     columnUse: 'Gebruiken als',
@@ -2527,6 +2528,7 @@ export const nl = {
     roleReference: 'Verwijzing (link of id)',
     roleDate: 'Datum',
     roleExtra: 'Extra veld',
+    roleKeep: 'Bewaren (niet geïndexeerd)',
     binary: 'binaire data, kan niet worden geïndexeerd',
     needTitleOrBody: 'Kies een titel of minstens één inhoudssleutel.',
     noRecords: 'Aan het begin van dit bestand zijn geen JSON-records gevonden.',

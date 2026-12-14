@@ -2088,8 +2088,9 @@ export const it = {
     reading: 'Lettura dei primi record…',
     sampled: 'In base ai primi {count} record del file.',
     chunkingNote:
-      'Le chiavi del corpo vengono divise in passaggi di circa 400 token; un testo lungo è tagliato ai confini di paragrafo e frase, con una piccola sovrapposizione solo quando un paragrafo va spezzato. Titolo, fonte, riferimento e data sono allegati a ogni passaggio come contesto. Le chiavi impostate su «{none}» non vengono indicizzate.',
-    indexedSummary: 'Verranno indicizzate {count} chiavi su {total}.',
+      'Le chiavi del corpo vengono divise in passaggi di circa 400 token; un testo lungo è tagliato ai confini di paragrafo e frase, con una piccola sovrapposizione solo quando un paragrafo va spezzato. Titolo, fonte, riferimento e data sono allegati a ogni passaggio come contesto. Le chiavi impostate su «{none}» non vengono indicizzate. Le chiavi impostate su «Conserva» vengono salvate e mostrate accanto al passaggio, ma non cercate.',
+    indexedSummary:
+      'Verranno indicizzate {count} chiavi su {total}, {kept} conservate per la visualizzazione.',
     columnKey: 'Chiave',
     columnExample: 'Esempio',
     columnUse: 'Usa come',
@@ -2100,6 +2101,7 @@ export const it = {
     roleReference: 'Riferimento (link o id)',
     roleDate: 'Data',
     roleExtra: 'Campo aggiuntivo',
+    roleKeep: 'Conserva (non indicizzato)',
     binary: 'dati binari, non indicizzabili',
     needTitleOrBody: 'Scegli un titolo o almeno una chiave del corpo.',
     noRecords: 'Nessun record JSON trovato all’inizio di questo file.',
