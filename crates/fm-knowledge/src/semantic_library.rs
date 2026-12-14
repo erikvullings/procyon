@@ -1580,6 +1580,12 @@ impl SemanticLibraryService {
             .map_err(map_policy_error)?;
             root.set_jsonl_mapping(pending.root.jsonl_mapping().cloned())
                 .map_err(map_policy_error)?;
+            // A removed root keeps its record behind an exclusion on its own
+            // location; adding it again must lift that, or the root stays
+            // invisible and is never indexed.
+            next.policy
+                .restore_root(existing)
+                .map_err(map_policy_error)?;
             existing
         } else {
             let root_id = pending.root.id();
@@ -4256,6 +4262,7 @@ fn map_policy_error(error: core::PolicyError) -> SemanticLibraryError {
         core::PolicyError::UnknownRoot(_) | core::PolicyError::UnknownExclusion(_) => {
             SemanticLibraryError::NotFound
         }
+        core::PolicyError::ExclusionCleanupPending => SemanticLibraryError::Cleanup,
         _ => SemanticLibraryError::InvalidRequest,
     }
 }

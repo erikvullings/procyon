@@ -931,6 +931,33 @@ impl SemanticLibraryPolicy {
         Ok(())
     }
 
+    /// Lifts a completed whole-root exclusion so the root can be enrolled again.
+    ///
+    /// Removing a root keeps its record, with an exclusion on the root's own
+    /// location, until the id is reused. Descendant exclusions the user chose
+    /// are untouched. Returns whether an exclusion was lifted.
+    ///
+    /// # Errors
+    ///
+    /// Rejects an unknown root, or a root whose removal cleanup is still
+    /// outstanding (consent must stay revoked until stale data is gone).
+    pub fn restore_root(&mut self, root_id: RootId) -> Result<bool, PolicyError> {
+        let root = self
+            .roots
+            .get_mut(&root_id)
+            .ok_or(PolicyError::UnknownRoot(root_id))?;
+        let own = root.location.clone();
+        if root.exclusions.iter().any(|exclusion| {
+            exclusion.location == own && exclusion.cleanup_status == ExclusionCleanupStatus::Pending
+        }) {
+            return Err(PolicyError::ExclusionCleanupPending);
+        }
+        let before = root.exclusions.len();
+        root.exclusions
+            .retain(|exclusion| exclusion.location != own);
+        Ok(root.exclusions.len() != before)
+    }
+
     /// Returns an explicit exclusion.
     #[must_use]
     pub fn exclusion(
@@ -1086,6 +1113,9 @@ pub enum PolicyError {
     /// Exclusion already has a cleanup plan or is complete.
     #[error("semantic exclusion cleanup is already planned")]
     ExclusionCleanupAlreadyPlanned,
+    /// The root's removal is still cleaning up its derived data.
+    #[error("semantic root removal is still cleaning up")]
+    ExclusionCleanupPending,
     /// Completion referenced a different exclusion deletion plan.
     #[error("semantic exclusion deletion plan does not match")]
     ExclusionPlanMismatch,
