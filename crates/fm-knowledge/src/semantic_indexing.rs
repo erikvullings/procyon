@@ -40,7 +40,7 @@ use crate::semantic::{
     SemanticIngestionState, SemanticOperationId, SemanticScope, SemanticService, TenantId,
 };
 use crate::semantic_library::{
-    SemanticAccessContext, SemanticEligibilityReasonCount, SemanticFailedSource,
+    FeedDecisionScope, SemanticAccessContext, SemanticEligibilityReasonCount, SemanticFailedSource,
     SemanticFeedCandidate, SemanticIndexingObservation, SemanticLibraryError,
     SemanticLibraryService, SemanticLibraryStatus, SemanticRootAvailability,
 };
@@ -587,6 +587,7 @@ impl SemanticIndexingService {
                         &[SemanticFeedCandidate { root_id, candidate }],
                         context.max_pdf_source_bytes,
                         context.max_source_bytes,
+                        FeedDecisionScope::None,
                     )?;
                     for count in plan.skipped_reason_counts {
                         *skipped.entry(count.reason).or_insert(0) += count.count;
@@ -992,6 +993,7 @@ impl SemanticIndexingService {
             }],
             context.max_pdf_source_bytes,
             context.max_source_bytes,
+            FeedDecisionScope::Occurrence(occurrence_id),
         )?;
         if feed.eligible_locations.first() != Some(&entry.location) {
             return Ok(EntryIngestOutcome::Ineligible);
@@ -1161,6 +1163,7 @@ impl SemanticIndexingService {
             }],
             context.max_pdf_source_bytes,
             context.max_source_bytes,
+            FeedDecisionScope::Occurrence(occurrence_id),
         )?;
         if feed.eligible_locations.first() != Some(&entry.location) {
             return Ok(None);
@@ -1589,6 +1592,7 @@ impl SemanticIndexingService {
             }],
             context.max_pdf_source_bytes,
             context.max_source_bytes,
+            FeedDecisionScope::None,
         )?;
         if plan.eligible_locations.first() != Some(&entry.location) {
             return Ok(SingleFileIngestOutcome::Ineligible);
