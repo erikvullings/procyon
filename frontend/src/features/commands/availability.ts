@@ -192,7 +192,7 @@ export function contextSubmenuFor(actionId: string): ContextSubmenuId | undefine
   return CONTEXT_SUBMENU_BY_ACTION.get(actionId);
 }
 
-export type ContextSubmenuId = 'media' | 'archive' | 'tools';
+export type ContextSubmenuId = 'media' | 'archive' | 'tools' | 'tags';
 
 const CONTEXT_SUBMENU_BY_ACTION: ReadonlyMap<string, ContextSubmenuId> = new Map([
   ['client.play', 'media'],
@@ -202,6 +202,13 @@ const CONTEXT_SUBMENU_BY_ACTION: ReadonlyMap<string, ContextSubmenuId> = new Map
   [SHOW_ON_MAP_ACTION_ID, 'media'],
   [EDIT_IMAGE_METADATA_ACTION_ID, 'media'],
   ['core.pack', 'archive'],
+  ['core.lightbox', 'tools'],
+  ['core.quickLook', 'tools'],
+  ['core.revealInSystemFileManager', 'tools'],
+  ['core.createLink', 'tools'],
+  ['core.editFinderTags', 'tags'],
+  ['core.editColorTags', 'tags'],
+  ['core.editSpotlightComment', 'tags'],
   ['core.moveToArchive', 'archive'],
   ['core.extract', 'archive'],
   ['core.documentSummary', 'tools'],
@@ -315,7 +322,8 @@ export function evaluateActionAvailability(
     const online = reported.filter(
       (entry) => entry.availability === 'onlineOnly' || entry.availability === 'downloading',
     );
-    if (online.length === 0) return unavailable(action, t('availability', 'alreadyOnDevice'));
+    if (online.length === 0)
+      return notForThisSelection(action, t('availability', 'alreadyOnDevice'));
     const bytes = online.reduce((total, entry) => total + (entry.size ?? 0), 0);
     if (bytes > BULK_DOWNLOAD_LIMIT_BYTES)
       return unavailable(action, t('availability', 'downloadTooLarge'));
@@ -325,14 +333,14 @@ export function evaluateActionAvailability(
     const reported = context.selectedEntries.filter((entry) => entry.availability !== undefined);
     if (reported.length === 0) return notForThisSelection(action, t('availability', 'selectFiles'));
     if (!reported.some((entry) => entry.availability === 'localEvictable'))
-      return unavailable(action, t('availability', 'notFreeable'));
+      return notForThisSelection(action, t('availability', 'notFreeable'));
   }
   if (action.id === 'core.keepDownloaded') {
     // Keeping a file is a OneDrive Files On-Demand action; other cloud services have none here.
     const clouded = context.selectedEntries.filter((entry) => entry.cloudProvider !== undefined);
     if (clouded.length === 0) return notForThisSelection(action, t('availability', 'selectFiles'));
     if (!clouded.some((entry) => entry.cloudProvider === 'oneDrive'))
-      return unavailable(action, t('availability', 'notOneDrive'));
+      return notForThisSelection(action, t('availability', 'notOneDrive'));
   }
   if (action.id === JSONL_INDEX_ACTION_ID) {
     if (soleSelectedEntry === undefined || !isJsonlFile(soleSelectedEntry))

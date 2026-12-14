@@ -256,8 +256,16 @@ impl FileManagerService {
             .reindex_pending_marker()
             .is_some_and(std::path::Path::is_file);
         if interrupted {
+            tracing::info!(
+                "semantic startup: reindexing every enrolled root because a model change was \
+interrupted (reindex-pending marker present)"
+            );
             self.reindex_enrolled_roots_for_the_new_model().await;
         } else {
+            tracing::info!(
+                "semantic startup: scanning every enrolled root (the regular pass on launch; \
+vectors of unchanged chunks are reused)"
+            );
             self.reconcile_all_enrolled_roots_logged().await;
         }
     }

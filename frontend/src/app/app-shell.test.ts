@@ -315,6 +315,24 @@ async function clickFindByConcept(): Promise<void> {
   conceptButton()?.click();
 }
 
+/** Opens the context menu's Tools submenu and returns its item with `label` (task 0457 follow-up). */
+async function contextMenuItemInTools(
+  root: HTMLElement,
+  label: string,
+): Promise<HTMLButtonElement | undefined> {
+  const labelOf = (button: Element) =>
+    button.querySelector('.fm-context-menu-label')?.textContent ?? '';
+  const group = [...root.querySelectorAll<HTMLButtonElement>('.fm-context-menu-submenu')].find(
+    (button) => labelOf(button) === 'Tools',
+  );
+  group?.click();
+  m.redraw.sync();
+  await vi.waitFor(() => expect(root.querySelector('#fm-group-submenu')).not.toBeNull());
+  return [
+    ...root.querySelectorAll<HTMLButtonElement>('#fm-group-submenu .fm-context-menu-item'),
+  ].find((button) => labelOf(button) === label);
+}
+
 describe('AppShell', () => {
   it('opens the first-run cloud choice in the existing consent editor', async () => {
     const client = new MockFileManagerClient();
@@ -6684,12 +6702,7 @@ describe('AppShell', () => {
     );
     m.redraw.sync();
 
-    const revealButton = [
-      ...root.querySelectorAll<HTMLButtonElement>('.fm-context-menu-item'),
-    ].find(
-      (button) =>
-        button.querySelector('.fm-context-menu-label')?.textContent === 'Reveal in File Manager',
-    );
+    const revealButton = await contextMenuItemInTools(root, 'Reveal in File Manager');
     expect(revealButton).not.toBeUndefined();
     revealButton?.click();
     m.redraw.sync();
@@ -6727,10 +6740,7 @@ describe('AppShell', () => {
     directoryRowNamed(root, 'report.pdf')?.closest<HTMLElement>('[role="grid"]')?.focus();
     m.redraw.sync();
     expect(document.activeElement?.getAttribute('role')).toBe('menu');
-    const reveal = [...root.querySelectorAll<HTMLButtonElement>('.fm-context-menu-item')].find(
-      (button) =>
-        button.querySelector('.fm-context-menu-label')?.textContent === 'Reveal in File Manager',
-    );
+    const reveal = await contextMenuItemInTools(root, 'Reveal in File Manager');
     reveal?.click();
     m.redraw.sync();
     await vi.waitFor(() =>

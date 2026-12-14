@@ -4148,9 +4148,15 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                                 ? undefined
                                 : m(
                                     'span',
-                                    job.completed === 1
-                                      ? t('shell', 'indexingScannedOne')
-                                      : t('shell', 'indexingScanned', { count: job.completed }),
+                                    job.total > 0
+                                      ? t('shell', 'indexingParts', {
+                                          done: job.completed,
+                                          total: job.total,
+                                          percent: Math.floor((job.completed / job.total) * 100),
+                                        })
+                                      : job.completed === 1
+                                        ? t('shell', 'indexingScannedOne')
+                                        : t('shell', 'indexingScanned', { count: job.completed }),
                                   ),
                               m('span.fm-activity-target', t('shell', 'openSemanticStatus')),
                             ],
