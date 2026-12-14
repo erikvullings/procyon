@@ -34186,6 +34186,13 @@
             },
             "description": "Further keys kept as `key: value` lines after the body."
           },
+          "keep": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Keys stored with each record and shown beside its passages, but never indexed."
+          },
           "reference": {
             "type": [
               "string",

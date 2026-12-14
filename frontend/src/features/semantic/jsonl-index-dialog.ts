@@ -37,6 +37,7 @@ const ROLE_LABELS = {
   reference: 'roleReference',
   date: 'roleDate',
   extra: 'roleExtra',
+  keep: 'roleKeep',
 } as const satisfies Record<JsonlRole, string>;
 
 function failure(cause: unknown): string {
@@ -123,7 +124,7 @@ export const JsonlIndexDialog: FactoryComponent<JsonlIndexDialogAttrs> = () => {
       }
       return m(LazyModalPanel, {
         title: t('jsonlIndex', 'title'),
-        className: 'fm-dense-modal fm-jsonl-index-modal',
+        className: 'fm-jsonl-index-modal',
         isOpen: true,
         closeOnEsc: true,
         onToggle: (open: boolean) => {
@@ -132,10 +133,24 @@ export const JsonlIndexDialog: FactoryComponent<JsonlIndexDialogAttrs> = () => {
         description: m('.fm-jsonl-index', [
           m('p.fm-semantic-library-location', request.name),
           m('p', t('jsonlIndex', 'explanation')),
+          m(
+            'p.fm-jsonl-index-note',
+            t('jsonlIndex', 'chunkingNote', { none: t('jsonlIndex', 'roleNone') }),
+          ),
           loading ? m('p', { role: 'status' }, t('jsonlIndex', 'reading')) : undefined,
           inspection === undefined || inspection.keys.length === 0
             ? undefined
             : [
+                m(
+                  'p.fm-jsonl-index-summary',
+                  { role: 'status' },
+                  t('jsonlIndex', 'indexedSummary', {
+                    count: [...roles.values()].filter((role) => role !== 'none' && role !== 'keep')
+                      .length,
+                    kept: [...roles.values()].filter((role) => role === 'keep').length,
+                    total: inspection.keys.length,
+                  }),
+                ),
                 m(
                   'p.fm-jsonl-index-sampled',
                   t('jsonlIndex', 'sampled', { count: inspection.recordsSampled }),
@@ -202,23 +217,15 @@ export const JsonlIndexDialog: FactoryComponent<JsonlIndexDialogAttrs> = () => {
           error === undefined
             ? undefined
             : m('p.fm-semantic-library-error', { role: 'alert' }, error),
-          m('.fm-jsonl-index-actions', [
-            m(
-              'button.fm-semantic-library-action',
-              {
-                type: 'button',
-                disabled: adding || inspection === undefined || !canIndex(roles),
-                onclick: () => void add(attrs, request),
-              },
-              t('jsonlIndex', 'add'),
-            ),
-            m(
-              'button.fm-semantic-library-action',
-              { type: 'button', onclick: attrs.onCancel },
-              t('button', 'cancel'),
-            ),
-          ]),
         ]),
+        buttons: [
+          { label: t('button', 'cancel'), onclick: attrs.onCancel },
+          {
+            label: t('jsonlIndex', 'add'),
+            disabled: adding || inspection === undefined || !canIndex(roles),
+            onclick: () => void add(attrs, request),
+          },
+        ],
       });
     },
   };

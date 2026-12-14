@@ -17,8 +17,18 @@ describe('jsonl index roles', () => {
       reference: 'url',
       date: 'pub_date',
       extra: ['viewsCount'],
+      keep: ['channel.name'],
     });
-    const order = ['channel.title', 'summary', 'text', 'title', 'url', 'pub_date', 'viewsCount'];
+    const order = [
+      'channel.title',
+      'summary',
+      'text',
+      'title',
+      'url',
+      'pub_date',
+      'viewsCount',
+      'channel.name',
+    ];
     expect(mappingFromRoles(roles, order)).toEqual({
       title: 'title',
       body: ['summary', 'text'],
@@ -26,6 +36,7 @@ describe('jsonl index roles', () => {
       reference: 'url',
       date: 'pub_date',
       extra: ['viewsCount'],
+      keep: ['channel.name'],
     });
   });
 

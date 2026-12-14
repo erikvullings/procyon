@@ -26,8 +26,8 @@ use serde_json::{Map, Value};
 use crate::budget::{BudgetKind, Stop};
 use crate::builder::{DocumentBuilder, UnitDraft};
 use crate::model::{
-    ConversionWarning, JsonlFieldMapping, JsonlOrigin, Omission, Provenance, SkippedRecordReason,
-    TopLevelBoundary, UnitKind,
+    ConversionWarning, JsonlFieldMapping, JsonlOrigin, Omission, Provenance, RetainedField,
+    SkippedRecordReason, TopLevelBoundary, UnitKind,
 };
 use crate::text::sanitize;
 
@@ -255,6 +255,7 @@ struct Record {
     date: Option<String>,
     reference: Option<String>,
     body: Vec<String>,
+    retained: Vec<RetainedField>,
     omitted_blobs: u64,
 }
 
@@ -266,6 +267,7 @@ impl Record {
             date,
             reference,
             mut body,
+            retained,
             ..
         } = self;
         let mut title = title;
@@ -287,7 +289,11 @@ impl Record {
             kind: UnitKind::Paragraph,
             section_path,
             text: body.join("\n\n"),
-            provenance: Provenance::JsonlRecord { line, byte_offset },
+            provenance: Provenance::JsonlRecord {
+                line,
+                byte_offset,
+                retained,
+            },
             boundary: TopLevelBoundary::Section(format!("record {line}")),
             source_offset: None,
         })
@@ -306,7 +312,10 @@ fn normalize_key(key: &str) -> String {
 /// Whether `value` is an opaque binary payload rather than prose.
 pub(crate) fn is_opaque_blob(value: &str) -> bool {
     let trimmed = value.trim_start();
-    if trimmed.len() >= 5 && trimmed[..5].eq_ignore_ascii_case("data:") {
+    if trimmed
+        .get(..5)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("data:"))
+    {
         return true;
     }
     if value.chars().count() < BLOB_MIN_CHARS {
@@ -573,7 +582,57 @@ fn extract_mapped(object: &Map<String, Value>, mapping: &JsonlFieldMapping) -> R
     if !extras.is_empty() {
         record.body.push(extras.join("\n"));
     }
+    record.retained = retained_fields(object, &mapping.keep);
     record
+}
+
+/// Most characters of one retained value, and of all retained values of a record. Each passage of
+/// the record carries them, so they stay small.
+const MAX_RETAINED_VALUE_CHARS: usize = 300;
+const MAX_RETAINED_TOTAL_CHARS: usize = 2_000;
+
+/// The values of `keys` for display: scalars as text, lists of scalars joined, anything nested or
+/// opaque left out. Never indexed.
+fn retained_fields(object: &Map<String, Value>, keys: &[String]) -> Vec<RetainedField> {
+    let mut total = 0_usize;
+    let mut fields = Vec::new();
+    for key in keys {
+        let Some(value) = resolve(object, key) else {
+            continue;
+        };
+        let text = match value {
+            Value::Array(items) => {
+                let parts = items.iter().filter_map(scalar_text).collect::<Vec<_>>();
+                (!parts.is_empty()).then(|| parts.join(", "))
+            }
+            other => scalar_text(other),
+        };
+        let Some(text) = text else { continue };
+        if is_opaque_blob(&text) {
+            continue;
+        }
+        let Some(value) = clean(&text, MAX_RETAINED_VALUE_CHARS) else {
+            continue;
+        };
+        total += key.chars().count() + value.chars().count();
+        if total > MAX_RETAINED_TOTAL_CHARS {
+            break;
+        }
+        fields.push(RetainedField {
+            key: key.clone(),
+            value,
+        });
+    }
+    fields
+}
+
+fn scalar_text(value: &Value) -> Option<String> {
+    match value {
+        Value::String(text) => Some(text.clone()),
+        Value::Number(number) => Some(number.to_string()),
+        Value::Bool(flag) => Some(flag.to_string()),
+        _ => None,
+    }
 }
 
 /// Parses one line. `Ok(None)` is a blank line.
@@ -789,6 +848,7 @@ mod tests {
             reference: Some("url".to_owned()),
             date: Some("pub_date".to_owned()),
             extra: vec!["viewsCount".to_owned(), "tags".to_owned()],
+            keep: Vec::new(),
         }
     }
 
@@ -809,7 +869,8 @@ mod tests {
             unit.provenance,
             Provenance::JsonlRecord {
                 line: 1,
-                byte_offset: 0
+                byte_offset: 0,
+                retained: Vec::new()
             }
         );
     }
@@ -946,7 +1007,8 @@ mod tests {
             units[0].provenance,
             Provenance::JsonlRecord {
                 line: 1,
-                byte_offset: 0
+                byte_offset: 0,
+                retained: Vec::new()
             }
         );
     }
@@ -1064,7 +1126,8 @@ mod tests {
             units[1].provenance,
             Provenance::JsonlRecord {
                 line: 7,
-                byte_offset: source.len() as u64 - 16
+                byte_offset: source.len() as u64 - 16,
+                retained: Vec::new()
             }
         );
         let skipped = outcome
@@ -1143,7 +1206,9 @@ mod tests {
                 .units()
                 .iter()
                 .map(|unit| match &unit.provenance {
-                    Provenance::JsonlRecord { line, byte_offset } => (*line, *byte_offset),
+                    Provenance::JsonlRecord {
+                        line, byte_offset, ..
+                    } => (*line, *byte_offset),
                     other => panic!("unexpected provenance {other:?}"),
                 })
                 .collect::<Vec<_>>();
@@ -1184,7 +1249,8 @@ mod tests {
             units[1].provenance,
             Provenance::JsonlRecord {
                 line: 2,
-                byte_offset: 3 + 16 + 1
+                byte_offset: 3 + 16 + 1,
+                retained: Vec::new()
             }
         );
     }
@@ -1309,5 +1375,75 @@ mod tests {
             &ManualClock::new(),
         );
         assert!(matches!(result, Err(JsonlError::Stopped(Stop::Cancelled))));
+    }
+
+    #[test]
+    fn blob_detection_does_not_split_a_multibyte_character() {
+        // The fifth byte of "🙏 hi" falls inside the emoji; slicing there used to panic.
+        assert!(!is_opaque_blob("🙏🙏 thank you"));
+        assert!(is_opaque_blob("DATA:image/png;base64,AAAA"));
+    }
+
+    #[test]
+    fn kept_keys_travel_in_the_provenance_and_never_enter_the_indexed_text() {
+        let source = r#"{"title":"T","text":"Body text.","channel":{"name":"Chan"},"viewsCount":1200,"tags":["a","b"],"nested":{"x":1},"secret":"data:image/png;base64,AAAA"}
+"#;
+        let mut mapping = video_mapping();
+        mapping.extra.clear();
+        mapping.keep = [
+            "channel.name",
+            "viewsCount",
+            "tags",
+            "nested",
+            "secret",
+            "absent",
+        ]
+        .map(str::to_owned)
+        .to_vec();
+        let outcome = convert_mapped(source, &mapping);
+        let unit = &outcome.document.units()[0];
+        assert_eq!(unit.text, "Body text.");
+        assert!(!unit.section_path.iter().any(|part| part.contains("1200")));
+        let Provenance::JsonlRecord { retained, .. } = &unit.provenance else {
+            panic!("unexpected provenance");
+        };
+        let pairs = retained
+            .iter()
+            .map(|field| (field.key.as_str(), field.value.as_str()))
+            .collect::<Vec<_>>();
+        // Scalars and lists of scalars are kept, in mapping order; nested objects, opaque blobs
+        // and missing keys are left out.
+        assert_eq!(
+            pairs,
+            [
+                ("channel.name", "Chan"),
+                ("viewsCount", "1200"),
+                ("tags", "a, b")
+            ]
+        );
+    }
+
+    #[test]
+    fn retained_values_are_bounded_per_value_and_in_total() {
+        let long = "x".repeat(5_000);
+        let line = format!(
+            r#"{{"title":"T","text":"Body","a":"{long}","b":"{long}","c":"{long}","d":"{long}","e":"{long}","f":"{long}","g":"{long}","h":"{long}"}}"#
+        );
+        let mut mapping = video_mapping();
+        mapping.extra.clear();
+        mapping.keep = ["a", "b", "c", "d", "e", "f", "g", "h"]
+            .map(str::to_owned)
+            .to_vec();
+        let outcome = convert_mapped(&line, &mapping);
+        let Provenance::JsonlRecord { retained, .. } = &outcome.document.units()[0].provenance
+        else {
+            panic!("unexpected provenance");
+        };
+        assert!(
+            retained
+                .iter()
+                .all(|field| field.value.chars().count() <= 300)
+        );
+        assert!(retained.len() < 8, "the total is capped");
     }
 }

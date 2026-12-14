@@ -170,7 +170,8 @@ fn chunks_cite_the_record_line_and_exclude_metadata_from_their_body() {
         chunks[1].provenance,
         ChunkProvenance::Exact(Provenance::JsonlRecord {
             line: 2,
-            byte_offset: source.lines().next().expect("first line").len() as u64 + 1
+            byte_offset: source.lines().next().expect("first line").len() as u64 + 1,
+            retained: Vec::new()
         })
     );
     assert_eq!(
@@ -239,7 +240,8 @@ fn malformed_lines_between_good_ones_do_not_fail_the_document() {
         document.units()[1].provenance,
         Provenance::JsonlRecord {
             line: 4,
-            byte_offset: 24
+            byte_offset: 24,
+            retained: Vec::new()
         }
     );
 }

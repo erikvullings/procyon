@@ -119,8 +119,8 @@ pub use model::{
     Completeness, ComponentVersion, ConversionOutcome, ConversionWarning, ConvertedDocument,
     DocumentMetadata, FormatKind, JsonlFieldMapping, JsonlOrigin, MAX_TOTAL_VISUAL_BYTES,
     MAX_VISUAL_BYTES, MAX_VISUAL_PIXELS, MAX_VISUAL_RECORDS_PER_PAGE, MAX_VISUAL_SOURCE_BYTES,
-    MediaType, Omission, Provenance, SkipReason, SkippedRecordReason, StructuralUnit,
-    TopLevelBoundary, UnitKind, VisualAttachment, VisualOmission, VisualProvenance,
+    MediaType, Omission, Provenance, RetainedField, SkipReason, SkippedRecordReason,
+    StructuralUnit, TopLevelBoundary, UnitKind, VisualAttachment, VisualOmission, VisualProvenance,
 };
 pub use pdf_report::{InvalidPdfTextReport, PdfTextReport};
 pub use pdf_toc::{

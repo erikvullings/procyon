@@ -24,6 +24,8 @@ pub struct JsonlRecordMapping {
     pub date: Option<String>,
     /// Further keys kept as `key: value` lines after the body.
     pub extra: Vec<String>,
+    /// Keys stored with each record and shown beside its passages, never indexed.
+    pub keep: Vec<String>,
 }
 
 impl JsonlRecordMapping {
@@ -49,6 +51,7 @@ impl JsonlRecordMapping {
             .chain(&self.date)
             .chain(&self.body)
             .chain(&self.extra)
+            .chain(&self.keep)
             .collect::<Vec<_>>();
         if keys.len() > Self::MAX_KEYS {
             return Err("a mapping names too many keys");

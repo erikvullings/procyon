@@ -34,6 +34,9 @@ pub struct SemanticJsonlMappingDto {
     /// Further keys kept as `key: value` lines after the body.
     #[serde(default)]
     pub extra: Vec<String>,
+    /// Keys stored with each record and shown beside its passages, but never indexed.
+    #[serde(default)]
+    pub keep: Vec<String>,
 }
 
 /// Looks at the first records of a JSON Lines file.

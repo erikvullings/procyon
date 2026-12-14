@@ -19,6 +19,8 @@ export interface SemanticJsonlMappingDto {
   date?: string | null;
   /** Further keys kept as `key: value` lines after the body. */
   extra?: string[];
+  /** Keys stored with each record and shown beside its passages, but never indexed. */
+  keep?: string[];
   /**
      * Key holding a reference back to the original (URL, id).
      * @nullable

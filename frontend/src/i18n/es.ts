@@ -2088,6 +2088,9 @@ export const es = {
       'Solo se añade este archivo, no su carpeta. Cada línea se indexa como un documento independiente. El texto se procesa en este dispositivo.',
     reading: 'Leyendo los primeros registros…',
     sampled: 'Basado en los primeros {count} registros del archivo.',
+    chunkingNote:
+      'Las claves del cuerpo se dividen en pasajes de unos 400 tokens; un texto largo se corta en límites de párrafo y frase, con un pequeño solapamiento solo cuando hay que partir un párrafo. El título, la fuente, la referencia y la fecha se añaden a cada pasaje como contexto. Las claves en «{none}» no se indexan. Las claves en «Conservar» se guardan y se muestran junto al pasaje, pero no se buscan.',
+    indexedSummary: 'Se indexarán {count} de {total} claves y se conservarán {kept} para mostrar.',
     columnKey: 'Clave',
     columnExample: 'Ejemplo',
     columnUse: 'Usar como',
@@ -2098,6 +2101,7 @@ export const es = {
     roleReference: 'Referencia (enlace o id)',
     roleDate: 'Fecha',
     roleExtra: 'Campo adicional',
+    roleKeep: 'Conservar (sin indexar)',
     binary: 'datos binarios, no se pueden indexar',
     needTitleOrBody: 'Elija un título o al menos una clave de cuerpo.',
     noRecords: 'No se encontraron registros JSON al principio de este archivo.',
