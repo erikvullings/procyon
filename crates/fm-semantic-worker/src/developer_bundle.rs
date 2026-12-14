@@ -602,6 +602,27 @@ impl DeveloperModel {
     }
 }
 
+/// Name of the durable record of why an index was discarded or rebuilt.
+const INDEX_RESET_LOG_NAME: &str = "index-reset.log";
+
+/// Records why this worker is discarding or rebuilding an index, on stderr and durably in
+/// `index-reset.log` beside the model indexes, so a re-index can be explained afterwards.
+fn record_index_reset(data_directory: &Path, reason: &str) {
+    eprintln!("Procyon semantic worker: {reason}");
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs());
+    let line = format!("{seconds} {reason}\n");
+    let appended = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(data_directory.join(INDEX_RESET_LOG_NAME))
+        .and_then(|mut file| io::Write::write_all(&mut file, line.as_bytes()));
+    if let Err(error) = appended {
+        eprintln!("Procyon semantic worker: could not write {INDEX_RESET_LOG_NAME}: {error}");
+    }
+}
+
 /// Moves a pre-model-scoped developer index out of the way exactly once.
 ///
 /// Task 0190 kept one `catalog.sqlite`/`zvec` pair directly beneath the data
@@ -657,7 +678,21 @@ fn prepare_active_model_index(
     if model.gemma.is_some() {
         // Gemma has a separate dimension-specific space. Do not touch
         // E5's activation marker or clear E5's existing index on a switch.
+        let existed = model_directory.exists();
         DeveloperModel::migrate_gemma_index(data_directory, model, &model_directory)?;
+        if !existed {
+            record_index_reset(
+                data_directory,
+                &format!(
+                    "no index exists for model {} revision {} ({} dimensions) at {}; starting \
+empty, or adopting a legacy index when one matched",
+                    model.identity.model_id,
+                    model.identity.model_revision,
+                    model.identity.dimensions,
+                    model_directory.display()
+                ),
+            );
+        }
         return Ok(model_directory);
     }
     let identity = format!(
@@ -683,6 +718,23 @@ fn prepare_active_model_index(
         return Ok(model_directory);
     }
 
+    let previous = std::fs::read_to_string(&marker).ok();
+    let why = if reset_required {
+        "a model change asked for a clean reindex".to_owned()
+    } else {
+        match &previous {
+            None => "no active-model marker (first run of this model index)".to_owned(),
+            Some(previous) => format!(
+                "model/pipeline identity changed from {:?} to {:?}",
+                previous.replace('\n', " | "),
+                identity.replace('\n', " | ")
+            ),
+        }
+    };
+    record_index_reset(
+        data_directory,
+        &format!("clearing index {} because {why}", model_directory.display()),
+    );
     if model_directory.exists() {
         std::fs::remove_dir_all(&model_directory)?;
     }
@@ -730,6 +782,7 @@ const REBUILDABLE_PIPELINE_FIELDS: [&str; 3] = [
 /// point leaves either the untouched index or a leftover that the next launch
 /// finishes removing.
 fn discard_superseded_pipeline_index(
+    data_directory: &Path,
     model_directory: &Path,
     expected: &LibraryIndexManifest,
 ) -> Result<bool, DeveloperBundleError> {
@@ -746,7 +799,8 @@ fn discard_superseded_pipeline_index(
     if !catalog_path.is_file() {
         return Ok(false);
     }
-    let differing = SemanticCatalog::open(&catalog_path)?
+    let catalog = SemanticCatalog::open(&catalog_path)?;
+    let differing = catalog
         .registered_manifest_incompatibilities(expected)?
         .into_iter()
         .filter(|field| *field != "zvec_schema_version")
@@ -758,12 +812,34 @@ fn discard_superseded_pipeline_index(
     {
         return Ok(false);
     }
+    let stored = catalog
+        .registered_manifests()?
+        .into_iter()
+        .map(|manifest| {
+            format!(
+                "stored converter={} chunker={} preprocessing={}",
+                manifest.converter_version,
+                manifest.chunker_version,
+                manifest.embedding_preprocessing
+            )
+        })
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect::<Vec<_>>()
+        .join("; ");
+    drop(catalog);
     std::fs::rename(model_directory, &retired)?;
     std::fs::remove_dir_all(&retired)?;
-    eprintln!(
-        "Procyon semantic worker: discarded the active model's index built by a superseded \
-pipeline ({}); enrolled folders will be reindexed",
-        differing.join(", ")
+    record_index_reset(
+        data_directory,
+        &format!(
+            "discarded the index built by a superseded pipeline (differs in: {}); {stored}; \
+this worker expects converter={} chunker={} preprocessing={}; enrolled folders will be reindexed",
+            differing.join(", "),
+            expected.converter_version,
+            expected.chunker_version,
+            expected.embedding_preprocessing
+        ),
     );
     Ok(true)
 }
@@ -1022,7 +1098,7 @@ impl DeveloperWorker {
         } else {
             manifest
         };
-        discard_superseded_pipeline_index(&model_directory, &manifest)?;
+        discard_superseded_pipeline_index(data_directory, &model_directory, &manifest)?;
         std::fs::create_dir_all(&model_directory)?;
         #[cfg(feature = "gemma-native")]
         if let Some((_, media)) = gemma {
@@ -1031,6 +1107,11 @@ impl DeveloperWorker {
         let catalog = SemanticCatalog::open(model_directory.join("catalog.sqlite"))?;
         let index_directory = model_directory.join("zvec");
         let index = if ZvecStorage::migration_pending(&index_directory) {
+            record_index_reset(
+                data_directory,
+                "rebuilding the vector index from the catalog (schema migration pending); no \
+documents are re-embedded",
+            );
             rebuild_derived_index(&catalog, &index_directory, model.identity.dimensions)?;
             catalog.complete_zvec_schema_migration(&manifest)?;
             ZvecStorage::open(&index_directory, model.identity.dimensions, false)?
@@ -1041,6 +1122,11 @@ impl DeveloperWorker {
                     index
                 }
                 Err(ZvecStorageError::SchemaMismatch) => {
+                    record_index_reset(
+                        data_directory,
+                        "rebuilding the vector index from the catalog (schema mismatch); no \
+documents are re-embedded",
+                    );
                     rebuild_derived_index(&catalog, &index_directory, model.identity.dimensions)?;
                     catalog.complete_zvec_schema_migration(&manifest)?;
                     ZvecStorage::open(&index_directory, model.identity.dimensions, false)?
@@ -3194,7 +3280,8 @@ mod tests {
         std::fs::create_dir_all(&model_directory).expect("model directory");
         let expected = developer_manifest(&development_embedding_identity());
         assert!(
-            !discard_superseded_pipeline_index(&model_directory, &expected).expect("empty"),
+            !discard_superseded_pipeline_index(&directory.0, &model_directory, &expected)
+                .expect("empty"),
             "a missing catalog is a fresh index, not a recovery"
         );
         let catalog =
@@ -3203,14 +3290,18 @@ mod tests {
             .register_library("tenant", "library", &expected)
             .expect("compatible library");
         drop(catalog);
-        assert!(!discard_superseded_pipeline_index(&model_directory, &expected).expect("same"));
+        assert!(
+            !discard_superseded_pipeline_index(&directory.0, &model_directory, &expected)
+                .expect("same")
+        );
         assert!(model_directory.is_dir());
 
         rewrite_registered_manifests(&model_directory, |manifest| {
             manifest.zvec_schema_version += 1;
         });
         assert!(
-            !discard_superseded_pipeline_index(&model_directory, &expected).expect("zvec"),
+            !discard_superseded_pipeline_index(&directory.0, &model_directory, &expected)
+                .expect("zvec"),
             "Zvec schema changes keep using the in-place derived-index rebuild"
         );
 
@@ -3218,7 +3309,10 @@ mod tests {
             manifest.zvec_schema_version = expected.zvec_schema_version;
             manifest.embedding_preprocessing = "preserve-case/1".into();
         });
-        assert!(discard_superseded_pipeline_index(&model_directory, &expected).expect("stale"));
+        assert!(
+            discard_superseded_pipeline_index(&directory.0, &model_directory, &expected)
+                .expect("stale")
+        );
         assert!(!model_directory.exists());
     }
 }

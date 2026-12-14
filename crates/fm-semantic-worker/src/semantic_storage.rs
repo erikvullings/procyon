@@ -599,6 +599,23 @@ impl SemanticCatalog {
         Ok(())
     }
 
+    /// Every registered library's manifest, for diagnostics.
+    ///
+    /// # Errors
+    ///
+    /// Returns a typed database or serialization error.
+    pub fn registered_manifests(&self) -> Result<Vec<LibraryIndexManifest>, StorageError> {
+        let connection = self.connection()?;
+        let mut statement = connection.prepare("SELECT manifest_json FROM libraries")?;
+        let manifests = statement
+            .query_map([], |row| row.get::<_, String>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        manifests
+            .iter()
+            .map(|manifest| serde_json::from_str(manifest).map_err(StorageError::from))
+            .collect()
+    }
+
     /// Returns every manifest field on which any registered library differs
     /// from `expected`, without changing the catalog.
     ///
