@@ -351,6 +351,12 @@ impl OccurrenceRecord {
     pub fn scopes(&self) -> &[OccurrenceScope] {
         &self.scopes
     }
+
+    /// Whether the worker acknowledged a completed ingestion of this content for `scope`.
+    #[must_use]
+    pub fn is_completed_in(&self, scope: OccurrenceScope) -> bool {
+        self.scopes.contains(&scope) && self.completed_scopes.contains(&scope)
+    }
 }
 
 /// Reconciliation availability of an enrolled root.

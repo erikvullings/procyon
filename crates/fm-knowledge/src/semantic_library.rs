@@ -2372,8 +2372,38 @@ impl SemanticLibraryService {
             .occurrence_at(observation.entry_id, &observation.location)
             .map(core::OccurrenceRecord::id)
             .ok_or(SemanticLibraryError::InvalidRequest)?;
+        // Re-observing an unchanged file changes nothing, and persisting the whole catalog for
+        // that would dominate a scan of an unchanged library.
+        if locked.data()?.catalog == next.catalog {
+            return Ok(occurrence_id);
+        }
         locked.commit(next, core::LibraryOperation::Reconciliation)?;
         Ok(occurrence_id)
+    }
+
+    /// The occurrence already recorded for this entry when the worker has confirmed its content
+    /// for every one of `scopes`: the content that was indexed, which a still-matching file
+    /// stamp lets the host skip reading again.
+    pub(crate) fn indexed_occurrence(
+        &self,
+        access: &SemanticAccessContext,
+        entry_id: fm_domain::EntryId,
+        location: &Location,
+        scopes: &[core::OccurrenceScope],
+    ) -> Result<Option<core::OccurrenceId>, SemanticLibraryError> {
+        let managed = self.managed_backend()?;
+        managed.authorize(access)?;
+        let mut locked = managed.lock()?;
+        let data = locked.data()?;
+        Ok(data
+            .catalog
+            .occurrence_at(entry_id, location)
+            .filter(|occurrence| {
+                scopes
+                    .iter()
+                    .all(|scope| occurrence.is_completed_in(*scope))
+            })
+            .map(core::OccurrenceRecord::id))
     }
 
     /// Persists a scope-bound receipt after the worker confirms ingestion.
@@ -2398,6 +2428,10 @@ impl SemanticLibraryService {
                 .confirm_indexed(occurrence_id, fingerprint, scope)
         {
             return Err(SemanticLibraryError::InvalidRequest);
+        }
+        // Confirming what is already confirmed is not a change worth a durable write.
+        if locked.data()?.catalog == next.catalog {
+            return Ok(());
         }
         locked.commit(next, core::LibraryOperation::Reconciliation)?;
         Ok(())
@@ -2965,6 +2999,74 @@ fn location_is_within_uri(candidate: &str, folder: &str) -> bool {
 #[cfg(test)]
 mod tenant_tests {
     use super::*;
+
+    #[test]
+    fn re_observing_and_re_confirming_an_unchanged_file_is_not_a_durable_change() {
+        let service = SemanticLibraryService::deterministic_mock();
+        let workspace_id = WorkspaceId::new();
+        let folder = SemanticFolderContext::new(
+            workspace_id,
+            Location::parse("file:///semantic-library").unwrap(),
+        );
+        let preview = service
+            .preview_enrolment(&SemanticAccessContext::Host, folder.clone(), true)
+            .unwrap();
+        service
+            .confirm_enrolment(
+                &SemanticAccessContext::Host,
+                &preview.confirmation_id,
+                preview.policy_revision,
+                &folder,
+            )
+            .unwrap();
+        let root_id: core::RootId = service.status(&SemanticAccessContext::Host).unwrap().roots[0]
+            .id
+            .parse()
+            .unwrap();
+        let fingerprint = core::ContentFingerprint::new("sha256:stable").unwrap();
+        let entry_id = fm_domain::EntryId::new();
+        let observation = || SemanticIndexingObservation {
+            entry_id,
+            location: Location::parse("file:///semantic-library/stable.md").unwrap(),
+            content_fingerprint: fingerprint.clone(),
+            root_id,
+            workspace_ids: vec![workspace_id],
+            source_bytes: 10,
+            streamed_source: false,
+        };
+        let occurrence = service
+            .record_indexing_observation(&SemanticAccessContext::Host, observation())
+            .unwrap();
+        let scope = core::OccurrenceScope::new(workspace_id, root_id);
+        service
+            .confirm_indexed_observation(
+                &SemanticAccessContext::Host,
+                occurrence,
+                &fingerprint,
+                scope,
+            )
+            .unwrap();
+        let revision = || {
+            service
+                .status(&SemanticAccessContext::Host)
+                .unwrap()
+                .revision
+        };
+        let settled = revision();
+
+        let again = service
+            .record_indexing_observation(&SemanticAccessContext::Host, observation())
+            .unwrap();
+        service
+            .confirm_indexed_observation(&SemanticAccessContext::Host, again, &fingerprint, scope)
+            .unwrap();
+        assert_eq!(again, occurrence);
+        assert_eq!(
+            revision(),
+            settled,
+            "nothing changed, so nothing was persisted"
+        );
+    }
 
     #[test]
     fn desktop_entire_library_retrieves_roots_enrolled_from_another_workspace() {

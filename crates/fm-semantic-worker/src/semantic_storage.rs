@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::embedding::{EmbeddingCacheKey, VectorNormalization};
 
-const CATALOG_SCHEMA_VERSION: i64 = 9;
+const CATALOG_SCHEMA_VERSION: i64 = 10;
 /// Maximum untrusted derived-index candidates re-authorized in one call.
 const MAX_VISIBILITY_CANDIDATES: usize = 4_096;
 
@@ -2024,10 +2024,54 @@ impl SemanticCatalog {
         generation: u64,
         signature: &str,
     ) -> Result<(), StorageError> {
+        self.record_signature(
+            "ingest_signature",
+            tenant_id,
+            library_id,
+            document_id,
+            generation,
+            signature,
+        )
+    }
+
+    /// Remembers the signature computed from a file's size and modification time.
+    ///
+    /// # Errors
+    ///
+    /// Returns a typed database error.
+    pub fn record_stat_signature(
+        &self,
+        tenant_id: &str,
+        library_id: &str,
+        document_id: &str,
+        generation: u64,
+        signature: &str,
+    ) -> Result<(), StorageError> {
+        self.record_signature(
+            "stat_signature",
+            tenant_id,
+            library_id,
+            document_id,
+            generation,
+            signature,
+        )
+    }
+
+    fn record_signature(
+        &self,
+        column: &'static str,
+        tenant_id: &str,
+        library_id: &str,
+        document_id: &str,
+        generation: u64,
+        signature: &str,
+    ) -> Result<(), StorageError> {
         self.connection()?.execute(
-            "UPDATE generations SET ingest_signature = ?5
-             WHERE tenant_id = ?1 AND library_id = ?2 AND document_id = ?3 AND generation = ?4
-               AND state = 'complete'",
+            &format!(
+                "UPDATE generations SET {column} = ?5
+                 WHERE tenant_id = ?1 AND library_id = ?2 AND document_id = ?3
+                   AND generation = ?4 AND state = 'complete'"
+            ),
             params![
                 tenant_id,
                 library_id,
@@ -2039,8 +2083,9 @@ impl SemanticCatalog {
         Ok(())
     }
 
-    /// The complete generation of a document that was published with exactly `signature`
-    /// (only recorded for generations that need no retry), with its record count: such a document needs no new ingestion.
+    /// The complete generation of a document that was published with exactly `signature`,
+    /// with its record count: such a document needs no new ingestion. Signatures are only
+    /// recorded for generations that need no retry.
     ///
     /// # Errors
     ///
@@ -2053,15 +2098,59 @@ impl SemanticCatalog {
         occurrence_id: &str,
         signature: &str,
     ) -> Result<Option<(u64, usize)>, StorageError> {
+        self.generation_with(
+            "ingest_signature",
+            tenant_id,
+            library_id,
+            document_id,
+            occurrence_id,
+            signature,
+        )
+    }
+
+    /// Like [`Self::generation_with_signature`], for the signature computed from a file's size
+    /// and modification time.
+    ///
+    /// # Errors
+    ///
+    /// Returns a typed database or persisted-data error.
+    pub fn generation_with_stat_signature(
+        &self,
+        tenant_id: &str,
+        library_id: &str,
+        document_id: &str,
+        occurrence_id: &str,
+        signature: &str,
+    ) -> Result<Option<(u64, usize)>, StorageError> {
+        self.generation_with(
+            "stat_signature",
+            tenant_id,
+            library_id,
+            document_id,
+            occurrence_id,
+            signature,
+        )
+    }
+
+    fn generation_with(
+        &self,
+        column: &'static str,
+        tenant_id: &str,
+        library_id: &str,
+        document_id: &str,
+        occurrence_id: &str,
+        signature: &str,
+    ) -> Result<Option<(u64, usize)>, StorageError> {
         let connection = self.connection()?;
         let generation = connection
             .query_row(
-                "SELECT g.generation FROM generations g
-                 JOIN occurrences o
-                   ON o.document_id = g.document_id AND o.generation = g.generation
-                 WHERE g.tenant_id = ?1 AND g.library_id = ?2 AND g.document_id = ?3
-                   AND g.state = 'complete'
-                   AND g.ingest_signature = ?5 AND o.occurrence_id = ?4",
+                &format!(
+                    "SELECT g.generation FROM generations g
+                     JOIN occurrences o
+                       ON o.document_id = g.document_id AND o.generation = g.generation
+                     WHERE g.tenant_id = ?1 AND g.library_id = ?2 AND g.document_id = ?3
+                       AND g.state = 'complete' AND g.{column} = ?5 AND o.occurrence_id = ?4"
+                ),
                 params![tenant_id, library_id, document_id, occurrence_id, signature],
                 |row| row.get::<_, i64>(0),
             )
@@ -2936,6 +3025,17 @@ fn initialize_schema(connection: &Connection) -> Result<(), StorageError> {
              COMMIT;",
         )?;
         version = 9;
+    }
+    if version == 9 {
+        // The same, computed from the file's size and modification time instead of its bytes,
+        // so the host can ask whether a file is unchanged without reading it.
+        connection.execute_batch(
+            "BEGIN IMMEDIATE;
+             ALTER TABLE generations ADD COLUMN stat_signature TEXT;
+             UPDATE catalog_meta SET schema_version = 10;
+             COMMIT;",
+        )?;
+        version = 10;
     }
     if version != CATALOG_SCHEMA_VERSION {
         return Err(StorageError::MigrationRequired {
@@ -3920,8 +4020,8 @@ mod tests {
                 .query_row("SELECT schema_version FROM catalog_meta", [], |row| row
                     .get::<_, i64>(0))
                 .unwrap(),
-            9,
-            "the ingest signature is part of the current catalog schema"
+            10,
+            "the stat signature is part of the current catalog schema"
         );
         rollback
             .execute(
@@ -3938,6 +4038,7 @@ mod tests {
                  ALTER TABLE jobs DROP COLUMN total;
                  ALTER TABLE generations DROP COLUMN pdf_image_skipped_pages;
                  ALTER TABLE generations DROP COLUMN ingest_signature;
+                 ALTER TABLE generations DROP COLUMN stat_signature;
                  UPDATE catalog_meta SET schema_version = 7;",
             )
             .unwrap();
@@ -4273,6 +4374,7 @@ mod tests {
                  ALTER TABLE generations DROP COLUMN source_complete;
                  ALTER TABLE generations DROP COLUMN pdf_image_skipped_pages;
                  ALTER TABLE generations DROP COLUMN ingest_signature;
+                 ALTER TABLE generations DROP COLUMN stat_signature;
                  UPDATE catalog_meta SET schema_version = 5;",
             )
             .unwrap();
