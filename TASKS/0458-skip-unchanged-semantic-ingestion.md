@@ -31,3 +31,10 @@ changed. The Operations Centre also called the scan "Semantic indexing".
 ## Agent Notes
 - 2026-12-14 claude: done. Test `unchanged_document_is_not_ingested_again`. Not timed on the real
   library.
+
+- Extensions (same PR line): media (image/audio/video) skip too; host-side stamp skip — worker stores a
+  second `stat_signature` (schema 10) from the host's `size:mtime` stamp and answers a content-less
+  `stat_probe` ingest with a job detail `stat-unchanged`/`stat-changed`, so `ingest_entry` skips reading
+  unchanged non-JSONL files (`SemanticIndexingService::unchanged_by_stamp`; old workers just ingest).
+  `semantic_library` no longer rewrites catalog.json when an observation/confirmation changes nothing.
+  Photo annotation refuses online-only placeholders without a provider preview (no silent download).

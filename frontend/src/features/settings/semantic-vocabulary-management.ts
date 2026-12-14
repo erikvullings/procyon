@@ -61,6 +61,31 @@ export const SemanticVocabularyManagement: FactoryComponent<
     view: ({ attrs }) =>
       m('section.fm-semantic-vocabularies.col.s12', { 'aria-busy': loading || busy }, [
         m('p', t('semanticVocabulary', 'description')),
+        m(
+          'label.btn-flat.fm-semantic-vocabulary-file',
+          { class: busy || loading ? 'disabled' : '' },
+          [
+            t('semanticVocabulary', 'chooseFile'),
+            m('input', {
+              type: 'file',
+              accept: '.json,.jsonld,.skos,application/json,application/ld+json',
+              hidden: true,
+              disabled: busy || loading,
+              onchange: async (event: Event) => {
+                const input = event.currentTarget as HTMLInputElement;
+                const file = input.files?.[0];
+                input.value = '';
+                if (file === undefined) return;
+                try {
+                  await importVocabulary(attrs.client, await file.text());
+                } catch (cause) {
+                  error = message(cause);
+                  m.redraw();
+                }
+              },
+            }),
+          ],
+        ),
         m('label', { for: 'semantic-vocabulary-source' }, t('semanticVocabulary', 'importLabel')),
         m('textarea#semantic-vocabulary-source.materialize-textarea', {
           value: source,

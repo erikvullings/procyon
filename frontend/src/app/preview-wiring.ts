@@ -418,7 +418,25 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     viewer.controller.dispose();
     shellState.viewerByTab.delete(key);
     releasePreloadIfIdle();
-    shellState.tabController.performCloseTab(paneId, resolvedTabId, viewer.restoreTabId);
+    // Closing the viewer must not hand the focus to its pane: the pane that was active stays so,
+    // or, when the viewer itself had the focus, the pane it was opened from gets it back.
+    const workspace = ui(shellState).workspace;
+    const keepActivePane =
+      workspace === undefined
+        ? undefined
+        : workspace.activePaneId !== paneId
+          ? workspace.activePaneId
+          : workspace.paneOrder.find((candidate) => candidate !== paneId);
+    shellState.tabController.performCloseTab(
+      paneId,
+      resolvedTabId,
+      viewer.restoreTabId,
+      keepActivePane,
+    );
+    if (listingPaneId === undefined && keepActivePane !== undefined) {
+      const focusKept = keepActivePane;
+      window.setTimeout(() => shellState.focusPane?.(focusKept), 0);
+    }
     // The lightbox hands focus back to the element that had it, which can be the other pane. Esc
     // from a folder's photos returns to that folder's pane instead, after the lightbox has restored
     // its focus; activating the pane here would race the close command's reload.

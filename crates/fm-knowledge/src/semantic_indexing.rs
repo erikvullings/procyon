@@ -161,6 +161,9 @@ pub struct SemanticIndexingService {
     /// progress can show how far a very large feed is instead of a count that never moves.
     feed_done: AtomicU64,
     feed_total: AtomicU64,
+    /// Files of the running scan handled so far, and the root's file count at its previous scan.
+    scan_files: AtomicU64,
+    scan_expected: AtomicU64,
     semantic: std::sync::RwLock<SemanticService>,
     ocr_required_files: std::sync::RwLock<BTreeMap<RootId, Vec<Location>>>,
     failed_sources: std::sync::RwLock<BTreeMap<RootId, Vec<SemanticFailedSource>>>,
@@ -191,6 +194,8 @@ impl SemanticIndexingService {
             scanned_entries: AtomicU64::new(0),
             feed_done: AtomicU64::new(0),
             feed_total: AtomicU64::new(0),
+            scan_files: AtomicU64::new(0),
+            scan_expected: AtomicU64::new(0),
             semantic: std::sync::RwLock::new(SemanticService::unavailable()),
             ocr_required_files: std::sync::RwLock::new(BTreeMap::new()),
             failed_sources: std::sync::RwLock::new(BTreeMap::new()),
@@ -397,6 +402,11 @@ impl SemanticIndexingService {
         self.scanned_entries.store(0, Ordering::Relaxed);
         self.feed_done.store(0, Ordering::Relaxed);
         self.feed_total.store(0, Ordering::Relaxed);
+        self.scan_files.store(0, Ordering::Relaxed);
+        self.scan_expected.store(
+            library.known_root_files(access, root_id).unwrap_or(0),
+            Ordering::Relaxed,
+        );
         let job_id = format!("root:{root_id}");
         self.publish_progress(&job_id, "reconciling", 0, 0);
         let work = self.reconcile_root(library, access, root_id, cancellation, None);
@@ -439,8 +449,14 @@ impl SemanticIndexingService {
     fn publish_progress(&self, job_id: &str, stage: &str, completed: u64, errors: u64) {
         // While a JSON Lines feed is being indexed, report its windows (done of total).
         let total = self.feed_total.load(Ordering::Relaxed);
+        let files = self.scan_files.load(Ordering::Relaxed);
+        let expected = self.scan_expected.load(Ordering::Relaxed);
         let (completed, total) = if total > 0 && stage == "reconciling" {
             (self.feed_done.load(Ordering::Relaxed), total)
+        } else if stage == "reconciling" && files > 0 && files <= expected {
+            // Measured against what the previous scan found; a folder that grew past that falls
+            // back to the plain count of entries scanned.
+            (files, expected)
         } else {
             (completed, 0)
         };
@@ -648,6 +664,7 @@ impl SemanticIndexingService {
                                 EntryIngestOutcome::Ingested(report) => {
                                     observed.insert(report.occurrence_id);
                                     observed_files = observed_files.saturating_add(1);
+                                    self.scan_files.store(observed_files, Ordering::Relaxed);
                                     ingested_occurrences =
                                         ingested_occurrences.saturating_add(report.ingested);
                                     failed_occurrences =

@@ -18,6 +18,7 @@ import {
   SAVE_PLAYLIST_ACTION_ID,
 } from '../player/player-actions';
 import { isJsonlFile, JSONL_INDEX_ACTION_ID } from '../semantic/jsonl-index';
+import { isSkosCandidate, SKOS_IMPORT_ACTION_ID } from '../semantic/skos-import';
 import {
   COMBINE_FILES_ACTION_ID,
   isCombinablePart,
@@ -101,6 +102,7 @@ const SELECTION_ACTION_IDS = new Set([
   COMBINE_FILES_ACTION_ID,
   COMPARE_FILES_ACTION_ID,
   JSONL_INDEX_ACTION_ID,
+  SKOS_IMPORT_ACTION_ID,
 ]);
 
 /**
@@ -139,6 +141,7 @@ const CONTEXT_MENU_SELECTION_GROUPS: readonly (readonly string[])[] = [
     'core.createLink',
     'core.documentSummary',
     JSONL_INDEX_ACTION_ID,
+    SKOS_IMPORT_ACTION_ID,
   ],
   ['core.editFinderTags', 'core.editColorTags', 'core.editSpotlightComment'],
   ['core.pack', 'core.moveToArchive', 'core.extract'],
@@ -216,6 +219,7 @@ const CONTEXT_SUBMENU_BY_ACTION: ReadonlyMap<string, ContextSubmenuId> = new Map
   [SPLIT_FILE_ACTION_ID, 'tools'],
   [COMBINE_FILES_ACTION_ID, 'tools'],
   [JSONL_INDEX_ACTION_ID, 'tools'],
+  [SKOS_IMPORT_ACTION_ID, 'tools'],
   [CONVERT_GEO_ACTION_ID, 'tools'],
   [MINIFY_GEO_ACTION_ID, 'tools'],
 ]);
@@ -344,6 +348,10 @@ export function evaluateActionAvailability(
   }
   if (action.id === JSONL_INDEX_ACTION_ID) {
     if (soleSelectedEntry === undefined || !isJsonlFile(soleSelectedEntry))
+      return notForThisSelection(action, t('availability', 'selectFiles'));
+  }
+  if (action.id === SKOS_IMPORT_ACTION_ID) {
+    if (soleSelectedEntry === undefined || !isSkosCandidate(soleSelectedEntry))
       return notForThisSelection(action, t('availability', 'selectFiles'));
   }
   if (action.id === 'core.documentSummary' && soleSelectedEntry?.kind !== 'file') {

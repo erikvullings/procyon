@@ -46,8 +46,7 @@ pub(crate) fn apply(
             let pane = find_pane_mut(workspace, pane_id)?;
             let mut tab = build_tab(location);
             tab.view = pane.default_view.clone();
-            pane.active_tab_id = tab.id;
-            pane.tabs.push(tab);
+            insert_after_active(pane, tab);
         }
         WorkspaceCommand::AddTransientTab {
             pane_id, location, ..
@@ -56,8 +55,7 @@ pub(crate) fn apply(
             let mut tab = build_tab(location);
             tab.view = pane.default_view.clone();
             tab.transient = true;
-            pane.active_tab_id = tab.id;
-            pane.tabs.push(tab);
+            insert_after_active(pane, tab);
         }
         WorkspaceCommand::CloseTab {
             pane_id, tab_id, ..
@@ -182,6 +180,18 @@ pub(super) fn find_tab(
             pane_id: pane.id,
             tab_id,
         })
+}
+
+/// Inserts `tab` directly to the right of the pane's active tab and activates it, so closing it
+/// returns to the tab it was opened from.
+fn insert_after_active(pane: &mut PaneState, tab: TabState) {
+    let index = pane
+        .tabs
+        .iter()
+        .position(|candidate| candidate.id == pane.active_tab_id)
+        .map_or(pane.tabs.len(), |position| position + 1);
+    pane.active_tab_id = tab.id;
+    pane.tabs.insert(index, tab);
 }
 
 /// Closes a tab, replacing it with a fresh tab at the home directory if it
@@ -492,6 +502,75 @@ mod tests {
         let pane = ws.panes.iter().find(|pane| pane.id == pane_id).unwrap();
         assert_eq!(pane.tabs.len(), tabs_before + 1);
         assert_eq!(pane.active_tab_id, pane.tabs.last().unwrap().id);
+    }
+
+    #[test]
+    fn a_new_tab_opens_right_of_the_active_tab_and_closing_it_returns_there() {
+        let mut ws = workspace();
+        let workspace_id = ws.id;
+        let pane_id = ws.active_pane_id;
+        let add = |ws: &mut Workspace, uri: &str| {
+            let expected_revision = ws.revision;
+            apply(
+                ws,
+                WorkspaceCommand::AddTab {
+                    workspace_id,
+                    pane_id,
+                    location: location(uri),
+                    expected_revision,
+                },
+                home(),
+            )
+            .unwrap();
+        };
+        add(&mut ws, "file:///Users/erik/b");
+        add(&mut ws, "file:///Users/erik/c");
+        let ids = |ws: &Workspace| {
+            ws.panes
+                .iter()
+                .find(|pane| pane.id == pane_id)
+                .unwrap()
+                .tabs
+                .iter()
+                .map(|tab| tab.id)
+                .collect::<Vec<_>>()
+        };
+        let [first, second, third] = ids(&ws)[..] else {
+            panic!("three tabs")
+        };
+        // Activate the first tab, then open a tab from it: it lands directly to its right.
+        let expected_revision = ws.revision;
+        apply(
+            &mut ws,
+            WorkspaceCommand::ActivateTab {
+                workspace_id,
+                pane_id,
+                tab_id: first,
+                expected_revision,
+            },
+            home(),
+        )
+        .unwrap();
+        add(&mut ws, "file:///Users/erik/e");
+        let order = ids(&ws);
+        assert_eq!(order[0], first);
+        assert_eq!(order[2], second);
+        assert_eq!(order[3], third);
+        let opened = order[1];
+        let expected_revision = ws.revision;
+        apply(
+            &mut ws,
+            WorkspaceCommand::CloseTab {
+                workspace_id,
+                pane_id,
+                tab_id: opened,
+                expected_revision,
+            },
+            home(),
+        )
+        .unwrap();
+        let pane = ws.panes.iter().find(|pane| pane.id == pane_id).unwrap();
+        assert_eq!(pane.active_tab_id, first);
     }
 
     #[test]

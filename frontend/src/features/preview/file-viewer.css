@@ -828,6 +828,13 @@
   -webkit-user-select: text;
 }
 
+.fm-file-viewer-hex,
+.fm-structured-json-source,
+.fm-structured-json-source * {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
 /* Lister-style viewer is the deliberate exception to the app-wide `user-select: none` (see
  * `frontend/src/themes/theme.css`) - unlike directory listings and chrome, viewed file content is
  * meant to be selected and copied (mouse-drag or the copy button in the header). */

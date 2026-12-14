@@ -47,6 +47,11 @@ import {
 import type { PlaylistExportFormat, PlaylistPathStyle } from '../features/playlist/playlist-writer';
 import { writePlaylist } from '../features/playlist/playlist-writer';
 import { isJsonlFile, JSONL_INDEX_ACTION_ID } from '../features/semantic/jsonl-index';
+import {
+  importSkosFile,
+  isSkosCandidate,
+  SKOS_IMPORT_ACTION_ID,
+} from '../features/semantic/skos-import';
 import { defaultSnapshotName, isSnapshotFileName } from '../features/snapshots/snapshot-state';
 import {
   COMBINE_FILES_ACTION_ID,
@@ -444,6 +449,30 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     m.redraw();
   }
 
+  function beginImportSkos(invocation: ActionInvocationContext | undefined): void {
+    const file = (selectionWithOtherFolder(invocation)?.selected ?? []).find(isSkosCandidate);
+    if (file === undefined) {
+      toast({ html: t('availability', 'selectFiles') });
+      return;
+    }
+    importSkosFile(shellState.client, file).then(
+      (vocabulary) => {
+        toast({
+          html: t('semanticVocabulary', 'importedFromFile', { name: vocabulary.name }),
+        });
+        m.redraw();
+      },
+      (cause: unknown) => {
+        toast({
+          html: t('semanticVocabulary', 'importFileFailed', {
+            message: cause instanceof Error ? cause.message : String(cause),
+          }),
+        });
+        m.redraw();
+      },
+    );
+  }
+
   function beginSplitFile(invocation: ActionInvocationContext | undefined): void {
     const context = selectionWithOtherFolder(invocation);
     const files = (context?.selected ?? []).filter(isSplittable);
@@ -791,6 +820,10 @@ export function createDialogWiring(shellState: ShellState, core: DialogCore) {
     }
     if (actionId === JSONL_INDEX_ACTION_ID) {
       beginIndexJsonl(invocation);
+      return true;
+    }
+    if (actionId === SKOS_IMPORT_ACTION_ID) {
+      beginImportSkos(invocation);
       return true;
     }
     if (actionId === COMBINE_FILES_ACTION_ID) {
