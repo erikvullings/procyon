@@ -975,6 +975,51 @@ impl SemanticCapability for FakeSemanticCapability {
         let job_id = SemanticJobId::new(format!("fake-job-{id}"));
         let scope = ingestion.scope;
         let document_id = ingestion.document_id;
+        if ingestion
+            .metadata
+            .get(fm_semantic_protocol::STAT_PROBE_METADATA_KEY)
+            .is_some_and(|value| value == "1")
+        {
+            // A probe stores nothing: it is unchanged when the stored copy has the same stamp.
+            let unchanged = self
+                .documents
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .get(&(scope.clone(), document_id.clone()))
+                .is_some_and(|document| {
+                    document
+                        .metadata
+                        .get(fm_semantic_protocol::STAT_STAMP_METADATA_KEY)
+                        == ingestion
+                            .metadata
+                            .get(fm_semantic_protocol::STAT_STAMP_METADATA_KEY)
+                });
+            self.jobs
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .insert(
+                    (scope, job_id.clone()),
+                    SemanticIngestionJob {
+                        job_id: job_id.clone(),
+                        document_id,
+                        state: if unchanged {
+                            SemanticIngestionState::Completed
+                        } else {
+                            SemanticIngestionState::Skipped
+                        },
+                        completed_units: 1,
+                        detail: Some(
+                            if unchanged {
+                                fm_semantic_protocol::STAT_UNCHANGED_DETAIL
+                            } else {
+                                fm_semantic_protocol::STAT_CHANGED_DETAIL
+                            }
+                            .to_owned(),
+                        ),
+                    },
+                );
+            return Ok(job_id);
+        }
         self.documents
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)

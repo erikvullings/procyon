@@ -2395,6 +2395,58 @@ async fn failed_media_is_not_counted_until_worker_completion_and_removed_on_dele
 
 #[cfg(unix)]
 #[tokio::test]
+async fn a_file_with_an_unchanged_size_and_time_is_not_read_again() {
+    use std::os::unix::fs::PermissionsExt;
+
+    fn set_mode(path: &Path, mode: u32) {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    let root = project_temp_dir("stamp-root-");
+    let file = root.path().join("stable.txt");
+    std::fs::write(&file, "searchable semantic content").unwrap();
+    let state = project_temp_dir("stamp-state-");
+    let workspace_id = WorkspaceId::from(Uuid::from_u128(0x1905));
+    let library = library(&state);
+    let root_id = enrol(
+        &library,
+        workspace_id,
+        Location::from_native_path(root.path()).unwrap(),
+    );
+    let service = FileManagerService::new(
+        RuntimeKindDto::Tauri,
+        state.path().join("workspaces"),
+        state.path().join("settings"),
+    )
+    .with_semantic_library_service(library)
+    .with_semantic_capability(Arc::new(FakeSemanticCapability::new()));
+    let reconcile = || async {
+        let report = service
+            .semantic_reconcile_enrolled_root(&HOST, root_id, CancellationToken::new())
+            .await;
+        set_mode(&file, 0o644);
+        report.unwrap()
+    };
+
+    let first = reconcile().await;
+    assert_eq!(first.ingested_occurrences, 1);
+
+    // Unreadable, but its size and time are the ones that were indexed: it is not even opened.
+    set_mode(&file, 0o000);
+    let unchanged = reconcile().await;
+    assert_eq!(unchanged.unreadable_files, 0, "the file was not read");
+    assert_eq!(unchanged.observed_files, 1);
+    assert_eq!(unchanged.ingested_occurrences, 1);
+
+    // Once the file changes size it is read (and here, fails to be) again.
+    std::fs::write(&file, "searchable semantic content, now longer").unwrap();
+    set_mode(&file, 0o000);
+    let changed = reconcile().await;
+    assert_eq!(changed.unreadable_files, 1, "a changed file is read again");
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn unreadable_entries_keep_their_index_without_aborting_the_root() {
     use std::os::unix::fs::PermissionsExt;
 
@@ -2433,6 +2485,12 @@ async fn unreadable_entries_keep_their_index_without_aborting_the_root() {
     assert_eq!(first.observed_files, 3);
     assert_eq!(indexed_occurrences().await, 3);
 
+    // Edited since it was indexed, so it is read again (an unchanged file would not be).
+    std::fs::write(
+        root.path().join("placeholder.txt"),
+        "cloud placeholder, edited",
+    )
+    .unwrap();
     set_mode(&root.path().join("placeholder.txt"), 0o000);
     set_mode(&root.path().join("synced"), 0o000);
     let second = service

@@ -883,6 +883,23 @@ impl SemanticIndexingService {
             cancellation,
         } = request;
         let media_type = media_type(entry).ok_or(SemanticLibraryError::InvalidRequest)?;
+        // A file whose size and modification time still match what the worker indexed is not
+        // read at all.
+        if media_type != NDJSON_MEDIA_TYPE
+            && let Some(outcome) = self
+                .unchanged_by_stamp(
+                    library,
+                    access,
+                    context,
+                    entry,
+                    semantic,
+                    media_type,
+                    cancellation,
+                )
+                .await?
+        {
+            return Ok(outcome);
+        }
         let source = if media_type == NDJSON_MEDIA_TYPE {
             self.snapshot_jsonl(provider, entry, cancellation)
                 .await
@@ -1039,6 +1056,10 @@ impl SemanticIndexingService {
                         .modified_at
                         .map_or(0, |value| value.timestamp_millis()),
                     jsonl_window: None,
+                    stat: entry_stamp(entry).map(|stamp| FeedStat {
+                        stamp,
+                        probe: false,
+                    }),
                     content,
                 },
                 cancellation,
@@ -1069,6 +1090,118 @@ impl SemanticIndexingService {
             }
         }
         Ok(EntryIngestOutcome::Ingested(report))
+    }
+
+    /// Asks the worker, without reading the file, whether every workspace's copy of it was
+    /// indexed from a file with this very size and modification time. `None` means ingest it.
+    #[allow(clippy::too_many_arguments)]
+    async fn unchanged_by_stamp(
+        &self,
+        library: &SemanticLibraryService,
+        access: &SemanticAccessContext,
+        context: &RootIngestContext,
+        entry: &EntrySummary,
+        semantic: &SemanticService,
+        media_type: &'static str,
+        cancellation: &CancellationToken,
+    ) -> Result<Option<EntryIngestOutcome>, SemanticIndexingError> {
+        let Some(stamp) = entry_stamp(entry) else {
+            return Ok(None);
+        };
+        let scopes = context
+            .workspace_ids
+            .iter()
+            .map(|workspace_id| OccurrenceScope::new(*workspace_id, context.root_id))
+            .collect::<Vec<_>>();
+        let Some(occurrence_id) =
+            library.indexed_occurrence(access, entry.id, &entry.location, &scopes)?
+        else {
+            return Ok(None);
+        };
+        let feed = library.worker_feed_plan_with_pdf_limit(
+            access,
+            &[SemanticFeedCandidate {
+                root_id: context.root_id,
+                candidate: eligibility_candidate(entry.clone()),
+            }],
+            context.max_pdf_source_bytes,
+            context.max_source_bytes,
+        )?;
+        if feed.eligible_locations.first() != Some(&entry.location) {
+            return Ok(None);
+        }
+        let pdf_images_consented = feed.pdf_images_consented
+            && context.pdf_images_enabled
+            && media_type == "application/pdf";
+        let Some(decision) = feed
+            .decisions
+            .into_iter()
+            .find(|decision| decision.occurrence_id() == occurrence_id)
+        else {
+            return Ok(None);
+        };
+        if decision.library_id().to_string() != context.library_id {
+            return Ok(None);
+        }
+        for workspace_id in &context.workspace_ids {
+            check_cancelled(cancellation)?;
+            let tenant_id = match access {
+                SemanticAccessContext::Host => workspace_id.to_string(),
+                SemanticAccessContext::Server(_) => access.tenant_id()?,
+                SemanticAccessContext::Anonymous => return Ok(None),
+            };
+            if matches!(access, SemanticAccessContext::Server(_))
+                && decision.tenant_id().as_str() != tenant_id
+            {
+                return Ok(None);
+            }
+            let outcome = ingest_and_wait(
+                semantic,
+                &decision,
+                FeedDocument {
+                    tenant_id,
+                    title: entry.name.clone(),
+                    root_id: context.root_id,
+                    workspace_id: *workspace_id,
+                    media_type,
+                    pdf_images_consented,
+                    pdf_image_page_budget: pdf_images_consented
+                        .then_some(context.pdf_image_page_budget)
+                        .flatten(),
+                    modified_at_ms: entry
+                        .modified_at
+                        .map_or(0, |value| value.timestamp_millis()),
+                    jsonl_window: None,
+                    stat: Some(FeedStat {
+                        stamp: stamp.clone(),
+                        probe: true,
+                    }),
+                    content: FeedContent::Buffered(Vec::new()),
+                },
+                cancellation,
+            )
+            .await;
+            // Any answer but "unchanged" (including an old worker that cannot tell) means the
+            // file is ingested for real.
+            match outcome {
+                Ok(IngestionOutcome::Completed(Some(detail)))
+                    if detail == fm_semantic_protocol::STAT_UNCHANGED_DETAIL => {}
+                Err(SemanticIndexingError::Cancelled) => {
+                    return Err(SemanticIndexingError::Cancelled);
+                }
+                _ => return Ok(None),
+            }
+        }
+        Ok(Some(EntryIngestOutcome::Ingested(EntryIngestReport {
+            occurrence_id,
+            ingested: context.workspace_ids.len() as u64,
+            failed: 0,
+            failure_details: Vec::new(),
+            coverage_details: Vec::new(),
+            excluded: 0,
+            exclusion_details: Vec::new(),
+            requires_ocr: false,
+        })))
     }
 
     /// Streams a JSON Lines source once, computing its length, digest and
@@ -1310,6 +1443,7 @@ impl SemanticIndexingService {
                         byte_offset: window.byte_offset,
                         mapping: feed.context.jsonl_mapping.clone(),
                     }),
+                    stat: None,
                     content: FeedContent::Buffered(window.bytes.clone()),
                 },
                 feed.cancellation,
@@ -1849,7 +1983,24 @@ struct FeedDocument<'content> {
     modified_at_ms: i64,
     /// Set when `content` is one window of a larger JSON Lines file.
     jsonl_window: Option<JsonlFeedWindow>,
+    /// The file's size-and-time stamp, and whether this feed only asks if it is still current.
+    stat: Option<FeedStat>,
     content: FeedContent<'content>,
+}
+
+/// A file's size-and-time stamp as sent to the worker (see `fm_semantic_protocol::STAT_*`).
+struct FeedStat {
+    stamp: String,
+    probe: bool,
+}
+
+/// The stamp of a file's size and modification time, when the provider reports both.
+fn entry_stamp(entry: &EntrySummary) -> Option<String> {
+    Some(format!(
+        "{}:{}",
+        entry.size?,
+        entry.modified_at?.timestamp_millis()
+    ))
 }
 
 /// Inputs of the streamed JSON Lines ingestion of one file.
@@ -1970,6 +2121,18 @@ async fn ingest_and_wait(
         ),
     ]);
     metadata.insert("title".to_owned(), document.title);
+    if let Some(stat) = &document.stat {
+        metadata.insert(
+            fm_semantic_protocol::STAT_STAMP_METADATA_KEY.to_owned(),
+            stat.stamp.clone(),
+        );
+        if stat.probe {
+            metadata.insert(
+                fm_semantic_protocol::STAT_PROBE_METADATA_KEY.to_owned(),
+                "1".to_owned(),
+            );
+        }
+    }
     if let Some(window) = &document.jsonl_window {
         metadata.extend([
             ("jsonl_set".to_owned(), base_occurrence_id),

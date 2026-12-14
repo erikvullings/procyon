@@ -92,6 +92,10 @@ pub enum ReducedImageError {
     /// The bytes did not decode, or exceeded the decoder's allocation limit.
     #[error("image could not be decoded: {0}")]
     Decode(String),
+    /// The file is an online-only cloud placeholder and the provider has no preview of it:
+    /// reading it would download the original.
+    #[error("the photo is online-only and is not downloaded for annotation")]
+    OnlineOnly,
 }
 
 /// Returns an image of at most `max_edge` pixels on its longest edge, from the provider when it
@@ -120,6 +124,16 @@ pub async fn read_reduced_image_bounded(
             height: preview.height,
             source: ReducedImageSource::Provider,
         });
+    }
+    // Reading a cloud placeholder downloads it; an annotation job must not do that behind the
+    // user's back (OneDrive's own provider serves a thumbnail above instead).
+    if providers
+        .resolve(location)
+        .map_err(ApplicationError::from)?
+        .is_online_only(location)
+        .await
+    {
+        return Err(ReducedImageError::OnlineOnly);
     }
     if let Ok(path) = location.to_native_path() {
         return reduce_file_blocking(path, max_edge, limits, cancellation, None).await;

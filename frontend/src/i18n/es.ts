@@ -99,7 +99,7 @@ export const es = {
     operationCentre: 'Operaciones',
     activityCount: '{count} actividades en segundo plano',
     activitySingle: '1 actividad en segundo plano',
-    indexingActivity: 'Indexación semántica',
+    indexingActivity: 'Actualizando el índice semántico',
     indexingFailed: 'Error de indexación semántica',
     indexingFailures: { 1: 'No se pudo indexar 1 fuente', n: 'No se pudieron indexar {n} fuentes' },
     indexingScanned: '{count} elementos analizados',

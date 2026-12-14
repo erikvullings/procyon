@@ -149,6 +149,8 @@ pub struct IngestionDocument {
     pub bytes: Vec<u8>,
     /// Set when this document is one window of a larger JSON Lines file.
     pub jsonl_window: Option<JsonlWindowSet>,
+    /// The source file's size and modification time as the host stamped it, when supplied.
+    pub stat_stamp: Option<String>,
     /// Verified, isolated text conversion instead of source bytes.
     #[cfg(feature = "experimental-large-pdf")]
     pub pdf_text: Option<PdfTextSource>,
@@ -579,6 +581,11 @@ impl WorkerIngestionBackend for PipelineIngestionBackend {
             modified_at_ms,
             bytes: input.content,
             jsonl_window,
+            stat_stamp: input
+                .metadata
+                .get(fm_semantic_protocol::STAT_STAMP_METADATA_KEY)
+                .filter(|value| !value.is_empty())
+                .cloned(),
             #[cfg(feature = "experimental-large-pdf")]
             pdf_text: input.pdf_text,
         };
@@ -607,6 +614,33 @@ impl WorkerIngestionBackend for PipelineIngestionBackend {
                 &document.document_id,
             )
             .map_err(|_| "semantic ingestion catalog unavailable".to_owned())?;
+        if input
+            .metadata
+            .get(fm_semantic_protocol::STAT_PROBE_METADATA_KEY)
+            .is_some_and(|value| value == "1")
+        {
+            // A probe carries no content: it only asks whether the stamp is current. It never
+            // converts or publishes anything.
+            let unchanged = self
+                .coordinator
+                .unchanged_by_stat(&document)
+                .map_err(|error| error.to_string())?;
+            let (stage, detail) = if unchanged {
+                (
+                    IngestionStage::Complete,
+                    fm_semantic_protocol::STAT_UNCHANGED_DETAIL,
+                )
+            } else {
+                (
+                    IngestionStage::Skipped,
+                    fm_semantic_protocol::STAT_CHANGED_DETAIL,
+                )
+            };
+            self.coordinator
+                .transition(&document, stage, 1, Some(detail), 1, 1)
+                .map_err(|error| error.to_string())?;
+            return Ok(document.job_id);
+        }
         let coordinator = Arc::clone(&self.coordinator);
         let job_id = document.job_id.clone();
         std::thread::spawn(move || {
@@ -882,8 +916,44 @@ impl IngestionCoordinator {
         let content_hash = sha256_hex(&document.bytes);
         self.check_cancelled(document, attempts, cancellation)?;
 
+        // A document published before with exactly the same source, identity and pipeline needs
+        // no conversion, embedding or new generation.
+        let signature = self.ingest_signature(document, &content_hash);
+        if let Some((generation, chunks)) = self.catalog.generation_with_signature(
+            &document.tenant_id,
+            &document.library_id,
+            &document.document_id,
+            &document.occurrence_id,
+            &signature,
+        )? {
+            // The bytes are unchanged though the stamp may not be (a touched file).
+            if let Some(stat) = self.stat_signature(document) {
+                self.catalog.record_stat_signature(
+                    &document.tenant_id,
+                    &document.library_id,
+                    &document.document_id,
+                    generation,
+                    &stat,
+                )?;
+            }
+            self.transition(
+                document,
+                IngestionStage::Complete,
+                attempts,
+                None,
+                chunks as u64,
+                chunks as u64,
+            )?;
+            return Ok(IngestionReceipt {
+                generation,
+                chunks,
+                embedded: 0,
+                reused: chunks,
+            });
+        }
+
         if is_media_type(&document.media_type) {
-            return self.ingest_media(document, attempts, content_hash, cancellation);
+            return self.ingest_media(document, attempts, content_hash, &signature, cancellation);
         }
         if (document.pdf_images_consented
             && (document.media_type != "application/pdf"
@@ -1339,14 +1409,15 @@ impl IngestionCoordinator {
             0,
             derived_records.len() as u64,
         )?;
+        let source_complete = !converted.is_partial()
+            && excluded_chunks == 0
+            && converted.visual_omissions().is_empty();
         self.catalog.stage_generation(&StagedGeneration {
             tenant_id: document.tenant_id.clone(),
             library_id: document.library_id.clone(),
             document_id: document.document_id.clone(),
             content_hash,
-            source_complete: !converted.is_partial()
-                && excluded_chunks == 0
-                && converted.visual_omissions().is_empty(),
+            source_complete,
             pdf_image_skipped_pages: Some(
                 u32::try_from(image_pages_skipped.len())
                     .map_err(|_| IngestionError::InvalidImageCoverage)?,
@@ -1373,6 +1444,26 @@ impl IngestionCoordinator {
             &document.document_id,
             generation,
         )?;
+        // Only a document that kept all its source text is recognised as unchanged later;
+        // the others (partial, with omissions) are ingested again each time, as before.
+        if source_complete && omission_detail.is_none() {
+            self.catalog.record_ingest_signature(
+                &document.tenant_id,
+                &document.library_id,
+                &document.document_id,
+                generation,
+                &signature,
+            )?;
+            if let Some(stat) = self.stat_signature(document) {
+                self.catalog.record_stat_signature(
+                    &document.tenant_id,
+                    &document.library_id,
+                    &document.document_id,
+                    generation,
+                    &stat,
+                )?;
+            }
+        }
         if let Some(window) = &document.jsonl_window {
             self.prune_stale_jsonl_windows(window)?;
         }
@@ -1403,6 +1494,71 @@ impl IngestionCoordinator {
         })
     }
 
+    /// The signature of a document by the host's size-and-time stamp instead of its bytes.
+    fn stat_signature(&self, document: &IngestionDocument) -> Option<String> {
+        document
+            .stat_stamp
+            .as_ref()
+            .map(|stamp| self.ingest_signature(document, &format!("stat:{stamp}")))
+    }
+
+    /// Whether the host may skip reading this document: a complete generation was published
+    /// from a file with the same stamp, identity and pipeline.
+    ///
+    /// # Errors
+    ///
+    /// Returns a typed catalog failure.
+    pub fn unchanged_by_stat(&self, document: &IngestionDocument) -> Result<bool, IngestionError> {
+        let Some(signature) = self.stat_signature(document) else {
+            return Ok(false);
+        };
+        Ok(self
+            .catalog
+            .generation_with_stat_signature(
+                &document.tenant_id,
+                &document.library_id,
+                &document.document_id,
+                &document.occurrence_id,
+                &signature,
+            )?
+            .is_some())
+    }
+
+    /// Digest of everything that shapes a document's published records: the source bytes, who
+    /// and where it is, how it is read, and the pipeline and model that process it.
+    fn ingest_signature(&self, document: &IngestionDocument, content_hash: &str) -> String {
+        let window = document.jsonl_window.as_ref().map(|window| {
+            format!(
+                "{}/{}/{}/{}/{}/{}",
+                window.set_id,
+                window.index,
+                window.count,
+                window.line,
+                window.byte_offset,
+                serde_json::to_string(&window.mapping).unwrap_or_default()
+            )
+        });
+        let identity = self.embedder.identity();
+        let parts = [
+            content_hash.to_owned(),
+            document.media_type.clone(),
+            document.title.clone().unwrap_or_default(),
+            document.source_id.clone(),
+            document.root_id.clone(),
+            document.workspace_id.clone().unwrap_or_default(),
+            document.modified_at_ms.to_string(),
+            document.pdf_images_consented.to_string(),
+            format!("{:?}", document.pdf_image_page_budget),
+            window.unwrap_or_default(),
+            format!("{:?}", self.converter.version()),
+            fm_semantic_conversion::STRUCTURAL_CHUNKER_VERSION.to_string(),
+            identity.model_id.clone(),
+            identity.model_revision.clone(),
+            self.embedder.preprocessing_version().to_owned(),
+        ];
+        sha256_hex(parts.join("\u{0}").as_bytes())
+    }
+
     /// Removes windows of a JSON Lines file that a shorter current version no
     /// longer has, so their records stop being evidence immediately.
     fn prune_stale_jsonl_windows(&self, window: &JsonlWindowSet) -> Result<(), IngestionError> {
@@ -1426,6 +1582,7 @@ impl IngestionCoordinator {
         document: &IngestionDocument,
         attempts: u32,
         content_hash: String,
+        signature: &str,
         cancellation: &CancellationToken,
     ) -> Result<IngestionReceipt, IngestionError> {
         self.transition(document, IngestionStage::Embedding, attempts, None, 0, 1)?;
@@ -1546,6 +1703,22 @@ impl IngestionCoordinator {
             &document.document_id,
             generation,
         )?;
+        self.catalog.record_ingest_signature(
+            &document.tenant_id,
+            &document.library_id,
+            &document.document_id,
+            generation,
+            signature,
+        )?;
+        if let Some(stat) = self.stat_signature(document) {
+            self.catalog.record_stat_signature(
+                &document.tenant_id,
+                &document.library_id,
+                &document.document_id,
+                generation,
+                &stat,
+            )?;
+        }
         match self.catalog.reclaim_superseded() {
             Ok(reclaimed) => self
                 .index
@@ -2099,6 +2272,7 @@ mod tests {
                 modified_at_ms: 1_000,
                 bytes: body.as_bytes().to_vec(),
                 jsonl_window: None,
+                stat_stamp: None,
                 #[cfg(feature = "experimental-large-pdf")]
                 pdf_text: None,
             }
@@ -2232,6 +2406,10 @@ mod tests {
             .ingest(&document, &CancellationToken::new())
             .unwrap();
         assert_eq!(repeated.reused, 1);
+        assert_eq!(
+            repeated.generation, receipt.generation,
+            "an unchanged photo or clip is not published again"
+        );
         assert_eq!(calls.load(std::sync::atomic::Ordering::Relaxed), 1);
     }
 
@@ -4116,6 +4294,87 @@ mod tests {
             fixture.catalog.job(&updated.job_id).unwrap().unwrap().stage,
             "failed"
         );
+    }
+
+    #[test]
+    fn unchanged_document_is_not_ingested_again() {
+        let fixture = Fixture::new(healthy_resources());
+        let first = fixture.document("stable evidence");
+        let published = fixture
+            .coordinator
+            .ingest(&first, &CancellationToken::new())
+            .expect("first");
+        let tenant = &first.tenant_id;
+
+        let mut again = fixture.document("stable evidence");
+        again.job_id = "job-again".into();
+        let repeated = fixture
+            .coordinator
+            .ingest(&again, &CancellationToken::new())
+            .expect("repeat");
+        assert_eq!(repeated.generation, published.generation);
+        assert_eq!(repeated.embedded, 0);
+        assert_eq!(repeated.chunks, published.chunks);
+        assert_eq!(
+            fixture
+                .catalog
+                .next_generation(tenant, &first.library_id, &first.document_id)
+                .expect("next"),
+            published.generation + 1,
+            "no new generation was staged for identical input"
+        );
+
+        // A changed title, or other changed input, is ingested for real.
+        let mut retitled = fixture.document("stable evidence");
+        retitled.job_id = "job-retitled".into();
+        retitled.title = Some("A new title".into());
+        let changed = fixture
+            .coordinator
+            .ingest(&retitled, &CancellationToken::new())
+            .expect("retitled");
+        assert!(changed.generation > published.generation);
+    }
+
+    #[test]
+    fn a_matching_stamp_lets_the_host_skip_reading_an_unchanged_file() {
+        let fixture = Fixture::new(healthy_resources());
+        let mut first = fixture.document("stable evidence");
+        first.stat_stamp = Some("15:1000".into());
+        assert!(
+            !fixture.coordinator.unchanged_by_stat(&first).unwrap(),
+            "nothing is published yet"
+        );
+        fixture
+            .coordinator
+            .ingest(&first, &CancellationToken::new())
+            .expect("first");
+        assert!(fixture.coordinator.unchanged_by_stat(&first).unwrap());
+
+        let mut resized = fixture.document("stable evidence");
+        resized.stat_stamp = Some("16:1000".into());
+        assert!(!fixture.coordinator.unchanged_by_stat(&resized).unwrap());
+        let mut unstamped = fixture.document("stable evidence");
+        unstamped.stat_stamp = None;
+        assert!(!fixture.coordinator.unchanged_by_stat(&unstamped).unwrap());
+
+        // A touched file has a new stamp but the same bytes: ingesting it recognises the content
+        // and remembers the new stamp, so the next scan can skip it.
+        let mut touched = fixture.document("stable evidence");
+        touched.job_id = "job-touched".into();
+        touched.stat_stamp = Some("15:2000".into());
+        assert!(!fixture.coordinator.unchanged_by_stat(&touched).unwrap());
+        let receipt = fixture
+            .coordinator
+            .ingest(&touched, &CancellationToken::new())
+            .expect("touched");
+        assert_eq!(receipt.embedded, 0);
+        assert!(fixture.coordinator.unchanged_by_stat(&touched).unwrap());
+
+        // Other changed input (a new title) is not unchanged even with the same stamp.
+        let mut retitled = fixture.document("stable evidence");
+        retitled.stat_stamp = Some("15:2000".into());
+        retitled.title = Some("Another title".into());
+        assert!(!fixture.coordinator.unchanged_by_stat(&retitled).unwrap());
     }
 
     #[test]

@@ -17,6 +17,16 @@ pub const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
 pub const MAX_STREAM_BYTES: u64 = 64 * 1024 * 1024;
 /// Safety ceiling for a separately negotiated PDF ingestion stream.
 pub const MAX_PDF_INGESTION_BYTES: u64 = 200 * 1024 * 1024;
+
+/// Ingestion metadata key: the file's size and modification time, as an opaque stamp.
+pub const STAT_STAMP_METADATA_KEY: &str = "stat_stamp";
+/// Ingestion metadata key: `"1"` asks only whether the document is unchanged by its stamp, with
+/// no content. The worker answers with a job; the host reads nothing when it is unchanged.
+pub const STAT_PROBE_METADATA_KEY: &str = "stat_probe";
+/// Job detail of a completed probe whose document is unchanged.
+pub const STAT_UNCHANGED_DETAIL: &str = "stat-unchanged";
+/// Job detail of a skipped probe whose document must be ingested for real.
+pub const STAT_CHANGED_DETAIL: &str = "stat-changed";
 /// Maximum number of requests handled concurrently by one worker.
 pub const MAX_CONCURRENT_REQUESTS: usize = 16;
 /// Maximum duration of a unary request.
