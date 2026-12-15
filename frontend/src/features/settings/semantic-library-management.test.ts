@@ -915,6 +915,24 @@ describe('SemanticLibraryManagement', () => {
     expect(root.querySelectorAll('button')).toHaveLength(0);
   });
 
+  it('recovers when the library only appears after the first open, as right after a start', async () => {
+    const real = await client.getSemanticLibraryCapabilities();
+    const capabilities = vi
+      .spyOn(client, 'getSemanticLibraryCapabilities')
+      .mockResolvedValueOnce({ authority: 'desktopManaged', operations: [] })
+      .mockResolvedValue(real);
+    mountComponent(client);
+    await waitForLoaded();
+    expect(root.textContent).toContain('unavailable');
+
+    // The periodic refresh reads the capabilities again and loads the library.
+    await vi.waitFor(() => expect(root.textContent).not.toContain('unavailable'), {
+      timeout: 8_000,
+    });
+    expect(capabilities.mock.calls.length).toBeGreaterThan(1);
+    expect(root.querySelector('.fm-semantic-library-indexed-folders')).not.toBeNull();
+  }, 15_000);
+
   it('renders Dutch consent labels and stale errors accessibly', async () => {
     setLocale('nl');
     vi.spyOn(client, 'previewSemanticEnrolment').mockRejectedValue(
