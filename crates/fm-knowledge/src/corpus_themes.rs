@@ -28,7 +28,8 @@ use fm_transport_dto::{
     CorpusThemeDto, CorpusThemeOutcomeDto, CorpusThemeSourcesDto, CorpusThemeStatusDto,
     CorpusThemesDto, CorpusThemesResponseDto, DocumentThemeMixtureDto, NoThemeDto, ThemeConceptDto,
     ThemeKeywordDto, ThemeMapPointDto, ThemePassageDto, ThemeShareDto, VocabularyConceptPassageDto,
-    VocabularyConceptThemeDto, VocabularyThemesDto, VocabularyThemesResponseDto,
+    VocabularyConceptThemeDto, VocabularyMapPointDto, VocabularyThemesDto,
+    VocabularyThemesResponseDto,
 };
 use tokio_util::sync::CancellationToken;
 
@@ -948,6 +949,20 @@ fn vocabulary_themes_to_dto(
                 })
             })
             .collect(),
+        map_points: themes
+            .map_points
+            .into_iter()
+            .map(|point| VocabularyMapPointDto {
+                x: point.x,
+                y: point.y,
+                // A concept this vocabulary no longer defines is shown as unmatched.
+                concept_uri: point
+                    .concept_uri
+                    .filter(|uri| vocabulary.concepts.contains_key(uri)),
+                passage: passage_to_dto(point.passage, &title),
+            })
+            .collect(),
+        map_sampled: themes.map_sampled,
     }
 }
 
@@ -1147,6 +1162,8 @@ mod tests {
                 unmatched_chunk_count: 0,
                 labelled: true,
                 concepts: Vec::new(),
+                map_points: Vec::new(),
+                map_sampled: false,
             }
         }
 

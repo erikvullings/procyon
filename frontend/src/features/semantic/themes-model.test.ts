@@ -92,6 +92,22 @@ describe('themes model', () => {
     expect(topDocumentsForTheme(documentMixtures, 99, 5)).toEqual([]);
   });
 
+  it('lists the windows of one source as one document', () => {
+    const [first] = mockCorpusThemes().documentMixtures;
+    if (first === undefined) throw new Error('mock has mixtures');
+    const window = (chunkCount: number, themeChunks: number) => ({
+      ...first,
+      sourceId: 'feed.jsonl',
+      title: 'feed.jsonl',
+      chunkCount,
+      shares: [{ theme: 0, share: themeChunks / chunkCount, chunkCount: themeChunks }],
+    });
+    const rows = topDocumentsForTheme([window(10, 5), window(30, 5), window(10, 0)], 0, 5);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ sourceId: 'feed.jsonl', chunkCount: 10 });
+    expect(rows[0]?.share).toBeCloseTo(0.2);
+  });
+
   it('formats labels and percentages', () => {
     expect(themeKeywordLabel([{ term: 'a' }, { term: 'b' }, { term: 'c' }, { term: 'd' }])).toBe(
       'a, b, c',

@@ -12,7 +12,7 @@
 //! sums. A broader concept includes everything its narrower concepts matched
 //! (counted once per chunk and per document).
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
 use tokio_util::sync::CancellationToken;
@@ -30,6 +30,12 @@ const MAX_CONCEPTS: usize = 4_096;
 /// Upper bounds on the per-concept lists.
 const MAX_PASSAGES: usize = 20;
 const MAX_SOURCES: usize = 500;
+/// Most chunks carrying a concept that the map shows; the rest are thinned by a fixed stride.
+const MAP_LABELLED_MAX: u64 = 700;
+/// Most unlabelled chunks the map shows as grey context.
+const MAP_BACKGROUND_MAX: u64 = 300;
+/// Longest passage text on a map point (the details panel loads nothing more).
+const MAP_PASSAGE_CHARS: usize = 240;
 
 /// One concept of the vocabulary's hierarchy.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -108,6 +114,19 @@ pub struct ConceptTheme {
     pub sources_truncated: bool,
 }
 
+/// One chunk on the concept map. Only projected coordinates are exposed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConceptMapPoint {
+    /// Horizontal coordinate in `[-1, 1]`.
+    pub x: f32,
+    /// Vertical coordinate in `[-1, 1]`.
+    pub y: f32,
+    /// The chunk's strongest matching concept, or `None` for a chunk no concept matched.
+    pub concept_uri: Option<String>,
+    /// The chunk, so the point can show its text and open its source; `distance` is unused.
+    pub passage: ThemePassage,
+}
+
 /// Complete result for one vocabulary and scope.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct VocabularyThemes {
@@ -130,6 +149,13 @@ pub struct VocabularyThemes {
     pub labelled: bool,
     /// Every concept of the hierarchy, those without matches included.
     pub concepts: Vec<ConceptTheme>,
+    /// Deterministic PCA projection of the matched chunks (thinned) plus a grey sample of the
+    /// others, so concepts show up as groups among the whole corpus.
+    #[serde(default)]
+    pub map_points: Vec<ConceptMapPoint>,
+    /// Whether the map shows a sample rather than every chunk.
+    #[serde(default)]
+    pub map_sampled: bool,
 }
 
 /// One annotation joined to its chunk, in document order.
@@ -386,6 +412,7 @@ impl CorpusThemeService {
             .map(|node| node.uri.as_str())
             .collect::<BTreeSet<_>>();
 
+        let mut best_concept = HashMap::<String, (String, f32)>::new();
         let mut tallies = BTreeMap::<String, Tally>::new();
         let mut passages = BTreeMap::<String, TopDocuments<ConceptPassage>>::new();
         let mut sources = BTreeMap::<String, TopDocuments<String>>::new();
@@ -416,6 +443,15 @@ impl CorpusThemeService {
                 None => {}
             }
             previous = Some((hit.document_id.clone(), hit.chunk_id.clone()));
+            match best_concept.get(&hit.chunk_id) {
+                Some((_, held)) if *held >= hit.confidence => {}
+                _ => {
+                    best_concept.insert(
+                        hit.chunk_id.clone(),
+                        (hit.concept_uri.clone(), hit.confidence),
+                    );
+                }
+            }
             matched.record(chunk_index, document_index, hit.confidence);
             tallies.entry(hit.concept_uri.clone()).or_default().record(
                 chunk_index,
@@ -520,6 +556,13 @@ impl CorpusThemeService {
                 .then_with(|| left.concept_uri.cmp(&right.concept_uri))
         });
         let matched_chunks = matched.chunks.len() as u64;
+        let (map_points, map_sampled) = self.concept_map(
+            scope,
+            &best_concept,
+            matched_chunks,
+            chunk_count,
+            cancellation,
+        )?;
         Ok(VocabularyThemes {
             vocabulary_id: vocabulary_id.to_owned(),
             index_revision,
@@ -534,6 +577,81 @@ impl CorpusThemeService {
                 vocabulary_id,
             )?,
             concepts,
+            map_points,
+            map_sampled,
         })
+    }
+
+    /// Projects a bounded sample of the scope's chunks: every n-th matched chunk (coloured by its
+    /// strongest concept) and every m-th unmatched one (grey).
+    fn concept_map(
+        &self,
+        scope: &CorpusScope,
+        best_concept: &HashMap<String, (String, f32)>,
+        matched_chunks: u64,
+        chunk_count: u64,
+        cancellation: &CancellationToken,
+    ) -> Result<(Vec<ConceptMapPoint>, bool), CorpusThemeError> {
+        let labelled_stride = matched_chunks.div_ceil(MAP_LABELLED_MAX).max(1);
+        let background_stride = chunk_count
+            .saturating_sub(matched_chunks)
+            .div_ceil(MAP_BACKGROUND_MAX)
+            .max(1);
+        let (mut labelled_seen, mut background_seen, mut visited) = (0_u64, 0_u64, 0_u64);
+        let mut failure = None;
+        let mut vectors: Vec<Vec<f32>> = Vec::new();
+        let mut points: Vec<(Option<String>, ThemePassage)> = Vec::new();
+        self.catalog.visit_corpus_chunks(scope, |chunk| {
+            visited += 1;
+            if visited.is_multiple_of(1_024) && cancellation.is_cancelled() {
+                failure = Some(CorpusThemeError::Cancelled);
+                return false;
+            }
+            let concept = best_concept
+                .get(&chunk.chunk_id)
+                .map(|(uri, _)| uri.clone());
+            let (seen, stride) = if concept.is_some() {
+                (&mut labelled_seen, labelled_stride)
+            } else {
+                (&mut background_seen, background_stride)
+            };
+            let take = (*seen).is_multiple_of(stride);
+            *seen += 1;
+            if take {
+                points.push((
+                    concept,
+                    ThemePassage {
+                        chunk_id: chunk.chunk_id,
+                        document_id: chunk.document_id,
+                        source_id: chunk.source_id,
+                        source_position: chunk.source_position,
+                        section_path: chunk.section_path,
+                        provenance: chunk.provenance,
+                        excerpt: truncate_at_word(&excerpt_of(&chunk.text), MAP_PASSAGE_CHARS),
+                        distance: 0.0,
+                    },
+                ));
+                vectors.push(chunk.vector);
+            }
+            true
+        })?;
+        if let Some(error) = failure {
+            return Err(error);
+        }
+        let coordinates = crate::corpus_projection::project_2d(
+            &vectors.iter().map(Vec::as_slice).collect::<Vec<_>>(),
+        );
+        let sampled = (points.len() as u64) < chunk_count;
+        let map_points = points
+            .into_iter()
+            .zip(coordinates)
+            .map(|((concept_uri, passage), (x, y))| ConceptMapPoint {
+                x,
+                y,
+                concept_uri,
+                passage,
+            })
+            .collect();
+        Ok((map_points, sampled))
     }
 }

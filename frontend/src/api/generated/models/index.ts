@@ -870,6 +870,7 @@ export * from './verifyChecksumFileRequestDto.ts';
 export * from './vocabularyConceptPassageDto.ts';
 export * from './vocabularyConceptThemeDto.ts';
 export * from './vocabularyIdRequestDto.ts';
+export * from './vocabularyMapPointDto.ts';
 export * from './vocabularyThemesDto.ts';
 export * from './vocabularyThemesResponseDto.ts';
 export * from './volumeCapacityDto.ts';

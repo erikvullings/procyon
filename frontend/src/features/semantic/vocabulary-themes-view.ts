@@ -8,9 +8,14 @@ import type {
   VocabularyConceptTheme,
   VocabularyThemes,
 } from '../../models';
+import { createScatter } from './scatter';
+import { themeColour } from './themes-model';
 import {
   buildConceptTree,
+  type ConceptGroup,
+  type ConceptMapPoint,
   type ConceptNode,
+  conceptMap,
   documentSharePercent,
   hasMatches,
 } from './vocabulary-themes-model';
@@ -33,6 +38,8 @@ function scopeSignature(scope: RagScope | undefined): string | undefined {
   return scope === undefined ? undefined : JSON.stringify(scope);
 }
 
+const Scatter = createScatter<ConceptMapPoint>();
+
 function errorText(cause: unknown, fallback: string): string {
   return cause instanceof Error && cause.message.length > 0 ? cause.message : fallback;
 }
@@ -51,6 +58,9 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
   let expanded = new Set<string>();
   let analysedScope: string | undefined;
   let generation = 0;
+  let map: ReturnType<typeof conceptMap> | undefined;
+  let mapGroup: number | undefined;
+  let hovered: ConceptMapPoint | undefined;
 
   async function analyse(attrs: VocabularyThemesAttrs): Promise<void> {
     if (vocabularyId.length === 0 || attrs.scope === undefined) return;
@@ -67,12 +77,16 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
       if (current !== generation) return;
       result = response.themes ?? undefined;
       selectedUri = undefined;
+      mapGroup = undefined;
+      hovered = undefined;
+      map = result === undefined ? undefined : conceptMap(result.concepts, result.mapPoints);
       expanded = new Set(
         result?.concepts.filter((c) => c.broader.length === 0).map((c) => c.conceptUri),
       );
     } catch (cause) {
       if (current !== generation) return;
       result = undefined;
+      map = undefined;
       error = errorText(cause, t('themes', 'vocabularyFailed'));
     } finally {
       if (current === generation) busy = false;
@@ -152,6 +166,69 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
             node.children.map((child) => row(child, depth + 1, total, attrs)),
           )
         : undefined,
+    ]);
+  }
+
+  function mapView(
+    current: VocabularyThemes,
+    placed: { readonly points: ConceptMapPoint[]; readonly groups: ConceptGroup[] },
+  ): Vnode {
+    const labelOf = (uri: string | undefined): string | undefined =>
+      current.concepts.find((concept) => concept.conceptUri === uri)?.label;
+    return m('section.fm-vocab-map', [
+      m('h4', t('themes', 'vocabularyMapHeading')),
+      m(Scatter, {
+        points: placed.points,
+        selected: mapGroup,
+        hovered,
+        onHover: (point) => {
+          hovered = point;
+        },
+        onPick: (point) => {
+          mapGroup = point.theme ?? undefined;
+          if (point.conceptUri !== undefined) selectedUri = point.conceptUri;
+        },
+      }),
+      m(
+        'ul.fm-vocab-legend',
+        placed.groups.map((group) =>
+          m('li', { key: group.concept.conceptUri }, [
+            m(
+              'button.fm-vocab-legend-item',
+              {
+                type: 'button',
+                'aria-pressed': String(mapGroup === group.index),
+                onclick: () => {
+                  mapGroup = mapGroup === group.index ? undefined : group.index;
+                },
+              },
+              [
+                m('span.fm-vocab-swatch', {
+                  style: { background: themeColour(group.index) },
+                  'aria-hidden': 'true',
+                }),
+                `${group.concept.label} (${group.pointCount})`,
+              ],
+            ),
+          ]),
+        ),
+      ),
+      m(
+        'p.fm-themes-hover',
+        { role: 'status' },
+        hovered === undefined
+          ? undefined
+          : [
+              m('strong', labelOf(hovered.conceptUri) ?? t('themes', 'vocabularyMapUnmatched')),
+              ` — ${hovered.passage.excerpt}`,
+            ],
+      ),
+      m(
+        'p.fm-themes-muted',
+        t('themes', current.mapSampled ? 'vocabularyMapLabelSampled' : 'vocabularyMapLabel', {
+          points: placed.points.length,
+        }),
+      ),
     ]);
   }
 
@@ -255,6 +332,9 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
                 : !hasMatches(result.concepts)
                   ? m('p.fm-themes-notice', { role: 'status' }, t('themes', 'vocabularyNoMatches'))
                   : undefined,
+              map === undefined || map.points.length === 0 || !result.labelled
+                ? undefined
+                : mapView(result, map),
               m('.fm-vocab-layout', [
                 m(
                   'ul.fm-vocab-tree',

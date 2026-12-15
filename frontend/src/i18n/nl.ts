@@ -1307,6 +1307,13 @@ export const nl = {
       'De geïndexeerde tekst kon niet met dit vocabulaire worden vergeleken. Wacht tot het indexeren klaar is en probeer opnieuw.',
     vocabularyAnalyzing:
       'De geïndexeerde tekst wordt vergeleken met het vocabulaire… de eerste keer kan dit een minuut duren.',
+    vocabularyMapHeading: 'Conceptkaart',
+    vocabularyMapLabel:
+      'Elke stip is een passage; stippen dicht bij elkaar zeggen iets vergelijkbaars. Gekleurde stippen horen bij een concept (kleur = hoofdthema), grijze bij geen.',
+    vocabularyMapLabelSampled:
+      'Een steekproef van {points} passages: elke stip is een passage; stippen dicht bij elkaar zeggen iets vergelijkbaars. Gekleurde stippen horen bij een concept (kleur = hoofdthema), grijze bij geen.',
+    vocabularyMapUnmatched: 'Geen concept',
+    recordFields: 'Velden van het record',
     vocabularyNoMatches:
       'Geen enkel begrip van het vocabulaire kwam voor in de geïndexeerde tekst.',
     vocabularySummary:

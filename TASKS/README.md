@@ -742,3 +742,4 @@ this block.
 - [x] 0459 Embed only the title and body of JSONL records *(semantic, medium — needs 0455)*
 - [x] 0460 Label indexed text with the concepts of a SKOS vocabulary *(backend, semantic, high — needs 0456, 0459; 0456 assumed a labelling phase that did not exist)*
 - [x] 0461 Do not block the main thread on the first semantic status read *(desktop, medium)*
+- [x] 0462 Concept map and readable theme passages *(semantic/frontend, medium)*

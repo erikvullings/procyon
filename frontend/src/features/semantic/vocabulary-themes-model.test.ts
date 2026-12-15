@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { VocabularyConceptTheme } from '../../models';
-import { buildConceptTree, documentSharePercent, hasMatches } from './vocabulary-themes-model';
+import type { VocabularyConceptTheme, VocabularyMapPoint } from '../../models';
+import {
+  buildConceptTree,
+  conceptMap,
+  documentSharePercent,
+  hasMatches,
+} from './vocabulary-themes-model';
 
 const concept = (
   uri: string,
@@ -62,5 +67,43 @@ describe('helpers', () => {
     expect(documentSharePercent(1, 0)).toBe(0);
     expect(hasMatches([concept('a', 0)])).toBe(false);
     expect(hasMatches([concept('a', 1)])).toBe(true);
+  });
+});
+
+describe('conceptMap', () => {
+  const point = (conceptUri: string | null, x: number): VocabularyMapPoint => ({
+    x,
+    y: 0,
+    conceptUri,
+    passage: {
+      chunkId: `c${x}`,
+      sourceId: 's',
+      sourcePosition: 0,
+      sectionPath: [],
+      provenance: '',
+      excerpt: '',
+      title: '',
+    },
+  });
+
+  it('colours a point by its top-level concept and leaves unmatched points uncoloured', () => {
+    const concepts = [
+      concept('big', 9),
+      concept('child', 5, ['big']),
+      concept('small', 1),
+      concept('empty', 0),
+    ];
+    const { points, groups } = conceptMap(concepts, [
+      point('child', 0),
+      point('big', 0.1),
+      point('small', 0.2),
+      point(null, 0.3),
+      point('gone', 0.4),
+    ]);
+    expect(points.map((p) => p.theme)).toEqual([0, 0, 1, null, null]);
+    expect(groups.map((g) => [g.concept.conceptUri, g.pointCount])).toEqual([
+      ['big', 2],
+      ['small', 1],
+    ]);
   });
 });

@@ -298,6 +298,20 @@ pub struct VocabularyConceptThemeDto {
     pub sources_truncated: bool,
 }
 
+/// One chunk on the concept map; only projected coordinates are exposed.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct VocabularyMapPointDto {
+    /// Horizontal coordinate in -1 to 1.
+    pub x: f32,
+    /// Vertical coordinate in -1 to 1.
+    pub y: f32,
+    /// The chunk's strongest matching concept, or absent when no concept matched.
+    pub concept_uri: Option<String>,
+    /// The chunk this point stands for, with provenance to open its source.
+    pub passage: ThemePassageDto,
+}
+
 /// Concept-driven themes of a scope.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -323,6 +337,10 @@ pub struct VocabularyThemesDto {
     pub labelled: bool,
     /// Every concept of the vocabulary, matched or not, largest first.
     pub concepts: Vec<VocabularyConceptThemeDto>,
+    /// A 2D map of the matched chunks (thinned) among a grey sample of the others.
+    pub map_points: Vec<VocabularyMapPointDto>,
+    /// Whether the map shows a sample rather than every chunk.
+    pub map_sampled: bool,
 }
 
 /// Concept themes of a scope, or the typed reason there are none.

@@ -2620,6 +2620,13 @@ export const pt = {
       'Não foi possível comparar o texto indexado com este vocabulário. Aguarde o fim da indexação e tente novamente.',
     vocabularyAnalyzing:
       'A comparar o texto indexado com o vocabulário… à primeira vez pode demorar um minuto.',
+    vocabularyMapHeading: 'Mapa de conceitos',
+    vocabularyMapLabel:
+      'Cada ponto é uma passagem; pontos próximos dizem coisas parecidas. Os pontos coloridos correspondem a um conceito (cor = tema principal), os cinzentos a nenhum.',
+    vocabularyMapLabelSampled:
+      'Uma amostra de {points} passagens: cada ponto é uma passagem; pontos próximos dizem coisas parecidas. Os pontos coloridos correspondem a um conceito (cor = tema principal), os cinzentos a nenhum.',
+    vocabularyMapUnmatched: 'Nenhum conceito',
+    recordFields: 'Campos do registo',
     vocabularyNoMatches: 'Nenhum conceito do vocabulário correspondeu ao texto indexado.',
     vocabularySummary:
       '{matched} de {documents} documentos correspondem a um conceito ({chunks} passagens)',

@@ -2638,6 +2638,13 @@ export const de = {
       'Der indizierte Text konnte nicht mit diesem Vokabular abgeglichen werden. Warte, bis die Indizierung fertig ist, und versuche es erneut.',
     vocabularyAnalyzing:
       'Der indizierte Text wird mit dem Vokabular abgeglichen … beim ersten Mal kann das eine Minute dauern.',
+    vocabularyMapHeading: 'Konzeptkarte',
+    vocabularyMapLabel:
+      'Jeder Punkt ist eine Passage; nahe Punkte sagen Ähnliches. Farbige Punkte passen zu einem Konzept (Farbe = Hauptthema), graue zu keinem.',
+    vocabularyMapLabelSampled:
+      'Eine Stichprobe von {points} Passagen: jeder Punkt ist eine Passage; nahe Punkte sagen Ähnliches. Farbige Punkte passen zu einem Konzept (Farbe = Hauptthema), graue zu keinem.',
+    vocabularyMapUnmatched: 'Kein Konzept',
+    recordFields: 'Felder des Datensatzes',
     vocabularyNoMatches: 'Kein Konzept des Vokabulars kam im indizierten Text vor.',
     vocabularySummary:
       '{matched} von {documents} Dokumenten passen zu einem Konzept ({chunks} Passagen)',

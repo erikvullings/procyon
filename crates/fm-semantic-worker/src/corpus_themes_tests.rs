@@ -1354,3 +1354,56 @@ fn labelling_refuses_bad_input_and_cancellation_without_publishing() {
     let themes = vocabulary_themes(&service, &VocabularyThemeConfig::default()).unwrap();
     assert!(!themes.labelled);
 }
+
+#[test]
+fn the_concept_map_colours_matched_chunks_and_keeps_the_rest_as_grey_context() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &ALL_DOCS);
+    let service = CorpusThemeService::new(catalog, identity());
+    label(
+        &service,
+        "digest-1",
+        &[
+            concept_vector(CONCEPT_A, 0),
+            concept_vector(CONCEPT_B, 1),
+            concept_vector(CONCEPT_UNUSED, 6),
+        ],
+    )
+    .unwrap();
+    let themes = vocabulary_themes(&service, &VocabularyThemeConfig::default()).unwrap();
+
+    // Every chunk fits the bounds, so nothing is thinned.
+    assert!(!themes.map_sampled);
+    assert_eq!(themes.map_points.len() as u64, themes.chunk_count);
+    let count = |concept: Option<&str>| {
+        themes
+            .map_points
+            .iter()
+            .filter(|point| point.concept_uri.as_deref() == concept)
+            .count()
+    };
+    assert_eq!(count(Some(CONCEPT_A)), 9);
+    assert_eq!(count(Some(CONCEPT_B)), 9);
+    assert_eq!(count(None) as u64, themes.unmatched_chunk_count);
+    assert!(
+        themes
+            .map_points
+            .iter()
+            .all(|point| point.x.abs() <= 1.0 && point.y.abs() <= 1.0)
+    );
+    // Chunks of one concept sit together: their spread is smaller than the map.
+    let mean = |concept: &str| {
+        let points = themes
+            .map_points
+            .iter()
+            .filter(|point| point.concept_uri.as_deref() == Some(concept))
+            .collect::<Vec<_>>();
+        let n = points.len() as f32;
+        (
+            points.iter().map(|p| p.x).sum::<f32>() / n,
+            points.iter().map(|p| p.y).sum::<f32>() / n,
+        )
+    };
+    let (a, b) = (mean(CONCEPT_A), mean(CONCEPT_B));
+    assert!((a.0 - b.0).hypot(a.1 - b.1) > 0.1);
+}

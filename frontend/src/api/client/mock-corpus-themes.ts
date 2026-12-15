@@ -222,5 +222,31 @@ export const mockVocabularyThemes = (vocabularyId: string): VocabularyThemes => 
         maxConfidence: 0,
       },
     ],
+    mapPoints: [
+      ...[0, 1, 2].map((index) => ({
+        x: -0.6 + index * 0.1,
+        y: 0.4 - index * 0.05,
+        conceptUri: MOCK_CONCEPT_CHILD,
+        passage: passage(
+          `concept-map-${index}`,
+          'mock-source-a',
+          'Transcript mock-source-a',
+          index,
+          'Passage about complotdenken.',
+        ),
+      })),
+      ...[0, 1, 2, 3].map((index) => ({
+        x: 0.3 + index * 0.15,
+        y: -0.5 + index * 0.1,
+        passage: passage(
+          `concept-map-other-${index}`,
+          'mock-source-b',
+          'Transcript mock-source-b',
+          index,
+          'An unrelated passage.',
+        ),
+      })),
+    ],
+    mapSampled: false,
   };
 };

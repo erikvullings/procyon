@@ -219,7 +219,19 @@ pub fn encode_response_bounded(
                 themes.map_sampled = true;
             }
             ThemeResponse::Concepts(themes) => {
-                // Drop the longest per-concept lists first: sources, then passages.
+                // Thin the map first, then drop the longest per-concept lists: sources, then
+                // passages.
+                if themes.map_points.len() > 2 {
+                    let kept = themes
+                        .map_points
+                        .iter()
+                        .step_by(2)
+                        .cloned()
+                        .collect::<Vec<_>>();
+                    themes.map_points = kept;
+                    themes.map_sampled = true;
+                    continue;
+                }
                 let sources = themes.concepts.iter().map(|c| c.source_ids.len()).max();
                 let passages = themes.concepts.iter().map(|c| c.passages.len()).max();
                 if sources.is_some_and(|longest| longest > 0) {

@@ -2618,6 +2618,13 @@ export const it = {
       'Non è stato possibile confrontare il testo indicizzato con questo vocabolario. Attendi la fine dell’indicizzazione e riprova.',
     vocabularyAnalyzing:
       'Confronto del testo indicizzato con il vocabolario… la prima volta può richiedere un minuto.',
+    vocabularyMapHeading: 'Mappa dei concetti',
+    vocabularyMapLabel:
+      'Ogni punto è un brano; i punti vicini dicono cose simili. I punti colorati corrispondono a un concetto (colore = tema principale), quelli grigi a nessuno.',
+    vocabularyMapLabelSampled:
+      'Un campione di {points} brani: ogni punto è un brano; i punti vicini dicono cose simili. I punti colorati corrispondono a un concetto (colore = tema principale), quelli grigi a nessuno.',
+    vocabularyMapUnmatched: 'Nessun concetto',
+    recordFields: 'Campi del record',
     vocabularyNoMatches: 'Nessun concetto del vocabolario corrisponde al testo indicizzato.',
     vocabularySummary:
       '{matched} documenti su {documents} corrispondono a un concetto ({chunks} passaggi)',
