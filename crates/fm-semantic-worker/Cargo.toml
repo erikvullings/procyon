@@ -98,6 +98,10 @@ name = "embeddinggemma_text_probe"
 required-features = ["gemma-probe"]
 
 [[example]]
+name = "bench_gemma_text"
+required-features = ["gemma-native"]
+
+[[example]]
 name = "evaluate_gemma_native"
 required-features = ["gemma-native"]
 

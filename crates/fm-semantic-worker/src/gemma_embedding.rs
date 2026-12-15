@@ -1,11 +1,12 @@
 //! Native Gemma text roles at the existing worker embedding boundary.
 
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use tokio_util::sync::CancellationToken;
 
 use crate::embedding::{EmbeddingError, EmbeddingModelIdentity};
-use crate::gemma_native::{GemmaNativeEncoder, GemmaNativeError};
+use crate::gemma_native::{GemmaNativeEncoder, GemmaNativeError, GemmaTextLane};
 use crate::gemma_probe::GemmaTextTask;
 use crate::ingestion::{DocumentEmbeddingInput, EmbeddingProvider, MediaEmbedding};
 
@@ -74,12 +75,7 @@ impl EmbeddingProvider for GemmaTextEmbeddingProvider {
         inputs: &[DocumentEmbeddingInput],
         cancellation: &CancellationToken,
     ) -> Result<Vec<Vec<f32>>, EmbeddingError> {
-        let mut vectors = Vec::with_capacity(inputs.len());
         for input in inputs {
-            if cancellation.is_cancelled() {
-                return Err(EmbeddingError::Cancelled);
-            }
-
             if input.text.len() > MAX_TEXT_BYTES
                 || input.title.as_ref().is_some_and(|title| title.len() > 1024)
             {
@@ -87,19 +83,22 @@ impl EmbeddingProvider for GemmaTextEmbeddingProvider {
                     "native Gemma document input exceeds the byte limit".to_owned(),
                 ));
             }
-
-            match self.encoder.encode_text_cancellable(
+        }
+        self.encode_all(inputs, cancellation, |lane, input| {
+            self.encoder.encode_text_on(
+                lane,
                 self.task,
                 &input.text,
                 input.title.as_deref(),
                 cancellation,
-            ) {
-                Ok(vector) => vectors.push(vector),
-                Err(GemmaNativeError::Cancelled) => return Err(EmbeddingError::Cancelled),
-                Err(error) => return Err(EmbeddingError::Backend(error.to_string())),
-            }
-        }
-        Ok(vectors)
+            )
+        })
+    }
+
+    fn batch_hint(&self) -> usize {
+        self.lane_counts()
+            .total()
+            .saturating_mul(CHECKPOINT_INPUTS_PER_LANE)
     }
 
     fn embed_media(
@@ -175,32 +174,203 @@ impl EmbeddingProvider for GemmaTextEmbeddingProvider {
         inputs: &[String],
         cancellation: &CancellationToken,
     ) -> Result<Vec<Vec<f32>>, EmbeddingError> {
-        let mut vectors = Vec::with_capacity(inputs.len());
-        for input in inputs {
-            if cancellation.is_cancelled() {
-                return Err(EmbeddingError::Cancelled);
-            }
-            if input.len() > MAX_TEXT_BYTES {
-                return Err(EmbeddingError::Backend(format!(
-                    "native Gemma input exceeds {MAX_TEXT_BYTES} bytes"
-                )));
-            }
-            match self
-                .encoder
-                .encode_text_cancellable(self.task, input, None, cancellation)
-            {
-                Ok(vector) => vectors.push(vector),
-                Err(GemmaNativeError::Cancelled) => return Err(EmbeddingError::Cancelled),
-                Err(error) => return Err(EmbeddingError::Backend(error.to_string())),
+        if inputs.iter().any(|input| input.len() > MAX_TEXT_BYTES) {
+            return Err(EmbeddingError::Backend(format!(
+                "native Gemma input exceeds {MAX_TEXT_BYTES} bytes"
+            )));
+        }
+        self.encode_all(inputs, cancellation, |lane, input| {
+            self.encoder
+                .encode_text_on(lane, self.task, input, None, cancellation)
+        })
+    }
+}
+
+/// Threads that embed text at once: one GPU lane and several CPU lanes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct LaneCounts {
+    gpu: usize,
+    cpu: usize,
+}
+
+impl LaneCounts {
+    fn total(self) -> usize {
+        self.gpu + self.cpu
+    }
+}
+
+/// Overrides the number of CPU text-embedding threads (`0` keeps the CPU out of the GPU run).
+const TEXT_THREADS_ENV: &str = "PROCYON_GEMMA_TEXT_THREADS";
+const MAX_CPU_LANES: usize = 8;
+const CHECKPOINT_INPUTS_PER_LANE: usize = 8;
+
+impl GemmaTextEmbeddingProvider {
+    /// A GPU lane (when the encoder has one) plus CPU lanes beside it.
+    ///
+    /// One text is a few hundred microseconds of tiny GPU kernels, so a single sequence leaves
+    /// most of a GPU idle, and CPU cores embed in parallel at a comparable rate. Using both
+    /// roughly doubles the GPU-only throughput; on CPU-only builds the lanes are CPU threads.
+    fn lane_counts(&self) -> LaneCounts {
+        let gpu = usize::from(self.encoder.uses_metal_compute());
+        let configured = std::env::var(TEXT_THREADS_ENV)
+            .ok()
+            .and_then(|value| value.parse::<usize>().ok());
+        let cpu = configured.unwrap_or_else(|| {
+            let cores = std::thread::available_parallelism().map_or(1, usize::from);
+            (cores / 2).clamp(1, MAX_CPU_LANES)
+        });
+        LaneCounts {
+            gpu,
+            cpu: if gpu == 0 { cpu.max(1) } else { cpu },
+        }
+    }
+
+    /// Embeds every item on the available lanes, returning vectors in input order.
+    fn encode_all<T: Sync>(
+        &self,
+        items: &[T],
+        cancellation: &CancellationToken,
+        encode: impl Fn(GemmaTextLane, &T) -> Result<Vec<f32>, GemmaNativeError> + Sync,
+    ) -> Result<Vec<Vec<f32>>, EmbeddingError> {
+        encode_on_lanes(self.lane_counts(), items, cancellation, encode)
+    }
+}
+
+/// Lanes pull the next item as they finish, so a fast GPU lane takes more than a slow CPU
+/// lane without any static split.
+fn encode_on_lanes<T: Sync>(
+    lanes: LaneCounts,
+    items: &[T],
+    cancellation: &CancellationToken,
+    encode: impl Fn(GemmaTextLane, &T) -> Result<Vec<f32>, GemmaNativeError> + Sync,
+) -> Result<Vec<Vec<f32>>, EmbeddingError> {
+    let workers = lanes.total().min(items.len());
+    if workers <= 1 {
+        return items
+            .iter()
+            .map(|item| encode(GemmaTextLane::Preferred, item).map_err(map_gemma_error))
+            .collect();
+    }
+    let next = AtomicUsize::new(0);
+    let failed = AtomicBool::new(false);
+    let failure = Mutex::new(None);
+    let mut slots = Vec::new();
+    std::thread::scope(|scope| {
+        let handles = (0..workers)
+            .map(|worker| {
+                let lane = if worker < lanes.gpu {
+                    GemmaTextLane::Preferred
+                } else {
+                    GemmaTextLane::Cpu
+                };
+                let (next, failed, failure, encode) = (&next, &failed, &failure, &encode);
+                scope.spawn(move || {
+                    let mut done = Vec::new();
+                    while !failed.load(Ordering::Relaxed) {
+                        let index = next.fetch_add(1, Ordering::Relaxed);
+                        let Some(item) = items.get(index) else { break };
+                        match encode(lane, item) {
+                            Ok(vector) => done.push((index, vector)),
+                            Err(error) => {
+                                failed.store(true, Ordering::Relaxed);
+                                if let Ok(mut slot) = failure.lock() {
+                                    slot.get_or_insert(error);
+                                }
+                                break;
+                            }
+                        }
+                    }
+                    done
+                })
+            })
+            .collect::<Vec<_>>();
+        for handle in handles {
+            if let Ok(done) = handle.join() {
+                slots.extend(done);
             }
         }
-        Ok(vectors)
+    });
+    if let Some(error) = failure.into_inner().ok().flatten() {
+        return Err(map_gemma_error(error));
     }
+    if cancellation.is_cancelled() || slots.len() != items.len() {
+        return Err(EmbeddingError::Cancelled);
+    }
+    slots.sort_unstable_by_key(|(index, _)| *index);
+    Ok(slots.into_iter().map(|(_, vector)| vector).collect())
 }
 
 fn map_gemma_error(error: GemmaNativeError) -> EmbeddingError {
     match error {
         GemmaNativeError::Cancelled => EmbeddingError::Cancelled,
         other => EmbeddingError::Backend(other.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::AtomicUsize;
+
+    use super::*;
+
+    fn vector(value: usize) -> Vec<f32> {
+        vec![value as f32]
+    }
+
+    #[test]
+    fn lanes_return_vectors_in_input_order_and_share_the_work() {
+        let items = (0..200).collect::<Vec<_>>();
+        let gpu_items = AtomicUsize::new(0);
+        let vectors = encode_on_lanes(
+            LaneCounts { gpu: 1, cpu: 3 },
+            &items,
+            &CancellationToken::new(),
+            |lane, item| {
+                if lane == GemmaTextLane::Preferred {
+                    gpu_items.fetch_add(1, Ordering::Relaxed);
+                }
+                Ok(vector(*item))
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            vectors,
+            items.iter().map(|i| vector(*i)).collect::<Vec<_>>()
+        );
+        assert!(gpu_items.load(Ordering::Relaxed) > 0);
+    }
+
+    #[test]
+    fn a_failing_lane_stops_the_batch_with_its_error() {
+        let items = (0..50).collect::<Vec<_>>();
+        let result = encode_on_lanes(
+            LaneCounts { gpu: 0, cpu: 4 },
+            &items,
+            &CancellationToken::new(),
+            |_, item| {
+                if *item == 7 {
+                    Err(GemmaNativeError::Input("boom"))
+                } else {
+                    Ok(vector(*item))
+                }
+            },
+        );
+        assert!(matches!(result, Err(EmbeddingError::Backend(_))));
+    }
+
+    #[test]
+    fn a_single_lane_runs_in_order_without_threads() {
+        let items = [3, 1, 2];
+        let vectors = encode_on_lanes(
+            LaneCounts { gpu: 0, cpu: 1 },
+            &items,
+            &CancellationToken::new(),
+            |lane, item| {
+                assert_eq!(lane, GemmaTextLane::Preferred);
+                Ok(vector(*item))
+            },
+        )
+        .unwrap();
+        assert_eq!(vectors, vec![vector(3), vector(1), vector(2)]);
     }
 }

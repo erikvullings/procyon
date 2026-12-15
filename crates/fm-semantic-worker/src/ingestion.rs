@@ -279,6 +279,13 @@ pub trait EmbeddingProvider: Send + Sync {
     fn cache_document_input(&self, _title: Option<&str>, input: &str) -> String {
         self.cache_input(input)
     }
+    /// How many chunks to embed between durable checkpoints.
+    ///
+    /// A provider that embeds on several lanes at once needs more per call to keep them
+    /// busy; each checkpoint is also the unit of resumable work.
+    fn batch_hint(&self) -> usize {
+        EMBEDDING_CHECKPOINT_INPUTS
+    }
     /// Embeds document chunks, allowing models with title-aware prompts.
     fn embed_documents(
         &self,
@@ -1117,7 +1124,7 @@ impl IngestionCoordinator {
         }
         let embedded_count = missing_positions.len();
         let mut completed = 0_u64;
-        for positions in missing_positions.chunks(EMBEDDING_CHECKPOINT_INPUTS) {
+        for positions in missing_positions.chunks(self.embedder.batch_hint().max(1)) {
             let inputs = positions
                 .iter()
                 .map(|position| DocumentEmbeddingInput {
