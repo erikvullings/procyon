@@ -2616,7 +2616,9 @@ export const es = {
     vocabularyNone:
       'Aún no hay vocabulario SKOS. Importa uno en Ajustes → Biblioteca semántica, asócialo a la carpeta o el archivo indexado y vuelve aquí.',
     vocabularyUnlabelled:
-      'Este vocabulario aún no ha etiquetado ningún texto indexado. Asócialo a la carpeta o el archivo indexado y espera a que termine la indexación.',
+      'No se pudo comparar el texto indexado con este vocabulario. Espera a que termine la indexación e inténtalo de nuevo.',
+    vocabularyAnalyzing:
+      'Comparando el texto indexado con el vocabulario… la primera vez puede tardar un minuto.',
     vocabularyNoMatches: 'Ningún concepto del vocabulario coincidió con el texto indexado.',
     vocabularySummary:
       '{matched} de {documents} documentos coinciden con un concepto ({chunks} pasajes)',

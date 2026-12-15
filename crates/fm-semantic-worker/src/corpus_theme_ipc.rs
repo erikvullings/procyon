@@ -13,6 +13,7 @@ use crate::corpus_themes::{
     CorpusThemeConfig, CorpusThemeError, CorpusThemeService, CorpusThemeStatus, CorpusThemes,
     ThemeSources,
 };
+use crate::vocabulary_labelling::{ConceptVector, LabellingConfig, LabellingOutcome};
 use crate::vocabulary_themes::{VocabularyConceptNode, VocabularyThemeConfig, VocabularyThemes};
 
 /// One corpus-theme operation.
@@ -53,6 +54,19 @@ pub enum ThemeRequest {
         /// Bounded analysis parameters.
         config: VocabularyThemeConfig,
     },
+    /// Label the scope's chunks with a vocabulary's concepts (task 0460).
+    LabelConcepts {
+        /// Authorized scope.
+        scope: CorpusScope,
+        /// Vocabulary the labels belong to.
+        vocabulary_id: String,
+        /// Digest of everything the concept vectors were derived from.
+        request_digest: String,
+        /// One embedding per concept.
+        concepts: Vec<ConceptVector>,
+        /// Matching parameters.
+        config: LabellingConfig,
+    },
 }
 
 /// Typed outcome of a corpus-theme operation.
@@ -67,6 +81,8 @@ pub enum ThemeResponse {
     Sources(ThemeSources),
     /// Answer to [`ThemeRequest::Concepts`].
     Concepts(Box<VocabularyThemes>),
+    /// Answer to [`ThemeRequest::LabelConcepts`].
+    Labelled(LabellingOutcome),
     /// The operation failed in a way the host maps to a typed rejection.
     Failure(ThemeFailure),
 }
@@ -265,6 +281,22 @@ impl WorkerCorpusThemeBackend for CorpusThemeService {
             } => self
                 .analyze_vocabulary(&scope, &vocabulary_id, &hierarchy, &config, cancellation)
                 .map(|themes| ThemeResponse::Concepts(Box::new(themes))),
+            ThemeRequest::LabelConcepts {
+                scope,
+                vocabulary_id,
+                request_digest,
+                concepts,
+                config,
+            } => self
+                .label_vocabulary(
+                    &scope,
+                    &vocabulary_id,
+                    &request_digest,
+                    &concepts,
+                    &config,
+                    cancellation,
+                )
+                .map(ThemeResponse::Labelled),
         }
     }
 }

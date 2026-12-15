@@ -70,4 +70,25 @@ describe('VocabularyThemesPanel', () => {
     });
     await vi.waitFor(() => expect(root.textContent).toContain('No SKOS vocabulary yet'));
   });
+
+  it('does not analyse again when the parent repaints with an equal scope', async () => {
+    const client = new MockFileManagerClient();
+    vi.spyOn(client, 'listSemanticVocabularies').mockResolvedValue([
+      { id: 'v1', name: 'Subversief' } as never,
+    ]);
+    const analyse = vi.spyOn(client, 'analyzeVocabularyThemes');
+    m.mount(root, {
+      view: () =>
+        m(VocabularyThemesPanel, {
+          client,
+          // A fresh object on every repaint, as the themes view builds it.
+          scope: { ...SCOPE } as RagScope,
+          renderPassage: () => m('li'),
+          onSearchSources: vi.fn(),
+        }),
+    });
+    await vi.waitFor(() => expect(root.textContent).toContain('Radicalisering'));
+    for (let repaint = 0; repaint < 3; repaint += 1) m.redraw.sync();
+    expect(analyse).toHaveBeenCalledOnce();
+  });
 });

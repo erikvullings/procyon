@@ -1205,3 +1205,152 @@ fn vocabulary_themes_refuse_bad_input_and_cancellation() {
         Err(CorpusThemeError::Cancelled)
     ));
 }
+
+use crate::vocabulary_labelling::{ConceptVector, LabellingConfig, LabellingOutcome};
+
+fn concept_vector(uri: &str, topic: usize) -> ConceptVector {
+    ConceptVector {
+        uri: uri.into(),
+        vector: topic_vector(topic, 4_242),
+    }
+}
+
+fn label(
+    service: &CorpusThemeService,
+    digest: &str,
+    concepts: &[ConceptVector],
+) -> Result<LabellingOutcome, CorpusThemeError> {
+    service.label_vocabulary(
+        &scope_of(&ALL_DOCS),
+        "topics",
+        digest,
+        concepts,
+        &LabellingConfig::default(),
+        &CancellationToken::new(),
+    )
+}
+
+#[test]
+fn labelling_names_the_chunks_that_sit_near_a_concept_and_nothing_else() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &ALL_DOCS);
+    let service = CorpusThemeService::new(catalog, identity());
+    let concepts = [
+        concept_vector(CONCEPT_A, 0),
+        concept_vector(CONCEPT_B, 1),
+        // Nothing in the corpus sits on this axis.
+        concept_vector(CONCEPT_UNUSED, 6),
+    ];
+    let outcome = label(&service, "digest-1", &concepts).unwrap();
+    assert_eq!((outcome.generation, outcome.unchanged), (1, false));
+    assert_eq!(outcome.matched_concepts, 2);
+
+    let themes = vocabulary_themes(&service, &VocabularyThemeConfig::default()).unwrap();
+    assert!(themes.labelled);
+    // Topic 0: doc-a (4) + doc-e (3) + doc-g (2); topic 1: doc-b (4) + doc-e (3) + doc-g (2).
+    assert_eq!(concept(&themes, CONCEPT_A).chunk_count, 9);
+    assert_eq!(concept(&themes, CONCEPT_B).chunk_count, 9);
+    assert_eq!(concept(&themes, CONCEPT_UNUSED).chunk_count, 0);
+    assert_eq!(themes.matched_chunk_count, 18);
+    assert!(concept(&themes, CONCEPT_A).max_confidence > 0.9);
+}
+
+#[test]
+fn repeating_a_labelling_on_an_unchanged_index_keeps_it_and_a_change_relabels() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &["doc-a", "doc-b"]);
+    let service = CorpusThemeService::new(catalog.clone(), identity());
+    let concepts = [concept_vector(CONCEPT_A, 0)];
+    let scope = scope_of(&["doc-a", "doc-b"]);
+    let run = |digest: &str| {
+        service.label_vocabulary(
+            &scope,
+            "topics",
+            digest,
+            &concepts,
+            &LabellingConfig::default(),
+            &CancellationToken::new(),
+        )
+    };
+    assert_eq!(run("digest-1").unwrap().generation, 1);
+    let again = run("digest-1").unwrap();
+    assert_eq!((again.generation, again.unchanged), (1, true));
+
+    // The vocabulary changed: same documents, other input digest.
+    let changed = run("digest-2").unwrap();
+    assert_eq!((changed.generation, changed.unchanged), (2, false));
+
+    // A document was added: the labelling covers it.
+    stage_document(&catalog, "doc-c", 1, &[spec(0), spec(0)]);
+    let scope = scope_of(&["doc-a", "doc-b", "doc-c"]);
+    let grown = service
+        .label_vocabulary(
+            &scope,
+            "topics",
+            "digest-2",
+            &concepts,
+            &LabellingConfig::default(),
+            &CancellationToken::new(),
+        )
+        .unwrap();
+    assert_eq!((grown.generation, grown.unchanged), (3, false));
+}
+
+#[test]
+fn labelling_refuses_bad_input_and_cancellation_without_publishing() {
+    let catalog = open_catalog();
+    stage_corpus(&catalog, &ALL_DOCS);
+    let service = CorpusThemeService::new(catalog, identity());
+    let good = [concept_vector(CONCEPT_A, 0)];
+    let wrong_dimensions = [ConceptVector {
+        uri: CONCEPT_A.into(),
+        vector: vec![1.0, 0.0],
+    }];
+    let zero = [ConceptVector {
+        uri: CONCEPT_A.into(),
+        vector: vec![0.0; DIMENSIONS],
+    }];
+    assert!(matches!(
+        label(&service, "d", &[]),
+        Err(CorpusThemeError::InvalidConfiguration)
+    ));
+    assert!(matches!(
+        label(&service, "d", &zero),
+        Err(CorpusThemeError::InvalidConfiguration)
+    ));
+    assert!(matches!(
+        label(&service, "d", &wrong_dimensions),
+        Err(CorpusThemeError::InvalidEmbeddings)
+    ));
+    let cancelled = CancellationToken::new();
+    cancelled.cancel();
+    assert!(matches!(
+        service.label_vocabulary(
+            &scope_of(&ALL_DOCS),
+            "topics",
+            "d",
+            &good,
+            &LabellingConfig::default(),
+            &cancelled,
+        ),
+        Err(CorpusThemeError::Cancelled)
+    ));
+    let empty = CorpusScope {
+        source_ids: Vec::new(),
+        ..scope_of(&ALL_DOCS)
+    };
+    assert!(matches!(
+        service.label_vocabulary(
+            &empty,
+            "topics",
+            "d",
+            &good,
+            &LabellingConfig::default(),
+            &CancellationToken::new(),
+        ),
+        Err(CorpusThemeError::EmptyScope)
+    ));
+    // Nothing was published by any of the failures.
+    let themes = vocabulary_themes(&service, &VocabularyThemeConfig::default()).unwrap();
+    assert!(!themes.labelled);
+}

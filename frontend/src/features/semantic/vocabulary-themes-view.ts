@@ -25,6 +25,14 @@ export interface VocabularyThemesAttrs {
   readonly onSearchSources: (sourceIds: readonly string[], subject: string) => void;
 }
 
+/**
+ * What makes two scopes the same analysis. The parent builds a fresh scope object on every
+ * redraw, so identity would restart the analysis each time the view repaints.
+ */
+function scopeSignature(scope: RagScope | undefined): string | undefined {
+  return scope === undefined ? undefined : JSON.stringify(scope);
+}
+
 function errorText(cause: unknown, fallback: string): string {
   return cause instanceof Error && cause.message.length > 0 ? cause.message : fallback;
 }
@@ -41,7 +49,7 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
   let error: string | undefined;
   let selectedUri: string | undefined;
   let expanded = new Set<string>();
-  let analysedScope: RagScope | undefined;
+  let analysedScope: string | undefined;
   let generation = 0;
 
   async function analyse(attrs: VocabularyThemesAttrs): Promise<void> {
@@ -49,7 +57,7 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
     const current = ++generation;
     busy = true;
     error = undefined;
-    analysedScope = attrs.scope;
+    analysedScope = scopeSignature(attrs.scope);
     m.redraw();
     try {
       const response = await attrs.client.analyzeVocabularyThemes({
@@ -189,7 +197,8 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
     oncreate: ({ attrs }) => void load(attrs),
     onupdate: ({ attrs }) => {
       // The scope changed under us (folders dialog): analyse the new one.
-      if (vocabularies !== undefined && attrs.scope !== analysedScope && !busy) void analyse(attrs);
+      if (vocabularies !== undefined && scopeSignature(attrs.scope) !== analysedScope && !busy)
+        void analyse(attrs);
     },
     onremove: () => {
       generation += 1;
@@ -226,7 +235,7 @@ export const VocabularyThemesPanel: FactoryComponent<VocabularyThemesAttrs> = ()
           ? m(
               'p.fm-themes-muted',
               { role: 'status', 'aria-busy': 'true' },
-              t('themes', 'analyzing'),
+              t('themes', 'vocabularyAnalyzing'),
             )
           : undefined,
         error === undefined ? undefined : m('p.fm-themes-error', { role: 'alert' }, error),

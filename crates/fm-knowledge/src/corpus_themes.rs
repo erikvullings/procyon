@@ -18,6 +18,9 @@ use fm_semantic_worker::corpus_themes::{
     CorpusThemeConfig, CorpusThemeError, CorpusThemeService, CorpusThemeStatus, CorpusThemes,
     DocumentThemeMixture, NoTheme, Theme, ThemePassage, ThemeSources,
 };
+use fm_semantic_worker::vocabulary_labelling::{
+    ConceptVector, LabellingConfig, LabellingOutcome, MAX_LABEL_CONCEPTS,
+};
 use fm_semantic_worker::vocabulary_themes::{
     VocabularyConceptNode, VocabularyThemeConfig, VocabularyThemes,
 };
@@ -89,6 +92,29 @@ pub trait CorpusThemeCapability: Send + Sync {
     ) -> Result<VocabularyThemes, CorpusThemeCapabilityError> {
         Err(CorpusThemeCapabilityError::Unavailable)
     }
+
+    /// Labels the scope's chunks with the concepts of a vocabulary (task 0460), so that
+    /// [`Self::vocabulary_themes`] has something to count. The capability embeds each concept's
+    /// texts with the library's own model; a capability that cannot embed answers `Unavailable`.
+    async fn label_vocabulary(
+        &self,
+        _scope: CorpusScope,
+        _vocabulary_id: String,
+        _request_digest: String,
+        _concepts: Vec<ConceptTexts>,
+        _cancellation: &CancellationToken,
+    ) -> Result<LabellingOutcome, CorpusThemeCapabilityError> {
+        Err(CorpusThemeCapabilityError::Unavailable)
+    }
+}
+
+/// The words that describe one concept: what its embedding is made from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConceptTexts {
+    /// Concept identity.
+    pub uri: String,
+    /// Labels, and labels with the definition, each embedded on its own and averaged.
+    pub texts: Vec<String>,
 }
 
 /// Inert capability used until a host configures a semantic worker.
@@ -317,6 +343,178 @@ impl CorpusThemeCapability for SemanticCorpusThemeCapability {
             _ => Err(CorpusThemeError::Remote.into()),
         }
     }
+
+    async fn label_vocabulary(
+        &self,
+        scope: CorpusScope,
+        vocabulary_id: String,
+        request_digest: String,
+        concepts: Vec<ConceptTexts>,
+        cancellation: &CancellationToken,
+    ) -> Result<LabellingOutcome, CorpusThemeCapabilityError> {
+        let model = self
+            .semantic
+            .text_embedding_model()
+            .await
+            .map_err(embedding_error)?;
+        let vectors = self.embed_concepts(&model, &concepts, cancellation).await?;
+        match self
+            .call(
+                ThemeRequest::LabelConcepts {
+                    scope,
+                    vocabulary_id,
+                    request_digest,
+                    concepts: vectors,
+                    config: LabellingConfig::default(),
+                },
+                Some(cancellation),
+            )
+            .await?
+        {
+            ThemeResponse::Labelled(outcome) => Ok(outcome),
+            _ => Err(CorpusThemeError::Remote.into()),
+        }
+    }
+}
+
+/// Most texts the worker embeds per call.
+const EMBED_BATCH: usize = 32;
+/// Longest text sent to the embedder, in characters.
+const MAX_CONCEPT_TEXT_CHARS: usize = 1_000;
+/// Largest labelling request the worker's message budget takes, with room for the envelope.
+const MAX_LABEL_REQUEST_BYTES: usize = 900 * 1024;
+/// Bytes one `f32` takes in the JSON request, at its longest.
+const JSON_BYTES_PER_FLOAT: usize = 12;
+
+fn embedding_error(error: crate::semantic::SemanticError) -> CorpusThemeCapabilityError {
+    match error {
+        crate::semantic::SemanticError::Unavailable => CorpusThemeCapabilityError::Unavailable,
+        crate::semantic::SemanticError::Cancelled => CorpusThemeError::Cancelled.into(),
+        other => CorpusThemeCapabilityError::Transport(other.to_string()),
+    }
+}
+
+impl SemanticCorpusThemeCapability {
+    /// One unit vector per concept: the mean of its texts' query embeddings.
+    async fn embed_concepts(
+        &self,
+        model: &str,
+        concepts: &[ConceptTexts],
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<ConceptVector>, CorpusThemeCapabilityError> {
+        let owners = concepts
+            .iter()
+            .enumerate()
+            .flat_map(|(index, concept)| std::iter::repeat_n(index, concept.texts.len()))
+            .collect::<Vec<_>>();
+        let texts = concepts
+            .iter()
+            .flat_map(|concept| &concept.texts)
+            .map(|text| {
+                text.chars()
+                    .take(MAX_CONCEPT_TEXT_CHARS)
+                    .collect::<String>()
+            })
+            .collect::<Vec<_>>();
+        let mut sums: Vec<Vec<f32>> = vec![Vec::new(); concepts.len()];
+        for (start, batch) in (0..).step_by(EMBED_BATCH).zip(texts.chunks(EMBED_BATCH)) {
+            if cancellation.is_cancelled() {
+                return Err(CorpusThemeError::Cancelled.into());
+            }
+            let vectors = self
+                .semantic
+                .embed_text(batch, true, model)
+                .await
+                .map_err(embedding_error)?;
+            if vectors.len() != batch.len() {
+                return Err(CorpusThemeError::InvalidEmbeddings.into());
+            }
+            for (offset, vector) in vectors.into_iter().enumerate() {
+                let sum = &mut sums[owners[start + offset]];
+                if sum.is_empty() {
+                    *sum = vec![0.0; vector.len()];
+                }
+                if sum.len() != vector.len() {
+                    return Err(CorpusThemeError::InvalidEmbeddings.into());
+                }
+                for (total, value) in sum.iter_mut().zip(&vector) {
+                    *total += value;
+                }
+            }
+        }
+        let dimensions = sums.iter().map(Vec::len).max().unwrap_or(0);
+        if concepts.len() * dimensions * JSON_BYTES_PER_FLOAT > MAX_LABEL_REQUEST_BYTES {
+            return Err(CorpusThemeError::InvalidConfiguration.into());
+        }
+        concepts
+            .iter()
+            .zip(sums)
+            .map(|(concept, vector)| {
+                let norm = vector.iter().map(|value| value * value).sum::<f32>().sqrt();
+                if !(norm.is_finite() && norm > 0.0) {
+                    return Err(CorpusThemeError::InvalidEmbeddings.into());
+                }
+                Ok(ConceptVector {
+                    uri: concept.uri.clone(),
+                    vector: vector.iter().map(|value| value / norm).collect(),
+                })
+            })
+            .collect()
+    }
+}
+
+/// Version of how concept texts are built and matched; part of the labelling digest.
+const LABELLING_VERSION: &str = "concept-labelling/1";
+
+/// The texts one concept is recognised by: each label, and each label with its definition.
+fn concept_texts(vocabulary: &Vocabulary) -> Vec<ConceptTexts> {
+    vocabulary
+        .concepts
+        .values()
+        .map(|concept| {
+            let mut texts: Vec<String> = Vec::new();
+            for (language, label) in &concept.pref_labels {
+                texts.push(label.clone());
+                if let Some(definition) = concept.definitions.get(language) {
+                    texts.push(format!("{label}: {definition}"));
+                }
+            }
+            texts.extend(concept.alt_labels.values().flatten().cloned());
+            texts.retain(|text| !text.trim().is_empty());
+            texts.sort();
+            texts.dedup();
+            ConceptTexts {
+                uri: concept.uri.clone(),
+                texts,
+            }
+        })
+        .filter(|concept| !concept.texts.is_empty())
+        .collect()
+}
+
+/// Digest of everything a labelling is derived from on the host side.
+fn labelling_digest(vocabulary_id: &str, concepts: &[ConceptTexts]) -> String {
+    use sha2::{Digest, Sha256};
+    use std::fmt::Write as _;
+    let mut digest = Sha256::new();
+    digest.update(LABELLING_VERSION.as_bytes());
+    digest.update([0]);
+    digest.update(vocabulary_id.as_bytes());
+    for concept in concepts {
+        digest.update([0]);
+        digest.update(concept.uri.as_bytes());
+        for text in &concept.texts {
+            digest.update([1]);
+            digest.update(text.as_bytes());
+        }
+    }
+    digest
+        .finalize()
+        .iter()
+        .fold(String::new(), |mut hex, byte| {
+            let _ = write!(hex, "{byte:02x}");
+            hex
+        })
 }
 
 /// Largest number of sources handed to a theme-filtered search.
@@ -447,6 +645,21 @@ impl CorpusThemeCoordinator {
             })
             .collect::<Vec<_>>();
         match self
+            .label_vocabulary(&scope, vocabulary, cancellation)
+            .await
+        {
+            Ok(()) => {}
+            Err(CorpusThemeCapabilityError::Worker(CorpusThemeError::EmptyScope)) => {
+                return Ok(VocabularyThemesResponseDto {
+                    outcome: CorpusThemeOutcomeDto::NoContent,
+                    themes: None,
+                });
+            }
+            // A capability that cannot embed leaves the analysis to report "not labelled".
+            Err(CorpusThemeCapabilityError::Unavailable) => {}
+            Err(error) => return Err(theme_error_to_application(error)),
+        }
+        match self
             .capability
             .vocabulary_themes(
                 scope,
@@ -469,6 +682,35 @@ impl CorpusThemeCoordinator {
             }
             Err(error) => Err(theme_error_to_application(error)),
         }
+    }
+
+    /// Makes sure the scope's indexed text is labelled with the vocabulary's current concepts.
+    ///
+    /// The worker keeps the existing labelling when neither the vocabulary's texts nor the
+    /// indexed documents changed, so calling this before every analysis costs one cheap request.
+    async fn label_vocabulary(
+        &self,
+        scope: &CorpusScope,
+        vocabulary: &Vocabulary,
+        cancellation: &CancellationToken,
+    ) -> Result<(), CorpusThemeCapabilityError> {
+        let concepts = concept_texts(vocabulary);
+        if concepts.len() > MAX_LABEL_CONCEPTS {
+            return Err(CorpusThemeCapabilityError::Worker(
+                CorpusThemeError::InvalidConfiguration,
+            ));
+        }
+        let digest = labelling_digest(vocabulary.id.as_str(), &concepts);
+        self.capability
+            .label_vocabulary(
+                scope.clone(),
+                vocabulary.id.as_str().to_owned(),
+                digest,
+                concepts,
+                cancellation,
+            )
+            .await
+            .map(|_| ())
     }
 
     /// Re-authorizes a visible scope into the exact sources the worker may read.
@@ -869,5 +1111,188 @@ mod tests {
     fn unknown_titles_stay_empty_rather_than_exposing_source_ids_as_names() {
         let dto = themes_to_dto(themes(), &HashMap::new(), &HashMap::new());
         assert_eq!(dto.map_points[0].passage.title, "");
+    }
+
+    mod labelling {
+        use std::sync::Mutex;
+
+        use super::*;
+        use crate::semantic_vocabulary::import_skos_json;
+
+        const VOCABULARY: &str = r#"{
+            "format": "procyon-skos-1", "id": "topics", "name": "Topics",
+            "concepts": [
+              {"uri": "urn:c:1", "prefLabels": {"nl": "Complot"},
+               "altLabels": {"nl": ["Samenzwering"]},
+               "definitions": {"nl": "Het idee van een geheim plan"}},
+              {"uri": "urn:c:2", "prefLabels": {"nl": "Haat"}}
+            ]
+        }"#;
+
+        #[derive(Default)]
+        struct Fake {
+            labelled: Mutex<Vec<(String, Vec<ConceptTexts>)>>,
+            label_error: Mutex<Option<CorpusThemeCapabilityError>>,
+            analysed: Mutex<u32>,
+        }
+
+        fn empty_themes() -> VocabularyThemes {
+            VocabularyThemes {
+                vocabulary_id: "topics".into(),
+                index_revision: "rev".into(),
+                chunk_count: 0,
+                document_count: 0,
+                matched_chunk_count: 0,
+                matched_document_count: 0,
+                unmatched_chunk_count: 0,
+                labelled: true,
+                concepts: Vec::new(),
+            }
+        }
+
+        #[async_trait]
+        impl CorpusThemeCapability for Fake {
+            async fn status(
+                &self,
+                _: CorpusScope,
+            ) -> Result<CorpusThemeStatus, CorpusThemeCapabilityError> {
+                Err(CorpusThemeCapabilityError::Unavailable)
+            }
+
+            async fn analyze(
+                &self,
+                _: CorpusScope,
+                _: CorpusThemeConfig,
+                _: &CancellationToken,
+            ) -> Result<CorpusThemes, CorpusThemeCapabilityError> {
+                Err(CorpusThemeCapabilityError::Unavailable)
+            }
+
+            async fn theme_sources(
+                &self,
+                _: CorpusScope,
+                _: Option<u32>,
+                _: String,
+                _: usize,
+                _: &CancellationToken,
+            ) -> Result<ThemeSources, CorpusThemeCapabilityError> {
+                Err(CorpusThemeCapabilityError::Unavailable)
+            }
+
+            async fn vocabulary_themes(
+                &self,
+                _: CorpusScope,
+                _: String,
+                _: Vec<VocabularyConceptNode>,
+                _: VocabularyThemeConfig,
+                _: &CancellationToken,
+            ) -> Result<VocabularyThemes, CorpusThemeCapabilityError> {
+                *self.analysed.lock().unwrap() += 1;
+                Ok(empty_themes())
+            }
+
+            async fn label_vocabulary(
+                &self,
+                _: CorpusScope,
+                _: String,
+                digest: String,
+                concepts: Vec<ConceptTexts>,
+                _: &CancellationToken,
+            ) -> Result<LabellingOutcome, CorpusThemeCapabilityError> {
+                if let Some(error) = self.label_error.lock().unwrap().take() {
+                    return Err(error);
+                }
+                self.labelled.lock().unwrap().push((digest, concepts));
+                Ok(LabellingOutcome {
+                    generation: 1,
+                    unchanged: false,
+                    chunks: 0,
+                    annotations: 0,
+                    matched_concepts: 0,
+                })
+            }
+        }
+
+        fn scope() -> CorpusScope {
+            CorpusScope {
+                tenant_id: "tenant".into(),
+                library_id: "library".into(),
+                source_ids: vec!["source".into()],
+            }
+        }
+
+        async fn analyse(
+            fake: &Arc<Fake>,
+            vocabulary: &Vocabulary,
+        ) -> Result<VocabularyThemesResponseDto, KnowledgeError> {
+            CorpusThemeCoordinator::new(fake.clone())
+                .analyze_vocabulary(
+                    scope(),
+                    vocabulary,
+                    None,
+                    &HashMap::new(),
+                    &CancellationToken::new(),
+                )
+                .await
+        }
+
+        #[tokio::test]
+        async fn every_analysis_labels_first_with_the_labels_and_definitions_of_the_concepts() {
+            let fake = Arc::new(Fake::default());
+            let vocabulary = import_skos_json(VOCABULARY).unwrap();
+            let response = analyse(&fake, &vocabulary).await.unwrap();
+            assert_eq!(response.outcome, CorpusThemeOutcomeDto::Ready);
+            assert_eq!(*fake.analysed.lock().unwrap(), 1);
+            let labelled = fake.labelled.lock().unwrap();
+            let (_, concepts) = &labelled[0];
+            assert_eq!(concepts.len(), 2);
+            assert_eq!(concepts[0].uri, "urn:c:1");
+            assert_eq!(
+                concepts[0].texts,
+                [
+                    "Complot",
+                    "Complot: Het idee van een geheim plan",
+                    "Samenzwering"
+                ]
+            );
+            assert_eq!(concepts[1].texts, ["Haat"]);
+        }
+
+        #[tokio::test]
+        async fn the_digest_follows_the_concept_texts_and_nothing_else() {
+            let fake = Arc::new(Fake::default());
+            let vocabulary = import_skos_json(VOCABULARY).unwrap();
+            analyse(&fake, &vocabulary).await.unwrap();
+            let mut renumbered = vocabulary.clone();
+            renumbered.revision += 5;
+            analyse(&fake, &renumbered).await.unwrap();
+            let edited = import_skos_json(&VOCABULARY.replace("Haat", "Haatzaaien")).unwrap();
+            analyse(&fake, &edited).await.unwrap();
+            let labelled = fake.labelled.lock().unwrap();
+            assert_eq!(labelled[0].0, labelled[1].0);
+            assert_ne!(labelled[0].0, labelled[2].0);
+        }
+
+        #[tokio::test]
+        async fn a_capability_that_cannot_label_still_reports_the_analysis() {
+            let fake = Arc::new(Fake::default());
+            *fake.label_error.lock().unwrap() = Some(CorpusThemeCapabilityError::Unavailable);
+            let vocabulary = import_skos_json(VOCABULARY).unwrap();
+            let response = analyse(&fake, &vocabulary).await.unwrap();
+            assert_eq!(response.outcome, CorpusThemeOutcomeDto::Ready);
+            assert_eq!(*fake.analysed.lock().unwrap(), 1);
+        }
+
+        #[tokio::test]
+        async fn an_empty_scope_is_no_content_and_other_failures_stop_before_the_analysis() {
+            let fake = Arc::new(Fake::default());
+            let vocabulary = import_skos_json(VOCABULARY).unwrap();
+            *fake.label_error.lock().unwrap() = Some(CorpusThemeError::EmptyScope.into());
+            let response = analyse(&fake, &vocabulary).await.unwrap();
+            assert_eq!(response.outcome, CorpusThemeOutcomeDto::NoContent);
+            *fake.label_error.lock().unwrap() = Some(CorpusThemeError::Cancelled.into());
+            assert!(analyse(&fake, &vocabulary).await.is_err());
+            assert_eq!(*fake.analysed.lock().unwrap(), 0);
+        }
     }
 }

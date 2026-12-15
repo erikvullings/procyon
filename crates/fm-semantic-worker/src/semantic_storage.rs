@@ -1905,6 +1905,33 @@ impl SemanticCatalog {
         Ok(())
     }
 
+    /// The generation number the next relabelling of a vocabulary should use: above every
+    /// generation it has ever had, staged or published.
+    ///
+    /// # Errors
+    ///
+    /// Returns a typed validation or database error.
+    pub fn next_concept_generation(
+        &self,
+        tenant_id: &str,
+        library_id: &str,
+        vocabulary_id: &str,
+    ) -> Result<u64, StorageError> {
+        validate_identifier(tenant_id, "tenant_id")?;
+        validate_identifier(library_id, "library_id")?;
+        validate_identifier(vocabulary_id, "vocabulary_id")?;
+        let highest = self.connection()?.query_row(
+            "SELECT COALESCE(MAX(generation), 0) FROM concept_annotation_generations
+             WHERE tenant_id = ?1 AND library_id = ?2 AND vocabulary_id = ?3",
+            params![tenant_id, library_id, vocabulary_id],
+            |row| row.get::<_, i64>(0),
+        )?;
+        u64::try_from(highest)
+            .ok()
+            .and_then(|highest| highest.checked_add(1))
+            .ok_or(StorageError::CorruptCatalog)
+    }
+
     /// Removes all replaceable labels owned by a deleted vocabulary.
     pub fn remove_vocabulary_annotations(
         &self,

@@ -39,3 +39,6 @@ corpus-level view grouped by those concepts.
   Limits: relies on the 0187 labelling phase (vocabulary must be attached); lists bounded, no CSV
   export of per-concept documents yet; example SKOS is illustrative, not validated. Not verified: real
   IPC worker run with EmbeddingGemma/E5 on the YouTube corpus.
+- (2026-12-15) Correction: this task assumed the 0187 labelling phase publishes concept annotations
+  after indexing. It never did (only tests called `stage/publish_concept_annotations`), so the view
+  could only show "no match". Fixed by 0460.

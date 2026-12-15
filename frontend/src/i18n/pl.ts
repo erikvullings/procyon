@@ -2606,7 +2606,9 @@ export const pl = {
     vocabularyNone:
       'Brak słownika SKOS. Zaimportuj go w Ustawienia → Biblioteka semantyczna, powiąż z zindeksowanym folderem lub plikiem i wróć tutaj.',
     vocabularyUnlabelled:
-      'Ten słownik nie oznaczył jeszcze żadnego zindeksowanego tekstu. Powiąż go z zindeksowanym folderem lub plikiem i poczekaj na koniec indeksowania.',
+      'Nie udało się dopasować zindeksowanego tekstu do tego słownika. Poczekaj na koniec indeksowania i spróbuj ponownie.',
+    vocabularyAnalyzing:
+      'Dopasowywanie zindeksowanego tekstu do słownika… za pierwszym razem może to potrwać minutę.',
     vocabularyNoMatches: 'Żadne pojęcie słownika nie pasuje do zindeksowanego tekstu.',
     vocabularySummary: '{matched} z {documents} dokumentów pasuje do pojęcia ({chunks} fragmentów)',
     vocabularyFailed: 'Nie udało się obliczyć tematów słownika.',
