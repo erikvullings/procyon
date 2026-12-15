@@ -180,8 +180,9 @@ fn chunks_cite_the_record_line_and_exclude_metadata_from_their_body() {
     );
     assert!(chunks[0].embedding_input.contains("Dam breach"));
     assert!(chunks[0].embedding_input.contains("Water rose overnight."));
-    // The metadata appears exactly once: as the context prefix, not in the body.
-    assert_eq!(chunks[0].embedding_input.matches("News24").count(), 1);
+    // Channel and date are display metadata: they are in neither the body nor the embedded text.
+    assert!(!chunks[0].embedding_input.contains("News24"));
+    assert!(!chunks[0].embedding_input.contains("2025"));
     assert_ne!(chunks[0].fingerprint, chunks[1].fingerprint);
 
     // Same content converted again, from a different "location", is identical.

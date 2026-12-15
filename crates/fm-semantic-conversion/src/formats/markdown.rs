@@ -160,6 +160,7 @@ pub(crate) fn convert(builder: &mut DocumentBuilder<'_, '_>, source: &str) -> Re
                     },
                     boundary: unit_boundary,
                     source_offset: None,
+                    embedded_section_depth: None,
                 })?;
                 if finished.kind == UnitKind::Heading {
                     headings.push((finished.heading_level, text));

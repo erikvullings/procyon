@@ -87,6 +87,7 @@ fn push_block(
         provenance,
         boundary: TopLevelBoundary::Document,
         source_offset: Some(block.char_offset),
+        embedded_section_depth: None,
     })?;
     Ok(())
 }

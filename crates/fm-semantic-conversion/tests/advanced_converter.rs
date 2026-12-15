@@ -113,6 +113,7 @@ impl AdvancedConverterBackend for OcrBackend {
                 },
                 boundary: TopLevelBoundary::Page(1),
                 source_map: SourceMap::default(),
+                embedded_section_depth: None,
                 truncated: false,
             })
             .into_iter()

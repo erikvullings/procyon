@@ -1713,6 +1713,7 @@ mod tests {
                     },
                     boundary: TopLevelBoundary::Document,
                     source_map: SourceMap::default(),
+                    embedded_section_depth: None,
                     truncated: false,
                 })
                 .collect(),

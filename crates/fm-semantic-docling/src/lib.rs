@@ -1773,6 +1773,7 @@ impl<'a> Mapper<'a> {
             },
             boundary: TopLevelBoundary::Page(self.current_page),
             source_map: SourceMap::default(),
+            embedded_section_depth: None,
             truncated,
         });
         self.block_index = self.block_index.saturating_add(1);

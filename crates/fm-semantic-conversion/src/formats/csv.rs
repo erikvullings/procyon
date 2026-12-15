@@ -120,6 +120,7 @@ pub(crate) fn convert(
             },
             boundary: TopLevelBoundary::Document,
             source_offset: None,
+            embedded_section_depth: None,
         })?;
     }
     Ok(())

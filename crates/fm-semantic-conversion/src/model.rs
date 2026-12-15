@@ -608,6 +608,9 @@ pub struct StructuralUnit {
     pub source_map: SourceMap,
     /// Whether the unit's text was truncated by the per-unit budget.
     pub truncated: bool,
+    /// How many leading `section_path` elements are embedded with the text; `None` is all.
+    /// The rest (a channel, a date, a URL) stays display metadata and out of the vectors.
+    pub embedded_section_depth: Option<usize>,
 }
 
 /// A non-fatal observation about a conversion.

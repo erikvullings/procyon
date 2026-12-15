@@ -24,6 +24,8 @@ pub(crate) struct UnitDraft {
     /// have one linear source text. Package formats pass `None` and get an
     /// empty source map rather than an invented one.
     pub(crate) source_offset: Option<usize>,
+    /// How many leading `section_path` elements go into the embedding input; `None` is all.
+    pub(crate) embedded_section_depth: Option<usize>,
 }
 
 pub(crate) struct VisualDraft {
@@ -275,6 +277,7 @@ impl<'a, 'b> DocumentBuilder<'a, 'b> {
             provenance: draft.provenance,
             boundary: draft.boundary,
             source_map: map,
+            embedded_section_depth: draft.embedded_section_depth,
             truncated,
         });
         Ok(true)
@@ -407,6 +410,7 @@ mod tests {
             },
             boundary: TopLevelBoundary::Document,
             source_offset: Some(0),
+            embedded_section_depth: None,
         }
     }
 

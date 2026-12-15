@@ -1536,13 +1536,14 @@ impl IngestionCoordinator {
     fn ingest_signature(&self, document: &IngestionDocument, content_hash: &str) -> String {
         let window = document.jsonl_window.as_ref().map(|window| {
             format!(
-                "{}/{}/{}/{}/{}/{}",
+                "{}/{}/{}/{}/{}/{}/layout{}",
                 window.set_id,
                 window.index,
                 window.count,
                 window.line,
                 window.byte_offset,
-                serde_json::to_string(&window.mapping).unwrap_or_default()
+                serde_json::to_string(&window.mapping).unwrap_or_default(),
+                fm_semantic_conversion::JSONL_EMBEDDING_LAYOUT_VERSION
             )
         });
         let identity = self.embedder.identity();
