@@ -315,6 +315,7 @@ fn emit_paragraph(
             provenance: Provenance::DocxBlock { block_index },
             boundary: unit_boundary,
             source_offset: None,
+            embedded_section_depth: None,
         })
         .map_err(PackageError::from)?;
     if let Some(level) = level {
@@ -347,6 +348,7 @@ fn emit_table(
             provenance: Provenance::DocxBlock { block_index },
             boundary: boundary(headings),
             source_offset: None,
+            embedded_section_depth: None,
         })
         .map_err(PackageError::from)?;
     Ok(())

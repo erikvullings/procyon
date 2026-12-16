@@ -452,11 +452,21 @@ pub fn run() {
                     .run_semantic_ocr_remediation_jobs(semantic_ocr_shutdown),
             );
             stamp("before-semantic-library-status");
-            if let Err(error) = tauri::async_runtime::block_on(service.semantic_library_status(
-                &fm_application::semantic_library::SemanticAccessContext::Host,
-            )) {
-                tracing::warn!(%error, "semantic library startup reconciliation failed");
-            }
+            // Not awaited here: the first status read of a launch re-hashes every installed
+            // semantic payload (model, runtime, worker; several GB, about nine seconds) before it
+            // is memoized, and doing that on the main thread froze the app before its first
+            // window. The indexing task above already resolves the library the same way.
+            let status_service = Arc::clone(&service);
+            tauri::async_runtime::spawn(async move {
+                if let Err(error) = status_service
+                    .semantic_library_status(
+                        &fm_application::semantic_library::SemanticAccessContext::Host,
+                    )
+                    .await
+                {
+                    tracing::warn!(%error, "semantic library startup reconciliation failed");
+                }
+            });
             stamp("after-semantic-library-status");
 
             // Dock icon right/long-click "New Window" item, mirroring the File menu's own item

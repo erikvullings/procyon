@@ -7873,6 +7873,37 @@ button.fm-activity-count {
   width: auto;
   min-width: 14rem;
 }
+.fm-vocab-map {
+  margin-bottom: 12px;
+}
+.fm-vocab-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 6px 0;
+  padding: 0;
+  list-style: none;
+}
+.fm-vocab-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  border: 0;
+  border-radius: var(--fm-radius);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.fm-vocab-legend-item[aria-pressed="true"] {
+  background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.fm-vocab-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--fm-radius-pill);
+}
 .fm-vocab-layout {
   display: grid;
   grid-template-columns: minmax(18rem, 1fr) minmax(18rem, 1.2fr);

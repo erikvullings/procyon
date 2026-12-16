@@ -107,7 +107,7 @@ pub use converter::{
     BASELINE_CONVERTER_VERSION, BaselineConverter, ConversionContext, ConversionError,
     DocumentConverter, InvalidPdfPageWindow, PdfPageWindow, SourceContent,
 };
-pub use formats::jsonl::JSONL_OVERLONG_LINE_PLACEHOLDER;
+pub use formats::jsonl::{JSONL_EMBEDDING_LAYOUT_VERSION, JSONL_OVERLONG_LINE_PLACEHOLDER};
 pub use formats::pdf::{PdfWindowMergeError, merge_pdf_text_windows};
 pub use jsonl_inspect::{
     INSPECT_MAX_RECORDS, JsonlInspection, JsonlKeyStats, JsonlValueKind, inspect_jsonl_sample,

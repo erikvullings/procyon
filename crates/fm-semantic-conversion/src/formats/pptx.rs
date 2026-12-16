@@ -271,6 +271,7 @@ fn emit_shape(
             },
             boundary: TopLevelBoundary::Slide(slide_number),
             source_offset: None,
+            embedded_section_depth: None,
         })
         .map_err(PackageError::from)?;
     Ok(())

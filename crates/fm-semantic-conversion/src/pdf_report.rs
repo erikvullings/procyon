@@ -147,6 +147,7 @@ impl PdfTextReport {
                 },
                 boundary: TopLevelBoundary::Page(unit.page_number),
                 source_map: SourceMap::default(),
+                embedded_section_depth: None,
                 truncated: false,
             })
             .collect();

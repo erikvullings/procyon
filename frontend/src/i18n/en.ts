@@ -1288,7 +1288,16 @@ export const en = {
     vocabularyNone:
       'No SKOS vocabulary yet. Import one in Settings → Semantic library, attach it to the indexed folder or file, then return here.',
     vocabularyUnlabelled:
-      'This vocabulary has not labelled any indexed text yet. Attach it to the indexed folder or file and wait for indexing to finish.',
+      'The indexed text could not be matched against this vocabulary. Wait for indexing to finish and try again.',
+    vocabularyAnalyzing:
+      'Matching the indexed text against the vocabulary… the first time can take a minute.',
+    vocabularyMapHeading: 'Concept map',
+    vocabularyMapLabel:
+      'Each dot is a passage; nearby dots say similar things. Coloured dots match a concept (colour = main theme), grey dots match none.',
+    vocabularyMapLabelSampled:
+      'A sample of {points} passages: each dot is a passage; nearby dots say similar things. Coloured dots match a concept (colour = main theme), grey dots match none.',
+    vocabularyMapUnmatched: 'No concept',
+    recordFields: 'Record fields',
     vocabularyNoMatches: 'None of the vocabulary concepts matched the indexed text.',
     vocabularySummary: '{matched} of {documents} documents match a concept ({chunks} passages)',
     vocabularyFailed: 'The vocabulary themes could not be computed.',

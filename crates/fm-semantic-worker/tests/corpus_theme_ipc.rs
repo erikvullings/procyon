@@ -129,6 +129,15 @@ impl WorkerCorpusThemeBackend for StubBackend {
             ThemeRequest::Analyze { .. } => {
                 Ok(ThemeResponse::Themes(Box::new(themes_with_points(4_000))))
             }
+            ThemeRequest::LabelConcepts { concepts, .. } => Ok(ThemeResponse::Labelled(
+                fm_semantic_worker::vocabulary_labelling::LabellingOutcome {
+                    generation: 3,
+                    unchanged: false,
+                    chunks: 7,
+                    annotations: concepts.len() as u64,
+                    matched_concepts: 1,
+                },
+            )),
             ThemeRequest::Sources { .. } | ThemeRequest::Concepts { .. } => {
                 Err(CorpusThemeError::ThemesStale)
             }
@@ -156,6 +165,27 @@ async fn corpus_themes_round_trip_typed_results_failures_and_bound_the_map() {
         .await
         .unwrap();
     assert!(matches!(status, ThemeResponse::Status(s) if s.chunk_count == 7));
+
+    let labelled = client
+        .corpus_themes(
+            "label-1",
+            &ThemeRequest::LabelConcepts {
+                scope: scope(),
+                vocabulary_id: "topics".to_owned(),
+                request_digest: "digest".to_owned(),
+                concepts: vec![fm_semantic_worker::vocabulary_labelling::ConceptVector {
+                    uri: "urn:concept:a".to_owned(),
+                    vector: vec![0.5, 0.5],
+                }],
+                config: fm_semantic_worker::vocabulary_labelling::LabellingConfig::default(),
+            },
+        )
+        .await
+        .unwrap();
+    assert!(matches!(
+        labelled,
+        ThemeResponse::Labelled(outcome) if outcome.generation == 3 && outcome.annotations == 1
+    ));
 
     let failure = client
         .corpus_themes(

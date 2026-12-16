@@ -193,23 +193,40 @@ export interface ThemeDocumentShare {
   readonly chunkCount: number;
 }
 
-/** Documents that contribute most to a theme, strongest first, ties by title. */
+/**
+ * Documents that contribute most to a theme, strongest first, ties by title. Windows of one
+ * source (a large JSON Lines file is indexed as many) count as the one document the user sees.
+ */
 export function topDocumentsForTheme(
   mixtures: readonly DocumentThemeMixture[],
   theme: number | null,
   limit: number,
   minShare = 0,
 ): readonly ThemeDocumentShare[] {
-  const rows: ThemeDocumentShare[] = [];
+  const bySource = new Map<
+    string,
+    { title: string; chunks: number; themeChunks: number; present: boolean }
+  >();
   for (const mixture of mixtures) {
+    const entry = bySource.get(mixture.sourceId) ?? {
+      title: mixture.title,
+      chunks: 0,
+      themeChunks: 0,
+      present: false,
+    };
     const slice = mixture.shares.find((share) => (share.theme ?? null) === theme);
-    if (slice !== undefined && slice.share >= minShare) {
-      rows.push({
-        sourceId: mixture.sourceId,
-        title: mixture.title,
-        share: slice.share,
-        chunkCount: slice.chunkCount,
-      });
+    entry.chunks += mixture.chunkCount;
+    if (slice !== undefined) {
+      entry.themeChunks += slice.chunkCount;
+      entry.present = true;
+    }
+    bySource.set(mixture.sourceId, entry);
+  }
+  const rows: ThemeDocumentShare[] = [];
+  for (const [sourceId, entry] of bySource) {
+    const share = entry.chunks === 0 ? 0 : entry.themeChunks / entry.chunks;
+    if (entry.present && share >= minShare) {
+      rows.push({ sourceId, title: entry.title, share, chunkCount: entry.themeChunks });
     }
   }
   rows.sort(

@@ -136,7 +136,8 @@ pub use corpus_themes::{
     ExportCorpusThemesRequestDto, ExportCorpusThemesResponseDto, GetCorpusThemeSourcesRequestDto,
     GetCorpusThemeStatusRequestDto, NoThemeDto, ThemeConceptDto, ThemeExportLabelDto,
     ThemeKeywordDto, ThemeMapPointDto, ThemePassageDto, ThemeShareDto, VocabularyConceptPassageDto,
-    VocabularyConceptThemeDto, VocabularyThemesDto, VocabularyThemesResponseDto,
+    VocabularyConceptThemeDto, VocabularyMapPointDto, VocabularyThemesDto,
+    VocabularyThemesResponseDto,
 };
 pub use diagnostics::{
     ConnectionStateDto, DiagnosticErrorDto, DiagnosticsDto, OperationQueueStatusDto,

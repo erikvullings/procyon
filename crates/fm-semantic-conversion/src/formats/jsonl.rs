@@ -259,6 +259,11 @@ struct Record {
     omitted_blobs: u64,
 }
 
+/// Version of what a JSON Lines record embeds (title and body; channel, date and URL stay display
+/// metadata). It is part of the ingestion signature of every JSONL window, so a change re-embeds
+/// those windows and nothing else.
+pub const JSONL_EMBEDDING_LAYOUT_VERSION: u32 = 2;
+
 impl Record {
     fn into_draft(self, line: u64, byte_offset: u64) -> Option<UnitDraft> {
         let Self {
@@ -280,6 +285,7 @@ impl Record {
             .flatten()
             .collect::<Vec<_>>()
             .join(" \u{b7} ");
+        let embedded_section_depth = Some(usize::from(title.is_some()));
         let section_path = title
             .into_iter()
             .chain((!metadata.is_empty()).then_some(metadata))
@@ -296,6 +302,7 @@ impl Record {
             },
             boundary: TopLevelBoundary::Section(format!("record {line}")),
             source_offset: None,
+            embedded_section_depth,
         })
     }
 }
@@ -1011,6 +1018,43 @@ mod tests {
                 retained: Vec::new()
             }
         );
+    }
+
+    #[test]
+    fn only_the_title_and_body_are_embedded_while_channel_date_and_url_stay_display_metadata() {
+        let outcome = convert_mapped(
+            r#"{"title":"Dam breach","text":"Water rose overnight.","pub_date":1700000000,"channel":{"title":"News24"},"url":"https://example.org/v?x=1"}"#,
+            &video_mapping(),
+        );
+        let chunks = crate::chunk::Chunker::new(crate::chunk::ChunkerOptions::default())
+            .expect("default options")
+            .chunk(&outcome.document);
+        assert_eq!(chunks.len(), 1);
+        assert_eq!(
+            chunks[0].section_path,
+            [
+                "Dam breach",
+                "News24 \u{b7} 2023-11-14",
+                "https://example.org/v?x=1"
+            ]
+        );
+        assert_eq!(
+            chunks[0].embedding_input,
+            "Dam breach\n\nWater rose overnight."
+        );
+    }
+
+    #[test]
+    fn a_record_without_a_title_embeds_only_its_body() {
+        let outcome = convert_mapped(
+            r#"{"text":"Just words.","channel":{"title":"News24"},"url":"https://example.org/v"}"#,
+            &video_mapping(),
+        );
+        let chunks = crate::chunk::Chunker::new(crate::chunk::ChunkerOptions::default())
+            .expect("default options")
+            .chunk(&outcome.document);
+        assert_eq!(chunks[0].embedding_input, "Just words.");
+        assert_eq!(chunks[0].section_path, ["News24", "https://example.org/v"]);
     }
 
     #[test]

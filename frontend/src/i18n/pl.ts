@@ -2606,7 +2606,16 @@ export const pl = {
     vocabularyNone:
       'Brak słownika SKOS. Zaimportuj go w Ustawienia → Biblioteka semantyczna, powiąż z zindeksowanym folderem lub plikiem i wróć tutaj.',
     vocabularyUnlabelled:
-      'Ten słownik nie oznaczył jeszcze żadnego zindeksowanego tekstu. Powiąż go z zindeksowanym folderem lub plikiem i poczekaj na koniec indeksowania.',
+      'Nie udało się dopasować zindeksowanego tekstu do tego słownika. Poczekaj na koniec indeksowania i spróbuj ponownie.',
+    vocabularyAnalyzing:
+      'Dopasowywanie zindeksowanego tekstu do słownika… za pierwszym razem może to potrwać minutę.',
+    vocabularyMapHeading: 'Mapa pojęć',
+    vocabularyMapLabel:
+      'Każdy punkt to fragment; bliskie punkty mówią o podobnych rzeczach. Kolorowe punkty pasują do pojęcia (kolor = główny temat), szare do żadnego.',
+    vocabularyMapLabelSampled:
+      'Próbka {points} fragmentów: każdy punkt to fragment; bliskie punkty mówią o podobnych rzeczach. Kolorowe punkty pasują do pojęcia (kolor = główny temat), szare do żadnego.',
+    vocabularyMapUnmatched: 'Brak pojęcia',
+    recordFields: 'Pola rekordu',
     vocabularyNoMatches: 'Żadne pojęcie słownika nie pasuje do zindeksowanego tekstu.',
     vocabularySummary: '{matched} z {documents} dokumentów pasuje do pojęcia ({chunks} fragmentów)',
     vocabularyFailed: 'Nie udało się obliczyć tematów słownika.',

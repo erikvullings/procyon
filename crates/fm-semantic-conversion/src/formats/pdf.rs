@@ -308,6 +308,7 @@ pub(crate) fn convert(
                     },
                     boundary: TopLevelBoundary::Page(page_number),
                     source_offset: None,
+                    embedded_section_depth: None,
                 })
                 .map_err(PdfError::from)?;
             extracted_any |= pushed;

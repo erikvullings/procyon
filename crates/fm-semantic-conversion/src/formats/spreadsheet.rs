@@ -143,6 +143,7 @@ pub(crate) fn convert(
                         },
                         boundary: TopLevelBoundary::Sheet(name.clone()),
                         source_offset: None,
+                        embedded_section_depth: None,
                     })
                     .map_err(WorkbookError::from)?;
             }

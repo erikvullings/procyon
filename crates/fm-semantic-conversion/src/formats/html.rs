@@ -377,6 +377,7 @@ impl<'w, 'b, 'c, 's> Walker<'w, 'b, 'c, 's> {
             provenance,
             boundary,
             source_offset: None,
+            embedded_section_depth: None,
         })?;
         if let Some(level) = level {
             self.headings.push((level, text));

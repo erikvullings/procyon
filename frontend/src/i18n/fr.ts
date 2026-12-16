@@ -2629,7 +2629,16 @@ export const fr = {
     vocabularyNone:
       'Aucun vocabulaire SKOS pour l’instant. Importez-en un dans Paramètres → Bibliothèque sémantique, associez-le au dossier ou fichier indexé, puis revenez ici.',
     vocabularyUnlabelled:
-      'Ce vocabulaire n’a encore étiqueté aucun texte indexé. Associez-le au dossier ou fichier indexé et attendez la fin de l’indexation.',
+      'Le texte indexé n’a pas pu être comparé à ce vocabulaire. Attendez la fin de l’indexation et réessayez.',
+    vocabularyAnalyzing:
+      'Comparaison du texte indexé avec le vocabulaire… la première fois, cela peut prendre une minute.',
+    vocabularyMapHeading: 'Carte des concepts',
+    vocabularyMapLabel:
+      'Chaque point est un passage ; les points proches disent des choses semblables. Les points colorés correspondent à un concept (couleur = thème principal), les gris à aucun.',
+    vocabularyMapLabelSampled:
+      'Un échantillon de {points} passages : chaque point est un passage ; les points proches disent des choses semblables. Les points colorés correspondent à un concept (couleur = thème principal), les gris à aucun.',
+    vocabularyMapUnmatched: 'Aucun concept',
+    recordFields: "Champs de l'enregistrement",
     vocabularyNoMatches: 'Aucun concept du vocabulaire ne correspond au texte indexé.',
     vocabularySummary:
       '{matched} documents sur {documents} correspondent à un concept ({chunks} passages)',

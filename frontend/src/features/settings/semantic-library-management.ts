@@ -916,12 +916,29 @@ export const SemanticLibraryManagement: FactoryComponent<SemanticLibraryManageme
     refreshInFlight = true;
     const refreshKey = contextKey;
     try {
-      const [nextStatus, nextRoots, nextSetup] = await Promise.all([
+      // Right after a start the host still resolves the default library, which has no roots and
+      // reports no capabilities, until it has restored the remembered model. Capabilities were
+      // read once at load, so they are read again while they say there is nothing to manage.
+      const capabilitiesMissing =
+        capabilities === undefined ||
+        capabilities.operations.length === 0 ||
+        capabilities.authority === 'unavailable';
+      const [nextStatus, nextRoots, nextSetup, nextCapabilities] = await Promise.all([
         attrs.client.getSemanticLibraryStatus(),
         attrs.client.listKnowledgeRoots({ workspaceId: attrs.workspaceId }),
         gemmaActive ? attrs.client.getGemmaLibrarySetup() : Promise.resolve(null),
+        capabilitiesMissing ? attrs.client.getSemanticLibraryCapabilities() : Promise.resolve(null),
       ]);
       if (removed || busy !== undefined || refreshKey !== contextKey) return;
+      if (
+        nextCapabilities !== null &&
+        nextCapabilities.operations.length > 0 &&
+        nextCapabilities.authority !== 'unavailable'
+      ) {
+        // The library has appeared: load everything a first open would have.
+        await load(attrs);
+        return;
+      }
       status = nextStatus;
       indexedRoots = nextRoots;
       if (gemmaActive) {

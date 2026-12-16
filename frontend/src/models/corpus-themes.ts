@@ -22,6 +22,7 @@ export type {
   ThemeShareDto as ThemeShare,
   VocabularyConceptPassageDto as VocabularyConceptPassage,
   VocabularyConceptThemeDto as VocabularyConceptTheme,
+  VocabularyMapPointDto as VocabularyMapPoint,
   VocabularyThemesDto as VocabularyThemes,
   VocabularyThemesResponseDto as VocabularyThemesResponse,
 } from '../api/generated/models';

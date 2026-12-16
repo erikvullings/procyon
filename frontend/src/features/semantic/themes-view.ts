@@ -167,6 +167,17 @@ function documentAsPassage(document: {
   };
 }
 
+/**
+ * What names a passage: a JSON Lines record carries its own title (the first heading), which
+ * tells records apart; every other passage, and a record without a title, is named by its file.
+ */
+function passageTitle(passage: ThemePassage): string {
+  const recordTitle = passage.sectionPath[0];
+  if (recordTitle !== undefined && recordTitle.length > 0 && /"line"\s*:/.test(passage.provenance))
+    return cleanTitle(recordTitle);
+  return passage.title.length > 0 ? cleanTitle(passage.title) : t('themes', 'untitled');
+}
+
 interface PassageAttrs {
   readonly passage: ThemePassage;
   readonly attrs: ThemesViewAttrs;
@@ -194,7 +205,8 @@ const PassageItem: FactoryComponent<PassageAttrs> = () => {
     onupdate: measure,
     view: ({ attrs: { passage, attrs, failed } }) => {
       const location = knowledgeProvenanceLabel(passage.provenance);
-      const title = passage.title.length > 0 ? cleanTitle(passage.title) : t('themes', 'untitled');
+      const fields = retainedFieldsView(passage.provenance);
+      const title = passageTitle(passage);
       const toggleLabel = t('themes', expanded ? 'showLess' : 'showMore');
       return m('.fm-themes-passage-item', [
         m('.fm-themes-passage-head', [
@@ -234,7 +246,6 @@ const PassageItem: FactoryComponent<PassageAttrs> = () => {
               )
             : undefined,
         ]),
-        retainedFieldsView(passage.provenance),
         m('.fm-themes-excerpt', {
           class: expanded ? '' : 'is-clamped',
           oncreate: (vnode: VnodeDOM) => {
@@ -243,6 +254,11 @@ const PassageItem: FactoryComponent<PassageAttrs> = () => {
           // Sanitized by `safeMarkdownHtml` (DOMPurify), like the Markdown file preview.
           innerHTML: safeMarkdownHtml(reflowPassage(decodeEntities(passage.excerpt, true))),
         }),
+        // Fields kept for every record (channel, subscriber count…) are the same across a file,
+        // so they follow the text and stay folded until asked for.
+        fields === undefined
+          ? undefined
+          : m('details.fm-themes-fields', [m('summary', t('themes', 'recordFields')), fields]),
       ]);
     },
   };

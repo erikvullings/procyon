@@ -212,10 +212,10 @@ impl Chunker {
         let mut pending: Vec<&StructuralUnit> = Vec::new();
 
         for unit in document.units() {
-            let (section_path, _) =
-                bounded_section_path(&chunk_section_path(unit), self.options.max_tokens);
+            let (embedded_path, _) =
+                bounded_section_path(&embedded_section_path(unit), self.options.max_tokens);
             let unit_content = chunk_content(&[unit]);
-            let unit_tokens = estimate_tokens(&embedding_input(&section_path, &unit_content));
+            let unit_tokens = estimate_tokens(&embedding_input(&embedded_path, &unit_content));
             if unit_tokens > self.options.max_tokens {
                 let preceding_heading = (pending.len() == 1
                     && pending[0].kind == UnitKind::Heading
@@ -235,8 +235,10 @@ impl Chunker {
                     && chunk_section_path(previous) == chunk_section_path(unit)
             });
             let exceeds_target = !pending.is_empty() && {
-                let (path, _) =
-                    bounded_section_path(&chunk_section_path(pending[0]), self.options.max_tokens);
+                let (path, _) = bounded_section_path(
+                    &embedded_section_path(pending[0]),
+                    self.options.max_tokens,
+                );
                 let mut candidate = pending.clone();
                 candidate.push(unit);
                 let content = chunk_content(&candidate);
@@ -278,12 +280,15 @@ impl Chunker {
         };
         let (section_path, section_path_truncated) =
             bounded_section_path(&chunk_section_path(first), self.options.max_tokens);
+        let (embedded_path, _) =
+            bounded_section_path(&embedded_section_path(first), self.options.max_tokens);
         let chunk = self.build(
             document,
             chunks.len() as u32,
             first.order,
             units.iter().map(|unit| unit.order).collect(),
             section_path,
+            embedded_path,
             section_path_truncated,
             &content,
             provenance,
@@ -306,8 +311,10 @@ impl Chunker {
     ) {
         let (section_path, section_path_truncated) =
             bounded_section_path(&chunk_section_path(unit), self.options.max_tokens);
-        let prefix_tokens = estimate_tokens(&embedding_input(&section_path, ""));
-        let separator_tokens = if section_path.is_empty() {
+        let (embedded_path, _) =
+            bounded_section_path(&embedded_section_path(unit), self.options.max_tokens);
+        let prefix_tokens = estimate_tokens(&embedding_input(&embedded_path, ""));
+        let separator_tokens = if embedded_path.is_empty() {
             0
         } else {
             estimate_tokens("\n\n")
@@ -332,6 +339,7 @@ impl Chunker {
                     |heading| vec![heading.order, unit.order],
                 ),
                 section_path.clone(),
+                embedded_path.clone(),
                 section_path_truncated,
                 &text,
                 first_heading.map_or_else(
@@ -467,13 +475,14 @@ impl Chunker {
         source_order: u32,
         unit_orders: Vec<u32>,
         section_path: Vec<String>,
+        embedded_path: Vec<String>,
         section_path_truncated: bool,
         content: &str,
         provenance: ChunkProvenance,
         part: Option<ChunkPart>,
         is_navigation: bool,
     ) -> Chunk {
-        let embedding_input = embedding_input(&section_path, content);
+        let embedding_input = embedding_input(&embedded_path, content);
         debug_assert!(estimate_tokens(&embedding_input) <= self.options.max_tokens);
         let fingerprint = fingerprint(document.converter(), self.version(), &embedding_input);
         let display_excerpt = excerpt(content, self.options.max_excerpt_chars);
@@ -499,6 +508,16 @@ fn chunk_section_path(unit: &StructuralUnit) -> Vec<String> {
     let mut path = unit.section_path.clone();
     if unit.kind == UnitKind::Heading {
         path.push(unit.text.clone());
+    }
+    path
+}
+
+/// The part of `chunk_section_path` that is embedded with the text: the leading
+/// `embedded_section_depth` elements, or all of it. Display-only metadata stays out.
+fn embedded_section_path(unit: &StructuralUnit) -> Vec<String> {
+    let mut path = chunk_section_path(unit);
+    if let Some(depth) = unit.embedded_section_depth {
+        path.truncate(depth);
     }
     path
 }
@@ -751,6 +770,7 @@ mod tests {
             },
             boundary,
             source_map: SourceMap::default(),
+            embedded_section_depth: None,
             truncated: false,
         }
     }

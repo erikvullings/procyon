@@ -2615,7 +2615,16 @@ export const it = {
     vocabularyNone:
       'Nessun vocabolario SKOS per ora. Importane uno in Impostazioni → Libreria semantica, associalo alla cartella o al file indicizzato e torna qui.',
     vocabularyUnlabelled:
-      'Questo vocabolario non ha ancora etichettato alcun testo indicizzato. Associalo alla cartella o al file indicizzato e attendi la fine dell’indicizzazione.',
+      'Non è stato possibile confrontare il testo indicizzato con questo vocabolario. Attendi la fine dell’indicizzazione e riprova.',
+    vocabularyAnalyzing:
+      'Confronto del testo indicizzato con il vocabolario… la prima volta può richiedere un minuto.',
+    vocabularyMapHeading: 'Mappa dei concetti',
+    vocabularyMapLabel:
+      'Ogni punto è un brano; i punti vicini dicono cose simili. I punti colorati corrispondono a un concetto (colore = tema principale), quelli grigi a nessuno.',
+    vocabularyMapLabelSampled:
+      'Un campione di {points} brani: ogni punto è un brano; i punti vicini dicono cose simili. I punti colorati corrispondono a un concetto (colore = tema principale), quelli grigi a nessuno.',
+    vocabularyMapUnmatched: 'Nessun concetto',
+    recordFields: 'Campi del record',
     vocabularyNoMatches: 'Nessun concetto del vocabolario corrisponde al testo indicizzato.',
     vocabularySummary:
       '{matched} documenti su {documents} corrispondono a un concetto ({chunks} passaggi)',

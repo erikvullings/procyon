@@ -3,6 +3,7 @@
  * Run `pnpm api:generate` (or `pnpm api:check`) to regenerate.
  */
 import type { VocabularyConceptThemeDto } from './vocabularyConceptThemeDto.ts';
+import type { VocabularyMapPointDto } from './vocabularyMapPointDto.ts';
 
 /**
  * Concept-driven themes of a scope.
@@ -27,6 +28,10 @@ export interface VocabularyThemesDto {
      * attach it to the enrolled folder or file and wait for indexing to finish.
      */
   labelled: boolean;
+  /** A 2D map of the matched chunks (thinned) among a grey sample of the others. */
+  mapPoints: VocabularyMapPointDto[];
+  /** Whether the map shows a sample rather than every chunk. */
+  mapSampled: boolean;
   /**
      * Chunks carrying at least one concept of the vocabulary.
      * @minimum 0
