@@ -8,7 +8,6 @@ import {
 import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import { relaunch } from '@tauri-apps/plugin-process';
 import type {
   AcceptSemanticInstallationOfferRequest,
   ActionDescriptor,
@@ -1448,7 +1447,7 @@ export class TauriFileManagerClient implements FileManagerClient {
       }
     });
     await invoke('install_app_update', { onEvent });
-    await relaunch();
+    await invoke('relaunch_app');
   }
 
   listWorkspaces(signal?: AbortSignal): Promise<WorkspaceSummary[]> {
