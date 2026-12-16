@@ -422,7 +422,7 @@ export function createKnowledgeWiring(shellState: ShellState, core: KnowledgeCor
   }
 
   function openSemanticAssistant(): void {
-    if (!capabilities(shellState).semanticAssistantAvailable) return;
+    if (!capabilities(shellState).knowledgeSearchAvailable) return;
     openRagAsk();
   }
 
