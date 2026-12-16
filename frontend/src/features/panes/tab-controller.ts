@@ -231,6 +231,20 @@ export function createTabController(
             this.activateTab(paneId, activateAfter, keepActivePane);
             return;
           }
+          // The backend made the closed tab's pane the active one; when the tab to show was
+          // already chosen (so no activation follows), the pane that keeps the focus is set here.
+          if (keepActivePane !== undefined && next.activePaneId !== keepActivePane) {
+            void dispatchWorkspaceCommand(
+              client,
+              {
+                type: 'setActivePane',
+                workspaceId: next.id,
+                paneId: keepActivePane,
+                expectedRevision: next.revision,
+              },
+              replaceWorkspace,
+            ).catch(() => undefined);
+          }
           void context.state().navigation.load(paneId);
         },
       ).catch(() => undefined);
