@@ -230,6 +230,43 @@ describe('createTabController', () => {
     );
   });
 
+  it('keeps the requested pane active when the backend already restored the tab', async () => {
+    const context = makeContext(projection({ activeTabIdByPane: { 'pane-1': 'tab-3' } }));
+    patchContextState(context, {
+      navigation: { load: vi.fn(), abort: vi.fn() } as unknown as NavigationController,
+    });
+    const client = {
+      dispatchWorkspaceCommand: vi.fn((command) =>
+        Promise.resolve({
+          ...projection({
+            tabOrderByPane: { 'pane-1': ['tab-1', 'tab-2'] },
+            activeTabIdByPane: { 'pane-1': 'tab-1' },
+          }),
+          // The backend hands the focus to the pane of the closed tab.
+          activePaneId: command.type === 'setActivePane' ? command.paneId : 'pane-1',
+        }),
+      ),
+      getWorkspace: vi.fn(),
+    } as unknown as FileManagerClient;
+
+    createTabController(client, context).performCloseTab(
+      'pane-1' as PaneId,
+      'tab-3' as TabId,
+      'tab-1' as TabId,
+      'pane-2' as PaneId,
+    );
+
+    await vi.waitFor(() =>
+      expect(
+        vi
+          .mocked(client.dispatchWorkspaceCommand)
+          .mock.calls.some(
+            ([command]) => command.type === 'setActivePane' && command.paneId === 'pane-2',
+          ),
+      ).toBe(true),
+    );
+  });
+
   it('closeAllTabs closes every tab except the active one', async () => {
     const workspace = projection();
     const context = makeContext(workspace);
