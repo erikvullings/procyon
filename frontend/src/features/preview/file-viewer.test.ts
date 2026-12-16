@@ -223,6 +223,34 @@ describe('FileViewer', () => {
     expect(onSelect).toHaveBeenCalledOnce();
   });
 
+  it('offers the app context menu instead of the browser menu in the lightbox', () => {
+    const onContextMenu = vi.fn();
+    mount(
+      baseAttrs(
+        { status: 'loading', entry: entry() },
+        {
+          onContextMenu,
+          gallery: {
+            index: 0,
+            count: 1,
+            onPrevious: vi.fn(),
+            onNext: vi.fn(),
+            strip: [],
+          },
+        },
+      ),
+    );
+    const event = new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      clientX: 40,
+      clientY: 55,
+    });
+    root.querySelector('.fm-file-viewer-lightbox')?.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(true);
+    expect(onContextMenu).toHaveBeenCalledWith(40, 55);
+  });
+
   it('moves focus into the lightbox and keeps Tab inside it', () => {
     mount(
       baseAttrs(

@@ -3057,7 +3057,8 @@ input[type="text"].fm-shortcuts-help-capture-input {
 
 .fm-context-menu-backdrop {
   position: fixed;
-  z-index: 90;
+  /* Above the lightbox (1000), whose own right-click opens this menu. */
+  z-index: 1100;
   inset: 0;
 }
 

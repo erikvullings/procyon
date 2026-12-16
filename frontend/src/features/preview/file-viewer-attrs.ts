@@ -25,6 +25,7 @@ export type FileViewerAttrsExtras = Pick<
       | 'lightbox'
       | 'onLightbox'
       | 'onNewTab'
+      | 'onContextMenu'
     >
   > & {
     readonly openExternalUrl: (url: string) => void;

@@ -2271,6 +2271,13 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     closeViewer: previewWiring.closeViewer,
     openLightbox: (paneId, entry) => previewWiring.openLightbox(shellState.client, paneId, entry),
     getGallery: previewWiring.galleryOf,
+    openViewerContextMenu: (paneId, entry, x, y) =>
+      shellState.actionCommandController.openContextMenu(
+        previewWiring.contextMenuPaneOf(paneId),
+        [entry],
+        x,
+        y,
+      ),
     openGalleryEntry: (paneId, entry) =>
       previewWiring.openGalleryEntry(shellState.client, paneId, entry),
     stepGallery: (paneId, delta) => previewWiring.stepGallery(shellState.client, paneId, delta),

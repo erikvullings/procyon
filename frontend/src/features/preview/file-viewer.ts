@@ -181,6 +181,8 @@ export interface FileViewerAttrs {
   readonly onClose: () => void;
   /** Opens a new tab beside this one; the header shows it in place of the close button when set. */
   readonly onNewTab?: () => void;
+  /** Opens the app's own context menu for the viewed file at a screen position (lightbox). */
+  readonly onContextMenu?: (x: number, y: number) => void;
 }
 
 /** Renders markdown as sanitized HTML and, whenever a search match is highlighted, wraps it in a
@@ -2069,6 +2071,14 @@ export const FileViewer: FactoryComponent<FileViewerAttrs> = () => {
             ? {}
             : { role: 'dialog', 'aria-modal': 'true', tabindex: '-1' }),
           'aria-label': t('viewer', 'viewing', { name: state.entry.name }),
+          // The browser's own image menu (copy, download, inspect) means nothing for a local
+          // file; the lightbox offers the file's regular commands instead.
+          oncontextmenu: (event: MouseEvent) => {
+            if (attrs.gallery === undefined || attrs.onContextMenu === undefined) return;
+            if (event.target instanceof HTMLInputElement) return;
+            event.preventDefault();
+            attrs.onContextMenu(event.clientX, event.clientY);
+          },
           onkeydown: (event: KeyboardEvent) => {
             if (viewerElement === undefined) return;
             trapTab(event, viewerElement);
