@@ -367,7 +367,9 @@ export function createActionsWiring(shellState: ShellState) {
         },
         source: { kind: 'core' as const },
       },
-      ...(capabilities(shellState).semanticAssistantAvailable
+      // Ask opens the knowledge search, whose search works without a language model; only its
+      // generated answers need one, so the command follows the search, not the model.
+      ...(capabilities(shellState).knowledgeSearchAvailable
         ? [
             {
               id: 'client.semanticAssistant',

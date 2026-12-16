@@ -5535,7 +5535,7 @@ describe('AppShell', () => {
     );
   });
 
-  it('hides semantic chat while semantic components are inactive', async () => {
+  it('offers Ask in the palette without a language model, like semantic search', async () => {
     m.mount(root, {
       view: () => m(AppShell, { runtime: 'mock', client: new MockFileManagerClient() }),
     });
@@ -5550,7 +5550,9 @@ describe('AppShell', () => {
     });
     paletteButton.click();
     await vi.waitFor(() => expect(root.querySelector('.fm-command-palette')).not.toBeNull());
-    expect(root.querySelector('.fm-command-palette')?.textContent ?? '').not.toContain(
+    // Search does not need a model, so the command that opens it does not either; only the
+    // generated answers do.
+    expect(root.querySelector('.fm-command-palette')?.textContent ?? '').toContain(
       'Ask your files',
     );
   });

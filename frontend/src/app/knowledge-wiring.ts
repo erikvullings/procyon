@@ -16,6 +16,7 @@ import type {
   ThemePassage,
   WorkspaceProjection,
 } from '../models';
+import { recheckUntilAvailable } from './availability-retry';
 import { capabilities, setCapability } from './capabilities';
 import { ui } from './panels';
 import { tabKey } from './shell-helpers';
@@ -356,7 +357,8 @@ export function createKnowledgeWiring(shellState: ShellState, core: KnowledgeCor
     void refreshKnowledgeSearchAvailability();
   }
 
-  async function refreshKnowledgeSearchAvailability(): Promise<void> {
+  async function refreshKnowledgeSearchAvailability(): Promise<boolean> {
+    let available = false;
     try {
       const capabilities = await shellState.client.getKnowledgeCapabilities();
       setCapability(
@@ -364,6 +366,7 @@ export function createKnowledgeWiring(shellState: ShellState, core: KnowledgeCor
         'knowledgeSearchAvailable',
         capabilities.fullText || capabilities.semantic,
       );
+      available = capabilities.fullText || capabilities.semantic;
       setCapability(shellState, 'themesAvailable', capabilities.semantic);
       setCapability(
         shellState,
@@ -378,33 +381,48 @@ export function createKnowledgeWiring(shellState: ShellState, core: KnowledgeCor
       setCapability(shellState, 'knowledgeSearchChecked', true);
       m.redraw();
     }
+    return available;
   }
 
   async function refreshSemanticAssistantAvailability(
     currentComponents?: SemanticComponentStatus,
-  ): Promise<void> {
+  ): Promise<boolean> {
+    let available = false;
     try {
       const [components, library, profiles] = await Promise.all([
         currentComponents ?? shellState.client.getSemanticComponentStatus(),
         shellState.client.getSemanticLibraryStatus(),
         shellState.client.listLlmProfiles(),
       ]);
-      setCapability(
-        shellState,
-        'semanticAssistantAvailable',
+      available =
         components.lifecycle.state === 'installedEnabled' &&
-          components.activeModel != null &&
-          library.available &&
-          profiles.length > 0,
-      );
+        components.activeModel != null &&
+        library.available &&
+        profiles.length > 0;
+      setCapability(shellState, 'semanticAssistantAvailable', available);
     } catch {
       setCapability(shellState, 'semanticAssistantAvailable', false);
     }
     m.redraw();
+    return available;
+  }
+
+  /**
+   * The first check at startup runs before the semantic worker, its model and the library are
+   * ready, so it can answer "not available" for something that is only starting. Re-checks, for a
+   * minute or so, whatever is still unavailable.
+   */
+  function refreshAvailabilityAtStartup(): void {
+    void refreshSemanticAssistantAvailability().then((available) => {
+      if (!available) recheckUntilAvailable(() => refreshSemanticAssistantAvailability());
+    });
+    void refreshKnowledgeSearchAvailability().then((available) => {
+      if (!available) recheckUntilAvailable(() => refreshKnowledgeSearchAvailability());
+    });
   }
 
   function openSemanticAssistant(): void {
-    if (!capabilities(shellState).semanticAssistantAvailable) return;
+    if (!capabilities(shellState).knowledgeSearchAvailable) return;
     openRagAsk();
   }
 
@@ -417,6 +435,7 @@ export function createKnowledgeWiring(shellState: ShellState, core: KnowledgeCor
     openKnowledgeSource,
     openPhoto,
     refreshKnowledgeSearchAvailability,
+    refreshAvailabilityAtStartup,
     refreshThemesForWorkspaceChange,
     refreshSemanticAssistantAvailability,
     openSemanticAssistant,

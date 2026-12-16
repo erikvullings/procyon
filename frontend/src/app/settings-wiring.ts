@@ -12,8 +12,8 @@ import type { ShellState } from './shell-state';
 export interface SettingsCore {
   readonly refreshSemanticAssistantAvailability: (
     currentComponents?: SemanticComponentStatus,
-  ) => Promise<void>;
-  readonly refreshKnowledgeSearchAvailability: () => Promise<void>;
+  ) => Promise<boolean>;
+  readonly refreshKnowledgeSearchAvailability: () => Promise<boolean>;
   /** Re-reads the LLM roles, so an image model named here enables the image pane (0325). */
   readonly refreshImageRoleAvailability: () => Promise<void>;
 }
