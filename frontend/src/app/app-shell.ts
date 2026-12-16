@@ -2648,8 +2648,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     oninit: ({ attrs }) => {
       document.addEventListener('pointerdown', closeActivityOnOutsidePointer);
       shellState.client = attrs.client;
-      void knowledgeWiring.refreshSemanticAssistantAvailability();
-      void knowledgeWiring.refreshKnowledgeSearchAvailability();
+      knowledgeWiring.refreshAvailabilityAtStartup();
       // The image pane is offered only where an image model is assigned (0325), so the roles are read
       // alongside the other features whose availability the shell advertises.
       void imageWiring.refreshRoles(shellState.client);
