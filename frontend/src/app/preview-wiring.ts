@@ -341,6 +341,14 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
       : { viewer, source: listing.tab, sourcePaneId: listing.paneId };
   }
 
+  /**
+   * The pane whose folder the lightbox pages through. Its commands (copy, copy path, …) run
+   * against that folder's listing, so the context menu opens there, not on the viewer tab.
+   */
+  function contextMenuPaneOf(paneId: PaneId): PaneId {
+    return galleryListing(paneId)?.sourcePaneId ?? paneId;
+  }
+
   function warmNeighbours(paneId: PaneId): void {
     const position = galleryOf(paneId);
     if (position?.next !== undefined) imagePreloader.preload(position.next);
@@ -738,6 +746,7 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     openViewerInPane,
     closeViewer,
     galleryOf,
+    contextMenuPaneOf,
     stepGallery,
     openGalleryEntry,
     openLightbox,

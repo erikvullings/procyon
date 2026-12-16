@@ -405,6 +405,8 @@ export interface PaneContentContext {
   openLightbox?(paneId: PaneId, entry: EntrySummary): void;
   /** Position of the pane's open media viewer among its folder's media (lightbox, task 0311). */
   getGallery(paneId: PaneId): GalleryPosition | undefined;
+  /** Opens the file context menu for the entry the lightbox shows. */
+  openViewerContextMenu?(paneId: PaneId, entry: EntrySummary, x: number, y: number): void;
   stepGallery(paneId: PaneId, delta: -1 | 1): boolean;
   /** Jumps the lightbox to a specific item (thumbnail strip). */
   openGalleryEntry(paneId: PaneId, entry: EntrySummary): void;
@@ -1611,6 +1613,8 @@ export function createPaneContentBuilder(
                           fileViewerAttrs(viewer.state, viewer.controller, {
                             openExternalUrl: (url) => void client.openExternalUrl(url),
                             onNewTab: () => context.openNewTab?.(paneId),
+                            onContextMenu: (x, y) =>
+                              context.openViewerContextMenu?.(paneId, viewer.state.entry, x, y),
                             mapClient: client,
                             photoClient: client,
                             onOpenPhoto: (location) => context.openPhoto(paneId, location),
