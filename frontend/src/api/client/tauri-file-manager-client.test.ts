@@ -7,7 +7,6 @@ const setBackgroundColor = vi.fn();
 const setTheme = vi.fn();
 const openUrl = vi.fn();
 const getVersion = vi.fn();
-const relaunch = vi.fn();
 
 class MockChannel<T> {
   constructor(public onmessage: (message: T) => void) {}
@@ -32,9 +31,6 @@ vi.mock('@tauri-apps/api/webview', () => ({
 }));
 vi.mock('@tauri-apps/plugin-opener', () => ({
   openUrl: (...args: unknown[]) => openUrl(...args),
-}));
-vi.mock('@tauri-apps/plugin-process', () => ({
-  relaunch: (...args: unknown[]) => relaunch(...args),
 }));
 
 const { TauriFileManagerClient } = await import('./tauri-file-manager-client');
@@ -86,7 +82,6 @@ afterEach(() => {
   onDragDropEvent.mockReset();
   openUrl.mockReset();
   getVersion.mockReset();
-  relaunch.mockReset();
 });
 
 describe('TauriFileManagerClient', () => {
@@ -213,6 +208,7 @@ describe('TauriFileManagerClient', () => {
           body: 'Update notes',
         });
       }
+      if (command === 'relaunch_app') return Promise.resolve();
       if (command === 'install_app_update') {
         const send = args?.onEvent?.onmessage;
         send?.({ event: 'Started', data: { contentLength: 100 } });
@@ -222,7 +218,6 @@ describe('TauriFileManagerClient', () => {
       }
       return Promise.reject(new Error(`unexpected command: ${command}`));
     });
-    relaunch.mockResolvedValue(undefined);
     const progress = vi.fn();
     const client = new TauriFileManagerClient();
 
@@ -240,7 +235,7 @@ describe('TauriFileManagerClient', () => {
       { event: 'progress', chunkLength: 40 },
       { event: 'finished' },
     ]);
-    expect(relaunch).toHaveBeenCalledOnce();
+    expect(invoke).toHaveBeenLastCalledWith('relaunch_app');
   });
 
   it('removes application data through the desktop host', async () => {

@@ -2410,15 +2410,23 @@ pub(crate) async fn open_startup_windows<R: Runtime>(app: &AppHandle<R>) -> taur
 #[tauri::command]
 pub(crate) async fn open_workspace_window(
     app: AppHandle,
-    state: State<'_, AppState>,
     source_workspace_id: Option<Uuid>,
 ) -> Result<(), String> {
-    let forked = state
+    open_forked_window(&app, source_workspace_id).await
+}
+
+/// Forks a private workspace from `source_workspace_id` and shows it in a new window.
+pub(crate) async fn open_forked_window<R: Runtime>(
+    app: &AppHandle<R>,
+    source_workspace_id: Option<Uuid>,
+) -> Result<(), String> {
+    let forked = app
+        .state::<AppState>()
         .service
         .fork_workspace(source_workspace_id)
         .await
         .map_err(|error| error.to_string())?;
-    build_workspace_window(&app, forked.id).map_err(|error| error.to_string())?;
+    build_workspace_window(app, forked.id).map_err(|error| error.to_string())?;
     Ok(())
 }
 

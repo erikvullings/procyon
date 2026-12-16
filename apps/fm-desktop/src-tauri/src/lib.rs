@@ -507,6 +507,23 @@ pub fn run() {
         // windows) - any currently open window satisfies "the app came back to the foreground",
         // so this just focuses the first one Tauri hands back.
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+            // macOS: a second launch from another desktop (Space) must not pull the user back to
+            // the Space of the running instance, which is what focusing its window does. A new
+            // window opens on the desktop the user is looking at.
+            #[cfg(target_os = "macos")]
+            {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Err(error) = commands::open_forked_window(&app, None).await {
+                        tracing::warn!(%error, "could not open a window for the second launch");
+                        if let Some(window) = app.webview_windows().values().next() {
+                            let _ = window.unminimize();
+                            let _ = window.set_focus();
+                        }
+                    }
+                });
+            }
+            #[cfg(not(target_os = "macos"))]
             if let Some(window) = app.webview_windows().values().next() {
                 let _ = window.unminimize();
                 let _ = window.set_focus();
@@ -646,6 +663,7 @@ pub fn run() {
             commands::get_runtime_capabilities,
             app_update::check_app_update,
             app_update::install_app_update,
+            app_update::relaunch_app,
             app_update::get_app_update_channel_version,
             app_data_removal::remove_application_data,
             commands::get_semantic_component_capabilities,
@@ -1259,6 +1277,7 @@ mod tests {
                 commands::get_runtime_capabilities,
                 app_update::check_app_update,
                 app_update::install_app_update,
+                app_update::relaunch_app,
                 app_update::get_app_update_channel_version,
                 app_data_removal::remove_application_data,
                 commands::get_semantic_component_capabilities,

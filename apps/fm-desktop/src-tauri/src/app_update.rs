@@ -187,3 +187,42 @@ mod tests {
         assert!(use_beta_channel(true, "0.7.0"));
     }
 }
+
+/// Restarts the app after an installed update.
+///
+/// The process plugin's `relaunch()` starts the new binary directly while this process is still
+/// alive, so macOS shows a second Dock icon for the new process and leaves the first one behind
+/// with no windows. On macOS this therefore waits for this process to end and then starts the
+/// bundle through LaunchServices (`open`), like a launch from Finder; elsewhere it restarts
+/// in place.
+#[tauri::command]
+pub(crate) fn relaunch_app<R: Runtime>(app: AppHandle<R>) -> Result<(), CommandFailure> {
+    #[cfg(target_os = "macos")]
+    {
+        let bundle = std::env::current_exe()
+            .map_err(CommandFailure::platform)?
+            .ancestors()
+            .nth(3)
+            .filter(|path| path.extension().is_some_and(|extension| extension == "app"))
+            .map(std::path::Path::to_path_buf);
+        if let Some(bundle) = bundle {
+            std::process::Command::new("/bin/sh")
+                .arg("-c")
+                // Arguments, not interpolation: the bundle path never passes through the shell.
+                .arg(
+                    "while kill -0 \"$1\" 2>/dev/null; do sleep 0.2; done; exec /usr/bin/open \"$2\"",
+                )
+                .arg("relaunch")
+                .arg(std::process::id().to_string())
+                .arg(bundle)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .spawn()
+                .map_err(CommandFailure::platform)?;
+            app.exit(0);
+            return Ok(());
+        }
+    }
+    app.restart()
+}
