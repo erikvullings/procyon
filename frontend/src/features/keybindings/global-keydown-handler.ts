@@ -162,7 +162,8 @@ export interface GlobalKeydownContext {
     initialPage?: number,
   ): void;
   /** Shift+F3: opens the entry in the gallery lightbox (task 0311). */
-  openLightbox(paneId: PaneId, entry: EntrySummary): void;
+  /** `sourcePaneId`: the pane whose folder supplies the media when there is no `entry`. */
+  openLightbox(paneId: PaneId, entry?: EntrySummary, sourcePaneId?: PaneId): void;
   openEditor(paneId: PaneId, entry: EntrySummary): void;
   /** Recursively sums a directory's total size and fills in its Size cell once known (task 0071's
    * Total Commander-style folder-size key, Ctrl+.). */
@@ -2027,7 +2028,12 @@ const ACTION_KEYDOWN_ROUTES = [
       if (state.dispatchedAction !== 'core.lightbox') return false;
       event.preventDefault();
       const target = resolveViewTarget(context);
-      if (target !== undefined) context.openLightbox(target.paneId, target.entry);
+      const active = context.activeDirectory();
+      // Like F3, the lightbox opens in the other pane; with no media entry under the cursor it
+      // starts at the first media file of the folder being browsed.
+      const otherPaneId = context.state().workspace?.paneOrder.find((id) => id !== active?.paneId);
+      const paneId = target?.paneId ?? otherPaneId ?? active?.paneId;
+      if (paneId !== undefined) context.openLightbox(paneId, target?.entry, active?.paneId);
       return;
     },
   },

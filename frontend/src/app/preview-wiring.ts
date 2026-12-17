@@ -360,13 +360,32 @@ export function createPreviewWiring(shellState: ShellState, core: PreviewCore) {
     openViewerInPane(client, paneId, target, undefined, undefined, undefined, undefined, true);
   }
 
-  /** Shift+F3: opens the entry in the gallery lightbox (images and videos; others as plain viewer). */
-  function openLightbox(client: FileManagerClient, paneId: PaneId, entry: EntrySummary): void {
-    if (!isGalleryEntry(entry)) {
-      openViewer(client, paneId, entry);
+  /**
+   * Shift+F3: opens the gallery lightbox on `entry` when it is an image or video. Without one
+   * (cursor on a folder or `..`) or on another kind of file, it starts at the folder's first
+   * media file, so the lightbox pages through the whole folder; with no media at all a file
+   * opens as the plain viewer.
+   */
+  function openLightbox(
+    client: FileManagerClient,
+    paneId: PaneId,
+    entry?: EntrySummary,
+    sourcePaneId: PaneId = paneId,
+  ): void {
+    if (entry !== undefined && isGalleryEntry(entry)) {
+      openViewerInPane(client, paneId, entry, undefined, undefined, undefined, undefined, true);
       return;
     }
-    openViewerInPane(client, paneId, entry, undefined, undefined, undefined, undefined, true);
+    // The viewer may open in the other pane; the media come from the folder being browsed.
+    const pane = ui(shellState).workspace?.panesById[sourcePaneId];
+    const tab = pane?.tabsById[pane.activeTabId];
+    const first =
+      tab === undefined ? undefined : core.visibleEntries(sourcePaneId, tab).find(isGalleryEntry);
+    if (first !== undefined) {
+      openViewerInPane(client, paneId, first, undefined, undefined, undefined, undefined, true);
+      return;
+    }
+    if (entry !== undefined) openViewer(client, paneId, entry);
   }
 
   /** Flips the pane's media viewer to the previous (-1) or next (1) item; false at either end. */
