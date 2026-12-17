@@ -990,6 +990,25 @@ export function createPaneContentBuilder(
         const archiveRoot = archiveRootForEntry(entry);
         if (archiveRoot !== undefined)
           return context.state().navigation.navigate(paneId, archiveRoot);
+        if (entry.kind === 'symlink') {
+          // A link to a folder is browsed in place, like typing its path; anything else (a file
+          // link, or one that cannot be resolved) keeps the default open.
+          const openByDefault = () =>
+            context.invokeActionById(
+              'core.open',
+              { uri: entry.location.uri },
+              { paneId, selectedEntryIds: [entry.id], cursorEntryId: entry.id },
+            );
+          return client
+            .resolveLinkTarget(entry.location)
+            .then(
+              (resolved) =>
+                resolved.kind === 'directory'
+                  ? context.state().navigation.navigate(paneId, entry.location)
+                  : openByDefault(),
+              openByDefault,
+            );
+        }
         return context.invokeActionById(
           'core.open',
           { uri: entry.location.uri },
