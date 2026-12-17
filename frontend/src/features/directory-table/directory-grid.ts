@@ -1,4 +1,5 @@
 import m, { type FactoryComponent, type VnodeDOM } from 'mithril';
+import { linkIcon } from '../../components/tabler-icons';
 import { t } from '../../i18n';
 import type { EntryId, EntrySummary, LoadingState } from '../../models';
 import type { DropEventState, DropModifiers } from '../drag-drop/drag-drop';
@@ -353,6 +354,13 @@ export const DirectoryGrid: FactoryComponent<DirectoryGridAttrs> = () => {
                 alt: '',
                 'aria-hidden': 'true',
               }),
+        entry.kind === 'symlink'
+          ? m(
+              'span.fm-grid-link-badge',
+              { title: t('table', 'linkEntry'), 'aria-label': t('table', 'linkEntry') },
+              linkIcon({ size: 14 }),
+            )
+          : undefined,
         photo === undefined
           ? m('span.fm-grid-tile-name', [
               entry.name,

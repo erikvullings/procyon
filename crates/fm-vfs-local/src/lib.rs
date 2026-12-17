@@ -36,8 +36,8 @@ use std::{
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use fm_domain::{
-    EntryId, EntryKind, EntryMetadata, EntrySummary, Location, OwnershipInfo, PermissionsInfo,
-    ProviderId,
+    EntryId, EntryKind, EntryMetadata, EntrySummary, FOLDER_LINK_ICON_KEY, Location, OwnershipInfo,
+    PermissionsInfo, ProviderId,
 };
 use fm_vfs::{
     AttributeChange, AttributeSnapshot, AttributeSupport, CopyCommitOptions, DirectoryPage,
@@ -1244,12 +1244,19 @@ fn summarize_entry_sync(
         created_at: metadata.created().ok().map(DateTime::<Utc>::from),
         read_only: is_read_only(&metadata),
         mime_type: None,
-        icon_key: None,
+        icon_key: folder_link_icon_key(kind, &entry.path()),
         metadata_revision: 0,
         git_status: None,
         availability: availability::availability_of(&entry.path(), &metadata),
         cloud_provider: availability::cloud_provider_of(&entry.path(), &metadata),
     })
+}
+
+/// Marks a symlink whose target is a folder, so listings can draw it as a folder with a link
+/// badge. Costs one `stat` per link; a dangling or unreadable link is left as a plain link.
+fn folder_link_icon_key(kind: EntryKind, path: &Path) -> Option<String> {
+    (kind == EntryKind::Symlink && std::fs::metadata(path).is_ok_and(|target| target.is_dir()))
+        .then(|| FOLDER_LINK_ICON_KEY.to_owned())
 }
 
 async fn summarize_path(path: &Path, location: &Location) -> Result<EntrySummary, VfsError> {
@@ -1284,7 +1291,7 @@ async fn summarize_path(path: &Path, location: &Location) -> Result<EntrySummary
         created_at: metadata.created().ok().map(DateTime::<Utc>::from),
         read_only: is_read_only(&metadata),
         mime_type: None,
-        icon_key: None,
+        icon_key: folder_link_icon_key(kind, path),
         metadata_revision: 0,
         git_status: None,
         availability: availability::availability_of(path, &metadata),

@@ -2,7 +2,7 @@
 
 use std::fs;
 
-use fm_domain::{EntryKind, Location, ProviderId};
+use fm_domain::{EntryKind, FOLDER_LINK_ICON_KEY, Location, ProviderId};
 use fm_vfs::{
     CopyCommitOptions, EntryRef, FileSystemProvider, ListOptions, ProviderCapabilities,
     ProviderChange, ProviderRegistry, RemoveOptions, TransferEndpoint, VfsError, WriteOptions,
@@ -723,6 +723,41 @@ async fn symbolic_links_are_flagged_and_never_followed() {
 
     assert_eq!(link.kind, EntryKind::Symlink);
     assert_eq!(link.size, None);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn only_a_link_to_a_folder_is_marked_as_a_folder_link() {
+    use std::os::unix::fs::symlink;
+
+    let root = tempdir().expect("temporary directory");
+    fs::create_dir(root.path().join("folder")).expect("create folder");
+    fs::write(root.path().join("file.txt"), b"x").expect("create file");
+    symlink(root.path().join("folder"), root.path().join("to-folder")).expect("folder link");
+    symlink(root.path().join("file.txt"), root.path().join("to-file")).expect("file link");
+    symlink(root.path().join("missing"), root.path().join("dangling")).expect("dangling link");
+    let location = Location::from_native_path(root.path()).expect("local location");
+
+    let page = LocalFileSystemProvider::new()
+        .list(&location, ListOptions::default(), CancellationToken::new())
+        .await
+        .expect("list directory");
+    let icon_key = |name: &str| {
+        let entry = page
+            .entries
+            .iter()
+            .find(|entry| entry.name == name)
+            .expect(name);
+        (entry.kind, entry.icon_key.clone())
+    };
+
+    assert_eq!(
+        icon_key("to-folder"),
+        (EntryKind::Symlink, Some(FOLDER_LINK_ICON_KEY.to_owned()))
+    );
+    assert_eq!(icon_key("to-file"), (EntryKind::Symlink, None));
+    assert_eq!(icon_key("dangling"), (EntryKind::Symlink, None));
+    assert_eq!(icon_key("folder"), (EntryKind::Directory, None));
 }
 
 #[cfg(unix)]

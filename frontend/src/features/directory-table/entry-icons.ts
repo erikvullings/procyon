@@ -99,15 +99,16 @@ export function hasSpecificEntryIcon(
   entry: EntrySummary,
   registry: EntryIconRegistry = entryIconRegistry,
 ): boolean {
+  const kind = iconKind(entry);
   const defaultKindRenderer =
-    entry.kind === 'directory' ? folderIcon : entry.kind === 'symlink' ? symlinkIcon : fileIcon;
-  if ((registry.kindIcons.get(entry.kind) ?? fileIcon) !== defaultKindRenderer) return true;
-  if (entry.kind === 'directory') {
+    kind === 'directory' ? folderIcon : kind === 'symlink' ? symlinkIcon : fileIcon;
+  if ((registry.kindIcons.get(kind) ?? fileIcon) !== defaultKindRenderer) return true;
+  if (kind === 'directory') {
     if (registry.folderNameIcons.has(entry.name)) return true;
     const lowerName = entry.name.toLowerCase();
     return lowerName !== entry.name && registry.folderNameIcons.has(lowerName);
   }
-  if (entry.kind !== 'file') return false;
+  if (kind !== 'file') return false;
   if (registry.fileNameIcons.has(entry.name)) return true;
   const lowerName = entry.name.toLowerCase();
   if (lowerName !== entry.name && registry.fileNameIcons.has(lowerName)) return true;
@@ -138,19 +139,33 @@ export function restoreDefaultIconTheme(registry: EntryIconRegistry = entryIconR
   }
 }
 
+/** The `iconKey` the backend gives a symlink whose target is a folder (`FOLDER_LINK_ICON_KEY`). */
+export const FOLDER_LINK_ICON_KEY = 'folder-link';
+
+/** Whether `entry` is a link to a folder: drawn like a folder (the link badge is kept). */
+export function isFolderLink(entry: EntrySummary): boolean {
+  return entry.kind === 'symlink' && entry.iconKey === FOLDER_LINK_ICON_KEY;
+}
+
+/** The kind that decides an entry's icon: a folder link looks like the folder it points at. */
+function iconKind(entry: EntrySummary): EntryKind {
+  return isFolderLink(entry) ? 'directory' : entry.kind;
+}
+
 /** Resolves the icon renderer for `entry` against `registry` (defaults to the shared singleton). */
 export function resolveEntryIcon(
   entry: EntrySummary,
   registry: EntryIconRegistry = entryIconRegistry,
 ): EntryIconRenderer {
-  if (entry.kind !== 'file') {
-    if (entry.kind === 'directory') {
+  const kind = iconKind(entry);
+  if (kind !== 'file') {
+    if (kind === 'directory') {
       const byFolderName = registry.folderNameIcons.get(entry.name);
       if (byFolderName !== undefined) return byFolderName;
       const byFolderNameLower = registry.folderNameIcons.get(entry.name.toLowerCase());
       if (byFolderNameLower !== undefined) return byFolderNameLower;
     }
-    return registry.kindIcons.get(entry.kind) ?? fileIcon;
+    return registry.kindIcons.get(kind) ?? fileIcon;
   }
   const byFileName = registry.fileNameIcons.get(entry.name);
   if (byFileName !== undefined) {
@@ -179,7 +194,7 @@ export function resolveEntryIcon(
 export function entryIcon(entry: EntrySummary, attrs?: IconAttrs): m.Children {
   const renderer = resolveEntryIcon(entry);
   return renderer(
-    entry.kind === 'directory' && renderer === folderIcon
+    iconKind(entry) === 'directory' && renderer === folderIcon
       ? {
           ...attrs,
           className: [attrs?.className, 'fm-default-folder-icon'].filter(Boolean).join(' '),

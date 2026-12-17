@@ -56,6 +56,15 @@
   user-select: none;
 }
 
+.fm-grid-link-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  display: inline-flex;
+  color: var(--fm-text-muted);
+  opacity: 0.72;
+}
+
 .fm-grid-tile.fm-drop-target {
   outline: 2px solid var(--fm-selection);
   outline-offset: -2px;
