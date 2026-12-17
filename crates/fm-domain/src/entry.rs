@@ -9,6 +9,10 @@ use serde::{Deserialize, Serialize};
 use crate::ids::EntryId;
 use crate::location::Location;
 
+/// The [`EntrySummary::icon_key`] of a symlink whose target is a folder: listings draw it as a
+/// folder with a link badge, while its [`EntryKind`] stays `Symlink`.
+pub const FOLDER_LINK_ICON_KEY: &str = "folder-link";
+
 /// The kind of a directory entry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum EntryKind {

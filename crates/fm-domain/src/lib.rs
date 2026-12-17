@@ -20,7 +20,8 @@ pub use action::{
 };
 pub use entry::{
     ArchiveInfo, CloudProvider, EntryAvailability, EntryKind, EntryMetadata, EntrySummary,
-    GitFileStatus, GitLogEntry, ImageDimensions, MediaMetadata, OwnershipInfo, PermissionsInfo,
+    FOLDER_LINK_ICON_KEY, GitFileStatus, GitLogEntry, ImageDimensions, MediaMetadata,
+    OwnershipInfo, PermissionsInfo,
 };
 pub use ids::{
     ActionId, EntryId, IdParseError, OperationId, PaneId, PluginId, ProviderId, TabId, WorkspaceId,

@@ -3,13 +3,13 @@ import type { WorkspaceClient } from '../../api/client/workspace-client.ts';
 import type { EntrySummary } from '../../models';
 import { WeightedLru } from '../../utilities/weighted-lru';
 import { isParentEntry } from '../panes/parent-entry';
-import { hasSpecificEntryIcon } from './entry-icons';
+import { hasSpecificEntryIcon, isFolderLink } from './entry-icons';
 
 type IconClient = Pick<WorkspaceClient, 'getFileIcon'>;
 
 function cacheKey(entry: EntrySummary): string | undefined {
   if (isParentEntry(entry.id)) return undefined;
-  if (entry.kind === 'directory') return 'directory';
+  if (entry.kind === 'directory' || isFolderLink(entry)) return 'directory';
   return `file:${(entry.extension ?? '').toLocaleLowerCase()}`;
 }
 

@@ -6344,6 +6344,46 @@ describe('AppShell', () => {
     expect(invokeAction).not.toHaveBeenCalled();
   });
 
+  it.each(['directory', 'file'] as const)(
+    'double-clicking a symlink to a %s navigates into folders and opens files',
+    async (targetKind) => {
+      const client = new MockFileManagerClient();
+      const resolve = client.resolveLinkTarget.bind(client);
+      vi.spyOn(client, 'resolveLinkTarget').mockImplementation(async (location, signal) => ({
+        ...(await resolve(location, signal)),
+        kind: targetKind,
+      }));
+      const navigatePane = vi.spyOn(client, 'navigatePane');
+      const invokeAction = vi.spyOn(client, 'invokeAction');
+      m.mount(root, { view: () => m(AppShell, { runtime: 'mock', client }) });
+
+      await vi.waitFor(() => expect(directoryRowNamed(root, 'documents-link')).not.toBeUndefined());
+      navigatePane.mockClear();
+      directoryRowNamed(root, 'documents-link')?.dispatchEvent(
+        new MouseEvent('dblclick', { bubbles: true }),
+      );
+
+      if (targetKind === 'directory') {
+        await vi.waitFor(() =>
+          expect(navigatePane).toHaveBeenCalledWith(
+            expect.objectContaining({
+              location: { providerId: 'file', uri: 'mock:///documents-link' },
+            }),
+            expect.anything(),
+          ),
+        );
+        expect(invokeAction).not.toHaveBeenCalled();
+      } else {
+        await vi.waitFor(() =>
+          expect(invokeAction).toHaveBeenCalledWith(
+            expect.objectContaining({ actionId: 'core.open' }),
+          ),
+        );
+        expect(navigatePane).not.toHaveBeenCalled();
+      }
+    },
+  );
+
   it('loads discovered volumes on startup and shows them in the favourites dropdown (task 0144)', async () => {
     const client = new MockFileManagerClient();
     const location = { providerId: 'file', uri: 'mock:///' } as const;

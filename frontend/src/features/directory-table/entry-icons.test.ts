@@ -7,6 +7,7 @@ import {
   entryIcon,
   entryIconRegistry,
   hasSpecificEntryIcon,
+  isFolderLink,
   resolveEntryIcon,
 } from './entry-icons';
 
@@ -30,6 +31,14 @@ describe('resolveEntryIcon', () => {
     expect(resolveEntryIcon(entry({ kind: 'directory', extension: 'zip' }), registry)).toBe(
       folderIcon,
     );
+  });
+
+  it('draws a link to a folder with the folder icon, and other links with the link icon', () => {
+    const folderLink = entry({ kind: 'symlink', name: 'tmp', iconKey: 'folder-link' });
+    expect(resolveEntryIcon(folderLink, registry)).toBe(folderIcon);
+    expect(isFolderLink(folderLink)).toBe(true);
+    expect(isFolderLink(entry({ kind: 'symlink' }))).toBe(false);
+    expect(isFolderLink(entry({ kind: 'file', iconKey: 'folder-link' }))).toBe(false);
   });
 
   it('resolves symlinks to the symlink icon', () => {
