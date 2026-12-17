@@ -289,17 +289,28 @@ impl DirectoryService {
         state.snapshot = Some(snapshot.clone());
         let watch_cancellation = state.watch_cancellation.clone();
         drop(panes);
-        tracing::debug!(
-            target: "fm_perf",
-            op = "list",
-            first_page,
-            from_cache,
-            total_entries = full_entries.len(),
-            page_entries = snapshot.entries.len(),
-            enumerate_sort_ms = enumerate_elapsed.as_secs_f64() * 1000.0,
-            total_ms = list_started.elapsed().as_secs_f64() * 1000.0,
-            "directory listing served"
-        );
+        // A slow listing is logged at warn so the log alone says whether the time went into
+        // enumerating the folder (provider, git status, sort) or somewhere past this service.
+        macro_rules! listing_served {
+            ($level:ident) => {
+                tracing::$level!(
+                    target: "fm_perf",
+                    op = "list",
+                    first_page,
+                    from_cache,
+                    total_entries = full_entries.len(),
+                    page_entries = snapshot.entries.len(),
+                    enumerate_sort_ms = enumerate_elapsed.as_secs_f64() * 1000.0,
+                    total_ms = list_started.elapsed().as_secs_f64() * 1000.0,
+                    "directory listing served"
+                )
+            };
+        }
+        if list_started.elapsed() >= SLOW_LISTING {
+            listing_served!(warn);
+        } else {
+            listing_served!(debug);
+        }
 
         if first_page && provider.change_tracking() != ChangeTracking::Unsupported {
             // Spawned rather than awaited inline: acquiring/registering a
@@ -856,6 +867,9 @@ struct PaneWatch {
     events: EventBus,
     git_status: Arc<GitStatusService>,
 }
+
+/// A listing that takes at least this long is logged at warn level.
+const SLOW_LISTING: Duration = Duration::from_millis(500);
 
 /// How many times a failed watch-triggered relist is retried before waiting for the next event.
 const RELIST_RETRY_ATTEMPTS: u32 = 6;
