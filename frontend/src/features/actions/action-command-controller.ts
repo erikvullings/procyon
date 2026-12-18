@@ -158,7 +158,7 @@ export interface ActionCommandControllerContext {
   /** Sums a folder's size recursively and shows it in the folder's Size cell. */
   calculateFolderSize(paneId: PaneId, entry: EntrySummary): void;
   /** Opens the entry in the gallery lightbox (Shift+F3). */
-  openLightbox(paneId: PaneId, entry: EntrySummary): void;
+  openLightbox(paneId: PaneId, entry?: EntrySummary): void;
   /** Starts the pane's F2 rename flow (inline, or multi-rename for several entries). */
   requestRename?(paneId: PaneId, entryIds: readonly EntryId[]): void;
   /** Opens the pane's breadcrumb path editor. */
@@ -667,7 +667,8 @@ export function createActionCommandController(
       const entry =
         selectedEntries[0] ??
         directory?.entries.find((candidate) => candidate.id === contextParam.cursorEntryId);
-      if (paneId !== undefined && entry?.kind === 'file') context.openLightbox(paneId, entry);
+      if (paneId !== undefined)
+        context.openLightbox(paneId, entry?.kind === 'file' ? entry : undefined);
       return;
     }
     const cursorEntry =
@@ -829,7 +830,7 @@ export function createActionCommandController(
     }
     if (action.id === 'core.lightbox') {
       const entry = menu.entries[0];
-      if (entry?.kind === 'file') context.openLightbox(menu.paneId, entry);
+      context.openLightbox(menu.paneId, entry?.kind === 'file' ? entry : undefined);
       return;
     }
     // The menu's own entries, not an id lookup: the synthetic ".." entry isn't in the listing.

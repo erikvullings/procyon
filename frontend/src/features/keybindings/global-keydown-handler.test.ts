@@ -1699,7 +1699,38 @@ describe('createGlobalKeydownHandler - task 0128 shortcuts', () => {
     });
     const event = keydown('F3', { shiftKey: true });
     expect(dispatchGlobalKeydown(context, event)).toBe('core.lightbox');
-    expect(openLightbox).toHaveBeenCalledWith(PANE_B, image);
+    expect(openLightbox).toHaveBeenCalledWith(PANE_B, image, PANE_A);
+  });
+
+  it('Shift+F3 with no file under the cursor opens the lightbox on the browsed folder', () => {
+    const openLightbox = vi.fn();
+    const folder: EntrySummary = {
+      id: 'dir-1' as never,
+      location: { providerId: 'local', uri: 'file:///a/b/sub' },
+      name: 'sub',
+      kind: 'directory',
+      hidden: false,
+      readOnly: false,
+      metadataRevision: 0,
+    };
+    const lightbox: ActionDescriptor = {
+      id: 'core.lightbox',
+      title: 'Lightbox',
+      defaultShortcuts: [{ key: 'F3', shift: true }],
+      category: 'test',
+      contextRequirements: {},
+      source: { kind: 'core' },
+    };
+    const context = makeContext({
+      registeredActions: [...ACTIONS, lightbox],
+      actionsWithFavourites: () => [...ACTIONS, lightbox],
+      getViewer: () => undefined,
+      openLightbox,
+      selections: new Map([['pane-a:tab', { selectedEntryIds: [], cursorEntryId: folder.id }]]),
+      directories: new Map([['pane-a:tab', { entries: [folder] } as unknown as PaneDirectoryView]]),
+    });
+    expect(dispatchGlobalKeydown(context, keydown('F3', { shiftKey: true }))).toBe('core.lightbox');
+    expect(openLightbox).toHaveBeenCalledWith(PANE_B, undefined, PANE_A);
   });
 
   it('a plain viewer (F3) ignores J/K and Escape paging', () => {

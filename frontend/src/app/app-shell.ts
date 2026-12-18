@@ -1632,7 +1632,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       shellState.actionCommandController.invokeActionById(actionId, parameters, context),
     openViewer: (paneId, entry, initialSearch, openMetadata) =>
       previewWiring.openViewer(shellState.client, paneId, entry, initialSearch, openMetadata),
-    openLightbox: (paneId, entry) => previewWiring.openLightbox(shellState.client, paneId, entry),
+    openLightbox: (paneId, entry, sourcePaneId) =>
+      previewWiring.openLightbox(shellState.client, paneId, entry, sourcePaneId),
     openEditor: (paneId, entry) => previewWiring.openEditor(shellState.client, paneId, entry),
     uninstallApplication: (paneId, entry) => uninstallApplication(shellState.client, paneId, entry),
     calculateFolderSize: (paneId, entry) => calculateFolderSize(shellState.client, paneId, entry),
