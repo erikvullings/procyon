@@ -2430,6 +2430,44 @@ pub(crate) async fn open_forked_window<R: Runtime>(
     Ok(())
 }
 
+/// Whether the app has a visible workspace window on the Space the user is looking at.
+#[cfg(target_os = "macos")]
+pub(crate) fn has_workspace_window_on_active_space<R: Runtime>(app: &AppHandle<R>) -> bool {
+    app.webview_windows().into_iter().any(|(label, window)| {
+        crate::window_session::is_workspace_window(&label)
+            && window.is_visible().unwrap_or(false)
+            && window
+                .ns_window()
+                .ok()
+                .and_then(std::ptr::NonNull::new)
+                .is_some_and(fm_platform_macos::spaces::window_is_on_active_space)
+    })
+}
+
+/// Warm start on another desktop: macOS reactivated the running app (Dock icon, Spotlight, `open
+/// -a`) but none of its windows is on the Space the user is looking at - which happens when the
+/// system setting "When switching to an application, switch to a Space with open windows for the
+/// application" is off. Opens a window right here, forked from the most recently opened window's
+/// workspace (or the default shape when none is tracked). Returns `true` when a window was opened.
+///
+/// A window is never *moved* between Spaces and the Space of an existing window is never
+/// changed: macOS offers no public API for either (see task 0143), so this only adds a window
+/// where the user is.
+#[cfg(target_os = "macos")]
+pub(crate) async fn open_window_on_active_space_if_none<R: Runtime>(app: &AppHandle<R>) -> bool {
+    if has_workspace_window_on_active_space(app) {
+        return false;
+    }
+    let source = app.state::<crate::window_session::WindowSession>().latest();
+    match open_forked_window(app, source).await {
+        Ok(()) => true,
+        Err(error) => {
+            tracing::warn!(%error, "could not open a window on the active desktop");
+            false
+        }
+    }
+}
+
 /// Label prefix of F3 viewer windows (`viewer-<uuid>`).
 pub(crate) const VIEWER_WINDOW_PREFIX: &str = "viewer-";
 /// Largest accepted viewer request payload, far above any real entry summary.

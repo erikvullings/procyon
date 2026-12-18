@@ -1088,17 +1088,28 @@ pub fn run() {
             // quitting (see `commands::open_startup_windows`'s doc comment for why this matters:
             // without this handler the app silently failed to reopen at all). `has_visible_windows
             // == true` needs no action - the system already brings existing windows forward.
+            //
+            // With visible windows the system normally brings them forward - unless they are all
+            // on another Space and the user's Mission Control setting keeps them there; then
+            // none is on the active Space and a window is opened here instead.
             #[cfg(target_os = "macos")]
             if let tauri::RunEvent::Reopen {
                 has_visible_windows,
                 ..
             } = event
-                && !has_visible_windows
             {
-                let app_handle = app_handle.clone();
-                tauri::async_runtime::spawn(async move {
-                    let _ = commands::open_startup_windows(&app_handle).await;
-                });
+                let on_active_space =
+                    has_visible_windows && commands::has_workspace_window_on_active_space(app_handle);
+                if !on_active_space {
+                    let app_handle = app_handle.clone();
+                    tauri::async_runtime::spawn(async move {
+                        if has_visible_windows {
+                            commands::open_window_on_active_space_if_none(&app_handle).await;
+                        } else {
+                            let _ = commands::open_startup_windows(&app_handle).await;
+                        }
+                    });
+                }
             }
         });
 }

@@ -41,6 +41,7 @@ pub(crate) mod clipboard;
 mod clipboard_staging;
 pub(crate) mod dock;
 pub mod search;
+pub mod spaces;
 pub(crate) mod uninstall;
 
 use std::cell::RefCell;

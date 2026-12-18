@@ -70,6 +70,12 @@ impl WindowSession {
             .unwrap_or_default()
     }
 
+    /// The workspace of the most recently opened window still open, if any: the shape a window
+    /// opened later (a warm start on another desktop) should be forked from.
+    pub(crate) fn latest(&self) -> Option<Uuid> {
+        self.lock().last().map(|(_, id)| *id)
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, Entries> {
         self.entries
             .lock()
@@ -109,6 +115,18 @@ mod tests {
 
         let second = WindowSession::at(Some(path));
         assert_eq!(second.take_saved(), vec![a, b]);
+    }
+
+    #[test]
+    fn latest_is_the_newest_open_window_workspace() {
+        let session = WindowSession::at(None);
+        assert_eq!(session.latest(), None);
+        let (a, b) = (Uuid::new_v4(), Uuid::new_v4());
+        session.record("main", a);
+        session.record("w2", b);
+        assert_eq!(session.latest(), Some(b));
+        session.forget("w2");
+        assert_eq!(session.latest(), Some(a));
     }
 
     #[test]
