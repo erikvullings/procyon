@@ -8,6 +8,7 @@ import { emptySelection, reduceSelection } from '../features/selection/selection
 import { t } from '../i18n';
 import type { DirectoryDelta, Location, PaneId, WorkspaceProjection } from '../models';
 import { applyAppPatches, cacheContentMatchesPatch } from '../state';
+import { isFailureAcknowledged } from './acknowledged-failures';
 import type { createOperationsWiring } from './operations-wiring';
 import { setOverlay } from './overlays';
 import { environment, panels, setEnvironment, setPanel, ui } from './panels';
@@ -98,6 +99,12 @@ export function createBackendEventContext(deps: BackendEventContextDeps): Backen
         ) {
           setOverlay(shellState, 'activity', false);
         }
+      } else if (
+        progress.stage === 'failed' &&
+        isFailureAcknowledged(localStorage, progress.jobId, progress.errors)
+      ) {
+        // Already seen: Semantic settings still lists it, the activity list stays quiet.
+        shellState.semanticJobs.delete(progress.jobId);
       } else {
         shellState.semanticJobs.set(progress.jobId, progress);
         void learnSemanticRootNames(shellState, progress.jobId);
