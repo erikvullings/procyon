@@ -72,6 +72,7 @@ impl WindowSession {
 
     /// The workspace of the most recently opened window still open, if any: the shape a window
     /// opened later (a warm start on another desktop) should be forked from.
+    #[cfg(target_os = "macos")]
     pub(crate) fn latest(&self) -> Option<Uuid> {
         self.lock().last().map(|(_, id)| *id)
     }
@@ -117,6 +118,7 @@ mod tests {
         assert_eq!(second.take_saved(), vec![a, b]);
     }
 
+    #[cfg(target_os = "macos")]
     #[test]
     fn latest_is_the_newest_open_window_workspace() {
         let session = WindowSession::at(None);
