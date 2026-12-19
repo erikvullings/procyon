@@ -743,3 +743,45 @@ this block.
 - [x] 0460 Label indexed text with the concepts of a SKOS vocabulary *(backend, semantic, high — needs 0456, 0459; 0456 assumed a labelling phase that did not exist)*
 - [x] 0461 Do not block the main thread on the first semantic status read *(desktop, medium)*
 - [x] 0462 Concept map and readable theme passages *(semantic/frontend, medium)*
+
+## 2026-12 Review: agent harness, JSONL/SKOS analysis, architecture
+
+From the 2026-12-19 review; the harness comparison with MiniMax Code and gptme is in
+`docs/evaluations/fm-agent-harness-comparison-2026-12-19.md`. Numbers 0463–0490.
+
+Agent harness (`fm-agent`, `fm-llm`, `agent_host`):
+
+- [ ] 0463 Typed model replies: native tool calls never pass through text *(agent, llm, high — prose `TOOL` lines run on native endpoints today; reasoning replay; dropped calls get results)*
+- [ ] 0464 Retries, backoff and stream recovery for model calls *(llm, agent, high — `Retry-After`, 429/5xx, broken streams, cut-off replies)*
+- [ ] 0465 Cache-stable prompt prefix *(agent, llm, high — request-ranked skills in the system prompt; front-dropping inside turns)*
+- [ ] 0466 Anthropic Messages, OpenAI Responses and Gemini wire protocols *(llm, settings, medium — needs 0463)*
+- [ ] 0467 Compaction inside a turn instead of dropping tool results *(agent, medium — needs 0465)*
+- [ ] 0468 Start tools while the reply is still streaming *(agent, medium — needs 0463)*
+- [ ] 0469 Programmatic tool calling for read-only tools *(agent, low — needs 0411, 0476)*
+- [ ] 0470 Progressive MCP tool disclosure and protocol version negotiation *(agent, mcp, medium)*
+- [ ] 0471 Decide "keep going" from structure, not phrases *(agent, low — needs 0463)*
+- [ ] 0472 Missing agent tools: web search, patch, ask the person, image results *(agent, frontend, medium)*
+- [ ] 0473 One TurnHost for chat, terminal and headless *(agent, medium)*
+- [ ] 0474 Measured comparison with MiniMax Code and gptme *(agent, cli, docs, medium — needs 0411)*
+- [ ] 0475 fm-agent public API hygiene *(agent, low)*
+- [ ] 0476 OS sandbox for agent commands *(agent, desktop, medium)*
+
+JSONL feeds and SKOS analysis:
+
+- [ ] 0477 JSONL record fields as typed facets *(semantic, high — date, source, reach as filters; needs 0455, 0457)*
+- [ ] 0478 Better concept matching: several vectors, examples and coded terms *(semantic, high — needs 0460)*
+- [ ] 0479 Promotes, reports or refutes: verify concept hits with a model *(semantic, agent, frontend, high — needs 0478)*
+- [ ] 0480 Analyst feedback, calibration and per-concept precision *(semantic, frontend, high — needs 0460)*
+- [ ] 0481 Analysis views: timeline, sources, reach and co-occurrence *(frontend, semantic, medium — needs 0477)*
+- [ ] 0482 Message-level results with "why it matched" *(frontend, semantic, medium — needs 0478)*
+- [ ] 0483 Import standard SKOS files and lift the vocabulary size limit *(semantic, frontend, medium)*
+- [ ] 0484 Case file and reproducible export of findings *(frontend, semantic, medium — needs 0477, 0480)*
+- [ ] 0485 Label in the background, incrementally, with progress *(semantic, frontend, medium — needs 0460)*
+- [ ] 0486 Discovered themes suggest new concepts *(semantic, frontend, low — needs 0460)*
+
+General architecture:
+
+- [ ] 0487 Split the largest backend modules *(backend, semantic, medium — needs 0288)*
+- [ ] 0488 One command table for HTTP routes and Tauri commands *(backend, desktop, medium)*
+- [ ] 0489 Typed protobuf messages and streamed responses for theme IPC *(semantic, medium)*
+- [ ] 0490 Load only the active locale *(frontend, low)*
