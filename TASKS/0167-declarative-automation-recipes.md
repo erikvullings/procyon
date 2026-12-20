@@ -40,3 +40,4 @@ orchestrate existing capabilities without becoming an unrestricted scripting esc
 
 - 2026-08-28: Created from the product feature review. Safety and inspectability are intentional
   constraints; this is not a general shell macro facility.
+- 2026-12-20 claude: triggers (watched folders, schedules, mounted volumes) that run recipes automatically are split out as 0533.

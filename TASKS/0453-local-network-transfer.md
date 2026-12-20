@@ -32,3 +32,4 @@ stick.
 
 ## Agent Notes
 - Security review before release: pairing, replay, path traversal on receive, size limits.
+- 2026-12-20 claude: sharing with devices that don't run Procyon (QR code, browser receiver) and share links are in 0539.
