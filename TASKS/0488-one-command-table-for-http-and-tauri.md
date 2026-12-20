@@ -1,6 +1,6 @@
 # 0488 One command table for HTTP routes and Tauri commands
 
-Status: open
+Status: in-progress
 Priority: medium
 Subsystem: backend, desktop, transport
 Depends on: none
@@ -49,3 +49,22 @@ edits that mostly forward DTOs to `FileManagerService`.
 - 2026-12-19 claude: drafted from the general architecture review. Pairs with 0419.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: **partial.** Done:
+  - `command_parity.rs` (step 4): three tests read `frontend/openapi/openapi.json` and the
+    `generate_handler![…]` lists in `lib.rs`. Every operation needs a Tauri command (snake_case of
+    its `operationId`, or an entry in `RENAMED`), every command needs an operation; the exceptions
+    are the reasoned lists `HTTP_ONLY` (14: browser transfer, pairing, health, tiles, media),
+    `DESKTOP_ONLY` (62: windows, terminals, native menu/clipboard/drag, updater, plugin panels,
+    terminal assistant) and a stale-entry check. Some `DESKTOP_ONLY` entries are real parity gaps
+    with no REST route (`cancel_rag`, the `*_semantic_*` OCR/Gemma controls, `draft_note`).
+  - `command_table.rs` (steps 2-3): `service_command!` with four forms (`async`/`sync` x
+    `result`/`plain`). 130 plain forwarding commands (a call to the service method of the same
+    name, `.await` and error mapping only) were converted mechanically; `commands.rs` went from
+    5.6k to 4.65k lines. `cargo nextest run -p fm-desktop` 122/122, clippy clean, generated client
+    unchanged.
+  - **Not done:** about 190 commands remain hand-written. Classification: (1) forwarding with a
+    different error mapper (`semantic_*_error`, `ApplicationError` plus timing), id conversions
+    (`OperationId::from`), or borrowed arguments: convertible with more macro forms; (2) special by
+    nature (terminals, windows, pickers, channels, native menu, clipboard, updater, plugin panels,
+    the `DESKTOP_ONLY` list). The macro does not yet generate the `generate_handler!` list (still
+    hand-listed twice in `lib.rs`; the parity test now guards it). Axum handlers stay hand-written.

@@ -7,6 +7,9 @@
 mod app_data_removal;
 mod app_update;
 mod command_failure;
+#[cfg(test)]
+mod command_parity;
+mod command_table;
 mod commands;
 #[cfg(windows)]
 mod crash_log;
