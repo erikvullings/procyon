@@ -601,6 +601,26 @@ impl Sessions {
         });
     }
 
+    /// Replaces the turns after the one at index `after`, of `expected_len` in all, with `tail`
+    /// (making room inside a turn, task 0467). Nothing happens when the conversation changed.
+    pub(super) fn replace_tail(
+        &self,
+        id: &str,
+        after: usize,
+        expected_len: usize,
+        tail: Vec<Message>,
+    ) -> bool {
+        let mut replaced = false;
+        self.with(id, |session| {
+            if session.turns.len() == expected_len && after < expected_len {
+                session.turns.truncate(after + 1);
+                session.turns.extend(tail.into_iter().map(Turn::Agent));
+                replaced = true;
+            }
+        });
+        replaced
+    }
+
     /// Replaces the conversation with `summary` (`/compact`); what waited for the person is
     /// dropped with it.
     pub(super) fn replace_with_summary(&self, id: &str, summary: &str) {

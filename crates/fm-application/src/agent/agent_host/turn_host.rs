@@ -5,8 +5,8 @@
 
 use async_trait::async_trait;
 use fm_agent::{
-    Message, ModelReply, Reasoning, ReplySink, TokenUsage, ToolCallRecord, ToolCalling, ToolSpec,
-    TurnHost,
+    CompactReason, Compacted, Message, ModelReply, Reasoning, ReplySink, TokenUsage,
+    ToolCallRecord, ToolCalling, ToolSpec, TurnHost,
 };
 use fm_llm::{LlmChatGeneration, LlmImageAttachment, ReplyFormat, ThinkingRequest};
 use fm_transport_dto::ChatFailureDto;
@@ -34,6 +34,21 @@ pub(crate) trait ConversationStore: Send {
     fn push_note(&mut self, text: &str);
     /// Whether the person stopped the request.
     fn is_cancelled(&self) -> bool;
+    /// The whole conversation, not bounded for the prompt (task 0467).
+    fn raw(&self) -> Vec<Message> {
+        self.messages()
+    }
+    /// How many bytes of conversation the model's window allows (task 0467).
+    fn budget(&self) -> usize {
+        usize::MAX
+    }
+    /// Replaces everything after the message at index `after` of [`raw`](Self::raw), which had
+    /// `expected_len` messages, with `tail`. `false` when the store cannot, or the conversation
+    /// changed meanwhile.
+    fn replace_tail(&mut self, after: usize, expected_len: usize, tail: Vec<Message>) -> bool {
+        let _ = (after, expected_len, tail);
+        false
+    }
     /// Messages the person sent while the turn ran (task 0355); chat has none.
     fn take_steering(&mut self) -> Vec<String> {
         Vec::new()
@@ -62,6 +77,9 @@ pub(crate) struct AgentTurnHost<'a, G, S> {
     cancellation: CancellationToken,
     /// What the last call used, until the loop takes it (task 0398).
     usage: Option<TokenUsage>,
+    /// Whether making room failed this turn; it is not tried again, and the prompt is bounded
+    /// the way it was before (task 0467).
+    compaction_failed: bool,
 }
 
 impl<'a, G, S> AgentTurnHost<'a, G, S> {
@@ -78,6 +96,7 @@ impl<'a, G, S> AgentTurnHost<'a, G, S> {
             settings,
             cancellation,
             usage: None,
+            compaction_failed: false,
         }
     }
 
@@ -148,6 +167,44 @@ impl<G: ChatGenerator, S: ConversationStore> TurnHost for AgentTurnHost<'_, G, S
         let (reply, usage) = outcome.map_err(chat_failure)?;
         self.usage = usage;
         Ok(reply)
+    }
+
+    async fn compact(
+        &mut self,
+        reason: CompactReason,
+    ) -> Result<Option<Compacted>, ChatFailureDto> {
+        if self.compaction_failed {
+            return Ok(None);
+        }
+        let raw = self.store.raw();
+        let budget = self.store.budget();
+        let due = matches!(reason, CompactReason::Window { .. });
+        if !due && !fm_agent::needs_compaction(&raw, budget) {
+            return Ok(None);
+        }
+        let model = super::ModelSideCalls::new(self.generator, self.cancellation.clone()).await;
+        let shrink = match fm_agent::shrink_turn(&raw, budget, due, &model).await {
+            Ok(Some(shrink)) => shrink,
+            Ok(None) => return Ok(None),
+            Err(error) => {
+                tracing::warn!(error = %error.0, "the turn could not be made smaller");
+                self.compaction_failed = true;
+                return Ok(None);
+            }
+        };
+        let Some(pin) = raw
+            .iter()
+            .rposition(|message| matches!(message, Message::User(_)))
+        else {
+            return Ok(None);
+        };
+        if !self.store.replace_tail(pin, raw.len(), shrink.tail) {
+            return Ok(None);
+        }
+        Ok(Some(Compacted {
+            before: fm_agent::estimate_tokens(&fm_agent::render_text(&raw)),
+            after: fm_agent::estimate_tokens(&fm_agent::render_text(&self.store.raw())),
+        }))
     }
 
     fn calling(&self) -> ToolCalling {
@@ -221,17 +278,28 @@ mod tests {
         }
     }
 
-    struct Store;
+    struct Store(Vec<Message>);
 
     impl ConversationStore for Store {
         fn messages(&self) -> Vec<Message> {
-            vec![Message::User("hi".to_owned())]
+            self.0.clone()
         }
         fn push_assistant(&mut self, _: &str, _: &[ToolCallRecord], _: Option<Reasoning>) {}
         fn push_result(&mut self, _: &ToolCallRecord, _: &str) {}
         fn push_note(&mut self, _: &str) {}
         fn is_cancelled(&self) -> bool {
             false
+        }
+        fn budget(&self) -> usize {
+            20_000
+        }
+        fn replace_tail(&mut self, after: usize, expected_len: usize, tail: Vec<Message>) -> bool {
+            if self.0.len() != expected_len {
+                return false;
+            }
+            self.0.truncate(after + 1);
+            self.0.extend(tail);
+            true
         }
     }
 
@@ -254,7 +322,7 @@ mod tests {
     async fn a_retry_of_the_model_call_reaches_the_sink_in_order() {
         let mut host = AgentTurnHost::new(
             &Flaky,
-            Store,
+            Store(vec![Message::User("hi".to_owned())]),
             TurnSettings {
                 system_prompt: "Answer.".to_owned(),
                 tools: (ToolCalling::Text, Vec::new()),
@@ -270,5 +338,94 @@ mod tests {
             log.0,
             ["delta Half an", "retry 2 restart=true", "delta All good."]
         );
+    }
+
+    /// A model that writes a summary, or fails when asked to.
+    struct Summariser {
+        works: bool,
+    }
+
+    #[async_trait]
+    impl ChatGenerator for Summariser {
+        async fn accepts_images(&self, _: LlmRole) -> Result<bool, LlmProfileError> {
+            Ok(false)
+        }
+        async fn generate_for_role(
+            &self,
+            _: LlmRole,
+            _: LlmChatGeneration,
+            _: &CancellationToken,
+            _: &mut (dyn for<'a> FnMut(&'a str) + Send),
+        ) -> Result<String, LlmProfileError> {
+            if self.works {
+                Ok("Commands run: read_file x8.".to_owned())
+            } else {
+                Err(LlmProfileError::Transport)
+            }
+        }
+    }
+
+    fn long_work() -> Vec<Message> {
+        let mut messages = vec![Message::User("Read everything.".to_owned())];
+        for n in 0..8 {
+            let call = ToolCallRecord {
+                id: format!("c{n}"),
+                name: "read_file".into(),
+                arguments: serde_json::json!({"path": format!("f{n}")}),
+            };
+            messages.push(Message::Assistant {
+                text: format!("reading {n}"),
+                calls: vec![call.clone()],
+                reasoning: None,
+            });
+            messages.push(Message::result(&call, format!("{n}{}", "x".repeat(3000))));
+        }
+        messages
+    }
+
+    fn host_over<'a>(
+        generator: &'a Summariser,
+        messages: Vec<Message>,
+    ) -> AgentTurnHost<'a, Summariser, Store> {
+        AgentTurnHost::new(
+            generator,
+            Store(messages),
+            TurnSettings {
+                system_prompt: String::new(),
+                tools: (ToolCalling::Text, Vec::new()),
+                thinking: ThinkingRequest::Background,
+                images: Vec::new(),
+            },
+            CancellationToken::new(),
+        )
+    }
+
+    #[tokio::test]
+    async fn the_host_makes_room_with_the_side_model_and_reports_it() {
+        let generator = Summariser { works: true };
+        let mut host = host_over(&generator, long_work());
+        let done = host.compact(CompactReason::Size).await.unwrap().unwrap();
+        assert!(done.after < done.before);
+        let kept = host.store.raw();
+        assert_eq!(kept[0], Message::User("Read everything.".to_owned()));
+        assert!(matches!(&kept[1], Message::Note(note) if note.contains("read_file x8")));
+        assert_eq!(kept.len(), 1 + 1 + 4);
+    }
+
+    #[tokio::test]
+    async fn a_failing_side_model_leaves_the_conversation_and_is_not_asked_again() {
+        let generator = Summariser { works: false };
+        let mut host = host_over(&generator, long_work());
+        assert_eq!(host.compact(CompactReason::Size).await.unwrap(), None);
+        assert_eq!(host.store.raw().len(), long_work().len());
+        assert!(host.compaction_failed);
+        assert_eq!(host.compact(CompactReason::Size).await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn a_short_conversation_needs_no_room() {
+        let generator = Summariser { works: true };
+        let mut host = host_over(&generator, vec![Message::User("hi".to_owned())]);
+        assert_eq!(host.compact(CompactReason::Size).await.unwrap(), None);
     }
 }

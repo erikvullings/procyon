@@ -144,6 +144,10 @@ impl<'t, I: From<fm_agent::NoteProposal> + Send + 'static> AgentSession<'t, I> {
                     TurnEvent::Usage(report) => tally.add(&report),
                     // Counted for the tool line kept with the reply (task 0412).
                     TurnEvent::Call(report) => calls.add(&report),
+                    TurnEvent::Compacted { before, after } => log.record(
+                        sink,
+                        &format!("Made room: about {before} tokens became about {after}"),
+                    ),
                     // Streamed text is provisional; the whole reply replaces it when it is done.
                     TurnEvent::Retrying {
                         attempt,

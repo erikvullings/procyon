@@ -372,6 +372,27 @@ impl ConversationStore for ChatStore {
     fn is_cancelled(&self) -> bool {
         self.cancellation.is_cancelled()
     }
+
+    fn raw(&self) -> Vec<Message> {
+        let mut all = Vec::with_capacity(self.exchanges.len() + 1);
+        all.push(Message::User(self.conversation.clone()));
+        all.extend(self.exchanges.iter().cloned());
+        all
+    }
+
+    fn budget(&self) -> usize {
+        self.conversation.len() + MAX_EXCHANGE_BYTES
+    }
+
+    fn replace_tail(&mut self, after: usize, expected_len: usize, tail: Vec<Message>) -> bool {
+        // The question is the only message the chat sends as the person's; the exchanges follow.
+        if after != 0 || expected_len != self.exchanges.len() + 1 {
+            return false;
+        }
+        self.exchanges = tail;
+        self.sent.reset();
+        true
+    }
 }
 
 #[cfg(test)]

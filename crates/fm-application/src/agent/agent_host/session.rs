@@ -418,6 +418,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             // An approved plan ends plan mode: the rest of the turn asks, as in the default mode.
             after_plan_mode: Some(fm_agent::PermissionMode::Ask),
             max_steps: self.max_steps.unwrap_or(TurnOptions::default().max_steps),
+            context_window: generator.context_window(LlmRole::Chat).await.map(u64::from),
             ..TurnOptions::default()
         };
         let end = run_turn(host, &self.registry, &ctx, &options, on_event).await;

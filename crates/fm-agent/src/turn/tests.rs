@@ -12,6 +12,19 @@ use crate::{FileChange, Footprint, Message, SkillCatalogue, ToolEffect, Typed, T
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Failure;
 
+/// A side model that summarises everything the same way.
+struct TurnSummary;
+
+#[async_trait::async_trait]
+impl crate::SideModel for TurnSummary {
+    fn input_bytes(&self) -> usize {
+        64 * 1024
+    }
+    async fn complete(&self, _: &str, _: &str) -> Result<String, crate::SideModelError> {
+        Ok("Commands run: shout, many times.".to_owned())
+    }
+}
+
 /// A model that replies from a script; it can also answer as if the endpoint called tools
 /// natively (the host writes native calls back as `TOOL {"name":..,"arguments":..}` lines).
 struct ScriptedModel {
@@ -23,6 +36,11 @@ struct ScriptedModel {
     messages: Vec<Message>,
     /// The conversation as each model call saw it (task 0465).
     seen: Vec<Vec<Message>>,
+    /// When set, the host reports the size of its conversation as the call's input tokens and
+    /// makes room with [`crate::shrink_turn`] within this many bytes (task 0467).
+    room: Option<usize>,
+    /// How many calls had been made at each compaction.
+    compacted_at: Vec<usize>,
     cancelled: bool,
     /// Messages the person sends, each once this many replies were generated.
     steering: Vec<(usize, String)>,
@@ -48,6 +66,8 @@ impl ScriptedModel {
             log: Vec::new(),
             messages: Vec::new(),
             seen: Vec::new(),
+            room: None,
+            compacted_at: Vec::new(),
             cancelled: false,
             steering: Vec::new(),
             generated: 0,
@@ -111,6 +131,13 @@ impl TurnHost for ScriptedModel {
         }
         let reply = self.replies.pop_front().ok_or(Failure)?;
         self.seen.push(self.messages.clone());
+        if self.room.is_some() {
+            self.usage.push_back(crate::TokenUsage {
+                input: crate::render_text(&self.messages).len() as u64 / 4,
+                output: 10,
+                cached: 0,
+            });
+        }
         self.generated += 1;
         for notice in self.notices.drain(..) {
             sink.retrying(notice);
@@ -119,6 +146,29 @@ impl TurnHost for ScriptedModel {
             sink.delta(std::str::from_utf8(piece).unwrap_or(""));
         }
         Ok(reply)
+    }
+
+    async fn compact(&mut self, _: CompactReason) -> Result<Option<Compacted>, Failure> {
+        let Some(room) = self.room else {
+            return Ok(None);
+        };
+        let before = crate::render_text(&self.messages).len() as u64 / 4;
+        let Some(shrink) = crate::shrink_turn(&self.messages, room, false, &TurnSummary)
+            .await
+            .map_err(|_| Failure)?
+        else {
+            return Ok(None);
+        };
+        let pin = self
+            .messages
+            .iter()
+            .rposition(|message| matches!(message, Message::User(_)))
+            .ok_or(Failure)?;
+        self.messages.truncate(pin + 1);
+        self.messages.extend(shrink.tail);
+        self.compacted_at.push(self.seen.len());
+        let after = crate::render_text(&self.messages).len() as u64 / 4;
+        Ok(Some(Compacted { before, after }))
     }
 
     fn take_usage(&mut self) -> Option<crate::TokenUsage> {
@@ -301,6 +351,7 @@ async fn turn_with(host: &mut ScriptedModel, harness: &Harness, options: &TurnOp
             | TurnEvent::Usage(_)
             | TurnEvent::Call(_)
             | TurnEvent::Retrying { .. }
+            | TurnEvent::Compacted { .. }
             | TurnEvent::LoopStopped(_) => None,
         })
         .collect();
@@ -2023,4 +2074,50 @@ async fn the_prompt_of_each_step_extends_the_last_with_native_calls() {
     host.messages.push(Message::User("Shout.".into()));
     turn(&mut host).await;
     assert_append_only(&host.seen);
+}
+
+#[tokio::test]
+async fn a_long_turn_makes_room_once_and_then_only_grows() {
+    let word = |n: usize| format!("{n:02}{}", "a".repeat(1000));
+    let replies: Vec<String> = (0..30)
+        .map(|n| format!(r#"TOOL {{"tool":"shout","word":"{}"}}"#, word(n)))
+        .chain(["Done.".to_owned()])
+        .collect();
+    let replies: Vec<&str> = replies.iter().map(String::as_str).collect();
+    let mut host = ScriptedModel::new(&replies);
+    host.messages.push(Message::User("Shout a lot.".into()));
+    // 16,000 tokens of window; the loop asks at 80 %, the host keeps to 64 KB.
+    host.room = Some(64_000);
+    let options = TurnOptions {
+        max_steps: 40,
+        context_window: Some(16_000),
+        ..TurnOptions::default()
+    };
+    let run = turn_with(&mut host, &harness(), &options).await;
+    assert!(matches!(run.end, Ok(TurnEnd::Answer(_))), "{:?}", run.end);
+    assert_eq!(host.compacted_at.len(), 1, "{:?}", host.compacted_at);
+    let events = run
+        .events
+        .iter()
+        .filter(|event| matches!(event, TurnEvent::Compacted { before, after } if after < before))
+        .count();
+    assert_eq!(events, 1);
+    // The call after the compaction starts a prefix that then stays.
+    assert_append_only(&host.seen[host.compacted_at[0]..]);
+    // The task and the newest exchanges stay; what came between is one summary.
+    let after = &host.seen[host.compacted_at[0]];
+    assert_eq!(after[0], Message::User("Shout a lot.".into()));
+    assert!(matches!(&after[1], Message::Note(note) if note.starts_with(crate::COMPACTED_INTRO)));
+}
+
+#[tokio::test]
+async fn a_host_that_does_not_compact_is_left_alone() {
+    let mut host = ScriptedModel::new(&[r#"TOOL {"tool":"shout","word":"hi"}"#, "Done."]);
+    let options = TurnOptions {
+        context_window: Some(1),
+        ..TurnOptions::default()
+    };
+    let run = turn_with(&mut host, &harness(), &options).await;
+    assert!(matches!(run.end, Ok(TurnEnd::Answer(_))));
+    assert!(host.compacted_at.is_empty());
 }

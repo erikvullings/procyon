@@ -349,6 +349,7 @@ async fn run_session<G: ChatGenerator>(
                 TurnEvent::Usage(report) => tally.add(&report),
                 TurnEvent::Line(_)
                 | TurnEvent::Retrying { .. }
+                | TurnEvent::Compacted { .. }
                 | TurnEvent::Progress(_)
                 | TurnEvent::Steered(_)
                 | TurnEvent::Call(_) => {}

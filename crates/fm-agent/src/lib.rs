@@ -125,9 +125,9 @@ pub use self::command_effects::{
 };
 pub use self::compact::{
     COMPACT_AT_PERCENT, COMPACTED_INTRO, COMPACTION_FAILED, COMPACTION_PROGRESS, Compaction,
-    CompactionOutcome, KEEP_AFTER_COMPACTING_PERCENT, compact, compact_history, compact_when,
-    compaction_cut, compaction_due, needs_compaction, summarised_step, summarize_conversation,
-    visible_messages,
+    CompactionOutcome, KEEP_AFTER_COMPACTING_PERCENT, TURN_COMPACT_SYSTEM, TurnShrink, compact,
+    compact_history, compact_when, compaction_cut, compaction_due, needs_compaction, shrink_turn,
+    summarised_step, summarize_conversation, visible_messages,
 };
 pub use self::custom::{CustomEntry, CustomKind, MAX_CUSTOM_BYTES, discover_custom};
 pub use self::edit::{
@@ -208,8 +208,9 @@ pub use self::trajectory::{
     TrajectoryEvent, TrajectoryRecorder, TrajectoryTotals,
 };
 pub use self::turn::{
-    CUT_OFF_NOTE, ContinueNudge, ModelProfile, NoSink, ReplySink, StructuredEnd, TurnEnd,
-    TurnEvent, TurnHost, TurnOptions, announces_more_work, run_structured_turn, run_turn,
+    CUT_OFF_NOTE, CompactReason, Compacted, ContinueNudge, ModelProfile, NoSink, ReplySink,
+    StructuredEnd, TurnEnd, TurnEvent, TurnHost, TurnOptions, announces_more_work,
+    run_structured_turn, run_turn,
 };
 pub use self::usage::{
     TokenUsage, UsageReport, UsageTally, estimate_tokens, needs_compaction_by_tokens,

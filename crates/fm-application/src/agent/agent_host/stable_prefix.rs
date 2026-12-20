@@ -28,6 +28,13 @@ struct Frozen {
 }
 
 impl StablePrefix {
+    /// Forgets what was sent: the conversation was rewritten, so the next call starts a prefix.
+    pub(crate) fn reset(&self) {
+        if let Ok(mut state) = self.state.lock() {
+            *state = None;
+        }
+    }
+
     /// `all` as it is sent now, within about `limit` bytes.
     pub(crate) fn view(&self, all: &[Message], limit: usize) -> Vec<Message> {
         let Ok(mut state) = self.state.lock() else {

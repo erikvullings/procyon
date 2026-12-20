@@ -1,6 +1,6 @@
 # 0467 Compaction inside a turn instead of dropping tool results
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, agent
 Depends on: 0465
@@ -65,3 +65,23 @@ Budgets are in bytes (`MAX_PROMPT_BYTES`) even where the provider reported its t
 - 2026-12-19 claude: drafted from the fm-agent review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: implemented. `fm-agent`: `TurnHost::compact(CompactReason) -> Option<Compacted>`
+  (default none), `TurnOptions::context_window` (tokens), `TurnEvent::Compacted { before, after }`.
+  `drive` asks before every call but the first: with a window, only once the last call's input passed
+  `COMPACT_AT_PERCENT` of it; without one, every call (the host judges by bytes). After a compaction
+  it does not ask for 4 rounds. `compact::shrink_turn` does the work on the messages after the
+  person's last message: results of replies older than the newest 2 and over 4 KiB become one line
+  (`[Earlier result of read_file {"path":..}: <first line> ... N bytes left out; call it again ...]`,
+  no model call); only if still over budget (or the provider's count says so and no result was cut)
+  the older exchanges become one summary note written to `TURN_COMPACT_SYSTEM` (commands run,
+  files changed, approaches that failed, open todos, facts still needed). The plan board lives in the
+  system prompt, so the todos survive without being in the summary. `AgentTurnHost::compact` runs it
+  through `ModelSideCalls` and the store's new `raw`/`budget`/`replace_tail` (chat: exchanges;
+  terminal: turns after the pinned question); stores reset their `StablePrefix`, so the prefix
+  changes once and then only grows. A failing side model is logged, remembered for the turn, and the
+  old bounding (`StablePrefix` refit) takes over. Hosts show the event as a step line; the trajectory
+  records it as a compaction. Tests: `turn::tests::a_long_turn_makes_room_once_and_then_only_grows`
+  (30 steps, one compaction, append-only afterwards), `compact::tests` (stubs without a model,
+  summary keeps the newest 2, failure is an error), `turn_host::tests` (host compaction, failure
+  fallback). Not done: recording the side model's cost in the usage ledger (a text-only side call
+  reports no usage); stubbing is by first line, not "lines a–b" (the tool result carries no range).

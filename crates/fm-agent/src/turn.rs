@@ -64,6 +64,14 @@ pub trait TurnHost: Send {
     fn push_result(&mut self, call: &ToolCallRecord, text: &str);
     /// Records a message from the loop to the model (a nudge to go on).
     fn push_note(&mut self, text: &str);
+    /// Makes room in the conversation before the next call (task 0467). Returns what it did, or
+    /// `None` when nothing was needed or possible; a host that cannot compact leaves this alone and
+    /// bounds the conversation when it builds the prompt.
+    async fn compact(&mut self, reason: CompactReason) -> Result<Option<Compacted>, Self::Error> {
+        let _ = reason;
+        Ok(None)
+    }
+
     /// Whether the person stopped the request.
     fn is_cancelled(&self) -> bool;
     /// Messages the person sent while the turn was running (task 0355), oldest first. The host
@@ -79,6 +87,27 @@ pub trait TurnHost: Send {
     fn take_usage(&mut self) -> Option<TokenUsage> {
         None
     }
+}
+
+/// Why the loop asks a host to make room in the conversation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CompactReason {
+    /// The last call took more of the window than the turn allows.
+    Window {
+        /// Tokens the last call took.
+        input: u64,
+    },
+    /// The window is not known: the host judges by the size of the conversation.
+    Size,
+}
+
+/// What a host did to make room.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Compacted {
+    /// About how many tokens the conversation took before.
+    pub before: u64,
+    /// And after.
+    pub after: u64,
 }
 
 /// Where a host reports a reply while the model writes it.
@@ -129,6 +158,14 @@ pub enum TurnEvent {
     Hook(String),
     /// A model call finished: its tokens and the turn's total so far (task 0398).
     Usage(UsageReport),
+    /// The conversation was made smaller inside the turn (task 0467): `before` and `after` are
+    /// about how many tokens it took.
+    Compacted {
+        /// Before.
+        before: u64,
+        /// After.
+        after: u64,
+    },
     /// A model call failed and is asked again (task 0464). With `restart` the text of the reply
     /// shown so far is replaced by the new attempt's.
     Retrying {
@@ -183,6 +220,9 @@ impl<I> TurnEnd<I> {
         }
     }
 }
+
+/// Rounds between two compactions of one turn.
+const COMPACT_EVERY_ROUNDS: usize = 4;
 
 /// What the model is told when its reply stopped at the output limit.
 pub const CUT_OFF_NOTE: &str = "Your reply was cut off; continue exactly where you stopped.";
@@ -279,6 +319,10 @@ pub struct TurnOptions {
     pub hook_timeout: Duration,
     /// The person's prompt, which `on_prompt` hooks see when the turn starts.
     pub prompt: Option<String>,
+    /// The model's window in tokens. With it the loop asks the host to make room once the last
+    /// call took more than [`COMPACT_AT_PERCENT`](crate::COMPACT_AT_PERCENT) of it (task 0467);
+    /// without it the host is asked before every call and judges by the size in bytes.
+    pub context_window: Option<u64>,
     /// The mode the rest of the turn runs in once the person approves a plan in plan mode (task
     /// 0396); `None` keeps plan mode for the whole turn.
     pub after_plan_mode: Option<crate::policy::PermissionMode>,
@@ -303,6 +347,7 @@ impl Default for TurnOptions {
             hooks: Vec::new(),
             hook_timeout: Duration::from_secs(5),
             prompt: None,
+            context_window: None,
             after_plan_mode: None,
         }
     }
@@ -684,12 +729,32 @@ where
     let mut round = 0;
     let mut step = 0;
     let mut spent = TokenUsage::default();
+    // Tokens the last call took, and the round before which no new compaction is tried.
+    let mut last_input = 0_u64;
+    let mut compact_from = 0;
     while step < options.max_steps {
         let this_round = round;
         round += 1;
         step += 1;
         if host.is_cancelled() {
             return Ok(Finish::Turn(TurnEnd::Cancelled));
+        }
+        if this_round > 0 && this_round >= compact_from {
+            let reason = match options.context_window {
+                Some(window) if last_input > 0 => (last_input.saturating_mul(100)
+                    > window.saturating_mul(crate::COMPACT_AT_PERCENT as u64))
+                .then_some(CompactReason::Window { input: last_input }),
+                _ => Some(CompactReason::Size),
+            };
+            if let Some(reason) = reason
+                && let Some(done) = host.compact(reason).await?
+            {
+                compact_from = this_round + COMPACT_EVERY_ROUNDS;
+                on_event(TurnEvent::Compacted {
+                    before: done.before,
+                    after: done.after,
+                });
+            }
         }
         let mut streamer = LineStreamer::new();
         let model_reply = host
@@ -707,6 +772,7 @@ where
             reasoning,
             finish,
         } = model_reply;
+        last_input = reported.map_or(0, |usage| usage.input);
         let call = reported.unwrap_or(TokenUsage {
             input: 0,
             output: estimate_tokens(&raw),

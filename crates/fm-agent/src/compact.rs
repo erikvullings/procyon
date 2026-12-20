@@ -25,6 +25,21 @@ const COMPACT_SYSTEM: &str = "You summarise the earlier part of a conversation b
      work. Drop greetings and repetition. Add nothing that is not in the text. Write plain text \
      or simple Markdown, at most 400 words, and answer with the summary only.";
 
+/// The instructions for the summary of the exchanges inside one turn (task 0467): what an agent
+/// needs to carry on, in the order it looks for it.
+pub const TURN_COMPACT_SYSTEM: &str = "You summarise the earlier steps of a task an assistant is \
+     working on with tools, so it can continue without them. Write these sections, in this order, \
+     and leave a section out when it has nothing: \
+     Commands run and their outcome; Files changed; Approaches that failed (dead ends not to \
+     try again); Open todos (from the plan, if there is one); Facts still needed (names, paths, \
+     figures, findings the next steps rely on). Add nothing that is not in the text. Plain text or \
+     simple Markdown, at most 400 words, answer with the summary only.";
+
+/// Results of calls older than this many replies may be cut down to a line (task 0467).
+const KEEP_EXCHANGES: usize = 2;
+/// A result smaller than this stays as it is: a line would save little.
+const STUB_RESULTS_ABOVE: usize = 4 * 1024;
+
 /// What a host tells the person while a compaction runs.
 pub const COMPACTION_PROGRESS: &str = "Summarising the earlier conversation";
 
@@ -217,6 +232,132 @@ pub async fn summarize_conversation(
         ));
     }
     Ok(summary.to_owned())
+}
+
+/// What [`shrink_turn`] made of the messages after the person's last message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TurnShrink {
+    /// The messages that replace everything after the last user message.
+    pub tail: Vec<Message>,
+    /// Whether exchanges were summarised, not only large results cut down.
+    pub summarised: bool,
+}
+
+/// Makes room inside a turn (task 0467). The person's last message and the newest
+/// [`KEEP_EXCHANGES`] replies with their results stay as they are. Of the older exchanges, large
+/// results are first cut down to a line saying what was read; if that is not enough (`due` says
+/// the provider's own count found the window crowded), the older exchanges become one summary
+/// note. `None` when nothing could be saved.
+///
+/// # Errors
+///
+/// The side model failed or wrote nothing; the host then leaves the conversation as it is.
+pub async fn shrink_turn(
+    messages: &[Message],
+    budget: usize,
+    due: bool,
+    model: &dyn SideModel,
+) -> Result<Option<TurnShrink>, SideModelError> {
+    let Some(pin) = messages
+        .iter()
+        .rposition(|message| matches!(message, Message::User(_)))
+    else {
+        return Ok(None);
+    };
+    let tail = &messages[pin + 1..];
+    let starts: Vec<usize> = tail
+        .iter()
+        .enumerate()
+        .filter(
+            |(_, message)| matches!(message, Message::Assistant { calls, .. } if !calls.is_empty()),
+        )
+        .map(|(index, _)| index)
+        .collect();
+    if starts.len() <= KEEP_EXCHANGES {
+        return Ok(None);
+    }
+    let keep_from = starts[starts.len() - KEEP_EXCHANGES];
+    let (old, kept) = tail.split_at(keep_from);
+    let (stubbed, cut) = stub_results(old);
+    let with_stubs: Vec<Message> = messages[..=pin]
+        .iter()
+        .chain(&stubbed)
+        .chain(kept)
+        .cloned()
+        .collect();
+    if !needs_compaction(&with_stubs, budget) && (cut > 0 || !due) {
+        return Ok((cut > 0).then(|| TurnShrink {
+            tail: stubbed.into_iter().chain(kept.iter().cloned()).collect(),
+            summarised: false,
+        }));
+    }
+    let task = SummaryTask {
+        system: TURN_COMPACT_SYSTEM,
+        name: "the earlier steps",
+        focus: "",
+        report: &|_| {},
+    };
+    let (summary, _) = summarize(
+        &task,
+        model,
+        &render_text(&stubbed),
+        model.input_bytes().max(4096),
+    )
+    .await?;
+    let summary = summary.trim();
+    if summary.is_empty() {
+        return Err(SideModelError(
+            "the model wrote an empty summary".to_owned(),
+        ));
+    }
+    let note = Message::Note(format!("{COMPACTED_INTRO}\n{summary}"));
+    Ok(Some(TurnShrink {
+        tail: std::iter::once(note).chain(kept.iter().cloned()).collect(),
+        summarised: true,
+    }))
+}
+
+/// `old` with each large result cut down to a line, and how many were.
+fn stub_results(old: &[Message]) -> (Vec<Message>, usize) {
+    let mut cut = 0;
+    let mut stubbed = Vec::with_capacity(old.len());
+    for message in old {
+        match message {
+            Message::ToolResult {
+                call_id,
+                name,
+                text,
+            } if text.len() > STUB_RESULTS_ABOVE => {
+                let arguments = old
+                    .iter()
+                    .find_map(|earlier| match earlier {
+                        Message::Assistant { calls, .. } => {
+                            calls.iter().find(|call| call.id == *call_id)
+                        }
+                        _ => None,
+                    })
+                    .map(|call| format!(" {}", call.arguments))
+                    .unwrap_or_default();
+                let first = text
+                    .lines()
+                    .find(|line| !line.trim().is_empty())
+                    .unwrap_or("");
+                let first: String = first.chars().take(120).collect();
+                stubbed.push(Message::ToolResult {
+                    call_id: call_id.clone(),
+                    name: name.clone(),
+                    text: format!(
+                        "[Earlier result of {name}{arguments}: {first} ... {} bytes left out; \
+                         call it again if you need it]",
+                        text.len()
+                    ),
+                });
+                cut += 1;
+            }
+            other => stubbed.push(other.clone()),
+        }
+    }
+    (stubbed, cut)
 }
 
 #[cfg(test)]

@@ -410,6 +410,9 @@ impl TrajectoryRecorder {
                     self.pending.clear();
                 }
             }
+            TurnEvent::Compacted { before, after } => self.compaction(format!(
+                "Made room in the turn: about {before} tokens became about {after}"
+            )),
             TurnEvent::Usage(report) => {
                 let message = std::mem::take(&mut self.pending).join("\n");
                 self.push(TrajectoryEvent::Model {

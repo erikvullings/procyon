@@ -656,6 +656,24 @@ impl ConversationStore for TerminalStore<'_> {
         self.sessions.is_cancelled(self.id)
     }
 
+    fn raw(&self) -> Vec<Message> {
+        self.sessions.messages(self.id)
+    }
+
+    fn budget(&self) -> usize {
+        self.budget
+    }
+
+    fn replace_tail(&mut self, after: usize, expected_len: usize, tail: Vec<Message>) -> bool {
+        let replaced = self
+            .sessions
+            .replace_tail(self.id, after, expected_len, tail);
+        if replaced {
+            self.sent.reset();
+        }
+        replaced
+    }
+
     fn take_steering(&mut self) -> Vec<String> {
         self.sessions.take_steering(self.id)
     }

@@ -27,7 +27,9 @@ impl SideModel for Recorder {
     }
 
     async fn complete(&self, system: &str, prompt: &str) -> Result<String, SideModelError> {
-        assert!(system.contains("earlier part of a conversation"));
+        assert!(
+            system.contains("earlier part of a conversation") || system.contains("earlier steps")
+        );
         if self.fail {
             return Err(SideModelError("offline".into()));
         }
@@ -235,4 +237,115 @@ fn a_summarised_step_counts_what_the_person_would_recognise() {
 fn the_summarised_step_is_worded_the_same_for_every_host() {
     assert_eq!(summarised_step(1), "Summarised 1 earlier message");
     assert_eq!(summarised_step(6), "Summarised 6 earlier messages");
+}
+
+fn call(n: usize) -> ToolCallRecord {
+    ToolCallRecord {
+        id: format!("c{n}"),
+        name: "read_file".into(),
+        arguments: serde_json::json!({"path": format!("f{n}.txt")}),
+    }
+}
+
+/// A question, then `count` replies with one call and one result of `size` bytes each.
+fn working(count: usize, size: usize) -> Vec<Message> {
+    let mut messages = vec![Message::User("Read everything.".into())];
+    for n in 0..count {
+        messages.push(Message::Assistant {
+            text: format!("reading {n}"),
+            calls: vec![call(n)],
+            reasoning: None,
+        });
+        messages.push(Message::result(
+            &call(n),
+            format!("{n} {}", "x".repeat(size)),
+        ));
+    }
+    messages
+}
+
+/// A model that must not be asked.
+struct Unused;
+
+#[async_trait]
+impl SideModel for Unused {
+    fn input_bytes(&self) -> usize {
+        64 * 1024
+    }
+    async fn complete(&self, _: &str, _: &str) -> Result<String, SideModelError> {
+        panic!("a large result is cut down without a model call");
+    }
+}
+
+#[tokio::test]
+async fn large_old_results_are_cut_to_a_line_before_anything_is_summarised() {
+    let messages = working(6, 10_000);
+    let shrink = shrink_turn(&messages, 80_000, false, &Unused)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!shrink.summarised);
+    // Four old results are lines, the two newest stay whole; replies and calls are as they were.
+    assert_eq!(shrink.tail.len(), 12);
+    let sizes: Vec<usize> = shrink
+        .tail
+        .iter()
+        .filter_map(|message| match message {
+            Message::ToolResult { text, .. } => Some(text.len()),
+            _ => None,
+        })
+        .collect();
+    assert!(sizes[..4].iter().all(|size| *size < 400), "{sizes:?}");
+    assert!(sizes[4..].iter().all(|size| *size > 10_000));
+    let Message::ToolResult { text, .. } = &shrink.tail[1] else {
+        panic!("a result follows its reply");
+    };
+    assert!(
+        text.contains("read_file") && text.contains("f0.txt"),
+        "{text}"
+    );
+}
+
+#[tokio::test]
+async fn what_is_still_too_large_is_summarised_but_the_newest_exchanges_stay() {
+    let messages = working(8, 3_000);
+    let model = Recorder::new();
+    let shrink = shrink_turn(&messages, 20_000, false, &model)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(shrink.summarised);
+    assert_eq!(shrink.tail.len(), 1 + 4);
+    assert!(matches!(&shrink.tail[0], Message::Note(note) if note.starts_with(COMPACTED_INTRO)));
+    assert_eq!(shrink.tail[1..], messages[messages.len() - 4..]);
+}
+
+#[tokio::test]
+async fn a_turn_that_fits_or_has_few_exchanges_is_left_alone() {
+    let model = Recorder::new();
+    assert_eq!(
+        shrink_turn(&working(8, 100), 1_000_000, false, &model)
+            .await
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        shrink_turn(&working(2, 50_000), 1_000, true, &model)
+            .await
+            .unwrap(),
+        None
+    );
+}
+
+#[tokio::test]
+async fn a_failing_summary_is_an_error_for_the_host_to_handle() {
+    let model = Recorder {
+        prompts: Mutex::new(Vec::new()),
+        fail: true,
+    };
+    assert!(
+        shrink_turn(&working(8, 3_000), 20_000, false, &model)
+            .await
+            .is_err()
+    );
 }
