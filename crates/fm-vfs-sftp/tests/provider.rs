@@ -857,3 +857,61 @@ async fn open_write_at_refuses_a_missing_partial_and_an_offset_past_its_end() {
         b"abcdefghij"
     );
 }
+
+/// Task 0504: a file of many blocks (and an odd tail) arrives complete and in order through the
+/// pipelined reader, whole and from an offset.
+#[tokio::test]
+async fn a_large_download_arrives_complete_and_in_order() {
+    let (provider, fixture) = provider_and_fixture().await;
+    let payload: Vec<u8> = (0..3 * 1024 * 1024 + 4099_u32)
+        .map(|i| (i.wrapping_mul(2_654_435_761) >> 13) as u8)
+        .collect();
+    std::fs::write(fixture.path("large.bin"), &payload).unwrap();
+    let entry = entry_ref(location(&fixture, "large.bin"));
+
+    let mut whole = Vec::new();
+    provider
+        .open_read(&entry, cancellation())
+        .await
+        .expect("open_read")
+        .read_to_end(&mut whole)
+        .await
+        .expect("read");
+    assert!(whole == payload, "the whole file matches");
+
+    let start = 1_000_003_u64;
+    let mut slice = Vec::new();
+    provider
+        .read_range(&entry, start, Some(500_000), cancellation())
+        .await
+        .expect("read_range")
+        .read_to_end(&mut slice)
+        .await
+        .expect("read");
+    assert!(slice == payload[start as usize..start as usize + 500_000]);
+
+    let mut tail = Vec::new();
+    provider
+        .read_range(&entry, start, None, cancellation())
+        .await
+        .expect("read_range")
+        .read_to_end(&mut tail)
+        .await
+        .expect("read");
+    assert!(tail == payload[start as usize..]);
+}
+
+#[tokio::test]
+async fn reading_an_empty_file_yields_nothing() {
+    let (provider, fixture) = provider_and_fixture().await;
+    std::fs::write(fixture.path("empty.bin"), b"").unwrap();
+    let mut data = Vec::new();
+    provider
+        .open_read(&entry_ref(location(&fixture, "empty.bin")), cancellation())
+        .await
+        .expect("open_read")
+        .read_to_end(&mut data)
+        .await
+        .expect("read");
+    assert!(data.is_empty());
+}

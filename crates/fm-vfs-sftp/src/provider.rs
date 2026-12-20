@@ -58,6 +58,8 @@ use fm_vfs::{
 };
 use futures::future::BoxFuture;
 use russh_sftp::client::SftpSession;
+
+use crate::pipelined_read::{self, PipelinedReader};
 use russh_sftp::protocol::{FileAttributes, FileType, OpenFlags};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio_util::sync::CancellationToken;
@@ -99,6 +101,36 @@ impl SftpFileSystemProvider {
             .await
             .map_err(map_ssh_error)?;
         session.sftp().await.map_err(map_ssh_error)
+    }
+
+    /// Opens `remote_path` for reading on its own SFTP channel with many requests in flight
+    /// (task 0504). `None` when that is not possible (no channel, no such file, ...): the caller
+    /// then takes the plain `russh_sftp` file, which reports the precise error and reconnects.
+    async fn open_pipelined(
+        &self,
+        connection_id: &str,
+        remote_path: &str,
+        start: u64,
+    ) -> Option<PipelinedReader> {
+        let params = self.resolver.resolve(connection_id).await.ok()?;
+        let session = self
+            .connections
+            .session(connection_id, &params)
+            .await
+            .ok()?;
+        let (raw, max_read) = session.sftp_raw().await.ok()?;
+        let handle = raw
+            .open(remote_path, OpenFlags::READ, FileAttributes::empty())
+            .await
+            .ok()?
+            .handle;
+        Some(PipelinedReader::new(
+            raw,
+            handle,
+            start,
+            pipelined_read::block_size(max_read),
+            pipelined_read::DEFAULT_DEPTH,
+        ))
     }
 
     /// Runs `operation` against a live SFTP session for `connection_id`,
@@ -586,6 +618,12 @@ impl FileSystemProvider for SftpFileSystemProvider {
     ) -> Result<ProviderReadStream, VfsError> {
         check_cancelled(&cancellation)?;
         let parsed = ParsedSftpLocation::parse(&entry.location)?;
+        if let Some(reader) = self
+            .open_pipelined(&parsed.connection_id, &parsed.remote_path, 0)
+            .await
+        {
+            return Ok(Box::pin(reader));
+        }
         let remote_path = parsed.remote_path.clone();
         let file = self
             .with_sftp(&parsed.connection_id, move |sftp| {
@@ -605,6 +643,15 @@ impl FileSystemProvider for SftpFileSystemProvider {
     ) -> Result<ProviderReadStream, VfsError> {
         check_cancelled(&cancellation)?;
         let parsed = ParsedSftpLocation::parse(&entry.location)?;
+        if let Some(reader) = self
+            .open_pipelined(&parsed.connection_id, &parsed.remote_path, offset)
+            .await
+        {
+            return Ok(match length {
+                Some(length) => Box::pin(reader.take(length)),
+                None => Box::pin(reader),
+            });
+        }
         let remote_path = parsed.remote_path.clone();
         let mut file = self
             .with_sftp(&parsed.connection_id, move |sftp| {

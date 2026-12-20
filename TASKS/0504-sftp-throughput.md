@@ -1,6 +1,6 @@
 # 0504 SFTP throughput: pipelined requests and parallel channels
 
-Status: open
+Status: in-progress
 Priority: high
 Subsystem: backend, remote, performance
 Depends on: 0493
@@ -58,3 +58,23 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   protocol layer or upgrade both together.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: **reads done, rest open.**
+  - Decision (step 2): `russh_sftp::SftpSession`/`File` hide the raw session, and `File` reads one
+    block per round trip. `RawSftpSession::read(&self, ..)` can be awaited concurrently, so no
+    protocol framing of our own was needed. `SshSession::sftp_raw()` opens a fresh SFTP channel as
+    a raw session and applies `limits@openssh.com`.
+  - `fm-vfs-sftp/src/pipelined_read.rs`: `PipelinedReader` keeps 64 reads in flight (block = the
+    server's `max-read-length`, capped at 256 KiB, else 32 KiB), yields in order, restarts at the
+    gap after a short reply, stops on EOF, closes the handle on drop. Used by `open_read` and
+    `read_range` (offset; length via `take`). Any failure to set it up falls back to the old `File`
+    path, which also reconnects and maps errors. Each read gets its own channel, so reads do not
+    queue behind other requests.
+  - Writes: `russh_sftp::File` already keeps 8 writes in flight (`max_concurrent_writes`), so no
+    `PipelinedWriter` was written; depth is not tuned to the server limit.
+  - Tests: 3 MiB + odd tail, whole file, offset slice, offset tail, and an empty file, against
+    the fixture; confirmed the pipelined path (not the fallback) served them. The fixture handles
+    requests one at a time, so **there is no timing test** here.
+  - **Not done:** the measurement table in `docs/evaluations/` (so the "within 20 % of OpenSSH at
+    30 ms" target is unverified), the channel pool of 4 (listings and transfers still share the
+    cached channel; reads now use their own), the `READDIR` long-name change, write depth from
+    the server's limit, reconnect retry inside a pipelined read.

@@ -17,6 +17,7 @@
 //! implements it by looking up the `ConnectionProfile` and resolving its
 //! credential, translating both into `fm_ssh`'s connection-agnostic types.
 
+mod pipelined_read;
 mod provider;
 mod resolver;
 

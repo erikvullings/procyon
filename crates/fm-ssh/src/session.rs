@@ -12,7 +12,8 @@ use russh::keys::agent::AgentIdentity;
 #[cfg(unix)]
 use russh::keys::agent::client::{AgentClient, AgentStream};
 use russh::keys::{PrivateKeyWithHashAlg, PublicKeyOrCertificate};
-use russh_sftp::client::SftpSession;
+use russh_sftp::client::rawsession::Limits as RawLimits;
+use russh_sftp::client::{RawSftpSession, SftpSession};
 use tokio::sync::Mutex as AsyncMutex;
 
 use crate::error::SshError;
@@ -141,6 +142,41 @@ impl SshSession {
         let sftp = Arc::new(sftp);
         *guard = Some(sftp.clone());
         Ok(sftp)
+    }
+
+    /// Opens a fresh SFTP channel as a raw session, with the server's limits applied (task 0504).
+    ///
+    /// Unlike [`Self::sftp`] it is not cached: each call is its own channel, so a transfer using
+    /// it never queues behind other requests, and the caller may keep many requests in flight
+    /// (`RawSftpSession` methods take `&self`). Returns the session and the server's
+    /// advertised maximum read length, when it sent one.
+    pub async fn sftp_raw(&self) -> Result<(Arc<RawSftpSession>, Option<u64>), SshError> {
+        let channel = self
+            .handle
+            .channel_open_session()
+            .await
+            .map_err(|error| SshError::Session(error.to_string()))?;
+        channel
+            .request_subsystem(true, "sftp")
+            .await
+            .map_err(|error| SshError::Session(error.to_string()))?;
+        let mut raw = RawSftpSession::new(channel.into_stream());
+        let version = raw
+            .init()
+            .await
+            .map_err(|error| SshError::Sftp(error.to_string()))?;
+        let mut max_read = None;
+        if version
+            .extensions
+            .get("limits@openssh.com")
+            .is_some_and(|v| v == "1")
+            && let Ok(extension) = raw.limits().await
+        {
+            let limits = RawLimits::from(extension);
+            max_read = limits.read_len;
+            raw.set_limits(limits);
+        }
+        Ok((Arc::new(raw), max_read))
     }
 
     /// Opens a new interactive remote shell channel (task 0105) with a PTY
