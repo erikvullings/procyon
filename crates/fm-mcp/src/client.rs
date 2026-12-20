@@ -7,10 +7,10 @@ use fm_agent::SourceTool;
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 
-use crate::PROTOCOL_VERSION;
 use crate::content::result_text;
 use crate::error::McpError;
 use crate::transport::Transport;
+use crate::{PROTOCOL_VERSION, negotiate};
 
 /// Most tools taken from one server; a longer list is cut.
 const MAX_TOOLS: usize = 256;
@@ -99,10 +99,14 @@ impl McpClient {
             .get("protocolVersion")
             .and_then(Value::as_str)
             .unwrap_or("none");
-        if version != PROTOCOL_VERSION {
-            transport.close().await;
-            return Err(McpError::Version(version.to_owned(), PROTOCOL_VERSION));
-        }
+        let version = match negotiate(version) {
+            Ok(version) => version,
+            Err(error) => {
+                transport.close().await;
+                return Err(error);
+            }
+        };
+        transport.set_protocol_version(version);
         transport
             .notify("notifications/initialized", json!({}))
             .await?;

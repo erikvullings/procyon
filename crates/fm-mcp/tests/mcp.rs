@@ -167,6 +167,15 @@ async fn another_protocol_version_is_refused_and_the_connection_closed() {
 }
 
 #[tokio::test]
+async fn an_older_supported_version_is_accepted() {
+    for version in ["2025-03-26", "2024-11-05"] {
+        let fake = Fake::with(vec![tool("peek", true)], false, version);
+        let client = connect(&fake).await.unwrap();
+        assert_eq!(client.list_tools().await.unwrap().len(), 1);
+    }
+}
+
+#[tokio::test]
 async fn pages_of_the_tool_list_are_followed() {
     let fake = Fake::with(
         vec![tool("a", true), tool("b", true), tool("c", true)],

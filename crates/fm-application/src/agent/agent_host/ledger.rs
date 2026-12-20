@@ -63,12 +63,19 @@ pub(crate) struct ConversationLedger {
     boards: Mutex<Keyed<PlanBoard>>,
     logs: Mutex<Keyed<CheckpointLog>>,
     counts: Mutex<Keyed<AtomicU64>>,
+    /// The source tools a conversation loaded with `load_tools` (task 0470).
+    loaded: Mutex<Keyed<fm_agent::LoadedTools>>,
     limits: Mutex<HashMap<String, Vec<String>>>,
     /// Where checkpoints are saved; without it they stay in memory, as in tests.
     checkpoint_directory: Option<PathBuf>,
 }
 
 impl ConversationLedger {
+    /// The source tools loaded in conversation `key`; they stay in its prompt.
+    pub(crate) fn loaded_tools(&self, key: &str) -> fm_agent::LoadedTools {
+        fm_agent::LoadedTools::clone(&locked(&self.loaded).get(key, Default::default))
+    }
+
     /// A ledger that keeps checkpoints in `directory` too, so a rewind still works after a
     /// restart. Files not touched for 30 days are removed.
     pub(crate) fn persisting_in(directory: PathBuf) -> Self {

@@ -21,7 +21,11 @@ use thiserror::Error;
 use crate::redact::redact_secrets;
 use crate::registry::ToolRegistry;
 use crate::text::truncate_to_bytes;
-use crate::tool::{AgentTool, ToolContext, ToolEffect, ToolOutcome};
+use crate::tool::{AgentTool, ToolContext, ToolEffect, ToolOutcome, Typed};
+
+mod disclosure;
+pub use disclosure::{Disclosure, LoadedTools};
+use disclosure::{Hidden, LoadTools, ToolSearch};
 
 /// Longest result of a source tool the model sees, in bytes; a longer one is cut with a note.
 pub const MAX_SOURCE_RESULT_BYTES: usize = 32 * 1024;
@@ -259,6 +263,18 @@ impl SourceRegistry {
     /// is gone is retired instead; a tool whose name another tool already has is left out. What the
     /// person should hear about comes back as notes.
     pub fn install<I: Send + 'static>(&self, registry: &mut ToolRegistry<I>) -> Installed {
+        self.install_disclosed(registry, None)
+    }
+
+    /// Like [`install`](Self::install), but when `disclosure` is given and the live sources offer
+    /// more tools than its threshold, the tools the conversation has not loaded are hidden from
+    /// the prompt (still registered, so a call works) and `tool_search` and `load_tools` are added
+    /// (task 0470).
+    pub fn install_disclosed<I: Send + 'static>(
+        &self,
+        registry: &mut ToolRegistry<I>,
+        disclosure: Option<&Disclosure>,
+    ) -> Installed {
         let mut state = self.lock();
         let mut installed = Installed {
             notes: std::mem::take(&mut state.notes),
@@ -276,6 +292,9 @@ impl SourceRegistry {
                 .notes
                 .push(format!("The tools of {name} are no longer available."));
         }
+        let offered: usize = state.sources.values().map(|entry| entry.tools.len()).sum();
+        let hiding = disclosure.filter(|d| d.threshold > 0 && offered > d.threshold);
+        let mut hidden = Vec::new();
         for (name, entry) in &state.sources {
             for tool in &entry.tools {
                 let full = tool_name(name, &tool.name);
@@ -286,7 +305,7 @@ impl SourceRegistry {
                     continue;
                 }
                 registry.register(SourceToolAdapter {
-                    name: Cow::Owned(full),
+                    name: Cow::Owned(full.clone()),
                     description: Cow::Owned(tool.description.clone()),
                     tool: tool.name.clone(),
                     schema: tool.schema.clone(),
@@ -294,7 +313,36 @@ impl SourceRegistry {
                     source: Arc::clone(&entry.source),
                 });
                 installed.tools += 1;
+                if let Some(disclosure) = hiding {
+                    hidden.push(Hidden {
+                        name: full.clone(),
+                        description: tool.description.clone(),
+                        schema: tool.schema.clone(),
+                    });
+                    if !disclosure.loaded.contains(&full) {
+                        registry.set_hidden(&full, true);
+                    }
+                }
             }
+        }
+        if let Some(disclosure) = hiding {
+            let catalogue = Arc::new(hidden);
+            for name in ["tool_search", "load_tools"] {
+                if registry.contains(name) {
+                    installed
+                        .notes
+                        .push(format!("Left out {name}: another tool has that name."));
+                    return installed;
+                }
+            }
+            registry.register(Typed(ToolSearch {
+                catalogue: Arc::clone(&catalogue),
+                loaded: disclosure.loaded.clone(),
+            }));
+            registry.register(Typed(LoadTools {
+                catalogue,
+                loaded: disclosure.loaded.clone(),
+            }));
         }
         installed
     }

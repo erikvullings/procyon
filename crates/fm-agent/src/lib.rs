@@ -165,8 +165,9 @@ pub use self::notes::{NoteKind, NoteProposal, NoteToolCall, NotesAccess};
 pub use self::outcome::{CallOutcome, CallReport, CallTally};
 pub use self::output::{DEFAULT_OUTPUT_TOOL, OutputHandle, OutputNameTaken, extract_json_object};
 pub use self::packs::{
-    CompletePack, ExecPack, FileChangesPack, FilesPack, NotesPack, PackPolicy, PlanPack,
-    RunCommandPack, SkillsPack, SourcesPack, SubAgentsPack, ToolPack, WebPack,
+    CompletePack, DisclosedSourcesPack, ExecPack, FileChangesPack, FilesPack, NotesPack,
+    PackPolicy, PlanPack, RunCommandPack, SkillsPack, SourcesPack, SubAgentsPack, ToolPack,
+    WebPack,
 };
 pub use self::paths::{is_credential_folder, is_secret_name};
 pub use self::plan::{PlanBoard, TodoItem, TodoStatus};
@@ -187,8 +188,9 @@ pub use self::skills::{
     SkillSource,
 };
 pub use self::source::{
-    Generation, Installed, MAX_SOURCE_RESULT_BYTES, Refresh, SourceCall, SourceError, SourceGate,
-    SourceRegistry, SourceRegistryError, SourceTool, ToolSource, UNTRUSTED_RESULTS_NOTE,
+    Disclosure, Generation, Installed, LoadedTools, MAX_SOURCE_RESULT_BYTES, Refresh, SourceCall,
+    SourceError, SourceGate, SourceRegistry, SourceRegistryError, SourceTool, ToolSource,
+    UNTRUSTED_RESULTS_NOTE,
 };
 pub use self::store::{
     LOCAL_STORE_ID, LocalStore, SkillStore, StoreEntry, StoreEntryKind, StoreHandle, StoreMetadata,

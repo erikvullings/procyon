@@ -393,3 +393,150 @@ fn two_tools_that_end_up_with_one_name_are_not_both_offered() {
         installed.notes
     );
 }
+
+fn crowded_source() -> (SourceRegistry, Arc<Fake>) {
+    let sources = SourceRegistry::new();
+    let fake = Fake::replying("big", "done");
+    let mut tools: Vec<SourceTool> = (0..100)
+        .map(|number| SourceTool {
+            description: format!("Handles item {number}."),
+            ..tool(&format!("item_{number}"), false)
+        })
+        .collect();
+    tools.push(SourceTool {
+        description: "Creates an issue in the tracker.".to_owned(),
+        ..tool("create_issue", false)
+    });
+    sources.register(fake.clone(), tools).unwrap();
+    (sources, fake)
+}
+
+fn disclosed(
+    sources: &SourceRegistry,
+    threshold: usize,
+    loaded: &LoadedTools,
+) -> (ToolRegistry<()>, Installed) {
+    let mut registry = ToolRegistry::<()>::new();
+    let installed = sources.install_disclosed(
+        &mut registry,
+        Some(&Disclosure {
+            threshold,
+            loaded: loaded.clone(),
+        }),
+    );
+    (registry, installed)
+}
+
+#[tokio::test]
+async fn many_tools_leave_only_the_search_tools_in_the_prompt_and_search_load_call_works() {
+    let (sources, fake) = crowded_source();
+    let loaded = LoadedTools::default();
+    let (registry, installed) = disclosed(&sources, 40, &loaded);
+    assert_eq!(installed.tools, 101);
+
+    let prompt = registry.prompt_section();
+    assert!(prompt.contains("- tool_search:") && prompt.contains("- load_tools:"));
+    assert!(
+        !prompt.contains("item_7") && !prompt.contains("create_issue"),
+        "{prompt}"
+    );
+    let specs: Vec<String> = registry
+        .specs()
+        .into_iter()
+        .map(|spec| spec.name.into_owned())
+        .collect();
+    assert_eq!(specs, ["load_tools", "tool_search"]);
+
+    let found = run(
+        &registry,
+        None,
+        r#"TOOL {"tool": "tool_search", "query": "create an issue"}"#,
+    )
+    .await;
+    assert!(
+        found
+            .text
+            .starts_with("big__create_issue — Creates an issue"),
+        "{}",
+        found.text
+    );
+    assert!(!found.text.contains("(loaded)"));
+
+    let shown = run(
+        &registry,
+        None,
+        r#"TOOL {"tool": "load_tools", "names": ["big__create_issue", "nope"]}"#,
+    )
+    .await;
+    assert!(shown.text.contains("Arguments: {"), "{}", shown.text);
+    assert!(shown.text.contains("No such tool: nope"), "{}", shown.text);
+    assert_eq!(loaded.names(), ["big__create_issue"]);
+
+    // A hidden tool is callable at once, and still asks the person.
+    let gate = Gate {
+        allow: true,
+        asked: Mutex::default(),
+    };
+    let called = run(
+        &registry,
+        Some(&gate),
+        r#"TOOL {"tool": "big__create_issue", "count": 1}"#,
+    )
+    .await;
+    assert!(called.text.contains("done"), "{}", called.text);
+    assert_eq!(*gate.asked.lock().unwrap(), ["big__create_issue"]);
+    assert_eq!(fake.calls(), ["create_issue"]);
+
+    // The next request shows the loaded tool and no other.
+    let (next, _) = disclosed(&sources, 40, &loaded);
+    let specs: Vec<String> = next
+        .specs()
+        .into_iter()
+        .map(|spec| spec.name.into_owned())
+        .collect();
+    assert_eq!(specs, ["big__create_issue", "load_tools", "tool_search"]);
+    let again = run(
+        &next,
+        None,
+        r#"TOOL {"tool": "tool_search", "query": "issue"}"#,
+    )
+    .await;
+    assert!(again.text.contains("(loaded)"), "{}", again.text);
+}
+
+#[tokio::test]
+async fn a_search_without_a_match_says_so_and_a_denied_hidden_tool_does_not_run() {
+    let (sources, fake) = crowded_source();
+    let (registry, _) = disclosed(&sources, 40, &LoadedTools::default());
+    let none = run(
+        &registry,
+        None,
+        r#"TOOL {"tool": "tool_search", "query": "zzzz"}"#,
+    )
+    .await;
+    assert!(none.text.contains("No tool matches"), "{}", none.text);
+    let gate = Gate {
+        allow: false,
+        asked: Mutex::default(),
+    };
+    let refused = run(
+        &registry,
+        Some(&gate),
+        r#"TOOL {"tool": "big__item_3", "count": 1}"#,
+    )
+    .await;
+    assert!(!refused.text.contains("done"), "{}", refused.text);
+    assert!(fake.calls().is_empty());
+}
+
+#[test]
+fn at_or_below_the_threshold_every_tool_is_offered_as_before() {
+    let (sources, _) = crowded_source();
+    for threshold in [0, 101, 500] {
+        let (registry, _) = disclosed(&sources, threshold, &LoadedTools::default());
+        assert!(!registry.contains("tool_search"), "threshold {threshold}");
+        assert_eq!(registry.specs().len(), 101);
+    }
+    let (registry, _) = disclosed(&sources, 100, &LoadedTools::default());
+    assert!(registry.contains("tool_search"));
+}

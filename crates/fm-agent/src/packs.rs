@@ -217,6 +217,23 @@ impl<I: Send + 'static> ToolPack<I> for SourcesPack<'_> {
     }
 }
 
+/// [`SourcesPack`] that hides the tools of a crowded catalogue behind `tool_search` and
+/// `load_tools` (task 0470).
+#[derive(Clone)]
+pub struct DisclosedSourcesPack<'a> {
+    /// The sources.
+    pub sources: &'a SourceRegistry,
+    /// When to hide, and what the conversation has loaded.
+    pub disclosure: crate::source::Disclosure,
+}
+
+impl<I: Send + 'static> ToolPack<I> for DisclosedSourcesPack<'_> {
+    fn install(&self, registry: &mut ToolRegistry<I>, _: &PackPolicy) -> Installed {
+        self.sources
+            .install_disclosed(registry, Some(&self.disclosure))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

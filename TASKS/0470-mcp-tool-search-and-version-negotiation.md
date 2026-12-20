@@ -1,6 +1,6 @@
 # 0470 Progressive MCP tool disclosure and protocol version negotiation
 
-Status: open
+Status: partial (core done; setting and persistence open)
 Priority: medium
 Subsystem: backend, agent, mcp
 Depends on: none
@@ -56,3 +56,23 @@ answer with another, which breaks with servers that moved on.
 - 2026-12-19 claude: drafted from the fm-agent review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: implemented.
+  - Versions: `fm-mcp::SUPPORTED_VERSIONS` (`2025-06-18`, `2025-03-26`, `2024-11-05`), newest offered;
+    `negotiate` accepts any listed answer, else `McpError::Version(answered, "<list>")`. The HTTP
+    transport sends the negotiated version in `MCP-Protocol-Version` (`Transport::set_protocol_version`).
+    Table test in `version.rs`, connect test for the older versions. Not tested against real servers
+    of 2024-11-05 (its HTTP+SSE transport differs; stdio only uses the shared methods).
+  - Disclosure: `SourceRegistry::install_disclosed` + `DisclosedSourcesPack`. Over the threshold
+    every source tool not loaded is registered but *hidden* (reuses `ToolRegistry::set_hidden`), so
+    it is out of the prompt/specs yet callable at once; `tool_search { query }` (lexical, name hits
+    weigh 3, description 1, max 10 lines `name — description`) and `load_tools { names }` (max 8;
+    returns description and schema, records the names in `LoadedTools`) are added. Loaded tools are
+    visible in later requests of the conversation (`ConversationLedger::loaded_tools`). Loading
+    grants nothing: the tools stay `External` and ask as before; a test checks approval and denial.
+    Tests: 100+ tools => only the two search tools in prompt and specs; search, load, call, next
+    request; no match; thresholds 0/101/500 unchanged, 100 hides.
+  - Deviations / not done: threshold is a constant (40) with env override
+    `PROCYON_TOOL_SEARCH_THRESHOLD` (0 = off), not the `mcp.tool_search_threshold` setting (needs
+    settings + DTO + api:export; the other agent has DTO edits pending). The loaded set lives in the
+    ledger (memory), so it does not survive an app restart; a hidden-but-called tool is still
+    callable, so a restart costs one `tool_search`. No embedding match (as decided).

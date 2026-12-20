@@ -23,6 +23,9 @@ pub trait Transport: Send + Sync {
     fn take_notifications(&self) -> Option<mpsc::UnboundedReceiver<String>>;
     /// Whether the connection is still up.
     fn is_alive(&self) -> bool;
+    /// Tells the transport which protocol version the handshake settled on, for transports that
+    /// name it in every message (the HTTP header).
+    fn set_protocol_version(&self, _version: &'static str) {}
     /// Ends the connection; a child process is killed.
     async fn close(&self);
 }

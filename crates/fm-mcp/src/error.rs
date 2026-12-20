@@ -16,8 +16,8 @@ pub enum McpError {
     #[error("the server sent an invalid message: {0}")]
     Protocol(String),
     /// The server answers with a protocol version this client does not implement.
-    #[error("the server speaks protocol version {0}, not {1}")]
-    Version(String, &'static str),
+    #[error("the server speaks protocol version {0}, Procyon supports {1}")]
+    Version(String, String),
     /// The server returned a JSON-RPC error.
     #[error("the server reported an error ({code}): {message}")]
     Rpc {

@@ -52,6 +52,8 @@ struct Inner {
     client: reqwest::Client,
     config: HttpConfig,
     session: Mutex<Option<String>>,
+    /// The version the handshake settled on; until then the one offered.
+    version: Mutex<&'static str>,
     next_id: AtomicU64,
     alive: AtomicBool,
     notify: mpsc::UnboundedSender<String>,
@@ -73,6 +75,7 @@ impl HttpTransport {
                 client: reqwest::Client::new(),
                 config,
                 session: Mutex::new(None),
+                version: Mutex::new(PROTOCOL_VERSION),
                 next_id: AtomicU64::new(1),
                 alive: AtomicBool::new(true),
                 notify,
@@ -85,7 +88,11 @@ impl HttpTransport {
 
 impl Inner {
     fn builder(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
-        let mut request = request.header("MCP-Protocol-Version", PROTOCOL_VERSION);
+        let version = *self
+            .version
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut request = request.header("MCP-Protocol-Version", version);
         for (name, value) in &self.config.headers {
             request = request.header(name, value);
         }
@@ -166,6 +173,14 @@ impl Inner {
 
 #[async_trait]
 impl Transport for HttpTransport {
+    fn set_protocol_version(&self, version: &'static str) {
+        *self
+            .inner
+            .version
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = version;
+    }
+
     async fn request(
         &self,
         method: &str,

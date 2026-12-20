@@ -12,11 +12,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use fm_agent::{
-    CheckpointLog, CommandRunner, CompletePack, ExecPack, FileChanges, FileChangesPack, FilesPack,
-    ModelProfile, NoteProposal, NotesAccess, NotesPack, PackPolicy, PlanBoard, PlanPack, Policy,
-    SkillIndex, SkillsPack, SourceRegistry, SourcesPack, SubAgentsPack, ToolCalling, ToolContext,
-    ToolPack, ToolRegistry, ToolSpec, TurnEnd, TurnEvent, TurnHost, TurnOptions, WebAccess,
-    WebPack, compose_system_prompt, redact_secrets, run_turn,
+    CheckpointLog, CommandRunner, CompletePack, DisclosedSourcesPack, Disclosure, ExecPack,
+    FileChanges, FileChangesPack, FilesPack, ModelProfile, NoteProposal, NotesAccess, NotesPack,
+    PackPolicy, PlanBoard, PlanPack, Policy, SkillIndex, SkillsPack, SourceRegistry, SubAgentsPack,
+    ToolCalling, ToolContext, ToolPack, ToolRegistry, ToolSpec, TurnEnd, TurnEvent, TurnHost,
+    TurnOptions, WebAccess, WebPack, compose_system_prompt, redact_secrets, run_turn,
 };
 use fm_vfs::ProviderRegistry;
 use tokio_util::sync::CancellationToken;
@@ -43,6 +43,17 @@ const EXEC_NOTE: &str = "\n\nYou can run commands in the working folder with exe
      run in a sandbox: they write only in the working folder and the temp folder, cannot read \
      credential folders and have no network. If a command is refused something it must do, call \
      exec again with `network` or `unsandboxed` and say why in the explanation.";
+
+/// Source tools above which they are hidden behind `tool_search` (task 0470). There is no
+/// setting yet; `PROCYON_TOOL_SEARCH_THRESHOLD` overrides it, and 0 turns the hiding off.
+const DEFAULT_TOOL_SEARCH_THRESHOLD: usize = 40;
+
+fn tool_search_threshold() -> usize {
+    std::env::var("PROCYON_TOOL_SEARCH_THRESHOLD")
+        .ok()
+        .and_then(|value| value.trim().parse().ok())
+        .unwrap_or(DEFAULT_TOOL_SEARCH_THRESHOLD)
+}
 
 /// What an agent session needs from the application, shared by every request.
 #[derive(Clone, Copy)]
@@ -156,7 +167,13 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
         setup: SessionSetup<'_>,
     ) -> Self {
         let files = FilesPack::default().describing_read_file(READ_FILE_DESCRIPTION);
-        let sources = SourcesPack(tooling.sources);
+        let sources = DisclosedSourcesPack {
+            sources: tooling.sources,
+            disclosure: Disclosure {
+                threshold: tool_search_threshold(),
+                loaded: tooling.ledger.loaded_tools(setup.board_key),
+            },
+        };
         let mut packs: Vec<&dyn ToolPack<I>> = vec![
             &files,
             &NotesPack,
