@@ -1,6 +1,6 @@
 # 0507 OneDrive: server-side copy, shared files, other drives, links, versions
 
-Status: open
+Status: in-progress
 Priority: medium
 Subsystem: backend, remote, frontend
 Depends on: none
@@ -56,3 +56,18 @@ One PR each.
   (photos) are separate.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-21 claude: **step 1 (server-side copy) done; steps 2-5 open.** Status in-progress.
+  - `server_side_copy`: same-connection only; `POST /me/drive/items/{id}/copy` with the temporary's
+    name and parent id, `202` + `Location` monitor, polled each second **without credentials** (up to
+    2 h), cancellable. A refusal, a bad monitor answer or `failed` removes what the copy left and
+    returns `false`, so the engine streams instead. `transfer_capabilities` now says
+    `server_side_copy: true`.
+  - Fixture: `/copy` (file and subtree), `/monitor/{id}` on the transfer host that reports
+    `inProgress` twice then `completed`, `fail_next_copy()`. Tests: file and folder copy with no
+    content through the client and no bearer token to the monitor; failed copy falls back and leaves
+    nothing; cancellation.
+  - **Not done:** `@microsoft.graph.conflictBehavior` mapping (the engine copies into a private
+    temporary name, so a clash cannot occur before publish); progress from `percentageComplete`
+    (no bytes are reported while the cloud copies); the drive picker, share links, versions and
+    `quickXorHash` verification (steps 2-5). The copy goes through `me/drive` only, so it stays
+    inside one drive.

@@ -12,12 +12,12 @@
 //! caller that explicitly asked for one (`RemoveOptions.use_trash == false`)
 //! rather than silently downgrading to a softer guarantee than requested
 //! (task 0110: "advertise TRASH honestly and never imply permanent delete
-//! if unavailable"). `SERVER_SIDE_COPY` is left unset: a robust same-drive
-//! async-copy implementation would need to poll an unauthenticated monitor
-//! URL with its own cancellation/timeout handling, which this slice does
-//! not implement; the shared streaming fallback (open_read + a temporary,
-//! then [`Self::commit_copy`]) is used unconditionally instead, exactly as
-//! documented as acceptable in the task's own implementation notes.
+//! if unavailable"). `SERVER_SIDE_COPY` is advertised for copies inside one
+//! connection (task 0507): Graph's `POST /items/{id}/copy` runs in the
+//! cloud and answers with a monitor URL, polled here once a second without
+//! credentials until it reports `completed`. A copy Graph refuses or fails
+//! falls back to the shared streaming path (open_read + a temporary, then
+//! [`Self::commit_copy`]).
 //! `SET_TIMESTAMPS`, `SET_PERMISSIONS` and `CHECKSUM` are left unset -
 //! nothing in this task's acceptance criteria needs them, and advertising a
 //! capability this provider has not actually exercised would be a worse
@@ -43,7 +43,7 @@ use url::Url;
 use crate::graph::{
     ChildrenPage, DriveItem, GraphConfig, ONEDRIVE_PROVIDER, Parsed, RetryClass,
     bearer_header_value, build_url, entry_id_for, invalid_location, map_join_error, map_status,
-    same_origin_family, send_with_retry, to_entry_summary,
+    same_origin_family, send_with_retry, sleep_cancellably, to_entry_summary,
 };
 use crate::resolver::OneDriveConnectionResolver;
 use crate::{delta, upload};
@@ -174,7 +174,8 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
     /// `resumable_upload`/`resumable_download` are `true` because both are
     /// genuinely implemented ([`Self::open_write_sized`]'s upload session;
     /// [`Self::read_range`]'s ranged download). `server_side_copy` is
-    /// `false` (see this module's doc comment); `server_side_move` is
+    /// `true` for copies inside one connection (see this module's doc
+    /// comment); `server_side_move` is
     /// `true` (a real same-drive `PATCH` rename/move, see [`Self::rename`]).
     /// `random_write` stays `false` - nothing in this slice implements an
     /// offset-write.
@@ -185,7 +186,7 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
                 "{ONEDRIVE_PROVIDER}:{}",
                 parsed.connection_id
             )),
-            server_side_copy: false,
+            server_side_copy: true,
             server_side_move: true,
             resumable_upload: true,
             resumable_download: true,
@@ -759,16 +760,81 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
         ))
     }
 
-    /// Attempts a real, provider-native `commit_copy`/`discard_copy`-backed
-    /// publish, but never a native same-drive `server_side_copy` (this
-    /// slice's documented, honest gap - see this module's doc comment).
+    /// Copies inside one OneDrive through Graph's asynchronous `copy` (task 0507): the item is
+    /// copied in the cloud under the temporary's name and folder, then the monitor is polled.
+    /// `Ok(false)` (the streaming fallback) when Graph refuses or fails the copy.
     async fn server_side_copy(
         &self,
-        _source: &EntryRef,
-        _temporary: &Location,
+        source: &EntryRef,
+        temporary: &Location,
         cancellation: CancellationToken,
     ) -> Result<bool, VfsError> {
         cancelled(&cancellation)?;
+        let from = Parsed::parse(&source.location)?;
+        let to = Parsed::parse(temporary)?;
+        if from.connection_id != to.connection_id {
+            return Ok(false);
+        }
+        let token = self.token_for(&from.connection_id).await?;
+        let source_item = self.fetch_item(&source.location, &cancellation).await?;
+        let parent = temporary
+            .parent()
+            .map_err(|error| map_join_error(error, temporary))?
+            .ok_or_else(|| invalid_location(temporary))?;
+        let parent_item = self.fetch_item(&parent, &cancellation).await?;
+        let name = temporary
+            .name()
+            .map_err(|error| map_join_error(error, temporary))?;
+        let url = build_url(
+            &self.config,
+            &format!(
+                "me/drive/items/{}/copy",
+                crate::graph::percent_encode_component(&source_item.id)
+            ),
+        )?;
+        let body = serde_json::json!({
+            "name": name,
+            "parentReference": { "id": parent_item.id },
+        });
+        let response = send_with_retry(
+            // A copy creates an item: never resent after a bare transport failure.
+            || {
+                self.http
+                    .post(url.clone())
+                    .header(AUTHORIZATION, bearer_header_value(&token))
+                    .json(&body)
+            },
+            RetryClass::NonIdempotent,
+            &self.config.retry,
+            &cancellation,
+        )
+        .await?;
+        if response.status() != reqwest::StatusCode::ACCEPTED {
+            return Ok(false);
+        }
+        let Some(monitor) = response
+            .headers()
+            .get(reqwest::header::LOCATION)
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| Url::parse(value).ok())
+            .filter(|url| matches!(url.scheme(), "http" | "https"))
+        else {
+            return Ok(false);
+        };
+        if self.wait_for_copy(&monitor, &cancellation).await? {
+            return Ok(true);
+        }
+        // Whatever a failed copy left behind must not block the streaming fallback.
+        let _ = self
+            .remove(
+                &entry_ref(temporary.clone()),
+                RemoveOptions {
+                    recursive: true,
+                    use_trash: true,
+                },
+                cancellation,
+            )
+            .await;
         Ok(false)
     }
 
@@ -875,7 +941,48 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
     }
 }
 
+/// How often a copy's monitor is asked how far it is, and how many times before giving up (2 h).
+const COPY_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_secs(1);
+const COPY_MAX_POLLS: u32 = 7_200;
+
 impl OneDriveFileSystemProvider {
+    /// Polls a Graph copy monitor (a pre-authorised URL: no credentials are sent to it) until the
+    /// copy completed (`true`) or failed (`false`).
+    async fn wait_for_copy(
+        &self,
+        monitor: &Url,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, VfsError> {
+        #[derive(serde::Deserialize)]
+        struct Monitor {
+            status: String,
+        }
+        for _ in 0..COPY_MAX_POLLS {
+            sleep_cancellably(COPY_POLL_INTERVAL, cancellation).await?;
+            let response = send_with_retry(
+                || self.http.get(monitor.clone()),
+                RetryClass::Idempotent,
+                &self.config.retry,
+                cancellation,
+            )
+            .await?;
+            if !response.status().is_success() {
+                return Ok(false);
+            }
+            let Ok(state) = response.json::<Monitor>().await else {
+                return Ok(false);
+            };
+            match state.status.as_str() {
+                "completed" => return Ok(true),
+                "failed" => return Ok(false),
+                _ => {}
+            }
+        }
+        Err(VfsError::Io {
+            message: "the OneDrive copy did not finish in time".to_owned(),
+        })
+    }
+
     async fn reject_existing_unless_overwrite(
         &self,
         destination: &Location,

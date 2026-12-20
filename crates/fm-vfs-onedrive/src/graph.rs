@@ -207,7 +207,7 @@ fn is_throttled(status: reqwest::StatusCode) -> bool {
         || status == reqwest::StatusCode::SERVICE_UNAVAILABLE
 }
 
-async fn sleep_cancellably(
+pub(crate) async fn sleep_cancellably(
     duration: Duration,
     cancellation: &CancellationToken,
 ) -> Result<(), VfsError> {

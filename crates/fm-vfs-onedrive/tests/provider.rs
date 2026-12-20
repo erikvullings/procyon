@@ -172,8 +172,8 @@ async fn transfer_capabilities_use_the_exact_endpoint_format_and_distinguish_con
     );
     assert!(a.random_read);
     assert!(
-        !a.server_side_copy,
-        "no over-advertised same-drive async copy in this slice"
+        a.server_side_copy,
+        "Graph's async copy inside one connection"
     );
     assert!(a.server_side_move, "rename/move is a real same-drive PATCH");
     assert!(!a.random_write);
@@ -2055,4 +2055,100 @@ async fn an_expired_token_is_reported_as_a_reset_with_a_fresh_baseline() {
 
     assert!(reset.reset && reset.items.is_empty());
     assert!(!reset.token.is_empty());
+}
+
+/// Task 0507: a copy inside one drive runs in the cloud, the monitor is polled until it is done,
+/// and the bytes never pass through the client.
+#[tokio::test]
+async fn server_side_copy_copies_a_file_and_a_folder_through_the_graph_monitor() {
+    let fixture = GraphFixture::start().await;
+    fixture.create_folder("", "Album").await;
+    fixture.create_file("Album", "a.txt", b"alpha").await;
+    fixture.create_file("", "single.txt", b"single").await;
+    let provider = provider(&fixture).await;
+    fixture.clear_requests().await;
+
+    let file = provider
+        .server_side_copy(
+            &entry(root(CONNECTION_A).join("single.txt").unwrap()),
+            &root(CONNECTION_A).join(".procyon-copy-1").unwrap(),
+            cancel(),
+        )
+        .await
+        .unwrap();
+    assert!(file);
+    assert_eq!(
+        fixture.file_content(".procyon-copy-1").await,
+        Some(b"single".to_vec())
+    );
+    let folder = provider
+        .server_side_copy(
+            &entry(root(CONNECTION_A).join("Album").unwrap()),
+            &root(CONNECTION_A).join(".procyon-copy-2").unwrap(),
+            cancel(),
+        )
+        .await
+        .unwrap();
+    assert!(folder);
+    assert_eq!(
+        fixture.file_content(".procyon-copy-2/a.txt").await,
+        Some(b"alpha".to_vec())
+    );
+    // Nothing was downloaded: only the Graph host and the monitor were asked.
+    assert!(
+        fixture
+            .transfer_requests()
+            .await
+            .iter()
+            .all(|request| request.path.starts_with("/monitor/")),
+        "no content moved through the client"
+    );
+    // The monitor URL is pre-authorised: no bearer token is sent to it.
+    assert!(
+        fixture
+            .transfer_requests()
+            .await
+            .iter()
+            .all(|request| !request.has_authorization_header())
+    );
+}
+
+/// Task 0507: a copy Graph reports as failed leaves nothing behind and asks for the streaming
+/// fallback.
+#[tokio::test]
+async fn a_failed_server_side_copy_falls_back_and_removes_what_it_left() {
+    let fixture = GraphFixture::start().await;
+    fixture.create_file("", "single.txt", b"single").await;
+    fixture.fail_next_copy().await;
+    let provider = provider(&fixture).await;
+
+    let copied = provider
+        .server_side_copy(
+            &entry(root(CONNECTION_A).join("single.txt").unwrap()),
+            &root(CONNECTION_A).join(".procyon-copy-1").unwrap(),
+            cancel(),
+        )
+        .await
+        .unwrap();
+    assert!(!copied, "the caller streams instead");
+    assert!(!fixture.exists(".procyon-copy-1").await);
+}
+
+/// Task 0507: a cancelled copy stops polling.
+#[tokio::test]
+async fn a_cancelled_server_side_copy_stops() {
+    let fixture = GraphFixture::start().await;
+    fixture.create_file("", "single.txt", b"single").await;
+    let provider = provider(&fixture).await;
+    let token = cancel();
+    token.cancel();
+    let error = provider
+        .server_side_copy(
+            &entry(root(CONNECTION_A).join("single.txt").unwrap()),
+            &root(CONNECTION_A).join(".procyon-copy-1").unwrap(),
+            token,
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(error, fm_vfs::VfsError::Cancelled));
 }

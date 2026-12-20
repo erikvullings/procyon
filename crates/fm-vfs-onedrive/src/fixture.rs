@@ -116,7 +116,22 @@ struct Store {
     delta_reversed: bool,
     /// The `driveType` `GET /me/drive` answers (task 0428); `personal` unless a test changes it.
     drive_type: Option<String>,
+    /// Copy monitors by id, with how many times each was polled (task 0507).
+    monitors: HashMap<String, MonitorState>,
+    next_monitor_id: u64,
+    /// The next copy ends as `failed` instead of `completed`.
+    fail_next_copy: bool,
 }
+
+/// A copy in progress: it reports `inProgress` until it was polled [`COPY_POLLS`] times.
+#[derive(Default)]
+struct MonitorState {
+    polls: u32,
+    fails: bool,
+}
+
+/// Polls of a copy monitor before it reports the copy done.
+const COPY_POLLS: u32 = 3;
 
 impl Store {
     fn new() -> Self {
@@ -451,6 +466,11 @@ impl GraphFixture {
             .await
             .expired_delta_cursors
             .insert(cursor.to_owned());
+    }
+
+    /// Makes the next server-side copy report `failed` through its monitor (task 0507).
+    pub async fn fail_next_copy(&self) {
+        self.store.lock().await.fail_next_copy = true;
     }
 
     /// Sets the `driveType` of the drive (`personal`, `business`) (task 0428).
@@ -907,6 +927,7 @@ fn route_by_item_id(
 ) -> FixtureResponse {
     match (method, suffix) {
         ("PATCH", "") => patch_item(store, item_id, body, addrs.transfer),
+        ("POST", "/copy") => copy_item(store, item_id, body, addrs.transfer),
         ("DELETE", "") => delete_item(store, item_id),
         ("GET", "/delta") => {
             let Some(path_key) = store
@@ -921,6 +942,126 @@ fn route_by_item_id(
         }
         _ => FixtureResponse::empty(400),
     }
+}
+
+/// `POST /items/{id}/copy`: copies the item (and a folder's subtree) under another parent at once
+/// and answers `202` with the monitor to poll, like Graph (task 0507).
+fn copy_item(
+    store: &mut Store,
+    item_id: &str,
+    body: &[u8],
+    transfer_addr: SocketAddr,
+) -> FixtureResponse {
+    let Ok(json) = serde_json::from_slice::<serde_json::Value>(body) else {
+        return FixtureResponse::empty(400);
+    };
+    let Some(source_key) = store
+        .items
+        .values()
+        .find(|item| item.id == item_id && !item.deleted)
+        .map(|item| item.path_key.clone())
+    else {
+        return FixtureResponse::json(404, not_found_body());
+    };
+    let Some(parent_key) = json
+        .get("parentReference")
+        .and_then(|reference| reference.get("id"))
+        .and_then(|id| id.as_str())
+        .and_then(|id| {
+            store
+                .items
+                .values()
+                .find(|item| item.id == id && !item.deleted && item.is_folder)
+                .map(|item| item.path_key.clone())
+        })
+    else {
+        return FixtureResponse::json(404, not_found_body());
+    };
+    let name = json.get("name").and_then(|name| name.as_str()).map_or_else(
+        || {
+            store
+                .items
+                .get(&source_key)
+                .map(|item| item.name.clone())
+                .unwrap_or_default()
+        },
+        str::to_owned,
+    );
+    let target_key = join_path(&parent_key, &name);
+    if store
+        .items
+        .get(&target_key)
+        .is_some_and(|item| !item.deleted)
+    {
+        return FixtureResponse::json(
+            409,
+            serde_json::json!({ "error": { "code": "nameAlreadyExists" } }),
+        );
+    }
+    let prefix = format!("{source_key}/");
+    let copied: Vec<(String, Item)> = store
+        .items
+        .values()
+        .filter(|item| {
+            !item.deleted && (item.path_key == source_key || item.path_key.starts_with(&prefix))
+        })
+        .map(|item| (item.path_key.clone(), item.clone()))
+        .collect();
+    for (old_key, item) in copied {
+        let new_key = format!("{target_key}{}", &old_key[source_key.len()..]);
+        let new_parent = new_key
+            .rsplit_once('/')
+            .map(|(parent, _)| parent.to_owned());
+        let id = store.next_item_id();
+        let version = store.bump_version();
+        let new_name = new_key.rsplit('/').next().unwrap_or_default().to_owned();
+        store.items.insert(
+            new_key.clone(),
+            Item {
+                id,
+                path_key: new_key.clone(),
+                name: new_name,
+                parent_key: new_parent.or(Some(String::new())),
+                modified: Utc::now(),
+                version,
+                ..item
+            },
+        );
+        store.change_log.push(new_key);
+    }
+    store.next_monitor_id += 1;
+    let monitor = format!("monitor-{}", store.next_monitor_id);
+    let fails = std::mem::take(&mut store.fail_next_copy);
+    store
+        .monitors
+        .insert(monitor.clone(), MonitorState { polls: 0, fails });
+    FixtureResponse {
+        status: 202,
+        headers: vec![(
+            "Location".to_owned(),
+            format!("http://{transfer_addr}/monitor/{monitor}"),
+        )],
+        body: Vec::new(),
+    }
+}
+
+/// `GET /monitor/{id}` on the transfer host (no authorization, like Graph's monitor URLs).
+fn monitor_response(store: &mut Store, monitor: &str) -> FixtureResponse {
+    let Some(state) = store.monitors.get_mut(monitor) else {
+        return FixtureResponse::json(404, not_found_body());
+    };
+    state.polls += 1;
+    let body = if state.polls < COPY_POLLS {
+        serde_json::json!({
+            "status": "inProgress",
+            "percentageComplete": f64::from(state.polls) * 100.0 / f64::from(COPY_POLLS),
+        })
+    } else if state.fails {
+        serde_json::json!({ "status": "failed", "errorCode": "generalException" })
+    } else {
+        serde_json::json!({ "status": "completed", "percentageComplete": 100.0 })
+    };
+    FixtureResponse::json(200, body)
 }
 
 fn not_found_body() -> serde_json::Value {
@@ -1330,6 +1471,8 @@ async fn serve_transfer(
                 FixtureResponse::bytes(200, &thumbnail.content_type, thumbnail.bytes.clone())
             },
         )
+    } else if let Some(monitor) = path_only.strip_prefix("/monitor/") {
+        monitor_response(&mut store_guard, monitor)
     } else if let Some(session_id) = path_only.strip_prefix("/upload-sessions/") {
         upload_chunk_response(&mut store_guard, session_id, &request)
     } else {
