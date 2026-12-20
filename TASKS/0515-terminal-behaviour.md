@@ -36,5 +36,34 @@ The embedded terminal (0126) uses xterm.js 6 with only the fit addon. From `term
   it is remote code execution for anyone holding the token.
 - Tests for the settings and the search addon wiring; a PTY test for line endings.
 
+## Start here
+- `frontend/src/features/terminal/terminal-drawer.ts` (xterm options incl. `convertEol: true`).
+- Desktop PTY: `apps/fm-desktop/src-tauri/src/` (search `pty`).
+- HTTP client capabilities: `frontend/src/api/client/http-file-manager-client.ts`
+  (`openTerminal: false`).
+
+## Steps
+1. Test the line-ending behaviour: in a desktop PTY session run `printf 'a\nb'` and `vim` with and
+   without `convertEol`; record what you see in Agent Notes. Unless a concrete reason to keep it
+   appears, remove `convertEol` for PTY sessions (keep it only for non-PTY output views, if any).
+2. Add a `terminal.scrollback` setting (default 10 000) and pass it to the `Terminal` constructor.
+3. Add `@xterm/addon-search` with a find bar (Ctrl/Cmd+F while the terminal has focus): next,
+   previous, case, regex.
+4. Add `@xterm/addon-webgl`; on `onContextLoss` dispose it and continue with the DOM renderer.
+5. Add `@xterm/addon-unicode11` and set `terminal.unicode.activeVersion = '11'`.
+6. Add `@xterm/addon-web-links`; open links with Cmd/Ctrl+click through the existing open-URL action.
+7. Theme/font live updates are done in 0511; check they reach the terminal.
+8. Optional in this task: split panes, copy on select, visual bell — each behind a setting.
+9. HTTP host terminal: a WebSocket endpoint in `apps/fm-server` running a PTY, enabled only when the
+   server binds loopback **or** `--enable-terminal` is passed; same session token; docs warn it gives
+   shell access to anyone with the token.
+
+## Verify
+- `pnpm --dir frontend exec vitest run src/features/terminal`
+- `cargo nextest run -p fm-server terminal` (for step 9)
+- `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the terminal review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

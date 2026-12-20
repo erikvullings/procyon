@@ -26,5 +26,31 @@ converts PPTX to PDF.
 - Tests: merge preserves page count and text; split ranges; rotate sets `/Rotate`; images to PDF
   page count and orientation.
 
+## Start here
+- PDF viewer: `frontend/src/features/preview/` (search `pdf`).
+- Operation engine for new files: `crates/fm-application/src/operations/`.
+
+## Steps
+1. Add `lopdf` to a new module `crates/fm-application/src/files/pdf_tools.rs` with pure functions:
+   `merge(inputs: &[Document]) -> Document` (renumber objects, append page trees, keep outlines per
+   source under a top-level bookmark with the file name), `split(doc, ranges) -> Vec<Document>`,
+   `extract(doc, ranges)`, `delete_pages(doc, ranges)`, `rotate(doc, ranges, degrees)` (add to
+   `/Rotate`), `images_to_pdf(images, page_size)`.
+2. Range parser: `"1-3, 5, 8-"` → page indices; errors for out-of-range pages. Unit-test.
+3. Encrypted inputs: try empty password; else ask; output keeps the same encryption unless the person
+   chooses "remove protection".
+4. Operations: each action is a cancellable operation writing new files with a name template
+   (`{name}-part{n}.pdf`).
+5. Viewer page strip: thumbnails of pages (render with the existing PDF viewer canvas), multi-select,
+   drag to reorder, rotate, delete; "Save as…" applies the edits with the functions above.
+
+## Verify
+- Tests: merge page count and extracted text; split ranges; rotate sets `/Rotate`; images-to-PDF page
+  count and orientation.
+- `cargo nextest run -p fm-application pdf_tools`; `pnpm api:check`; `pnpm --dir frontend exec vitest
+  run src/features/preview`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the feature suggestions.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

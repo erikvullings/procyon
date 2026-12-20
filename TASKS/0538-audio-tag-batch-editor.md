@@ -21,5 +21,29 @@ fields for names; the reverse (tags from names) is missing too.
   block kept for undo), and works on any provider (temp file + publish).
 - Tests: edit and re-read for MP3, FLAC, M4A, OGG; mixed values untouched; tags from file name.
 
+## Start here
+- `crates/fm-metadata/src/audio.rs` (`read_audio_info`, `read_embedded_picture`; `lofty` already used;
+  a test at ~208 shows `save_to_path`).
+- Multi-rename tag fields: `frontend/src/features/operations/multi-rename-rules.ts`.
+
+## Steps
+1. Backend `write_audio_tags(location, edits: TagEdits) -> Result<UndoRecord>` in
+   `crates/fm-metadata/src/audio_write.rs` using `lofty`: fields title, artist, album_artist, album,
+   track, track_total, disc, disc_total, year, genre, comment, composer, picture (set/remove).
+   Work on a temp copy, then publish; keep the original tag block in the undo record.
+2. Multi-file editor dialog: load tags for the selection; fields that differ show "(mixed)" and are
+   left untouched unless edited; cover art add/replace/remove/extract.
+3. "Tags from file name": pattern with `{track}`, `{artist}`, `{title}`, `{album}`, `{year}`,
+   `{disc}`; preview table before applying.
+4. "Number tracks": set track = position in selection, track_total = count.
+5. Run as one undoable operation.
+
+## Verify
+- Tests: edit and re-read for MP3, FLAC, M4A, OGG fixtures; mixed values untouched; pattern parsing.
+- `cargo nextest run -p fm-metadata audio`; `pnpm api:check`; `pnpm --dir frontend exec vitest run
+  src/features/operations`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the feature suggestions.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

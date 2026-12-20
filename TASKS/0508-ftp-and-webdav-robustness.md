@@ -26,5 +26,29 @@ Depends on: 0494
 - Fixture tests: MLSD parsing (including spaces and UTF-8), implicit FTPS handshake, chunked upload
   resume after a dropped chunk.
 
+## Start here
+- `crates/fm-vfs-ftp/src/provider.rs` (uses `LIST`), `crates/fm-vfs-webdav/src/provider.rs`.
+- Fixtures in each crate's tests.
+
+## Steps
+1. FTP `FEAT` parsing into a capability set at connect.
+2. `MLSD`/`MLST` listing when `MLST` is in `FEAT`: parse facts `type`, `size`, `modify`
+   (YYYYMMDDHHMMSS[.sss] UTC), `perm`, `unique`; names after the first space. Keep `LIST` as fallback.
+3. `OPTS UTF8 ON` when `UTF8` is in `FEAT`.
+4. Implicit FTPS: new connection option; TLS on connect (port 990 default).
+5. Connection pool (default 2) so two transfers run in parallel.
+6. WebDAV: detect Nextcloud/ownCloud via `GET /status.php` (`productname`); for files ≥ 50 MiB use
+   chunked upload v2 (`MKCOL /remote.php/dav/uploads/<user>/<id>`, `PUT` chunks of 10 MiB named
+   `00001…`, `MOVE .file` to the destination with `OC-Total-Length`); resume by listing uploaded chunks.
+7. Send `X-OC-Mtime` and read `OC-Checksum` there. A 413 from a plain server becomes "the server or a
+   proxy refused a file of this size".
+
+## Verify
+- Tests: MLSD parsing with spaces and UTF-8 names; implicit FTPS handshake in the fixture; chunked
+  upload resume after a dropped chunk.
+- `cargo nextest run -p fm-vfs-ftp`, `-p fm-vfs-webdav`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the remote review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

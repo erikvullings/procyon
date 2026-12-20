@@ -26,5 +26,31 @@ persist.
 - Tests: Secret Service store against a test D-Bus session in Linux CI; encrypted file store
   round-trip and wrong-key failure.
 
+## Start here
+- `apps/fm-desktop/src-tauri/src/credentials.rs` and `apps/fm-server/src/credentials.rs`
+  (`build_credential_store`, in-memory on Linux/other).
+- Store trait: `crates/fm-credentials/src/store.rs`; in-memory: `crates/fm-credentials/src/memory.rs`.
+
+## Steps
+1. Add `SecretServiceCredentialStore` in `crates/fm-credentials/src/secret_service.rs` (Linux only,
+   `oo7` crate): items with attributes `{ application: "procyon", id: <credential id> }` and label
+   `Procyon: <connection name>`. Unlock prompts are handled by the service.
+2. Desktop Linux: use it in `build_credential_store()`; if the service is unavailable, fall back to
+   in-memory and emit a warning event shown once in the UI.
+3. Add `EncryptedFileCredentialStore` in `crates/fm-credentials/src/encrypted_file.rs`: one file
+   `credentials.enc` (mode 0600), XChaCha20-Poly1305 per record, key from (in order) the OS keyring,
+   `FM_CREDENTIALS_KEY_FILE` (32 random bytes, base64), or a passphrase via Argon2id.
+4. fm-server: use the encrypted file store by default on all OSes; `--credentials memory` keeps
+   today's behaviour.
+5. Add `storage_kind()` to the store trait; the connections UI shows it per credential.
+6. When a persistent store appears and in-memory credentials exist, offer to save them.
+
+## Verify
+- Linux CI test with a session D-Bus (`dbus-run-session` + `gnome-keyring-daemon --unlock`).
+- Encrypted store: round trip, wrong key fails, file mode is 0600.
+- `cargo nextest run -p fm-credentials`, `-p fm-server`, `-p fm-desktop`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the credentials review. Pairs with 0496 (Linux platform adapter).
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

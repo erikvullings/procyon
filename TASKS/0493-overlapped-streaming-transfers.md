@@ -23,6 +23,33 @@ trip, that is about 4 MB/s regardless of bandwidth. The buffer size is fixed for
 - Benchmark (0440): local ↔ SFTP at 0, 30 and 100 ms added latency (`tc netem` in CI on Linux),
   local → S3 fixture, before and after; target ≥ 3× at 30 ms.
 
+## Start here
+- `crates/fm-application/src/operations/operation_planner/copy_item.rs`: the 128 KiB read→write loop.
+- `crates/fm-vfs/src/transfer.rs`: `TransferCapabilities` (add hints).
+- Benchmark harness: 0440 (`TASKS/0440-*.md`).
+
+## Steps
+1. Add to `TransferCapabilities`: `preferred_chunk_bytes: Option<u32>`, `max_in_flight: Option<u8>`.
+   Defaults: local 4 MiB × 2, SFTP 256 KiB × 8, FTP 1 MiB × 4, WebDAV 1 MiB × 4, S3 8 MiB × 4,
+   OneDrive 10 MiB × 2 (multiple of 320 KiB as Graph requires).
+2. Replace the loop with a reader task and a writer task connected by a bounded
+   `tokio::sync::mpsc` channel of `Bytes` (depth = min of both sides' `max_in_flight`, chunk = max of
+   both `preferred_chunk_bytes`, capped at 16 MiB).
+3. Keep: cancellation (both tasks select on the token), pause (reader waits), progress (writer reports
+   after each write), resume offsets, dropping the writer on error.
+4. Add a global byte budget (default 256 MiB) shared by all concurrent transfers; a transfer acquires
+   its buffers from a semaphore.
+5. Benchmark local ↔ SFTP fixture with `tc netem` delays 0/30/100 ms in a Linux CI job marked
+   manual; record before/after.
+
+## Verify
+- `cargo nextest run -p fm-application copy`
+- A test with an artificial-latency provider (sleep 20 ms per read and per write): 8 MiB copies in
+  less than half the time of the sequential loop.
+- `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the copy/move/delete review. SFTP itself also needs pipelined
   requests (0504); this task overlaps the two sides, 0504 fills the SFTP side.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

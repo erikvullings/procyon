@@ -25,5 +25,30 @@ to fragmented MP4 would make many of them playable.
 - Tests: an H.264/AAC MKV fixture plays as fMP4 in the HTTP runtime; an SRT sidecar shows as a
   track.
 
+## Start here
+- `frontend/src/features/preview/file-viewer-controller.ts` (`loadVideo`; MKV → external player
+  ~1160–1185).
+- Media serving with ranges: `crates/fm-application/src/media/` and the server media route.
+
+## Steps
+1. At startup record codec support with `MediaSource.isTypeSupported` for H.264, HEVC, VP9, AV1, AAC,
+   Opus, AC-3 in MP4/WebM containers.
+2. Backend demux: read MKV/WebM (`matroska-demuxer` or similar), AVI (simple RIFF parser) and MOV/MP4
+   (`mp4` crate); report tracks (codec, language, kind).
+3. If the video codec and an audio codec are supported, remux to fragmented MP4 on the fly (`mp4`
+   writer with `moof`/`mdat` fragments of ~2 s), served with byte ranges by fragment index.
+4. Unsupported codec: the viewer names it and offers the external player; with the setting
+   "use system ffmpeg" and ffmpeg on `PATH`, transcode audio only (AC-3/DTS → AAC) and copy video.
+5. Subtitles: sidecar `.srt`/`.vtt`/`.ass` next to the file (same base name, optional language
+   suffix) converted to WebVTT; embedded text tracks extracted to WebVTT; a track menu. Audio track
+   menu for multi-track files.
+
+## Verify
+- Fixtures: H.264/AAC MKV plays via fMP4 in the HTTP runtime test; SRT sidecar appears as a track.
+- `cargo nextest run -p fm-application media`; `pnpm --dir frontend exec vitest run
+  src/features/preview`; `pnpm api:check`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the preview/viewer review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

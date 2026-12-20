@@ -26,5 +26,34 @@ produced a count. Without that, results cannot be reproduced or defended.
 - Tests: export of a pinned record carries line and byte offset; manifest digests match; a changed
   vocabulary is detected on re-run.
 
+## Start here
+- Depends on 0477 (facets) and 0480 (decisions).
+- Views to add "pin": `frontend/src/features/semantic/vocabulary-themes-view.ts`, `themes-view.ts`,
+  `knowledge-evidence-list.ts`.
+- Workspace-scoped storage: follow how saved searches are stored (task 0162).
+
+## Steps
+1. Model: `Case { id, name, created_at, items: Vec<CaseItem>, log: Vec<CaseLogEntry> }`;
+   `CaseItem { record_ref, chunk_ref: Option, note, tags, added_at }`. Store per workspace in the
+   backend (new `cases` module in `crates/fm-application/src/`), with DTOs and routes for both hosts.
+2. "Pin to case" (key `p`) on every passage and record row; a Cases panel lists cases and items.
+3. Export formats: CSV, JSONL, HTML report (PDF via the existing print path). Columns: source file,
+   line, byte offset, reference URL, date, source, concept URI, label, confidence, stance, rationale,
+   analyst decision, note.
+4. Manifest (first rows of CSV as `#` comments; a `manifest` object in JSONL; a section in HTML):
+   Procyon version, index revision, embedding model + version, vocabulary id + revision digest,
+   labelling config, verifier model + prompt digest, filters, export time, SHA-256 of each source file.
+5. "Re-run from manifest": compares current revisions with the manifest and either reproduces the
+   counts or lists what changed.
+6. Append-only log per case (added, removed, reviewed, exported, with time).
+
+## Verify
+- Tests: pinned record exports with line and byte offset; manifest digests match recomputed ones;
+  changed vocabulary detected on re-run.
+- `cargo nextest run -p fm-application cases`; `pnpm api:check`;
+  `pnpm --dir frontend exec vitest run src/features/semantic`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-19 claude: drafted from the JSONL/SKOS review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

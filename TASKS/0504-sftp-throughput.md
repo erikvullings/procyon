@@ -25,7 +25,32 @@ queue behind each other, and listing a big directory blocks transfers.
   names and attributes.
 - Target: within 20 % of OpenSSH `sftp` at 30 ms.
 
+## Start here
+- `crates/fm-vfs-sftp/src/provider.rs`: `SftpFileSystemProvider::open_read` (returns the `russh_sftp`
+  file), `open_write`, listing.
+- `crates/fm-ssh/src/session.rs`: connection and channels.
+- Workspace pin and reason: root `Cargo.toml` (`russh-sftp` 2.x note).
+
+## Steps
+1. Measure first: a 1 GiB copy local ↔ SFTP with Procyon, `sftp` and `rsync -e ssh` at 0/30/100 ms
+   (`tc netem`). Write the table into `docs/evaluations/sftp-throughput-<date>.md`.
+2. Check whether `russh_sftp::client::RawSftpSession` (or the 2.x equivalent) allows sending several
+   `SSH_FXP_READ` requests before awaiting replies. If yes, implement `PipelinedReader` that keeps N
+   requests in flight (default 64 × 32 KiB; raise block size to the server's `limits@openssh.com`
+   `max-read-length` when advertised) and yields bytes in order. If no, implement the request/response
+   framing for READ/WRITE on the raw channel; record the decision.
+3. Same for writes (`PipelinedWriter`, N outstanding `SSH_FXP_WRITE`, wait for all statuses on close).
+4. Channel pool: open up to 4 SFTP subsystem channels per SSH connection; transfers take a channel
+   from the pool; listings use a separate channel.
+5. Re-measure; target within 20 % of OpenSSH `sftp` at 30 ms.
+
+## Verify
+- `cargo nextest run -p fm-vfs-sftp`, `-p fm-ssh`; `pnpm run lint`
+- The evaluation doc has before/after numbers.
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the SFTP review. If `russh-sftp` 2.x cannot pipeline (the workspace
   pins 2.x because 3.x breaks against russh 0.65), implement the read/write requests on its raw
   protocol layer or upgrade both together.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

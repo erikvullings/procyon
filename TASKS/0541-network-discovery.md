@@ -24,5 +24,31 @@ Native SMB (0111) is open and frozen; SMB shares are reached through OS mounts t
   operator enables it.
 - Tests with a fake mDNS responder; manual notes for a NAS on macOS, Windows and Linux.
 
+## Start here
+- Go menu sections: `TASKS/0144-volumes-and-go-menu-sections.md` and its code (search `Network` in
+  `frontend/src/features/navigation/` and `favourites/`).
+- Connection editor: `frontend/src/features/connections/connection-editor.ts`.
+
+## Steps
+1. Setting `network.discovery_enabled` (default false); explain in the setting that it sends
+   multicast on the local network.
+2. Backend `crates/fm-application/src/remote/discovery.rs` using `mdns-sd`: browse `_smb._tcp`,
+   `_sftp-ssh._tcp`, `_ssh._tcp`, `_webdav._tcp`, `_webdavs._tcp`, `_afpovertcp._tcp`, `_nfs._tcp`;
+   collect name, host, port, TXT (`path=` for WebDAV). Emit add/remove events.
+3. WS-Discovery for Windows hosts: send a `Probe` to 239.255.255.250:3702 and parse `ProbeMatch`
+   (only host names; mark as SMB).
+4. Network section lists hosts with service icons, deduplicated per host.
+5. Choosing an SFTP/WebDAV service opens the connection editor pre-filled; choosing SMB mounts
+   through the OS (`open smb://host/` on macOS, `explorer \\host` on Windows, `gio mount smb://host/`
+   on Linux) and opens the mount in a pane.
+6. Desktop host only; the HTTP host hides the section unless the server sets `--enable-discovery`.
+
+## Verify
+- Tests with a fake mDNS responder (mdns-sd can advertise in-process).
+- `cargo nextest run -p fm-application discovery`; `pnpm api:check`; `pnpm --dir frontend exec vitest
+  run src/features/navigation`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the feature suggestions.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

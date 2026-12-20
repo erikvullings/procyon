@@ -35,5 +35,37 @@ the document), `highlightSelectionMatches`, go to line, and visible whitespace. 
 - Tests: bracket matching and folding in a Python and a JSON file; `.editorconfig` with 2-space
   indent applied; the editor chunk no longer contains unused languages (bundle check).
 
+## Start here
+- `frontend/src/features/editor/code-mirror-editor.ts` (extension list ~260–300).
+- `frontend/src/features/editor/editor-language.ts` (eager language imports).
+- Editable limit: `MAX_EDITABLE_FILE_BYTES` in `crates/fm-application/src/files/file_editor.rs`.
+- `frontend/package.json` (CodeMirror packages).
+
+## Steps
+1. Add to the extension list: `bracketMatching()`, `closeBrackets()`, `indentOnInput()`,
+   `foldGutter()` + `foldKeymap`, `rectangularSelection()`, `crosshairCursor()`,
+   `EditorState.allowMultipleSelections.of(true)`, `drawSelection()`, `autocompletion()` (words in the
+   document), `highlightSelectionMatches()`, and a go-to-line command (Ctrl/Cmd+G → `gotoLine`).
+   Settings: auto-close brackets, show whitespace (`highlightWhitespace()`), autocomplete.
+2. Add packages `@codemirror/lang-python`, `lang-rust`, `lang-cpp`, `lang-java`, `lang-go`,
+   `lang-css`, `lang-html`, `lang-sql`, `lang-yaml`; map extensions to them; remove the legacy modes
+   they replace.
+3. Make `editor-language.ts` return `() => Promise<LanguageSupport>` per language with dynamic
+   `import()`; the editor loads the language before setting the content.
+4. Indentation detection: scan the first 1 000 lines; pick tabs vs spaces and width (2/4/8) by
+   majority; set `indentUnit`.
+5. `.editorconfig`: backend reads the chain of `.editorconfig` files up to `root = true` for the file
+   (small parser in `crates/fm-application/src/files/editorconfig.rs`); returns `indent_style`,
+   `indent_size`, `end_of_line`, `insert_final_newline`, `trim_trailing_whitespace`, `charset`; the
+   editor applies them (charset via 0503).
+6. Make the editable limit a setting `editor.max_file_mb` (default 20); warn above 5 MB.
+
+## Verify
+- `pnpm --dir frontend exec vitest run src/features/editor`
+- `cargo nextest run -p fm-application editorconfig`
+- `pnpm build` and check that unused languages are separate chunks; `pnpm api:check`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the editor review. Syntax colours per theme are in 0511.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

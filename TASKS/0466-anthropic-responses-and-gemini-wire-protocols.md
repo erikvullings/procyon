@@ -28,5 +28,48 @@ reasoning items carried between calls). MiniMax Code supports `anthropic-message
 - Keep consent and host policy unchanged: the protocol is a property of a profile the person saved.
 - Optional: several API keys per profile, rotated on 429 (works with 0464).
 
+## Start here
+- `crates/fm-llm/src/request.rs`: request building and provider selection.
+- `crates/fm-llm/src/wire.rs`: OpenAI-compatible parsing (model for the new modules).
+- `crates/fm-llm/src/transport.rs`: streaming.
+- `crates/fm-application/src/agent/llm_profiles/`: saved profiles and `probe.rs`.
+- Profile DTOs: `crates/fm-transport-dto/src/` (search `LlmProfile`), regenerate the client after.
+
+## Steps
+One PR per protocol, in this order: Anthropic Messages, OpenAI Responses, Gemini.
+1. Add `pub enum WireProtocol { OpenAiChat, Ollama, AnthropicMessages, OpenAiResponses, Gemini }` to
+   the profile model with a settings migration that sets existing profiles to `OpenAiChat` or
+   `Ollama` from their current kind.
+2. Create `crates/fm-llm/src/wire_anthropic.rs` with `fn build_request(&ProviderNeutralRequest) ->
+   serde_json::Value` and `fn parse_event(&str) -> Vec<WireEvent>` for SSE events
+   (`message_start`, `content_block_start/delta/stop`, `message_delta`, `message_stop`). Map text,
+   `tool_use` (→ `NativeCall`), `thinking` with `signature` (→ `Reasoning.provider_payload`) and
+   usage (`cache_read_input_tokens` → `cached`).
+3. Add `cache_control: {"type":"ephemeral"}` on the system prompt block, the last tool, and the last
+   compaction summary message.
+4. Unit-test with recorded SSE fixtures under `crates/fm-llm/tests/fixtures/anthropic/`.
+5. Repeat 2–4 for Responses (`wire_responses.rs`: `response.output_text.delta`,
+   `response.function_call_arguments.delta`, reasoning items replayed as input items) and Gemini
+   (`wire_gemini.rs`: `streamGenerateContent`, `functionCall` parts).
+6. Probe: detect the protocol from the base URL (`api.anthropic.com` → Anthropic,
+   `generativelanguage.googleapis.com` → Gemini); otherwise keep the person's choice.
+7. Settings UI: a protocol dropdown in the LLM profile editor
+   (`frontend/src/features/settings/llm-profile-management.ts`).
+
+## Verify
+- `cargo nextest run -p fm-llm`
+- `pnpm api:export && pnpm api:generate && pnpm api:check` (profile DTO changed)
+- `pnpm --dir frontend exec vitest run src/features/settings`
+- `pnpm run lint`
+
+## Decisions
+- Key rotation is not part of this task.
+- No live network in tests; fixtures only.
+
+## Out of scope
+- Image generation, embeddings, batch APIs.
+
 ## Agent Notes
 - 2026-12-19 claude: drafted from the fm-agent review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

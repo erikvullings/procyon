@@ -31,5 +31,33 @@ equal. Real comparisons break on:
 - Tests: NFD vs NFC names, case-only differences across a case-sensitive pair, a 3600 s offset, a
   moved file detected by hash.
 
+## Start here
+- `crates/fm-comparison/src/engine.rs` (pairs by exact name in a `HashMap<String, …>`).
+- `crates/fm-comparison/src/model.rs` (`TIMESTAMP_TOLERANCE_SECONDS` = 2, line 82).
+- Sync plan: `frontend/src/features/comparison/sync-plan-dialog.ts`, `comparison-controller.ts`.
+
+## Steps
+1. Add `fn pair_key(name: &str, case_insensitive: bool) -> String` = NFC normalisation
+   (`unicode-normalization` crate) then, if case-insensitive, Unicode case folding (`to_lowercase` is
+   acceptable; record the choice). Use it for map keys; keep the original names in the pair.
+2. Case sensitivity per side: from the provider/volume capability (`case_sensitive: Option<bool>`;
+   local macOS/Windows default false, Linux/S3/SFTP true); option to override in the compare dialog.
+3. Pairs whose original names differ get a `name_differs` flag; the sync plan offers "rename to
+   match".
+4. Options: `timestamp_tolerance_seconds` (default 2) and `ignore_exact_hour_shift` (treat a
+   difference of exactly 3600 ± tolerance as equal).
+5. Moved/renamed detection (content or hash mode only): group unmatched left-only and right-only
+   files by (size, hash); one-to-one matches become `Moved { from, to }`; the sync plan applies a move
+   instead of copy + delete.
+6. Use provider native hashes (0495) when both sides offer the same algorithm.
+
+## Verify
+- Tests: NFD vs NFC names paired; `Readme.md`/`README.md` paired when one side is case-insensitive and
+  not paired when both are sensitive; 3600 s offset ignored only with the option; moved file detected.
+- `cargo nextest run -p fm-comparison`; `pnpm --dir frontend exec vitest run src/features/comparison`;
+  `pnpm api:check`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the compare review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

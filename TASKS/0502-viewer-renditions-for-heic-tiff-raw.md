@@ -20,5 +20,29 @@ Windows, against the parity rule (spec rule 9).
 - Zoom to 100 % requests a full-resolution rendition, lazily.
 - Tests: HEIC, TIFF (16-bit and CMYK), DNG and PSD fixtures render in the mock and HTTP runtimes.
 
+## Start here
+- Viewer: `frontend/src/features/preview/file-viewer-controller.ts`, lightbox files in
+  `frontend/src/features/preview/`.
+- Backend media routes: `crates/fm-application/src/media/preview.rs`, `apps/fm-server/src/routes/`.
+
+## Steps
+1. At startup, detect which image types the web view decodes: create `Image` objects from tiny
+   embedded HEIC, TIFF, AVIF samples (base64 in the code) and record success per type in the
+   runtime capabilities.
+2. Backend endpoint `image_rendition(location, max_px: Option<u32>, format: Jpeg|Png|Webp)`: decode
+   with the 0501 decoders, apply EXIF orientation, convert to sRGB using the embedded ICC profile
+   (`lcms2` or `qcms`; record the choice), encode, cache like thumbnails.
+3. The viewer requests a rendition for types the web view cannot decode; screen-sized first, full
+   resolution when zooming to 100 %.
+4. RAW: use the embedded full-size JPEG preview; no demosaicing.
+
+## Verify
+- Tests: HEIC, 16-bit TIFF, CMYK TIFF, DNG and PSD fixtures produce renditions of the right size and
+  orientation.
+- `cargo nextest run -p fm-application preview`; `pnpm --dir frontend exec vitest run
+  src/features/preview`; `pnpm api:check`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the viewer review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

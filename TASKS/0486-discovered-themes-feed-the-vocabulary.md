@@ -22,5 +22,28 @@ vocabulary does not cover yet. Review-only concept candidates already exist in
 - Tests: a corpus with an uncovered cluster shows it first in the gaps panel; proposing creates a
   review candidate with examples.
 
+## Start here
+- Discovered themes: `crates/fm-semantic-worker/src/corpus_themes.rs`,
+  `frontend/src/features/semantic/themes-view.ts`.
+- Review candidates: `crates/fm-knowledge/src/semantic_vocabulary.rs` (candidate accept/edit/reject).
+
+## Steps
+1. Worker query: for each discovered cluster, the share of its chunks with no active concept
+   annotation in the chosen vocabulary; return clusters sorted by unmatched share × size.
+2. "Gaps" tab in the themes view: cluster label, size, unmatched share, 3 representative passages,
+   top sources.
+3. "Propose as concept": create a review candidate with pref label = cluster label, examples = the
+   representative passages, broader = nearest existing concept by vector. If an LLM role is set,
+   draft a definition with it; otherwise leave the definition empty.
+4. Accepting a candidate bumps the revision (labelling follows via 0485).
+
+## Verify
+- Test: a fixture corpus with one uncovered cluster lists it first; proposing creates a candidate
+  with examples.
+- `cargo nextest run -p fm-semantic-worker`; `cargo nextest run -p fm-knowledge`;
+  `pnpm --dir frontend exec vitest run src/features/semantic`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-19 claude: drafted from the JSONL/SKOS review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

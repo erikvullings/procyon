@@ -24,5 +24,35 @@ with it, so it must earn its place on 0411's A/B.
 - 0411 A/B on the standard task set with at least one hosted and one local model: tokens, steps,
   success. The pack becomes default only for models where it wins.
 
+## Start here
+- `crates/fm-agent/src/tool.rs` (tool trait), `crates/fm-agent/src/registry.rs` (dispatch and
+  policy), `crates/fm-agent/src/turn.rs` (`run_calls`).
+- 0411's A/B harness (read `TASKS/0411-*.md` for where variants are configured).
+
+## Steps
+1. Decision: use `rquickjs` (QuickJS) with no std modules. Add it as an optional dependency behind a
+   `run-code` feature of `fm-agent`.
+2. Create `crates/fm-agent/src/run_code.rs` with a `RunCode` tool: input `{ "code": string }`. Expose
+   one global async function `tool(name, args)` that dispatches through the registry, allowing only
+   tools whose `ToolEffect` is read-only. Each inner call goes through the same policy, footprint and
+   redaction path as a direct call.
+3. Limits: 10 s wall time (interrupt handler), 64 MiB memory, 50 inner calls, 64 KiB output. Return
+   the script's final value as JSON text.
+4. Record inner calls as child steps in the trajectory and turn report.
+5. Add a pack flag `run_code` (off by default) and a 6-line prompt section with one example.
+6. Run the 0411 A/B with and without the pack on one hosted and one local model; record results in
+   `docs/evaluations/run-code-<date>.md`. Turn it on by default only for models where it wins.
+
+## Verify
+- Tests: a script calling `tool("read_file", …)` works; calling `write_file` is refused; an infinite
+  loop stops at the time limit.
+- `cargo nextest run -p fm-agent --features run-code`
+- `pnpm run lint`
+
+## Out of scope
+- Write tools inside scripts. Network access from scripts.
+
 ## Agent Notes
 - 2026-12-19 claude: drafted from the fm-agent review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

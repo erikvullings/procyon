@@ -28,5 +28,36 @@ The file read collects bytes in a `number[]` (slow and memory-hungry for an 8 Mi
 - Tests: the Dutch example as Turtle and JSON-LD imports identically to the JSON; a 2 000-concept
   vocabulary labels.
 
+## Start here
+- Import/export: `crates/fm-knowledge/src/semantic_vocabulary.rs` (`SKOS_FORMAT`),
+  `crates/fm-knowledge/src/corpus_theme_export.rs` (Turtle/RDF-XML/JSON-LD writer).
+- Frontend file read: `frontend/src/features/semantic/skos-import.ts`.
+- Vector transport: `crates/fm-semantic-worker/src/corpus_theme_ipc.rs`.
+
+## Steps
+Phase A: RDF import. Phase B: vectors stored in the worker.
+1. Decision: add `oxttl` (Turtle, N-Triples) and `oxrdfxml` (RDF/XML) from the Oxigraph project as
+   dependencies of `fm-knowledge`. For JSON-LD, do not add a general processor: parse with
+   `serde_json` the SKOS subset that SKOS tools export (a top-level `@graph` or array of nodes with
+   `@id`, `@type`, SKOS predicates as full IRIs or as prefixed names resolved from a flat
+   `@context` object, values as strings or `{ "@value", "@language" }`). Reject other JSON-LD with a
+   clear error naming the unsupported feature.
+2. Add `fn import_rdf(bytes, format) -> Result<Vec<SkosScheme>, ImportError>` mapping the predicates
+   listed in the acceptance criteria. Unknown predicates go into `extensions` and are counted.
+3. Several schemes: return all; the dialog lets the person pick one or all.
+4. Round-trip test: export a vocabulary to each format, import it, compare concept sets.
+5. Frontend: read the file as `ArrayBuffer` and send `Uint8Array` (or base64) instead of `number[]`.
+6. Phase B: worker stores concept vectors keyed by (vocabulary id, revision, model id) on first use;
+   labelling requests carry the digest only. Raise the 512-concept limit to a setting (default 5 000).
+
+## Verify
+- `cargo nextest run -p fm-knowledge skos`
+- Fixture: `docs/examples/subversieve-themas-nl.skos.json` converted to Turtle and JSON-LD (commit
+  the fixtures) imports to the same concepts.
+- `cargo nextest run -p fm-semantic-worker`; `pnpm --dir frontend exec vitest run src/features/semantic`;
+  `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-19 claude: drafted from the JSONL/SKOS review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

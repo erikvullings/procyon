@@ -32,5 +32,31 @@ partway:
 - Tests: renumber chain, two-element swap, three-cycle, case-only rename on a case-insensitive temp
   volume (macOS CI), forced failure in the middle rolls back.
 
+## Start here
+- `crates/fm-application/src/operations/operation_planner/create_rename.rs` (`RenameGroupExecutor`
+  ~48, executes in selection order ~145–200).
+- Dialog: `frontend/src/features/operations/multi-rename-dialog.ts`, `multi-rename-rules.ts`.
+
+## Steps
+1. Add `fn plan_batch(renames: &[(Location, String)], existing: &HashSet<String>, fs: FsRules) ->
+   Result<Vec<RenameStep>, Vec<RenameProblem>>` in a new `rename_plan.rs`:
+   - problems: duplicate targets in the batch, target equals an existing name outside the batch,
+     invalid names (Windows reserved names `CON`, `PRN`, `AUX`, `NUL`, `COM1–9`, `LPT1–9`; characters
+     `<>:"/\|?*` on Windows/SMB/exFAT; trailing dot or space; length > 255 bytes);
+   - order: build the graph source→target among batch items; emit chains tail-first; break each cycle
+     by renaming one member to `.procyon-rename-<uuid>` first and to its final name last;
+   - case-only renames on case-insensitive filesystems: two steps via a temporary name.
+2. Unit-test `plan_batch`: renumber chain, 2-swap, 3-cycle, case-only, each problem kind.
+3. The dialog calls a new validate endpoint and shows problems before "Rename" is enabled.
+4. `RenameGroupExecutor` executes the planned steps; on failure, roll back completed steps in reverse.
+   Option "allow partial" keeps today's behaviour.
+5. Undo records the batch as one entry.
+
+## Verify
+- `cargo nextest run -p fm-application rename`; `pnpm --dir frontend exec vitest run
+  src/features/operations`; `pnpm api:check`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the multi-rename review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

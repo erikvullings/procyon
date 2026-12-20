@@ -37,6 +37,49 @@ Two smaller problems on the same path:
 - The journal records per-item source removal, so recovery after a crash neither deletes an
   unpublished source nor leaves a published duplicate.
 
+## Start here
+- `crates/fm-application/src/operations/operation_planner/moves.rs`: `MoveExecutor`, fallback mode,
+  `finish` (the recursive source removal).
+- `crates/fm-application/src/operations/operation_planner/copy_item.rs`: per-item copy, conflict
+  handling, verification warning.
+- `crates/fm-operations/src/scheduler.rs`: the item loop and the unconditional `finish` call (~1195–1250).
+- Existing fallback tests to copy from: `crates/fm-application/tests/move_operation.rs`
+  (`forced_cross_volume_move_copies_then_deletes_the_source`,
+  `failed_cross_volume_fallback_never_deletes_the_source`); planner unit tests in
+  `crates/fm-application/src/operations/operation_planner/tests/` (`verification.rs` shows how a
+  mismatch is forced).
+
+## Steps
+1. Write three failing tests in `crates/fm-application/tests/move_operation.rs`, set up like
+   `forced_cross_volume_move_copies_then_deletes_the_source`: (a) a child skipped at a conflict, (b) a child with
+   a forced verification mismatch, (c) an unreadable child. Assert each unpublished source file still
+   exists after the operation. Run them. If they pass, stop: record in Agent Notes that the bug does
+   not exist and why, and set the task to `done`.
+2. Change the fallback so the copy step reports each **published** item back to the move executor
+   (e.g. a `published: Vec<Location>` collected in the executor state, journaled).
+3. After an item is published (and verified when verification is on), delete that source item. For
+   directories, delete the source directory only when it is empty after its children were handled.
+4. Remove the recursive `remove(..., recursive: true, use_trash: false)` from `finish`. `finish`
+   only removes empty source directories left over.
+5. If the source provider lacks `DELETE` but has `TRASH` (OneDrive), trash the source item instead and
+   add "moved sources were put in the OneDrive recycle bin" to the summary.
+6. Skipped, failed and mismatched items stay; the operation ends `CompletedWithWarnings` listing them.
+7. Journal each source removal so crash recovery neither deletes an unpublished source nor leaves a
+   published duplicate; extend the recovery test.
+8. Check `undo_evidence` for partial moves (undo moves back only what was moved).
+
+## Verify
+- `cargo nextest run -p fm-application --test move_operation`
+- `cargo nextest run -p fm-application operation_planner`
+- `cargo nextest run -p fm-operations`
+- `pnpm run lint`
+- The three tests from step 1 pass.
+
+## Out of scope
+- Same-volume moves (rename path) — unchanged.
+
 ## Agent Notes
 - 2026-12-20 claude: found while reviewing copy/move/delete. Reported from reading the code; the
   first acceptance item proves or disproves it before any change.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

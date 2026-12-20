@@ -27,5 +27,35 @@ macOS Quick Actions offer these.
 - Tests per action, including lossless JPEG rotation byte-equality of the image data and GPS removal
   verified by re-reading.
 
+## Start here
+- Lossless metadata: `crates/fm-metadata/src/image_edit.rs` (task 0274) and
+  `crates/fm-application/src/media/image_metadata_edit.rs`.
+- Actions registry and dialogs: `frontend/src/features/actions/`, `frontend/src/features/dialogs/`.
+- Operation engine for new files: `crates/fm-application/src/operations/`.
+
+## Steps
+One PR per action, strip metadata first (smallest).
+1. Strip metadata: options "all" or a keep-list (copyright, artist, date taken, orientation); writes a
+   new file (or replaces after confirmation) using 0274's containers; GPS removal verified by reading
+   back. Operation with progress.
+2. Resize: modes long side / width / height / percent; "only shrink"; filter Lanczos3 (`image` crate
+   or `fast_image_resize`; record the choice); output quality setting; keeps metadata except
+   thumbnails.
+3. Convert: targets JPEG, PNG, WebP, AVIF (only if an encoder is in the build), TIFF; HEIC only on
+   macOS through the platform encoder; colour converted to sRGB unless "keep profile".
+4. Rotate/flip: JPEG lossless via DCT-domain transform when dimensions are multiples of the MCU size;
+   otherwise ask whether to re-encode or only set EXIF orientation.
+5. Presets: name + action options; stored in settings; listed in the command palette and usable as
+   0167 recipe steps.
+6. All actions stream from/to any provider and run in parallel up to the CPU count.
+
+## Verify
+- Tests per action; lossless rotation keeps the image data bytes identical modulo the transform
+  (compare decoded pixels after inverse rotation); GPS gone after strip.
+- `cargo nextest run -p fm-application images`, `-p fm-metadata`; `pnpm api:check`;
+  `pnpm --dir frontend exec vitest run src/features/actions`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the feature suggestions.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

@@ -33,6 +33,40 @@ remain:
 - Tests: LAN server serves only the shared files, refuses other paths and expired tokens; presign
   expiry; fm-server link revocation.
 
+## Start here
+- LAN transfer task: `TASKS/0453-local-network-transfer.md` (discovery, pairing); reuse its pieces if
+  done, otherwise implement only what this task needs.
+- S3 presigning: `crates/fm-vfs-s3/src/provider.rs` (presign duration ~63).
+- OneDrive links: 0507 step 3. Server scoped tokens: 0521 step 4.
+
+## Steps
+One PR each: Share menu + provider links, fm-server links, LAN QR share, receive mode, system share
+sheet.
+1. "Share" action listing the options that apply to the selection (provider links only for files on
+   that provider; LAN share for any readable files; system share only for local files).
+2. S3: presigned GET URL with expiry choice (1 h, 1 day, 7 days max); copy to clipboard.
+3. fm-server: `POST /shares { paths, expires }` → read-only link using a path-scoped token;
+   `GET /shares` lists; `DELETE /shares/{id}` revokes.
+4. LAN QR (desktop only): start an axum listener on a random port bound to the LAN interface,
+   serving only the shared files under `/s/<token>/`; folders as streamed ZIP; default lifetime
+   15 minutes; stop on expiry, on "Stop sharing" and when Procyon quits. Decision: plain HTTP with an
+   explicit "anyone on this network who sees the code can download" warning (phones reject
+   self-signed certificates); record this decision in Agent Notes.
+5. Render a QR code (`qrcode` crate → SVG) and the URL as text.
+6. Receive mode: an upload form on the same page; uploads go to a chosen folder through the operation
+   engine with conflict choices.
+7. System share sheet: macOS `NSSharingServicePicker`, Windows `DataTransferManager`; Linux: not
+   available.
+8. A "Shared now" list with what, where, expiry and a stop button.
+
+## Verify
+- Tests: LAN server serves only shared paths, refuses other paths and expired tokens; S3 presign
+  expiry encoded; fm-server share revocation.
+- `cargo nextest run -p fm-application share`, `-p fm-server`; `pnpm api:check`;
+  `pnpm --dir frontend exec vitest run src/features/actions`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the feature suggestions. Reuses 0453's discovery and transfer
   pieces where they fit; this task adds the browser-only receiver and links.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

@@ -39,5 +39,39 @@ verifies them by recomputing the hash and comparing hex strings with `==`. Issue
 - Tests: forged and truncated tokens rejected; expired token rejected; revoked token rejected;
   rebinding `Host` rejected.
 
+## Start here
+- `apps/fm-server/src/auth.rs` (token issue/verify, ~80–140).
+- `apps/fm-server/src/lib.rs` (`TraceLayer`, middleware, routes).
+- `apps/fm-server/src/main.rs` (prints the token at startup).
+
+## Steps
+One PR each: HMAC + constant time, log redaction + query scope, expiry/pairing/revocation, Host check.
+1. Replace the token format with `v2.<nonce_b64>.<issued_unix>.<mac_b64>` where
+   `mac = HMAC-SHA256(secret, "v2" || nonce || issued_unix)` (`hmac` + `sha2` crates). Verify with
+   `Mac::verify_slice` (constant time). Reject v1 tokens after one release with a clear message.
+2. Redact: wrap `TraceLayer`'s span maker to log the URI with any `token` query parameter replaced by
+   `token=REDACTED`. Test by capturing logs with `tracing-subscriber`'s test writer.
+3. Accept `?token=` only on the SSE route and media routes; everywhere else require the
+   `Authorization: Bearer` header.
+4. Media tokens: `POST /auth/media-token { path }` returns a token bound to that path prefix, valid
+   10 minutes.
+5. Expiry: device tokens carry `issued_unix`; reject after `auth.device_token_days` (default 30).
+6. Pairing: at startup print a 6-digit one-time code (valid 10 minutes) instead of a token;
+   `POST /auth/pair { code, device_name }` returns a device token once. Store device records
+   (id, name, issued, last_seen, revoked) in the app data folder (file mode 0600). Settings list
+   devices and revoke them.
+7. Host check middleware: allow `localhost`, `127.0.0.1`, `[::1]` and configured `public_hosts`;
+   others get 421.
+8. Add `X-Content-Type-Options: nosniff` to all responses and `Cache-Control: no-store` to
+   authenticated JSON.
+
+## Verify
+- Tests: forged, truncated, expired, revoked tokens rejected; `?token=` refused on non-SSE routes;
+  logs contain no token; wrong `Host` gets 421; pairing code works once.
+- `cargo nextest run -p fm-server`; `pnpm api:export && pnpm api:generate && pnpm api:check`;
+  `pnpm --dir frontend exec vitest run src/api`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the server security review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

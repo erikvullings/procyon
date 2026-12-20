@@ -25,5 +25,29 @@ downloads). Missing for anyone who receives GIS data:
 - Measure distance and area (geodesic).
 - Tests with fixtures for each format, including a Shapefile in a projected CRS.
 
+## Start here
+- Geo viewers: `frontend/src/features/geo/geo-view.ts`, `geo-document.ts`, `track-format.ts`.
+- Backend geo: `crates/fm-geo/`.
+- SQLite reader from 0251: search `sqlite` in `crates/fm-application/src/`.
+
+## Steps
+1. GeoPackage: open with the SQLite reader; list layers from `gpkg_contents` (data_type = features);
+   decode GeoPackage binary geometry (header + WKB) to GeoJSON on the backend; layer picker in the
+   view.
+2. Shapefile: read `.shp` + `.shx` + `.dbf` (+ `.prj`) with the `shapefile` crate, also from inside a
+   zip; reproject to WGS 84 with `proj4rs` using the `.prj` WKT.
+3. FlatGeobuf: `flatgeobuf` crate; use its spatial index to fetch features in the current map bounds.
+4. Place search: setting `map.geocoder` = none | Photon (`https://photon.komoot.io/api?q=`) | custom
+   URL; debounce 400 ms; at most 1 request per second; attribution shown; disabled offline.
+5. Measure tool: click points for distance (geodesic, `geographiclib-rs` or haversine on the WGS 84
+   ellipsoid) and close the shape for area.
+
+## Verify
+- Fixtures: a GeoPackage with two layers, a Shapefile in EPSG:28992 (RD New), a FlatGeobuf file.
+- `cargo nextest run -p fm-geo`; `pnpm --dir frontend exec vitest run src/features/geo
+  src/features/map`; `pnpm api:check`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the map review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

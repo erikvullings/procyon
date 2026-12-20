@@ -28,5 +28,39 @@ session.
 - Tests: an encrypted 7z with header encryption lists only after the password; a split ZIP reopens
   with the existing multi-volume reader (0448); cancel leaves no partial archive.
 
+## Start here
+- `crates/fm-archive/src/lib.rs`: `create_zip_archive` (~505), `create_7z_archive`.
+- `crates/fm-application/src/operations/operation_planner/archive.rs` (local paths only; `_progress`
+  unused).
+- Dialog: `frontend/src/features/operations/archive-create-dialog.ts`.
+
+## Steps
+1. Progress first: thread a `ProgressSink` (bytes, files) and the cancel token into both create
+   functions; report after each file and every 4 MiB. Tests for cancel.
+2. Sources from any provider: read through `open_read` streams; destination: write to a local temp
+   file when the format needs seeking (ZIP central directory is written at the end, so streaming works
+   with data descriptors; 7z needs seeking → temp file), then publish through the provider.
+3. Options model `ArchiveCreateOptions { format: Zip|SevenZ|Tar|TarGz|TarZst|TarXz, level: u8,
+   method: Store|Deflate|Zstd|Lzma2, password: Option<Secret>, encrypt_names: bool, split_bytes:
+   Option<u64>, store_compressed: bool }`.
+4. ZIP AES-256 via the `zip` crate's `aes-crypto` feature (already used for reading). Never offer
+   ZipCrypto.
+5. 7z AES-256 with header encryption via `sevenz-rust2` options (check the pinned version supports
+   writing encrypted headers; if not, record it and offer content encryption only).
+6. Split volumes: write `name.zip.001`, `.002`, … (and `.7z.001`) by wrapping the output writer in a
+   size-limited rotating writer.
+7. `store_compressed`: Store method for extensions jpg, jpeg, png, gif, webp, mp4, mov, mkv, mp3, aac,
+   zip, 7z, rar, gz, zst, xz, docx, xlsx, pptx.
+8. Dialog fields for all options; "remember password" stores in the credential store keyed by
+   archive path + size + mtime, only when ticked.
+
+## Verify
+- Tests: encrypted 7z needs the password to list; split ZIP reopens with the 0448 reader; cancel
+  leaves no partial.
+- `cargo nextest run -p fm-archive`, `-p fm-application archive`;
+  `pnpm --dir frontend exec vitest run src/features/operations`; `pnpm api:check`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the archive review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

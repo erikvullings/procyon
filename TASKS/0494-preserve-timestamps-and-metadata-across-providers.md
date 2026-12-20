@@ -33,5 +33,37 @@ ACLs and creation dates unless the clone path carried them.
 - Tests per provider: copy local → provider → local round-trips mtime to the second (or the
   provider's resolution, documented).
 
+## Start here
+- `crates/fm-application/src/operations/operation_planner/copy_item.rs` (`preserve_metadata` only for
+  the same endpoint).
+- Providers: `crates/fm-vfs-sftp/src/provider.rs`, `crates/fm-vfs-ftp/src/provider.rs`,
+  `crates/fm-vfs-webdav/src/provider.rs`, `crates/fm-vfs-onedrive/src/provider.rs`,
+  `crates/fm-vfs-s3/src/provider.rs`, `crates/fm-vfs-local/src/lib.rs`.
+- Capability flags: `crates/fm-vfs/src/provider.rs` (`SET_TIMESTAMPS`).
+
+## Steps
+One PR per provider, then one PR for the copy change.
+1. SFTP: implement `set_modified_time` with `SETSTAT` (`mtime`, `atime`); advertise `SET_TIMESTAMPS`.
+   Test against the `fm-ssh` fixture.
+2. FTP: `MFMT YYYYMMDDHHMMSS path` when `FEAT` lists it; advertise only then.
+3. WebDAV: send `X-OC-Mtime: <unix seconds>` on PUT when the server is Nextcloud/ownCloud (detected in
+   0508); otherwise do not advertise.
+4. OneDrive: set `fileSystemInfo.lastModifiedDateTime` in the upload session item or with a `PATCH`
+   after upload.
+5. S3: write `x-amz-meta-mtime` (Unix seconds, rclone convention) on upload; read it back in listing
+   as the modification time when present.
+6. Copy: set `preserve_metadata` to "timestamps" for cross-provider copies when the destination has
+   `SET_TIMESTAMPS`; add a per-operation option "keep modification times" (default on).
+7. Local → local: copy xattrs (`xattr` crate), birth time (macOS `setattrlist`), POSIX ACLs where
+   supported; failures become warnings in the operation summary.
+
+## Verify
+- Per provider: round-trip test local → provider → local keeps mtime within the provider's
+  resolution (document the resolution in the test name).
+- `cargo nextest run -p fm-vfs-sftp`, `-p fm-vfs-ftp`, `-p fm-vfs-webdav`, `-p fm-vfs-onedrive`,
+  `-p fm-vfs-s3`, `-p fm-application copy`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the copy/move/delete and remote reviews.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

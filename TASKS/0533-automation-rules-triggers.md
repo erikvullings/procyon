@@ -36,6 +36,48 @@ rules (0072/0267), metadata fields, semantic labels (0460), recipes (0167).
 - Tests: watched-folder trigger with debounce; schedule catch-up; loop protection; dry run matches a
   real run on the same fixture.
 
+## Start here
+- Read `TASKS/0167-declarative-automation-recipes.md` first; this task needs its recipe model and
+  runner. Do not start before 0167 is `done`.
+- Watchers: `TASKS/0020-filesystem-watching-and-deltas.md` and the watcher service it names.
+- Volume events: `TASKS/0144-volumes-and-go-menu-sections.md`.
+- Settings UI: `frontend/src/features/settings/`; watched folders already exist in
+  `frontend/src/features/settings/watched-folders-settings.ts`.
+
+## Steps
+1. Model in a new `crates/fm-application/src/automation/rules.rs`: `Rule { id, name, enabled: bool
+   (default false), trigger: Trigger, conditions: ConditionGroup, recipe_id, conflict_policy,
+   catch_up: bool }`; `Trigger = FolderEvent { folder, include_subfolders } | Schedule { cron_like:
+   Daily{time} | Weekly{day,time} | EveryHours{n} } | VolumeMounted { uuid_or_name } |
+   OperationCompleted { kind }`; `ConditionGroup = All(Vec<Condition>) | Any(Vec<Condition>)`;
+   `Condition` over name glob/regex, extension, size, created/modified, kind, tag, EXIF/audio field,
+   location, semantic concept (optional, only when 0460 data exists).
+2. Pure evaluator `fn matches(entry: &EntrySnapshot, group: &ConditionGroup) -> bool` with unit tests
+   for every condition type.
+3. Folder trigger: subscribe to watcher events; debounce per file until size and mtime are unchanged
+   for 2 s; then evaluate and enqueue.
+4. Schedules: a single timer task computing the next fire time of all enabled rules; on start, fire
+   missed runs once for rules with `catch_up`.
+5. Dry run: evaluate a rule against the folder's current entries and return the list of planned
+   operations without running them (reuse 0167's preflight).
+6. Runs: start the recipe through the operation engine with the rule name as the operation's origin
+   tag; append to `rule_activity` (time, files, operation id, outcome).
+7. Loop protection: ignore events for files written by this rule in the last 10 s; if a rule fires
+   more than 30 times in a minute, set it to paused and emit a notice.
+8. UI: rules list (enable toggle, last run, activity), rule editor (trigger, conditions builder,
+   recipe picker), dry-run results table.
+
+## Verify
+- Tests: condition evaluator; debounce; schedule catch-up; loop protection; dry run equals a real run
+  on the same fixture folder.
+- `cargo nextest run -p fm-application automation`; `pnpm api:check`;
+  `pnpm --dir frontend exec vitest run src/features/settings`; `pnpm run lint`
+
+## Out of scope
+- Shell commands as steps (never). Running rules when Procyon is closed.
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the feature suggestions. 0167 is the "what to do"; this task is
   the "when".
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

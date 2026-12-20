@@ -27,5 +27,29 @@ are missing:
   inserts a Markdown image link.
 - Tests: backlink index update on save; link rewrite on rename; pasted image saved and linked.
 
+## Start here
+- `frontend/src/features/notes/notes-controller.ts`, `notes-state.ts`, `notes-actions.ts`.
+- Wiki links in the editor: search `wikilink` in `frontend/src/features/editor/`.
+- Notes backend: `crates/fm-application/src/agent/notes/` and the `NotesService`.
+
+## Steps
+1. Backend link index: parse `[[Target]]` and `[text](relative.md)` links of every note in the notes
+   folder; keep a map target → sources; update on the notes-folder watcher events.
+2. Backlinks panel under the note in the editor and viewer.
+3. Rename/move a note through Procyon: compute affected notes, show a preview, rewrite links as one
+   undoable operation.
+4. "Today's note": settings for folder, file-name date format (default `YYYY-MM-DD`) and template file.
+5. Desktop quick capture: global shortcut (Tauri global-shortcut plugin) opens a small window; Enter
+   appends `- <text>` to the target note (inbox or today's note).
+6. Paste/drop image into a note: save to `attachments/` next to the note (setting) as
+   `<note>-<timestamp>.png` and insert `![](attachments/…)`.
+
+## Verify
+- Tests: backlink index updates on save; rename rewrites links; pasted image saved and linked.
+- `pnpm --dir frontend exec vitest run src/features/notes src/features/editor`;
+  `cargo nextest run -p fm-application notes`; `pnpm api:check`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the notes review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

@@ -29,5 +29,38 @@ opens it.
   remote locations.
 - Tests for argument parsing and the single-instance hand-off; manual notes per platform.
 
+## Start here
+- `apps/fm-desktop/src-tauri/src/lib.rs`: `tauri_plugin_single_instance::init(|app, _argv, _cwd| …)`
+  (~509) — arguments ignored today.
+- Window/tab opening commands: `apps/fm-desktop/src-tauri/src/commands.rs` (`open_forked_window`).
+- Packaging: `apps/fm-desktop/src-tauri/tauri.conf.json`, Homebrew/Chocolatey scripts under
+  `scripts/`.
+
+## Steps
+1. Argument parser (pure function, unit-tested) in `apps/fm-desktop/src-tauri/src/cli_args.rs`:
+   `procyon [--new-window] [--left PATH] [--right PATH] [--select FILE] [PATH…]`; resolve relative
+   paths against `cwd`; accept `file://`, `sftp://…` and saved connection names.
+2. First launch: apply parsed args after the workspace restores. Second launch: use `argv`/`cwd` from
+   the single-instance callback; open in a new tab of the focused window, or a new window with
+   `--new-window`.
+3. Command-line launcher: macOS "Install command line tool" in settings writes a symlink
+   `/usr/local/bin/procyon` (asks for admin via the system prompt); Windows installer adds the install
+   folder to `PATH` (opt-in checkbox); Linux packages install `/usr/bin/procyon`.
+4. "Open in Procyon": Windows registry verbs under `HKCU\Software\Classes\Directory\shell\Procyon`
+   and `Directory\Background\shell\Procyon` (per-user, no admin); Linux: Nautilus script/extension
+   and a Dolphin service menu `.desktop` file installed by the package; macOS: a Services menu entry
+   (`NSServices` in `Info.plist`) — Finder Sync extension is a follow-up.
+5. Default folder handler (opt-in, reversible): Windows `Folder\shell` default verb; Linux
+   `xdg-mime default procyon.desktop inode/directory`.
+6. Deep link `procyon://open?path=…` via `tauri-plugin-deep-link`; remote locations ask before
+   connecting.
+
+## Verify
+- Unit tests for `cli_args.rs`; a test for the single-instance hand-off function (extract it from the
+  closure into a testable function).
+- `cargo nextest run -p fm-desktop`; manual notes per platform; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the feature suggestions.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.
