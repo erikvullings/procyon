@@ -57,8 +57,9 @@ struct Cli {
     /// `--tls-key` to also be set (task 0064).
     #[arg(long = "tls-cert", env = "FM_SERVER_TLS_CERT")]
     tls_cert: Option<PathBuf>,
-    /// Where saved credentials are kept: `auto` (OS store, or an encrypted file when
-    /// `FM_CREDENTIALS_KEY_FILE`/`FM_CREDENTIALS_PASSPHRASE` is set) or `memory` (task 0522).
+    /// Where saved credentials are kept: `auto` (OS store; on Linux an encrypted file keyed from the
+    /// Secret Service, or from
+    /// `FM_CREDENTIALS_KEY_FILE`/`FM_CREDENTIALS_PASSPHRASE` when set) or `memory` (task 0522).
     #[arg(
         long,
         env = "FM_SERVER_CREDENTIALS",

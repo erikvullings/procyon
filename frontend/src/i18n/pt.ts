@@ -1273,6 +1273,14 @@ export const pt = {
     title: 'Ligações',
     newConnection: 'Nova ligação…',
     noConnections: 'Ainda não há ligações guardadas.',
+    storageKeychain: 'As palavras-passe e tokens guardados ficam no Porta-chaves do macOS.',
+    storageCredentialManager:
+      'As palavras-passe e tokens guardados ficam no Gestor de Credenciais do Windows.',
+    storageSecretService:
+      'As palavras-passe e tokens guardados ficam no porta-chaves do sistema (Secret Service).',
+    storageEncryptedFile: 'As palavras-passe e tokens guardados ficam num ficheiro cifrado.',
+    storageSession:
+      'As palavras-passe e tokens guardados só duram nesta sessão e perdem-se ao sair.',
     test: 'Testar',
     connect: 'Ligar',
     disconnect: 'Desligar',

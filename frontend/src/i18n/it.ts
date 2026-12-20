@@ -1270,6 +1270,14 @@ export const it = {
     title: 'Connessioni',
     newConnection: 'Nuova connessione…',
     noConnections: 'Nessuna connessione salvata ancora.',
+    storageKeychain: 'Password e token salvati sono conservati nel Portachiavi di macOS.',
+    storageCredentialManager:
+      'Password e token salvati sono conservati in Gestione credenziali di Windows.',
+    storageSecretService:
+      'Password e token salvati sono conservati nel portachiavi di sistema (Secret Service).',
+    storageEncryptedFile: 'Password e token salvati sono conservati in un file cifrato.',
+    storageSession:
+      "Password e token salvati valgono solo per questa sessione e vanno persi all'uscita.",
     test: 'Prova',
     connect: 'Connetti',
     disconnect: 'Disconnetti',

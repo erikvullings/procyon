@@ -91,3 +91,27 @@ One PR per capability, trash first.
   file created in between); `volume_top` uses `st_dev` so bind mounts/btrfs subvolumes can pick the
   wrong top directory; non-UTF-8 names cannot be trashed; the clipboard was not moved into the new
   crate (it stays in `fm-desktop`, which composes the two).
+- 2026-12-20 claude: review notes closed:
+  - `restore` is now atomic on Linux (`renameat2` with `RENAME_NOREPLACE`); other Unix keeps the
+    check-then-rename. The `x86_64-unknown-linux-gnu` build of the crate passes, the NOREPLACE path
+    itself has not run on Linux.
+  - `volume_top` picks the deepest mount point from `/proc/self/mountinfo` (right for bind mounts
+    and subvolumes); `st_dev` walking only when the mount table is unreadable.
+  - Non-UTF-8 names are trashed, recorded (percent-encoded bytes) and restored; the test skips
+    where the filesystem refuses such names (macOS).
+  - List and empty trash: `Trash::{list, list_in, empty, empty_in}` over the home trash and every
+    mounted volume's trash, orphaned records included; `LinuxPlatformAdapter::{list_trash,
+    empty_trash}`. They are **not on `PlatformAdapter`** and no API or UI calls them: that needs a
+    trait method, DTOs and a "Trash" view, a task of its own.
+  - **Not done:** the OpenURI portal and "Open with…" chooser (needs `zbus` fd passing; the default
+    app opens instead), UDisks2 removable flag and eject, xattrs (`user.*`; the trait has only
+    Finder tags and Spotlight comment), icon-theme icons, copying to the home trash when a volume's
+    top directory is not writable (it errors; deleting without a trash stays the user's choice),
+    moving the clipboard into the crate.
+  - **Manual checklist (GNOME and KDE, not run):** 1. Delete a file in Procyon: it is in the system
+    trash (Nautilus Trash / Dolphin trash:/) with its original path. 2. Restore it from the system
+    trash: it returns. 3. Trash a file from a USB stick: it lands in `.Trash-$uid` on that stick,
+    not the home trash. 4. Delete two files with the same name: both survive as `name` and `name (2)`.
+    5. Reveal in file manager selects the file. 6. Open with default application opens the
+    registered app. 7. Open terminal here opens in the folder. 8. Volumes list shows the USB stick
+    with free space and not `/proc`, `/sys`, snaps.

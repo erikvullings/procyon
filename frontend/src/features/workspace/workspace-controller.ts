@@ -10,6 +10,7 @@ import type {
   WorkspaceProjection,
   WorkspaceSummary,
 } from '../../models';
+import type { CredentialStorage } from '../../models/runtime-capabilities';
 import { loadConnections } from '../connections/connections-model';
 import { FileTagsLoader } from '../directory-table/file-tags-loader';
 import { FinderTagsLoader } from '../directory-table/finder-tags-loader';
@@ -58,6 +59,7 @@ export interface WorkspaceControllerContext {
   setNativeDragSourceInternal(v: boolean): void;
   setOpenTerminalSupported(v: boolean): void;
   setBrowserTransferSupported(v: boolean): void;
+  setCredentialStorage(v: CredentialStorage): void;
   setPlatformContextMenuSupported(v: boolean): void;
   setNativeIconLoader(loader?: NativeIconLoader): void;
   setThumbnailLoader(loader?: ThumbnailLoader): void;
@@ -268,6 +270,7 @@ export function createWorkspaceController(
       }
       context.setOpenTerminalSupported(capabilities.openTerminal);
       context.setBrowserTransferSupported(capabilities.runtime === 'browserServer');
+      context.setCredentialStorage(capabilities.credentialStorage);
       context.setPlatformContextMenuSupported(capabilities.platformContextMenu);
       context.setNativeIconLoader(
         capabilities.nativeFileIcons ? new NativeIconLoader(client) : undefined,

@@ -1276,6 +1276,16 @@ export const fr = {
     title: 'Connexions',
     newConnection: 'Nouvelle connexion…',
     noConnections: 'Aucune connexion enregistrée pour le moment.',
+    storageKeychain:
+      'Les mots de passe et jetons enregistrés sont conservés dans le Trousseau macOS.',
+    storageCredentialManager:
+      "Les mots de passe et jetons enregistrés sont conservés dans le Gestionnaire d'identifiants Windows.",
+    storageSecretService:
+      'Les mots de passe et jetons enregistrés sont conservés dans le trousseau du système (Secret Service).',
+    storageEncryptedFile:
+      'Les mots de passe et jetons enregistrés sont conservés dans un fichier chiffré.',
+    storageSession:
+      'Les mots de passe et jetons enregistrés ne sont conservés que pour cette session et sont perdus à la fermeture.',
     test: 'Tester',
     connect: 'Se connecter',
     disconnect: 'Se déconnecter',

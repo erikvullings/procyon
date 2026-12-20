@@ -14,9 +14,10 @@ use std::sync::Arc;
 use fm_domain::{ActionId, Location};
 use fm_platform::{FinderTag, FinderTagColor, PlatformAdapter, PlatformCapabilities};
 use fm_transport_dto::{
-    FinderTagColorDto, FinderTagDto, FinderTagsDto, PlatformKindDto, RuntimeCapabilitiesDto,
-    RuntimeKindDto, SemanticComponentAuthorityDto, SemanticRuntimeExecutableDownloadDto,
-    SpotlightCommentDto, SystemLocationDto, SystemLocationKindDto, VolumeCapacityDto, VolumeDto,
+    CredentialStorageDto, FinderTagColorDto, FinderTagDto, FinderTagsDto, PlatformKindDto,
+    RuntimeCapabilitiesDto, RuntimeKindDto, SemanticComponentAuthorityDto,
+    SemanticRuntimeExecutableDownloadDto, SpotlightCommentDto, SystemLocationDto,
+    SystemLocationKindDto, VolumeCapacityDto, VolumeDto,
 };
 
 use crate::error::ApplicationError;
@@ -339,6 +340,8 @@ pub(crate) fn runtime_capabilities_dto_with_semantic(
         finder_aliases: capabilities.contains(PlatformCapabilities::FINDER_ALIASES),
         os_file_clipboard: runtime == RuntimeKindDto::Tauri
             && capabilities.contains(PlatformCapabilities::CLIPBOARD_FILE_REFERENCES),
+        // The service knows its credential store; the capability mapping only knows the adapter.
+        credential_storage: CredentialStorageDto::Session,
         semantic_component_authority,
         semantic_runtime_executable_download,
     }

@@ -1680,6 +1680,14 @@ export const en = {
     title: 'Connections',
     newConnection: 'New connection…',
     noConnections: 'No saved connections yet.',
+    storageKeychain: 'Saved passwords and tokens are kept in the macOS Keychain.',
+    storageCredentialManager:
+      'Saved passwords and tokens are kept in the Windows Credential Manager.',
+    storageSecretService:
+      'Saved passwords and tokens are kept in the system keyring (Secret Service).',
+    storageEncryptedFile: 'Saved passwords and tokens are kept in an encrypted file.',
+    storageSession:
+      'Saved passwords and tokens are kept for this session only and are lost when you quit.',
     test: 'Test',
     connect: 'Connect',
     disconnect: 'Disconnect',

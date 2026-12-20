@@ -80,6 +80,7 @@ import type {
   WorkspaceViewState,
 } from '../models';
 import type { TagSummary } from '../models/file-tags';
+import type { CredentialStorage } from '../models/runtime-capabilities';
 import type { ToolbarLayout } from '../models/toolbar-layout';
 import type { ThemeSetting } from '../themes/theme-registry';
 import type { RuntimeKind } from '../utilities/runtime';
@@ -189,6 +190,8 @@ export interface CapabilitiesState {
   readonly nativeDragOutSupported: boolean;
   /** The runtime is the browser server: upload and download replace native drag (task 0527). */
   readonly browserTransferSupported: boolean;
+  /** Where saved credentials are kept, shown in the connections manager (task 0522). */
+  readonly credentialStorage: CredentialStorage;
 }
 
 /**
@@ -430,6 +433,7 @@ export function createInitialAppState(kind: RuntimeKind): AppState {
       platformContextMenuSupported: false,
       nativeDragOutSupported: false,
       browserTransferSupported: false,
+      credentialStorage: 'session',
     },
     player: createInitialPlayerState(),
   };

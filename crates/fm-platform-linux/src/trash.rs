@@ -8,14 +8,16 @@
 //! Files the desktop's own trash UI (Nautilus, Dolphin) shows are the same files, so restore
 //! works from either side.
 
+use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io::Write as _;
+use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 
 use chrono::Local;
 use fm_platform::PlatformError;
-use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode_str, utf8_percent_encode};
+use percent_encoding::{AsciiSet, NON_ALPHANUMERIC, percent_decode, percent_encode};
 
 /// Everything but unreserved characters and `/` is percent-encoded in `Path=`.
 const PATH_ENCODE: &AsciiSet = &NON_ALPHANUMERIC
@@ -43,6 +45,17 @@ pub struct Trash {
 pub struct TrashedItem {
     /// Where the file now lives (`…/Trash/files/<name>`).
     pub trashed_path: PathBuf,
+}
+
+/// One item currently in a trash, as listed by [`Trash::list`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TrashEntry {
+    /// Where the file lives now (`…/Trash/files/<name>`).
+    pub trashed_path: PathBuf,
+    /// Where it came from, when its record is intact.
+    pub original_path: Option<PathBuf>,
+    /// `DeletionDate=` of the record (local time, `YYYY-MM-DDThh:mm:ss`), when intact.
+    pub deleted_at: Option<String>,
 }
 
 impl Trash {
@@ -79,7 +92,8 @@ impl Trash {
         let metadata = fs::symlink_metadata(path).map_err(|_| PlatformError::NotFound {
             path: path.display().to_string(),
         })?;
-        let (directory, recorded_path) = self.trash_directory_for(path, metadata.dev())?;
+        let mounts = read_mount_points();
+        let (directory, recorded_path) = self.trash_directory_for(path, metadata.dev(), &mounts)?;
         let files = directory.join("files");
         let info = directory.join("info");
         for sub in [&files, &info] {
@@ -87,14 +101,14 @@ impl Trash {
         }
         let name = path
             .file_name()
-            .and_then(|name| name.to_str())
-            .ok_or_else(|| io("the file name is not valid UTF-8"))?;
+            .ok_or_else(|| io("the root cannot be trashed"))?;
         let (unique_name, mut info_file) = claim_name(&info, name)?;
         let trashed_path = files.join(&unique_name);
-        let info_path = info.join(format!("{unique_name}.trashinfo"));
+        let info_path = info_file_path(&info, &unique_name);
+        // Raw bytes, so a file name that is not UTF-8 still round-trips.
         let body = format!(
             "[Trash Info]\nPath={}\nDeletionDate={}\n",
-            utf8_percent_encode(&recorded_path.to_string_lossy(), PATH_ENCODE),
+            percent_encode(recorded_path.as_os_str().as_bytes(), PATH_ENCODE),
             Local::now().format("%Y-%m-%dT%H:%M:%S"),
         );
         if let Err(error) = info_file.write_all(body.as_bytes()) {
@@ -115,17 +129,11 @@ impl Trash {
 
     /// Moves a trashed file back to `original`, which must not exist, and removes its record.
     pub fn restore(&self, trashed: &Path, original: &Path) -> Result<(), PlatformError> {
-        if fs::symlink_metadata(original).is_ok() {
-            return Err(PlatformError::AlreadyExists {
-                path: original.display().to_string(),
-            });
-        }
         if let Some(parent) = original.parent() {
             fs::create_dir_all(parent)
                 .map_err(|error| io(format!("the folder is gone: {error}")))?;
         }
-        fs::rename(trashed, original)
-            .map_err(|error| io(format!("the trash item could not be restored: {error}")))?;
+        rename_without_replacing(trashed, original)?;
         if let Some(info) = info_path_for(trashed) {
             let _ = fs::remove_file(info);
         }
@@ -135,13 +143,14 @@ impl Trash {
     /// The original location recorded for a trashed file, when its record is intact.
     #[must_use]
     pub fn original_path(&self, trashed: &Path) -> Option<PathBuf> {
-        let info = fs::read_to_string(info_path_for(trashed)?).ok()?;
+        let info = read_record(&info_path_for(trashed)?)?;
         let recorded = info
             .lines()
             .find_map(|line| line.strip_prefix("Path="))?
             .trim();
-        let decoded = percent_decode_str(recorded).decode_utf8().ok()?;
-        let path = PathBuf::from(decoded.as_ref());
+        let path = PathBuf::from(OsString::from_vec(
+            percent_decode(recorded.as_bytes()).collect(),
+        ));
         if path.is_absolute() {
             return Some(path);
         }
@@ -155,11 +164,97 @@ impl Trash {
         Some(top.join(path))
     }
 
+    /// Every item in the home trash and in the trash of each volume in `mount_points`.
+    #[must_use]
+    pub fn list_in(&self, mount_points: &[PathBuf]) -> Vec<TrashEntry> {
+        let mut entries = Vec::new();
+        for directory in self.trash_directories(mount_points) {
+            let Ok(files) = fs::read_dir(directory.join("files")) else {
+                continue;
+            };
+            for file in files.flatten() {
+                let trashed_path = file.path();
+                let record = info_path_for(&trashed_path).and_then(|info| read_record(&info));
+                entries.push(TrashEntry {
+                    original_path: self.original_path(&trashed_path),
+                    deleted_at: record.and_then(|text| {
+                        text.lines()
+                            .find_map(|line| line.strip_prefix("DeletionDate="))
+                            .map(|date| date.trim().to_owned())
+                    }),
+                    trashed_path,
+                });
+            }
+        }
+        entries.sort_by(|a, b| a.trashed_path.cmp(&b.trashed_path));
+        entries
+    }
+
+    /// [`Self::list_in`] for the volumes the system currently has mounted.
+    #[must_use]
+    pub fn list(&self) -> Vec<TrashEntry> {
+        self.list_in(&read_mount_points())
+    }
+
+    /// Permanently deletes everything in the trash folders [`Self::list_in`] covers, records
+    /// included (also orphaned ones). Returns the number of items removed; items that cannot
+    /// be removed stay, and the first failure is returned once the rest are done.
+    pub fn empty_in(&self, mount_points: &[PathBuf]) -> Result<usize, PlatformError> {
+        let mut removed = 0;
+        let mut failure = None;
+        for directory in self.trash_directories(mount_points) {
+            for (sub, counts) in [("files", true), ("info", false)] {
+                let Ok(entries) = fs::read_dir(directory.join(sub)) else {
+                    continue;
+                };
+                for entry in entries.flatten() {
+                    let path = entry.path();
+                    let result = match entry.file_type() {
+                        Ok(kind) if kind.is_dir() => fs::remove_dir_all(&path),
+                        _ => fs::remove_file(&path),
+                    };
+                    match result {
+                        Ok(()) => removed += usize::from(counts),
+                        Err(error) => {
+                            failure.get_or_insert_with(|| {
+                                io(format!("{} could not be removed: {error}", path.display()))
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        failure.map_or(Ok(removed), Err)
+    }
+
+    /// [`Self::empty_in`] for the volumes the system currently has mounted.
+    pub fn empty(&self) -> Result<usize, PlatformError> {
+        self.empty_in(&read_mount_points())
+    }
+
+    /// The trash folders that exist: the home trash, then each volume's `.Trash/$uid` (when
+    /// usable) and `.Trash-$uid`.
+    fn trash_directories(&self, mount_points: &[PathBuf]) -> Vec<PathBuf> {
+        let mut directories = vec![self.home_trash.clone()];
+        for top in mount_points {
+            let shared = top.join(".Trash");
+            if is_usable_shared_trash(&shared) {
+                directories.push(shared.join(self.uid.to_string()));
+            }
+            directories.push(top.join(format!(".Trash-{}", self.uid)));
+        }
+        directories.retain(|directory| directory.is_dir());
+        directories.sort();
+        directories.dedup();
+        directories
+    }
+
     /// Chooses the trash directory for a file on device `dev` and the `Path=` to record.
     fn trash_directory_for(
         &self,
         path: &Path,
         dev: u64,
+        mounts: &[PathBuf],
     ) -> Result<(PathBuf, PathBuf), PlatformError> {
         create_private_directory(&self.home_trash)?;
         let home_dev = fs::metadata(&self.home_trash)
@@ -168,7 +263,7 @@ impl Trash {
         if home_dev == dev {
             return Ok((self.home_trash.clone(), path.to_path_buf()));
         }
-        let top = volume_top(path, dev)?;
+        let top = volume_top(path, dev, mounts)?;
         let relative = path
             .strip_prefix(&top)
             .map_err(|_| io("the file is outside its volume"))?
@@ -188,26 +283,76 @@ impl Trash {
 
 /// The record that belongs to `…/files/<name>`.
 fn info_path_for(trashed: &Path) -> Option<PathBuf> {
-    let name = trashed.file_name()?.to_str()?;
-    Some(
-        trashed
-            .parent()?
-            .parent()?
-            .join("info")
-            .join(format!("{name}.trashinfo")),
-    )
+    Some(info_file_path(
+        &trashed.parent()?.parent()?.join("info"),
+        trashed.file_name()?,
+    ))
 }
 
-/// Walks up from `path` while the parent is on the same device: the highest such ancestor is
-/// the mount point (the "top directory" of the spec).
-fn volume_top(path: &Path, dev: u64) -> Result<PathBuf, PlatformError> {
-    let mut top = path
+fn info_file_path(info: &Path, name: &OsStr) -> PathBuf {
+    let mut file_name = name.to_os_string();
+    file_name.push(".trashinfo");
+    info.join(file_name)
+}
+
+/// The record's text, tolerating bytes that are not UTF-8 elsewhere in it.
+fn read_record(path: &Path) -> Option<String> {
+    Some(String::from_utf8_lossy(&fs::read(path).ok()?).into_owned())
+}
+
+/// Renames without ever replacing: on Linux atomically (`RENAME_NOREPLACE`), so a file created
+/// at `to` between a check and the rename survives; elsewhere a check precedes the rename.
+fn rename_without_replacing(from: &Path, to: &Path) -> Result<(), PlatformError> {
+    let exists = || PlatformError::AlreadyExists {
+        path: to.display().to_string(),
+    };
+    #[cfg(target_os = "linux")]
+    {
+        use rustix::fs::{CWD, RenameFlags, renameat_with};
+        renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE).map_err(|error| {
+            if error == rustix::io::Errno::EXIST {
+                exists()
+            } else {
+                io(format!("the trash item could not be restored: {error}"))
+            }
+        })
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        if fs::symlink_metadata(to).is_ok() {
+            return Err(exists());
+        }
+        fs::rename(from, to)
+            .map_err(|error| io(format!("the trash item could not be restored: {error}")))
+    }
+}
+
+/// The mount points of this system (all of them, pseudo filesystems included), or none when
+/// `/proc/self/mountinfo` is unreadable.
+fn read_mount_points() -> Vec<PathBuf> {
+    fs::read_to_string("/proc/self/mountinfo")
+        .map(|text| crate::mounts::mount_points(&text))
+        .unwrap_or_default()
+}
+
+/// The "top directory" of the volume holding `path`: the deepest mount point above it (which
+/// is right for bind mounts and subvolumes, where `st_dev` is not), else, with no mount table,
+/// the highest ancestor on the same device.
+fn volume_top(path: &Path, dev: u64, mounts: &[PathBuf]) -> Result<PathBuf, PlatformError> {
+    let parent = path
         .parent()
-        .ok_or_else(|| io("the root cannot be trashed"))?
-        .to_path_buf();
-    while let Some(parent) = top.parent() {
-        match fs::metadata(parent) {
-            Ok(metadata) if metadata.dev() == dev => top = parent.to_path_buf(),
+        .ok_or_else(|| io("the root cannot be trashed"))?;
+    if let Some(mount) = mounts
+        .iter()
+        .filter(|mount| parent.starts_with(mount))
+        .max_by_key(|mount| mount.components().count())
+    {
+        return Ok(mount.clone());
+    }
+    let mut top = parent.to_path_buf();
+    while let Some(above) = top.parent() {
+        match fs::metadata(above) {
+            Ok(metadata) if metadata.dev() == dev => top = above.to_path_buf(),
             _ => break,
         }
     }
@@ -230,16 +375,16 @@ fn create_private_directory(path: &Path) -> Result<(), PlatformError> {
 }
 
 /// Atomically claims `name` (or `name (2)`, `name (3)`, …) by creating its record.
-fn claim_name(info: &Path, name: &str) -> Result<(String, fs::File), PlatformError> {
+fn claim_name(info: &Path, name: &OsStr) -> Result<(OsString, fs::File), PlatformError> {
     let files = info
         .parent()
         .map(|directory| directory.join("files"))
         .ok_or_else(|| io("malformed trash folder"))?;
     for attempt in 1..10_000_u32 {
         let candidate = if attempt == 1 {
-            name.to_owned()
+            name.to_os_string()
         } else {
-            numbered(name, attempt)
+            OsString::from_vec(numbered(name.as_bytes(), attempt))
         };
         if fs::symlink_metadata(files.join(&candidate)).is_ok() {
             continue;
@@ -248,7 +393,7 @@ fn claim_name(info: &Path, name: &str) -> Result<(String, fs::File), PlatformErr
             .write(true)
             .create_new(true)
             .mode(0o600)
-            .open(info.join(format!("{candidate}.trashinfo")))
+            .open(info_file_path(info, &candidate))
         {
             Ok(file) => return Ok((candidate, file)),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
@@ -263,11 +408,17 @@ fn claim_name(info: &Path, name: &str) -> Result<(String, fs::File), PlatformErr
 }
 
 /// `report.txt` → `report (2).txt`; `archive` → `archive (2)`.
-fn numbered(name: &str, number: u32) -> String {
-    match name.rfind('.').filter(|&dot| dot > 0) {
-        Some(dot) => format!("{} ({number}){}", &name[..dot], &name[dot..]),
-        None => format!("{name} ({number})"),
-    }
+fn numbered(name: &[u8], number: u32) -> Vec<u8> {
+    let suffix = format!(" ({number})");
+    let split = name
+        .iter()
+        .rposition(|&byte| byte == b'.')
+        .filter(|&dot| dot > 0)
+        .unwrap_or(name.len());
+    let mut out = name[..split].to_vec();
+    out.extend_from_slice(suffix.as_bytes());
+    out.extend_from_slice(&name[split..]);
+    out
 }
 
 #[cfg(test)]
@@ -401,10 +552,88 @@ mod tests {
     }
 
     #[test]
+    fn listing_and_emptying_cover_the_home_trash_and_volume_trashes() {
+        let root = tempfile::tempdir().expect("root");
+        let trash = trash_in(root.path());
+        let kept = root.path().join("a.txt");
+        fs::write(&kept, b"x").expect("fixture");
+        let item = trash.trash(&kept).expect("trashed");
+        // A second volume's `.Trash-$uid`, as a mount point would hold it.
+        let volume = root.path().join("usb");
+        let other = volume.join(".Trash-1000");
+        fs::create_dir_all(other.join("files")).expect("files");
+        fs::create_dir_all(other.join("info")).expect("info");
+        fs::write(other.join("files/b"), b"y").expect("file");
+        fs::write(
+            other.join("info/b.trashinfo"),
+            "[Trash Info]\nPath=docs/b\nDeletionDate=2026-02-03T04:05:06\n",
+        )
+        .expect("record");
+        fs::write(other.join("info/orphan.trashinfo"), "[Trash Info]\n").expect("orphan");
+        let mounts = [volume.clone()];
+
+        let listed = trash.list_in(&mounts);
+
+        assert_eq!(listed.len(), 2);
+        let on_volume = listed
+            .iter()
+            .find(|entry| entry.trashed_path == other.join("files/b"))
+            .expect("volume item");
+        assert_eq!(on_volume.original_path, Some(volume.join("docs/b")));
+        assert_eq!(on_volume.deleted_at.as_deref(), Some("2026-02-03T04:05:06"));
+        assert!(
+            listed
+                .iter()
+                .any(|entry| entry.trashed_path == item.trashed_path
+                    && entry.original_path.as_deref() == Some(kept.as_path()))
+        );
+
+        assert_eq!(trash.empty_in(&mounts).expect("emptied"), 2);
+
+        assert!(trash.list_in(&mounts).is_empty());
+        assert!(!other.join("info/orphan.trashinfo").exists());
+    }
+
+    #[test]
+    fn the_volume_top_is_the_deepest_mount_point_above_the_file() {
+        let mounts = [
+            PathBuf::from("/"),
+            PathBuf::from("/home"),
+            PathBuf::from("/home/me/bind"),
+            PathBuf::from("/home/me/bindery"),
+        ];
+
+        let top = volume_top(Path::new("/home/me/bind/x/file"), 0, &mounts).expect("top");
+
+        assert_eq!(top, PathBuf::from("/home/me/bind"));
+        assert_eq!(
+            volume_top(Path::new("/home/me/other"), 0, &mounts).expect("top"),
+            PathBuf::from("/home")
+        );
+    }
+
+    #[test]
+    fn names_that_are_not_utf8_are_trashed_and_restored() {
+        let root = tempfile::tempdir().expect("root");
+        let name = OsString::from_vec(b"caf\xe9 \xff.txt".to_vec());
+        let file = root.path().join(&name);
+        if fs::write(&file, b"x").is_err() {
+            return; // the filesystem insists on UTF-8 names (macOS APFS): nothing to test
+        }
+        let trash = trash_in(root.path());
+
+        let item = trash.trash(&file).expect("trashed");
+
+        assert_eq!(trash.original_path(&item.trashed_path), Some(file.clone()));
+        trash.restore(&item.trashed_path, &file).expect("restored");
+        assert!(file.exists());
+    }
+
+    #[test]
     fn numbering_keeps_the_extension() {
-        assert_eq!(numbered("a.tar.gz", 2), "a.tar (2).gz");
-        assert_eq!(numbered(".hidden", 2), ".hidden (2)");
-        assert_eq!(numbered("dir", 3), "dir (3)");
+        assert_eq!(numbered(b"a.tar.gz", 2), b"a.tar (2).gz");
+        assert_eq!(numbered(b".hidden", 2), b".hidden (2)");
+        assert_eq!(numbered(b"dir", 3), b"dir (3)");
     }
 
     #[test]

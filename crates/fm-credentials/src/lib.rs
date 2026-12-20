@@ -18,6 +18,7 @@ pub mod codec;
 mod encrypted_file;
 mod error;
 mod ids;
+mod keyring_key;
 mod memory;
 mod random;
 mod secret;
@@ -29,11 +30,14 @@ mod store;
 pub use encrypted_file::{EncryptedFileCredentialStore, KeySource};
 pub use error::CredentialError;
 pub use ids::{CredentialRef, CredentialRefParseError};
+pub use keyring_key::key_from_keyring;
 pub use memory::InMemoryCredentialStore;
 pub use random::random_bytes;
 pub use secret::SecretMaterial;
 #[cfg(target_os = "linux")]
-pub use secret_service::{SecretServiceCredentialStore, SecretServiceOrSession};
+pub use secret_service::{
+    SecretServiceCredentialStore, SecretServiceKeyedFile, SecretServiceOrSession,
+};
 pub use session::SessionCredentialStore;
 pub use store::{
     CredentialStorageKind, CredentialStore, ResolvedCredential, StoreCredentialRequest,

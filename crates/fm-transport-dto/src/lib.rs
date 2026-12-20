@@ -322,7 +322,7 @@ pub use requests::{
     EntryMetadataRequest, ListDirectoryChildrenRequest, ListDirectoryRequest, NavigateRequest,
     SetPaneActivityRequest,
 };
-pub use runtime::{PlatformKindDto, RuntimeCapabilitiesDto, RuntimeKindDto};
+pub use runtime::{CredentialStorageDto, PlatformKindDto, RuntimeCapabilitiesDto, RuntimeKindDto};
 pub use search::{
     ConceptHierarchyScopeDto, SearchConceptPredicateDto, SearchContentPredicateDto,
     SearchEntryKindDto, SearchExecutionModeDto, SearchGitStatusDto, SearchModeDto,

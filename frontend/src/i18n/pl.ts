@@ -1268,6 +1268,14 @@ export const pl = {
     title: 'Połączenia',
     newConnection: 'Nowe połączenie…',
     noConnections: 'Brak zapisanych połączeń.',
+    storageKeychain: 'Zapisane hasła i tokeny są przechowywane w Pęku kluczy macOS.',
+    storageCredentialManager:
+      'Zapisane hasła i tokeny są przechowywane w Menedżerze poświadczeń systemu Windows.',
+    storageSecretService:
+      'Zapisane hasła i tokeny są przechowywane w systemowym pęku kluczy (Secret Service).',
+    storageEncryptedFile: 'Zapisane hasła i tokeny są przechowywane w zaszyfrowanym pliku.',
+    storageSession:
+      'Zapisane hasła i tokeny są przechowywane tylko podczas tej sesji i zostaną utracone po zamknięciu.',
     test: 'Testuj',
     connect: 'Połącz',
     disconnect: 'Rozłącz',

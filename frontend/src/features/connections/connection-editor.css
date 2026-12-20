@@ -15,6 +15,16 @@
   gap: 0.6rem;
 }
 
+.fm-connections-storage {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--fm-text-muted);
+}
+
+.fm-connections-storage-warning {
+  color: var(--fm-warning);
+}
+
 .fm-connections-empty {
   margin: 0;
   color: var(--fm-text-muted);

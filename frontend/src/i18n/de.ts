@@ -1281,6 +1281,15 @@ export const de = {
     title: 'Verbindungen',
     newConnection: 'Neue Verbindung…',
     noConnections: 'Noch keine gespeicherten Verbindungen.',
+    storageKeychain: 'Gespeicherte Passwörter und Tokens liegen im macOS-Schlüsselbund.',
+    storageCredentialManager:
+      'Gespeicherte Passwörter und Tokens liegen in der Windows-Anmeldeinformationsverwaltung.',
+    storageSecretService:
+      'Gespeicherte Passwörter und Tokens liegen im Schlüsselbund des Systems (Secret Service).',
+    storageEncryptedFile:
+      'Gespeicherte Passwörter und Tokens liegen in einer verschlüsselten Datei.',
+    storageSession:
+      'Gespeicherte Passwörter und Tokens gelten nur für diese Sitzung und gehen beim Beenden verloren.',
     test: 'Testen',
     connect: 'Verbinden',
     disconnect: 'Verbindung trennen',

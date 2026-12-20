@@ -30,6 +30,7 @@ function attrs(overrides: Partial<ConnectionsManagerAttrs> = {}): ConnectionsMan
   return {
     open: true,
     connections: [oneDriveConnection()],
+    credentialStorage: 'keychain',
     onRefresh: vi.fn().mockResolvedValue(undefined),
     onClose: vi.fn(),
     onSave: vi.fn(),
@@ -78,6 +79,20 @@ afterEach(() => {
   m.mount(root, null);
   root.remove();
   vi.useRealTimers();
+});
+
+describe('ConnectionsManager credential storage', () => {
+  it('says where saved credentials live and warns when they last one session only', async () => {
+    mount(attrs({ credentialStorage: 'encryptedFile' }));
+    await flush();
+    expect(root.textContent).toContain('kept in an encrypted file');
+    expect(root.querySelector('.fm-connections-storage-warning')).toBeNull();
+
+    mount(attrs({ credentialStorage: 'session' }));
+    await flush();
+    expect(root.textContent).toContain('this session only');
+    expect(root.querySelector('.fm-connections-storage-warning')).not.toBeNull();
+  });
 });
 
 describe('ConnectionsManager OneDrive authorization', () => {

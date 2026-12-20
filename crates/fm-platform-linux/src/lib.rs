@@ -17,8 +17,8 @@ use fm_platform::{
     MountedVolume, PlatformAdapter, PlatformCapabilities, PlatformError, VolumeCapacity,
 };
 
-pub use mounts::parse_mountinfo;
-pub use trash::{Trash, TrashedItem};
+pub use mounts::{mount_points, parse_mountinfo};
+pub use trash::{Trash, TrashEntry, TrashedItem};
 
 fn io(message: impl Into<String>) -> PlatformError {
     PlatformError::Io {
@@ -72,6 +72,18 @@ impl LinuxPlatformAdapter {
     #[must_use]
     pub const fn new() -> Self {
         Self
+    }
+
+    /// Everything in the current user's trash, across mounted volumes. Not on
+    /// [`PlatformAdapter`] yet: no host API consumes it.
+    #[must_use]
+    pub fn list_trash(&self) -> Vec<TrashEntry> {
+        Trash::from_environment().map_or_else(|_| Vec::new(), |trash| trash.list())
+    }
+
+    /// Permanently deletes everything in the trash and returns how many items went.
+    pub fn empty_trash(&self) -> Result<usize, PlatformError> {
+        Trash::from_environment()?.empty()
     }
 }
 

@@ -9,6 +9,7 @@ impl FileManagerService {
     pub fn runtime_capabilities(&self) -> RuntimeCapabilitiesDto {
         let mut capabilities = runtime_capabilities_dto(self.runtime, self.platform.capabilities());
         capabilities.fresh_install = self.fresh_install;
+        capabilities.credential_storage = credential_storage_dto(self.credentials.storage_kind());
         capabilities
     }
 
@@ -23,6 +24,7 @@ impl FileManagerService {
             semantic.runtime_executable_download,
         );
         capabilities.fresh_install = self.fresh_install;
+        capabilities.credential_storage = credential_storage_dto(self.credentials.storage_kind());
         capabilities
     }
 

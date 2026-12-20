@@ -32,6 +32,7 @@ describe('Diagnostics', () => {
           extendedAttributes: true,
           finderAliases: false,
           osFileClipboard: false,
+          credentialStorage: 'session',
           finderTags: true,
         },
         connectionState: {
@@ -144,6 +145,7 @@ describe('Diagnostics', () => {
           extendedAttributes: false,
           finderAliases: false,
           osFileClipboard: false,
+          credentialStorage: 'session',
           finderTags: false,
         },
         connectionState: {

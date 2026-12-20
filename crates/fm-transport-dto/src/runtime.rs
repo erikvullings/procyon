@@ -17,6 +17,22 @@ pub enum RuntimeKindDto {
     Mock,
 }
 
+/// Where saved credentials (passwords, keys, tokens) are kept by this host (task 0522).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum CredentialStorageDto {
+    /// The macOS Keychain.
+    Keychain,
+    /// The Windows Credential Manager.
+    CredentialManager,
+    /// A Linux Secret Service (GNOME Keyring, KWallet, KeePassXC).
+    SecretService,
+    /// An encrypted file in the application data folder.
+    EncryptedFile,
+    /// Process memory only; saved credentials are gone when the application stops.
+    Session,
+}
+
 /// The host operating system, when known.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -56,6 +72,7 @@ pub enum PlatformKindDto {
     "finderTags": false,
     "finderAliases": false,
     "osFileClipboard": false,
+    "credentialStorage": "session",
     "semanticComponentAuthority": "administratorProvisioned",
     "semanticRuntimeExecutableDownload": "administratorProvisioned"
 }))]
@@ -102,6 +119,8 @@ pub struct RuntimeCapabilitiesDto {
     /// clipboard as file references, and file references copied in the system
     /// file manager can be pasted (task 0247). Desktop host only.
     pub os_file_clipboard: bool,
+    /// Where saved credentials are kept by this host.
+    pub credential_storage: CredentialStorageDto,
     /// Principal that owns semantic component lifecycle changes.
     pub semantic_component_authority: SemanticComponentAuthorityDto,
     /// Executable semantic component download policy for this distribution.
@@ -133,6 +152,7 @@ mod tests {
             finder_tags: false,
             finder_aliases: false,
             os_file_clipboard: false,
+            credential_storage: CredentialStorageDto::EncryptedFile,
             semantic_component_authority: SemanticComponentAuthorityDto::AdministratorProvisioned,
             semantic_runtime_executable_download:
                 SemanticRuntimeExecutableDownloadDto::AdministratorProvisioned,
@@ -165,6 +185,7 @@ mod tests {
             "\"extendedAttributes\"",
             "\"finderTags\"",
             "\"finderAliases\"",
+            "\"credentialStorage\"",
             "\"semanticComponentAuthority\"",
             "\"semanticRuntimeExecutableDownload\"",
         ] {

@@ -127,6 +127,7 @@ mod tests {
                 finder_tags: true,
                 finder_aliases: false,
                 os_file_clipboard: false,
+                credential_storage: crate::CredentialStorageDto::Keychain,
                 semantic_component_authority: crate::SemanticComponentAuthorityDto::DesktopManaged,
                 semantic_runtime_executable_download:
                     crate::SemanticRuntimeExecutableDownloadDto::DirectDistribution,

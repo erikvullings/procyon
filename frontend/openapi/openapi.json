@@ -16756,6 +16756,17 @@
           "name": "Photos"
         }
       },
+      "CredentialStorageDto": {
+        "type": "string",
+        "description": "Where saved credentials (passwords, keys, tokens) are kept by this host (task 0522).",
+        "enum": [
+          "keychain",
+          "credentialManager",
+          "secretService",
+          "encryptedFile",
+          "session"
+        ]
+      },
       "CsvGeoInfoDto": {
         "type": "object",
         "description": "How a CSV file was read, and what it offers, for a \"columns and coordinate system\" dialog.",
@@ -31952,6 +31963,7 @@
           "finderTags",
           "finderAliases",
           "osFileClipboard",
+          "credentialStorage",
           "semanticComponentAuthority",
           "semanticRuntimeExecutableDownload"
         ],
@@ -31959,6 +31971,10 @@
           "clipboard": {
             "type": "boolean",
             "description": "Whether OS clipboard integration is available."
+          },
+          "credentialStorage": {
+            "$ref": "#/components/schemas/CredentialStorageDto",
+            "description": "Where saved credentials are kept by this host."
           },
           "extendedAttributes": {
             "type": "boolean",
@@ -32061,6 +32077,7 @@
           "finderTags": false,
           "finderAliases": false,
           "osFileClipboard": false,
+          "credentialStorage": "session",
           "semanticComponentAuthority": "administratorProvisioned",
           "semanticRuntimeExecutableDownload": "administratorProvisioned"
         }

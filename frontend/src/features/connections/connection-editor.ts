@@ -29,6 +29,7 @@ import type {
   WebDavAuthenticationScheme,
 } from '../../models';
 import { defaultSshConfiguration } from '../../models/connection';
+import type { CredentialStorage } from '../../models/runtime-capabilities';
 import {
   type ConnectionSaveDraft,
   type ConnectionSaveResult,
@@ -37,9 +38,20 @@ import {
   validateConnectionDraft,
 } from './connections-model';
 
+/** The i18n key that says where each kind of credential storage keeps secrets. */
+const STORAGE_KEYS = {
+  keychain: 'storageKeychain',
+  credentialManager: 'storageCredentialManager',
+  secretService: 'storageSecretService',
+  encryptedFile: 'storageEncryptedFile',
+  session: 'storageSession',
+} as const satisfies Record<CredentialStorage, string>;
+
 export interface ConnectionsManagerAttrs {
   readonly open: boolean;
   readonly connections: readonly Connection[];
+  /** Where saved passwords and tokens are kept; "session" means they vanish at restart. */
+  readonly credentialStorage: CredentialStorage;
   /** Reloads the current connection list from the backend on modal open. */
   readonly onRefresh: () => Promise<void>;
   readonly onClose: () => void;
@@ -740,6 +752,10 @@ export const ConnectionsManager: FactoryComponent<ConnectionsManagerAttrs> = () 
 
   function renderList(attrs: ConnectionsManagerAttrs) {
     return m('.fm-connections-list', [
+      m(
+        `p.fm-connections-storage${attrs.credentialStorage === 'session' ? '.fm-connections-storage-warning' : ''}`,
+        t('connections', STORAGE_KEYS[attrs.credentialStorage]),
+      ),
       attrs.connections.length === 0
         ? m('p.fm-connections-empty', t('connections', 'noConnections'))
         : m(

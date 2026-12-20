@@ -1273,6 +1273,14 @@ export const es = {
     title: 'Conexiones',
     newConnection: 'Nueva conexión…',
     noConnections: 'Aún no hay conexiones guardadas.',
+    storageKeychain: 'Las contraseñas y tokens guardados se conservan en el Llavero de macOS.',
+    storageCredentialManager:
+      'Las contraseñas y tokens guardados se conservan en el Administrador de credenciales de Windows.',
+    storageSecretService:
+      'Las contraseñas y tokens guardados se conservan en el llavero del sistema (Secret Service).',
+    storageEncryptedFile: 'Las contraseñas y tokens guardados se conservan en un archivo cifrado.',
+    storageSession:
+      'Las contraseñas y tokens guardados solo duran esta sesión y se pierden al salir.',
     test: 'Probar',
     connect: 'Conectar',
     disconnect: 'Desconectar',

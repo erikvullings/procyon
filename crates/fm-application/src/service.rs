@@ -41,7 +41,7 @@ use fm_archive::ArchiveFileSystemProvider;
 use fm_checksum::{ChecksumEngine, ChecksumResultsStore, DuplicateResultsStore};
 use fm_comparison::{ComparisonEngine, ComparisonResultsStore};
 use fm_connections::{ConnectionService, JsonFileConnectionRepository};
-use fm_credentials::{CredentialStore, SessionCredentialStore};
+use fm_credentials::{CredentialStorageKind, CredentialStore, SessionCredentialStore};
 use fm_domain::OperationId;
 use fm_domain::{ActionId, DirectorySnapshot, EntryMetadata, Location, PaneId};
 use fm_events::{
@@ -57,8 +57,8 @@ use fm_transport_dto::{
     ActionDescriptorDto, ActionResultDto, ApplicationUninstallCandidateDto,
     ApplySyncPlanRequestDto, ApplySyncPlanResponseDto, ArchiveSummaryRequestDto,
     ArchiveSummaryResponseDto, ChecksumFileDto, ChecksumPageDto, ComparisonPageDto,
-    ConflictResolutionDto, ConnectionDto, CreateConnectionRequestDto, DeleteLlmProfileRequestDto,
-    DeleteRagConversationRequestDto, DirectorySnapshotDto,
+    ConflictResolutionDto, ConnectionDto, CreateConnectionRequestDto, CredentialStorageDto,
+    DeleteLlmProfileRequestDto, DeleteRagConversationRequestDto, DirectorySnapshotDto,
     DiscoverApplicationUninstallCandidatesRequestDto,
     DiscoverApplicationUninstallCandidatesResponseDto, DuplicatePageDto, EntryMetadataRequest,
     FinderTagsDto, GenerateRagAnswerRequestDto, GenerateRagAnswerResponseDto,
@@ -202,6 +202,9 @@ fn file_extension(name: &str) -> String {
 pub struct FileManagerService {
     runtime: RuntimeKindDto,
     fresh_install: bool,
+    /// The credential store, kept to report where secrets live (task 0522): a lazily connected
+    /// store may only learn that at its first use, so this is read when asked, not at startup.
+    credentials: Arc<dyn CredentialStore>,
     platform: Arc<dyn PlatformAdapter>,
     workspaces: WorkspaceService<JsonFileWorkspaceRepository>,
     connections: ConnectionFacade,
@@ -280,6 +283,17 @@ pub struct FileManagerService {
     photo_data_root: Option<std::path::PathBuf>,
     /// Fetches face model files (task 0427); `None` means HTTPS.
     face_model_downloader: Option<Arc<dyn crate::photos::faces::component::FaceModelDownloader>>,
+}
+
+/// Maps a credential store's storage kind to the DTO the connections UI shows.
+pub(crate) fn credential_storage_dto(kind: CredentialStorageKind) -> CredentialStorageDto {
+    match kind {
+        CredentialStorageKind::Keychain => CredentialStorageDto::Keychain,
+        CredentialStorageKind::CredentialManager => CredentialStorageDto::CredentialManager,
+        CredentialStorageKind::SecretService => CredentialStorageDto::SecretService,
+        CredentialStorageKind::EncryptedFile => CredentialStorageDto::EncryptedFile,
+        CredentialStorageKind::Session => CredentialStorageDto::Session,
+    }
 }
 
 impl FileManagerService {
@@ -418,6 +432,7 @@ impl FileManagerService {
         let service = Self {
             runtime,
             fresh_install,
+            credentials: credentials.clone(),
             workspaces: WorkspaceService::new(JsonFileWorkspaceRepository::new(
                 workspace_directory,
             )),
@@ -1263,6 +1278,57 @@ mod tests {
         assert_eq!(
             service.runtime_capabilities().runtime,
             RuntimeKindDto::Tauri
+        );
+    }
+
+    #[test]
+    fn runtime_capabilities_say_where_credentials_are_kept() {
+        let (_dir, service) = service();
+        assert_eq!(
+            service.runtime_capabilities().credential_storage,
+            CredentialStorageDto::Session,
+            "the default in-memory store is never presented as protected"
+        );
+
+        struct Protected;
+        #[async_trait::async_trait]
+        impl CredentialStore for Protected {
+            async fn store(
+                &self,
+                _: fm_credentials::StoreCredentialRequest,
+            ) -> Result<fm_credentials::CredentialRef, fm_credentials::CredentialError>
+            {
+                unreachable!("not stored in this test")
+            }
+            async fn resolve(
+                &self,
+                _: &fm_credentials::CredentialRef,
+            ) -> Result<fm_credentials::ResolvedCredential, fm_credentials::CredentialError>
+            {
+                unreachable!("not resolved in this test")
+            }
+            async fn delete(
+                &self,
+                _: &fm_credentials::CredentialRef,
+            ) -> Result<(), fm_credentials::CredentialError> {
+                unreachable!("not deleted in this test")
+            }
+            fn storage_kind(&self) -> CredentialStorageKind {
+                CredentialStorageKind::EncryptedFile
+            }
+        }
+        let dir = tempfile::tempdir().expect("temp dir");
+        let service = FileManagerService::from_config(
+            ServiceConfig::new(
+                RuntimeKindDto::BrowserServer,
+                dir.path(),
+                dir.path().join("settings"),
+            )
+            .credential_store(Arc::new(Protected)),
+        );
+        assert_eq!(
+            service.runtime_capabilities().credential_storage,
+            CredentialStorageDto::EncryptedFile
         );
     }
 

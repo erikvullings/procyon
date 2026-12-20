@@ -1709,6 +1709,14 @@ export const nl = {
     title: 'Verbindingen',
     newConnection: 'Nieuwe verbinding…',
     noConnections: 'Nog geen opgeslagen verbindingen.',
+    storageKeychain: 'Opgeslagen wachtwoorden en tokens staan in de macOS-sleutelhanger.',
+    storageCredentialManager:
+      'Opgeslagen wachtwoorden en tokens staan in Windows Referentiebeheer.',
+    storageSecretService:
+      'Opgeslagen wachtwoorden en tokens staan in de sleutelhanger van het systeem (Secret Service).',
+    storageEncryptedFile: 'Opgeslagen wachtwoorden en tokens staan in een versleuteld bestand.',
+    storageSession:
+      'Opgeslagen wachtwoorden en tokens blijven alleen tijdens deze sessie bewaard en gaan verloren zodra je afsluit.',
     test: 'Testen',
     connect: 'Verbinden',
     disconnect: 'Verbinding verbreken',

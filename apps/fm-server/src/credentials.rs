@@ -31,7 +31,8 @@ pub const PASSPHRASE_VARIABLE: &str = "FM_CREDENTIALS_PASSPHRASE";
 /// Where headless hosts keep credentials when the OS has no store of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum CredentialStorage {
-    /// The OS store on macOS and Windows; elsewhere an encrypted file when a key is configured.
+    /// The OS store on macOS and Windows; on Linux an encrypted file keyed from the Secret Service (or
+    /// from a configured key); elsewhere an encrypted file when a key is configured.
     #[default]
     Auto,
     /// Process memory only; credentials are gone at restart.
@@ -70,7 +71,8 @@ fn key_from_environment() -> Result<Option<KeySource>, String> {
 ///
 /// A configured key (`FM_CREDENTIALS_KEY_FILE` or `FM_CREDENTIALS_PASSPHRASE`) selects an
 /// encrypted file in `data_directory` on any OS. Without one, macOS and Windows keep their native
-/// store; other hosts keep credentials in memory only and a warning says so (task 0522).
+/// store, Linux keeps the key in the Secret Service when there is one, and other hosts keep
+/// credentials in memory only with a warning (task 0522).
 pub(crate) fn build_credential_store(
     storage: CredentialStorage,
     data_directory: &Path,
@@ -91,23 +93,33 @@ pub(crate) fn build_credential_store(
                 )),
             }
         }
-        Ok(None) => Ok(native_or_memory_store()),
+        Ok(None) => Ok(native_or_memory_store(data_directory)),
         Err(error) => Err(format!("the credential key could not be read: {error}")),
     }
 }
 
 #[cfg(target_os = "macos")]
-fn native_or_memory_store() -> Arc<dyn CredentialStore> {
+fn native_or_memory_store(_data_directory: &Path) -> Arc<dyn CredentialStore> {
     Arc::new(fm_credentials_macos::MacosCredentialStore::new())
 }
 
 #[cfg(target_os = "windows")]
-fn native_or_memory_store() -> Arc<dyn CredentialStore> {
+fn native_or_memory_store(_data_directory: &Path) -> Arc<dyn CredentialStore> {
     Arc::new(fm_credentials_windows::WindowsCredentialStore::new())
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-fn native_or_memory_store() -> Arc<dyn CredentialStore> {
+/// Linux: an encrypted file whose key lives in the Secret Service when a keyring session is
+/// reachable (checked at the first credential operation), otherwise memory with a warning.
+#[cfg(target_os = "linux")]
+fn native_or_memory_store(data_directory: &Path) -> Arc<dyn CredentialStore> {
+    Arc::new(fm_credentials::SecretServiceKeyedFile::new(
+        data_directory.join("credentials.enc"),
+        data_directory.join("credentials.key-ref"),
+    ))
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+fn native_or_memory_store(_data_directory: &Path) -> Arc<dyn CredentialStore> {
     tracing::warn!(
         "no {KEY_FILE_VARIABLE} or {PASSPHRASE_VARIABLE} is set; credentials are kept in memory only and are lost at restart"
     );

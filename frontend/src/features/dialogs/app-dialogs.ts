@@ -19,6 +19,7 @@ import type {
   Settings,
   TabId,
 } from '../../models';
+import type { CredentialStorage } from '../../models/runtime-capabilities';
 import { DownloadConfirmDialog } from '../actions/download-confirm-dialog';
 import { downloadAndReload } from '../actions/download-now';
 import { DownloadProgressDialog } from '../actions/download-progress-dialog';
@@ -101,6 +102,7 @@ export interface AppDialogsState {
   readonly pendingConflict: OperationConflict | undefined;
   readonly connections: readonly Connection[];
   readonly connectionsManagerOpen: boolean;
+  readonly credentialStorage: CredentialStorage;
   readonly findFilesOpen: boolean;
   readonly findFilesRoot: Location | undefined;
   readonly findFilesError: string | undefined;
@@ -141,6 +143,7 @@ export interface AppDialogsContext {
   setOperations(next: OperationCentreState): void;
   setPendingConflict(conflict: OperationConflict | undefined): void;
   setConnections(conns: readonly Connection[]): void;
+  setCredentialStorage(storage: CredentialStorage): void;
   setConnectionsManagerOpen(open: boolean): void;
   setCloseTabConfirmation(conf?: { readonly paneId: PaneId; readonly tabId: TabId }): void;
   /** Resolves the pending confirmation: a conflict policy to proceed, `undefined` to cancel. */
@@ -536,8 +539,12 @@ export function renderAppDialogs(
     m(ConnectionsManager, {
       open: ctx.state().connectionsManagerOpen,
       connections: ctx.state().connections,
+      credentialStorage: ctx.state().credentialStorage,
       onRefresh: async () => {
         ctx.setConnections(await loadConnections(client));
+        // A keyring that is only reached at first use may have fallen back since startup.
+        const runtime = await client.getRuntimeCapabilities().catch(() => undefined);
+        if (runtime !== undefined) ctx.setCredentialStorage(runtime.credentialStorage);
       },
       onClose: () => {
         ctx.setConnectionsManagerOpen(false);

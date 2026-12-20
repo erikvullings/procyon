@@ -71,3 +71,29 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   OpenAPI regeneration and mock/tauri clients); offering to save in-memory credentials once a
   persistent store appears; Linux CI test with a session D-Bus. Needs human security review.
 - 2026-12-20 claude: Review fixes: OS randomness for key/salt/nonce, a set-but-bad key now stops startup instead of falling back, key file readable by others is refused (unix), stale `.tmp` removed before the atomic write.
+- 2026-12-20 claude: finished the open parts that can be done without a Linux desktop:
+  - **Storage kind in the UI:** `RuntimeCapabilitiesDto.credentialStorage` (`keychain`,
+    `credentialManager`, `secretService`, `encryptedFile`, `session`), read live from the store;
+    OpenAPI and client regenerated; the connections manager shows one line saying where saved
+    passwords live, with a warning style for `session`; refreshed when the manager opens (a lazily
+    connected keyring may have fallen back since startup). Strings in all 8 locales.
+  - **OS-keyring key tier:** `key_from_keyring` keeps the file's 32-byte key in a keyring item
+    (reference in `credentials.key-ref`, not secret); a lost keyring item is an error, never a new
+    key. `SecretServiceKeyedFile` (Linux) is what `fm-server` uses without a configured key: file
+    key from the Secret Service, memory plus warning when there is none. macOS and Windows keep
+    their native store (a keyring-keyed file would add nothing there).
+  - **Cross-process lock:** the encrypted file takes an exclusive `flock` on `credentials.enc.lock`
+    for the store's lifetime; a second process gets "another process is using this credentials
+    file". Unix only; Windows has no lock yet.
+  - **Linux CI:** `crates/fm-credentials/tests/secret_service.rs` (round trip, delete, key in the
+    keyring) and a CI step running it under `dbus-run-session` + `gnome-keyring-daemon --unlock`
+    with `PROCYON_TEST_SECRET_SERVICE=1` (missing service then fails instead of skipping).
+    **Neither has run on Linux yet**; the first CI run decides. They skip on other hosts.
+  - **Not done, on purpose:** "offer to save in-memory credentials once a persistent store
+    appears". Memory credentials die at restart, so the case only exists within one session, after
+    a Secret Service falls back and later appears; it needs a migration path between two live
+    stores and a UI prompt, for a rare case. Say if it is wanted.
+  - Not done: the desktop does not fall back to the encrypted file when there is no Secret Service
+    (it uses memory and warns); v1-token generic 401 and the `.expect` calls in `main.rs` belong
+    to 0521's notes, not here.
+  - Still needs a person's security review before release.

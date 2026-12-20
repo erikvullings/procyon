@@ -96,6 +96,7 @@ export function diagnosticsFromDto(input: unknown): DiagnosticsView {
       extendedAttributes: false,
       finderAliases: false,
       osFileClipboard: false,
+      credentialStorage: 'session',
       finderTags: false,
     },
     connectionState: {

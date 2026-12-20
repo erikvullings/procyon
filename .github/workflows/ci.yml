@@ -134,6 +134,17 @@ jobs:
         run: cargo nextest run --workspace --no-fail-fast
       - name: Doctests
         run: cargo test --doc --workspace
+      - name: Secret Service credential store (D-Bus session)
+        # The store's tests skip without a keyring; here one is started and required (task 0522).
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          PROCYON_TEST_SECRET_SERVICE: "1"
+        run: |
+          sudo apt-get install -y dbus-x11 gnome-keyring
+          dbus-run-session -- bash -c '
+            echo -n "ci" | gnome-keyring-daemon --unlock --components=secrets >/dev/null
+            cargo nextest run -p fm-credentials --test secret_service
+          '
 
   frontend:
     name: Frontend

@@ -74,10 +74,39 @@ pub struct EncryptedFileCredentialStore {
     path: PathBuf,
     cipher: XChaCha20Poly1305,
     document: Mutex<Document>,
+    /// Held for the store's lifetime so a second process cannot overwrite this one's writes.
+    _lock: Option<std::fs::File>,
 }
 
 fn backend(message: &str) -> CredentialError {
     CredentialError::Backend(message.to_owned())
+}
+
+/// Takes an exclusive advisory lock beside the credential file, so two processes sharing a data
+/// folder cannot silently overwrite each other's records (the whole file is rewritten on every
+/// change). A second opener gets an error naming the cause.
+#[cfg(unix)]
+fn lock_exclusively(path: &Path) -> Result<Option<std::fs::File>, CredentialError> {
+    use rustix::fs::{FlockOperation, flock};
+    let mut lock_path = path.as_os_str().to_owned();
+    lock_path.push(".lock");
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(&lock_path)
+        .map_err(|_| backend("the credentials lock file could not be created"))?;
+    flock(&file, FlockOperation::NonBlockingLockExclusive).map_err(|_| {
+        backend(
+            "another process is using this credentials file; stop it or use another data folder",
+        )
+    })?;
+    Ok(Some(file))
+}
+
+#[cfg(not(unix))]
+fn lock_exclusively(_path: &Path) -> Result<Option<std::fs::File>, CredentialError> {
+    Ok(None)
 }
 
 impl EncryptedFileCredentialStore {
@@ -85,6 +114,7 @@ impl EncryptedFileCredentialStore {
     /// the key does not open it.
     pub fn open(path: impl Into<PathBuf>, key: KeySource) -> Result<Self, CredentialError> {
         let path = path.into();
+        let lock = lock_exclusively(&path)?;
         let mut document = match std::fs::read(&path) {
             Ok(bytes) => serde_json::from_slice::<Document>(&bytes)
                 .map_err(|_| backend("the credentials file is damaged"))?,
@@ -118,6 +148,7 @@ impl EncryptedFileCredentialStore {
             path,
             cipher,
             document: Mutex::new(document),
+            _lock: lock,
         };
         store.verify_or_seed_check()?;
         Ok(store)
@@ -322,6 +353,22 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_second_process_cannot_open_a_file_that_is_in_use() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("credentials.enc");
+        let first = EncryptedFileCredentialStore::open(&path, key(7)).unwrap();
+
+        let second = EncryptedFileCredentialStore::open(&path, key(7));
+
+        assert!(
+            matches!(second, Err(CredentialError::Backend(message)) if message.contains("another process"))
+        );
+        drop(first);
+        assert!(EncryptedFileCredentialStore::open(&path, key(7)).is_ok());
+    }
+
     #[tokio::test]
     async fn a_wrong_key_fails_on_open_and_the_file_never_holds_plaintext() {
         let directory = tempfile::tempdir().unwrap();
@@ -334,7 +381,12 @@ mod tests {
             ))
             .await
             .unwrap();
-        assert!(EncryptedFileCredentialStore::open(&path, key(2)).is_err());
+        drop(store);
+        let error = EncryptedFileCredentialStore::open(&path, key(2)).err();
+        assert!(
+            matches!(&error, Some(CredentialError::Backend(message)) if !message.contains("another process")),
+            "the wrong key, not the lock, must be the reason: {error:?}"
+        );
         let on_disk = std::fs::read_to_string(&path).unwrap();
         assert!(!on_disk.contains("super-secret-password"));
     }
@@ -351,6 +403,7 @@ mod tests {
             ))
             .await
             .unwrap();
+        drop(store);
         assert!(EncryptedFileCredentialStore::open(&path, passphrase("wrong")).is_err());
         let again = EncryptedFileCredentialStore::open(&path, passphrase("correct horse")).unwrap();
         assert_eq!(

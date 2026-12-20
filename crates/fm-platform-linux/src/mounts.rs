@@ -70,6 +70,16 @@ fn unescape(field: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
+/// Every mount point in `/proc/self/mountinfo`, pseudo filesystems included: the volume
+/// "top directories" the trash spec talks about.
+#[must_use]
+pub fn mount_points(text: &str) -> Vec<PathBuf> {
+    text.lines()
+        .filter_map(|line| line.split_once(" - ")?.0.split(' ').nth(4).map(unescape))
+        .map(PathBuf::from)
+        .collect()
+}
+
 /// Parses the body of `/proc/self/mountinfo` into user-visible volumes.
 #[must_use]
 pub fn parse_mountinfo(text: &str) -> Vec<MountedVolume> {
@@ -146,6 +156,15 @@ garbage line
         );
         assert_eq!(volumes[0].name, "Computer");
         assert_eq!(volumes[2].name, "USB STICK");
+    }
+
+    #[test]
+    fn mount_points_keep_every_mount() {
+        let points = mount_points(SAMPLE);
+
+        assert!(points.contains(&PathBuf::from("/proc")));
+        assert!(points.contains(&PathBuf::from("/run/media/me/USB STICK")));
+        assert_eq!(points.len(), 11);
     }
 
     #[test]
