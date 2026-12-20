@@ -904,7 +904,7 @@ Agent harness (`fm-agent`, `fm-llm`, `agent_host`):
 
 - [x] 0463 Typed model replies: native tool calls never pass through text *(agent, llm, high — prose `TOOL` lines run on native endpoints today; reasoning replay; dropped calls get results)*
 - [x] 0464 Retries, backoff and stream recovery for model calls *(llm, agent, high — `Retry-After`, 429/5xx, broken streams, cut-off replies)*
-- [ ] 0465 Cache-stable prompt prefix *(agent, llm, high — request-ranked skills in the system prompt; front-dropping inside turns)*
+- [x] 0465 Cache-stable prompt prefix *(agent, llm, high — request-ranked skills in the system prompt; front-dropping inside turns)*
 - [ ] 0466 Anthropic Messages, OpenAI Responses and Gemini wire protocols *(llm, settings, medium — needs 0463)*
 - [ ] 0467 Compaction inside a turn instead of dropping tool results *(agent, medium — needs 0465)*
 - [ ] 0468 Start tools while the reply is still streaming *(agent, medium — needs 0463)*

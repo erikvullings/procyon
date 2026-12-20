@@ -21,6 +21,8 @@ struct ScriptedModel {
     log: Vec<String>,
     /// The conversation as the loop recorded it.
     messages: Vec<Message>,
+    /// The conversation as each model call saw it (task 0465).
+    seen: Vec<Vec<Message>>,
     cancelled: bool,
     /// Messages the person sends, each once this many replies were generated.
     steering: Vec<(usize, String)>,
@@ -45,6 +47,7 @@ impl ScriptedModel {
             native: false,
             log: Vec::new(),
             messages: Vec::new(),
+            seen: Vec::new(),
             cancelled: false,
             steering: Vec::new(),
             generated: 0,
@@ -107,6 +110,7 @@ impl TurnHost for ScriptedModel {
             return Err(Failure);
         }
         let reply = self.replies.pop_front().ok_or(Failure)?;
+        self.seen.push(self.messages.clone());
         self.generated += 1;
         for notice in self.notices.drain(..) {
             sink.retrying(notice);
@@ -1978,4 +1982,45 @@ async fn a_retry_is_reported_and_replaces_the_text_shown_so_far() {
         .collect();
     assert_eq!(retrying, [(2, 1500, true)]);
     assert!(matches!(run.end, Ok(TurnEnd::Answer(_))));
+}
+
+/// Each model call of a turn sees the previous call's conversation as its own prefix, byte for
+/// byte, so a model server can reuse what it has already read (task 0465).
+fn assert_append_only(seen: &[Vec<Message>]) {
+    assert!(seen.len() >= 3, "the turn made {} calls", seen.len());
+    for pair in seen.windows(2) {
+        assert!(pair[1].len() > pair[0].len());
+        assert_eq!(pair[1][..pair[0].len()], pair[0][..]);
+        let (before, after) = (crate::render_text(&pair[0]), crate::render_text(&pair[1]));
+        assert!(
+            after.starts_with(&before),
+            "{before:?} is not a prefix of {after:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn the_prompt_of_each_step_extends_the_last_with_the_text_protocol() {
+    let call = r#"TOOL {"tool":"shout","word":"hi"}"#;
+    let mut host = ScriptedModel::new(&[call, call.replace("hi", "yo").as_str(), "Done."]);
+    host.messages.push(Message::User("Shout.".into()));
+    turn(&mut host).await;
+    assert_append_only(&host.seen);
+}
+
+#[tokio::test]
+async fn the_prompt_of_each_step_extends_the_last_with_native_calls() {
+    let reply = |id: &str, word: &str| ModelReply {
+        text: "Looking.".to_owned(),
+        calls: vec![native_call(id, word)],
+        ..ModelReply::default()
+    };
+    let mut host = ScriptedModel::native(vec![
+        reply("c-1", "a"),
+        reply("c-2", "b"),
+        ModelReply::text_only("Done."),
+    ]);
+    host.messages.push(Message::User("Shout.".into()));
+    turn(&mut host).await;
+    assert_append_only(&host.seen);
 }

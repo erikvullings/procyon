@@ -111,7 +111,6 @@ fn the_tool_section_depends_on_how_tools_are_called() {
         &registry,
         ToolCalling::Text,
         &SkillCatalogue::default(),
-        "",
     );
     assert!(prompt.starts_with("Base.\n\nTo use a tool"));
     let native = compose_system_prompt(
@@ -119,7 +118,6 @@ fn the_tool_section_depends_on_how_tools_are_called() {
         &registry,
         ToolCalling::Native,
         &SkillCatalogue::default(),
-        "",
     );
     assert_eq!(native, "Base.");
 }

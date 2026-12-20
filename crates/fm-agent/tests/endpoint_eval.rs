@@ -269,7 +269,6 @@ async fn endpoint_eval() {
                 &registry,
                 ToolCalling::Native,
                 &skills,
-                question,
             );
             // Always wrapped, so the exchanges can be kept; they are only written when
             // `FM_AGENT_EVAL_RECORD` names a directory.

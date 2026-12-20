@@ -284,7 +284,7 @@ async fn run_session<G: ChatGenerator>(
     let cancellation = CancellationToken::new();
     let mut turn = chat_turn(
         generator,
-        session.system_prompt(&intro, &request.prompt),
+        session.system_prompt(&intro),
         request.prompt.clone(),
         (session.calling(), session.tool_specs()),
         &cancellation,

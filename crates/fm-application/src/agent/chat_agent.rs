@@ -19,8 +19,8 @@ use uuid::Uuid;
 use crate::agent::agent_host::{
     AgentSession, AgentTooling, AgentTurnHost, ApprovalBroker, ApprovalOwner, ConversationGrants,
     ConversationLedger, ConversationStore, GrantAccess, NamedHost, ProcessTable, RunScope,
-    SessionSetup, SkillScope, StepLog, TurnOutcome, TurnSettings, TurnSink, approval_dto,
-    line_counts, note_proposal_dto, request_policy,
+    SessionSetup, SkillScope, StablePrefix, StepLog, TurnOutcome, TurnSettings, TurnSink,
+    approval_dto, line_counts, note_proposal_dto, request_policy,
 };
 use crate::agent::chat_generator::ChatGenerator;
 use fm_llm::{LlmImageAttachment, ThinkingRequest};
@@ -191,7 +191,7 @@ pub(crate) async fn run(
     );
     let mut turn = chat_turn(
         generator,
-        session.system_prompt(&intro, input.question),
+        session.system_prompt(&intro),
         input.transcript,
         (session.calling(), session.tool_specs()),
         input.cancellation,
@@ -313,6 +313,7 @@ pub(crate) fn chat_turn<'a, G>(
             conversation,
             exchanges: Vec::new(),
             cancellation: cancellation.clone(),
+            sent: StablePrefix::default(),
         },
         TurnSettings {
             system_prompt,
@@ -331,6 +332,8 @@ pub(crate) struct ChatStore {
     /// This answer's replies, results and notes, oldest first.
     pub(crate) exchanges: Vec<Message>,
     cancellation: CancellationToken,
+    /// What of the conversation was sent before, so each call extends the last (task 0465).
+    sent: StablePrefix,
 }
 
 impl ConversationStore for ChatStore {
@@ -340,7 +343,8 @@ impl ConversationStore for ChatStore {
         let mut all = Vec::with_capacity(self.exchanges.len() + 1);
         all.push(Message::User(self.conversation.clone()));
         all.extend(self.exchanges.iter().cloned());
-        fit_messages(&all, self.conversation.len() + MAX_EXCHANGE_BYTES)
+        self.sent
+            .view(&all, self.conversation.len() + MAX_EXCHANGE_BYTES)
     }
 
     fn push_assistant(

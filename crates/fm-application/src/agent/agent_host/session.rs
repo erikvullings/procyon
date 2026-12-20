@@ -256,7 +256,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
 
     /// The system prompt: the host's `intro`, the folder's instructions, the untrusted-results
     /// note when MCP tools are installed, the model's dialect notes, then the tools and skills.
-    pub(crate) fn system_prompt(&self, intro: &str, question: &str) -> String {
+    pub(crate) fn system_prompt(&self, intro: &str) -> String {
         let mut base = intro.to_owned();
         if !self.project.instructions.is_empty() {
             base.push_str("\n\n");
@@ -277,13 +277,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             base.push_str(&board);
         }
         self.profile.append_prompt_notes(&mut base);
-        compose_system_prompt(
-            &base,
-            &self.registry,
-            self.calling,
-            &self.project.skills,
-            question,
-        )
+        compose_system_prompt(&base, &self.registry, self.calling, &self.project.skills)
     }
 
     /// Runs one turn on `host` with the session's tools, secret redaction of every result, and the
@@ -372,6 +366,11 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             extensions: self.tooling.extensions,
             ..ToolContext::new(&self.project.skills)
         };
+        // The skills this request matches go after the history, where a changed line does not
+        // change what the model server has read of the prompt before it (task 0465).
+        if let Some(hint) = self.project.skills.ranked_hint(scope.question) {
+            host.push_note(&hint);
+        }
         self.board.begin_turn();
         // What the turn changes is kept, so the person can undo it (task 0397).
         self.checkpoints.begin_turn(scope.question);

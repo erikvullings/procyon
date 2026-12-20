@@ -1,6 +1,6 @@
 # 0465 Cache-stable prompt prefix
 
-Status: open
+Status: done
 Priority: high
 Subsystem: backend, agent, llm
 Depends on: none
@@ -79,3 +79,14 @@ MiniMax Code reports cache-prefix reuse as a main source of its token savings.
 - 2026-12-19 claude: drafted from the fm-agent review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: implemented. `SkillCatalogue::prompt_section(request)` is now `catalog_section()`
+  (no request, notes first, then precedence) and `ranked_hint(request)`; `compose_system_prompt` lost
+  its `request` parameter. `AgentSession::run` pushes the hint as a note before the first call (one
+  site for chat, terminal and headless). Lessons were already a hook adding notes after the history,
+  so nothing moved there. Tool schemas get recursively sorted keys at registration (`preserve_order`
+  is on in `fm-llm`, so the key order otherwise depends on the build's features). The per-step
+  `fit_messages` in `ChatStore` and `TerminalStore` is `StablePrefix` (fit on the first call,
+  append-only after, one refit to 50 % of the bound when outgrown): a deliberate step beyond "never
+  between steps", so a long turn cannot overflow the window before 0467 lands. Tests as in
+  `docs/evaluations/prompt-cache-2026-12-20.md`. Usage line shows the hit rate. Not done: the
+  before/after measurements on a local and a hosted model (no endpoints here; method in the doc).

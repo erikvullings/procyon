@@ -34,9 +34,9 @@ use fm_agent::newest_bytes;
 use crate::agent::agent_host::{
     AgentSession, AgentTooling, AgentTurnHost, ApprovalBroker, ApprovalOwner,
     CompactableConversation, CompactionReport, ConversationLedger, ConversationStore, Documents,
-    GrantAccess, Grants, ModelSideCalls, ProcessTable, RunScope, SessionSetup, SkillScope, StepLog,
-    ToolHost, TurnOutcome, TurnSettings, TurnSink, approval_dto, chat_failure, compact_if_needed,
-    is_document, note_proposal_dto, request_policy,
+    GrantAccess, Grants, ModelSideCalls, ProcessTable, RunScope, SessionSetup, SkillScope,
+    StablePrefix, StepLog, ToolHost, TurnOutcome, TurnSettings, TurnSink, approval_dto,
+    chat_failure, compact_if_needed, is_document, note_proposal_dto, request_policy,
 };
 use crate::agent::chat_generator::ChatGenerator;
 use crate::agent::llm_profiles::LlmRole;
@@ -495,9 +495,10 @@ async fn ask_turn(
             sessions,
             id: &id,
             budget,
+            sent: StablePrefix::default(),
         },
         TurnSettings {
-            system_prompt: session.system_prompt(&intro, &skills_question),
+            system_prompt: session.system_prompt(&intro),
             tools: (session.calling(), session.tool_specs()),
             thinking: conversation_thinking(&request),
             images: Vec::new(),
@@ -624,11 +625,14 @@ struct TerminalStore<'a> {
     id: &'a str,
     /// How many bytes of conversation the model's window allows.
     budget: usize,
+    /// What of the conversation was sent before, so each call extends the last (task 0465).
+    sent: StablePrefix,
 }
 
 impl ConversationStore for TerminalStore<'_> {
     fn messages(&self) -> Vec<Message> {
-        self.sessions.messages_within(self.id, self.budget)
+        self.sent
+            .view(&self.sessions.messages(self.id), self.budget)
     }
 
     fn push_assistant(

@@ -78,7 +78,7 @@ impl UsageTally {
     }
 
     /// The summary line, or `None` when no call ran or the provider reported nothing. For example `Tokens: 12,340 in (9,000
-    /// cached), 410 out; 3 model calls, context up to 5,100`.
+    /// cached, cache hit 72 %), 410 out; 3 model calls, context up to 5,100`.
     #[must_use]
     pub fn line(&self) -> Option<String> {
         if self.calls == 0 {
@@ -94,7 +94,11 @@ impl UsageTally {
             return None;
         }
         let cached = if self.total.cached > 0 {
-            format!(" ({} cached)", grouped(self.total.cached))
+            format!(
+                " ({} cached, cache hit {} %)",
+                grouped(self.total.cached),
+                self.total.cached.saturating_mul(100) / self.total.input
+            )
         } else {
             String::new()
         };
@@ -185,7 +189,7 @@ mod tests {
         });
         assert_eq!(
             tally.line().unwrap(),
-            "Tokens: 12,340 in (5,000 cached), 410 out; 2 model calls, context up to 7,240"
+            "Tokens: 12,340 in (5,000 cached, cache hit 40 %), 410 out; 2 model calls, context up to 7,240"
         );
         let mut guessed = UsageTally::default();
         let out = TokenUsage {

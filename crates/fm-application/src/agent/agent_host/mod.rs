@@ -19,6 +19,7 @@ mod sandbox;
 mod session;
 mod skill_store;
 mod source_gate;
+mod stable_prefix;
 mod sub_agents;
 mod turn_host;
 mod turn_report;
@@ -58,6 +59,7 @@ pub(crate) use self::session::{
 };
 use self::skill_store::ProviderStore;
 pub(crate) use self::source_gate::{PermissionApprovals, SourceApprovals};
+pub(crate) use self::stable_prefix::StablePrefix;
 pub(crate) use self::turn_host::{AgentTurnHost, ConversationStore, TurnSettings};
 pub(crate) use self::turn_report::{StepLog, TurnOutcome, TurnSink};
 pub(crate) use self::web::{NamedHost, WebReader, named_hosts};

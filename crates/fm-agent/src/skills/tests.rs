@@ -100,7 +100,7 @@ async fn the_catalogue_lists_every_source_with_name_description_and_source() {
     assert_eq!(by_name("nginx-cert").source, SkillSource::Note);
     assert!(catalogue.find("empty").is_none());
 
-    let prompt = catalogue.prompt_section("");
+    let prompt = catalogue.catalog_section();
     assert!(prompt.contains("- pdf: Use when handling PDFs [user]"));
     assert!(prompt.contains("- deploy: Use when deploying the app [project]"));
     assert!(prompt.contains("- nginx-cert: Use when replacing a certificate [note]"));
@@ -123,7 +123,7 @@ async fn names_collide_project_then_user_then_note() {
 }
 
 #[tokio::test]
-async fn the_catalogue_stays_within_its_caps_and_keeps_the_closest_matches() {
+async fn the_catalogue_stays_within_its_caps_and_the_closest_matches_come_as_a_hint() {
     let temp = tempfile::tempdir().unwrap();
     let user = temp.path().join("user");
     for number in 0..120 {
@@ -140,10 +140,15 @@ async fn the_catalogue_stays_within_its_caps_and_keeps_the_closest_matches() {
     }
     let catalogue = SkillCatalogue::discover(&StoreHandle::local(), &roots(&[], &[&user])).await;
 
-    let prompt = catalogue.prompt_section("how do I use kubernetes");
+    let prompt = catalogue.catalog_section();
     assert!(prompt.len() <= MAX_CATALOGUE_BYTES);
     assert!(prompt.matches("\n- ").count() <= MAX_PROMPT_SKILLS);
-    assert!(prompt.contains("skill-099"));
+    // The catalogue does not depend on the request; the skill that matches it is named in a hint.
+    assert!(!prompt.contains("skill-099"));
+    let hint = catalogue.ranked_hint("how do I use kubernetes").unwrap();
+    assert!(hint.contains("skill-099"), "{hint}");
+    assert_eq!(catalogue.ranked_hint("nothing matches zzzzqq"), None);
+    assert_eq!(catalogue.ranked_hint(""), None);
     assert!(
         prompt
             .lines()
@@ -379,7 +384,7 @@ async fn symlinked_and_copied_skill_folders_list_each_name_once() {
 
     assert_eq!(catalogue.skills().len(), 2);
     assert_eq!(catalogue.find("pdf").unwrap().description, "from claude");
-    assert_eq!(catalogue.prompt_section("").matches("- pdf:").count(), 1);
+    assert_eq!(catalogue.catalog_section().matches("- pdf:").count(), 1);
 }
 
 /// A converter that records the paths it was given.

@@ -16,6 +16,8 @@ use crate::store::{StoreEntryKind, StoreHandle, file_name, join_path, relative_t
 
 /// Most skills listed in the prompt.
 const MAX_PROMPT_SKILLS: usize = 40;
+/// Most skills a request's hint names.
+const MAX_HINT_SKILLS: usize = 5;
 /// Longest description in the prompt, in characters.
 const MAX_DESCRIPTION_CHARS: usize = 160;
 /// Most bytes of the catalogue in the prompt.
@@ -300,38 +302,23 @@ impl SkillCatalogue {
         }
     }
 
-    /// The catalogue for the prompt: at most [`MAX_PROMPT_SKILLS`] skills within
-    /// [`MAX_CATALOGUE_BYTES`], notes first, then the skills that match `request` best.
-    pub fn prompt_section(&self, request: &str) -> String {
+    /// The catalogue for the system prompt: at most [`MAX_PROMPT_SKILLS`] skills within
+    /// [`MAX_CATALOGUE_BYTES`], notes first, then the rest in precedence order. It does not depend
+    /// on the request, so the system prompt stays the same from request to request and a model
+    /// server can reuse the prompt it has already read (task 0465). The skills a request matches
+    /// are named by [`ranked_hint`](Self::ranked_hint) instead.
+    pub fn catalog_section(&self) -> String {
         if self.skills.is_empty() {
             return String::new();
         }
-        let terms: Vec<String> = request
-            .split(|c: char| !c.is_alphanumeric())
-            .filter(|term| term.chars().count() > 2)
-            .map(str::to_lowercase)
-            .collect();
-        let mut ranked: Vec<(usize, &Skill)> = self
-            .skills
-            .iter()
-            .map(|skill| {
-                let text = format!("{} {}", skill.name, skill.description).to_lowercase();
-                let hits = terms
-                    .iter()
-                    .filter(|term| text.contains(term.as_str()))
-                    .count();
-                (hits, skill)
-            })
-            .collect();
-        // Stable: equal matches keep the precedence order.
-        ranked.sort_by_key(|(hits, skill)| {
-            (skill.source != SkillSource::Note, std::cmp::Reverse(*hits))
-        });
+        let mut ordered: Vec<&Skill> = self.skills.iter().collect();
+        // Stable: equal sources keep the precedence order.
+        ordered.sort_by_key(|skill| skill.source != SkillSource::Note);
         let mut text = String::from(
             "Skills (load one with the read_skill tool when the request matches its description):",
         );
         let header = text.len();
-        for (_, skill) in ranked.into_iter().take(MAX_PROMPT_SKILLS) {
+        for skill in ordered.into_iter().take(MAX_PROMPT_SKILLS) {
             let line = format!(
                 "\n- {}: {} [{}]",
                 skill.name,
@@ -347,6 +334,45 @@ impl SkillCatalogue {
             return String::new();
         }
         text
+    }
+
+    /// The skills whose name or description match the words of `request`, best first, as a line
+    /// for the conversation after the history (not the system prompt, which must not change per
+    /// request). `None` when none match.
+    pub fn ranked_hint(&self, request: &str) -> Option<String> {
+        let terms: Vec<String> = request
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|term| term.chars().count() > 2)
+            .map(str::to_lowercase)
+            .collect();
+        if terms.is_empty() {
+            return None;
+        }
+        let mut ranked: Vec<(usize, &Skill)> = self
+            .skills
+            .iter()
+            .filter_map(|skill| {
+                let text = format!("{} {}", skill.name, skill.description).to_lowercase();
+                let hits = terms
+                    .iter()
+                    .filter(|term| text.contains(term.as_str()))
+                    .count();
+                (hits > 0).then_some((hits, skill))
+            })
+            .collect();
+        if ranked.is_empty() {
+            return None;
+        }
+        ranked.sort_by_key(|(hits, _)| std::cmp::Reverse(*hits));
+        let names: Vec<&str> = ranked
+            .into_iter()
+            .take(MAX_HINT_SKILLS)
+            .map(|(_, skill)| skill.name.as_str())
+            .collect();
+        Some(format!(
+            "Skills that may match this request (load with read_skill): {}.",
+            names.join(", ")
+        ))
     }
 }
 

@@ -100,7 +100,7 @@ impl<I> ToolRegistry<I> {
         let spec = ToolSpec {
             name: tool.name(),
             description: tool.description(),
-            schema: tool.input_schema(),
+            schema: sorted_keys(tool.input_schema()),
         };
         self.tools.insert(
             spec.name.clone(),
@@ -271,22 +271,43 @@ impl<I> ToolRegistry<I> {
 }
 
 /// A system prompt from its parts: the host's base text, the tool section for `calling`, and the
-/// skills catalogue for `request`. Empty sections are left out.
+/// skills catalogue. Empty sections are left out. Nothing here depends on the request, so the
+/// prompt is the same for every request of a session and a model server can reuse what it has
+/// read of it (task 0465); what depends on the request goes after the history.
 pub fn compose_system_prompt<I>(
     base: &str,
     registry: &ToolRegistry<I>,
     calling: ToolCalling,
     skills: &SkillCatalogue,
-    request: &str,
 ) -> String {
     let mut prompt = base.trim_end().to_owned();
-    for section in [registry.prompt_for(calling), skills.prompt_section(request)] {
+    for section in [registry.prompt_for(calling), skills.catalog_section()] {
         if !section.is_empty() {
             prompt.push_str("\n\n");
             prompt.push_str(&section);
         }
     }
     prompt
+}
+
+/// `value` with the keys of every object in sorted order. Whether a JSON object keeps its keys
+/// sorted or in insertion order depends on the features of the whole build, and a tool's schema
+/// is part of the prompt: a different order is a different prefix (task 0465).
+pub(crate) fn sorted_keys(value: Value) -> Value {
+    match value {
+        Value::Object(map) => {
+            let mut entries: Vec<(String, Value)> = map.into_iter().collect();
+            entries.sort_by(|a, b| a.0.cmp(&b.0));
+            Value::Object(
+                entries
+                    .into_iter()
+                    .map(|(key, value)| (key, sorted_keys(value)))
+                    .collect(),
+            )
+        }
+        Value::Array(items) => Value::Array(items.into_iter().map(sorted_keys).collect()),
+        other => other,
+    }
 }
 
 fn type_of(property: &Value) -> &str {

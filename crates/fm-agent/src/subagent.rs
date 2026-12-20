@@ -142,7 +142,7 @@ impl<I: Send + 'static> TypedTool<I> for Task {
         let registry = agents.registry();
         let calling = agents.calling();
         let skills = SkillCatalogue::default();
-        let system = compose_system_prompt(&agents.system(), &registry, calling, &skills, "");
+        let system = compose_system_prompt(&agents.system(), &registry, calling, &skills);
         let mut host = Nested {
             agents,
             system,
