@@ -68,3 +68,15 @@ edits that mostly forward DTOs to `FileManagerService`.
     nature (terminals, windows, pickers, channels, native menu, clipboard, updater, plugin panels,
     the `DESKTOP_ONLY` list). The macro does not yet generate the `generate_handler!` list (still
     hand-listed twice in `lib.rs`; the parity test now guards it). Axum handlers stay hand-written.
+- 2026-12-20 claude: answer to "can the rest use a macro too": most can. `service_command!` now
+  takes an explicit call (`[sync result] cancel_operation(operation_id: Uuid) -> () =
+  cancel_operation(OperationId::from(operation_id));`), which covered 85 more commands and replaced
+  the older `operation_command!`: **218 commands** now come from the table, `commands.rs` is 4.0k
+  lines. About 130 commands remain by hand, in two groups: commands with their own logic or another error
+  mapper (semantic, OCR, platform calls, perf timing: each could get a macro form, but one form per
+  one-off buys little), and the genuinely special ones (terminals, windows, pickers, channels,
+  native menu/clipboard, updater, plugin panels). `generate_handler![…]` cannot be generated: a
+  macro cannot enumerate functions defined in other modules, and the Tauri derive wants paths. The
+  solution is a guard instead: `every_defined_command_is_registered_with_the_handler` scans the
+  sources for `#[tauri::command]` functions and table entries and fails when one is missing from
+  the list.

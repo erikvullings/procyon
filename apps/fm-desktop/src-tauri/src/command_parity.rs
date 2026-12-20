@@ -220,3 +220,75 @@ fn the_exception_lists_hold_no_stale_entries() {
         "no longer exceptions: {stale_desktop:?}"
     );
 }
+
+/// Every command defined in this crate: a `#[tauri::command]` function or a `service_command!`
+/// entry (`[async result] name(…`).
+fn defined_commands() -> BTreeSet<String> {
+    fn visit(directory: &std::path::Path, names: &mut BTreeSet<String>) {
+        for entry in std::fs::read_dir(directory).expect("source directory") {
+            let path = entry.expect("entry").path();
+            if path.is_dir() {
+                visit(&path, names);
+            } else if path.extension().is_some_and(|extension| extension == "rs")
+                && !path.ends_with("command_table.rs")
+                && !path.ends_with("command_parity.rs")
+            {
+                let source = std::fs::read_to_string(&path).expect("source");
+                let lines: Vec<_> = source.lines().map(str::trim).collect();
+                for (index, line) in lines.iter().enumerate() {
+                    if let Some(rest) = line.strip_prefix('[')
+                        && let Some((kind, call)) = rest.split_once("] ")
+                        && matches!(
+                            kind,
+                            "async result" | "sync result" | "async plain" | "sync plain"
+                        )
+                        && let Some(name) = call.split('(').next()
+                    {
+                        names.insert(name.to_owned());
+                    }
+                    if *line == "#[tauri::command]" {
+                        // The function follows, possibly after other attributes.
+                        for next in &lines[index + 1..] {
+                            if next.starts_with("#[") || next.starts_with("///") {
+                                continue;
+                            }
+                            let declaration = next
+                                .trim_start_matches("pub(crate) ")
+                                .trim_start_matches("pub ")
+                                .trim_start_matches("async ");
+                            if let Some(rest) = declaration.strip_prefix("fn ") {
+                                let name: String = rest
+                                    .chars()
+                                    .take_while(|c| c.is_alphanumeric() || *c == '_')
+                                    .collect();
+                                names.insert(name);
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut names = BTreeSet::new();
+    visit(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+        &mut names,
+    );
+    names
+}
+
+/// `generate_handler!` is a hand-kept list (a macro cannot enumerate functions defined
+/// elsewhere), so this is what stops a new command from compiling but never being callable.
+#[test]
+fn every_defined_command_is_registered_with_the_handler() {
+    let registered = registered_commands();
+    let unregistered: Vec<_> = defined_commands()
+        .difference(&registered)
+        .cloned()
+        .collect();
+    assert!(
+        unregistered.is_empty(),
+        "commands defined but missing from generate_handler!: {unregistered:?}"
+    );
+}

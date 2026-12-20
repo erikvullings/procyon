@@ -725,10 +725,9 @@ service_command! {
     [sync result] cache_archive_password(request: ArchiveCredentialRequestDto) -> ();
 }
 
+service_command! {
 /// Lists nested archives with changes that are not yet written back to their container.
-#[tauri::command]
-pub(crate) fn list_archive_edits(state: State<'_, AppState>) -> Vec<ArchiveEditDto> {
-    state.service.archive_edits()
+    [sync plain] list_archive_edits() -> Vec<ArchiveEditDto> = archive_edits();
 }
 
 service_command! {
@@ -1261,75 +1260,28 @@ pub(crate) async fn update_gemma_media(
         .map_err(semantic_library_error)
 }
 
-#[tauri::command]
-pub(crate) async fn list_semantic_vocabularies(
-    state: State<'_, AppState>,
-) -> Result<Vec<SemanticVocabularyDto>, ApplicationErrorDto> {
-    state
-        .service
-        .list_semantic_vocabularies(&desktop_semantic_access())
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+service_command! {
+    [async result] list_semantic_vocabularies() -> Vec<SemanticVocabularyDto> = list_semantic_vocabularies(&desktop_semantic_access());
 }
 
-#[tauri::command]
-pub(crate) async fn import_semantic_vocabulary(
-    state: State<'_, AppState>,
-    request: ImportSemanticVocabularyRequestDto,
-) -> Result<SemanticVocabularyDto, ApplicationErrorDto> {
-    state
-        .service
-        .import_semantic_vocabulary(&desktop_semantic_access(), request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+service_command! {
+    [async result] import_semantic_vocabulary(request: ImportSemanticVocabularyRequestDto) -> SemanticVocabularyDto = import_semantic_vocabulary(&desktop_semantic_access(), request);
 }
 
-#[tauri::command]
-pub(crate) async fn export_semantic_vocabulary(
-    state: State<'_, AppState>,
-    request: VocabularyIdRequestDto,
-) -> Result<ExportSemanticVocabularyResponseDto, ApplicationErrorDto> {
-    state
-        .service
-        .export_semantic_vocabulary(&desktop_semantic_access(), &request.vocabulary_id)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+service_command! {
+    [async result] export_semantic_vocabulary(request: VocabularyIdRequestDto) -> ExportSemanticVocabularyResponseDto = export_semantic_vocabulary(&desktop_semantic_access(), &request.vocabulary_id);
 }
 
-#[tauri::command]
-pub(crate) async fn attach_semantic_vocabulary(
-    state: State<'_, AppState>,
-    request: AttachSemanticVocabularyRequestDto,
-) -> Result<SemanticVocabularyDto, ApplicationErrorDto> {
-    state
-        .service
-        .attach_semantic_vocabulary(&desktop_semantic_access(), request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+service_command! {
+    [async result] attach_semantic_vocabulary(request: AttachSemanticVocabularyRequestDto) -> SemanticVocabularyDto = attach_semantic_vocabulary(&desktop_semantic_access(), request);
 }
 
-#[tauri::command]
-pub(crate) async fn review_semantic_concept_candidate(
-    state: State<'_, AppState>,
-    request: ReviewConceptCandidateRequestDto,
-) -> Result<SemanticVocabularyDto, ApplicationErrorDto> {
-    state
-        .service
-        .review_semantic_concept_candidate(&desktop_semantic_access(), request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+service_command! {
+    [async result] review_semantic_concept_candidate(request: ReviewConceptCandidateRequestDto) -> SemanticVocabularyDto = review_semantic_concept_candidate(&desktop_semantic_access(), request);
 }
 
-#[tauri::command]
-pub(crate) async fn delete_semantic_vocabulary(
-    state: State<'_, AppState>,
-    request: DeleteSemanticVocabularyRequestDto,
-) -> Result<DeleteSemanticVocabularyImpactDto, ApplicationErrorDto> {
-    state
-        .service
-        .delete_semantic_vocabulary(&desktop_semantic_access(), request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+service_command! {
+    [async result] delete_semantic_vocabulary(request: DeleteSemanticVocabularyRequestDto) -> DeleteSemanticVocabularyImpactDto = delete_semantic_vocabulary(&desktop_semantic_access(), request);
 }
 
 /// Reports consent for the active workspace folder.
@@ -1528,44 +1480,26 @@ pub(crate) async fn get_volumes(
         .map_err(|error| error.into_dto(uuid::Uuid::new_v4()))
 }
 
+service_command! {
 /// Returns the current user's home directory as a native path, for expanding a leading `~`
 /// typed into an address bar.
-#[tauri::command]
-pub(crate) fn get_home_directory(state: State<'_, AppState>) -> Option<String> {
-    state.service.home_directory()
+    [sync plain] get_home_directory() -> Option<String> = home_directory();
 }
 
+service_command! {
 /// Expands a leading `%NAME%` environment reference typed into an address bar.
-#[tauri::command]
-pub(crate) fn expand_environment_path(state: State<'_, AppState>, path: String) -> String {
-    state.service.expand_environment_path(&path)
+    [sync plain] expand_environment_path(path: String) -> String = expand_environment_path(&path);
 }
 
+service_command! {
 /// Returns the same native PNG bytes as `GET /api/v1/icons`.
-#[tauri::command]
-pub(crate) fn get_file_icon(
-    state: State<'_, AppState>,
-    uri: String,
-) -> Result<Vec<u8>, ApplicationErrorDto> {
-    state
-        .service
-        .file_icon(&uri)
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [sync result] get_file_icon(uri: String) -> Vec<u8> = file_icon(&uri);
 }
 
+service_command! {
 /// Returns the same thumbnail bytes as `GET /api/v1/thumbnails` (JPEG, or PNG for icons)
 /// (task 0134). `size` must be `"small"`, `"medium"` or `"large"`.
-#[tauri::command]
-pub(crate) async fn get_thumbnail(
-    state: State<'_, AppState>,
-    uri: String,
-    size: String,
-) -> Result<Vec<u8>, ApplicationErrorDto> {
-    state
-        .service
-        .thumbnail(&uri, &size)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] get_thumbnail(uri: String, size: String) -> Vec<u8> = thumbnail(&uri, &size);
 }
 
 /// Downloads an online-only file, the same as `POST /api/v1/entries/download` (task 0164).
@@ -1621,56 +1555,26 @@ pub(crate) async fn keep_downloaded(
         .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 
+service_command! {
 /// Returns the same Finder tags as `GET /api/v1/finder-tags` (task 0136).
-#[tauri::command]
-pub(crate) fn get_finder_tags(
-    state: State<'_, AppState>,
-    uri: String,
-) -> Result<FinderTagsDto, ApplicationErrorDto> {
-    state
-        .service
-        .finder_tags(&uri)
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [sync result] get_finder_tags(uri: String) -> FinderTagsDto = finder_tags(&uri);
 }
 
+service_command! {
 /// Replaces Finder tags, same as `PUT /api/v1/finder-tags` (task 0136).
-#[tauri::command]
-pub(crate) fn set_finder_tags(
-    state: State<'_, AppState>,
-    uri: String,
-    request: FinderTagsDto,
-) -> Result<FinderTagsDto, ApplicationErrorDto> {
-    state
-        .service
-        .set_finder_tags(&uri, request)
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [sync result] set_finder_tags(uri: String, request: FinderTagsDto) -> FinderTagsDto = set_finder_tags(&uri, request);
 }
 
+service_command! {
 /// Returns the same Spotlight comment as `GET /api/v1/spotlight-comment`
 /// (task 0136).
-#[tauri::command]
-pub(crate) fn get_spotlight_comment(
-    state: State<'_, AppState>,
-    uri: String,
-) -> Result<SpotlightCommentDto, ApplicationErrorDto> {
-    state
-        .service
-        .spotlight_comment(&uri)
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [sync result] get_spotlight_comment(uri: String) -> SpotlightCommentDto = spotlight_comment(&uri);
 }
 
+service_command! {
 /// Sets or clears the Spotlight comment, same as `PUT /api/v1/spotlight-comment`
 /// (task 0136).
-#[tauri::command]
-pub(crate) fn set_spotlight_comment(
-    state: State<'_, AppState>,
-    uri: String,
-    request: SpotlightCommentDto,
-) -> Result<SpotlightCommentDto, ApplicationErrorDto> {
-    state
-        .service
-        .set_spotlight_comment(&uri, request)
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [sync result] set_spotlight_comment(uri: String, request: SpotlightCommentDto) -> SpotlightCommentDto = set_spotlight_comment(&uri, request);
 }
 
 service_command! {
@@ -1775,34 +1679,18 @@ service_command! {
     [async result] set_pane_activity(request: SetPaneActivityRequest) -> ();
 }
 
+service_command! {
 /// Reads one bounded byte range from a file through the same application
 /// service as Axum, for the in-app large file viewer (task 0088).
-#[tauri::command]
-pub(crate) async fn read_file_range(
-    state: State<'_, AppState>,
-    request: ReadFileRangeRequestDto,
-) -> Result<ReadFileRangeResponseDto, ApplicationErrorDto> {
-    state
-        .service
-        .read_file_range(request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] read_file_range(request: ReadFileRangeRequestDto) -> ReadFileRangeResponseDto;
 }
 
 service_command! {
     [async result] open_docx_preview(request: OpenDocxPreviewRequestDto) -> OpenDocxPreviewResponseDto;
 }
 
-#[tauri::command]
-pub(crate) async fn read_docx_preview_resource(
-    state: State<'_, AppState>,
-    request: ReadDocxPreviewResourceRequestDto,
-) -> Result<ReadDocxPreviewResourceResponseDto, ApplicationErrorDto> {
-    state
-        .service
-        .read_docx_preview_resource(request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+service_command! {
+    [async result] read_docx_preview_resource(request: ReadDocxPreviewResourceRequestDto) -> ReadDocxPreviewResourceResponseDto;
 }
 
 service_command! {
@@ -1813,16 +1701,8 @@ service_command! {
     [async result] open_pptx_preview(request: OpenPptxPreviewRequestDto) -> OpenPptxPreviewResponseDto;
 }
 
-#[tauri::command]
-pub(crate) async fn read_pptx_preview_pdf(
-    state: State<'_, AppState>,
-    request: ReadPptxPreviewPdfRequestDto,
-) -> Result<ReadFileRangeResponseDto, ApplicationErrorDto> {
-    state
-        .service
-        .read_pptx_preview_pdf(request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+service_command! {
+    [async result] read_pptx_preview_pdf(request: ReadPptxPreviewPdfRequestDto) -> ReadFileRangeResponseDto;
 }
 
 service_command! {
@@ -1841,28 +1721,12 @@ service_command! {
     [async result] update_structured_view(request: UpdateStructuredViewRequestDto) -> OpenStructuredViewResponseDto;
 }
 
-#[tauri::command]
-pub(crate) async fn read_structured_rows(
-    state: State<'_, AppState>,
-    request: ReadStructuredRowsRequestDto,
-) -> Result<ReadStructuredRowsResponseDto, ApplicationErrorDto> {
-    state
-        .service
-        .read_structured_rows(request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+service_command! {
+    [async result] read_structured_rows(request: ReadStructuredRowsRequestDto) -> ReadStructuredRowsResponseDto;
 }
 
-#[tauri::command]
-pub(crate) async fn read_structured_json_window(
-    state: State<'_, AppState>,
-    request: ReadStructuredJsonWindowRequestDto,
-) -> Result<ReadStructuredJsonWindowResponseDto, ApplicationErrorDto> {
-    state
-        .service
-        .read_structured_json_window(request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+service_command! {
+    [async result] read_structured_json_window(request: ReadStructuredJsonWindowRequestDto) -> ReadStructuredJsonWindowResponseDto;
 }
 
 service_command! {
@@ -2365,18 +2229,10 @@ fn record_window_workspace<R: Runtime>(
     }
 }
 
+service_command! {
 /// Creates and persists a new workspace, identical in shape to
 /// `POST /api/v1/workspaces`.
-#[tauri::command]
-pub(crate) async fn create_workspace(
-    state: State<'_, AppState>,
-    request: CreateWorkspaceRequestDto,
-) -> Result<WorkspaceDto, ApplicationErrorDto> {
-    state
-        .service
-        .create_workspace(request.name)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] create_workspace(request: CreateWorkspaceRequestDto) -> WorkspaceDto = create_workspace(request.name);
 }
 
 service_command! {
@@ -2435,30 +2291,14 @@ service_command! {
 /// Resolves a symbolic link to its target, same as `POST /api/v1/link-target`.
     [async result] resolve_link_target(request: fm_transport_dto::ResolveLinkTargetRequestDto) -> fm_transport_dto::EntrySummaryDto;
 }
+service_command! {
 /// Lists a planned transfer's sources that already exist in the destination, same as
 /// `POST /api/v1/operations/transfer-conflicts` (task 0062).
-#[tauri::command]
-pub(crate) async fn find_transfer_conflicts(
-    state: State<'_, AppState>,
-    request: fm_transport_dto::TransferConflictsRequestDto,
-) -> Result<fm_transport_dto::TransferConflictsDto, ApplicationErrorDto> {
-    state
-        .service
-        .transfer_conflicts(request)
-        .await
-        .map_err(|e| e.into_dto(Uuid::new_v4()))
+    [async result] find_transfer_conflicts(request: fm_transport_dto::TransferConflictsRequestDto) -> fm_transport_dto::TransferConflictsDto = transfer_conflicts(request);
 }
+service_command! {
 /// Lists link kinds for a target/destination pair, same as `POST /api/v1/link-options` (task 0168).
-#[tauri::command]
-pub(crate) async fn get_link_options(
-    state: State<'_, AppState>,
-    request: LinkOptionsRequestDto,
-) -> Result<LinkOptionsDto, ApplicationErrorDto> {
-    state
-        .service
-        .link_options(request)
-        .await
-        .map_err(|e| e.into_dto(Uuid::new_v4()))
+    [async result] get_link_options(request: LinkOptionsRequestDto) -> LinkOptionsDto = link_options(request);
 }
 /// Lists interrupted transfers, same as `GET /api/v1/operations/interrupted` (task 0300).
 #[tauri::command]
@@ -2467,64 +2307,34 @@ pub(crate) async fn list_interrupted_transfers(
 ) -> Result<fm_transport_dto::InterruptedTransfersDto, ApplicationErrorDto> {
     Ok(state.service.list_interrupted_transfers().await)
 }
+service_command! {
 /// Restarts an interrupted transfer, same as `POST /api/v1/operations/interrupted/{id}/restart`.
-#[tauri::command]
-pub(crate) async fn restart_interrupted_transfer(
-    state: State<'_, AppState>,
-    operation_id: String,
-    resume: Option<bool>,
-) -> Result<OperationDto, ApplicationErrorDto> {
-    state
-        .service
-        .restart_interrupted_transfer(&operation_id, resume.unwrap_or(false))
-        .await
-        .map_err(|e| e.into_dto(Uuid::new_v4()))
+    [async result] restart_interrupted_transfer(operation_id: String, resume: Option<bool>) -> OperationDto = restart_interrupted_transfer(&operation_id, resume.unwrap_or(false));
 }
+service_command! {
 /// Discards an interrupted transfer, same as `POST /api/v1/operations/interrupted/{id}/discard`.
-#[tauri::command]
-pub(crate) async fn discard_interrupted_transfer(
-    state: State<'_, AppState>,
-    operation_id: String,
-) -> Result<(), ApplicationErrorDto> {
-    state
-        .service
-        .discard_interrupted_transfer(&operation_id)
-        .await
-        .map_err(|e| e.into_dto(Uuid::new_v4()))
+    [async result] discard_interrupted_transfer(operation_id: String) -> () = discard_interrupted_transfer(&operation_id);
 }
 service_command! {
 /// Lists operation snapshots through the shared service.
     [sync plain] list_operations() -> Vec<OperationDto>;
 }
+service_command! {
 /// Gets one operation through the shared service.
-#[tauri::command]
-pub(crate) fn get_operation(
-    state: State<'_, AppState>,
-    operation_id: Uuid,
-) -> Result<OperationDto, ApplicationErrorDto> {
-    state
-        .service
-        .get_operation(OperationId::from(operation_id))
-        .map_err(|e| e.into_dto(Uuid::new_v4()))
+    [sync result] get_operation(operation_id: Uuid) -> OperationDto = get_operation(OperationId::from(operation_id));
 }
-macro_rules! operation_command {
-    ($name:ident) => {
-        #[doc = "Applies an operation lifecycle command through the shared service."]
-        #[tauri::command]
-        pub(crate) fn $name(
-            state: State<'_, AppState>,
-            operation_id: Uuid,
-        ) -> Result<(), ApplicationErrorDto> {
-            state
-                .service
-                .$name(OperationId::from(operation_id))
-                .map_err(|e| e.into_dto(Uuid::new_v4()))
-        }
-    };
+service_command! {
+    /// Applies an operation lifecycle command through the shared service.
+    [sync result] cancel_operation(operation_id: Uuid) -> () = cancel_operation(OperationId::from(operation_id));
 }
-operation_command!(cancel_operation);
-operation_command!(pause_operation);
-operation_command!(resume_operation);
+service_command! {
+    /// Applies an operation lifecycle command through the shared service.
+    [sync result] pause_operation(operation_id: Uuid) -> () = pause_operation(OperationId::from(operation_id));
+}
+service_command! {
+    /// Applies an operation lifecycle command through the shared service.
+    [sync result] resume_operation(operation_id: Uuid) -> () = resume_operation(OperationId::from(operation_id));
+}
 /// Starts an undo job through the same service method as REST.
 #[tauri::command]
 pub(crate) async fn undo_operation(
@@ -2536,17 +2346,9 @@ pub(crate) async fn undo_operation(
         .undo_operation(OperationId::from(operation_id))
         .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
+service_command! {
 /// Resolves a pending operation conflict through the shared service.
-#[tauri::command]
-pub(crate) fn resolve_operation_conflict(
-    state: State<'_, AppState>,
-    operation_id: Uuid,
-    request: ResolveOperationConflictRequestDto,
-) -> Result<(), ApplicationErrorDto> {
-    state
-        .service
-        .resolve_operation_conflict(OperationId::from(operation_id), request)
-        .map_err(|e| e.into_dto(Uuid::new_v4()))
+    [sync result] resolve_operation_conflict(operation_id: Uuid, request: ResolveOperationConflictRequestDto) -> () = resolve_operation_conflict(OperationId::from(operation_id), request);
 }
 
 service_command! {
@@ -2676,33 +2478,19 @@ service_command! {
     [sync result] rewind_chat_conversation(workspace_id: Uuid, conversation_id: Uuid, request: fm_transport_dto::RewindChatConversationRequestDto) -> fm_transport_dto::ChatConversationDto;
 }
 
+service_command! {
 /// Lists the turns of a chat conversation or terminal session that changed files (task 0397).
-#[tauri::command]
-pub(crate) fn list_agent_checkpoints(
-    state: State<'_, AppState>,
-    key: String,
-) -> Vec<fm_transport_dto::AgentCheckpointDto> {
-    state.service.list_agent_checkpoints(&key)
+    [sync plain] list_agent_checkpoints(key: String) -> Vec<fm_transport_dto::AgentCheckpointDto> = list_agent_checkpoints(&key);
 }
 
+service_command! {
 /// Ranks the agent's tools by how often their calls fail, are repaired or repeat (task 0408).
-#[tauri::command]
-pub(crate) fn get_agent_friction(
-    state: State<'_, AppState>,
-) -> fm_transport_dto::AgentFrictionReportDto {
-    state.service.agent_friction_report()
+    [sync plain] get_agent_friction() -> fm_transport_dto::AgentFrictionReportDto = agent_friction_report();
 }
 
+service_command! {
 /// Lists the lessons the assistants learned (task 0410).
-#[tauri::command]
-pub(crate) async fn list_agent_lessons(
-    state: State<'_, AppState>,
-) -> Result<fm_transport_dto::AgentLessonsDto, ApplicationErrorDto> {
-    state
-        .service
-        .agent_lessons()
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] list_agent_lessons() -> fm_transport_dto::AgentLessonsDto = agent_lessons();
 }
 
 service_command! {
@@ -2710,31 +2498,14 @@ service_command! {
     [async result] remember_agent_lesson(request: fm_transport_dto::RememberAgentLessonRequestDto) -> fm_transport_dto::AgentLessonDto;
 }
 
+service_command! {
 /// Activates or retires one lesson (task 0410).
-#[tauri::command]
-pub(crate) async fn set_agent_lesson_status(
-    state: State<'_, AppState>,
-    id: String,
-    request: fm_transport_dto::SetAgentLessonStatusRequestDto,
-) -> Result<fm_transport_dto::AgentLessonDto, ApplicationErrorDto> {
-    state
-        .service
-        .set_agent_lesson_status(&id, request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] set_agent_lesson_status(id: String, request: fm_transport_dto::SetAgentLessonStatusRequestDto) -> fm_transport_dto::AgentLessonDto = set_agent_lesson_status(&id, request);
 }
 
+service_command! {
 /// Deletes one lesson's note (task 0410).
-#[tauri::command]
-pub(crate) async fn delete_agent_lesson(
-    state: State<'_, AppState>,
-    id: String,
-) -> Result<(), ApplicationErrorDto> {
-    state
-        .service
-        .delete_agent_lesson(&id)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] delete_agent_lesson(id: String) -> () = delete_agent_lesson(&id);
 }
 
 service_command! {
@@ -2747,17 +2518,10 @@ service_command! {
     [sync result] delete_chat_conversation(workspace_id: Uuid, conversation_id: Uuid) -> ();
 }
 
+service_command! {
 /// Answers one terminal assistance question (task 0333, phase 1). The result is text; the command
 /// it may contain is only inserted at the prompt by the person, never run.
-#[tauri::command]
-pub(crate) async fn terminal_assist(
-    state: State<'_, AppState>,
-    request: fm_transport_dto::TerminalAssistRequestDto,
-) -> Result<fm_transport_dto::TerminalAssistReplyDto, fm_transport_dto::ChatFailureDto> {
-    state
-        .service
-        .terminal_assist(&desktop_semantic_access(), with_local_shell(request))
-        .await
+    [async plain] terminal_assist(request: fm_transport_dto::TerminalAssistRequestDto) -> Result<fm_transport_dto::TerminalAssistReplyDto, fm_transport_dto::ChatFailureDto> = terminal_assist(&desktop_semantic_access(), with_local_shell(request));
 }
 
 /// A local folder's assistant request names the shell its terminal starts (task 0333), since the
@@ -2824,32 +2588,19 @@ pub(crate) async fn terminal_assist_describe_command(
         .await)
 }
 
+service_command! {
 /// Deletes a saved terminal assistant session (task 0359).
-#[tauri::command]
-pub(crate) fn terminal_assist_delete_saved(state: State<'_, AppState>, saved_id: String) -> bool {
-    state.service.terminal_assist_delete_saved(&saved_id)
+    [sync plain] terminal_assist_delete_saved(saved_id: String) -> bool = terminal_assist_delete_saved(&saved_id);
 }
 
+service_command! {
 /// The questions of a terminal tab's assistant session, oldest first (task 0359).
-#[tauri::command]
-pub(crate) fn terminal_assist_questions(
-    state: State<'_, AppState>,
-    session_id: String,
-) -> Vec<String> {
-    state.service.terminal_assist_questions(&session_id)
+    [sync plain] terminal_assist_questions(session_id: String) -> Vec<String> = terminal_assist_questions(&session_id);
 }
 
+service_command! {
 /// Starts a tab session with the history before one question of another (task 0359).
-#[tauri::command]
-pub(crate) fn terminal_assist_fork(
-    state: State<'_, AppState>,
-    session_id: String,
-    question: u32,
-    into: String,
-) -> Option<String> {
-    state
-        .service
-        .terminal_assist_fork(&session_id, question, &into)
+    [sync plain] terminal_assist_fork(session_id: String, question: u32, into: String) -> Option<String> = terminal_assist_fork(&session_id, question, &into);
 }
 
 service_command! {
@@ -2857,35 +2608,20 @@ service_command! {
     [sync plain] terminal_assist_saved_sessions() -> Vec<fm_transport_dto::TerminalSavedSessionDto>;
 }
 
+service_command! {
 /// Continues a saved session in a tab's assistant session (task 0354).
-#[tauri::command]
-pub(crate) fn terminal_assist_resume(
-    state: State<'_, AppState>,
-    saved_id: String,
-    session_id: String,
-) -> Option<fm_transport_dto::TerminalSavedSessionDto> {
-    state.service.terminal_assist_resume(&saved_id, &session_id)
+    [sync plain] terminal_assist_resume(saved_id: String, session_id: String) -> Option<fm_transport_dto::TerminalSavedSessionDto> = terminal_assist_resume(&saved_id, &session_id);
 }
 
+service_command! {
 /// Gives a terminal tab's running assistant request a message sent meanwhile (task 0355).
-#[tauri::command]
-pub(crate) fn terminal_assist_steer(
-    state: State<'_, AppState>,
-    session_id: String,
-    text: String,
-) -> bool {
-    state.service.terminal_assist_steer(&session_id, &text)
+    [sync plain] terminal_assist_steer(session_id: String, text: String) -> bool = terminal_assist_steer(&session_id, &text);
 }
 
+service_command! {
 /// Takes back a message sent to a terminal tab's running assistant request, before it was read
 /// (task 0355).
-#[tauri::command]
-pub(crate) fn terminal_assist_withdraw(
-    state: State<'_, AppState>,
-    session_id: String,
-    text: String,
-) -> bool {
-    state.service.terminal_assist_withdraw(&session_id, &text)
+    [sync plain] terminal_assist_withdraw(session_id: String, text: String) -> bool = terminal_assist_withdraw(&session_id, &text);
 }
 
 /// Stops a terminal tab's running assistant request (task 0336).
@@ -2915,13 +2651,9 @@ pub(crate) async fn terminal_assist_skills(
         .await)
 }
 
+service_command! {
 /// Replaces a terminal session's conversation with a summary (`/compact`, task 0343).
-#[tauri::command]
-pub(crate) async fn terminal_assist_compact(
-    state: State<'_, AppState>,
-    session_id: String,
-) -> Result<(), fm_transport_dto::ChatFailureDto> {
-    state.service.terminal_assist_compact(&session_id).await
+    [async plain] terminal_assist_compact(session_id: String) -> Result<(), fm_transport_dto::ChatFailureDto> = terminal_assist_compact(&session_id);
 }
 
 /// Where notes live, whether that folder exists, and what setup suggests (task 0337).
@@ -2937,17 +2669,9 @@ service_command! {
     [async result] set_notes_root(request: fm_transport_dto::SetNotesRootRequestDto) -> fm_transport_dto::NotesSetupDto;
 }
 
+service_command! {
 /// Searches the notes folder, semantically when it is indexed (task 0337).
-#[tauri::command]
-pub(crate) async fn search_notes(
-    state: State<'_, AppState>,
-    request: fm_transport_dto::SearchNotesRequestDto,
-) -> Result<fm_transport_dto::NotesSearchResultDto, ApplicationErrorDto> {
-    state
-        .service
-        .search_notes(&desktop_semantic_access(), request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] search_notes(request: fm_transport_dto::SearchNotesRequestDto) -> fm_transport_dto::NotesSearchResultDto = search_notes(&desktop_semantic_access(), request);
 }
 
 service_command! {
@@ -3066,14 +2790,10 @@ service_command! {
     [async result] save_generated_image(request: fm_transport_dto::SaveGeneratedImageRequestDto) -> fm_transport_dto::SaveGeneratedImageResponseDto;
 }
 
+service_command! {
 /// How far one running generation has got, as its endpoint reported it. `None` when the endpoint
 /// has said nothing about its work.
-#[tauri::command]
-pub(crate) fn get_image_generation_progress(
-    state: State<'_, AppState>,
-    request_id: Uuid,
-) -> Option<fm_transport_dto::ImageGenerationProgressDto> {
-    state.service.image_generation_progress(request_id)
+    [sync plain] get_image_generation_progress(request_id: Uuid) -> Option<fm_transport_dto::ImageGenerationProgressDto> = image_generation_progress(request_id);
 }
 
 /// Drops a batch without saving any of its images.
@@ -3091,16 +2811,9 @@ pub(crate) fn list_plugins(state: State<'_, AppState>) -> Vec<PluginDescriptorDt
     state.service.list_plugins()
 }
 
+service_command! {
 /// Persists plugin enablement through the shared service.
-#[tauri::command]
-pub(crate) fn enable_plugin(
-    state: State<'_, AppState>,
-    plugin_id: String,
-) -> Result<(), ApplicationErrorDto> {
-    state
-        .service
-        .set_plugin_enabled(plugin_id, true)
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [sync result] enable_plugin(plugin_id: String) -> () = set_plugin_enabled(plugin_id, true);
 }
 
 /// Persists plugin disablement through the shared service.
@@ -3119,45 +2832,21 @@ pub(crate) async fn disable_plugin<R: Runtime>(
     Ok(())
 }
 
+service_command! {
 /// Returns one plugin's bounded diagnostic log through the shared service.
-#[tauri::command]
-pub(crate) fn get_plugin_logs(
-    state: State<'_, AppState>,
-    plugin_id: String,
-) -> Result<Vec<PluginLogEntryDto>, ApplicationErrorDto> {
-    state
-        .service
-        .plugin_logs(&plugin_id)
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [sync result] get_plugin_logs(plugin_id: String) -> Vec<PluginLogEntryDto> = plugin_logs(&plugin_id);
 }
 
+service_command! {
 /// Renders one file with an enabled plugin's sandboxed preview contribution (task 0142),
 /// mirroring the HTTP `POST /api/v1/plugins/{pluginId}/preview` route.
-#[tauri::command]
-pub(crate) async fn render_plugin_preview(
-    state: State<'_, AppState>,
-    plugin_id: String,
-    request: fm_transport_dto::RenderPluginPreviewRequestDto,
-) -> Result<fm_transport_dto::PluginPreviewResultDto, ApplicationErrorDto> {
-    state
-        .service
-        .render_plugin_preview(&plugin_id, request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] render_plugin_preview(plugin_id: String, request: fm_transport_dto::RenderPluginPreviewRequestDto) -> fm_transport_dto::PluginPreviewResultDto = render_plugin_preview(&plugin_id, request);
 }
 
+service_command! {
 /// Serves one SVG asset from an enabled plugin's icon theme (task 0095), mirroring the HTTP
 /// `GET /api/v1/plugins/{pluginId}/icon-theme/asset` route.
-#[tauri::command]
-pub(crate) fn get_plugin_icon_theme_asset(
-    state: State<'_, AppState>,
-    plugin_id: String,
-    path: String,
-) -> Result<String, ApplicationErrorDto> {
-    state
-        .service
-        .plugin_icon_theme_asset(&plugin_id, &path)
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [sync result] get_plugin_icon_theme_asset(plugin_id: String, path: String) -> String = plugin_icon_theme_asset(&plugin_id, &path);
 }
 
 service_command! {
@@ -3197,25 +2886,10 @@ service_command! {
     [async result] diff_files(request: fm_transport_dto::DiffFilesRequestDto) -> fm_transport_dto::DiffFilesResponseDto;
 }
 
+service_command! {
 /// Returns a bounded, optionally differences-only page of a comparison's
 /// results, identical in shape to `GET /api/v1/comparisons/{comparisonId}`.
-#[tauri::command]
-pub(crate) fn get_comparison(
-    state: State<'_, AppState>,
-    comparison_id: Uuid,
-    offset: Option<u64>,
-    limit: Option<u16>,
-    differences_only: Option<bool>,
-) -> Result<ComparisonPageDto, ApplicationErrorDto> {
-    state
-        .service
-        .get_comparison_page(
-            comparison_id,
-            offset.unwrap_or(0),
-            limit.unwrap_or(200),
-            differences_only.unwrap_or(false),
-        )
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [sync result] get_comparison(comparison_id: Uuid, offset: Option<u64>, limit: Option<u16>, differences_only: Option<bool>) -> ComparisonPageDto = get_comparison_page(comparison_id, offset.unwrap_or(0), limit.unwrap_or(200), differences_only.unwrap_or(false));
 }
 
 service_command! {
@@ -3252,19 +2926,10 @@ pub(crate) async fn start_checksums(
         .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 
+service_command! {
 /// Returns a bounded page of a checksum job's results, identical in shape to
 /// `GET /api/v1/checksums/{jobId}`.
-#[tauri::command]
-pub(crate) fn get_checksums(
-    state: State<'_, AppState>,
-    job_id: Uuid,
-    offset: Option<u64>,
-    limit: Option<u16>,
-) -> Result<ChecksumPageDto, ApplicationErrorDto> {
-    state
-        .service
-        .get_checksum_page(job_id, offset.unwrap_or(0), limit.unwrap_or(200))
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [sync result] get_checksums(job_id: Uuid, offset: Option<u64>, limit: Option<u16>) -> ChecksumPageDto = get_checksum_page(job_id, offset.unwrap_or(0), limit.unwrap_or(200));
 }
 
 service_command! {
@@ -3308,19 +2973,10 @@ pub(crate) async fn start_duplicate_scan(
         .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 
+service_command! {
 /// Returns a bounded page of a duplicate scan's grouped results, identical
 /// in shape to `GET /api/v1/duplicate-scans/{scanId}`.
-#[tauri::command]
-pub(crate) fn get_duplicate_scan(
-    state: State<'_, AppState>,
-    scan_id: Uuid,
-    offset: Option<u64>,
-    limit: Option<u16>,
-) -> Result<DuplicatePageDto, ApplicationErrorDto> {
-    state
-        .service
-        .get_duplicate_page(scan_id, offset.unwrap_or(0), limit.unwrap_or(200))
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [sync result] get_duplicate_scan(scan_id: Uuid, offset: Option<u64>, limit: Option<u16>) -> DuplicatePageDto = get_duplicate_page(scan_id, offset.unwrap_or(0), limit.unwrap_or(200));
 }
 
 service_command! {
@@ -3402,19 +3058,10 @@ pub(crate) async fn start_music_duplicate_scan(
         .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 
+service_command! {
 /// Returns a bounded page of a music duplicate scan, identical in shape to
 /// `GET /api/v1/music-duplicate-scans/{scanId}`.
-#[tauri::command]
-pub(crate) fn get_music_duplicate_scan(
-    state: State<'_, AppState>,
-    scan_id: Uuid,
-    offset: Option<u64>,
-    limit: Option<u16>,
-) -> Result<fm_transport_dto::MusicDuplicatePageDto, ApplicationErrorDto> {
-    state
-        .service
-        .get_music_duplicate_page(scan_id, offset.unwrap_or(0), limit.unwrap_or(200))
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [sync result] get_music_duplicate_scan(scan_id: Uuid, offset: Option<u64>, limit: Option<u16>) -> fm_transport_dto::MusicDuplicatePageDto = get_music_duplicate_page(scan_id, offset.unwrap_or(0), limit.unwrap_or(200));
 }
 
 service_command! {
@@ -3435,17 +3082,9 @@ pub(crate) fn forget_folder_view(
         .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 
+service_command! {
 /// Runs a watched-folder settings command or starts a preview job.
-#[tauri::command]
-pub(crate) async fn manage_watched_folders(
-    state: State<'_, AppState>,
-    request: fm_transport_dto::watched_folders::OrganizerRequest,
-) -> Result<fm_transport_dto::watched_folders::OrganizerResponse, ApplicationErrorDto> {
-    state
-        .service
-        .watched_folder(request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] manage_watched_folders(request: fm_transport_dto::watched_folders::OrganizerRequest) -> fm_transport_dto::watched_folders::OrganizerResponse = watched_folder(request);
 }
 
 /// Starts a cancellable snapshot create or compare job through the shared service (task 0268).
@@ -3459,19 +3098,10 @@ pub(crate) async fn start_snapshot_job(
     Ok(state.service.start_snapshot_job(request))
 }
 
+service_command! {
 /// Returns a bounded page of a snapshot job, identical in shape to
 /// `GET /api/v1/snapshot-jobs/{jobId}`.
-#[tauri::command]
-pub(crate) fn get_snapshot_job(
-    state: State<'_, AppState>,
-    job_id: Uuid,
-    offset: Option<u64>,
-    limit: Option<u16>,
-) -> Result<fm_transport_dto::SnapshotJobPageDto, ApplicationErrorDto> {
-    state
-        .service
-        .get_snapshot_job_page(job_id, offset.unwrap_or(0), limit.unwrap_or(200))
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [sync result] get_snapshot_job(job_id: Uuid, offset: Option<u64>, limit: Option<u16>) -> fm_transport_dto::SnapshotJobPageDto = get_snapshot_job_page(job_id, offset.unwrap_or(0), limit.unwrap_or(200));
 }
 
 service_command! {
@@ -3493,19 +3123,10 @@ pub(crate) async fn start_link_doctor_scan(
         .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 
+service_command! {
 /// Returns a bounded page of a broken-link scan, identical in shape to
 /// `GET /api/v1/link-doctor-scans/{scanId}`.
-#[tauri::command]
-pub(crate) fn get_link_doctor_scan(
-    state: State<'_, AppState>,
-    scan_id: Uuid,
-    offset: Option<u64>,
-    limit: Option<u16>,
-) -> Result<fm_transport_dto::LinkDoctorPageDto, ApplicationErrorDto> {
-    state
-        .service
-        .get_link_doctor_page(scan_id, offset.unwrap_or(0), limit.unwrap_or(200))
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [sync result] get_link_doctor_scan(scan_id: Uuid, offset: Option<u64>, limit: Option<u16>) -> fm_transport_dto::LinkDoctorPageDto = get_link_doctor_page(scan_id, offset.unwrap_or(0), limit.unwrap_or(200));
 }
 
 service_command! {
@@ -3525,32 +3146,14 @@ service_command! {
     [async result] estimate_photo_job(request: fm_transport_dto::PhotoRootRequestDto) -> fm_transport_dto::PhotoEstimateDto;
 }
 
+service_command! {
 /// Returns the progress of a photo job, identical in shape to `GET /api/v1/photo-jobs/{jobId}`.
-#[tauri::command]
-pub(crate) async fn get_photo_job(
-    state: State<'_, AppState>,
-    job_id: Uuid,
-) -> Result<fm_transport_dto::PhotoJobProgressDto, ApplicationErrorDto> {
-    state
-        .service
-        .photo_job_progress(job_id)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] get_photo_job(job_id: Uuid) -> fm_transport_dto::PhotoJobProgressDto = photo_job_progress(job_id);
 }
 
+service_command! {
 /// Returns a page of the failures of a photo job.
-#[tauri::command]
-pub(crate) async fn get_photo_job_failures(
-    state: State<'_, AppState>,
-    job_id: Uuid,
-    offset: Option<u64>,
-    limit: Option<u16>,
-) -> Result<fm_transport_dto::PhotoFailuresPageDto, ApplicationErrorDto> {
-    state
-        .service
-        .photo_job_failures(job_id, offset.unwrap_or(0), limit.unwrap_or(100))
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] get_photo_job_failures(job_id: Uuid, offset: Option<u64>, limit: Option<u16>) -> fm_transport_dto::PhotoFailuresPageDto = photo_job_failures(job_id, offset.unwrap_or(0), limit.unwrap_or(100));
 }
 
 service_command! {
@@ -3558,56 +3161,24 @@ service_command! {
     [async result] cancel_photo_job(job_id: Uuid) -> ();
 }
 
+service_command! {
 /// Tags, caption and capture time of many photos, from the index only.
-#[tauri::command]
-pub(crate) async fn get_photo_briefs(
-    state: State<'_, AppState>,
-    request: fm_transport_dto::PhotoBriefsRequestDto,
-) -> Result<fm_transport_dto::PhotoBriefsResponseDto, ApplicationErrorDto> {
-    state
-        .service
-        .photo_briefs(request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] get_photo_briefs(request: fm_transport_dto::PhotoBriefsRequestDto) -> fm_transport_dto::PhotoBriefsResponseDto = photo_briefs(request);
 }
 
+service_command! {
 /// Groups photos by what they show, their tags and when they were taken, with a 2D map.
-#[tauri::command]
-pub(crate) async fn get_photo_clusters(
-    state: State<'_, AppState>,
-    request: fm_transport_dto::PhotoClustersRequestDto,
-) -> Result<fm_transport_dto::PhotoClustersResponseDto, ApplicationErrorDto> {
-    state
-        .service
-        .photo_clusters(request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] get_photo_clusters(request: fm_transport_dto::PhotoClustersRequestDto) -> fm_transport_dto::PhotoClustersResponseDto = photo_clusters(request);
 }
 
+service_command! {
 /// Returns what the photo index holds for one photo.
-#[tauri::command]
-pub(crate) async fn get_photo_record(
-    state: State<'_, AppState>,
-    request: fm_transport_dto::PhotoLocationRequestDto,
-) -> Result<fm_transport_dto::PhotoRecordResponseDto, ApplicationErrorDto> {
-    state
-        .service
-        .photo_record(request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] get_photo_record(request: fm_transport_dto::PhotoLocationRequestDto) -> fm_transport_dto::PhotoRecordResponseDto = photo_record(request);
 }
 
+service_command! {
 /// Lists photos by where they came from, newest first, with totals.
-#[tauri::command]
-pub(crate) async fn list_photos_by_source(
-    state: State<'_, AppState>,
-    request: fm_transport_dto::PhotoSourceQueryRequestDto,
-) -> Result<fm_transport_dto::PhotoSourcePageDto, ApplicationErrorDto> {
-    state
-        .service
-        .photos_by_source(request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] list_photos_by_source(request: fm_transport_dto::PhotoSourceQueryRequestDto) -> fm_transport_dto::PhotoSourcePageDto = photos_by_source(request);
 }
 
 service_command! {
@@ -3625,17 +3196,9 @@ service_command! {
     [async result] reset_reused_photo_captions(request: fm_transport_dto::PhotoCaptionResetRequestDto) -> fm_transport_dto::PhotoCaptionResetResponseDto;
 }
 
+service_command! {
 /// Lists sidecars below a folder whose photo is gone.
-#[tauri::command]
-pub(crate) async fn get_photo_orphans(
-    state: State<'_, AppState>,
-    request: fm_transport_dto::PhotoOrphansRequestDto,
-) -> Result<fm_transport_dto::PhotoOrphansPageDto, ApplicationErrorDto> {
-    state
-        .service
-        .photo_orphans(request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] get_photo_orphans(request: fm_transport_dto::PhotoOrphansRequestDto) -> fm_transport_dto::PhotoOrphansPageDto = photo_orphans(request);
 }
 
 service_command! {
@@ -3648,17 +3211,9 @@ service_command! {
     [async result] start_photo_write_back(request: fm_transport_dto::PhotoWriteBackRequestDto, idempotency_key: Option<String>) -> fm_transport_dto::StartPhotoWriteBackResponseDto;
 }
 
+service_command! {
 /// The sidecars that would travel with an operation's sources.
-#[tauri::command]
-pub(crate) async fn get_operation_companions(
-    state: State<'_, AppState>,
-    request: fm_transport_dto::OperationCompanionsRequestDto,
-) -> Result<fm_transport_dto::OperationCompanionsResponseDto, ApplicationErrorDto> {
-    state
-        .service
-        .operation_companions(request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] get_operation_companions(request: fm_transport_dto::OperationCompanionsRequestDto) -> fm_transport_dto::OperationCompanionsResponseDto = operation_companions(request);
 }
 
 service_command! {
@@ -3726,16 +3281,9 @@ service_command! {
     [sync result] export_llm_profile(profile_id: Uuid) -> LlmProfileExportDto;
 }
 
+service_command! {
 /// Classifies an endpoint URL as local or cloud, with the rule that governs consent.
-#[tauri::command]
-pub(crate) fn classify_llm_endpoint(
-    state: State<'_, AppState>,
-    base_url: String,
-) -> Result<LlmEndpointLocalityDto, ApplicationErrorDto> {
-    state
-        .service
-        .classify_llm_endpoint(&base_url)
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [sync result] classify_llm_endpoint(base_url: String) -> LlmEndpointLocalityDto = classify_llm_endpoint(&base_url);
 }
 
 service_command! {
@@ -3783,136 +3331,54 @@ service_command! {
     [async result] discover_llm_profile_draft_model_limits(request: SaveLlmProfileRequestDto) -> LlmModelLimitsDto;
 }
 
+service_command! {
 /// Prepares representative key passages without contacting a generation endpoint.
-#[tauri::command]
-pub(crate) async fn preview_document_summary(
-    state: State<'_, AppState>,
-    request: PreviewDocumentSummaryRequestDto,
-) -> Result<DocumentSummaryPreviewDto, ApplicationErrorDto> {
-    state
-        .service
-        .preview_document_summary(&desktop_semantic_access(), request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] preview_document_summary(request: PreviewDocumentSummaryRequestDto) -> DocumentSummaryPreviewDto = preview_document_summary(&desktop_semantic_access(), request);
 }
 
+service_command! {
 /// Generates and publishes a confirmed representative summary.
-#[tauri::command]
-pub(crate) async fn generate_document_summary(
-    state: State<'_, AppState>,
-    request: GenerateDocumentSummaryRequestDto,
-) -> Result<DocumentSummaryDto, ApplicationErrorDto> {
-    state
-        .service
-        .generate_document_summary(&desktop_semantic_access(), request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] generate_document_summary(request: GenerateDocumentSummaryRequestDto) -> DocumentSummaryDto = generate_document_summary(&desktop_semantic_access(), request);
 }
 
+service_command! {
 /// Reads the current generated summary for one authorized occurrence.
-#[tauri::command]
-pub(crate) async fn get_document_summary(
-    state: State<'_, AppState>,
-    request: GetDocumentSummaryRequestDto,
-) -> Result<Option<DocumentSummaryDto>, ApplicationErrorDto> {
-    state
-        .service
-        .get_document_summary(&desktop_semantic_access(), request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] get_document_summary(request: GetDocumentSummaryRequestDto) -> Option<DocumentSummaryDto> = get_document_summary(&desktop_semantic_access(), request);
 }
 
+service_command! {
 /// Reports whether themes are available for a scope and its current index revision.
-#[tauri::command]
-pub(crate) async fn get_corpus_theme_status(
-    state: State<'_, AppState>,
-    request: fm_transport_dto::GetCorpusThemeStatusRequestDto,
-) -> Result<fm_transport_dto::CorpusThemeStatusDto, ApplicationErrorDto> {
-    state
-        .service
-        .get_corpus_theme_status(&desktop_semantic_access(), request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] get_corpus_theme_status(request: fm_transport_dto::GetCorpusThemeStatusRequestDto) -> fm_transport_dto::CorpusThemeStatusDto = get_corpus_theme_status(&desktop_semantic_access(), request);
 }
 
+service_command! {
 /// Lists the authorized sources contributing to one theme.
-#[tauri::command]
-pub(crate) async fn get_corpus_theme_sources(
-    state: State<'_, AppState>,
-    request: fm_transport_dto::GetCorpusThemeSourcesRequestDto,
-) -> Result<fm_transport_dto::CorpusThemeSourcesDto, ApplicationErrorDto> {
-    state
-        .service
-        .get_corpus_theme_sources(&desktop_semantic_access(), request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] get_corpus_theme_sources(request: fm_transport_dto::GetCorpusThemeSourcesRequestDto) -> fm_transport_dto::CorpusThemeSourcesDto = get_corpus_theme_sources(&desktop_semantic_access(), request);
 }
 
+service_command! {
 /// Discovers labelled themes across the authorized chunks of a scope.
-#[tauri::command]
-pub(crate) async fn analyze_corpus_themes(
-    state: State<'_, AppState>,
-    request: fm_transport_dto::AnalyzeCorpusThemesRequestDto,
-) -> Result<fm_transport_dto::CorpusThemesResponseDto, ApplicationErrorDto> {
-    state
-        .service
-        .analyze_corpus_themes(&desktop_semantic_access(), request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] analyze_corpus_themes(request: fm_transport_dto::AnalyzeCorpusThemesRequestDto) -> fm_transport_dto::CorpusThemesResponseDto = analyze_corpus_themes(&desktop_semantic_access(), request);
 }
 
+service_command! {
 /// Groups the authorized documents of a scope by the concepts of a SKOS vocabulary.
-#[tauri::command]
-pub(crate) async fn analyze_vocabulary_themes(
-    state: State<'_, AppState>,
-    request: fm_transport_dto::AnalyzeVocabularyThemesRequestDto,
-) -> Result<fm_transport_dto::VocabularyThemesResponseDto, ApplicationErrorDto> {
-    state
-        .service
-        .analyze_vocabulary_themes(&desktop_semantic_access(), request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] analyze_vocabulary_themes(request: fm_transport_dto::AnalyzeVocabularyThemesRequestDto) -> fm_transport_dto::VocabularyThemesResponseDto = analyze_vocabulary_themes(&desktop_semantic_access(), request);
 }
 
+service_command! {
 /// Exports the themes of a scope to a file.
-#[tauri::command]
-pub(crate) async fn export_corpus_themes(
-    state: State<'_, AppState>,
-    request: fm_transport_dto::ExportCorpusThemesRequestDto,
-) -> Result<fm_transport_dto::ExportCorpusThemesResponseDto, ApplicationErrorDto> {
-    state
-        .service
-        .export_corpus_themes(&desktop_semantic_access(), request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] export_corpus_themes(request: fm_transport_dto::ExportCorpusThemesRequestDto) -> fm_transport_dto::ExportCorpusThemesResponseDto = export_corpus_themes(&desktop_semantic_access(), request);
 }
 
+service_command! {
 /// Previews authorized local evidence before grounded generation.
-#[tauri::command]
-pub(crate) async fn preview_rag(
-    state: State<'_, AppState>,
-    request: fm_transport_dto::PreviewRagRequestDto,
-    operation_id: Uuid,
-) -> Result<fm_transport_dto::RagPreviewDto, ApplicationErrorDto> {
-    state
-        .service
-        .preview_rag_operation(&desktop_semantic_access(), request, operation_id)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] preview_rag(request: fm_transport_dto::PreviewRagRequestDto, operation_id: Uuid) -> fm_transport_dto::RagPreviewDto = preview_rag_operation(&desktop_semantic_access(), request, operation_id);
 }
 
+service_command! {
 /// Generates one read-only grounded answer.
-#[tauri::command]
-pub(crate) async fn generate_rag_answer(
-    state: State<'_, AppState>,
-    request: fm_transport_dto::GenerateRagAnswerRequestDto,
-    operation_id: Uuid,
-) -> Result<fm_transport_dto::GenerateRagAnswerResponseDto, ApplicationErrorDto> {
-    state
-        .service
-        .generate_rag_answer_operation(&desktop_semantic_access(), request, operation_id)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] generate_rag_answer(request: fm_transport_dto::GenerateRagAnswerRequestDto, operation_id: Uuid) -> fm_transport_dto::GenerateRagAnswerResponseDto = generate_rag_answer_operation(&desktop_semantic_access(), request, operation_id);
 }
 
 /// Cancels a running grounded Ask preview or generation operation.
@@ -3957,17 +3423,9 @@ pub(crate) async fn delete_rag_conversation(
         .map_err(|error| error.into_dto(Uuid::new_v4()))
 }
 
+service_command! {
 /// Resolves one opaque citation against current local authorization.
-#[tauri::command]
-pub(crate) async fn resolve_rag_citation(
-    state: State<'_, AppState>,
-    request: fm_transport_dto::ResolveRagCitationRequestDto,
-) -> Result<fm_transport_dto::ResolvedRagCitationDto, ApplicationErrorDto> {
-    state
-        .service
-        .resolve_rag_citation(&desktop_semantic_access(), request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] resolve_rag_citation(request: fm_transport_dto::ResolveRagCitationRequestDto) -> fm_transport_dto::ResolvedRagCitationDto = resolve_rag_citation(&desktop_semantic_access(), request);
 }
 
 /// Reports independent knowledge retrieval and answer capabilities.
@@ -3978,17 +3436,9 @@ pub(crate) async fn get_knowledge_capabilities(
     Ok(state.service.knowledge_capabilities().await)
 }
 
+service_command! {
 /// Lists indexed roots a knowledge search may be scoped to.
-#[tauri::command]
-pub(crate) async fn list_knowledge_roots(
-    state: State<'_, AppState>,
-    request: fm_transport_dto::ListKnowledgeRootsRequestDto,
-) -> Result<Vec<fm_transport_dto::KnowledgeRootDto>, ApplicationErrorDto> {
-    state
-        .service
-        .list_knowledge_roots(&desktop_semantic_access(), request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] list_knowledge_roots(request: fm_transport_dto::ListKnowledgeRootsRequestDto) -> Vec<fm_transport_dto::KnowledgeRootDto> = list_knowledge_roots(&desktop_semantic_access(), request);
 }
 
 /// Interprets DSL or natural-language composer text without an LLM.
@@ -4000,30 +3450,14 @@ pub(crate) async fn parse_knowledge_query(
     Ok(state.service.parse_knowledge_query(request))
 }
 
+service_command! {
 /// Builds the deterministic retrieval plan without executing it.
-#[tauri::command]
-pub(crate) async fn plan_knowledge_search(
-    state: State<'_, AppState>,
-    request: fm_transport_dto::PlanKnowledgeSearchRequestDto,
-) -> Result<fm_transport_dto::KnowledgeSearchPlanDto, ApplicationErrorDto> {
-    state
-        .service
-        .plan_knowledge_search(&desktop_semantic_access(), request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] plan_knowledge_search(request: fm_transport_dto::PlanKnowledgeSearchRequestDto) -> fm_transport_dto::KnowledgeSearchPlanDto = plan_knowledge_search(&desktop_semantic_access(), request);
 }
 
+service_command! {
 /// Executes one search-only knowledge retrieval.
-#[tauri::command]
-pub(crate) async fn execute_knowledge_search(
-    state: State<'_, AppState>,
-    request: fm_transport_dto::ExecuteKnowledgeSearchRequestDto,
-) -> Result<fm_transport_dto::KnowledgeSearchResultDto, ApplicationErrorDto> {
-    state
-        .service
-        .execute_knowledge_search(&desktop_semantic_access(), request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] execute_knowledge_search(request: fm_transport_dto::ExecuteKnowledgeSearchRequestDto) -> fm_transport_dto::KnowledgeSearchResultDto = execute_knowledge_search(&desktop_semantic_access(), request);
 }
 
 /// Cancels one running or not-yet-started knowledge search.
@@ -4036,34 +3470,18 @@ pub(crate) async fn cancel_knowledge_search(
     Ok(())
 }
 
+service_command! {
 /// Resolves one opaque evidence source into an exact navigable location.
-#[tauri::command]
-pub(crate) async fn resolve_knowledge_source(
-    state: State<'_, AppState>,
-    request: fm_transport_dto::ResolveKnowledgeSourceRequestDto,
-) -> Result<fm_transport_dto::KnowledgeSourceLocationDto, ApplicationErrorDto> {
-    state
-        .service
-        .resolve_knowledge_source(&desktop_semantic_access(), request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] resolve_knowledge_source(request: fm_transport_dto::ResolveKnowledgeSourceRequestDto) -> fm_transport_dto::KnowledgeSourceLocationDto = resolve_knowledge_source(&desktop_semantic_access(), request);
 }
 
+service_command! {
 /// Generates one optional answer from an already-inspected evidence set.
 ///
 /// Behaviorally identical to `POST /api/v1/semantic/knowledge/answer`: the
 /// answer comes from the cached evidence set named by its fingerprint, and
 /// retrieval is never rerun here.
-#[tauri::command]
-pub(crate) async fn generate_knowledge_answer(
-    state: State<'_, AppState>,
-    request: fm_transport_dto::GenerateKnowledgeAnswerRequestDto,
-) -> Result<fm_transport_dto::KnowledgeAnswerDto, ApplicationErrorDto> {
-    state
-        .service
-        .generate_knowledge_answer(&desktop_semantic_access(), request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] generate_knowledge_answer(request: fm_transport_dto::GenerateKnowledgeAnswerRequestDto) -> fm_transport_dto::KnowledgeAnswerDto = generate_knowledge_answer(&desktop_semantic_access(), request);
 }
 
 /// Cancels one running or not-yet-started knowledge answer.
@@ -4135,21 +3553,12 @@ service_command! {
     [async result] probe_ssh_host_key(connection_id: Uuid) -> HostKeyProbeDto;
 }
 
+service_command! {
 /// Accepts (persists) a host-key fingerprint for an SSH connection,
 /// identical in shape to
 /// `POST /api/v1/connections/{connectionId}/hostKey/accept` (task 0104,
 /// spec §6.4).
-#[tauri::command]
-pub(crate) async fn accept_ssh_host_key(
-    state: State<'_, AppState>,
-    connection_id: Uuid,
-    request: AcceptSshHostKeyRequestDto,
-) -> Result<(), ApplicationErrorDto> {
-    state
-        .service
-        .accept_ssh_host_key(connection_id, request.fingerprint)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] accept_ssh_host_key(connection_id: Uuid, request: AcceptSshHostKeyRequestDto) -> () = accept_ssh_host_key(connection_id, request.fingerprint);
 }
 
 service_command! {
@@ -4161,18 +3570,10 @@ service_command! {
     [async result] begin_onedrive_authorization(connection_id: Uuid) -> BeginOneDriveAuthorizationResponseDto;
 }
 
+service_command! {
 /// Polls a OneDrive authorization attempt's current status, identical in
 /// shape to `GET /api/v1/onedrive/authorizations/{attemptId}` (task 0110).
-#[tauri::command]
-pub(crate) async fn get_onedrive_authorization_attempt(
-    state: State<'_, AppState>,
-    attempt_id: Uuid,
-) -> Result<OneDriveAuthorizationAttemptDto, ApplicationErrorDto> {
-    state
-        .service
-        .onedrive_authorization_attempt(attempt_id)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+    [async result] get_onedrive_authorization_attempt(attempt_id: Uuid) -> OneDriveAuthorizationAttemptDto = onedrive_authorization_attempt(attempt_id);
 }
 
 service_command! {
@@ -4561,26 +3962,12 @@ mod tests {
 
 // Face recognition (task 0427): the same shapes as the `/api/v1/faces` routes.
 
-#[tauri::command]
-pub(crate) async fn get_faces_component(
-    state: State<'_, AppState>,
-) -> Result<fm_transport_dto::FacesComponentStatusDto, ApplicationErrorDto> {
-    state
-        .service
-        .faces_status()
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+service_command! {
+    [async result] get_faces_component() -> fm_transport_dto::FacesComponentStatusDto = faces_status();
 }
 
-#[tauri::command]
-pub(crate) async fn remove_faces_component(
-    state: State<'_, AppState>,
-) -> Result<fm_transport_dto::RemoveFacesResponseDto, ApplicationErrorDto> {
-    state
-        .service
-        .remove_faces()
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+service_command! {
+    [async result] remove_faces_component() -> fm_transport_dto::RemoveFacesResponseDto = remove_faces();
 }
 
 service_command! {
@@ -4591,16 +3978,8 @@ service_command! {
     [async result] install_faces() -> fm_transport_dto::FacesComponentStatusDto;
 }
 
-#[tauri::command]
-pub(crate) async fn list_face_clusters(
-    state: State<'_, AppState>,
-    request: fm_transport_dto::ListFaceClustersRequestDto,
-) -> Result<fm_transport_dto::FaceClusterPageDto, ApplicationErrorDto> {
-    state
-        .service
-        .face_clusters(request)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+service_command! {
+    [async result] list_face_clusters(request: fm_transport_dto::ListFaceClustersRequestDto) -> fm_transport_dto::FaceClusterPageDto = face_clusters(request);
 }
 
 service_command! {
@@ -4623,27 +4002,10 @@ service_command! {
     [async result] search_photos_of_person(request: fm_transport_dto::PhotoSearchRequestDto) -> fm_transport_dto::PhotoSearchResponseDto;
 }
 
-#[tauri::command]
-pub(crate) async fn get_face_detail(
-    state: State<'_, AppState>,
-    face_id: String,
-) -> Result<fm_transport_dto::FaceDetailDto, ApplicationErrorDto> {
-    state
-        .service
-        .face_detail(&face_id)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+service_command! {
+    [async result] get_face_detail(face_id: String) -> fm_transport_dto::FaceDetailDto = face_detail(&face_id);
 }
 
-#[tauri::command]
-pub(crate) async fn get_face_crop(
-    state: State<'_, AppState>,
-    face_id: String,
-    edge: Option<u32>,
-) -> Result<Vec<u8>, ApplicationErrorDto> {
-    state
-        .service
-        .face_crop(&face_id, edge)
-        .await
-        .map_err(|error| error.into_dto(Uuid::new_v4()))
+service_command! {
+    [async result] get_face_crop(face_id: String, edge: Option<u32>) -> Vec<u8> = face_crop(&face_id, edge);
 }
