@@ -6,7 +6,7 @@ use crate::rejection::{Rejection, reason};
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
-use fm_archive::{create_7z_archive, create_zip_archive};
+use fm_archive::{ArchiveProgress, create_7z_archive, create_zip_archive};
 use fm_domain::{EntryId, Location};
 use fm_operations::{
     ConflictResolution, ExecutionError, ExecutionOutcome, Operation, OperationExecutor,
@@ -85,8 +85,8 @@ impl OperationExecutor for CreateArchiveExecutor {
         _operation: &Operation,
         _item: &PlanItem,
         _resolution: Option<ConflictResolution>,
-        _progress: &dyn OperationProgressReporter,
-        _pause: &PauseToken,
+        progress: &dyn OperationProgressReporter,
+        pause: &PauseToken,
         cancellation: &CancellationToken,
     ) -> Result<ExecutionOutcome, ExecutionError> {
         let destination = self.destination.clone();
@@ -97,19 +97,38 @@ impl OperationExecutor for CreateArchiveExecutor {
         let remove_sources = self.remove_sources;
         let cancellation = cancellation.clone();
         let archive_cancellation = cancellation.clone();
-        tokio::task::spawn_blocking(move || match format {
+        // The codec runs on a blocking thread: progress travels back over a channel and the
+        // pause gate is awaited from that thread.
+        let (updates, mut received) = tokio::sync::mpsc::unbounded_channel();
+        let bridge = ProgressBridge {
+            updates,
+            runtime: tokio::runtime::Handle::current(),
+            pause: pause.clone(),
+        };
+        let task = tokio::task::spawn_blocking(move || match format {
             ArchiveCreationFormat::Zip => create_zip_archive(
                 &destination,
                 &sources_for_archive,
                 Some(compression_level),
+                &bridge,
                 &archive_cancellation,
             ),
-            ArchiveCreationFormat::SevenZip => {
-                create_7z_archive(&destination, &sources_for_archive, &archive_cancellation)
+            ArchiveCreationFormat::SevenZip => create_7z_archive(
+                &destination,
+                &sources_for_archive,
+                &bridge,
+                &archive_cancellation,
+            ),
+        });
+        // The channel closes when the codec returns and drops its bridge.
+        while let Some(update) = received.recv().await {
+            match update {
+                Update::Bytes(bytes) => progress.report_bytes(bytes),
+                Update::Files(files) => progress.report_items(files),
             }
-        })
-        .await
-        .map_err(|error| ExecutionError::Failed(error.to_string()))??;
+        }
+        task.await
+            .map_err(|error| ExecutionError::Failed(error.to_string()))??;
         if remove_sources {
             for source in sources {
                 if cancellation.is_cancelled() {
@@ -130,5 +149,33 @@ impl OperationExecutor for CreateArchiveExecutor {
 
     async fn cleanup_partial(&self, _operation: &Operation) -> Result<(), ExecutionError> {
         Ok(())
+    }
+}
+
+enum Update {
+    Bytes(u64),
+    Files(u64),
+}
+
+/// Hands an archive codec's progress to the operation and holds it while the job is paused.
+struct ProgressBridge {
+    updates: tokio::sync::mpsc::UnboundedSender<Update>,
+    runtime: tokio::runtime::Handle,
+    pause: PauseToken,
+}
+
+impl ArchiveProgress for ProgressBridge {
+    fn report_bytes(&self, bytes: u64) {
+        let _ = self.updates.send(Update::Bytes(bytes));
+    }
+
+    fn report_files(&self, files: u64) {
+        let _ = self.updates.send(Update::Files(files));
+    }
+
+    fn checkpoint(&self) {
+        if self.pause.is_paused() {
+            self.runtime.block_on(self.pause.checkpoint());
+        }
     }
 }

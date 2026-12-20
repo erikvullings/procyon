@@ -509,6 +509,91 @@ impl ArchiveFileSystemProvider {
     }
 }
 
+/// Where an archive being created reports how far it is, and where a paused job waits (task 0498).
+pub trait ArchiveProgress: Send + Sync {
+    /// Adds source bytes read since the last call (batched to roughly 4 MiB).
+    fn report_bytes(&self, bytes: u64);
+    /// Adds files fully written.
+    fn report_files(&self, _files: u64) {}
+    /// Called between chunks; blocks while the job is paused.
+    fn checkpoint(&self) {}
+}
+
+/// Ignores progress.
+pub struct NoProgress;
+
+impl ArchiveProgress for NoProgress {
+    fn report_bytes(&self, _bytes: u64) {}
+}
+
+/// Bytes gathered before they are reported.
+const PROGRESS_BATCH_BYTES: u64 = 4 * 1024 * 1024;
+
+/// A source file read that reports progress, honours a pause and stops on cancellation, so a
+/// 5 GB file neither hides behind one long call nor is read into memory whole.
+struct ProgressReader<'a, R> {
+    inner: R,
+    progress: &'a dyn ArchiveProgress,
+    cancellation: &'a CancellationToken,
+    pending: u64,
+}
+
+impl<'a, R: Read> ProgressReader<'a, R> {
+    fn new(
+        inner: R,
+        progress: &'a dyn ArchiveProgress,
+        cancellation: &'a CancellationToken,
+    ) -> Self {
+        Self {
+            inner,
+            progress,
+            cancellation,
+            pending: 0,
+        }
+    }
+
+    fn flush(&mut self) {
+        if self.pending > 0 {
+            self.progress.report_bytes(self.pending);
+            self.pending = 0;
+        }
+    }
+}
+
+impl<R: Read> Read for ProgressReader<'_, R> {
+    fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+        self.progress.checkpoint();
+        if self.cancellation.is_cancelled() {
+            return Err(std::io::Error::other("cancelled"));
+        }
+        let count = self.inner.read(out)?;
+        self.pending += count as u64;
+        if count == 0 || self.pending >= PROGRESS_BATCH_BYTES {
+            self.flush();
+        }
+        Ok(count)
+    }
+}
+
+impl<R> Drop for ProgressReader<'_, R> {
+    fn drop(&mut self) {
+        if self.pending > 0 {
+            self.progress.report_bytes(self.pending);
+        }
+    }
+}
+
+/// A cancelled job surfaces as `Cancelled`, whatever error the interrupted read produced.
+fn or_cancelled<T>(
+    result: Result<T, VfsError>,
+    cancellation: &CancellationToken,
+) -> Result<T, VfsError> {
+    match result {
+        Err(_) if cancellation.is_cancelled() => Err(VfsError::Cancelled),
+        other => other,
+    }
+}
+
 /// Creates a ZIP archive from local filesystem entries.
 ///
 /// The archive is written to a sibling temporary file and renamed only after
@@ -518,6 +603,24 @@ pub fn create_zip_archive(
     destination: &Path,
     sources: &[PathBuf],
     compression_level: Option<i64>,
+    progress: &dyn ArchiveProgress,
+    cancellation: &CancellationToken,
+) -> Result<(), VfsError> {
+    let result = create_zip_archive_inner(
+        destination,
+        sources,
+        compression_level,
+        progress,
+        cancellation,
+    );
+    or_cancelled(result, cancellation)
+}
+
+fn create_zip_archive_inner(
+    destination: &Path,
+    sources: &[PathBuf],
+    compression_level: Option<i64>,
+    progress: &dyn ArchiveProgress,
     cancellation: &CancellationToken,
 ) -> Result<(), VfsError> {
     if destination.exists() {
@@ -547,7 +650,14 @@ pub fn create_zip_archive(
             .ok_or_else(|| VfsError::InvalidLocation {
                 location: source.display().to_string(),
             })?;
-        append_zip_path(&mut writer, source, Path::new(name), options, cancellation)?;
+        append_zip_path(
+            &mut writer,
+            source,
+            Path::new(name),
+            options,
+            progress,
+            cancellation,
+        )?;
     }
     let file = writer.finish().map_err(zip_error)?;
     file.sync_all()
@@ -565,6 +675,17 @@ pub fn create_zip_archive(
 pub fn create_7z_archive(
     destination: &Path,
     sources: &[PathBuf],
+    progress: &dyn ArchiveProgress,
+    cancellation: &CancellationToken,
+) -> Result<(), VfsError> {
+    let result = create_7z_archive_inner(destination, sources, progress, cancellation);
+    or_cancelled(result, cancellation)
+}
+
+fn create_7z_archive_inner(
+    destination: &Path,
+    sources: &[PathBuf],
+    progress: &dyn ArchiveProgress,
     cancellation: &CancellationToken,
 ) -> Result<(), VfsError> {
     if destination.exists() {
@@ -587,7 +708,7 @@ pub fn create_7z_archive(
             .ok_or_else(|| VfsError::InvalidLocation {
                 location: source.display().to_string(),
             })?;
-        append_7z_path(&mut writer, source, Path::new(name), cancellation)?;
+        append_7z_path(&mut writer, source, Path::new(name), progress, cancellation)?;
     }
     if cancellation.is_cancelled() {
         return Err(VfsError::Cancelled);
@@ -607,6 +728,7 @@ fn append_7z_path(
     writer: &mut sevenz_rust2::ArchiveWriter<File>,
     source: &Path,
     name: &Path,
+    progress: &dyn ArchiveProgress,
     cancellation: &CancellationToken,
 ) -> Result<(), VfsError> {
     if cancellation.is_cancelled() {
@@ -632,17 +754,20 @@ fn append_7z_path(
                 writer,
                 &child.path(),
                 &name.join(child.file_name()),
+                progress,
                 cancellation,
             )?;
         }
     } else if metadata.is_file() {
-        let contents = std::fs::read(source).map_err(|error| io_error(error, source))?;
+        let input = File::open(source).map_err(|error| io_error(error, source))?;
+        let reader = ProgressReader::new(input, progress, cancellation);
         writer
             .push_archive_entry(
                 sevenz_rust2::ArchiveEntry::new_file(&entry_name),
-                Some(contents.as_slice()),
+                Some(reader),
             )
             .map_err(seven_zip_error)?;
+        progress.report_files(1);
     }
     Ok(())
 }
@@ -652,6 +777,7 @@ fn append_zip_path(
     source: &Path,
     name: &Path,
     options: zip::write::SimpleFileOptions,
+    progress: &dyn ArchiveProgress,
     cancellation: &CancellationToken,
 ) -> Result<(), VfsError> {
     if cancellation.is_cancelled() {
@@ -675,15 +801,18 @@ fn append_zip_path(
                 &child.path(),
                 &name.join(child.file_name()),
                 options,
+                progress,
                 cancellation,
             )?;
         }
     } else if metadata.is_file() {
         writer.start_file(entry_name, options).map_err(zip_error)?;
-        let mut input = File::open(source).map_err(|error| io_error(error, source))?;
-        std::io::copy(&mut input, writer).map_err(|error| VfsError::Io {
+        let input = File::open(source).map_err(|error| io_error(error, source))?;
+        let mut reader = ProgressReader::new(input, progress, cancellation);
+        std::io::copy(&mut reader, writer).map_err(|error| VfsError::Io {
             message: error.to_string(),
         })?;
+        progress.report_files(1);
     }
     Ok(())
 }

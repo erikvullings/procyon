@@ -1,6 +1,6 @@
 # 0498 Archive creation: encryption, split volumes, formats, progress, any location
 
-Status: open
+Status: in-progress
 Priority: medium
 Subsystem: backend, frontend, archives
 Depends on: none
@@ -64,3 +64,18 @@ session.
 - 2026-12-20 claude: drafted from the archive review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-21 claude: **step 1 (progress, pause, cancel) done; steps 2-8 open.** Status in-progress.
+  - `fm-archive`: `ArchiveProgress { report_bytes, report_files, checkpoint }` (+ `NoProgress`);
+    `create_zip_archive` / `create_7z_archive` take it. A `ProgressReader` wraps every source file:
+    pauses at `checkpoint`, stops on cancellation, reports in 4 MiB batches. 7z no longer reads a
+    file whole into memory. A cancelled run always returns `Cancelled` (`or_cancelled`).
+  - `CreateArchiveExecutor` now uses its reporter and pause token: the codec runs in
+    `spawn_blocking`, progress goes back over a channel, and `checkpoint` awaits the `PauseToken`.
+  - Tests (`fm-archive/tests/archive_create.rs`): ZIP and 7z report all 10 MiB + 5 bytes and 2
+    files; cancelling after 4 MiB leaves no archive and no temporary file. Existing archive
+    planner tests pass.
+  - **Not done:** an application-level test of the reported bytes; sources/destination on any
+    provider; the options model (format, level, method, password, split, store_compressed); ZIP
+    AES-256 and 7z header encryption; split volumes; tar/tar.gz/tar.zst/tar.xz creation; dialog
+    fields; remembering the password. The total for a determinate progress bar is not planned yet
+    (the plan item still has size 0).
