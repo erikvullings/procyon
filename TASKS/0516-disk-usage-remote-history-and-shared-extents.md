@@ -1,6 +1,6 @@
 # 0516 Disk usage: remote locations, history, shared extents
 
-Status: open
+Status: in-progress
 Priority: medium
 Subsystem: backend, frontend, disk-usage
 Depends on: none
@@ -59,3 +59,21 @@ once, cloud placeholders not downloaded, cushion treemap, cleanup candidates. Ga
 - 2026-12-20 claude: drafted from the disk-usage review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-21 claude: **remote scan by listing done; the rest open.** Status in-progress.
+  - New `disk_usage_remote.rs`: any non-local provider is walked through `list` (1000-entry
+    pages, depth 12, response kept to 5 levels, over-wide folders aggregated like the local scan),
+    summing file sizes; physical = logical. Listing budget 20 000 (constant
+    `DEFAULT_LISTING_BUDGET`): folders beyond it appear as collapsed, 0-byte nodes and count as
+    unreadable (reason `ioError`, since there is no budget reason in the DTO yet), never as empty.
+    Progress events every 500 ms; cancellation per listing; an unlistable root is an error, a
+    deeper folder is skipped and counted. The local fast path is untouched.
+    `DiskUsageCoordinator::new` now takes the provider registry. The frontend never gated the scan
+    to local locations, so remote tabs reach it already.
+  - Tests (local provider as the listing source): totals sum at every level; a budget of 1 reports
+    two unread folders and no children; cancel; missing root errors.
+  - **Not done:** the `FOLDER_SIZES` capability and `folder_size_hint` (OneDrive's Graph folder
+    `size` is not exposed in the entry summary yet); S3 flat prefix listing; SFTP `du` (waits on
+    0506 sign-off); the budget as a setting; a budget reason in the DTO; parallel listing (this walk
+    is sequential); tests against the OneDrive/S3/SFTP fixtures; saved scans and compare (check
+    0268 snapshot format first); shared extents (APFS/Btrfs); cleanup candidates and trash
+    for remote scans; any frontend change.

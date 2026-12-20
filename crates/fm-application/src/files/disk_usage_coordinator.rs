@@ -23,6 +23,7 @@ use crate::ApplicationError;
 
 pub(crate) struct DiskUsageCoordinator {
     events: EventBus,
+    providers: fm_vfs::ProviderRegistry,
     registry: Mutex<ScanRegistry>,
 }
 
@@ -33,9 +34,10 @@ struct ScanRegistry {
 }
 
 impl DiskUsageCoordinator {
-    pub(crate) fn new(events: EventBus) -> Self {
+    pub(crate) fn new(events: EventBus, providers: fm_vfs::ProviderRegistry) -> Self {
         Self {
             events,
+            providers,
             registry: Mutex::new(ScanRegistry::default()),
         }
     }
@@ -73,7 +75,13 @@ impl DiskUsageCoordinator {
             scan_id,
             cancellation: cancellation.clone(),
         };
-        crate::files::disk_usage::scan_disk_usage(self.events.clone(), request, cancellation).await
+        crate::files::disk_usage::scan_disk_usage(
+            self.events.clone(),
+            &self.providers,
+            request,
+            cancellation,
+        )
+        .await
     }
 
     /// Cancels a running scan. Cancellation is idempotent and is retained briefly for an unknown
@@ -126,7 +134,8 @@ mod tests {
 
     #[tokio::test]
     async fn cancellation_before_registration_prevents_the_scan_from_starting() {
-        let coordinator = DiskUsageCoordinator::new(EventBus::new(16));
+        let coordinator =
+            DiskUsageCoordinator::new(EventBus::new(16), fm_vfs::ProviderRegistry::new());
         let scan_id = Uuid::new_v4();
         let root = tempfile::tempdir().expect("create fixture root");
         let request = ScanDiskUsageRequestDto {
@@ -163,7 +172,10 @@ mod tests {
                     .expect("write fixture file");
             }
         }
-        let coordinator = std::sync::Arc::new(DiskUsageCoordinator::new(EventBus::new(16)));
+        let coordinator = std::sync::Arc::new(DiskUsageCoordinator::new(
+            EventBus::new(16),
+            fm_vfs::ProviderRegistry::new(),
+        ));
         let scan_id = Uuid::new_v4();
         let request = ScanDiskUsageRequestDto {
             workspace_id: Uuid::new_v4(),

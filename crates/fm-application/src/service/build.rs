@@ -461,7 +461,7 @@ pub(super) fn build_scans(
             duplicate_store,
             events.clone(),
         ),
-        disk_usage: DiskUsageCoordinator::new(events.clone()),
+        disk_usage: DiskUsageCoordinator::new(events.clone(), registry.clone()),
     }
 }
 

@@ -710,15 +710,22 @@ fn build_tree_parallel(
 
 pub(crate) async fn scan_disk_usage(
     events: EventBus,
+    registry: &fm_vfs::ProviderRegistry,
     request: ScanDiskUsageRequestDto,
     cancellation: CancellationToken,
 ) -> Result<ScanDiskUsageResponseDto, ApplicationError> {
     let location: Location = request.location.clone().into();
     if location.provider_id.as_str() != "local" {
-        return Err(ApplicationError::from(Rejection::new(
-            reason::LOCAL_LOCATION_REQUIRED,
-            "disk-usage analysis currently requires a local location",
-        )));
+        // Every other provider is walked through its listings (task 0516).
+        let provider = registry.resolve(&location)?;
+        return crate::files::disk_usage_remote::scan_remote_tree(
+            provider,
+            request,
+            events,
+            cancellation,
+            crate::files::disk_usage_remote::DEFAULT_LISTING_BUDGET,
+        )
+        .await;
     }
     let root = location
         .to_native_path()
@@ -1371,7 +1378,7 @@ fn is_collapsed_name(name: &str) -> bool {
     matches!(name, ".git" | ".hg" | ".svn" | "node_modules")
 }
 
-fn fit_child_totals(node: &mut DiskUsageNodeDto) {
+pub(super) fn fit_child_totals(node: &mut DiskUsageNodeDto) {
     let mut logical_overflow = node
         .children
         .iter()
@@ -1453,7 +1460,7 @@ fn ensure_not_cancelled(cancellation: &CancellationToken) -> Result<(), Applicat
     }
 }
 
-fn aggregate_excess_children(
+pub(super) fn aggregate_excess_children(
     node: &mut DiskUsageNodeDto,
     cancellation: &CancellationToken,
 ) -> Result<(), ApplicationError> {
