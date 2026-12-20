@@ -1,6 +1,6 @@
 # 0497 More archive formats, and single-file bzip2/xz
 
-Status: open
+Status: in-progress
 Priority: medium
 Subsystem: backend, archives
 Depends on: none
@@ -59,3 +59,13 @@ One PR for the bug, then one PR per format group.
   works today (tests in `fm-archive/tests`).
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-21 claude: **the bzip2/xz bug is fixed; the new formats are open.** Status in-progress.
+  - `detect_format` now reads the first 262 decompressed bytes of a bzip2 or xz file and calls it a
+    tar only with `ustar` there (as gzip did); otherwise `ArchiveFormat::Single(compression)`
+    (replacing `Gzip`): one entry named without `.gz`/`.bz2`/`.xz`, read through the shared
+    decoder with the existing expansion limit. Size is known for gzip only (trailer); bzip2 and xz
+    list it as unknown. The frontend treats `.bz2` and `.xz` as archive suffixes.
+  - Tests: `notes.txt.bz2` and `dump.sql.xz` list one entry and read back; tar.bz2/tar.xz fixtures
+    still detect as tar.
+  - **Not done:** zstd, lz4, lzma, ISO 9660/UDF, CAB, ar/`.deb`, cpio/`.rpm`, `.dmg`; the tar
+    listing cache for new compressions.

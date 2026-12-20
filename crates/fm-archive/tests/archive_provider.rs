@@ -184,6 +184,55 @@ async fn tar_family_is_detected_by_content_and_navigable_read_only() {
     }
 }
 
+/// Task 0497: a single bzip2 or xz file is one entry named without its suffix, not a "tar".
+#[tokio::test]
+async fn standalone_bzip2_and_xz_files_are_single_entries() {
+    use std::io::Write as _;
+    let root = tempdir().expect("temporary root");
+    let bzip2 = {
+        let mut encoder = bzip2::write::BzEncoder::new(Vec::new(), bzip2::Compression::default());
+        encoder.write_all(b"notes text").expect("write");
+        encoder.finish().expect("finish")
+    };
+    let xz = {
+        let mut encoder = xz2::write::XzEncoder::new(Vec::new(), 6);
+        encoder.write_all(b"sql dump").expect("write");
+        encoder.finish().expect("finish")
+    };
+    let provider = ArchiveFileSystemProvider::new();
+    for (file, bytes, name, expected) in [
+        ("notes.txt.bz2", bzip2, "notes.txt", &b"notes text"[..]),
+        ("dump.sql.xz", xz, "dump.sql", &b"sql dump"[..]),
+    ] {
+        let archive_path = root.path().join(file);
+        std::fs::write(&archive_path, bytes).expect("write fixture");
+        let archive_root = zip_location(&archive_path);
+        let page = provider
+            .list(
+                &archive_root,
+                ListOptions::default(),
+                CancellationToken::new(),
+            )
+            .await
+            .expect("list single compressed file");
+        assert_eq!(page.entries.len(), 1, "{file}");
+        assert_eq!(page.entries[0].name, name);
+        let mut reader = provider
+            .open_read(
+                &fm_vfs::EntryRef {
+                    id: page.entries[0].id,
+                    location: archive_root.join(name).expect("entry location"),
+                },
+                CancellationToken::new(),
+            )
+            .await
+            .expect("open member");
+        let mut content = Vec::new();
+        reader.read_to_end(&mut content).await.expect("read");
+        assert_eq!(content, expected, "{file}");
+    }
+}
+
 #[tokio::test]
 async fn standalone_gzip_is_exposed_as_a_single_read_only_file() {
     let root = tempdir().expect("temporary root");

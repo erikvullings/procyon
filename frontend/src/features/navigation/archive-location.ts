@@ -7,6 +7,7 @@ export const ARCHIVE_SUFFIXES = [
   '.tar.xz',
   '.tbz2',
   '.7z',
+  '.bz2',
   '.cbr',
   '.cbz',
   '.epub',
@@ -16,6 +17,7 @@ export const ARCHIVE_SUFFIXES = [
   '.tbz',
   '.tgz',
   '.txz',
+  '.xz',
   '.zip',
 ] as const;
 

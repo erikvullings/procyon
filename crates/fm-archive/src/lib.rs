@@ -2122,7 +2122,9 @@ fn list_rar(
 enum ArchiveFormat {
     Zip,
     SevenZip,
-    Gzip,
+    /// One compressed file that is not a tar (`notes.txt.gz`, `dump.sql.xz`): listed as a single
+    /// entry named like the file without its suffix.
+    Single(TarCompression),
     Tar(TarCompression),
     Rar,
 }
@@ -2133,6 +2135,24 @@ enum TarCompression {
     Gzip,
     Bzip2,
     Xz,
+}
+
+/// A bzip2 or xz file is a tar when its first decompressed block holds the `ustar` header, else
+/// one compressed file (task 0497: `notes.txt.bz2` is not an archive of files).
+fn compressed_format(
+    archive_path: &Path,
+    compression: TarCompression,
+) -> Result<ArchiveFormat, VfsError> {
+    let mut head = Vec::with_capacity(262);
+    tar_reader(archive_path, compression)?
+        .take(262)
+        .read_to_end(&mut head)
+        .map_err(|error| io_error(error, archive_path))?;
+    Ok(if head.len() >= 262 && &head[257..262] == b"ustar" {
+        ArchiveFormat::Tar(compression)
+    } else {
+        ArchiveFormat::Single(compression)
+    })
 }
 
 fn detect_format(archive_path: &Path) -> Result<ArchiveFormat, VfsError> {
@@ -2163,12 +2183,12 @@ fn detect_format(archive_path: &Path) -> Result<ArchiveFormat, VfsError> {
         if decompressed_magic.len() >= 262 && &decompressed_magic[257..262] == b"ustar" {
             Ok(ArchiveFormat::Tar(TarCompression::Gzip))
         } else {
-            Ok(ArchiveFormat::Gzip)
+            Ok(ArchiveFormat::Single(TarCompression::Gzip))
         }
     } else if magic[..count].starts_with(BZIP2_MAGIC) {
-        Ok(ArchiveFormat::Tar(TarCompression::Bzip2))
+        compressed_format(archive_path, TarCompression::Bzip2)
     } else if magic[..count].starts_with(XZ_MAGIC) {
-        Ok(ArchiveFormat::Tar(TarCompression::Xz))
+        compressed_format(archive_path, TarCompression::Xz)
     } else if magic[..count].starts_with(RAR4_MAGIC) || magic[..count].starts_with(RAR5_MAGIC) {
         Ok(ArchiveFormat::Rar)
     } else if count >= 262 && &magic[257..262] == b"ustar" {
@@ -2227,8 +2247,12 @@ fn summary_metadata_for_path(
                 });
             ("rar", Some(packed))
         }
-        ArchiveFormat::Gzip => (
-            "gzip",
+        ArchiveFormat::Single(compression) => (
+            match compression {
+                TarCompression::Bzip2 => "bzip2",
+                TarCompression::Xz => "xz",
+                TarCompression::Gzip | TarCompression::None => "gzip",
+            },
             Some(
                 std::fs::metadata(archive_path)
                     .map_err(|error| io_error(error, archive_path))?
@@ -2292,45 +2316,62 @@ fn list_archive(
     match archive_format(archive_path, window)? {
         ArchiveFormat::Zip => list_zip(archive_path, window, requested),
         ArchiveFormat::SevenZip => list_seven_zip(archive_path, requested, password),
-        ArchiveFormat::Gzip => list_gzip(archive_path, requested),
+        ArchiveFormat::Single(compression) => list_single(archive_path, requested, compression),
         ArchiveFormat::Tar(compression) => list_tar(archive_path, requested, compression),
         ArchiveFormat::Rar => list_rar(archive_path, requested, password),
     }
 }
 
-fn gzip_entry_name(archive_path: &Path) -> Result<String, VfsError> {
+/// The name a single compressed file has inside: the file name without its compression suffix.
+fn single_entry_name(archive_path: &Path, compression: TarCompression) -> Result<String, VfsError> {
+    let suffix = match compression {
+        TarCompression::Bzip2 => ".bz2",
+        TarCompression::Xz => ".xz",
+        TarCompression::Gzip | TarCompression::None => ".gz",
+    };
     let file_name = archive_path
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or_else(|| VfsError::Io {
-            message: "gzip filename is not valid Unicode".into(),
+            message: "archive filename is not valid Unicode".into(),
         })?;
     let name = file_name
-        .get(..file_name.len().saturating_sub(3))
-        .filter(|_| file_name.to_ascii_lowercase().ends_with(".gz"))
+        .get(..file_name.len().saturating_sub(suffix.len()))
+        .filter(|_| file_name.to_ascii_lowercase().ends_with(suffix))
         .filter(|name| !name.is_empty())
         .unwrap_or("content");
     safe_stored_path(name, false)
 }
 
-fn gzip_uncompressed_size(archive_path: &Path) -> Result<u64, VfsError> {
+/// The size gzip records in its trailer (modulo 4 GiB); bzip2 and xz do not say, so `None`.
+fn single_uncompressed_size(
+    archive_path: &Path,
+    compression: TarCompression,
+) -> Result<Option<u64>, VfsError> {
+    if compression != TarCompression::Gzip {
+        return Ok(None);
+    }
     let mut file = File::open(archive_path).map_err(|error| io_error(error, archive_path))?;
     file.seek(SeekFrom::End(-4))
         .map_err(|error| io_error(error, archive_path))?;
     let mut trailer = [0_u8; 4];
     file.read_exact(&mut trailer)
         .map_err(|error| io_error(error, archive_path))?;
-    Ok(u64::from(u32::from_le_bytes(trailer)))
+    Ok(Some(u64::from(u32::from_le_bytes(trailer))))
 }
 
-fn list_gzip(archive_path: &Path, requested: &str) -> Result<Vec<RawEntry>, VfsError> {
+fn list_single(
+    archive_path: &Path,
+    requested: &str,
+    compression: TarCompression,
+) -> Result<Vec<RawEntry>, VfsError> {
     if !requested.is_empty() {
         return Ok(Vec::new());
     }
     Ok(vec![RawEntry {
-        name: gzip_entry_name(archive_path)?,
+        name: single_entry_name(archive_path, compression)?,
         kind: EntryKind::File,
-        size: Some(gzip_uncompressed_size(archive_path)?),
+        size: single_uncompressed_size(archive_path, compression)?,
         modified_at: None,
     }])
 }
@@ -2494,7 +2535,9 @@ fn read_archive_entry(
                 }
             })
         }
-        ArchiveFormat::Gzip => read_gzip_entry(archive_path, inner, limits),
+        ArchiveFormat::Single(compression) => {
+            read_single_entry(archive_path, inner, limits, compression)
+        }
         ArchiveFormat::Tar(compression) => read_tar_entry(archive_path, inner, limits, compression),
         ArchiveFormat::Rar => read_rar_entry(archive_path, inner, limits, password),
     }
@@ -2573,12 +2616,13 @@ fn read_rar_entry(
     Ok(bytes)
 }
 
-fn read_gzip_entry(
+fn read_single_entry(
     archive_path: &Path,
     inner: &str,
     limits: ArchiveLimits,
+    compression: TarCompression,
 ) -> Result<Vec<u8>, VfsError> {
-    if inner != gzip_entry_name(archive_path)? {
+    if inner != single_entry_name(archive_path, compression)? {
         return Err(VfsError::NotFound {
             location: inner.to_owned(),
         });
@@ -2586,9 +2630,8 @@ fn read_gzip_entry(
     let compressed = std::fs::metadata(archive_path)
         .map_err(|error| io_error(error, archive_path))?
         .len();
-    let file = File::open(archive_path).map_err(|error| io_error(error, archive_path))?;
     let limit = limits.max_uncompressed_entry_bytes.saturating_add(1);
-    let mut decoder = flate2::read::GzDecoder::new(file).take(limit);
+    let mut decoder = tar_reader(archive_path, compression)?.take(limit);
     let mut bytes = Vec::new();
     decoder
         .read_to_end(&mut bytes)
