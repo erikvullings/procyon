@@ -220,6 +220,7 @@ import {
 import { perfEndAfterPaint, perfEndAfterRender, perfStart } from '../utilities/perf';
 import type { RuntimeKind } from '../utilities/runtime';
 import { createWindowTitleSink, dedupeWindowTitleSink } from '../utilities/window-title-sink';
+import { acknowledgeFailure } from './acknowledged-failures';
 import { openAcknowledgedJobsChannel } from './acknowledged-jobs-channel';
 import { createActionsWiring } from './actions-wiring';
 import { createAssistantWiring } from './assistant-wiring';
@@ -4196,6 +4197,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                                 if (failed) {
                                   shellState.semanticJobs.delete(job.jobId);
                                   acknowledgedJobs.acknowledge(job.jobId);
+                                  acknowledgeFailure(localStorage, job.jobId, job.errors);
                                 }
                                 settingsWiring.openSettingsDialog('semantic');
                               },
@@ -4243,6 +4245,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                                 onclick: () => {
                                   shellState.semanticJobs.delete(job.jobId);
                                   acknowledgedJobs.acknowledge(job.jobId);
+                                  if (job.stage === 'failed') {
+                                    acknowledgeFailure(localStorage, job.jobId, job.errors);
+                                  }
                                   if (
                                     shellState.semanticJobs.size === 0 &&
                                     summariseActiveOperations(panels(shellState).operations) ===
