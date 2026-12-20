@@ -1,6 +1,6 @@
 # 0510 More conflict choices: older, size, rename existing, resume
 
-Status: open
+Status: in-progress
 Priority: low
 Subsystem: backend, frontend, operations
 Depends on: none
@@ -53,3 +53,18 @@ choices that save a second pass:
 - 2026-12-20 claude: drafted from the copy/move/delete review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-21 claude: **two comparing policies done; the rest open.** Status in-progress.
+  - New `ConflictPolicy` / `OperationConflictPolicyDto` values `overwriteOlder` and
+    `overwriteIfSizeDiffers` (model, event payload, DTO, OpenAPI and client regenerated, mapped in
+    history, coordinator and recovery). `conflicts::resolution_by_comparison` decides a file
+    conflict from both entries: replace when the destination is older than the source (2 s
+    tolerance) or has another size, else skip; unknown time or size asks as before. In a copy a
+    folder conflict merges; in a move a folder conflict still asks (replacing would delete it).
+  - Tests: older / newer / same-time and size differs / equal, through the copy executor.
+  - Also fixed from 0503: the BOM-less UTF-16 sniff now needs 16 bytes, since `ab\0cd` made the
+    binary-diff test treat a tiny binary file as text.
+  - **Not done:** `RenameExisting` and `Resume` (new `ConflictResolution` values, undo evidence,
+    prefix-hash check); choosing the policies in the UI (the copy/move conflict dialog and sync
+    profiles still offer only ask/skip/overwrite/keep both); both sides' size and date with the
+    difference highlighted in the dialog; "apply to all" per choice; mixed-choice merged-directory
+    test. Space planning treats the new policies like "ask" (conservative).

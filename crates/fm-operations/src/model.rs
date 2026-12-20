@@ -584,6 +584,12 @@ pub enum ConflictPolicy {
     RenameNew,
     /// Keep whichever entry is newer.
     KeepNewer,
+    /// Replace a file only when the destination is older than the source; skip it otherwise
+    /// (task 0510). Directories are merged.
+    OverwriteOlder,
+    /// Replace a file only when its size differs from the source, which re-copies broken files
+    /// (task 0510). Directories are merged.
+    OverwriteIfSizeDiffers,
 }
 
 /// Metadata shown to a user before choosing how to resolve a collision.

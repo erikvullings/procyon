@@ -80,7 +80,14 @@ export type OperationState =
   | 'interrupted';
 
 /** Conflict policies (spec §17). Only ask/skip/overwrite/renameNew are reliably implemented initially. */
-export type ConflictPolicy = 'ask' | 'skip' | 'overwrite' | 'renameNew' | 'keepNewer';
+export type ConflictPolicy =
+  | 'ask'
+  | 'skip'
+  | 'overwrite'
+  | 'renameNew'
+  | 'keepNewer'
+  | 'overwriteOlder'
+  | 'overwriteIfSizeDiffers';
 
 /** Progress for a running operation (spec §17). */
 export interface OperationProgress {

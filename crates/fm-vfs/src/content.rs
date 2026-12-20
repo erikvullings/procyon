@@ -55,10 +55,13 @@ pub fn looks_like_binary(sample: &[u8]) -> bool {
 
 /// Whether `sample` is UTF-16 without a byte order mark (task 0503): mostly-ASCII text then has a
 /// zero in every other byte, so one parity of offsets is full of zeros and the other has none.
-/// Needs a sample long enough (4 bytes) to tell, and ignores a lone trailing byte.
+/// Needs a sample long enough to tell (a few bytes with one NUL are just binary), and ignores a
+/// lone trailing byte.
+const MIN_UTF16_SAMPLE_BYTES: usize = 16;
+
 fn looks_like_bomless_utf16(sample: &[u8]) -> bool {
     let window = &sample[..sample.len().min(4096) & !1];
-    if window.len() < 4 {
+    if window.len() < MIN_UTF16_SAMPLE_BYTES {
         return false;
     }
     let (mut even_zeros, mut odd_zeros) = (0_usize, 0_usize);

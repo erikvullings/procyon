@@ -661,6 +661,10 @@ pub enum ConflictPolicyPayload {
     RenameNew,
     /// Keep the newer entry.
     KeepNewer,
+    /// Replace a file only when the destination is older.
+    OverwriteOlder,
+    /// Replace a file only when its size differs.
+    OverwriteIfSizeDiffers,
 }
 
 /// Progress counters for an operation.

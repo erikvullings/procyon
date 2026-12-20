@@ -184,6 +184,7 @@ impl OperationProgressReporter for JournalingReporter {
 
 mod cancellation;
 mod capacity;
+mod conflict_policies;
 mod journaling;
 mod live;
 mod planning;

@@ -643,6 +643,10 @@ fn restart_request(assessed: &Assessed) -> Result<StartOperationRequestDto, Appl
             ConflictPolicy::Skip => OperationConflictPolicyDto::Skip,
             ConflictPolicy::Overwrite => OperationConflictPolicyDto::Overwrite,
             ConflictPolicy::RenameNew => OperationConflictPolicyDto::RenameNew,
+            ConflictPolicy::OverwriteOlder => OperationConflictPolicyDto::OverwriteOlder,
+            ConflictPolicy::OverwriteIfSizeDiffers => {
+                OperationConflictPolicyDto::OverwriteIfSizeDiffers
+            }
         }
     };
     Ok(StartOperationRequestDto {

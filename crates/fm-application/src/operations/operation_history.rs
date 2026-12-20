@@ -603,6 +603,12 @@ pub(crate) fn operation_dto(mut operation: Operation, queue_position: Option<u64
             fm_operations::ConflictPolicy::Overwrite => OperationConflictPolicyDto::Overwrite,
             fm_operations::ConflictPolicy::RenameNew => OperationConflictPolicyDto::RenameNew,
             fm_operations::ConflictPolicy::KeepNewer => OperationConflictPolicyDto::KeepNewer,
+            fm_operations::ConflictPolicy::OverwriteOlder => {
+                OperationConflictPolicyDto::OverwriteOlder
+            }
+            fm_operations::ConflictPolicy::OverwriteIfSizeDiffers => {
+                OperationConflictPolicyDto::OverwriteIfSizeDiffers
+            }
         },
         created_at: operation.created_at,
         started_at: operation.started_at,

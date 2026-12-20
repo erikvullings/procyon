@@ -510,6 +510,10 @@ pub(crate) const fn conflict_policy(
         OperationConflictPolicyDto::Overwrite => fm_operations::ConflictPolicy::Overwrite,
         OperationConflictPolicyDto::RenameNew => fm_operations::ConflictPolicy::RenameNew,
         OperationConflictPolicyDto::KeepNewer => fm_operations::ConflictPolicy::KeepNewer,
+        OperationConflictPolicyDto::OverwriteOlder => fm_operations::ConflictPolicy::OverwriteOlder,
+        OperationConflictPolicyDto::OverwriteIfSizeDiffers => {
+            fm_operations::ConflictPolicy::OverwriteIfSizeDiffers
+        }
     }
 }
 

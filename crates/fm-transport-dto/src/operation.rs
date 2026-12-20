@@ -263,6 +263,8 @@ pub enum OperationConflictPolicyDto {
     Overwrite,
     RenameNew,
     KeepNewer,
+    OverwriteOlder,
+    OverwriteIfSizeDiffers,
 }
 
 /// Observable operation lifecycle state.

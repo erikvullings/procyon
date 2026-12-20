@@ -15,4 +15,6 @@ export const OperationConflictPolicyDto = {
   overwrite: 'overwrite',
   renameNew: 'renameNew',
   keepNewer: 'keepNewer',
+  overwriteOlder: 'overwriteOlder',
+  overwriteIfSizeDiffers: 'overwriteIfSizeDiffers',
 } as const;

@@ -43,7 +43,7 @@ const SAMPLE_BYTES = 4096;
 
 function utf16WithoutBom(bytes: Uint8Array): TextEncodingLabel | undefined {
   const length = Math.min(bytes.length, SAMPLE_BYTES) & ~1;
-  if (length < 4) return undefined;
+  if (length < 16) return undefined;
   let evenZeros = 0;
   let oddZeros = 0;
   for (let index = 0; index < length; index += 2) {

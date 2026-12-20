@@ -16,7 +16,7 @@ use fm_operations::{
 use fm_vfs::{EntryRef, FileSystemProvider, ListOptions, ProviderCapabilities, RemoveOptions};
 use tokio_util::sync::CancellationToken;
 
-use super::conflicts::{conflict_error, effective_resolution};
+use super::conflicts::{conflict_error, effective_resolution, resolution_by_comparison};
 use super::copy::CopyExecutor;
 use super::fingerprint::fingerprint;
 use super::transfer_plan::{MoveStrategy, TransferPlan};
@@ -329,6 +329,8 @@ impl OperationExecutor for MoveExecutor {
                     "a file and directory cannot replace one another",
                 )));
             }
+            let resolution =
+                resolution_by_comparison(operation.conflict_policy, resolution, &source, &existing);
             match effective_resolution(operation.conflict_policy, resolution) {
                 None => return Err(conflict_error(&source, &existing)),
                 Some(ConflictResolution::Skip) => return Ok(ExecutionOutcome::Skipped),

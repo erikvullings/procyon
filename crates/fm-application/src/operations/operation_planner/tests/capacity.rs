@@ -88,7 +88,7 @@ fn capacity_executor(
     executor
 }
 
-fn copy_operation(
+pub(super) fn copy_operation(
     destination: &std::path::Path,
     policy: fm_operations::ConflictPolicy,
 ) -> Operation {

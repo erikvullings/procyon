@@ -15,7 +15,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use super::conflicts::{conflict_error, copy_name, effective_resolution};
+use super::conflicts::{conflict_error, copy_name, effective_resolution, resolution_by_comparison};
 use super::copy::CopyExecutor;
 use super::copy_compare::{CopyComparison, DigestCheck, check_copy_digest, compare_copy};
 use super::errors::{copy_stream_error, execution_entry_error};
@@ -135,6 +135,7 @@ impl CopyExecutor {
             location: planned.destination.clone(),
         };
         let mut reuse_destination_directory = false;
+        let mut resolution = resolution;
         if let Ok(destination) = self
             .destination_provider
             .inspect(&destination_entry, cancellation.clone())
@@ -150,6 +151,22 @@ impl CopyExecutor {
                     "a file and directory cannot replace one another",
                 )));
             }
+            // A comparing policy merges folders and decides files from the two entries.
+            resolution = if source.kind == EntryKind::Directory
+                && matches!(
+                    operation.conflict_policy,
+                    fm_operations::ConflictPolicy::OverwriteOlder
+                        | fm_operations::ConflictPolicy::OverwriteIfSizeDiffers
+                ) {
+                resolution.or(Some(ConflictResolution::Overwrite))
+            } else {
+                resolution_by_comparison(
+                    operation.conflict_policy,
+                    resolution,
+                    &source,
+                    &destination,
+                )
+            };
             match effective_resolution(operation.conflict_policy, resolution) {
                 None => return Err(conflict_error(&source, &destination)),
                 Some(ConflictResolution::Skip) => return Ok(ExecutionOutcome::Skipped),

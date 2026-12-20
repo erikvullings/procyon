@@ -27020,7 +27020,9 @@
           "skip",
           "overwrite",
           "renameNew",
-          "keepNewer"
+          "keepNewer",
+          "overwriteOlder",
+          "overwriteIfSizeDiffers"
         ]
       },
       "OperationDto": {

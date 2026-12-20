@@ -1462,6 +1462,10 @@ fn operation_payload(operation: &Operation) -> OperationPayload {
             crate::ConflictPolicy::Overwrite => ConflictPolicyPayload::Overwrite,
             crate::ConflictPolicy::RenameNew => ConflictPolicyPayload::RenameNew,
             crate::ConflictPolicy::KeepNewer => ConflictPolicyPayload::KeepNewer,
+            crate::ConflictPolicy::OverwriteOlder => ConflictPolicyPayload::OverwriteOlder,
+            crate::ConflictPolicy::OverwriteIfSizeDiffers => {
+                ConflictPolicyPayload::OverwriteIfSizeDiffers
+            }
         },
         created_at: operation.created_at,
         started_at: operation.started_at,

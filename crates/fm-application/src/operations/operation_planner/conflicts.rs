@@ -26,7 +26,40 @@ pub(crate) fn effective_resolution(
         fm_operations::ConflictPolicy::Skip => Some(ConflictResolution::Skip),
         fm_operations::ConflictPolicy::Overwrite => Some(ConflictResolution::Overwrite),
         fm_operations::ConflictPolicy::RenameNew => Some(ConflictResolution::RenameNew),
-        fm_operations::ConflictPolicy::KeepNewer => None,
+        fm_operations::ConflictPolicy::KeepNewer
+        | fm_operations::ConflictPolicy::OverwriteOlder
+        | fm_operations::ConflictPolicy::OverwriteIfSizeDiffers => None,
+    })
+}
+
+/// Modification times within this many seconds are the same time (filesystem granularity).
+const SAME_TIME_SECONDS: i64 = 2;
+
+/// The answer a comparing policy gives for a conflict between two files (task 0510): replace when
+/// the destination is older than the source (`OverwriteOlder`) or has another size
+/// (`OverwriteIfSizeDiffers`), skip otherwise. `None` when the policy does not compare, or the
+/// facts it needs are unknown (so the person is asked). An answer the person already gave wins.
+pub(crate) fn resolution_by_comparison(
+    policy: fm_operations::ConflictPolicy,
+    given: Option<ConflictResolution>,
+    source: &fm_domain::EntrySummary,
+    destination: &fm_domain::EntrySummary,
+) -> Option<ConflictResolution> {
+    if given.is_some() || source.kind != fm_domain::EntryKind::File {
+        return given;
+    }
+    let replace = match policy {
+        fm_operations::ConflictPolicy::OverwriteOlder => {
+            let (source_time, destination_time) = (source.modified_at?, destination.modified_at?);
+            (source_time - destination_time).num_seconds() >= SAME_TIME_SECONDS
+        }
+        fm_operations::ConflictPolicy::OverwriteIfSizeDiffers => source.size? != destination.size?,
+        _ => return None,
+    };
+    Some(if replace {
+        ConflictResolution::Overwrite
+    } else {
+        ConflictResolution::Skip
     })
 }
 
