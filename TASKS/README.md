@@ -785,6 +785,116 @@ these tasks repeats this in its own **Model guidance** section.
 | 0535 | stronger model + human review | implements Cryptomator crypto; must match the spec byte for byte and needs a recorded security review. |
 | 0539 | stronger model + human review | opens a listener on the local network; token scoping and path restriction are security-critical. |
 
+## Implementation order for 0463–0542
+
+Work in waves. Within a wave, follow the numbered order; tasks in different **tracks** can run in
+parallel (the agent and semantic tracks touch different crates from the file-manager waves). Never
+start a task before everything in its `Depends on` line is `done`; the order below already respects
+those lines and the ordering notes inside the tasks' Steps. Tasks marked † need a stronger model or
+human review (see Model guidance above).
+
+**Open prerequisites from earlier tasks:** 0411 (needed by 0469, 0474), 0167 (by 0533), 0453 (by
+0539), and the in-progress 0062 (by 0528) and 0066 (by 0530).
+
+### Wave 1 — Data safety and security (first, in this order)
+1. 0491† Move fallback must not delete uncopied sources — possible data loss.
+2. 0521† Server session tokens — fm-server's only credential.
+3. 0522† Persistent credentials on Linux and fm-server — saved passwords are lost today.
+4. 0527† Browser-host upload/download — uses 0521's scoped tokens; essential for server mode.
+5. 0496 Linux platform adapter — Linux has no trash, so every delete is permanent.
+
+### Wave 2 — Core file operations, performance and correctness
+1. 0488 One command table for HTTP and Tauri (enabler: later waves add many endpoints).
+2. 0492 Local copy progress, pause and cancel.
+3. 0493 Overlapped streaming transfers.
+4. 0504† SFTP throughput (needs 0493).
+5. 0495 Cheaper verification and native hashes (needs 0493).
+6. 0494 Keep modification times across providers.
+7. 0500 Thumbnail cache by identity.
+8. 0524† Batch rename chains, swaps and rollback.
+9. 0514 Folder compare: Unicode, case, DST, moves (needs 0495).
+10. 0523 Search ignore rules and parallel walk.
+11. 0503 Text encodings beyond UTF-8.
+12. 0529 Locale-aware sorting and formatting.
+13. 0510 More conflict choices.
+
+### Track A — Agent harness (parallel with waves 2–7)
+1. 0473† One TurnHost for all hosts (do first; 0463 notes this).
+2. 0463† Typed model replies.
+3. 0464 Retries and stream recovery.
+4. 0465 Cache-stable prompt prefix.
+5. 0467 In-turn compaction (needs 0465).
+6. 0468 Early tool dispatch (needs 0463).
+7. 0471 Structural "keep going" signal (needs 0463).
+8. 0476† OS sandbox for commands.
+9. 0470 MCP tool search and version negotiation.
+10. 0472 Missing tools: patch, ask the person, web search, image results.
+11. 0466 Anthropic, Responses and Gemini protocols (needs 0463).
+12. 0474 Cross-harness benchmark (needs 0411).
+13. 0469 Programmatic tool calling (needs 0411, 0476; ship only if 0474/0411 show a gain).
+14. 0475 Public API hygiene.
+15. 0542 Release as standalone crates (last; needs the tasks listed in its Depends on).
+
+### Track B — JSONL and SKOS analysis (parallel with waves 2–7)
+1. 0487 Split the largest modules, starting with `fm-semantic-worker` (enabler: fewer conflicts for
+   the tasks below; the other files can follow later).
+2. 0489 Typed theme IPC with streamed responses (removes the 1 MiB limits that 0478, 0481 and 0483
+   run into).
+3. 0477 Typed record facets.
+4. 0478 Better concept matching.
+5. 0480 Analyst feedback and precision.
+6. 0479 Stance verification (needs 0478).
+7. 0485 Background, incremental labelling.
+8. 0482 Message-level results with explanations (needs 0478).
+9. 0481 Timeline, sources, reach, co-occurrence (needs 0477).
+10. 0484 Case file and reproducible export (needs 0477, 0480).
+11. 0483 Standard SKOS import and larger vocabularies.
+12. 0486 Discovered themes suggest concepts.
+
+### Wave 3 — Remote providers and archives
+1. 0505 SSH keyboard-interactive, jump hosts, config import, certificates.
+2. 0506† Server-side operations over SSH (needs 0504).
+3. 0507 OneDrive server copy, shared files, links, versions.
+4. 0508 FTP MLSD and WebDAV chunked uploads (needs 0494).
+5. 0497 More archive formats; fixes single-file `.bz2`/`.xz`.
+6. 0499 Remote archives without downloading (needs 0493).
+7. 0498 Archive creation: encryption, split, progress.
+8. 0516 Disk usage for remote locations and history (after 0506 for SFTP `du`).
+9. 0534 Previous versions and snapshots.
+10. 0541 Network discovery.
+11. 0509 Google Drive and Dropbox (needs 0507).
+
+### Wave 4 — Viewing, editing, compare and UI
+1. 0511 Themes: palettes, live updates, custom themes.
+2. 0515 Terminal behaviour (needs 0511).
+3. 0512 Editor essentials.
+4. 0513 File compare merge and large files (needs 0511).
+5. 0501 More thumbnail formats (needs 0500).
+6. 0502 Viewer renditions for HEIC/TIFF/RAW (needs 0501).
+7. 0519 Video remux and subtitles.
+8. 0518 Photo culling.
+9. 0530 Accessibility announcements and alternatives (needs 0066).
+10. 0517 Directory tree scale and live updates.
+11. 0526 Git actions on files (needs 0513).
+12. 0528 Drag-and-drop polish (needs 0062).
+13. 0531 Notes backlinks and capture (needs 0512).
+14. 0520 More preview types.
+15. 0532 GIS formats and place search.
+
+### Wave 5 — New features
+1. 0540 Shell integration (needs 0496).
+2. 0536 Image batch tools.
+3. 0537 PDF tools.
+4. 0533 Automation rules (needs 0167).
+5. 0539† Quick sharing (needs 0453, 0521).
+6. 0535† Encrypted vaults (needs 0522).
+7. 0538 Audio tags.
+8. 0525 Settings export, backups, portable mode.
+
+### Anytime
+- 0490 Lazy locale bundles: small and independent.
+- 0487 for the remaining large files: split a file just before a task changes it heavily.
+
 ## 2026-12 Review: agent harness, JSONL/SKOS analysis, architecture
 
 From the 2026-12-19 review; the harness comparison with MiniMax Code and gptme is in
