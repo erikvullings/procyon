@@ -101,3 +101,20 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
     abandoned ones. Uploads are not bound to the creating session (UUIDv4 only).
   - ZIP assembly lives in the route module; should move into an `fm-application` service.
   - Two servers sharing a settings directory wipe each other's staging at startup.
+- 2026-12-20 claude: **UI added** (browser-server runtime only; `RuntimeCapabilities.runtime ===
+  'browserServer'` → `capabilities.browserTransferSupported`):
+  - Core actions `core.uploadFiles`, `core.uploadFolder` (palette / location actions) and
+    `core.downloadToComputer` (selection + context menu), hidden on other hosts. Icons and strings
+    in all 8 locales (`browserTransfer.*`, `action.*`).
+  - `features/transfer/browser-transfer-controller.ts`: drop/picker → chunked uploads with folder
+    structure (`webkitGetAsEntry`, folders created first via `createDirectory` with skip policy so
+    existing folders merge), stop at first failure; download = one file direct, otherwise ZIP;
+    `window.confirm` above 1 GB of known file sizes (folder sizes are not counted).
+  - OS-file drags are accepted on pane rows/empty space (folder row = target) and tabs when the
+    destination is writable. `onDrop`/`onTabDrop` types widened to `DropEventState`.
+  - Tests: controller (upload, failure, progress, download, 1 GB confirm, entry walking),
+    availability gating. **Not run in a real browser** (no manual drag/picker test yet).
+  - **Still not done:** drop on the directory *tree*; byte progress is a status-bar line, not an
+    operation-centre entry (the delivering move does appear there); confirmation uses
+    `window.confirm`, not an app dialog; 1 GB check ignores folder contents; no visible "Upload…"
+    button (palette only for upload).

@@ -129,7 +129,7 @@ export interface DirectoryGridAttrs {
   readonly onContextMenu?: (index: number | undefined, x: number, y: number) => void;
   readonly onDragStart?: (index: number, event: DragEvent) => void;
   readonly onDragOver?: (index: number | undefined, event: DropEventState) => boolean;
-  readonly onDrop?: (index: number | undefined, event: DropModifiers) => void;
+  readonly onDrop?: (index: number | undefined, event: DropEventState) => void;
   readonly onPointerDragStart?: (index: number, event: DropModifiers) => void;
   readonly onPointerDragOut?: (index: number) => void | Promise<void>;
   readonly onPointerDragCancel?: () => void;

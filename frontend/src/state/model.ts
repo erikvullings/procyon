@@ -187,6 +187,8 @@ export interface CapabilitiesState {
   readonly openTerminalSupported: boolean;
   readonly platformContextMenuSupported: boolean;
   readonly nativeDragOutSupported: boolean;
+  /** The runtime is the browser server: upload and download replace native drag (task 0527). */
+  readonly browserTransferSupported: boolean;
 }
 
 /**
@@ -427,6 +429,7 @@ export function createInitialAppState(kind: RuntimeKind): AppState {
       openTerminalSupported: false,
       platformContextMenuSupported: false,
       nativeDragOutSupported: false,
+      browserTransferSupported: false,
     },
     player: createInitialPlayerState(),
   };

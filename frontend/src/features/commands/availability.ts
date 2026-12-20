@@ -32,6 +32,8 @@ export interface CommandAvailabilityContext {
   readonly locationWritable: boolean;
   readonly clipboardHasEntries: boolean;
   readonly openTerminalSupported: boolean;
+  /** Browser-server host: files move between the person's computer and the server (task 0527). */
+  readonly browserTransferSupported?: boolean;
   /**
    * Whether the current location's provider advertises the `CHECKSUM`
    * capability (spec §6, task 0077). Defaults to `true` so existing callers
@@ -62,6 +64,14 @@ const LOCATION_ACTION_IDS = new Set([
   'core.refresh',
   'core.openTerminal',
   'core.openTerminalWith',
+  'core.uploadFiles',
+  'core.uploadFolder',
+]);
+
+const BROWSER_TRANSFER_ACTION_IDS = new Set([
+  'core.uploadFiles',
+  'core.uploadFolder',
+  'core.downloadToComputer',
 ]);
 
 const SELECTION_ACTION_IDS = new Set([
@@ -75,6 +85,7 @@ const SELECTION_ACTION_IDS = new Set([
   'core.downloadNow',
   'core.freeLocalSpace',
   'core.keepDownloaded',
+  'core.downloadToComputer',
   'core.copy',
   'core.move',
   'core.rename',
@@ -130,6 +141,7 @@ const CONTEXT_MENU_SELECTION_GROUPS: readonly (readonly string[])[] = [
     'core.downloadNow',
     'core.freeLocalSpace',
     'core.keepDownloaded',
+    'core.downloadToComputer',
   ],
   ['core.createDirectory', 'core.newFromTemplate'],
   ['client.play', 'client.playNext', 'client.addToQueue', SAVE_PLAYLIST_ACTION_ID],
@@ -283,6 +295,10 @@ export function evaluateActionAvailability(
       archiveRootForEntry(soleSelectedEntry) === undefined)
   ) {
     return notForThisSelection(action, t('availability', 'selectArchive'));
+  }
+  if (BROWSER_TRANSFER_ACTION_IDS.has(action.id) && context.browserTransferSupported !== true) {
+    // Desktop hosts drag files in and out natively; the actions only exist for a browser.
+    return notForThisSelection(action, t('availability', 'browserOnly'));
   }
   if (
     (action.id === 'core.openTerminal' || action.id === 'core.openTerminalWith') &&

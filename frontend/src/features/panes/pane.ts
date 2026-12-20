@@ -303,7 +303,7 @@ export interface PaneAttrs {
     targetIndex: number,
   ) => void;
   readonly onTabDragOver?: ((tabId: TabId, event: DropEventState) => boolean) | undefined;
-  readonly onTabDrop?: ((tabId: TabId, event: DropModifiers) => void) | undefined;
+  readonly onTabDrop?: ((tabId: TabId, event: DropEventState) => void) | undefined;
   // Sub-objects (5)
   readonly favourites: FavouritesAttrs;
   readonly tableConfig: TableConfigAttrs;
@@ -347,7 +347,7 @@ export interface PaneAttrs {
   // Drag/drop into the directory table (3)
   readonly onDragStart?: (entries: readonly EntrySummary[], event: DragEvent) => void;
   readonly onDragOver?: (entry: EntrySummary | undefined, event: DropEventState) => boolean;
-  readonly onDrop?: (entry: EntrySummary | undefined, event: DropModifiers) => void;
+  readonly onDrop?: (entry: EntrySummary | undefined, event: DropEventState) => void;
   readonly onPointerDragStart?: (entries: readonly EntrySummary[], event: DropModifiers) => void;
   readonly onPointerDragOut?: (entries: readonly EntrySummary[]) => void | Promise<void>;
   readonly onPointerDragCancel?: () => void;
@@ -2617,7 +2617,7 @@ export const Pane: FactoryComponent<PaneAttrs> = () => {
               onDragOver: (index: number | undefined, event: DropEventState) =>
                 attrs.onDragOver?.(index === undefined ? undefined : attrs.entries[index], event) ??
                 false,
-              onDrop: (index: number | undefined, event: DropModifiers) =>
+              onDrop: (index: number | undefined, event: DropEventState) =>
                 attrs.onDrop?.(index === undefined ? undefined : attrs.entries[index], event),
               ...(attrs.cursorIndex === undefined ? {} : { cursorIndex: attrs.cursorIndex }),
               ...(attrs.contextTargetEntryId === undefined

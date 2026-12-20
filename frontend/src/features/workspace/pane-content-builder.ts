@@ -90,6 +90,7 @@ import { FileViewer } from '../preview/file-viewer';
 import { fileViewerAttrs } from '../preview/file-viewer-attrs';
 import type { FileViewerController, FileViewerState } from '../preview/file-viewer-controller';
 import { type GalleryPosition, galleryWindow } from '../preview/gallery';
+import type { BrowserTransferController } from '../transfer/browser-transfer-controller';
 
 /** Thumbnails shown either side of the current lightbox item. */
 const STRIP_RADIUS = 8;
@@ -241,6 +242,8 @@ export interface PaneContentState {
 
 export interface PaneContentContext {
   state(): PaneContentState;
+  /** Browser-host uploads: present only when the runtime is the browser server (task 0527). */
+  browserTransfer?: BrowserTransferController | undefined;
   /** Saves a change to the lightbox preferences, which apply to every folder. */
   updateLightboxSettings(update: (lightbox: LightboxSettings) => LightboxSettings): void;
 
@@ -472,6 +475,9 @@ export function createPaneContentBuilder(
     const pluginPanel = context.state().pluginByPane.get(paneId);
     const directories = context.state().directories;
     const selections = context.state().selections;
+    /** A drag of files from the person's computer, accepted only on a browser host. */
+    const acceptsOsFiles = (event: { readonly dataTransfer?: DataTransfer | null }): boolean =>
+      context.browserTransfer?.hasOsFiles(event.dataTransfer) === true;
     const directory: PaneDirectoryView = (key === undefined ? undefined : directories.get(key)) ?? {
       state: { type: 'idle' } as const,
       entries: [],
@@ -1283,6 +1289,14 @@ export function createPaneContentBuilder(
           }
         : {}),
       onDragOver: (entry, event) => {
+        if (acceptsOsFiles(event)) {
+          const folder = tab === undefined ? undefined : resolveDropTarget(tab.location, entry);
+          if (folder === undefined || !dropTargetWritable(directory.writable === true, entry)) {
+            return false;
+          }
+          if (event.dataTransfer != null) event.dataTransfer.dropEffect = 'copy';
+          return true;
+        }
         const target = tab === undefined ? undefined : resolveDropTarget(tab.location, entry);
         const validation = validateDropTarget(
           context.state().draggedLocations,
@@ -1298,6 +1312,12 @@ export function createPaneContentBuilder(
       onDrop: (entry, event) => {
         if (tab === undefined) return;
         const target = resolveDropTarget(tab.location, entry);
+        if (acceptsOsFiles(event) && event.dataTransfer != null) {
+          if (dropTargetWritable(directory.writable === true, entry)) {
+            void context.browserTransfer?.uploadDrop(event.dataTransfer, target);
+          }
+          return;
+        }
         const validation = validateDropTarget(
           context.state().draggedLocations,
           target,
@@ -1317,6 +1337,11 @@ export function createPaneContentBuilder(
       onTabDragOver: (targetTabId, event) => {
         const targetTab = pane?.tabsById[targetTabId];
         const targetDirectory = directories.get(context.tabKey(paneId, targetTabId));
+        if (acceptsOsFiles(event)) {
+          if (targetTab === undefined || targetDirectory?.writable !== true) return false;
+          if (event.dataTransfer != null) event.dataTransfer.dropEffect = 'copy';
+          return true;
+        }
         const validation = validateDropTarget(
           context.state().draggedLocations,
           targetTab?.location,
@@ -1330,6 +1355,12 @@ export function createPaneContentBuilder(
       onTabDrop: (targetTabId, event) => {
         const targetTab = pane?.tabsById[targetTabId];
         const targetDirectory = directories.get(context.tabKey(paneId, targetTabId));
+        if (acceptsOsFiles(event) && event.dataTransfer != null) {
+          if (targetTab !== undefined && targetDirectory?.writable === true) {
+            void context.browserTransfer?.uploadDrop(event.dataTransfer, targetTab.location);
+          }
+          return;
+        }
         const validation = validateDropTarget(
           context.state().draggedLocations,
           targetTab?.location,

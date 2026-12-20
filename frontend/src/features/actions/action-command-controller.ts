@@ -70,6 +70,7 @@ export interface ActionCommandControllerState {
   ) => readonly EntrySummary[];
   readonly clipboard: ClipboardState;
   readonly openTerminalSupported: boolean;
+  readonly browserTransferSupported: boolean;
 }
 
 export interface ActionCommandControllerContext {
@@ -155,6 +156,15 @@ export interface ActionCommandControllerContext {
   /** Scans `entry`'s well-known related-file locations and opens the review checklist before
    * anything is deleted (task 0148's macOS application uninstaller). */
   uninstallApplication(paneId: PaneId, entry: EntrySummary): void;
+  /**
+   * Browser-host upload and download (task 0527). Returns whether `actionId` is one of them, so
+   * the dispatcher knows the action was handled.
+   */
+  runBrowserTransfer?(
+    actionId: string,
+    directory: Location | undefined,
+    entries: readonly EntrySummary[],
+  ): boolean;
   /** Sums a folder's size recursively and shows it in the folder's Size cell. */
   calculateFolderSize(paneId: PaneId, entry: EntrySummary): void;
   /** Opens the entry in the gallery lightbox (Shift+F3). */
@@ -295,6 +305,7 @@ export function createActionCommandController(
       locationWritable: directory?.writable === true,
       clipboardHasEntries: context.state().clipboard.locations.length > 0,
       openTerminalSupported: context.state().openTerminalSupported,
+      browserTransferSupported: context.state().browserTransferSupported,
     };
   }
 
@@ -631,6 +642,9 @@ export function createActionCommandController(
       context.openColorTagsDialog(selectedEntries);
       return;
     }
+    if (context.runBrowserTransfer?.(action.id, directory?.location, selectedEntries) === true) {
+      return;
+    }
     if (action.id === 'core.downloadNow') {
       runDownloadNow(paneId, selectedEntries);
       return;
@@ -802,6 +816,9 @@ export function createActionCommandController(
     }
     if (action.id === 'core.editColorTags') {
       context.openColorTagsDialog(menu.entries);
+      return;
+    }
+    if (context.runBrowserTransfer?.(action.id, directory.location, menu.entries) === true) {
       return;
     }
     if (action.id === 'core.downloadNow') {

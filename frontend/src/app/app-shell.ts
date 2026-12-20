@@ -225,6 +225,7 @@ import { createActionsWiring } from './actions-wiring';
 import { createAssistantWiring } from './assistant-wiring';
 import { createBackendEventContext } from './backend-event-context';
 import { createBasketWiring } from './basket-wiring';
+import { createBrowserTransferWiring } from './browser-transfer-wiring';
 import { capabilities, setCapability } from './capabilities';
 import { createChatWiring } from './chat-wiring';
 import { buildControllers } from './controller-registry';
@@ -398,6 +399,14 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
   let treeWiring: ReturnType<typeof createTreeWiring>;
   let settingsWiring: ReturnType<typeof createSettingsWiring>;
   let miscWiring: ReturnType<typeof createMiscWiring>;
+  const browserTransferWiring = createBrowserTransferWiring({
+    client: () => shellState.client,
+    setStatus: (message) => {
+      setRequest(shellState, 'clipboardMessage', message);
+      m.redraw();
+    },
+    toast: (message) => toast({ html: message }),
+  });
   /** A tab's entries in pane order: the folder's sort and the quick filter applied. */
   function visibleEntriesOf(paneId: PaneId, tab: TabProjection): readonly EntrySummary[] {
     const key = tabKey(paneId, tab.id);
@@ -1363,6 +1372,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     setOpenTerminalSupported: (v) => {
       setCapability(shellState, 'openTerminalSupported', v);
     },
+    setBrowserTransferSupported: (v) => {
+      setCapability(shellState, 'browserTransferSupported', v);
+    },
     setPlatformContextMenuSupported: (v) => {
       setCapability(shellState, 'platformContextMenuSupported', v);
     },
@@ -1996,6 +2008,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       getSelectedEntries: getSelectedEntriesOrCursor,
       clipboard: miscWiring.clipboard(),
       openTerminalSupported: capabilities(shellState).openTerminalSupported,
+      browserTransferSupported: capabilities(shellState).browserTransferSupported,
     }),
     setCommandPaletteOpen: (open) => {
       setOverlay(shellState, 'commandPalette', open);
@@ -2021,6 +2034,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     openColorTagsDialog: (entries) => void colorTagsWiring.open(entries),
     openSpotlightCommentDialog: (request) => shellState.dialogs.openSpotlightCommentDialog(request),
     openDownloadConfirmDialog: (request) => shellState.dialogs.openDownloadConfirmDialog(request),
+    runBrowserTransfer: browserTransferWiring.runAction,
     openTerminalPickerDialog: (request) => shellState.dialogs.openTerminalPickerDialog(request),
     setArchiveCreateRequest: (request) => shellState.dialogs.openArchiveCreate(request),
     calculateChecksums: () => {
@@ -2128,6 +2142,9 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     getRenameRequest: (paneId) => shellState.renameRequests.get(paneId),
     getLocationEditRequest: (paneId) => shellState.locationEditRequests.get(paneId),
     clipboard: miscWiring.clipboard,
+    browserTransfer: capabilities(shellState).browserTransferSupported
+      ? browserTransferWiring.controller
+      : undefined,
     onSelectionAction: (key) => shellState.pendingCursorRestorations.delete(key),
     getEditorLinkHandlers: previewWiring.editorLinkHandlers,
     getImageMapPane: imageMapWiring.imageMapPane,

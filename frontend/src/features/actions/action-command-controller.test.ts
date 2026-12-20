@@ -86,6 +86,7 @@ function fakeContext(overrides: ContextOverrides = {}): ActionCommandControllerC
     getSelectedEntries: () => [],
     clipboard: { locations: [] },
     openTerminalSupported: false,
+    browserTransferSupported: false,
   };
   return {
     setCommandPaletteOpen: () => {},

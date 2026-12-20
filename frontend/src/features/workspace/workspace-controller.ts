@@ -57,6 +57,7 @@ export interface WorkspaceControllerContext {
   subscribeNativeFileDrops(callback: (drop: NativeFileDrop) => void): Promise<() => void>;
   setNativeDragSourceInternal(v: boolean): void;
   setOpenTerminalSupported(v: boolean): void;
+  setBrowserTransferSupported(v: boolean): void;
   setPlatformContextMenuSupported(v: boolean): void;
   setNativeIconLoader(loader?: NativeIconLoader): void;
   setThumbnailLoader(loader?: ThumbnailLoader): void;
@@ -266,6 +267,7 @@ export function createWorkspaceController(
         context.setUnsubscribeNativeFileDrops(unsub);
       }
       context.setOpenTerminalSupported(capabilities.openTerminal);
+      context.setBrowserTransferSupported(capabilities.runtime === 'browserServer');
       context.setPlatformContextMenuSupported(capabilities.platformContextMenu);
       context.setNativeIconLoader(
         capabilities.nativeFileIcons ? new NativeIconLoader(client) : undefined,

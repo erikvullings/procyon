@@ -340,6 +340,39 @@ describe('command availability', () => {
     ).toEqual(['core.pack', 'core.moveToArchive']);
   });
 
+  it('offers upload and download to this computer only on a browser host (task 0527)', () => {
+    const actions = [
+      action('core.uploadFiles'),
+      action('core.uploadFolder'),
+      action('core.downloadToComputer', { requiresSelection: true }),
+    ];
+    const selected = { selectedEntries: [entry('file')] };
+
+    expect(availableActions(actions, context(selected)).map((item) => item.available)).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(
+      availableActions(actions, context({ ...selected, browserTransferSupported: true })).map(
+        (item) => [item.action.id, item.available],
+      ),
+    ).toEqual([
+      ['core.uploadFiles', true],
+      ['core.uploadFolder', true],
+      ['core.downloadToComputer', true],
+    ]);
+    // The menu for a selection offers the download, and leaves it out on other hosts.
+    expect(
+      menuActionsForContext(actions, context({ ...selected, browserTransferSupported: true })).map(
+        (item) => item.action.id,
+      ),
+    ).toContain('core.downloadToComputer');
+    expect(
+      menuActionsForContext(actions, context(selected)).filter((item) => !item.hidden),
+    ).toEqual([]);
+  });
+
   it('offers core.downloadNow only for selections that report cloud availability (task 0164)', () => {
     const download = action('core.downloadNow', { requiresSelection: true });
     const placeholder: EntrySummary = { ...entry('file'), availability: 'onlineOnly' };

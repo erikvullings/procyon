@@ -10,7 +10,7 @@ import {
 import { actionTooltip, labelWithActionShortcut, tooltip } from '../../components/tooltip';
 import { t } from '../../i18n';
 import type { PaneId, TabId } from '../../models';
-import type { DropEventState, DropModifiers } from '../drag-drop/drag-drop';
+import type { DropEventState } from '../drag-drop/drag-drop';
 import { registerPointerFileDropTarget } from '../drag-drop/pointer-file-drag';
 
 interface ActiveTabDrag {
@@ -192,7 +192,7 @@ export interface TabStripAttrs {
     targetIndex: number,
   ) => void;
   readonly onTabDragOver?: ((tabId: TabId, event: DropEventState) => boolean) | undefined;
-  readonly onTabDrop?: ((tabId: TabId, event: DropModifiers) => void) | undefined;
+  readonly onTabDrop?: ((tabId: TabId, event: DropEventState) => void) | undefined;
   /** Whether the favourites menu is currently open (controls aria-expanded). */
   readonly favouritesOpen: boolean;
   readonly onToggleFavourites: () => void;

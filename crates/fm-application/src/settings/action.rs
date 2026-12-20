@@ -553,6 +553,30 @@ fn core_actions(capabilities: PlatformCapabilities) -> Vec<ActionDescriptor> {
             Vec::new(),
             ActionContextRequirements::selection(),
         ),
+        // Browser-host transfer between the person's computer and the server (task 0527). The
+        // frontend offers them only when the runtime is the browser server; the desktop host
+        // drags files in and out natively.
+        core_action(
+            "core.uploadFiles",
+            "Upload Files…",
+            "fileOperations",
+            Vec::new(),
+            ActionContextRequirements::none(),
+        ),
+        core_action(
+            "core.uploadFolder",
+            "Upload Folder…",
+            "fileOperations",
+            Vec::new(),
+            ActionContextRequirements::none(),
+        ),
+        core_action(
+            "core.downloadToComputer",
+            "Download to This Computer",
+            "fileOperations",
+            Vec::new(),
+            ActionContextRequirements::selection(),
+        ),
         // Keeps an iCloud file on this device's disk copy as well as in iCloud by removing the local
         // copy only (task 0164, phase 3). The frontend offers it for iCloud files with a local copy.
         core_action(
