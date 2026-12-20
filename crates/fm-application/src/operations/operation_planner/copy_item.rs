@@ -38,6 +38,45 @@ impl CopyExecutor {
             .await
     }
 
+    /// The provider-native copy of one file, with its bytes reported and its pause followed while
+    /// it runs (task 0492): the copy runs on a blocking thread, so this polls its shared control
+    /// a few times a second to forward progress and the operation's pause state.
+    async fn server_side_copy_with_progress(
+        &self,
+        item: &PlanItem,
+        temporary: &Location,
+        progress: &dyn OperationProgressReporter,
+        pause: &PauseToken,
+        cancellation: &CancellationToken,
+    ) -> Result<bool, ExecutionError> {
+        let control = std::sync::Arc::new(fm_vfs::CopyControl::default());
+        let copy = self.source_provider.server_side_copy_controlled(
+            &item.entry,
+            temporary,
+            cancellation.clone(),
+            control.clone(),
+        );
+        tokio::pin!(copy);
+        let mut tick = tokio::time::interval(std::time::Duration::from_millis(100));
+        let result = loop {
+            tokio::select! {
+                result = &mut copy => break result,
+                _ = tick.tick() => {
+                    control.set_paused(pause.is_paused());
+                    let new_bytes = control.take_new_bytes();
+                    if new_bytes > 0 {
+                        progress.report_bytes(new_bytes);
+                    }
+                }
+            }
+        };
+        let remaining = control.take_new_bytes();
+        if remaining > 0 {
+            progress.report_bytes(remaining);
+        }
+        Ok(result?)
+    }
+
     /// Runs one plan item (the body of [`fm_operations::OperationExecutor::execute`]).
     pub(super) async fn execute_item(
         &self,
@@ -509,8 +548,7 @@ impl CopyExecutor {
         // capabilities and endpoints; execution never re-derives it.
         let cloned = self.transfer.strategy == TransferStrategy::ServerSideCopy
             && self
-                .source_provider
-                .server_side_copy(&item.entry, &temporary, cancellation.clone())
+                .server_side_copy_with_progress(item, &temporary, progress, pause, cancellation)
                 .await?;
         pause.checkpoint().await;
         let staged = if !cloned

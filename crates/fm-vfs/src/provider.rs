@@ -389,6 +389,20 @@ pub trait FileSystemProvider: Send + Sync {
         Ok(false)
     }
 
+    /// [`Self::server_side_copy`] that reports bytes and honours pause through `control` while it
+    /// runs (task 0492). Providers whose native copy can show progress override this; the default
+    /// has none and simply delegates.
+    async fn server_side_copy_controlled(
+        &self,
+        source: &EntryRef,
+        temporary: &Location,
+        cancellation: CancellationToken,
+        control: std::sync::Arc<crate::CopyControl>,
+    ) -> Result<bool, VfsError> {
+        let _ = control;
+        self.server_side_copy(source, temporary, cancellation).await
+    }
+
     /// Atomically publishes a completed temporary copy and applies supported source metadata.
     async fn commit_copy(
         &self,

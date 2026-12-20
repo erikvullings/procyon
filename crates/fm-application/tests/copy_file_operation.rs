@@ -482,3 +482,75 @@ async fn verified_copy_reports_how_many_files_matched_in_the_operation_history()
     .await;
     assert!(plain.verification.is_none());
 }
+
+/// Task 0492: cancelling a big local copy takes effect inside the file and leaves no partial
+/// destination. On a clone-capable volume (APFS) the copy finishes instantly instead, which is the
+/// other acceptable outcome: a clone is atomic.
+#[tokio::test]
+async fn cancelling_a_large_local_copy_stops_it_inside_the_file_and_leaves_nothing() {
+    let root = tempfile::tempdir().expect("temporary root");
+    let destination = root.path().join("destination");
+    fs::create_dir(&destination).unwrap();
+    let source = root.path().join("large.bin");
+    fs::write(&source, vec![0x5a; 256 * 1024 * 1024]).unwrap();
+    let service = service(&root);
+    let started = service
+        .start_operation(
+            StartOperationRequestDto {
+                operation_type: OperationKindDto::Copy,
+                sources: vec![Location::from_native_path(&source).unwrap().into()],
+                destination: Some(Location::from_native_path(&destination).unwrap().into()),
+                destinations: vec![],
+                conflict_policy: OperationConflictPolicyDto::Ask,
+                name: None,
+                archive_format: None,
+                archive_compression_level: None,
+                create_intermediate_directories: false,
+                initial_content: None,
+                skip_space_check: false,
+                image_metadata_edit: None,
+                photo_write_back: None,
+                attribute_change: None,
+                split_file: None,
+                geo_transform: None,
+                symlink_policy: Default::default(),
+                permanent_delete_confirmed: false,
+                override_read_only: false,
+                link: None,
+                verify_transfer: false,
+            },
+            None,
+        )
+        .expect("accepted");
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let cancelled_at = std::time::Instant::now();
+    let _ = service.cancel_operation(started.id.into());
+
+    let mut last = None;
+    while cancelled_at.elapsed() < Duration::from_secs(5) {
+        let current = service.get_operation(started.id.into()).expect("operation");
+        if matches!(
+            current.state,
+            OperationStateDto::Cancelled | OperationStateDto::Completed
+        ) {
+            last = Some(current);
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let finished = last.expect("the operation ended within 5 s of the cancel");
+
+    if finished.state == OperationStateDto::Cancelled {
+        assert!(
+            cancelled_at.elapsed() < Duration::from_secs(1),
+            "cancel took {:?}",
+            cancelled_at.elapsed()
+        );
+    }
+    // Whatever the outcome, only the finished file may exist: never a partial or a temporary.
+    for entry in fs::read_dir(&destination).unwrap() {
+        let entry = entry.unwrap();
+        assert_eq!(entry.file_name(), "large.bin", "stray file {entry:?}");
+        assert_eq!(entry.metadata().unwrap().len(), 256 * 1024 * 1024);
+    }
+}

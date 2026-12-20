@@ -25,6 +25,13 @@ impl PauseToken {
         self.state.resumed.notify_waiters();
     }
 
+    /// Whether work is paused right now, for code that cannot await [`Self::checkpoint`] (a
+    /// native copy on a blocking thread).
+    #[must_use]
+    pub fn is_paused(&self) -> bool {
+        self.state.paused.load(Ordering::Acquire)
+    }
+
     /// Waits while work is paused and returns immediately while it is running.
     pub async fn checkpoint(&self) {
         loop {

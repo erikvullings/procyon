@@ -11,6 +11,7 @@ mod attributes;
 mod availability;
 #[cfg(target_os = "macos")]
 pub mod bulk_listing;
+mod fast_copy;
 #[cfg(any(target_os = "linux", target_vendor = "apple", windows))]
 mod filing;
 #[cfg(windows)]
@@ -586,6 +587,22 @@ impl FileSystemProvider for LocalFileSystemProvider {
         temporary: &Location,
         cancellation: CancellationToken,
     ) -> Result<bool, VfsError> {
+        self.server_side_copy_controlled(
+            source,
+            temporary,
+            cancellation,
+            std::sync::Arc::new(fm_vfs::CopyControl::default()),
+        )
+        .await
+    }
+
+    async fn server_side_copy_controlled(
+        &self,
+        source: &EntryRef,
+        temporary: &Location,
+        cancellation: CancellationToken,
+        control: std::sync::Arc<fm_vfs::CopyControl>,
+    ) -> Result<bool, VfsError> {
         if cancellation.is_cancelled() {
             return Err(VfsError::Cancelled);
         }
@@ -596,43 +613,30 @@ impl FileSystemProvider for LocalFileSystemProvider {
         let temporary_path = temporary
             .to_native_path()
             .map_err(|_| invalid_location(temporary))?;
-        let source_metadata = tokio::fs::metadata(&source_path)
-            .await
-            .map_err(|error| map_io_error(error, &source.location.uri))?;
-        if source_metadata.permissions().readonly() {
-            return Ok(false);
-        }
         // Files pasted from a remote-desktop client appear before their content has arrived.
         #[cfg(target_os = "macos")]
         if settle::needs_settling(&source_path) {
             settle::wait_until_quiet(&source_path, settle::QUIET_PERIOD, &cancellation).await?;
         }
-        #[cfg(target_os = "macos")]
-        if source_metadata.len() >= 1024 * 1024 {
-            let clone_source = source_path.clone();
-            let clone_temporary = temporary_path.clone();
-            let result = tokio::task::spawn_blocking(move || {
-                std::process::Command::new("cp")
-                    .arg("-c")
-                    .arg(clone_source)
-                    .arg(&clone_temporary)
-                    .status()
-                    .map(|status| (status.success(), clone_temporary))
-            })
-            .await
-            .map_err(|error| VfsError::Io {
-                message: error.to_string(),
-            })?
-            .map_err(|error| map_io_error(error, &temporary.uri))?;
-            if !result.0 {
-                let _ = tokio::fs::remove_file(result.1).await;
+        let temporary_uri = temporary.uri.clone();
+        let source_uri = source.location.uri.clone();
+        let token = cancellation.clone();
+        tokio::task::spawn_blocking(move || {
+            fast_copy::copy_file(&source_path, &temporary_path, &control, &token, true)
+        })
+        .await
+        .map_err(|error| VfsError::Io {
+            message: error.to_string(),
+        })?
+        .map_err(|error| {
+            if error.kind() == io::ErrorKind::Interrupted {
+                VfsError::Cancelled
+            } else if error.kind() == io::ErrorKind::NotFound {
+                map_io_error(error, &source_uri)
             } else {
-                return Ok(true);
+                map_io_error(error, &temporary_uri)
             }
-        }
-        tokio::fs::copy(source_path, temporary_path)
-            .await
-            .map_err(|error| map_io_error(error, &temporary.uri))?;
+        })?;
         Ok(true)
     }
 

@@ -1,6 +1,6 @@
 # 0492 Local copies: progress, pause and cancel inside a file
 
-Status: open
+Status: in-progress
 Priority: high
 Subsystem: backend, operations, platform
 Depends on: none
@@ -72,3 +72,21 @@ Pause waits for the whole file. Also:
   on this.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: **partial.** Done:
+  - `fm-vfs::CopyControl` (bytes written + pause flag + blocking wait) and a provider hook
+    `server_side_copy_controlled` (default delegates to `server_side_copy`).
+  - `fm-vfs-local/src/fast_copy.rs`: clone first (macOS `fclonefileat`, Linux `FICLONE`, both
+    through `rustix`, no `unsafe`, no `cp -c` process), else `copy_file_range` in 8 MiB chunks on
+    Linux or a 4 MiB read/write loop elsewhere; pause waits between chunks, cancel stops within a
+    chunk and deletes the partial. The read-only-source fallback to streaming is gone. Tests: byte
+    for byte identical, every byte reported, cancel under 1 s with no destination, pause holds then
+    finishes, clone on Apple (accepts a chunked copy on a non-APFS volume).
+  - `copy_item.rs`: the `ServerSideCopy` branch polls the control every 100 ms to call
+    `report_bytes` and mirror `PauseToken::is_paused()` (new). Integration test: cancelling a
+    256 MiB local copy leaves only a finished file, never a partial or temporary.
+  - **Not done:** Windows `CopyFileExW` with a progress routine (needs `unsafe`-free bindings;
+    Windows uses the chunked loop, so it has progress and cancel but no kernel offload);
+    macOS `fcopyfile`; sparse files (`SEEK_DATA`/`SEEK_HOLE`: a sparse source is written dense);
+    the 0440 benchmark numbers; the APFS clone path runs only on a Mac (`full-ci`).
+    Progress is polled every 100 ms, not pushed per chunk. On APFS a cancel arriving after the
+    instant clone still reports Cancelled although the finished file exists (same as before).

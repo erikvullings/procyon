@@ -9,6 +9,7 @@ mod attributes;
 mod capabilities;
 mod change_tracking;
 mod content;
+mod copy_control;
 mod error;
 mod location_validation;
 mod preview;
@@ -25,6 +26,7 @@ pub use content::{
     ContentMatch, ContentQuery, ContentQueryError, ContentSearchOutcome, looks_like_binary,
     search_content,
 };
+pub use copy_control::CopyControl;
 pub use error::VfsError;
 pub use location_validation::validate_connection_location;
 pub use preview::{DEFAULT_PREVIEW_MAX_BYTES, MAX_PREVIEW_EDGE, PreviewRequest, ProviderPreview};
