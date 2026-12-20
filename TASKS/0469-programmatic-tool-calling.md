@@ -1,6 +1,6 @@
 # 0469 Programmatic tool calling for read-only tools
 
-Status: open
+Status: partial (tool and pack done, off by default; the A/B is not run)
 Priority: low
 Subsystem: backend, agent
 Depends on: 0411, 0476
@@ -56,3 +56,21 @@ with it, so it must earn its place on 0411's A/B.
 - 2026-12-19 claude: drafted from the fm-agent review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-21 claude: `run_code` is `crates/fm-agent/src/run_code.rs` behind the `run-code` feature
+  (`rquickjs` 0.11, already in the workspace through `fm-plugin-runtime`, so no new crate;
+  `fm-application` enables the feature). QuickJS has no file, network or process access; the
+  script's only way out is `tool(name, args)`, which returns the call's text and throws on a
+  refusal. Each call crosses a channel to the async side and is judged like a direct call: the tool
+  must be `ReadOnly` (and not `run_code` itself), its paths go through the host's footprint check,
+  the turn's `Policy` decides (new loop-owned slot `ToolContext.policy`; ask goes to the
+  permission gate). Bounds: 10 s wall (interrupt handler plus the call timeout), 64 MiB, 50 inner
+  calls, 64 KiB result. The pack (`RunCodePack`, `PackPolicy.run_code`) installs last so its
+  registry snapshot holds every earlier read-only tool, MCP ones included. Tests: results, JSON
+  results, catching a failed call, write tools refused, outside-folder and denied paths, call
+  limit, endless loop, syntax error, big result, no `require`/`process`/`fetch`.
+  On in a session with `PROCYON_RUN_CODE=1` (env var like `PROCYON_SEARXNG_URL`; no setting yet).
+  Gaps: inner calls are not child events of the trajectory; the result of a run ends with a line
+  naming them (`[run_code made N calls: ...]`), which the trajectory records as part of the
+  result. The script is synchronous (no promises or `await`). The A/B on one hosted and one local
+  model (step 6, `docs/evaluations/run-code-<date>.md`) is not run: it needs model endpoints and
+  the 0474 runner's measured results. Keep it off by default until it has been.

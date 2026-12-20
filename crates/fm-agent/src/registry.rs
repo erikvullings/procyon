@@ -152,6 +152,12 @@ impl<I> ToolRegistry<I> {
         self.tools.remove(name).is_some()
     }
 
+    /// The tool registered under `name`, hidden or not.
+    #[must_use]
+    pub fn tool(&self, name: &str) -> Option<Arc<dyn AgentTool<I>>> {
+        self.tools.get(name).map(|entry| Arc::clone(&entry.tool))
+    }
+
     /// Whether a tool of that name is registered.
     pub fn contains(&self, name: &str) -> bool {
         self.tools.contains_key(name)

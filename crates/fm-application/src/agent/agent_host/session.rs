@@ -14,9 +14,9 @@ use std::sync::Arc;
 use fm_agent::{
     CheckpointLog, CommandRunner, CompletePack, DisclosedSourcesPack, Disclosure, ExecPack,
     FileChanges, FileChangesPack, FilesPack, ModelProfile, NoteProposal, NotesAccess, NotesPack,
-    PackPolicy, PlanBoard, PlanPack, Policy, SkillIndex, SkillsPack, SourceRegistry, SubAgentsPack,
-    ToolCalling, ToolContext, ToolPack, ToolRegistry, ToolSpec, TurnEnd, TurnEvent, TurnHost,
-    TurnOptions, WebAccess, WebPack, compose_system_prompt, redact_secrets, run_turn,
+    PackPolicy, PlanBoard, PlanPack, Policy, RunCodePack, SkillIndex, SkillsPack, SourceRegistry,
+    SubAgentsPack, ToolCalling, ToolContext, ToolPack, ToolRegistry, ToolSpec, TurnEnd, TurnEvent,
+    TurnHost, TurnOptions, WebAccess, WebPack, compose_system_prompt, redact_secrets, run_turn,
 };
 use fm_vfs::ProviderRegistry;
 use tokio_util::sync::CancellationToken;
@@ -188,6 +188,8 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
         ];
         packs.extend_from_slice(extra);
         packs.push(&sources);
+        // Last: the script may call every read-only tool installed before it.
+        packs.push(&RunCodePack);
         let policy = PackPolicy {
             web: setup.allow_web,
             file_changes: setup.allow_file_changes,
@@ -196,6 +198,8 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             plan_mode: setup.plan_mode,
             // Off until the friction statistics (nudges and what followed) show it helps.
             complete_tool: false,
+            // Off until the A/B of task 0474 shows where it wins; `PROCYON_RUN_CODE=1` turns it on.
+            run_code: run_code_enabled(),
         };
         let (mut registry, installed) = ToolRegistry::from_packs(&packs, &policy);
         // Searching needs a provider; without one the model is not told about the tool.
@@ -491,4 +495,9 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             .save_checkpoints(&self.board_key, &self.checkpoints);
         end
     }
+}
+
+/// Whether the person turned on `run_code` (task 0469) for this run.
+fn run_code_enabled() -> bool {
+    std::env::var("PROCYON_RUN_CODE").is_ok_and(|value| matches!(value.trim(), "1" | "true" | "on"))
 }

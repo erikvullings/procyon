@@ -94,6 +94,8 @@ mod protocol;
 mod redact;
 mod registry;
 mod reply;
+#[cfg(feature = "run-code")]
+mod run_code;
 mod schema_check;
 mod signal;
 mod skill_tools;
@@ -169,8 +171,8 @@ pub use self::outcome::{CallOutcome, CallReport, CallTally};
 pub use self::output::{DEFAULT_OUTPUT_TOOL, OutputHandle, OutputNameTaken, extract_json_object};
 pub use self::packs::{
     AskPersonPack, CompletePack, DisclosedSourcesPack, ExecPack, FileChangesPack, FilesPack,
-    NotesPack, PackPolicy, PlanPack, RunCommandPack, SkillsPack, SourcesPack, SubAgentsPack,
-    ToolPack, WebPack,
+    NotesPack, PackPolicy, PlanPack, RunCodePack, RunCommandPack, SkillsPack, SourcesPack,
+    SubAgentsPack, ToolPack, WebPack,
 };
 pub use self::patch::{
     ApplyPatch, FilePatch, Hunk, MAX_PATCH_BYTES, MAX_PATCH_FILES, PatchError, parse_patch,

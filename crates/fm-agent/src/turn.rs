@@ -1313,7 +1313,7 @@ async fn checked_footprint<I>(
     })
 }
 
-async fn checked_scope(ctx: &ToolContext<'_>, scope: Scope) -> Result<Scope, String> {
+pub(crate) async fn checked_scope(ctx: &ToolContext<'_>, scope: Scope) -> Result<Scope, String> {
     let Scope::Paths(paths) = scope else {
         return Ok(scope);
     };
@@ -1510,6 +1510,7 @@ async fn run_batch<I: Send + 'static>(
     let call_ctx = ToolContext {
         progress: Some(&report),
         approvals: Some(&announce),
+        policy: options.policy.as_ref(),
         ..*ctx
     };
     let call_ctx = &call_ctx;

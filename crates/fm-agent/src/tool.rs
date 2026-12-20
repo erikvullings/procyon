@@ -327,6 +327,10 @@ pub struct ToolContext<'a> {
     /// the person (a file change, a tool from outside the app) skips the question. Set by
     /// [`run_turn`](crate::run_turn) for each call.
     pub approved: bool,
+    /// The permission policy of the turn, set by [`run_turn`](crate::run_turn) for each call, for a
+    /// tool that runs other tools itself (`run_code`, task 0469) and must judge each of them the
+    /// way the loop would.
+    pub policy: Option<&'a crate::policy::Policy>,
     /// Capabilities the host added beyond the slots above (task 0384); read with
     /// [`get`](Self::get) or [`require`](Self::require).
     pub extensions: Option<&'a Extensions>,
@@ -352,6 +356,7 @@ impl<'a> ToolContext<'a> {
             sub_agents: None,
             plan: None,
             approved: false,
+            policy: None,
             extensions: None,
         }
     }
@@ -739,6 +744,7 @@ mod slot_tests {
         "progress",
         "approvals",
         "approved",
+        "policy",
         // Gates the policy decides on.
         "permission_gate",
         "source_gate",

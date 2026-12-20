@@ -34,6 +34,9 @@ pub struct PackPolicy {
     pub plan_mode: bool,
     /// The model says a multi-step task is done by calling `complete` (task 0471).
     pub complete_tool: bool,
+    /// The model may write short scripts that call the read-only tools (`run_code`, task 0469).
+    /// Off by default; installs nothing unless `fm-agent` is built with the `run-code` feature.
+    pub run_code: bool,
 }
 
 /// A group of tools installed together.
@@ -185,6 +188,24 @@ impl<I: Send + 'static> ToolPack<I> for CompletePack {
     }
 }
 
+/// `run_code`, only when [`PackPolicy::run_code`] and `fm-agent` is built with the `run-code`
+/// feature (task 0469). Install it **last**: the script may call the read-only tools registered
+/// before it, MCP tools included.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct RunCodePack;
+
+impl<I: Send + 'static> ToolPack<I> for RunCodePack {
+    #[cfg_attr(not(feature = "run-code"), allow(unused_variables))]
+    fn install(&self, registry: &mut ToolRegistry<I>, policy: &PackPolicy) -> Installed {
+        #[cfg(feature = "run-code")]
+        if policy.run_code {
+            let inner = registry.clone();
+            registry.register(Typed(crate::run_code::RunCode::new(inner)));
+        }
+        Installed::default()
+    }
+}
+
 /// `task`, only when [`PackPolicy::sub_agents`].
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SubAgentsPack;
@@ -255,6 +276,22 @@ mod tests {
         registry.names().map(str::to_owned).collect()
     }
 
+    #[cfg(feature = "run-code")]
+    #[test]
+    fn run_code_installs_last_with_the_read_only_tools_before_it_and_only_when_asked() {
+        let packs: [&dyn ToolPack<NoteProposal>; 3] =
+            [&FilesPack::default(), &FileChangesPack, &RunCodePack];
+        let (off, _) = ToolRegistry::from_packs(&packs, &PackPolicy::default());
+        assert!(!off.contains("run_code"));
+        let policy = PackPolicy {
+            run_code: true,
+            ..PackPolicy::default()
+        };
+        let (on, _) = ToolRegistry::from_packs(&packs, &policy);
+        assert!(on.contains("run_code"));
+        assert!(on.prompt_section().contains("- run_code:"));
+    }
+
     #[test]
     fn packs_install_by_policy() {
         let packs: [&dyn ToolPack<NoteProposal>; 4] =
@@ -272,6 +309,7 @@ mod tests {
             sub_agents: true,
             plan_mode: true,
             complete_tool: true,
+            run_code: true,
         };
         let (on, _) = ToolRegistry::from_packs(&packs, &all);
         assert!(names(&on).contains(&"web_fetch".to_owned()));

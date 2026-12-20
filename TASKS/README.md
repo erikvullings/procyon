@@ -908,7 +908,7 @@ Agent harness (`fm-agent`, `fm-llm`, `agent_host`):
 - [x] 0466 Anthropic Messages, OpenAI Responses and Gemini wire protocols *(llm, settings, medium — needs 0463)*
 - [x] 0467 Compaction inside a turn instead of dropping tool results *(agent, medium — needs 0465)*
 - [x] 0468 Start tools while the reply is still streaming *(agent, medium — needs 0463)*
-- [ ] 0469 Programmatic tool calling for read-only tools *(agent, low — needs 0411, 0476)*
+- [x] 0469 Programmatic tool calling for read-only tools *(agent, low — needs 0411, 0476)* — tool and pack done and off by default; the A/B is not run
 - [x] 0470 Progressive MCP tool disclosure and protocol version negotiation *(agent, mcp, medium)*
 - [x] 0471 Decide "keep going" from structure, not phrases *(agent, low — needs 0463)*
 - [x] 0472 Missing agent tools: web search, patch, ask the person, image results *(agent, frontend, medium)*
