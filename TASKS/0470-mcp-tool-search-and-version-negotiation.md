@@ -76,3 +76,29 @@ answer with another, which breaks with servers that moved on.
     settings + DTO + api:export; the other agent has DTO edits pending). The loaded set lives in the
     ledger (memory), so it does not survive an app restart; a hidden-but-called tool is still
     callable, so a restart costs one `tool_search`. No embedding match (as decided).
+- 2026-12-20 claude (follow-up, after the person pointed out 2025-11-25 and 2026-07-28): read the
+  2026-07-28 spec (changelog, versioning, stdio and Streamable HTTP bindings, schema) and implemented
+  it in `fm-mcp`; the earlier "versions" bullet above is superseded.
+  - `PROTOCOL_VERSION = 2026-07-28` (stateless), `LEGACY_VERSIONS` = 2025-11-25, 2025-06-18,
+    2025-03-26, 2024-11-05. `McpClient::connect` probes `server/discover` (10 s max): a result listing
+    2026-07-28 => stateless; listing only known handshake versions, an `UnsupportedProtocolVersion`
+    (-32022) error with such a list, any other error, an answer that is no discover result, or no
+    answer => `initialize` (offers 2025-11-25); a list with nothing in common => `McpError::Version`
+    naming both lists; a closed or unreachable connection is not retried with a handshake.
+  - Stateless: every request gets `_meta` (`io.modelcontextprotocol/protocolVersion`, `clientInfo`,
+    `clientCapabilities: {}`); no `initialize`, no `notifications/initialized`, no session or GET
+    stream; HTTP sends `MCP-Protocol-Version`, `Mcp-Method`, `Mcp-Name` (base64 sentinel when not
+    plain ASCII) and `Mcp-Param-*` from `x-mcp-header` (a tool whose annotations break the rules is
+    left out, with a warning); failed HTTP responses keep their JSON-RPC error body
+    (`McpError::Rpc` now has `data`); on a timeout the response stream is dropped, no cancel POST.
+    `resultType: "input_required"` becomes a tool error (no sampling/elicitation offered).
+  - No push notifications in that revision, so `follow` re-lists tools every `ttlMs` of the last
+    `tools/list` (clamped 30 s to 5 min) instead of using `subscriptions/listen`.
+  - Tests: 38 in `fm-mcp` (probe outcomes table, fallback on 5 kinds of refusal, -32022 handling,
+    `_meta` on every request, header test over a real HTTP server, a stateless stdio child).
+    Existing handshake tests now answer the probe like a legacy server does.
+  - Not done / unverified: nothing tried against a real 2026-07-28 or 2025-11-25 server; no
+    `subscriptions/listen`; `cacheScope` ignored; tasks extension, MRTR beyond the error above,
+    elicitation, auth changes not implemented; the era is probed again on every reconnect; the
+    deprecated HTTP+SSE transport (2024-11-05) is still not supported, so such a server over HTTP
+    fails to connect (stdio is fine). Spec details were read from modelcontextprotocol.io today.

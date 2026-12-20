@@ -20,6 +20,8 @@ use crate::transport::Transport;
 const SESSION_HEADER: &str = "mcp-session-id";
 /// Times the notification stream is reopened after it ends.
 const MAX_LISTENER_RECONNECTS: u32 = 5;
+/// Longest error body read from a failed request, in bytes.
+const MAX_ERROR_BODY_BYTES: usize = 64 * 1024;
 
 /// Where a server is and how to reach it.
 #[derive(Clone, PartialEq, Eq)]
@@ -87,11 +89,21 @@ impl HttpTransport {
 }
 
 impl Inner {
-    fn builder(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
-        let version = *self
+    /// The protocol version in use: the one offered until the handshake or probe settled it.
+    fn version(&self) -> &'static str {
+        *self
             .version
             .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// Whether the stateless revision is in use: no sessions, per-request headers.
+    fn is_modern(&self) -> bool {
+        self.version() == PROTOCOL_VERSION
+    }
+
+    fn builder(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
+        let version = self.version();
         let mut request = request.header("MCP-Protocol-Version", version);
         for (name, value) in &self.config.headers {
             request = request.header(name, value);
@@ -110,6 +122,10 @@ impl Inner {
     /// The client stopped waiting for request `id`: tells the server, best effort, and reports the
     /// timeout.
     async fn gave_up_on(&self, id: u64) -> McpError {
+        // Closing the response stream is the cancellation of the stateless revision.
+        if self.is_modern() {
+            return McpError::Timeout;
+        }
         let _ = self
             .builder(self.client.post(&self.config.url))
             .header("Accept", "application/json, text/event-stream")
@@ -133,7 +149,13 @@ impl Inner {
         }
     }
 
-    fn check_status(&self, response: &reqwest::Response) -> Result<(), McpError> {
+    /// `response` when it succeeded; otherwise the JSON-RPC error in its body when it has one (a
+    /// stateless server answers an unsupported version or a header mismatch with HTTP 400 and
+    /// one), else an error naming the status.
+    async fn check_status(
+        &self,
+        response: reqwest::Response,
+    ) -> Result<reqwest::Response, McpError> {
         let status = response.status();
         if status == reqwest::StatusCode::NOT_FOUND
             && self
@@ -147,12 +169,17 @@ impl Inner {
             return Err(McpError::Closed);
         }
         if status.is_success() {
-            Ok(())
-        } else {
-            Err(McpError::Protocol(format!(
-                "the server answered HTTP {status}"
-            )))
+            return Ok(response);
         }
+        let body = tokio::time::timeout(Duration::from_secs(5), response.bytes())
+            .await
+            .ok()
+            .and_then(Result::ok)
+            .filter(|bytes| bytes.len() <= MAX_ERROR_BODY_BYTES);
+        let rpc = body
+            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+            .and_then(|message| jsonrpc::error_of(&message));
+        Err(rpc.unwrap_or_else(|| McpError::Protocol(format!("the server answered HTTP {status}"))))
     }
 
     /// Reads one message of a response body (JSON or an event) into `wanted`'s answer, passing
@@ -187,6 +214,21 @@ impl Transport for HttpTransport {
         params: Value,
         timeout: Duration,
     ) -> Result<Value, McpError> {
+        self.request_with_headers(method, params, timeout, Vec::new())
+            .await
+    }
+
+    fn mirrors_param_headers(&self) -> bool {
+        self.inner.is_modern()
+    }
+
+    async fn request_with_headers(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+        headers: Vec<(String, String)>,
+    ) -> Result<Value, McpError> {
         let inner = &self.inner;
         if !self.is_alive() {
             return Err(McpError::Closed);
@@ -195,15 +237,23 @@ impl Transport for HttpTransport {
         let params = jsonrpc::with_progress_token(method, params, id);
         // `timeout` is how long the server may stay silent, not how long the call may take: every
         // event of the stream (progress, then the answer) starts the wait over.
-        let request = inner
+        let mut request = inner
             .builder(inner.client.post(&inner.config.url))
-            .header("Accept", "application/json, text/event-stream")
-            .json(&jsonrpc::request(id, method, params));
+            .header("Accept", "application/json, text/event-stream");
+        if inner.is_modern() {
+            request = request.header("Mcp-Method", method);
+            if let Some(name) = crate::headers::name_of(method, &params) {
+                request = request.header("Mcp-Name", crate::headers::encode_value(&name));
+            }
+            for (name, value) in &headers {
+                request = request.header(name, value);
+            }
+        }
+        let request = request.json(&jsonrpc::request(id, method, params));
         let Ok(sent) = tokio::time::timeout(timeout, request.send()).await else {
             return Err(inner.gave_up_on(id).await);
         };
-        let mut response = sent.map_err(map_error)?;
-        inner.check_status(&response)?;
+        let mut response = inner.check_status(sent.map_err(map_error)?).await?;
         inner.remember_session(&response);
         let streamed = response
             .headers()
@@ -259,7 +309,7 @@ impl Transport for HttpTransport {
             .send()
             .await
             .map_err(map_error)?;
-        inner.check_status(&response)?;
+        inner.check_status(response).await?;
         if method == "notifications/initialized" {
             self.start_listener();
         }

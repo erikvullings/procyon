@@ -111,5 +111,7 @@ export function defaultSshConfiguration(): ConnectionConfiguration {
     authentication: 'password',
     hostKeyPolicy: 'promptOnFirstUse',
     keepaliveSeconds: null,
+    jump: null,
+    certificateFile: null,
   };
 }

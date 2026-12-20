@@ -1312,6 +1312,13 @@ export const de = {
     username: 'Benutzername',
     startFolder: 'Startordner (optional)',
     startFolderHelp: 'Leer lassen, um im Stammverzeichnis des Servers zu beginnen.',
+    jumpHost: 'Sprungserver',
+    jumpHostNone: 'Keiner (direkt verbinden)',
+    jumpHostHelp:
+      'Diesen Server über eine andere gespeicherte SSH-Verbindung erreichen (ProxyJump).',
+    certificateFile: 'Zertifikatsdatei',
+    certificateFileHelp:
+      'Optionaler Pfad zu einem OpenSSH-Zertifikat (…-cert.pub) für den obigen Schlüssel.',
     authentication: 'Authentifizierung',
     hostKeyPolicy: 'Host-Schlüssel-Richtlinie',
     password: 'Passwort',

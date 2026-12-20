@@ -1027,6 +1027,8 @@ mod tests {
                         authentication: SshAuthenticationMethod::Agent,
                         host_key_policy: fm_connections::HostKeyPolicy::PromptOnFirstUse,
                         keepalive: None,
+                        jump: None,
+                        certificate_file: None,
                     }),
                     secret: None,
                 })

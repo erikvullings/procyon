@@ -112,6 +112,7 @@ pub(super) fn build_connections(
     events: &EventBus,
 ) -> ConnectionServices {
     use fm_connections::ConnectionKind;
+    let jump_credentials = credentials.clone();
     let service = Arc::new(
         ConnectionService::new(
             JsonFileConnectionRepository::new(settings_directory.join("connections")),
@@ -122,6 +123,10 @@ pub(super) fn build_connections(
             ConnectionKind::Ssh,
             Arc::new(crate::remote::ssh::SshDialer::new(
                 providers.ssh_connections.clone(),
+                Arc::new(crate::remote::ssh::SshResolver::new(
+                    JsonFileConnectionRepository::new(settings_directory.join("connections")),
+                    jump_credentials,
+                )),
             )),
         )
         .with_dialer(ConnectionKind::Ftp, Arc::new(crate::remote::ftp::FtpDialer))

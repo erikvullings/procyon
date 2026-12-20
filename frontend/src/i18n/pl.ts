@@ -1298,6 +1298,12 @@ export const pl = {
     username: 'Nazwa użytkownika',
     startFolder: 'Folder początkowy (opcjonalnie)',
     startFolderHelp: 'Pozostaw puste, aby rozpocząć od katalogu głównego serwera.',
+    jumpHost: 'Serwer pośredniczący',
+    jumpHostNone: 'Brak (połącz bezpośrednio)',
+    jumpHostHelp: 'Połącz się z tym serwerem przez inne zapisane połączenie SSH (ProxyJump).',
+    certificateFile: 'Plik certyfikatu',
+    certificateFileHelp:
+      'Opcjonalna ścieżka do certyfikatu OpenSSH (…-cert.pub) dla powyższego klucza.',
     authentication: 'Uwierzytelnianie',
     hostKeyPolicy: 'Zasada dotycząca klucza hosta',
     password: 'Hasło',

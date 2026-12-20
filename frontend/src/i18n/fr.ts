@@ -1308,6 +1308,12 @@ export const fr = {
     username: "Nom d'utilisateur",
     startFolder: 'Dossier de démarrage (facultatif)',
     startFolderHelp: 'Laissez vide pour démarrer à la racine du serveur.',
+    jumpHost: 'Serveur de rebond',
+    jumpHostNone: 'Aucun (connexion directe)',
+    jumpHostHelp: 'Atteindre ce serveur via une autre connexion SSH enregistrée (ProxyJump).',
+    certificateFile: 'Fichier de certificat',
+    certificateFileHelp:
+      'Chemin facultatif d’un certificat OpenSSH (…-cert.pub) pour la clé ci-dessus.',
     authentication: 'Authentification',
     hostKeyPolicy: "Politique de clé d'hôte",
     password: 'Mot de passe',

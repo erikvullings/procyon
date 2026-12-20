@@ -21,8 +21,8 @@ use fm_connections::{
 };
 use fm_credentials::{CredentialStore, ResolvedCredential, SecretMaterial};
 use fm_ssh::{
-    SshConnectTarget, SshConnectionManager, SshConnectionParameters, SshCredential, SshError,
-    SshHostKeyPolicy,
+    MAX_JUMP_DEPTH, SshConnectTarget, SshConnectionManager, SshConnectionParameters, SshCredential,
+    SshError, SshHostKeyPolicy, SshJump,
 };
 use fm_vfs::VfsError;
 use fm_vfs_sftp::SshConnectionResolver;
@@ -62,6 +62,7 @@ fn expand_home(path: &str) -> PathBuf {
 async fn ssh_connection_parameters(
     configuration: &SshConnectionConfiguration,
     credential: Option<&ResolvedCredential>,
+    jump: Option<Box<SshJump>>,
 ) -> Result<SshConnectionParameters, String> {
     let ssh_credential = match configuration.authentication {
         SshAuthenticationMethod::Agent => SshCredential::Agent,
@@ -76,17 +77,20 @@ async fn ssh_connection_parameters(
             }
         },
         SshAuthenticationMethod::PrivateKey => match credential.map(|resolved| &resolved.secret) {
-            Some(SecretMaterial::PrivateKey { key, passphrase }) => SshCredential::PrivateKey {
-                key: key.clone(),
-                passphrase: passphrase.clone(),
-            },
+            Some(SecretMaterial::PrivateKey { key, passphrase }) => {
+                let certificate =
+                    read_certificate(configuration.certificate_file.as_deref(), None).await?;
+                private_key_credential(key.clone(), passphrase.clone(), certificate)
+            }
             Some(SecretMaterial::PrivateKeyPath { path, passphrase }) => {
                 let resolved_path = expand_home(path);
                 let key = read_private_key_file(&resolved_path).await?;
-                SshCredential::PrivateKey {
-                    key,
-                    passphrase: passphrase.clone(),
-                }
+                let certificate = read_certificate(
+                    configuration.certificate_file.as_deref(),
+                    Some(&resolved_path),
+                )
+                .await?;
+                private_key_credential(key, passphrase.clone(), certificate)
             }
             _ => {
                 return Err(
@@ -107,8 +111,48 @@ async fn ssh_connection_parameters(
             HostKeyPolicy::RequireKnownHost => SshHostKeyPolicy::RequireKnownHost,
         },
         keepalive: configuration.keepalive,
-        jump: None,
+        jump,
     })
+}
+
+fn private_key_credential(
+    key: Zeroizing<String>,
+    passphrase: Option<Zeroizing<String>>,
+    certificate: Option<String>,
+) -> SshCredential {
+    match certificate {
+        Some(certificate) => SshCredential::PrivateKeyWithCertificate {
+            key,
+            passphrase,
+            certificate,
+        },
+        None => SshCredential::PrivateKey { key, passphrase },
+    }
+}
+
+/// The user certificate to present with a key: the configured file, else `<key>-cert.pub`
+/// beside a key file when one exists (what `ssh` does), else none.
+async fn read_certificate(
+    configured: Option<&str>,
+    key_file: Option<&Path>,
+) -> Result<Option<String>, String> {
+    let path = match (configured, key_file) {
+        (Some(configured), _) => expand_home(configured),
+        (None, Some(key_file)) => {
+            let mut name = key_file.as_os_str().to_owned();
+            name.push("-cert.pub");
+            let candidate = PathBuf::from(name);
+            if !candidate.is_file() {
+                return Ok(None);
+            }
+            candidate
+        }
+        (None, None) => return Ok(None),
+    };
+    tokio::fs::read_to_string(&path)
+        .await
+        .map(Some)
+        .map_err(|error| format!("could not read certificate {}: {error}", path.display()))
 }
 
 /// Reads a private key file from disk, matching `ssh`'s own `IdentityFile`
@@ -155,11 +199,13 @@ fn map_ssh_error(error: SshError) -> ConnectionError {
 /// pooled session rather than dialing twice.
 pub(crate) struct SshDialer {
     connections: Arc<SshConnectionManager>,
+    /// Resolves the jump hosts a connection names.
+    jumps: Arc<SshResolver>,
 }
 
 impl SshDialer {
-    pub(crate) fn new(connections: Arc<SshConnectionManager>) -> Self {
-        Self { connections }
+    pub(crate) fn new(connections: Arc<SshConnectionManager>, jumps: Arc<SshResolver>) -> Self {
+        Self { connections, jumps }
     }
 }
 
@@ -173,7 +219,12 @@ impl ConnectionDialer for SshDialer {
         let ConnectionConfiguration::Ssh(configuration) = &profile.configuration else {
             return Err(ConnectionError::Invalid(vec![]));
         };
-        let params = ssh_connection_parameters(configuration, credential)
+        let jump = self
+            .jumps
+            .jump_for(profile.id, configuration)
+            .await
+            .map_err(|error| ConnectionError::DialFailed(error.to_string()))?;
+        let params = ssh_connection_parameters(configuration, credential, jump)
             .await
             .map_err(ConnectionError::DialFailed)?;
         self.connections
@@ -208,6 +259,87 @@ impl SshResolver {
     }
 }
 
+impl SshResolver {
+    /// The parameters of `id` with its whole jump chain, refusing a loop or a chain longer than
+    /// [`MAX_JUMP_DEPTH`].
+    fn parameters_for<'a>(
+        &'a self,
+        id: ConnectionId,
+        chain: &'a [ConnectionId],
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<Output = Result<SshConnectionParameters, VfsError>> + Send + 'a,
+        >,
+    > {
+        Box::pin(async move {
+            let location = format!("sftp://{id}");
+            let profile = self
+                .repository
+                .load(id)
+                .await
+                .map_err(|error| VfsError::Io {
+                    message: error.to_string(),
+                })?
+                .ok_or_else(|| VfsError::NotFound {
+                    location: location.clone(),
+                })?;
+            let ConnectionConfiguration::Ssh(configuration) = &profile.configuration else {
+                return Err(VfsError::InvalidLocation { location });
+            };
+            let credential = match &profile.credential_ref {
+                Some(reference) => Some(
+                    self.credential_store
+                        .resolve(reference)
+                        .await
+                        .map_err(|_| VfsError::CredentialRequired)?,
+                ),
+                None => None,
+            };
+            let mut seen = chain.to_vec();
+            seen.push(id);
+            let jump = self.jump_in_chain(configuration, &seen).await?;
+            ssh_connection_parameters(configuration, credential.as_ref(), jump)
+                .await
+                .map_err(|message| VfsError::Io { message })
+        })
+    }
+
+    /// The jump host `configuration` names, resolved with its own chain. `own_id` is the
+    /// connection the configuration belongs to, so a connection that names itself is caught.
+    pub(crate) async fn jump_for(
+        &self,
+        own_id: ConnectionId,
+        configuration: &SshConnectionConfiguration,
+    ) -> Result<Option<Box<SshJump>>, VfsError> {
+        self.jump_in_chain(configuration, &[own_id]).await
+    }
+
+    async fn jump_in_chain(
+        &self,
+        configuration: &SshConnectionConfiguration,
+        chain: &[ConnectionId],
+    ) -> Result<Option<Box<SshJump>>, VfsError> {
+        let Some(jump) = configuration.jump else {
+            return Ok(None);
+        };
+        if chain.contains(&jump) {
+            return Err(VfsError::Io {
+                message: "the jump hosts of this connection lead back to itself".to_owned(),
+            });
+        }
+        if chain.len() > MAX_JUMP_DEPTH {
+            return Err(VfsError::Io {
+                message: format!("more than {MAX_JUMP_DEPTH} jump hosts in a chain"),
+            });
+        }
+        let parameters = self.parameters_for(jump, chain).await?;
+        Ok(Some(Box::new(SshJump {
+            known_hosts_key: jump.to_string(),
+            parameters,
+        })))
+    }
+}
+
 #[async_trait]
 impl SshConnectionResolver for SshResolver {
     async fn resolve(&self, connection_id: &str) -> Result<SshConnectionParameters, VfsError> {
@@ -215,30 +347,6 @@ impl SshConnectionResolver for SshResolver {
         let id = ConnectionId::from_str(connection_id).map_err(|_| VfsError::InvalidLocation {
             location: location.clone(),
         })?;
-        let profile = self
-            .repository
-            .load(id)
-            .await
-            .map_err(|error| VfsError::Io {
-                message: error.to_string(),
-            })?
-            .ok_or_else(|| VfsError::NotFound {
-                location: location.clone(),
-            })?;
-        let ConnectionConfiguration::Ssh(configuration) = &profile.configuration else {
-            return Err(VfsError::InvalidLocation { location });
-        };
-        let credential = match &profile.credential_ref {
-            Some(reference) => Some(
-                self.credential_store
-                    .resolve(reference)
-                    .await
-                    .map_err(|_| VfsError::CredentialRequired)?,
-            ),
-            None => None,
-        };
-        ssh_connection_parameters(configuration, credential.as_ref())
-            .await
-            .map_err(|message| VfsError::Io { message })
+        self.parameters_for(id, &[]).await
     }
 }

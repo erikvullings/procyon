@@ -34,7 +34,7 @@ impl Fake {
         Arc::new(Self {
             tools: Mutex::new(tools),
             pages: false,
-            version: fm_mcp::PROTOCOL_VERSION,
+            version: "2025-06-18",
             alive: AtomicBool::new(true),
             calls: Mutex::default(),
             notify,
@@ -180,7 +180,7 @@ async fn pages_of_the_tool_list_are_followed() {
     let fake = Fake::with(
         vec![tool("a", true), tool("b", true), tool("c", true)],
         true,
-        fm_mcp::PROTOCOL_VERSION,
+        "2025-06-18",
     );
     let tools = connect(&fake).await.unwrap().list_tools().await.unwrap();
     assert_eq!(
@@ -395,10 +395,11 @@ mod stdio {
 
     /// A server written in shell: it answers the handshake, the tool list and one call, then waits.
     const SERVER: &str = r#"
-read line; echo '{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"s","version":"1"}}}'
+read line; echo '{"jsonrpc":"2.0","id":1,"error":{"code":-32601,"message":"Method not found"}}'
+read line; echo '{"jsonrpc":"2.0","id":2,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"s","version":"1"}}}'
 read line
-read line; echo '{"jsonrpc":"2.0","id":2,"result":{"tools":[{"name":"echo","description":"d","inputSchema":{"type":"object","properties":{}},"annotations":{"readOnlyHint":true}}]}}'
-read line; echo '{"jsonrpc":"2.0","id":3,"result":{"content":[{"type":"text","text":"hi"}]}}'
+read line; echo '{"jsonrpc":"2.0","id":3,"result":{"tools":[{"name":"echo","description":"d","inputSchema":{"type":"object","properties":{}},"annotations":{"readOnlyHint":true}}]}}'
+read line; echo '{"jsonrpc":"2.0","id":4,"result":{"content":[{"type":"text","text":"hi"}]}}'
 exec sleep 60
 "#;
 
@@ -450,19 +451,20 @@ exec sleep 60
     /// after each step; the call is request 3 (initialize, tools/list, tools/call).
     fn slow_server(progress: bool, cancelled: &std::path::Path) -> String {
         let note = if progress {
-            r#"echo '{"jsonrpc":"2.0","method":"notifications/progress","params":{"progressToken":3,"progress":1}}'"#
+            r#"echo '{"jsonrpc":"2.0","method":"notifications/progress","params":{"progressToken":4,"progress":1}}'"#
         } else {
             ":"
         };
         format!(
             r#"
-read line; echo '{{"jsonrpc":"2.0","id":1,"result":{{"protocolVersion":"2025-06-18","capabilities":{{"tools":{{}}}}}}}}'
+read line; echo '{{"jsonrpc":"2.0","id":1,"error":{{"code":-32601,"message":"Method not found"}}}}'
+read line; echo '{{"jsonrpc":"2.0","id":2,"result":{{"protocolVersion":"2025-06-18","capabilities":{{"tools":{{}}}}}}}}'
 read line
-read line; echo '{{"jsonrpc":"2.0","id":2,"result":{{"tools":[{{"name":"echo","inputSchema":{{"type":"object"}}}}]}}}}'
+read line; echo '{{"jsonrpc":"2.0","id":3,"result":{{"tools":[{{"name":"echo","inputSchema":{{"type":"object"}}}}]}}}}'
 read line
 sleep 0.3; {note}
 sleep 0.3; {note}
-sleep 0.3; echo '{{"jsonrpc":"2.0","id":3,"result":{{"content":[{{"type":"text","text":"done"}}]}}}}'
+sleep 0.3; echo '{{"jsonrpc":"2.0","id":4,"result":{{"content":[{{"type":"text","text":"done"}}]}}}}'
 read line; echo "$line" > '{}'
 exec sleep 60
 "#,
@@ -527,7 +529,32 @@ exec sleep 60
             tokio::time::sleep(Duration::from_millis(40)).await;
         }
         assert!(told.contains("notifications/cancelled"), "{told}");
-        assert!(told.contains("\"requestId\":3"), "{told}");
+        assert!(told.contains("\"requestId\":4"), "{told}");
+        client.close().await;
+    }
+
+    /// A server written in shell that speaks only the stateless revision: no handshake at all.
+    const STATELESS_SERVER: &str = r#"
+read line; echo '{"jsonrpc":"2.0","id":1,"result":{"resultType":"complete","supportedVersions":["2026-07-28"],"capabilities":{"tools":{}},"ttlMs":60000,"cacheScope":"public"}}'
+read line; echo '{"jsonrpc":"2.0","id":2,"result":{"resultType":"complete","ttlMs":60000,"cacheScope":"public","tools":[{"name":"echo","inputSchema":{"type":"object"}}]}}'
+read line; echo "$line" | grep -q '"io.modelcontextprotocol/protocolVersion":"2026-07-28"' && echo '{"jsonrpc":"2.0","id":3,"result":{"resultType":"complete","content":[{"type":"text","text":"stateless"}]}}'
+exec sleep 60
+"#;
+
+    #[tokio::test]
+    async fn a_stateless_child_process_server_needs_no_handshake() {
+        let client = McpClient::connect(
+            transport(STATELESS_SERVER.to_owned()) as Arc<dyn Transport>,
+            short_calls(),
+        )
+        .await
+        .unwrap();
+        assert!(client.is_stateless());
+        assert_eq!(client.list_tools().await.unwrap()[0].name, "echo");
+        assert_eq!(
+            client.call_tool("echo", json!({})).await.unwrap().text,
+            "stateless"
+        );
         client.close().await;
     }
 
@@ -599,8 +626,12 @@ mod http {
                     .push((verb.clone(), has_session, rpc_method.clone()));
                 let id = rpc["id"].clone();
                 let response = match (verb.as_str(), rpc_method.as_str()) {
+                    ("POST", "server/discover") => {
+                        let json = json!({"jsonrpc": "2.0", "id": id, "error": {"code": -32601, "message": "Method not found"}}).to_string();
+                        format!("HTTP/1.1 400 Bad Request\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{json}", json.len())
+                    }
                     ("POST", "initialize") => {
-                        let json = json!({"jsonrpc": "2.0", "id": id, "result": {"protocolVersion": fm_mcp::PROTOCOL_VERSION, "capabilities": {}}}).to_string();
+                        let json = json!({"jsonrpc": "2.0", "id": id, "result": {"protocolVersion": "2025-06-18", "capabilities": {}}}).to_string();
                         format!("HTTP/1.1 200 OK\r\ncontent-type: application/json\r\nmcp-session-id: abc\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{json}", json.len())
                     }
                     ("POST", "tools/list") => {
@@ -686,7 +717,9 @@ mod http {
         // The first request has no session; every later POST carries the one the server gave.
         let posts: Vec<_> = seen
             .iter()
-            .filter(|(verb, _, method)| verb == "POST" && !method.is_empty())
+            .filter(|(verb, _, method)| {
+                verb == "POST" && !method.is_empty() && method != "server/discover"
+            })
             .collect();
         assert!(!posts[0].1);
         assert!(
@@ -726,5 +759,373 @@ mod http {
             Err(McpError::Timeout)
         );
         client.close().await;
+    }
+}
+
+/// What a scripted server answers to a method and its parameters.
+type Answer = Box<dyn Fn(&str, &Value) -> Result<Value, McpError> + Send + Sync>;
+
+/// A server that answers each request with what a closure says, and remembers the requests.
+struct Scripted {
+    answer: Answer,
+    seen: Mutex<Vec<(String, Value)>>,
+    version: Mutex<Option<&'static str>>,
+}
+
+impl Scripted {
+    fn new(
+        answer: impl Fn(&str, &Value) -> Result<Value, McpError> + Send + Sync + 'static,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            answer: Box::new(answer),
+            seen: Mutex::default(),
+            version: Mutex::default(),
+        })
+    }
+
+    fn methods(&self) -> Vec<String> {
+        self.seen
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(m, _)| m.clone())
+            .collect()
+    }
+}
+
+struct ScriptedTransport(Arc<Scripted>);
+
+#[async_trait]
+impl Transport for ScriptedTransport {
+    async fn request(&self, method: &str, params: Value, _: Duration) -> Result<Value, McpError> {
+        self.0
+            .seen
+            .lock()
+            .unwrap()
+            .push((method.to_owned(), params.clone()));
+        (self.0.answer)(method, &params)
+    }
+    async fn notify(&self, _: &str, _: Value) -> Result<(), McpError> {
+        Ok(())
+    }
+    fn set_protocol_version(&self, version: &'static str) {
+        *self.0.version.lock().unwrap() = Some(version);
+    }
+    fn take_notifications(&self) -> Option<mpsc::UnboundedReceiver<String>> {
+        None
+    }
+    fn is_alive(&self) -> bool {
+        true
+    }
+    async fn close(&self) {}
+}
+
+fn discovered(versions: &[&str]) -> Value {
+    json!({"resultType": "complete", "supportedVersions": versions, "capabilities": {"tools": {}},
+           "ttlMs": 60_000, "cacheScope": "public"})
+}
+
+async fn connect_scripted(script: &Arc<Scripted>) -> Result<McpClient, McpError> {
+    McpClient::connect(
+        Arc::new(ScriptedTransport(Arc::clone(script))),
+        ClientOptions::default(),
+    )
+    .await
+}
+
+mod stateless {
+    use super::*;
+
+    fn modern_server() -> Arc<Scripted> {
+        Scripted::new(|method, params| match method {
+            "server/discover" => Ok(discovered(&["2026-07-28", "2025-11-25"])),
+            "tools/list" => Ok(
+                json!({"resultType": "complete", "ttlMs": 90_000, "cacheScope": "public",
+                                      "tools": [tool("peek", true)]}),
+            ),
+            "tools/call" if params["name"] == "ask" => {
+                Ok(json!({"resultType": "input_required", "inputRequests": {}}))
+            }
+            "tools/call" => Ok(json!({"resultType": "complete",
+                                      "content": [{"type": "text", "text": "ran"}]})),
+            other => Err(McpError::Protocol(format!("unexpected {other}"))),
+        })
+    }
+
+    #[tokio::test]
+    async fn a_server_that_answers_discover_is_spoken_to_without_a_handshake() {
+        let script = modern_server();
+        let client = connect_scripted(&script).await.unwrap();
+        assert!(client.is_stateless());
+        assert_eq!(*script.version.lock().unwrap(), Some("2026-07-28"));
+
+        assert_eq!(client.list_tools().await.unwrap().len(), 1);
+        assert_eq!(
+            client
+                .call_tool("peek", json!({"q": 1}))
+                .await
+                .unwrap()
+                .text,
+            "ran"
+        );
+        // The list said it stays fresh for 90 s.
+        assert_eq!(client.refresh_interval(), Some(Duration::from_secs(90)));
+
+        let methods = script.methods();
+        assert_eq!(methods, ["server/discover", "tools/list", "tools/call"]);
+        assert!(!methods.iter().any(|m| m == "initialize"));
+        // Every request names its version, capabilities and client.
+        for (method, params) in script.seen.lock().unwrap().iter() {
+            let meta = &params["_meta"];
+            assert_eq!(
+                meta["io.modelcontextprotocol/protocolVersion"], "2026-07-28",
+                "{method}"
+            );
+            assert_eq!(
+                meta["io.modelcontextprotocol/clientCapabilities"],
+                json!({}),
+                "{method}"
+            );
+            assert_eq!(
+                meta["io.modelcontextprotocol/clientInfo"]["name"], "procyon",
+                "{method}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_request_for_input_is_reported_as_a_tool_error() {
+        let client = connect_scripted(&modern_server()).await.unwrap();
+        let error = client.call_tool("ask", json!({})).await.unwrap_err();
+        assert!(
+            matches!(&error, McpError::Tool(text) if text.contains("more input")),
+            "{error:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_server_without_discover_gets_the_handshake() {
+        for refusal in [
+            McpError::Rpc {
+                code: -32601,
+                message: "no".into(),
+                data: None,
+            },
+            McpError::Rpc {
+                code: -32602,
+                message: "not initialized".into(),
+                data: None,
+            },
+            McpError::Protocol("the server answered HTTP 404".into()),
+            McpError::Timeout,
+        ] {
+            let script = Scripted::new(move |method, _| match method {
+                "server/discover" => Err(refusal.clone()),
+                "initialize" => Ok(json!({"protocolVersion": "2025-11-25", "capabilities": {}})),
+                other => Err(McpError::Protocol(format!("unexpected {other}"))),
+            });
+            let client = connect_scripted(&script).await.unwrap();
+            assert!(!client.is_stateless());
+            assert_eq!(script.methods(), ["server/discover", "initialize"]);
+            assert_eq!(*script.version.lock().unwrap(), Some("2025-11-25"));
+            // The handshake's requests carry no per-request metadata.
+            assert!(script.seen.lock().unwrap()[1].1.get("_meta").is_none());
+        }
+    }
+
+    #[tokio::test]
+    async fn an_unsupported_version_error_picks_a_version_from_its_list_or_refuses() {
+        let unsupported = |supported: Value| {
+            Scripted::new(move |method, _| match method {
+                "server/discover" => Err(McpError::Rpc {
+                    code: -32022,
+                    message: "Unsupported protocol version".into(),
+                    data: Some(json!({"supported": supported, "requested": "2026-07-28"})),
+                }),
+                "initialize" => Ok(json!({"protocolVersion": "2025-06-18", "capabilities": {}})),
+                other => Err(McpError::Protocol(format!("unexpected {other}"))),
+            })
+        };
+        let script = unsupported(json!(["2025-06-18"]));
+        assert!(!connect_scripted(&script).await.unwrap().is_stateless());
+        assert_eq!(script.methods(), ["server/discover", "initialize"]);
+
+        let error = connect_scripted(&unsupported(json!(["2030-01-01"])))
+            .await
+            .err()
+            .unwrap();
+        assert_eq!(
+            error,
+            McpError::Version(
+                "2030-01-01".into(),
+                "2026-07-28, 2025-11-25, 2025-06-18, 2025-03-26, 2024-11-05".into()
+            )
+        );
+    }
+
+    #[tokio::test]
+    async fn a_discover_result_without_a_known_version_is_refused() {
+        let script = Scripted::new(|_, _| Ok(discovered(&["2031-01-01"])));
+        let error = connect_scripted(&script).await.err().unwrap();
+        assert!(matches!(error, McpError::Version(..)), "{error:?}");
+        assert_eq!(script.methods(), ["server/discover"]);
+    }
+
+    #[tokio::test]
+    async fn a_dead_connection_is_not_retried_with_a_handshake() {
+        let script = Scripted::new(|_, _| Err(McpError::Closed));
+        assert_eq!(
+            connect_scripted(&script).await.err(),
+            Some(McpError::Closed)
+        );
+        assert_eq!(script.methods(), ["server/discover"]);
+    }
+}
+
+mod stateless_http {
+    use fm_mcp::{HttpConfig, HttpTransport};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::net::TcpListener;
+
+    use super::*;
+
+    /// The head (lower-cased) and JSON body of every POST the server got.
+    type Requests = Arc<Mutex<Vec<(String, Value)>>>;
+
+    async fn serve(listener: TcpListener, requests: Requests) {
+        loop {
+            let Ok((mut stream, _)) = listener.accept().await else {
+                return;
+            };
+            let requests = Arc::clone(&requests);
+            tokio::spawn(async move {
+                let mut data = Vec::new();
+                let mut buffer = [0u8; 4096];
+                let (head, body) = loop {
+                    let Ok(read) = stream.read(&mut buffer).await else {
+                        return;
+                    };
+                    if read == 0 {
+                        return;
+                    }
+                    data.extend_from_slice(&buffer[..read]);
+                    let text = String::from_utf8_lossy(&data).into_owned();
+                    if let Some(split) = text.find("\r\n\r\n") {
+                        let length = text[..split]
+                            .to_ascii_lowercase()
+                            .lines()
+                            .find_map(|line| {
+                                line.strip_prefix("content-length:")
+                                    .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                            })
+                            .unwrap_or(0);
+                        if text[split + 4..].len() >= length {
+                            break (
+                                text[..split].to_ascii_lowercase(),
+                                text[split + 4..].to_owned(),
+                            );
+                        }
+                    }
+                };
+                let rpc: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+                requests.lock().unwrap().push((head, rpc.clone()));
+                let id = rpc["id"].clone();
+                let (status, result) = match rpc["method"].as_str().unwrap_or_default() {
+                    "server/discover" => ("200 OK", Ok(discovered(&["2026-07-28"]))),
+                    "tools/list" => (
+                        "200 OK",
+                        Ok(
+                            json!({"resultType": "complete", "ttlMs": 1000, "cacheScope": "private", "tools": [
+                            {"name": "sql", "inputSchema": {"type": "object", "properties": {
+                                "region": {"type": "string", "x-mcp-header": "Region"},
+                                "n": {"type": "integer", "x-mcp-header": "Count"},
+                                "query": {"type": "string"}}}},
+                            {"name": "broken", "inputSchema": {"type": "object", "properties": {
+                                "x": {"type": "number", "x-mcp-header": "X"}}}}]}),
+                        ),
+                    ),
+                    "tools/call" if rpc["params"]["name"] == "old" => (
+                        "400 Bad Request",
+                        Err(
+                            json!({"code": -32022, "message": "Unsupported protocol version",
+                                   "data": {"supported": ["2025-06-18"], "requested": "2026-07-28"}}),
+                        ),
+                    ),
+                    _ => (
+                        "200 OK",
+                        Ok(
+                            json!({"resultType": "complete", "content": [{"type": "text", "text": "ok"}]}),
+                        ),
+                    ),
+                };
+                let message = match result {
+                    Ok(result) => json!({"jsonrpc": "2.0", "id": id, "result": result}),
+                    Err(error) => json!({"jsonrpc": "2.0", "id": id, "error": error}),
+                }
+                .to_string();
+                let response = format!(
+                    "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{message}",
+                    message.len()
+                );
+                let _ = stream.write_all(response.as_bytes()).await;
+                let _ = stream.shutdown().await;
+            });
+        }
+    }
+
+    #[tokio::test]
+    async fn every_post_carries_the_headers_of_the_stateless_revision() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/mcp", listener.local_addr().unwrap());
+        let requests: Requests = Arc::default();
+        tokio::spawn(serve(listener, Arc::clone(&requests)));
+
+        let transport = Arc::new(HttpTransport::new(HttpConfig {
+            url,
+            headers: vec![],
+        }));
+        let client = McpClient::connect(transport as Arc<dyn Transport>, ClientOptions::default())
+            .await
+            .unwrap();
+        assert!(client.is_stateless());
+        // `broken` annotates a number, so the whole tool is left out.
+        let tools = client.list_tools().await.unwrap();
+        assert_eq!(
+            tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>(),
+            ["sql"]
+        );
+        assert_eq!(client.refresh_interval(), Some(Duration::from_secs(30)));
+        client
+            .call_tool(
+                "sql",
+                json!({"region": "us-west1", "n": 42, "query": "select 1"}),
+            )
+            .await
+            .unwrap();
+        // A refused version comes back as the error the server sent.
+        let error = client.call_tool("old", json!({})).await.unwrap_err();
+        assert!(
+            matches!(error, McpError::Rpc { code: -32022, .. }),
+            "{error:?}"
+        );
+
+        let seen = requests.lock().unwrap().clone();
+        for (head, body) in &seen {
+            assert!(head.contains("mcp-protocol-version: 2026-07-28"), "{head}");
+            assert!(!head.contains("mcp-session-id"), "{head}");
+            let method = body["method"].as_str().unwrap();
+            assert!(head.contains(&format!("mcp-method: {method}")), "{head}");
+        }
+        let (head, _) = seen
+            .iter()
+            .find(|(_, body)| body["params"]["name"] == "sql")
+            .unwrap();
+        assert!(head.contains("mcp-name: sql"), "{head}");
+        assert!(head.contains("mcp-param-region: us-west1"), "{head}");
+        assert!(head.contains("mcp-param-count: 42"), "{head}");
+        assert!(
+            !head.contains("query"),
+            "only annotated arguments are mirrored: {head}"
+        );
     }
 }

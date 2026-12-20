@@ -37140,6 +37140,13 @@
             "$ref": "#/components/schemas/SshAuthenticationMethodDto",
             "description": "Authentication method."
           },
+          "certificateFile": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Path of an OpenSSH user certificate to log in with together with the private key."
+          },
           "host": {
             "type": "string",
             "description": "Hostname or IP address."
@@ -37147,6 +37154,13 @@
           "hostKeyPolicy": {
             "$ref": "#/components/schemas/HostKeyPolicyDto",
             "description": "Host-key verification policy."
+          },
+          "jump": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Id of another saved SSH connection to reach this host through (`ProxyJump`)."
           },
           "keepaliveSeconds": {
             "type": [

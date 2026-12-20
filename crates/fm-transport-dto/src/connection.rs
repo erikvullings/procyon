@@ -101,6 +101,12 @@ pub struct SshConnectionConfigurationDto {
     pub host_key_policy: HostKeyPolicyDto,
     /// Keepalive interval in seconds, if any.
     pub keepalive_seconds: Option<u64>,
+    /// Id of another saved SSH connection to reach this host through (`ProxyJump`).
+    #[serde(default)]
+    pub jump: Option<String>,
+    /// Path of an OpenSSH user certificate to log in with together with the private key.
+    #[serde(default)]
+    pub certificate_file: Option<String>,
 }
 
 /// Minimal FTP/FTPS configuration.
@@ -524,6 +530,8 @@ mod tests {
             authentication: SshAuthenticationMethodDto::Password,
             host_key_policy: HostKeyPolicyDto::PromptOnFirstUse,
             keepalive_seconds: Some(30),
+            jump: None,
+            certificate_file: None,
         })
     }
 

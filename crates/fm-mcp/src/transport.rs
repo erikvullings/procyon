@@ -16,6 +16,22 @@ pub trait Transport: Send + Sync {
         params: Value,
         timeout: Duration,
     ) -> Result<Value, McpError>;
+    /// Like [`request`](Self::request), with HTTP headers the caller derived from the request
+    /// (`Mcp-Param-*`); transports without headers ignore them.
+    async fn request_with_headers(
+        &self,
+        method: &str,
+        params: Value,
+        timeout: Duration,
+        _headers: Vec<(String, String)>,
+    ) -> Result<Value, McpError> {
+        self.request(method, params, timeout).await
+    }
+    /// Whether the transport mirrors `x-mcp-header` arguments into headers, so a tool that
+    /// annotates them wrongly must be left out.
+    fn mirrors_param_headers(&self) -> bool {
+        false
+    }
     /// Sends a notification.
     async fn notify(&self, method: &str, params: Value) -> Result<(), McpError>;
     /// The methods of the notifications the server sends (`notifications/tools/list_changed`),

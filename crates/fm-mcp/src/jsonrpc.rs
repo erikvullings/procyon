@@ -16,7 +16,11 @@ pub(crate) fn with_progress_token(method: &str, params: Value, id: u64) -> Value
     if method == "tools/call"
         && let Some(object) = params.as_object_mut()
     {
-        object.insert("_meta".to_owned(), json!({"progressToken": id}));
+        // The per-request metadata of protocol 2026-07-28 may be there already.
+        let meta = object.entry("_meta").or_insert_with(|| json!({}));
+        if let Some(meta) = meta.as_object_mut() {
+            meta.insert("progressToken".to_owned(), json!(id));
+        }
     }
     params
 }
@@ -48,6 +52,20 @@ pub(crate) enum Incoming {
     ServerRequest(Value, String),
 }
 
+/// The error a JSON-RPC message carries, when it carries one.
+pub(crate) fn error_of(message: &Value) -> Option<McpError> {
+    let error = message.get("error")?;
+    Some(McpError::Rpc {
+        code: error.get("code").and_then(Value::as_i64).unwrap_or(-1),
+        message: error
+            .get("message")
+            .and_then(Value::as_str)
+            .unwrap_or("no message")
+            .to_owned(),
+        data: error.get("data").cloned(),
+    })
+}
+
 pub(crate) fn classify(message: &Value) -> Option<Incoming> {
     let id = message.get("id").filter(|id| !id.is_null());
     let method = message.get("method").and_then(Value::as_str);
@@ -60,18 +78,8 @@ pub(crate) fn classify(message: &Value) -> Option<Incoming> {
         (None, Some(method)) => Some(Incoming::Notification(method.to_owned())),
         (Some(id), None) => {
             let id = id.as_u64()?;
-            if let Some(error) = message.get("error") {
-                return Some(Incoming::Response(
-                    id,
-                    Err(McpError::Rpc {
-                        code: error.get("code").and_then(Value::as_i64).unwrap_or(-1),
-                        message: error
-                            .get("message")
-                            .and_then(Value::as_str)
-                            .unwrap_or("no message")
-                            .to_owned(),
-                    }),
-                ));
+            if let Some(error) = error_of(message) {
+                return Some(Incoming::Response(id, Err(error)));
             }
             Some(Incoming::Response(
                 id,
@@ -123,6 +131,16 @@ mod tests {
         let call = with_progress_token("tools/call", json!({"name": "x"}), 5);
         assert_eq!(call["_meta"]["progressToken"], 5);
         assert_eq!(with_progress_token("tools/list", json!({}), 5), json!({}));
+        let kept = with_progress_token(
+            "tools/call",
+            json!({"_meta": {"io.modelcontextprotocol/protocolVersion": "2026-07-28"}}),
+            6,
+        );
+        assert_eq!(kept["_meta"]["progressToken"], 6);
+        assert_eq!(
+            kept["_meta"]["io.modelcontextprotocol/protocolVersion"],
+            "2026-07-28"
+        );
         assert_eq!(cancelled(5)["params"]["requestId"], 5);
     }
 }

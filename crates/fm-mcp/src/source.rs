@@ -260,7 +260,25 @@ async fn supervise(
     }
 }
 
-/// Refreshes the tools when the server says they changed, until the connection ends.
+/// Asks for the tools again and hands them to the registry.
+async fn refresh(
+    client: &McpClient,
+    name: &str,
+    generation: fm_agent::Generation,
+    registry: &SourceRegistry,
+    status: &watch::Sender<SourceStatus>,
+) {
+    if let Ok(tools) = client.list_tools().await {
+        let tools: Vec<SourceTool> = tools.into_iter().map(SourceTool::from).collect();
+        let count = tools.len();
+        if registry.refresh(name, generation, tools) == fm_agent::Refresh::Applied {
+            let _ = status.send(SourceStatus::Connected { tools: count });
+        }
+    }
+}
+
+/// Refreshes the tools when the server says they changed (or, on a stateless connection that gets
+/// no such message, when its tool list goes stale), until the connection ends.
 async fn follow(
     client: &McpClient,
     name: &str,
@@ -271,23 +289,23 @@ async fn follow(
     let Some(mut notifications) = client.take_notifications() else {
         return;
     };
+    let mut last_refresh = tokio::time::Instant::now();
     loop {
         tokio::select! {
             method = notifications.recv() => {
                 let Some(method) = method else { return };
-                if method == "notifications/tools/list_changed"
-                    && let Ok(tools) = client.list_tools().await
-                {
-                    let tools: Vec<SourceTool> = tools.into_iter().map(SourceTool::from).collect();
-                    let count = tools.len();
-                    if registry.refresh(name, generation, tools) == fm_agent::Refresh::Applied {
-                        let _ = status.send(SourceStatus::Connected { tools: count });
-                    }
+                if method == "notifications/tools/list_changed" {
+                    refresh(client, name, generation, registry, status).await;
+                    last_refresh = tokio::time::Instant::now();
                 }
             }
             () = tokio::time::sleep(Duration::from_millis(500)) => {
                 if !client.is_alive() {
                     return;
+                }
+                if client.refresh_interval().is_some_and(|every| last_refresh.elapsed() >= every) {
+                    refresh(client, name, generation, registry, status).await;
+                    last_refresh = tokio::time::Instant::now();
                 }
             }
         }

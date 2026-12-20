@@ -1739,6 +1739,12 @@ export const nl = {
     username: 'Gebruikersnaam',
     startFolder: 'Startmap (optioneel)',
     startFolderHelp: 'Laat leeg om in de hoofdmap van de server te beginnen.',
+    jumpHost: 'Tussenserver (jump host)',
+    jumpHostNone: 'Geen (direct verbinden)',
+    jumpHostHelp: 'Bereik deze server via een andere opgeslagen SSH-verbinding (ProxyJump).',
+    certificateFile: 'Certificaatbestand',
+    certificateFileHelp:
+      'Optioneel pad naar een OpenSSH-certificaat (…-cert.pub) voor de sleutel hierboven.',
     authentication: 'Authenticatie',
     hostKeyPolicy: 'Hostsleutelbeleid',
     password: 'Wachtwoord',

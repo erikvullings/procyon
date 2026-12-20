@@ -1303,6 +1303,12 @@ export const es = {
     username: 'Nombre de usuario',
     startFolder: 'Carpeta de inicio (opcional)',
     startFolderHelp: 'Deje en blanco para iniciar en la raíz del servidor.',
+    jumpHost: 'Servidor intermedio',
+    jumpHostNone: 'Ninguno (conectar directamente)',
+    jumpHostHelp: 'Llegar a este servidor a través de otra conexión SSH guardada (ProxyJump).',
+    certificateFile: 'Archivo de certificado',
+    certificateFileHelp:
+      'Ruta opcional a un certificado OpenSSH (…-cert.pub) para la clave anterior.',
     authentication: 'Autenticación',
     hostKeyPolicy: 'Política de clave de host',
     password: 'Contraseña',

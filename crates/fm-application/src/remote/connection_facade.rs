@@ -381,6 +381,8 @@ pub(crate) fn connection_configuration_from_dto(
                 authentication: ssh_authentication_from_dto(config.authentication),
                 host_key_policy: host_key_policy_from_dto(config.host_key_policy),
                 keepalive: config.keepalive_seconds.map(Duration::from_secs),
+                jump: config.jump.as_deref().and_then(|id| id.parse().ok()),
+                certificate_file: config.certificate_file,
             })
         }
         ConnectionConfigurationDto::Ftp(config) => {
@@ -446,6 +448,8 @@ fn connection_configuration_to_dto(
                 authentication: ssh_authentication_to_dto(config.authentication),
                 host_key_policy: host_key_policy_to_dto(config.host_key_policy),
                 keepalive_seconds: config.keepalive.map(|duration| duration.as_secs()),
+                jump: config.jump.map(|id| id.to_string()),
+                certificate_file: config.certificate_file.clone(),
             })
         }
         ConnectionConfiguration::Ftp(config) => {
@@ -578,6 +582,8 @@ mod connection_dto_tests {
             authentication: SshAuthenticationMethod::PrivateKey,
             host_key_policy: HostKeyPolicy::RequireKnownHost,
             keepalive: Some(Duration::from_secs(45)),
+            jump: None,
+            certificate_file: None,
         });
 
         let dto = connection_configuration_to_dto(&configuration);
@@ -643,6 +649,8 @@ mod connection_dto_tests {
                 authentication: SshAuthenticationMethod::Password,
                 host_key_policy: HostKeyPolicy::PromptOnFirstUse,
                 keepalive: None,
+                jump: None,
+                certificate_file: None,
             }),
             credential_ref: Some(CredentialRef::new()),
             created_at: now,

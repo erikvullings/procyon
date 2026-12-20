@@ -25,6 +25,8 @@ pub enum McpError {
         code: i64,
         /// The server's message.
         message: String,
+        /// The error's `data`, when it has any.
+        data: Option<serde_json::Value>,
     },
     /// The tool ran and reported failure (`isError`).
     #[error("{0}")]

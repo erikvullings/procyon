@@ -49,6 +49,8 @@ async fn register_and_trust_connection(
                 authentication: SshAuthenticationMethodDto::Password,
                 host_key_policy: HostKeyPolicyDto::PromptOnFirstUse,
                 keepalive_seconds: None,
+                jump: None,
+                certificate_file: None,
             }),
             secret: Some(ConnectionSecretInputDto::Password {
                 password: FIXTURE_PASSWORD.to_owned(),
@@ -479,6 +481,8 @@ async fn accept_ssh_host_key_rejects_a_stale_fingerprint_that_no_longer_matches(
                 authentication: SshAuthenticationMethodDto::Password,
                 host_key_policy: HostKeyPolicyDto::PromptOnFirstUse,
                 keepalive_seconds: None,
+                jump: None,
+                certificate_file: None,
             }),
             secret: Some(ConnectionSecretInputDto::Password {
                 password: FIXTURE_PASSWORD.to_owned(),
@@ -528,6 +532,8 @@ async fn private_key_path_authentication_reads_the_key_file_and_connects() {
                 authentication: SshAuthenticationMethodDto::PrivateKey,
                 host_key_policy: HostKeyPolicyDto::PromptOnFirstUse,
                 keepalive_seconds: None,
+                jump: None,
+                certificate_file: None,
             }),
             secret: Some(ConnectionSecretInputDto::PrivateKeyPath {
                 path: key_path.to_string_lossy().into_owned(),
@@ -579,6 +585,8 @@ async fn private_key_path_authentication_reports_the_missing_file_in_last_error(
                 authentication: SshAuthenticationMethodDto::PrivateKey,
                 host_key_policy: HostKeyPolicyDto::PromptOnFirstUse,
                 keepalive_seconds: None,
+                jump: None,
+                certificate_file: None,
             }),
             secret: Some(ConnectionSecretInputDto::PrivateKeyPath {
                 path: missing_path.to_string_lossy().into_owned(),
@@ -648,4 +656,82 @@ async fn open_remote_shell_reports_not_found_for_an_unknown_connection() {
         .expect_err("an unknown connection id must not silently open a channel");
 
     assert_eq!(error, fm_application::ApplicationError::NotFound);
+}
+
+/// Task 0505: a connection that names another saved connection as its jump host reaches its
+/// server through that host's `direct-tcpip` channel, and a loop is refused.
+#[tokio::test]
+async fn a_connection_reaches_its_server_through_a_saved_jump_host() {
+    let root = tempfile::tempdir().expect("temp dir");
+    let service = service(&root);
+    let jump_server = SshFixture::start().await;
+    let target_server = SshFixture::start().await;
+    let jump_id = register_and_trust_connection(&service, &jump_server).await;
+
+    let create = |server: &SshFixture, jump: Option<String>| CreateConnectionRequestDto {
+        name: "Behind the jump host".to_owned(),
+        kind: ConnectionKindDto::Ssh,
+        configuration: ConnectionConfigurationDto::Ssh(SshConnectionConfigurationDto {
+            host: server.addr.ip().to_string(),
+            port: server.addr.port(),
+            username: FIXTURE_USERNAME.to_owned(),
+            start_path: None,
+            authentication: SshAuthenticationMethodDto::Password,
+            host_key_policy: HostKeyPolicyDto::PromptOnFirstUse,
+            keepalive_seconds: None,
+            jump,
+            certificate_file: None,
+        }),
+        secret: Some(ConnectionSecretInputDto::Password {
+            password: FIXTURE_PASSWORD.to_owned(),
+        }),
+    };
+    let target = service
+        .create_connection(create(&target_server, Some(jump_id.to_string())))
+        .await
+        .expect("create the target");
+    service
+        .accept_ssh_host_key(target.id, target_server.host_key_fingerprint.clone())
+        .await
+        .expect("trust the target's host key");
+    let connected = service
+        .connect_connection(target.id)
+        .await
+        .expect("connect reports a status");
+    assert_eq!(connected.status, ConnectionStatusDto::Connected);
+    assert!(
+        jump_server
+            .forwarded_connections
+            .load(std::sync::atomic::Ordering::SeqCst)
+            >= 1,
+        "the connection went through the jump host"
+    );
+
+    // A connection naming itself as its jump host cannot connect.
+    let looping = service
+        .create_connection(create(&target_server, None))
+        .await
+        .expect("create");
+    service
+        .accept_ssh_host_key(looping.id, target_server.host_key_fingerprint.clone())
+        .await
+        .expect("trust");
+    let update = create(&target_server, Some(looping.id.to_string()));
+    let updated = service
+        .update_connection(
+            looping.id,
+            fm_transport_dto::UpdateConnectionRequestDto {
+                name: "Loop".to_owned(),
+                kind: update.kind,
+                configuration: update.configuration,
+                secret: None,
+            },
+        )
+        .await
+        .expect("update");
+    let attempt = service
+        .connect_connection(updated.id)
+        .await
+        .expect("connect reports a status");
+    assert_ne!(attempt.status, ConnectionStatusDto::Connected);
 }

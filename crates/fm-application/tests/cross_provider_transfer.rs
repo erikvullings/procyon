@@ -88,6 +88,8 @@ async fn register_sftp(
                 authentication: SshAuthenticationMethodDto::Password,
                 host_key_policy: HostKeyPolicyDto::PromptOnFirstUse,
                 keepalive_seconds: None,
+                jump: None,
+                certificate_file: None,
             }),
             secret: Some(ConnectionSecretInputDto::Password {
                 password: FIXTURE_PASSWORD.to_owned(),

@@ -341,6 +341,8 @@ function oneDriveAuthorizationError(code: OneDriveAuthorizationErrorCode | undef
 export const ConnectionsManager: FactoryComponent<ConnectionsManagerAttrs> = () => {
   let mode: ViewMode = { kind: 'list' };
   let form: FormState = emptyForm();
+  /** The saved connections as of the last render, for the jump-host choice in the form. */
+  let savedConnections: readonly Connection[] = [];
   let busy = false;
   let error: string | undefined;
   let success: string | undefined;
@@ -871,7 +873,13 @@ export const ConnectionsManager: FactoryComponent<ConnectionsManagerAttrs> = () 
     ]);
   }
 
-  function renderSshFields(configuration: Extract<ConnectionConfiguration, { kind: 'ssh' }>) {
+  function renderSshFields(
+    configuration: Extract<ConnectionConfiguration, { kind: 'ssh' }>,
+    editingId: ConnectionId | undefined,
+  ) {
+    const jumpCandidates = savedConnections.filter(
+      (candidate) => candidate.kind === 'ssh' && candidate.id !== editingId,
+    );
     return [
       m('.row', [
         m(TextInput, {
@@ -933,6 +941,21 @@ export const ConnectionsManager: FactoryComponent<ConnectionsManagerAttrs> = () 
           },
         }),
       ]),
+      m('.row', [
+        m(Select<string>, {
+          label: t('connections', 'jumpHost'),
+          helperText: t('connections', 'jumpHostHelp'),
+          options: [
+            { id: '', label: t('connections', 'jumpHostNone') },
+            ...jumpCandidates.map((candidate) => ({ id: candidate.id, label: candidate.name })),
+          ],
+          checkedId: configuration.jump ?? '',
+          onchange: (value: string[]) => {
+            const next = value[0];
+            if (next !== undefined) updateConfiguration({ jump: next === '' ? null : next });
+          },
+        }),
+      ]),
       configuration.authentication === 'password'
         ? m('.row', [
             m(PasswordInput, {
@@ -948,6 +971,18 @@ export const ConnectionsManager: FactoryComponent<ConnectionsManagerAttrs> = () 
         : undefined,
       configuration.authentication === 'privateKey'
         ? [
+            m('.row', [
+              m(TextInput, {
+                label: t('connections', 'certificateFile'),
+                helperText: t('connections', 'certificateFileHelp'),
+                value: configuration.certificateFile ?? '',
+                oninput: (value: string) => {
+                  const trimmed = value.trim();
+                  updateConfiguration({ certificateFile: trimmed.length === 0 ? null : trimmed });
+                },
+                ...TECHNICAL_TEXT_ATTRS,
+              }),
+            ]),
             m('.row', [
               m(Switch, {
                 label: t('connections', 'provideKeyAs'),
@@ -1202,7 +1237,7 @@ export const ConnectionsManager: FactoryComponent<ConnectionsManagerAttrs> = () 
         }),
       ]),
       form.configuration.kind === 'ssh'
-        ? renderSshFields(form.configuration)
+        ? renderSshFields(form.configuration, editingId)
         : renderMinimalFields(form.configuration),
       error === undefined ? undefined : m('.fm-field-error', error),
     ]);
@@ -1222,8 +1257,9 @@ export const ConnectionsManager: FactoryComponent<ConnectionsManagerAttrs> = () 
     onremove: ({ attrs }) => {
       cancelPendingOneDriveAuthorizations(attrs);
     },
-    view: ({ attrs }) =>
-      m(LazyModalPanel, {
+    view: ({ attrs }) => {
+      savedConnections = attrs.connections;
+      return m(LazyModalPanel, {
         title: t('connections', 'title'),
         className: 'fm-connections-modal',
         description: mode.kind === 'list' ? renderList(attrs) : renderForm(mode.editingId),
@@ -1241,6 +1277,7 @@ export const ConnectionsManager: FactoryComponent<ConnectionsManagerAttrs> = () 
                 { label: t('button', 'cancel'), onclick: backToList },
                 { label: t('button', 'save'), disabled: busy, onclick: () => handleSave(attrs) },
               ],
-      }),
+      });
+    },
   };
 };

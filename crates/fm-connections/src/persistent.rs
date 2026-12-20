@@ -195,6 +195,8 @@ mod tests {
                 authentication: SshAuthenticationMethod::Password,
                 host_key_policy: HostKeyPolicy::PromptOnFirstUse,
                 keepalive: None,
+                jump: None,
+                certificate_file: None,
             }),
             credential_ref: Some(CredentialRef::new()),
             created_at: now,

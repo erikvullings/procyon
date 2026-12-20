@@ -79,3 +79,17 @@ One PR each: keyboard-interactive, jump hosts, config import, certificates.
     (`fm-application/src/remote/ssh.rs`), prompt events and the dialog (frontend, both runtimes),
     the `~/.ssh/config` import dialog and its re-import-by-alias, naming the hop in host-key
     errors, the agent's certificates.
+- 2026-12-20 claude: **jump hosts and certificates wired end to end; keyboard-interactive and the
+  config import are not.**
+  - `SshConnectionConfiguration` (and its DTO, OpenAPI, generated client) gained `jump` (another
+    saved connection id) and `certificate_file`. `SshResolver` builds the whole chain (loop and
+    depth-4 checks, each hop under its own known-hosts key); `SshDialer` uses it, so connect/test
+    go through the jump host too. `<key>-cert.pub` beside a key file is picked up automatically.
+    Test: a saved connection behind a saved jump host connects through it; a connection naming
+    itself does not.
+  - Editor: jump-host select (other SSH connections) and certificate-file field, 8 locales.
+  - **Still open:** keyboard-interactive has no entry point outside `fm-ssh` (needs a method in
+    the configuration, a prompt event, an answer/cancel endpoint and Tauri command, the dialog and
+    the three runtime adapters); the `~/.ssh/config` import (preview dialog, reading the file on
+    the backend host, update-by-alias on re-import); naming the hop in host-key messages; host
+    probe of a connection that needs a jump host (the probe still dials directly).

@@ -1300,6 +1300,12 @@ export const it = {
     username: 'Nome utente',
     startFolder: 'Cartella iniziale (opzionale)',
     startFolderHelp: 'Lascia vuoto per avviare dalla radice del server.',
+    jumpHost: 'Server di salto',
+    jumpHostNone: 'Nessuno (connessione diretta)',
+    jumpHostHelp: 'Raggiungi questo server tramite un’altra connessione SSH salvata (ProxyJump).',
+    certificateFile: 'File del certificato',
+    certificateFileHelp:
+      'Percorso facoltativo di un certificato OpenSSH (…-cert.pub) per la chiave sopra.',
     authentication: 'Autenticazione',
     hostKeyPolicy: 'Politica sulla chiave host',
     password: 'Password',

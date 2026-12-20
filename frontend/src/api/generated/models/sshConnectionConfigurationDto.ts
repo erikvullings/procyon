@@ -11,10 +11,20 @@ import type { SshAuthenticationMethodDto } from './sshAuthenticationMethodDto.ts
 export interface SshConnectionConfigurationDto {
   /** Authentication method. */
   authentication: SshAuthenticationMethodDto;
+  /**
+     * Path of an OpenSSH user certificate to log in with together with the private key.
+     * @nullable
+     */
+  certificateFile?: string | null;
   /** Hostname or IP address. */
   host: string;
   /** Host-key verification policy. */
   hostKeyPolicy: HostKeyPolicyDto;
+  /**
+     * Id of another saved SSH connection to reach this host through (`ProxyJump`).
+     * @nullable
+     */
+  jump?: string | null;
   /**
      * Keepalive interval in seconds, if any.
      * @minimum 0

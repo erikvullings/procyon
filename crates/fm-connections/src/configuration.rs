@@ -77,6 +77,14 @@ pub struct SshConnectionConfiguration {
     pub host_key_policy: HostKeyPolicy,
     /// Keepalive interval, if any.
     pub keepalive: Option<Duration>,
+    /// Another saved SSH connection to reach this host through (`ProxyJump`, task 0505). Its own
+    /// `jump` applies in turn, up to four hops.
+    #[serde(default)]
+    pub jump: Option<crate::ConnectionId>,
+    /// Path of an OpenSSH user certificate (`id_ed25519-cert.pub`) to log in with together with
+    /// the private key (task 0505). `~` is expanded on the host running the backend.
+    #[serde(default)]
+    pub certificate_file: Option<String>,
 }
 
 /// Minimal FTP/FTPS configuration (spec §8; fully modeled in task 0106).
@@ -321,6 +329,8 @@ mod tests {
             authentication: SshAuthenticationMethod::Password,
             host_key_policy: HostKeyPolicy::PromptOnFirstUse,
             keepalive: Some(Duration::from_secs(30)),
+            jump: None,
+            certificate_file: None,
         }
     }
 
@@ -378,6 +388,8 @@ mod tests {
             authentication: SshAuthenticationMethod::Agent,
             host_key_policy: HostKeyPolicy::PromptOnFirstUse,
             keepalive: None,
+            jump: None,
+            certificate_file: None,
         });
 
         let errors = config.validate();
