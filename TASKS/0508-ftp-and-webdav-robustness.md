@@ -1,6 +1,6 @@
 # 0508 FTP and WebDAV: exact listings, implicit FTPS, large uploads
 
-Status: open
+Status: in-progress
 Priority: medium
 Subsystem: backend, remote
 Depends on: 0494
@@ -52,3 +52,14 @@ Depends on: 0494
 - 2026-12-20 claude: drafted from the remote review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-21 claude: **FTP `MLSD` and `OPTS UTF8 ON` done; the rest open.** Status in-progress.
+  - Listings use `MLSD` (exact size, UTC time to the second, names after the first space; the
+    `cdir`/`pdir` lines are dropped) and fall back to `LIST` when the server answers 500/501/502/504;
+    the refusal is remembered per connection. `OPTS UTF8 ON` is sent after login, its answer ignored.
+    `inspect` benefits too since it lists the parent.
+  - Tests (in-file FTP server): MLSD with a name holding spaces, an accented letter and CJK;
+    `cdir`/`pdir` not listed; a server without MLSD lists with LIST, twice.
+  - **Not done:** `FEAT` parsing (MLSD is tried instead of looked up); `MLST` for single entries;
+    `HASH`/`XSHA256`; implicit FTPS; a connection pool (every call still opens a new control
+    connection); all WebDAV work (Nextcloud detection, chunked upload v2, `X-OC-Mtime`,
+    `OC-Checksum`, a clear 413 message).

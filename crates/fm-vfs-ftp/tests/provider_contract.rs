@@ -97,6 +97,15 @@ impl Drop for Fixture {
 
 impl Fixture {
     async fn start() -> Self {
+        Self::start_with(true).await
+    }
+
+    /// A server that does not know `MLSD`, so listings use `LIST`.
+    async fn start_without_mlsd() -> Self {
+        Self::start_with(false).await
+    }
+
+    async fn start_with(mlsd: bool) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
         let files = Arc::new(Mutex::new(HashMap::from([(
@@ -110,7 +119,7 @@ impl Fixture {
                 let files = shared_files.clone();
                 let dirs = dirs.clone();
                 tokio::spawn(async move {
-                    serve(stream, files, dirs).await;
+                    serve(stream, files, dirs, mlsd).await;
                 });
             }
         });
@@ -168,6 +177,7 @@ async fn serve(
     stream: TcpStream,
     files: Arc<Mutex<HashMap<String, Vec<u8>>>>,
     dirs: Arc<Mutex<HashSet<String>>>,
+    mlsd: bool,
 ) {
     let (read, mut write) = stream.into_split();
     let mut lines = BufReader::new(read).lines();
@@ -206,6 +216,34 @@ async fn serve(
                     .await
                     .unwrap();
                 data_listener = Some(listener);
+            }
+            // RFC 3659 facts, a `cdir` and a `pdir` line as real servers send, and names after
+            // the first space (so spaces and non-ASCII characters survive).
+            "MLSD" if mlsd => {
+                write.write_all(b"150 opening data\r\n").await.unwrap();
+                let (mut data, _) = data_listener.take().unwrap().accept().await.unwrap();
+                let mut listing = String::from(
+                    "type=cdir;modify=20240101000000; .\r\ntype=pdir;modify=20240101000000; ..\r\n",
+                );
+                for dir in dirs.lock().await.iter().filter(|p| p.as_str() != "/") {
+                    listing.push_str(&format!(
+                        "type=dir;modify=20240102030405; {}\r\n",
+                        dir.trim_start_matches('/')
+                    ));
+                }
+                for (path, body) in files.lock().await.iter() {
+                    if path.starts_with("mfmt:") {
+                        continue;
+                    }
+                    listing.push_str(&format!(
+                        "type=file;size={};modify=20240102030405.250; {}\r\n",
+                        body.len(),
+                        path.trim_start_matches('/')
+                    ));
+                }
+                data.write_all(listing.as_bytes()).await.unwrap();
+                drop(data);
+                write.write_all(b"226 transfer complete\r\n").await.unwrap();
             }
             "LIST" => {
                 write.write_all(b"150 opening data\r\n").await.unwrap();
@@ -658,4 +696,48 @@ async fn set_modified_time_sends_mfmt() {
         fixture.files.lock().await.get("mfmt:/hello.txt").unwrap(),
         b"20200102030405"
     );
+}
+
+async fn list_all(provider: &fm_vfs_ftp::FtpFileSystemProvider) -> Vec<fm_domain::EntrySummary> {
+    provider
+        .list(
+            &ftp_root(),
+            fm_vfs::ListOptions::default(),
+            CancellationToken::new(),
+        )
+        .await
+        .expect("listing")
+        .entries
+}
+
+/// Task 0508: `MLSD` gives exact times and names with spaces and non-ASCII characters, and the
+/// folder's own `cdir`/`pdir` lines are not entries.
+#[tokio::test]
+async fn mlsd_lists_exact_facts_and_awkward_names() {
+    let fixture = Fixture::start().await;
+    fixture.put("/my file é 日本.txt", b"12345").await;
+    let provider = provider_at(false, fixture.addr.port());
+    let mut entries = list_all(&provider).await;
+    entries.sort_by(|a, b| a.name.cmp(&b.name));
+    let names: Vec<_> = entries.iter().map(|entry| entry.name.as_str()).collect();
+    assert_eq!(names, ["hello.txt", "my file é 日本.txt"]);
+    let awkward = &entries[1];
+    assert_eq!(awkward.size, Some(5));
+    assert_eq!(
+        awkward.modified_at.map(|at| at.timestamp()),
+        Some(1_704_164_645),
+        "2024-01-02 03:04:05 UTC, from the modify fact"
+    );
+}
+
+/// Task 0508: a server without `MLSD` lists with `LIST` instead.
+#[tokio::test]
+async fn a_server_without_mlsd_is_listed_with_list() {
+    let fixture = Fixture::start_without_mlsd().await;
+    let provider = provider_at(false, fixture.addr.port());
+    let entries = list_all(&provider).await;
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].name, "hello.txt");
+    // And a second listing still works (the refusal is remembered, not repeated).
+    assert_eq!(list_all(&provider).await.len(), 1);
 }

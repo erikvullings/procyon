@@ -65,7 +65,9 @@ impl Client {
                 .await
                 .map_err(map_ftp)?;
             stream.set_mode(Mode::Passive);
-            Ok(Self::Secure(stream))
+            let mut client = Self::Secure(stream);
+            client.enable_utf8().await;
+            Ok(client)
         } else {
             let mut stream = AsyncFtpStream::connect(address).await.map_err(map_ftp)?;
             stream
@@ -73,7 +75,9 @@ impl Client {
                 .await
                 .map_err(map_ftp)?;
             stream.set_mode(Mode::Passive);
-            Ok(Self::Plain(stream))
+            let mut client = Self::Plain(stream);
+            client.enable_utf8().await;
+            Ok(client)
         }
     }
     async fn list(&mut self, p: &str) -> Result<Vec<String>, VfsError> {
@@ -82,6 +86,44 @@ impl Client {
             Self::Secure(c) => c.list(Some(p)).await,
         }
         .map_err(map_ftp)
+    }
+    /// `MLSD` (RFC 3659): exact sizes, UTC times to the second and unambiguous names. The reply
+    /// lists the folder itself (`cdir`) and its parent (`pdir`) too; those are dropped. `Ok(None)`
+    /// when the server does not know the command, so the caller lists with `LIST`.
+    async fn mlsd(&mut self, p: &str) -> Result<Option<Vec<String>>, VfsError> {
+        let lines = match self {
+            Self::Plain(c) => c.mlsd(Some(p)).await,
+            Self::Secure(c) => c.mlsd(Some(p)).await,
+        };
+        match lines {
+            Ok(lines) => Ok(Some(
+                lines
+                    .into_iter()
+                    .filter(|line| !is_directory_self_reference(line))
+                    .collect(),
+            )),
+            Err(suppaftp::FtpError::UnexpectedResponse(response))
+                if matches!(
+                    response.status,
+                    Status::BadCommand
+                        | Status::BadArguments
+                        | Status::NotImplemented
+                        | Status::NotImplementedParameter
+                ) =>
+            {
+                Ok(None)
+            }
+            Err(error) => Err(map_ftp(error)),
+        }
+    }
+    /// `OPTS UTF8 ON`, so names outside ASCII travel as UTF-8. Servers that already speak UTF-8,
+    /// or do not know the option, are left as they are.
+    async fn enable_utf8(&mut self) {
+        let command = "OPTS UTF8 ON";
+        let _ = match self {
+            Self::Plain(c) => c.custom_command(command, &[Status::CommandOk]).await,
+            Self::Secure(c) => c.custom_command(command, &[Status::CommandOk]).await,
+        };
     }
     async fn mkdir(&mut self, p: &str) -> Result<(), VfsError> {
         match self {
@@ -151,12 +193,17 @@ impl Client {
 /// VFS provider for passive FTP and explicit FTPS.
 pub struct FtpFileSystemProvider {
     resolver: Arc<dyn FtpConnectionResolver>,
+    /// Connections whose server refused `MLSD`, so later listings go straight to `LIST`.
+    without_mlsd: std::sync::Mutex<std::collections::HashSet<String>>,
 }
 impl FtpFileSystemProvider {
     /// Creates a provider.
     #[must_use]
     pub fn new(resolver: Arc<dyn FtpConnectionResolver>) -> Self {
-        Self { resolver }
+        Self {
+            resolver,
+            without_mlsd: std::sync::Mutex::default(),
+        }
     }
     /// Verifies transport security and login without retaining a session.
     pub async fn verify_connectivity(p: &FtpConnectionParameters) -> Result<(), VfsError> {
@@ -168,6 +215,25 @@ impl FtpFileSystemProvider {
             return Err(invalid(&p.uri));
         }
         Client::connect(&resolved).await
+    }
+    /// The listing of a folder as lines `File` parses: `MLSD` when the server has it, else `LIST`.
+    async fn list_lines(&self, p: &Parsed) -> Result<Vec<String>, VfsError> {
+        let mut client = self.client(p).await?;
+        let known_missing = self
+            .without_mlsd
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .contains(&p.id);
+        if !known_missing {
+            if let Some(lines) = client.mlsd(&p.path).await? {
+                return Ok(lines);
+            }
+            self.without_mlsd
+                .lock()
+                .unwrap_or_else(|error| error.into_inner())
+                .insert(p.id.clone());
+        }
+        client.list(&p.path).await
     }
     /// Starts the background `STOR` (or `APPE`, when `append`) behind a writer. The writer's
     /// `shutdown` waits for the server's verdict, so a refused or truncated upload fails the
@@ -275,7 +341,7 @@ impl FileSystemProvider for FtpFileSystemProvider {
             return Err(invalid(&l.uri));
         }
         let p = Parsed::parse(l)?;
-        let lines = self.client(&p).await?.list(&p.path).await?;
+        let lines = self.list_lines(&p).await?;
         cancelled(&c)?;
         let offset = o
             .continuation_token
@@ -575,6 +641,17 @@ fn invalid(v: &str) -> VfsError {
     VfsError::InvalidLocation {
         location: v.to_owned(),
     }
+}
+/// Whether an `MLSD` line describes the listed folder (`cdir`) or its parent (`pdir`).
+fn is_directory_self_reference(line: &str) -> bool {
+    let facts = line
+        .split(' ')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    facts
+        .split(';')
+        .any(|fact| fact == "type=cdir" || fact == "type=pdir")
 }
 fn map_ftp(e: suppaftp::FtpError) -> VfsError {
     let m = e.to_string();
