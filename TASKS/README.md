@@ -822,3 +822,18 @@ Remote:
 - [ ] 0507 OneDrive: server-side copy, shared files, other drives, links, versions *(remote, frontend, medium)*
 - [ ] 0508 FTP and WebDAV: exact listings, implicit FTPS, large uploads *(remote, medium — needs 0494)*
 - [ ] 0509 Google Drive and Dropbox providers *(remote, frontend, low — needs 0507)*
+
+## 2026-12 Review: themes, editing, compare, terminal, disk usage, photos, previews
+
+From the 2026-12-20 review. Numbers 0511–0520.
+
+- [ ] 0511 Custom themes, per-theme syntax and terminal colours, live updates *(frontend, themes, medium — open terminals keep old colours; syntax uses five tokens for every theme)*
+- [ ] 0512 Editor essentials: brackets, folding, multiple cursors, modern parsers *(frontend, editor, medium — lazy languages, `.editorconfig`, 3 MB limit)*
+- [ ] 0513 File compare: merge, syntax colours, larger files, images and binary *(frontend, backend, comparison, medium — needs 0511)*
+- [ ] 0514 Folder compare: Unicode and case matching, DST shifts, moved files *(backend, comparison, medium — NFD vs NFC names pair as two files today; needs 0495)*
+- [ ] 0515 Terminal behaviour: line endings, scrollback, search, rendering, links *(frontend, desktop, terminal, medium — `convertEol` on a PTY; 1 000-line scrollback; needs 0511)*
+- [ ] 0516 Disk usage: remote locations, history, shared extents *(backend, frontend, medium)*
+- [ ] 0517 Directory tree: large folders, live updates, all roots *(frontend, low)*
+- [ ] 0518 Photo culling: ratings, flags, side-by-side compare, RAW+JPEG as one *(frontend, backend, photos, medium)*
+- [ ] 0519 Video playback beyond the web view's codecs, with subtitles *(backend, frontend, media, medium)*
+- [ ] 0520 More preview types: fonts, mail, calendar, notebooks, 3D, certificates, executables *(frontend, backend, low)*
