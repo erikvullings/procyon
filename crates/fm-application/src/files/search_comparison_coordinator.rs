@@ -216,6 +216,7 @@ impl SearchComparisonCoordinator {
             // Git status, tags, and arbitrary metadata are represented in the
             // query but explicitly reported as provider limitations for now.
             git_statuses: Vec::new(),
+            respect_ignore_files: false,
         };
         let limitations = self
             .search

@@ -149,6 +149,10 @@ pub struct SearchOptions {
     pub modified_before: Option<DateTime<Utc>>,
     /// Accepted git statuses; empty accepts all known statuses.
     pub git_statuses: Vec<GitFileStatus>,
+    /// Skip what `.gitignore`, `.ignore`, `.git/info/exclude` and the global git ignore list
+    /// (task 0523). Off by default: a file manager search should find `node_modules`, build output
+    /// and `.env` files, not hide them without a word.
+    pub respect_ignore_files: bool,
 }
 
 impl SearchEngine {
@@ -814,7 +818,13 @@ fn visible_indexed_paths(
     let filter_root = canonical_root.to_path_buf();
     ignore::WalkBuilder::new(canonical_root)
         .follow_links(false)
+        .standard_filters(false)
         .hidden(!options.show_hidden)
+        .ignore(options.respect_ignore_files)
+        .git_ignore(options.respect_ignore_files)
+        .git_global(options.respect_ignore_files)
+        .git_exclude(options.respect_ignore_files)
+        .parents(options.respect_ignore_files)
         .filter_entry(move |entry| {
             entry.path() == filter_root
                 || filter_candidates
@@ -878,7 +888,13 @@ fn run_search_native(
         let walker = ignore::WalkBuilder::new(&root)
             .follow_links(false)
             .max_depth(max_depth)
+            .standard_filters(false)
             .hidden(!options.show_hidden)
+            .ignore(options.respect_ignore_files)
+            .git_ignore(options.respect_ignore_files)
+            .git_global(options.respect_ignore_files)
+            .git_exclude(options.respect_ignore_files)
+            .parents(options.respect_ignore_files)
             .filter_entry(move |entry| {
                 entry.depth() == 0
                     || (entry.file_name().to_str() != Some(".git")
@@ -1860,6 +1876,7 @@ mod tests {
             modified_after: None,
             modified_before: None,
             git_statuses: Vec::new(),
+            respect_ignore_files: false,
         }
     }
 
@@ -2559,8 +2576,9 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn gitignored_paths_are_skipped() {
+    /// How many `report*` matches a search finds in a git repository whose `.gitignore` lists
+    /// `ignored-dir/` (task 0523).
+    async fn reports_found_in_a_repository(respect_ignore_files: bool) -> usize {
         let root = tempdir().unwrap();
         fs::create_dir_all(root.path().join(".git")).unwrap();
         fs::write(root.path().join(".gitignore"), b"ignored-dir/\n").unwrap();
@@ -2572,23 +2590,31 @@ mod tests {
         let events = EventBus::new(16);
         let engine = SearchEngine::new(Arc::clone(&store), events.clone(), ProviderRegistry::new());
         let subscription = subscribe(&events);
-
-        let root_location = Location::from_native_path(root.path()).unwrap();
-        let search_id = Uuid::new_v4();
-        let _location = engine
+        let mut options = base_options("report");
+        options.respect_ignore_files = respect_ignore_files;
+        engine
             .start(
-                search_id,
-                vec![root_location],
-                base_options("report"),
+                Uuid::new_v4(),
+                vec![Location::from_native_path(root.path()).unwrap()],
+                options,
                 EventAudience::Global,
             )
             .unwrap();
-
         let batches = collect_batches(subscription).await;
-        let total: usize = batches.iter().map(|(entries, _, _)| entries.len()).sum();
+        batches.iter().map(|(entries, _, _)| entries.len()).sum()
+    }
+
+    #[tokio::test]
+    async fn gitignored_paths_are_skipped_only_when_ignore_files_are_respected() {
         assert_eq!(
-            total, 1,
+            reports_found_in_a_repository(true).await,
+            1,
             "paths matched by .gitignore must not be descended into"
+        );
+        assert_eq!(
+            reports_found_in_a_repository(false).await,
+            2,
+            "by default an ignored folder is searched like any other"
         );
     }
 

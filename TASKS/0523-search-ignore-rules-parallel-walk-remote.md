@@ -1,6 +1,6 @@
 # 0523 Search: ignore rules on request, parallel walk, more archives, remote search
 
-Status: open
+Status: in-progress
 Priority: medium
 Subsystem: backend, frontend, search
 Depends on: none
@@ -61,3 +61,12 @@ output?") and get no result, and no hint why. Also:
 - 2026-12-20 claude: drafted from the search review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: **ignore option done in the engine; the rest open.** Status in-progress.
+  - `SearchOptions.respect_ignore_files` (default **false**) drives `.ignore`, `.gitignore`, global
+    git ignore, `.git/info/exclude` and parent rules in both local walks; `standard_filters(false)`
+    first, `hidden` still follows `show_hidden`. This changes behaviour: a search used to skip
+    git-ignored folders silently, now it finds them unless the option is on.
+  - Test: a gitignored file is found with the option off and skipped with it on.
+  - **Not done:** the option in the search request DTO, saved searches and the dialog (the callers
+    pass `false`); the "N skipped by ignore rules" footer; the parallel walker; 7z/RAR/tar content
+    search; OneDrive/S3/SSH remote search; the 1M-file benchmark.
