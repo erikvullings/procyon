@@ -1,0 +1,28 @@
+# 0541 Discover servers on the local network
+
+Status: open
+Priority: low
+Subsystem: backend, frontend, remote
+Depends on: none
+
+## Context
+Adding a connection means knowing the host name or IP address. Finder's and Explorer's "Network"
+sections show NAS boxes, printers' shares and other computers automatically. Procyon's Go menu has
+Servers/Cloud/Network sections (0144), but nothing fills the Network part from the network itself.
+Native SMB (0111) is open and frozen; SMB shares are reached through OS mounts today.
+
+## Acceptance Criteria
+- Off by default (it sends multicast); when on, browse mDNS/DNS-SD for `_smb._tcp`, `_sftp-ssh._tcp`,
+  `_ssh._tcp`, `_webdav._tcp`/`_webdavs._tcp`, `_afpovertcp._tcp`, `_nfs._tcp`, and WS-Discovery for
+  Windows hosts.
+- Found services appear under Network with their advertised name, host and port, deduplicated per
+  host. Choosing one pre-fills a new connection (SFTP/WebDAV) or, for SMB, mounts it through the OS
+  (`open smb://` on macOS, `\\host\share` on Windows, `gio mount` on Linux) until 0111 lands.
+- The list updates live as services come and go; nothing is stored until the person saves a
+  connection.
+- Desktop host only; the browser host shows the server's own network view only if the server
+  operator enables it.
+- Tests with a fake mDNS responder; manual notes for a NAS on macOS, Windows and Linux.
+
+## Agent Notes
+- 2026-12-20 claude: drafted from the feature suggestions.
