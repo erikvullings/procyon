@@ -345,13 +345,13 @@ pub(crate) fn json_reply(response: &str) -> &str {
 pub(crate) fn excerpt_format(entry: &EntrySummary) -> Option<String> {
     if !cfg!(any(target_os = "linux", target_vendor = "apple", windows))
         || entry.location.provider_id.as_str() != "local"
-        || fm_agent::is_secret_name(&entry.name)
+        || fm_agent::paths::is_secret_name(&entry.name)
         || entry
             .location
             .to_native_path()
             .ok()?
             .components()
-            .any(|part| fm_agent::is_credential_folder(&part.as_os_str().to_string_lossy()))
+            .any(|part| fm_agent::paths::is_credential_folder(&part.as_os_str().to_string_lossy()))
     {
         return None;
     }

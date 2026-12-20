@@ -27,7 +27,15 @@ test('it carries the package defaults, the external dependencies and the lints',
 test('every crate declares what crates.io needs', () => {
   for (const name of HARNESS_CRATES) {
     const toml = readFileSync(join(repoRoot, 'crates', name, 'Cargo.toml'), 'utf8');
-    for (const key of ['description', 'license.workspace', 'repository.workspace', 'readme', 'keywords', 'categories', 'rust-version.workspace']) {
+    for (const key of [
+      'description',
+      'license.workspace',
+      'repository.workspace',
+      'readme',
+      'keywords',
+      'categories',
+      'rust-version.workspace',
+    ]) {
       assert.ok(toml.includes(`${key} =`), `${name} lacks ${key}`);
     }
   }

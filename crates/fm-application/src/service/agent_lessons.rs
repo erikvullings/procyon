@@ -2,7 +2,7 @@
 //! learning, storing and scoring live in [`crate::agent::lessons`]; this is the settings gate and
 //! the thin delegation the hosts call.
 
-use fm_agent::LessonStatus;
+use fm_agent::lessons::LessonStatus;
 use fm_transport_dto::{
     AgentLessonDto, AgentLessonStatusDto, AgentLessonsDto, RememberAgentLessonRequestDto,
     SetAgentLessonStatusRequestDto,

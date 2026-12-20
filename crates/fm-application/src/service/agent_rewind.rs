@@ -22,7 +22,7 @@ impl FileManagerService {
         &self,
         request: fm_transport_dto::RewindAgentFilesRequestDto,
     ) -> Result<fm_transport_dto::AgentRewindReportDto, ApplicationError> {
-        let problem = |items: Vec<fm_agent::RewindConflict>| {
+        let problem = |items: Vec<fm_agent::checkpoint::RewindConflict>| {
             items
                 .into_iter()
                 .map(|item| fm_transport_dto::AgentRewindProblemDto {

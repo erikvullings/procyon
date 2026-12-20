@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { spawnSync } from 'node:child_process';
 // Builds and tests the agent harness crates (`fm-agent`, `fm-llm`, `fm-mcp`) on their own, in an
 // empty workspace that holds nothing but them and crates.io dependencies (task 0542). A path
 // dependency on any other Procyon crate fails here, which is the point.
@@ -8,7 +9,6 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
 
 export const repoRoot = dirname(dirname(fileURLToPath(import.meta.url)));
 export const HARNESS_CRATES = ['fm-agent', 'fm-llm', 'fm-mcp'];
@@ -28,7 +28,10 @@ export function standaloneManifest(rootToml) {
     .split('\n')
     // Internal crates are rewritten below; every other entry is a crates.io dependency (or a path
     // the harness crates do not use, which Cargo never reads).
-    .filter((line) => !HARNESS_CRATES.some((name) => line.startsWith(`${name} `) || line.startsWith(`${name}=`)))
+    .filter(
+      (line) =>
+        !HARNESS_CRATES.some((name) => line.startsWith(`${name} `) || line.startsWith(`${name}=`)),
+    )
     .join('\n');
   const internal = HARNESS_CRATES.map((name) => `${name} = { path = "crates/${name}" }`).join('\n');
   return [
@@ -62,7 +65,10 @@ function main() {
         filter: (source) => !source.includes(`${name}/target`),
       });
     }
-    writeFileSync(join(folder, 'Cargo.toml'), standaloneManifest(readFileSync(join(repoRoot, 'Cargo.toml'), 'utf8')));
+    writeFileSync(
+      join(folder, 'Cargo.toml'),
+      standaloneManifest(readFileSync(join(repoRoot, 'Cargo.toml'), 'utf8')),
+    );
     cpSync(join(repoRoot, 'Cargo.lock'), join(folder, 'Cargo.lock'));
     cpSync(join(repoRoot, 'rust-toolchain.toml'), join(folder, 'rust-toolchain.toml'));
     if (args.has('--manifest-only')) {
@@ -84,7 +90,8 @@ function main() {
     }
     console.log('the harness crates build, test and document on their own');
   } finally {
-    if (!args.has('--keep') && !args.has('--manifest-only')) rmSync(folder, { recursive: true, force: true });
+    if (!args.has('--keep') && !args.has('--manifest-only'))
+      rmSync(folder, { recursive: true, force: true });
   }
 }
 

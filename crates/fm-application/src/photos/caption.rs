@@ -292,7 +292,7 @@ struct RawCaption {
 /// Reads a reply as a caption: a JSON object, bare or in a code fence.
 fn parse_reply(text: &str) -> Result<CaptionReply, CaptionError> {
     let unreadable = || CaptionError::Failed("the model's reply was not a caption".to_owned());
-    let value = fm_agent::extract_json_object(text).ok_or_else(unreadable)?;
+    let value = fm_agent::output::extract_json_object(text).ok_or_else(unreadable)?;
     let raw: RawCaption = serde_json::from_value(value).map_err(|_| unreadable())?;
     let description: String = raw
         .description
