@@ -77,9 +77,30 @@ pub struct ComparisonEntry {
 }
 
 /// Modification-time difference below which two timestamps are treated as
-/// equal, absorbing filesystem timestamp-granularity noise (for example
+/// equal by default, absorbing filesystem timestamp-granularity noise (for example
 /// FAT32's 2-second resolution) rather than reporting spurious differences.
-const TIMESTAMP_TOLERANCE_SECONDS: i64 = 2;
+const DEFAULT_TIMESTAMP_TOLERANCE_SECONDS: i64 = 2;
+
+/// One hour, the shift FAT and exFAT (which store local time) show across a daylight-saving change.
+const HOUR_SECONDS: i64 = 3600;
+
+/// When two modification times count as equal (task 0514).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TimestampRules {
+    /// Differences below this many seconds are equal.
+    pub tolerance_seconds: i64,
+    /// Also treat a difference of exactly one hour (within the tolerance) as equal.
+    pub ignore_hour_shift: bool,
+}
+
+impl Default for TimestampRules {
+    fn default() -> Self {
+        Self {
+            tolerance_seconds: DEFAULT_TIMESTAMP_TOLERANCE_SECONDS,
+            ignore_hour_shift: false,
+        }
+    }
+}
 
 /// Classifies two same-relative-path sides that are both present.
 ///
@@ -109,6 +130,24 @@ pub fn classify_with_content(
     criteria: ComparisonCriteria,
     content_equal: Option<bool>,
 ) -> ComparisonStatus {
+    classify_with_rules(
+        left,
+        right,
+        criteria,
+        content_equal,
+        TimestampRules::default(),
+    )
+}
+
+/// Like [`classify_with_content`], with the timestamp rules the request chose (task 0514).
+#[must_use]
+pub fn classify_with_rules(
+    left: &ComparisonEntrySide,
+    right: &ComparisonEntrySide,
+    criteria: ComparisonCriteria,
+    content_equal: Option<bool>,
+    rules: TimestampRules,
+) -> ComparisonStatus {
     if left.kind != right.kind {
         return ComparisonStatus::TypeMismatch;
     }
@@ -121,14 +160,14 @@ pub fn classify_with_content(
     }
     match criteria {
         ComparisonCriteria::NameOnly => ComparisonStatus::Identical,
-        ComparisonCriteria::SizeAndTimestamp => classify_by_size_and_timestamp(left, right),
-        ComparisonCriteria::ContentHash => classify_by_content_hash(left, right),
+        ComparisonCriteria::SizeAndTimestamp => classify_by_size_and_timestamp(left, right, rules),
+        ComparisonCriteria::ContentHash => classify_by_content_hash(left, right, rules),
         ComparisonCriteria::Content => match content_equal {
             Some(true) => ComparisonStatus::Identical,
             Some(false) => {
-                timestamp_direction(left, right).unwrap_or(ComparisonStatus::DifferentSize)
+                timestamp_direction(left, right, rules).unwrap_or(ComparisonStatus::DifferentSize)
             }
-            None => classify_by_size_and_timestamp(left, right),
+            None => classify_by_size_and_timestamp(left, right, rules),
         },
     }
 }
@@ -136,8 +175,9 @@ pub fn classify_with_content(
 fn classify_by_size_and_timestamp(
     left: &ComparisonEntrySide,
     right: &ComparisonEntrySide,
+    rules: TimestampRules,
 ) -> ComparisonStatus {
-    if let Some(direction) = timestamp_direction(left, right) {
+    if let Some(direction) = timestamp_direction(left, right, rules) {
         return direction;
     }
     if left.size != right.size {
@@ -149,6 +189,7 @@ fn classify_by_size_and_timestamp(
 fn classify_by_content_hash(
     left: &ComparisonEntrySide,
     right: &ComparisonEntrySide,
+    rules: TimestampRules,
 ) -> ComparisonStatus {
     match (&left.content_hash, &right.content_hash) {
         (Some(left_hash), Some(right_hash)) if left_hash == right_hash => {
@@ -161,21 +202,26 @@ fn classify_by_content_hash(
             // finally to `DifferentSize` as the generic "differs without an
             // orderable direction" bucket (for example same size, same
             // timestamp, different content).
-            timestamp_direction(left, right).unwrap_or(ComparisonStatus::DifferentSize)
+            timestamp_direction(left, right, rules).unwrap_or(ComparisonStatus::DifferentSize)
         }
         // No hash was computed on at least one side (symlinks, or a
         // directory routed here defensively): fall back to size/timestamp.
-        _ => classify_by_size_and_timestamp(left, right),
+        _ => classify_by_size_and_timestamp(left, right, rules),
     }
 }
 
 fn timestamp_direction(
     left: &ComparisonEntrySide,
     right: &ComparisonEntrySide,
+    rules: TimestampRules,
 ) -> Option<ComparisonStatus> {
     let (left_time, right_time) = (left.modified_at?, right.modified_at?);
-    let diff = left_time - right_time;
-    if diff.num_seconds().abs() < TIMESTAMP_TOLERANCE_SECONDS {
+    let difference = (left_time - right_time).num_seconds().abs();
+    if difference < rules.tolerance_seconds {
+        return None;
+    }
+    if rules.ignore_hour_shift && (difference - HOUR_SECONDS).abs() < rules.tolerance_seconds.max(1)
+    {
         return None;
     }
     Some(if left_time > right_time {
@@ -372,6 +418,53 @@ mod tests {
         assert_eq!(
             classify_with_content(&left, &right, ComparisonCriteria::Content, Some(false)),
             ComparisonStatus::DifferentSize
+        );
+    }
+
+    #[test]
+    fn an_exact_hour_shift_is_ignored_only_when_asked() {
+        let left = side(EntryKind::File, Some(1), Some(at(3600)));
+        let right = side(EntryKind::File, Some(1), Some(at(0)));
+        let criteria = ComparisonCriteria::SizeAndTimestamp;
+        assert_eq!(classify(&left, &right, criteria), ComparisonStatus::Newer);
+        let rules = TimestampRules {
+            ignore_hour_shift: true,
+            ..TimestampRules::default()
+        };
+        assert_eq!(
+            classify_with_rules(&left, &right, criteria, None, rules),
+            ComparisonStatus::Identical
+        );
+        // 3601 s is within the 2 s tolerance of an hour; 3700 s is not an hour shift.
+        let near = side(EntryKind::File, Some(1), Some(at(3601)));
+        assert_eq!(
+            classify_with_rules(&near, &right, criteria, None, rules),
+            ComparisonStatus::Identical
+        );
+        let far = side(EntryKind::File, Some(1), Some(at(3700)));
+        assert_eq!(
+            classify_with_rules(&far, &right, criteria, None, rules),
+            ComparisonStatus::Newer
+        );
+    }
+
+    #[test]
+    fn the_tolerance_is_configurable() {
+        let left = side(EntryKind::File, Some(1), Some(at(10)));
+        let right = side(EntryKind::File, Some(1), Some(at(0)));
+        let rules = TimestampRules {
+            tolerance_seconds: 30,
+            ..TimestampRules::default()
+        };
+        assert_eq!(
+            classify_with_rules(
+                &left,
+                &right,
+                ComparisonCriteria::SizeAndTimestamp,
+                None,
+                rules
+            ),
+            ComparisonStatus::Identical
         );
     }
 }

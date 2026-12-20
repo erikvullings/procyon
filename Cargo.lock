@@ -3078,6 +3078,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
+ "unicode-normalization",
  "uuid",
 ]
 
@@ -3726,6 +3727,7 @@ name = "fm-vfs-ftp"
 version = "0.8.0-17"
 dependencies = [
  "async-trait",
+ "chrono",
  "fm-domain",
  "fm-vfs",
  "rcgen",

@@ -674,6 +674,8 @@ impl SearchComparisonCoordinator {
             criteria: comparison_criteria(request.criteria),
             show_hidden: request.show_hidden,
             operation_id: Some(operation_id),
+            timestamps: fm_comparison::TimestampRules::default(),
+            case_insensitive: None,
         };
         self.comparison
             .start(comparison_id, left, right, options, audience)

@@ -30,8 +30,7 @@ use uuid::Uuid;
 
 use crate::content::{ByteComparison, compare_streams};
 use crate::model::{
-    ComparisonCriteria, ComparisonEntry, ComparisonEntrySide, ComparisonStatus,
-    classify_with_content,
+    ComparisonCriteria, ComparisonEntry, ComparisonEntrySide, ComparisonStatus, classify_with_rules,
 };
 use crate::path::relative_join;
 use crate::store::ComparisonResultsStore;
@@ -66,6 +65,31 @@ pub struct ComparisonOptions {
     /// centre can track and cancel this comparison, matching
     /// `fm_search::SearchOptions::operation_id`.
     pub operation_id: Option<OperationId>,
+    /// When two modification times count as equal (task 0514).
+    pub timestamps: crate::model::TimestampRules,
+    /// Whether names that differ only in case are the same entry. `None` decides from the sides:
+    /// a local folder on macOS or Windows is case-insensitive there, so the match is made.
+    pub case_insensitive: Option<bool>,
+}
+
+/// Whether names are paired ignoring case, for these two roots (task 0514).
+fn pairs_ignoring_case(options: &ComparisonOptions, left: &Location, right: &Location) -> bool {
+    options.case_insensitive.unwrap_or_else(|| {
+        cfg!(any(target_os = "macos", windows))
+            && (left.provider_id.as_str() == "local" || right.provider_id.as_str() == "local")
+    })
+}
+
+/// The key two names are paired by: always Unicode NFC (macOS volumes and some network shares
+/// store names decomposed), and lower-cased when case is ignored.
+fn pair_key(name: &str, ignore_case: bool) -> String {
+    use unicode_normalization::UnicodeNormalization;
+    let composed: String = name.nfc().collect();
+    if ignore_case {
+        composed.to_lowercase()
+    } else {
+        composed
+    }
 }
 
 /// Starts and cancels recursive directory comparisons, streaming compared
@@ -199,6 +223,7 @@ async fn run_comparison(
     // genuine symlink cycle never reaches this set.
     let mut visited: HashSet<(String, String)> = HashSet::new();
 
+    let (left_root_for_case, right_root_for_case) = (left_root.clone(), right_root.clone());
     let mut stack = vec![PendingDir {
         relative_path: String::new(),
         left: left_root,
@@ -222,8 +247,9 @@ async fn run_comparison(
             continue;
         };
 
-        let left_by_name = index_by_name(left_children, options.show_hidden);
-        let right_by_name = index_by_name(right_children, options.show_hidden);
+        let ignore_case = pairs_ignoring_case(options, &left_root_for_case, &right_root_for_case);
+        let left_by_name = index_by_name(left_children, options.show_hidden, ignore_case);
+        let right_by_name = index_by_name(right_children, options.show_hidden, ignore_case);
 
         let mut names: BTreeSet<&str> = BTreeSet::new();
         names.extend(left_by_name.keys().map(String::as_str));
@@ -233,9 +259,13 @@ async fn run_comparison(
             if cancellation.is_cancelled() {
                 break;
             }
-            let relative_path = relative_join(&dir.relative_path, name);
             let left_entry = left_by_name.get(name);
             let right_entry = right_by_name.get(name);
+            // The path shown is the left side's own spelling when there is one.
+            let shown_name = left_entry
+                .or(right_entry)
+                .map_or(name, |entry| entry.name.as_str());
+            let relative_path = relative_join(&dir.relative_path, shown_name);
 
             match (left_entry, right_entry) {
                 (Some(left), None) => {
@@ -300,11 +330,12 @@ async fn run_comparison(
                     };
                     let left_side = side_from(left, left_hash);
                     let right_side = side_from(right, right_hash);
-                    let status = classify_with_content(
+                    let status = classify_with_rules(
                         &left_side,
                         &right_side,
                         options.criteria,
                         content_equal,
+                        options.timestamps,
                     );
                     compared_count += 1;
                     buffer.push(ComparisonEntry {
@@ -387,15 +418,28 @@ async fn list_all(
     Some(entries)
 }
 
+/// Indexes one side's entries by their pairing key. When two names of one side share a key
+/// (`Readme` and `README` on a case-sensitive side), the second keeps its exact spelling, so
+/// neither is lost and only an exact match pairs with it.
 fn index_by_name(
     entries: Vec<EntrySummary>,
     show_hidden: bool,
+    ignore_case: bool,
 ) -> std::collections::HashMap<String, EntrySummary> {
-    entries
+    let mut indexed = std::collections::HashMap::new();
+    for entry in entries
         .into_iter()
         .filter(|entry| show_hidden || !entry.hidden)
-        .map(|entry| (entry.name.clone(), entry))
-        .collect()
+    {
+        let key = pair_key(&entry.name, ignore_case);
+        let key = if indexed.contains_key(&key) {
+            entry.name.clone()
+        } else {
+            key
+        };
+        indexed.insert(key, entry);
+    }
+    indexed
 }
 
 fn side_from(entry: &EntrySummary, content_hash: Option<String>) -> ComparisonEntrySide {

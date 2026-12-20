@@ -21,8 +21,8 @@ pub use content::{ByteComparison, ContentCompareError, compare_streams};
 pub use engine::{ComparisonEngine, ComparisonError, ComparisonOptions};
 pub use filter::{PathFilter, generate_filtered_sync_plan};
 pub use model::{
-    ComparisonCriteria, ComparisonEntry, ComparisonEntrySide, ComparisonStatus, classify,
-    classify_with_content,
+    ComparisonCriteria, ComparisonEntry, ComparisonEntrySide, ComparisonStatus, TimestampRules,
+    classify, classify_with_content, classify_with_rules,
 };
 pub use path::{relative_join, relative_parent, resolve_relative};
 pub use store::ComparisonResultsStore;

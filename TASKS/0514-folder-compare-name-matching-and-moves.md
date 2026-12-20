@@ -1,6 +1,6 @@
 # 0514 Folder compare: Unicode and case matching, DST shifts, moved files
 
-Status: open
+Status: in-progress
 Priority: medium
 Subsystem: backend, frontend, comparison
 Depends on: 0495
@@ -61,3 +61,16 @@ equal. Real comparisons break on:
 - 2026-12-20 claude: drafted from the compare review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: **name pairing and timestamp rules done in the engine; moves, native hashes, UI open.** Status in-progress.
+  - Entries are paired by NFC-normalised name (always) and lower-cased name when case is ignored;
+    `ComparisonOptions.case_insensitive: Option<bool>` (`None` = a local side on macOS/Windows).
+    A second name of one side that folds onto the same key keeps its exact spelling, so neither is
+    lost. The path shown is the left side's spelling.
+  - `TimestampRules { tolerance_seconds (2), ignore_hour_shift }` through `classify_with_rules`;
+    an exact one-hour difference (within the tolerance) counts as equal only with the option.
+  - Tests: NFD vs NFC names pair; `README.md`/`Readme.md` pair only with case ignored; hour shift
+    ignored only with the option; model tests for tolerance and hour shift.
+  - **Not done:** the options are not in the HTTP/Tauri request DTOs or the compare dialog (the
+    coordinator passes the defaults); the `name_differs` marker and the "rename to match" sync
+    action; moved/renamed detection by (size, hash) and a move in the sync plan; provider-native
+    hashes (needs the 0495 `native_hash`); per-provider case sensitivity capability.

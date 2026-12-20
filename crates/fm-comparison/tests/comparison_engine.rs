@@ -42,6 +42,8 @@ fn base_options(criteria: ComparisonCriteria) -> ComparisonOptions {
         criteria,
         show_hidden: true,
         operation_id: None,
+        timestamps: Default::default(),
+        case_insensitive: Some(false),
     }
 }
 
@@ -288,6 +290,8 @@ async fn show_hidden_false_excludes_dotfiles_on_either_side() {
                 criteria: ComparisonCriteria::NameOnly,
                 show_hidden: false,
                 operation_id: None,
+                timestamps: Default::default(),
+                case_insensitive: Some(false),
             },
             EventAudience::Global,
         )
@@ -471,4 +475,83 @@ async fn generating_a_sync_plan_from_a_real_comparison_never_changes_either_fixt
     // §35): the fixtures must be exactly as they were before either call.
     assert_eq!(snapshot_tree(left.path()), before_left);
     assert_eq!(snapshot_tree(right.path()), before_right);
+}
+
+async fn names_after_comparing(
+    left: &std::path::Path,
+    right: &std::path::Path,
+    options: ComparisonOptions,
+) -> Vec<(String, ComparisonStatus)> {
+    let (engine, store, _events) = engine();
+    let comparison_id = Uuid::new_v4();
+    engine
+        .start(
+            comparison_id,
+            Location::from_native_path(left).expect("left location"),
+            Location::from_native_path(right).expect("right location"),
+            options,
+            EventAudience::Global,
+        )
+        .expect("comparison starts");
+    let mut entries: Vec<_> = wait_for_completion(&store, comparison_id)
+        .await
+        .into_iter()
+        .map(|entry| (entry.relative_path, entry.status))
+        .collect();
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
+    entries
+}
+
+/// Task 0514: a decomposed name (macOS volumes, some shares) pairs with its composed twin.
+#[tokio::test]
+async fn composed_and_decomposed_names_are_the_same_entry() {
+    let left = tempdir().unwrap();
+    let right = tempdir().unwrap();
+    fs::write(left.path().join("Cafe\u{301}.txt"), b"x").unwrap();
+    fs::write(right.path().join("Caf\u{e9}.txt"), b"x").unwrap();
+    let entries = names_after_comparing(
+        left.path(),
+        right.path(),
+        base_options(ComparisonCriteria::NameOnly),
+    )
+    .await;
+    assert_eq!(entries.len(), 1, "{entries:?}");
+    assert_eq!(entries[0].1, ComparisonStatus::Identical);
+}
+
+/// Task 0514: names that differ only in case pair when case is ignored, and stay apart when not.
+#[tokio::test]
+async fn names_differing_only_in_case_pair_only_when_case_is_ignored() {
+    let left = tempdir().unwrap();
+    let right = tempdir().unwrap();
+    fs::write(left.path().join("README.md"), b"x").unwrap();
+    fs::write(right.path().join("Readme.md"), b"x").unwrap();
+    let mut options = base_options(ComparisonCriteria::NameOnly);
+    options.case_insensitive = Some(true);
+    let paired = names_after_comparing(left.path(), right.path(), options.clone()).await;
+    assert_eq!(
+        paired,
+        [("README.md".to_owned(), ComparisonStatus::Identical)]
+    );
+
+    options.case_insensitive = Some(false);
+    let apart = names_after_comparing(left.path(), right.path(), options).await;
+    assert_eq!(apart.len(), 2, "{apart:?}");
+}
+
+/// Task 0514: a 3600 s offset only counts as equal when asked.
+#[tokio::test]
+async fn an_exact_hour_shift_is_ignored_only_with_the_option() {
+    let left = tempdir().unwrap();
+    let right = tempdir().unwrap();
+    fs::write(left.path().join("a.txt"), b"same").unwrap();
+    fs::write(right.path().join("a.txt"), b"same").unwrap();
+    set_mtime(&left.path().join("a.txt"), 1_700_003_600);
+    set_mtime(&right.path().join("a.txt"), 1_700_000_000);
+    let mut options = base_options(ComparisonCriteria::SizeAndTimestamp);
+    let strict = names_after_comparing(left.path(), right.path(), options.clone()).await;
+    assert_eq!(strict, [("a.txt".to_owned(), ComparisonStatus::Newer)]);
+    options.timestamps.ignore_hour_shift = true;
+    let relaxed = names_after_comparing(left.path(), right.path(), options).await;
+    assert_eq!(relaxed, [("a.txt".to_owned(), ComparisonStatus::Identical)]);
 }
