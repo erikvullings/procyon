@@ -30,5 +30,34 @@ between the computer the browser runs on and the server:
 - Tests: chunked upload resumes after an interrupted chunk; a conflict asks; folder download is a
   valid ZIP; a path outside the accessible roots is refused.
 
+## Start here
+- Server routes: `apps/fm-server/src/routes/`, auth `apps/fm-server/src/auth.rs`.
+- Frontend: `frontend/src/features/drag-drop/drag-drop.ts`, `pointer-file-drag.ts`;
+  `frontend/src/api/client/http-file-manager-client.ts`.
+- Operation engine entry for copies: `crates/fm-application/src/operations/`.
+
+## Steps
+1. Upload API: `POST /uploads` (target dir, file name, size) → upload id; `PUT /uploads/{id}` with
+   `Content-Range` chunks of 8 MiB written to a staging file under the app data folder;
+   `GET /uploads/{id}` returns the received length (resume); `POST /uploads/{id}/finish` starts a copy
+   operation from staging to the target through the engine (conflict rules apply).
+2. Frontend: accept OS drops in the HTTP host on panes, folder rows, tabs and tree nodes
+   (`dataTransfer.items` → `webkitGetAsEntry()` to walk folders); "Upload…" action with
+   `<input type=file multiple>` and a folder variant (`webkitdirectory`). Show progress in the
+   operation centre; pause/cancel/resume.
+3. Download API: `GET /download?path=` streams a file with `Content-Disposition: attachment` and range
+   support; `POST /download/zip { paths }` streams a ZIP built on the fly (`zip` crate in streaming
+   mode, no temp file). Use 0521 media tokens for the browser link.
+4. Frontend: "Download" action in the HTTP host; confirm above 1 GB.
+5. Enforce accessible roots and size limits; log to the audit log.
+
+## Verify
+- Tests: interrupted chunk resumes; conflict asks; folder ZIP is valid (`zip` reader); path outside
+  roots refused.
+- `cargo nextest run -p fm-server`; `pnpm api:export && pnpm api:generate && pnpm api:check`;
+  `pnpm --dir frontend exec vitest run src/features/drag-drop src/api`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the drag-and-drop review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

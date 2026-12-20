@@ -28,6 +28,34 @@ Gaps:
 - Tar listing cache (`tar_listing`) covers the new tar compressions.
 - Tests: one fixture per format, plus `x.txt.bz2` and `x.sql.xz` single files.
 
+## Start here
+- `crates/fm-archive/src/lib.rs`: `detect_format` (~2138), `ArchiveFormat`, tar listing cache, readers.
+- Fixtures: `crates/fm-archive/tests/`.
+
+## Steps
+One PR for the bug, then one PR per format group.
+1. Bug: in `detect_format`, for bzip2 (`BZh`) and xz (`FD 37 7A 58 5A 00`) magic, decompress the first
+   1 KiB and check for `ustar` at offset 257 (like gzip). If absent, return a new
+   `ArchiveFormat::Single(Compression)` that lists one entry named like the file without its suffix.
+   Tests: `notes.txt.bz2`, `dump.sql.xz`, plus the existing tar fixtures still detected as tar.
+2. Zstd: magic `28 B5 2F FD`; `Tar(Zstd)` and `Single(Zstd)` via the `zstd` crate (or `ruzstd` if a
+   pure-Rust decoder is preferred for the worker closure; record the choice).
+3. LZ4 (`04 22 4D 18`, `lz4_flex`), LZMA (`.lzma`, `xz2`/`lzma-rs`).
+4. ISO 9660: read the primary volume descriptor at sector 16; Joliet supplementary descriptor for
+   names; Rock Ridge if simple. Use a crate if one fits, otherwise implement listing and reading of
+   extents (no writing).
+5. CAB (`cab` crate), ar/`.deb` (`ar` crate + inner tar), cpio/`.rpm` (skip the RPM lead/header, then
+   cpio payload, usually xz or zstd).
+6. `.dmg` (macOS only): `hdiutil attach -readonly -nobrowse -plist`, browse the mount point, detach on
+   leave. Other OSes: "unsupported on this system".
+7. Every format applies the existing limits (entry count, expansion ratio) and has a fixture test.
+
+## Verify
+- `cargo nextest run -p fm-archive`
+- `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the archive review. Reading AES ZIP, 7z AES and RAR passwords
   works today (tests in `fm-archive/tests`).
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

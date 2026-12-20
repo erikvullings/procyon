@@ -36,5 +36,40 @@ Gruvbox dark) as fixed token sets in `theme-registry.ts`. Gaps:
 - A test checks text/background contrast (WCAG AA) for every built-in theme's main token pairs,
   using the existing `contrast.ts`.
 
+## Start here
+- `frontend/src/themes/theme-registry.ts` (theme definitions), `frontend/src/themes/apply-theme.ts`,
+  `frontend/src/themes/contrast.ts`.
+- `frontend/src/features/editor/code-mirror-editor.ts` (`fmHighlightStyle`, line 18).
+- `frontend/src/features/terminal/terminal-drawer.ts` (xterm theme read once from CSS variables).
+- Settings UI: `frontend/src/features/settings/settings-editor.ts`.
+
+## Steps
+One PR each: palettes, live updates, custom themes, high contrast.
+1. Extend the theme type with `syntax: Record<SyntaxToken, string>` where `SyntaxToken` = keyword,
+   type, function, variable, property, string, number, constant, comment, operator, tag, attribute,
+   heading, link, regexp, meta, invalid; and `terminal: { foreground, background, cursor, selection,
+   ansi: [16 colours] }`. Fill all built-in themes from their upstream palettes (Dracula, Nord, …;
+   cite the source URL in a comment).
+2. Replace `fmHighlightStyle` with `highlightStyleFor(theme)` mapping Lezer tags to `syntax` tokens;
+   use the same function in the viewer and diff dialog.
+3. Live updates: subscribe the terminal drawer and editors to the theme/font state stream; on change
+   set `terminal.options.theme`, `terminal.options.fontSize`, and reconfigure the editor's highlight
+   compartment.
+4. Custom themes: settings → "New theme from…" copies a built-in into an editable list with colour
+   inputs and live preview; store in settings under `themes.custom`.
+5. Importers in `frontend/src/themes/importers/`: VS Code JSON (`colors` + `tokenColors`), iTerm2
+   `.itermcolors` (plist XML), base16 YAML, Windows Terminal scheme JSON. Each returns a theme plus a
+   list of tokens it had to guess.
+6. Add `highContrastLight` and `highContrastDark`; add `@media (forced-colors: active)` rules for
+   panes, dialogs, focus rings, selection (use system colours `Highlight`, `CanvasText`, …).
+7. Test: every built-in theme passes WCAG AA (4.5:1) for text/background pairs via `contrast.ts`.
+
+## Verify
+- `pnpm --dir frontend exec vitest run src/themes`
+- `pnpm --dir frontend exec vitest run src/features/editor src/features/terminal`
+- `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the theme/editor/terminal review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

@@ -27,5 +27,31 @@ at 12:40". Today the list shows chunks, and nothing says why a passage matched.
 - Tests: a record with three matching chunks is one row with count 3; the explanation names the
   closest label.
 
+## Start here
+- `frontend/src/features/semantic/vocabulary-themes-view.ts` (passage list),
+  `vocabulary-themes-model.ts`.
+- Annotation evidence fields added by 0478 in `crates/fm-semantic-worker/src/semantic_storage.rs`.
+
+## Steps
+1. Worker query `records_for_concept(vocabulary, concept, filters, sort)` returning per record: id,
+   title, facets, best chunk (text + location), matching chunk count, covered share, stance (0479).
+2. Add a "Messages | Passages" toggle; Messages lists records (virtualised), sortable by strength,
+   count, date, reach.
+3. Record detail: all matching passages in document order with jump links.
+4. "Why" line per passage from the stored evidence: closest label/example, score vs threshold,
+   lexical terms highlighted.
+5. Sentence highlight: worker endpoint `best_sentence(chunk_id, concept)` splits the chunk into
+   sentences, embeds them (max 40 sentences), returns the best one's offsets.
+6. Timestamped transcripts: if the record has a transcript with timestamps (a mapped facet
+   `timestamps` or `[mm:ss]` markers), show the time and append `t=<seconds>` to YouTube references.
+
+## Verify
+- Tests: a record with three matching chunks shows as one row with count 3; explanation names the
+  closest label; sentence offsets fall inside the chunk.
+- `cargo nextest run -p fm-semantic-worker`; `pnpm --dir frontend exec vitest run src/features/semantic`;
+  `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-19 claude: drafted from the JSONL/SKOS review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

@@ -37,5 +37,45 @@ MiniMax Code reports cache-prefix reuse as a main source of its token savings.
 - With 0466, add Anthropic `cache_control` breakpoints (system, tools, last compaction summary).
 - Related: 0398 (usage), 0410 (lessons injection point), 0467.
 
+## Start here
+- `crates/fm-agent/src/registry.rs`: `compose_system_prompt` (line ~262).
+- `crates/fm-agent/src/skills.rs`: `prompt_section(&self, request: &str)` (line ~305) — the
+  request-dependent part.
+- `crates/fm-agent/src/message.rs`: `fit_messages` (line ~125).
+- `crates/fm-application/src/agent/chat_agent.rs` and `terminal_assist/mod.rs`: where the system
+  prompt and `fit_messages`/`messages_within` are called before each `generate`.
+- `crates/fm-application/src/agent/lessons.rs`: where lessons are injected.
+
+## Steps
+1. Write a test in `crates/fm-agent/src/turn/tests.rs`: a scripted host records the full prompt
+   (system + messages) of every `generate` call in one turn; assert that call N+1's prompt starts with
+   call N's prompt byte for byte. Run it on the current code; it should fail once the budget is
+   exceeded.
+2. Split `SkillCatalogue::prompt_section(request)` (`crates/fm-agent/src/skills.rs`) into `catalog_section()` (all skills, stable order,
+   no ranking) and `ranked_hint(request) -> Option<String>` (the top matches).
+3. `compose_system_prompt` uses only stable inputs: base prompt, tool specs sorted by name,
+   `catalog_section()`, `AGENTS.md` instructions. No request text, no time, no lessons.
+4. Put `ranked_hint(request)`, lessons and hook notes into the **first user message of the turn**
+   (appended after the person's text under a `Context:` heading).
+5. Remove per-step `fit_messages` calls inside a turn from the hosts. Until 0467 lands, call
+   `fit_messages` only once at the start of a turn (before the first `generate`), never between
+   steps.
+6. Make tool spec JSON deterministic: serialise schemas with sorted keys
+   (`serde_json::to_value` then a recursive key sort) in `registry.rs`.
+7. Add `cached` tokens to the turn report shown to the person ("cache hit: 82 %") where
+   `TokenUsage::cached` is non-zero.
+8. Measure time to first token per step before/after on one local model and one hosted model; write
+   `docs/evaluations/prompt-cache-<date>.md` with the numbers.
+
+## Verify
+- `cargo nextest run -p fm-agent prefix`
+- `cargo nextest run -p fm-application agent`
+- `pnpm run lint`
+
+## Out of scope
+- Anthropic `cache_control` (do it in 0466). In-turn compaction (0467).
+
 ## Agent Notes
 - 2026-12-19 claude: drafted from the fm-agent review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

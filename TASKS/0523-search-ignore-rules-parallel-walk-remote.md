@@ -31,5 +31,33 @@ output?") and get no result, and no hint why. Also:
 - Benchmark (0440): name search over a 1M-file tree before and after the parallel walk.
 - Tests: a gitignored file is found with the option off and skipped with it on; a match inside a 7z.
 
+## Start here
+- `crates/fm-search/src/engine.rs` (`ignore::WalkBuilder::new` at ~815 and ~878 with default ignore
+  rules), `crates/fm-search/src/archive_scan.rs` (`is_searchable_archive`, ZIP/CBZ only).
+- Search request model: `crates/fm-search/src/` (request struct) and the search dialog in
+  `frontend/src/features/search/`.
+
+## Steps
+1. Add `respect_ignore_files: bool` (default false) to the search request and the saved-search model.
+2. In both `WalkBuilder` uses, call `.git_ignore(v).git_global(v).git_exclude(v).ignore(v)
+   .parents(v)` with `v = respect_ignore_files`; `hidden(!show_hidden)` stays.
+3. When on, count skipped entries (use `WalkBuilder::filter_entry` around the ignore check, or walk a
+   second time only for the count when the option is on — record the choice) and show
+   "N skipped by ignore rules" in the result footer.
+4. Switch to `build_parallel()` with a visitor that sends results through a channel; keep
+   cancellation, max depth, excluded names and progress; sort results at the end as today.
+5. Archive search: extend `is_searchable_archive` and the scanner to every format the archive provider
+   reads (7z, RAR, tar.*), via `fm-archive` readers, within the existing limits.
+6. Remote search: OneDrive `GET /drives/{d}/root/search(q='…')` then local filtering; S3 flat
+   `ListObjectsV2` without delimiter; SSH `find` from 0506 when allowed; otherwise listing.
+7. Benchmark name search on a 1M-file tree (0440 harness) before/after the parallel walk.
+
+## Verify
+- Tests: a gitignored file is found with the option off and skipped with it on; a match inside a 7z.
+- `cargo nextest run -p fm-search`; `pnpm api:check`; `pnpm --dir frontend exec vitest run
+  src/features/search`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the search review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

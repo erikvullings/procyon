@@ -27,5 +27,34 @@ fallback), but `media/thumbnails.rs` never calls the platform adapter.
 - Each format has a fixture and a test; unsupported formats keep the icon without errors in the
   log.
 
+## Start here
+- `crates/fm-metadata/src/thumbnail.rs` (`SUPPORTED_IMAGE_EXTENSIONS`), `crates/fm-metadata/src/video.rs`.
+- `crates/fm-application/src/media/thumbnails.rs` (dispatch by type).
+- Platform hook: `PlatformAdapter::thumbnail` in `crates/fm-platform/src/adapter.rs`; macOS delegates
+  to the fallback (`crates/fm-platform-macos/src/lib.rs` ~724); Windows implements it.
+
+## Steps
+One PR per group.
+1. Call the platform adapter first for **local** files in `thumbnails.rs`; if it returns an error or
+   empty bytes, continue with the Rust decoders.
+2. macOS: implement `thumbnail` with `QLThumbnailGenerator` (via `objc2` bindings, synchronous wait
+   with a 5 s timeout) instead of delegating.
+3. Linux: if `ffmpegthumbnailer` is on `PATH`, use it for videos; otherwise skip.
+4. Pure Rust additions: TIFF and BMP (`image` crate features), SVG (`resvg`, size-capped), PSD
+   composite (`psd` crate), RAW embedded preview (from 0500's EXIF path).
+5. PDF first page: `pdfium-render` exists only behind the semantic worker's experimental feature, so
+   do not depend on it here. Use the platform path (macOS QuickLook from step 2, Windows shell);
+   other hosts keep the embedded-image path.
+6. HEIC without platform support: extract the embedded thumbnail item from the HEIF container
+   (`iloc`/`iinf` boxes) and decode it as HEVC only if a decoder is present; otherwise keep the icon.
+7. Add a fixture and test per format; unsupported formats return "no thumbnail" without logging an
+   error.
+
+## Verify
+- `cargo nextest run -p fm-metadata`, `-p fm-application thumbnails`, `-p fm-platform-macos` (macOS CI)
+- `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the thumbnail review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

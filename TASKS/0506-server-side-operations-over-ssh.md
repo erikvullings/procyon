@@ -28,5 +28,34 @@ connection can run commands, and OpenSSH ≥ 9.0 has the `copy-data` SFTP extens
 - Each server-side path has a fixture test against the `fm-ssh` test server, and a fallback test
   when the command is missing.
 
+## Start here
+- `crates/fm-ssh/src/session.rs` (open exec channels), `crates/fm-vfs-sftp/src/provider.rs`
+  (`SERVER_SIDE_COPY` off, checksum by transfer).
+- Connection settings: `crates/fm-connections/src/configuration.rs`.
+
+## Steps
+1. Add `allow_server_commands: bool` (default false) to the SSH configuration and the editor, with the
+   list of commands Procyon may run shown next to it.
+2. Create `crates/fm-vfs-sftp/src/remote_exec.rs` with `fn shell_quote(&str) -> String` (POSIX single
+   quotes, `'\''` escaping) and `async fn run(template: RemoteCommand, args) -> Output` where
+   `RemoteCommand` is an enum of fixed templates: `Uname`, `CopyGnu{src,dst}` (`cp -a -- SRC DST`),
+   `CopyBsd{src,dst}` (`cp -Rp -- SRC DST`), `Sha256{path}` (`sha256sum -- P` or `shasum -a 256 -- P`),
+   `TarExtract{archive,dst}`, `Unzip{archive,dst}`, `FindName{root,pattern}`, `GrepFiles{root,pattern}`,
+   `Du{root,depth}`. No free-form commands. Unit-test quoting with hostile names (spaces, quotes,
+   newlines, leading dashes).
+3. Same-server copy: if the SFTP server advertises `copy-data`, use it; else if commands allowed, run
+   `Uname` once per connection to pick GNU vs BSD `cp`, then copy; progress by polling destination size
+   every second; on any error fall back to streaming.
+4. Checksums via `Sha256` (feeds 0495's `native_hash`).
+5. Extract on server: target folder must not exist or be empty; otherwise ask (reuse conflict dialog).
+6. Search: `FindName`/`GrepFiles` streamed line by line into search results (0523's remote search).
+7. Disk usage: `Du` (0516).
+
+## Verify
+- Fixture server tests for each command and for fallback when the command is missing.
+- `cargo nextest run -p fm-vfs-sftp`; `pnpm api:check`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the remote-operations review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

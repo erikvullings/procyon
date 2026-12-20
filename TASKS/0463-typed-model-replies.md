@@ -41,6 +41,55 @@ parser (`registry.parse_turn`). Consequences:
 - Cassette format (`CASSETTE_VERSION`) must bump; old cassettes replay through the shim.
 - Related: 0408 (friction stats should count dropped calls), 0466.
 
+## Start here
+- `crates/fm-agent/src/turn.rs`: `TurnHost::generate` (returns `String` today), `drive`, `run_calls`.
+- `crates/fm-agent/src/registry.rs`: `ToolCalling`, `parse_turn` (text protocol parser).
+- `crates/fm-agent/src/protocol.rs`: `tool_call_line`, `native_tool_call_line`, `parse_calls`.
+- `crates/fm-agent/src/message.rs`: `Message::Assistant`, `Message::prose`.
+- `crates/fm-llm/src/wire.rs`: streamed native calls written as text by `tool_call_line` (around
+  line 553); `reasoning_seen`.
+- Hosts to update: `crates/fm-application/src/agent/chat_agent.rs` (`ChatTurn`),
+  `crates/fm-application/src/agent/terminal_assist/mod.rs` (`TerminalTurn`),
+  `crates/fm-application/src/agent/headless.rs`, `crates/fm-agent/src/subagent.rs` (`Nested`),
+  plus test hosts in `crates/fm-agent/src/turn/tests.rs` and `crates/fm-agent/src/cassette.rs`.
+
+## Steps
+Do 0473 first if it is not done; otherwise every host below changes separately.
+1. Write the three failing tests from the acceptance criteria in `crates/fm-agent/src/turn/tests.rs` using a scripted host. Run them; they must fail for the reason described.
+2. In `crates/fm-agent/src/turn.rs` add `pub struct ModelReply { pub text: String, pub calls:
+   Vec<NativeCall>, pub reasoning: Option<Reasoning>, pub finish: FinishReason }`,
+   `pub struct NativeCall { pub id: String, pub name: String, pub arguments: String }`,
+   `pub enum FinishReason { Stop, Length, ToolCalls, Other(String) }` and
+   `pub struct Reasoning { pub text: String, pub provider_payload: Option<serde_json::Value> }`.
+   Export them from `lib.rs`.
+3. Change `TurnHost::generate` to return `Result<ModelReply, Self::Error>`. Add a helper
+   `ModelReply::text_only(text: String)` so text-only hosts change one line.
+4. In `drive`: when `ToolCalling::Native`, build `ParsedCall`s from `reply.calls` (validate the
+   arguments with the same schema path `parse_calls` uses) and never call `parse_turn`. When
+   `ToolCalling::Text`, keep `parse_turn(&reply.text, …)`.
+5. Calls beyond `max_calls_per_reply`: create a `ToolCallRecord` for each and push a result
+   "Not run: the limit is N calls per reply; call it again in your next reply." Add this text as a
+   `pub const NOT_RUN_LIMIT_RESULT` next to the existing not-run messages.
+6. Add `reasoning: Option<Reasoning>` to `Message::Assistant` with `#[serde(default)]`; change
+   `push_assistant` to take it. Keep it within a turn; drop it when a new user message starts a turn.
+7. In `crates/fm-llm/src/wire.rs` collect native calls into `NativeCall` values instead of text lines,
+   capture `reasoning_content`/`reasoning` deltas into `Reasoning`, and map `finish_reason`. Replay
+   `reasoning` on assistant messages of the current turn for OpenAI-compatible endpoints that sent it.
+8. Bump `CASSETTE_VERSION` in `crates/fm-agent/src/cassette.rs`; old cassettes load through
+   `ModelReply::text_only`.
+9. Update all hosts listed above; delete `native_tool_call_line` if nothing uses it any more.
+
+## Verify
+- `cargo nextest run -p fm-agent`
+- `cargo nextest run -p fm-llm`
+- `cargo nextest run -p fm-application agent`
+- `pnpm run lint`
+
+## Out of scope
+- New wire protocols (0466). Early dispatch while streaming (0468). Changing the text protocol.
+
 ## Agent Notes
 - 2026-12-19 claude: drafted from the fm-agent review
   (`docs/evaluations/fm-agent-harness-comparison-2026-12-19.md`).
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

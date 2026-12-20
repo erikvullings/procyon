@@ -22,5 +22,28 @@ leaving for a terminal or a git client.
   existing performance budget for large repositories.
 - Tests against a temporary repository: discard is undoable, stage/commit, history listing.
 
+## Start here
+- Git status: `crates/fm-vcs-status/` and the branch/sync code from task 0331 (read
+  `TASKS/0331-*.md` for its module).
+- File diff dialog: `frontend/src/features/file-diff/file-diff-dialog.ts` (0513).
+
+## Steps
+1. Use the same git access as `fm-vcs-status` (check whether it uses `gix` or the `git` binary and
+   follow it).
+2. "Compare with HEAD": read the blob at `HEAD:<path>` into a temp location and open the diff dialog
+   with it on the left.
+3. "Discard changes": confirmation naming the file; first copy the current file to the trash (so it can
+   be restored), then restore from HEAD.
+4. Stage/unstage selected files; a commit box in a small panel (message, "amend"); run with hooks.
+5. "File history": `git log --follow -- <path>` (or the gix equivalent), each commit openable as a diff
+   against its parent.
+
+## Verify
+- Tests in a temp repository: discard restorable from trash; stage/commit; history lists commits.
+- `cargo nextest run -p fm-vcs-status` (or the crate that owns 0331); `pnpm --dir frontend exec vitest
+  run src/features/file-diff`; `pnpm api:check`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the git review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

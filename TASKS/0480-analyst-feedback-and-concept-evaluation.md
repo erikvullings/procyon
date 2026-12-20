@@ -29,5 +29,36 @@ so any human decision stored with annotations would be wiped.
 - Tests: a decision survives relabelling; counts reflect overrides; the sample is reproducible
   with a seed.
 
+## Start here
+- Views with passage rows: `frontend/src/features/semantic/vocabulary-themes-view.ts`,
+  `themes-view.ts`, `knowledge-evidence-list.ts`.
+- Annotations: `crates/fm-semantic-worker/src/semantic_storage.rs`.
+- Evaluation: `crates/fm-knowledge/src/knowledge_evaluation.rs` (behind the `evaluation` feature).
+
+## Steps
+Phase A: decisions stored and shown. Phase B: sampling and precision. Phase C: evaluation harness.
+1. Add `analyst_decisions(vocabulary, concept, record_id, chunk_hash, decision: Confirm|Reject|
+   Reassign{concept}, at, note)` storage in the worker (separate from annotation generations, so
+   relabelling never deletes it).
+2. All count and list queries apply decisions: Reject removes, Reassign moves, Confirm marks.
+3. Add the three buttons to every passage row and keys `y`/`n`/`c` when the list has focus.
+4. After 5 decisions on one concept, offer "Use confirmed/rejected passages as examples?"; accepting
+   adds them as `example`/`procyonNegativeExample` (0478) and bumps the concept revision.
+5. Phase B: "Review a sample" draws N (default 30) hits at random, stratified by score decile, seeded
+   (seed stored). Precision estimate = confirmed / reviewed, shown with "n = …" and a Wilson 95 %
+   interval.
+6. Phase C: `fn evaluate_vocabulary(gold: &[GoldRow], annotations) -> PerConceptMetrics` in
+   `knowledge_evaluation.rs`; gold file format: CSV `record_id,concept_uri,label(1|0)`. Report
+   precision, recall, F1 per concept and a threshold sweep (spread factor 3–9).
+
+## Verify
+- Tests: a decision survives relabelling; counts reflect overrides; the sample is identical for the
+  same seed; metrics on a 10-row gold file match hand-computed values.
+- `cargo nextest run -p fm-semantic-worker decisions`
+- `cargo nextest run -p fm-knowledge --features evaluation`
+- `pnpm --dir frontend exec vitest run src/features/semantic`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-19 claude: drafted from the JSONL/SKOS review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

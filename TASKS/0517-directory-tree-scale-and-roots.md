@@ -26,6 +26,30 @@ navigation and drag and drop. From reading `directory-tree.ts` and `directory-tr
 - Expansion state is remembered per root across restarts.
 - Tests for virtualisation (rendered row count bounded) and live update on a create/delete event.
 
+## Start here
+- `frontend/src/features/directory-tree/directory-tree.ts`, `directory-tree-state.ts`.
+- Virtualised list to copy from: the directory table in `frontend/src/features/directory-table/`.
+- Change notifications: how panes subscribe to directory deltas (search `delta` in
+  `frontend/src/features/panes/`).
+
+## Steps
+1. Confirm in the browser (mock runtime, a folder with 10 000 subfolders) how many DOM rows render
+   when expanded. Record the count in Agent Notes. If it is already bounded, skip step 2.
+2. Flatten visible nodes into an array (depth, node) and render only the rows in the viewport plus
+   overscan, reusing the directory table's virtualisation helper.
+3. Expanded nodes subscribe to directory deltas for their location; apply adds/removes/renames in
+   place, keeping selection and expansion.
+4. "All locations" mode (setting): top-level groups Favourites, Volumes, Connections, Open archives,
+   each lazily expandable.
+5. Persist expanded paths per root in settings; restore at startup.
+
+## Verify
+- `pnpm --dir frontend exec vitest run src/features/directory-tree` including a test that the rendered
+  row count stays ≤ viewport rows + overscan with 10 000 children.
+- `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the directory-tree review. Confirm the virtualisation gap in the
   browser before starting.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

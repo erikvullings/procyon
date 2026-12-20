@@ -29,5 +29,33 @@ once, cloud placeholders not downloaded, cushion treemap, cleanup candidates. Ga
 - Tests: OneDrive fixture sizes, saved-scan round trip and diff, shared-extent reporting on a cloned
   file (macOS CI).
 
+## Start here
+- `crates/fm-application/src/files/disk_usage.rs` (rejects non-local providers ~717).
+- `frontend/src/features/disk-usage/disk-usage-view.ts`, `cushion-treemap.ts`.
+- Provider listing APIs: `crates/fm-vfs-onedrive/src/provider.rs`, `fm-vfs-s3`, `fm-vfs-sftp`.
+
+## Steps
+1. Add a provider capability `FOLDER_SIZES` and a trait method `folder_size_hint(location) ->
+   Option<u64>` (OneDrive: Graph `size` on folders).
+2. Remote scan: for providers without hints, walk with listing under a request budget (setting,
+   default 20 000 listings) with progress; S3 lists the prefix flat (no delimiter) and sums sizes.
+   SFTP uses `du` from 0506 when allowed.
+3. Remove the local-only rejection; keep the local fast path unchanged.
+4. Saved scans: check first whether 0268's snapshot format (`docs/architecture/snapshot-format.md`)
+   and its compare can be reused; if so, use them. Otherwise "Save scan" writes the flat array (0233 format) compressed with zstd to the app data
+   folder with root and time; "Compare with saved scan" computes per-folder deltas; the tree and
+   treemap colour by growth.
+5. Shared extents: macOS — get private size per file where `getattrlist` offers
+   `ATTR_CMNEXT_PRIVATESIZE`; Linux Btrfs/XFS — `FIEMAP` with `FIEMAP_EXTENT_SHARED`. Show "space
+   freed if deleted" next to logical size; "unknown" where not available.
+
+## Verify
+- Tests: OneDrive fixture sizes; saved scan round trip; delta computation; shared-extent test on APFS
+  in macOS CI.
+- `cargo nextest run -p fm-application disk_usage`; `pnpm --dir frontend exec vitest run
+  src/features/disk-usage`; `pnpm api:check`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the disk-usage review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

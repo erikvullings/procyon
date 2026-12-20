@@ -21,5 +21,34 @@ that harnesses converge on quality but differ up to 3× in tokens per task.
   calls, approvals needed. Results in `docs/evaluations/agent-bench-<date>.md`.
 - Rerun after each of 0463, 0465, 0467, 0468 lands.
 
+## Start here
+- Headless runner: `apps/fm-cli/src/main.rs`, `crates/fm-application/src/agent/headless.rs`.
+- Existing evaluation docs: `docs/evaluations/`.
+
+## Steps
+1. Create `fixtures/agent-bench/tasks/NNN-<name>/` folders, each with `task.md` (the prompt),
+   `workspace/` (starting files) and `check.sh` (exit 0 = pass). Start with 20 tasks across: find a
+   file by description, summarise a folder, rename by pattern, refactor a function across 3 files,
+   fix a failing unit test, organise files into folders.
+2. Create `scripts/agent-bench/run.mjs`: for each harness × task × repetition (3), copy `workspace/`
+   to a temp dir, run the harness with a timeout (10 min), run `check.sh`, collect tokens from each
+   harness's output/log, write `results.jsonl`.
+3. Harness commands (pinned versions recorded in the results): `fm-cli` headless,
+   `gptme --non-interactive "<prompt>"`, `mcode exec "<prompt>"`. All three use the same
+   OpenAI-compatible base URL and model.
+4. `scripts/agent-bench/report.mjs` turns `results.jsonl` into
+   `docs/evaluations/agent-bench-<date>.md` (success rate, tokens in/out/cached, calls, wall time,
+   per harness and model).
+5. Run once with one hosted model and one local ~30B model; commit the report.
+
+## Verify
+- `node scripts/agent-bench/run.mjs --harness fm-cli --task 001 --reps 1` runs end to end.
+- The report renders and every number traces to `results.jsonl`.
+
+## Out of scope
+- Running the benchmark in CI (it needs a model endpoint).
+
 ## Agent Notes
 - 2026-12-19 claude: drafted from the fm-agent review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

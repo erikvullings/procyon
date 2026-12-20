@@ -32,5 +32,40 @@ implements nothing. So on Linux:
 - Manual test notes for GNOME and KDE in the task; automated tests for the trash layout in a temp
   `XDG_DATA_HOME`.
 
+## Start here
+- Trait: `crates/fm-platform/src/adapter.rs` (`PlatformAdapter`).
+- Reference implementations: `crates/fm-platform-macos/src/lib.rs`, `crates/fm-platform-windows/src/lib.rs`.
+- Linux today: `apps/fm-desktop/src-tauri/src/linux_clipboard.rs` (`LinuxDesktopPlatformAdapter`,
+  clipboard only); `crates/fm-platform/src/fallback.rs`; server: `apps/fm-server/src/platform.rs`.
+
+## Steps
+One PR per capability, trash first.
+1. Create crate `crates/fm-platform-linux` (add to the workspace and the architecture test's layer
+   list next to the macOS/Windows crates). Move the clipboard code in from `linux_clipboard.rs`.
+2. Trash (freedesktop Trash spec 1.0): home trash `$XDG_DATA_HOME/Trash/{files,info}`; other volumes
+   `$topdir/.Trash/$uid` (only if `.Trash` exists, is not a symlink and has the sticky bit) else
+   `$topdir/.Trash-$uid`. Write `info/<name>.trashinfo` (`Path=` percent-encoded absolute path,
+   `DeletionDate=YYYY-MM-DDThh:mm:ss`) before moving. Name clashes get ` (2)` suffixes. Implement
+   restore and list. Tests in a temp `XDG_DATA_HOME`.
+3. Open with default app: D-Bus `org.freedesktop.portal.OpenURI.OpenFile` via `zbus`; fall back to
+   `xdg-open`. "Open with…": portal with `ask: true`.
+4. Reveal: D-Bus `org.freedesktop.FileManager1.ShowItems`; fall back to opening the parent folder.
+5. Volumes: parse `/proc/self/mountinfo`, drop pseudo filesystems (proc, sysfs, tmpfs, cgroup*,
+   overlay, squashfs, devpts, …), `statvfs` for capacity; UDisks2 over D-Bus for removable flag and
+   eject.
+6. Xattrs (`user.*`) with the `xattr` crate. Icons: look up the icon theme name via
+   `gio`'s content-type mapping is out of scope; use the MIME icon names from shared-mime-info
+   (`/usr/share/mime/generic-icons`).
+7. Use the adapter in both `fm-desktop` (Linux) and `fm-server` (Linux).
+8. Capabilities reported match what is implemented (extend the existing capability test).
+
+## Verify
+- `cargo nextest run -p fm-platform-linux` (Linux CI)
+- `cargo nextest run -p fm-desktop`, `-p fm-server`
+- Manual: GNOME and KDE checklist in Agent Notes (trash visible in the system trash, restore works).
+- `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the delete/trash review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

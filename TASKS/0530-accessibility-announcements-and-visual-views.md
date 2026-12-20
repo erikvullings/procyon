@@ -31,5 +31,33 @@ and screen readers) is still open, and some parts are not covered:
   core flows (browse, select, copy with conflict, rename, search, settings), results recorded in
   `docs/architecture/accessibility.md`.
 
+## Start here
+- Operation centre: `frontend/src/features/operations/operation-centre.ts`, `operation-state.ts`.
+- Visual views: `frontend/src/features/disk-usage/cushion-treemap.ts`,
+  `frontend/src/features/semantic/scatter.ts`, `frontend/src/features/map/map-view.ts`,
+  `frontend/src/features/directory-table/photos-layout.ts`.
+- 0066's notes and `docs/architecture/accessibility.md` (create if missing).
+
+## Steps
+1. Add one app-level live region component (`role="status"`, `aria-live="polite"`) and an
+   `announce(text, { assertive })` helper; assertive uses a second region with `role="alert"`.
+2. Announce operation start (once per operation), completion, failure, and "decision needed"; at most
+   one announcement per 2 s per operation.
+3. Treemap: a synced folder list (the tree already exists) — moving focus in the list highlights the
+   tile and vice versa. Theme map and photo map: a sortable list view toggle. Photos grid: grid role
+   with name and date per cell.
+4. Focus return: for each dialog, viewer and lightbox, store `document.activeElement` on open and
+   restore on close; add a test per component.
+5. `prefers-reduced-motion`: skip treemap zoom animation, map fly-to (jump instead), slideshow
+   transitions.
+6. Do 0066's manual pass with VoiceOver, NVDA and Orca on: browse, select, copy with conflict, rename,
+   search, settings. Record results in `docs/architecture/accessibility.md`.
+
+## Verify
+- `pnpm --dir frontend exec vitest run src/features/operations src/features/disk-usage
+  src/features/preview`; the existing axe tests pass; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the accessibility review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

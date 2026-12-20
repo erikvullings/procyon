@@ -34,5 +34,38 @@ Explorer and Finder each show only one of these, and none of them on remote prov
 - Tests with fixture snapshot directories (ZFS/Btrfs layout) and the S3 versioning fixture; manual
   notes for Time Machine and VSS.
 
+## Start here
+- Not to be confused with 0268 (Procyon's own folder snapshots); this task reads snapshots the
+  operating system or storage keeps.
+- Platform adapters: `crates/fm-platform/src/adapter.rs`, `crates/fm-platform-macos/src/lib.rs`,
+  `crates/fm-platform-windows/src/lib.rs`, Linux crate from 0496.
+- File diff (0513) for "compare with current".
+
+## Steps
+One PR per source: ZFS/Btrfs (pure Rust, testable), S3 versions, macOS, Windows.
+1. Model: `Version { source: Zfs|Btrfs|Snapper|TimeMachine|LocalSnapshot|ShadowCopy|FileHistory|
+   OneDrive|S3, time, size, location: Location /*readable*/ }`; service
+   `fn previous_versions(location) -> Vec<Version>` merging all sources, newest first.
+2. ZFS: walk up from the file to find `.zfs/snapshot/*/` at a dataset root; candidate =
+   `<root>/.zfs/snapshot/<name>/<relative path>` if it exists. Btrfs/snapper: same with
+   `.snapshots/<n>/snapshot/`. Tests with fixture directory layouts.
+3. S3: `ListObjectVersions` with the key prefix when the bucket has versioning.
+4. macOS: `tmutil listbackups` (backup paths) and map the file path into each backup; local snapshots
+   via `tmutil listlocalsnapshots /` and mount on demand with `mount_apfs -s <snap> / <tmpdir>`
+   (read-only); unmount when the dialog closes.
+5. Windows: shadow copies via `vssadmin list shadows` parsing where readable without admin; otherwise
+   use `\\localhost\C$\@GMT-YYYY.MM.DD-HH.MM.SS\path` previous-version paths obtained with
+   `FSCTL_SRV_ENUMERATE_SNAPSHOTS` on the admin share; record which approach worked. File History:
+   look under its configured target folder.
+6. Dialog "Previous versions…": list with time, size, source; actions open (read-only), compare,
+   copy to…, restore (current file to trash first, then copy back through the engine).
+7. "Browse as of…": open the snapshot folder as a read-only location in a pane.
+
+## Verify
+- `cargo nextest run -p fm-application versions`; fixture tests for ZFS/Btrfs and S3; manual notes for
+  Time Machine and VSS; `pnpm api:check`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the feature suggestions.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

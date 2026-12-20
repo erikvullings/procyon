@@ -28,5 +28,40 @@ Budgets are in bytes (`MAX_PROMPT_BYTES`) even where the provider reported its t
 - Tests: a 30-step cassette that exceeds the window compacts once and then keeps an append-only
   prefix; a failing side model falls back to dropping.
 
+## Start here
+- `crates/fm-agent/src/compact.rs`: `needs_compaction`, `compaction_due`, `compaction_cut`, `compact`,
+  `compact_when`.
+- `crates/fm-agent/src/turn.rs`: `TurnHost` (add `compact`), `drive` (call it before `generate`).
+- Current callers: `compact_if_needed` in `crates/fm-application/src/agent/chat.rs` (~611) and
+  `crates/fm-application/src/agent/terminal_assist/mod.rs` (~678).
+
+## Steps
+1. Add to `TurnHost`: `async fn compact(&mut self, reason: CompactReason) -> Result<Option<Compacted>,
+   Self::Error> { Ok(None) }` (default does nothing). `Compacted { before_tokens, after_tokens }`.
+2. In `drive`, before each `generate` (not before the first), if the last reported input tokens are
+   above `COMPACT_AT_PERCENT` of the model window (window from `TurnOptions::context_window`, new
+   field, `None` = use byte budget), call `host.compact(...)`. At most once every 4 steps.
+3. Implement `compact` once in the shared host (0473) using `compact.rs`: first replace tool results
+   older than the last 2 exchanges and larger than 4 KiB with
+   `"[read <path> lines a–b: <one-line summary>]"`; if still over, summarise exchanges before the cut
+   with the side model.
+4. Change the summary prompt in `compact.rs` to require these sections, in this order: Commands run
+   and outcome; Files changed; Approaches that failed; Open todos (from the plan board); Facts still
+   needed. Put the prompt text in a `const`.
+5. Emit `TurnEvent::Compacted { before, after }`; record side-model usage in the ledger.
+6. On side-model failure, log it and fall back to today's `fit_messages` behaviour.
+
+## Verify
+- A 30-step cassette test in `crates/fm-agent/src/turn/tests.rs`: compaction happens once, the prefix
+  stays append-only afterwards (reuse the 0465 prefix assertion).
+- `cargo nextest run -p fm-agent compact`
+- `cargo nextest run -p fm-application agent`
+- `pnpm run lint`
+
+## Out of scope
+- Changing compaction between requests (keep it as is).
+
 ## Agent Notes
 - 2026-12-19 claude: drafted from the fm-agent review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

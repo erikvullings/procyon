@@ -25,5 +25,31 @@ today transfer the file to hash it (provider docs).
 - The operation report says per file how it was verified (native hash, read-back, not verified).
 - Tests: a forced mismatch is caught on each path; the source is read once (counting reader).
 
+## Start here
+- `crates/fm-application/src/operations/operation_planner/copy_compare.rs` (`compare_copy`).
+- `crates/fm-application/src/operations/operation_planner/copy_item.rs` (verification call).
+- Provider hash support: `CHECKSUM` capability in `crates/fm-vfs/src/provider.rs`.
+
+## Steps
+1. In the streaming copy (0493's writer) feed every chunk into a BLAKE3 hasher; store the source
+   digest with the item.
+2. Add `fn native_hash(&self, location) -> Option<NativeHash { algorithm, value }>` to the provider
+   trait with default `None`. Implement: S3 (`x-amz-checksum-sha256` or CRC32C when uploaded with
+   checksums; single-part ETag = MD5), OneDrive (`quickXorHash`), WebDAV Nextcloud (`OC-Checksum`).
+3. When the destination returns a native hash, compute that algorithm on the stream too (add
+   `quickxorhash`, `md5`, `sha2`, `crc32c` hashers as needed) and compare; no read-back.
+4. Otherwise read the destination back once, bypassing the cache: macOS `fcntl(F_NOCACHE)`, Linux
+   `fsync` + `posix_fadvise(POSIX_FADV_DONTNEED)` before reading, Windows `FILE_FLAG_NO_BUFFERING`
+   (aligned reads).
+5. Report per file in the operation summary: "verified by provider hash", "verified by read-back",
+   "not verified".
+6. SFTP over exec checksum is in 0506; leave a TODO-free hook (`native_hash` returns `None`).
+
+## Verify
+- Tests: forced mismatch caught on each path; source read exactly once (counting reader wrapper).
+- `cargo nextest run -p fm-application copy`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the copy/move/delete review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

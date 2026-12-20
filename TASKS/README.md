@@ -744,6 +744,24 @@ this block.
 - [x] 0461 Do not block the main thread on the first semantic status read *(desktop, medium)*
 - [x] 0462 Concept map and readable theme passages *(semantic/frontend, medium)*
 
+## Working on tasks 0463–0542
+
+These tasks have four extra sections for step-by-step work:
+
+- **Start here**: the files to read first. Paths are exact; a path that doesn't exist yet is a file
+  the steps create.
+- **Steps**: do them in order. "Phase A/B" or "one PR each" means separate pull requests; finish and
+  verify one before starting the next. A step that says "record in Agent Notes" means write the
+  finding or decision into the task file before continuing.
+- **Verify**: run every command listed before calling the task done. Test name filters
+  (`cargo nextest run -p crate word`) assume new tests contain that word; name new tests so they do.
+  If a DTO changed, also run `pnpm api:export && pnpm api:generate && pnpm api:check`.
+- **Out of scope / Decisions**: don't do what is listed as out of scope; follow the decisions instead
+  of reopening them.
+
+If a step's first check contradicts the task's Context (for example, a bug turns out not to exist),
+stop, write what you found in Agent Notes, and don't change code for that step.
+
 ## 2026-12 Review: agent harness, JSONL/SKOS analysis, architecture
 
 From the 2026-12-19 review; the harness comparison with MiniMax Code and gptme is in

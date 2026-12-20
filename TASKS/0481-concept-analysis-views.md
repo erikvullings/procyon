@@ -36,5 +36,34 @@ Depends on: 0477
 - Worker queries: counts by (concept, bucket), (concept, source), (concept, concept) over the
   active annotation generation joined with facets.
 
+## Start here
+- Depends on 0477 facets being stored.
+- Worker aggregations: add to `crates/fm-semantic-worker/src/vocabulary_themes.rs`.
+- View: `frontend/src/features/semantic/vocabulary-themes-view.ts`, chart patterns in `scatter.ts`.
+- Charts guidance: `DESIGN.md` in the repo root and the existing treemap/scatter styles.
+
+## Steps
+One PR per panel, in this order: timeline, source matrix, reach ranking, co-occurrence, emerging.
+1. Worker query `concept_counts_by_bucket(vocabulary, concepts, bucket: Day|Week|Month, filters)`;
+   pick the bucket automatically so there are 20–200 buckets. Response bounded to 2 000 points.
+2. Timeline panel: stacked area per narrower concept; brushing sets a date filter applied to every
+   other panel and the passage list.
+3. Worker query `concept_counts_by_source(vocabulary, concepts, filters, limit=50)`; heat map with
+   counts and row share; click a cell → passage list filtered to that source and concept.
+4. Reach: any numeric facet can sort the passage list and weight counts ("weighted by views").
+5. Co-occurrence: worker computes per concept pair the number of records with both and lift =
+   P(a,b)/(P(a)P(b)); graph shows edges with lift > 1.5 and count ≥ 5; click an edge → records.
+6. Emerging: share in the latest bucket vs the mean of the previous 6; flag when ratio ≥ 2 and count
+   ≥ 10.
+7. Every panel has "Export CSV" of the data it shows.
+
+## Verify
+- Worker tests for each query on a fixture corpus with known dates and sources.
+- A 1M-record synthetic test runs each aggregation under 2 s on CI hardware (mark `#[ignore]` if too
+  slow for default runs; run in the nightly job).
+- `pnpm --dir frontend exec vitest run src/features/semantic`; `pnpm api:check`; `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-19 claude: drafted from the JSONL/SKOS review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

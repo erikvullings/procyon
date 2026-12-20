@@ -31,6 +31,44 @@ Pause waits for the whole file. Also:
   destination; progress events arrive during the copy; a clone is used on APFS (macOS CI).
 - Benchmark against Finder/Explorer/`cp` in 0440 for one large file and 10 000 small files.
 
+## Start here
+- `crates/fm-vfs-local/src/lib.rs`: `server_side_copy` (~613–680, `cp -c` and `tokio::fs::copy`),
+  transfer capabilities (~462).
+- `crates/fm-application/src/operations/operation_planner/copy_item.rs`: `ServerSideCopy` branch
+  (no `report_bytes`), streaming loop with `report_bytes`.
+- `crates/fm-application/src/operations/operation_planner/transfer_plan.rs`: strategy selection.
+
+## Steps
+1. Test first: a 256 MiB local copy started then cancelled after 100 ms stops within 1 s and leaves no
+   destination file; progress events arrive before completion. Run it; it fails today.
+2. Add `fn copy_file_with_progress(src, dst, on_progress: impl FnMut(u64) -> ControlFlow<()>) ->
+   io::Result<CopyOutcome>` in a new `crates/fm-vfs-local/src/fast_copy.rs`:
+   - try clone first: macOS `clonefile` via `libc` (no subprocess), Linux `ioctl(FICLONE)`,
+     Windows: skip (ReFS block cloning is a follow-up). On success report the full size once.
+   - else Linux: loop `copy_file_range` in 8 MiB chunks; macOS/other Unix: read/write loop with 4 MiB
+     buffer; Windows: `CopyFileExW` with a progress routine returning `PROGRESS_CANCEL` when the
+     callback says stop.
+   - call `on_progress` after every chunk; `ControlFlow::Break` cancels and removes the partial.
+3. Replace the `cp -c` spawn and `tokio::fs::copy` in `server_side_copy` with this function, run on
+   `spawn_blocking`, wired to the operation's cancel token and pause flag (pause = wait between
+   chunks).
+4. Wire progress to `report_bytes` in the `ServerSideCopy` branch of `copy_item.rs`.
+5. Remove the read-only-source fallback to streaming; apply permissions at publish like other copies.
+6. Preserve sparseness on Linux/macOS by skipping holes with `SEEK_DATA`/`SEEK_HOLE` in the
+   read/write loop.
+7. Add numbers for one 4 GiB file and 10 000 small files to `docs/evaluations/` (0440's harness).
+
+## Verify
+- `cargo nextest run -p fm-vfs-local fast_copy`
+- `cargo nextest run -p fm-application copy`
+- macOS CI: a clone test on APFS (`full-ci` label on the PR).
+- `pnpm run lint`
+
+## Out of scope
+- Parallel small-file copies (0443). ReFS block cloning.
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the copy/move/delete review. 0443 (parallel small files) builds
   on this.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

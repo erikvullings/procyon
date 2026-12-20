@@ -24,5 +24,35 @@ answer with another, which breaks with servers that moved on.
 - Tests: 100 fake tools ⇒ only `tool_search` in the prompt; search + load + call works; version
   negotiation table.
 
+## Start here
+- `crates/fm-mcp/src/client.rs` (initialize, protocol version), `crates/fm-mcp/src/source.rs` (tools
+  offered to the registry).
+- `crates/fm-agent/src/source.rs` (`SourceRegistry`), `crates/fm-agent/src/registry.rs`.
+- Settings: `crates/fm-settings/src/mcp.rs`.
+
+## Steps
+1. In `fm-mcp/src/client.rs` replace the single pinned version with
+   `const SUPPORTED_VERSIONS: &[&str]` (newest first). Send the newest; accept any listed version the
+   server answers with; otherwise fail with "server speaks X, Procyon supports A, B, C". Unit-test the
+   table.
+2. Add a setting `mcp.tool_search_threshold` (default 40) in `crates/fm-settings/src/mcp.rs`.
+3. In `fm-agent/src/source.rs`: when the number of source tools exceeds the threshold, register two
+   built-in tools instead of the source tools: `tool_search { query }` (returns up to 10 lines
+   `name — description`, lexical match on name and description) and `load_tools { names: [..] }`
+   (makes those tools visible for the rest of the session).
+4. Loaded tools keep their permission rules; loading never auto-approves.
+5. Persist the loaded set in the session so it survives a reload.
+
+## Verify
+- Test: 100 fake source tools → the composed prompt contains `tool_search` and none of the 100;
+  search + load + call works.
+- `cargo nextest run -p fm-mcp` and `cargo nextest run -p fm-agent source`
+- `pnpm run lint`
+
+## Decisions
+- No embedding match in this task; lexical only.
+
 ## Agent Notes
 - 2026-12-19 claude: drafted from the fm-agent review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

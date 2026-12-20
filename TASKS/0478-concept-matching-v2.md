@@ -42,5 +42,48 @@ investigator cares about this is weak:
 - The old 0187 `fm-knowledge::label_chunks` with fixed thresholds is no longer called by the app;
   remove it or route it through the worker implementation so there is one labeller.
 
+## Start here
+- `crates/fm-semantic-worker/src/vocabulary_labelling.rs`: `LabellingConfig`, `spread_factor`,
+  `label_vocabulary` (~158).
+- Concept embedding text: `crates/fm-knowledge/src/corpus_themes.rs` (concept vectors).
+- SKOS model and import: `crates/fm-knowledge/src/semantic_vocabulary.rs` (`SKOS_FORMAT`,
+  `label_chunks` — the unused 0187 labeller).
+- Lexical index: `crates/fm-semantic-worker/src/knowledge_retrieval.rs` (hybrid search).
+- Example vocabulary: `docs/examples/subversieve-themas-nl.skos.json`.
+
+## Steps
+Phase A (one PR): several vectors per concept. Phase B: examples and negative examples. Phase C:
+lexical matching. Phase D: evaluation and default switch.
+1. Phase A: change the concept input from one averaged vector to `Vec<ConceptVector { kind:
+   PrefLabel|AltLabel|Definition|Example|NegativeExample, text, vector }>`. Score of a chunk for a
+   concept = max cosine over positive vectors. Keep the median/MAD threshold, computed on this score.
+2. Unit-test in `vocabulary_labelling.rs`: a chunk close to one alt label but far from the mean
+   matches with max, not with mean.
+3. Phase B: extend `procyon-skos-1` with `example: [string]` (maps `skos:example`), `hiddenLabel:
+   [string]`, and `procyonNegativeExample: [string]`. Update the importer, exporter and docs
+   (`docs/vocabulary-themes.md`). A chunk whose best negative score exceeds its best positive score
+   does not match.
+4. Phase C: for `hiddenLabel` (and alt labels flagged `exact: true`) run a lexical query on the
+   existing full-text index (word boundaries, case and accent folding). A lexical hit is a match with
+   confidence from its rank. Fuse per chunk: `score = max(vector_score_normalised, lexical_score)`;
+   record which fired.
+5. Store per annotation: `evidence_kind` (vector/lexical/both), `best_label_text`, `score`,
+   `threshold`. Add these fields to `ConceptAnnotation` in `semantic_storage.rs`.
+6. Expose `LabellingConfig` per vocabulary in advanced settings
+   (`frontend/src/features/settings/semantic-vocabulary-management.ts`).
+7. Phase D: run 0480's evaluation on a labelled sample; switch the default only if F1 improves.
+8. Delete `label_chunks` from `semantic_vocabulary.rs` if nothing calls it.
+
+## Verify
+- `cargo nextest run -p fm-semantic-worker labelling`
+- `cargo nextest run -p fm-knowledge vocabulary`
+- `pnpm --dir frontend exec vitest run src/features/semantic`
+- `pnpm run lint`
+
+## Out of scope
+- Model-based verification (0479). Feedback UI (0480).
+
 ## Agent Notes
 - 2026-12-19 claude: drafted from the JSONL/SKOS review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

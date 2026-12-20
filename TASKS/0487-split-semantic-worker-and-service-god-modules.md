@@ -28,5 +28,31 @@ this task names concrete cuts.
 - No public API change; all tests pass unchanged; a soft limit (e.g. 1 500 lines per non-test file)
   checked in `fm-test-support` with an allowlist that only shrinks.
 
+## Start here
+- `crates/fm-semantic-worker/src/lib.rs`, `crates/fm-semantic-worker/src/semantic_storage.rs`,
+  `crates/fm-semantic-worker/src/ingestion.rs`, `crates/fm-application/src/service.rs`,
+  `crates/fm-knowledge/src/semantic_library.rs`, `crates/fm-knowledge/src/semantic_components.rs`.
+- Architecture test: `crates/fm-test-support/src/architecture.rs`.
+
+## Steps
+One file per PR. Pure moves; no behaviour change.
+1. For the file being split, list its top-level items and group them by responsibility. Write the
+   grouping into Agent Notes first.
+2. Create the new modules (e.g. `crates/fm-semantic-worker/src/dispatch.rs`, `state.rs`,
+   `search.rs`, `themes.rs`, `photos.rs`, `knowledge.rs`); move items with `pub(crate)` visibility;
+   keep public re-exports unchanged.
+3. Move the matching tests into a sibling `*_tests.rs` (the crate already uses that pattern, e.g.
+   `corpus_themes_tests.rs`).
+4. Run the crate's tests after each move.
+5. Add a test in `crates/fm-test-support/src/architecture.rs` that fails for any non-test `.rs` file
+   over 1 500 lines unless listed in an allowlist constant; start the allowlist with the current
+   offenders so the test passes, and remove each file from it once split.
+
+## Verify
+- `cargo nextest run -p <crate>` after each move; `cargo nextest run --workspace` at the end.
+- `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-19 claude: drafted from the general architecture review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

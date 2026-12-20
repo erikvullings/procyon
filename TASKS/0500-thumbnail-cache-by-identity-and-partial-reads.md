@@ -32,5 +32,35 @@ its bytes (`ThumbnailCache::cache_key(&source_bytes, size)`). So:
 - Tests: a second request reads 0 bytes (counting provider); a 2 GB MP4 fixture gets a thumbnail
   reading < 5 MB; changing mtime invalidates.
 
+## Start here
+- `crates/fm-application/src/media/thumbnails.rs`: `ThumbnailService::thumbnail` (reads the whole
+  file, then `cache_key(&source_bytes, size)`), `MAX_SOURCE_BYTES`.
+- `crates/fm-metadata/src/cache.rs`: `ThumbnailCache`.
+- `crates/fm-metadata/src/thumbnail.rs`, `crates/fm-metadata/src/video.rs`: decoders.
+- Server route: `apps/fm-server/src/routes/thumbnails.rs`.
+
+## Steps
+1. Test first with a counting provider: the second thumbnail request for the same file reads 0
+   bytes. Fails today.
+2. New key: `ThumbnailKey { provider_id, location, size_class, length, modified_ms, revision:
+   Option<String> }` hashed with BLAKE3. Use it before reading any bytes. Fall back to content hash
+   only when `modified` is missing.
+3. JPEG/TIFF/RAW: read the first 512 KiB with `read_range`, parse EXIF with `kamadak-exif` (already a workspace dependency) for the embedded thumbnail/preview; use it if its long side ≥ the requested size.
+4. MP4/MOV: read the first 64 KiB and the last 64 KiB to find `moov`; read the first keyframe's
+   sample range only; decode.
+5. For formats that still need the full file, keep the cap but make it a setting
+   `thumbnails.max_source_mb` (default 25).
+6. Cache size setting `thumbnails.cache_mb` (default 1024) with LRU eviction; "Clear thumbnail cache"
+   in settings.
+7. Cancel pending backend work when the frontend aborts a request (pass an abort signal through the
+   client; the server/Tauri command drops the future).
+
+## Verify
+- `cargo nextest run -p fm-application thumbnails`, `-p fm-metadata`
+- Test: a 2 GB sparse MP4 fixture (moov at start) gets a thumbnail reading < 5 MB.
+- `pnpm run lint`
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the thumbnail review.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.

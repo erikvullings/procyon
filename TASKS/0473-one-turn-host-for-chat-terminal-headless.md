@@ -21,5 +21,36 @@ fitting (`fit_messages` vs `messages_within`) and compaction (`chat.rs::compact_
 - `terminal_assist/mod.rs` and `chat.rs` each shrink by the moved code; no behaviour change (the
   existing end-to-end tests pass unchanged).
 
+## Start here
+- `crates/fm-application/src/agent/chat_agent.rs` (`ChatTurn`).
+- `crates/fm-application/src/agent/terminal_assist/mod.rs` (`TerminalTurn`, `compact_if_needed` ~678).
+- `crates/fm-application/src/agent/chat.rs` (`compact_if_needed` ~611).
+- `crates/fm-application/src/agent/headless.rs`, `crates/fm-agent/src/subagent.rs` (`Nested`).
+- `crates/fm-application/src/agent/agent_host/session.rs` (`AgentSession`, task 0381).
+
+## Steps
+1. List every method of `TurnHost` and, per host, whether its body is the same as another host's.
+   Write the table into this task's Agent Notes before changing code.
+2. Create `crates/fm-application/src/agent/agent_host/turn_host.rs` with
+   `pub struct AgentTurnHost<S: ConversationStore>` holding the generation settings, usage capture,
+   steering queue and budget. Define `trait ConversationStore { fn messages(&self) -> &[Message];
+   fn push(&mut self, Message); fn persist(&mut self) -> Result<…>; }`.
+3. Move the shared `generate`, `take_usage`, `take_steering` and fitting logic into it. Keep
+   host-specific event mapping behind a small `trait TurnEventSink`.
+4. Move one host at a time (chat first), running the tests after each move.
+5. Merge the two `compact_if_needed` functions into one in `agent_host` and call it from both.
+6. Delete the now-unused code.
+
+## Verify
+- After each host move: `cargo nextest run -p fm-application agent`
+- `cargo nextest run -p fm-agent`
+- `pnpm run lint`
+- No test expectations change. If one has to, stop and note why in Agent Notes.
+
+## Out of scope
+- Behaviour changes of any kind. This is a pure refactor.
+
 ## Agent Notes
 - 2026-12-19 claude: drafted from the fm-agent review. Do this before or together with 0463.
+- 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
+  implement this task step by step.
