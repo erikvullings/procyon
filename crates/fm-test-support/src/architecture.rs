@@ -71,6 +71,7 @@ const CRATE_LAYERS: &[(&str, u8)] = &[
     ("fm-credentials-windows", 2),
     ("fm-metadata", 2),
     ("fm-operations", 2),
+    ("fm-platform-linux", 2),
     ("fm-platform-macos", 2),
     ("fm-platform-windows", 2),
     ("fm-plugin-runtime", 2),

@@ -47,6 +47,7 @@ fm-mcp = {path = "crates/fm-mcp"}
 fm-metadata = {path = "crates/fm-metadata"}
 fm-operations = {path = "crates/fm-operations"}
 fm-platform = {path = "crates/fm-platform"}
+fm-platform-linux = {path = "crates/fm-platform-linux"}
 fm-platform-macos = {path = "crates/fm-platform-macos"}
 fm-platform-windows = {path = "crates/fm-platform-windows"}
 fm-plugin-api = {path = "crates/fm-plugin-api"}

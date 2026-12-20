@@ -62,7 +62,7 @@ pub(crate) use adapter::LinuxDesktopPlatformAdapter;
 
 #[cfg(target_os = "linux")]
 mod adapter {
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::sync::Mutex;
 
     use clipboard_rs::{Clipboard, ClipboardContent, ClipboardContext};
@@ -70,14 +70,16 @@ mod adapter {
 
     use super::{gnome_copied_files, io, parse_uri_list, uri_list};
 
-    /// The Linux desktop adapter: clipboard file references only; every other
-    /// integration keeps the default "unsupported" behaviour.
+    /// The Linux desktop adapter: the freedesktop integrations of `fm-platform-linux` (trash,
+    /// open, reveal, terminal, volumes) plus the X11 clipboard, which needs this host's
+    /// windowing connection; every other integration keeps the "unsupported" default.
     ///
     /// The X11 clipboard context lives as long as the adapter because an X11
     /// selection is served by its owner: dropping it would empty the clipboard.
     #[derive(Default)]
     pub(crate) struct LinuxDesktopPlatformAdapter {
         clipboard: Mutex<Option<ClipboardContext>>,
+        system: fm_platform_linux::LinuxPlatformAdapter,
     }
 
     impl LinuxDesktopPlatformAdapter {
@@ -100,7 +102,53 @@ mod adapter {
 
     impl PlatformAdapter for LinuxDesktopPlatformAdapter {
         fn capabilities(&self) -> PlatformCapabilities {
-            PlatformCapabilities::CLIPBOARD_FILE_REFERENCES
+            self.system.capabilities() | PlatformCapabilities::CLIPBOARD_FILE_REFERENCES
+        }
+
+        fn trash(&self, path: &Path) -> Result<(), PlatformError> {
+            self.system.trash(path)
+        }
+
+        fn trash_with_restore_location(
+            &self,
+            path: &Path,
+        ) -> Result<Option<PathBuf>, PlatformError> {
+            self.system.trash_with_restore_location(path)
+        }
+
+        fn restore_from_trash(
+            &self,
+            trashed_path: &Path,
+            original_path: &Path,
+        ) -> Result<(), PlatformError> {
+            self.system.restore_from_trash(trashed_path, original_path)
+        }
+
+        fn open_with_default_application(&self, path: &Path) -> Result<(), PlatformError> {
+            self.system.open_with_default_application(path)
+        }
+
+        fn reveal_in_file_manager(&self, path: &Path) -> Result<(), PlatformError> {
+            self.system.reveal_in_file_manager(path)
+        }
+
+        fn open_terminal(
+            &self,
+            path: &Path,
+            command_override: Option<&str>,
+        ) -> Result<(), PlatformError> {
+            self.system.open_terminal(path, command_override)
+        }
+
+        fn mounted_volumes(&self) -> Result<Vec<fm_platform::MountedVolume>, PlatformError> {
+            self.system.mounted_volumes()
+        }
+
+        fn volume_capacity(
+            &self,
+            path: &Path,
+        ) -> Result<fm_platform::VolumeCapacity, PlatformError> {
+            self.system.volume_capacity(path)
         }
 
         fn read_clipboard_file_references(&self) -> Result<Vec<PathBuf>, PlatformError> {

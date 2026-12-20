@@ -3154,6 +3154,7 @@ dependencies = [
  "fm-domain",
  "fm-events",
  "fm-platform",
+ "fm-platform-linux",
  "fm-platform-macos",
  "fm-platform-windows",
  "fm-search-acceleration",
@@ -3351,6 +3352,18 @@ dependencies = [
  "bitflags 2.13.2",
  "fm-domain",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "fm-platform-linux"
+version = "0.8.0-17"
+dependencies = [
+ "chrono",
+ "fm-domain",
+ "fm-platform",
+ "percent-encoding",
+ "rustix",
+ "tempfile",
 ]
 
 [[package]]
@@ -3583,6 +3596,7 @@ dependencies = [
  "fm-domain",
  "fm-events",
  "fm-platform",
+ "fm-platform-linux",
  "fm-platform-macos",
  "fm-platform-windows",
  "fm-search-acceleration",

@@ -22,7 +22,11 @@ pub(crate) fn build_platform_adapter() -> Arc<dyn PlatformAdapter> {
     {
         Arc::new(fm_platform_windows::WindowsPlatformAdapter::new())
     }
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    #[cfg(target_os = "linux")]
+    {
+        Arc::new(fm_platform_linux::LinuxPlatformAdapter::new())
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     {
         Arc::new(fm_platform::FallbackPlatformAdapter)
     }
@@ -47,12 +51,12 @@ pub(crate) fn build_search_accelerator() -> Arc<dyn SearchAcceleration> {
 
 #[cfg(test)]
 mod tests {
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     use super::build_platform_adapter;
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     use fm_platform::PlatformCapabilities;
 
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    #[cfg(any(target_os = "macos", target_os = "windows", target_os = "linux"))]
     #[test]
     fn native_server_build_uses_the_host_platform_adapter() {
         assert!(

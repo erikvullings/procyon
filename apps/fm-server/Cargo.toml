@@ -46,6 +46,9 @@ uuid.workspace = true
 zeroize.workspace = true
 zip.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+fm-platform-linux.workspace = true
+
 [target.'cfg(target_os = "macos")'.dependencies]
 fm-credentials-macos.workspace = true
 fm-platform-macos.workspace = true

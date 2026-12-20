@@ -1,6 +1,6 @@
 # 0496 Linux platform adapter: trash, open, reveal, volumes, thumbnails
 
-Status: open
+Status: in-progress
 Priority: high
 Subsystem: desktop, platform, backend
 Depends on: none
@@ -69,3 +69,21 @@ One PR per capability, trash first.
 - 2026-12-20 claude: drafted from the delete/trash review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: **partial.** New crate `fm-platform-linux` (layer 2) with `LinuxPlatformAdapter`:
+  - Trash per freedesktop spec 1.0 (`trash.rs`): home trash, `$top/.Trash/$uid` (sticky, non-symlink
+    only) and `$top/.Trash-$uid`, `.trashinfo` written before the move, ` (2)` numbering, restore
+    that never replaces, relative `Path=` resolution. 8 unit tests in a temp dir (run on macOS).
+  - Volumes from `/proc/self/mountinfo` (pseudo filesystems and system prefixes dropped, octal
+    escapes decoded) and `statvfs` capacity via `rustix`.
+  - Open: `xdg-open`, fallback `gio open`. Reveal: `gdbus … FileManager1.ShowItems`, fallback open
+    parent. Terminal: configured command, else `x-terminal-emulator`, gnome-terminal, konsole, …
+  - Used by `fm-server` (Linux) and by `fm-desktop`'s `LinuxDesktopPlatformAdapter`, which keeps
+    the clipboard and delegates the rest. Capabilities: TRASH, OPEN_WITH_DEFAULT_APPLICATION,
+    REVEAL_IN_FILE_MANAGER, OPEN_TERMINAL, MOUNTED_VOLUMES, VOLUME_CAPACITY.
+  - Checked: `cargo nextest run -p fm-platform-linux` (macOS host), `cargo check` for
+    x86_64-unknown-linux-gnu of the crate. **Not compiled on Linux:** the `fm-server` and
+    `fm-desktop` wiring (C deps block cross-checking) — Linux CI must confirm.
+  - **Not done:** OpenURI portal and "Open with…" chooser (still falls back to the default app),
+    zbus (shelling to `gdbus`/`xdg-open` instead), UDisks2 removable flag and eject, xattrs,
+    icon-theme icons, empty-trash/list-trash API, trash on a volume with no writable top dir
+    (errors instead of copying to the home trash), manual GNOME/KDE checklist.
