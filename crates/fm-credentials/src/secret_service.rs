@@ -128,20 +128,25 @@ impl LazyStore {
             .map_or(self.intended, |store| store.storage_kind())
     }
 
+    /// The connected store. Only an unreachable Secret Service (`Unavailable`) falls back to
+    /// memory; any other failure (lost key, locked file, damaged file) is returned, so a bad
+    /// configuration never silently turns into session-only storage. Errors are not cached.
     async fn get(
         &self,
         connect: impl std::future::Future<
             Output = Result<std::sync::Arc<dyn CredentialStore>, CredentialError>,
         >,
-    ) -> &std::sync::Arc<dyn CredentialStore> {
+    ) -> Result<&std::sync::Arc<dyn CredentialStore>, CredentialError> {
         self.inner
-            .get_or_init(|| async {
+            .get_or_try_init(|| async {
                 match connect.await {
-                    Ok(store) => store,
-                    Err(error) => {
-                        tracing_free_warning(&error);
-                        std::sync::Arc::new(crate::InMemoryCredentialStore::new())
+                    Ok(store) => Ok(store),
+                    Err(CredentialError::Unavailable(reason)) => {
+                        tracing_free_warning(&CredentialError::Unavailable(reason));
+                        Ok(std::sync::Arc::new(crate::InMemoryCredentialStore::new())
+                            as std::sync::Arc<dyn CredentialStore>)
                     }
+                    Err(error) => Err(error),
                 }
             })
             .await
@@ -163,7 +168,7 @@ impl SecretServiceOrSession {
         }
     }
 
-    async fn store_in_use(&self) -> &std::sync::Arc<dyn CredentialStore> {
+    async fn store_in_use(&self) -> Result<&std::sync::Arc<dyn CredentialStore>, CredentialError> {
         self.lazy
             .get(async {
                 let store = SecretServiceCredentialStore::connect().await?;
@@ -196,18 +201,26 @@ impl CredentialStore for SecretServiceOrSession {
         &self,
         request: StoreCredentialRequest,
     ) -> Result<CredentialRef, CredentialError> {
-        self.store_in_use().await.store(request).await
+        self.store_in_use().await?.store(request).await
     }
 
     async fn resolve(
         &self,
         reference: &CredentialRef,
     ) -> Result<ResolvedCredential, CredentialError> {
-        self.store_in_use().await.resolve(reference).await
+        self.store_in_use().await?.resolve(reference).await
     }
 
     async fn delete(&self, reference: &CredentialRef) -> Result<(), CredentialError> {
-        self.store_in_use().await.delete(reference).await
+        self.store_in_use().await?.delete(reference).await
+    }
+}
+
+/// A keyring that answered but could not give the key is a failure, not an absent keyring.
+fn not_unavailable(error: CredentialError) -> CredentialError {
+    match error {
+        CredentialError::Unavailable(reason) => CredentialError::Backend(reason),
+        other => other,
     }
 }
 
@@ -232,12 +245,13 @@ impl SecretServiceKeyedFile {
         }
     }
 
-    async fn store_in_use(&self) -> &std::sync::Arc<dyn CredentialStore> {
+    async fn store_in_use(&self) -> Result<&std::sync::Arc<dyn CredentialStore>, CredentialError> {
         self.lazy
             .get(async {
                 let keyring = SecretServiceCredentialStore::connect().await?;
                 let key = crate::keyring_key::key_from_keyring(&keyring, &self.key_reference_file)
-                    .await?;
+                    .await
+                    .map_err(not_unavailable)?;
                 let store = crate::EncryptedFileCredentialStore::open(&self.file, key)?;
                 Ok(std::sync::Arc::new(store) as std::sync::Arc<dyn CredentialStore>)
             })
@@ -255,17 +269,17 @@ impl CredentialStore for SecretServiceKeyedFile {
         &self,
         request: StoreCredentialRequest,
     ) -> Result<CredentialRef, CredentialError> {
-        self.store_in_use().await.store(request).await
+        self.store_in_use().await?.store(request).await
     }
 
     async fn resolve(
         &self,
         reference: &CredentialRef,
     ) -> Result<ResolvedCredential, CredentialError> {
-        self.store_in_use().await.resolve(reference).await
+        self.store_in_use().await?.resolve(reference).await
     }
 
     async fn delete(&self, reference: &CredentialRef) -> Result<(), CredentialError> {
-        self.store_in_use().await.delete(reference).await
+        self.store_in_use().await?.delete(reference).await
     }
 }

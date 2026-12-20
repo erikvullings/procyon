@@ -97,3 +97,9 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
     (it uses memory and warns); v1-token generic 401 and the `.expect` calls in `main.rs` belong
     to 0521's notes, not here.
   - Still needs a person's security review before release.
+- 2026-12-20 claude: review fix: only an unreachable Secret Service falls back to memory; a lost
+  key, a locked or damaged file now fails the credential operation instead of silently going
+  session-only. Open from review (low): key-ref file written non-atomically and check-then-write
+  (two first starts could create two keyring items); no lock on Windows; `restore` leaves recreated
+  parent folders after a failed NOREPLACE rename; `credential_storage_dto` could live in
+  `platform_mapping.rs`; the UI shows the intended kind until the first credential use.
