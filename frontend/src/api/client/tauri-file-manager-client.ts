@@ -335,6 +335,7 @@ import type { OrganizerRequest, OrganizerResponse } from '../../models/watched-f
 import { workspaceProjectionFromDto } from '../../models/workspace';
 import { perfEnd, perfStart, setPerfSink } from '../../utilities/perf';
 import { TauriEventStream } from '../events/tauri-event-stream';
+import { desktopHostRequiredError } from '../fetch-mutator';
 import type { ChecksumPageDto } from '../generated/models/checksumPageDto';
 import type { DirectorySnapshotDto } from '../generated/models/directorySnapshotDto';
 import type { EntryMetadataDto } from '../generated/models/entryMetadataDto';
@@ -345,6 +346,7 @@ import type { SettingsDto } from '../generated/models/settingsDto';
 import type { StartPhotoWriteBackResponseDto } from '../generated/models/startPhotoWriteBackResponseDto';
 import type { ToolbarLayoutDto } from '../generated/models/toolbarLayoutDto';
 import type { WorkspaceDto } from '../generated/models/workspaceDto';
+import type { UploadFileOptions } from './browser-transfer';
 import type { FileManagerClient, NativeFileDrop } from './file-manager-client';
 import { trustedOneDriveAuthorizationUrl } from './onedrive-authorization-url';
 import { operationFromDto } from './operation-mapping';
@@ -1730,6 +1732,18 @@ export class TauriFileManagerClient implements FileManagerClient {
     // encodes its argument, so a one-letter probe is replaced by the placeholders afterwards.
     const probe = convertFileSrc('x', 'procyon-tiles');
     return Promise.resolve(`${probe.slice(0, -1)}{z}/{x}/{y}`);
+  }
+
+  downloadUrl(_location: Location): Promise<string> {
+    return Promise.reject(desktopHostRequiredError());
+  }
+
+  downloadZipUrl(_locations: readonly Location[]): Promise<string> {
+    return Promise.reject(desktopHostRequiredError());
+  }
+
+  uploadFile(_directory: Location, _file: File, _options?: UploadFileOptions): Promise<Operation> {
+    return Promise.reject(desktopHostRequiredError());
   }
 
   mediaUrl(location: Location, _signal?: AbortSignal): Promise<string> {

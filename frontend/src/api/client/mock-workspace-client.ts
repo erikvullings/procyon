@@ -100,7 +100,10 @@ import type {
   WorkspaceSummary,
 } from '../../models';
 import { encodeDiskUsageTree } from '../../models';
+import type { Operation } from '../../models/operation';
+import { desktopHostRequiredError } from '../fetch-mutator';
 import type { HydrationOutcomeDto } from '../generated/models/hydrationOutcomeDto';
+import type { UploadFileOptions } from './browser-transfer';
 import type { MockContext } from './mock-context';
 import {
   createMockWorkspace,
@@ -894,6 +897,18 @@ export class MockWorkspaceClient implements WorkspaceClient {
     return Promise.resolve(
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mO89OLFfwAJVwP8GZfV0AAAAABJRU5ErkJggg==',
     );
+  }
+
+  downloadUrl(_location: Location): Promise<string> {
+    return Promise.reject(desktopHostRequiredError());
+  }
+
+  downloadZipUrl(_locations: readonly Location[]): Promise<string> {
+    return Promise.reject(desktopHostRequiredError());
+  }
+
+  uploadFile(_directory: Location, _file: File, _options?: UploadFileOptions): Promise<Operation> {
+    return Promise.reject(desktopHostRequiredError());
   }
 
   mediaUrl(location: Location, signal?: AbortSignal): Promise<string> {

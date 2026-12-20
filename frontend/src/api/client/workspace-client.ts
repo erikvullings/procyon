@@ -97,7 +97,9 @@ import type {
   WorkspaceProjection,
   WorkspaceSummary,
 } from '../../models';
+import type { Operation } from '../../models/operation';
 import type { HydrationOutcomeDto } from '../generated/models/hydrationOutcomeDto';
+import type { UploadFileOptions } from './browser-transfer';
 
 /**
  * Workspace lifecycle, navigation, previews, metadata and connected locations.
@@ -343,6 +345,21 @@ export interface WorkspaceClient {
    * bounded byte ranges, so large and remote files never load into memory whole.
    */
   mediaUrl(location: Location, signal?: AbortSignal): Promise<string>;
+
+  /**
+   * Browser host only (task 0527): a URL that makes the browser save `location` as a file.
+   * Desktop hosts reject it; they drag files out natively.
+   */
+  downloadUrl(location: Location): Promise<string>;
+
+  /** Browser host only (task 0527): a URL that saves the selection as one ZIP, streamed live. */
+  downloadZipUrl(locations: readonly Location[]): Promise<string>;
+
+  /**
+   * Browser host only (task 0527): uploads a file from the person's computer into `directory`
+   * in resumable chunks and resolves with the operation that delivers it (conflicts ask).
+   */
+  uploadFile(directory: Location, file: File, options?: UploadFileOptions): Promise<Operation>;
 
   navigatePane(request: NavigateRequest, signal?: AbortSignal): Promise<DirectorySnapshot>;
 

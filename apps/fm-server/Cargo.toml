@@ -44,6 +44,7 @@ utoipa-axum.workspace = true
 utoipa-swagger-ui.workspace = true
 uuid.workspace = true
 zeroize.workspace = true
+zip.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 fm-credentials-macos.workspace = true
@@ -61,4 +62,3 @@ image.workspace = true
 rusqlite.workspace = true
 reqwest.workspace = true
 tempfile.workspace = true
-zip.workspace = true

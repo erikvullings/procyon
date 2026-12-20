@@ -47,7 +47,8 @@ const PAIRING_MAX_ATTEMPTS: u8 = 5;
 const PAIRING_LOCKOUT_SECONDS: u64 = 60;
 
 /// Paths a media token may be bound to; media elements and map tiles cannot send headers.
-pub const MEDIA_PATH_PREFIXES: &[&str] = &["/api/v1/media", "/api/v1/map/tiles"];
+pub const MEDIA_PATH_PREFIXES: &[&str] =
+    &["/api/v1/media", "/api/v1/map/tiles", "/api/v1/download"];
 /// The server-sent-event stream, where a device token may travel as `?token=`.
 const EVENT_STREAM_PATH: &str = "/api/v1/events";
 

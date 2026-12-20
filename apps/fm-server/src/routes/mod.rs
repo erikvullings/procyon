@@ -13,6 +13,7 @@ pub(crate) mod corpus_themes;
 pub(crate) mod diagnostics;
 pub(crate) mod directory;
 pub(crate) mod document_summary;
+pub(crate) mod download_zip;
 pub(crate) mod events;
 pub(crate) mod extended_attributes;
 pub(crate) mod faces;
@@ -48,6 +49,7 @@ pub(crate) mod split;
 pub(crate) mod system_location;
 pub(crate) mod thumbnails;
 pub(crate) mod toolbar_layout;
+pub(crate) mod uploads;
 pub(crate) mod volume;
 pub(crate) mod workspace;
 

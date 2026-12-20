@@ -15,6 +15,7 @@ mod rate_limit;
 mod routes;
 mod security;
 mod state;
+mod uploads;
 
 use std::sync::Arc;
 
@@ -151,6 +152,18 @@ fn api_router() -> OpenApiRouter<AppState> {
             routes::diagnostics::record_frontend_diagnostic
         ))
         .routes(utoipa_axum::routes!(routes::events::get_events))
+        .routes(utoipa_axum::routes!(routes::uploads::create_upload))
+        .routes(utoipa_axum::routes!(routes::uploads::finish_upload))
+        .merge(
+            OpenApiRouter::new()
+                .routes(utoipa_axum::routes!(
+                    routes::uploads::get_upload,
+                    routes::uploads::append_upload_chunk,
+                    routes::uploads::abort_upload
+                ))
+                // One 8 MiB chunk plus headroom; axum's default would refuse anything over 2 MiB.
+                .layer(DefaultBodyLimit::max(9 * 1024 * 1024)),
+        )
         .routes(utoipa_axum::routes!(routes::auth::pair_device))
         .routes(utoipa_axum::routes!(routes::auth::issue_media_token))
         .routes(utoipa_axum::routes!(routes::auth::list_devices))
@@ -252,6 +265,8 @@ fn api_router() -> OpenApiRouter<AppState> {
         .routes(utoipa_axum::routes!(routes::files::convert_geo_text))
         .routes(utoipa_axum::routes!(routes::files::preview_geo_minify))
         .routes(utoipa_axum::routes!(routes::media::stream_media))
+        .routes(utoipa_axum::routes!(routes::media::download_file))
+        .routes(utoipa_axum::routes!(routes::download_zip::download_zip))
         .routes(utoipa_axum::routes!(routes::map::get_map_tile))
         .routes(utoipa_axum::routes!(routes::files::open_docx_preview))
         .routes(utoipa_axum::routes!(
@@ -786,6 +801,9 @@ pub fn build_router_with_auth(
         session_manager,
         accessible_roots: Arc::from(config.roots.clone()),
         mutation_limiter: rate_limit::build_limiter(config.max_mutations_per_second),
+        uploads: Arc::new(uploads::UploadStaging::new(
+            config.settings_directory.join("uploads"),
+        )),
         semantic_access: Arc::new(semantic_access_context(config)),
     };
 

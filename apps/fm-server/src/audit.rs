@@ -61,6 +61,10 @@ pub enum AuditOperation {
     Trash,
     /// File overwrite operation.
     Overwrite,
+    /// A file uploaded from the browser into a folder.
+    Upload,
+    /// A file or ZIP downloaded to the browser.
+    Download,
 }
 
 impl std::fmt::Display for AuditOperation {
@@ -69,6 +73,8 @@ impl std::fmt::Display for AuditOperation {
             AuditOperation::Delete => write!(f, "delete"),
             AuditOperation::Trash => write!(f, "trash"),
             AuditOperation::Overwrite => write!(f, "overwrite"),
+            AuditOperation::Upload => write!(f, "upload"),
+            AuditOperation::Download => write!(f, "download"),
         }
     }
 }
@@ -93,7 +99,7 @@ impl AuditEvent {
                     path = %self.path,
                     session_id = %session_id,
                     timestamp = %self.timestamp,
-                    "audit: destructive operation"
+                    "audit: file operation"
                 );
             }
             None => {
@@ -101,7 +107,7 @@ impl AuditEvent {
                     operation = %self.operation,
                     path = %self.path,
                     timestamp = %self.timestamp,
-                    "audit: destructive operation (unauthenticated)"
+                    "audit: file operation (unauthenticated)"
                 );
             }
         }

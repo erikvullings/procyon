@@ -1,6 +1,6 @@
 # 0527 Browser host: upload from and download to the person's computer
 
-Status: open
+Status: in-progress
 Priority: high
 Subsystem: frontend, server, transport
 Depends on: none
@@ -65,3 +65,28 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
 - 2026-12-20 claude: drafted from the drag-and-drop review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: **backend + client done; UI not done.** Done:
+  - `fm-server/src/uploads.rs` (staging under `<settings>/uploads`, wiped at startup, 64 open
+    uploads max, 1 TiB cap, names validated), `routes/uploads.rs` (`POST /uploads`,
+    `GET|PUT|DELETE /uploads/{id}`, `POST /uploads/{id}/finish`). `PUT` is order-checked: a chunk
+    that skips ahead gets 409 with the offset to resume from. Finish starts a **Move** from the
+    staged file through the engine (conflict policy default Ask, so conflicts ask). Directory must
+    be inside accessible roots.
+  - `GET /download` (attachment, `application/octet-stream`, range, header-injection-safe
+    `Content-Disposition`) and `GET /download/zip?locations=[…]` (streamed, `Stored` entries,
+    no temp file; walk in `fm-application::files::download_tree`, symlinks skipped, 100k-file and
+    depth-64 caps). `/api/v1/download` is a media-token path, so links work without headers.
+  - Audit: `AuditOperation::{Upload, Download}` (first byte of a download only).
+  - Frontend client: `api/client/browser-transfer.ts` (`uploadFileInChunks` with retry-from-server
+    offset and abort cleanup, `downloadUrl`, `downloadZipUrl`), exposed on `WorkspaceClient`
+    (desktop/mock reject).
+  - Tests: `apps/fm-server/tests/transfer_routes.rs` (resume, conflict asks, valid ZIP, outside
+    roots, name traversal, range) and `browser-transfer.test.ts`.
+- **Not done**: pane/folder/tab/tree drop handling (`webkitGetAsEntry`), "Upload…" action with
+  pickers, "Download" action with the 1 GB confirmation, progress in the operation centre
+  (the delivery is an operation, but byte progress during chunk upload is not surfaced),
+  and size-limit configuration beyond the fixed constants. Staged-upload disk quota is not
+  enforced; no per-upload expiry sweep beyond startup wipe. A ZIP failing mid-stream aborts the
+  connection (browser shows a failed download) rather than producing a short archive.
+- **Needs human review before release**: path/roots handling in `routes/uploads.rs` and
+  `download_zip.rs`; the staging dir is inside the settings directory.

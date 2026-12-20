@@ -2319,6 +2319,123 @@
         }
       }
     },
+    "/api/v1/download": {
+      "get": {
+        "summary": "Streams one file to the browser as a download, honouring `Range`, with\n`Content-Disposition: attachment` and a generic content type so the browser saves it rather\nthan rendering it (task 0527).",
+        "operationId": "downloadFile",
+        "parameters": [
+          {
+            "name": "location",
+            "in": "query",
+            "description": "JSON-encoded `LocationDto` of the file to stream.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "description": "Session token, accepted by the auth middleware for requests that cannot set headers.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The whole file",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "206": {
+            "description": "The requested byte range",
+            "content": {
+              "application/octet-stream": {}
+            }
+          },
+          "403": {
+            "description": "The file is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The file does not exist",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "416": {
+            "description": "The range is outside the file"
+          }
+        }
+      }
+    },
+    "/api/v1/download/zip": {
+      "get": {
+        "summary": "Streams the selection as `download.zip`.",
+        "operationId": "downloadZip",
+        "parameters": [
+          {
+            "name": "locations",
+            "in": "query",
+            "description": "JSON array of the `LocationDto`s to include.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "token",
+            "in": "query",
+            "description": "Media token, for requests that cannot set headers.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The ZIP archive",
+            "content": {
+              "application/zip": {}
+            }
+          },
+          "400": {
+            "description": "Invalid selection",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A location is outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/duplicate-scans": {
       "post": {
         "operationId": "startDuplicateScan",
@@ -12159,6 +12276,224 @@
         }
       }
     },
+    "/api/v1/uploads": {
+      "post": {
+        "summary": "Opens an upload and returns its id.",
+        "operationId": "createUpload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Upload opened",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadStatus"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadProblem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Folder outside the accessible roots",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationErrorDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/uploads/{id}": {
+      "get": {
+        "summary": "Reports how many bytes the server holds, so an interrupted upload resumes.",
+        "operationId": "getUpload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadStatus"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadProblem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Appends one chunk. `Content-Range: bytes START-END/TOTAL` must start where the server stopped.",
+        "operationId": "appendUploadChunk",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "format": "int32",
+                  "minimum": 0
+                }
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadStatus"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Out of order; `received` says where to resume",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadProblem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Abandons an upload and deletes what was stored.",
+        "operationId": "abortUpload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/uploads/{id}/finish": {
+      "post": {
+        "summary": "Completes the upload: starts the move from staging into the folder.",
+        "operationId": "finishUpload",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinishUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The delivery operation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationDto"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Incomplete or already finished",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadProblem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/volumes": {
       "get": {
         "summary": "Lists currently mounted local/removable/disk-image volumes.",
@@ -16380,6 +16715,31 @@
         },
         "additionalProperties": false
       },
+      "CreateUploadRequest": {
+        "type": "object",
+        "description": "Starts an upload.",
+        "required": [
+          "directory",
+          "name",
+          "size"
+        ],
+        "properties": {
+          "directory": {
+            "$ref": "#/components/schemas/LocationDto",
+            "description": "Folder the file is delivered into."
+          },
+          "name": {
+            "type": "string",
+            "description": "File name, without any path."
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total size in bytes.",
+            "minimum": 0
+          }
+        }
+      },
       "CreateWorkspaceRequestDto": {
         "type": "object",
         "description": "Requests a new workspace (`POST /api/v1/workspaces`).",
@@ -19731,6 +20091,23 @@
               "$ref": "#/components/schemas/FinderTagDto"
             },
             "description": "The entry's tags, in Finder's own display order."
+          }
+        }
+      },
+      "FinishUploadRequest": {
+        "type": "object",
+        "description": "Finishing options.",
+        "properties": {
+          "conflictPolicy": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OperationConflictPolicyDto",
+                "description": "What to do when the target already has this name; defaults to asking."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -39074,6 +39451,68 @@
             "type": "string",
             "format": "uuid",
             "description": "Opaque backend session identifier."
+          }
+        }
+      },
+      "UploadProblem": {
+        "type": "object",
+        "description": "An upload call that was refused.",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "Short machine-readable reason."
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable reason."
+          },
+          "received": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "For an out-of-order chunk: the offset to resume from.",
+            "minimum": 0
+          }
+        }
+      },
+      "UploadStatus": {
+        "type": "object",
+        "description": "How far an upload has got.",
+        "required": [
+          "id",
+          "received",
+          "size",
+          "chunkBytes"
+        ],
+        "properties": {
+          "chunkBytes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Largest chunk one `PUT` may carry.",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Upload identifier."
+          },
+          "received": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Bytes stored so far: resume from here.",
+            "minimum": 0
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Total size announced.",
+            "minimum": 0
           }
         }
       },

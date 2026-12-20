@@ -633,6 +633,12 @@ import type { InvokeActionRequestDtoParameters } from '../generated/models/invok
 import type { PluginIconThemeDto } from '../generated/models/pluginIconThemeDto';
 import { mediaTokenFor } from '../media-token';
 import { getSessionToken } from '../session-token';
+import {
+  downloadUrl,
+  downloadZipUrl,
+  type UploadFileOptions,
+  uploadFileInChunks,
+} from './browser-transfer';
 import { BrowserWindowHost, unsupportedTerminalClient } from './browser-window-host';
 import type { FileManagerClient, NativeFileDrop } from './file-manager-client';
 import { expectStatus, init } from './http-call';
@@ -2067,6 +2073,18 @@ export class HttpFileManagerClient implements FileManagerClient {
 
   async mediaUrl(location: FileLocation, _signal?: AbortSignal): Promise<string> {
     return buildMediaUrl(resolveBaseUrl(), location, await mediaTokenFor('/api/v1/media'));
+  }
+
+  downloadUrl(location: FileLocation): Promise<string> {
+    return downloadUrl(location);
+  }
+
+  downloadZipUrl(locations: readonly FileLocation[]): Promise<string> {
+    return downloadZipUrl(locations);
+  }
+
+  uploadFile(directory: FileLocation, file: File, options?: UploadFileOptions): Promise<Operation> {
+    return uploadFileInChunks(directory, file, options);
   }
 
   async openDocxPreview(

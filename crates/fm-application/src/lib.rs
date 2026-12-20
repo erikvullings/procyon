@@ -38,6 +38,7 @@ pub use agent::image_generation;
 pub use agent::image_generation_transport;
 pub use agent::llm_profiles;
 pub use agent::model_thinking;
+pub use files::download_tree;
 pub use media::media_stream;
 pub use photos::caption::{
     CAPTION_EDGE, CAPTION_STAGE, CaptionError, CaptionReply, CaptionRequest, CaptionStage,

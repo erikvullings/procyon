@@ -57,6 +57,7 @@ import type {
   CreateFileTagRequestDto,
   CreateSemanticIndexRemovalPlanRequestDto,
   CreateSemanticInstallationOfferRequestDto,
+  CreateUploadRequest,
   CreateWorkspaceRequestDto,
   DeleteFileTagRequestDto,
   DeleteLlmProfileRequestDto,
@@ -77,6 +78,8 @@ import type {
   DocumentSummaryDto,
   DocumentSummaryPreviewDto,
   DocxPreviewSessionRequestDto,
+  DownloadFileParams,
+  DownloadZipParams,
   DuplicatePageDto,
   EnableFacesRequestDto,
   EntryLocationRequestDto,
@@ -98,6 +101,7 @@ import type {
   FindLinkReplacementsRequestDto,
   FindLinkReplacementsResponseDto,
   FinderTagsDto,
+  FinishUploadRequest,
   ForgetFolderViewRequestDto,
   ForkChatConversationRequestDto,
   GenerateDocumentSummaryRequestDto,
@@ -381,6 +385,8 @@ import type {
   UpdateSemanticEligibilityOverridesRequestDto,
   UpdateSemanticRootWorkspacesRequestDto,
   UpdateStructuredViewRequestDto,
+  UploadProblem,
+  UploadStatus,
   VerificationReportDto,
   VerifyChecksumFileRequestDto,
   VocabularyIdRequestDto,
@@ -2959,6 +2965,128 @@ export const calculateFolderSize = async (calculateFolderSizeRequestDto: Calcula
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(calculateFolderSizeRequestDto)
+  }
+);}
+
+
+
+export type downloadFileResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type downloadFileResponse206 = {
+  data: Blob
+  status: 206
+}
+
+export type downloadFileResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type downloadFileResponse404 = {
+  data: ApplicationErrorDto
+  status: 404
+}
+
+export type downloadFileResponse416 = {
+  data: void
+  status: 416
+}
+
+export type downloadFileResponseSuccess = (downloadFileResponse200 | downloadFileResponse206) & {
+  headers: Headers;
+};
+export type downloadFileResponseError = (downloadFileResponse403 | downloadFileResponse404 | downloadFileResponse416) & {
+  headers: Headers;
+};
+
+export type downloadFileResponse = (downloadFileResponseSuccess | downloadFileResponseError)
+
+export const getDownloadFileUrl = (params: DownloadFileParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/download?${stringifiedParams}` : `/api/v1/download`
+}
+
+/**
+ * @summary Streams one file to the browser as a download, honouring `Range`, with
+`Content-Disposition: attachment` and a generic content type so the browser saves it rather
+than rendering it (task 0527).
+ */
+export const downloadFile = async (params: DownloadFileParams, options?: Parameters<typeof fetchMutator>[1]): Promise<downloadFileResponse> => {
+
+  return fetchMutator<downloadFileResponse>(getDownloadFileUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type downloadZipResponse200 = {
+  data: Blob
+  status: 200
+}
+
+export type downloadZipResponse400 = {
+  data: ApplicationErrorDto
+  status: 400
+}
+
+export type downloadZipResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type downloadZipResponseSuccess = (downloadZipResponse200) & {
+  headers: Headers;
+};
+export type downloadZipResponseError = (downloadZipResponse400 | downloadZipResponse403) & {
+  headers: Headers;
+};
+
+export type downloadZipResponse = (downloadZipResponseSuccess | downloadZipResponseError)
+
+export const getDownloadZipUrl = (params: DownloadZipParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/v1/download/zip?${stringifiedParams}` : `/api/v1/download/zip`
+}
+
+/**
+ * @summary Streams the selection as `download.zip`.
+ */
+export const downloadZip = async (params: DownloadZipParams, options?: Parameters<typeof fetchMutator>[1]): Promise<downloadZipResponse> => {
+
+  return fetchMutator<downloadZipResponse>(getDownloadZipUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
   }
 );}
 
@@ -13320,6 +13448,228 @@ export const resetToolbarLayout = async ( options?: Parameters<typeof fetchMutat
     method: 'DELETE'
 
 
+  }
+);}
+
+
+
+export type createUploadResponse201 = {
+  data: UploadStatus
+  status: 201
+}
+
+export type createUploadResponse400 = {
+  data: UploadProblem
+  status: 400
+}
+
+export type createUploadResponse403 = {
+  data: ApplicationErrorDto
+  status: 403
+}
+
+export type createUploadResponseSuccess = (createUploadResponse201) & {
+  headers: Headers;
+};
+export type createUploadResponseError = (createUploadResponse400 | createUploadResponse403) & {
+  headers: Headers;
+};
+
+export type createUploadResponse = (createUploadResponseSuccess | createUploadResponseError)
+
+export const getCreateUploadUrl = () => {
+
+
+
+
+  return `/api/v1/uploads`
+}
+
+/**
+ * @summary Opens an upload and returns its id.
+ */
+export const createUpload = async (createUploadRequest: CreateUploadRequest, options?: Parameters<typeof fetchMutator>[1]): Promise<createUploadResponse> => {
+
+  return fetchMutator<createUploadResponse>(getCreateUploadUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(createUploadRequest)
+  }
+);}
+
+
+
+export type getUploadResponse200 = {
+  data: UploadStatus
+  status: 200
+}
+
+export type getUploadResponse404 = {
+  data: UploadProblem
+  status: 404
+}
+
+export type getUploadResponseSuccess = (getUploadResponse200) & {
+  headers: Headers;
+};
+export type getUploadResponseError = (getUploadResponse404) & {
+  headers: Headers;
+};
+
+export type getUploadResponse = (getUploadResponseSuccess | getUploadResponseError)
+
+export const getGetUploadUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/uploads/${id}`
+}
+
+/**
+ * @summary Reports how many bytes the server holds, so an interrupted upload resumes.
+ */
+export const getUpload = async (id: string, options?: Parameters<typeof fetchMutator>[1]): Promise<getUploadResponse> => {
+
+  return fetchMutator<getUploadResponse>(getGetUploadUrl(id),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type appendUploadChunkResponse200 = {
+  data: UploadStatus
+  status: 200
+}
+
+export type appendUploadChunkResponse409 = {
+  data: UploadProblem
+  status: 409
+}
+
+export type appendUploadChunkResponseSuccess = (appendUploadChunkResponse200) & {
+  headers: Headers;
+};
+export type appendUploadChunkResponseError = (appendUploadChunkResponse409) & {
+  headers: Headers;
+};
+
+export type appendUploadChunkResponse = (appendUploadChunkResponseSuccess | appendUploadChunkResponseError)
+
+export const getAppendUploadChunkUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/uploads/${id}`
+}
+
+/**
+ * @summary Appends one chunk. `Content-Range: bytes START-END/TOTAL` must start where the server stopped.
+ */
+export const appendUploadChunk = async (id: string,
+    appendUploadChunkBody: Blob, options?: Parameters<typeof fetchMutator>[1]): Promise<appendUploadChunkResponse> => {
+
+  return fetchMutator<appendUploadChunkResponse>(getAppendUploadChunkUrl(id),
+  {
+    ...options,
+    method: 'PUT',
+    headers: getHeaders({ 'Content-Type': 'application/octet-stream' }, options?.headers),
+    body: appendUploadChunkBody
+  }
+);}
+
+
+
+export type abortUploadResponse204 = {
+  data: void
+  status: 204
+}
+
+export type abortUploadResponse404 = {
+  data: UploadProblem
+  status: 404
+}
+
+export type abortUploadResponseSuccess = (abortUploadResponse204) & {
+  headers: Headers;
+};
+export type abortUploadResponseError = (abortUploadResponse404) & {
+  headers: Headers;
+};
+
+export type abortUploadResponse = (abortUploadResponseSuccess | abortUploadResponseError)
+
+export const getAbortUploadUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/uploads/${id}`
+}
+
+/**
+ * @summary Abandons an upload and deletes what was stored.
+ */
+export const abortUpload = async (id: string, options?: Parameters<typeof fetchMutator>[1]): Promise<abortUploadResponse> => {
+
+  return fetchMutator<abortUploadResponse>(getAbortUploadUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export type finishUploadResponse201 = {
+  data: OperationDto
+  status: 201
+}
+
+export type finishUploadResponse409 = {
+  data: UploadProblem
+  status: 409
+}
+
+export type finishUploadResponseSuccess = (finishUploadResponse201) & {
+  headers: Headers;
+};
+export type finishUploadResponseError = (finishUploadResponse409) & {
+  headers: Headers;
+};
+
+export type finishUploadResponse = (finishUploadResponseSuccess | finishUploadResponseError)
+
+export const getFinishUploadUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/uploads/${id}/finish`
+}
+
+/**
+ * @summary Completes the upload: starts the move from staging into the folder.
+ */
+export const finishUpload = async (id: string,
+    finishUploadRequest: FinishUploadRequest, options?: Parameters<typeof fetchMutator>[1]): Promise<finishUploadResponse> => {
+
+  return fetchMutator<finishUploadResponse>(getFinishUploadUrl(id),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(finishUploadRequest)
   }
 );}
 

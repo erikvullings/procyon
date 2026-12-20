@@ -103,6 +103,8 @@ pub(crate) struct AppState {
     pub(crate) accessible_roots: Arc<[std::path::PathBuf]>,
     /// Shared token bucket throttling mutating requests (task 0064).
     pub(crate) mutation_limiter: Arc<MutationLimiter>,
+    /// Chunked browser uploads in transit (task 0527).
+    pub(crate) uploads: Arc<crate::uploads::UploadStaging>,
     /// Semantic-library principal this server serves every request as
     /// (task 0179).
     ///

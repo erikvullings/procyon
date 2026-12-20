@@ -230,6 +230,16 @@ impl FileManagerService {
         crate::media::media_stream::open_media_range(&self.providers, request).await
     }
 
+    /// Lists the files a ZIP download of `roots` contains (task 0527).
+    pub async fn list_download_entries(
+        &self,
+        roots: &[Location],
+        cancellation: &tokio_util::sync::CancellationToken,
+    ) -> Result<Vec<crate::files::download_tree::DownloadEntry>, ApplicationError> {
+        crate::files::download_tree::collect_download_entries(&self.providers, roots, cancellation)
+            .await
+    }
+
     /// Opens a bounded, provider-neutral semantic DOCX preview session.
     pub async fn open_docx_preview(
         &self,

@@ -8,6 +8,7 @@ pub(crate) mod directory;
 pub(crate) mod disk_usage;
 pub(crate) mod disk_usage_cleanup;
 pub(crate) mod disk_usage_coordinator;
+pub mod download_tree;
 pub(crate) mod file_diff;
 pub(crate) mod file_editor;
 pub(crate) mod file_tags;
