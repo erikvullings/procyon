@@ -35,7 +35,7 @@ export interface DirectoryTreeAttrs {
   readonly onDragStart?: (location: Location, event: DragEvent) => void;
   readonly onDragEnd?: () => void;
   readonly onDragOver?: (location: Location, event: DropEventState) => boolean;
-  readonly onDrop?: (location: Location, event: DropModifiers) => void;
+  readonly onDrop?: (location: Location, event: DropEventState) => void;
   readonly onPointerDragStart?: (location: Location) => void;
   readonly onPointerDragOut?: (location: Location) => void | Promise<void>;
   readonly onPointerDragCancel?: () => void;

@@ -313,6 +313,10 @@ export const pt = {
     selectedSummaryHidden: '{size} em {count} selecionados ({hidden} ocultos pelo filtro)',
   },
   browserTransfer: {
+    jobTitle: 'A carregar {count} ficheiro(s)',
+    cancelled: 'Carregamento cancelado',
+    confirmTitle: 'Transferir?',
+    confirmAction: 'Transferir',
     uploading: 'A carregar {name}: {percent}%',
     uploaded: '{count} item(ns) carregado(s)',
     uploadFailed: 'Falha ao carregar {name}: {reason}',

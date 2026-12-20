@@ -406,6 +406,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       m.redraw();
     },
     toast: (message) => toast({ html: message }),
+    confirm: (message) => shellState.dialogs.askTransferConfirm(message),
+    redraw: () => m.redraw(),
   });
   /** A tab's entries in pane order: the folder's sort and the quick filter applied. */
   function visibleEntriesOf(paneId: PaneId, tab: TabProjection): readonly EntrySummary[] {
@@ -2553,7 +2555,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
       homeDirectory: environment(shellState).homeDirectory,
       operationCentreVisible: ui(shellState).workspace?.operationCentre.visible === true,
       operations: panels(shellState).operations,
-      backgroundJobs: photoJobCards(),
+      backgroundJobs: [...browserTransferWiring.jobs(), ...photoJobCards()],
       pendingConflict: requests(shellState).pendingConflict,
       connections: environment(shellState).connections,
       connectionsManagerOpen: isOverlayOpen(shellState, 'connectionsManager'),
@@ -3240,7 +3242,8 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
         shellState.semanticJobs.size +
         (checksumInBackground ? 1 : 0) +
         (duplicateInBackground ? 1 : 0) +
-        (photoJob === undefined ? 0 : 1);
+        (photoJob === undefined ? 0 : 1) +
+        browserTransferWiring.jobs().filter((job) => !job.finished).length;
       const activityLabel =
         activityCount === 1
           ? t('shell', 'activitySingle')
@@ -3356,6 +3359,26 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
           commandIcon(),
         ),
       );
+      // Browser host only: the picker upload, beside the command palette (task 0527).
+      const uploadButton = capabilities(shellState).browserTransferSupported
+        ? tooltip(
+            t('action', 'uploadFiles'),
+            m(
+              IconButton,
+              {
+                className: 'fm-toolbar-upload',
+                disabled: activeDirectory() === undefined,
+                'aria-label': t('action', 'uploadFiles'),
+                onclick: () => {
+                  const active = activeDirectory();
+                  if (active !== undefined)
+                    browserTransferWiring.runAction('core.uploadFiles', active.location, []);
+                },
+              },
+              actionIcon('core.uploadFiles'),
+            ),
+          )
+        : undefined;
       const syncBrowsingState = shellState.syncedBrowsing?.state() ?? 'off';
       const syncBrowsingLabel = t(
         'pane',
@@ -3958,6 +3981,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                           ),
                         ),
                       ]),
+                  uploadButton,
                   compactToolbar ? undefined : commandPaletteButton,
                 ]
               : customToolbarEntries),
@@ -4072,7 +4096,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                                     title: photoJob.title,
                                     onclick: () => {
                                       setOverlay(shellState, 'activity', false);
-                                      photoJob.onOpen();
+                                      photoJob.onOpen?.();
                                     },
                                   },
                                   [
@@ -4255,6 +4279,7 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                 layoutGridIcon(),
               ),
             ),
+            customLayout === undefined && compactToolbar ? uploadButton : undefined,
             customLayout === undefined && compactToolbar ? commandPaletteButton : undefined,
             m(
               'details.fm-workspace-disclosure',
@@ -4722,6 +4747,15 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                         }
                       : {}),
                     onDragOver: (location, event) => {
+                      if (browserTransferWiring.controller.hasOsFiles(event.dataTransfer)) {
+                        if (
+                          !capabilities(shellState).browserTransferSupported ||
+                          !treeWiring.treeDropWritable(location)
+                        )
+                          return false;
+                        if (event.dataTransfer != null) event.dataTransfer.dropEffect = 'copy';
+                        return true;
+                      }
                       const validation = validateDropTarget(
                         ui(shellState).draggedLocations,
                         location,
@@ -4735,7 +4769,24 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
                         );
                       return true;
                     },
-                    onDrop: treeWiring.dropOnTree,
+                    onDrop: (location, event) => {
+                      if (
+                        browserTransferWiring.controller.hasOsFiles(event.dataTransfer) &&
+                        event.dataTransfer != null
+                      ) {
+                        if (
+                          capabilities(shellState).browserTransferSupported &&
+                          treeWiring.treeDropWritable(location)
+                        ) {
+                          void browserTransferWiring.controller.uploadDrop(
+                            event.dataTransfer,
+                            location,
+                          );
+                        }
+                        return;
+                      }
+                      treeWiring.dropOnTree(location, event);
+                    },
                     onTabOut: (direction) => {
                       const paneOrder = currentWorkspace?.paneOrder;
                       if (paneOrder === undefined || paneOrder.length === 0) return;

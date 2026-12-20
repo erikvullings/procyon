@@ -310,6 +310,10 @@ export const en = {
     selectedSummaryHidden: '{size} in {count} selected ({hidden} hidden by filter)',
   },
   browserTransfer: {
+    jobTitle: 'Uploading {count} file(s)',
+    cancelled: 'Upload cancelled',
+    confirmTitle: 'Download this?',
+    confirmAction: 'Download',
     uploading: 'Uploading {name}: {percent}%',
     uploaded: '{count} item(s) uploaded',
     uploadFailed: 'Upload of {name} failed: {reason}',

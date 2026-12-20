@@ -313,6 +313,10 @@ export const fr = {
     selectedSummaryHidden: '{size} dans {count} sélectionnés ({hidden} masqués par le filtre)',
   },
   browserTransfer: {
+    jobTitle: 'Téléversement de {count} fichier(s)',
+    cancelled: 'Téléversement annulé',
+    confirmTitle: 'Télécharger ?',
+    confirmAction: 'Télécharger',
     uploading: 'Téléversement de {name} : {percent} %',
     uploaded: '{count} élément(s) téléversé(s)',
     uploadFailed: 'Échec du téléversement de {name} : {reason}',

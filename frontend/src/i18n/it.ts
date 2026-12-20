@@ -311,6 +311,10 @@ export const it = {
     selectedSummaryHidden: '{size} in {count} selezionati ({hidden} nascosti dal filtro)',
   },
   browserTransfer: {
+    jobTitle: 'Caricamento di {count} file',
+    cancelled: 'Caricamento annullato',
+    confirmTitle: 'Scaricare?',
+    confirmAction: 'Scarica',
     uploading: 'Caricamento di {name}: {percent}%',
     uploaded: '{count} elemento/i caricato/i',
     uploadFailed: 'Caricamento di {name} non riuscito: {reason}',

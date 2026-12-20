@@ -51,6 +51,12 @@ export interface DownloadConfirmRequest {
   readonly totalBytes: number;
 }
 
+/** A yes/no question about a transfer; `resolve` carries the answer back (task 0527). */
+export interface TransferConfirmRequest {
+  readonly message: string;
+  readonly resolve: (confirmed: boolean) => void;
+}
+
 /** Progress of a confirmed large download; `signal` is aborted by Cancel (task 0164, phase 3). */
 export interface DownloadProgressState {
   readonly count: number;
@@ -109,6 +115,7 @@ export interface DialogUIState {
   colorTagsDialog: ColorTagsDialogRequest | undefined;
   spotlightCommentDialog: SpotlightCommentDialogRequest | undefined;
   downloadConfirmDialog: DownloadConfirmRequest | undefined;
+  transferConfirmDialog: TransferConfirmRequest | undefined;
   downloadProgressDialog: DownloadProgressState | undefined;
   terminalPickerDialog: TerminalPickerDialogRequest | undefined;
   documentSummaryDialog: DocumentSummaryDialogRequest | undefined;
@@ -164,6 +171,9 @@ export interface DialogUIController {
   openSpotlightCommentDialog(request: SpotlightCommentDialogRequest): void;
   openDownloadConfirmDialog(request: DownloadConfirmRequest): void;
   cancelDownloadConfirmDialog(): void;
+  /** Asks `message`; resolves true on confirm, false on cancel or when replaced by another ask. */
+  askTransferConfirm(message: string): Promise<boolean>;
+  answerTransferConfirm(confirmed: boolean): void;
   /** Opens the progress dialog for a confirmed download and returns the run's abort controller. */
   startDownloadProgress(count: number): AbortController;
   reportDownloadProgress(completed: number): void;
@@ -204,6 +214,7 @@ export function createDialogUIController(): DialogUIController {
     colorTagsDialog: undefined,
     spotlightCommentDialog: undefined,
     downloadConfirmDialog: undefined,
+    transferConfirmDialog: undefined,
     downloadProgressDialog: undefined,
     terminalPickerDialog: undefined,
     documentSummaryDialog: undefined,
@@ -371,6 +382,19 @@ export function createDialogUIController(): DialogUIController {
 
     cancelDownloadConfirmDialog(): void {
       state.downloadConfirmDialog = undefined;
+    },
+
+    askTransferConfirm(message): Promise<boolean> {
+      state.transferConfirmDialog?.resolve(false);
+      return new Promise((resolve) => {
+        state.transferConfirmDialog = { message, resolve };
+      });
+    },
+
+    answerTransferConfirm(confirmed): void {
+      const request = state.transferConfirmDialog;
+      state.transferConfirmDialog = undefined;
+      request?.resolve(confirmed);
     },
 
     startDownloadProgress(count): AbortController {

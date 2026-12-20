@@ -11,25 +11,41 @@ export interface UploadItem {
   readonly directories: readonly string[];
 }
 
+/** The operation-centre card of one upload batch. */
+export interface TransferJob {
+  update(detail: string): void;
+  /** Marks the batch finished; the card then waits to be dismissed. */
+  finish(detail: string): void;
+}
+
 /** What the controller needs from the host; everything is injected so it is testable. */
 export interface BrowserTransferDeps {
   uploadFile(
     directory: Location,
     file: File,
-    options: { readonly onProgress?: (received: number, total: number) => void },
+    options: {
+      readonly onProgress?: (received: number, total: number) => void;
+      readonly signal?: AbortSignal;
+    },
   ): Promise<Operation>;
   /** Creates `path` (and parents) below `parent`; resolves once the folder exists. */
   ensureDirectory(parent: Location, path: readonly string[]): Promise<Location>;
+  /** Total bytes below a folder, for the size confirmation. Rejects when it cannot be summed. */
+  folderBytes(location: Location): Promise<number>;
   downloadUrl(location: Location): Promise<string>;
   downloadZipUrl(locations: readonly Location[]): Promise<string>;
   /** Starts the browser's own save of `url`. */
   startBrowserDownload(url: string): void;
   confirm(message: string): Promise<boolean>;
+  /** Shows a running batch in the operation centre; `cancel` is wired to its Cancel button. */
+  startJob(title: string, cancel: () => void): TransferJob;
   /** A transient progress line (status area). */
   notify(message: string): void;
   /** A result the person must not miss (toast). */
   report(message: string): void;
   text: {
+    readonly jobTitle: (count: number) => string;
+    readonly cancelled: () => string;
     readonly uploading: (name: string, percent: number) => string;
     readonly uploaded: (count: number) => string;
     readonly uploadFailed: (name: string, reason: string) => string;
@@ -140,27 +156,38 @@ export function createBrowserTransferController(
       return pending;
     };
     let delivered = 0;
+    const abort = new AbortController();
+    const job = deps.startJob(deps.text.jobTitle(items.length), () => abort.abort());
+    const say = (detail: string): void => {
+      job.update(detail);
+      deps.notify(detail);
+    };
     for (const item of items) {
       const name = item.file.name;
       try {
         const folder = await folderFor(item.directories);
-        deps.notify(deps.text.uploading(name, 0));
+        say(deps.text.uploading(name, 0));
         await deps.uploadFile(folder, item.file, {
+          signal: abort.signal,
           onProgress: (received, total) =>
-            deps.notify(
+            say(
               deps.text.uploading(name, total === 0 ? 100 : Math.floor((received / total) * 100)),
             ),
         });
         delivered += 1;
       } catch (error) {
         // Stop at the first failure so the person sees which file broke, not a burst of errors.
-        deps.report(
-          deps.text.uploadFailed(name, error instanceof Error ? error.message : String(error)),
-        );
+        const detail = abort.signal.aborted
+          ? deps.text.cancelled()
+          : deps.text.uploadFailed(name, error instanceof Error ? error.message : String(error));
+        job.finish(detail);
+        deps.report(detail);
         return;
       }
     }
-    if (delivered > 0) deps.report(deps.text.uploaded(delivered));
+    const done = deps.text.uploaded(delivered);
+    job.finish(done);
+    if (delivered > 0) deps.report(done);
   }
 
   return {
@@ -178,10 +205,14 @@ export function createBrowserTransferController(
       const chosen = entries.filter((entry) => !isParentEntry(entry.id));
       const [only] = chosen;
       if (only === undefined) return;
-      const knownBytes = chosen.reduce(
-        (total, entry) => total + (entry.kind === 'file' ? (entry.size ?? 0) : 0),
-        0,
-      );
+      let knownBytes = 0;
+      for (const entry of chosen) {
+        if (entry.kind === 'file') knownBytes += entry.size ?? 0;
+        else if (entry.kind === 'directory') {
+          // A folder that cannot be summed is not a reason to block the download.
+          knownBytes += await deps.folderBytes(entry.location).catch(() => 0);
+        }
+      }
       if (
         knownBytes > DOWNLOAD_CONFIRM_BYTES &&
         !(await deps.confirm(deps.text.confirmLarge(deps.text.formatBytes(knownBytes))))

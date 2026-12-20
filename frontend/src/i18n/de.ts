@@ -318,6 +318,10 @@ export const de = {
     selectedSummaryHidden: '{size} in {count} ausgewählt ({hidden} durch Filter ausgeblendet)',
   },
   browserTransfer: {
+    jobTitle: '{count} Datei(en) hochladen',
+    cancelled: 'Hochladen abgebrochen',
+    confirmTitle: 'Herunterladen?',
+    confirmAction: 'Herunterladen',
     uploading: '{name} wird hochgeladen: {percent} %',
     uploaded: '{count} Element(e) hochgeladen',
     uploadFailed: 'Hochladen von {name} fehlgeschlagen: {reason}',

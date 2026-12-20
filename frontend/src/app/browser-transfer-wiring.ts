@@ -1,6 +1,8 @@
 import { downloadUrl, downloadZipUrl, uploadFileInChunks } from '../api/client/browser-transfer';
 import type { OperationClient } from '../api/client/operation-client';
+import type { WorkspaceClient } from '../api/client/workspace-client';
 import { formatBytes } from '../features/chat/chat-context';
+import type { BackgroundJob } from '../features/operations/operation-centre';
 import { isActiveOperation } from '../features/operations/operation-state';
 import {
   type BrowserTransferController,
@@ -14,15 +16,24 @@ import type { EntrySummary, Location } from '../models';
 const FOLDER_TIMEOUT_MS = 15_000;
 
 export interface BrowserTransferWiringHost {
-  readonly client: () => Pick<OperationClient, 'listOperations' | 'startOperation'>;
+  readonly client: () => Pick<
+    OperationClient & WorkspaceClient,
+    'calculateFolderSize' | 'listOperations' | 'startOperation'
+  >;
+  /** Asks the person in the app's own dialog; resolves true on confirm. */
+  readonly confirm: (message: string) => Promise<boolean>;
   /** Shows a transient status line. */
   readonly setStatus: (message: string | undefined) => void;
   /** Shows a message the person must not miss. */
   readonly toast: (message: string) => void;
+  /** Asks the shell to redraw after a job changed. */
+  readonly redraw: () => void;
 }
 
 export interface BrowserTransferWiring {
   readonly controller: BrowserTransferController;
+  /** Upload batches for the operation centre, running ones first. */
+  jobs(): readonly BackgroundJob[];
   /** Handles the browser-transfer core actions; false for any other action. */
   runAction(
     actionId: string,
@@ -81,10 +92,19 @@ export function createBrowserTransferWiring(
     throw new Error(t('browserTransfer', 'uploadFailed', { name: '', reason: 'timeout' }));
   }
 
+  let jobCounter = 0;
+  const jobs: {
+    id: string;
+    title: string;
+    detail: string;
+    finished: boolean;
+    cancel: () => void;
+  }[] = [];
   const controller = createBrowserTransferController({
     uploadFile: (directory, file, options) =>
       uploadFileInChunks(directory, file, {
         ...(options.onProgress === undefined ? {} : { onProgress: options.onProgress }),
+        ...(options.signal === undefined ? {} : { signal: options.signal }),
       }),
     async ensureDirectory(parent, path) {
       const operation = await host.client().startOperation({
@@ -99,6 +119,8 @@ export function createBrowserTransferWiring(
       await waitForFinish(operation.id);
       return childLocation(parent, path);
     },
+    folderBytes: async (location) =>
+      (await host.client().calculateFolderSize({ location })).totalBytes,
     downloadUrl,
     downloadZipUrl,
     startBrowserDownload(url) {
@@ -110,13 +132,32 @@ export function createBrowserTransferWiring(
       link.click();
       link.remove();
     },
-    confirm: (message) => Promise.resolve(window.confirm(message)),
+    confirm: host.confirm,
+    startJob(title, cancel) {
+      const id = `upload-${++jobCounter}`;
+      const record = { id, title, detail: '', finished: false, cancel };
+      jobs.push(record);
+      host.redraw();
+      return {
+        update(detail) {
+          record.detail = detail;
+          host.redraw();
+        },
+        finish(detail) {
+          record.detail = detail;
+          record.finished = true;
+          host.redraw();
+        },
+      };
+    },
     notify: (message) => host.setStatus(message),
     report: (message) => {
       host.setStatus(undefined);
       host.toast(message);
     },
     text: {
+      jobTitle: (count) => t('browserTransfer', 'jobTitle', { count }),
+      cancelled: () => t('browserTransfer', 'cancelled'),
       uploading: (name, percent) => t('browserTransfer', 'uploading', { name, percent }),
       uploaded: (count) => t('browserTransfer', 'uploaded', { count }),
       uploadFailed: (name, reason) => t('browserTransfer', 'uploadFailed', { name, reason }),
@@ -127,6 +168,19 @@ export function createBrowserTransferWiring(
 
   return {
     controller,
+    jobs: () =>
+      jobs.map((job) => ({
+        id: job.id,
+        title: job.title,
+        detail: job.detail,
+        finished: job.finished,
+        onCancel: job.cancel,
+        onDismiss: () => {
+          const index = jobs.findIndex((candidate) => candidate.id === job.id);
+          if (index >= 0) jobs.splice(index, 1);
+          host.redraw();
+        },
+      })),
     runAction(actionId, directory, entries) {
       if (actionId === 'core.downloadToComputer') {
         void controller.download(entries);

@@ -118,3 +118,11 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
     operation-centre entry (the delivering move does appear there); confirmation uses
     `window.confirm`, not an app dialog; 1 GB check ignores folder contents; no visible "Upload…"
     button (palette only for upload).
+- 2026-12-20 claude: closed the UI gaps. Drop on the directory tree (writable folders, browser
+  host only); a toolbar Upload button beside the command palette (default layout; custom layouts
+  can add `core.uploadFiles`); the 1 GB confirmation is now an app dialog and counts folder
+  contents (`calculateFolderSize`; an unreadable folder does not block the download); each upload
+  batch is an operation-centre card with live percentage, Cancel (aborts the chunk upload and
+  drops the staged bytes) and Dismiss. Tests: controller job/cancel/folder-size cases. Still
+  **not exercised in a real browser**; byte progress covers the upload only, the delivering move
+  is its own card.

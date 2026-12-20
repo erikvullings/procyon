@@ -24,19 +24,31 @@ function entry(name: string, kind: 'file' | 'directory', size = 1): EntrySummary
 function deps(overrides: Partial<BrowserTransferDeps> = {}) {
   const messages: string[] = [];
   const progress: string[] = [];
+  const jobs: { title: string; cancel: () => void; details: string[] }[] = [];
   const value: BrowserTransferDeps = {
     uploadFile: vi.fn(async () => ({}) as Operation),
     ensureDirectory: vi.fn(async (parent, path) => ({
       ...parent,
       uri: `${parent.uri}/${path.join('/')}`,
     })),
+    folderBytes: vi.fn(async () => 0),
     downloadUrl: vi.fn(async () => '/file-url'),
     downloadZipUrl: vi.fn(async () => '/zip-url'),
     startBrowserDownload: vi.fn(),
     confirm: vi.fn(async () => true),
     notify: (message) => progress.push(message),
+    startJob: (title, cancel) => {
+      jobs.push({ title, cancel, details: [] });
+      const job = jobs[jobs.length - 1];
+      return {
+        update: (detail) => job?.details.push(detail),
+        finish: (detail) => job?.details.push(`finished: ${detail}`),
+      };
+    },
     report: (message) => messages.push(message),
     text: {
+      jobTitle: (count) => `batch ${count}`,
+      cancelled: () => 'cancelled',
       uploading: (name, percent) => `up ${name} ${percent}`,
       uploaded: (count) => `done ${count}`,
       uploadFailed: (name, reason) => `failed ${name}: ${reason}`,
@@ -45,7 +57,7 @@ function deps(overrides: Partial<BrowserTransferDeps> = {}) {
     },
     ...overrides,
   };
-  return { value, messages, progress };
+  return { value, messages, progress, jobs };
 }
 
 describe('uploadItems', () => {
@@ -84,6 +96,49 @@ describe('uploadItems', () => {
 
     expect(uploadFile).toHaveBeenCalledTimes(2);
     expect(messages.at(-1)).toBe('failed b: no space');
+  });
+
+  it('shows the batch as a job that can be cancelled and ends with the result', async () => {
+    const uploadFile = vi.fn<BrowserTransferDeps['uploadFile']>(async (_dir, _file, options) => {
+      options.onProgress?.(5, 10);
+      return {} as Operation;
+    });
+    const { value, jobs } = deps({ uploadFile });
+
+    await createBrowserTransferController(value).uploadItems(
+      [{ file: new File(['x'], 'a'), directories: [] }],
+      destination,
+    );
+
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0]?.title).toBe('batch 1');
+    expect(jobs[0]?.details).toEqual(['up a 0', 'up a 50', 'finished: done 1']);
+  });
+
+  it('stops and reports cancelled when the job is cancelled', async () => {
+    let cancel: () => void = () => undefined;
+    const uploadFile = vi.fn<BrowserTransferDeps['uploadFile']>(
+      (_dir, _file, options) =>
+        new Promise<Operation>((_resolve, reject) => {
+          options.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+          cancel();
+        }),
+    );
+    const { value, jobs, messages } = deps({ uploadFile });
+    const original = value.startJob;
+    value.startJob = (title, onCancel) => {
+      cancel = onCancel;
+      return original(title, onCancel);
+    };
+
+    await createBrowserTransferController(value).uploadItems(
+      ['a', 'b'].map((name) => ({ file: new File(['x'], name), directories: [] })),
+      destination,
+    );
+
+    expect(uploadFile).toHaveBeenCalledTimes(1);
+    expect(messages.at(-1)).toBe('cancelled');
+    expect(jobs[0]?.details.at(-1)).toBe('finished: cancelled');
   });
 
   it('reports progress as a percentage', async () => {
@@ -126,6 +181,31 @@ describe('download', () => {
 
     expect(value.confirm).toHaveBeenCalledWith(`big ${DOWNLOAD_CONFIRM_BYTES + 1}B`);
     expect(value.startBrowserDownload).not.toHaveBeenCalled();
+  });
+
+  it('counts the contents of folders towards the 1 GB confirmation', async () => {
+    const { value } = deps({
+      folderBytes: vi.fn(async () => DOWNLOAD_CONFIRM_BYTES + 5),
+      confirm: vi.fn(async () => false),
+    });
+
+    await createBrowserTransferController(value).download([entry('big', 'directory')]);
+
+    expect(value.confirm).toHaveBeenCalledWith(`big ${DOWNLOAD_CONFIRM_BYTES + 5}B`);
+    expect(value.startBrowserDownload).not.toHaveBeenCalled();
+  });
+
+  it('still downloads a folder whose size cannot be read', async () => {
+    const { value } = deps({
+      folderBytes: vi.fn(async () => {
+        throw new Error('no');
+      }),
+    });
+
+    await createBrowserTransferController(value).download([entry('folder', 'directory')]);
+
+    expect(value.confirm).not.toHaveBeenCalled();
+    expect(value.startBrowserDownload).toHaveBeenCalledWith('/zip-url');
   });
 
   it('does not ask for small selections and ignores the parent row', async () => {

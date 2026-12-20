@@ -8,7 +8,7 @@ import {
   withExpanded,
   withLoading,
 } from '../features/directory-tree/directory-tree-state';
-import type { DropModifiers } from '../features/drag-drop/drag-drop';
+import type { DropEventState } from '../features/drag-drop/drag-drop';
 import { operationForDrop, validateDropTarget } from '../features/drag-drop/drag-drop';
 import { parentLocation } from '../features/navigation/navigation';
 import { rootLocationFor } from '../features/navigation/root-location';
@@ -126,7 +126,7 @@ export function createTreeWiring(shellState: ShellState, core: TreeCore) {
     return loaded?.writable !== false;
   }
 
-  function dropOnTree(location: Location, modifiers: DropModifiers): void {
+  function dropOnTree(location: Location, modifiers: DropEventState): void {
     const validation = validateDropTarget(
       ui(shellState).draggedLocations,
       location,

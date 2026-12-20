@@ -313,6 +313,10 @@ export const nl = {
     selectedSummaryHidden: '{size} in {count} geselecteerd ({hidden} verborgen door filter)',
   },
   browserTransfer: {
+    jobTitle: '{count} bestand(en) uploaden',
+    cancelled: 'Uploaden geannuleerd',
+    confirmTitle: 'Dit downloaden?',
+    confirmAction: 'Downloaden',
     uploading: '{name} uploaden: {percent}%',
     uploaded: '{count} item(s) geüpload',
     uploadFailed: 'Uploaden van {name} mislukt: {reason}',

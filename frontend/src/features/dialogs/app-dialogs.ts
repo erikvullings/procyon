@@ -85,6 +85,7 @@ import { FindFilesDialog } from '../search/find-files-dialog';
 import { deleteSavedSearch, saveSearch, toggleSavedSearchPin } from '../search/saved-searches';
 import { DocumentSummaryDialog } from '../semantic/document-summary-dialog';
 import { appTemplateEntries, expandTemplateBody } from '../templates/file-templates';
+import { TransferConfirmDialog } from '../transfer/transfer-confirm-dialog';
 import { pathFromUri } from '../workspace/workspace-layout';
 import { NewFromTemplateDialog } from './new-from-template-dialog';
 import { TerminalPickerDialog } from './terminal-picker-dialog';
@@ -785,6 +786,12 @@ export function renderAppDialogs(
             toast({ html: error instanceof Error ? error.message : t('action', 'unableToRun') }),
           );
       },
+    }),
+    m(TransferConfirmDialog, {
+      open: ds.transferConfirmDialog !== undefined,
+      message: ds.transferConfirmDialog?.message ?? '',
+      onCancel: () => dialogs.answerTransferConfirm(false),
+      onConfirm: () => dialogs.answerTransferConfirm(true),
     }),
     m(DownloadConfirmDialog, {
       open: ds.downloadConfirmDialog !== undefined,

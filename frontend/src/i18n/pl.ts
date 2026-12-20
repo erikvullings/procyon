@@ -312,6 +312,10 @@ export const pl = {
     selectedSummaryHidden: '{size} w {count} zaznaczonych ({hidden} ukrytych przez filtr)',
   },
   browserTransfer: {
+    jobTitle: 'Przesyłanie plików: {count}',
+    cancelled: 'Przesyłanie anulowane',
+    confirmTitle: 'Pobrać?',
+    confirmAction: 'Pobierz',
     uploading: 'Przesyłanie {name}: {percent}%',
     uploaded: 'Przesłano elementów: {count}',
     uploadFailed: 'Przesyłanie {name} nie powiodło się: {reason}',

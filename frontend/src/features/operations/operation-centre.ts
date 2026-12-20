@@ -25,7 +25,7 @@ export interface BackgroundJob {
   /** A finished job waits here until it is dismissed; a running one can be cancelled. */
   readonly finished: boolean;
   /** Reopens the job's own window. */
-  readonly onOpen: () => void;
+  readonly onOpen?: () => void;
   readonly onCancel?: () => void;
   readonly onDismiss?: () => void;
 }
@@ -321,7 +321,9 @@ export const OperationCentre: Component<OperationCentreAttrs> = {
               m('.fm-operation-summary', m('strong', job.title)),
               m('p.fm-operation-detail', job.detail),
               m('.fm-operation-controls', [
-                button(t('photoAnnotation', 'jobOpen'), 'open', job.onOpen),
+                job.onOpen === undefined
+                  ? undefined
+                  : button(t('photoAnnotation', 'jobOpen'), 'open', job.onOpen),
                 job.finished
                   ? button(t('button', 'dismiss'), 'dismiss', job.onDismiss)
                   : button(t('button', 'cancel'), 'cancel', job.onCancel),

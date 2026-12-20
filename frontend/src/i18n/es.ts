@@ -309,6 +309,10 @@ export const es = {
     selectedSummaryHidden: '{size} en {count} seleccionados ({hidden} ocultos por el filtro)',
   },
   browserTransfer: {
+    jobTitle: 'Subiendo {count} archivo(s)',
+    cancelled: 'Subida cancelada',
+    confirmTitle: '¿Descargar?',
+    confirmAction: 'Descargar',
     uploading: 'Subiendo {name}: {percent} %',
     uploaded: '{count} elemento(s) subido(s)',
     uploadFailed: 'Error al subir {name}: {reason}',
