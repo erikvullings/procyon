@@ -1,0 +1,1 @@
+Add the line `// SPDX-License-Identifier: MIT` as the very first line of every `.js` file under `src/` that does not have it yet. Do not duplicate it where it exists, and keep the rest of each file unchanged.

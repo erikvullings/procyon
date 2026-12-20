@@ -1,6 +1,6 @@
 # 0474 Measured comparison with MiniMax Code and gptme
 
-Status: open
+Status: partial
 Priority: medium
 Subsystem: agent, cli, docs
 Depends on: 0411
@@ -52,3 +52,11 @@ that harnesses converge on quality but differ up to 3× in tokens per task.
 - 2026-12-19 claude: drafted from the fm-agent review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-21 claude: steps 1-4 done, step 5 not. 22 tasks under `fixtures/agent-bench/tasks/`
+  (each with a reference `solution.sh`, so `scripts/agent-bench.test.mjs` proves every check fails
+  untouched and passes solved), `scripts/agent-bench/{lib,run,report}.mjs`, usage in
+  `fixtures/agent-bench/README.md`. Smoke-run: oracle harness passes; `fm-cli` against a dead
+  endpoint reports the failure into `results.jsonl` as designed. Not done: the measured runs and
+  `docs/evaluations/agent-bench-<date>.md`; they need a hosted model, a local ~30B model and
+  installed `gptme` and `mcode` (neither is on this machine), and the `gptme`/`mcode` command
+  templates are unverified against real installs. Reruns after 0463/0465/0467/0468 use `--label`.

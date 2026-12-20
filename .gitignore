@@ -32,3 +32,8 @@ Thumbs.db
 # Local MinIO instance used to smoke-test fm-vfs-s3 against a real endpoint
 # (see crates/fm-vfs-s3/tests/provider_contract.rs's real_endpoint_smoke_test)
 .minio-data/
+
+# Agent benchmark fixtures keep their dotfiles
+!/fixtures/agent-bench/**/.env
+!/fixtures/agent-bench/**/.env.example
+bench-results/

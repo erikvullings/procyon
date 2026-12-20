@@ -1,0 +1,1 @@
+Move the files in `inbox/` into folders under this directory: images (`.png`, `.jpg`, `.gif`) into `images/`, data (`.csv`, `.json`, `.xlsx`) into `data/`, everything else into `docs/`. Leave `inbox/` empty (or remove it).

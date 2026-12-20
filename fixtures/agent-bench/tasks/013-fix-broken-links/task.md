@@ -1,0 +1,1 @@
+The page `guide/setup.md` was renamed to `guide/getting-started.md`, but links still point to the old name. Update every Markdown link in the folder so that all relative links resolve. Do not rename files.

@@ -1,0 +1,57 @@
+// Tests of the agent benchmark (task 0474): every task's check fails on the starting files and
+// passes after its reference solution, and the parsers and report read what the runner writes.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { applySolution, freshWorkspace, listTasks, parseFmCli, parseLooseTokens, runCheck } from './agent-bench/lib.mjs';
+import { readResults, render, summarise } from './agent-bench/report.mjs';
+
+test('there are at least 20 tasks with a prompt each', () => {
+  const tasks = listTasks();
+  assert.ok(tasks.length >= 20, `${tasks.length} tasks`);
+  for (const task of tasks) assert.ok(task.prompt.length > 20, task.id);
+});
+
+for (const task of listTasks()) {
+  test(`task ${task.id} ${task.name}: check fails untouched and passes after the reference solution`, async () => {
+    const folder = freshWorkspace(task);
+    assert.equal(await runCheck(task, folder), false, 'check passes without any work');
+    const solved = await applySolution(task, folder);
+    assert.equal(solved.code, 0, solved.stderr);
+    assert.equal(await runCheck(task, folder), true, 'check fails after the reference solution');
+  });
+}
+
+test('fm-cli output and trajectory give tokens and counts', () => {
+  const stdout = `${JSON.stringify({ ok: true, usage: { input: 1200, output: 90, cached: 800 }, wall_ms: 5000 })}\n`;
+  const trajectory = ['model', 'call', 'call', 'model', 'approval'].map((type) => JSON.stringify({ type })).join('\n');
+  assert.deepEqual(parseFmCli(stdout, trajectory), {
+    finished: true, inputTokens: 1200, outputTokens: 90, cachedTokens: 800,
+    modelCalls: 2, toolCalls: 2, approvals: 1, error: null,
+  });
+  assert.equal(parseFmCli('boom', '').error, 'no report printed');
+});
+
+test('loose token parsing finds what is there and nulls the rest', () => {
+  assert.deepEqual(parseLooseTokens('Input tokens: 1,234\nOutput tokens: 56'), {
+    inputTokens: 1234, outputTokens: 56, cachedTokens: null,
+  });
+  assert.deepEqual(parseLooseTokens('nothing here'), { inputTokens: null, outputTokens: null, cachedTokens: null });
+});
+
+test('the report sums what the results file holds', () => {
+  const rows = readResults(
+    [
+      { harness: 'fm-cli', version: 'v1', model: 'm', label: null, task: '001', name: 'a', passed: true, wallMs: 2000, inputTokens: 100, outputTokens: 10, cachedTokens: 50, modelCalls: 2, toolCalls: 1, approvals: 0 },
+      { harness: 'fm-cli', version: 'v1', model: 'm', label: null, task: '001', name: 'a', passed: false, wallMs: 4000, inputTokens: 300, outputTokens: 30, cachedTokens: null, modelCalls: 4, toolCalls: 3, approvals: 0 },
+    ].map((row) => JSON.stringify(row)).join('\n'),
+  );
+  const [row] = summarise(rows);
+  assert.equal(row.successRate, 0.5);
+  assert.equal(row.inputTokens, 200);
+  assert.equal(row.cachedTokens, 50);
+  assert.equal(row.wallSeconds, 3);
+  const markdown = render(rows, '2026-12-21');
+  assert.match(markdown, /50 % \(1\/2\)/);
+  assert.match(markdown, /\| 001 a \| 1\/2 \|/);
+});

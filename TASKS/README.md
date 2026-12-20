@@ -913,7 +913,7 @@ Agent harness (`fm-agent`, `fm-llm`, `agent_host`):
 - [x] 0471 Decide "keep going" from structure, not phrases *(agent, low — needs 0463)*
 - [x] 0472 Missing agent tools: web search, patch, ask the person, image results *(agent, frontend, medium)*
 - [x] 0473 One TurnHost for chat, terminal and headless *(agent, medium)*
-- [ ] 0474 Measured comparison with MiniMax Code and gptme *(agent, cli, docs, medium — needs 0411)*
+- [x] 0474 Measured comparison with MiniMax Code and gptme *(agent, cli, docs, medium — needs 0411; tasks, runner and report done, the measured runs themselves are not)*
 - [ ] 0475 fm-agent public API hygiene *(agent, low)*
 - [x] 0476 OS sandbox for agent commands *(agent, desktop, medium)*
 
