@@ -1,6 +1,6 @@
 # 0534 Previous versions: Time Machine, shadow copies, ZFS/Btrfs snapshots
 
-Status: open
+Status: in-progress
 Priority: medium
 Subsystem: backend, frontend, platform
 Depends on: none
@@ -69,3 +69,15 @@ One PR per source: ZFS/Btrfs (pure Rust, testable), S3 versions, macOS, Windows.
 - 2026-12-20 claude: drafted from the feature suggestions.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-21 claude: **steps 1-2 core (ZFS/snapper/Btrfs discovery) done; everything user-facing open.** Status in-progress.
+  - New `fm-vfs-local/src/snapshots.rs` (public `snapshot_versions(path)`): walks up from an
+    absolute path, finds `.zfs/snapshot/*` and `.snapshots/*` (snapper `N/snapshot` with
+    `info.xml` date, else plain Btrfs), keeps the snapshots that contain the same relative path,
+    newest snapshot first; each version has kind, snapshot name and time, the file's mtime, size,
+    directory flag and the read-only path. Tests: ZFS with a snapshot that predates the file,
+    snapper plus Btrfs layouts with `info.xml` times and ordering, folders, relative path refused.
+  - **Not done:** nothing calls it yet (no service method, DTO, endpoint, dialog); the merged
+    `Version` model across sources; S3 `ListObjectVersions`; macOS Time Machine and local
+    snapshots; Windows shadow copies and File History; open/compare/copy/restore actions;
+    "browse as of"; a mounted-ZFS check that the `.zfs` directory belongs to the file's dataset
+    (the walk takes the nearest ancestor that has one, which can include a nested mount).

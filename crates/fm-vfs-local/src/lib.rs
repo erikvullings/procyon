@@ -22,6 +22,7 @@ mod remove_tree;
 pub use filing::{open_for_filing, rename_for_filing};
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod settle;
+pub mod snapshots;
 
 use std::{
     collections::BTreeMap,
