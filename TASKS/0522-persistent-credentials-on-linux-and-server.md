@@ -1,0 +1,30 @@
+# 0522 Persistent, protected credentials on Linux and in fm-server
+
+Status: open
+Priority: high
+Subsystem: backend, desktop, server, security
+Depends on: 0103
+
+## Context
+`build_credential_store()` gives macOS the Keychain and Windows the Credential Manager. Every other
+target, the Linux desktop and `fm-server` on Linux included, gets `InMemoryCredentialStore`. So on
+Linux every saved SSH/FTP/WebDAV password, S3 key and OneDrive refresh token is gone after a
+restart, and each connection asks again. A person who saves a password is not told it won't
+persist.
+
+## Acceptance Criteria
+- Linux desktop: a Secret Service store (GNOME Keyring, KWallet ≥ 5.97, KeePassXC) through a
+  pure-Rust client (e.g. `oo7` or `secret-service`), with items labelled and attributed per
+  connection. Falls back with a visible warning when no Secret Service is running.
+- fm-server (any OS, headless): an encrypted file store in the app data folder (owner-only
+  permissions), key from the OS keyring when one is reachable, otherwise from a passphrase given at
+  startup or through an environment variable or file (`FM_CREDENTIALS_KEY_FILE`). In-memory stays
+  available as an explicit option.
+- The connections UI says where a credential is stored ("Keychain", "Secret Service", "encrypted
+  file", "this session only").
+- Migration: credentials held in memory are offered for saving once a persistent store appears.
+- Tests: Secret Service store against a test D-Bus session in Linux CI; encrypted file store
+  round-trip and wrong-key failure.
+
+## Agent Notes
+- 2026-12-20 claude: drafted from the credentials review. Pairs with 0496 (Linux platform adapter).
