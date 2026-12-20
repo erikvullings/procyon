@@ -228,6 +228,20 @@ async fn serve(
                 drop(data);
                 write.write_all(b"226 transfer complete\r\n").await.unwrap();
             }
+            // The time is kept under `mfmt:<path>` in the same map (a test-only shortcut).
+            "MFMT" => match argument.split_once(' ') {
+                Some((time, path)) if files.lock().await.contains_key(path) => {
+                    files
+                        .lock()
+                        .await
+                        .insert(format!("mfmt:{path}"), time.as_bytes().to_vec());
+                    write
+                        .write_all(format!("213 Modify={time}; {path}\r\n").as_bytes())
+                        .await
+                        .unwrap();
+                }
+                _ => write.write_all(b"550 not found\r\n").await.unwrap(),
+            },
             "SIZE" => match files.lock().await.get(argument).map(Vec::len) {
                 Some(size) => write
                     .write_all(format!("213 {size}\r\n").as_bytes())
@@ -624,5 +638,24 @@ async fn resuming_at_the_wrong_offset_or_without_a_partial_is_refused() {
     assert_eq!(
         fixture.files.lock().await.get("/.fm-copy-2").unwrap(),
         b"0123"
+    );
+}
+
+/// Task 0494: `MFMT` carries the modification time (UTC, to the second).
+#[tokio::test]
+async fn set_modified_time_sends_mfmt() {
+    let fixture = Fixture::start().await;
+    let provider = provider_at(false, fixture.addr.port());
+    let entry = fm_vfs::EntryRef {
+        id: fm_domain::EntryId::new(),
+        location: ftp_root().join("hello.txt").unwrap(),
+    };
+    provider
+        .set_modified_time(&entry, 1_577_934_245, CancellationToken::new())
+        .await
+        .expect("MFMT accepted");
+    assert_eq!(
+        fixture.files.lock().await.get("mfmt:/hello.txt").unwrap(),
+        b"20200102030405"
     );
 }

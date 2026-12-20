@@ -22,6 +22,42 @@ use super::errors::{copy_stream_error, execution_entry_error};
 use super::transfer_plan::TransferStrategy;
 
 impl CopyExecutor {
+    /// Gives a copy that crossed providers the source's modification time (task 0494).
+    ///
+    /// Within one provider the commit already carries the metadata. Between two, the time is
+    /// expressible almost everywhere, and without it every later sync or "keep newer" sees all
+    /// files as changed. A destination that cannot set it keeps the time it assigned; any other
+    /// failure is logged and never fails the copy, which is complete and published.
+    async fn keep_modified_time(
+        &self,
+        source: &EntryRef,
+        published: &EntryRef,
+        cancellation: &CancellationToken,
+    ) {
+        let Ok(summary) = self
+            .source_provider
+            .inspect(source, cancellation.clone())
+            .await
+        else {
+            return;
+        };
+        let Some(modified_at) = summary.modified_at else {
+            return;
+        };
+        match self
+            .destination_provider
+            .set_modified_time(published, modified_at.timestamp(), cancellation.clone())
+            .await
+        {
+            Ok(()) | Err(fm_vfs::VfsError::UnsupportedCapability { .. }) => {}
+            Err(error) => tracing::warn!(
+                destination = %published.location.uri,
+                %error,
+                "could not keep the modification time of a copied file"
+            ),
+        }
+    }
+
     async fn open_copy_source(
         &self,
         entry: &EntryRef,
@@ -790,6 +826,10 @@ impl CopyExecutor {
                 Err(error) => return Err(error.into()),
             }
         };
+        if !self.transfer.same_endpoint {
+            self.keep_modified_time(&item.entry, &published, cancellation)
+                .await;
+        }
         let evidence = staged.map(|staged| EntryFingerprint {
             entry: published,
             stable_id: true,

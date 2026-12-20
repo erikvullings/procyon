@@ -17,7 +17,7 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::error::McpError;
 use crate::jsonrpc::{self, Incoming};
-use crate::transport::Transport;
+use crate::transport::{ServerNotification, Transport};
 
 /// A request waiting for its answer.
 struct Waiting {
@@ -65,7 +65,7 @@ pub struct StdioTransport {
     next_id: AtomicU64,
     writer: tokio::sync::Mutex<Option<ChildStdin>>,
     pending: Pending,
-    notifications: Mutex<Option<mpsc::UnboundedReceiver<String>>>,
+    notifications: Mutex<Option<mpsc::UnboundedReceiver<ServerNotification>>>,
     alive: Arc<AtomicBool>,
     child: tokio::sync::Mutex<Child>,
     pid: Option<u32>,
@@ -143,7 +143,7 @@ async fn read_loop(
     stdout: tokio::process::ChildStdout,
     pending: Pending,
     alive: Arc<AtomicBool>,
-    notify: mpsc::UnboundedSender<String>,
+    notify: mpsc::UnboundedSender<ServerNotification>,
 ) {
     let mut lines = BufReader::new(stdout).lines();
     while let Ok(Some(line)) = lines.next_line().await {
@@ -168,8 +168,8 @@ async fn read_loop(
                     let _ = waiting.activity.send(());
                 }
             }
-            Some(Incoming::Notification(method)) => {
-                let _ = notify.send(method);
+            Some(Incoming::Notification(method, params)) => {
+                let _ = notify.send(ServerNotification { method, params });
             }
             // The server's requests (`ping`, `roots/list`, ...) are not supported here.
             Some(Incoming::ServerRequest(..)) | None => {}
@@ -239,7 +239,7 @@ impl Transport for StdioTransport {
         self.send(&jsonrpc::notification(method, params)).await
     }
 
-    fn take_notifications(&self) -> Option<mpsc::UnboundedReceiver<String>> {
+    fn take_notifications(&self) -> Option<mpsc::UnboundedReceiver<ServerNotification>> {
         self.notifications
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)

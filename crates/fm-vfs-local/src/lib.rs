@@ -811,6 +811,45 @@ impl FileSystemProvider for LocalFileSystemProvider {
         preserve_entry_metadata(&source_path, &destination_path, &source.location.uri).await
     }
 
+    async fn set_modified_time(
+        &self,
+        entry: &EntryRef,
+        modified_unix_seconds: i64,
+        cancellation: CancellationToken,
+    ) -> Result<(), VfsError> {
+        if cancellation.is_cancelled() {
+            return Err(VfsError::Cancelled);
+        }
+        let path = entry
+            .location
+            .to_native_path()
+            .map_err(|_| invalid_location(&entry.location))?;
+        let uri = entry.location.uri.clone();
+        let at = u64::try_from(modified_unix_seconds)
+            .map(|seconds| std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds))
+            .or_else(|_| {
+                Ok::<_, std::convert::Infallible>(
+                    std::time::UNIX_EPOCH
+                        - std::time::Duration::from_secs(modified_unix_seconds.unsigned_abs()),
+                )
+            })
+            .map_err(|_| invalid_location(&entry.location))?;
+        tokio::task::spawn_blocking(move || {
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(&path)
+                .or_else(|_| std::fs::File::open(&path))
+                .and_then(|file| {
+                    file.set_times(std::fs::FileTimes::new().set_modified(at).set_accessed(at))
+                })
+                .map_err(|error| map_io_error(error, &uri))
+        })
+        .await
+        .map_err(|error| VfsError::Io {
+            message: error.to_string(),
+        })?
+    }
+
     async fn same_filesystem(
         &self,
         source: &EntryRef,

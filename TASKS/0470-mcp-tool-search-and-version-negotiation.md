@@ -102,3 +102,32 @@ answer with another, which breaks with servers that moved on.
     elicitation, auth changes not implemented; the era is probed again on every reconnect; the
     deprecated HTTP+SSE transport (2024-11-05) is still not supported, so such a server over HTTP
     fails to connect (stdio is fine). Spec details were read from modelcontextprotocol.io today.
+- 2026-12-20 claude (second follow-up: the gaps the first follow-up listed): in `fm-mcp`.
+  - Era cached: `McpClient::era()` + `connect_with(.., Setup{era, input, tasks, listen})`; `supervise`
+    keeps the era from the last good connect, so a reconnect skips the `server/discover` probe (a
+    legacy stdio server that never answers it no longer costs 10 s each time). A failed connect
+    clears the hint, so the next try probes again. Era is per process, not persisted.
+  - `subscriptions/listen`: `Setup.listen` (on for sources) opens one long request asking for
+    `toolsListChanged`, re-sent after a graceful end, given up after 3 failures in a row (polling
+    stays). Notifications now carry their params (`ServerNotification{method, params}`); the
+    `notifications/subscriptions/acknowledged` one tells `McpClient::observe` whether the tool list
+    is pushed, and then `refresh_interval` is the 5 min maximum instead of the ttl. Only
+    `toolsListChanged` is asked for (no prompts/resources/task ids: nothing consumes them).
+  - `cacheScope`: read from `tools/list` into `tools_cache_scope()` (`Public`/`Private`). Procyon
+    caches per connection only, so nothing is shared and the value has no effect yet.
+  - Multi round trip: `InputHandler` (+ `InputCapabilities`) answers `elicitation/create`,
+    `sampling/createMessage`, `roots/list`; capabilities are declared only for what a handler can
+    answer. `call_tool` repeats the call (new id) with `inputResponses` and an untouched
+    `requestState`, up to 8 rounds; no handler or a declining one => tool error naming the method.
+    `spawn_source_with_input` takes a handler. **No host implements `InputHandler` yet**: UI for
+    elicitation/sampling is not built, so Procyon still answers every request for input with an
+    error, now with the reason.
+  - Tasks extension: declared in `clientCapabilities.extensions`; a `resultType:"task"` answer to
+    `tools/call` is polled with `tasks/get` (server's `pollIntervalMs`, clamped 100 ms to 5 s;
+    `ClientOptions.task_timeout`, default 30 min), `input_required` goes through the handler and
+    `tasks/update`, `failed` becomes `McpError::Rpc`, `cancelled` a tool error. Dropping the call
+    or timing out sends `tasks/cancel` (best effort). Task ids are not persisted, so a task that
+    outlives the app is lost; `notifications/tasks` is not subscribed to.
+  - Tests: 55 in `fm-mcp` (retry with state and answers, state-only retry, decline, 8-round cap,
+    task done/failed/cancelled/input/drop/timeout, era hint with both eras, no probe on
+    reconnect, subscription + acknowledgement, and a stdio child that pushes a tool list change).

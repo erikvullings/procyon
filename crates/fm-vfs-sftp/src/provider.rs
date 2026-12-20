@@ -400,6 +400,33 @@ impl FileSystemProvider for SftpFileSystemProvider {
         .await
     }
 
+    async fn set_modified_time(
+        &self,
+        entry: &EntryRef,
+        modified_unix_seconds: i64,
+        cancellation: CancellationToken,
+    ) -> Result<(), VfsError> {
+        check_cancelled(&cancellation)?;
+        let parsed = ParsedSftpLocation::parse(&entry.location)?;
+        // SFTPv3 carries 32-bit times and always sets access and modification together.
+        let Ok(seconds) = u32::try_from(modified_unix_seconds) else {
+            return Err(VfsError::UnsupportedCapability {
+                capability: ProviderCapabilities::SET_TIMESTAMPS,
+            });
+        };
+        let remote_path = parsed.remote_path.clone();
+        self.with_sftp(&parsed.connection_id, move |sftp| {
+            let remote_path = remote_path.clone();
+            async move {
+                let mut attrs = FileAttributes::empty();
+                attrs.atime = Some(seconds);
+                attrs.mtime = Some(seconds);
+                sftp.set_metadata(remote_path, attrs).await
+            }
+        })
+        .await
+    }
+
     /// Task 0108. The endpoint is the *connection id*, not the provider id:
     /// two `sftp://` locations on different saved connections are different
     /// servers, and a server-side `rename` between them is impossible, so the

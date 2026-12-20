@@ -1,6 +1,6 @@
 # 0494 Keep modification times and metadata when copying between providers
 
-Status: open
+Status: in-progress
 Priority: medium
 Subsystem: backend, operations, remote
 Depends on: none
@@ -67,3 +67,19 @@ One PR per provider, then one PR for the copy change.
 - 2026-12-20 claude: drafted from the copy/move/delete and remote reviews.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: **SFTP, FTP and local done; the rest open.** Status in-progress.
+  - New `FileSystemProvider::set_modified_time(entry, unix_seconds)` (default: unsupported).
+    Implemented for local (`File::set_times`), SFTP (`SETSTAT` atime+mtime, 32-bit seconds) and FTP
+    (`MFMT`, answers unsupported when the server rejects the command with 500/501/502/504).
+  - `CopyExecutor::keep_modified_time` runs after every publish of a copy that crossed endpoints:
+    reads the source mtime with `inspect`, sets it, ignores "unsupported", logs (`tracing::warn`)
+    any other failure without failing the copy. Not gated on `SET_TIMESTAMPS` because FTP cannot
+    know in advance; that flag is therefore not advertised for SFTP/FTP.
+  - Tests: local -> SFTP -> local keeps the mtime to the second (end to end through the operation
+    engine against the `fm-ssh` fixture, which now applies `SETSTAT` times); FTP `MFMT` reaches the
+    server in the expected `YYYYMMDDHHMMSS`.
+  - **Not done:** WebDAV (`X-OC-Mtime`, `PROPPATCH`), OneDrive (`fileSystemInfo`), S3
+    (`x-amz-meta-mtime` write and read-back in listings); the per-operation "keep modification
+    times" option (the DTOs and UI are untouched, so it is always on); directory mtimes after their
+    contents for cross-provider copies; local -> local xattrs, Finder tags, birth time, ACLs and
+    alternate streams; a warning surfaced in the operation summary instead of a log line.

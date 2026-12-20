@@ -11,8 +11,8 @@ use std::time::Duration;
 use async_trait::async_trait;
 use fm_agent::{SourceRegistry, ToolRegistry};
 use fm_mcp::{
-    ClientOptions, McpClient, McpError, Policy, SourceStatus, Transport, TransportFactory,
-    spawn_source,
+    ClientOptions, McpClient, McpError, Policy, ServerNotification, SourceStatus, Transport,
+    TransportFactory, spawn_source,
 };
 use serde_json::{Value, json};
 use tokio::sync::{mpsc, watch};
@@ -24,8 +24,8 @@ struct Fake {
     version: &'static str,
     alive: AtomicBool,
     calls: Mutex<Vec<(String, Value)>>,
-    notify: mpsc::UnboundedSender<String>,
-    notifications: Mutex<Option<mpsc::UnboundedReceiver<String>>>,
+    notify: mpsc::UnboundedSender<ServerNotification>,
+    notifications: Mutex<Option<mpsc::UnboundedReceiver<ServerNotification>>>,
 }
 
 impl Fake {
@@ -121,7 +121,7 @@ impl Transport for Shared {
         Ok(())
     }
 
-    fn take_notifications(&self) -> Option<mpsc::UnboundedReceiver<String>> {
+    fn take_notifications(&self) -> Option<mpsc::UnboundedReceiver<ServerNotification>> {
         self.0.notifications.lock().unwrap().take()
     }
 
@@ -138,6 +138,7 @@ fn quick() -> ClientOptions {
     ClientOptions {
         request_timeout: Duration::from_secs(2),
         call_timeout: Duration::from_millis(200),
+        ..ClientOptions::default()
     }
 }
 
@@ -286,7 +287,7 @@ async fn a_source_lists_its_tools_and_refreshes_when_the_server_says_they_change
 
     *fake.tools.lock().unwrap() = vec![tool("a", true), tool("b", true)];
     fake.notify
-        .send("notifications/tools/list_changed".to_owned())
+        .send(ServerNotification::new("notifications/tools/list_changed"))
         .unwrap();
     wait_for(handle.watch(), |status| {
         matches!(status, SourceStatus::Connected { tools: 2 })
@@ -488,6 +489,7 @@ exec sleep 60
         ClientOptions {
             request_timeout: Duration::from_secs(5),
             call_timeout: Duration::from_millis(500),
+            ..ClientOptions::default()
         }
     }
 
@@ -744,6 +746,7 @@ mod http {
         let options = ClientOptions {
             request_timeout: Duration::from_secs(5),
             call_timeout: Duration::from_millis(500),
+            ..ClientOptions::default()
         };
         let client = McpClient::connect(transport as Arc<dyn Transport>, options)
             .await
@@ -811,7 +814,7 @@ impl Transport for ScriptedTransport {
     fn set_protocol_version(&self, version: &'static str) {
         *self.0.version.lock().unwrap() = Some(version);
     }
-    fn take_notifications(&self) -> Option<mpsc::UnboundedReceiver<String>> {
+    fn take_notifications(&self) -> Option<mpsc::UnboundedReceiver<ServerNotification>> {
         None
     }
     fn is_alive(&self) -> bool {
@@ -883,7 +886,7 @@ mod stateless {
             );
             assert_eq!(
                 meta["io.modelcontextprotocol/clientCapabilities"],
-                json!({}),
+                json!({"extensions": {"io.modelcontextprotocol/tasks": {}}}),
                 "{method}"
             );
             assert_eq!(
@@ -894,13 +897,22 @@ mod stateless {
     }
 
     #[tokio::test]
-    async fn a_request_for_input_is_reported_as_a_tool_error() {
-        let client = connect_scripted(&modern_server()).await.unwrap();
+    async fn a_request_for_input_without_a_handler_is_reported_as_a_tool_error() {
+        let script = Scripted::new(|method, _| match method {
+            "server/discover" => Ok(discovered(&["2026-07-28"])),
+            _ => Ok(json!({"resultType": "input_required", "inputRequests": {
+                "who": {"method": "elicitation/create", "params": {"message": "name?"}}}})),
+        });
+        let client = connect_scripted(&script).await.unwrap();
         let error = client.call_tool("ask", json!({})).await.unwrap_err();
         assert!(
-            matches!(&error, McpError::Tool(text) if text.contains("more input")),
+            matches!(&error, McpError::Tool(text) if text.contains("more input") && text.contains("elicitation/create")),
             "{error:?}"
         );
+        // No elicitation was declared, so the server was not told the client could.
+        let seen = script.seen.lock().unwrap();
+        let caps = &seen[1].1["_meta"]["io.modelcontextprotocol/clientCapabilities"];
+        assert!(caps.get("elicitation").is_none(), "{caps}");
     }
 
     #[tokio::test]
@@ -1127,5 +1139,608 @@ mod stateless_http {
             !head.contains("query"),
             "only annotated arguments are mirrored: {head}"
         );
+    }
+}
+
+/// Answers elicitation requests with a fixed name and remembers what it was asked.
+struct Elicited {
+    asked: Mutex<Vec<(String, Value)>>,
+    answer: Option<Value>,
+}
+
+#[async_trait]
+impl fm_mcp::InputHandler for Elicited {
+    fn capabilities(&self) -> fm_mcp::InputCapabilities {
+        fm_mcp::InputCapabilities {
+            elicitation: true,
+            ..fm_mcp::InputCapabilities::default()
+        }
+    }
+    async fn handle(&self, method: &str, params: &Value) -> Option<Value> {
+        self.asked
+            .lock()
+            .unwrap()
+            .push((method.to_owned(), params.clone()));
+        self.answer.clone()
+    }
+}
+
+async fn connect_with_input(
+    script: &Arc<Scripted>,
+    handler: &Arc<Elicited>,
+) -> Result<McpClient, McpError> {
+    McpClient::connect_with(
+        Arc::new(ScriptedTransport(Arc::clone(script))),
+        ClientOptions::default(),
+        fm_mcp::Setup {
+            input: Some(Arc::clone(handler) as Arc<dyn fm_mcp::InputHandler>),
+            ..fm_mcp::Setup::default()
+        },
+    )
+    .await
+}
+
+mod multi_round_trip {
+    use super::*;
+
+    fn handler(answer: Option<Value>) -> Arc<Elicited> {
+        Arc::new(Elicited {
+            asked: Mutex::default(),
+            answer,
+        })
+    }
+
+    #[tokio::test]
+    async fn the_call_is_repeated_with_the_answers_and_the_state_the_server_handed_back() {
+        let script = Scripted::new(|method, params| match method {
+            "server/discover" => Ok(discovered(&["2026-07-28"])),
+            "tools/call" if params.get("inputResponses").is_none() => Ok(json!({
+                "resultType": "input_required",
+                "requestState": "opaque-1",
+                "inputRequests": {"who": {"method": "elicitation/create",
+                                          "params": {"message": "GitHub login?"}}}})),
+            "tools/call" => Ok(
+                json!({"resultType": "complete", "content": [{"type": "text",
+                "text": format!("hello {}", params["inputResponses"]["who"]["content"]["name"])}]}),
+            ),
+            other => Err(McpError::Protocol(format!("unexpected {other}"))),
+        });
+        let who = handler(Some(
+            json!({"action": "accept", "content": {"name": "octocat"}}),
+        ));
+        let client = connect_with_input(&script, &who).await.unwrap();
+        let outcome = client.call_tool("greet", json!({"a": 1})).await.unwrap();
+        assert_eq!(outcome.text, "hello \"octocat\"");
+
+        assert_eq!(who.asked.lock().unwrap()[0].0, "elicitation/create");
+        let seen = script.seen.lock().unwrap();
+        let calls: Vec<&Value> = seen
+            .iter()
+            .filter(|(m, _)| m == "tools/call")
+            .map(|(_, p)| p)
+            .collect();
+        assert_eq!(calls.len(), 2);
+        // The retry repeats the call, echoes the state untouched and adds the answers.
+        assert_eq!(calls[1]["name"], "greet");
+        assert_eq!(calls[1]["arguments"], json!({"a": 1}));
+        assert_eq!(calls[1]["requestState"], "opaque-1");
+        assert!(calls[0].get("requestState").is_none() && calls[0].get("inputResponses").is_none());
+        // The elicitation capability was declared to the server.
+        assert!(
+            calls[0]["_meta"]["io.modelcontextprotocol/clientCapabilities"]["elicitation"]
+                .is_object()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_state_only_result_is_retried_without_answers_and_a_declining_host_ends_the_call() {
+        let calls = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&calls);
+        let script = Scripted::new(move |method, params| match method {
+            "server/discover" => Ok(discovered(&["2026-07-28"])),
+            _ if counted.fetch_add(1, Ordering::SeqCst) == 0 => {
+                Ok(json!({"resultType": "input_required", "requestState": "shed"}))
+            }
+            _ => {
+                assert!(params.get("inputResponses").is_none(), "{params}");
+                assert_eq!(params["requestState"], "shed");
+                Ok(json!({"resultType": "complete", "content": [{"type": "text", "text": "ok"}]}))
+            }
+        });
+        let client = connect_scripted(&script).await.unwrap();
+        assert_eq!(client.call_tool("t", json!({})).await.unwrap().text, "ok");
+
+        let asking = Scripted::new(|method, _| match method {
+            "server/discover" => Ok(discovered(&["2026-07-28"])),
+            _ => Ok(json!({"resultType": "input_required", "inputRequests": {
+                "k": {"method": "elicitation/create", "params": {}}}})),
+        });
+        let declining = handler(None);
+        let client = connect_with_input(&asking, &declining).await.unwrap();
+        let error = client.call_tool("t", json!({})).await.unwrap_err();
+        assert!(matches!(error, McpError::Tool(_)), "{error:?}");
+        // Asked once, then given up: no endless retrying.
+        assert_eq!(
+            asking
+                .methods()
+                .iter()
+                .filter(|m| *m == "tools/call")
+                .count(),
+            1
+        );
+    }
+
+    #[tokio::test]
+    async fn a_server_that_never_stops_asking_is_cut_off() {
+        let script = Scripted::new(|method, _| match method {
+            "server/discover" => Ok(discovered(&["2026-07-28"])),
+            _ => Ok(json!({"resultType": "input_required", "requestState": "again"})),
+        });
+        let client = connect_scripted(&script).await.unwrap();
+        let error = client.call_tool("t", json!({})).await.unwrap_err();
+        assert!(
+            matches!(&error, McpError::Tool(text) if text.contains("kept asking")),
+            "{error:?}"
+        );
+        assert_eq!(
+            script
+                .methods()
+                .iter()
+                .filter(|m| *m == "tools/call")
+                .count(),
+            8
+        );
+    }
+}
+
+mod tasks {
+    use super::*;
+
+    /// A server that turns `tools/call` into a task finishing after `polls` polls.
+    fn task_server(polls: usize, end: &'static str) -> Arc<Scripted> {
+        let seen_polls = Arc::new(AtomicUsize::new(0));
+        Scripted::new(move |method, params| match method {
+            "server/discover" => Ok(discovered(&["2026-07-28"])),
+            "tools/call" => Ok(
+                json!({"resultType": "task", "taskId": "t-1", "status": "working",
+                                      "pollIntervalMs": 100, "ttlMs": null,
+                                      "createdAt": "x", "lastUpdatedAt": "x"}),
+            ),
+            "tasks/get" => {
+                assert_eq!(params["taskId"], "t-1");
+                if seen_polls.fetch_add(1, Ordering::SeqCst) + 1 < polls {
+                    return Ok(
+                        json!({"resultType": "complete", "taskId": "t-1", "status": "working",
+                                     "pollIntervalMs": 100}),
+                    );
+                }
+                Ok(match end {
+                    "completed" => {
+                        json!({"resultType": "complete", "status": "completed", "taskId": "t-1",
+                        "result": {"content": [{"type": "text", "text": "built"}]}})
+                    }
+                    "failed" => {
+                        json!({"resultType": "complete", "status": "failed", "taskId": "t-1",
+                        "error": {"code": -32000, "message": "build broke"}})
+                    }
+                    _ => json!({"resultType": "complete", "status": "cancelled", "taskId": "t-1",
+                        "statusMessage": "stopped by the server"}),
+                })
+            }
+            other => Err(McpError::Protocol(format!("unexpected {other}"))),
+        })
+    }
+
+    #[tokio::test]
+    async fn a_task_is_polled_until_it_completes_and_its_result_is_the_calls_result() {
+        let script = task_server(3, "completed");
+        let client = connect_scripted(&script).await.unwrap();
+        assert_eq!(
+            client.call_tool("build", json!({})).await.unwrap().text,
+            "built"
+        );
+        assert_eq!(
+            script
+                .methods()
+                .iter()
+                .filter(|m| *m == "tasks/get")
+                .count(),
+            3
+        );
+        assert!(!script.methods().iter().any(|m| m == "tasks/cancel"));
+    }
+
+    #[tokio::test]
+    async fn a_failed_or_cancelled_task_is_an_error() {
+        let failed = connect_scripted(&task_server(1, "failed")).await.unwrap();
+        let error = failed.call_tool("build", json!({})).await.unwrap_err();
+        assert_eq!(
+            error,
+            McpError::Rpc {
+                code: -32000,
+                message: "build broke".into(),
+                data: None
+            }
+        );
+        let cancelled = connect_scripted(&task_server(1, "cancelled"))
+            .await
+            .unwrap();
+        let error = cancelled.call_tool("build", json!({})).await.unwrap_err();
+        assert!(
+            matches!(&error, McpError::Tool(t) if t.contains("stopped by the server")),
+            "{error:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_task_that_needs_input_gets_it_through_tasks_update() {
+        let polls = Arc::new(AtomicUsize::new(0));
+        let script = Scripted::new(move |method, params| match method {
+            "server/discover" => Ok(discovered(&["2026-07-28"])),
+            "tools/call" => Ok(
+                json!({"resultType": "task", "taskId": "t-2", "status": "working", "pollIntervalMs": 100}),
+            ),
+            "tasks/get" if polls.fetch_add(1, Ordering::SeqCst) == 0 => Ok(json!({
+                "resultType": "complete", "status": "input_required", "taskId": "t-2",
+                "inputRequests": {"ok": {"method": "elicitation/create", "params": {"message": "deploy?"}}}})),
+            "tasks/get" => Ok(
+                json!({"resultType": "complete", "status": "completed", "taskId": "t-2",
+                "result": {"content": [{"type": "text", "text": "deployed"}]}}),
+            ),
+            "tasks/update" => {
+                assert_eq!(params["taskId"], "t-2");
+                assert_eq!(params["inputResponses"]["ok"]["action"], "accept");
+                Ok(json!({"resultType": "complete"}))
+            }
+            other => Err(McpError::Protocol(format!("unexpected {other}"))),
+        });
+        let yes = Arc::new(Elicited {
+            asked: Mutex::default(),
+            answer: Some(json!({"action": "accept"})),
+        });
+        let client = connect_with_input(&script, &yes).await.unwrap();
+        assert_eq!(
+            client.call_tool("deploy", json!({})).await.unwrap().text,
+            "deployed"
+        );
+        assert!(script.methods().iter().any(|m| m == "tasks/update"));
+    }
+
+    #[tokio::test]
+    async fn a_caller_that_stops_waiting_cancels_the_task() {
+        // The task never ends.
+        let script = Scripted::new(|method, _| match method {
+            "server/discover" => Ok(discovered(&["2026-07-28"])),
+            "tools/call" => Ok(
+                json!({"resultType": "task", "taskId": "t-3", "status": "working", "pollIntervalMs": 100}),
+            ),
+            "tasks/get" => {
+                Ok(json!({"resultType": "complete", "status": "working", "taskId": "t-3"}))
+            }
+            "tasks/cancel" => Ok(json!({"resultType": "complete"})),
+            other => Err(McpError::Protocol(format!("unexpected {other}"))),
+        });
+        let client = connect_scripted(&script).await.unwrap();
+        let stopped = tokio::time::timeout(
+            Duration::from_millis(350),
+            client.call_tool("long", json!({})),
+        )
+        .await;
+        assert!(stopped.is_err(), "the call should still be waiting");
+        for _ in 0..50 {
+            if script.methods().iter().any(|m| m == "tasks/cancel") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        let seen = script.seen.lock().unwrap();
+        let cancel = seen
+            .iter()
+            .find(|(m, _)| m == "tasks/cancel")
+            .expect("the task was cancelled");
+        assert_eq!(cancel.1["taskId"], "t-3");
+    }
+
+    #[tokio::test]
+    async fn a_task_that_outlives_the_limit_times_out_and_is_cancelled() {
+        let script = Scripted::new(|method, _| match method {
+            "server/discover" => Ok(discovered(&["2026-07-28"])),
+            "tools/call" => {
+                Ok(json!({"resultType": "task", "taskId": "t-4", "pollIntervalMs": 100}))
+            }
+            "tasks/get" => {
+                Ok(json!({"resultType": "complete", "status": "working", "taskId": "t-4"}))
+            }
+            _ => Ok(json!({"resultType": "complete"})),
+        });
+        let client = McpClient::connect(
+            Arc::new(ScriptedTransport(Arc::clone(&script))),
+            ClientOptions {
+                task_timeout: Duration::from_millis(250),
+                ..ClientOptions::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            client.call_tool("long", json!({})).await,
+            Err(McpError::Timeout)
+        );
+        for _ in 0..50 {
+            if script.methods().iter().any(|m| m == "tasks/cancel") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(script.methods().iter().any(|m| m == "tasks/cancel"));
+    }
+}
+
+mod era_and_subscription {
+    use super::*;
+    use fm_mcp::{Era, Setup};
+
+    #[tokio::test]
+    async fn a_remembered_era_skips_the_probe() {
+        let handshake = Scripted::new(|method, _| match method {
+            "initialize" => Ok(json!({"protocolVersion": "2025-11-25", "capabilities": {}})),
+            other => Err(McpError::Protocol(format!("unexpected {other}"))),
+        });
+        let client = McpClient::connect_with(
+            Arc::new(ScriptedTransport(Arc::clone(&handshake))),
+            ClientOptions::default(),
+            Setup {
+                era: Some(Era::Handshake),
+                ..Setup::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(client.era(), Era::Handshake);
+        assert_eq!(handshake.methods(), ["initialize"]);
+
+        let stateless = Scripted::new(|method, _| match method {
+            "tools/list" => Ok(json!({"resultType": "complete", "tools": []})),
+            other => Err(McpError::Protocol(format!("unexpected {other}"))),
+        });
+        let client = McpClient::connect_with(
+            Arc::new(ScriptedTransport(Arc::clone(&stateless))),
+            ClientOptions::default(),
+            Setup {
+                era: Some(Era::Stateless),
+                ..Setup::default()
+            },
+        )
+        .await
+        .unwrap();
+        assert!(client.is_stateless());
+        client.list_tools().await.unwrap();
+        assert_eq!(stateless.methods(), ["tools/list"]);
+        assert_eq!(*stateless.version.lock().unwrap(), Some("2026-07-28"));
+    }
+
+    #[tokio::test]
+    async fn a_reconnect_does_not_probe_again() {
+        // Every connection gets its own script; a script can be cut off from outside.
+        type Made = Mutex<Vec<(Arc<Scripted>, Arc<AtomicBool>)>>;
+        let scripts: Arc<Made> = Arc::default();
+        let made = Arc::clone(&scripts);
+        let factory: TransportFactory = Arc::new(move || {
+            let alive = Arc::new(AtomicBool::new(true));
+            let script = Scripted::new(|method, _| match method {
+                "initialize" => Ok(json!({"protocolVersion": "2025-06-18", "capabilities": {}})),
+                "tools/list" => Ok(json!({"tools": [tool("a", true)]})),
+                // A server with a handshake that has never heard of discovery.
+                other => Err(McpError::Protocol(format!("unexpected {other}"))),
+            });
+            made.lock()
+                .unwrap()
+                .push((Arc::clone(&script), Arc::clone(&alive)));
+            let transport: Arc<dyn Transport> =
+                Arc::new(Switchable::new(ScriptedTransport(script), alive));
+            Box::pin(async move { Ok(transport) })
+        });
+        let registry = Arc::new(SourceRegistry::new());
+        let handle = spawn_source(
+            "srv",
+            true,
+            factory,
+            Arc::clone(&registry),
+            Policy {
+                backoff: Duration::from_millis(10),
+                ..Policy::default()
+            },
+        );
+        wait_for(handle.watch(), |status| {
+            matches!(status, SourceStatus::Connected { .. })
+        })
+        .await;
+        let (first, first_alive) = scripts.lock().unwrap()[0].clone();
+        assert_eq!(
+            first.methods()[0],
+            "server/discover",
+            "the first connection probes"
+        );
+
+        first_alive.store(false, Ordering::SeqCst);
+        for _ in 0..100 {
+            if scripts.lock().unwrap().len() >= 2 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let second = Arc::clone(&scripts.lock().unwrap()[1].0);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert_eq!(second.methods()[0], "initialize", "{:?}", second.methods());
+        assert!(!second.methods().iter().any(|m| m == "server/discover"));
+        handle.shutdown().await;
+    }
+
+    /// A transport that can be switched off from outside, to make a connection drop.
+    struct Switchable {
+        inner: ScriptedTransport,
+        alive: Arc<AtomicBool>,
+        /// Kept so the notification channel stays open while the connection lives.
+        quiet: (
+            mpsc::UnboundedSender<ServerNotification>,
+            Mutex<Option<mpsc::UnboundedReceiver<ServerNotification>>>,
+        ),
+    }
+
+    impl Switchable {
+        fn new(inner: ScriptedTransport, alive: Arc<AtomicBool>) -> Self {
+            let (sender, receiver) = mpsc::unbounded_channel();
+            Self {
+                inner,
+                alive,
+                quiet: (sender, Mutex::new(Some(receiver))),
+            }
+        }
+    }
+
+    #[async_trait]
+    impl Transport for Switchable {
+        async fn request(
+            &self,
+            method: &str,
+            params: Value,
+            timeout: Duration,
+        ) -> Result<Value, McpError> {
+            self.inner.request(method, params, timeout).await
+        }
+        async fn notify(&self, method: &str, params: Value) -> Result<(), McpError> {
+            self.inner.notify(method, params).await
+        }
+        fn take_notifications(&self) -> Option<mpsc::UnboundedReceiver<ServerNotification>> {
+            self.quiet.1.lock().unwrap().take()
+        }
+        fn is_alive(&self) -> bool {
+            self.alive.load(Ordering::SeqCst)
+        }
+        async fn close(&self) {
+            self.alive.store(false, Ordering::SeqCst);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_stateless_connection_opens_a_subscription_and_trusts_an_acknowledgement() {
+        let script = Scripted::new(|method, _| match method {
+            "server/discover" => Ok(discovered(&["2026-07-28"])),
+            "subscriptions/listen" => Ok(json!({"resultType": "complete"})),
+            other => Err(McpError::Protocol(format!("unexpected {other}"))),
+        });
+        let client = McpClient::connect_with(
+            Arc::new(ScriptedTransport(Arc::clone(&script))),
+            ClientOptions::default(),
+            Setup {
+                listen: true,
+                ..Setup::default()
+            },
+        )
+        .await
+        .unwrap();
+        for _ in 0..50 {
+            if script.methods().iter().any(|m| m == "subscriptions/listen") {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        {
+            let seen = script.seen.lock().unwrap();
+            let (_, params) = seen
+                .iter()
+                .find(|(m, _)| m == "subscriptions/listen")
+                .expect("listening");
+            assert_eq!(params["notifications"], json!({"toolsListChanged": true}));
+            assert_eq!(
+                params["_meta"]["io.modelcontextprotocol/protocolVersion"],
+                "2026-07-28"
+            );
+        }
+        // Until the server agrees, the list is checked when it goes stale (at least every 30 s)…
+        assert_eq!(client.refresh_interval(), Some(Duration::from_secs(60)));
+        client.observe(&ServerNotification {
+            method: "notifications/subscriptions/acknowledged".into(),
+            params: json!({"notifications": {"promptsListChanged": true}}),
+        });
+        assert_eq!(
+            client.refresh_interval(),
+            Some(Duration::from_secs(60)),
+            "no tool list changes agreed"
+        );
+        // …and once it agrees to push them, only now and then.
+        client.observe(&ServerNotification {
+            method: "notifications/subscriptions/acknowledged".into(),
+            params: json!({"notifications": {"toolsListChanged": true}}),
+        });
+        assert_eq!(client.refresh_interval(), Some(Duration::from_secs(300)));
+        client.close().await;
+    }
+}
+
+mod pushed_list_changes {
+    use fm_mcp::{StdioConfig, StdioTransport};
+
+    use super::*;
+
+    /// A stateless server in shell. It answers by method, so the order of the client's requests does
+    /// not matter; one second after it is asked to listen it adds a tool and says so.
+    fn server(flag: &std::path::Path) -> String {
+        format!(
+            r#"
+FLAG='{flag}'
+while read line; do
+  id=$(echo "$line" | sed 's/.*"id":\([0-9]*\).*/\1/')
+  case "$line" in
+    *server/discover*)
+      echo '{{"jsonrpc":"2.0","id":'$id',"result":{{"resultType":"complete","supportedVersions":["2026-07-28"],"capabilities":{{}},"ttlMs":3600000,"cacheScope":"public"}}}}' ;;
+    *tools/list*)
+      if [ -f "$FLAG" ]; then tools='{{"name":"a","inputSchema":{{"type":"object"}}}},{{"name":"b","inputSchema":{{"type":"object"}}}}'; else tools='{{"name":"a","inputSchema":{{"type":"object"}}}}'; fi
+      echo '{{"jsonrpc":"2.0","id":'$id',"result":{{"resultType":"complete","ttlMs":3600000,"cacheScope":"public","tools":['"$tools"']}}}}' ;;
+    *subscriptions/listen*)
+      echo '{{"jsonrpc":"2.0","method":"notifications/subscriptions/acknowledged","params":{{"_meta":{{"io.modelcontextprotocol/subscriptionId":'$id'}},"notifications":{{"toolsListChanged":true}}}}}}'
+      ( sleep 1; touch "$FLAG"; echo '{{"jsonrpc":"2.0","method":"notifications/tools/list_changed","params":{{"_meta":{{"io.modelcontextprotocol/subscriptionId":'$id'}}}}}}' ) & ;;
+  esac
+done
+"#,
+            flag = flag.display()
+        )
+    }
+
+    #[tokio::test]
+    async fn the_server_pushes_a_list_change_over_the_subscription_and_the_tools_are_refreshed() {
+        let dir = tempfile::tempdir().unwrap();
+        let script = server(&dir.path().join("changed"));
+        let factory: TransportFactory = Arc::new(move || {
+            let script = script.clone();
+            Box::pin(async move {
+                let transport: Arc<dyn Transport> =
+                    Arc::new(StdioTransport::spawn(&StdioConfig {
+                        command: "sh".to_owned(),
+                        args: vec!["-c".to_owned(), script],
+                        env: vec![],
+                        cwd: None,
+                    })?);
+                Ok(transport)
+            })
+        });
+        let registry = Arc::new(SourceRegistry::new());
+        let handle = spawn_source(
+            "srv",
+            true,
+            factory,
+            Arc::clone(&registry),
+            Policy::default(),
+        );
+        wait_for(handle.watch(), |status| {
+            matches!(status, SourceStatus::Connected { tools: 1 })
+        })
+        .await;
+        // The list stays fresh for an hour, so only the push can explain the second tool.
+        wait_for(handle.watch(), |status| {
+            matches!(status, SourceStatus::Connected { tools: 2 })
+        })
+        .await;
+        handle.shutdown().await;
     }
 }

@@ -497,6 +497,22 @@ pub trait FileSystemProvider: Send + Sync {
         })
     }
 
+    /// Sets an entry's modification (and access) time, in Unix seconds, so a copy that crossed
+    /// providers keeps the source's date (task 0494). A provider that cannot (or whose server
+    /// does not understand the request) answers [`VfsError::UnsupportedCapability`]; the copy
+    /// then simply keeps the time the destination gave the file.
+    async fn set_modified_time(
+        &self,
+        entry: &EntryRef,
+        modified_unix_seconds: i64,
+        cancellation: CancellationToken,
+    ) -> Result<(), VfsError> {
+        let _ = (entry, modified_unix_seconds, cancellation);
+        Err(VfsError::UnsupportedCapability {
+            capability: ProviderCapabilities::SET_TIMESTAMPS,
+        })
+    }
+
     /// Reports which permission, ownership and attribute edits a location accepts (task 0258).
     ///
     /// The default supports none; providers advertising

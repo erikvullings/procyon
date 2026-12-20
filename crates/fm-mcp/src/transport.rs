@@ -6,6 +6,25 @@ use tokio::sync::mpsc;
 
 use crate::error::McpError;
 
+/// A notification the server sent on its own: its method and its parameters.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ServerNotification {
+    /// The method (`notifications/tools/list_changed`).
+    pub method: String,
+    /// The parameters; `null` when it has none.
+    pub params: Value,
+}
+
+impl ServerNotification {
+    /// A notification without parameters.
+    pub fn new(method: impl Into<String>) -> Self {
+        Self {
+            method: method.into(),
+            params: Value::Null,
+        }
+    }
+}
+
 /// How messages reach a server and its answers come back.
 #[async_trait]
 pub trait Transport: Send + Sync {
@@ -34,9 +53,9 @@ pub trait Transport: Send + Sync {
     }
     /// Sends a notification.
     async fn notify(&self, method: &str, params: Value) -> Result<(), McpError>;
-    /// The methods of the notifications the server sends (`notifications/tools/list_changed`),
-    /// once; `None` after the first call.
-    fn take_notifications(&self) -> Option<mpsc::UnboundedReceiver<String>>;
+    /// The notifications the server sends (`notifications/tools/list_changed`), once; `None`
+    /// after the first call.
+    fn take_notifications(&self) -> Option<mpsc::UnboundedReceiver<ServerNotification>>;
     /// Whether the connection is still up.
     fn is_alive(&self) -> bool;
     /// Tells the transport which protocol version the handshake settled on, for transports that

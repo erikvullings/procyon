@@ -14,8 +14,9 @@ use serde_json::Value;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
-use crate::client::{ClientOptions, McpClient};
+use crate::client::{ClientOptions, Era, McpClient, Setup};
 use crate::error::McpError;
+use crate::input::InputHandler;
 use crate::transport::Transport;
 
 /// Makes a fresh transport for one connection attempt; resolves secrets and starts the process.
@@ -160,6 +161,19 @@ pub fn spawn_source(
     registry: Arc<SourceRegistry>,
     policy: Policy,
 ) -> McpHandle {
+    spawn_source_with_input(name, trusted, factory, registry, policy, None)
+}
+
+/// [`spawn_source`] with a host that answers the server's requests for input (elicitation,
+/// sampling, roots).
+pub fn spawn_source_with_input(
+    name: &str,
+    trusted: bool,
+    factory: TransportFactory,
+    registry: Arc<SourceRegistry>,
+    policy: Policy,
+    input: Option<Arc<dyn InputHandler>>,
+) -> McpHandle {
     let (status_tx, status) = watch::channel(SourceStatus::Connecting);
     let source = Arc::new(McpSource {
         name: name.to_owned(),
@@ -171,6 +185,7 @@ pub fn spawn_source(
         factory,
         Arc::clone(&registry),
         policy,
+        input,
         status_tx,
     ));
     McpHandle {
@@ -185,9 +200,10 @@ pub fn spawn_source(
 async fn connect(
     factory: &TransportFactory,
     policy: &Policy,
+    setup: Setup,
 ) -> Result<(Arc<McpClient>, Vec<SourceTool>), McpError> {
     let transport = factory().await?;
-    let client = match McpClient::connect(Arc::clone(&transport), policy.client).await {
+    let client = match McpClient::connect_with(Arc::clone(&transport), policy.client, setup).await {
         Ok(client) => Arc::new(client),
         Err(error) => {
             transport.close().await;
@@ -208,17 +224,29 @@ async fn supervise(
     factory: TransportFactory,
     registry: Arc<SourceRegistry>,
     policy: Policy,
+    input: Option<Arc<dyn InputHandler>>,
     status: watch::Sender<SourceStatus>,
 ) {
     let name = source.name.clone();
     let mut failures: u32 = 0;
     let mut first = true;
+    // How the server was spoken to last time: asked about once, not on every reconnect (a server
+    // with a handshake that stays silent on an unknown request would cost the probe's wait each
+    // time). A connection that fails with the era assumed is probed afresh on the next try.
+    let mut era: Option<Era> = None;
     loop {
         if failures > policy.max_reconnects {
             return;
         }
-        match connect(&factory, &policy).await {
+        let setup = Setup {
+            era,
+            input: input.clone(),
+            listen: true,
+            ..Setup::default()
+        };
+        match connect(&factory, &policy, setup).await {
             Ok((client, tools)) => {
+                era = Some(client.era());
                 let count = tools.len();
                 source.set(Some(Arc::clone(&client)));
                 let generation = if first {
@@ -242,6 +270,7 @@ async fn supervise(
                 failures = 1;
             }
             Err(error) => {
+                era = None;
                 failures += 1;
                 if failures > policy.max_reconnects {
                     registry.retire(&name);
@@ -292,9 +321,10 @@ async fn follow(
     let mut last_refresh = tokio::time::Instant::now();
     loop {
         tokio::select! {
-            method = notifications.recv() => {
-                let Some(method) = method else { return };
-                if method == "notifications/tools/list_changed" {
+            notification = notifications.recv() => {
+                let Some(notification) = notification else { return };
+                client.observe(&notification);
+                if notification.method == "notifications/tools/list_changed" {
                     refresh(client, name, generation, registry, status).await;
                     last_refresh = tokio::time::Instant::now();
                 }

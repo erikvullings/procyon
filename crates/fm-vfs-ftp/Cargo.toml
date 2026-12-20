@@ -10,6 +10,7 @@ license.workspace = true
 async-trait.workspace = true
 fm-domain.workspace = true
 fm-vfs.workspace = true
+chrono.workspace = true
 suppaftp.workspace = true
 tokio = { workspace = true, features = ["io-util", "net", "rt", "sync"] }
 tokio-rustls.workspace = true

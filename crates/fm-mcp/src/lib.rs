@@ -15,19 +15,25 @@ mod content;
 mod error;
 mod headers;
 mod http;
+mod input;
 mod jsonrpc;
+mod listen;
 mod source;
 mod sse;
 mod stdio;
+mod tasks;
 mod transport;
 mod version;
 
-pub use client::{ClientOptions, McpClient, ToolCallOutcome, ToolDef};
+pub use client::{CacheScope, ClientOptions, Era, McpClient, Setup, ToolCallOutcome, ToolDef};
 pub use error::McpError;
 pub use http::{HttpConfig, HttpTransport};
-pub use source::{McpHandle, Policy, SourceStatus, TransportFactory, spawn_source};
+pub use input::{InputCapabilities, InputHandler};
+pub use source::{
+    McpHandle, Policy, SourceStatus, TransportFactory, spawn_source, spawn_source_with_input,
+};
 pub use stdio::{StdioConfig, StdioTransport};
-pub use transport::Transport;
+pub use transport::{ServerNotification, Transport};
 pub use version::negotiate;
 /// The newest MCP protocol version this client implements, and the one it tries first: stateless,
 /// with the version and capabilities in every request's `_meta`.

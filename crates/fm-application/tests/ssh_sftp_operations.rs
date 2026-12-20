@@ -735,3 +735,56 @@ async fn a_connection_reaches_its_server_through_a_saved_jump_host() {
         .expect("connect reports a status");
     assert_ne!(attempt.status, ConnectionStatusDto::Connected);
 }
+
+/// Task 0494: a copy that crosses providers keeps the source's modification time, in both
+/// directions, to the second (SFTPv3 resolution).
+#[tokio::test]
+async fn cross_provider_copies_keep_the_modification_time() {
+    let root = tempfile::tempdir().expect("temporary root");
+    let service = service(&root);
+    let fixture = SshFixture::start().await;
+    let connection_id = register_and_trust_connection(&service, &fixture).await;
+    let then = std::time::UNIX_EPOCH + Duration::from_secs(1_577_934_245); // 2020-01-02 03:04:05 UTC
+
+    let local_source = root.path().join("dated.txt");
+    fs::write(&local_source, b"old news").unwrap();
+    fs::File::options()
+        .write(true)
+        .open(&local_source)
+        .unwrap()
+        .set_modified(then)
+        .unwrap();
+    let up = run_copy(
+        &service,
+        Location::from_native_path(&local_source).unwrap(),
+        sftp_location(connection_id, ""),
+    )
+    .await;
+    assert_eq!(up.state, OperationStateDto::Completed);
+    assert_eq!(
+        fs::metadata(fixture.path("dated.txt"))
+            .unwrap()
+            .modified()
+            .unwrap(),
+        then,
+        "local -> SFTP"
+    );
+
+    let download_directory = root.path().join("down");
+    fs::create_dir(&download_directory).unwrap();
+    let down = run_copy(
+        &service,
+        sftp_location(connection_id, "dated.txt"),
+        Location::from_native_path(&download_directory).unwrap(),
+    )
+    .await;
+    assert_eq!(down.state, OperationStateDto::Completed);
+    assert_eq!(
+        fs::metadata(download_directory.join("dated.txt"))
+            .unwrap()
+            .modified()
+            .unwrap(),
+        then,
+        "SFTP -> local"
+    );
+}

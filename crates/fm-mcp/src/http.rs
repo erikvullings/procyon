@@ -15,7 +15,7 @@ use crate::PROTOCOL_VERSION;
 use crate::error::McpError;
 use crate::jsonrpc::{self, Incoming};
 use crate::sse::SseParser;
-use crate::transport::Transport;
+use crate::transport::{ServerNotification, Transport};
 
 const SESSION_HEADER: &str = "mcp-session-id";
 /// Times the notification stream is reopened after it ends.
@@ -58,13 +58,13 @@ struct Inner {
     version: Mutex<&'static str>,
     next_id: AtomicU64,
     alive: AtomicBool,
-    notify: mpsc::UnboundedSender<String>,
+    notify: mpsc::UnboundedSender<ServerNotification>,
 }
 
 /// A server reached over HTTP.
 pub struct HttpTransport {
     inner: Arc<Inner>,
-    notifications: Mutex<Option<mpsc::UnboundedReceiver<String>>>,
+    notifications: Mutex<Option<mpsc::UnboundedReceiver<ServerNotification>>>,
     listener: Mutex<Option<tokio::task::JoinHandle<()>>>,
 }
 
@@ -187,8 +187,8 @@ impl Inner {
     fn take_message(&self, message: &Value, wanted: u64) -> Option<Result<Value, McpError>> {
         match jsonrpc::classify(message)? {
             Incoming::Response(id, result) if id == wanted => Some(result),
-            Incoming::Notification(method) => {
-                let _ = self.notify.send(method);
+            Incoming::Notification(method, params) => {
+                let _ = self.notify.send(ServerNotification { method, params });
                 None
             }
             // Progress arrives in the same stream as the answer; each chunk already restarts the
@@ -316,7 +316,7 @@ impl Transport for HttpTransport {
         Ok(())
     }
 
-    fn take_notifications(&self) -> Option<mpsc::UnboundedReceiver<String>> {
+    fn take_notifications(&self) -> Option<mpsc::UnboundedReceiver<ServerNotification>> {
         self.notifications
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -379,10 +379,10 @@ impl HttpTransport {
                 while let Ok(Some(chunk)) = response.chunk().await {
                     for data in parser.push(&String::from_utf8_lossy(&chunk)) {
                         if let Ok(message) = serde_json::from_str::<Value>(&data)
-                            && let Some(Incoming::Notification(method)) =
+                            && let Some(Incoming::Notification(method, params)) =
                                 jsonrpc::classify(&message)
                         {
-                            let _ = inner.notify.send(method);
+                            let _ = inner.notify.send(ServerNotification { method, params });
                         }
                     }
                 }

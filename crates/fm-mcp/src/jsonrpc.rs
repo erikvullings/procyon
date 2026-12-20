@@ -47,7 +47,7 @@ pub(crate) enum Incoming {
     /// is still working, so the request's timeout starts over.
     Progress(u64),
     /// A notification from the server (`notifications/tools/list_changed`, ...).
-    Notification(String),
+    Notification(String, Value),
     /// A request from the server, which this client cannot answer except `ping`.
     ServerRequest(Value, String),
 }
@@ -75,7 +75,10 @@ pub(crate) fn classify(message: &Value) -> Option<Incoming> {
             .pointer("/params/progressToken")
             .and_then(Value::as_u64)
             .map(Incoming::Progress),
-        (None, Some(method)) => Some(Incoming::Notification(method.to_owned())),
+        (None, Some(method)) => Some(Incoming::Notification(
+            method.to_owned(),
+            message.get("params").cloned().unwrap_or(Value::Null),
+        )),
         (Some(id), None) => {
             let id = id.as_u64()?;
             if let Some(error) = error_of(message) {
@@ -110,7 +113,8 @@ mod tests {
         assert_eq!(
             classify(&json!({"method": "notifications/tools/list_changed"})),
             Some(Incoming::Notification(
-                "notifications/tools/list_changed".to_owned()
+                "notifications/tools/list_changed".to_owned(),
+                Value::Null
             ))
         );
         assert_eq!(

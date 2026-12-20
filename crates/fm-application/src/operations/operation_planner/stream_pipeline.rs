@@ -125,10 +125,12 @@ mod tests {
     use std::pin::Pin;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::task::{Context, Poll};
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     use tokio::io::ReadBuf;
-    use tokio::time::{Sleep, sleep};
+    // The paused clock makes the timing tests exact: virtual time only moves when every task
+    // is waiting, so machine load cannot change what they measure.
+    use tokio::time::{Instant, Sleep, sleep};
 
     use super::*;
 
@@ -259,7 +261,7 @@ mod tests {
         assert_eq!(written, 3 * 1024 * 1024 + 11);
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn overlapping_reads_and_writes_beats_taking_turns() {
         // 8 chunks, 20 ms per read and per write: sequential is about 8 * 40 ms = 320 ms,
         // pipelined about 8 * 20 ms + one write = 180 ms.
@@ -280,7 +282,7 @@ mod tests {
         );
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn a_cancel_stops_both_sides_promptly() {
         let cancellation = CancellationToken::new();
         let token = cancellation.clone();

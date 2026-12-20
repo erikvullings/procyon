@@ -9,7 +9,7 @@ use fm_vfs::{
 use rustls_platform_verifier::ConfigVerifierExt;
 use std::{collections::BTreeMap, str::FromStr, sync::Arc};
 use suppaftp::{
-    Mode,
+    Mode, Status,
     list::File,
     tokio::{AsyncFtpStream, AsyncRustlsConnector, AsyncRustlsFtpStream},
 };
@@ -96,6 +96,34 @@ impl Client {
             Self::Secure(c) => c.rename(a, b).await,
         }
         .map_err(map_ftp)
+    }
+    /// `MFMT` (RFC 3659 draft): sets the modification time in UTC. `Ok(false)` when the server
+    /// does not know the command.
+    async fn set_modified(&mut self, path: &str, seconds: i64) -> Result<bool, VfsError> {
+        let Some(at) = chrono::DateTime::from_timestamp(seconds, 0) else {
+            return Ok(false);
+        };
+        let command = format!("MFMT {} {path}", at.format("%Y%m%d%H%M%S"));
+        let reply = match self {
+            Self::Plain(c) => c.custom_command(&command, &[Status::File]).await,
+            Self::Secure(c) => c.custom_command(&command, &[Status::File]).await,
+        };
+        match reply {
+            Ok(_) => Ok(true),
+            // 500/501/502/504: the command is not implemented here.
+            Err(suppaftp::FtpError::UnexpectedResponse(response))
+                if matches!(
+                    response.status,
+                    Status::BadCommand
+                        | Status::BadArguments
+                        | Status::NotImplemented
+                        | Status::NotImplementedParameter
+                ) =>
+            {
+                Ok(false)
+            }
+            Err(error) => Err(map_ftp(error)),
+        }
     }
     async fn rm(&mut self, p: &str) -> Result<(), VfsError> {
         match self {
@@ -339,6 +367,27 @@ impl FileSystemProvider for FtpFileSystemProvider {
         }
         self.client(&a).await?.rename(&a.path, &b.path).await?;
         Ok(entry(d.clone()))
+    }
+    async fn set_modified_time(
+        &self,
+        e: &EntryRef,
+        modified_unix_seconds: i64,
+        c: CancellationToken,
+    ) -> Result<(), VfsError> {
+        cancelled(&c)?;
+        let p = Parsed::parse(&e.location)?;
+        if self
+            .client(&p)
+            .await?
+            .set_modified(&p.path, modified_unix_seconds)
+            .await?
+        {
+            Ok(())
+        } else {
+            Err(VfsError::UnsupportedCapability {
+                capability: ProviderCapabilities::SET_TIMESTAMPS,
+            })
+        }
     }
     async fn remove(
         &self,

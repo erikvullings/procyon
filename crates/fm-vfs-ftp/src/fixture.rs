@@ -28,6 +28,8 @@ pub const FIXTURE_PASSWORD: &str = "secret";
 
 type Files = Arc<Mutex<HashMap<String, Vec<u8>>>>;
 type Directories = Arc<Mutex<HashSet<String>>>;
+/// `MFMT` times by path, as the `YYYYMMDDHHMMSS` text the client sent.
+type Times = Arc<Mutex<HashMap<String, String>>>;
 
 /// A running in-process plain-FTP server.
 ///
@@ -37,6 +39,7 @@ pub struct FtpFixture {
     pub addr: SocketAddr,
     files: Files,
     directories: Directories,
+    times: Times,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -47,6 +50,11 @@ impl Drop for FtpFixture {
 }
 
 impl FtpFixture {
+    /// The `YYYYMMDDHHMMSS` time an `MFMT` set on `path`, if one did.
+    pub async fn modified_time(&self, path: &str) -> Option<String> {
+        self.times.lock().await.get(path).cloned()
+    }
+
     /// Starts a fixture on an ephemeral loopback port with an empty root.
     pub async fn start() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0")
@@ -57,19 +65,23 @@ impl FtpFixture {
             .expect("a bound listener must report its address");
         let files: Files = Arc::new(Mutex::new(HashMap::new()));
         let directories: Directories = Arc::new(Mutex::new(HashSet::from(["/".to_owned()])));
+        let times: Times = Arc::new(Mutex::new(HashMap::new()));
+        let served_times = Arc::clone(&times);
         let served_files = Arc::clone(&files);
         let served_directories = Arc::clone(&directories);
         let task = tokio::spawn(async move {
             while let Ok((stream, _)) = listener.accept().await {
                 let files = Arc::clone(&served_files);
                 let directories = Arc::clone(&served_directories);
-                tokio::spawn(async move { serve(stream, files, directories).await });
+                let times = Arc::clone(&served_times);
+                tokio::spawn(async move { serve(stream, files, directories, times).await });
             }
         });
         Self {
             addr,
             files,
             directories,
+            times,
             task,
         }
     }
@@ -148,7 +160,7 @@ async fn listing(directory: &str, files: &Files, directories: &Directories) -> S
 }
 
 #[allow(clippy::too_many_lines)]
-async fn serve(stream: TcpStream, files: Files, directories: Directories) {
+async fn serve(stream: TcpStream, files: Files, directories: Directories, times: Times) {
     let (read, mut write) = stream.into_split();
     let mut lines = BufReader::new(read).lines();
     let mut data_listener: Option<TcpListener> = None;
@@ -206,6 +218,15 @@ async fn serve(stream: TcpStream, files: Files, directories: Directories) {
                 }
                 write.write_all(b"226 transfer complete\r\n").await
             }
+            "MFMT" => match argument.split_once(' ') {
+                Some((time, path)) if files.lock().await.contains_key(path) => {
+                    times.lock().await.insert(path.to_owned(), time.to_owned());
+                    write
+                        .write_all(format!("213 Modify={time}; {path}\r\n").as_bytes())
+                        .await
+                }
+                _ => write.write_all(b"550 not found\r\n").await,
+            },
             "SIZE" => match files.lock().await.get(argument).map(Vec::len) {
                 Some(size) => write.write_all(format!("213 {size}\r\n").as_bytes()).await,
                 None => write.write_all(b"550 not found\r\n").await,
