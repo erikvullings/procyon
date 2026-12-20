@@ -2144,9 +2144,12 @@ export const AppShell: FactoryComponent<AppShellAttrs> = (vnode) => {
     getRenameRequest: (paneId) => shellState.renameRequests.get(paneId),
     getLocationEditRequest: (paneId) => shellState.locationEditRequests.get(paneId),
     clipboard: miscWiring.clipboard,
-    browserTransfer: capabilities(shellState).browserTransferSupported
-      ? browserTransferWiring.controller
-      : undefined,
+    // A getter: the capability is only known once the runtime capabilities have loaded.
+    get browserTransfer() {
+      return capabilities(shellState).browserTransferSupported
+        ? browserTransferWiring.controller
+        : undefined;
+    },
     onSelectionAction: (key) => shellState.pendingCursorRestorations.delete(key),
     getEditorLinkHandlers: previewWiring.editorLinkHandlers,
     getImageMapPane: imageMapWiring.imageMapPane,

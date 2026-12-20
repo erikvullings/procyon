@@ -126,3 +126,11 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   drops the staged bytes) and Dismiss. Tests: controller job/cancel/folder-size cases. Still
   **not exercised in a real browser**; byte progress covers the upload only, the delivering move
   is its own card.
+- 2026-12-20 claude: **tested in a real browser** (Vite http runtime + fm-server, test root in
+  /tmp): toolbar Upload (20 MB in 3 chunks, byte-identical on disk), conflict dialog on a repeated
+  name (Rename kept both), Upload Folder with nested relative paths (structure recreated), OS-style
+  drop onto a folder row (synthetic `DragEvent`+`DataTransfer`), single-file and folder download
+  (requests 200, ZIP valid, attachment headers). Found and fixed one bug: the pane context read
+  `browserTransferSupported` once at start-up, so drops were ignored (now a getter). Not covered:
+  real OS drag with `webkitGetAsEntry` directories, tab and tree drops, Safari/Firefox, the save
+  dialog itself, a ~1 GB confirmation, cancel mid-upload.
