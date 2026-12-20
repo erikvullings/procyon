@@ -14,8 +14,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::redact::redact_secrets;
 use crate::{
-    FinishReason, Message, ModelReply, NativeCall, Reasoning, TokenUsage, ToolCallRecord,
-    ToolCalling, TurnHost,
+    FinishReason, Message, ModelReply, NativeCall, Reasoning, ReplySink, TokenUsage,
+    ToolCallRecord, ToolCalling, TurnHost,
 };
 
 /// The file format version written. Version 1 (turn-level exchanges only) is still read; a
@@ -378,11 +378,8 @@ impl<H> Recorder<H> {
 impl<H: TurnHost> TurnHost for Recorder<H> {
     type Error = H::Error;
 
-    async fn generate(
-        &mut self,
-        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
-    ) -> Result<ModelReply, Self::Error> {
-        let reply = self.inner.generate(on_delta).await?;
+    async fn generate(&mut self, sink: &mut dyn ReplySink) -> Result<ModelReply, Self::Error> {
+        let reply = self.inner.generate(sink).await?;
         self.cassette.native_tools = Some(self.inner.calling() == ToolCalling::Native);
         self.cassette
             .exchanges
@@ -477,10 +474,7 @@ impl ReplayHost {
 impl TurnHost for ReplayHost {
     type Error = ReplayError;
 
-    async fn generate(
-        &mut self,
-        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
-    ) -> Result<ModelReply, ReplayError> {
+    async fn generate(&mut self, sink: &mut dyn ReplySink) -> Result<ModelReply, ReplayError> {
         let exchange = self.next;
         let recorded = self
             .cassette
@@ -496,7 +490,7 @@ impl TurnHost for ReplayHost {
         let reply =
             recorded.model_reply(self.cassette.version, self.calling() == ToolCalling::Native);
         self.next += 1;
-        on_delta(&reply.text);
+        sink.delta(&reply.text);
         Ok(reply)
     }
 

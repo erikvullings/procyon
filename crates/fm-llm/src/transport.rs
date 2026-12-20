@@ -4,12 +4,14 @@
 use std::time::Duration;
 
 use async_trait::async_trait;
+use fm_agent::FinishReason;
 use futures::StreamExt;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::LlmError;
 use crate::request::*;
+use crate::retry::{Failure, Retries};
 use crate::wire::*;
 
 /// Most bytes of one raw response body (server-sent events carry far more JSON than text). Only a
@@ -96,15 +98,25 @@ pub trait LlmProbeTransport: Send + Sync {
         generation: &LlmChatGeneration,
         cancellation: &CancellationToken,
     ) -> Result<ChatOutcome, LlmError> {
+        let native = !generation.tools.is_empty();
         self.generate_chat(request, generation, cancellation)
             .await
-            .map(|text| ChatOutcome::Generated {
-                text,
-                calls: Vec::new(),
-                reasoning: None,
-                finish: fm_agent::FinishReason::Stop,
-                reasoning_seen: false,
-                usage: None,
+            .map(|text| {
+                // A transport that only has text (a test fake) wrote the calls it was offered as
+                // `TOOL` lines; they are the calls.
+                let (text, calls) = if native {
+                    fm_agent::split_native_text(&text)
+                } else {
+                    (text, Vec::new())
+                };
+                ChatOutcome::Generated {
+                    text,
+                    calls,
+                    reasoning: None,
+                    finish: fm_agent::FinishReason::Stop,
+                    reasoning_seen: false,
+                    usage: None,
+                }
             })
     }
 
@@ -185,9 +197,25 @@ impl ReqwestLlmProbeTransport {
         cancellation: &CancellationToken,
     ) -> Result<ChatOutcome, LlmError> {
         let body = ollama_generation_body(request, generation);
+        let mut retries = Retries::new();
+        loop {
+            match self.ollama_attempt(request, url, &body, cancellation).await {
+                Ok(outcome) => return Ok(outcome),
+                Err(failure) => retries.after(failure, false, cancellation).await?,
+            }
+        }
+    }
+
+    async fn ollama_attempt(
+        &self,
+        request: &LlmProbeRequest,
+        url: &str,
+        body: &serde_json::Value,
+        cancellation: &CancellationToken,
+    ) -> Result<ChatOutcome, Failure> {
         let response = send_generation(
             self.generation_request(reqwest::Method::POST, request, url)
-                .json(&body),
+                .json(body),
             request,
             cancellation,
         )
@@ -204,10 +232,10 @@ impl ReqwestLlmProbeTransport {
             Err(LlmError::MalformedResponse) if request.asks_thinking() => {
                 return Ok(ChatOutcome::Rejected);
             }
-            Err(error) => return Err(error),
+            Err(error) => return Err(error.into()),
         };
         let usage = reply.usage;
-        let reply = finish_reply(reply)?;
+        let reply = keep_reply(reply);
         Ok(ChatOutcome::Generated {
             text: reply.text,
             calls: reply.calls,
@@ -431,6 +459,10 @@ impl LlmProbeTransport for ReqwestLlmProbeTransport {
                 .generate_ollama(request, url, generation, cancellation)
                 .await?
             {
+                ChatOutcome::Generated {
+                    finish: FinishReason::Length,
+                    ..
+                } => Err(LlmError::ReplyCutOff),
                 ChatOutcome::Generated { text, .. } => Ok(text),
                 ChatOutcome::Rejected => Err(LlmError::Transport),
             };
@@ -439,6 +471,10 @@ impl LlmProbeTransport for ReqwestLlmProbeTransport {
             .generate_chat_adaptive(request, generation, cancellation)
             .await?
         {
+            ChatOutcome::Generated {
+                finish: FinishReason::Length,
+                ..
+            } => Err(LlmError::ReplyCutOff),
             ChatOutcome::Generated { text, .. } => Ok(text),
             ChatOutcome::Rejected => Err(LlmError::Transport),
         }
@@ -471,9 +507,35 @@ impl LlmProbeTransport for ReqwestLlmProbeTransport {
             return Ok(outcome);
         }
         let body = openai_generation_body(request, generation, request.reasoning_switch);
+        let mut retries = Retries::new();
+        loop {
+            let mut shown = false;
+            let attempt = self
+                .openai_attempt(request, &body, cancellation, &mut |fragment: &str| {
+                    shown = true;
+                    on_delta(fragment);
+                })
+                .await;
+            match attempt {
+                Ok(outcome) => return Ok(outcome),
+                Err(failure) => retries.after(failure, shown, cancellation).await?,
+            }
+        }
+    }
+}
+
+impl ReqwestLlmProbeTransport {
+    /// One request of a streamed OpenAI-compatible generation.
+    async fn openai_attempt(
+        &self,
+        request: &LlmProbeRequest,
+        body: &serde_json::Value,
+        cancellation: &CancellationToken,
+        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+    ) -> Result<ChatOutcome, Failure> {
         let response = send_generation(
             self.generation_request(reqwest::Method::POST, request, &request.url)
-                .json(&body),
+                .json(body),
             request,
             cancellation,
         )
@@ -483,11 +545,14 @@ impl LlmProbeTransport for ReqwestLlmProbeTransport {
             return Ok(ChatOutcome::Rejected);
         }
         let response = refused_generation(response).await?;
-        let bytes = read_streamed_body(response, cancellation, request.timeout, on_delta).await?;
+        let bytes = match read_stream(response, cancellation, request.timeout, on_delta).await {
+            Ok(bytes) => bytes,
+            Err((error, started)) => return Err(stream_failure(error, started)),
+        };
         let reply = parse_streaming_chat_detailed(&bytes)?;
         let reasoning_seen = reply.reasoning_seen;
         let usage = reply.usage;
-        let reply = finish_reply(reply)?;
+        let reply = keep_reply(reply);
         Ok(ChatOutcome::Generated {
             text: reply.text,
             calls: reply.calls,
@@ -496,6 +561,15 @@ impl LlmProbeTransport for ReqwestLlmProbeTransport {
             reasoning_seen,
             usage,
         })
+    }
+}
+
+/// How a stream that failed is classified: one that broke or stalled after it began may be asked
+/// again; a wait for the first chunk that ran out, a cancellation or a malformed body may not.
+fn stream_failure(error: LlmError, started: bool) -> Failure {
+    match error {
+        LlmError::Transport | LlmError::Timeout if started => Failure::stream(error),
+        error => Failure::fatal(error),
     }
 }
 
@@ -520,14 +594,31 @@ pub(crate) async fn send_generation(
     builder: reqwest::RequestBuilder,
     request: &LlmProbeRequest,
     cancellation: &CancellationToken,
-) -> Result<reqwest::Response, LlmError> {
+) -> Result<reqwest::Response, Failure> {
     let first_reply = request.timeout.max(FIRST_REPLY_MIN_WAIT);
     tokio::select! {
-        () = cancellation.cancelled() => Err(LlmError::Cancelled),
+        () = cancellation.cancelled() => Err(Failure::fatal(LlmError::Cancelled)),
         sent = tokio::time::timeout(first_reply, builder.send()) => match sent {
-            Ok(response) => response.map_err(map_reqwest),
-            Err(_) => Err(LlmError::Timeout),
+            Ok(Ok(response)) => Ok(response),
+            // Nothing reached the server, so asking again cannot repeat anything. A refused
+            // certificate will not get better.
+            Ok(Err(error)) if error.is_connect() && map_reqwest_ref(&error) != LlmError::Tls => {
+                Err(Failure::connect(LlmError::Transport))
+            }
+            Ok(Err(error)) => Err(Failure::fatal(map_reqwest(error))),
+            Err(_) => Err(Failure::fatal(LlmError::Timeout)),
         },
+    }
+}
+
+fn map_reqwest_ref(error: &reqwest::Error) -> LlmError {
+    if error.is_connect()
+        && std::error::Error::source(error)
+            .is_some_and(|source| source.to_string().to_ascii_lowercase().contains("tls"))
+    {
+        LlmError::Tls
+    } else {
+        LlmError::Transport
     }
 }
 
@@ -539,6 +630,18 @@ pub(crate) async fn read_streamed_body(
     idle: Duration,
     on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
 ) -> Result<Vec<u8>, LlmError> {
+    read_stream(response, cancellation, idle, on_delta)
+        .await
+        .map_err(|(error, _)| error)
+}
+
+/// [`read_streamed_body`], reporting with a failure whether any chunk had arrived by then.
+pub(crate) async fn read_stream(
+    response: reqwest::Response,
+    cancellation: &CancellationToken,
+    idle: Duration,
+    on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+) -> Result<Vec<u8>, (LlmError, bool)> {
     let mut stream = response.bytes_stream();
     let mut bytes = Vec::new();
     let mut events = StreamedContent {
@@ -555,9 +658,9 @@ pub(crate) async fn read_streamed_body(
             idle
         };
         let next = tokio::select! {
-            () = cancellation.cancelled() => return Err(LlmError::Cancelled),
+            () = cancellation.cancelled() => return Err((LlmError::Cancelled, !bytes.is_empty())),
             next = tokio::time::timeout(wait, stream.next()) => {
-                next.map_err(|_| LlmError::Timeout)?
+                next.map_err(|_| (LlmError::Timeout, !bytes.is_empty()))?
             }
         };
         let Some(chunk) = next else {
@@ -565,9 +668,9 @@ pub(crate) async fn read_streamed_body(
             events.push(b"\n");
             return Ok(bytes);
         };
-        let chunk = chunk.map_err(map_reqwest)?;
+        let chunk = chunk.map_err(|error| (map_reqwest(error), !bytes.is_empty()))?;
         if bytes.len().saturating_add(chunk.len()) > MAX_STREAM_BODY_BYTES {
-            return Err(LlmError::MalformedResponse);
+            return Err((LlmError::MalformedResponse, true));
         }
         events.push(&chunk);
         bytes.extend_from_slice(&chunk);

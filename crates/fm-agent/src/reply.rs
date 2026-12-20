@@ -95,3 +95,17 @@ impl From<String> for ModelReply {
         Self::text_only(text)
     }
 }
+
+/// A model call that failed and is being asked again (task 0464).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RetryNotice {
+    /// Which attempt comes next, counting the first request as 1.
+    pub attempt: u32,
+    /// Why the last one failed, in words for the person.
+    pub reason: String,
+    /// How long until the next request.
+    pub wait: std::time::Duration,
+    /// Whether the failed attempt had already shown text. The new attempt starts the reply over,
+    /// so the host replaces what was shown.
+    pub restart: bool,
+}

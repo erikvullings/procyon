@@ -6,8 +6,8 @@ use serde::Deserialize;
 
 use super::*;
 use crate::{
-    ModelReply, Reasoning, SkillCatalogue, ToolContext, ToolEffect, ToolOutcome, ToolRegistry,
-    TurnEnd, TurnOptions, Typed, TypedTool, run_turn, tool_call_line,
+    ModelReply, Reasoning, ReplySink, SkillCatalogue, ToolContext, ToolEffect, ToolOutcome,
+    ToolRegistry, TurnEnd, TurnOptions, Typed, TypedTool, run_turn, tool_call_line,
 };
 
 /// The live model of a recording: replies from a script, keeps no conversation of its own.
@@ -27,12 +27,9 @@ impl Canned {
 impl TurnHost for Canned {
     type Error = String;
 
-    async fn generate(
-        &mut self,
-        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
-    ) -> Result<ModelReply, String> {
+    async fn generate(&mut self, sink: &mut dyn ReplySink) -> Result<ModelReply, String> {
         let reply = self.replies.pop_front().ok_or("no more replies")?;
-        on_delta(&reply);
+        sink.delta(&reply);
         Ok(ModelReply::text_only(reply))
     }
 
@@ -183,7 +180,7 @@ async fn replaying_more_turns_than_were_recorded_is_an_error() {
     run(&mut replay).await.unwrap();
     replay.push_note("one more");
     assert!(matches!(
-        replay.generate(&mut |_| {}).await,
+        replay.generate(&mut crate::NoSink).await,
         Err(ReplayError::Exhausted)
     ));
 }

@@ -5,7 +5,8 @@
 
 use async_trait::async_trait;
 use fm_agent::{
-    Message, ModelReply, Reasoning, TokenUsage, ToolCallRecord, ToolCalling, ToolSpec, TurnHost,
+    Message, ModelReply, Reasoning, ReplySink, TokenUsage, ToolCallRecord, ToolCalling, ToolSpec,
+    TurnHost,
 };
 use fm_llm::{LlmChatGeneration, LlmImageAttachment, ReplyFormat, ThinkingRequest};
 use fm_transport_dto::ChatFailureDto;
@@ -90,15 +91,24 @@ impl<'a, G, S> AgentTurnHost<'a, G, S> {
 impl<G: ChatGenerator, S: ConversationStore> TurnHost for AgentTurnHost<'_, G, S> {
     type Error = ChatFailureDto;
 
-    async fn generate(
-        &mut self,
-        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
-    ) -> Result<ModelReply, ChatFailureDto> {
+    async fn generate(&mut self, sink: &mut dyn ReplySink) -> Result<ModelReply, ChatFailureDto> {
         let settings = &self.settings;
         let (user_prompt, followups) = generation_parts(self.store.messages(), settings.tools.0);
-        let (reply, usage) = self
-            .generator
-            .generate_reply_for_role(
+        // Retries (task 0464) are reported by the call as it waits; a channel carries them out to
+        // this task, where the sink can show them while the wait goes on.
+        let (notices, mut retries) = tokio::sync::mpsc::unbounded_channel();
+        let observer: fm_llm::RetryObserver = std::sync::Arc::new(move |notice| {
+            let _ = notices.send(notice);
+        });
+        let shared = std::sync::Mutex::new(&mut *sink);
+        let mut on_delta = |fragment: &str| {
+            if let Ok(mut sink) = shared.lock() {
+                sink.delta(fragment);
+            }
+        };
+        let call = fm_llm::observe_retries(
+            observer,
+            self.generator.generate_reply_for_role(
                 LlmRole::Chat,
                 LlmChatGeneration {
                     followups,
@@ -114,10 +124,28 @@ impl<G: ChatGenerator, S: ConversationStore> TurnHost for AgentTurnHost<'_, G, S
                     thinking: settings.thinking,
                 },
                 &self.cancellation,
-                on_delta,
-            )
-            .await
-            .map_err(chat_failure)?;
+                &mut on_delta,
+            ),
+        );
+        tokio::pin!(call);
+        let outcome = loop {
+            tokio::select! {
+                biased;
+                notice = retries.recv() => {
+                    if let (Some(notice), Ok(mut sink)) = (notice, shared.lock()) {
+                        sink.retrying(notice);
+                    }
+                }
+                outcome = &mut call => break outcome,
+            }
+        };
+        // A notice sent just before the call ended still reaches the sink, in order.
+        while let Ok(notice) = retries.try_recv() {
+            if let Ok(mut sink) = shared.lock() {
+                sink.retrying(notice);
+            }
+        }
+        let (reply, usage) = outcome.map_err(chat_failure)?;
         self.usage = usage;
         Ok(reply)
     }
@@ -153,5 +181,94 @@ impl<G: ChatGenerator, S: ConversationStore> TurnHost for AgentTurnHost<'_, G, S
 
     fn take_steering(&mut self) -> Vec<String> {
         self.store.take_steering()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use fm_agent::RetryNotice;
+
+    use super::*;
+    use crate::agent::llm_profiles::LlmProfileError;
+
+    /// A model that fails once, waits, and answers: it reports the retry as the transport does.
+    struct Flaky;
+
+    #[async_trait]
+    impl ChatGenerator for Flaky {
+        async fn accepts_images(&self, _: LlmRole) -> Result<bool, LlmProfileError> {
+            Ok(false)
+        }
+        async fn generate_for_role(
+            &self,
+            _: LlmRole,
+            _: LlmChatGeneration,
+            _: &CancellationToken,
+            on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+        ) -> Result<String, LlmProfileError> {
+            on_delta("Half an");
+            fm_llm::notify_retry(RetryNotice {
+                attempt: 2,
+                reason: "the reply stream broke".to_owned(),
+                wait: Duration::from_millis(1),
+                restart: true,
+            });
+            tokio::time::sleep(Duration::from_millis(5)).await;
+            on_delta("All good.");
+            Ok("All good.".to_owned())
+        }
+    }
+
+    struct Store;
+
+    impl ConversationStore for Store {
+        fn messages(&self) -> Vec<Message> {
+            vec![Message::User("hi".to_owned())]
+        }
+        fn push_assistant(&mut self, _: &str, _: &[ToolCallRecord], _: Option<Reasoning>) {}
+        fn push_result(&mut self, _: &ToolCallRecord, _: &str) {}
+        fn push_note(&mut self, _: &str) {}
+        fn is_cancelled(&self) -> bool {
+            false
+        }
+    }
+
+    #[derive(Default)]
+    struct Log(Vec<String>);
+
+    impl ReplySink for Log {
+        fn delta(&mut self, text: &str) {
+            self.0.push(format!("delta {text}"));
+        }
+        fn retrying(&mut self, notice: RetryNotice) {
+            self.0.push(format!(
+                "retry {} restart={}",
+                notice.attempt, notice.restart
+            ));
+        }
+    }
+
+    #[tokio::test]
+    async fn a_retry_of_the_model_call_reaches_the_sink_in_order() {
+        let mut host = AgentTurnHost::new(
+            &Flaky,
+            Store,
+            TurnSettings {
+                system_prompt: "Answer.".to_owned(),
+                tools: (ToolCalling::Text, Vec::new()),
+                thinking: ThinkingRequest::Background,
+                images: Vec::new(),
+            },
+            CancellationToken::new(),
+        );
+        let mut log = Log::default();
+        let reply = host.generate(&mut log).await.unwrap();
+        assert_eq!(reply.text, "All good.");
+        assert_eq!(
+            log.0,
+            ["delta Half an", "retry 2 restart=true", "delta All good."]
+        );
     }
 }

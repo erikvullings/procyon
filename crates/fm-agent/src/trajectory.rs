@@ -63,6 +63,9 @@ impl TrajectoryEnd {
         match end {
             TurnEnd::Answer(text) => Self::Answer(text.clone()),
             TurnEnd::EmptyReply => Self::Empty,
+            TurnEnd::CutOff => {
+                Self::Failed("the model's reply was cut off at its output limit".to_owned())
+            }
             TurnEnd::Cancelled => Self::Cancelled,
             TurnEnd::StepLimit => Self::StepLimit,
             TurnEnd::LoopStopped(note) => Self::LoopStopped(note.clone()),
@@ -399,6 +402,12 @@ impl TrajectoryRecorder {
                     message.push_str(text);
                 } else {
                     self.pending.push(text.clone());
+                }
+            }
+            // The attempt that showed these lines is asked again; the new one writes them anew.
+            TurnEvent::Retrying { restart, .. } => {
+                if *restart {
+                    self.pending.clear();
                 }
             }
             TurnEvent::Usage(report) => {

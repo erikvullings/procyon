@@ -227,6 +227,7 @@ pub(crate) async fn run(
     let end = match outcome {
         TurnOutcome::Answered(text) => AgentEnd::Answer(text),
         TurnOutcome::Empty => return Err(ChatFailureDto::Empty),
+        TurnOutcome::CutOff => return Err(ChatFailureDto::ReplyCutOff),
         TurnOutcome::Cancelled => return Err(ChatFailureDto::Cancelled),
         TurnOutcome::Interrupted { interrupt, .. } => {
             AgentEnd::Proposal(note_proposal_dto(interrupt))

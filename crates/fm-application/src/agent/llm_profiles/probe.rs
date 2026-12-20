@@ -320,14 +320,19 @@ impl LlmProfileService {
             thinking: crate::agent::llm_profiles::ThinkingRequest::Background,
         };
         let cancellation = CancellationToken::new();
-        let outcome = self
-            .transport
-            .generate_chat_streamed(&request, &probe, &cancellation, &mut |_: &str| {})
-            .await;
+        // A probe reports a failure; it does not wait one out.
+        let outcome = fm_llm::without_retries(self.transport.generate_chat_streamed(
+            &request,
+            &probe,
+            &cancellation,
+            &mut |_: &str| {},
+        ))
+        .await;
         let supported = match outcome {
-            Ok(ChatOutcome::Generated { text, .. }) => text
-                .lines()
-                .any(|line| line.trim_start().starts_with("TOOL ") && line.contains("\"echo\"")),
+            // Native calls arrive as values (task 0463), not as lines of the text.
+            Ok(ChatOutcome::Generated { calls, .. }) => {
+                calls.iter().any(|call| call.name == "echo")
+            }
             _ => return false,
         };
         self.record_tool_calling(id, model, &endpoint, supported)

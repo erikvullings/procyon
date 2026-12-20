@@ -35,6 +35,11 @@ impl LineStreamer {
         }
     }
 
+    /// Forgets everything of the reply so far: the model call is being asked again (task 0464).
+    pub(crate) fn reset(&mut self) {
+        *self = Self::default();
+    }
+
     /// Emits the held lines: the reply turned out not to be a tool call.
     pub(crate) fn release_held(&mut self, emit: &mut dyn FnMut(&str)) {
         self.holding = false;

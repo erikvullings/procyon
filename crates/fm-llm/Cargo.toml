@@ -9,6 +9,7 @@ license.workspace = true
 [dependencies]
 async-trait.workspace = true
 base64.workspace = true
+chrono.workspace = true
 fm-agent.workspace = true
 futures.workspace = true
 minijinja.workspace = true
@@ -18,13 +19,13 @@ serde.workspace = true
 # Tool-call lines keep `name` before `arguments`, as the text protocol shows the model.
 serde_json = { workspace = true, features = ["preserve_order"] }
 thiserror.workspace = true
-tokio = { workspace = true, features = ["fs", "time"] }
+tokio = { workspace = true, features = ["fs", "rt", "time"] }
 tokio-util.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true
-tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
+tokio = { workspace = true, features = ["macros", "rt", "test-util", "net", "io-util"] }
 
 [lints]
 workspace = true

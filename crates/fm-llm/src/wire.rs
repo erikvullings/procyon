@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use crate::error::LlmError;
 use crate::request::*;
+use crate::retry::Failure;
 use crate::thinking::*;
 
 /// The `/models` URL beside an OpenAI-compatible chat-completions URL.
@@ -459,11 +460,23 @@ pub(crate) fn ollama_usage(value: &Value) -> Option<fm_agent::TokenUsage> {
 }
 
 /// Rejects an unfinished generation before its partial text can be parsed as a command.
+#[cfg(test)]
 pub(crate) fn finish_reply(reply: ParsedReply) -> Result<ParsedReply, LlmError> {
     if reply.cut_off {
         return Err(LlmError::ReplyCutOff);
     }
     Ok(reply)
+}
+
+/// The reply as a model call hands it on: a cut-off reply is not an error here but a reply that
+/// ended with [`FinishReason::Length`], so the agent loop can ask the model to go on. Callers that
+/// need a whole answer turn it into [`LlmError::ReplyCutOff`] themselves.
+pub(crate) fn keep_reply(mut reply: ParsedReply) -> ParsedReply {
+    if reply.cut_off {
+        reply.finish = FinishReason::Length;
+        reply.calls.clear();
+    }
+    reply
 }
 
 /// Parses a streamed completion: its content, whether the model also streamed reasoning, and
@@ -710,11 +723,12 @@ pub(crate) const MAX_LOGGED_REFUSAL: usize = 2048;
 /// assistant is unavailable.
 pub(crate) async fn refused_generation(
     mut response: reqwest::Response,
-) -> Result<reqwest::Response, LlmError> {
+) -> Result<reqwest::Response, Failure> {
     let status = response.status().as_u16();
     let Err(error) = classify_http_status(status) else {
         return Ok(response);
     };
+    let headers = response.headers().clone();
     let mut body = Vec::new();
     while body.len() < MAX_LOGGED_REFUSAL {
         match tokio::time::timeout(Duration::from_secs(5), response.chunk()).await {
@@ -725,7 +739,7 @@ pub(crate) async fn refused_generation(
     body.truncate(MAX_LOGGED_REFUSAL);
     let body = fm_agent::redact_secrets(&String::from_utf8_lossy(&body));
     tracing::warn!(status, body = %body, "the chat endpoint refused the request");
-    Err(error)
+    Err(Failure::status(error, status, &headers))
 }
 
 pub(crate) fn classify_http_status(status: u16) -> Result<(), LlmError> {

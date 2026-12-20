@@ -1,6 +1,6 @@
 # 0464 Retries, backoff and stream recovery for model calls
 
-Status: open
+Status: done
 Priority: high
 Subsystem: backend, llm, agent
 Depends on: none
@@ -77,3 +77,29 @@ streams and retries turns that ran out of output budget while reasoning; gptme h
 - 2026-12-19 claude: drafted from the fm-agent review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: implemented. `fm-llm/src/retry.rs`: `RetryPolicy` (4 attempts, 1 s base,
+  30 s cap, 120 s budget; `delay_for` returns `None` when the server asks for more than the cap),
+  `is_retryable_status`, `parse_retry_after` (`Retry-After` seconds or date, `x-ratelimit-reset-*`
+  in seconds or `1m30s` units), and `Retries`, which decides and waits (a `select!` against the
+  cancellation token). The policy and an observer are task-local, so every caller of the
+  transport (chat, terminal, headless, side models) gets retries without a signature change;
+  `without_retries` switches them off (the tool-calling probe uses it). The OpenAI path and the
+  Ollama path are one `*_attempt` inside a loop; statuses 408/409/429/500/502/503/504/529 and
+  connect errors (not TLS) retry; a stream that breaks or stalls after its first chunk retries
+  once, and `RetryNotice.restart` says text was shown. Tests: unit tests, plus
+  `retry/server_tests.rs` against a local TCP server (429 with `Retry-After: 2` waits about 2 s,
+  400 not retried, a broken stream retried once, attempts exhausted gives the last error,
+  cancellation during a refused-connection retry).
+  `fm-agent`: `ReplySink` replaces the `on_delta` closure of `TurnHost::generate` (delta and
+  `retrying`), `TurnEvent::Retrying`, `TurnEnd::CutOff`. A reply that ends `Length` with no calls is
+  kept in the conversation, the model is told `CUT_OFF_NOTE`, once; a second cut-off ends the turn
+  with `CutOff` (hosts map it to `ChatFailureDto::ReplyCutOff`, as before). fm-llm now hands a
+  cut-off reply on as `finish: Length`; text-only callers still get `ReplyCutOff` as an error
+  (`whole_text`). `AgentTurnHost` forwards retries from the call to the sink while it waits; the
+  chat and terminal show them as a `progress` line ("Trying again in 2 s (attempt 2): ...").
+  Also fixed a 0463 leftover: the tool-calling probe read `TOOL` lines from the text and now reads
+  `calls`.
+  Not done: raising `maximum_tokens` once instead of asking to continue; counting failed attempts
+  in the usage ledger (a failed attempt reports no usage, so nothing to count); a "replace the
+  text" event in the chat and terminal DTOs (streamed fragments are provisional and the final
+  `Done` text replaces them, so only a status line was added; no DTO or openapi change).

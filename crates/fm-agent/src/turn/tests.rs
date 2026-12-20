@@ -31,6 +31,8 @@ struct ScriptedModel {
     mismatch: Option<String>,
     /// What the provider reports for each call, in order.
     usage: VecDeque<crate::TokenUsage>,
+    /// Retries the endpoint reports before its next reply.
+    notices: Vec<RetryNotice>,
 }
 
 impl ScriptedModel {
@@ -49,6 +51,7 @@ impl ScriptedModel {
             recording: None,
             mismatch: None,
             usage: VecDeque::new(),
+            notices: Vec::new(),
         }
     }
 
@@ -96,10 +99,7 @@ impl ScriptedModel {
 impl TurnHost for ScriptedModel {
     type Error = Failure;
 
-    async fn generate(
-        &mut self,
-        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
-    ) -> Result<ModelReply, Failure> {
+    async fn generate(&mut self, sink: &mut dyn ReplySink) -> Result<ModelReply, Failure> {
         if let Some((cassette, prompt)) = &self.recording
             && let Some(difference) = cassette.difference(self.generated, prompt, &self.messages)
         {
@@ -108,8 +108,11 @@ impl TurnHost for ScriptedModel {
         }
         let reply = self.replies.pop_front().ok_or(Failure)?;
         self.generated += 1;
+        for notice in self.notices.drain(..) {
+            sink.retrying(notice);
+        }
         for piece in reply.text.as_bytes().chunks(4) {
-            on_delta(std::str::from_utf8(piece).unwrap_or(""));
+            sink.delta(std::str::from_utf8(piece).unwrap_or(""));
         }
         Ok(reply)
     }
@@ -293,6 +296,7 @@ async fn turn_with(host: &mut ScriptedModel, harness: &Harness, options: &TurnOp
             | TurnEvent::Hook(_)
             | TurnEvent::Usage(_)
             | TurnEvent::Call(_)
+            | TurnEvent::Retrying { .. }
             | TurnEvent::LoopStopped(_) => None,
         })
         .collect();
@@ -1915,4 +1919,63 @@ async fn reasoning_is_kept_with_the_reply() {
     assert!(
         matches!(&host.messages[0], Message::Assistant { reasoning: Some(kept), .. } if *kept == reasoning)
     );
+}
+
+fn cut_off(text: &str) -> ModelReply {
+    ModelReply {
+        text: text.to_owned(),
+        finish: FinishReason::Length,
+        ..ModelReply::default()
+    }
+}
+
+#[tokio::test]
+async fn a_reply_cut_off_at_the_output_limit_is_asked_to_go_on_once() {
+    let mut host = ScriptedModel::native(vec![
+        cut_off("The first half, "),
+        ModelReply::text_only("and the second."),
+    ]);
+    let run = turn(&mut host).await;
+    assert!(matches!(run.end, Ok(TurnEnd::Answer(text)) if text == "and the second."));
+    assert_eq!(host.notes(), [crate::CUT_OFF_NOTE]);
+    // What was written stays in the conversation, before the note.
+    assert!(
+        matches!(&host.messages[0], Message::Assistant { text, .. } if text == "The first half,")
+    );
+    assert!(matches!(&host.messages[1], Message::Note(_)));
+}
+
+#[tokio::test]
+async fn a_second_cut_off_ends_the_turn() {
+    let mut host = ScriptedModel::native(vec![cut_off("one"), cut_off("two")]);
+    let run = turn(&mut host).await;
+    assert!(matches!(run.end, Ok(TurnEnd::CutOff)));
+    assert_eq!(host.notes().len(), 1, "asked to go on once");
+}
+
+#[tokio::test]
+async fn a_retry_is_reported_and_replaces_the_text_shown_so_far() {
+    let mut host = ScriptedModel::new(&["All good.\n"]);
+    host.notices = vec![RetryNotice {
+        attempt: 2,
+        reason: "the endpoint answered 429".to_owned(),
+        wait: Duration::from_millis(1500),
+        restart: true,
+    }];
+    let run = turn(&mut host).await;
+    let retrying: Vec<_> = run
+        .events
+        .iter()
+        .filter_map(|event| match event {
+            TurnEvent::Retrying {
+                attempt,
+                wait_ms,
+                restart,
+                ..
+            } => Some((*attempt, *wait_ms, *restart)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(retrying, [(2, 1500, true)]);
+    assert!(matches!(run.end, Ok(TurnEnd::Answer(_))));
 }

@@ -551,6 +551,7 @@ async fn ask_turn(
     let interrupt = match outcome {
         TurnOutcome::Answered(text) => return Ok(stopped(text, steps)),
         TurnOutcome::Empty => return Err(ChatFailureDto::Empty),
+        TurnOutcome::CutOff => return Err(ChatFailureDto::ReplyCutOff),
         TurnOutcome::Cancelled => return Ok(stopped(String::new(), steps)),
         TurnOutcome::Interrupted { call, interrupt } => {
             // What the person decides becomes this call's result.

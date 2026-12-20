@@ -179,7 +179,7 @@ pub use self::protocol::{
 };
 pub use self::redact::redact_secrets;
 pub use self::registry::{ParsedCall, ToolCalling, ToolRegistry, ToolSpec, compose_system_prompt};
-pub use self::reply::{FinishReason, ModelReply, NativeCall, Reasoning};
+pub use self::reply::{FinishReason, ModelReply, NativeCall, Reasoning, RetryNotice};
 pub use self::schema_check::UNSUPPORTED_KEYWORDS;
 pub use self::signal::{Repair, TurnSignal, UNKNOWN_TOOL};
 pub use self::skills::{
@@ -208,8 +208,8 @@ pub use self::trajectory::{
     TrajectoryEvent, TrajectoryRecorder, TrajectoryTotals,
 };
 pub use self::turn::{
-    ContinueNudge, ModelProfile, StructuredEnd, TurnEnd, TurnEvent, TurnHost, TurnOptions,
-    announces_more_work, run_structured_turn, run_turn,
+    CUT_OFF_NOTE, ContinueNudge, ModelProfile, NoSink, ReplySink, StructuredEnd, TurnEnd,
+    TurnEvent, TurnHost, TurnOptions, announces_more_work, run_structured_turn, run_turn,
 };
 pub use self::usage::{
     TokenUsage, UsageReport, UsageTally, estimate_tokens, needs_compaction_by_tokens,

@@ -25,6 +25,7 @@ mod direct;
 mod discovery;
 mod endpoint;
 mod generation;
+pub(crate) use self::generation::whole_text;
 mod mapping;
 mod probe;
 mod roles;

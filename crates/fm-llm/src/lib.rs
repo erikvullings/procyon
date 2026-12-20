@@ -13,6 +13,7 @@ pub mod model_thinking;
 mod preset;
 mod profile_error;
 mod request;
+mod retry;
 mod thinking;
 mod transport;
 mod wire;
@@ -21,6 +22,10 @@ pub use error::LlmError;
 pub use preset::LlmPreset;
 pub use profile_error::{EndpointLocality, LlmProfileError, LlmTestErrorCategory};
 pub use request::*;
+pub use retry::{
+    RetryObserver, RetryPolicy, is_retryable_status, notify_retry, observe_retries,
+    parse_retry_after, with_retry_policy, without_retries,
+};
 pub use thinking::*;
 pub use transport::*;
 pub use wire::{

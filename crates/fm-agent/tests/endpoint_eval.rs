@@ -8,10 +8,10 @@ use std::process::{Command, Stdio};
 use async_trait::async_trait;
 use fm_agent::{
     CallOutcome, Cassette, CassetteError, EditFile, EditRequest, FileChanges, FileTools, Message,
-    ModelProfile, ModelReply, NoteProposal, Reasoning, Recorder, SkillCatalogue, ToolCallRecord,
-    ToolCalling, ToolContext, ToolOutput, TurnEnd, TurnEvent, TurnHost, TurnOptions, Typed,
-    compose_system_prompt, match_edit, read_only_registry, repair_tool_arguments, run_turn,
-    tool_call_line,
+    ModelProfile, ModelReply, NoteProposal, Reasoning, Recorder, ReplySink, SkillCatalogue,
+    ToolCallRecord, ToolCalling, ToolContext, ToolOutput, TurnEnd, TurnEvent, TurnHost,
+    TurnOptions, Typed, compose_system_prompt, match_edit, read_only_registry,
+    repair_tool_arguments, run_turn, tool_call_line,
 };
 use serde_json::{Value, json};
 
@@ -101,10 +101,7 @@ struct Endpoint<'a> {
 impl TurnHost for Endpoint<'_> {
     type Error = String;
 
-    async fn generate(
-        &mut self,
-        _: &mut (dyn for<'a> FnMut(&'a str) + Send),
-    ) -> Result<ModelReply, String> {
+    async fn generate(&mut self, _: &mut dyn ReplySink) -> Result<ModelReply, String> {
         self.rounds += 1;
         self.body["messages"] = json!(self.messages);
         let body_path = self.dir.join("request.json");

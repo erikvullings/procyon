@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use fm_agent::{ModelReply, TokenUsage};
+use fm_agent::{FinishReason, ModelReply, TokenUsage};
 use fm_llm::{
     ChatOutcome, LlmChatGeneration, LlmProbeRequest, LlmProbeTransport, OllamaThink,
     ReasoningSwitch, strip_reasoning,
@@ -111,7 +111,7 @@ impl ChatGenerator for EndpointGenerator {
     ) -> Result<(String, Option<TokenUsage>), LlmProfileError> {
         self.generate_reply_for_role(role, generation, cancellation, on_delta)
             .await
-            .map(|(reply, usage)| (reply.into_text(), usage))
+            .and_then(super::generation::whole_text)
     }
 
     async fn generate_reply_for_role(
@@ -141,7 +141,9 @@ impl ChatGenerator for EndpointGenerator {
                 ..
             } => {
                 let answer = strip_reasoning(&text);
-                if answer.is_empty() && calls.is_empty() {
+                if answer.is_empty() && calls.is_empty() && finish == FinishReason::Length {
+                    Err(LlmProfileError::ReplyCutOff)
+                } else if answer.is_empty() && calls.is_empty() {
                     Err(LlmProfileError::MalformedResponse)
                 } else {
                     Ok((
@@ -240,7 +242,7 @@ impl ChatGenerator for ProfileGenerator<'_> {
     ) -> Result<(String, Option<TokenUsage>), LlmProfileError> {
         self.generate_reply_for_role(role, generation, cancellation, on_delta)
             .await
-            .map(|(reply, usage)| (reply.into_text(), usage))
+            .and_then(super::generation::whole_text)
     }
 
     async fn generate_reply_for_role(

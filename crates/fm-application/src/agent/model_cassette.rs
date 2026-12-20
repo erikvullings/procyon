@@ -148,7 +148,7 @@ impl<G: ChatGenerator> ChatGenerator for RecordingGenerator<'_, G> {
     ) -> Result<(String, Option<TokenUsage>), LlmProfileError> {
         self.generate_reply_for_role(role, generation, cancellation, on_delta)
             .await
-            .map(|(reply, usage)| (reply.into_text(), usage))
+            .and_then(crate::agent::llm_profiles::whole_text)
     }
 
     async fn generate_reply_for_role(

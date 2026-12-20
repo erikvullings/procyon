@@ -15,7 +15,7 @@ use crate::registry::{ToolRegistry, ToolSpec, compose_system_prompt};
 use crate::reply::{ModelReply, Reasoning};
 use crate::skills::SkillCatalogue;
 use crate::tool::{ToolContext, ToolEffect, ToolOutcome, TypedTool};
-use crate::turn::{TurnEnd, TurnEvent, TurnHost, TurnOptions, run_turn};
+use crate::turn::{ReplySink, TurnEnd, TurnEvent, TurnHost, TurnOptions, run_turn};
 
 /// What the host gives the `task` tool to run a nested turn.
 #[async_trait]
@@ -59,10 +59,7 @@ struct Nested<'a> {
 impl TurnHost for Nested<'_> {
     type Error = String;
 
-    async fn generate(
-        &mut self,
-        _on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
-    ) -> Result<ModelReply, String> {
+    async fn generate(&mut self, _sink: &mut dyn ReplySink) -> Result<ModelReply, String> {
         self.agents
             .generate(&self.system, &self.messages, &self.tools)
             .await
@@ -193,6 +190,10 @@ impl<I: Send + 'static> TypedTool<I> for Task {
                 "the sub-agent ran out of steps before it had an answer. Give it a narrower job.",
             ),
             Ok(TurnEnd::EmptyReply) => ToolOutcome::error(header, "the sub-agent gave no answer."),
+            Ok(TurnEnd::CutOff) => ToolOutcome::error(
+                header,
+                "the sub-agent's reply was cut off at its output limit. Give it a narrower job.",
+            ),
             Ok(TurnEnd::LoopStopped(note)) => ToolOutcome::error(header, note),
             Ok(TurnEnd::Interrupted { .. }) => ToolOutcome::error(
                 header,

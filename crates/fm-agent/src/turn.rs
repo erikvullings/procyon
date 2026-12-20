@@ -28,7 +28,7 @@ use crate::outcome::{CallOutcome, CallReport};
 use crate::output::OutputHandle;
 use crate::policy::{CallFacts, PermissionRequest, Policy, Verdict};
 use crate::registry::{ParsedCall, ToolCalling, ToolRegistry};
-use crate::reply::{ModelReply, Reasoning};
+use crate::reply::{FinishReason, ModelReply, Reasoning, RetryNotice};
 use crate::signal::Repair;
 use crate::stream::LineStreamer;
 use crate::text::truncate_to_bytes;
@@ -41,11 +41,9 @@ pub trait TurnHost: Send {
     /// Why the model could not answer (the host's own error type).
     type Error: Send;
 
-    /// The model's next reply to the conversation so far, reported piece by piece to `on_delta`.
-    async fn generate(
-        &mut self,
-        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
-    ) -> Result<ModelReply, Self::Error>;
+    /// The model's next reply to the conversation so far, reported piece by piece to `sink`, which
+    /// is also told when the call is asked again after a failure (task 0464).
+    async fn generate(&mut self, sink: &mut dyn ReplySink) -> Result<ModelReply, Self::Error>;
     /// How the host's endpoint calls tools (task 0463). With [`ToolCalling::Native`] only the
     /// calls of [`ModelReply::calls`] run and the text is never read for calls; with
     /// [`ToolCalling::Text`] (the default) they are the `TOOL` lines of the text.
@@ -83,6 +81,23 @@ pub trait TurnHost: Send {
     }
 }
 
+/// Where a host reports a reply while the model writes it.
+pub trait ReplySink: Send {
+    /// A piece of the reply's text.
+    fn delta(&mut self, text: &str);
+    /// The model call failed and is asked again (task 0464). With [`RetryNotice::restart`] the
+    /// text reported so far is void: the new attempt writes the reply from the start.
+    fn retrying(&mut self, notice: RetryNotice);
+}
+
+/// A sink that drops everything, for hosts that only want the reply.
+pub struct NoSink;
+
+impl ReplySink for NoSink {
+    fn delta(&mut self, _: &str) {}
+    fn retrying(&mut self, _: RetryNotice) {}
+}
+
 /// Progress the person sees while the turn runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TurnEvent {
@@ -114,6 +129,18 @@ pub enum TurnEvent {
     Hook(String),
     /// A model call finished: its tokens and the turn's total so far (task 0398).
     Usage(UsageReport),
+    /// A model call failed and is asked again (task 0464). With `restart` the text of the reply
+    /// shown so far is replaced by the new attempt's.
+    Retrying {
+        /// The attempt that comes next, the first request being 1.
+        attempt: u32,
+        /// Why the last one failed.
+        reason: String,
+        /// How long until the next request, in milliseconds.
+        wait_ms: u64,
+        /// Whether the reply shown so far starts over.
+        restart: bool,
+    },
 }
 
 /// How a turn ended.
@@ -123,6 +150,9 @@ pub enum TurnEnd<I> {
     Answer(String),
     /// The model replied with nothing.
     EmptyReply,
+    /// The model's reply was cut off at its output limit, again after it was asked to go on. What
+    /// it wrote is kept in the conversation.
+    CutOff,
     /// The person stopped the request.
     Cancelled,
     /// The model kept calling tools until [`TurnOptions::max_steps`].
@@ -145,6 +175,7 @@ impl<I> TurnEnd<I> {
         match self {
             Self::Answer(_) => "answer",
             Self::EmptyReply => "empty_reply",
+            Self::CutOff => "cut_off",
             Self::Cancelled => "cancelled",
             Self::StepLimit => "step_limit",
             Self::LoopStopped(_) => "loop_stopped",
@@ -152,6 +183,9 @@ impl<I> TurnEnd<I> {
         }
     }
 }
+
+/// What the model is told when its reply stopped at the output limit.
+pub const CUT_OFF_NOTE: &str = "Your reply was cut off; continue exactly where you stopped.";
 
 /// Asks a model that announced more work without calling a tool to go on.
 #[derive(Debug, Clone)]
@@ -579,6 +613,7 @@ fn turn_end_kind<I>(end: &TurnEnd<I>) -> &'static str {
     match end {
         TurnEnd::Answer(_) => "answer",
         TurnEnd::EmptyReply => "empty_reply",
+        TurnEnd::CutOff => "cut_off",
         TurnEnd::Cancelled => "cancelled",
         TurnEnd::StepLimit => "step_limit",
         TurnEnd::LoopStopped(_) => "loop_stopped",
@@ -644,6 +679,7 @@ where
     let mut worked = false;
     let mut nudges = 0;
     let mut reprompts = 0;
+    let mut cut_offs = 0;
     // Replies asked for so far, for call ids; `step` counts only those that count toward the limit.
     let mut round = 0;
     let mut step = 0;
@@ -657,10 +693,9 @@ where
         }
         let mut streamer = LineStreamer::new();
         let model_reply = host
-            .generate(&mut |delta: &str| {
-                streamer.push(delta, &mut |text| {
-                    on_event(TurnEvent::Line(text.to_owned()))
-                });
+            .generate(&mut LoopSink {
+                streamer: &mut streamer,
+                on_event: &mut *on_event,
             })
             .await?;
         streamer.finish(&mut |text| on_event(TurnEvent::Line(text.to_owned())));
@@ -670,7 +705,7 @@ where
             text: raw,
             calls: native_calls,
             reasoning,
-            finish: _,
+            finish,
         } = model_reply;
         let call = reported.unwrap_or(TokenUsage {
             input: 0,
@@ -735,6 +770,17 @@ where
         for record in &over_limit {
             let limit = not_run_limit_result(options.max_calls_per_reply);
             push_skipped(host, on_event, record, &limit);
+        }
+        // A reply that stopped at the output limit is asked to go on once; a second cut-off ends
+        // the turn, with what was written kept in the conversation.
+        if finish == FinishReason::Length && calls.is_empty() && over_limit.is_empty() {
+            if cut_offs == 0 {
+                cut_offs += 1;
+                host.push_note(CUT_OFF_NOTE);
+                step -= 1;
+                continue;
+            }
+            return Ok(Finish::Turn(TurnEnd::CutOff));
         }
         if calls.is_empty() {
             if let Some(output) = output {
@@ -1318,3 +1364,30 @@ fn result_for_model(options: &TurnOptions, text: &str) -> String {
 
 #[cfg(test)]
 mod tests;
+
+/// Draws the reply a host reports onto the turn's events: finished lines as they come, and the
+/// notice that a failed call is asked again.
+struct LoopSink<'a> {
+    streamer: &'a mut LineStreamer,
+    on_event: &'a mut (dyn FnMut(TurnEvent) + Send),
+}
+
+impl ReplySink for LoopSink<'_> {
+    fn delta(&mut self, text: &str) {
+        let on_event = &mut *self.on_event;
+        self.streamer
+            .push(text, &mut |line| on_event(TurnEvent::Line(line.to_owned())));
+    }
+
+    fn retrying(&mut self, notice: RetryNotice) {
+        if notice.restart {
+            self.streamer.reset();
+        }
+        (self.on_event)(TurnEvent::Retrying {
+            attempt: notice.attempt,
+            reason: notice.reason,
+            wait_ms: u64::try_from(notice.wait.as_millis()).unwrap_or(u64::MAX),
+            restart: notice.restart,
+        });
+    }
+}

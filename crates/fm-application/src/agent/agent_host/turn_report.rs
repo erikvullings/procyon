@@ -70,6 +70,8 @@ pub(crate) enum TurnOutcome<I> {
     Answered(String),
     /// The model replied with nothing.
     Empty,
+    /// The model's reply was cut off at its output limit, again after it was asked to go on.
+    CutOff,
     /// The person stopped the request.
     Cancelled,
     /// A tool stopped the turn for the person; the host records what happens as that call's result.
@@ -81,11 +83,18 @@ pub(crate) enum TurnOutcome<I> {
     },
 }
 
+/// What the person reads while a failed model call waits to be asked again.
+fn retry_line(attempt: u32, reason: &str, wait_ms: u64) -> String {
+    let seconds = wait_ms.div_ceil(1000);
+    format!("Trying again in {seconds} s (attempt {attempt}): {reason}")
+}
+
 impl<I> From<TurnEnd<I>> for TurnOutcome<I> {
     fn from(end: TurnEnd<I>) -> Self {
         match end {
             TurnEnd::Answer(text) | TurnEnd::LoopStopped(text) => Self::Answered(text),
             TurnEnd::EmptyReply => Self::Empty,
+            TurnEnd::CutOff => Self::CutOff,
             TurnEnd::Cancelled => Self::Cancelled,
             TurnEnd::StepLimit => Self::Answered(STEP_LIMIT_ANSWER.to_owned()),
             TurnEnd::Interrupted { call, interrupt } => Self::Interrupted { call, interrupt },
@@ -135,6 +144,13 @@ impl<'t, I: From<fm_agent::NoteProposal> + Send + 'static> AgentSession<'t, I> {
                     TurnEvent::Usage(report) => tally.add(&report),
                     // Counted for the tool line kept with the reply (task 0412).
                     TurnEvent::Call(report) => calls.add(&report),
+                    // Streamed text is provisional; the whole reply replaces it when it is done.
+                    TurnEvent::Retrying {
+                        attempt,
+                        reason,
+                        wait_ms,
+                        ..
+                    } => sink.progress(&retry_line(attempt, &reason, wait_ms)),
                 }
             })
             .await?;

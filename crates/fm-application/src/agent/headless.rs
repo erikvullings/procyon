@@ -348,6 +348,7 @@ async fn run_session<G: ChatGenerator>(
                 }
                 TurnEvent::Usage(report) => tally.add(&report),
                 TurnEvent::Line(_)
+                | TurnEvent::Retrying { .. }
                 | TurnEvent::Progress(_)
                 | TurnEvent::Steered(_)
                 | TurnEvent::Call(_) => {}
@@ -376,6 +377,7 @@ async fn run_session<G: ChatGenerator>(
                 TurnEnd::StepLimit => "stopped at the step limit".to_owned(),
                 TurnEnd::LoopStopped(note) => note.clone(),
                 TurnEnd::EmptyReply => "the model returned no text".to_owned(),
+                TurnEnd::CutOff => "the model's reply was cut off at its output limit".to_owned(),
                 TurnEnd::Interrupted { call, .. } => format!(
                     "{} needs a person, which a headless run does not have",
                     call.name

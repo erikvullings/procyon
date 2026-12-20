@@ -1,7 +1,7 @@
 //! Generating with a profile or a role: bounding the request by the profile, trying thinking
 //! variants in order, and retrying a model that is still loading.
 
-use fm_agent::{ModelReply, TokenUsage};
+use fm_agent::{FinishReason, ModelReply, TokenUsage};
 
 use super::*;
 
@@ -90,7 +90,7 @@ impl LlmProfileService {
     ) -> Result<(String, Option<TokenUsage>), LlmProfileError> {
         self.generate_role_reply(role, generation, cancellation, on_delta)
             .await
-            .map(|(reply, usage)| (reply.into_text(), usage))
+            .and_then(whole_text)
     }
 
     /// Like [`Self::generate_role_counted`], with the reply as the model gave it: words, native
@@ -141,7 +141,7 @@ impl LlmProfileService {
     ) -> Result<(String, Option<TokenUsage>), LlmProfileError> {
         self.generate_profile_reply(profile, generation, effort, cancellation, on_delta)
             .await
-            .map(|(reply, usage)| (reply.into_text(), usage))
+            .and_then(whole_text)
     }
 
     pub(super) async fn generate_profile_reply(
@@ -250,6 +250,10 @@ impl LlmProfileService {
                 continue;
             };
             let answer = strip_reasoning(&text);
+            // A reply cut off before it wrote anything spent its limit reasoning.
+            if answer.is_empty() && calls.is_empty() && finish == FinishReason::Length {
+                return Err(LlmProfileError::ReplyCutOff);
+            }
             // A reply of calls alone has no words.
             if answer.is_empty() && calls.is_empty() {
                 // Only reasoning came back: try the next, plainer way of asking.
@@ -281,4 +285,15 @@ impl LlmProfileService {
         }
         Err(LlmProfileError::Transport)
     }
+}
+
+/// A reply as one text, for a caller that needs the whole answer: a reply that stopped at the
+/// token limit is an error here. The agent loop reads it as a reply and asks the model to go on.
+pub(crate) fn whole_text(
+    (reply, usage): (ModelReply, Option<TokenUsage>),
+) -> Result<(String, Option<TokenUsage>), LlmProfileError> {
+    if reply.finish == FinishReason::Length {
+        return Err(LlmProfileError::ReplyCutOff);
+    }
+    Ok((reply.into_text(), usage))
 }
