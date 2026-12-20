@@ -1,6 +1,6 @@
 # 0471 Decide "keep going" from structure, not phrases
 
-Status: open
+Status: done
 Priority: low
 Subsystem: backend, agent
 Depends on: 0463
@@ -48,3 +48,16 @@ answers the request.
 - 2026-12-19 claude: drafted from the fm-agent review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: implemented. In `drive`, a reply without calls after tool work is judged by
+  `nudge_for`, in this order: (a) finish reason `Length` is handled earlier (0464); (b) items still
+  `pending`/`in_progress` on the plan board (`PlanBoard::open_items`) give "Open items: a; b.
+  Continue with the next one, or say why you stopped."; (c) with the `complete` tool registered
+  (`CompletePack`, `PackPolicy::complete_tool`, off by default; wired in the session's packs but no
+  setting turns it on yet) and not called, one nudge to call it or go on; (d) the `PROMISES`
+  heuristic, only when `ModelProfile::phrase_nudge` (default true). All share `ContinueNudge::max`.
+  `TurnEvent::Nudge { kind, followed }` is sent when a nudge is made and again when the next reply
+  made calls; the session turns it into `TurnSignal::Nudged`/`NudgeFollowed`, which the friction
+  stats (0408) count in the turn-end counts as `nudge:<kind>` and `nudge_followed:<kind>` (no DTO
+  change; the report lists them with the turn ends). Tests: open todos named whatever the wording,
+  no nudge without tool work, phrase list off, `complete` asked once and not when called,
+  friction counts. Not done: a setting to turn on `complete_tool`; deleting `PROMISES` (out of scope).

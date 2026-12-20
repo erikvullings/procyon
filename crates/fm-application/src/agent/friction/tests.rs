@@ -284,3 +284,30 @@ fn two_writers_on_one_folder_lose_no_turn() {
     let report = FrictionStats::in_directory(&path).report_on(100, true);
     assert_eq!(row(&report, "read_file").calls, 100);
 }
+
+#[test]
+fn nudges_and_whether_calls_followed_are_counted_with_the_turn_ends() {
+    let (_directory, stats) = stats();
+    stats.record_turn_on(
+        100,
+        "model-a",
+        &[
+            TurnSignal::Nudged { kind: "phrase" },
+            TurnSignal::NudgeFollowed { kind: "phrase" },
+            TurnSignal::Nudged { kind: "phrase" },
+            end("answer"),
+        ],
+    );
+    let report = stats.report_on(100, true);
+    let count = |kind: &str| {
+        report
+            .turn_ends
+            .iter()
+            .find(|end| end.kind == kind)
+            .map(|end| end.count)
+    };
+    assert_eq!(count("nudge:phrase"), Some(2));
+    assert_eq!(count("nudge_followed:phrase"), Some(1));
+    // A nudge is not a call of any tool.
+    assert!(report.tools.is_empty());
+}

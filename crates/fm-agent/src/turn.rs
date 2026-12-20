@@ -166,6 +166,14 @@ pub enum TurnEvent {
         /// After.
         after: u64,
     },
+    /// The loop asked the model to go on after a reply without calls, or the reply after such a
+    /// nudge made calls (task 0471).
+    Nudge {
+        /// `open_items`, `complete` or `phrase`.
+        kind: &'static str,
+        /// `false` when the nudge is sent, `true` when the next reply made calls.
+        followed: bool,
+    },
     /// A model call failed and is asked again (task 0464). With `restart` the text of the reply
     /// shown so far is replaced by the new attempt's.
     Retrying {
@@ -226,6 +234,44 @@ impl<I> TurnEnd<I> {
 pub const REPLY_ENDED_NOTE: &str =
     "Your reply was ended after that call. Go on with what you meant to do next.";
 
+/// Whether a reply without calls, after tool work, should be sent back, and the note for it. The
+/// signals are structural first (task 0471): items still open on the plan board, then a model
+/// that has the `complete` tool and did not say it was done; the phrase list is the last resort.
+fn nudge_for<I>(
+    options: &TurnOptions,
+    registry: &ToolRegistry<I>,
+    ctx: &ToolContext<'_>,
+    nudge: &ContinueNudge,
+    reply: &str,
+    settled: bool,
+) -> Option<(&'static str, String)> {
+    if let Some(board) = ctx.plan {
+        let open = board.open_items();
+        if !open.is_empty() {
+            let shown: Vec<&str> = open.iter().take(5).map(String::as_str).collect();
+            return Some((
+                "open_items",
+                format!(
+                    "Open items: {}. Continue with the next one, or say why you stopped.",
+                    shown.join("; ")
+                ),
+            ));
+        }
+    }
+    if registry.contains("complete") && !settled {
+        return Some((
+            "complete",
+            "You made no tool call and did not call complete. Call the next tool if steps are \
+             left; if the task is done, call complete with a summary."
+                .to_owned(),
+        ));
+    }
+    if options.profile.phrase_nudge && (nudge.promises_more)(reply) {
+        return Some(("phrase", nudge.message.to_string()));
+    }
+    None
+}
+
 /// Rounds between two compactions of one turn.
 const COMPACT_EVERY_ROUNDS: usize = 4;
 
@@ -272,6 +318,11 @@ pub struct ModelProfile {
     /// In the text protocol, ends the reply as soon as a call that stops the turn for the person
     /// is complete: what the model would write after it is thrown away (task 0468).
     pub stop_at_interrupt: bool,
+    /// Whether a reply that sounds like it promises more work, but has no call, is asked to go
+    /// on. The structural signals (open todos, the `complete` tool, the finish reason) come
+    /// first; this phrase list is the last resort and can be turned off where the friction
+    /// statistics show it does nothing (task 0471).
+    pub phrase_nudge: bool,
 }
 
 impl Default for ModelProfile {
@@ -282,6 +333,7 @@ impl Default for ModelProfile {
             max_result_bytes: None,
             parallel_calls: None,
             stop_at_interrupt: true,
+            phrase_nudge: true,
         }
     }
 }
@@ -753,6 +805,11 @@ where
     let mut last_input = 0_u64;
     let mut compact_from = 0;
     let mut stopped_at: Option<usize> = None;
+    // What the last nudge was for, until the next reply shows whether it led to calls.
+    let mut last_nudge: Option<&'static str> = None;
+    // Whether the model called `complete`, and whether it was asked to (task 0471).
+    let mut completed = false;
+    let mut complete_asked = false;
     while step < options.max_steps {
         let this_round = round;
         round += 1;
@@ -942,10 +999,25 @@ where
             if let Some(nudge) = &options.nudge
                 && worked
                 && nudges < nudge.max
-                && (nudge.promises_more)(reply)
+                && let Some((kind, note)) = nudge_for(
+                    options,
+                    registry,
+                    ctx,
+                    nudge,
+                    reply,
+                    completed || complete_asked,
+                )
             {
                 nudges += 1;
-                host.push_note(&nudge.message);
+                if kind == "complete" {
+                    complete_asked = true;
+                }
+                last_nudge = Some(kind);
+                on_event(TurnEvent::Nudge {
+                    kind,
+                    followed: false,
+                });
+                host.push_note(&note);
                 continue;
             }
             // A message sent while the model wrote its answer is answered in the same turn.
@@ -954,6 +1026,13 @@ where
             }
             return Ok(Finish::Turn(TurnEnd::Answer(reply.to_owned())));
         }
+        if let Some(kind) = last_nudge.take() {
+            on_event(TurnEvent::Nudge {
+                kind,
+                followed: true,
+            });
+        }
+        completed |= calls.iter().any(|call| call.name == "complete");
         // What started early and matches the calls as read from the whole reply.
         let mut ready = early.finish(&records, &calls).await;
         worked = true;

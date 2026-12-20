@@ -405,6 +405,7 @@ impl TrajectoryRecorder {
                 }
             }
             // The attempt that showed these lines is asked again; the new one writes them anew.
+            TurnEvent::Nudge { .. } => {}
             TurnEvent::Retrying { restart, .. } => {
                 if *restart {
                     self.pending.clear();

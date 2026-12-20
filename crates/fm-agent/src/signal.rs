@@ -76,6 +76,17 @@ pub enum TurnSignal {
         /// The tool's name as the model called it.
         tool: String,
     },
+    /// The loop asked the model to go on after a reply without calls (task 0471): `kind` is
+    /// `open_items`, `complete` or `phrase`.
+    Nudged {
+        /// Why.
+        kind: &'static str,
+    },
+    /// The reply after a nudge made calls: the nudge led somewhere.
+    NudgeFollowed {
+        /// The nudge's kind.
+        kind: &'static str,
+    },
     /// The turn ended.
     TurnEnd {
         /// [`TurnEnd::kind`](crate::TurnEnd::kind): `answer`, `step_limit`, ...
@@ -139,7 +150,7 @@ impl TurnSignal {
             | Self::PolicyDenied { tool }
             | Self::PersonDenied { tool }
             | Self::RepeatedCall { tool } => Some(tool),
-            Self::TurnEnd { .. } => None,
+            Self::Nudged { .. } | Self::NudgeFollowed { .. } | Self::TurnEnd { .. } => None,
         }
     }
 
@@ -147,7 +158,11 @@ impl TurnSignal {
     pub fn is_outcome(&self) -> bool {
         !matches!(
             self,
-            Self::Repaired { .. } | Self::RepeatedCall { .. } | Self::TurnEnd { .. }
+            Self::Repaired { .. }
+                | Self::RepeatedCall { .. }
+                | Self::Nudged { .. }
+                | Self::NudgeFollowed { .. }
+                | Self::TurnEnd { .. }
         )
     }
 

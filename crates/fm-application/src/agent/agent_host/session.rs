@@ -12,11 +12,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use fm_agent::{
-    CheckpointLog, CommandRunner, ExecPack, FileChanges, FileChangesPack, FilesPack, ModelProfile,
-    NoteProposal, NotesAccess, NotesPack, PackPolicy, PlanBoard, PlanPack, Policy, SkillIndex,
-    SkillsPack, SourceRegistry, SourcesPack, SubAgentsPack, ToolCalling, ToolContext, ToolPack,
-    ToolRegistry, ToolSpec, TurnEnd, TurnEvent, TurnHost, TurnOptions, WebAccess, WebPack,
-    compose_system_prompt, redact_secrets, run_turn,
+    CheckpointLog, CommandRunner, CompletePack, ExecPack, FileChanges, FileChangesPack, FilesPack,
+    ModelProfile, NoteProposal, NotesAccess, NotesPack, PackPolicy, PlanBoard, PlanPack, Policy,
+    SkillIndex, SkillsPack, SourceRegistry, SourcesPack, SubAgentsPack, ToolCalling, ToolContext,
+    ToolPack, ToolRegistry, ToolSpec, TurnEnd, TurnEvent, TurnHost, TurnOptions, WebAccess,
+    WebPack, compose_system_prompt, redact_secrets, run_turn,
 };
 use fm_vfs::ProviderRegistry;
 use tokio_util::sync::CancellationToken;
@@ -163,6 +163,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             &ExecPack,
             &SubAgentsPack,
             &PlanPack,
+            &CompletePack,
         ];
         packs.extend_from_slice(extra);
         packs.push(&sources);
@@ -172,6 +173,8 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             exec: setup.allow_commands,
             sub_agents: true,
             plan_mode: setup.plan_mode,
+            // Off until the friction statistics (nudges and what followed) show it helps.
+            complete_tool: false,
         };
         let (registry, installed) = ToolRegistry::from_packs(&packs, &policy);
         let files = FolderTools::open(tooling.providers, setup.folder);
@@ -390,6 +393,11 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
                         calls.push(crate::agent::lessons::recovery_input(report));
                     }
                 }
+                TurnEvent::Nudge { kind, followed } => signals.push(if *followed {
+                    fm_agent::TurnSignal::NudgeFollowed { kind }
+                } else {
+                    fm_agent::TurnSignal::Nudged { kind }
+                }),
                 // Only a count the provider reported says how full the window is.
                 TurnEvent::Usage(report) if !report.estimated => {
                     prompt_tokens.store(report.call.input, std::sync::atomic::Ordering::Relaxed)

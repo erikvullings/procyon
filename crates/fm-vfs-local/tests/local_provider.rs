@@ -2,7 +2,7 @@
 
 use std::fs;
 
-use fm_domain::{EntryKind, FOLDER_LINK_ICON_KEY, Location, ProviderId};
+use fm_domain::{EntryKind, Location, ProviderId};
 use fm_vfs::{
     CopyCommitOptions, EntryRef, FileSystemProvider, ListOptions, ProviderCapabilities,
     ProviderChange, ProviderRegistry, RemoveOptions, TransferEndpoint, VfsError, WriteOptions,
@@ -753,7 +753,10 @@ async fn only_a_link_to_a_folder_is_marked_as_a_folder_link() {
 
     assert_eq!(
         icon_key("to-folder"),
-        (EntryKind::Symlink, Some(FOLDER_LINK_ICON_KEY.to_owned()))
+        (
+            EntryKind::Symlink,
+            Some(fm_domain::FOLDER_LINK_ICON_KEY.to_owned())
+        )
     );
     assert_eq!(icon_key("to-file"), (EntryKind::Symlink, None));
     assert_eq!(icon_key("dangling"), (EntryKind::Symlink, None));

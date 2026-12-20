@@ -350,6 +350,7 @@ async fn run_session<G: ChatGenerator>(
                 TurnEvent::Line(_)
                 | TurnEvent::Retrying { .. }
                 | TurnEvent::Compacted { .. }
+                | TurnEvent::Nudge { .. }
                 | TurnEvent::Progress(_)
                 | TurnEvent::Steered(_)
                 | TurnEvent::Call(_) => {}

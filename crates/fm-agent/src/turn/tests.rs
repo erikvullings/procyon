@@ -370,6 +370,7 @@ async fn turn_with(host: &mut ScriptedModel, harness: &Harness, options: &TurnOp
             | TurnEvent::Call(_)
             | TurnEvent::Retrying { .. }
             | TurnEvent::Compacted { .. }
+            | TurnEvent::Nudge { .. }
             | TurnEvent::LoopStopped(_) => None,
         })
         .collect();
@@ -2313,4 +2314,146 @@ async fn hooks_keep_every_call_until_the_reply_is_complete() {
     turn_with(&mut host, &harness, &options).await;
     let stamps = stamps.lock().unwrap().clone();
     assert!(stamps[0].1 >= host.stream_ended[0]);
+}
+
+async fn turn_with_board(
+    host: &mut ScriptedModel,
+    registry: &ToolRegistry<Approval>,
+    board: &crate::PlanBoard,
+    options: &TurnOptions,
+) -> Run {
+    let skills = SkillCatalogue::default();
+    let ctx = ToolContext {
+        plan: Some(board),
+        ..ToolContext::new(&skills)
+    };
+    let mut events = Vec::new();
+    let end = run_turn(host, registry, &ctx, options, &mut |event| {
+        events.push(event)
+    })
+    .await;
+    Run {
+        end,
+        steps: Vec::new(),
+        events,
+    }
+}
+
+fn nudge_events(run: &Run) -> Vec<(&'static str, bool)> {
+    run.events
+        .iter()
+        .filter_map(|event| match event {
+            TurnEvent::Nudge { kind, followed } => Some((*kind, *followed)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn registry_with(extra: impl FnOnce(&mut ToolRegistry<Approval>)) -> ToolRegistry<Approval> {
+    let mut registry = harness().registry;
+    registry.register(Typed(crate::plan::Todo));
+    extra(&mut registry);
+    registry
+}
+
+#[tokio::test]
+async fn open_todos_after_tool_work_are_named_in_a_nudge_whatever_the_wording() {
+    let board = crate::PlanBoard::new();
+    board.set_todos(vec![
+        crate::TodoItem {
+            content: "Write the report".into(),
+            status: crate::TodoStatus::InProgress,
+        },
+        crate::TodoItem {
+            content: "Check the figures".into(),
+            status: crate::TodoStatus::Pending,
+        },
+    ]);
+    // No phrase of the promise list: only the board says the work is not done.
+    let mut host = ScriptedModel::new(&[
+        r#"TOOL {"tool":"shout","word":"a"}"#,
+        "Here is what I found.",
+        r#"TOOL {"tool":"todo","todos":[{"content":"Write the report","status":"completed"}]}"#,
+        "Done.",
+    ]);
+    let registry = registry_with(|_| {});
+    let run = turn_with_board(&mut host, &registry, &board, &TurnOptions::default()).await;
+    assert_eq!(run.end, Ok(TurnEnd::Answer("Done.".into())));
+    let notes = host.notes();
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(
+        notes[0].starts_with("Open items: Write the report; Check the figures."),
+        "{}",
+        notes[0]
+    );
+    // The nudge led to a call.
+    assert_eq!(
+        nudge_events(&run),
+        [("open_items", false), ("open_items", true)]
+    );
+}
+
+#[tokio::test]
+async fn open_todos_do_not_nudge_a_turn_that_ran_no_tool() {
+    let board = crate::PlanBoard::new();
+    board.set_todos(vec![crate::TodoItem {
+        content: "Write".into(),
+        status: crate::TodoStatus::Pending,
+    }]);
+    let mut host = ScriptedModel::new(&["Just an answer."]);
+    let run = turn_with_board(
+        &mut host,
+        &registry_with(|_| {}),
+        &board,
+        &TurnOptions::default(),
+    )
+    .await;
+    assert_eq!(run.end, Ok(TurnEnd::Answer("Just an answer.".into())));
+    assert!(nudge_events(&run).is_empty());
+}
+
+#[tokio::test]
+async fn the_phrase_list_is_a_last_resort_a_profile_can_turn_off() {
+    let replies = [r#"TOOL {"tool":"shout","word":"a"}"#, "I will continue."];
+    let mut host = ScriptedModel::new(&replies);
+    let run = turn(&mut host).await;
+    assert_eq!(nudge_events(&run), [("phrase", false)]);
+
+    let mut host = ScriptedModel::new(&replies);
+    let options = TurnOptions {
+        profile: ModelProfile {
+            phrase_nudge: false,
+            ..ModelProfile::default()
+        },
+        ..TurnOptions::default()
+    };
+    let run = turn_with(&mut host, &harness(), &options).await;
+    assert_eq!(run.end, Ok(TurnEnd::Answer("I will continue.".into())));
+    assert!(nudge_events(&run).is_empty());
+}
+
+#[tokio::test]
+async fn with_the_complete_tool_a_reply_without_it_is_asked_once() {
+    let registry = registry_with(|registry| {
+        registry.register(Typed(crate::plan::Complete));
+    });
+    let board = crate::PlanBoard::new();
+    let mut host = ScriptedModel::new(&[
+        r#"TOOL {"tool":"shout","word":"a"}"#,
+        "Here you go.",
+        "Here you go, really.",
+    ]);
+    let run = turn_with_board(&mut host, &registry, &board, &TurnOptions::default()).await;
+    assert_eq!(run.end, Ok(TurnEnd::Answer("Here you go, really.".into())));
+    assert_eq!(nudge_events(&run), [("complete", false)]);
+
+    // Having called it, the model is not asked.
+    let mut host = ScriptedModel::new(&[
+        r#"TOOL {"tool":"shout","word":"a"}"#,
+        r#"TOOL {"tool":"complete","summary":"shouted a"}"#,
+        "Finished.",
+    ]);
+    let run = turn_with_board(&mut host, &registry, &board, &TurnOptions::default()).await;
+    assert_eq!(run.end, Ok(TurnEnd::Answer("Finished.".into())));
+    assert!(nudge_events(&run).is_empty());
 }

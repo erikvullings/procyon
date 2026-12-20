@@ -105,6 +105,15 @@ impl PlanBoard {
         render(&self.lock().todos)
     }
 
+    /// The items still to do: pending or in progress, in list order (task 0471).
+    pub fn open_items(&self) -> Vec<String> {
+        self.todos()
+            .into_iter()
+            .filter(|item| item.status != TodoStatus::Completed)
+            .map(|item| item.content)
+            .collect()
+    }
+
     /// The approved plan and the todo list, for the system prompt; empty when there are neither.
     pub fn prompt_section(&self) -> String {
         let inner = self.lock();
@@ -197,6 +206,49 @@ impl<I: Send + 'static> TypedTool<I> for Todo {
         ToolOutcome::output(
             format!("{STEP}: {done} of {total} done\n{}", board.render_todos()),
             format!("Todo list updated: {done} of {total} done."),
+        )
+    }
+}
+
+/// Arguments of `complete`.
+#[derive(Debug, Deserialize, JsonSchema)]
+pub(crate) struct CompleteArgs {
+    /// A short summary of what was done.
+    summary: String,
+}
+
+/// Lets the model say a multi-step task is done (task 0471). A reply without calls after tool
+/// work then needs no nudge; without this call it gets one.
+pub(crate) struct Complete;
+
+#[async_trait]
+impl<I: Send + 'static> TypedTool<I> for Complete {
+    type Args = CompleteArgs;
+
+    fn name(&self) -> &'static str {
+        "complete"
+    }
+
+    fn description(&self) -> &'static str {
+        "Call this when the whole task is done, with a short summary of the result, and then give \
+         the final answer. Do not call it while steps are left."
+    }
+
+    fn effect(&self) -> ToolEffect {
+        ToolEffect::Exclusive
+    }
+
+    fn class(&self) -> ToolClass {
+        ToolClass::Read
+    }
+
+    async fn run_typed(&self, _ctx: &ToolContext<'_>, args: CompleteArgs) -> ToolOutcome<I> {
+        ToolOutcome::output(
+            "Task complete",
+            format!(
+                "Recorded: {}. Now give the final answer.",
+                args.summary.trim()
+            ),
         )
     }
 }

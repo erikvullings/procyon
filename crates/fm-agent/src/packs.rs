@@ -32,6 +32,8 @@ pub struct PackPolicy {
     pub sub_agents: bool,
     /// Plan mode is on: the model ends it with `exit_plan_mode`.
     pub plan_mode: bool,
+    /// The model says a multi-step task is done by calling `complete` (task 0471).
+    pub complete_tool: bool,
 }
 
 /// A group of tools installed together.
@@ -167,6 +169,20 @@ impl<I: Send + 'static> ToolPack<I> for PlanPack {
     }
 }
 
+/// `complete`, only when [`PackPolicy::complete_tool`]: with it, the loop asks a model that
+/// stops after tool work without calling it to say whether it is done (task 0471).
+#[derive(Debug, Clone, Copy, Default)]
+pub struct CompletePack;
+
+impl<I: Send + 'static> ToolPack<I> for CompletePack {
+    fn install(&self, registry: &mut ToolRegistry<I>, policy: &PackPolicy) -> Installed {
+        if policy.complete_tool {
+            registry.register(Typed(crate::plan::Complete));
+        }
+        Installed::default()
+    }
+}
+
 /// `task`, only when [`PackPolicy::sub_agents`].
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SubAgentsPack;
@@ -225,6 +241,7 @@ mod tests {
             exec: true,
             sub_agents: true,
             plan_mode: true,
+            complete_tool: true,
         };
         let (on, _) = ToolRegistry::from_packs(&packs, &all);
         assert!(names(&on).contains(&"web_fetch".to_owned()));

@@ -158,6 +158,16 @@ impl Store {
                 TurnSignal::TurnEnd { kind } => {
                     *counts.turn_ends.entry((*kind).to_owned()).or_default() += 1;
                 }
+                // Counted with the turn ends, which the report lists by name (task 0471).
+                TurnSignal::Nudged { kind } => {
+                    *counts.turn_ends.entry(format!("nudge:{kind}")).or_default() += 1;
+                }
+                TurnSignal::NudgeFollowed { kind } => {
+                    *counts
+                        .turn_ends
+                        .entry(format!("nudge_followed:{kind}"))
+                        .or_default() += 1;
+                }
                 other => {
                     let Some(tool) = other.tool() else { continue };
                     let name = tool_name(tool);
@@ -195,7 +205,9 @@ fn count(tool: &mut ToolCounts, signal: &TurnSignal) {
         TurnSignal::PolicyDenied { .. } => tool.policy_denied += 1,
         TurnSignal::PersonDenied { .. } => tool.person_denied += 1,
         TurnSignal::RepeatedCall { .. } => tool.repeated += 1,
-        TurnSignal::TurnEnd { .. } => {}
+        TurnSignal::Nudged { .. }
+        | TurnSignal::NudgeFollowed { .. }
+        | TurnSignal::TurnEnd { .. } => {}
     }
 }
 
