@@ -3,7 +3,7 @@
 //! Locks: `MoveExecutor` owns `fallback` (whether copy-then-delete ran) and the
 //! `source_fingerprint`/`destination_fingerprint` undo evidence; the inner copy keeps its own.
 
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -13,7 +13,7 @@ use fm_operations::{
     OperationExecutor, OperationPlan, OperationProgressReporter, OperationUndo, PauseToken,
     PlanItem, UndoAction, UndoPlan,
 };
-use fm_vfs::{EntryRef, FileSystemProvider, RemoveOptions};
+use fm_vfs::{EntryRef, FileSystemProvider, ProviderCapabilities, RemoveOptions};
 use tokio_util::sync::CancellationToken;
 
 use super::conflicts::{conflict_error, effective_resolution};
@@ -45,6 +45,12 @@ pub(super) struct MoveExecutor {
     pub(super) transfer: TransferPlan,
     pub(super) source_fingerprint: Mutex<Option<EntryFingerprint>>,
     pub(super) destination_fingerprint: Mutex<Option<EntryFingerprint>>,
+    /// Fallback mode: source directories whose copy was published, in plan order. Removed
+    /// bottom-up at `finish`, and only when empty (task 0491).
+    pub(super) published_directories: Mutex<Vec<EntryRef>>,
+    /// Fallback mode: some source item was kept because it was not published (skipped, failed
+    /// verification) or could not be removed; the move is then not undoable as a whole.
+    pub(super) left_behind: AtomicBool,
 }
 
 impl MoveExecutor {
@@ -89,6 +95,52 @@ impl MoveExecutor {
             .source_provider
             .rename(source, destination, cancellation.clone())
             .await?)
+    }
+
+    /// Removes one source item after its copy was published (task 0491). Files and links go at
+    /// once; directories wait until `finish`, when their children have been handled. A provider
+    /// that can only trash (OneDrive) trashes instead of deleting.
+    async fn remove_published_source(
+        &self,
+        item: &PlanItem,
+        cancellation: &CancellationToken,
+    ) -> Result<(), ExecutionError> {
+        let is_directory = self
+            .copy
+            .planned
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&item.entry.location.uri)
+            .is_some_and(|planned| planned.kind == EntryKind::Directory);
+        if is_directory {
+            self.published_directories
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .push(item.entry.clone());
+            return Ok(());
+        }
+        self.remove_source_entry(&item.entry, cancellation).await
+    }
+
+    async fn remove_source_entry(
+        &self,
+        entry: &EntryRef,
+        cancellation: &CancellationToken,
+    ) -> Result<(), ExecutionError> {
+        let capabilities = self.source_provider.capabilities_for(&entry.location)?;
+        let use_trash = !capabilities.contains(ProviderCapabilities::DELETE)
+            && capabilities.contains(ProviderCapabilities::TRASH);
+        self.source_provider
+            .remove(
+                entry,
+                RemoveOptions {
+                    recursive: false,
+                    use_trash,
+                },
+                cancellation.clone(),
+            )
+            .await?;
+        Ok(())
     }
 
     async fn verify_filing(&self, cancellation: &CancellationToken) -> Result<(), ExecutionError> {
@@ -216,10 +268,24 @@ impl OperationExecutor for MoveExecutor {
     ) -> Result<ExecutionOutcome, ExecutionError> {
         self.verify_filing(cancellation).await?;
         if *self.fallback.lock().unwrap_or_else(|e| e.into_inner()) {
-            return self
+            let outcome = self
                 .copy
                 .execute(operation, item, resolution, progress, pause, cancellation)
                 .await;
+            return match outcome {
+                Ok(
+                    outcome @ (ExecutionOutcome::Completed
+                    | ExecutionOutcome::CompletedWithWarnings(_)),
+                ) => {
+                    self.remove_published_source(item, cancellation).await?;
+                    Ok(outcome)
+                }
+                other => {
+                    // Skipped, failed or unverified: nothing was published, so the source stays.
+                    self.left_behind.store(true, Ordering::Release);
+                    other
+                }
+            };
         }
         let name = item
             .entry
@@ -322,38 +388,26 @@ impl OperationExecutor for MoveExecutor {
         if cancellation.is_cancelled() {
             return Ok(());
         }
-        let source = EntryRef {
-            id: EntryId::new(),
-            location: self.source.clone(),
-        };
-        let Some(destination) = self
-            .copy
-            .completed_root_destination
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()
-        else {
-            return Ok(());
-        };
-        self.destination_provider
-            .inspect(
-                &EntryRef {
-                    id: EntryId::new(),
-                    location: destination,
-                },
-                cancellation.clone(),
-            )
-            .await?;
-        self.source_provider
-            .remove(
-                &source,
-                RemoveOptions {
-                    recursive: true,
-                    use_trash: false,
-                },
-                cancellation.clone(),
-            )
-            .await?;
+        // Task 0491: files were removed one by one as they were published. What is left is the
+        // directories, removed bottom-up and only while empty, so anything not published stays.
+        let directories = std::mem::take(
+            &mut *self
+                .published_directories
+                .lock()
+                .unwrap_or_else(|e| e.into_inner()),
+        );
+        for directory in directories.iter().rev() {
+            if cancellation.is_cancelled() {
+                return Ok(());
+            }
+            if self
+                .remove_source_entry(directory, cancellation)
+                .await
+                .is_err()
+            {
+                self.left_behind.store(true, Ordering::Release);
+            }
+        }
         Ok(())
     }
 
@@ -396,6 +450,12 @@ impl OperationExecutor for MoveExecutor {
                     "The move destination was not completed, so there is nothing safe to undo.",
                 ),
             });
+        }
+        if self.left_behind.load(Ordering::Acquire) {
+            return Ok(OperationUndo::unavailable(
+                fm_operations::codes::undo::NOTHING_TO_UNDO,
+                "Some items stayed at the source, so the move cannot be undone as a whole.",
+            ));
         }
         let copy_evidence = self.copy.undo_evidence(operation, cancellation).await?;
         let Some(copy_plan) = copy_evidence.plan else {

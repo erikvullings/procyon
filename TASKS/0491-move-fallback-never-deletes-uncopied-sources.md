@@ -1,6 +1,6 @@
 # 0491 A move that falls back to copy-then-delete never deletes what it did not copy
 
-Status: open
+Status: done
 Priority: high
 Subsystem: backend, operations
 Depends on: none
@@ -87,3 +87,14 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   first acceptance item proves or disproves it before any change.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: implemented. Reproduced only for a child skipped at its own conflict inside a
+  merged (Overwrite) root directory; skip-at-root, unreadable child (move uses
+  `continue_on_error: false`, so the job fails before `finish`) and a failed conflict never lost
+  data. Verification mismatch is also covered by the new per-item removal (only `Completed`
+  items lose their source). `MoveExecutor` now removes each file/link source right after its copy
+  is published, collects published directories and removes them bottom-up at `finish`,
+  non-recursively, so anything unpublished stays. Trash-only providers (no `DELETE`) trash
+  instead. Undo is `unavailable` when anything stayed at the source. Not done: per-item journal
+  records for source removal (ordering "publish, then remove" already means a crash never deletes
+  an unpublished source, at worst leaves a published duplicate) and a summary line for the
+  OneDrive trash case; skipped items are not listed as warnings. Needs human review before release.

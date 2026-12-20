@@ -458,6 +458,8 @@ impl OperationPlanner {
                         transfer,
                         source_fingerprint: Mutex::new(None),
                         destination_fingerprint: Mutex::new(None),
+                        published_directories: Mutex::new(Vec::new()),
+                        left_behind: AtomicBool::new(false),
                     });
                 }
                 Arc::new(MoveGroupExecutor {
