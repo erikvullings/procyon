@@ -848,3 +848,14 @@ From the 2026-12-20 review. Numbers 0521–0526.
 - [ ] 0524 Batch rename: chains, swaps, case-only renames, all or nothing *(operations, medium)*
 - [ ] 0525 Settings export, import, backups and portable mode *(settings, low)*
 - [ ] 0526 Git actions on files: diff, stage, discard, commit, history *(git, low — needs 0513)*
+
+## 2026-12 Review: browser host transfers, drag and drop, i18n, accessibility, notes, maps
+
+From the 2026-12-20 review. Numbers 0527–0532. Workspace restore is covered by the open 0157.
+
+- [ ] 0527 Browser host: upload from and download to the person's computer *(frontend, server, high — server mode has no upload or download today)*
+- [ ] 0528 Drag and drop: spring-loaded folders, auto-scroll, more targets, text and links *(frontend, desktop, low — needs 0062)*
+- [ ] 0529 Sort names and format numbers and dates in the person's language *(frontend, i18n, medium — collator fixed to `en`)*
+- [ ] 0530 Accessibility: operation announcements, visual views, screen-reader pass *(frontend, accessibility, medium — needs 0066)*
+- [ ] 0531 Notes: backlinks, daily note, quick capture, pasted images *(notes, low — needs 0512)*
+- [ ] 0532 Maps: GeoPackage, Shapefile, FlatGeobuf, and place search *(geo, low)*
