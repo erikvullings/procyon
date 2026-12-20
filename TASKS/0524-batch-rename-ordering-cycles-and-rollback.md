@@ -1,6 +1,6 @@
 # 0524 Batch rename: chains, swaps, case-only renames, all or nothing
 
-Status: open
+Status: in-progress
 Priority: medium
 Subsystem: backend, operations
 Depends on: none
@@ -64,3 +64,19 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
 - 2026-12-20 claude: drafted from the multi-rename review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: **backend done (ordering, validation, rollback); dialog, undo and the partial option open.** Status in-progress.
+  - `rename_plan.rs` (pure): `plan_batch` validates (duplicate targets, empty/too long/forbidden
+    characters, Windows reserved names and trailing dot/space on Windows local) and orders the steps:
+    chains tail first, cycles through one temporary name, case-only renames always through one.
+    Unchanged names are skipped. 8 unit tests incl. a replay that proves no step meets an occupied name.
+  - `RenameGroupExecutor` plans one item per step, refuses a target that exists outside the batch,
+    names temporaries `.procyon-rename-<uuid>` beside the source, and is all or nothing: a failing
+    step rolls back the completed ones newest first and later steps refuse to run.
+  - Integration tests (`rename_operation.rs`): chain, swap, three-cycle with no temp left behind,
+    case-only, duplicate targets, rollback after a failure in the middle.
+  - **Not done:** the dialog validate endpoint and showing problems before "Rename" is enabled (the
+    operation fails with a readable message instead); the "allow partial" option (all or nothing is
+    now unconditional; needs a DTO field); **undo** of a batch with a chain or cycle: undo verifies
+    every original is free up front, which a chain breaks, so it refuses (safely, nothing moves);
+    undo as one step is the same operation as before; Windows/SMB name rules only apply to local
+    paths on Windows.

@@ -224,3 +224,153 @@ async fn batch_rename_collision_fails_without_overwriting_other_entries() {
         b"existing"
     );
 }
+
+fn path_location(root: &tempfile::TempDir, name: &str) -> Location {
+    Location::from_native_path(&root.path().join(name)).expect("native path")
+}
+
+/// Task 0524: renumbering `1 -> 2 -> 3` only works tail first.
+#[tokio::test]
+async fn a_renumber_chain_renames_every_file() {
+    let root = tempfile::tempdir().expect("temporary root");
+    for name in ["01.jpg", "02.jpg", "03.jpg"] {
+        fs::write(root.path().join(name), name).unwrap();
+    }
+    let service = service(&root);
+    let state = rename_batch(
+        &service,
+        vec![
+            path_location(&root, "01.jpg"),
+            path_location(&root, "02.jpg"),
+            path_location(&root, "03.jpg"),
+        ],
+        vec![
+            path_location(&root, "02.jpg"),
+            path_location(&root, "03.jpg"),
+            path_location(&root, "04.jpg"),
+        ],
+    )
+    .await;
+    assert_eq!(state, OperationStateDto::Completed);
+    assert!(!root.path().join("01.jpg").exists());
+    for (name, content) in [
+        ("02.jpg", "01.jpg"),
+        ("03.jpg", "02.jpg"),
+        ("04.jpg", "03.jpg"),
+    ] {
+        assert_eq!(fs::read_to_string(root.path().join(name)).unwrap(), content);
+    }
+}
+
+/// Task 0524: a swap and a three-cycle go through a temporary name and leave none behind.
+#[tokio::test]
+async fn swaps_and_cycles_rename_through_a_temporary_name() {
+    let root = tempfile::tempdir().expect("temporary root");
+    for name in ["a", "b", "c"] {
+        fs::write(root.path().join(name), name).unwrap();
+    }
+    let service = service(&root);
+    let swap = rename_batch(
+        &service,
+        vec![path_location(&root, "a"), path_location(&root, "b")],
+        vec![path_location(&root, "b"), path_location(&root, "a")],
+    )
+    .await;
+    assert_eq!(swap, OperationStateDto::Completed);
+    assert_eq!(fs::read_to_string(root.path().join("a")).unwrap(), "b");
+    assert_eq!(fs::read_to_string(root.path().join("b")).unwrap(), "a");
+
+    let cycle = rename_batch(
+        &service,
+        vec![
+            path_location(&root, "a"),
+            path_location(&root, "b"),
+            path_location(&root, "c"),
+        ],
+        vec![
+            path_location(&root, "b"),
+            path_location(&root, "c"),
+            path_location(&root, "a"),
+        ],
+    )
+    .await;
+    assert_eq!(cycle, OperationStateDto::Completed);
+    // a held "b", b held "a", c held "c"; each moved one name along.
+    assert_eq!(fs::read_to_string(root.path().join("b")).unwrap(), "b");
+    assert_eq!(fs::read_to_string(root.path().join("c")).unwrap(), "a");
+    assert_eq!(fs::read_to_string(root.path().join("a")).unwrap(), "c");
+    let names: Vec<_> = fs::read_dir(root.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.starts_with(".procyon-rename-"))
+        .collect();
+    assert!(names.is_empty(), "left behind: {names:?}");
+}
+
+/// Task 0524: a case-only rename works whether or not the volume is case-sensitive.
+#[tokio::test]
+async fn a_case_only_rename_changes_the_case() {
+    let root = tempfile::tempdir().expect("temporary root");
+    fs::write(root.path().join("IMG.JPG"), b"x").unwrap();
+    let service = service(&root);
+    let state = rename_batch(
+        &service,
+        vec![path_location(&root, "IMG.JPG")],
+        vec![path_location(&root, "img.jpg")],
+    )
+    .await;
+    assert_eq!(state, OperationStateDto::Completed);
+    let names: Vec<_> = fs::read_dir(root.path())
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| !name.starts_with("workspaces") && !name.starts_with("settings"))
+        .collect();
+    assert_eq!(names, ["img.jpg"]);
+}
+
+/// Task 0524: two renames to one name are refused before anything is renamed.
+#[tokio::test]
+async fn duplicate_targets_are_refused_before_anything_runs() {
+    let root = tempfile::tempdir().expect("temporary root");
+    fs::write(root.path().join("a"), b"a").unwrap();
+    fs::write(root.path().join("b"), b"b").unwrap();
+    let service = service(&root);
+    let state = rename_batch(
+        &service,
+        vec![path_location(&root, "a"), path_location(&root, "b")],
+        vec![path_location(&root, "z"), path_location(&root, "z")],
+    )
+    .await;
+    assert_eq!(state, OperationStateDto::Failed);
+    assert!(root.path().join("a").exists() && root.path().join("b").exists());
+}
+
+/// Task 0524: when a rename in the middle fails, the completed ones are rolled back.
+#[tokio::test]
+async fn a_failure_in_the_middle_rolls_the_batch_back() {
+    let root = tempfile::tempdir().expect("temporary root");
+    for name in ["a", "b", "c"] {
+        fs::write(root.path().join(name), name).unwrap();
+    }
+    let service = service(&root);
+    let state = rename_batch(
+        &service,
+        vec![
+            path_location(&root, "a"),
+            path_location(&root, "b"),
+            path_location(&root, "c"),
+        ],
+        vec![
+            path_location(&root, "a2"),
+            // The folder does not exist, so this rename fails after the first succeeded.
+            path_location(&root, "missing/b2"),
+            path_location(&root, "c2"),
+        ],
+    )
+    .await;
+    assert_eq!(state, OperationStateDto::Failed);
+    for name in ["a", "b", "c"] {
+        assert_eq!(fs::read_to_string(root.path().join(name)).unwrap(), name);
+    }
+    assert!(!root.path().join("a2").exists() && !root.path().join("c2").exists());
+}

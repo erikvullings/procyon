@@ -44,6 +44,7 @@ mod fingerprint;
 mod group;
 mod moves;
 mod plan;
+mod rename_plan;
 mod stream_pipeline;
 mod transfer_plan;
 mod undo;

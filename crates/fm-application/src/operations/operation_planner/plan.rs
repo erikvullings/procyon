@@ -333,7 +333,7 @@ impl OperationPlanner {
                         destination_fingerprint: Mutex::new(None),
                     });
                 }
-                Arc::new(RenameGroupExecutor { renames })
+                Arc::new(RenameGroupExecutor::new(renames))
             }
             OperationKindDto::Copy => {
                 if request.sources.is_empty() {

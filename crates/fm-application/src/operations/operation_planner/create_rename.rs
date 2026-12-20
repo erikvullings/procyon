@@ -3,6 +3,7 @@
 //! Locks: `RenameExecutor` owns `source_fingerprint`/`destination_fingerprint`, written after the
 //! rename and read when building undo evidence.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -18,6 +19,9 @@ use tokio_util::sync::CancellationToken;
 
 use super::errors::copy_stream_error;
 use super::fingerprint::fingerprint;
+use super::rename_plan::{
+    NameRules, RenameProblem, RenameRequest, RenameStep, StepKind, plan_batch,
+};
 
 pub(super) struct CreateDirectoryExecutor {
     pub(super) organizer: bool,
@@ -45,8 +49,141 @@ pub(super) struct RenameExecutor {
 
 /// Batch rename (task 0072 multi-rename): one [`RenameExecutor`] per source/destination pair,
 /// executed as a single cancellable operation. Never falls back to copy+delete.
+///
+/// Task 0524: the batch is validated and ordered before anything runs (chains tail first, cycles
+/// and case-only renames through a temporary name), and it is all or nothing: when a step fails the
+/// completed ones are undone in reverse order.
 pub(super) struct RenameGroupExecutor {
     pub(super) renames: Vec<RenameExecutor>,
+    pub(super) run: Mutex<GroupRun>,
+}
+
+impl RenameGroupExecutor {
+    pub(super) fn new(renames: Vec<RenameExecutor>) -> Self {
+        Self {
+            renames,
+            run: Mutex::new(GroupRun::default()),
+        }
+    }
+}
+
+/// What a batch has done so far; reset by every `plan`.
+#[derive(Default)]
+pub(super) struct GroupRun {
+    /// The step behind each plan item.
+    steps: HashMap<EntryId, RenameStep>,
+    /// Temporary names in use, by rename index.
+    temporaries: HashMap<usize, Location>,
+    /// Completed provider renames as `(index, from, to)`, for rolling back.
+    completed: Vec<(usize, Location, Location)>,
+    /// A step failed and the completed ones were rolled back: later steps do not run.
+    rolled_back: bool,
+}
+
+impl RenameGroupExecutor {
+    fn name_rules(&self) -> NameRules {
+        NameRules {
+            windows: cfg!(windows)
+                && self
+                    .renames
+                    .first()
+                    .is_some_and(|rename| rename.source.provider_id.as_str() == "local"),
+        }
+    }
+
+    /// Checks the batch against the names that exist outside it and orders it.
+    async fn plan_steps(
+        &self,
+        cancellation: &CancellationToken,
+    ) -> Result<Vec<RenameStep>, ExecutionError> {
+        let requests = self
+            .renames
+            .iter()
+            .map(|rename| {
+                Ok(RenameRequest {
+                    source: rename.source.uri.clone(),
+                    target: rename.destination.uri.clone(),
+                    target_name: rename
+                        .destination
+                        .name()
+                        .map_err(|error| ExecutionError::Failed(error.to_string()))?,
+                })
+            })
+            .collect::<Result<Vec<_>, ExecutionError>>()?;
+        let steps = plan_batch(&requests, self.name_rules()).map_err(|problems| {
+            ExecutionError::Failed(describe_problems(&self.renames, &problems))
+        })?;
+        // A target that exists and is not itself being renamed away would be overwritten.
+        let sources: HashSet<&str> = requests.iter().map(|r| r.source.as_str()).collect();
+        for (rename, request) in self.renames.iter().zip(&requests) {
+            let same_name = request.source.to_lowercase() == request.target.to_lowercase();
+            if request.source == request.target
+                || same_name
+                || sources.contains(request.target.as_str())
+            {
+                continue;
+            }
+            let entry = EntryRef {
+                id: EntryId::new(),
+                location: rename.destination.clone(),
+            };
+            match rename.provider.inspect(&entry, cancellation.clone()).await {
+                Err(fm_vfs::VfsError::NotFound { .. }) => {}
+                Ok(_) => {
+                    return Err(ExecutionError::Failed(format!(
+                        "\"{}\" already exists, so the rename would overwrite it",
+                        request.target_name
+                    )));
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
+        Ok(steps)
+    }
+
+    /// Undoes the completed renames, newest first, best effort; later steps then refuse to run.
+    async fn roll_back(&self) {
+        let completed = {
+            let mut run = self.run.lock().unwrap_or_else(|error| error.into_inner());
+            run.rolled_back = true;
+            std::mem::take(&mut run.completed)
+        };
+        for (index, from, to) in completed.into_iter().rev() {
+            let entry = EntryRef {
+                id: EntryId::new(),
+                location: to,
+            };
+            let _ = self.renames[index]
+                .provider
+                .rename(&entry, &from, CancellationToken::new())
+                .await;
+        }
+    }
+}
+
+/// A readable sentence for the problems of a batch.
+fn describe_problems(renames: &[RenameExecutor], problems: &[RenameProblem]) -> String {
+    let name_of = |index: usize| {
+        renames[index]
+            .destination
+            .name()
+            .unwrap_or_else(|_| renames[index].destination.uri.clone())
+    };
+    problems
+        .iter()
+        .map(|problem| match problem {
+            RenameProblem::DuplicateTarget { index, other } => format!(
+                "items {} and {} would both be named \"{}\"",
+                other + 1,
+                index + 1,
+                name_of(*index)
+            ),
+            RenameProblem::InvalidName { index, reason } => {
+                format!("\"{}\" is not a valid name ({reason:?})", name_of(*index))
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
 #[async_trait]
@@ -144,41 +281,105 @@ impl OperationExecutor for RenameGroupExecutor {
                 .unwrap_or_else(|error| error.into_inner()) =
                 Some(fingerprint(&executor.provider, &executor.source, cancellation).await?);
         }
-        Ok(OperationPlan::new(
-            self.renames
-                .iter()
-                .map(|executor| {
-                    PlanItem::new(
-                        EntryRef {
-                            id: EntryId::new(),
-                            location: executor.source.clone(),
-                        },
-                        0,
-                    )
-                })
-                .collect(),
-        ))
+        let steps = self.plan_steps(cancellation).await?;
+        let mut run = GroupRun::default();
+        let mut items = Vec::with_capacity(steps.len());
+        for step in steps {
+            let id = EntryId::new();
+            run.steps.insert(id, step);
+            items.push(PlanItem::new(
+                EntryRef {
+                    id,
+                    location: self.renames[step.index].source.clone(),
+                },
+                0,
+            ));
+        }
+        *self.run.lock().unwrap_or_else(|error| error.into_inner()) = run;
+        Ok(OperationPlan::new(items))
     }
 
     async fn execute(
         &self,
-        operation: &Operation,
+        _operation: &Operation,
         item: &PlanItem,
-        resolution: Option<ConflictResolution>,
-        progress: &dyn OperationProgressReporter,
-        pause: &PauseToken,
+        _resolution: Option<ConflictResolution>,
+        _progress: &dyn OperationProgressReporter,
+        _pause: &PauseToken,
         cancellation: &CancellationToken,
     ) -> Result<ExecutionOutcome, ExecutionError> {
-        for executor in &self.renames {
-            if executor.source == item.entry.location {
-                return executor
-                    .execute(operation, item, resolution, progress, pause, cancellation)
-                    .await;
+        let (step, from, to) = {
+            let run = self.run.lock().unwrap_or_else(|error| error.into_inner());
+            if run.rolled_back {
+                return Err(ExecutionError::Failed(
+                    "an earlier rename failed and the batch was rolled back".into(),
+                ));
+            }
+            let step = *run
+                .steps
+                .get(&item.entry.id)
+                .ok_or_else(|| ExecutionError::Failed("rename plan entry is missing".into()))?;
+            let rename = &self.renames[step.index];
+            let temporary = run.temporaries.get(&step.index).cloned();
+            let (from, to) = match step.kind {
+                StepKind::Direct => (rename.source.clone(), Some(rename.destination.clone())),
+                StepKind::ToTemp => (rename.source.clone(), None),
+                StepKind::FromTemp => (
+                    temporary.ok_or_else(|| {
+                        ExecutionError::Failed("temporary rename name is missing".into())
+                    })?,
+                    Some(rename.destination.clone()),
+                ),
+            };
+            (step, from, to)
+        };
+        let rename = &self.renames[step.index];
+        let to = match to {
+            Some(to) => to,
+            None => {
+                let parent =
+                    rename.source.parent().ok().flatten().ok_or_else(|| {
+                        ExecutionError::Failed("rename source has no folder".into())
+                    })?;
+                parent
+                    .join(&format!(".procyon-rename-{}", EntryId::new()))
+                    .map_err(|error| ExecutionError::Failed(error.to_string()))?
+            }
+        };
+        let source = EntryRef {
+            id: item.entry.id,
+            location: from.clone(),
+        };
+        let renamed = match rename
+            .provider
+            .rename(&source, &to, cancellation.clone())
+            .await
+        {
+            Ok(renamed) => renamed,
+            Err(error) => {
+                self.roll_back().await;
+                return Err(error.into());
+            }
+        };
+        {
+            let mut run = self.run.lock().unwrap_or_else(|error| error.into_inner());
+            run.completed.push((step.index, from, to.clone()));
+            if step.kind == StepKind::ToTemp {
+                run.temporaries.insert(step.index, to);
             }
         }
-        Err(ExecutionError::Failed(
-            "rename plan entry is missing".into(),
-        ))
+        if step.kind != StepKind::ToTemp {
+            // Evidence for undo; a failure here must not undo a rename that happened.
+            if let Ok(fingerprint) =
+                fingerprint(&rename.provider, &renamed.location, cancellation).await
+            {
+                *rename
+                    .destination_fingerprint
+                    .lock()
+                    .unwrap_or_else(|error| error.into_inner()) = Some(fingerprint);
+            }
+        }
+        Ok(ExecutionOutcome::Completed)
     }
 
     async fn cleanup_partial(&self, _operation: &Operation) -> Result<(), ExecutionError> {
@@ -192,6 +393,10 @@ impl OperationExecutor for RenameGroupExecutor {
     ) -> Result<OperationUndo, ExecutionError> {
         let mut actions = Vec::new();
         for executor in &self.renames {
+            // An unchanged name did nothing, so there is nothing to undo for it.
+            if executor.source == executor.destination {
+                continue;
+            }
             let evidence = executor.undo_evidence(operation, cancellation).await?;
             let Some(plan) = evidence.plan else {
                 return Ok(evidence);
