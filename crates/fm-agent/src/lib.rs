@@ -66,6 +66,7 @@
 //! must act (approve a command, review a draft). Interrupts are the registry's type parameter `I`;
 //! the built-in tools that interrupt need `I: From<CommandRequest>` or `I: From<NoteProposal>`.
 
+mod ask;
 mod cassette;
 mod change;
 mod checkpoint;
@@ -110,6 +111,7 @@ mod turn;
 mod usage;
 mod web;
 
+pub use self::ask::{MAX_QUESTION_OPTIONS, Question};
 pub use self::cassette::{
     CASSETTE_VERSION, Cassette, CassetteError, Exchange, Recorder, ReplayError, ReplayHost,
     RequestKey,
@@ -166,9 +168,9 @@ pub use self::notes::{NoteKind, NoteProposal, NoteToolCall, NotesAccess};
 pub use self::outcome::{CallOutcome, CallReport, CallTally};
 pub use self::output::{DEFAULT_OUTPUT_TOOL, OutputHandle, OutputNameTaken, extract_json_object};
 pub use self::packs::{
-    CompletePack, DisclosedSourcesPack, ExecPack, FileChangesPack, FilesPack, NotesPack,
-    PackPolicy, PlanPack, RunCommandPack, SkillsPack, SourcesPack, SubAgentsPack, ToolPack,
-    WebPack,
+    AskPersonPack, CompletePack, DisclosedSourcesPack, ExecPack, FileChangesPack, FilesPack,
+    NotesPack, PackPolicy, PlanPack, RunCommandPack, SkillsPack, SourcesPack, SubAgentsPack,
+    ToolPack, WebPack,
 };
 pub use self::patch::{
     ApplyPatch, FilePatch, Hunk, MAX_PATCH_BYTES, MAX_PATCH_FILES, PatchError, parse_patch,

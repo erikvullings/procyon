@@ -207,6 +207,17 @@ impl<I: From<CommandRequest> + Send + 'static> ToolPack<I> for RunCommandPack {
     }
 }
 
+/// `ask_person`, which stops the turn with a question for the person.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct AskPersonPack;
+
+impl<I: From<crate::Question> + Send + 'static> ToolPack<I> for AskPersonPack {
+    fn install(&self, registry: &mut ToolRegistry<I>, _: &PackPolicy) -> Installed {
+        registry.register(Typed(crate::ask::AskPerson));
+        Installed::default()
+    }
+}
+
 /// The tools of the live [`SourceRegistry`] sources (MCP servers, plugins).
 #[derive(Clone, Copy)]
 pub struct SourcesPack<'a>(pub &'a SourceRegistry);

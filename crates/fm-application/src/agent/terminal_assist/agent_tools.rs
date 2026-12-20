@@ -11,6 +11,14 @@ pub(super) enum TerminalInterrupt {
     Note(NoteProposal),
     /// A command to approve and run in the terminal.
     Command(CommandRequest),
+    /// A question for the person (`ask_person`, task 0472).
+    Question(fm_agent::Question),
+}
+
+impl From<fm_agent::Question> for TerminalInterrupt {
+    fn from(question: fm_agent::Question) -> Self {
+        Self::Question(question)
+    }
 }
 
 impl From<NoteProposal> for TerminalInterrupt {

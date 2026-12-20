@@ -398,7 +398,7 @@ async fn ask_turn(
     let mut session = AgentSession::open(
         generator,
         terminal.agent(),
-        &[&fm_agent::RunCommandPack],
+        &[&fm_agent::RunCommandPack, &fm_agent::AskPersonPack],
         SessionSetup {
             folder,
             question: &skills_question,
@@ -571,6 +571,12 @@ async fn ask_turn(
                 note_proposal: Some(note_proposal_dto(proposal)),
                 ..stopped(String::new(), steps)
             })
+        }
+        TerminalInterrupt::Question(question) => {
+            // The question is the reply; the person's answer is their next message, so the call
+            // is answered now and the answer is not taken for something else.
+            sessions.push_tool(&id, &question.result_text());
+            Ok(stopped(question.as_prose(), steps))
         }
         TerminalInterrupt::Command(command) => {
             // What the command does, for the approval (task 0364).
