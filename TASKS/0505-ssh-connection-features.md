@@ -60,3 +60,22 @@ One PR each: keyboard-interactive, jump hosts, config import, certificates.
 - 2026-12-20 claude: drafted from the SSH review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: **backend in `fm-ssh` done, wiring open.** Status stays in-progress.
+  - `ssh_config.rs`: `parse_ssh_config` (Host/HostName/User/Port/IdentityFile/CertificateFile/
+    ProxyJump/IdentitiesOnly, `Include` through a caller-supplied loader with depth limit, `Host *`
+    defaults, first value wins, `!negation`, `Match` skipped, wildcard-only hosts not listed) and
+    `proxy_jump_hops`. 7 tests.
+  - `SshCredential::KeyboardInteractive(Arc<dyn KeyboardInteractiveResponder>)`: several rounds,
+    echo flag, cancel gives `SshError::Cancelled`, 8-round cap. Fixture asks password then a code.
+  - `SshConnectionParameters.jump: Option<Box<SshJump>>` (own known-hosts key per hop, max 4):
+    the session runs over `direct-tcpip` of the outer one. Fixture acts as a jump host. Tests: one
+    hop, two hops, each hop verifies its own host key, chain limit.
+  - `SshCredential::PrivateKeyWithCertificate`: `authenticate_openssh_cert`. Fixture accepts a
+    certificate for the authorized key without checking the CA, so the test proves the client sends
+    a valid certificate, not that CA trust works. The pinned russh (0.65) supports it.
+  - Connect errors now carry the underlying russh error text.
+  - **Not done:** nothing outside `fm-ssh` uses these yet. Still open: `jump` and certificate/
+    keyboard-interactive in the `fm-connections` configuration and the application resolver
+    (`fm-application/src/remote/ssh.rs`), prompt events and the dialog (frontend, both runtimes),
+    the `~/.ssh/config` import dialog and its re-import-by-alias, naming the hop in host-key
+    errors, the agent's certificates.

@@ -46,6 +46,7 @@ impl SshConnectionResolver for SftpResolver {
             credential: SshCredential::Password("testerpw".to_owned().into()),
             host_key_policy: SshHostKeyPolicy::PromptOnFirstUse,
             keepalive: None,
+            jump: None,
         })
     }
 }

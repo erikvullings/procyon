@@ -22,6 +22,7 @@ mod known_hosts;
 mod manager;
 mod session;
 mod shell;
+mod ssh_config;
 mod types;
 
 pub use error::SshError;
@@ -33,4 +34,9 @@ pub use known_hosts::{
 pub use manager::SshConnectionManager;
 pub use session::SshSession;
 pub use shell::{RemoteShellChannel, RemoteShellEvent, RemoteShellReader, RemoteShellWriter};
-pub use types::{SshConnectTarget, SshConnectionParameters, SshCredential, SshHostKeyPolicy};
+pub use ssh_config::{IncludeLoader, SshConfigHost, SshJumpHop, parse_ssh_config, proxy_jump_hops};
+pub use types::{
+    KeyboardInteractiveChallenge, KeyboardInteractivePrompt, KeyboardInteractiveResponder,
+    MAX_JUMP_DEPTH, SshConnectTarget, SshConnectionParameters, SshCredential, SshHostKeyPolicy,
+    SshJump,
+};

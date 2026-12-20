@@ -69,6 +69,15 @@ use crate::resolver::SshConnectionResolver;
 
 const SFTP_PROVIDER: &str = "sftp";
 
+/// Which SFTP channel of a connection a call uses.
+#[derive(Clone, Copy)]
+enum Lane {
+    /// Listings, metadata, renames: the channel that is never busy with file data.
+    Metadata,
+    /// Opening files for reading or writing.
+    Transfer,
+}
+
 /// SFTP-over-SSH `FileSystemProvider` (spec §6.2's `SftpProvider`).
 pub struct SftpFileSystemProvider {
     connections: Arc<SshConnectionManager>,
@@ -94,13 +103,18 @@ impl SftpFileSystemProvider {
         &self,
         connection_id: &str,
         params: &SshConnectionParameters,
+        lane: Lane,
     ) -> Result<Arc<SftpSession>, VfsError> {
         let session = self
             .connections
             .session(connection_id, params)
             .await
             .map_err(map_ssh_error)?;
-        session.sftp().await.map_err(map_ssh_error)
+        match lane {
+            Lane::Metadata => session.sftp().await,
+            Lane::Transfer => session.sftp_transfer().await,
+        }
+        .map_err(map_ssh_error)
     }
 
     /// Opens `remote_path` for reading on its own SFTP channel with many requests in flight
@@ -124,13 +138,39 @@ impl SftpFileSystemProvider {
             .await
             .ok()?
             .handle;
-        Some(PipelinedReader::new(
-            raw,
-            handle,
-            start,
-            pipelined_read::block_size(max_read),
-            pipelined_read::DEFAULT_DEPTH,
-        ))
+        let connections = self.connections.clone();
+        let connection_id = connection_id.to_owned();
+        let remote_path = remote_path.to_owned();
+        // After a dropped link: forget the dead session, wait a moment, dial again, reopen the
+        // file (the same backoff the other calls use).
+        let reopen: pipelined_read::Reopen = Arc::new(move |_offset| {
+            let connections = connections.clone();
+            let params = params.clone();
+            let connection_id = connection_id.clone();
+            let remote_path = remote_path.clone();
+            Box::pin(async move {
+                connections.invalidate(&connection_id).await;
+                tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+                let session = connections.session(&connection_id, &params).await.ok()?;
+                let (raw, _) = session.sftp_raw().await.ok()?;
+                let handle = raw
+                    .open(remote_path, OpenFlags::READ, FileAttributes::empty())
+                    .await
+                    .ok()?
+                    .handle;
+                Some((raw, handle))
+            })
+        });
+        Some(
+            PipelinedReader::new(
+                raw,
+                handle,
+                start,
+                pipelined_read::block_size(max_read),
+                pipelined_read::DEFAULT_DEPTH,
+            )
+            .with_reopen(reopen),
+        )
     }
 
     /// Runs `operation` against a live SFTP session for `connection_id`,
@@ -146,13 +186,42 @@ impl SftpFileSystemProvider {
         F: Fn(Arc<SftpSession>) -> Fut,
         Fut: std::future::Future<Output = Result<T, russh_sftp::client::error::Error>>,
     {
+        self.with_sftp_lane(Lane::Metadata, connection_id, operation)
+            .await
+    }
+
+    /// [`Self::with_sftp`] for opening files to move their data: on a transfer channel, so it
+    /// never queues behind a listing and a listing never queues behind it (task 0504).
+    async fn with_transfer_sftp<T, F, Fut>(
+        &self,
+        connection_id: &str,
+        operation: F,
+    ) -> Result<T, VfsError>
+    where
+        F: Fn(Arc<SftpSession>) -> Fut,
+        Fut: std::future::Future<Output = Result<T, russh_sftp::client::error::Error>>,
+    {
+        self.with_sftp_lane(Lane::Transfer, connection_id, operation)
+            .await
+    }
+
+    async fn with_sftp_lane<T, F, Fut>(
+        &self,
+        lane: Lane,
+        connection_id: &str,
+        operation: F,
+    ) -> Result<T, VfsError>
+    where
+        F: Fn(Arc<SftpSession>) -> Fut,
+        Fut: std::future::Future<Output = Result<T, russh_sftp::client::error::Error>>,
+    {
         const RECONNECT_BACKOFF: [std::time::Duration; 2] = [
             std::time::Duration::from_millis(200),
             std::time::Duration::from_millis(600),
         ];
 
         let params = self.resolver.resolve(connection_id).await?;
-        let sftp = self.acquire_sftp(connection_id, &params).await?;
+        let sftp = self.acquire_sftp(connection_id, &params, lane).await?;
         let mut last_error = match operation(sftp).await {
             Ok(value) => return Ok(value),
             Err(error) if is_transport_error(&error) => map_sftp_error(error, connection_id),
@@ -162,7 +231,7 @@ impl SftpFileSystemProvider {
         for backoff in RECONNECT_BACKOFF {
             self.connections.invalidate(connection_id).await;
             tokio::time::sleep(backoff).await;
-            let sftp = match self.acquire_sftp(connection_id, &params).await {
+            let sftp = match self.acquire_sftp(connection_id, &params, lane).await {
                 Ok(sftp) => sftp,
                 Err(error) => {
                     last_error = error;
@@ -626,7 +695,7 @@ impl FileSystemProvider for SftpFileSystemProvider {
         }
         let remote_path = parsed.remote_path.clone();
         let file = self
-            .with_sftp(&parsed.connection_id, move |sftp| {
+            .with_transfer_sftp(&parsed.connection_id, move |sftp| {
                 let remote_path = remote_path.clone();
                 async move { sftp.open(remote_path).await }
             })
@@ -654,7 +723,7 @@ impl FileSystemProvider for SftpFileSystemProvider {
         }
         let remote_path = parsed.remote_path.clone();
         let mut file = self
-            .with_sftp(&parsed.connection_id, move |sftp| {
+            .with_transfer_sftp(&parsed.connection_id, move |sftp| {
                 let remote_path = remote_path.clone();
                 async move { sftp.open(remote_path).await }
             })
@@ -682,7 +751,7 @@ impl FileSystemProvider for SftpFileSystemProvider {
         // Open for writing without CREATE or TRUNCATE: a missing partial is NotFound, and the
         // bytes already there are left alone.
         let (mut file, existing) = self
-            .with_sftp(&parsed.connection_id, move |sftp| {
+            .with_transfer_sftp(&parsed.connection_id, move |sftp| {
                 let remote_path = remote_path.clone();
                 async move {
                     let existing = sftp.metadata(remote_path.clone()).await?.size.unwrap_or(0);
@@ -717,7 +786,7 @@ impl FileSystemProvider for SftpFileSystemProvider {
         let remote_path = parsed.remote_path.clone();
         let overwrite = options.overwrite;
         let file = self
-            .with_sftp(&parsed.connection_id, move |sftp| {
+            .with_transfer_sftp(&parsed.connection_id, move |sftp| {
                 let remote_path = remote_path.clone();
                 async move {
                     let mut flags = OpenFlags::WRITE | OpenFlags::CREATE | OpenFlags::TRUNCATE;

@@ -40,6 +40,7 @@ impl SshConnectionResolver for FixtureResolver {
             credential: SshCredential::Password(FIXTURE_PASSWORD.to_owned().into()),
             host_key_policy: SshHostKeyPolicy::PromptOnFirstUse,
             keepalive: None,
+            jump: None,
         })
     }
 }

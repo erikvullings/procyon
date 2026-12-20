@@ -61,6 +61,9 @@ pub const FIXTURE_USERNAME: &str = "fixture-user";
 /// Password the fixture accepts when password authentication is enabled.
 pub const FIXTURE_PASSWORD: &str = "fixture-password";
 
+/// One-time code the fixture's keyboard-interactive login asks for after the password.
+pub const FIXTURE_ONE_TIME_CODE: &str = "123456";
+
 /// A running in-process SSH+SFTP fixture server.
 pub struct SshFixture {
     /// The loopback address the fixture is listening on.
@@ -78,6 +81,8 @@ pub struct SshFixture {
     /// shell-channel tests use this to verify a `cd <dir>`-prefixed command
     /// was sent, and that it was quoted correctly).
     pub last_exec_command: Arc<std::sync::Mutex<Option<Vec<u8>>>>,
+    /// How many `direct-tcpip` channels this fixture has opened as a jump host.
+    pub forwarded_connections: Arc<std::sync::atomic::AtomicUsize>,
     accept_task: JoinHandle<()>,
 }
 
@@ -128,11 +133,13 @@ impl SshFixture {
         let root = tempfile::tempdir().expect("creating a fixture root directory must succeed");
         let authorized_public_key = authorized_client_key.public_key().clone();
         let last_exec_command = Arc::new(std::sync::Mutex::new(None));
+        let forwarded_connections = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let mut server = FixtureServer {
             root: root.path().to_path_buf(),
             authorized_public_key,
             last_exec_command: last_exec_command.clone(),
             read_delay,
+            forwarded_connections: forwarded_connections.clone(),
         };
 
         let accept_task = tokio::spawn(async move {
@@ -146,6 +153,7 @@ impl SshFixture {
             host_key_fingerprint,
             authorized_client_key,
             last_exec_command,
+            forwarded_connections,
             accept_task,
         }
     }
@@ -171,6 +179,7 @@ struct FixtureServer {
     authorized_public_key: PublicKey,
     last_exec_command: Arc<std::sync::Mutex<Option<Vec<u8>>>>,
     read_delay: std::time::Duration,
+    forwarded_connections: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl ServerTrait for FixtureServer {
@@ -183,6 +192,9 @@ impl ServerTrait for FixtureServer {
             channels: Arc::new(AsyncMutex::new(HashMap::new())),
             last_exec_command: self.last_exec_command.clone(),
             read_delay: self.read_delay,
+            keyboard_round: 0,
+            tunnel_channels: std::collections::HashSet::new(),
+            forwarded_connections: self.forwarded_connections.clone(),
         }
     }
 }
@@ -193,6 +205,10 @@ struct FixtureSshHandler {
     channels: Arc<AsyncMutex<HashMap<ChannelId, Channel<Msg>>>>,
     last_exec_command: Arc<std::sync::Mutex<Option<Vec<u8>>>>,
     read_delay: std::time::Duration,
+    keyboard_round: u8,
+    /// Channels that carry a tunnel: their data goes to the target, never back as an echo.
+    tunnel_channels: std::collections::HashSet<ChannelId>,
+    forwarded_connections: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl ServerHandler for FixtureSshHandler {
@@ -204,6 +220,102 @@ impl ServerHandler for FixtureSshHandler {
         } else {
             Ok(Auth::reject())
         }
+    }
+
+    /// Two rounds, like a password followed by a one-time code: the password (no echo), then
+    /// the code (echo). Either wrong answer rejects.
+    async fn auth_keyboard_interactive<'a>(
+        &'a mut self,
+        user: &str,
+        _submethods: &str,
+        response: Option<russh::server::Response<'a>>,
+    ) -> Result<Auth, Self::Error> {
+        if user != FIXTURE_USERNAME {
+            return Ok(Auth::reject());
+        }
+        let answers: Option<Vec<String>> = response.map(|response| {
+            response
+                .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+                .collect()
+        });
+        match (self.keyboard_round, answers) {
+            (0, None) => {
+                self.keyboard_round = 1;
+                Ok(Auth::Partial {
+                    name: "Login".into(),
+                    instructions: "Enter your password".into(),
+                    prompts: vec![("Password: ".into(), false)].into(),
+                })
+            }
+            (1, Some(answers)) if answers == [FIXTURE_PASSWORD] => {
+                self.keyboard_round = 2;
+                Ok(Auth::Partial {
+                    name: "Second factor".into(),
+                    instructions: "".into(),
+                    prompts: vec![("Verification code: ".into(), true)].into(),
+                })
+            }
+            (2, Some(answers)) if answers == [FIXTURE_ONE_TIME_CODE] => Ok(Auth::Accept),
+            _ => {
+                self.keyboard_round = 0;
+                Ok(Auth::reject())
+            }
+        }
+    }
+
+    /// Accepts a certificate for the authorized client key (no CA check: the fixture only
+    /// proves the client sends one).
+    async fn auth_openssh_certificate(
+        &mut self,
+        user: &str,
+        certificate: &russh::keys::Certificate,
+    ) -> Result<Auth, Self::Error> {
+        if user == FIXTURE_USERNAME
+            && certificate.public_key() == self.authorized_public_key.key_data()
+        {
+            Ok(Auth::Accept)
+        } else {
+            Ok(Auth::reject())
+        }
+    }
+
+    /// Acts as a jump host: connects to loopback targets and pipes the channel to them.
+    async fn channel_open_direct_tcpip(
+        &mut self,
+        channel: Channel<Msg>,
+        host_to_connect: &str,
+        port_to_connect: u32,
+        _originator_address: &str,
+        _originator_port: u32,
+        reply: ChannelOpenHandle,
+        _session: &mut russh::server::Session,
+    ) -> Result<(), Self::Error> {
+        let Ok(port) = u16::try_from(port_to_connect) else {
+            return Ok(());
+        };
+        let is_loopback = host_to_connect == "localhost"
+            || host_to_connect
+                .parse::<std::net::IpAddr>()
+                .is_ok_and(|ip| ip.is_loopback());
+        if !is_loopback {
+            return Ok(());
+        }
+        let Ok(mut target) = tokio::net::TcpStream::connect((host_to_connect, port)).await else {
+            return Ok(());
+        };
+        self.tunnel_channels.insert(channel.id());
+        reply.accept().await;
+        tokio::spawn(async move {
+            let (mut channel_read, mut channel_write) = tokio::io::split(channel.into_stream());
+            let (mut target_read, mut target_write) = target.split();
+            let _ = tokio::join!(
+                tokio::io::copy(&mut channel_read, &mut target_write),
+                tokio::io::copy(&mut target_read, &mut channel_write),
+            );
+        });
+        self.forwarded_connections
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(())
     }
 
     async fn auth_publickey(
@@ -320,7 +432,9 @@ impl ServerHandler for FixtureSshHandler {
         data: &[u8],
         session: &mut russh::server::Session,
     ) -> Result<(), Self::Error> {
-        session.data(channel, data.to_vec())?;
+        if !self.tunnel_channels.contains(&channel) {
+            session.data(channel, data.to_vec())?;
+        }
         Ok(())
     }
 }

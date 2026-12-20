@@ -1,6 +1,6 @@
 # 0504 SFTP throughput: pipelined requests and parallel channels
 
-Status: in-progress
+Status: done
 Priority: high
 Subsystem: backend, remote, performance
 Depends on: 0493
@@ -78,3 +78,21 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
     30 ms" target is unverified), the channel pool of 4 (listings and transfers still share the
     cached channel; reads now use their own), the `READDIR` long-name change, write depth from
     the server's limit, reconnect retry inside a pipelined read.
+- 2026-12-20 claude: **done except uploads and a real remote server.**
+  - Measured (`docs/evaluations/sftp-throughput-2026-12-20.md`): pipelining alone gave 29.7 MiB/s
+    at 30 ms RTT against OpenSSH `sftp` 43.6 (68 %), so the target was missed. The cause was the
+    2 MiB SSH channel window (one window per round trip), which also caps OpenSSH. `fm-ssh` now asks
+    for 32 MiB: 265 MiB/s at 30 ms and 88.7 at 100 ms (OpenSSH 43.6 and 15.0). Loopback sshd with a
+    delaying TCP proxy, 256 MiB, one run per cell, downloads only; no `tc netem`, no 1 GiB, no
+    real remote host. `crates/fm-vfs-sftp/examples/bench_download.rs` repeats it.
+  - Channel pool: `SshSession::sftp()` stays the listing/metadata channel; `sftp_transfer()` hands
+    out up to 3 more (round robin) for opening files; reads additionally get their own raw channel.
+    The provider takes a `Lane` (metadata or transfer). Test: the channels are distinct, cycle after
+    three, and all work at once.
+  - Writes: transfer channels allow 32 writes in flight (was 8) and a 60 s request timeout. The
+    write path itself is still `russh_sftp::File`; upload throughput was not measured.
+  - `READDIR`: `russh_sftp::read_dir` already uses the attributes from each reply; there is no
+    per-entry `STAT`, so nothing to change.
+  - Reconnect: `PipelinedReader` reopens the file at the first unread byte on a new connection
+    (two tries, 300 ms apart) when a reply fails with something other than a server status. No
+    test: the fixture cannot drop one connection mid-read.

@@ -107,6 +107,7 @@ async fn ssh_connection_parameters(
             HostKeyPolicy::RequireKnownHost => SshHostKeyPolicy::RequireKnownHost,
         },
         keepalive: configuration.keepalive,
+        jump: None,
     })
 }
 

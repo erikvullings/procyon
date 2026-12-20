@@ -13,7 +13,7 @@ use std::future::Future;
 use std::io;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::task::{Context, Poll};
+use std::task::{Context, Poll, ready};
 
 use russh_sftp::client::RawSftpSession;
 use russh_sftp::client::error::Error;
@@ -36,6 +36,16 @@ pub(crate) fn block_size(max_read: Option<u64>) -> u32 {
         None => DEFAULT_BLOCK,
     }
 }
+
+/// A session and file handle to continue reading with after the connection dropped.
+pub(crate) type Reopened = Option<(Arc<RawSftpSession>, String)>;
+
+/// Opens the file again at a byte offset on a fresh connection; `None` when that fails.
+pub(crate) type Reopen =
+    Arc<dyn Fn(u64) -> Pin<Box<dyn Future<Output = Reopened> + Send>> + Send + Sync>;
+
+/// Times a read may reconnect without making progress in between.
+const RECONNECTS: u8 = 2;
 
 type Reply = Result<Option<Vec<u8>>, Error>;
 
@@ -71,6 +81,9 @@ pub(crate) struct PipelinedReader {
     pending: Vec<u8>,
     pending_at: usize,
     ended: bool,
+    reopen: Option<Reopen>,
+    reconnects_left: u8,
+    reconnecting: Option<Pin<Box<dyn Future<Output = Reopened> + Send>>>,
 }
 
 impl PipelinedReader {
@@ -92,7 +105,17 @@ impl PipelinedReader {
             pending: Vec::new(),
             pending_at: 0,
             ended: false,
+            reopen: None,
+            reconnects_left: RECONNECTS,
+            reconnecting: None,
         }
+    }
+
+    /// Lets the reader continue from the first unread byte on a new connection when this one
+    /// fails (task 0504).
+    pub(crate) fn with_reopen(mut self, reopen: Reopen) -> Self {
+        self.reopen = Some(reopen);
+        self
     }
 
     fn top_up(&mut self) {
@@ -126,6 +149,18 @@ impl AsyncRead for PipelinedReader {
     ) -> Poll<io::Result<()>> {
         let this = &mut *self;
         loop {
+            if let Some(reconnecting) = this.reconnecting.as_mut() {
+                let reopened = ready!(reconnecting.as_mut().poll(cx));
+                this.reconnecting = None;
+                let Some((session, handle)) = reopened else {
+                    return Poll::Ready(Err(io::Error::other(
+                        "the SFTP connection dropped and could not be reopened",
+                    )));
+                };
+                this.session = session;
+                this.handle = handle;
+                this.next_offset = this.position;
+            }
             if this.pending_at < this.pending.len() {
                 let take = (this.pending.len() - this.pending_at).min(buf.remaining());
                 buf.put_slice(&this.pending[this.pending_at..this.pending_at + take]);
@@ -156,7 +191,20 @@ impl AsyncRead for PipelinedReader {
                 continue;
             };
             match reply {
-                Err(error) => return Poll::Ready(Err(io::Error::other(error.to_string()))),
+                Err(error) => {
+                    // A reply the server sent (permission denied, ...) is final; a dead link is
+                    // retried on a new connection from the first byte not yet handed out.
+                    let dropped = !matches!(error, Error::Status(_));
+                    if let (true, true, Some(reopen)) =
+                        (dropped, this.reconnects_left > 0, this.reopen.clone())
+                    {
+                        this.reconnects_left -= 1;
+                        this.in_flight.clear();
+                        this.reconnecting = Some(reopen(this.position));
+                        continue;
+                    }
+                    return Poll::Ready(Err(io::Error::other(error.to_string())));
+                }
                 Ok(None) => {
                     this.in_flight.clear();
                     this.ended = true;
@@ -169,6 +217,7 @@ impl AsyncRead for PipelinedReader {
                         this.in_flight.clear();
                         this.next_offset = request.offset + got;
                     }
+                    this.reconnects_left = RECONNECTS;
                     this.pending = data;
                     this.pending_at = 0;
                 }

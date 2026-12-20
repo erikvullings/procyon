@@ -24,6 +24,7 @@ fn params(fixture: &SshFixture, credential: SshCredential) -> SshConnectionParam
         credential,
         host_key_policy: SshHostKeyPolicy::PromptOnFirstUse,
         keepalive: None,
+        jump: None,
     }
 }
 
@@ -353,6 +354,7 @@ async fn connecting_to_a_closed_local_port_reports_a_connect_error_not_a_host_ke
         credential: password_credential(),
         host_key_policy: SshHostKeyPolicy::PromptOnFirstUse,
         keepalive: None,
+        jump: None,
     };
 
     let error = SshSession::connect(&unreachable, known_hosts, "conn-1")
@@ -509,4 +511,37 @@ async fn connection_manager_exposes_the_same_probe_behavior() {
             fingerprint: fixture.host_key_fingerprint.clone()
         }
     );
+}
+
+/// Task 0504: file data gets its own SFTP channels, apart from listings and metadata.
+#[tokio::test]
+async fn transfers_use_their_own_channels_and_cycle_through_three() {
+    let fixture = SshFixture::start().await;
+    let known_hosts = trusted_store(&fixture).await;
+    let session = SshSession::connect(
+        &params(&fixture, password_credential()),
+        known_hosts,
+        "conn-1",
+    )
+    .await
+    .expect("connect");
+    let metadata = session.sftp().await.expect("metadata channel");
+    let mut transfers = Vec::new();
+    for _ in 0..3 {
+        transfers.push(session.sftp_transfer().await.expect("transfer channel"));
+    }
+    for transfer in &transfers {
+        assert!(!Arc::ptr_eq(transfer, &metadata));
+    }
+    assert!(!Arc::ptr_eq(&transfers[0], &transfers[1]));
+    let again = session
+        .sftp_transfer()
+        .await
+        .expect("fourth call reuses one");
+    assert!(transfers.iter().any(|t| Arc::ptr_eq(t, &again)));
+    // All of them work at the same time.
+    std::fs::write(fixture.path("x"), b"1").unwrap();
+    for channel in transfers.iter().chain([&metadata]) {
+        assert!(channel.try_exists("/x").await.unwrap());
+    }
 }

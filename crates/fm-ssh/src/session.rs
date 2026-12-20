@@ -22,6 +22,12 @@ use crate::known_hosts::{HostKeyVerification, KnownHostsStore, verify_host_key};
 use crate::shell::{RemoteShellChannel, shell_quote};
 use crate::types::{SshConnectTarget, SshConnectionParameters, SshCredential};
 
+/// Bytes a server may send on one channel before waiting for us (flow-control window).
+const CHANNEL_WINDOW: u32 = 32 * 1024 * 1024;
+
+/// SFTP channels used for transfers per session, beside the one for listings and metadata.
+pub(crate) const TRANSFER_CHANNELS: usize = 3;
+
 /// How long a connection attempt (transport + host-key exchange) may take
 /// before it is treated as failed (spec §6.8 "timeouts").
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
@@ -31,6 +37,14 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 pub struct SshSession {
     handle: client::Handle<ClientHandler>,
     sftp: AsyncMutex<Option<Arc<SftpSession>>>,
+    /// Extra SFTP channels for file transfers, opened on demand (task 0504). An SFTP server
+    /// answers one channel's requests in order, so listings and metadata calls on [`Self::sftp`]
+    /// never wait behind a transfer here, and transfers do not wait behind each other.
+    transfer_channels: AsyncMutex<Vec<Arc<SftpSession>>>,
+    next_transfer: std::sync::atomic::AtomicUsize,
+    /// The session this one is tunnelled through (task 0505). Held so the tunnel lives exactly
+    /// as long as this session does.
+    _via: Option<Arc<SshSession>>,
 }
 
 impl std::fmt::Debug for SshSession {
@@ -55,20 +69,60 @@ impl SshSession {
         known_hosts: Arc<dyn KnownHostsStore>,
         known_hosts_key: &str,
     ) -> Result<Self, SshError> {
-        let mut handle = establish_transport(
-            &params.target,
-            params.keepalive,
-            known_hosts,
-            known_hosts_key,
-        )
-        .await?
-        .handle;
+        Self::connect_at_depth(params, known_hosts, known_hosts_key, 0).await
+    }
 
-        authenticate(&mut handle, &params.target.username, &params.credential).await?;
+    /// Connects through the chain of `params.jump` hops, each verified under its own
+    /// known-hosts key (`ProxyJump`, task 0505).
+    fn connect_at_depth<'a>(
+        params: &'a SshConnectionParameters,
+        known_hosts: Arc<dyn KnownHostsStore>,
+        known_hosts_key: &'a str,
+        depth: usize,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = Result<Self, SshError>> + Send + 'a>>
+    {
+        Box::pin(async move {
+            let via = match &params.jump {
+                None => None,
+                Some(_) if depth >= crate::types::MAX_JUMP_DEPTH => {
+                    return Err(SshError::Connect {
+                        host: params.target.host.clone(),
+                        port: params.target.port,
+                        message: format!(
+                            "more than {} jump hosts in a chain",
+                            crate::types::MAX_JUMP_DEPTH
+                        ),
+                    });
+                }
+                Some(jump) => Some(Arc::new(
+                    Self::connect_at_depth(
+                        &jump.parameters,
+                        known_hosts.clone(),
+                        &jump.known_hosts_key,
+                        depth + 1,
+                    )
+                    .await?,
+                )),
+            };
+            let mut handle = establish_transport(
+                &params.target,
+                params.keepalive,
+                known_hosts,
+                known_hosts_key,
+                via.as_deref(),
+            )
+            .await?
+            .handle;
 
-        Ok(Self {
-            handle,
-            sftp: AsyncMutex::new(None),
+            authenticate(&mut handle, &params.target.username, &params.credential).await?;
+
+            Ok(Self {
+                handle,
+                sftp: AsyncMutex::new(None),
+                transfer_channels: AsyncMutex::new(Vec::new()),
+                next_transfer: std::sync::atomic::AtomicUsize::new(0),
+                _via: via,
+            })
         })
     }
 
@@ -86,7 +140,7 @@ impl SshSession {
         known_hosts: Arc<dyn KnownHostsStore>,
         known_hosts_key: &str,
     ) -> Result<HostKeyVerification, SshError> {
-        match establish_transport(target, None, known_hosts, known_hosts_key).await {
+        match establish_transport(target, None, known_hosts, known_hosts_key, None).await {
             Ok(established) => {
                 let _ = established
                     .handle
@@ -127,6 +181,17 @@ impl SshSession {
         if let Some(existing) = guard.as_ref() {
             return Ok(existing.clone());
         }
+        let sftp = self
+            .open_sftp_channel(russh_sftp::client::Config::default())
+            .await?;
+        *guard = Some(sftp.clone());
+        Ok(sftp)
+    }
+
+    async fn open_sftp_channel(
+        &self,
+        config: russh_sftp::client::Config,
+    ) -> Result<Arc<SftpSession>, SshError> {
         let channel = self
             .handle
             .channel_open_session()
@@ -136,12 +201,33 @@ impl SshSession {
             .request_subsystem(true, "sftp")
             .await
             .map_err(|error| SshError::Session(error.to_string()))?;
-        let sftp = SftpSession::new(channel.into_stream())
+        let sftp = SftpSession::new_with_config(channel.into_stream(), config)
             .await
             .map_err(|error| SshError::Sftp(error.to_string()))?;
-        let sftp = Arc::new(sftp);
-        *guard = Some(sftp.clone());
-        Ok(sftp)
+        Ok(Arc::new(sftp))
+    }
+
+    /// An SFTP channel for moving file data, kept apart from [`Self::sftp`] (listings and
+    /// metadata). Up to [`TRANSFER_CHANNELS`] are opened, then handed out in turn.
+    pub async fn sftp_transfer(&self) -> Result<Arc<SftpSession>, SshError> {
+        let mut channels = self.transfer_channels.lock().await;
+        if channels.len() < TRANSFER_CHANNELS {
+            // Many writes in flight and a longer wait per reply: a transfer queues behind its own
+            // data, not behind a dead server.
+            let config = russh_sftp::client::Config {
+                max_concurrent_writes: 32,
+                request_timeout_secs: 60,
+                ..russh_sftp::client::Config::default()
+            };
+            let sftp = self.open_sftp_channel(config).await?;
+            channels.push(sftp.clone());
+            return Ok(sftp);
+        }
+        let index = self
+            .next_transfer
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+            % channels.len();
+        Ok(channels[index].clone())
     }
 
     /// Opens a fresh SFTP channel as a raw session, with the server's limits applied (task 0504).
@@ -251,6 +337,7 @@ async fn establish_transport(
     keepalive: Option<Duration>,
     known_hosts: Arc<dyn KnownHostsStore>,
     known_hosts_key: &str,
+    via: Option<&SshSession>,
 ) -> Result<EstablishedTransport, SshError> {
     let outcome: Arc<StdMutex<Option<HostKeyVerification>>> = Arc::new(StdMutex::new(None));
     let handler = ClientHandler {
@@ -260,21 +347,44 @@ async fn establish_transport(
     };
     let config = Arc::new(client::Config {
         keepalive_interval: keepalive,
+        // The default window (2 MiB) caps a transfer at one window per round trip, whatever
+        // the SFTP layer keeps in flight: 66 MiB/s at 30 ms. OpenSSH's own client asks for the
+        // same default, so this is where Procyon was slower (task 0504).
+        window_size: CHANNEL_WINDOW,
         ..Default::default()
     });
     let address = (target.host.as_str(), target.port);
 
-    let connect_result =
-        tokio::time::timeout(CONNECT_TIMEOUT, client::connect(config, address, handler)).await;
+    let connecting = async {
+        match via {
+            // Through a jump host: a `direct-tcpip` channel of the outer session carries this
+            // session's whole SSH conversation.
+            Some(outer) => {
+                let channel = outer
+                    .handle
+                    .channel_open_direct_tcpip(
+                        target.host.clone(),
+                        u32::from(target.port),
+                        "127.0.0.1",
+                        0,
+                    )
+                    .await?;
+                client::connect_stream(config, channel.into_stream(), handler).await
+            }
+            None => client::connect(config, address, handler).await,
+        }
+    };
+    let connect_result = tokio::time::timeout(CONNECT_TIMEOUT, connecting).await;
     match connect_result {
         Err(_) => Err(SshError::Timeout {
             host: target.host.clone(),
             port: target.port,
         }),
-        Ok(Err(_)) => Err(host_key_or_connect_error(
+        Ok(Err(error)) => Err(host_key_or_connect_error(
             &outcome,
             &target.host,
             target.port,
+            &error,
         )),
         Ok(Ok(handle)) => {
             let verification = outcome
@@ -296,6 +406,7 @@ fn host_key_or_connect_error(
     outcome: &StdMutex<Option<HostKeyVerification>>,
     host: &str,
     port: u16,
+    error: &russh::Error,
 ) -> SshError {
     match outcome
         .lock()
@@ -315,7 +426,7 @@ fn host_key_or_connect_error(
         _ => SshError::Connect {
             host: host.to_owned(),
             port,
-            message: "connection rejected during transport or key exchange".to_owned(),
+            message: format!("connection rejected during transport or key exchange: {error}"),
         },
     }
 }
@@ -334,6 +445,26 @@ async fn authenticate(
             .authenticate_password(username, password.as_str())
             .await
             .map_err(|error| SshError::Session(error.to_string()))?,
+        SshCredential::KeyboardInteractive(responder) => {
+            return authenticate_keyboard_interactive(handle, username, responder.as_ref()).await;
+        }
+        SshCredential::PrivateKeyWithCertificate {
+            key,
+            passphrase,
+            certificate,
+        } => {
+            let private_key = russh::keys::decode_secret_key(
+                key.as_str(),
+                passphrase.as_ref().map(|value| value.as_str()),
+            )
+            .map_err(|error| SshError::InvalidPrivateKey(error.to_string()))?;
+            let certificate = russh::keys::Certificate::from_openssh(certificate.trim())
+                .map_err(|error| SshError::InvalidPrivateKey(format!("certificate: {error}")))?;
+            handle
+                .authenticate_openssh_cert(username, Arc::new(private_key), certificate)
+                .await
+                .map_err(|error| SshError::Session(error.to_string()))?
+        }
         SshCredential::PrivateKey { key, passphrase } => {
             let private_key = russh::keys::decode_secret_key(
                 key.as_str(),
@@ -378,6 +509,61 @@ async fn authenticate(
         Err(SshError::AuthenticationFailed)
     }
 }
+
+/// Answers the server's keyboard-interactive rounds until it accepts, refuses, or the person
+/// cancels. A server that keeps asking is cut off after [`MAX_KEYBOARD_ROUNDS`].
+async fn authenticate_keyboard_interactive(
+    handle: &mut client::Handle<ClientHandler>,
+    username: &str,
+    responder: &dyn crate::types::KeyboardInteractiveResponder,
+) -> Result<(), SshError> {
+    use russh::client::KeyboardInteractiveAuthResponse as Response;
+
+    let session_error = |error: russh::Error| SshError::Session(error.to_string());
+    let mut response = handle
+        .authenticate_keyboard_interactive_start(username, None)
+        .await
+        .map_err(session_error)?;
+    for _ in 0..MAX_KEYBOARD_ROUNDS {
+        match response {
+            Response::Success => return Ok(()),
+            Response::Failure { .. } => return Err(SshError::AuthenticationFailed),
+            Response::InfoRequest {
+                name,
+                instructions,
+                prompts,
+            } => {
+                let challenge = crate::types::KeyboardInteractiveChallenge {
+                    name,
+                    instructions,
+                    prompts: prompts
+                        .into_iter()
+                        .map(|prompt| crate::types::KeyboardInteractivePrompt {
+                            text: prompt.prompt,
+                            echo: prompt.echo,
+                        })
+                        .collect(),
+                };
+                let Some(answers) = responder.respond(&challenge).await else {
+                    return Err(SshError::Cancelled);
+                };
+                if answers.len() != challenge.prompts.len() {
+                    return Err(SshError::Session(
+                        "keyboard-interactive answers do not match the prompts".to_owned(),
+                    ));
+                }
+                response = handle
+                    .authenticate_keyboard_interactive_respond(answers)
+                    .await
+                    .map_err(session_error)?;
+            }
+        }
+    }
+    Err(SshError::AuthenticationFailed)
+}
+
+/// Most question rounds a server may ask in one login.
+const MAX_KEYBOARD_ROUNDS: usize = 8;
 
 /// Tries every plain public-key identity the connected agent offers, in the
 /// order the agent returns them, until one authenticates - matching how
@@ -552,7 +738,7 @@ mod tests {
             port: fixture.addr.port(),
             username: FIXTURE_USERNAME.to_owned(),
         };
-        establish_transport(&target, None, known_hosts, "conn-1")
+        establish_transport(&target, None, known_hosts, "conn-1", None)
             .await
             .expect("establishing the transport against the trusted fixture must succeed")
             .handle
@@ -633,6 +819,7 @@ mod tests {
             credential: SshCredential::Password(Zeroizing::new(FIXTURE_PASSWORD.to_owned())),
             host_key_policy: SshHostKeyPolicy::RequireKnownHost,
             keepalive: None,
+            jump: None,
         };
         SshSession::connect(&params, known_hosts, "conn-1")
             .await

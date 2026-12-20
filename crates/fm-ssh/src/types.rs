@@ -11,7 +11,10 @@
 //! reason); `fm-application` is the one layer allowed to depend on both
 //! crates and is where the translation between them happens.
 
+use std::sync::Arc;
 use std::time::Duration;
+
+use async_trait::async_trait;
 
 use zeroize::Zeroizing;
 
@@ -52,6 +55,49 @@ pub enum SshCredential {
     /// password/private-key auth; agent... can follow") - using this variant
     /// reports [`crate::SshError::UnsupportedAuthenticationMethod`].
     Agent,
+    /// Private-key authentication with an OpenSSH user certificate (`<key>-cert.pub`): the
+    /// server trusts the CA that signed it instead of listing the key (task 0505).
+    PrivateKeyWithCertificate {
+        /// PEM/OpenSSH-format private key text.
+        key: Zeroizing<String>,
+        /// Passphrase protecting `key`, if any.
+        passphrase: Option<Zeroizing<String>>,
+        /// The certificate in OpenSSH text form (`ssh-ed25519-cert-v01@openssh.com AAAA...`).
+        certificate: String,
+    },
+    /// Keyboard-interactive: the server sends prompts (password, one-time code, ...) in one or
+    /// more rounds and the responder answers them (task 0505).
+    KeyboardInteractive(Arc<dyn KeyboardInteractiveResponder>),
+}
+
+/// One question of a keyboard-interactive round.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyboardInteractivePrompt {
+    /// The text to show, for example `Verification code: `.
+    pub text: String,
+    /// Whether what is typed may be shown (`false` for secrets).
+    pub echo: bool,
+}
+
+/// One round of server questions.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeyboardInteractiveChallenge {
+    /// Title the server gave the round (often empty).
+    pub name: String,
+    /// Instructions the server gave (often empty).
+    pub instructions: String,
+    /// The questions, in order. May be empty: the server then only wants an acknowledgement.
+    pub prompts: Vec<KeyboardInteractivePrompt>,
+}
+
+/// Answers keyboard-interactive rounds, typically by asking the person.
+///
+/// Answers are used for this login only and never stored by this crate.
+#[async_trait]
+pub trait KeyboardInteractiveResponder: Send + Sync {
+    /// One answer per prompt, in order, or `None` when the person cancelled (the login then
+    /// fails with [`crate::SshError::Cancelled`]).
+    async fn respond(&self, challenge: &KeyboardInteractiveChallenge) -> Option<Vec<String>>;
 }
 
 /// How this session treats the remote host key, mirroring
@@ -78,4 +124,21 @@ pub struct SshConnectionParameters {
     pub host_key_policy: SshHostKeyPolicy,
     /// Keepalive interval, if any.
     pub keepalive: Option<Duration>,
+    /// A host to reach this one through (`ProxyJump`), with its own parameters: this session
+    /// runs over a `direct-tcpip` channel of that one. Chains nest; depth is limited to
+    /// [`MAX_JUMP_DEPTH`].
+    pub jump: Option<Box<SshJump>>,
+}
+
+/// Most hops a chain of jump hosts may have.
+pub const MAX_JUMP_DEPTH: usize = 4;
+
+/// A hop in front of a connection.
+#[derive(Clone)]
+pub struct SshJump {
+    /// Key this hop's host key is verified under in the known-hosts store, so every hop is
+    /// checked against its own saved fingerprint.
+    pub known_hosts_key: String,
+    /// How to reach and log in to the hop.
+    pub parameters: SshConnectionParameters,
 }
