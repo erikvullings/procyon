@@ -223,7 +223,10 @@ pub use self::turn::{
 pub use self::usage::{
     TokenUsage, UsageReport, UsageTally, estimate_tokens, needs_compaction_by_tokens,
 };
-pub use self::web::{MAX_PAGE_TEXT_BYTES, WebAccess, WebError, WebFetch, WebPage, url_problem};
+pub use self::web::{
+    MAX_PAGE_TEXT_BYTES, MAX_SEARCH_RESULTS, SearchHit, WebAccess, WebError, WebFetch, WebPage,
+    WebSearch, WebSearchTool, url_problem,
+};
 
 /// The read-only tools: files (`list_dir`, `read_file`, `grep`, `glob`, and `summarize_file`, which
 /// summarises a document in a model call of its own), notes (`search_notes`,

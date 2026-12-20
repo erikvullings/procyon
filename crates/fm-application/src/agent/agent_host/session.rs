@@ -142,6 +142,7 @@ pub(crate) struct AgentSession<'t, I> {
     /// The model the turns run on, which their statistics are kept by.
     model_label: String,
     allow_web: bool,
+    search: Option<super::web_search::Searxng>,
     allow_commands: bool,
     board: Arc<PlanBoard>,
     checkpoints: Arc<CheckpointLog>,
@@ -196,7 +197,10 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             // Off until the friction statistics (nudges and what followed) show it helps.
             complete_tool: false,
         };
-        let (registry, installed) = ToolRegistry::from_packs(&packs, &policy);
+        let (mut registry, installed) = ToolRegistry::from_packs(&packs, &policy);
+        // Searching needs a provider; without one the model is not told about the tool.
+        let search = super::web_search::Searxng::from_env();
+        registry.set_hidden("web_search", search.is_none());
         let files = FolderTools::open(tooling.providers, setup.folder);
         let project = project_context(
             tooling.skills,
@@ -221,6 +225,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
                 .await
                 .unwrap_or_else(|| UNKNOWN_PROFILE.to_owned()),
             allow_web: setup.allow_web,
+            search,
             allow_commands: setup.allow_commands,
             board: tooling.ledger.plan_board(setup.board_key),
             checkpoints: tooling.ledger.checkpoint_log(setup.board_key),
@@ -389,6 +394,14 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             documents: Some(&skill_documents),
             side_model: Some(&side_calls),
             web: self.allow_web.then_some(&web as &dyn WebAccess),
+            web_search: self
+                .allow_web
+                .then_some(
+                    self.search
+                        .as_ref()
+                        .map(|engine| engine as &dyn fm_agent::WebSearch),
+                )
+                .flatten(),
             commands: self
                 .allow_commands
                 .then_some(&commands as &dyn CommandRunner),

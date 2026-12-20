@@ -284,6 +284,8 @@ pub struct ToolContext<'a> {
     pub source_gate: Option<&'a dyn crate::source::SourceGate>,
     /// Reading web pages (`web_fetch`, task 0363), when the host allows it.
     pub web: Option<&'a dyn crate::web::WebAccess>,
+    /// Searching the web (`web_search`, task 0472), when the host has a provider set up.
+    pub web_search: Option<&'a dyn crate::web::WebSearch>,
     /// Running commands in the working folder (`exec`, task 0392), when the host allows it.
     pub commands: Option<&'a dyn crate::exec::CommandRunner>,
     /// Where a long-running tool reports what it is doing, as one short line such as
@@ -324,6 +326,7 @@ impl<'a> ToolContext<'a> {
             changes: None,
             source_gate: None,
             web: None,
+            web_search: None,
             commands: None,
             progress: None,
             approvals: None,

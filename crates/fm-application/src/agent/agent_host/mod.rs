@@ -64,6 +64,7 @@ pub(crate) use self::stable_prefix::StablePrefix;
 pub(crate) use self::turn_host::{AgentTurnHost, ConversationStore, TurnSettings};
 pub(crate) use self::turn_report::{StepLog, TurnOutcome, TurnSink};
 pub(crate) use self::web::{NamedHost, WebReader, named_hosts};
+mod web_search;
 #[cfg(test)]
 pub(crate) use self::write::MAX_FILES_PER_QUESTION;
 use crate::agent::chat_generator::ChatGenerator;

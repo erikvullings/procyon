@@ -15,7 +15,7 @@ use crate::tools::{
     Glob, Grep, ListDir, ProposeNote, ProposeNoteUpdate, ReadFile, ReadNote, RunCommand,
     SearchNotes,
 };
-use crate::web::WebFetch;
+use crate::web::{WebFetch, WebSearchTool};
 use crate::{CommandRequest, NoteProposal};
 
 /// What the person and the host allow, which decides what each pack installs. A minimal set of
@@ -123,7 +123,9 @@ pub struct WebPack;
 impl<I: Send + 'static> ToolPack<I> for WebPack {
     fn install(&self, registry: &mut ToolRegistry<I>, policy: &PackPolicy) -> Installed {
         if policy.web {
-            registry.register(Typed(WebFetch));
+            registry
+                .register(Typed(WebFetch))
+                .register(Typed(WebSearchTool));
         }
         Installed::default()
     }
