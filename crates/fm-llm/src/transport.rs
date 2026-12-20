@@ -506,13 +506,18 @@ impl LlmProbeTransport for ReqwestLlmProbeTransport {
             }
             return Ok(outcome);
         }
-        if request.protocol == crate::WireProtocol::AnthropicMessages {
-            let body = crate::wire_anthropic::anthropic_generation_body(request, generation);
+        if matches!(
+            request.protocol,
+            crate::WireProtocol::AnthropicMessages
+                | crate::WireProtocol::OpenAiResponses
+                | crate::WireProtocol::Gemini
+        ) {
+            let body = native_body(request, generation);
             let mut retries = Retries::new();
             loop {
                 let mut shown = false;
                 let attempt = self
-                    .anthropic_attempt(request, &body, cancellation, &mut |fragment: &str| {
+                    .native_attempt(request, &body, cancellation, &mut |fragment: &str| {
                         shown = true;
                         on_delta(fragment);
                     })
@@ -542,8 +547,9 @@ impl LlmProbeTransport for ReqwestLlmProbeTransport {
 }
 
 impl ReqwestLlmProbeTransport {
-    /// One request of a streamed Anthropic Messages generation (task 0466).
-    async fn anthropic_attempt(
+    /// One request of a streamed generation in a vendor protocol (task 0466): Anthropic Messages,
+    /// OpenAI Responses or Gemini.
+    async fn native_attempt(
         &self,
         request: &LlmProbeRequest,
         body: &serde_json::Value,
@@ -551,12 +557,11 @@ impl ReqwestLlmProbeTransport {
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
     ) -> Result<ChatOutcome, Failure> {
         let response = send_generation(
-            self.generation_request(reqwest::Method::POST, request, &request.url)
-                .header(
-                    "anthropic-version",
-                    crate::wire_anthropic::ANTHROPIC_VERSION,
-                )
-                .json(body),
+            native_headers(
+                self.generation_request(reqwest::Method::POST, request, &request.url),
+                request,
+            )
+            .json(body),
             request,
             cancellation,
         )
@@ -570,7 +575,7 @@ impl ReqwestLlmProbeTransport {
             Ok(bytes) => bytes,
             Err((error, started)) => return Err(stream_failure(error, started)),
         };
-        let reply = crate::wire_anthropic::parse_anthropic_stream(&bytes)?;
+        let reply = parse_native(request, &bytes)?;
         let usage = reply.usage;
         let reasoning_seen = reply.reasoning_seen;
         let reply = keep_reply(reply);
@@ -755,7 +760,10 @@ impl StreamedContent<'_> {
     }
 
     fn report(&mut self, line: &str) {
-        if let Some(fragment) = crate::wire_anthropic::anthropic_fragment(line) {
+        if let Some(fragment) = crate::wire_anthropic::anthropic_fragment(line)
+            .or_else(|| crate::wire_responses::responses_fragment(line))
+            .or_else(|| crate::wire_gemini::gemini_fragment(line))
+        {
             (self.on_delta)(&fragment);
             return;
         }
@@ -774,5 +782,47 @@ impl StreamedContent<'_> {
         for fragment in fragments.filter(|fragment| !fragment.is_empty()) {
             (self.on_delta)(fragment);
         }
+    }
+}
+
+/// The request body of a vendor protocol.
+fn native_body(request: &LlmProbeRequest, generation: &LlmChatGeneration) -> serde_json::Value {
+    match request.protocol {
+        crate::WireProtocol::OpenAiResponses => {
+            crate::wire_responses::responses_generation_body(request, generation)
+        }
+        crate::WireProtocol::Gemini => {
+            crate::wire_gemini::gemini_generation_body(request, generation)
+        }
+        _ => crate::wire_anthropic::anthropic_generation_body(request, generation),
+    }
+}
+
+/// The headers only a vendor protocol needs.
+fn native_headers(
+    builder: reqwest::RequestBuilder,
+    request: &LlmProbeRequest,
+) -> reqwest::RequestBuilder {
+    if request.protocol == crate::WireProtocol::AnthropicMessages {
+        builder.header(
+            "anthropic-version",
+            crate::wire_anthropic::ANTHROPIC_VERSION,
+        )
+    } else {
+        builder
+    }
+}
+
+/// Parses the streamed reply of a vendor protocol.
+fn parse_native(
+    request: &LlmProbeRequest,
+    bytes: &[u8],
+) -> Result<crate::wire::ParsedReply, LlmError> {
+    match request.protocol {
+        crate::WireProtocol::OpenAiResponses => {
+            crate::wire_responses::parse_responses_stream(bytes)
+        }
+        crate::WireProtocol::Gemini => crate::wire_gemini::parse_gemini_stream(bytes),
+        _ => crate::wire_anthropic::parse_anthropic_stream(bytes),
     }
 }

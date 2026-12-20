@@ -143,8 +143,11 @@ pub(super) fn chat_completions_url(
             percent_encoding::utf8_percent_encode(api_version, percent_encoding::NON_ALPHANUMERIC)
         ));
     }
-    if profile.protocol == fm_llm::WireProtocol::AnthropicMessages {
-        return Ok(anthropic_messages_url(endpoint));
+    match profile.protocol {
+        fm_llm::WireProtocol::AnthropicMessages => return Ok(anthropic_messages_url(endpoint)),
+        fm_llm::WireProtocol::OpenAiResponses => return Ok(responses_url(endpoint)),
+        fm_llm::WireProtocol::Gemini => return Ok(gemini_stream_url(endpoint, &profile.model)),
+        fm_llm::WireProtocol::OpenAiChat | fm_llm::WireProtocol::Ollama => {}
     }
     Ok(openai_chat_url(endpoint))
 }
@@ -168,10 +171,35 @@ pub(super) fn anthropic_messages_url(endpoint: &NormalizedEndpoint) -> String {
     }
 }
 
+/// The Responses URL of an OpenAI endpoint (task 0466).
+pub(super) fn responses_url(endpoint: &NormalizedEndpoint) -> String {
+    let base = endpoint.base_url.trim_end_matches('/');
+    format!("{}/v1/responses", base.strip_suffix("/v1").unwrap_or(base))
+}
+
+/// What a model id keeps unescaped in a URL path: its usual `-`, `.` and `_`.
+const MODEL_SEGMENT: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_');
+
+/// The streaming Gemini URL of a model (task 0466).
+pub(super) fn gemini_stream_url(endpoint: &NormalizedEndpoint, model: &str) -> String {
+    let base = endpoint.base_url.trim_end_matches('/');
+    let base = base.strip_suffix("/v1beta").unwrap_or(base);
+    let model = model.strip_prefix("models/").unwrap_or(model);
+    format!(
+        "{base}/v1beta/models/{}:streamGenerateContent?alt=sse",
+        percent_encoding::utf8_percent_encode(model, MODEL_SEGMENT)
+    )
+}
+
 /// The header a profile's key travels in.
 pub(super) fn api_key_header(profile: &LlmProfile) -> &'static str {
     if profile.protocol == fm_llm::WireProtocol::AnthropicMessages {
         "x-api-key"
+    } else if profile.protocol == fm_llm::WireProtocol::Gemini {
+        "x-goog-api-key"
     } else if profile.preset == LlmPreset::AzureOpenAi {
         "api-key"
     } else {

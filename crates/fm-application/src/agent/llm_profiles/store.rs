@@ -531,9 +531,12 @@ impl LlmProfileService {
                 let key = password.to_string();
                 Ok(Some(
                     if profile.preset == LlmPreset::AzureOpenAi
-                        || profile.protocol == fm_llm::WireProtocol::AnthropicMessages
+                        || matches!(
+                            profile.protocol,
+                            fm_llm::WireProtocol::AnthropicMessages | fm_llm::WireProtocol::Gemini
+                        )
                     {
-                        // `api-key` and `x-api-key` carry the bare key.
+                        // `api-key`, `x-api-key` and `x-goog-api-key` carry the bare key.
                         key
                     } else {
                         format!("Bearer {key}")

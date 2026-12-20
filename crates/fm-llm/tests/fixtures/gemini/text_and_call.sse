@@ -1,0 +1,6 @@
+data: {"candidates":[{"content":{"role":"model","parts":[{"text":"Thinking about it.","thought":true}]}}],"usageMetadata":{"promptTokenCount":50,"thoughtsTokenCount":4}}
+
+data: {"candidates":[{"content":{"role":"model","parts":[{"text":"Let me look."}]}}]}
+
+data: {"candidates":[{"content":{"role":"model","parts":[{"functionCall":{"name":"list_dir","args":{"path":"src"}},"thoughtSignature":"sig1"}]},"finishReason":"STOP"}],"usageMetadata":{"promptTokenCount":50,"candidatesTokenCount":12,"cachedContentTokenCount":40,"thoughtsTokenCount":4}}
+

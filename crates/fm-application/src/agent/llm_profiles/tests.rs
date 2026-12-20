@@ -309,6 +309,45 @@ fn azure_uses_deployment_url_api_version_and_api_key_header() {
     );
 }
 
+#[test]
+fn vendor_protocols_get_their_own_urls_and_key_headers() {
+    let mut anthropic = draft(LlmPreset::OpenAiCompatible, "https://api.anthropic.com");
+    anthropic.protocol = fm_llm::WireProtocol::AnthropicMessages;
+    let anthropic = profile_from_draft(Uuid::new_v4(), anthropic, None);
+    let endpoint = normalize_endpoint(&anthropic.base_url).unwrap();
+    assert_eq!(
+        chat_completions_url(&anthropic, &endpoint).unwrap(),
+        "https://api.anthropic.com/v1/messages"
+    );
+    assert_eq!(api_key_header(&anthropic), "x-api-key");
+
+    let mut responses = draft(LlmPreset::OpenAiCompatible, "https://api.openai.com/v1");
+    responses.protocol = fm_llm::WireProtocol::OpenAiResponses;
+    let responses = profile_from_draft(Uuid::new_v4(), responses, None);
+    let endpoint = normalize_endpoint(&responses.base_url).unwrap();
+    assert_eq!(
+        chat_completions_url(&responses, &endpoint).unwrap(),
+        "https://api.openai.com/v1/responses"
+    );
+    assert_eq!(api_key_header(&responses), "authorization");
+
+    let mut gemini = draft(
+        LlmPreset::OpenAiCompatible,
+        "https://generativelanguage.googleapis.com",
+    );
+    // The address names the protocol, whatever the dropdown said.
+    gemini.protocol = fm_llm::WireProtocol::OpenAiChat;
+    let mut gemini = profile_from_draft(Uuid::new_v4(), gemini, None);
+    assert_eq!(gemini.protocol, fm_llm::WireProtocol::Gemini);
+    gemini.model = "gemini-2.5-pro".to_owned();
+    let endpoint = normalize_endpoint(&gemini.base_url).unwrap();
+    assert_eq!(
+        chat_completions_url(&gemini, &endpoint).unwrap(),
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:streamGenerateContent?alt=sse"
+    );
+    assert_eq!(api_key_header(&gemini), "x-goog-api-key");
+}
+
 #[tokio::test]
 async fn secret_is_only_persisted_in_credential_store_and_export_is_redacted() {
     let (service, credentials, _) = service(LlmHostPolicy::desktop());

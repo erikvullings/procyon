@@ -19,6 +19,8 @@ mod thinking;
 mod transport;
 mod wire;
 mod wire_anthropic;
+mod wire_gemini;
+mod wire_responses;
 
 pub use error::LlmError;
 pub use preset::LlmPreset;

@@ -1,6 +1,6 @@
 # 0466 Anthropic Messages, OpenAI Responses and Gemini wire protocols
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, llm, settings
 Depends on: 0463
@@ -73,3 +73,19 @@ One PR per protocol, in this order: Anthropic Messages, OpenAI Responses, Gemini
 - 2026-12-19 claude: drafted from the fm-agent review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-21 claude: done. `WireProtocol` lives in `fm-llm` (`protocol.rs`), is saved on profiles
+  (`#[serde(default)]` = OpenAI chat, so old settings need no migration), crosses the DTO as
+  `protocol` and has a dropdown in the profile editor (hidden for Ollama). The address decides when
+  it names a protocol (`api.anthropic.com`, `generativelanguage.googleapis.com`), at save time.
+  `wire_anthropic.rs`, `wire_responses.rs`, `wire_gemini.rs` each build the body and parse the full
+  stream; one `native_attempt` in `transport.rs` serves all three with the same retry logic.
+  Fixtures are hand-recorded to the documented event shapes (no live network).
+  Anthropic: thinking + signatures replayed, `cache_control` on system, last tool and compaction
+  summary, cache reads/writes in usage, images in tool results, header `x-api-key` +
+  `anthropic-version`. Responses: stateless (`store: false`), reasoning items replayed with encrypted
+  content, images follow a result as a user message. Gemini: made-up call ids, results matched by
+  name, thought signatures kept in the reasoning payload.
+  Gaps: no `previous_response_id`; model discovery (`/models`) is still OpenAI-shaped, so the model
+  name is typed by hand for the vendor protocols; the tool-calling probe reuses the generic
+  generation path (works per protocol, but has not been run against live endpoints); Gemini
+  `functionCall` without args and parallel-call ordering are only fixture-tested.
