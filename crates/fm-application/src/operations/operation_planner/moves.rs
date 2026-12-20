@@ -13,7 +13,7 @@ use fm_operations::{
     OperationExecutor, OperationPlan, OperationProgressReporter, OperationUndo, PauseToken,
     PlanItem, UndoAction, UndoPlan,
 };
-use fm_vfs::{EntryRef, FileSystemProvider, ProviderCapabilities, RemoveOptions};
+use fm_vfs::{EntryRef, FileSystemProvider, ListOptions, ProviderCapabilities, RemoveOptions};
 use tokio_util::sync::CancellationToken;
 
 use super::conflicts::{conflict_error, effective_resolution};
@@ -277,8 +277,17 @@ impl OperationExecutor for MoveExecutor {
                     outcome @ (ExecutionOutcome::Completed
                     | ExecutionOutcome::CompletedWithWarnings(_)),
                 ) => {
-                    self.remove_published_source(item, cancellation).await?;
-                    Ok(outcome)
+                    // The copy exists. A source that then cannot be removed stays as a
+                    // duplicate, reported as a warning, not as a failed item.
+                    match self.remove_published_source(item, cancellation).await {
+                        Ok(()) => Ok(outcome),
+                        Err(error) => {
+                            self.left_behind.store(true, Ordering::Release);
+                            Ok(ExecutionOutcome::CompletedWithWarnings(vec![
+                                super::errors::execution_entry_error(item.entry.clone(), &error),
+                            ]))
+                        }
+                    }
                 }
                 other => {
                     // Skipped, failed or unverified: nothing was published, so the source stays.
@@ -400,10 +409,25 @@ impl OperationExecutor for MoveExecutor {
             if cancellation.is_cancelled() {
                 return Ok(());
             }
-            if self
-                .remove_source_entry(directory, cancellation)
+            // Only an empty directory goes: trashing one (trash-only providers) would take
+            // unpublished children with it, and deleting a non-empty one must never happen.
+            let empty = self
+                .source_provider
+                .list(
+                    &directory.location,
+                    ListOptions {
+                        page_size: 1,
+                        continuation_token: None,
+                    },
+                    cancellation.clone(),
+                )
                 .await
-                .is_err()
+                .is_ok_and(|page| page.entries.is_empty());
+            if !empty
+                || self
+                    .remove_source_entry(directory, cancellation)
+                    .await
+                    .is_err()
             {
                 self.left_behind.store(true, Ordering::Release);
             }

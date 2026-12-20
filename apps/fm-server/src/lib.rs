@@ -669,10 +669,13 @@ pub fn build_service(config: &ServerConfig) -> Arc<FileManagerService> {
         )
         .events(EventBus::default())
         .platform(platform::build_platform_adapter())
-        .credential_store(credentials::build_credential_store(
-            config.credential_storage,
-            &config.settings_directory,
-        ))
+        .credential_store(
+            credentials::build_credential_store(
+                config.credential_storage,
+                &config.settings_directory,
+            )
+            .unwrap_or_else(|error| panic!("{error}")),
+        )
         .search_accelerator(platform::build_search_accelerator()),
     );
     let service = match config.semantic_desktop_attachment() {

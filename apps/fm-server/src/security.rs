@@ -55,6 +55,10 @@ pub(crate) async fn require_allowed_host(
     request: Request<Body>,
     next: Next,
 ) -> Response {
+    // The health probe reveals nothing and load balancers often send their own Host.
+    if request.uri().path() == "/api/v1/health" {
+        return next.run(request).await;
+    }
     let host = request
         .headers()
         .get(header::HOST)

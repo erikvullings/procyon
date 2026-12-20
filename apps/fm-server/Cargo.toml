@@ -21,6 +21,7 @@ fm-transport-dto.workspace = true
 base64.workspace = true
 futures.workspace = true
 hmac.workspace = true
+percent-encoding.workspace = true
 dirs.workspace = true
 rand.workspace = true
 serde.workspace = true

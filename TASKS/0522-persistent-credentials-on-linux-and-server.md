@@ -70,3 +70,4 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   OS-keyring tier for the file key; connections UI showing the storage kind (needs a DTO field,
   OpenAPI regeneration and mock/tauri clients); offering to save in-memory credentials once a
   persistent store appears; Linux CI test with a session D-Bus. Needs human security review.
+- 2026-12-20 claude: Review fixes: OS randomness for key/salt/nonce, a set-but-bad key now stops startup instead of falling back, key file readable by others is refused (unix), stale `.tmp` removed before the atomic write.

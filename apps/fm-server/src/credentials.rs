@@ -41,6 +41,17 @@ pub enum CredentialStorage {
 /// Reads the encryption key from the environment, key file first.
 fn key_from_environment() -> Result<Option<KeySource>, String> {
     if let Ok(path) = std::env::var(KEY_FILE_VARIABLE) {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            if let Ok(metadata) = std::fs::metadata(&path)
+                && metadata.permissions().mode() & 0o077 != 0
+            {
+                return Err(format!(
+                    "{KEY_FILE_VARIABLE} ({path}) is readable by other users; run chmod 600 on it"
+                ));
+            }
+        }
         let text = Zeroizing::new(
             std::fs::read_to_string(&path)
                 .map_err(|error| format!("{KEY_FILE_VARIABLE} ({path}) is unreadable: {error}"))?,
@@ -60,33 +71,29 @@ fn key_from_environment() -> Result<Option<KeySource>, String> {
 /// A configured key (`FM_CREDENTIALS_KEY_FILE` or `FM_CREDENTIALS_PASSPHRASE`) selects an
 /// encrypted file in `data_directory` on any OS. Without one, macOS and Windows keep their native
 /// store; other hosts keep credentials in memory only and a warning says so (task 0522).
-#[must_use]
 pub(crate) fn build_credential_store(
     storage: CredentialStorage,
     data_directory: &Path,
-) -> Arc<dyn CredentialStore> {
+) -> Result<Arc<dyn CredentialStore>, String> {
     if storage == CredentialStorage::Memory {
         tracing::warn!("credentials are kept in memory only and are lost at restart");
-        return Arc::new(InMemoryCredentialStore::new());
+        return Ok(Arc::new(InMemoryCredentialStore::new()));
     }
-    // An explicitly configured key always selects the encrypted file, on any OS.
+    // An explicitly configured key always selects the encrypted file, on any OS. A key that is
+    // set but wrong or unreadable is an operator mistake, so startup stops instead of silently
+    // keeping nothing.
     match key_from_environment() {
         Ok(Some(key)) => {
             match EncryptedFileCredentialStore::open(data_directory.join("credentials.enc"), key) {
-                Ok(store) => return Arc::new(store),
-                Err(error) => tracing::error!(
-                    %error,
-                    "the encrypted credential file could not be opened; falling back to the default store"
-                ),
+                Ok(store) => Ok(Arc::new(store)),
+                Err(error) => Err(format!(
+                    "the encrypted credential file could not be opened: {error}"
+                )),
             }
         }
-        Ok(None) => {}
-        Err(error) => tracing::error!(
-            %error,
-            "the credential key could not be read; falling back to the default store"
-        ),
+        Ok(None) => Ok(native_or_memory_store()),
+        Err(error) => Err(format!("the credential key could not be read: {error}")),
     }
-    native_or_memory_store()
 }
 
 #[cfg(target_os = "macos")]

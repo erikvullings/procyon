@@ -612,7 +612,7 @@ mod http_security_tests {
         let client = reqwest::Client::new();
 
         let rebound = client
-            .get(format!("{}/api/v1/health", server.base_url))
+            .get(format!("{}/api/v1/workspaces", server.base_url))
             .header("Host", "attacker.example:8787")
             .send()
             .await
@@ -626,6 +626,14 @@ mod http_security_tests {
             .await
             .expect("request must succeed");
         assert_eq!(local.status(), reqwest::StatusCode::OK);
+
+        let probe = client
+            .get(format!("{}/api/v1/health", server.base_url))
+            .header("Host", "load-balancer.internal")
+            .send()
+            .await
+            .expect("request must succeed");
+        assert_eq!(probe.status(), reqwest::StatusCode::OK);
     }
 
     #[tokio::test]

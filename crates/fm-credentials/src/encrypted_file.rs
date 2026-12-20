@@ -80,21 +80,6 @@ fn backend(message: &str) -> CredentialError {
     CredentialError::Backend(message.to_owned())
 }
 
-fn random_bytes<const N: usize>() -> [u8; N] {
-    let mut bytes = [0u8; N];
-    // UUID v4 draws from the operating system's random source; use whole blocks of it.
-    for chunk in bytes.chunks_mut(16) {
-        let random = uuid::Uuid::new_v4();
-        // Bytes 6 and 8 carry the fixed version/variant bits; xor with a second draw to
-        // spread entropy across every byte.
-        let extra = uuid::Uuid::new_v4();
-        for (index, byte) in chunk.iter_mut().enumerate() {
-            *byte = random.as_bytes()[index] ^ extra.as_bytes()[(index + 7) % 16].rotate_left(3);
-        }
-    }
-    bytes
-}
-
 impl EncryptedFileCredentialStore {
     /// Opens the store at `path`, creating it on the first write. Fails when the file exists but
     /// the key does not open it.
@@ -111,7 +96,7 @@ impl EncryptedFileCredentialStore {
         }
         if document.salt.is_empty() {
             document.version = FORMAT_VERSION;
-            document.salt = STANDARD.encode(random_bytes::<SALT_BYTES>());
+            document.salt = STANDARD.encode(crate::random::random_bytes::<SALT_BYTES>());
         }
         let mut key_bytes = match key {
             KeySource::Key(key) => key,
@@ -139,7 +124,7 @@ impl EncryptedFileCredentialStore {
     }
 
     fn seal(&self, plaintext: &[u8], aad: &[u8]) -> Result<Sealed, CredentialError> {
-        let nonce = random_bytes::<NONCE_BYTES>();
+        let nonce = crate::random::random_bytes::<NONCE_BYTES>();
         let ciphertext = self
             .cipher
             .encrypt(
@@ -217,8 +202,10 @@ fn write_private_atomically(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         std::fs::create_dir_all(parent)?;
     }
     let temporary = path.with_extension("enc.tmp");
+    // A stale file could carry looser permissions; start from nothing.
+    let _ = std::fs::remove_file(&temporary);
     let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
+    options.write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt as _;

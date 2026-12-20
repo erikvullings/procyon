@@ -98,3 +98,4 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   records for source removal (ordering "publish, then remove" already means a crash never deletes
   an unpublished source, at worst leaves a published duplicate) and a summary line for the
   OneDrive trash case; skipped items are not listed as warnings. Needs human review before release.
+- 2026-12-20 claude: Review fixes: a published source that cannot be removed now yields a warning (copy kept, item not failed); directories are removed only after an emptiness check.

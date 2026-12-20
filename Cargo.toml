@@ -79,6 +79,7 @@ axum = "0.8.9"
 axum-server = {version = "0.9", features = ["tls-rustls"]}
 argon2 = "0.6"
 base64 = "0.23.1"
+getrandom = "0.3"
 hmac = "0.13"
 bitflags = "2.13.1"
 block2 = "0.6.2"

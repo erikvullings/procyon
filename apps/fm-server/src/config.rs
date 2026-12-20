@@ -6,7 +6,6 @@
 use serde::Deserialize;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
-use uuid::Uuid;
 
 /// Random session secret per run; persisted only where deployment configures it.
 /// In default config, this is in-memory only and changes per server restart.
@@ -16,23 +15,7 @@ pub struct SessionSecret([u8; 32]);
 impl SessionSecret {
     /// Generates a random session secret suitable for authentication.
     pub fn random() -> Self {
-        // Generate 4 UUIDs and use their bytes as randomness
-        let mut bytes = [0u8; 32];
-        let uuid1 = Uuid::new_v4();
-        let uuid2 = Uuid::new_v4();
-        let uuid3 = Uuid::new_v4();
-        let uuid4 = Uuid::new_v4();
-
-        bytes[0..16].copy_from_slice(uuid1.as_bytes());
-        bytes[16..32].copy_from_slice(uuid2.as_bytes());
-
-        // Add additional entropy by XORing with other UUIDs
-        for i in 0..16 {
-            bytes[i] ^= uuid3.as_bytes()[i];
-            bytes[i + 16] ^= uuid4.as_bytes()[i];
-        }
-
-        Self(bytes)
+        Self(fm_credentials::random_bytes())
     }
 
     /// Loads the secret stored at `path`, or creates it there (owner-only permissions) so device

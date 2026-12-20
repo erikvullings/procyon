@@ -19,6 +19,7 @@ mod encrypted_file;
 mod error;
 mod ids;
 mod memory;
+mod random;
 mod secret;
 #[cfg(target_os = "linux")]
 mod secret_service;
@@ -29,6 +30,7 @@ pub use encrypted_file::{EncryptedFileCredentialStore, KeySource};
 pub use error::CredentialError;
 pub use ids::{CredentialRef, CredentialRefParseError};
 pub use memory::InMemoryCredentialStore;
+pub use random::random_bytes;
 pub use secret::SecretMaterial;
 #[cfg(target_os = "linux")]
 pub use secret_service::{SecretServiceCredentialStore, SecretServiceOrSession};

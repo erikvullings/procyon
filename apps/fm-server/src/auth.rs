@@ -44,6 +44,7 @@ pub const DEFAULT_DEVICE_TOKEN_DAYS: u64 = 30;
 pub const MEDIA_TOKEN_SECONDS: u64 = 10 * 60;
 const PAIRING_CODE_SECONDS: u64 = 10 * 60;
 const PAIRING_MAX_ATTEMPTS: u8 = 5;
+const PAIRING_LOCKOUT_SECONDS: u64 = 60;
 
 /// Paths a media token may be bound to; media elements and map tiles cannot send headers.
 pub const MEDIA_PATH_PREFIXES: &[&str] = &["/api/v1/media", "/api/v1/map/tiles"];
@@ -133,6 +134,9 @@ struct PairingCode {
     code: String,
     expires_unix: u64,
     attempts: u8,
+    /// Wrong guesses pause pairing until this time instead of burning the code, so a stranger
+    /// who can reach the unauthenticated route cannot lock the operator out for good.
+    locked_until_unix: u64,
 }
 
 /// Issues and validates tokens, and owns the device list and the pairing code.
@@ -156,6 +160,16 @@ pub fn session_manager_for(config: &crate::config::ServerConfig) -> SessionManag
         Some(path) => manager.with_device_store(path.clone()),
         None => manager,
     }
+}
+
+/// Whether `path` is `prefix` or lies below it, on a `/` boundary (`/api/v1/mediaX` is not
+/// inside `/api/v1/media`).
+fn within(path: &str, prefix: &str) -> bool {
+    let prefix = prefix.trim_end_matches('/');
+    path == prefix
+        || path
+            .strip_prefix(prefix)
+            .is_some_and(|rest| rest.starts_with('/'))
 }
 
 fn now_unix() -> u64 {
@@ -187,10 +201,22 @@ impl SessionManager {
     /// Keeps the device list in `path` (owner-only permissions) so it survives restarts.
     #[must_use]
     pub fn with_device_store(mut self, path: PathBuf) -> Self {
-        if let Ok(bytes) = std::fs::read(&path)
-            && let Ok(devices) = serde_json::from_slice::<Vec<DeviceRecord>>(&bytes)
-        {
-            *self.devices.get_mut().unwrap_or_else(|e| e.into_inner()) = devices;
+        match std::fs::read(&path) {
+            Ok(bytes) => match serde_json::from_slice::<Vec<DeviceRecord>>(&bytes) {
+                Ok(devices) => {
+                    *self.devices.get_mut().unwrap_or_else(|e| e.into_inner()) = devices;
+                }
+                Err(error) => {
+                    // Keep the evidence, and start empty: with a persistent store unknown
+                    // devices are refused, so a damaged list fails closed.
+                    tracing::error!(%error, "the paired-device list is damaged; every device must pair again");
+                    let _ = std::fs::rename(&path, path.with_extension("json.corrupt"));
+                }
+            },
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                tracing::error!(%error, "the paired-device list could not be read; every device must pair again");
+            }
         }
         self.devices_path = Some(path);
         self
@@ -246,8 +272,8 @@ impl SessionManager {
             Kind::Media
                 if MEDIA_PATH_PREFIXES
                     .iter()
-                    .any(|prefix| path.starts_with(prefix))
-                    && path.starts_with(&verified.scope) =>
+                    .any(|prefix| within(path, prefix))
+                    && within(path, &verified.scope) =>
             {
                 Ok(())
             }
@@ -270,7 +296,17 @@ impl SessionManager {
             return Err(SessionValidationError::InvalidFormat);
         };
         let mut devices = self.devices.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(device) = devices.iter_mut().find(|device| device.id == id) {
+        let Some(device) = devices.iter_mut().find(|device| device.id == id) else {
+            // With a persistent list every valid token belongs to a listed device, so an
+            // unlisted one (list lost or damaged) is refused rather than trusted. Without
+            // persistence there is nothing to check against.
+            return if self.devices_path.is_some() {
+                Err(SessionValidationError::Revoked)
+            } else {
+                Ok(())
+            };
+        };
+        {
             if device.revoked {
                 return Err(SessionValidationError::Revoked);
             }
@@ -303,7 +339,7 @@ impl SessionManager {
     ) -> Result<SessionToken, SessionValidationError> {
         if !MEDIA_PATH_PREFIXES
             .iter()
-            .any(|prefix| path.starts_with(prefix))
+            .any(|prefix| within(path, prefix))
         {
             return Err(SessionValidationError::WrongScope);
         }
@@ -360,11 +396,18 @@ impl SessionManager {
     }
 
     fn begin_pairing_at(&self, now: u64) -> String {
-        let code = format!("{:06}", Uuid::new_v4().as_u128() % 1_000_000);
+        // Rejection sampling keeps the six digits uniform.
+        let code = loop {
+            let value = u32::from_le_bytes(fm_credentials::random_bytes::<4>());
+            if value < 4_294_000_000 {
+                break format!("{:06}", value % 1_000_000);
+            }
+        };
         *self.pairing.lock().unwrap_or_else(|e| e.into_inner()) = Some(PairingCode {
             code: code.clone(),
             expires_unix: now + PAIRING_CODE_SECONDS,
             attempts: 0,
+            locked_until_unix: 0,
         });
         code
     }
@@ -393,11 +436,15 @@ impl SessionManager {
                 *slot = None;
                 return Err(SessionValidationError::PairingRejected);
             }
+            if now < pairing.locked_until_unix {
+                return Err(SessionValidationError::PairingRejected);
+            }
             if !bool::from(pairing.code.as_bytes().ct_eq(code.trim().as_bytes())) {
-                // Six digits are guessable; a few wrong attempts burn the code.
+                // Six digits are guessable; a few wrong attempts pause pairing for a while.
                 pairing.attempts += 1;
                 if pairing.attempts >= PAIRING_MAX_ATTEMPTS {
-                    *slot = None;
+                    pairing.attempts = 0;
+                    pairing.locked_until_unix = now + PAIRING_LOCKOUT_SECONDS;
                 }
                 return Err(SessionValidationError::PairingRejected);
             }
@@ -476,26 +523,28 @@ impl SessionManager {
     }
 }
 
-/// Writes `bytes` to `path` readable by the owner only.
+/// Writes `bytes` to `path` readable by the owner only, through a fresh sibling file that is
+/// renamed into place, so a crash never leaves a half-written file.
 pub(crate) fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write as _;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
+    let temporary = path.with_extension("tmp");
+    // A stale file could carry looser permissions; start from nothing.
+    let _ = std::fs::remove_file(&temporary);
     let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
+    options.write(true).create_new(true);
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt as _;
         options.mode(0o600);
     }
-    let mut file = options.open(path)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
-    }
-    file.write_all(bytes)
+    let mut file = options.open(&temporary)?;
+    file.write_all(bytes)?;
+    file.sync_all()?;
+    drop(file);
+    std::fs::rename(&temporary, path)
 }
 
 /// Routes reachable without a session token: an unauthenticated health probe, the pairing
@@ -554,29 +603,10 @@ pub fn redact_uri(uri: &axum::http::Uri) -> String {
     format!("{}?{query}", uri.path())
 }
 
-/// Minimal percent-decoding for the opaque token (base64url and dots need none, but a client
-/// may encode it anyway).
 fn percent_decode(value: &str) -> String {
-    let mut bytes = Vec::with_capacity(value.len());
-    let mut chars = value.bytes();
-    while let Some(byte) = chars.next() {
-        match byte {
-            b'%' => {
-                let hi = chars.next();
-                let lo = chars.next();
-                if let (Some(hi), Some(lo)) = (hi, lo)
-                    && let Ok(decoded) =
-                        u8::from_str_radix(&format!("{}{}", hi as char, lo as char), 16)
-                {
-                    bytes.push(decoded);
-                    continue;
-                }
-                bytes.push(byte);
-            }
-            other => bytes.push(other),
-        }
-    }
-    String::from_utf8_lossy(&bytes).into_owned()
+    percent_encoding::percent_decode_str(value)
+        .decode_utf8_lossy()
+        .into_owned()
 }
 
 #[cfg(test)]
@@ -741,6 +771,16 @@ mod tests {
             assert!(manager.pair_at(wrong, "guess", now).is_err());
         }
         assert!(manager.pair_at(&code, "right but locked", now).is_err());
+        // The pause ends; the code was not burned.
+        assert!(
+            manager
+                .pair_at(
+                    &code,
+                    "right after the pause",
+                    now + PAIRING_LOCKOUT_SECONDS
+                )
+                .is_ok()
+        );
     }
 
     #[test]
@@ -773,5 +813,30 @@ mod tests {
         let redacted = redact_uri(&uri);
         assert_eq!(redacted, "/api/v1/media?location=%7B%7D&token=REDACTED&a=b");
         assert!(!redacted.contains("v2.m.x"));
+    }
+
+    #[test]
+    fn a_persistent_store_refuses_a_token_for_an_unlisted_device() {
+        let directory = tempfile::tempdir().unwrap();
+        let secret = SessionSecret::random();
+        let first = SessionManager::new(secret.clone(), false)
+            .with_device_store(directory.path().join("devices.json"));
+        let token = first.issue_token();
+        // The list is lost (or damaged): the token is validly signed but nobody lists it.
+        let second = SessionManager::new(secret, false)
+            .with_device_store(directory.path().join("other.json"));
+        assert_eq!(
+            second.validate_token(Some(token.as_str())),
+            Err(SessionValidationError::Revoked)
+        );
+    }
+
+    #[test]
+    fn media_scope_matches_on_a_path_boundary() {
+        assert!(within("/api/v1/media", "/api/v1/media"));
+        assert!(within("/api/v1/map/tiles/1/2/3", "/api/v1/map/tiles"));
+        assert!(!within("/api/v1/mediaX", "/api/v1/media"));
+        let manager = manager();
+        assert!(manager.issue_media_token("/api/v1/mediaX").is_err());
     }
 }
