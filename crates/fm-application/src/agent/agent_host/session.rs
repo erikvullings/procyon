@@ -39,7 +39,10 @@ const EXEC_NOTE: &str = "\n\nYou can run commands in the working folder with exe
      their result: builds, tests, linters, scripts. Give each a plain explanation; the person may \
      be asked to approve it. Use the file tools rather than commands to list, read or search \
      files. For something that keeps running (a server, a watcher) set background, read it with \
-     process_output and stop it with process_stop when done.";
+     process_output and stop it with process_stop when done. Where the system has one, commands \
+     run in a sandbox: they write only in the working folder and the temp folder, cannot read \
+     credential folders and have no network. If a command is refused something it must do, call \
+     exec again with `network` or `unsandboxed` and say why in the explanation.";
 
 /// What an agent session needs from the application, shared by every request.
 #[derive(Clone, Copy)]
@@ -340,16 +343,22 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
             cancellation: scope.cancellation.clone(),
             stopped: stopped.clone(),
         };
+        let command_root = self
+            .files
+            .host()
+            .and_then(ToolHost::local_root)
+            .map(Path::to_path_buf);
+        let sandbox = command_root
+            .as_deref()
+            .and_then(super::os_sandbox::default_profile);
         let commands = ProcessRunner::new(
             self.tooling.processes,
             scope.process_owner,
-            self.files
-                .host()
-                .and_then(ToolHost::local_root)
-                .map(Path::to_path_buf),
+            command_root,
             scope.cancellation,
             stopped,
-        );
+        )
+        .sandboxed(sandbox);
         let ctx = ToolContext {
             sub_agents: Some(&sub_agents),
             plan: Some(&self.board),

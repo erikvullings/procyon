@@ -1604,7 +1604,31 @@ fn verdict_of<I>(
         class: call.tool.class(),
         effect: call.tool.effect(),
         subjects: &subjects,
+        sandboxed: runs_sandboxed(ctx, call),
     }))
+}
+
+/// Whether `call` is an `exec` that asks for neither the network nor to leave the sandbox, and
+/// that the host's runner finds harmless in it (task 0476).
+fn runs_sandboxed<I>(ctx: &ToolContext<'_>, call: &ParsedCall<I>) -> bool {
+    if call.name != "exec" {
+        return false;
+    }
+    let flag = |name: &str| {
+        call.args
+            .get(name)
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+    };
+    let Some(command) = call.args.get("command").and_then(Value::as_str) else {
+        return false;
+    };
+    !flag("unsandboxed")
+        && !flag("network")
+        && !flag("background")
+        && ctx
+            .commands
+            .is_some_and(|runner| runner.runs_harmless_in_sandbox(command.trim()))
 }
 
 /// A tool result as the model sees it: bounded, then filtered.

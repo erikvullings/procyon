@@ -2,10 +2,12 @@
 //! with a time limit, an output cap, cancellation and the exit code in the result; or a background
 //! process the model reads and stops later.
 //!
-//! There is no operating-system sandbox: a command runs as the person, with their rights. What
-//! keeps it in check is the permission policy (task 0391), decided before every call (under the
-//! default mode every command is shown to the person first), and the opt-in setting that offers
-//! the tools at all. Commands run only in local folders; a folder on another machine is refused,
+//! Where the system has one, a command runs in an operating-system sandbox (task 0476): it writes
+//! only in the working folder and the temp folder, cannot read credential folders and has no
+//! network unless the call asks. Without a sandbox it runs as the person, with their rights. What
+//! keeps it in check besides is the permission policy (task 0391), decided before every call (under
+//! the default mode every command is shown to the person first), and the opt-in setting that
+//! offers the tools at all. Commands run only in local folders; a folder on another machine is refused,
 //! with `run_command` (which suggests the line for the person's own terminal) as the way there.
 
 use std::collections::HashMap;
@@ -17,7 +19,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use fm_agent::{CommandRunner, ExecRequest, ToolContext, ToolOutput};
+use fm_agent::{
+    CommandRunner, CommandSite, ExecRequest, SandboxProfile, ToolContext, ToolOutput,
+    harmless_in_sandbox,
+};
 use tokio_util::sync::CancellationToken;
 
 /// Output kept from the start of what a command printed, in bytes.
@@ -103,8 +108,16 @@ struct Running {
 }
 
 impl Running {
-    fn start(root: &Path, command_line: &str) -> std::io::Result<Self> {
+    fn start(
+        root: &Path,
+        command_line: &str,
+        sandbox: Option<&SandboxProfile>,
+    ) -> std::io::Result<Self> {
         let mut command = shell_command(command_line);
+        if let Some(profile) = sandbox {
+            command = super::os_sandbox::wrap(profile, &command, super::os_sandbox::mechanism())
+                .map_err(std::io::Error::other)?;
+        }
         command
             .current_dir(root)
             .stdin(Stdio::null())
@@ -230,6 +243,31 @@ fn with_output(status: String, output: String) -> String {
     }
 }
 
+/// What the model is told when a sandboxed command failed in a way a sandbox causes.
+const SANDBOX_HINT: &str = "\nThe command ran in a sandbox: it can write only in the working \
+     folder and the temp folder, cannot read credential folders and has no network. If it was \
+     refused something it must do, call exec again with `network` (to download or call a server) \
+     or `unsandboxed` (to run as the person); say why in `explanation`, because the person is asked.";
+
+/// [`SANDBOX_HINT`] when `profile` is set and `output` looks like a refusal by the sandbox.
+fn sandbox_hint(profile: Option<&SandboxProfile>, output: &str) -> &'static str {
+    const REFUSALS: &[&str] = &[
+        "operation not permitted",
+        "permission denied",
+        "read-only file system",
+        "could not resolve host",
+        "network is unreachable",
+        "name or service not known",
+        "temporary failure in name resolution",
+    ];
+    let output = output.to_lowercase();
+    if profile.is_some() && REFUSALS.iter().any(|refusal| output.contains(refusal)) {
+        SANDBOX_HINT
+    } else {
+        ""
+    }
+}
+
 /// One background process.
 struct Background {
     owner: String,
@@ -270,6 +308,8 @@ pub(crate) struct ProcessRunner<'a> {
     cancellation: CancellationToken,
     /// Whether the person stopped the turn, for hosts that track it outside the token.
     stopped: Option<Stopped<'a>>,
+    /// What commands may touch; `None` runs them as the person (task 0476).
+    sandbox: Option<SandboxProfile>,
 }
 
 /// A host's own check whether the person stopped the turn.
@@ -289,7 +329,25 @@ impl<'a> ProcessRunner<'a> {
             root,
             cancellation,
             stopped,
+            sandbox: None,
         }
+    }
+
+    /// Runs commands under `profile`, unless a call asks to run without it.
+    pub(crate) fn sandboxed(mut self, profile: Option<SandboxProfile>) -> Self {
+        self.sandbox = profile;
+        self
+    }
+
+    /// The profile `request` runs under, or `None` to run as the person.
+    fn profile_for(&self, request: &ExecRequest) -> Option<SandboxProfile> {
+        if request.unsandboxed {
+            return None;
+        }
+        self.sandbox.clone().map(|mut profile| {
+            profile.network |= request.network;
+            profile
+        })
     }
 
     fn is_stopped(&self) -> bool {
@@ -298,7 +356,8 @@ impl<'a> ProcessRunner<'a> {
 
     async fn foreground(&self, root: &Path, request: &ExecRequest) -> ToolOutput {
         let step = format!("Ran {}", request.command);
-        let mut running = match Running::start(root, &request.command) {
+        let profile = self.profile_for(request);
+        let mut running = match Running::start(root, &request.command, profile.as_ref()) {
             Ok(running) => running,
             Err(error) => {
                 return ToolOutput::error(&step, format!("the command did not start: {error}."));
@@ -314,7 +373,12 @@ impl<'a> ProcessRunner<'a> {
                 } else {
                     format!("{step} (failed)")
                 };
-                return ToolOutput::new(step, ended(status, output));
+                let hint = if status.success() {
+                    ""
+                } else {
+                    sandbox_hint(profile.as_ref(), &output)
+                };
+                return ToolOutput::new(step, format!("{}{hint}", ended(status, output)));
             }
             let stopped = if self.is_stopped() {
                 Some("Stopped: the person stopped the turn.".to_owned())
@@ -352,7 +416,8 @@ impl<'a> ProcessRunner<'a> {
                 );
             }
         }
-        let mut running = match Running::start(root, &request.command) {
+        let profile = self.profile_for(request);
+        let mut running = match Running::start(root, &request.command, profile.as_ref()) {
             Ok(running) => running,
             Err(error) => {
                 return ToolOutput::error(&step, format!("the command did not start: {error}."));
@@ -409,6 +474,17 @@ impl CommandRunner for ProcessRunner<'_> {
         } else {
             self.foreground(root, &request).await
         }
+    }
+
+    fn runs_harmless_in_sandbox(&self, command: &str) -> bool {
+        let (Some(root), Some(_)) = (self.root.as_deref(), &self.sandbox) else {
+            return false;
+        };
+        let site = CommandSite {
+            cwd: Some(root.to_string_lossy().into_owned()),
+            ..CommandSite::default()
+        };
+        harmless_in_sandbox(command, &site)
     }
 
     async fn output(&self, id: &str) -> ToolOutput {

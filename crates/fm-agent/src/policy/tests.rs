@@ -9,6 +9,7 @@ fn facts<'a>(tool: &'a str, class: ToolClass, subjects: &'a [String]) -> CallFac
             _ => ToolEffect::Exclusive,
         },
         subjects,
+        sandboxed: false,
     }
 }
 
@@ -80,6 +81,7 @@ fn deny_wins_over_ask_and_ask_over_allow() {
             rule("edit_file", Some("*.md"), Permission::Ask),
             rule("*_file", Some("*.env"), Permission::Deny),
         ],
+        ..Default::default()
     };
     let Verdict::Deny(reason) = policy.decide(facts("edit_file", ToolClass::Edit, &env)) else {
         panic!("expected a refusal");
@@ -104,6 +106,7 @@ fn an_allow_rule_overrides_the_mode() {
     let policy = Policy {
         mode: PermissionMode::Ask,
         rules: vec![rule("run_command", Some("git status*"), Permission::Allow)],
+        ..Default::default()
     };
     assert_eq!(
         policy.decide(facts("run_command", ToolClass::Execute, &command)),
@@ -124,6 +127,7 @@ fn a_patterned_allow_rule_never_covers_a_chained_command_or_a_partial_call() {
             rule("run_command", Some("git status*"), Permission::Allow),
             rule("edit_file", Some("src/*"), Permission::Allow),
         ],
+        ..Default::default()
     };
     for line in [
         "git status; rm -rf x",
@@ -157,6 +161,7 @@ fn a_subject_pattern_never_matches_a_call_without_subjects() {
     let policy = Policy {
         mode: PermissionMode::Ask,
         rules: vec![rule("*", Some("*"), Permission::Deny)],
+        ..Default::default()
     };
     assert_eq!(
         policy.decide(facts("read_skill", ToolClass::Read, &none)),
@@ -169,6 +174,7 @@ fn policies_round_trip_through_json() {
     let policy = Policy {
         mode: PermissionMode::AcceptEdits,
         rules: vec![rule("web_fetch", None, Permission::Deny)],
+        ..Default::default()
     };
     let json = serde_json::to_value(&policy).unwrap();
     assert_eq!(
@@ -269,6 +275,7 @@ fn quoted_syntax_is_text_for_the_allow_check_but_active_syntax_is_not() {
     let policy = Policy {
         mode: PermissionMode::Ask,
         rules: vec![rule("exec", Some("git commit*"), Permission::Allow)],
+        ..Default::default()
     };
     let exec = |command: &str| {
         let subjects = subjects(&[command]);
@@ -381,4 +388,48 @@ fn a_rule_key_names_the_candidate_stably() {
     assert_eq!(rule_key(&a), rule_key(&b));
     let c = generalize_call("github__x", &[], &site()).unwrap();
     assert_ne!(rule_key(&a), rule_key(&c));
+}
+
+#[test]
+fn sandboxed_auto_lets_harmless_sandboxed_commands_run_without_asking() {
+    let line = ["cargo test".to_owned()];
+    let sandboxed = CallFacts {
+        sandboxed: true,
+        ..facts("exec", ToolClass::Execute, &line)
+    };
+    let plain = facts("exec", ToolClass::Execute, &line);
+    let on = |mode| Policy {
+        mode,
+        sandboxed_auto: true,
+        ..Default::default()
+    };
+    // Off by default: the mode decides.
+    assert_eq!(
+        Policy::with_mode(PermissionMode::Ask).decide(sandboxed),
+        Verdict::Ask
+    );
+    assert_eq!(on(PermissionMode::Ask).decide(sandboxed), Verdict::Allow);
+    assert_eq!(
+        on(PermissionMode::AcceptEdits).decide(sandboxed),
+        Verdict::Allow
+    );
+    // A command the host does not vouch for still asks.
+    assert_eq!(on(PermissionMode::Ask).decide(plain), Verdict::Ask);
+    // Plan mode stays read-only.
+    assert!(matches!(
+        on(PermissionMode::Plan).decide(sandboxed),
+        Verdict::Deny(_)
+    ));
+    // A deny rule still wins.
+    let denied = Policy {
+        rules: vec![rule("exec", Some("cargo*"), Permission::Deny)],
+        ..on(PermissionMode::Ask)
+    };
+    assert!(matches!(denied.decide(sandboxed), Verdict::Deny(_)));
+    // Only commands: an edit is not made safe by a sandbox.
+    let edit = CallFacts {
+        sandboxed: true,
+        ..facts("edit_file", ToolClass::Edit, &line)
+    };
+    assert_eq!(on(PermissionMode::Ask).decide(edit), Verdict::Ask);
 }

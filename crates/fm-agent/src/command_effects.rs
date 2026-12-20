@@ -496,6 +496,29 @@ fn inside_workspace(path: &str, site: &CommandSite) -> bool {
             .is_some_and(|rest| rest.starts_with(['/', '\\']))
 }
 
+/// Whether `line`, run inside an operating-system sandbox that writes only in the working folder,
+/// does nothing that needs the person (task 0476): it can be read, is not dangerous, runs as no
+/// other user, deletes nothing, writes only in the working folder, runs no code the classifier did
+/// not read and uses no network. Unlike [`rule_refusal`] it may be a pipeline or use redirections
+/// and shells and interpreters, because the sandbox contains what the classifier cannot read; only
+/// the effects the sandbox does not contain (deleting inside the folder) need the person.
+pub fn harmless_in_sandbox(line: &str, site: &CommandSite) -> bool {
+    let effects = effects_of(line, site, &[]);
+    effects.readable
+        && danger_of(line, site).is_none()
+        && !effects.privilege
+        && !effects.network
+        && effects.deletes.is_empty()
+        && effects
+            .writes
+            .iter()
+            .all(|path| inside_workspace(path, site))
+        && effects
+            .scripts
+            .iter()
+            .all(|script| script.known && !script.deletes && !script.outside_folder)
+}
+
 /// Why `line` must never be offered as a standing permission rule (task 0409), or `None` when it
 /// may be. The line must be one command that the classifier can read and that is not dangerous,
 /// deletes nothing, writes nowhere outside the working folder and runs no script that does. Scripts

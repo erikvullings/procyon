@@ -32,6 +32,8 @@ pub(crate) fn request_policy(
                 },
             })
             .collect(),
+        // Off until a setting and the approval card's "runs sandboxed" line exist (task 0476).
+        sandboxed_auto: false,
     }
 }
 

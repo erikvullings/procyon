@@ -20,6 +20,8 @@ fn request(command: &str, timeout_secs: u32, background: bool) -> ExecRequest {
         explanation: "A test.".to_owned(),
         timeout_secs,
         background,
+        unsandboxed: false,
+        network: false,
     }
 }
 
@@ -191,4 +193,78 @@ fn long_output_keeps_its_start_and_end() {
         "marker missing"
     );
     assert!(captured.take().is_empty());
+}
+
+/// A runner that sandboxes where the system can, writing only in `folder`.
+#[cfg(unix)]
+fn sandboxed_runner<'a>(table: &'a ProcessTable, folder: &Path) -> Option<ProcessRunner<'a>> {
+    if !crate::agent::agent_host::os_sandbox::mechanism().is_available() {
+        eprintln!("no sandbox on this computer");
+        return None;
+    }
+    let profile = SandboxProfile {
+        writable: vec![folder.to_path_buf()],
+        denied: Vec::new(),
+        network: false,
+    };
+    Some(runner(table, folder).sandboxed(Some(profile)))
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_sandboxed_command_that_writes_elsewhere_is_told_what_to_do() {
+    let folder = tempfile::tempdir().unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    let table = ProcessTable::default();
+    let Some(runner) = sandboxed_runner(&table, folder.path()) else {
+        return;
+    };
+    let target = outside.path().join("out.txt");
+    let line = format!("echo hi > '{}'", target.display());
+
+    let refused = run(&runner, request(&line, 30, false)).await;
+    assert!(!target.exists());
+    assert!(refused.step.ends_with("(failed)"), "{}", refused.step);
+    assert!(
+        refused.text.contains("ran in a sandbox"),
+        "{}",
+        refused.text
+    );
+    assert!(refused.text.contains("`unsandboxed`"), "{}", refused.text);
+
+    // Asked for, it runs as the person.
+    let mut unsandboxed = request(&line, 30, false);
+    unsandboxed.unsandboxed = true;
+    let done = run(&runner, unsandboxed).await;
+    assert!(done.text.starts_with("Exit code 0."), "{}", done.text);
+    assert!(target.is_file());
+
+    // And a command inside the folder needs neither.
+    let inside = run(&runner, request("echo hi > here.txt", 30, false)).await;
+    assert!(inside.text.starts_with("Exit code 0."), "{}", inside.text);
+    assert!(folder.path().join("here.txt").is_file());
+}
+
+#[cfg(unix)]
+#[test]
+fn only_harmless_commands_in_a_sandbox_may_skip_the_question() {
+    let folder = tempfile::tempdir().unwrap();
+    let table = ProcessTable::default();
+    let Some(sandboxed) = sandboxed_runner(&table, folder.path()) else {
+        return;
+    };
+    let harmless = |line: &str| sandboxed.runs_harmless_in_sandbox(line);
+    assert!(harmless("cargo test --workspace"));
+    assert!(harmless("echo hi > out.txt"));
+    // Deleting, writing outside the folder, other users and the network are the person's call.
+    assert!(!harmless("rm -rf build"));
+    assert!(!harmless("echo hi > /etc/hosts"));
+    assert!(!harmless("sudo make install"));
+    assert!(!harmless("curl https://example.com"));
+    assert!(!harmless("ls; rm x"));
+    // A pipeline the sandbox contains is fine.
+    assert!(harmless("cargo test 2>&1 | tail -5"));
+    // Without a sandbox nothing is vouched for.
+    let open = runner(&table, folder.path());
+    assert!(!open.runs_harmless_in_sandbox("cargo test"));
 }

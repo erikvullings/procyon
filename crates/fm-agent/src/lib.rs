@@ -120,8 +120,8 @@ pub use self::checkpoint::{
 };
 pub use self::command_effects::{
     CommandAssessment, CommandEffects, CommandSite, DangerKind, RuleRefusal, ScriptEffects,
-    ScriptLanguage, ScriptText, assess, danger_of, effects_of, is_one_command, is_open_ended,
-    rule_refusal, script_files,
+    ScriptLanguage, ScriptText, assess, danger_of, effects_of, harmless_in_sandbox, is_one_command,
+    is_open_ended, rule_refusal, script_files,
 };
 pub use self::compact::{
     COMPACT_AT_PERCENT, COMPACTED_INTRO, COMPACTION_FAILED, COMPACTION_PROGRESS, Compaction,
@@ -137,7 +137,7 @@ pub use self::edit::{
 };
 pub use self::exec::{
     CommandRunner, DEFAULT_EXEC_TIMEOUT_SECS, Exec, ExecRequest, MAX_COMMAND_CHARS,
-    MAX_EXEC_TIMEOUT_SECS, ProcessOutput, ProcessStop, register_exec,
+    MAX_EXEC_TIMEOUT_SECS, ProcessOutput, ProcessStop, SandboxProfile, register_exec,
 };
 pub use self::file_changes::{
     ApprovalKind, FileApproval, FileChanges, RuleProposal, WriteFile, register_file_changes,

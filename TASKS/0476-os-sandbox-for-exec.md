@@ -1,6 +1,6 @@
 # 0476 OS sandbox for agent commands
 
-Status: open
+Status: partial (macOS and Linux sandbox, policy flag; setting, card line, Windows open)
 Priority: medium
 Subsystem: backend, agent, desktop
 Depends on: none
@@ -69,3 +69,28 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
 - 2026-12-19 claude: drafted from the fm-agent review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: implemented the sandbox and its policy hook; **a person must still sign off
+  the profile before release** (this is a security boundary; I verified macOS only).
+  - `fm-agent::SandboxProfile { writable, denied, network }` (+ `for_workspace`), `ExecRequest`
+    gained `unsandboxed` and `network` (also model-visible `exec` args, described as "say why, the
+    person is asked"). `CommandRunner::runs_harmless_in_sandbox` (default false).
+  - `agent_host/os_sandbox.rs`: Seatbelt profile text (`deny default`, read everywhere, write only
+    in the workspace + temp + a few devices, credential folders denied last, `network*` only when
+    on) and bubblewrap args (`--ro-bind / /`, `--bind` writable, `--tmpfs` over credential folders,
+    `--unshare-net`). `mechanism()` finds `sandbox-exec` or `bwrap`, otherwise `Unavailable(reason)`.
+    Deviation from the Steps: reads are open except credential folders (toolchains live in too many
+    places for an allow-list), and Linux uses bubblewrap only, not Landlock (a follow-up).
+  - `ProcessRunner::sandboxed(profile)`; the session turns it on whenever the folder is local and a
+    mechanism exists; `PROCYON_COMMAND_SANDBOX=off` turns it off (no setting yet). A failed command
+    whose output looks like a refusal gets a hint telling the model to retry with `network` or
+    `unsandboxed`.
+  - `Policy.sandboxed_auto` (+ `CallFacts.sandboxed`): a harmless sandboxed `exec` runs without
+    asking in every mode but plan; deny rules still win. "Harmless" is the new
+    `harmless_in_sandbox` classifier check: readable, not dangerous, no other user, no deletes,
+    writes only in the folder, no network, no unread scripts. Pipelines/redirections are fine there.
+  - Tests: profile text, bwrap args, real runs on macOS (write outside refused, credential read
+    refused, loopback connect refused only with network off), runner hint and `unsandboxed`, policy.
+  - Not done: Linux/Windows runs untested here (bwrap args are unit-tested only); Windows reports
+    "no sandbox"; a setting that turns `sandboxed_auto` on (needs `fm-settings` field + DTO + UI +
+    `api:export`; `permissions.rs` sets it false for now); the "runs sandboxed" line on the approval
+    card (DTO change); the `fm-agent` turn plumbing `runs_sandboxed` has no own test.

@@ -125,6 +125,7 @@ async fn a_person_who_says_no_declines() {
                 pattern: Some("notes/*".to_owned()),
                 permission: crate::Permission::Ask,
             }],
+            ..Default::default()
         }),
         ..TurnOptions::default()
     };

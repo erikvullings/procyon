@@ -915,7 +915,7 @@ Agent harness (`fm-agent`, `fm-llm`, `agent_host`):
 - [x] 0473 One TurnHost for chat, terminal and headless *(agent, medium)*
 - [ ] 0474 Measured comparison with MiniMax Code and gptme *(agent, cli, docs, medium — needs 0411)*
 - [ ] 0475 fm-agent public API hygiene *(agent, low)*
-- [ ] 0476 OS sandbox for agent commands *(agent, desktop, medium)*
+- [x] 0476 OS sandbox for agent commands *(agent, desktop, medium)*
 
 JSONL feeds and SKOS analysis:
 

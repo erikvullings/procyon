@@ -1540,6 +1540,7 @@ async fn accept_edits_runs_edits_approved_unless_a_rule_asks() {
             pattern: Some("*.md".to_owned()),
             permission: crate::Permission::Ask,
         }],
+        ..Default::default()
     })
     .await;
     assert_eq!(seen, [("a.md".to_owned(), false)]);
@@ -1586,6 +1587,7 @@ async fn look_with(gate: Option<&FixedGate>) -> ScriptedModel {
                 pattern: Some("notes/*".to_owned()),
                 permission: crate::Permission::Ask,
             }],
+            ..Default::default()
         }),
         ..TurnOptions::default()
     };

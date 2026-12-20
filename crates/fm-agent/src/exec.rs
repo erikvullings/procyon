@@ -9,6 +9,8 @@
 //! through the host's [`PermissionGate`](crate::PermissionGate), with the command and its
 //! explanation on the card.
 
+use std::path::{Path, PathBuf};
+
 use async_trait::async_trait;
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -37,6 +39,60 @@ pub struct ExecRequest {
     pub timeout_secs: u32,
     /// Whether it keeps running in the background after the call returns.
     pub background: bool,
+    /// Whether the model asks to run outside the operating-system sandbox (task 0476). Under the
+    /// default mode the person is asked, as for any command.
+    pub unsandboxed: bool,
+    /// Whether the model asks for network access inside the sandbox.
+    pub network: bool,
+}
+
+/// What a sandboxed command may touch (task 0476): the host applies it with the operating
+/// system's own mechanism (Seatbelt on macOS, bubblewrap on Linux). Reading is open except for
+/// `denied`: toolchains live in many places and a command that cannot read its own compiler is
+/// no use; what must stay private is named.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SandboxProfile {
+    /// Folders the command may write in, besides the devices a shell needs.
+    pub writable: Vec<PathBuf>,
+    /// Folders the command can neither read nor write: credentials.
+    pub denied: Vec<PathBuf>,
+    /// Whether the command may use the network.
+    pub network: bool,
+}
+
+/// Folders of a home folder that hold credentials, beyond the names `is_credential_folder` knows.
+const CREDENTIAL_PATHS: &[&str] = &[
+    ".ssh",
+    ".aws",
+    ".kube",
+    ".gnupg",
+    ".docker",
+    ".azure",
+    ".config/gcloud",
+    ".config/gh",
+    ".netrc",
+    ".npmrc",
+    ".pypirc",
+    "Library/Keychains",
+];
+
+impl SandboxProfile {
+    /// The default profile: write in `workspace` and `temp`, no credential folders of `home`,
+    /// no network.
+    pub fn for_workspace(workspace: &Path, temp: &Path, home: Option<&Path>) -> Self {
+        Self {
+            writable: vec![workspace.to_path_buf(), temp.to_path_buf()],
+            denied: home
+                .map(|home| {
+                    CREDENTIAL_PATHS
+                        .iter()
+                        .map(|path| home.join(path))
+                        .collect()
+                })
+                .unwrap_or_default(),
+            network: false,
+        }
+    }
 }
 
 /// The host's way to run commands in the working folder. Every answer is a step line and text for
@@ -49,6 +105,12 @@ pub trait CommandRunner: Send + Sync {
     async fn output(&self, id: &str) -> ToolOutput;
     /// Stops background process `id`.
     async fn stop(&self, id: &str) -> ToolOutput;
+    /// Whether `command` would run in the host's sandbox and does nothing the sandbox would not
+    /// contain, so the policy may let it run without asking (task 0476). Hosts without a sandbox
+    /// answer no.
+    fn runs_harmless_in_sandbox(&self, _command: &str) -> bool {
+        false
+    }
 }
 
 /// The arguments of `exec`.
@@ -65,6 +127,12 @@ pub struct ExecArgs {
     /// Keep it running after this call (a dev server, a watcher); read it with process_output
     /// and stop it with process_stop.
     background: Option<bool>,
+    /// Commands run in a sandbox that writes only in the working folder and the temp folder, hides
+    /// credential folders and has no network. Set this only after the sandbox refused something
+    /// the command must do, and say why in `explanation`: the person is asked.
+    unsandboxed: Option<bool>,
+    /// Allows the network inside the sandbox, for a command that must download or call a server.
+    network: Option<bool>,
 }
 
 /// `exec`: runs one command line through the host.
@@ -131,6 +199,8 @@ impl<I: Send + 'static> TypedTool<I> for Exec {
                 .unwrap_or(DEFAULT_EXEC_TIMEOUT_SECS)
                 .clamp(1, MAX_EXEC_TIMEOUT_SECS),
             background: args.background.unwrap_or(false),
+            unsandboxed: args.unsandboxed.unwrap_or(false),
+            network: args.network.unwrap_or(false),
         };
         runner.run(ctx, request).await.into()
     }
@@ -265,6 +335,8 @@ mod tests {
                 explanation: "Runs the tests.".to_owned(),
                 timeout_secs: MAX_EXEC_TIMEOUT_SECS,
                 background: false,
+                unsandboxed: false,
+                network: false,
             }
         );
         let two_lines = call(

@@ -141,6 +141,11 @@ pub struct Policy {
     /// The rules; order does not matter, `deny` wins over `ask` over `allow`.
     #[serde(default)]
     pub rules: Vec<PermissionRule>,
+    /// Commands that run in the operating-system sandbox and that the classifier finds harmless
+    /// (nothing deleted, nothing written outside the working folder, no network, no other user)
+    /// run without asking, in every mode but plan (task 0476).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub sandboxed_auto: bool,
 }
 
 /// What the policy decided for one call.
@@ -165,6 +170,8 @@ pub struct CallFacts<'a> {
     pub effect: ToolEffect,
     /// The call's subjects: paths, command line, URL.
     pub subjects: &'a [String],
+    /// Whether the host runs the call in its sandbox and finds it harmless there (task 0476).
+    pub sandboxed: bool,
 }
 
 impl Policy {
@@ -173,6 +180,7 @@ impl Policy {
         Self {
             mode,
             rules: Vec::new(),
+            sandboxed_auto: false,
         }
     }
 
@@ -196,6 +204,13 @@ impl Policy {
             .rules
             .iter()
             .any(|rule| rule.permission == Permission::Allow && rule.allows(call))
+        {
+            return Verdict::Allow;
+        }
+        if self.sandboxed_auto
+            && call.sandboxed
+            && call.class == ToolClass::Execute
+            && self.mode != PermissionMode::Plan
         {
             return Verdict::Allow;
         }
