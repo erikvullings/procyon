@@ -126,7 +126,9 @@ impl Session {
         for turn in &turns {
             match turn {
                 Turn::Person { question, .. } => session.note_question(question),
-                Turn::Agent(Message::Assistant { text, calls }) => session.note_reply(text, calls),
+                Turn::Agent(Message::Assistant { text, calls, .. }) => {
+                    session.note_reply(text, calls)
+                }
                 Turn::Agent(_) => {}
             }
         }
@@ -410,12 +412,25 @@ impl Sessions {
     }
 
     /// Records the assistant's reply and the calls run from it.
+    #[cfg(test)]
     pub(super) fn push_assistant(&self, id: &str, text: &str, calls: &[ToolCallRecord]) {
+        self.push_reply(id, text, calls, None);
+    }
+
+    /// Like `push_assistant`, with the reasoning that came with the reply (task 0463).
+    pub(super) fn push_reply(
+        &self,
+        id: &str,
+        text: &str,
+        calls: &[ToolCallRecord],
+        reasoning: Option<fm_agent::Reasoning>,
+    ) {
         self.with(id, |session| {
             session.note_reply(text, calls);
             session.turns.push(Turn::Agent(Message::Assistant {
                 text: text.to_owned(),
                 calls: calls.to_vec(),
+                reasoning,
             }));
         });
     }

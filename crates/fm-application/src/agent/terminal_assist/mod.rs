@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 
-use fm_agent::{FileChange, Message, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec};
+use fm_agent::{FileChange, Message, Reasoning, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec};
 
 pub(crate) use fm_agent::{NotesAccess, redact_secrets};
 pub(crate) use saved::STORE_DIRECTORY as SAVED_SESSIONS_DIRECTORY;
@@ -630,8 +630,13 @@ impl ConversationStore for TerminalStore<'_> {
         self.sessions.messages_within(self.id, self.budget)
     }
 
-    fn push_assistant(&mut self, text: &str, calls: &[ToolCallRecord]) {
-        self.sessions.push_assistant(self.id, text, calls);
+    fn push_assistant(
+        &mut self,
+        text: &str,
+        calls: &[ToolCallRecord],
+        reasoning: Option<Reasoning>,
+    ) {
+        self.sessions.push_reply(self.id, text, calls, reasoning);
     }
 
     fn push_result(&mut self, call: &ToolCallRecord, text: &str) {

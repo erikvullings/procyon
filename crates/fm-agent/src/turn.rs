@@ -23,11 +23,12 @@ use futures::stream;
 use crate::change::FileChange;
 use crate::footprint::{Footprint, Scope};
 use crate::hooks::{AfterTool, BeforeTool, Hook, HookCall, OnPrompt, TurnEndInfo};
-use crate::message::ToolCallRecord;
+use crate::message::{ToolCallRecord, not_run_limit_result};
 use crate::outcome::{CallOutcome, CallReport};
 use crate::output::OutputHandle;
 use crate::policy::{CallFacts, PermissionRequest, Policy, Verdict};
-use crate::registry::{ParsedCall, ToolRegistry};
+use crate::registry::{ParsedCall, ToolCalling, ToolRegistry};
+use crate::reply::{ModelReply, Reasoning};
 use crate::signal::Repair;
 use crate::stream::LineStreamer;
 use crate::text::truncate_to_bytes;
@@ -44,11 +45,23 @@ pub trait TurnHost: Send {
     async fn generate(
         &mut self,
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
-    ) -> Result<String, Self::Error>;
-    /// Records the model's reply and the calls the loop runs from it. Every recorded call gets
-    /// exactly one result: from the loop through [`push_result`](Self::push_result), or, for the
-    /// call that interrupted the turn, from the host later.
-    fn push_assistant(&mut self, text: &str, calls: &[ToolCallRecord]);
+    ) -> Result<ModelReply, Self::Error>;
+    /// How the host's endpoint calls tools (task 0463). With [`ToolCalling::Native`] only the
+    /// calls of [`ModelReply::calls`] run and the text is never read for calls; with
+    /// [`ToolCalling::Text`] (the default) they are the `TOOL` lines of the text.
+    fn calling(&self) -> ToolCalling {
+        ToolCalling::Text
+    }
+    /// Records the model's reply and the calls the loop runs from it, with the reasoning that came
+    /// with it. Every recorded call gets exactly one result: from the loop through
+    /// [`push_result`](Self::push_result), or, for the call that interrupted the turn, from the
+    /// host later.
+    fn push_assistant(
+        &mut self,
+        text: &str,
+        calls: &[ToolCallRecord],
+        reasoning: Option<Reasoning>,
+    );
     /// Records the result of one call.
     fn push_result(&mut self, call: &ToolCallRecord, text: &str);
     /// Records a message from the loop to the model (a nudge to go on).
@@ -643,7 +656,7 @@ where
             return Ok(Finish::Turn(TurnEnd::Cancelled));
         }
         let mut streamer = LineStreamer::new();
-        let raw = host
+        let model_reply = host
             .generate(&mut |delta: &str| {
                 streamer.push(delta, &mut |text| {
                     on_event(TurnEvent::Line(text.to_owned()))
@@ -652,6 +665,13 @@ where
             .await?;
         streamer.finish(&mut |text| on_event(TurnEvent::Line(text.to_owned())));
         let reported = host.take_usage();
+        let native = host.calling() == ToolCalling::Native;
+        let ModelReply {
+            text: raw,
+            calls: native_calls,
+            reasoning,
+            finish: _,
+        } = model_reply;
         let call = reported.unwrap_or(TokenUsage {
             input: 0,
             output: estimate_tokens(&raw),
@@ -664,14 +684,35 @@ where
             estimated: reported.is_none(),
         }));
         let reply = raw.trim();
-        let calls = registry.parse_turn(reply, options.max_calls_per_reply);
-        // Held lines looked like a call; they are shown after all when the reply had none.
-        if calls.is_empty() {
+        // A native endpoint's calls are the calls; its words are never read for calls, so a line
+        // it quotes cannot run (task 0463).
+        let calls = if native {
+            registry.parse_native(&native_calls, options.max_calls_per_reply)
+        } else {
+            registry.parse_turn(reply, options.max_calls_per_reply)
+        };
+        // Calls past the limit are recorded and answered, so the model learns they did not run.
+        let over_limit: Vec<ToolCallRecord> = native_calls
+            .iter()
+            .enumerate()
+            .skip(options.max_calls_per_reply)
+            .map(|(index, call)| ToolCallRecord {
+                id: Some(call.id.clone())
+                    .filter(|id| !id.is_empty())
+                    .unwrap_or_else(|| format!("call_{this_round}_{index}")),
+                name: call.name.clone(),
+                arguments: serde_json::from_str(&call.arguments)
+                    .unwrap_or_else(|_| serde_json::Value::String(call.arguments.clone())),
+            })
+            .collect();
+        // Held lines looked like a call; they are shown after all when the reply had none (and
+        // always on a native endpoint, whose calls are not in the text).
+        if native || calls.is_empty() {
             streamer.release_held(&mut |text| on_event(TurnEvent::Line(text.to_owned())));
         } else {
             streamer.discard_held();
         }
-        if reply.is_empty() {
+        if reply.is_empty() && calls.is_empty() && over_limit.is_empty() {
             return Ok(Finish::Turn(TurnEnd::EmptyReply));
         }
         let records: Vec<ToolCallRecord> = calls
@@ -686,7 +727,15 @@ where
                 arguments: call.args.clone(),
             })
             .collect();
-        host.push_assistant(reply, &records);
+        host.push_assistant(
+            reply,
+            &[records.as_slice(), over_limit.as_slice()].concat(),
+            reasoning,
+        );
+        for record in &over_limit {
+            let limit = not_run_limit_result(options.max_calls_per_reply);
+            push_skipped(host, on_event, record, &limit);
+        }
         if calls.is_empty() {
             if let Some(output) = output {
                 // A plain-text answer: a JSON object that fits is the answer, anything else is

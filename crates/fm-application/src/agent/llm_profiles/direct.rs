@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use fm_agent::TokenUsage;
+use fm_agent::{ModelReply, TokenUsage};
 use fm_llm::{
     ChatOutcome, LlmChatGeneration, LlmProbeRequest, LlmProbeTransport, OllamaThink,
     ReasoningSwitch, strip_reasoning,
@@ -104,11 +104,23 @@ impl ChatGenerator for EndpointGenerator {
 
     async fn generate_for_role_counted(
         &self,
-        _role: LlmRole,
+        role: LlmRole,
         generation: LlmChatGeneration,
         cancellation: &CancellationToken,
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
     ) -> Result<(String, Option<TokenUsage>), LlmProfileError> {
+        self.generate_reply_for_role(role, generation, cancellation, on_delta)
+            .await
+            .map(|(reply, usage)| (reply.into_text(), usage))
+    }
+
+    async fn generate_reply_for_role(
+        &self,
+        _role: LlmRole,
+        generation: LlmChatGeneration,
+        cancellation: &CancellationToken,
+        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+    ) -> Result<(ModelReply, Option<TokenUsage>), LlmProfileError> {
         if generation.system_prompt.is_empty()
             || (generation.user_prompt.is_empty() && generation.followups.is_empty())
         {
@@ -120,12 +132,27 @@ impl ChatGenerator for EndpointGenerator {
             .generate_chat_streamed(&self.request, &generation, cancellation, on_delta)
             .await?
         {
-            ChatOutcome::Generated { text, usage, .. } => {
+            ChatOutcome::Generated {
+                text,
+                calls,
+                reasoning,
+                finish,
+                usage,
+                ..
+            } => {
                 let answer = strip_reasoning(&text);
-                if answer.is_empty() {
+                if answer.is_empty() && calls.is_empty() {
                     Err(LlmProfileError::MalformedResponse)
                 } else {
-                    Ok((answer, usage))
+                    Ok((
+                        ModelReply {
+                            text: answer,
+                            calls,
+                            reasoning,
+                            finish,
+                        },
+                        usage,
+                    ))
                 }
             }
             ChatOutcome::Rejected => Err(LlmProfileError::Transport),
@@ -206,14 +233,26 @@ impl ChatGenerator for ProfileGenerator<'_> {
 
     async fn generate_for_role_counted(
         &self,
-        _role: LlmRole,
+        role: LlmRole,
         generation: LlmChatGeneration,
         cancellation: &CancellationToken,
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
     ) -> Result<(String, Option<TokenUsage>), LlmProfileError> {
+        self.generate_reply_for_role(role, generation, cancellation, on_delta)
+            .await
+            .map(|(reply, usage)| (reply.into_text(), usage))
+    }
+
+    async fn generate_reply_for_role(
+        &self,
+        _role: LlmRole,
+        generation: LlmChatGeneration,
+        cancellation: &CancellationToken,
+        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+    ) -> Result<(ModelReply, Option<TokenUsage>), LlmProfileError> {
         let effort = generation.thinking.effort(ThinkingEffort::Auto);
         self.service
-            .generate_profile_counted(
+            .generate_profile_reply(
                 self.profile.clone(),
                 generation,
                 effort,

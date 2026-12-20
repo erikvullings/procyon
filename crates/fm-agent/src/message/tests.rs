@@ -14,6 +14,7 @@ fn reply(ids: &[&str]) -> Message {
     Message::Assistant {
         text: format!("Reading {ids:?}"),
         calls: ids.iter().map(|id| call(id)).collect(),
+        reasoning: None,
     }
 }
 
@@ -45,6 +46,7 @@ fn a_conversation_that_fits_is_unchanged() {
         Message::Assistant {
             text: "Done.".into(),
             calls: vec![],
+            reasoning: None,
         },
     ];
     assert_eq!(fit_messages(&messages, 10_000), messages);
@@ -133,6 +135,7 @@ fn earlier_turns_before_the_task_are_kept_newest_first_when_room_is_left() {
         Message::Assistant {
             text: "old answer".into(),
             calls: vec![],
+            reasoning: None,
         },
         Message::User("Person: now".into()),
     ];
@@ -148,6 +151,7 @@ fn text_rendering_labels_replies_and_results() {
         Message::Assistant {
             text: "TOOL {\"name\":\"read_file\",\"arguments\":{}}".into(),
             calls: vec![call("a")],
+            reasoning: None,
         },
         Message::result(&call("a"), "content"),
         Message::Note("Go on.".into()),

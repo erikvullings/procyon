@@ -4,7 +4,7 @@
 use std::error::Error as _;
 use std::time::Duration;
 
-use fm_agent::{Message, ToolSpec};
+use fm_agent::{FinishReason, Message, NativeCall, Reasoning, ToolSpec};
 use serde_json::{Value, json};
 
 use crate::error::LlmError;
@@ -100,7 +100,26 @@ pub(crate) fn openai_generation_body(
     if !generation.user_prompt.is_empty() || !generation.images.is_empty() {
         messages.push(json!({"role": "user", "content": openai_user_content(generation)}));
     }
-    messages.extend(generation.followups.iter().map(openai_message));
+    // Reasoning goes back only within the turn that produced it: a provider that wants it (and one
+    // that accepts it) gets it for the replies after the person's latest message.
+    let turn_start = generation
+        .followups
+        .iter()
+        .rposition(|message| matches!(message, Message::User(_)))
+        .map_or(0, |index| index + 1);
+    messages.extend(
+        generation
+            .followups
+            .iter()
+            .enumerate()
+            .map(|(index, message)| {
+                let mut value = openai_message(message);
+                if index >= turn_start {
+                    replay_reasoning(message, &mut value);
+                }
+                value
+            }),
+    );
     let mut body = json!({
         "model": request.model,
         "messages": messages,
@@ -135,12 +154,35 @@ pub(crate) fn openai_generation_body(
     body
 }
 
+/// The reasoning a reply came with, put back into its message in the field the endpoint sent it
+/// in (`reasoning_content` or `reasoning`).
+fn replay_reasoning(message: &Message, value: &mut Value) {
+    let Message::Assistant {
+        reasoning: Some(reasoning),
+        ..
+    } = message
+    else {
+        return;
+    };
+    let field = reasoning
+        .provider_payload
+        .as_ref()
+        .and_then(|payload| payload.get("field"))
+        .and_then(Value::as_str)
+        .filter(|field| REASONING_FIELDS.contains(field))
+        .unwrap_or(REASONING_FIELDS[0]);
+    value[field] = Value::String(reasoning.text.clone());
+}
+
+/// The fields endpoints stream reasoning in; the first is the default for replay.
+const REASONING_FIELDS: [&str; 2] = ["reasoning_content", "reasoning"];
+
 /// One conversation message in the OpenAI chat format: a reply carries its calls as `tool_calls`
 /// (arguments as a JSON string), a result is a `tool` message naming the call's id.
 pub(crate) fn openai_message(message: &Message) -> Value {
     match message {
         Message::User(text) | Message::Note(text) => json!({"role": "user", "content": text}),
-        Message::Assistant { text, calls } => {
+        Message::Assistant { text, calls, .. } => {
             let prose = Message::prose(text);
             let mut value = json!({"role": "assistant", "content": prose});
             if !calls.is_empty() {
@@ -170,7 +212,7 @@ pub(crate) fn openai_message(message: &Message) -> Value {
 pub(crate) fn ollama_message(message: &Message) -> Value {
     match message {
         Message::User(text) | Message::Note(text) => json!({"role": "user", "content": text}),
-        Message::Assistant { text, calls } => {
+        Message::Assistant { text, calls, .. } => {
             let mut value = json!({"role": "assistant", "content": Message::prose(text)});
             if !calls.is_empty() {
                 value["tool_calls"] = calls
@@ -379,6 +421,13 @@ pub(crate) struct ParsedReply {
     pub(crate) cut_off: bool,
     /// What the endpoint reported the call used (task 0398).
     pub(crate) usage: Option<fm_agent::TokenUsage>,
+    /// The native calls, in order; none when the reply was cut off (a call's arguments may be
+    /// incomplete). They are values, never lines of `text` (task 0463).
+    pub(crate) calls: Vec<NativeCall>,
+    /// The reasoning the endpoint streamed, with the field it came in.
+    pub(crate) reasoning: Option<Reasoning>,
+    /// Why the model stopped.
+    pub(crate) finish: FinishReason,
 }
 
 /// The usage block of an OpenAI-compatible chunk (`usage` with `prompt_tokens`,
@@ -410,11 +459,11 @@ pub(crate) fn ollama_usage(value: &Value) -> Option<fm_agent::TokenUsage> {
 }
 
 /// Rejects an unfinished generation before its partial text can be parsed as a command.
-pub(crate) fn finish_reply(reply: ParsedReply) -> Result<String, LlmError> {
+pub(crate) fn finish_reply(reply: ParsedReply) -> Result<ParsedReply, LlmError> {
     if reply.cut_off {
         return Err(LlmError::ReplyCutOff);
     }
-    Ok(reply.text)
+    Ok(reply)
 }
 
 /// Parses a streamed completion: its content, whether the model also streamed reasoning, and
@@ -426,6 +475,9 @@ pub(crate) fn parse_streaming_chat_detailed(bytes: &[u8]) -> Result<ParsedReply,
     let mut truncated = false;
     let mut content = String::new();
     let mut reasoning_seen = false;
+    let mut reasoning_text = String::new();
+    let mut reasoning_field = REASONING_FIELDS[0];
+    let mut finish = FinishReason::Stop;
     let mut usage = None;
     // Native tool calls arrive in pieces: an id and a name, then argument fragments, by call index.
     let mut tool_calls: Vec<StreamedCall> = Vec::new();
@@ -446,13 +498,18 @@ pub(crate) fn parse_streaming_chat_detailed(bytes: &[u8]) -> Result<ParsedReply,
         valid_event = true;
         usage = openai_usage(&value).or(usage);
         for choice in choices {
-            reasoning_seen |= ["reasoning_content", "reasoning"].iter().any(|key| {
-                choice
+            for key in REASONING_FIELDS {
+                if let Some(text) = choice
                     .get("delta")
-                    .and_then(|delta| delta.get(*key))
+                    .and_then(|delta| delta.get(key))
                     .and_then(Value::as_str)
-                    .is_some_and(|text| !text.is_empty())
-            });
+                    .filter(|text| !text.is_empty())
+                {
+                    reasoning_seen = true;
+                    reasoning_field = key;
+                    reasoning_text.push_str(text);
+                }
+            }
             if let Some(delta) = choice
                 .get("delta")
                 .and_then(|delta| delta.get("content"))
@@ -503,30 +560,44 @@ pub(crate) fn parse_streaming_chat_detailed(bytes: &[u8]) -> Result<ParsedReply,
             {
                 terminated = true;
                 truncated |= reason.as_str() == Some("length");
+                finish = match reason.as_str() {
+                    Some("stop") => FinishReason::Stop,
+                    Some("length") => FinishReason::Length,
+                    Some("tool_calls") => FinishReason::ToolCalls,
+                    Some(other) => FinishReason::Other(other.to_owned()),
+                    None => finish,
+                };
             }
         }
     }
     if valid_event && terminated {
-        // Every named call becomes a `TOOL {json}` line; the agent loop runs them in order. A
-        // cut-off reply runs none: its last call's arguments may be incomplete.
-        let lines: Vec<String> = tool_calls
-            .iter()
+        // A cut-off reply runs no call: its last call's arguments may be incomplete.
+        let calls: Vec<NativeCall> = tool_calls
+            .into_iter()
             .filter(|_| !truncated)
-            .filter_map(|call| tool_call_line(Some(&call.id), &call.name, &call.arguments))
+            .filter(|call| !call.name.is_empty())
+            .map(|call| NativeCall {
+                id: call.id,
+                name: call.name,
+                arguments: call.arguments,
+            })
             .collect();
-        if !lines.is_empty() {
-            let line = lines.join("\n");
-            if !content.is_empty() && !content.ends_with('\n') {
-                content.push('\n');
-            }
-            content.push_str(&line);
-        }
         reasoning_seen |= content.contains("<think>") || content.contains("</think>");
         Ok(ParsedReply {
             text: content,
             reasoning_seen,
             cut_off: truncated,
             usage,
+            reasoning: (!reasoning_text.is_empty()).then(|| Reasoning {
+                text: reasoning_text,
+                provider_payload: Some(json!({ "field": reasoning_field })),
+            }),
+            finish: if calls.is_empty() {
+                finish
+            } else {
+                FinishReason::ToolCalls
+            },
+            calls,
         })
     } else {
         Err(LlmError::MalformedResponse)
@@ -547,16 +618,6 @@ pub(crate) struct StreamedCall {
     arguments: String,
 }
 
-/// A native tool call as a text-protocol line (`TOOL {"id":..,"name":..,"arguments":{..}}`), so
-/// the agent loop reads native and text calls the same way and can answer the call by its id.
-/// Malformed arguments are kept as a string so the harness reports the error to the model.
-pub(crate) fn tool_call_line(id: Option<&str>, name: &str, arguments: &str) -> Option<String> {
-    if name.is_empty() {
-        return None;
-    }
-    Some(fm_agent::native_tool_call_line(id, name, arguments))
-}
-
 /// A complete Ollama reply's text; one cut off at a token limit is an error here.
 #[cfg(test)]
 pub(crate) fn parse_ollama_chat(bytes: &[u8]) -> Result<String, LlmError> {
@@ -574,8 +635,8 @@ pub(crate) fn parse_ollama_reply(bytes: &[u8]) -> Result<ParsedReply, LlmError> 
     }
     let cut_off = value.get("done_reason").and_then(Value::as_str) == Some("length");
     let message = value.get("message");
-    // Native tool calls come back as text-protocol lines, one per call (task 0339).
-    let lines: Vec<String> = message
+    // Native tool calls are values of the reply (task 0463).
+    let calls: Vec<NativeCall> = message
         .and_then(|message| message.get("tool_calls"))
         .and_then(Value::as_array)
         // A cut-off reply runs no call: its arguments may be incomplete.
@@ -586,36 +647,58 @@ pub(crate) fn parse_ollama_reply(bytes: &[u8]) -> Result<ParsedReply, LlmError> 
                 .take(MAX_TOOL_CALLS_PER_REPLY)
                 .filter_map(|call| {
                     let function = call.get("function")?;
-                    let name = function.get("name")?.as_str()?;
-                    let arguments = function
-                        .get("arguments")
-                        .map(Value::to_string)
-                        .unwrap_or_default();
-                    let id = call.get("id").and_then(Value::as_str);
-                    tool_call_line(id, name, &arguments)
+                    let name = function
+                        .get("name")?
+                        .as_str()
+                        .filter(|name| !name.is_empty())?;
+                    Some(NativeCall {
+                        id: call
+                            .get("id")
+                            .and_then(Value::as_str)
+                            .unwrap_or_default()
+                            .chars()
+                            .take(MAX_CALL_ID_CHARS)
+                            .collect(),
+                        name: name.to_owned(),
+                        arguments: function
+                            .get("arguments")
+                            .map(Value::to_string)
+                            .unwrap_or_default(),
+                    })
                 })
                 .collect()
         })
         .unwrap_or_default();
-    let text = if lines.is_empty() {
-        message
-            .and_then(|message| message.get("content"))
-            .and_then(Value::as_str)
-            .filter(|content| !content.trim().is_empty())
-            .map(str::to_owned)
-            .ok_or(if cut_off {
+    let content = message
+        .and_then(|message| message.get("content"))
+        .and_then(Value::as_str)
+        .filter(|content| !content.trim().is_empty())
+        .map(str::to_owned);
+    let text = match content {
+        Some(content) => content,
+        None if !calls.is_empty() => String::new(),
+        None => {
+            return Err(if cut_off {
                 LlmError::ReplyCutOff
             } else {
                 LlmError::MalformedResponse
-            })?
-    } else {
-        lines.join("\n")
+            });
+        }
     };
     Ok(ParsedReply {
         text,
         reasoning_seen: false,
         cut_off,
         usage: ollama_usage(&value),
+        reasoning: None,
+        finish: if !calls.is_empty() {
+            FinishReason::ToolCalls
+        } else if cut_off {
+            FinishReason::Length
+        } else {
+            FinishReason::Stop
+        },
+        calls,
     })
 }
 

@@ -331,6 +331,39 @@ fn repair_json_syntax(input: &str) -> String {
     out
 }
 
+/// A native call as the loop reads it: its arguments repaired when they are not valid JSON
+/// (task 0463). An argument text that cannot be repaired stays a string for the tool's validator.
+pub(crate) fn native_raw_call(call: &crate::NativeCall) -> RawCall {
+    let (args, repaired_json) = match repair_arguments_flagged(&call.arguments) {
+        Some(repaired) => repaired,
+        None => (Value::String(call.arguments.clone()), false),
+    };
+    RawCall {
+        id: Some(call.id.clone()).filter(|id| !id.is_empty()),
+        name: call.name.clone(),
+        args,
+        repaired_json,
+    }
+}
+
+/// A reply recorded before calls travelled apart from the text (cassettes of version 2 and
+/// older): its `TOOL` lines as native calls, and the words without them.
+pub fn split_native_text(reply: &str) -> (String, Vec<crate::NativeCall>) {
+    let calls = parse_calls(reply, &|_| true, usize::MAX, true)
+        .into_iter()
+        .enumerate()
+        .map(|(index, call)| crate::NativeCall {
+            id: call.id.unwrap_or_else(|| format!("recorded_{index}")),
+            name: call.name,
+            arguments: match call.args {
+                Value::String(raw) => raw,
+                args => args.to_string(),
+            },
+        })
+        .collect();
+    (crate::Message::prose(reply), calls)
+}
+
 /// `TOOL {"id":"<id>","name":"<name>","arguments":{..}}`: a call in the protocol's line form (the
 /// id only when given). Hosts write native tool calls back like this, keeping the endpoint's call
 /// id, so an argument may be called `tool` or `name` without clashing. Invalid arguments

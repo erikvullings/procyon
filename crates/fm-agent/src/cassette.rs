@@ -13,11 +13,14 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 
 use crate::redact::redact_secrets;
-use crate::{Message, TokenUsage, ToolCallRecord, TurnHost};
+use crate::{
+    FinishReason, Message, ModelReply, NativeCall, Reasoning, TokenUsage, ToolCallRecord,
+    ToolCalling, TurnHost,
+};
 
 /// The file format version written. Version 1 (turn-level exchanges only) is still read; a
 /// cassette of any other version is an error, not a guess.
-pub const CASSETTE_VERSION: u32 = 2;
+pub const CASSETTE_VERSION: u32 = 3;
 
 /// The oldest version [`Cassette::from_json`] reads.
 const OLDEST_VERSION: u64 = 1;
@@ -30,9 +33,18 @@ const EXCERPT_CHARS: usize = 120;
 pub struct Exchange {
     /// The conversation the model was sent.
     pub messages: Vec<Message>,
-    /// The reply as the host received it; native tool calls are written back into it as `TOOL`
-    /// lines, so one string covers both calling modes.
+    /// The reply's text. Before version 3, native tool calls were written back into it as `TOOL`
+    /// lines; since then they are in [`calls`](Self::calls).
     pub reply: String,
+    /// Version 3: the calls a native endpoint made.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub calls: Vec<NativeCall>,
+    /// Version 3: the reasoning the provider sent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reasoning: Option<Reasoning>,
+    /// Version 3: why the model stopped.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub finish: Option<FinishReason>,
     /// Version 2, model-call cassettes: the model role the request was for.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role: Option<String>,
@@ -45,6 +57,39 @@ pub struct Exchange {
     /// Version 2: the tokens the provider reported for the call.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub usage: Option<TokenUsage>,
+}
+
+impl Exchange {
+    /// The recorded reply. A cassette older than version 3 holds a native endpoint's calls as
+    /// `TOOL` lines of the text; `native` says they are to be read back as calls.
+    pub fn model_reply(&self, version: u32, native: bool) -> ModelReply {
+        if version < 3 && native {
+            let (text, calls) = crate::split_native_text(&self.reply);
+            return ModelReply {
+                text,
+                calls,
+                ..ModelReply::default()
+            };
+        }
+        ModelReply {
+            text: self.reply.clone(),
+            calls: self.calls.clone(),
+            reasoning: self.reasoning.clone(),
+            finish: self.finish.clone().unwrap_or_default(),
+        }
+    }
+
+    /// An exchange of `reply` to `messages`.
+    pub fn of(messages: Vec<Message>, reply: &ModelReply) -> Self {
+        Self {
+            messages,
+            reply: reply.text.clone(),
+            calls: reply.calls.clone(),
+            reasoning: reply.reasoning.clone(),
+            finish: (reply.finish != FinishReason::Stop).then(|| reply.finish.clone()),
+            ..Self::default()
+        }
+    }
 }
 
 /// What one model call sent, as a replay looks it up.
@@ -336,22 +381,31 @@ impl<H: TurnHost> TurnHost for Recorder<H> {
     async fn generate(
         &mut self,
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
-    ) -> Result<String, Self::Error> {
+    ) -> Result<ModelReply, Self::Error> {
         let reply = self.inner.generate(on_delta).await?;
-        self.cassette.exchanges.push(Exchange {
-            messages: self.messages.clone(),
-            reply: reply.clone(),
-            ..Exchange::default()
-        });
+        self.cassette.native_tools = Some(self.inner.calling() == ToolCalling::Native);
+        self.cassette
+            .exchanges
+            .push(Exchange::of(self.messages.clone(), &reply));
         Ok(reply)
     }
 
-    fn push_assistant(&mut self, text: &str, calls: &[ToolCallRecord]) {
+    fn calling(&self) -> ToolCalling {
+        self.inner.calling()
+    }
+
+    fn push_assistant(
+        &mut self,
+        text: &str,
+        calls: &[ToolCallRecord],
+        reasoning: Option<Reasoning>,
+    ) {
         self.messages.push(Message::Assistant {
             text: text.to_owned(),
             calls: calls.to_vec(),
+            reasoning: reasoning.clone(),
         });
-        self.inner.push_assistant(text, calls);
+        self.inner.push_assistant(text, calls, reasoning);
     }
 
     fn push_result(&mut self, call: &ToolCallRecord, text: &str) {
@@ -426,7 +480,7 @@ impl TurnHost for ReplayHost {
     async fn generate(
         &mut self,
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
-    ) -> Result<String, ReplayError> {
+    ) -> Result<ModelReply, ReplayError> {
         let exchange = self.next;
         let recorded = self
             .cassette
@@ -439,16 +493,31 @@ impl TurnHost for ReplayHost {
         {
             return Err(ReplayError::Mismatch { exchange, detail });
         }
-        let reply = recorded.reply.clone();
+        let reply =
+            recorded.model_reply(self.cassette.version, self.calling() == ToolCalling::Native);
         self.next += 1;
-        on_delta(&reply);
+        on_delta(&reply.text);
         Ok(reply)
     }
 
-    fn push_assistant(&mut self, text: &str, calls: &[ToolCallRecord]) {
+    fn calling(&self) -> ToolCalling {
+        if self.cassette.native_tools == Some(true) {
+            ToolCalling::Native
+        } else {
+            ToolCalling::Text
+        }
+    }
+
+    fn push_assistant(
+        &mut self,
+        text: &str,
+        calls: &[ToolCallRecord],
+        reasoning: Option<Reasoning>,
+    ) {
         self.messages.push(Message::Assistant {
             text: text.to_owned(),
             calls: calls.to_vec(),
+            reasoning,
         });
     }
 

@@ -73,6 +73,7 @@ fn generation() -> LlmChatGeneration {
             Message::Assistant {
                 text: "looking".to_owned(),
                 calls: vec![call.clone()],
+                reasoning: None,
             },
             Message::result(&call, "alpha"),
         ],

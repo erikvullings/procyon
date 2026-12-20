@@ -64,7 +64,7 @@ fn local_servers_are_asked_to_skip_thinking_only_when_enabled() {
 }
 
 #[test]
-fn streamed_native_tool_calls_become_a_text_protocol_line() {
+fn streamed_native_tool_calls_are_values_not_text() {
     let stream = concat!(
         "data: {\"choices\":[{\"delta\":{\"content\":\"Let me look.\"}}]}\n\n",
         "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"read_file\",\"arguments\":\"\"}}]}}]}\n\n",
@@ -73,35 +73,92 @@ fn streamed_native_tool_calls_become_a_text_protocol_line() {
         "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n",
         "data: [DONE]\n\n"
     );
-    let text = parse_streaming_chat(stream.as_bytes()).unwrap();
+    let reply = parse_streaming_chat_detailed(stream.as_bytes()).unwrap();
+    // The words stay words; the call is a value, never a line of the text (task 0463).
+    assert_eq!(reply.text, "Let me look.");
     assert_eq!(
-        text,
-        "Let me look.\nTOOL {\"id\":\"c1\",\"name\":\"read_file\",\"arguments\":{\"path\":\"a.txt\"}}"
+        reply.calls,
+        [fm_agent::NativeCall {
+            id: "c1".into(),
+            name: "read_file".into(),
+            arguments: "{\"path\":\"a.txt\"}".into(),
+        }]
     );
-    // Invalid JSON reaches the turn loop and is rejected there.
-    assert_eq!(
-        tool_call_line(None, "list_dir", "not json").as_deref(),
-        Some("TOOL {\"name\":\"list_dir\",\"arguments\":\"not json\"}")
-    );
-    assert_eq!(
-        tool_call_line(Some("c2"), "read_file", "{filePath:'a.txt',}").as_deref(),
-        // The raw text stays in the line; the loop's parser repairs and counts it (task 0408).
-        Some("TOOL {\"id\":\"c2\",\"name\":\"read_file\",\"arguments\":\"{filePath:'a.txt',}\"}")
-    );
-    assert_eq!(tool_call_line(None, "", "{}"), None);
+    assert_eq!(reply.finish, fm_agent::FinishReason::ToolCalls);
 }
 
 #[test]
-fn every_streamed_native_call_becomes_its_own_line() {
+fn every_streamed_native_call_is_its_own_value() {
     let stream = concat!(
         "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"name\":\"list_dir\",\"arguments\":\"{}\"}},{\"index\":1,\"function\":{\"name\":\"grep\",\"arguments\":\"{\\\"pattern\\\":\\\"x\\\"}\"}}]}}]}\n\n",
         "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\n",
         "data: [DONE]\n\n"
     );
-    assert_eq!(
-        parse_streaming_chat(stream.as_bytes()).unwrap(),
-        "TOOL {\"name\":\"list_dir\",\"arguments\":{}}\nTOOL {\"name\":\"grep\",\"arguments\":{\"pattern\":\"x\"}}"
+    let reply = parse_streaming_chat_detailed(stream.as_bytes()).unwrap();
+    let names: Vec<&str> = reply.calls.iter().map(|call| call.name.as_str()).collect();
+    assert_eq!(names, ["list_dir", "grep"]);
+    assert_eq!(reply.text, "");
+}
+
+#[test]
+fn streamed_reasoning_is_kept_with_its_field_and_the_stop_reason() {
+    let stream = concat!(
+        "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"Let me \"}}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"think.\",\"content\":\"Hi\"}}]}\n\n",
+        "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n",
+        "data: [DONE]\n\n"
     );
+    let reply = parse_streaming_chat_detailed(stream.as_bytes()).unwrap();
+    let reasoning = reply.reasoning.expect("reasoning kept");
+    assert_eq!(reasoning.text, "Let me think.");
+    assert_eq!(
+        reasoning.provider_payload,
+        Some(json!({"field": "reasoning_content"}))
+    );
+    assert_eq!(reply.finish, fm_agent::FinishReason::Stop);
+    assert_eq!(reply.text, "Hi");
+}
+
+#[test]
+fn reasoning_goes_back_only_within_the_turn_that_produced_it() {
+    let reasoning = |text: &str| {
+        Some(fm_agent::Reasoning {
+            text: text.into(),
+            provider_payload: Some(json!({"field": "reasoning_content"})),
+        })
+    };
+    let call = fm_agent::ToolCallRecord {
+        id: "c1".into(),
+        name: "read_file".into(),
+        arguments: json!({}),
+    };
+    let generation = LlmChatGeneration {
+        user_prompt: "first".into(),
+        followups: vec![
+            Message::Assistant {
+                text: "old".into(),
+                calls: Vec::new(),
+                reasoning: reasoning("old thoughts"),
+            },
+            Message::User("second".into()),
+            Message::Assistant {
+                text: String::new(),
+                calls: vec![call.clone()],
+                reasoning: reasoning("fresh thoughts"),
+            },
+            Message::result(&call, "alpha"),
+        ],
+        ..tiny_generation()
+    };
+    let body = openai_generation_body(
+        &probe_request_for_tests(),
+        &generation,
+        ReasoningSwitch::Plain,
+    );
+    let messages = body["messages"].as_array().unwrap();
+    // system, first, old reply, second, new reply, result
+    assert!(messages[2].get("reasoning_content").is_none());
+    assert_eq!(messages[4]["reasoning_content"], "fresh thoughts");
 }
 
 fn probe_request_for_tests() -> LlmProbeRequest {
@@ -130,6 +187,7 @@ fn conversation_with_a_call() -> Vec<Message> {
         Message::Assistant {
             text: "Let me look.\nTOOL {\"id\":\"c1\",\"name\":\"read_file\",\"arguments\":{\"path\":\"a.txt\"}}".into(),
             calls: vec![call.clone()],
+            reasoning: None,
         },
         Message::result(&call, "alpha"),
         Message::Note("Go on.".into()),
@@ -197,6 +255,7 @@ fn a_native_call_with_only_calls_has_no_text_content() {
     let message = openai_message(&Message::Assistant {
         text: "TOOL {\"id\":\"c9\",\"name\":\"list_dir\",\"arguments\":{}}".into(),
         calls: vec![call],
+        reasoning: None,
     });
     assert_eq!(message["content"], Value::Null);
 }
@@ -676,7 +735,7 @@ fn streamed_content_reports_complete_lines_across_chunks() {
 }
 
 #[test]
-fn ollama_takes_tools_in_place_of_the_json_constraint_and_returns_a_call_line() {
+fn ollama_takes_tools_in_place_of_the_json_constraint_and_returns_a_call() {
     let request = LlmProbeRequest {
         url: "http://localhost:11434/v1/chat/completions".into(),
         ollama_generation_url: Some("http://localhost:11434/api/chat".into()),
@@ -718,14 +777,14 @@ fn ollama_takes_tools_in_place_of_the_json_constraint_and_returns_a_call_line() 
     let prose = ollama_generation_body(&request, &tiny_generation());
     assert!(prose.get("format").is_none());
 
-    let line = parse_ollama_chat(
+    let reply = parse_ollama_reply(
         br#"{"done":true,"message":{"content":"","tool_calls":[{"function":{"name":"read_file","arguments":{"path":"a.txt"}}}]}}"#,
     )
     .unwrap();
-    assert_eq!(
-        line,
-        r#"TOOL {"name":"read_file","arguments":{"path":"a.txt"}}"#
-    );
+    assert_eq!(reply.text, "");
+    assert_eq!(reply.calls.len(), 1);
+    assert_eq!(reply.calls[0].name, "read_file");
+    assert_eq!(reply.calls[0].arguments, r#"{"path":"a.txt"}"#);
 }
 
 #[test]

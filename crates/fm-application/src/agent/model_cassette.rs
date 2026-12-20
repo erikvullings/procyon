@@ -12,7 +12,7 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use fm_agent::{Cassette, CassetteError, Exchange, Message, RequestKey, TokenUsage};
+use fm_agent::{Cassette, CassetteError, Exchange, Message, ModelReply, RequestKey, TokenUsage};
 use fm_llm::LlmChatGeneration;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -95,16 +95,15 @@ impl<'a, G: ChatGenerator> RecordingGenerator<'a, G> {
         &self,
         role: LlmRole,
         generation: &LlmChatGeneration,
-        reply: &str,
+        reply: &ModelReply,
         usage: Option<TokenUsage>,
     ) {
         let exchange = Exchange {
-            messages: messages_of(generation),
-            reply: reply.to_owned(),
             role: Some(role_name(role).to_owned()),
             system_prompt: Some(generation.system_prompt.clone()),
             tools: tools_of(generation),
             usage,
+            ..Exchange::of(messages_of(generation), reply)
         };
         self.with_cassette(|cassette| cassette.exchanges.push(exchange));
     }
@@ -135,12 +134,9 @@ impl<G: ChatGenerator> ChatGenerator for RecordingGenerator<'_, G> {
         cancellation: &CancellationToken,
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
     ) -> Result<String, LlmProfileError> {
-        let text = self
-            .inner
-            .generate_for_role(role, generation.clone(), cancellation, on_delta)
-            .await?;
-        self.keep(role, &generation, &text, None);
-        Ok(text)
+        self.generate_for_role_counted(role, generation, cancellation, on_delta)
+            .await
+            .map(|(text, _)| text)
     }
 
     async fn generate_for_role_counted(
@@ -150,12 +146,24 @@ impl<G: ChatGenerator> ChatGenerator for RecordingGenerator<'_, G> {
         cancellation: &CancellationToken,
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
     ) -> Result<(String, Option<TokenUsage>), LlmProfileError> {
-        let (text, usage) = self
+        self.generate_reply_for_role(role, generation, cancellation, on_delta)
+            .await
+            .map(|(reply, usage)| (reply.into_text(), usage))
+    }
+
+    async fn generate_reply_for_role(
+        &self,
+        role: LlmRole,
+        generation: LlmChatGeneration,
+        cancellation: &CancellationToken,
+        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+    ) -> Result<(ModelReply, Option<TokenUsage>), LlmProfileError> {
+        let (reply, usage) = self
             .inner
-            .generate_for_role_counted(role, generation.clone(), cancellation, on_delta)
+            .generate_reply_for_role(role, generation.clone(), cancellation, on_delta)
             .await?;
-        self.keep(role, &generation, &text, usage);
-        Ok((text, usage))
+        self.keep(role, &generation, &reply, usage);
+        Ok((reply, usage))
     }
 
     fn failure_detail(&self) -> Option<String> {
@@ -195,7 +203,7 @@ impl ReplayGenerator {
         &self,
         role: LlmRole,
         generation: &LlmChatGeneration,
-    ) -> Result<(String, Option<TokenUsage>), LlmProfileError> {
+    ) -> Result<(ModelReply, Option<TokenUsage>), LlmProfileError> {
         let tools = tools_of(generation);
         let messages = messages_of(generation);
         let key = RequestKey {
@@ -212,7 +220,11 @@ impl ReplayGenerator {
             Ok(index) => {
                 used[index] = true;
                 let exchange = &self.cassette.exchanges[index];
-                Ok((exchange.reply.clone(), exchange.usage))
+                let native = self.cassette.native_tools == Some(true);
+                Ok((
+                    exchange.model_reply(self.cassette.version, native),
+                    exchange.usage,
+                ))
             }
             Err(detail) => {
                 *self
@@ -246,9 +258,9 @@ impl ChatGenerator for ReplayGenerator {
         _: &CancellationToken,
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
     ) -> Result<String, LlmProfileError> {
-        let (text, _) = self.answer(role, &generation)?;
-        on_delta(&text);
-        Ok(text)
+        let (reply, _) = self.answer(role, &generation)?;
+        on_delta(&reply.text);
+        Ok(reply.into_text())
     }
 
     async fn generate_for_role_counted(
@@ -258,9 +270,21 @@ impl ChatGenerator for ReplayGenerator {
         _: &CancellationToken,
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
     ) -> Result<(String, Option<TokenUsage>), LlmProfileError> {
-        let (text, usage) = self.answer(role, &generation)?;
-        on_delta(&text);
-        Ok((text, usage))
+        let (reply, usage) = self.answer(role, &generation)?;
+        on_delta(&reply.text);
+        Ok((reply.into_text(), usage))
+    }
+
+    async fn generate_reply_for_role(
+        &self,
+        role: LlmRole,
+        generation: LlmChatGeneration,
+        _: &CancellationToken,
+        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+    ) -> Result<(ModelReply, Option<TokenUsage>), LlmProfileError> {
+        let (reply, usage) = self.answer(role, &generation)?;
+        on_delta(&reply.text);
+        Ok((reply, usage))
     }
 
     fn failure_detail(&self) -> Option<String> {

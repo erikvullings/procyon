@@ -6,8 +6,8 @@ use serde::Deserialize;
 
 use super::*;
 use crate::{
-    SkillCatalogue, ToolContext, ToolEffect, ToolOutcome, ToolRegistry, TurnEnd, TurnOptions,
-    Typed, TypedTool, run_turn, tool_call_line,
+    ModelReply, Reasoning, SkillCatalogue, ToolContext, ToolEffect, ToolOutcome, ToolRegistry,
+    TurnEnd, TurnOptions, Typed, TypedTool, run_turn, tool_call_line,
 };
 
 /// The live model of a recording: replies from a script, keeps no conversation of its own.
@@ -30,13 +30,13 @@ impl TurnHost for Canned {
     async fn generate(
         &mut self,
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
-    ) -> Result<String, String> {
+    ) -> Result<ModelReply, String> {
         let reply = self.replies.pop_front().ok_or("no more replies")?;
         on_delta(&reply);
-        Ok(reply)
+        Ok(ModelReply::text_only(reply))
     }
 
-    fn push_assistant(&mut self, _: &str, _: &[ToolCallRecord]) {}
+    fn push_assistant(&mut self, _: &str, _: &[ToolCallRecord], _: Option<Reasoning>) {}
 
     fn push_result(&mut self, _: &ToolCallRecord, _: &str) {}
 
@@ -217,7 +217,7 @@ fn a_cassette_of_another_version_is_a_clear_error() {
     let error = Cassette::from_json(json).unwrap_err();
     assert_eq!(
         error.to_string(),
-        "cassette version 99 is not supported (this build reads versions 1 to 2)"
+        "cassette version 99 is not supported (this build reads versions 1 to 3)"
     );
 }
 
@@ -227,4 +227,45 @@ fn text_that_is_not_a_cassette_is_a_clear_error() {
         Cassette::from_json("not json"),
         Err(CassetteError::Invalid(_))
     ));
+}
+
+#[test]
+fn calls_and_reasoning_round_trip_through_a_cassette() {
+    let reply = ModelReply {
+        text: "Looking.".to_owned(),
+        calls: vec![crate::NativeCall {
+            id: "c1".to_owned(),
+            name: "shout".to_owned(),
+            arguments: r#"{"word":"hi"}"#.to_owned(),
+        }],
+        reasoning: Some(Reasoning {
+            text: "think".to_owned(),
+            provider_payload: Some(serde_json::json!({"field": "reasoning"})),
+        }),
+        finish: crate::FinishReason::ToolCalls,
+    };
+    let mut cassette = Cassette::new("prompt");
+    cassette
+        .exchanges
+        .push(Exchange::of(vec![Message::User("go".into())], &reply));
+    let loaded = Cassette::from_json(&cassette.to_json().unwrap()).unwrap();
+    assert_eq!(loaded.version, CASSETTE_VERSION);
+    assert_eq!(loaded.exchanges[0].model_reply(loaded.version, true), reply);
+}
+
+#[test]
+fn an_older_native_cassette_reads_its_call_lines_back_as_calls() {
+    let line = tool_call_line(Some("c1"), "shout", &serde_json::json!({"word": "hi"}));
+    let exchange = Exchange {
+        reply: format!("Looking.\n{line}"),
+        ..Exchange::default()
+    };
+    // Version 2 kept native calls as lines of the text.
+    let reply = exchange.model_reply(2, true);
+    assert_eq!(reply.text, "Looking.");
+    assert_eq!(reply.calls.len(), 1);
+    assert_eq!(reply.calls[0].id, "c1");
+    assert_eq!(reply.calls[0].arguments, r#"{"word":"hi"}"#);
+    // Without a native endpoint the text is what it was.
+    assert_eq!(exchange.model_reply(2, false).text, exchange.reply);
 }

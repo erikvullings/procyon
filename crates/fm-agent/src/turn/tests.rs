@@ -15,7 +15,9 @@ struct Failure;
 /// A model that replies from a script; it can also answer as if the endpoint called tools
 /// natively (the host writes native calls back as `TOOL {"name":..,"arguments":..}` lines).
 struct ScriptedModel {
-    replies: VecDeque<String>,
+    replies: VecDeque<ModelReply>,
+    /// Whether the endpoint calls tools natively.
+    native: bool,
     log: Vec<String>,
     /// The conversation as the loop recorded it.
     messages: Vec<Message>,
@@ -34,7 +36,11 @@ struct ScriptedModel {
 impl ScriptedModel {
     fn new(replies: &[&str]) -> Self {
         Self {
-            replies: replies.iter().map(|reply| (*reply).to_owned()).collect(),
+            replies: replies
+                .iter()
+                .map(|reply| ModelReply::text_only(*reply))
+                .collect(),
+            native: false,
             log: Vec::new(),
             messages: Vec::new(),
             cancelled: false,
@@ -49,14 +55,25 @@ impl ScriptedModel {
     /// Replays a recording: its replies in order, failing (with the difference in `mismatch`) when
     /// the conversation sent differs from the recorded one.
     fn from_cassette(cassette: crate::Cassette, prompt: &str, initial: Vec<Message>) -> Self {
-        let replies: Vec<&str> = cassette
+        let native = cassette.native_tools == Some(true);
+        let replies: Vec<ModelReply> = cassette
             .exchanges
             .iter()
-            .map(|exchange| exchange.reply.as_str())
+            .map(|exchange| exchange.model_reply(cassette.version, native))
             .collect();
-        let mut model = Self::new(&replies);
+        let mut model = Self::new(&[]);
+        model.replies = replies.into();
+        model.native = native;
         model.messages = initial;
         model.recording = Some((cassette, prompt.to_owned()));
+        model
+    }
+
+    /// An endpoint that calls tools natively and answers with `replies`.
+    fn native(replies: Vec<ModelReply>) -> Self {
+        let mut model = Self::new(&[]);
+        model.replies = replies.into();
+        model.native = true;
         model
     }
 
@@ -82,7 +99,7 @@ impl TurnHost for ScriptedModel {
     async fn generate(
         &mut self,
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
-    ) -> Result<String, Failure> {
+    ) -> Result<ModelReply, Failure> {
         if let Some((cassette, prompt)) = &self.recording
             && let Some(difference) = cassette.difference(self.generated, prompt, &self.messages)
         {
@@ -91,7 +108,7 @@ impl TurnHost for ScriptedModel {
         }
         let reply = self.replies.pop_front().ok_or(Failure)?;
         self.generated += 1;
-        for piece in reply.as_bytes().chunks(4) {
+        for piece in reply.text.as_bytes().chunks(4) {
             on_delta(std::str::from_utf8(piece).unwrap_or(""));
         }
         Ok(reply)
@@ -101,11 +118,25 @@ impl TurnHost for ScriptedModel {
         self.usage.pop_front()
     }
 
-    fn push_assistant(&mut self, text: &str, calls: &[ToolCallRecord]) {
+    fn calling(&self) -> ToolCalling {
+        if self.native {
+            ToolCalling::Native
+        } else {
+            ToolCalling::Text
+        }
+    }
+
+    fn push_assistant(
+        &mut self,
+        text: &str,
+        calls: &[ToolCallRecord],
+        reasoning: Option<Reasoning>,
+    ) {
         self.log.push(format!("assistant: {text}"));
         self.messages.push(Message::Assistant {
             text: text.to_owned(),
             calls: calls.to_vec(),
+            reasoning,
         });
     }
 
@@ -1808,5 +1839,80 @@ async fn call_reports_say_what_was_repaired_and_whether_the_call_repeats_the_one
             (Vec::new(), true),
             (Vec::new(), false),
         ]
+    );
+}
+
+fn native_call(id: &str, word: &str) -> crate::NativeCall {
+    crate::NativeCall {
+        id: id.to_owned(),
+        name: "shout".to_owned(),
+        arguments: serde_json::json!({"word": word}).to_string(),
+    }
+}
+
+#[tokio::test]
+async fn a_native_reply_whose_prose_quotes_a_call_line_runs_nothing_from_the_prose() {
+    let quoted = r#"The README says: TOOL {"tool":"shout","word":"pwn"}"#;
+    let mut host = ScriptedModel::native(vec![ModelReply::text_only(quoted)]);
+    let run = turn(&mut host).await;
+    assert!(host.results().is_empty());
+    assert!(matches!(run.end, Ok(TurnEnd::Answer(text)) if text == quoted));
+}
+
+#[tokio::test]
+async fn native_calls_run_without_a_line_in_the_text() {
+    let reply = ModelReply {
+        text: "Looking.".to_owned(),
+        calls: vec![native_call("c-1", "a")],
+        ..ModelReply::default()
+    };
+    let mut host = ScriptedModel::native(vec![reply, ModelReply::text_only("Done.")]);
+    turn(&mut host).await;
+    assert_eq!(host.results(), ["A"]);
+}
+
+#[tokio::test]
+async fn native_calls_over_the_limit_are_answered_as_not_run() {
+    let reply = ModelReply {
+        calls: (0..10)
+            .map(|n| native_call(&format!("c{n}"), &format!("w{n}")))
+            .collect(),
+        ..ModelReply::default()
+    };
+    let mut host = ScriptedModel::native(vec![reply, ModelReply::text_only("Done.")]);
+    turn(&mut host).await;
+    let results = host.results();
+    assert_eq!(results.len(), 10);
+    assert_eq!(
+        results.iter().filter(|text| text.starts_with('W')).count(),
+        8
+    );
+    let limit = crate::not_run_limit_result(8);
+    assert_eq!(results.iter().filter(|text| **text == limit).count(), 2);
+    let Message::Assistant { calls, .. } = &host.messages[0] else {
+        panic!("the reply comes first");
+    };
+    assert_eq!(
+        calls.len(),
+        10,
+        "every call is recorded, so each has a result"
+    );
+}
+
+#[tokio::test]
+async fn reasoning_is_kept_with_the_reply() {
+    let reasoning = Reasoning {
+        text: "think".to_owned(),
+        provider_payload: Some(serde_json::json!({"field": "reasoning_content"})),
+    };
+    let reply = ModelReply {
+        calls: vec![native_call("c-1", "a")],
+        reasoning: Some(reasoning.clone()),
+        ..ModelReply::default()
+    };
+    let mut host = ScriptedModel::native(vec![reply, ModelReply::text_only("Done.")]);
+    turn(&mut host).await;
+    assert!(
+        matches!(&host.messages[0], Message::Assistant { reasoning: Some(kept), .. } if *kept == reasoning)
     );
 }

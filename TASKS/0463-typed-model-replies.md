@@ -1,6 +1,6 @@
 # 0463 Typed model replies: native tool calls never pass through text
 
-Status: open
+Status: done
 Priority: high
 Subsystem: backend, agent, llm
 Depends on: none
@@ -97,3 +97,23 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   (`docs/evaluations/fm-agent-harness-comparison-2026-12-19.md`).
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: implemented. `fm-agent/src/reply.rs`: `ModelReply { text, calls, reasoning,
+  finish }`, `NativeCall`, `Reasoning`, `FinishReason`; usage stays on `take_usage` (no new method).
+  `TurnHost::generate` returns `ModelReply`, `TurnHost::calling()` (default Text) says which mode
+  the loop is in, `push_assistant` takes the reasoning. In Native mode `registry.parse_native`
+  builds the calls from `reply.calls` and the text is never parsed; calls past
+  `max_calls_per_reply` are recorded and answered with `not_run_limit_result(limit)`.
+  `Message::Assistant.reasoning` (serde default); `render_text` appends call lines for a reply
+  whose calls are not in its text. `fm-llm`: `wire.rs` collects `NativeCall`s, reasoning (with the
+  field it came in) and the finish reason; `openai_generation_body` replays reasoning for the
+  replies after the person's latest message only. `ChatOutcome::Generated` carries them;
+  `ChatGenerator::generate_reply_for_role` is the new seam (default shim splits `TOOL` lines when
+  the request had native tools, which fakes rely on); `LlmProfileService`, the direct generators,
+  the cassette recorder/replayer and sub-agents override it. Cassette version 3 stores `calls`,
+  `reasoning`, `finish`; older native cassettes read their `TOOL` lines back as calls
+  (`Exchange::model_reply`).
+  Left as is: `tool_call_line` in fm-llm is gone, but `native_tool_call_line` stays for
+  `ModelReply::into_text` (callers of the older text methods) and the shim. Text-mode over-limit
+  calls are still dropped silently (the criterion is native only). Friction counting of dropped
+  calls (0408) is not done: the over-limit results are reported as `Skipped` calls.
+  Not verified against a live provider; only fake streams and cassettes.

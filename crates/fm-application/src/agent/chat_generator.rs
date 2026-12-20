@@ -3,6 +3,7 @@
 //! implements it; tests supply a fake.
 
 use async_trait::async_trait;
+use fm_agent::ModelReply;
 use fm_llm::LlmChatGeneration;
 use tokio_util::sync::CancellationToken;
 
@@ -58,6 +59,34 @@ pub(crate) trait ChatGenerator: Send + Sync {
             .await
             .map(|text| (text, None))
     }
+
+    /// Like [`generate_for_role_counted`](Self::generate_for_role_counted), with the reply as the
+    /// model gave it: words, the calls of a native endpoint, reasoning and why it stopped (task
+    /// 0463). The default is the shim for generators that only produce text, such as test
+    /// fakes: when the request offered native tools, the `TOOL` lines of the text are its calls.
+    async fn generate_reply_for_role(
+        &self,
+        role: LlmRole,
+        generation: LlmChatGeneration,
+        cancellation: &CancellationToken,
+        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+    ) -> Result<(ModelReply, Option<fm_agent::TokenUsage>), LlmProfileError> {
+        let native = !generation.tools.is_empty();
+        let (text, usage) = self
+            .generate_for_role_counted(role, generation, cancellation, on_delta)
+            .await?;
+        let reply = if native {
+            let (text, calls) = fm_agent::split_native_text(&text);
+            ModelReply {
+                text,
+                calls,
+                ..ModelReply::default()
+            }
+        } else {
+            ModelReply::text_only(text)
+        };
+        Ok((reply, usage))
+    }
 }
 
 #[async_trait]
@@ -97,6 +126,17 @@ impl ChatGenerator for LlmProfileService {
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
     ) -> Result<(String, Option<fm_agent::TokenUsage>), LlmProfileError> {
         self.generate_role_counted(role, generation, cancellation, on_delta)
+            .await
+    }
+
+    async fn generate_reply_for_role(
+        &self,
+        role: LlmRole,
+        generation: LlmChatGeneration,
+        cancellation: &CancellationToken,
+        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+    ) -> Result<(ModelReply, Option<fm_agent::TokenUsage>), LlmProfileError> {
+        self.generate_role_reply(role, generation, cancellation, on_delta)
             .await
     }
 }

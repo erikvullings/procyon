@@ -4,7 +4,9 @@
 //! itself lives in a [`ConversationStore`], the only part that differs between hosts.
 
 use async_trait::async_trait;
-use fm_agent::{Message, TokenUsage, ToolCallRecord, ToolCalling, ToolSpec, TurnHost};
+use fm_agent::{
+    Message, ModelReply, Reasoning, TokenUsage, ToolCallRecord, ToolCalling, ToolSpec, TurnHost,
+};
 use fm_llm::{LlmChatGeneration, LlmImageAttachment, ReplyFormat, ThinkingRequest};
 use fm_transport_dto::ChatFailureDto;
 use tokio_util::sync::CancellationToken;
@@ -19,7 +21,12 @@ pub(crate) trait ConversationStore: Send {
     /// The conversation as it is sent now: the newest messages that fit the model's window.
     fn messages(&self) -> Vec<Message>;
     /// Records the model's reply and the calls made from it.
-    fn push_assistant(&mut self, text: &str, calls: &[ToolCallRecord]);
+    fn push_assistant(
+        &mut self,
+        text: &str,
+        calls: &[ToolCallRecord],
+        reasoning: Option<Reasoning>,
+    );
     /// Records the result of one call.
     fn push_result(&mut self, call: &ToolCallRecord, text: &str);
     /// Records a message from the loop to the model.
@@ -86,12 +93,12 @@ impl<G: ChatGenerator, S: ConversationStore> TurnHost for AgentTurnHost<'_, G, S
     async fn generate(
         &mut self,
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
-    ) -> Result<String, ChatFailureDto> {
+    ) -> Result<ModelReply, ChatFailureDto> {
         let settings = &self.settings;
         let (user_prompt, followups) = generation_parts(self.store.messages(), settings.tools.0);
-        let (text, usage) = self
+        let (reply, usage) = self
             .generator
-            .generate_for_role_counted(
+            .generate_reply_for_role(
                 LlmRole::Chat,
                 LlmChatGeneration {
                     followups,
@@ -112,15 +119,24 @@ impl<G: ChatGenerator, S: ConversationStore> TurnHost for AgentTurnHost<'_, G, S
             .await
             .map_err(chat_failure)?;
         self.usage = usage;
-        Ok(text)
+        Ok(reply)
+    }
+
+    fn calling(&self) -> ToolCalling {
+        self.settings.tools.0
     }
 
     fn take_usage(&mut self) -> Option<TokenUsage> {
         self.usage.take()
     }
 
-    fn push_assistant(&mut self, text: &str, calls: &[ToolCallRecord]) {
-        self.store.push_assistant(text, calls);
+    fn push_assistant(
+        &mut self,
+        text: &str,
+        calls: &[ToolCallRecord],
+        reasoning: Option<Reasoning>,
+    ) {
+        self.store.push_assistant(text, calls, reasoning);
     }
 
     fn push_result(&mut self, call: &ToolCallRecord, text: &str) {

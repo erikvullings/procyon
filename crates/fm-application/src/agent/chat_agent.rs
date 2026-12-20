@@ -8,8 +8,8 @@
 use std::sync::Arc;
 
 use fm_agent::{
-    Message, NotesAccess, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec, fit_messages,
-    truncate_to_bytes,
+    Message, NotesAccess, Reasoning, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec,
+    fit_messages, truncate_to_bytes,
 };
 use fm_transport_dto::{ChatFailureDto, ChatReplyEventDto, NoteProposalDto};
 use fm_vfs::ProviderRegistry;
@@ -342,10 +342,16 @@ impl ConversationStore for ChatStore {
         fit_messages(&all, self.conversation.len() + MAX_EXCHANGE_BYTES)
     }
 
-    fn push_assistant(&mut self, text: &str, calls: &[ToolCallRecord]) {
+    fn push_assistant(
+        &mut self,
+        text: &str,
+        calls: &[ToolCallRecord],
+        reasoning: Option<Reasoning>,
+    ) {
         self.exchanges.push(Message::Assistant {
             text: text.to_owned(),
             calls: calls.to_vec(),
+            reasoning,
         });
     }
 
@@ -396,6 +402,7 @@ mod tests {
         turn.store.exchanges.push(Message::Assistant {
             text: text.to_owned(),
             calls: calls.to_vec(),
+            reasoning: None,
         });
     }
 

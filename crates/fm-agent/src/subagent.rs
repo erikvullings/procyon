@@ -12,6 +12,7 @@ use serde::Deserialize;
 use crate::ToolCalling;
 use crate::message::{Message, ToolCallRecord};
 use crate::registry::{ToolRegistry, ToolSpec, compose_system_prompt};
+use crate::reply::{ModelReply, Reasoning};
 use crate::skills::SkillCatalogue;
 use crate::tool::{ToolContext, ToolEffect, ToolOutcome, TypedTool};
 use crate::turn::{TurnEnd, TurnEvent, TurnHost, TurnOptions, run_turn};
@@ -43,7 +44,7 @@ pub trait SubAgents: Send + Sync {
         system: &str,
         messages: &[Message],
         tools: &[ToolSpec],
-    ) -> Result<String, String>;
+    ) -> Result<ModelReply, String>;
 }
 
 /// The conversation of one sub-agent, driven by the same loop as the parent.
@@ -61,16 +62,26 @@ impl TurnHost for Nested<'_> {
     async fn generate(
         &mut self,
         _on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
-    ) -> Result<String, String> {
+    ) -> Result<ModelReply, String> {
         self.agents
             .generate(&self.system, &self.messages, &self.tools)
             .await
     }
 
-    fn push_assistant(&mut self, text: &str, calls: &[ToolCallRecord]) {
+    fn calling(&self) -> ToolCalling {
+        self.agents.calling()
+    }
+
+    fn push_assistant(
+        &mut self,
+        text: &str,
+        calls: &[ToolCallRecord],
+        reasoning: Option<Reasoning>,
+    ) {
         self.messages.push(Message::Assistant {
             text: text.to_owned(),
             calls: calls.to_vec(),
+            reasoning,
         });
     }
 
@@ -267,7 +278,7 @@ mod tests {
             system: &str,
             messages: &[Message],
             _: &[ToolSpec],
-        ) -> Result<String, String> {
+        ) -> Result<ModelReply, String> {
             assert!(system.contains("sub-agent") && system.contains("upper"));
             assert!(!system.contains("task:"));
             self.seen.lock().unwrap().push(messages.len());
@@ -275,6 +286,7 @@ mod tests {
                 .lock()
                 .unwrap()
                 .pop()
+                .map(ModelReply::text_only)
                 .ok_or_else(|| "no more replies".to_owned())
         }
     }

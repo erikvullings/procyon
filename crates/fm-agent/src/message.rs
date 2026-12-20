@@ -11,6 +11,8 @@ use std::collections::HashSet;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::reply::Reasoning;
+
 /// One call the model made, as the conversation records it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToolCallRecord {
@@ -34,6 +36,10 @@ pub enum Message {
         text: String,
         /// The calls taken from the reply, in order.
         calls: Vec<ToolCallRecord>,
+        /// The reasoning that came with the reply (task 0463), which a provider may want back
+        /// within the turn. Absent in sessions saved before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reasoning: Option<Reasoning>,
     },
     /// The result of one call.
     ToolResult {
@@ -54,7 +60,22 @@ pub const OMITTED_NOTE: &str = "[Earlier tool results were left out to save spac
 /// The result of a call that never ran (the person moved on, or its result was lost).
 pub const NOT_RUN_RESULT: &str = "This call was not run.";
 
+/// The result of a call the reply made beyond the limit of calls per reply (task 0463): it is
+/// answered, so the model knows it did not run.
+pub fn not_run_limit_result(limit: usize) -> String {
+    format!("Not run: the limit is {limit} calls per reply; call it again in your next reply.")
+}
+
 impl Message {
+    /// A reply of the model without reasoning.
+    pub fn assistant(text: impl Into<String>, calls: Vec<ToolCallRecord>) -> Self {
+        Self::Assistant {
+            text: text.into(),
+            calls,
+            reasoning: None,
+        }
+    }
+
     /// The result of `call`.
     pub fn result(call: &ToolCallRecord, text: impl Into<String>) -> Self {
         Self::ToolResult {
@@ -68,8 +89,15 @@ impl Message {
     pub fn size(&self) -> usize {
         match self {
             Self::User(text) | Self::Note(text) => text.len(),
-            Self::Assistant { text, calls } => {
+            Self::Assistant {
+                text,
+                calls,
+                reasoning,
+            } => {
                 text.len()
+                    + reasoning
+                        .as_ref()
+                        .map_or(0, |reasoning| reasoning.text.len())
                     + calls
                         .iter()
                         .map(|call| call.name.len() + call.arguments.to_string().len() + 32)
@@ -82,16 +110,16 @@ impl Message {
     /// The reply's own words, without its `TOOL` lines: the content of a native assistant message,
     /// whose calls travel separately.
     pub fn prose(text: &str) -> String {
-        let kept: Vec<&str> = text
-            .lines()
-            .filter(|line| {
-                line.trim_start()
-                    .strip_prefix("TOOL")
-                    .is_none_or(|rest| !rest.starts_with([' ', '\t', '{']))
-            })
-            .collect();
+        let kept: Vec<&str> = text.lines().filter(|line| !is_call_line(line)).collect();
         kept.join("\n").trim().to_owned()
     }
+}
+
+/// Whether `line` is a `TOOL` line of the text protocol.
+fn is_call_line(line: &str) -> bool {
+    line.trim_start()
+        .strip_prefix("TOOL")
+        .is_some_and(|rest| rest.starts_with([' ', '\t', '{']))
 }
 
 /// The conversation as one prompt body for the text protocol: `Assistant:` before replies,
@@ -102,9 +130,23 @@ pub fn render_text(messages: &[Message]) -> String {
     for message in messages {
         match message {
             Message::User(said) | Message::Note(said) => text.push_str(said.trim_end()),
-            Message::Assistant { text: reply, .. } => {
+            Message::Assistant {
+                text: reply, calls, ..
+            } => {
                 text.push_str("Assistant: ");
                 text.push_str(reply.trim_end());
+                // A reply a native endpoint made keeps its calls apart from its words; the text
+                // protocol shows them as `TOOL` lines.
+                if !reply.lines().any(is_call_line) {
+                    for call in calls {
+                        text.push('\n');
+                        text.push_str(&crate::tool_call_line(
+                            Some(&call.id),
+                            &call.name,
+                            &call.arguments,
+                        ));
+                    }
+                }
             }
             Message::ToolResult { text: result, .. } => {
                 text.push_str("Tool result:\n");

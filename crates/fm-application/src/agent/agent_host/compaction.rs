@@ -93,6 +93,7 @@ mod tests {
                     Message::Assistant {
                         text: format!("answer {n} {}", "a".repeat(400)),
                         calls: Vec::new(),
+                        reasoning: None,
                     },
                 ]
             })

@@ -100,6 +100,9 @@ pub trait LlmProbeTransport: Send + Sync {
             .await
             .map(|text| ChatOutcome::Generated {
                 text,
+                calls: Vec::new(),
+                reasoning: None,
+                finish: fm_agent::FinishReason::Stop,
                 reasoning_seen: false,
                 usage: None,
             })
@@ -204,8 +207,12 @@ impl ReqwestLlmProbeTransport {
             Err(error) => return Err(error),
         };
         let usage = reply.usage;
+        let reply = finish_reply(reply)?;
         Ok(ChatOutcome::Generated {
-            text: finish_reply(reply)?,
+            text: reply.text,
+            calls: reply.calls,
+            reasoning: reply.reasoning,
+            finish: reply.finish,
             reasoning_seen: false,
             usage,
         })
@@ -480,8 +487,12 @@ impl LlmProbeTransport for ReqwestLlmProbeTransport {
         let reply = parse_streaming_chat_detailed(&bytes)?;
         let reasoning_seen = reply.reasoning_seen;
         let usage = reply.usage;
+        let reply = finish_reply(reply)?;
         Ok(ChatOutcome::Generated {
-            text: finish_reply(reply)?,
+            text: reply.text,
+            calls: reply.calls,
+            reasoning: reply.reasoning,
+            finish: reply.finish,
             reasoning_seen,
             usage,
         })

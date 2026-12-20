@@ -17,6 +17,7 @@ fn conversation_with_a_call() -> Vec<Message> {
         Message::Assistant {
             text: "Let me look.\nTOOL {\"id\":\"c1\",\"name\":\"read_file\",\"arguments\":{\"path\":\"a.txt\"}}".into(),
             calls: vec![call.clone()],
+            reasoning: None,
         },
         Message::result(&call, "alpha"),
         Message::Note("Go on.".into()),
@@ -1169,6 +1170,9 @@ impl LlmProbeTransport for TemplateTransport {
             .unwrap()
             .push((request.reasoning_effort, request.template_switch));
         Ok(ChatOutcome::Generated {
+            calls: Vec::new(),
+            reasoning: None,
+            finish: fm_agent::FinishReason::Stop,
             text: "fine".into(),
             reasoning_seen: false,
             usage: None,
@@ -1335,6 +1339,9 @@ impl LlmProbeTransport for EffortTransport {
             .push((request.reasoning_effort, request.timeout));
         if self.accepted.contains(&request.reasoning_effort) {
             Ok(ChatOutcome::Generated {
+                calls: Vec::new(),
+                reasoning: None,
+                finish: fm_agent::FinishReason::Stop,
                 text: "fine".into(),
                 reasoning_seen: false,
                 usage: None,
@@ -2217,6 +2224,9 @@ impl LlmProbeTransport for SwitchTransport {
         self.attempts.lock().unwrap().push(request.reasoning_switch);
         if self.accepted.contains(&request.reasoning_switch) {
             Ok(ChatOutcome::Generated {
+                calls: Vec::new(),
+                reasoning: None,
+                finish: fm_agent::FinishReason::Stop,
                 text: "{}".into(),
                 reasoning_seen: self.reasons_anyway
                     && request.reasoning_switch != ReasoningSwitch::Plain,

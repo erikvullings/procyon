@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use fm_agent::{
-    FilesPack, Message, ModelProfile, PackPolicy, SkillsPack, SubAgents, ToolCalling, ToolPack,
-    ToolRegistry, ToolSpec, TurnOptions, WebPack, redact_secrets,
+    FilesPack, Message, ModelProfile, ModelReply, PackPolicy, SkillsPack, SubAgents, ToolCalling,
+    ToolPack, ToolRegistry, ToolSpec, TurnOptions, WebPack, redact_secrets,
 };
 use fm_llm::{LlmChatGeneration, ReplyFormat, ThinkingRequest};
 use tokio_util::sync::CancellationToken;
@@ -66,10 +66,10 @@ impl<G: ChatGenerator> SubAgents for SessionSubAgents<'_, G> {
         system: &str,
         messages: &[Message],
         tools: &[ToolSpec],
-    ) -> Result<String, String> {
+    ) -> Result<ModelReply, String> {
         let (user_prompt, followups) = generation_parts(messages.to_vec(), self.calling);
         self.generator
-            .generate_for_role(
+            .generate_reply_for_role(
                 LlmRole::Chat,
                 LlmChatGeneration {
                     followups,
@@ -87,6 +87,7 @@ impl<G: ChatGenerator> SubAgents for SessionSubAgents<'_, G> {
                 &mut |_| {},
             )
             .await
+            .map(|(reply, _)| reply)
             .map_err(|error| {
                 tracing::warn!(error = %error, "a sub-agent's model call failed");
                 error.to_string()

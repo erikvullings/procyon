@@ -91,6 +91,7 @@ mod policy;
 mod protocol;
 mod redact;
 mod registry;
+mod reply;
 mod schema_check;
 mod signal;
 mod skill_tools;
@@ -157,7 +158,8 @@ pub use self::lessons::{
     record_outcome, retire_if_worse, select_lessons, similarity, slug, turn_succeeded,
 };
 pub use self::message::{
-    Message, NOT_RUN_RESULT, OMITTED_NOTE, ToolCallRecord, fit_messages, render_text,
+    Message, NOT_RUN_RESULT, OMITTED_NOTE, ToolCallRecord, fit_messages, not_run_limit_result,
+    render_text,
 };
 pub use self::notes::{NoteKind, NoteProposal, NoteToolCall, NotesAccess};
 pub use self::outcome::{CallOutcome, CallReport, CallTally};
@@ -172,9 +174,12 @@ pub use self::policy::{
     CallFacts, Permission, PermissionGate, PermissionMode, PermissionRequest, PermissionRule,
     Policy, ToolClass, Verdict, conflicts_with_rules, generalize_call, glob_matches, rule_key,
 };
-pub use self::protocol::{native_tool_call_line, repair_tool_arguments, tool_call_line};
+pub use self::protocol::{
+    native_tool_call_line, repair_tool_arguments, split_native_text, tool_call_line,
+};
 pub use self::redact::redact_secrets;
 pub use self::registry::{ParsedCall, ToolCalling, ToolRegistry, ToolSpec, compose_system_prompt};
+pub use self::reply::{FinishReason, ModelReply, NativeCall, Reasoning};
 pub use self::schema_check::UNSUPPORTED_KEYWORDS;
 pub use self::signal::{Repair, TurnSignal, UNKNOWN_TOOL};
 pub use self::skills::{

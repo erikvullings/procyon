@@ -159,11 +159,20 @@ pub struct LlmChatGeneration {
 
 /// Result of one generation attempt that may carry a thinking-off switch.
 #[derive(Debug, Clone, PartialEq, Eq)]
+// One value per generation attempt, consumed at once: boxing the reply would only add an
+// allocation.
+#[allow(clippy::large_enum_variant)]
 pub enum ChatOutcome {
     /// The model answered.
     Generated {
-        /// The answer, reasoning removed; native tool calls become `TOOL {json}` lines.
+        /// The answer's words; native tool calls are in `calls`, never lines of the text.
         text: String,
+        /// The calls a native endpoint made, in order (task 0463).
+        calls: Vec<fm_agent::NativeCall>,
+        /// The reasoning the endpoint sent, kept for providers that want it back.
+        reasoning: Option<fm_agent::Reasoning>,
+        /// Why the model stopped.
+        finish: fm_agent::FinishReason,
         /// The model produced reasoning tokens although a switch was sent.
         reasoning_seen: bool,
         /// What the call used, when the endpoint reported it (task 0398).

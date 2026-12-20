@@ -902,7 +902,7 @@ From the 2026-12-19 review; the harness comparison with MiniMax Code and gptme i
 
 Agent harness (`fm-agent`, `fm-llm`, `agent_host`):
 
-- [ ] 0463 Typed model replies: native tool calls never pass through text *(agent, llm, high — prose `TOOL` lines run on native endpoints today; reasoning replay; dropped calls get results)*
+- [x] 0463 Typed model replies: native tool calls never pass through text *(agent, llm, high — prose `TOOL` lines run on native endpoints today; reasoning replay; dropped calls get results)*
 - [ ] 0464 Retries, backoff and stream recovery for model calls *(llm, agent, high — `Retry-After`, 429/5xx, broken streams, cut-off replies)*
 - [ ] 0465 Cache-stable prompt prefix *(agent, llm, high — request-ranked skills in the system prompt; front-dropping inside turns)*
 - [ ] 0466 Anthropic Messages, OpenAI Responses and Gemini wire protocols *(llm, settings, medium — needs 0463)*

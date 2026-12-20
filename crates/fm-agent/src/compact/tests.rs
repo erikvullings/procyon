@@ -53,11 +53,13 @@ fn exchanges(count: usize) -> Vec<Message> {
         messages.push(Message::Assistant {
             text: String::new(),
             calls: vec![call.clone()],
+            reasoning: None,
         });
         messages.push(Message::result(&call, "r".repeat(400)));
         messages.push(Message::Assistant {
             text: format!("answer {index}"),
             calls: Vec::new(),
+            reasoning: None,
         });
     }
     messages
@@ -138,6 +140,7 @@ async fn a_whole_conversation_is_summarised_for_a_record() {
         Message::Assistant {
             text: "In ./decoys.".into(),
             calls: Vec::new(),
+            reasoning: None,
         },
     ];
     let summary = summarize_conversation(&messages, &model, &|_| {})

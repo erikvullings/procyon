@@ -177,38 +177,51 @@ impl<I> ToolRegistry<I> {
         self.parse_calls(reply, max, true)
     }
 
+    /// The calls a native endpoint made (task 0463), in order, at most `max`. Their names are not
+    /// filtered: an unknown tool is answered, like a call in the text protocol.
+    pub(crate) fn parse_native(
+        &self,
+        calls: &[crate::NativeCall],
+        max: usize,
+    ) -> Vec<ParsedCall<I>> {
+        calls
+            .iter()
+            .take(max)
+            .filter_map(|call| self.resolve(crate::protocol::native_raw_call(call), true))
+            .collect()
+    }
+
     fn parse_calls(&self, reply: &str, max: usize, report_unknown: bool) -> Vec<ParsedCall<I>> {
         let known = |name: &str| self.tools.contains_key(name);
         parse_calls(reply, &known, max, report_unknown)
             .into_iter()
-            .filter_map(
-                |RawCall {
-                     id,
-                     name,
-                     args,
-                     repaired_json,
-                 }| {
-                    let tool = if let Some(entry) = self.tools.get(name.as_str()) {
-                        Arc::clone(&entry.tool)
-                    } else if report_unknown {
-                        let suggestion = closest_name(&name, self.names())
-                            .map_or_else(String::new, |closest| {
-                                format!(" Did you mean {closest:?}?")
-                            });
-                        Arc::new(UnknownTool(format!("unknown tool {name:?}.{suggestion}")))
-                    } else {
-                        return None;
-                    };
-                    Some(ParsedCall {
-                        id,
-                        name,
-                        tool,
-                        args,
-                        repaired_json,
-                    })
-                },
-            )
+            .filter_map(|raw| self.resolve(raw, report_unknown))
             .collect()
+    }
+
+    fn resolve(&self, raw: RawCall, report_unknown: bool) -> Option<ParsedCall<I>> {
+        let RawCall {
+            id,
+            name,
+            args,
+            repaired_json,
+        } = raw;
+        let tool = if let Some(entry) = self.tools.get(name.as_str()) {
+            Arc::clone(&entry.tool)
+        } else if report_unknown {
+            let suggestion = closest_name(&name, self.names())
+                .map_or_else(String::new, |closest| format!(" Did you mean {closest:?}?"));
+            Arc::new(UnknownTool(format!("unknown tool {name:?}.{suggestion}")))
+        } else {
+            return None;
+        };
+        Some(ParsedCall {
+            id,
+            name,
+            tool,
+            args,
+            repaired_json,
+        })
     }
 
     /// The visible tools as specs, for an endpoint that calls tools natively.

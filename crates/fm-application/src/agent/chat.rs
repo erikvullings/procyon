@@ -757,10 +757,7 @@ fn message_parts(message: &ChatMessage) -> Vec<Message> {
         }
         ChatRole::Assistant => {
             let mut parts: Vec<Message> = message.exchanges.iter().map(past_exchange).collect();
-            parts.push(Message::Assistant {
-                text: message.content.clone(),
-                calls: Vec::new(),
-            });
+            parts.push(Message::assistant(message.content.clone(), Vec::new()));
             parts
         }
     }
@@ -771,7 +768,7 @@ fn message_parts(message: &ChatMessage) -> Vec<Message> {
 /// format of a new call.
 fn past_exchange(message: &Message) -> Message {
     match message {
-        Message::Assistant { text, calls } if !calls.is_empty() => {
+        Message::Assistant { text, calls, .. } if !calls.is_empty() => {
             let mut said = Message::prose(text);
             for call in calls {
                 if !said.is_empty() {
@@ -782,10 +779,7 @@ fn past_exchange(message: &Message) -> Message {
                     call.name, call.arguments
                 ));
             }
-            Message::Assistant {
-                text: said,
-                calls: Vec::new(),
-            }
+            Message::assistant(said, Vec::new())
         }
         other => other.clone(),
     }

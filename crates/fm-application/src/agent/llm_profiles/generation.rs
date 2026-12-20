@@ -1,7 +1,7 @@
 //! Generating with a profile or a role: bounding the request by the profile, trying thinking
 //! variants in order, and retrying a model that is still loading.
 
-use fm_agent::TokenUsage;
+use fm_agent::{ModelReply, TokenUsage};
 
 use super::*;
 
@@ -88,6 +88,20 @@ impl LlmProfileService {
         cancellation: &CancellationToken,
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
     ) -> Result<(String, Option<TokenUsage>), LlmProfileError> {
+        self.generate_role_reply(role, generation, cancellation, on_delta)
+            .await
+            .map(|(reply, usage)| (reply.into_text(), usage))
+    }
+
+    /// Like [`Self::generate_role_counted`], with the reply as the model gave it: words, native
+    /// calls, reasoning and why it stopped (task 0463).
+    pub async fn generate_role_reply(
+        &self,
+        role: LlmRole,
+        generation: LlmChatGeneration,
+        cancellation: &CancellationToken,
+        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+    ) -> Result<(ModelReply, Option<TokenUsage>), LlmProfileError> {
         let resolved = self.resolve_role(role)?;
         let profile = LlmProfile {
             model: resolved.model,
@@ -100,7 +114,7 @@ impl LlmProfileService {
             return Err(LlmProfileError::InvalidConfiguration);
         }
         let effort = generation.thinking.effort(resolved.thinking);
-        self.generate_profile_counted(profile, generation, effort, cancellation, on_delta)
+        self.generate_profile_reply(profile, generation, effort, cancellation, on_delta)
             .await
     }
 
@@ -125,6 +139,19 @@ impl LlmProfileService {
         cancellation: &CancellationToken,
         on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
     ) -> Result<(String, Option<TokenUsage>), LlmProfileError> {
+        self.generate_profile_reply(profile, generation, effort, cancellation, on_delta)
+            .await
+            .map(|(reply, usage)| (reply.into_text(), usage))
+    }
+
+    pub(super) async fn generate_profile_reply(
+        &self,
+        profile: LlmProfile,
+        generation: LlmChatGeneration,
+        effort: ThinkingEffort,
+        cancellation: &CancellationToken,
+        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+    ) -> Result<(ModelReply, Option<TokenUsage>), LlmProfileError> {
         let id = profile.id;
         let endpoint = normalize_endpoint(&profile.base_url)?;
         self.enforce_policy(&endpoint, profile.advanced.tls_policy)?;
@@ -213,6 +240,9 @@ impl LlmProfileService {
             };
             let ChatOutcome::Generated {
                 text,
+                calls,
+                reasoning,
+                finish,
                 reasoning_seen,
                 usage,
             } = outcome
@@ -220,7 +250,8 @@ impl LlmProfileService {
                 continue;
             };
             let answer = strip_reasoning(&text);
-            if answer.is_empty() {
+            // A reply of calls alone has no words.
+            if answer.is_empty() && calls.is_empty() {
                 // Only reasoning came back: try the next, plainer way of asking.
                 if index + 1 < attempts {
                     continue;
@@ -238,7 +269,15 @@ impl LlmProfileService {
             } else if candidate.asks_anything() || effort != ThinkingEffort::Auto {
                 self.remember_thinking(key.clone(), candidate);
             }
-            return Ok((answer, usage));
+            return Ok((
+                ModelReply {
+                    text: answer,
+                    calls,
+                    reasoning,
+                    finish,
+                },
+                usage,
+            ));
         }
         Err(LlmProfileError::Transport)
     }
