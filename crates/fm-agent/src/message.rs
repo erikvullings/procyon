@@ -116,7 +116,7 @@ impl Message {
 }
 
 /// Whether `line` is a `TOOL` line of the text protocol.
-fn is_call_line(line: &str) -> bool {
+pub(crate) fn is_call_line(line: &str) -> bool {
     line.trim_start()
         .strip_prefix("TOOL")
         .is_some_and(|rest| rest.starts_with([' ', '\t', '{']))

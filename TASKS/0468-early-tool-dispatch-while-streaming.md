@@ -1,6 +1,6 @@
 # 0468 Start tools while the reply is still streaming
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, agent
 Depends on: 0463
@@ -60,3 +60,24 @@ gptme stops generation at the first complete tool use when the model cannot batc
 - 2026-12-19 claude: drafted from the fm-agent review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: implemented for the text protocol. `turn/early.rs`: `LoopSink` tells the loop of
+  each complete `TOOL` line; `drive` waits for the reply and for those lines at the same time
+  (`select` over the reply, the line channel and the early calls). A line whose tool is read-only,
+  does not ask the person, is allowed by the policy (or there is none), has a footprint that does not
+  conflict with the early calls already running, and fits `max_concurrent_calls`, starts at once
+  through `run_permitted`. When the reply is complete it is parsed as always; `Early::finish` hands
+  back the outcomes whose (name, arguments) equal the final call at that position, `run_calls` takes
+  them instead of running again, so results are pushed in call order and the conversation equals
+  the one without early starts (test: `early_calls_leave_the_conversation_as_it_was_without_them`).
+  A line the final parse does not read the same way just runs again. A reply that restarts after a
+  retry drops the early calls. `ModelProfile::stop_at_interrupt` (default true): a complete call
+  whose tool `asks_person()` and that the policy does not allow ends the reply there (the generate
+  future is dropped, so the request is cancelled; the reply is the text through that line, usage
+  estimated); if that call then did not stop the turn after all, the model gets
+  `REPLY_ENDED_NOTE`. Early start is off with hooks (they may change or refuse a call) and in native
+  mode; early calls run without progress reporting. Tests: three lines streamed 80 ms apart start the
+  first call before the stream ends; a gate call ends the reply (`lines_sent == 2`); profile off
+  writes it whole; hooks keep calls until the end.
+  Not done: native calls (needs a per-call callback through `ChatGenerator`, the transport and
+  `wire.rs`; the text path is where local models wait longest), progress lines of early calls,
+  hooks.

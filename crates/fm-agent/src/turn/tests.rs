@@ -39,6 +39,12 @@ struct ScriptedModel {
     /// When set, the host reports the size of its conversation as the call's input tokens and
     /// makes room with [`crate::shrink_turn`] within this many bytes (task 0467).
     room: Option<usize>,
+    /// When set, the reply is streamed a line at a time with this pause after each (task 0468).
+    line_delay: Option<Duration>,
+    /// When the reply last finished streaming.
+    stream_ended: Vec<std::time::Instant>,
+    /// How many lines of replies were streamed.
+    lines_sent: usize,
     /// How many calls had been made at each compaction.
     compacted_at: Vec<usize>,
     cancelled: bool,
@@ -67,6 +73,9 @@ impl ScriptedModel {
             messages: Vec::new(),
             seen: Vec::new(),
             room: None,
+            line_delay: None,
+            stream_ended: Vec::new(),
+            lines_sent: 0,
             compacted_at: Vec::new(),
             cancelled: false,
             steering: Vec::new(),
@@ -141,6 +150,15 @@ impl TurnHost for ScriptedModel {
         self.generated += 1;
         for notice in self.notices.drain(..) {
             sink.retrying(notice);
+        }
+        if let Some(delay) = self.line_delay {
+            for line in reply.text.split_inclusive('\n') {
+                sink.delta(line);
+                self.lines_sent += 1;
+                tokio::time::sleep(delay).await;
+            }
+            self.stream_ended.push(std::time::Instant::now());
+            return Ok(reply);
         }
         for piece in reply.text.as_bytes().chunks(4) {
             sink.delta(std::str::from_utf8(piece).unwrap_or(""));
@@ -2120,4 +2138,179 @@ async fn a_host_that_does_not_compact_is_left_alone() {
     let run = turn_with(&mut host, &harness(), &options).await;
     assert!(matches!(run.end, Ok(TurnEnd::Answer(_))));
     assert!(host.compacted_at.is_empty());
+}
+
+/// A read-only tool that notes when it started.
+/// When each call started.
+type Stamps = Arc<std::sync::Mutex<Vec<(String, std::time::Instant)>>>;
+
+struct Stamp(Stamps);
+
+#[async_trait]
+impl TypedTool<Approval> for Stamp {
+    type Args = Word;
+
+    fn name(&self) -> &'static str {
+        "stamp"
+    }
+
+    fn description(&self) -> &'static str {
+        "Notes the time."
+    }
+
+    fn effect(&self) -> ToolEffect {
+        ToolEffect::ReadOnly
+    }
+
+    async fn run_typed(&self, _ctx: &ToolContext<'_>, args: Word) -> ToolOutcome<Approval> {
+        self.0
+            .lock()
+            .unwrap()
+            .push((args.word.clone(), std::time::Instant::now()));
+        ToolOutcome::output("Stamped", args.word.to_uppercase())
+    }
+}
+
+/// A tool that asks the person by itself.
+struct Gate;
+
+#[async_trait]
+impl TypedTool<Approval> for Gate {
+    type Args = Word;
+
+    fn name(&self) -> &'static str {
+        "gate"
+    }
+
+    fn description(&self) -> &'static str {
+        "Needs the person's yes."
+    }
+
+    fn asks_person(&self) -> bool {
+        true
+    }
+
+    async fn run_typed(&self, _ctx: &ToolContext<'_>, args: Word) -> ToolOutcome<Approval> {
+        ToolOutcome::Interrupt(Approval(args.word))
+    }
+}
+
+fn early_harness() -> (Harness, Stamps) {
+    let stamps = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let mut registry = ToolRegistry::new();
+    registry
+        .register(Typed(Stamp(Arc::clone(&stamps))))
+        .register(Typed(Gate));
+    (
+        Harness {
+            registry,
+            most_concurrent: Arc::new(AtomicUsize::new(0)),
+        },
+        stamps,
+    )
+}
+
+fn stamp_line(word: &str) -> String {
+    format!("TOOL {{\"tool\":\"stamp\",\"word\":\"{word}\"}}\n")
+}
+
+#[tokio::test]
+async fn a_read_only_call_starts_before_the_reply_has_ended() {
+    let (harness, stamps) = early_harness();
+    let reply = format!("{}{}{}", stamp_line("a"), stamp_line("b"), stamp_line("c"));
+    let mut host = ScriptedModel::new(&[reply.as_str(), "Done."]);
+    host.line_delay = Some(Duration::from_millis(80));
+    let run = turn_with(&mut host, &harness, &TurnOptions::default()).await;
+    assert!(matches!(run.end, Ok(TurnEnd::Answer(_))), "{:?}", run.end);
+    let stamps = stamps.lock().unwrap().clone();
+    assert_eq!(stamps.len(), 3, "each call ran once: {stamps:?}");
+    let ended = host.stream_ended[0];
+    assert!(
+        stamps[0].1 < ended,
+        "the first call started while the reply was written"
+    );
+    // The conversation is the one the same reply gave before: results in call order.
+    assert_eq!(host.results(), ["A", "B", "C"]);
+}
+
+#[tokio::test]
+async fn early_calls_leave_the_conversation_as_it_was_without_them() {
+    let reply = format!("{}{}", stamp_line("a"), stamp_line("b"));
+    let (harness, _) = early_harness();
+    let mut early = ScriptedModel::new(&[reply.as_str(), "Done."]);
+    early.line_delay = Some(Duration::from_millis(20));
+    turn_with(&mut early, &harness, &TurnOptions::default()).await;
+    let (harness, _) = early_harness();
+    let mut plain = ScriptedModel::new(&[reply.as_str(), "Done."]);
+    turn_with(&mut plain, &harness, &TurnOptions::default()).await;
+    assert_eq!(early.messages, plain.messages);
+}
+
+#[tokio::test]
+async fn a_call_that_stops_the_turn_ends_the_reply() {
+    let (harness, stamps) = early_harness();
+    let reply = format!(
+        "{}TOOL {{\"tool\":\"gate\",\"word\":\"x\"}}\n{}",
+        stamp_line("a"),
+        stamp_line("later")
+    );
+    let mut host = ScriptedModel::new(&[reply.as_str(), "Done."]);
+    host.line_delay = Some(Duration::from_millis(60));
+    let run = turn_with(&mut host, &harness, &TurnOptions::default()).await;
+    assert!(
+        matches!(run.end, Ok(TurnEnd::Interrupted { .. })),
+        "{:?}",
+        run.end
+    );
+    assert_eq!(
+        host.lines_sent, 2,
+        "the line after the gate was not written"
+    );
+    let stamps = stamps.lock().unwrap().clone();
+    assert_eq!(
+        stamps.iter().map(|s| s.0.as_str()).collect::<Vec<_>>(),
+        ["a"]
+    );
+}
+
+#[tokio::test]
+async fn the_reply_is_written_whole_when_the_profile_asks_for_it() {
+    let (harness, _) = early_harness();
+    let reply = format!(
+        "TOOL {{\"tool\":\"gate\",\"word\":\"x\"}}\n{}",
+        stamp_line("later")
+    );
+    let mut host = ScriptedModel::new(&[reply.as_str(), "Done."]);
+    host.line_delay = Some(Duration::from_millis(10));
+    let options = TurnOptions {
+        profile: ModelProfile {
+            stop_at_interrupt: false,
+            ..ModelProfile::default()
+        },
+        ..TurnOptions::default()
+    };
+    turn_with(&mut host, &harness, &options).await;
+    assert_eq!(host.lines_sent, 2);
+}
+
+#[tokio::test]
+async fn hooks_keep_every_call_until_the_reply_is_complete() {
+    #[derive(Debug)]
+    struct Quiet;
+    #[async_trait]
+    impl Hook for Quiet {
+        fn name(&self) -> &str {
+            "quiet"
+        }
+    }
+    let (harness, stamps) = early_harness();
+    let mut host = ScriptedModel::new(&[stamp_line("a").as_str(), "Done."]);
+    host.line_delay = Some(Duration::from_millis(60));
+    let options = TurnOptions {
+        hooks: vec![Arc::new(Quiet)],
+        ..TurnOptions::default()
+    };
+    turn_with(&mut host, &harness, &options).await;
+    let stamps = stamps.lock().unwrap().clone();
+    assert!(stamps[0].1 >= host.stream_ended[0]);
 }

@@ -221,6 +221,11 @@ impl<I> TurnEnd<I> {
     }
 }
 
+/// What the model is told when its reply was ended at a call that waited for the person and the
+/// person's answer let the turn go on (task 0468).
+pub const REPLY_ENDED_NOTE: &str =
+    "Your reply was ended after that call. Go on with what you meant to do next.";
+
 /// Rounds between two compactions of one turn.
 const COMPACT_EVERY_ROUNDS: usize = 4;
 
@@ -254,7 +259,7 @@ impl Default for ContinueNudge {
 /// Model-specific adjustments a host chooses for its model. The default is neutral and follows
 /// the host's other options; the harness ships no per-model table, because no measurement has
 /// shown one to help (task 0360's evaluation, task 0388).
-#[derive(Debug, Clone, Copy, Default)]
+#[derive(Debug, Clone, Copy)]
 pub struct ModelProfile {
     /// Short prompt notes for the model's tool dialect.
     pub prompt_notes: &'static str,
@@ -264,6 +269,21 @@ pub struct ModelProfile {
     pub max_result_bytes: Option<usize>,
     /// Whether to use the host's parallelism limit.
     pub parallel_calls: Option<bool>,
+    /// In the text protocol, ends the reply as soon as a call that stops the turn for the person
+    /// is complete: what the model would write after it is thrown away (task 0468).
+    pub stop_at_interrupt: bool,
+}
+
+impl Default for ModelProfile {
+    fn default() -> Self {
+        Self {
+            prompt_notes: "",
+            preferred_calling: None,
+            max_result_bytes: None,
+            parallel_calls: None,
+            stop_at_interrupt: true,
+        }
+    }
 }
 
 impl ModelProfile {
@@ -732,6 +752,7 @@ where
     // Tokens the last call took, and the round before which no new compaction is tried.
     let mut last_input = 0_u64;
     let mut compact_from = 0;
+    let mut stopped_at: Option<usize> = None;
     while step < options.max_steps {
         let this_round = round;
         round += 1;
@@ -757,15 +778,63 @@ where
             }
         }
         let mut streamer = LineStreamer::new();
-        let model_reply = host
-            .generate(&mut LoopSink {
-                streamer: &mut streamer,
-                on_event: &mut *on_event,
-            })
-            .await?;
+        let native = host.calling() == ToolCalling::Native;
+        let (lines, mut incoming) = mpsc::unbounded::<early::EarlyMessage>();
+        let mut early = early::Early::new(registry, ctx, options);
+        let mut sink = LoopSink {
+            streamer: &mut streamer,
+            on_event: &mut *on_event,
+            lines: (!native && early::Early::<I>::possible(options)).then_some(lines),
+            text: String::new(),
+            line_start: 0,
+        };
+        // The reply is written while the calls in it that can start already run (task 0468).
+        let model_reply = {
+            let generating = host.generate(&mut sink);
+            let mut generating = pin!(generating);
+            loop {
+                let next_message = async {
+                    match incoming.next().await {
+                        Some(message) => message,
+                        None => std::future::pending().await,
+                    }
+                };
+                let wake = match select(
+                    generating.as_mut(),
+                    select(pin!(next_message), pin!(early.next_done())),
+                )
+                .await
+                {
+                    Either::Left((reply, _)) => Wake::Reply(reply),
+                    Either::Right((Either::Left((message, _)), _)) => Wake::Message(message),
+                    Either::Right(_) => Wake::Idle,
+                };
+                match wake {
+                    Wake::Reply(reply) => break Some(reply),
+                    Wake::Message(message) => {
+                        if let early::Seen::Stop { end } = early.take(message).await {
+                            stopped_at = Some(end);
+                            break None;
+                        }
+                    }
+                    Wake::Idle => {}
+                }
+            }
+        };
+        // A call that stops the turn for the person ended the reply where it is complete: the
+        // rest of what the model would write is not asked for.
+        let cut_short = model_reply.is_none();
+        let model_reply = match model_reply {
+            Some(reply) => reply?,
+            None => ModelReply::text_only(
+                stopped_at
+                    .take()
+                    .map_or(String::new(), |end| sink.text[..end].to_owned()),
+            ),
+        };
+        drop(sink);
         streamer.finish(&mut |text| on_event(TurnEvent::Line(text.to_owned())));
         let reported = host.take_usage();
-        let native = host.calling() == ToolCalling::Native;
         let ModelReply {
             text: raw,
             calls: native_calls,
@@ -885,6 +954,8 @@ where
             }
             return Ok(Finish::Turn(TurnEnd::Answer(reply.to_owned())));
         }
+        // What started early and matches the calls as read from the whole reply.
+        let mut ready = early.finish(&records, &calls).await;
         worked = true;
         let mut calls = calls;
         let mut records = records;
@@ -906,6 +977,7 @@ where
                 calls,
                 records,
                 (&mut *on_event, &mut repeats),
+                &mut ready,
             )
             .await
             {
@@ -948,6 +1020,7 @@ where
                         after_calls,
                         after_records,
                         (&mut *on_event, &mut repeats),
+                        &mut ready,
                     )
                     .await
                     {
@@ -961,10 +1034,23 @@ where
                 }
             }
         }
-        if let Some(end) =
-            run_calls(host, ctx, options, calls, records, (on_event, &mut repeats)).await
+        if let Some(end) = run_calls(
+            host,
+            ctx,
+            options,
+            calls,
+            records,
+            (on_event, &mut repeats),
+            &mut ready,
+        )
+        .await
         {
             return Ok(Finish::Turn(end));
+        }
+        // The reply was ended at a call that did not stop the turn after all: say so, since the
+        // calls the model meant to write after it were never written.
+        if cut_short {
+            host.push_note(REPLY_ENDED_NOTE);
         }
         deliver_steering(host, on_event);
     }
@@ -1079,6 +1165,9 @@ impl Report {
 
 /// A call with what it touches. A refused footprint means the call does not run: the model gets
 /// the message as the call's result.
+/// What early calls already produced, by call id (task 0468).
+type Ready<I> = std::collections::HashMap<String, (ToolOutcome<I>, Duration)>;
+
 type Scheduled<I> = (ParsedCall<I>, ToolCallRecord, Result<Footprint, String>);
 
 /// What a call's [`CallReport`] says about it besides its outcome (task 0408).
@@ -1159,6 +1248,7 @@ async fn run_calls<H, I>(
     calls: Vec<ParsedCall<I>>,
     records: Vec<ToolCallRecord>,
     (on_event, repeats): (&mut (dyn FnMut(TurnEvent) + Send), &mut RepeatedCalls),
+    ready: &mut Ready<I>,
 ) -> Option<TurnEnd<I>>
 where
     H: TurnHost,
@@ -1228,7 +1318,23 @@ where
                 batch.push(next);
             }
         }
-        let outcomes = run_batch(ctx, options, batch, on_event).await;
+        // Calls that started while the reply was written have their outcome already.
+        let mut slots = Vec::with_capacity(batch.len());
+        let mut to_run = Vec::with_capacity(batch.len());
+        for item in batch {
+            match ready.remove(&item.1.id).filter(|_| item.2.is_ok()) {
+                Some((outcome, duration)) => slots.push(Some((outcome, item.1, duration))),
+                None => {
+                    slots.push(None);
+                    to_run.push(item);
+                }
+            }
+        }
+        let mut ran = run_batch(ctx, options, to_run, on_event).await.into_iter();
+        let outcomes: Vec<_> = slots
+            .into_iter()
+            .filter_map(|slot| slot.or_else(|| ran.next()))
+            .collect();
         for ((outcome, record, duration), meta) in outcomes.into_iter().zip(metas) {
             match outcome {
                 ToolOutcome::Output(ToolOutput {
@@ -1351,34 +1457,14 @@ async fn run_permitted<I: Send + 'static>(
     options: &TurnOptions,
     call: ParsedCall<I>,
 ) -> ToolOutcome<I> {
-    let Some(policy) = &options.policy else {
+    let Some(verdict) = verdict_of(options, ctx, &call) else {
         return call.tool.run(ctx, call.args).await;
     };
-    // A plan approved during this turn ends plan mode for the calls after it.
-    let continued;
-    let policy = match (options.after_plan_mode, ctx.plan) {
-        (Some(mode), Some(board))
-            if policy.mode == crate::policy::PermissionMode::Plan && board.is_approved() =>
-        {
-            continued = Policy {
-                mode,
-                ..policy.clone()
-            };
-            &continued
-        }
-        _ => policy,
-    };
-    let subjects = call.tool.subjects(&call.args);
-    let verdict = policy.decide(CallFacts {
-        tool: &call.name,
-        class: call.tool.class(),
-        effect: call.tool.effect(),
-        subjects: &subjects,
-    });
     let approved = match verdict {
         Verdict::Allow => true,
         Verdict::Ask if call.tool.asks_person() => false,
         Verdict::Ask => {
+            let subjects = call.tool.subjects(&call.args);
             let request = PermissionRequest {
                 tool: &call.name,
                 subjects: &subjects,
@@ -1413,6 +1499,35 @@ async fn run_permitted<I: Send + 'static>(
     call.tool.run(&ctx, call.args).await
 }
 
+/// What the permission policy says about `call` now; `None` without a policy.
+fn verdict_of<I>(
+    options: &TurnOptions,
+    ctx: &ToolContext<'_>,
+    call: &ParsedCall<I>,
+) -> Option<Verdict> {
+    let policy = options.policy.as_ref()?;
+    let continued;
+    let policy = match (options.after_plan_mode, ctx.plan) {
+        (Some(mode), Some(board))
+            if policy.mode == crate::policy::PermissionMode::Plan && board.is_approved() =>
+        {
+            continued = Policy {
+                mode,
+                ..policy.clone()
+            };
+            &continued
+        }
+        _ => policy,
+    };
+    let subjects = call.tool.subjects(&call.args);
+    Some(policy.decide(CallFacts {
+        tool: &call.name,
+        class: call.tool.class(),
+        effect: call.tool.effect(),
+        subjects: &subjects,
+    }))
+}
+
 /// A tool result as the model sees it: bounded, then filtered.
 fn result_for_model(options: &TurnOptions, text: &str) -> String {
     let bounded: Cow<'_, str> = match options.max_result_bytes {
@@ -1428,14 +1543,29 @@ fn result_for_model(options: &TurnOptions, text: &str) -> String {
     }
 }
 
+mod early;
 #[cfg(test)]
 mod tests;
 
+/// Why the wait for a reply woke up (task 0468).
+enum Wake<R> {
+    Reply(R),
+    Message(early::EarlyMessage),
+    Idle,
+}
+
 /// Draws the reply a host reports onto the turn's events: finished lines as they come, and the
-/// notice that a failed call is asked again.
+/// notice that a failed call is asked again. In the text protocol it also tells the loop of each
+/// complete `TOOL` line (task 0468).
 struct LoopSink<'a> {
     streamer: &'a mut LineStreamer,
     on_event: &'a mut (dyn FnMut(TurnEvent) + Send),
+    /// Where complete call lines go; `None` when nothing starts early.
+    lines: Option<mpsc::UnboundedSender<early::EarlyMessage>>,
+    /// Everything written so far.
+    text: String,
+    /// The start of the line being written.
+    line_start: usize,
 }
 
 impl ReplySink for LoopSink<'_> {
@@ -1443,11 +1573,35 @@ impl ReplySink for LoopSink<'_> {
         let on_event = &mut *self.on_event;
         self.streamer
             .push(text, &mut |line| on_event(TurnEvent::Line(line.to_owned())));
+        let from = self.text.len();
+        self.text.push_str(text);
+        let Some(lines) = &self.lines else {
+            return;
+        };
+        let mut scan = from;
+        while let Some(found) = self.text[scan..].find('\n') {
+            let end = scan + found + 1;
+            let line = self.text[self.line_start..end].trim_end();
+            if crate::message::is_call_line(line) {
+                // The receiver lives as long as the reply; a failed send has no one to tell.
+                let _ = lines.unbounded_send(early::EarlyMessage::Line {
+                    text: line.to_owned(),
+                    end,
+                });
+            }
+            self.line_start = end;
+            scan = end;
+        }
     }
 
     fn retrying(&mut self, notice: RetryNotice) {
         if notice.restart {
             self.streamer.reset();
+            self.text.clear();
+            self.line_start = 0;
+            if let Some(lines) = &self.lines {
+                let _ = lines.unbounded_send(early::EarlyMessage::Restart);
+            }
         }
         (self.on_event)(TurnEvent::Retrying {
             attempt: notice.attempt,

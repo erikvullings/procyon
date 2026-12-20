@@ -208,8 +208,8 @@ pub use self::trajectory::{
     TrajectoryEvent, TrajectoryRecorder, TrajectoryTotals,
 };
 pub use self::turn::{
-    CUT_OFF_NOTE, CompactReason, Compacted, ContinueNudge, ModelProfile, NoSink, ReplySink,
-    StructuredEnd, TurnEnd, TurnEvent, TurnHost, TurnOptions, announces_more_work,
+    CUT_OFF_NOTE, CompactReason, Compacted, ContinueNudge, ModelProfile, NoSink, REPLY_ENDED_NOTE,
+    ReplySink, StructuredEnd, TurnEnd, TurnEvent, TurnHost, TurnOptions, announces_more_work,
     run_structured_turn, run_turn,
 };
 pub use self::usage::{
