@@ -1,6 +1,6 @@
 # 0503 Text viewer and editor: encodings beyond UTF-8
 
-Status: open
+Status: in-progress
 Priority: medium
 Subsystem: frontend, backend, viewers
 Depends on: none
@@ -54,3 +54,17 @@ already uses `encoding_rs`/`chardetng` in `fm-semantic-conversion`.
 - 2026-12-20 claude: drafted from the viewer review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-21 claude: **detection and whole-file decoding done; large files, picker, editor open.** Status in-progress.
+  - Backend: `looks_like_binary` no longer calls BOM-less UTF-16 binary (30 % zero bytes on one
+    byte parity, the other parity almost free of them), so such files reach the text viewer.
+  - Frontend `text-encoding.ts`: `detectTextEncoding` (BOM, BOM-less UTF-16 by zero-byte
+    parity, valid UTF-8, else Windows-1252; a sample cut mid-character is not "invalid"),
+    `decodeText` through `TextDecoder` labels, `detectLineEnding`, `COMMON_ENCODINGS`. The
+    viewer decodes a file that fits its first window in the detected encoding.
+  - Tests: UTF-16 LE/BE with and without BOM, UTF-8 with and without BOM, Windows-1252, a cut
+    character, Shift_JIS by label, line endings; a Rust test for BOM-less UTF-16 not being binary.
+  - **Not done:** `chardetng` (a legacy single-byte or CJK file is guessed as Windows-1252, the
+    person cannot yet pick another); the status-bar label and picker; windows of larger files in
+    UTF-16 or CJK (cut on code units, not UTF-8 boundaries; they still decode as UTF-8); search in
+    the file's encoding; the editor keeping encoding and line endings and "save as UTF-8"; the 2 GB
+    fixture test. Node's `TextDecoder` maps windows-1252 to Latin-1 (no euro sign), browsers do not.

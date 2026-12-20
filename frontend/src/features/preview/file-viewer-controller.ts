@@ -80,6 +80,7 @@ import {
   type SqliteResultState,
   type SqliteSort,
 } from './sqlite-browser';
+import { decodeText, detectTextEncoding } from './text-encoding';
 import { windowEndAtBreak, windowStartAtBreak } from './text-windows';
 
 /** Client surface required to drive a Lister-style large-file viewer. `listDirectory` is only
@@ -881,7 +882,11 @@ export function createFileViewerController(
       page: 1,
       windowOffset: 0,
       windowEnd: end,
-      text: new TextDecoder().decode(bytes.subarray(0, end)),
+      // A file that fits the first window is decoded in its own encoding (task 0503). A larger
+      // one is windowed on UTF-8 boundaries, so it keeps the UTF-8 decoding for now.
+      text: chunk.eof
+        ? decodeText(bytes, detectTextEncoding(bytes))
+        : new TextDecoder().decode(bytes.subarray(0, end)),
       atStart: true,
       atEnd: chunk.eof,
       loadingMore: false,

@@ -47,7 +47,30 @@ pub fn looks_like_binary(sample: &[u8]) -> bool {
     {
         return false;
     }
+    if looks_like_bomless_utf16(sample) {
+        return false;
+    }
     sample.contains(&0)
+}
+
+/// Whether `sample` is UTF-16 without a byte order mark (task 0503): mostly-ASCII text then has a
+/// zero in every other byte, so one parity of offsets is full of zeros and the other has none.
+/// Needs a sample long enough (4 bytes) to tell, and ignores a lone trailing byte.
+fn looks_like_bomless_utf16(sample: &[u8]) -> bool {
+    let window = &sample[..sample.len().min(4096) & !1];
+    if window.len() < 4 {
+        return false;
+    }
+    let (mut even_zeros, mut odd_zeros) = (0_usize, 0_usize);
+    for pair in window.as_chunks::<2>().0 {
+        even_zeros += usize::from(pair[0] == 0);
+        odd_zeros += usize::from(pair[1] == 0);
+    }
+    let units = window.len() / 2;
+    // At least 30 % of the units have a zero high (or low) byte, and the other byte is rarely
+    // zero: a binary file with scattered NULs does not have that shape.
+    let (zeros, others) = (even_zeros.max(odd_zeros), even_zeros.min(odd_zeros));
+    zeros * 10 >= units * 3 && others * 20 <= units
 }
 
 /// A validated, ready-to-run content-search query.
@@ -527,5 +550,24 @@ mod tests {
         let mut sample = UTF32_BE_BOM.to_vec();
         sample.extend([0, 0, 0, b'<']);
         assert!(!looks_like_binary(&sample));
+    }
+
+    #[test]
+    fn looks_like_binary_exempts_utf16_without_a_bom() {
+        let le: Vec<u8> = "Hello, world\r\n"
+            .encode_utf16()
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        let be: Vec<u8> = "Hello, world\r\n"
+            .encode_utf16()
+            .flat_map(u16::to_be_bytes)
+            .collect();
+        assert!(!looks_like_binary(&le));
+        assert!(!looks_like_binary(&be));
+        // Scattered NULs are still binary, and so is a run of them.
+        assert!(looks_like_binary(
+            b"\x7fELF\x02\x01\x01\0\0\0\0\0\0\0\0\0\x03\0>\0"
+        ));
+        assert!(looks_like_binary(&[0_u8; 64]));
     }
 }
