@@ -837,3 +837,14 @@ From the 2026-12-20 review. Numbers 0511–0520.
 - [ ] 0518 Photo culling: ratings, flags, side-by-side compare, RAW+JPEG as one *(frontend, backend, photos, medium)*
 - [ ] 0519 Video playback beyond the web view's codecs, with subtitles *(backend, frontend, media, medium)*
 - [ ] 0520 More preview types: fonts, mail, calendar, notebooks, 3D, certificates, executables *(frontend, backend, low)*
+
+## 2026-12 Review: security, credentials, search, rename, settings, git
+
+From the 2026-12-20 review. Numbers 0521–0526.
+
+- [ ] 0521 fm-server session tokens: HMAC, constant-time check, no tokens in logs *(server, security, high — `==` comparison; `?token=` on every route and logged by `TraceLayer`; tokens never expire)*
+- [ ] 0522 Persistent, protected credentials on Linux and in fm-server *(desktop, server, security, high — in-memory today, lost on restart)*
+- [ ] 0523 Search: ignore rules on request, parallel walk, more archives, remote search *(backend, search, medium — gitignored files are never found today)*
+- [ ] 0524 Batch rename: chains, swaps, case-only renames, all or nothing *(operations, medium)*
+- [ ] 0525 Settings export, import, backups and portable mode *(settings, low)*
+- [ ] 0526 Git actions on files: diff, stage, discard, commit, history *(git, low — needs 0513)*
