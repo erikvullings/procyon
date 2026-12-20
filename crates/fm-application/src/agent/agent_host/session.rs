@@ -212,6 +212,13 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
         )
         .await;
         let (calling, profile) = tool_calling(generator).await;
+        // An image reaches the model only in a native tool message; the text protocol has none.
+        let vision = calling == ToolCalling::Native
+            && generator
+                .accepts_images(crate::agent::llm_profiles::LlmRole::Chat)
+                .await
+                .unwrap_or(false);
+        let files = files.with_vision(vision);
         let mut session = Self {
             tooling,
             registry,

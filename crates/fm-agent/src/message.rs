@@ -49,10 +49,28 @@ pub enum Message {
         name: String,
         /// What the model sees.
         text: String,
+        /// Images the tool returned (task 0472), for a model that can look at them. Not saved
+        /// with a conversation: a later turn reads the text only.
+        #[serde(skip)]
+        images: Vec<ImagePart>,
     },
     /// A message from the host or the loop to the model (a nudge, a note that results were left
     /// out); a user message for a native endpoint.
     Note(String),
+}
+
+/// Largest image a tool returns, in bytes.
+pub const MAX_IMAGE_BYTES: usize = 4 * 1024 * 1024;
+/// Most images one result carries.
+pub const MAX_RESULT_IMAGES: usize = 4;
+
+/// An image a tool returns for the model to look at.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImagePart {
+    /// MIME type, for example `image/png`.
+    pub media_type: String,
+    /// The encoded image.
+    pub data: Vec<u8>,
 }
 
 /// Put in place of messages that no longer fit.
@@ -82,7 +100,17 @@ impl Message {
             call_id: call.id.clone(),
             name: call.name.clone(),
             text: text.into(),
+            images: Vec::new(),
         }
+    }
+
+    /// The same result carrying `images` (a no-op for other messages).
+    #[must_use]
+    pub fn with_images(mut self, images: Vec<ImagePart>) -> Self {
+        if let Self::ToolResult { images: slot, .. } = &mut self {
+            *slot = images;
+        }
+        self
     }
 
     /// About how many bytes the message takes in a prompt.

@@ -42,6 +42,9 @@ pub struct ToolOutput {
     pub kind: CallOutcome,
     /// How an applied edit matched, for the host.
     pub edit_tier: Option<EditMatch>,
+    /// Images for the model to look at (task 0472). A host whose model cannot see images drops
+    /// them and keeps `text`, which says what they are.
+    pub images: Vec<crate::message::ImagePart>,
 }
 
 impl ToolOutput {
@@ -53,7 +56,22 @@ impl ToolOutput {
             changes: Vec::new(),
             kind: CallOutcome::Ok,
             edit_tier: None,
+            images: Vec::new(),
         }
+    }
+
+    /// The same output carrying an image, when it is small enough and there is room.
+    #[must_use]
+    pub fn with_image(mut self, media_type: impl Into<String>, data: Vec<u8>) -> Self {
+        if data.len() <= crate::message::MAX_IMAGE_BYTES
+            && self.images.len() < crate::message::MAX_RESULT_IMAGES
+        {
+            self.images.push(crate::message::ImagePart {
+                media_type: media_type.into(),
+                data,
+            });
+        }
+        self
     }
 
     /// The same output, classified as `kind`.
@@ -726,6 +744,7 @@ mod slot_tests {
         "source_gate",
         "changes",
         "web",
+        "web_search",
         "commands",
         // Core capabilities the harness ships tools for.
         "skills",

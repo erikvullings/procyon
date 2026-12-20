@@ -81,6 +81,21 @@ pub(crate) fn path_from_location(uri: &str) -> Option<PathBuf> {
 pub(crate) struct FolderTools {
     host: Option<ToolHost>,
     documents: Documents,
+    providers: ProviderRegistry,
+    /// Whether the model can look at an image `read_file` returns (task 0472).
+    vision: bool,
+}
+
+/// The media type of an image `read_file` hands to the model, by its name.
+fn image_media_type(path: &str) -> Option<&'static str> {
+    let extension = path.rsplit('.').next()?.to_ascii_lowercase();
+    match extension.as_str() {
+        "png" => Some("image/png"),
+        "jpg" | "jpeg" => Some("image/jpeg"),
+        "webp" => Some("image/webp"),
+        "gif" => Some("image/gif"),
+        _ => None,
+    }
 }
 
 impl FolderTools {
@@ -89,6 +104,71 @@ impl FolderTools {
         Self {
             host: ToolHost::open(providers, location),
             documents: Documents::new(providers),
+            providers: providers.clone(),
+            vision: false,
+        }
+    }
+
+    /// Whether `read_file` on an image returns the image itself to the model.
+    pub(crate) fn with_vision(mut self, vision: bool) -> Self {
+        self.vision = vision;
+        self
+    }
+
+    /// The bytes of a regular, non-secret file of at most `max` bytes.
+    async fn read_bytes(&self, host: &ToolHost, path: &str, max: usize) -> Result<Vec<u8>, String> {
+        use tokio::io::AsyncReadExt as _;
+        let location = host
+            .document_location(&self.providers, path)
+            .await
+            .map_err(|error| error.to_string())?;
+        let unreadable = || format!("{path} cannot be read.");
+        let provider = self
+            .providers
+            .resolve(&location)
+            .map_err(|_| unreadable())?;
+        let entry = fm_vfs::EntryRef {
+            id: fm_domain::EntryId::new(),
+            location,
+        };
+        let reader = provider
+            .open_read(&entry, tokio_util::sync::CancellationToken::new())
+            .await
+            .map_err(|_| unreadable())?;
+        let mut bytes = Vec::new();
+        reader
+            .take(max as u64 + 1)
+            .read_to_end(&mut bytes)
+            .await
+            .map_err(|_| unreadable())?;
+        if bytes.len() > max {
+            return Err(format!("{path} is larger than {} KiB.", max / 1024));
+        }
+        Ok(bytes)
+    }
+
+    /// An image file as a result: the image when the model can see it, else a note.
+    async fn read_image(&self, host: &ToolHost, path: &str, media_type: &str) -> ToolOutput {
+        let step = format!("Read {path}");
+        if !self.vision {
+            return ToolOutput::new(
+                step,
+                format!(
+                    "{path} is an image ({media_type}). The model in use cannot look at images, \
+                     so its content is not available; only its name and type are."
+                ),
+            );
+        }
+        match self.read_bytes(host, path, fm_agent::MAX_IMAGE_BYTES).await {
+            Ok(bytes) => ToolOutput::new(
+                step,
+                format!(
+                    "{path} is an image ({media_type}, {} KiB), attached to this result.",
+                    bytes.len().div_ceil(1024)
+                ),
+            )
+            .with_image(media_type, bytes),
+            Err(error) => ToolOutput::error(format!("Could not read {path}"), error),
         }
     }
 
@@ -126,6 +206,11 @@ impl FileTools for FolderTools {
     }
 
     async fn read_file(&self, path: &str, offset: usize) -> ToolOutput {
+        if offset == 0
+            && let (Some(host), Some(media_type)) = (&self.host, image_media_type(path))
+        {
+            return self.read_image(host, path, media_type).await;
+        }
         self.run(FileCall::ReadFile {
             path: path.to_owned(),
             offset: Some(offset),
@@ -735,6 +820,33 @@ mod tests {
         assert_eq!(
             tools.read_whole("missing.txt", 100).await,
             Err("missing.txt is not available.".to_owned())
+        );
+    }
+
+    #[tokio::test]
+    async fn an_image_is_returned_as_an_image_part_for_a_model_that_sees() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("shot.PNG"), [137, 80, 78, 71]).unwrap();
+        std::fs::write(dir.path().join(".env.png"), [1]).unwrap();
+        let seeing = folder(dir.path()).with_vision(true);
+        let output = seeing.read_file("shot.PNG", 0).await;
+        assert_eq!(output.images.len(), 1, "{}", output.text);
+        assert_eq!(output.images[0].media_type, "image/png");
+        assert_eq!(output.images[0].data, [137, 80, 78, 71]);
+        assert!(output.text.contains("attached"), "{}", output.text);
+        // A secret-looking name is refused, and a blind model gets a note and no image.
+        let secret = seeing.read_file(".env.png", 0).await;
+        assert!(
+            secret.images.is_empty() && secret.text.starts_with("Error"),
+            "{}",
+            secret.text
+        );
+        let blind = folder(dir.path()).read_file("shot.PNG", 0).await;
+        assert!(blind.images.is_empty());
+        assert!(
+            blind.text.contains("cannot look at images"),
+            "{}",
+            blind.text
         );
     }
 

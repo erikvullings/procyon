@@ -389,6 +389,17 @@ impl ConversationStore for ChatStore {
         self.exchanges.push(Message::result(call, text));
     }
 
+    fn push_result_with_images(
+        &mut self,
+        call: &ToolCallRecord,
+        text: &str,
+        images: Vec<fm_agent::ImagePart>,
+    ) {
+        let text = truncate_to_bytes(text, MAX_TOOL_BYTES);
+        self.exchanges
+            .push(Message::result(call, text).with_images(images));
+    }
+
     fn push_note(&mut self, text: &str) {
         self.exchanges.push(Message::Note(text.to_owned()));
     }

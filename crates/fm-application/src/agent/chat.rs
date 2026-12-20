@@ -2288,6 +2288,21 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn reading_an_image_without_a_native_vision_model_names_it_and_says_it_cannot_be_seen() {
+        let folder = tempdir().unwrap();
+        std::fs::write(folder.path().join("shot.png"), [137, 80, 78, 71]).unwrap();
+        let providers = local_providers();
+        let generator = scripted(&[r#"TOOL {"tool":"read_file","path":"shot.png"}"#, "I see."]);
+        stream_changing(&generator, &providers, folder.path(), &[]).await;
+        let second = &generator.seen.lock().unwrap()[1].user_prompt;
+        assert!(
+            second.contains("shot.png is an image (image/png)"),
+            "{second}"
+        );
+        assert!(second.contains("cannot look at images"), "{second}");
+    }
+
+    #[tokio::test]
     async fn ask_person_ends_the_chat_turn_with_the_question_and_its_options() {
         let folder = tempdir().unwrap();
         let providers = local_providers();

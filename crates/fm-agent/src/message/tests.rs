@@ -101,6 +101,7 @@ fn a_call_without_a_result_gets_one_and_results_come_in_call_order() {
             call_id: "b".into(),
             name: "read_file".into(),
             text: NOT_RUN_RESULT.into(),
+            images: Vec::new(),
         }
     );
 }

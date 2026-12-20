@@ -569,6 +569,7 @@ async fn native_call_ids_are_recorded_with_the_reply_and_its_results() {
             call_id: "c-1".into(),
             name: "shout".into(),
             text: "A".into(),
+            images: Vec::new(),
         }
     );
     assert!(matches!(&host.messages[2], Message::ToolResult { call_id, .. } if call_id == "c-2"));

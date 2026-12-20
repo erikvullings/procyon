@@ -298,6 +298,7 @@ fn the_registries_offer_the_documented_tools_with_their_effects() {
             "search_notes",
             "summarize_file",
             "web_fetch",
+            "web_search",
         ]
     );
     let read_only = read_only_registry::<Interrupt>();

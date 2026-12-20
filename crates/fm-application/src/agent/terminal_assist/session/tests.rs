@@ -207,6 +207,7 @@ fn the_output_of_an_approved_command_answers_its_call() {
             call_id: "c1".into(),
             name: "run_command".into(),
             text: "a.txt".into(),
+            images: Vec::new(),
         }
     );
     // Once answered, a later message is no longer taken as that call's result.

@@ -261,6 +261,32 @@ fn a_native_call_with_only_calls_has_no_text_content() {
 }
 
 #[test]
+fn tool_result_images_follow_the_result_as_a_user_message_and_ride_along_for_ollama() {
+    let call = fm_agent::ToolCallRecord {
+        id: "c1".into(),
+        name: "read_file".into(),
+        arguments: json!({}),
+    };
+    let plain = Message::result(&call, "text only");
+    assert!(result_images_message(&plain).is_none());
+    assert!(ollama_message(&plain).get("images").is_none());
+
+    let with = Message::result(&call, "an image").with_images(vec![fm_agent::ImagePart {
+        media_type: "image/png".into(),
+        data: vec![1, 2, 3],
+    }]);
+    let follow = result_images_message(&with).unwrap();
+    assert_eq!(follow["role"], "user");
+    assert_eq!(
+        follow["content"][1]["image_url"]["url"],
+        "data:image/png;base64,AQID"
+    );
+    // The tool message itself stays text.
+    assert_eq!(openai_message(&with)["content"], "an image");
+    assert_eq!(ollama_message(&with)["images"][0], "AQID");
+}
+
+#[test]
 fn reasoning_blocks_are_removed_from_generated_text() {
     assert_eq!(strip_reasoning("<think>hmm</think>{\"a\":1}"), "{\"a\":1}");
     assert_eq!(

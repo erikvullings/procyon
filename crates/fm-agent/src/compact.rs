@@ -327,6 +327,7 @@ fn stub_results(old: &[Message]) -> (Vec<Message>, usize) {
                 call_id,
                 name,
                 text,
+                ..
             } if text.len() > STUB_RESULTS_ABOVE => {
                 let arguments = old
                     .iter()
@@ -351,6 +352,7 @@ fn stub_results(old: &[Message]) -> (Vec<Message>, usize) {
                          call it again if you need it]",
                         text.len()
                     ),
+                    images: Vec::new(),
                 });
                 cut += 1;
             }

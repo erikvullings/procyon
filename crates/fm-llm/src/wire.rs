@@ -108,19 +108,18 @@ pub(crate) fn openai_generation_body(
         .iter()
         .rposition(|message| matches!(message, Message::User(_)))
         .map_or(0, |index| index + 1);
-    messages.extend(
-        generation
-            .followups
-            .iter()
-            .enumerate()
-            .map(|(index, message)| {
-                let mut value = openai_message(message);
-                if index >= turn_start {
-                    replay_reasoning(message, &mut value);
-                }
-                value
-            }),
-    );
+    for (index, message) in generation.followups.iter().enumerate() {
+        let mut value = openai_message(message);
+        if index >= turn_start {
+            replay_reasoning(message, &mut value);
+        }
+        messages.push(value);
+        // The chat format has no images in a `tool` message: a result's images follow it as a
+        // user message (task 0472).
+        if let Some(images) = result_images_message(message) {
+            messages.push(images);
+        }
+    }
     let mut body = json!({
         "model": request.model,
         "messages": messages,
@@ -208,6 +207,28 @@ pub(crate) fn openai_message(message: &Message) -> Value {
     }
 }
 
+/// The user message that carries the images of a tool result, for the OpenAI chat format.
+pub(crate) fn result_images_message(message: &Message) -> Option<Value> {
+    use base64::Engine as _;
+
+    let Message::ToolResult { name, images, .. } = message else {
+        return None;
+    };
+    if images.is_empty() {
+        return None;
+    }
+    let mut parts = vec![json!({
+        "type": "text",
+        "text": format!("Image(s) returned by the tool call to {name}:"),
+    })];
+    parts.extend(images.iter().map(|image| {
+        let encoded = base64::engine::general_purpose::STANDARD.encode(&image.data);
+        json!({"type": "image_url",
+               "image_url": {"url": format!("data:{};base64,{encoded}", image.media_type)}})
+    }));
+    Some(json!({"role": "user", "content": parts}))
+}
+
 /// One conversation message in Ollama's chat format: calls carry their arguments as an object,
 /// and a result names its tool (Ollama has no call ids).
 pub(crate) fn ollama_message(message: &Message) -> Value {
@@ -225,8 +246,18 @@ pub(crate) fn ollama_message(message: &Message) -> Value {
             }
             value
         }
-        Message::ToolResult { name, text, .. } => {
-            json!({"role": "tool", "content": text, "tool_name": name})
+        Message::ToolResult {
+            name, text, images, ..
+        } => {
+            use base64::Engine as _;
+            let mut value = json!({"role": "tool", "content": text, "tool_name": name});
+            if !images.is_empty() {
+                value["images"] = images
+                    .iter()
+                    .map(|image| base64::engine::general_purpose::STANDARD.encode(&image.data))
+                    .collect();
+            }
+            value
         }
     }
 }

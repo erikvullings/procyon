@@ -1,6 +1,6 @@
 # 0472 Missing agent tools: web search, patch, ask the person, image results
 
-Status: open
+Status: done (with the gaps below)
 Priority: medium
 Subsystem: backend, agent, frontend
 Depends on: none
@@ -70,3 +70,28 @@ Four independent PRs, in this order.
 - 2026-12-19 claude: drafted from the fm-agent review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: implemented, in four steps.
+  - `apply_patch` (`fm-agent/src/patch.rs`): `*** Begin Patch` and unified diff. Each file goes to
+    `FileChanges::edit_many` (update, hunks all-or-none per file, "edit N of M" names the hunk) or
+    `create` (new file), so approval, checkpoint and footprint are those of `multi_edit`/`write_file`.
+    The call reports per file; one failing file does not stop the others. Hunks are found by text:
+    `@@` line numbers are ignored. Delete and move are refused (no delete path in `FileChanges`).
+    A hunk at the end of a file without a final newline does not match (needs the newline).
+  - `ask_person` (`fm-agent/src/ask.rs`): up to four options; interrupt `Question`. Terminal:
+    `TerminalInterrupt::Question`, the question is the reply (options numbered in the text), the call
+    is answered at once and the person's next message is the answer. Chat: `ChatInterrupt`, the
+    question ends the turn as the answer text. **Gap: no option buttons.** That needs a DTO field on
+    the chat and terminal replies, `pnpm api:export`/`api:generate` and frontend work; not done.
+  - `web_search`: `WebSearch` trait on `ToolContext`, SearXNG host (`agent_host/web_search.rs`).
+    **Deviation:** the instance comes from `PROCYON_SEARXNG_URL`, not a setting (settings need DTO +
+    api export); without it the tool is hidden. Query refused when it carries a secret. Results are
+    marked as data. Only SearXNG (out of scope: other providers).
+  - Image results: `ToolOutput.images` (max 4, 4 MiB each), `Message::ToolResult.images` (not saved
+    with a conversation), `TurnHost::push_result_with_images`. Wire: OpenAI-compatible endpoints get
+    the images as a user message after the `tool` message; Ollama as `images` on the tool message.
+    `read_file` on png/jpg/webp/gif returns the image when the chat model has vision **and** native
+    tool calling; otherwise a note says the model cannot see it. **Gaps:** only the chat store keeps
+    images (terminal sessions keep the text); no side-model description for text-only models; no
+    rendered PDF page or screenshot yet; Anthropic/Gemini wire formats arrive with 0466.
+  - Tests: patch 12, ask 5, web_search 2+3, wire 1, chat 3, FolderTools 1. Friction stats are
+    per tool name, so the new tools appear there without code.

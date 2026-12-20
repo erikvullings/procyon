@@ -62,6 +62,17 @@ pub trait TurnHost: Send {
     );
     /// Records the result of one call.
     fn push_result(&mut self, call: &ToolCallRecord, text: &str);
+    /// Records a result that carries images (task 0472). A host that cannot show images to the
+    /// model keeps this default, which records the text alone.
+    fn push_result_with_images(
+        &mut self,
+        call: &ToolCallRecord,
+        text: &str,
+        images: Vec<crate::message::ImagePart>,
+    ) {
+        let _ = images;
+        self.push_result(call, text);
+    }
     /// Records a message from the loop to the model (a nudge to go on).
     fn push_note(&mut self, text: &str);
     /// Makes room in the conversation before the next call (task 0467). Returns what it did, or
@@ -1422,6 +1433,7 @@ where
                     changes,
                     kind,
                     edit_tier,
+                    images,
                 }) => {
                     on_event(TurnEvent::Step(step));
                     for change in changes {
@@ -1433,7 +1445,11 @@ where
                         result.push('\n');
                         result.push_str(REPEAT_WARNING);
                     }
-                    host.push_result(&record, &result);
+                    if images.is_empty() {
+                        host.push_result(&record, &result);
+                    } else {
+                        host.push_result_with_images(&record, &result, images);
+                    }
                     on_event(TurnEvent::Call(CallReport {
                         call: record,
                         outcome: kind,

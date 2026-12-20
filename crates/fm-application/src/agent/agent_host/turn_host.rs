@@ -30,6 +30,16 @@ pub(crate) trait ConversationStore: Send {
     );
     /// Records the result of one call.
     fn push_result(&mut self, call: &ToolCallRecord, text: &str);
+    /// Records a result with images (task 0472). A store that cannot keep them records the text.
+    fn push_result_with_images(
+        &mut self,
+        call: &ToolCallRecord,
+        text: &str,
+        images: Vec<fm_agent::ImagePart>,
+    ) {
+        let _ = images;
+        self.push_result(call, text);
+    }
     /// Records a message from the loop to the model.
     fn push_note(&mut self, text: &str);
     /// Whether the person stopped the request.
@@ -226,6 +236,15 @@ impl<G: ChatGenerator, S: ConversationStore> TurnHost for AgentTurnHost<'_, G, S
 
     fn push_result(&mut self, call: &ToolCallRecord, text: &str) {
         self.store.push_result(call, text);
+    }
+
+    fn push_result_with_images(
+        &mut self,
+        call: &ToolCallRecord,
+        text: &str,
+        images: Vec<fm_agent::ImagePart>,
+    ) {
+        self.store.push_result_with_images(call, text, images);
     }
 
     fn push_note(&mut self, text: &str) {

@@ -161,8 +161,8 @@ pub use self::lessons::{
     record_outcome, retire_if_worse, select_lessons, similarity, slug, turn_succeeded,
 };
 pub use self::message::{
-    Message, NOT_RUN_RESULT, OMITTED_NOTE, ToolCallRecord, fit_messages, not_run_limit_result,
-    render_text,
+    ImagePart, MAX_IMAGE_BYTES, MAX_RESULT_IMAGES, Message, NOT_RUN_RESULT, OMITTED_NOTE,
+    ToolCallRecord, fit_messages, not_run_limit_result, render_text,
 };
 pub use self::notes::{NoteKind, NoteProposal, NoteToolCall, NotesAccess};
 pub use self::outcome::{CallOutcome, CallReport, CallTally};
