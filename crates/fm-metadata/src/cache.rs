@@ -55,6 +55,31 @@ impl ThumbnailCache {
         format!("{}-{}", to_hex(&hasher.finalize()), size.as_str())
     }
 
+    /// A key from what identifies a file, not its bytes (task 0500): where it is, how big, when it
+    /// last changed, and its provider revision when there is one. A hit then needs no source read.
+    /// The `id-` prefix keeps these apart from content keys.
+    pub fn identity_key(
+        location_uri: &str,
+        length: u64,
+        modified_unix_ms: i64,
+        revision: Option<&str>,
+        size: ThumbnailSize,
+    ) -> String {
+        let mut hasher = Sha256::new();
+        hasher.update(THUMBNAIL_GENERATION);
+        for part in [
+            location_uri.as_bytes(),
+            &length.to_le_bytes(),
+            &modified_unix_ms.to_le_bytes(),
+            revision.unwrap_or_default().as_bytes(),
+        ] {
+            // Length-prefixed, so two fields can never run together into the same bytes.
+            hasher.update((part.len() as u64).to_le_bytes());
+            hasher.update(part);
+        }
+        format!("id-{}-{}", to_hex(&hasher.finalize()), size.as_str())
+    }
+
     /// The file extension is historical: transparent thumbnails are PNG bytes stored under it, and
     /// the content type is read from the bytes (`thumbnail_content_type`), never from the name.
     fn path_for(&self, key: &str) -> PathBuf {
@@ -123,6 +148,31 @@ mod tests {
         let a = ThumbnailCache::cache_key(b"one", ThumbnailSize::Small);
         let b = ThumbnailCache::cache_key(b"two", ThumbnailSize::Small);
         assert_ne!(a, b);
+    }
+
+    #[test]
+    fn identity_key_changes_with_length_time_location_or_size_class() {
+        let base =
+            ThumbnailCache::identity_key("file:///a.png", 10, 1000, None, ThumbnailSize::Small);
+        for other in [
+            ThumbnailCache::identity_key("file:///b.png", 10, 1000, None, ThumbnailSize::Small),
+            ThumbnailCache::identity_key("file:///a.png", 11, 1000, None, ThumbnailSize::Small),
+            ThumbnailCache::identity_key("file:///a.png", 10, 1001, None, ThumbnailSize::Small),
+            ThumbnailCache::identity_key(
+                "file:///a.png",
+                10,
+                1000,
+                Some("v2"),
+                ThumbnailSize::Small,
+            ),
+            ThumbnailCache::identity_key("file:///a.png", 10, 1000, None, ThumbnailSize::Large),
+        ] {
+            assert_ne!(base, other);
+        }
+        assert_eq!(
+            base,
+            ThumbnailCache::identity_key("file:///a.png", 10, 1000, None, ThumbnailSize::Small)
+        );
     }
 
     #[test]

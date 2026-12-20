@@ -101,6 +101,26 @@ impl<'a> ChatTooling<'a> {
     }
 }
 
+/// Why a chat turn stopped for the person.
+pub(crate) enum ChatInterrupt {
+    /// A note to review.
+    Note(fm_agent::NoteProposal),
+    /// A question (`ask_person`, task 0472), shown as the reply.
+    Question(fm_agent::Question),
+}
+
+impl From<fm_agent::NoteProposal> for ChatInterrupt {
+    fn from(proposal: fm_agent::NoteProposal) -> Self {
+        Self::Note(proposal)
+    }
+}
+
+impl From<fm_agent::Question> for ChatInterrupt {
+    fn from(question: fm_agent::Question) -> Self {
+        Self::Question(question)
+    }
+}
+
 /// How a chat turn with tools ended.
 pub(crate) enum AgentEnd {
     /// The model answered.
@@ -162,7 +182,7 @@ pub(crate) async fn run(
     let mut session = AgentSession::open(
         generator,
         tooling.agent(),
-        &[],
+        &[&fm_agent::AskPersonPack],
         SessionSetup {
             folder: input.folder,
             question: input.question,
@@ -230,7 +250,11 @@ pub(crate) async fn run(
         TurnOutcome::CutOff => return Err(ChatFailureDto::ReplyCutOff),
         TurnOutcome::Cancelled => return Err(ChatFailureDto::Cancelled),
         TurnOutcome::Interrupted { interrupt, .. } => {
-            AgentEnd::Proposal(note_proposal_dto(interrupt))
+            match interrupt {
+                ChatInterrupt::Note(proposal) => AgentEnd::Proposal(note_proposal_dto(proposal)),
+                // Asked in the reply; the answer is the next message.
+                ChatInterrupt::Question(question) => AgentEnd::Answer(question.as_prose()),
+            }
         }
     };
     Ok(AgentReply {

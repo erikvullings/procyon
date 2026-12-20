@@ -57,7 +57,7 @@ const AUDIO_PICTURE_RETRY_BYTES: usize = 16 * 1024 * 1024;
 const MAX_TRACKS_PROBED: usize = 3;
 
 /// Maximum total bytes the on-disk thumbnail cache may occupy.
-const MAX_CACHE_BYTES: u64 = 200 * 1024 * 1024;
+const MAX_CACHE_BYTES: u64 = 1024 * 1024 * 1024;
 
 /// Owns the on-disk thumbnail cache and the generation concurrency budget.
 pub(crate) struct ThumbnailService {
@@ -86,16 +86,34 @@ impl ThumbnailService {
             .await
             .map_err(|_| ApplicationError::Internal)?;
 
+        // Task 0500: a file with a known size and modification time is keyed by that identity, so
+        // a cache hit reads no source bytes at all (scrolling back over a NAS re-downloads nothing).
+        let identity = identity_key(providers, location, size).await;
+        if let Some(key) = &identity
+            && let Some(cached) = self.cache.get(key)
+        {
+            return Ok(GeneratedThumbnail {
+                content_type: thumbnail_content_type(&cached),
+                bytes: cached,
+            });
+        }
+
         let (source_bytes, kind) = read_source_bytes(providers, location, size).await?;
 
-        let key = ThumbnailCache::cache_key(&source_bytes, size);
-        // Image thumbnails keep transparency (as PNG) since the cache was keyed only by content and
-        // size: entries written earlier are JPEGs with a black background where the image was
-        // transparent, so image keys carry a marker that retires them. Video and PDF are unchanged.
-        let key = if matches!(kind, SourceKind::Image) {
-            format!("{key}-alpha")
-        } else {
-            key
+        let key = match identity {
+            Some(key) => key,
+            None => {
+                let key = ThumbnailCache::cache_key(&source_bytes, size);
+                // Image thumbnails keep transparency (as PNG) since the cache was keyed only by
+                // content and size: entries written earlier are JPEGs with a black background
+                // where the image was transparent, so image keys carry a marker that retires
+                // them. Video and PDF are unchanged.
+                if matches!(kind, SourceKind::Image) {
+                    format!("{key}-alpha")
+                } else {
+                    key
+                }
+            }
         };
         if let Some(cached) = self.cache.get(&key) {
             return Ok(GeneratedThumbnail {
@@ -120,6 +138,40 @@ impl ThumbnailService {
 
         Ok(generated)
     }
+}
+
+/// The identity cache key of a plain file (task 0500), or `None` when it cannot be known without
+/// reading it: a folder (its cover depends on its contents), an unknown extension, or a provider
+/// that reports no size or modification time.
+async fn identity_key(
+    providers: &ProviderRegistry,
+    location: &Location,
+    size: ThumbnailSize,
+) -> Option<String> {
+    let name = location.name().ok()?;
+    if !extension_of(&name).is_some_and(|extension| is_known_file_extension(&extension)) {
+        return None;
+    }
+    let provider = providers.resolve(location).ok()?;
+    let entry = EntryRef {
+        id: EntryId::new(),
+        location: location.clone(),
+    };
+    let summary = provider
+        .inspect(&entry, CancellationToken::new())
+        .await
+        .ok()?;
+    if summary.kind != EntryKind::File {
+        return None;
+    }
+    let (length, modified) = (summary.size?, summary.modified_at?);
+    Some(ThumbnailCache::identity_key(
+        &location.uri,
+        length,
+        modified.timestamp_millis(),
+        None,
+        size,
+    ))
 }
 
 /// Which `fm-metadata` generator [`read_source_bytes`] resolved for a
@@ -626,6 +678,47 @@ mod tests {
             .expect("second, cached, generation");
 
         assert_eq!(first.bytes, second.bytes);
+    }
+
+    /// Task 0500: a hit is decided from the file's size and modification time, before any of its
+    /// bytes are read. The file is replaced by garbage of the same length with its old time: a
+    /// request that read it would fail to decode, one that does not returns the cached tile.
+    #[tokio::test]
+    async fn a_cache_hit_reads_no_source_bytes_and_a_new_time_misses() {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let target = dir.path().join("photo.png");
+        let original = png_bytes(64, 64);
+        std::fs::write(&target, &original).expect("write fixture");
+        let time =
+            std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
+        let set_time = |time| {
+            std::fs::OpenOptions::new()
+                .write(true)
+                .open(&target)
+                .and_then(|file| file.set_modified(time))
+                .expect("set mtime");
+        };
+        set_time(time);
+        let service = ThumbnailService::new(dir.path().join("cache"));
+        let location = location_for(&target);
+        let first = service
+            .thumbnail(&providers(), &location, ThumbnailSize::Small)
+            .await
+            .expect("first");
+
+        std::fs::write(&target, vec![0_u8; original.len()]).expect("replace");
+        set_time(time);
+        let hit = service
+            .thumbnail(&providers(), &location, ThumbnailSize::Small)
+            .await
+            .expect("served from the cache without reading the file");
+        assert_eq!(hit.bytes, first.bytes);
+
+        set_time(time + std::time::Duration::from_secs(5));
+        let miss = service
+            .thumbnail(&providers(), &location, ThumbnailSize::Small)
+            .await;
+        assert_eq!(miss.unwrap_err(), ApplicationError::NotFound);
     }
 
     #[tokio::test]

@@ -2269,6 +2269,47 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_chat_applies_a_patch_to_several_files_after_approval() {
+        use fm_transport_dto::FileApprovalDecisionDto::ThisQuestion as Question;
+        let folder = tempdir().unwrap();
+        std::fs::write(folder.path().join("a.md"), "one\ntwo\n").unwrap();
+        let providers = local_providers();
+        const CALL: &str = r#"TOOL {"tool":"apply_patch","patch":"*** Begin Patch\n*** Update File: a.md\n one\n-two\n+2\n*** Add File: b.md\n+new\n*** End Patch"}"#;
+        let generator = scripted(&[CALL, "Done."]);
+        stream_changing(&generator, &providers, folder.path(), &[Question]).await;
+        assert_eq!(
+            std::fs::read_to_string(folder.path().join("a.md")).unwrap(),
+            "one\n2\n"
+        );
+        assert_eq!(
+            std::fs::read_to_string(folder.path().join("b.md")).unwrap(),
+            "new\n"
+        );
+    }
+
+    #[tokio::test]
+    async fn ask_person_ends_the_chat_turn_with_the_question_and_its_options() {
+        let folder = tempdir().unwrap();
+        let providers = local_providers();
+        let generator = scripted(&[
+            r#"TOOL {"tool":"ask_person","question":"Which file?","options":["a.md","b.md"]}"#,
+        ]);
+        let seen = stream_changing(&generator, &providers, folder.path(), &[]).await;
+        let Some(ChatReplyEventDto::Done { text }) = seen.last() else {
+            panic!("expected the turn to end: {seen:?}");
+        };
+        assert!(
+            text.starts_with("Which file?") && text.contains("1. a.md\n2. b.md"),
+            "{text}"
+        );
+        assert_eq!(
+            generator.seen.lock().unwrap().len(),
+            1,
+            "the turn stopped for the person"
+        );
+    }
+
+    #[tokio::test]
     async fn the_chat_changes_files_after_approval_like_the_terminal() {
         use fm_transport_dto::FileApprovalDecisionDto::{Decline, ThisQuestion as Question};
         let folder = tempdir().unwrap();

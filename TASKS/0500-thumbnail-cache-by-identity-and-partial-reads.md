@@ -1,6 +1,6 @@
 # 0500 Thumbnail cache keyed by identity, with partial reads
 
-Status: open
+Status: in-progress
 Priority: high
 Subsystem: backend, media, performance
 Depends on: none
@@ -64,3 +64,16 @@ its bytes (`ThumbnailCache::cache_key(&source_bytes, size)`). So:
 - 2026-12-20 claude: drafted from the thumbnail review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: **identity key done; partial reads and settings open.** Status in-progress.
+  - `ThumbnailCache::identity_key(location, length, mtime_ms, revision, size)` (SHA-256, fields
+    length-prefixed, `id-` prefix). `ThumbnailService::thumbnail` inspects a plain file with a known
+    extension first and, with size and mtime, answers a hit without reading any source byte.
+    Folders, unknown extensions and providers without size or mtime keep the content key.
+  - Tests: a hit still serves after the file was replaced by garbage with the same size and time
+    (so nothing was read); a new mtime misses; key unit test over every field.
+  - Default cache budget raised from 200 MB to 1 GiB (constant, not yet a setting).
+  - **Not done:** provider revision/ETag in the key (passed as `None`: `EntrySummary` has none);
+    partial reads (EXIF preview, MP4 `moov`, PDF first page) and lifting the 25 MB cap for them;
+    settings `thumbnails.max_source_mb` and `thumbnails.cache_mb`, "Clear thumbnail cache"; true LRU
+    (eviction is still oldest-written, not oldest-read); cancelling backend work for scrolled-out
+    rows.
