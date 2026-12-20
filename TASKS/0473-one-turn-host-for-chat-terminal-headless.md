@@ -1,6 +1,6 @@
 # 0473 One TurnHost for chat, terminal and headless
 
-Status: open
+Status: done
 Priority: medium
 Subsystem: backend, agent
 Depends on: none
@@ -58,3 +58,15 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
 - 2026-12-19 claude: drafted from the fm-agent review. Do this before or together with 0463.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: implemented. Host table (before): `generate` was the same request in
+  `ChatTurn` and `TerminalTurn` (differences: images, cancellation token, store); `take_usage`
+  identical; `push_*`/`is_cancelled`/`take_steering` were store access only; headless already used
+  `ChatTurn`; `Nested` (fm-agent layer 0, string errors, no usage/steering) stays separate by
+  design. Now `agent_host/turn_host.rs` has `AgentTurnHost<G, S: ConversationStore>` and
+  `TurnSettings`; chat (`ChatStore`, also headless) and terminal (`TerminalStore`) supply only the
+  store. `agent_host/compaction.rs` has the one `compact_if_needed` over `CompactableConversation`
+  (`SavedChat`, `SessionCompaction`); the progress/step reporting and the failed-while-stopped
+  rule live there. Tests unchanged except `chat_agent` tests, which read `turn.store`.
+  Not met: headless does not compact today (it has no history to compact; it shares the host only),
+  and `chat.rs`/`terminal_assist/mod.rs` did not shrink in lines (the two store adapters replaced
+  the two copies); the duplicated logic is what went away.

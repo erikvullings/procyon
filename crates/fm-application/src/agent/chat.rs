@@ -8,6 +8,7 @@ use std::sync::Mutex;
 
 use std::io::Cursor;
 
+use async_trait::async_trait;
 use base64::Engine as _;
 use fm_transport_dto::{
     CancelChatReplyRequestDto, ChatFailureDto, ChatImageDto, ChatReplyEventDto, ChatReplyRequestDto,
@@ -17,7 +18,10 @@ use uuid::Uuid;
 
 use fm_agent::{Message, render_text};
 
-use crate::agent::agent_host::ModelSideCalls;
+use crate::agent::agent_host::{
+    CompactableConversation, CompactionReport, ModelSideCalls,
+    compact_if_needed as compact_if_needed_shared,
+};
 use crate::agent::chat_agent::{AgentEnd, AgentReply, AgentRun, ChatTooling};
 use crate::agent::chat_conversations::{
     ChatCompaction, ChatConversation, ChatConversationError, ChatConversationService, ChatMessage,
@@ -608,6 +612,45 @@ async fn record_chat(
     }
 }
 
+/// The saved chat to summarise (task 0359): the summary is stored with the conversation, and the
+/// conversation is read back so the caller sends it as it now is.
+struct SavedChat<'a> {
+    conversations: &'a ChatConversationService,
+    workspace: Uuid,
+    conversation: ChatConversation,
+    /// For each history message, the saved message it came from.
+    origins: Vec<usize>,
+}
+
+#[async_trait]
+impl CompactableConversation for SavedChat<'_> {
+    fn history(&self) -> Vec<Message> {
+        history_messages(&self.conversation).0
+    }
+
+    async fn store(&mut self, compaction: &fm_agent::Compaction) -> Option<usize> {
+        // The cut is at one of the person's messages; it maps to that saved message.
+        let covered = *self.origins.get(compaction.covered)?;
+        let stored = ChatCompaction {
+            summary: compaction.summary.clone(),
+            covered,
+        };
+        let id = self.conversation.id;
+        let expected = self.conversation.messages.len();
+        self.conversations
+            .set_compaction(self.workspace, id, stored, expected)
+            .ok()?;
+        let summarised = covered.saturating_sub(
+            self.conversation
+                .compaction
+                .as_ref()
+                .map_or(0, |earlier| earlier.covered),
+        );
+        self.conversation = self.conversations.get(self.workspace, id).ok()?;
+        Some(summarised)
+    }
+}
+
 async fn compact_if_needed(
     generator: &impl ChatGenerator,
     conversations: &ChatConversationService,
@@ -626,58 +669,38 @@ async fn compact_if_needed(
         ),
         None => false,
     };
+    // Settle the common case before the side model is set up.
     if !fm_agent::compaction_due(&messages, MAX_PROMPT_BYTES, due) {
         return conversation;
     }
     let side_calls = ModelSideCalls::new(generator, cancellation.clone()).await;
-    let outcome =
-        fm_agent::compact_history(&messages, MAX_PROMPT_BYTES, due, &side_calls, &mut || {
-            on_event(ChatReplyEventDto::Progress {
-                text: fm_agent::COMPACTION_PROGRESS.to_owned(),
-            });
-        })
-        .await;
-    let step = match outcome {
-        fm_agent::CompactionOutcome::Compacted(compaction) => {
-            // The cut is at one of the person's messages; it maps to that saved message.
-            let Some(&covered) = origins.get(compaction.covered) else {
-                return conversation;
-            };
-            let stored = ChatCompaction {
-                summary: compaction.summary,
-                covered,
-            };
-            let expected = conversation.messages.len();
-            if conversations
-                .set_compaction(workspace, id, stored, expected)
-                .is_err()
-            {
-                return conversation;
-            }
-            let summarised = covered.saturating_sub(
-                conversation
-                    .compaction
-                    .as_ref()
-                    .map_or(0, |earlier| earlier.covered),
-            );
-            let Ok(updated) = conversations.get(workspace, id) else {
-                return conversation;
-            };
-            on_event(ChatReplyEventDto::Step {
-                text: fm_agent::summarised_step(summarised),
-            });
-            return updated;
-        }
-        fm_agent::CompactionOutcome::NotNeeded => return conversation,
-        fm_agent::CompactionOutcome::Failed if cancellation.is_cancelled() => {
-            return conversation;
-        }
-        fm_agent::CompactionOutcome::Failed => fm_agent::COMPACTION_FAILED,
+    let mut saved = SavedChat {
+        conversations,
+        workspace,
+        conversation,
+        origins,
     };
-    on_event(ChatReplyEventDto::Step {
-        text: step.to_owned(),
-    });
-    conversation
+    // The progress goes out at once; the step is the last thing the compaction reports.
+    let mut step_text = None;
+    compact_if_needed_shared(
+        &mut saved,
+        (MAX_PROMPT_BYTES, due),
+        &side_calls,
+        CompactionReport {
+            progress: &mut || {
+                on_event(ChatReplyEventDto::Progress {
+                    text: fm_agent::COMPACTION_PROGRESS.to_owned(),
+                });
+            },
+            step: &mut |text| step_text = Some(text.to_owned()),
+            cancelled: &|| cancellation.is_cancelled(),
+        },
+    )
+    .await;
+    if let Some(text) = step_text {
+        on_event(ChatReplyEventDto::Step { text });
+    }
+    saved.conversation
 }
 
 /// The conversation as agent messages, from its summary on, and for each message the index of

@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 
-use fm_agent::{FileChange, Message, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec, TurnHost};
+use fm_agent::{FileChange, Message, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec};
 
 pub(crate) use fm_agent::{NotesAccess, redact_secrets};
 pub(crate) use saved::STORE_DIRECTORY as SAVED_SESSIONS_DIRECTORY;
@@ -32,10 +32,11 @@ use tokio_util::sync::CancellationToken;
 use fm_agent::newest_bytes;
 
 use crate::agent::agent_host::{
-    AgentSession, AgentTooling, ApprovalBroker, ApprovalOwner, ConversationLedger, Documents,
+    AgentSession, AgentTooling, AgentTurnHost, ApprovalBroker, ApprovalOwner,
+    CompactableConversation, CompactionReport, ConversationLedger, ConversationStore, Documents,
     GrantAccess, Grants, ModelSideCalls, ProcessTable, RunScope, SessionSetup, SkillScope, StepLog,
-    ToolHost, TurnOutcome, TurnSink, approval_dto, chat_failure, generation_parts, is_document,
-    note_proposal_dto, request_policy,
+    ToolHost, TurnOutcome, TurnSettings, TurnSink, approval_dto, chat_failure, compact_if_needed,
+    is_document, note_proposal_dto, request_policy,
 };
 use crate::agent::chat_generator::ChatGenerator;
 use crate::agent::llm_profiles::LlmRole;
@@ -487,28 +488,34 @@ async fn ask_turn(
              and returns its path relative to the session root.",
         );
     }
-    let mut turn = TerminalTurn {
+    let budget = session::conversation_budget(generator.context_window(LlmRole::Chat).await);
+    let mut turn = AgentTurnHost::new(
         generator,
-        sessions,
-        id: &id,
-        system_prompt: session.system_prompt(&intro, &skills_question),
-        budget: session::conversation_budget(generator.context_window(LlmRole::Chat).await),
-        calling: session.calling(),
-        tools: session.tool_specs(),
-        thinking: conversation_thinking(&request),
-        usage: None,
-    };
+        TerminalStore {
+            sessions,
+            id: &id,
+            budget,
+        },
+        TurnSettings {
+            system_prompt: session.system_prompt(&intro, &skills_question),
+            tools: (session.calling(), session.tool_specs()),
+            thinking: conversation_thinking(&request),
+            images: Vec::new(),
+        },
+        // The loop stops between calls (the session's stop flag); a call in flight is not aborted.
+        CancellationToken::new(),
+    );
     let compaction_model = ModelSideCalls::new(generator, CancellationToken::new())
         .await
         .stopped_when(|| sessions.is_cancelled(&id));
     let due = terminal
         .ledger
         .outgrew_window(&id, generator.context_window(LlmRole::Chat).await);
-    compact_if_needed(
+    compact_session(
         sessions,
         records,
         &id,
-        (turn.budget, due),
+        (budget, due),
         &compaction_model,
         on_event,
         &mut log,
@@ -610,45 +617,17 @@ impl TurnSink for TerminalSink<'_> {
     }
 }
 
-/// The terminal's side of a turn: the chat role, and the session that holds the conversation.
-struct TerminalTurn<'a, G> {
-    generator: &'a G,
+/// The terminal's conversation: the session that holds it, read within the model's window.
+struct TerminalStore<'a> {
     sessions: &'a Sessions,
     id: &'a str,
-    system_prompt: String,
-    calling: ToolCalling,
-    tools: Vec<ToolSpec>,
     /// How many bytes of conversation the model's window allows.
     budget: usize,
-    thinking: ThinkingRequest,
-    /// What the last call used, until the loop takes it (task 0398).
-    usage: Option<fm_agent::TokenUsage>,
 }
 
-#[async_trait]
-impl<G: ChatGenerator> TurnHost for TerminalTurn<'_, G> {
-    type Error = ChatFailureDto;
-
-    async fn generate(
-        &mut self,
-        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
-    ) -> Result<String, ChatFailureDto> {
-        let messages = self.sessions.messages_within(self.id, self.budget);
-        let (text, usage) = generate_counted(
-            self.generator,
-            self.system_prompt.clone(),
-            generation_parts(messages, self.calling),
-            self.tools.clone(),
-            self.thinking,
-            on_delta,
-        )
-        .await?;
-        self.usage = usage;
-        Ok(text)
-    }
-
-    fn take_usage(&mut self) -> Option<fm_agent::TokenUsage> {
-        self.usage.take()
+impl ConversationStore for TerminalStore<'_> {
+    fn messages(&self) -> Vec<Message> {
+        self.sessions.messages_within(self.id, self.budget)
     }
 
     fn push_assistant(&mut self, text: &str, calls: &[ToolCallRecord]) {
@@ -672,38 +651,70 @@ impl<G: ChatGenerator> TurnHost for TerminalTurn<'_, G> {
     }
 }
 
-/// Summarises the oldest exchanges once the conversation passes most of its budget (task 0353),
-/// before the model is asked, so it never works at the crowded end of its window. When the
-/// summary fails, the oldest exchanges are left out of the prompt as before.
-async fn compact_if_needed(
+/// A terminal session to summarise (task 0353): the summary replaces the oldest turns and, when
+/// the person opted in, is kept in the notes folder.
+struct SessionCompaction<'a> {
+    sessions: &'a Sessions,
+    records: Option<&'a crate::agent::notes::SessionRecords>,
+    id: &'a str,
+}
+
+#[async_trait]
+impl CompactableConversation for SessionCompaction<'_> {
+    fn history(&self) -> Vec<Message> {
+        self.sessions.messages(self.id)
+    }
+
+    async fn store(&mut self, compaction: &fm_agent::Compaction) -> Option<usize> {
+        let messages = self.history();
+        self.sessions.replace_prefix(
+            self.id,
+            compaction.covered,
+            messages.len(),
+            compaction.message(),
+        );
+        if let Some(records) = self.records {
+            records::record_session(records, self.sessions, self.id, &compaction.summary).await;
+        }
+        Some(fm_agent::visible_messages(&messages[..compaction.covered]))
+    }
+}
+
+/// Summarises the oldest exchanges of a session once the conversation passes most of its budget.
+async fn compact_session(
     sessions: &Sessions,
     records: Option<&crate::agent::notes::SessionRecords>,
     id: &str,
-    (budget, due): (usize, bool),
+    plan: (usize, bool),
     model: &dyn fm_agent::SideModel,
     on_event: &mut (dyn FnMut(TerminalAssistEventDto) + Send),
     log: &mut StepLog,
 ) {
-    let messages = sessions.messages(id);
-    // `due`: the provider's own token count says the window is crowded (task 0398).
-    let outcome = fm_agent::compact_history(&messages, budget, due, model, &mut || {
-        on_event(TerminalAssistEventDto::Progress {
-            text: fm_agent::COMPACTION_PROGRESS.to_owned(),
-        });
-    })
-    .await;
-    let step = match outcome {
-        fm_agent::CompactionOutcome::Compacted(compaction) => {
-            sessions.replace_prefix(id, compaction.covered, messages.len(), compaction.message());
-            if let Some(records) = records {
-                records::record_session(records, sessions, id, &compaction.summary).await;
-            }
-            fm_agent::summarised_step(fm_agent::visible_messages(&messages[..compaction.covered]))
-        }
-        fm_agent::CompactionOutcome::NotNeeded => return,
-        fm_agent::CompactionOutcome::Failed => fm_agent::COMPACTION_FAILED.to_owned(),
+    let mut conversation = SessionCompaction {
+        sessions,
+        records,
+        id,
     };
-    log.record(&mut TerminalSink(&mut *on_event), &step);
+    // Progress goes straight to the terminal; the step goes through the log afterwards.
+    let mut step_text = None;
+    compact_if_needed(
+        &mut conversation,
+        plan,
+        model,
+        CompactionReport {
+            progress: &mut || {
+                on_event(TerminalAssistEventDto::Progress {
+                    text: fm_agent::COMPACTION_PROGRESS.to_owned(),
+                });
+            },
+            step: &mut |text| step_text = Some(text.to_owned()),
+            cancelled: &|| false,
+        },
+    )
+    .await;
+    if let Some(step) = step_text {
+        log.record(&mut TerminalSink(&mut *on_event), &step);
+    }
 }
 
 /// The grants of one terminal session, which the shared file changes read and update.

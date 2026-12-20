@@ -26,7 +26,7 @@ use crate::agent::agent_host::{
     AgentSession, AgentTooling, ApprovalBroker, ApprovalOwner, ConversationGrants,
     ConversationLedger, ProcessTable, RunScope, SessionSetup, SkillScope,
 };
-use crate::agent::chat_agent::ChatTurn;
+use crate::agent::chat_agent::chat_turn;
 use crate::agent::chat_generator::ChatGenerator;
 use crate::agent::llm_profiles::{EndpointSettings, LlmProfileError};
 use crate::agent::model_cassette::RecordingGenerator;
@@ -282,7 +282,7 @@ async fn run_session<G: ChatGenerator>(
         }
     );
     let cancellation = CancellationToken::new();
-    let mut turn = ChatTurn::new(
+    let mut turn = chat_turn(
         generator,
         session.system_prompt(&intro, &request.prompt),
         request.prompt.clone(),

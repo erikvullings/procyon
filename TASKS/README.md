@@ -912,7 +912,7 @@ Agent harness (`fm-agent`, `fm-llm`, `agent_host`):
 - [ ] 0470 Progressive MCP tool disclosure and protocol version negotiation *(agent, mcp, medium)*
 - [ ] 0471 Decide "keep going" from structure, not phrases *(agent, low — needs 0463)*
 - [ ] 0472 Missing agent tools: web search, patch, ask the person, image results *(agent, frontend, medium)*
-- [ ] 0473 One TurnHost for chat, terminal and headless *(agent, medium)*
+- [x] 0473 One TurnHost for chat, terminal and headless *(agent, medium)*
 - [ ] 0474 Measured comparison with MiniMax Code and gptme *(agent, cli, docs, medium — needs 0411)*
 - [ ] 0475 fm-agent public API hygiene *(agent, low)*
 - [ ] 0476 OS sandbox for agent commands *(agent, desktop, medium)*

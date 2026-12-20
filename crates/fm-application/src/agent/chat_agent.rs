@@ -7,10 +7,9 @@
 
 use std::sync::Arc;
 
-use async_trait::async_trait;
 use fm_agent::{
-    Message, NotesAccess, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec, TurnHost,
-    fit_messages, truncate_to_bytes,
+    Message, NotesAccess, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec, fit_messages,
+    truncate_to_bytes,
 };
 use fm_transport_dto::{ChatFailureDto, ChatReplyEventDto, NoteProposalDto};
 use fm_vfs::ProviderRegistry;
@@ -18,14 +17,13 @@ use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
 use crate::agent::agent_host::{
-    AgentSession, AgentTooling, ApprovalBroker, ApprovalOwner, ConversationGrants,
-    ConversationLedger, GrantAccess, NamedHost, ProcessTable, RunScope, SessionSetup, SkillScope,
-    StepLog, TurnOutcome, TurnSink, approval_dto, chat_failure, generation_parts, line_counts,
-    note_proposal_dto, request_policy,
+    AgentSession, AgentTooling, AgentTurnHost, ApprovalBroker, ApprovalOwner, ConversationGrants,
+    ConversationLedger, ConversationStore, GrantAccess, NamedHost, ProcessTable, RunScope,
+    SessionSetup, SkillScope, StepLog, TurnOutcome, TurnSettings, TurnSink, approval_dto,
+    line_counts, note_proposal_dto, request_policy,
 };
 use crate::agent::chat_generator::ChatGenerator;
-use crate::agent::llm_profiles::LlmRole;
-use fm_llm::{LlmChatGeneration, LlmImageAttachment, ReplyFormat, ThinkingRequest};
+use fm_llm::{LlmImageAttachment, ThinkingRequest};
 
 /// Most bytes of tool exchanges kept while tools run; the oldest exchanges drop out first. The
 /// conversation itself (with the person's question) is bounded by the chat and always kept.
@@ -191,18 +189,15 @@ pub(crate) async fn run(
             NO_FILE_CHANGES_INTRO
         }
     );
-    let mut turn = ChatTurn {
+    let mut turn = chat_turn(
         generator,
-        system_prompt: session.system_prompt(&intro, input.question),
-        conversation: input.transcript,
-        exchanges: Vec::new(),
-        calling: session.calling(),
-        tools: session.tool_specs(),
-        images: input.images,
-        thinking: input.thinking,
-        cancellation: input.cancellation,
-        usage: None,
-    };
+        session.system_prompt(&intro, input.question),
+        input.transcript,
+        (session.calling(), session.tool_specs()),
+        input.cancellation,
+    );
+    turn.settings_mut().images = input.images;
+    turn.settings_mut().thinking = input.thinking;
     let grants = tooling.grants.of(input.conversation);
     // A new question starts with fresh limits; only a conversation-wide grant survives.
     grants.with(&mut |grants| grants.new_question());
@@ -240,7 +235,7 @@ pub(crate) async fn run(
     Ok(AgentReply {
         end,
         steps: log.into_steps(),
-        exchanges: saved_exchanges(turn.exchanges),
+        exchanges: saved_exchanges(turn.store.exchanges),
     })
 }
 
@@ -299,47 +294,45 @@ fn saved_exchanges(mut exchanges: Vec<Message>) -> Vec<Message> {
     fit_messages(&exchanges, MAX_SAVED_EXCHANGE_BYTES)
 }
 
-/// The chat's side of a turn: the chat role, the conversation, and this answer's tool exchanges.
-pub(crate) struct ChatTurn<'a, G> {
+/// The chat's turn host: the chat role asked about the conversation and this answer's exchanges.
+pub(crate) type ChatTurn<'a, G> = AgentTurnHost<'a, G, ChatStore>;
+
+/// A turn that asks the chat role about `conversation` (the question, rendered however the host
+/// words it), with no images and the thinking left to the endpoint.
+pub(crate) fn chat_turn<'a, G>(
     generator: &'a G,
     system_prompt: String,
+    conversation: String,
+    tools: (ToolCalling, Vec<ToolSpec>),
+    cancellation: &CancellationToken,
+) -> ChatTurn<'a, G> {
+    AgentTurnHost::new(
+        generator,
+        ChatStore {
+            conversation,
+            exchanges: Vec::new(),
+            cancellation: cancellation.clone(),
+        },
+        TurnSettings {
+            system_prompt,
+            tools,
+            thinking: ThinkingRequest::Background,
+            images: Vec::new(),
+        },
+        cancellation.clone(),
+    )
+}
+
+/// The chat's conversation while a turn runs.
+pub(crate) struct ChatStore {
     /// The conversation up to the person's question; always sent whole.
     conversation: String,
     /// This answer's replies, results and notes, oldest first.
-    exchanges: Vec<Message>,
-    calling: ToolCalling,
-    tools: Vec<ToolSpec>,
-    images: Vec<LlmImageAttachment>,
-    thinking: ThinkingRequest,
-    cancellation: &'a CancellationToken,
-    /// What the last call used, until the loop takes it (task 0398).
-    usage: Option<fm_agent::TokenUsage>,
+    pub(crate) exchanges: Vec<Message>,
+    cancellation: CancellationToken,
 }
 
-impl<'a, G> ChatTurn<'a, G> {
-    /// A turn that asks the chat role about `conversation` (the question, rendered however the
-    /// host words it), with no images and the thinking left to the endpoint.
-    pub(crate) fn new(
-        generator: &'a G,
-        system_prompt: String,
-        conversation: String,
-        (calling, tools): (ToolCalling, Vec<ToolSpec>),
-        cancellation: &'a CancellationToken,
-    ) -> Self {
-        Self {
-            generator,
-            system_prompt,
-            conversation,
-            exchanges: Vec::new(),
-            calling,
-            tools,
-            images: Vec::new(),
-            thinking: ThinkingRequest::Background,
-            cancellation,
-            usage: None,
-        }
-    }
-
+impl ConversationStore for ChatStore {
     /// The conversation and as many of the newest exchanges as fit: whole replies with their
     /// results, the oldest left out first with a note.
     fn messages(&self) -> Vec<Message> {
@@ -347,46 +340,6 @@ impl<'a, G> ChatTurn<'a, G> {
         all.push(Message::User(self.conversation.clone()));
         all.extend(self.exchanges.iter().cloned());
         fit_messages(&all, self.conversation.len() + MAX_EXCHANGE_BYTES)
-    }
-}
-
-#[async_trait]
-impl<G: ChatGenerator> TurnHost for ChatTurn<'_, G> {
-    type Error = ChatFailureDto;
-
-    async fn generate(
-        &mut self,
-        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
-    ) -> Result<String, ChatFailureDto> {
-        let (user_prompt, followups) = generation_parts(self.messages(), self.calling);
-        let (text, usage) = self
-            .generator
-            .generate_for_role_counted(
-                LlmRole::Chat,
-                LlmChatGeneration {
-                    followups,
-                    tools: self.tools.clone(),
-                    system_prompt: self.system_prompt.clone(),
-                    user_prompt,
-                    // Each provider call sees the current message, including its images.
-                    images: self.images.clone(),
-                    maximum_tokens: None,
-                    context_window: None,
-                    temperature: None,
-                    reply: ReplyFormat::Text,
-                    thinking: self.thinking,
-                },
-                self.cancellation,
-                on_delta,
-            )
-            .await
-            .map_err(chat_failure)?;
-        self.usage = usage;
-        Ok(text)
-    }
-
-    fn take_usage(&mut self) -> Option<fm_agent::TokenUsage> {
-        self.usage.take()
     }
 
     fn push_assistant(&mut self, text: &str, calls: &[ToolCallRecord]) {
@@ -416,23 +369,19 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::agent::agent_host::generation_parts;
 
     struct NoModel;
 
     fn turn() -> ChatTurn<'static, NoModel> {
         static CANCEL: std::sync::OnceLock<CancellationToken> = std::sync::OnceLock::new();
-        ChatTurn {
-            generator: &NoModel,
-            system_prompt: String::new(),
-            conversation: "Person: what is in the big file?\n".to_owned(),
-            exchanges: Vec::new(),
-            calling: ToolCalling::Text,
-            tools: Vec::new(),
-            images: Vec::new(),
-            thinking: ThinkingRequest::Background,
-            cancellation: CANCEL.get_or_init(CancellationToken::new),
-            usage: None,
-        }
+        chat_turn(
+            &NoModel,
+            String::new(),
+            "Person: what is in the big file?\n".to_owned(),
+            (ToolCalling::Text, Vec::new()),
+            CANCEL.get_or_init(CancellationToken::new),
+        )
     }
 
     fn call(n: usize) -> ToolCallRecord {
@@ -444,14 +393,14 @@ mod tests {
     }
 
     fn reply(turn: &mut ChatTurn<'_, NoModel>, text: &str, calls: &[ToolCallRecord]) {
-        turn.exchanges.push(Message::Assistant {
+        turn.store.exchanges.push(Message::Assistant {
             text: text.to_owned(),
             calls: calls.to_vec(),
         });
     }
 
     fn result(turn: &mut ChatTurn<'_, NoModel>, call: &ToolCallRecord, text: &str) {
-        turn.exchanges.push(Message::result(call, text));
+        turn.store.exchanges.push(Message::result(call, text));
     }
 
     #[test]
@@ -465,12 +414,12 @@ mod tests {
                 &format!("{n}{}", "x".repeat(10 * 1024)),
             );
         }
-        let transcript = render_text(&turn.messages());
+        let transcript = render_text(&turn.store.messages());
         assert!(transcript.starts_with("Person: what is in the big file?\n"));
         assert!(transcript.contains(OMITTED_NOTE));
         assert!(transcript.contains("Tool result:\n39"));
         assert!(!transcript.contains("Tool result:\n0x"));
-        assert!(transcript.len() <= turn.conversation.len() + MAX_EXCHANGE_BYTES + 1024);
+        assert!(transcript.len() <= turn.store.conversation.len() + MAX_EXCHANGE_BYTES + 1024);
     }
 
     #[test]
@@ -479,11 +428,11 @@ mod tests {
         reply(&mut turn, "small", &[call(0)]);
         result(&mut turn, &call(0), "small");
         reply(&mut turn, "big", &[call(1)]);
-        turn.exchanges.push(Message::result(
+        turn.store.exchanges.push(Message::result(
             &call(1),
             "y".repeat(MAX_EXCHANGE_BYTES + 10),
         ));
-        let messages = turn.messages();
+        let messages = turn.store.messages();
         assert!(matches!(&messages[0], Message::User(text) if text.starts_with("Person:")));
         assert!(
             matches!(messages.last(), Some(Message::ToolResult { call_id, .. }) if call_id == "c1")
@@ -493,11 +442,11 @@ mod tests {
     #[test]
     fn natively_the_question_is_the_prompt_and_the_exchanges_follow_as_messages() {
         let mut turn = turn();
-        turn.calling = ToolCalling::Native;
+        turn.settings_mut().tools.0 = ToolCalling::Native;
         reply(&mut turn, "Let me look.", &[call(0)]);
         result(&mut turn, &call(0), "content");
-        let (prompt, followups) = generation_parts(turn.messages(), turn.calling);
-        assert_eq!(prompt, turn.conversation);
+        let (prompt, followups) = generation_parts(turn.store.messages(), ToolCalling::Native);
+        assert_eq!(prompt, turn.store.conversation);
         assert_eq!(followups.len(), 2);
         assert!(matches!(&followups[1], Message::ToolResult { call_id, .. } if call_id == "c0"));
     }

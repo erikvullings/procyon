@@ -7,6 +7,7 @@ mod approvals;
 mod approver;
 mod changes;
 mod command_assessment;
+mod compaction;
 mod documents;
 mod edit;
 mod exec;
@@ -19,6 +20,7 @@ mod session;
 mod skill_store;
 mod source_gate;
 mod sub_agents;
+mod turn_host;
 mod turn_report;
 mod web;
 mod write;
@@ -43,6 +45,7 @@ pub(crate) use self::changes::{
     ChangeScope, ConversationGrants, FolderChanges, GrantAccess, Grants, approval_dto, line_counts,
 };
 pub(crate) use self::command_assessment::{assessment_dto, site_of_folder, site_of_location};
+pub(crate) use self::compaction::{CompactableConversation, CompactionReport, compact_if_needed};
 pub(crate) use self::documents::{Documents, SkillFolderDocuments, is_document};
 pub(crate) use self::exec::{ProcessRunner, ProcessTable};
 pub(crate) use self::ledger::ConversationLedger;
@@ -55,6 +58,7 @@ pub(crate) use self::session::{
 };
 use self::skill_store::ProviderStore;
 pub(crate) use self::source_gate::{PermissionApprovals, SourceApprovals};
+pub(crate) use self::turn_host::{AgentTurnHost, ConversationStore, TurnSettings};
 pub(crate) use self::turn_report::{StepLog, TurnOutcome, TurnSink};
 pub(crate) use self::web::{NamedHost, WebReader, named_hosts};
 #[cfg(test)]
