@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { EntrySummary } from '../../models/entry';
-import { type SortModel, sortEntries, sortEntriesResponsive } from './sorting';
+import { createNameComparer, type SortModel, sortEntries, sortEntriesResponsive } from './sorting';
 
 function entry(name: string, overrides: Partial<EntrySummary> = {}): EntrySummary {
   return {
@@ -244,5 +244,19 @@ describe('entry sorting', () => {
     // bounding wall-clock slice duration - a tight per-slice time budget is
     // inherently flaky on a shared, variably loaded CI runner.
     expect(sliceDurations.length).toBeGreaterThan(1);
+  });
+});
+
+describe('createNameComparer (task 0529)', () => {
+  const sorted = (locale: string, names: string[]): string[] =>
+    [...names].sort(createNameComparer(locale));
+
+  it('sorts Swedish å ä ö after z, and Polish ł after l', () => {
+    expect(sorted('sv', ['ö', 'z', 'a', 'ä', 'å'])).toEqual(['a', 'z', 'å', 'ä', 'ö']);
+    expect(sorted('pl', ['m', 'ł', 'l', 'a'])).toEqual(['a', 'l', 'ł', 'm']);
+  });
+
+  it('keeps natural number order in every locale', () => {
+    expect(sorted('de', ['file10', 'file9', 'file2'])).toEqual(['file2', 'file9', 'file10']);
   });
 });

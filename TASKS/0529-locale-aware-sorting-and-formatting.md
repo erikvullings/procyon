@@ -1,6 +1,6 @@
 # 0529 Sort names and format numbers and dates in the person's language
 
-Status: open
+Status: in-progress
 Priority: medium
 Subsystem: frontend, i18n
 Depends on: none
@@ -53,3 +53,15 @@ The UI is translated into nine languages (0098, with a coverage test), but:
 - 2026-12-20 claude: drafted from the i18n review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-21 claude: **name sorting follows the UI language; the rest open.** Status in-progress.
+  - `sorting.ts`: `createNameComparer(locale)` (natural numbers, accents and case ignored first,
+    then a stable tie-break); a listing sorts with the active UI locale (cached per locale) instead
+    of `'en'`. Tests: Swedish `å ä ö` after `z`, Polish `ł` after `l`, natural numbers, and a
+    listing sorted while the UI is Polish.
+  - Already in place before this task: `formatEntrySize`/`formatEntryModifiedAt` take a locale and
+    have an ISO date style (`2026-12-20 08:59`) and `byteCount` uses `Intl.NumberFormat`.
+  - **Not done:** the "Sort names as" setting (UI / a locale / binary); the one `i18n/format.ts`
+    module and replacing the ~45 bare `toFixed`/`toLocaleString()` calls plus a test forbidding
+    them; the dates-style setting wiring to the UI language / system / ISO choice everywhere; raw
+    values instead of backend-formatted sizes; German size test. No Swedish or Danish UI catalogue
+    exists, so those collations only apply once a person can choose a locale for sorting.

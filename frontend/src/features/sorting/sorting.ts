@@ -1,3 +1,4 @@
+import { getLocale } from '../../i18n';
 import type { EntrySummary } from '../../models/entry';
 import { extensionGroupKey, hubParentFolderName } from '../directory-table/extension-groups';
 
@@ -26,18 +27,29 @@ interface IndexedEntry {
   readonly index: number;
 }
 
-const naturalNameCollator = new Intl.Collator('en', {
-  numeric: true,
-  sensitivity: 'base',
-});
-const deterministicNameCollator = new Intl.Collator('en', {
-  numeric: true,
-  sensitivity: 'variant',
-  caseFirst: 'lower',
-});
+/** Name comparison for one locale: natural number order, accents and case ignored first, then a
+ * stable tie-break so equal-looking names keep a fixed order (task 0529). */
+export function createNameComparer(locale: string): (left: string, right: string) => number {
+  const natural = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
+  const deterministic = new Intl.Collator(locale, {
+    numeric: true,
+    sensitivity: 'variant',
+    caseFirst: 'lower',
+  });
+  return (left, right) => natural.compare(left, right) || deterministic.compare(left, right);
+}
 
+const nameComparers = new Map<string, (left: string, right: string) => number>();
+
+/** Names sort by the language of the interface: Polish puts `ł` after `l`, German `ä` with `a`. */
 function compareNames(left: string, right: string): number {
-  return naturalNameCollator.compare(left, right) || deterministicNameCollator.compare(left, right);
+  const locale = getLocale();
+  let comparer = nameComparers.get(locale);
+  if (comparer === undefined) {
+    comparer = createNameComparer(locale);
+    nameComparers.set(locale, comparer);
+  }
+  return comparer(left, right);
 }
 
 function compareRaw<T extends number | string>(left: T | undefined, right: T | undefined): number {
