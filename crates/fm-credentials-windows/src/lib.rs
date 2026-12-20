@@ -175,6 +175,10 @@ fn read_migrating(reference: CredentialRef) -> Result<Vec<u8>, CredentialError> 
 
 #[async_trait]
 impl CredentialStore for WindowsCredentialStore {
+    fn storage_kind(&self) -> fm_credentials::CredentialStorageKind {
+        fm_credentials::CredentialStorageKind::CredentialManager
+    }
+
     async fn store(
         &self,
         request: StoreCredentialRequest,

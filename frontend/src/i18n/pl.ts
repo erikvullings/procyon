@@ -1044,10 +1044,10 @@ export const pl = {
   sessionGate: {
     heading: 'Zaloguj się do fm-server',
     message:
-      'Ten serwer wymaga tokenu sesji. Wklej token, który fm-server wyświetlił w konsoli podczas uruchamiania — nie jest on przechowywany nigdzie indziej poza tą kartą przeglądarki.',
+      'Ten serwer wymaga sparowania. Wpisz jednorazowy kod, który fm-server wyświetlił w konsoli podczas uruchamiania — ta przeglądarka zachowa potem własny token urządzenia na czas sesji tej karty.',
     rejectedError:
-      'Serwer odrzucił ten token. Mógł zostać ponownie uruchomiony — wklej aktualny token.',
-    accessToken: 'Token dostępu',
+      'Serwer odrzucił ten kod. Działa jednorazowo przez dziesięć minut; uruchom fm-server ponownie po nowy kod lub sparuj ponownie.',
+    accessToken: 'Kod parowania',
     continue: 'Kontynuuj',
   },
   keybindingsHelp: {

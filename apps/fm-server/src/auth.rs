@@ -1,26 +1,61 @@
-//! Session-based authentication for secure server mode (task 0064).
+//! Session-based authentication for secure server mode (tasks 0064 and 0521).
 //!
-//! All `/api/v1` routes except health check require a valid session token.
-//! Tokens are validated using a session secret generated per server run.
+//! Every `/api/v1` route except health and the API documentation needs a valid token.
+//!
+//! Tokens are `v2.<kind>.<id>.<expires_unix>.<scope_b64>.<mac_b64>` with
+//! `mac = HMAC-SHA256(secret, "v2.<kind>.<id>.<expires_unix>.<scope_b64>")`, checked in constant
+//! time. Two kinds exist:
+//! - **device** tokens (`d`) are the long-lived credential a paired browser holds. They are sent
+//!   as `Authorization: Bearer`, can be listed and revoked, and survive restarts.
+//! - **media** tokens (`m`) are short-lived and bound to one URL path prefix. They are the only
+//!   credential accepted as `?token=` on media URLs, so a leaked URL grants almost nothing.
+//!
+//! A device token is also accepted as `?token=` on the SSE stream, the one place a browser
+//! `EventSource` cannot send a header.
 
-use std::sync::Arc;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use axum::body::Body;
 use axum::extract::State;
 use axum::http::{Request, StatusCode};
 use axum::middleware::Next;
 use axum::response::Response;
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use hmac::{Hmac, KeyInit, Mac};
+use serde::{Deserialize, Serialize};
+use sha2::Sha256;
+use subtle::ConstantTimeEq;
 use thiserror::Error;
+use utoipa::ToSchema;
 use uuid::Uuid;
 
 use crate::config::SessionSecret;
 
-/// A session identifier verified against the server's secret.
+type HmacSha256 = Hmac<Sha256>;
+
+const TOKEN_VERSION: &str = "v2";
+const DAY_SECONDS: u64 = 24 * 60 * 60;
+/// Default lifetime of a device token, in days.
+pub const DEFAULT_DEVICE_TOKEN_DAYS: u64 = 30;
+/// Lifetime of a media token, in seconds.
+pub const MEDIA_TOKEN_SECONDS: u64 = 10 * 60;
+const PAIRING_CODE_SECONDS: u64 = 10 * 60;
+const PAIRING_MAX_ATTEMPTS: u8 = 5;
+
+/// Paths a media token may be bound to; media elements and map tiles cannot send headers.
+pub const MEDIA_PATH_PREFIXES: &[&str] = &["/api/v1/media", "/api/v1/map/tiles"];
+/// The server-sent-event stream, where a device token may travel as `?token=`.
+const EVENT_STREAM_PATH: &str = "/api/v1/events";
+
+/// A session token issued by this server.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct SessionToken(String);
 
 impl SessionToken {
-    /// Creates a session token from a string (e.g., from a header).
+    /// Wraps a token string.
     pub fn from_string(s: String) -> Self {
         Self(s)
     }
@@ -31,110 +66,444 @@ impl SessionToken {
     }
 }
 
-/// Error validating a session token.
-#[derive(Debug, Error)]
+/// Why a token or pairing attempt was refused.
+#[derive(Debug, Error, Eq, PartialEq)]
 pub enum SessionValidationError {
-    /// Missing session token in request.
+    /// No token was presented.
     #[error("missing session token")]
     MissingToken,
-
-    /// Invalid session token format.
+    /// The token is not a well-formed v2 token (older formats are retired).
     #[error("invalid session token format")]
     InvalidFormat,
-
-    /// Session token verification failed.
+    /// The signature does not match.
     #[error("session token verification failed")]
     VerificationFailed,
+    /// The token's lifetime is over.
+    #[error("session token expired")]
+    Expired,
+    /// The device the token belongs to was revoked.
+    #[error("session token revoked")]
+    Revoked,
+    /// The token is valid but not for this kind of request or path.
+    #[error("session token not valid here")]
+    WrongScope,
+    /// The pairing code is unknown, used, expired or locked.
+    #[error("pairing code rejected")]
+    PairingRejected,
 }
 
-/// Session manager that validates and issues tokens.
+/// One paired device.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DeviceRecord {
+    /// Stable device identifier, also the token's id.
+    pub id: Uuid,
+    /// Name the person gave when pairing.
+    pub name: String,
+    /// When the device was paired, in seconds since the Unix epoch.
+    pub issued_unix: u64,
+    /// When the device was last seen, in seconds since the Unix epoch.
+    pub last_seen_unix: Option<u64>,
+    /// Whether the device was revoked.
+    pub revoked: bool,
+}
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum Kind {
+    Device,
+    Media,
+}
+
+impl Kind {
+    fn letter(self) -> &'static str {
+        match self {
+            Self::Device => "d",
+            Self::Media => "m",
+        }
+    }
+}
+
+struct Verified {
+    kind: Kind,
+    id: String,
+    scope: String,
+}
+
+struct PairingCode {
+    code: String,
+    expires_unix: u64,
+    attempts: u8,
+}
+
+/// Issues and validates tokens, and owns the device list and the pairing code.
 pub struct SessionManager {
     secret: SessionSecret,
     /// If true, requests without a valid session token are still allowed.
     /// This relaxation is logged at startup and impossible when binding to
     /// non-loopback addresses (task 0064).
     pub dev_mode_disabled: bool,
+    device_token_seconds: u64,
+    devices_path: Option<PathBuf>,
+    devices: Mutex<Vec<DeviceRecord>>,
+    pairing: Mutex<Option<PairingCode>>,
+}
+
+/// Builds the session manager a server with `config` uses.
+pub fn session_manager_for(config: &crate::config::ServerConfig) -> SessionManager {
+    let manager = SessionManager::new(config.session_secret.clone(), config.dev_mode_auth_disabled)
+        .with_device_token_days(config.device_token_days);
+    match &config.device_store_path {
+        Some(path) => manager.with_device_store(path.clone()),
+        None => manager,
+    }
+}
+
+fn now_unix() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.as_secs())
 }
 
 impl SessionManager {
-    /// Creates a session manager with the given secret.
+    /// Creates a manager that keeps its device list in memory only.
     pub fn new(secret: SessionSecret, dev_mode_disabled: bool) -> Self {
         Self {
             secret,
             dev_mode_disabled,
+            device_token_seconds: DEFAULT_DEVICE_TOKEN_DAYS * DAY_SECONDS,
+            devices_path: None,
+            devices: Mutex::new(Vec::new()),
+            pairing: Mutex::new(None),
         }
     }
 
-    /// Validates a session token. In development mode with auth disabled,
+    /// Sets how long a newly issued device token stays valid.
+    #[must_use]
+    pub fn with_device_token_days(mut self, days: u64) -> Self {
+        self.device_token_seconds = days.max(1) * DAY_SECONDS;
+        self
+    }
+
+    /// Keeps the device list in `path` (owner-only permissions) so it survives restarts.
+    #[must_use]
+    pub fn with_device_store(mut self, path: PathBuf) -> Self {
+        if let Ok(bytes) = std::fs::read(&path)
+            && let Ok(devices) = serde_json::from_slice::<Vec<DeviceRecord>>(&bytes)
+        {
+            *self.devices.get_mut().unwrap_or_else(|e| e.into_inner()) = devices;
+        }
+        self.devices_path = Some(path);
+        self
+    }
+
+    /// Validates a device token presented as a header. In development mode with auth disabled,
     /// always returns `Ok(())`.
     pub fn validate_token(&self, token: Option<&str>) -> Result<(), SessionValidationError> {
+        self.validate_token_at(token, now_unix())
+    }
+
+    fn validate_token_at(
+        &self,
+        token: Option<&str>,
+        now: u64,
+    ) -> Result<(), SessionValidationError> {
         if self.dev_mode_disabled {
             return Ok(());
         }
+        let token = token.ok_or(SessionValidationError::MissingToken)?;
+        self.verify_device(token, now)
+    }
 
-        match token {
-            None => Err(SessionValidationError::MissingToken),
-            Some(token_str) => {
-                // Verify the token against the secret using a simple HMAC-SHA256.
-                // In production, this would use a secure cookie library or JWT.
-                self.verify_token(token_str)
+    /// Decides whether a request may proceed (task 0521): the bearer header must carry a device
+    /// token; `?token=` is accepted only for a device token on the event stream and for a media
+    /// token on a path inside its scope.
+    pub fn authorize(
+        &self,
+        header_token: Option<&str>,
+        query_token: Option<&str>,
+        path: &str,
+    ) -> Result<(), SessionValidationError> {
+        self.authorize_at(header_token, query_token, path, now_unix())
+    }
+
+    fn authorize_at(
+        &self,
+        header_token: Option<&str>,
+        query_token: Option<&str>,
+        path: &str,
+        now: u64,
+    ) -> Result<(), SessionValidationError> {
+        if self.dev_mode_disabled {
+            return Ok(());
+        }
+        if let Some(token) = header_token {
+            return self.verify_device(token, now);
+        }
+        let token = query_token.ok_or(SessionValidationError::MissingToken)?;
+        let verified = self.verify(token, now)?;
+        match verified.kind {
+            Kind::Device if path == EVENT_STREAM_PATH => self.check_device(&verified.id, now),
+            Kind::Media
+                if MEDIA_PATH_PREFIXES
+                    .iter()
+                    .any(|prefix| path.starts_with(prefix))
+                    && path.starts_with(&verified.scope) =>
+            {
+                Ok(())
+            }
+            _ => Err(SessionValidationError::WrongScope),
+        }
+    }
+
+    fn verify_device(&self, token: &str, now: u64) -> Result<(), SessionValidationError> {
+        let verified = self.verify(token, now)?;
+        if verified.kind != Kind::Device {
+            return Err(SessionValidationError::WrongScope);
+        }
+        self.check_device(&verified.id, now)
+    }
+
+    /// A device token is valid while its device is not revoked; unknown ids (tokens minted for
+    /// tests or by `issue_token`) have no record to revoke and are accepted.
+    fn check_device(&self, id: &str, now: u64) -> Result<(), SessionValidationError> {
+        let Ok(id) = id.parse::<Uuid>() else {
+            return Err(SessionValidationError::InvalidFormat);
+        };
+        let mut devices = self.devices.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(device) = devices.iter_mut().find(|device| device.id == id) {
+            if device.revoked {
+                return Err(SessionValidationError::Revoked);
+            }
+            // Persisting on every request would be wasteful; a minute of resolution is plenty.
+            if device
+                .last_seen_unix
+                .is_none_or(|seen| now.saturating_sub(seen) >= 60)
+            {
+                device.last_seen_unix = Some(now);
+                self.persist(&devices);
             }
         }
+        Ok(())
     }
 
-    /// Issues a new session token.
+    /// Issues a device token for a new, unnamed device (used by tests and operator tooling).
     pub fn issue_token(&self) -> SessionToken {
-        use sha2::Digest;
-
-        let nonce = Uuid::new_v4().to_string();
-        let mut hasher = sha2::Sha256::new();
-        hasher.update(self.secret.as_bytes());
-        hasher.update(nonce.as_bytes());
-        let hash = hasher.finalize();
-
-        // Convert the digest to a hex string
-        let hash_hex: String = hash.iter().map(|b| format!("{:02x}", b)).collect();
-        SessionToken::from_string(format!("{}-{}", hash_hex, nonce))
+        self.register_device("operator".to_owned(), now_unix()).1
     }
 
-    /// Verifies that a token was issued by this session manager.
-    fn verify_token(&self, token: &str) -> Result<(), SessionValidationError> {
-        use sha2::Digest;
+    /// Issues a media token bound to `path` (a URL path prefix), valid for [`MEDIA_TOKEN_SECONDS`].
+    pub fn issue_media_token(&self, path: &str) -> Result<SessionToken, SessionValidationError> {
+        self.issue_media_token_at(path, now_unix())
+    }
 
-        let parts: Vec<&str> = token.split('-').collect();
-        if parts.len() < 2 {
+    fn issue_media_token_at(
+        &self,
+        path: &str,
+        now: u64,
+    ) -> Result<SessionToken, SessionValidationError> {
+        if !MEDIA_PATH_PREFIXES
+            .iter()
+            .any(|prefix| path.starts_with(prefix))
+        {
+            return Err(SessionValidationError::WrongScope);
+        }
+        Ok(self.sign(
+            Kind::Media,
+            &Uuid::new_v4().to_string(),
+            now + MEDIA_TOKEN_SECONDS,
+            path,
+        ))
+    }
+
+    fn register_device(&self, name: String, now: u64) -> (DeviceRecord, SessionToken) {
+        let record = DeviceRecord {
+            id: Uuid::new_v4(),
+            name,
+            issued_unix: now,
+            last_seen_unix: None,
+            revoked: false,
+        };
+        let token = self.sign(
+            Kind::Device,
+            &record.id.to_string(),
+            now + self.device_token_seconds,
+            "",
+        );
+        let mut devices = self.devices.lock().unwrap_or_else(|e| e.into_inner());
+        devices.push(record.clone());
+        self.persist(&devices);
+        (record, token)
+    }
+
+    /// Lists every paired device, revoked ones included.
+    pub fn devices(&self) -> Vec<DeviceRecord> {
+        self.devices
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+    }
+
+    /// Revokes a device; its token stops working at once. Returns whether it existed.
+    pub fn revoke_device(&self, id: Uuid) -> bool {
+        let mut devices = self.devices.lock().unwrap_or_else(|e| e.into_inner());
+        let Some(device) = devices.iter_mut().find(|device| device.id == id) else {
+            return false;
+        };
+        device.revoked = true;
+        self.persist(&devices);
+        true
+    }
+
+    /// Starts a pairing window and returns its one-time six-digit code, valid for ten minutes.
+    pub fn begin_pairing(&self) -> String {
+        self.begin_pairing_at(now_unix())
+    }
+
+    fn begin_pairing_at(&self, now: u64) -> String {
+        let code = format!("{:06}", Uuid::new_v4().as_u128() % 1_000_000);
+        *self.pairing.lock().unwrap_or_else(|e| e.into_inner()) = Some(PairingCode {
+            code: code.clone(),
+            expires_unix: now + PAIRING_CODE_SECONDS,
+            attempts: 0,
+        });
+        code
+    }
+
+    /// Exchanges the pairing code, once, for a device token.
+    pub fn pair(
+        &self,
+        code: &str,
+        device_name: &str,
+    ) -> Result<(DeviceRecord, SessionToken), SessionValidationError> {
+        self.pair_at(code, device_name, now_unix())
+    }
+
+    fn pair_at(
+        &self,
+        code: &str,
+        device_name: &str,
+        now: u64,
+    ) -> Result<(DeviceRecord, SessionToken), SessionValidationError> {
+        {
+            let mut slot = self.pairing.lock().unwrap_or_else(|e| e.into_inner());
+            let pairing = slot
+                .as_mut()
+                .ok_or(SessionValidationError::PairingRejected)?;
+            if now >= pairing.expires_unix {
+                *slot = None;
+                return Err(SessionValidationError::PairingRejected);
+            }
+            if !bool::from(pairing.code.as_bytes().ct_eq(code.trim().as_bytes())) {
+                // Six digits are guessable; a few wrong attempts burn the code.
+                pairing.attempts += 1;
+                if pairing.attempts >= PAIRING_MAX_ATTEMPTS {
+                    *slot = None;
+                }
+                return Err(SessionValidationError::PairingRejected);
+            }
+            *slot = None;
+        }
+        let name = device_name.trim();
+        let name = if name.is_empty() { "Browser" } else { name };
+        Ok(self.register_device(name.chars().take(80).collect(), now))
+    }
+
+    fn sign(&self, kind: Kind, id: &str, expires: u64, scope: &str) -> SessionToken {
+        let scope = URL_SAFE_NO_PAD.encode(scope);
+        let payload = format!("{TOKEN_VERSION}.{}.{id}.{expires}.{scope}", kind.letter());
+        let mac = URL_SAFE_NO_PAD.encode(self.mac(&payload).finalize().into_bytes());
+        SessionToken(format!("{payload}.{mac}"))
+    }
+
+    fn mac(&self, payload: &str) -> HmacSha256 {
+        // HMAC accepts keys of any length, so construction cannot fail.
+        let mut mac = <HmacSha256 as KeyInit>::new_from_slice(self.secret.as_bytes())
+            .unwrap_or_else(|_| unreachable!("HMAC accepts any key length"));
+        mac.update(payload.as_bytes());
+        mac
+    }
+
+    /// Checks format, signature (constant time) and expiry.
+    fn verify(&self, token: &str, now: u64) -> Result<Verified, SessionValidationError> {
+        let parts: Vec<&str> = token.split('.').collect();
+        let [version, kind, id, expires, scope, mac] = parts[..] else {
+            return Err(SessionValidationError::InvalidFormat);
+        };
+        if version != TOKEN_VERSION {
             return Err(SessionValidationError::InvalidFormat);
         }
+        let kind = match kind {
+            "d" => Kind::Device,
+            "m" => Kind::Media,
+            _ => return Err(SessionValidationError::InvalidFormat),
+        };
+        let expires: u64 = expires
+            .parse()
+            .map_err(|_| SessionValidationError::InvalidFormat)?;
+        let mac = URL_SAFE_NO_PAD
+            .decode(mac)
+            .map_err(|_| SessionValidationError::InvalidFormat)?;
+        let payload = format!("{version}.{}.{id}.{expires}.{scope}", kind.letter());
+        // `verify_slice` compares in constant time and rejects a wrong length.
+        self.mac(&payload)
+            .verify_slice(&mac)
+            .map_err(|_| SessionValidationError::VerificationFailed)?;
+        if now >= expires {
+            return Err(SessionValidationError::Expired);
+        }
+        let scope = URL_SAFE_NO_PAD
+            .decode(scope)
+            .ok()
+            .and_then(|bytes| String::from_utf8(bytes).ok())
+            .ok_or(SessionValidationError::InvalidFormat)?;
+        Ok(Verified {
+            kind,
+            id: id.to_owned(),
+            scope,
+        })
+    }
 
-        let expected_hash = parts[0];
-        let nonce = parts[1..].join("-");
-
-        let mut hasher = sha2::Sha256::new();
-        hasher.update(self.secret.as_bytes());
-        hasher.update(nonce.as_bytes());
-        let hash = hasher.finalize();
-
-        let hash_hex: String = hash.iter().map(|b| format!("{:02x}", b)).collect();
-        if hash_hex == expected_hash {
-            Ok(())
-        } else {
-            Err(SessionValidationError::VerificationFailed)
+    fn persist(&self, devices: &[DeviceRecord]) {
+        let Some(path) = &self.devices_path else {
+            return;
+        };
+        if let Err(error) = write_private(
+            path,
+            &serde_json::to_vec_pretty(devices).unwrap_or_default(),
+        ) {
+            tracing::warn!(%error, "the paired-device list could not be saved");
         }
     }
 }
 
-/// Routes reachable without a session token: an unauthenticated health probe
-/// and the API documentation surfaces, neither of which touches the
-/// filesystem or application state.
-const PUBLIC_PATHS: &[&str] = &["/api/v1/health"];
+/// Writes `bytes` to `path` readable by the owner only.
+pub(crate) fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
+    use std::io::Write as _;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt as _;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        file.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    }
+    file.write_all(bytes)
+}
+
+/// Routes reachable without a session token: an unauthenticated health probe, the pairing
+/// exchange, and the API documentation surfaces, none of which touches the filesystem.
+const PUBLIC_PATHS: &[&str] = &["/api/v1/health", "/api/v1/auth/pair"];
 const PUBLIC_PATH_PREFIXES: &[&str] = &["/api/v1/docs", "/api/v1/openapi.json"];
 
-/// Middleware that enforces session authentication on every other
-/// `/api/v1` route, including the SSE stream (task 0064).
-///
-/// Browser `EventSource` connections cannot set an `Authorization` header, so
-/// the token is also accepted as a `?token=` query parameter; the header
-/// takes precedence when both are present.
+/// Middleware that enforces session authentication on every other `/api/v1` route.
 pub async fn require_session(
     State(manager): State<Arc<SessionManager>>,
     request: Request<Body>,
@@ -152,17 +521,15 @@ pub async fn require_session(
         .and_then(|h| h.strip_prefix("Bearer "))
         .map(str::to_owned);
     let query_token = query_token(request.uri());
-    let token = header_token.as_deref().or(query_token.as_deref());
 
     manager
-        .validate_token(token)
+        .authorize(header_token.as_deref(), query_token.as_deref(), path)
         .map_err(|_| StatusCode::UNAUTHORIZED)?;
 
     Ok(next.run(request).await)
 }
 
-/// Extracts the `token` query parameter, if present, without pulling in a
-/// full URL-parsing dependency for one field.
+/// Extracts the `token` query parameter, if present.
 fn query_token(uri: &axum::http::Uri) -> Option<String> {
     let query = uri.query()?;
     query.split('&').find_map(|pair| {
@@ -171,9 +538,24 @@ fn query_token(uri: &axum::http::Uri) -> Option<String> {
     })
 }
 
-/// Minimal percent-decoding sufficient for the opaque hex/UUID token format
-/// (spec token grammar has no reserved characters, but `+` and `%XX` are
-/// decoded defensively in case a client encodes it anyway).
+/// The request URI with every `token` query value replaced, safe to write to logs (task 0521).
+pub fn redact_uri(uri: &axum::http::Uri) -> String {
+    let Some(query) = uri.query() else {
+        return uri.path().to_owned();
+    };
+    let query = query
+        .split('&')
+        .map(|pair| match pair.split_once('=') {
+            Some(("token", _)) => "token=REDACTED".to_owned(),
+            _ => pair.to_owned(),
+        })
+        .collect::<Vec<_>>()
+        .join("&");
+    format!("{}?{query}", uri.path())
+}
+
+/// Minimal percent-decoding for the opaque token (base64url and dots need none, but a client
+/// may encode it anyway).
 fn percent_decode(value: &str) -> String {
     let mut bytes = Vec::with_capacity(value.len());
     let mut chars = value.bytes();
@@ -191,7 +573,6 @@ fn percent_decode(value: &str) -> String {
                 }
                 bytes.push(byte);
             }
-            b'+' => bytes.push(b' '),
             other => bytes.push(other),
         }
     }
@@ -202,67 +583,195 @@ fn percent_decode(value: &str) -> String {
 mod tests {
     use super::*;
 
+    fn manager() -> SessionManager {
+        SessionManager::new(SessionSecret::random(), false)
+    }
+
     #[test]
     fn dev_mode_disables_auth() {
-        let secret = SessionSecret::random();
-        let manager = SessionManager::new(secret, true);
-
+        let manager = SessionManager::new(SessionSecret::random(), true);
         assert!(manager.validate_token(None).is_ok());
         assert!(manager.validate_token(Some("invalid")).is_ok());
     }
 
     #[test]
     fn missing_token_is_rejected() {
-        let secret = SessionSecret::random();
-        let manager = SessionManager::new(secret, false);
-
-        assert!(matches!(
-            manager.validate_token(None),
+        assert_eq!(
+            manager().validate_token(None),
             Err(SessionValidationError::MissingToken)
-        ));
+        );
     }
 
     #[test]
-    fn issued_token_can_be_verified() {
-        let secret = SessionSecret::random();
-        let manager = SessionManager::new(secret, false);
+    fn issued_token_can_be_verified_and_is_not_static() {
+        let manager = manager();
+        let (one, two) = (manager.issue_token(), manager.issue_token());
+        assert_ne!(one, two);
+        assert!(manager.validate_token(Some(one.as_str())).is_ok());
+        assert!(manager.validate_token(Some(two.as_str())).is_ok());
+    }
 
+    #[test]
+    fn forged_truncated_and_foreign_tokens_are_rejected() {
+        let manager = manager();
         let token = manager.issue_token();
+        let text = token.as_str();
+        let mut forged = text.to_owned();
+        forged.pop();
+        forged.push(if text.ends_with('A') { 'B' } else { 'A' });
+        for bad in [
+            "invalid-token",
+            "",
+            &forged,
+            &text[..text.len() - 6],
+            "v2.d..0..",
+        ] {
+            assert!(manager.validate_token(Some(bad)).is_err(), "{bad}");
+        }
+        let other = SessionManager::new(SessionSecret::random(), false);
+        assert!(other.validate_token(Some(text)).is_err());
+    }
+
+    #[test]
+    fn a_retired_v1_token_is_rejected() {
+        let v1 = format!("{}-{}", "a".repeat(64), Uuid::new_v4());
+        assert_eq!(
+            manager().validate_token(Some(&v1)),
+            Err(SessionValidationError::InvalidFormat)
+        );
+    }
+
+    #[test]
+    fn an_expired_token_is_rejected() {
+        let manager = manager();
+        let token = manager.issue_token();
+        let later = now_unix() + DEFAULT_DEVICE_TOKEN_DAYS * DAY_SECONDS + 1;
+        assert_eq!(
+            manager.validate_token_at(Some(token.as_str()), later),
+            Err(SessionValidationError::Expired)
+        );
+    }
+
+    #[test]
+    fn a_revoked_device_token_is_rejected() {
+        let manager = manager();
+        let (record, token) = manager.register_device("laptop".into(), now_unix());
         assert!(manager.validate_token(Some(token.as_str())).is_ok());
+        assert!(manager.revoke_device(record.id));
+        assert_eq!(
+            manager.validate_token(Some(token.as_str())),
+            Err(SessionValidationError::Revoked)
+        );
     }
 
     #[test]
-    fn invalid_token_is_rejected() {
+    fn query_tokens_are_scoped() {
+        let manager = manager();
+        let device = manager.issue_token();
+        let media = manager.issue_media_token("/api/v1/media").unwrap();
+        let now = now_unix();
+        let query = |token: &SessionToken, path: &str| {
+            manager.authorize_at(None, Some(token.as_str()), path, now)
+        };
+        // A device token as `?token=` works on the event stream only.
+        assert!(query(&device, "/api/v1/events").is_ok());
+        assert_eq!(
+            query(&device, "/api/v1/settings"),
+            Err(SessionValidationError::WrongScope)
+        );
+        assert_eq!(
+            query(&device, "/api/v1/media"),
+            Err(SessionValidationError::WrongScope)
+        );
+        // A media token works inside its scope only, and never as a header.
+        assert!(query(&media, "/api/v1/media").is_ok());
+        assert_eq!(
+            query(&media, "/api/v1/map/tiles/1/2/3"),
+            Err(SessionValidationError::WrongScope)
+        );
+        assert_eq!(
+            query(&media, "/api/v1/settings"),
+            Err(SessionValidationError::WrongScope)
+        );
+        assert_eq!(
+            manager.authorize_at(Some(media.as_str()), None, "/api/v1/media", now),
+            Err(SessionValidationError::WrongScope)
+        );
+    }
+
+    #[test]
+    fn media_tokens_expire_after_ten_minutes_and_refuse_other_paths() {
+        let manager = manager();
+        let media = manager.issue_media_token("/api/v1/media").unwrap();
+        let after = now_unix() + MEDIA_TOKEN_SECONDS + 1;
+        assert_eq!(
+            manager.authorize_at(None, Some(media.as_str()), "/api/v1/media", after),
+            Err(SessionValidationError::Expired)
+        );
+        assert!(manager.issue_media_token("/api/v1/settings").is_err());
+    }
+
+    #[test]
+    fn a_pairing_code_works_once() {
+        let manager = manager();
+        let code = manager.begin_pairing();
+        let (record, token) = manager.pair(&code, "Erik's laptop").unwrap();
+        assert_eq!(record.name, "Erik's laptop");
+        assert!(manager.validate_token(Some(token.as_str())).is_ok());
+        assert_eq!(
+            manager.pair(&code, "again").map(|_| ()),
+            Err(SessionValidationError::PairingRejected)
+        );
+        assert_eq!(manager.devices().len(), 1);
+    }
+
+    #[test]
+    fn a_pairing_code_expires_and_locks_after_wrong_guesses() {
+        let manager = manager();
+        let now = now_unix();
+        let code = manager.begin_pairing_at(now);
+        assert!(
+            manager
+                .pair_at(&code, "late", now + PAIRING_CODE_SECONDS)
+                .is_err()
+        );
+        let code = manager.begin_pairing_at(now);
+        let wrong = if code == "000000" { "000001" } else { "000000" };
+        for _ in 0..PAIRING_MAX_ATTEMPTS {
+            assert!(manager.pair_at(wrong, "guess", now).is_err());
+        }
+        assert!(manager.pair_at(&code, "right but locked", now).is_err());
+    }
+
+    #[test]
+    fn devices_survive_a_restart_in_an_owner_only_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("devices.json");
         let secret = SessionSecret::random();
-        let manager = SessionManager::new(secret, false);
-
-        assert!(manager.validate_token(Some("invalid-token")).is_err());
+        let first = SessionManager::new(secret.clone(), false).with_device_store(path.clone());
+        let (record, token) = first.register_device("phone".into(), now_unix());
+        first.revoke_device(record.id);
+        let second = SessionManager::new(secret, false).with_device_store(path.clone());
+        assert_eq!(second.devices(), first.devices());
+        assert_eq!(
+            second.validate_token(Some(token.as_str())),
+            Err(SessionValidationError::Revoked)
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+            assert_eq!(mode & 0o077, 0, "mode {mode:o}");
+        }
     }
 
     #[test]
-    fn token_from_different_secret_is_rejected() {
-        let secret1 = SessionSecret::random();
-        let secret2 = SessionSecret::random();
-
-        let manager1 = SessionManager::new(secret1, false);
-        let token = manager1.issue_token();
-
-        let manager2 = SessionManager::new(secret2, false);
-        assert!(manager2.validate_token(Some(token.as_str())).is_err());
-    }
-
-    #[test]
-    fn token_issued_by_manager_is_not_static() {
-        let secret = SessionSecret::random();
-        let manager = SessionManager::new(secret, false);
-
-        let token1 = manager.issue_token();
-        let token2 = manager.issue_token();
-
-        // Tokens should be different (different nonces).
-        assert_ne!(token1, token2);
-        // But both should be valid.
-        assert!(manager.validate_token(Some(token1.as_str())).is_ok());
-        assert!(manager.validate_token(Some(token2.as_str())).is_ok());
+    fn redaction_replaces_only_the_token() {
+        let uri: axum::http::Uri = "/api/v1/media?location=%7B%7D&token=v2.m.x&a=b"
+            .parse()
+            .unwrap();
+        let redacted = redact_uri(&uri);
+        assert_eq!(redacted, "/api/v1/media?location=%7B%7D&token=REDACTED&a=b");
+        assert!(!redacted.contains("v2.m.x"));
     }
 }

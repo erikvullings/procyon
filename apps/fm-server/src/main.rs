@@ -57,6 +57,23 @@ struct Cli {
     /// `--tls-key` to also be set (task 0064).
     #[arg(long = "tls-cert", env = "FM_SERVER_TLS_CERT")]
     tls_cert: Option<PathBuf>,
+    /// Where saved credentials are kept: `auto` (OS store, or an encrypted file when
+    /// `FM_CREDENTIALS_KEY_FILE`/`FM_CREDENTIALS_PASSPHRASE` is set) or `memory` (task 0522).
+    #[arg(
+        long,
+        env = "FM_SERVER_CREDENTIALS",
+        value_enum,
+        default_value = "auto"
+    )]
+    credentials: CredentialsArg,
+    /// Host name the server is reachable under, besides loopback (repeatable). Other `Host`
+    /// headers are refused with 421 (task 0521).
+    #[arg(
+        long = "public-host",
+        env = "FM_SERVER_PUBLIC_HOSTS",
+        value_delimiter = ','
+    )]
+    public_host: Vec<String>,
     /// PEM private key path for direct TLS termination. Requires
     /// `--tls-cert` to also be set (task 0064).
     #[arg(long = "tls-key", env = "FM_SERVER_TLS_KEY")]
@@ -73,6 +90,13 @@ struct Cli {
         env = "FM_SERVER_SEMANTIC_DESKTOP_PROFILE"
     )]
     semantic_desktop_profile: Option<PathBuf>,
+}
+
+/// `--credentials` values.
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+enum CredentialsArg {
+    Auto,
+    Memory,
 }
 
 /// Subcommands that run instead of serving requests.
@@ -129,6 +153,16 @@ fn resolve_config(cli: &Cli, file: Option<&ServerFileConfig>) -> (ServerConfig, 
         .or_else(|| file.and_then(|f| f.max_mutations_per_second))
         .unwrap_or(defaults.max_mutations_per_second);
 
+    let public_hosts = if !cli.public_host.is_empty() {
+        cli.public_host.clone()
+    } else {
+        file.and_then(|f| f.public_hosts.clone())
+            .unwrap_or(defaults.public_hosts.clone())
+    };
+    let device_token_days = file
+        .and_then(|f| f.device_token_days)
+        .unwrap_or(defaults.device_token_days);
+
     let is_loopback = matches!(
         bind_address,
         IpAddr::V4(addr) if addr.octets()[0] == 127,
@@ -172,6 +206,12 @@ fn resolve_config(cli: &Cli, file: Option<&ServerFileConfig>) -> (ServerConfig, 
         bind_address,
         port,
         cors_allowed_origins,
+        public_hosts,
+        device_token_days,
+        credential_storage: match cli.credentials {
+            CredentialsArg::Auto => fm_server::credentials::CredentialStorage::Auto,
+            CredentialsArg::Memory => fm_server::credentials::CredentialStorage::Memory,
+        },
         max_body_bytes,
         max_mutations_per_second,
         roots,
@@ -223,9 +263,21 @@ async fn main() {
             panic!("failed to load server config file: {err}");
         })
     });
-    let (config, tls) = resolve_config(&cli, file_config.as_ref());
+    let (mut config, tls) = resolve_config(&cli, file_config.as_ref());
+    // The secret and the device list live beside the settings, owner-only, so paired browsers
+    // keep working across restarts (task 0521).
+    config.session_secret = fm_server::config::SessionSecret::load_or_create(
+        &config.settings_directory.join("server-session.key"),
+    );
+    config.device_store_path = Some(config.settings_directory.join("paired-devices.json"));
     let service = fm_server::build_service(&config);
-    let router = fm_server::build_router_with_service(&config, std::sync::Arc::clone(&service));
+    let sessions = std::sync::Arc::new(fm_server::auth::session_manager_for(&config));
+    let router = fm_server::build_router_with_auth(
+        &config,
+        std::sync::Arc::clone(&service),
+        fm_server::DevelopmentSession::new(),
+        std::sync::Arc::clone(&sessions),
+    );
 
     let is_loopback = matches!(
         config.bind_address,
@@ -242,11 +294,10 @@ async fn main() {
     if config.dev_mode_auth_disabled {
         tracing::warn!("DEVELOPMENT MODE: authentication disabled; do not use in production");
     } else {
-        let manager = fm_server::auth::SessionManager::new(config.session_secret.clone(), false);
-        let token = manager.issue_token();
+        let code = sessions.begin_pairing();
         println!(
-            "fm-server access token (pass as `Authorization: Bearer <token>` or `?token=` on the SSE URL):\n{}",
-            token.as_str()
+            "fm-server pairing code (valid 10 minutes, works once): {code}\n\
+             Enter it in the browser, or POST it to /api/v1/auth/pair with a device name."
         );
     }
 

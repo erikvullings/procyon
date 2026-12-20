@@ -1051,10 +1051,10 @@ export const fr = {
   sessionGate: {
     heading: 'Se connecter à fm-server',
     message:
-      "Ce serveur nécessite un jeton de session. Collez le jeton que fm-server a affiché dans sa console au démarrage — il n'est stocké nulle part ailleurs que dans cet onglet du navigateur.",
+      "Ce serveur nécessite un appairage. Saisissez le code à usage unique que fm-server a affiché dans sa console au démarrage — ce navigateur conserve ensuite son propre jeton d'appareil pour la session de cet onglet.",
     rejectedError:
-      'Le serveur a rejeté ce jeton. Il a peut-être redémarré ; collez le jeton actuel.',
-    accessToken: "Jeton d'accès",
+      "Le serveur a rejeté ce code. Il ne fonctionne qu'une fois pendant dix minutes ; redémarrez fm-server pour en obtenir un nouveau, ou appairez à nouveau.",
+    accessToken: "Code d'appairage",
     continue: 'Continuer',
   },
   keybindingsHelp: {

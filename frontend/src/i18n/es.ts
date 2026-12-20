@@ -1048,10 +1048,10 @@ export const es = {
   sessionGate: {
     heading: 'Iniciar sesión en fm-server',
     message:
-      'Este servidor requiere un token de sesión. Pegue el token que fm-server mostró en su consola al iniciar — no se almacena en ningún otro lugar que en esta pestaña del navegador.',
+      'Este servidor requiere emparejamiento. Introduzca el código de un solo uso que fm-server mostró en su consola al iniciar — este navegador conserva después su propio token de dispositivo para la sesión de esta pestaña.',
     rejectedError:
-      'El servidor rechazó ese token. Es posible que se haya reiniciado; pegue el token actual.',
-    accessToken: 'Token de acceso',
+      'El servidor rechazó ese código. Funciona una vez durante diez minutos; reinicie fm-server para obtener uno nuevo, o empareje de nuevo.',
+    accessToken: 'Código de emparejamiento',
     continue: 'Continuar',
   },
   keybindingsHelp: {

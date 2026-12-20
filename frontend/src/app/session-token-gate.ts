@@ -6,6 +6,7 @@ import {
   setSessionHeaderProvider,
   setUnauthorizedHandler,
 } from '../api/fetch-mutator';
+import { pairWithCode } from '../api/pairing';
 import { getSessionToken, setSessionToken } from '../api/session-token';
 import { t } from '../i18n';
 import './session-token-gate.css';
@@ -16,6 +17,12 @@ export interface SessionTokenGateAttrs {
   readonly children: () => m.Children;
   /** Flushes work deferred until the HTTP session is authenticated or confirmed auth-free. */
   readonly onReady?: () => void;
+}
+
+/** A short name for this browser, shown in the server's device list. */
+function deviceName(): string {
+  const platform = (globalThis.navigator as Navigator | undefined)?.platform;
+  return platform === undefined || platform.length === 0 ? 'Browser' : `Browser (${platform})`;
 }
 
 /** A cheap, side-effect-free endpoint that requires a session token whenever
@@ -39,7 +46,7 @@ type GateStatus = 'checking' | 'prompting' | 'ready';
  * via `setSessionHeaderProvider`, SSE via `HttpFileManagerClient`'s
  * `tokenProvider`). A `401` response anywhere later clears the token and
  * returns here, since it means the token was never valid or the server
- * restarted with a new one (tokens don't survive a restart, spec §22).
+ * restarted with a new one (a revoked device or an expired token needs pairing again).
  */
 export const SessionTokenGate: FactoryComponent<SessionTokenGateAttrs> = ({ attrs }) => {
   const state = {
@@ -73,15 +80,22 @@ export const SessionTokenGate: FactoryComponent<SessionTokenGateAttrs> = ({ attr
       .finally(m.redraw);
   }
 
+  /** Exchanges the one-time pairing code `fm-server` printed for a device token (task 0521). */
   function submit(event: Event): void {
     event.preventDefault();
     const trimmed = state.draft.trim();
     if (trimmed.length === 0) return;
-    setSessionToken(trimmed);
-    state.draft = '';
-    state.error = undefined;
-    state.status = 'ready';
-    attrs.onReady?.();
+    pairWithCode(trimmed, deviceName())
+      .then(() => {
+        state.draft = '';
+        state.error = undefined;
+        state.status = 'ready';
+        attrs.onReady?.();
+      })
+      .catch(() => {
+        state.error = t('sessionGate', 'rejectedError');
+      })
+      .finally(m.redraw);
   }
 
   return {

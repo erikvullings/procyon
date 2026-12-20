@@ -7,12 +7,13 @@ pub mod accessible_roots;
 pub mod audit;
 pub mod auth;
 pub mod config;
-mod credentials;
+pub mod credentials;
 mod error;
 pub mod openapi_export;
 mod platform;
 mod rate_limit;
 mod routes;
+mod security;
 mod state;
 
 use std::sync::Arc;
@@ -150,6 +151,10 @@ fn api_router() -> OpenApiRouter<AppState> {
             routes::diagnostics::record_frontend_diagnostic
         ))
         .routes(utoipa_axum::routes!(routes::events::get_events))
+        .routes(utoipa_axum::routes!(routes::auth::pair_device))
+        .routes(utoipa_axum::routes!(routes::auth::issue_media_token))
+        .routes(utoipa_axum::routes!(routes::auth::list_devices))
+        .routes(utoipa_axum::routes!(routes::auth::revoke_device))
         .routes(utoipa_axum::routes!(
             routes::runtime::get_runtime_capabilities
         ))
@@ -664,7 +669,10 @@ pub fn build_service(config: &ServerConfig) -> Arc<FileManagerService> {
         )
         .events(EventBus::default())
         .platform(platform::build_platform_adapter())
-        .credential_store(credentials::build_credential_store())
+        .credential_store(credentials::build_credential_store(
+            config.credential_storage,
+            &config.settings_directory,
+        ))
         .search_accelerator(platform::build_search_accelerator()),
     );
     let service = match config.semantic_desktop_attachment() {
@@ -745,6 +753,22 @@ pub fn build_router_with_service_and_session(
     service: Arc<FileManagerService>,
     session: DevelopmentSession,
 ) -> Router {
+    build_router_with_auth(
+        config,
+        service,
+        session,
+        Arc::new(auth::session_manager_for(config)),
+    )
+}
+
+/// Builds a router around a session manager the caller keeps, so the host can print the pairing
+/// code of the very manager that serves the requests (task 0521).
+pub fn build_router_with_auth(
+    config: &ServerConfig,
+    service: Arc<FileManagerService>,
+    session: DevelopmentSession,
+    session_manager: Arc<auth::SessionManager>,
+) -> Router {
     let roots = config.roots.clone();
     service.set_watched_folder_access(move |location| {
         accessible_roots::validate_location(location, &roots).is_ok()
@@ -756,10 +780,7 @@ pub fn build_router_with_service_and_session(
         session_end: session.cancellation,
         error_buffer: fm_application::diagnostics::DiagnosticErrorBuffer::default(),
         connection_state: state::ConnectionState::new(),
-        session_manager: Arc::new(auth::SessionManager::new(
-            config.session_secret.clone(),
-            config.dev_mode_auth_disabled,
-        )),
+        session_manager,
         accessible_roots: Arc::from(config.roots.clone()),
         mutation_limiter: rate_limit::build_limiter(config.max_mutations_per_second),
         semantic_access: Arc::new(semantic_access_context(config)),
@@ -793,6 +814,11 @@ pub fn build_router_with_service_and_session(
         .layer(RequestBodyLimitLayer::new(config.max_body_bytes))
         .layer(request_id_and_trace)
         .layer(cors_layer(config))
+        .layer(axum::middleware::from_fn(security::response_headers))
+        .layer(axum::middleware::from_fn_with_state(
+            security::AllowedHosts::new(config),
+            security::require_allowed_host,
+        ))
 }
 
 /// Builds a `tracing` span for each request, carrying the correlation id set
@@ -810,7 +836,7 @@ fn trace_span(request: &axum::http::Request<axum::body::Body>) -> tracing::Span 
     tracing::info_span!(
         "http_request",
         method = %request.method(),
-        uri = %request.uri(),
+        uri = %auth::redact_uri(request.uri()),
         request_id,
         operation_id = tracing::field::Empty,
         workspace_id = tracing::field::Empty,

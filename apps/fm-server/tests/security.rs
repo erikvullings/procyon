@@ -546,4 +546,180 @@ mod http_security_tests {
             .expect("request must succeed at the transport level");
         assert_eq!(second.status(), reqwest::StatusCode::TOO_MANY_REQUESTS);
     }
+
+    #[tokio::test]
+    async fn a_query_token_is_refused_outside_the_event_stream_and_media() {
+        let config = ServerConfig::default();
+        let token = token_for(&config);
+        let server = spawn(config).await;
+
+        let response = reqwest::get(format!(
+            "{}/api/v1/workspaces?token={token}",
+            server.base_url
+        ))
+        .await
+        .expect("request must succeed");
+        assert_eq!(response.status(), reqwest::StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn a_media_token_is_minted_for_media_paths_and_works_only_there() {
+        let config = ServerConfig::default();
+        let token = token_for(&config);
+        let server = spawn(config).await;
+        let client = reqwest::Client::new();
+
+        let minted = client
+            .post(format!("{}/api/v1/auth/media-token", server.base_url))
+            .bearer_auth(&token)
+            .json(&json!({ "path": "/api/v1/media" }))
+            .send()
+            .await
+            .expect("request must succeed");
+        assert_eq!(minted.status(), reqwest::StatusCode::OK);
+        let media: serde_json::Value = minted.json().await.expect("json body");
+        let media_token = media["token"].as_str().expect("token").to_owned();
+        assert_eq!(media["expiresInSeconds"], 600);
+
+        let on_media = reqwest::get(format!(
+            "{}/api/v1/media?token={media_token}",
+            server.base_url
+        ))
+        .await
+        .expect("request must succeed");
+        assert_ne!(on_media.status(), reqwest::StatusCode::UNAUTHORIZED);
+        let elsewhere = reqwest::get(format!(
+            "{}/api/v1/workspaces?token={media_token}",
+            server.base_url
+        ))
+        .await
+        .expect("request must succeed");
+        assert_eq!(elsewhere.status(), reqwest::StatusCode::UNAUTHORIZED);
+
+        let refused = client
+            .post(format!("{}/api/v1/auth/media-token", server.base_url))
+            .bearer_auth(&token)
+            .json(&json!({ "path": "/api/v1/settings" }))
+            .send()
+            .await
+            .expect("request must succeed");
+        assert_eq!(refused.status(), reqwest::StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn a_rebinding_host_header_gets_421() {
+        let server = spawn(ServerConfig::default()).await;
+        let client = reqwest::Client::new();
+
+        let rebound = client
+            .get(format!("{}/api/v1/health", server.base_url))
+            .header("Host", "attacker.example:8787")
+            .send()
+            .await
+            .expect("request must succeed at the transport level");
+        assert_eq!(rebound.status(), reqwest::StatusCode::MISDIRECTED_REQUEST);
+
+        let local = client
+            .get(format!("{}/api/v1/health", server.base_url))
+            .header("Host", "localhost:8787")
+            .send()
+            .await
+            .expect("request must succeed");
+        assert_eq!(local.status(), reqwest::StatusCode::OK);
+    }
+
+    #[tokio::test]
+    async fn responses_carry_security_headers() {
+        let config = ServerConfig::default();
+        let token = token_for(&config);
+        let server = spawn(config).await;
+
+        let response = reqwest::Client::new()
+            .get(format!("{}/api/v1/workspaces", server.base_url))
+            .bearer_auth(&token)
+            .send()
+            .await
+            .expect("request must succeed");
+        assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+        assert_eq!(response.headers()["cache-control"], "no-store");
+    }
+}
+
+#[cfg(test)]
+mod log_redaction_tests {
+    use std::io::Write;
+    use std::sync::{Arc, Mutex};
+
+    use axum::body::Body;
+    use axum::http::Request;
+    use fm_server::config::ServerConfig;
+    use tower::ServiceExt;
+
+    #[derive(Clone, Default)]
+    struct Captured(Arc<Mutex<Vec<u8>>>);
+
+    impl Write for Captured {
+        fn write(&mut self, buffer: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(buffer);
+            Ok(buffer.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Captured {
+        type Writer = Self;
+        fn make_writer(&'a self) -> Self::Writer {
+            self.clone()
+        }
+    }
+
+    /// The tracing span carries the request URI, which must never include the token.
+    #[test]
+    fn captured_logs_never_contain_a_query_token() {
+        let captured = Captured::default();
+        let subscriber = tracing_subscriber::fmt()
+            .with_max_level(tracing::Level::TRACE)
+            .with_writer(captured.clone())
+            .finish();
+        let directory = tempfile::tempdir().expect("temp directory");
+        let config = ServerConfig {
+            workspace_directory: directory.path().to_path_buf(),
+            settings_directory: directory.path().join("config"),
+            ..ServerConfig::default()
+        };
+        let secret_token = "v2.d.SECRET-TOKEN-VALUE.0..AAAA";
+        tracing::subscriber::with_default(subscriber, || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .expect("runtime");
+            runtime.block_on(async {
+                let service = std::sync::Arc::new(fm_application::FileManagerService::new(
+                    fm_transport_dto::RuntimeKindDto::BrowserServer,
+                    config.workspace_directory.clone(),
+                    config.settings_directory.clone(),
+                ));
+                let router = fm_server::build_router_with_service(&config, service);
+                let response = router
+                    .oneshot(
+                        Request::builder()
+                            .uri(format!("/api/v1/events?token={secret_token}"))
+                            .header("host", "localhost")
+                            .body(Body::empty())
+                            .expect("request"),
+                    )
+                    .await
+                    .expect("response");
+                assert_eq!(response.status(), axum::http::StatusCode::UNAUTHORIZED);
+            });
+        });
+        let logs = String::from_utf8(captured.0.lock().unwrap().clone()).expect("utf-8 logs");
+        assert!(
+            logs.contains("token=REDACTED"),
+            "uri was not logged: {logs}"
+        );
+        assert!(!logs.contains("SECRET-TOKEN-VALUE"), "token leaked: {logs}");
+    }
 }

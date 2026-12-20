@@ -80,26 +80,54 @@ describe('SessionTokenGate', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('stores the entered token and reveals the gated content on submit', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(jsonResponse(401, { code: 'unauthorized', message: 'nope' })),
-    );
+  it('exchanges the entered pairing code for a device token and reveals the gated content', async () => {
+    const fetchSpy = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse(401, { code: 'unauthorized', message: 'nope' }))
+      .mockResolvedValueOnce(
+        jsonResponse(200, {
+          token: 'v2.d.device-token',
+          device: { id: 'x', name: 'Browser', issuedUnix: 1, revoked: false },
+        }),
+      );
+    vi.stubGlobal('fetch', fetchSpy);
     mountGate();
     await vi.waitFor(() => expect(root.textContent).toContain('Sign in to fm-server'));
 
     const input = root.querySelector('input') as HTMLInputElement;
-    input.value = 'pasted-token';
+    input.value = '123456';
     input.dispatchEvent(new InputEvent('input', { bubbles: true }));
     m.redraw.sync();
 
     root
       .querySelector('form')
       ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    m.redraw.sync();
+    await vi.waitFor(() => expect(root.textContent).toContain('gated content'));
 
-    expect(getSessionToken()).toBe('pasted-token');
-    expect(root.textContent).toContain('gated content');
+    expect(getSessionToken()).toBe('v2.d.device-token');
+    const [url, init] = fetchSpy.mock.calls[1] as [string, RequestInit];
+    expect(url).toContain('/api/v1/auth/pair');
+    expect(JSON.parse(String(init.body))).toMatchObject({ code: '123456' });
+  });
+
+  it('shows an error and keeps the prompt when the pairing code is refused', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(jsonResponse(401, { code: 'unauthorized', message: 'nope' })),
+    );
+    mountGate();
+    await vi.waitFor(() => expect(root.textContent).toContain('Sign in to fm-server'));
+    const input = root.querySelector('input') as HTMLInputElement;
+    input.value = '000000';
+    input.dispatchEvent(new InputEvent('input', { bubbles: true }));
+    m.redraw.sync();
+    root
+      .querySelector('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await vi.waitFor(() => expect(root.textContent).toContain('rejected that code'));
+
+    expect(getSessionToken()).toBeUndefined();
+    expect(root.textContent).not.toContain('gated content');
   });
 
   it('does not submit an empty or whitespace-only token', async () => {
@@ -133,6 +161,6 @@ describe('SessionTokenGate', () => {
 
     expect(getSessionToken()).toBeUndefined();
     expect(root.textContent).toContain('Sign in to fm-server');
-    expect(root.textContent).toContain('rejected that token');
+    expect(root.textContent).toContain('rejected that code');
   });
 });

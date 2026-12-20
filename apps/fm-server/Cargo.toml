@@ -18,12 +18,15 @@ fm-events.workspace = true
 fm-platform.workspace = true
 fm-search-acceleration.workspace = true
 fm-transport-dto.workspace = true
+base64.workspace = true
 futures.workspace = true
+hmac.workspace = true
 dirs.workspace = true
 rand.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+subtle.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["signal"] }
 tokio-util = { workspace = true, features = ["io"] }
@@ -39,6 +42,7 @@ utoipa.workspace = true
 utoipa-axum.workspace = true
 utoipa-swagger-ui.workspace = true
 uuid.workspace = true
+zeroize.workspace = true
 
 [target.'cfg(target_os = "macos")'.dependencies]
 fm-credentials-macos.workspace = true

@@ -6,6 +6,21 @@ use crate::error::CredentialError;
 use crate::ids::CredentialRef;
 use crate::secret::SecretMaterial;
 
+/// Where a credential store keeps secrets, for the connections UI (task 0522).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CredentialStorageKind {
+    /// The macOS Keychain.
+    Keychain,
+    /// The Windows Credential Manager.
+    CredentialManager,
+    /// A Linux Secret Service (GNOME Keyring, KWallet, KeePassXC).
+    SecretService,
+    /// An encrypted file in the application data folder.
+    EncryptedFile,
+    /// Process memory only; gone when the application stops.
+    Session,
+}
+
 /// A request to store new secret material.
 #[derive(Debug, Clone)]
 pub struct StoreCredentialRequest {
@@ -57,6 +72,12 @@ pub trait CredentialStore: Send + Sync {
         &self,
         reference: &CredentialRef,
     ) -> Result<ResolvedCredential, CredentialError>;
+
+    /// Where this store keeps secrets. Defaults to [`CredentialStorageKind::Session`], so a store
+    /// that forgets to say so is never presented as protected.
+    fn storage_kind(&self) -> CredentialStorageKind {
+        CredentialStorageKind::Session
+    }
 
     /// Deletes stored secret material. A reference that no longer exists
     /// (including one already deleted) is reported as

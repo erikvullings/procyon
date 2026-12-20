@@ -77,7 +77,9 @@ fm-vfs-webdav = {path = "crates/fm-vfs-webdav"}
 async-trait = "0.1.91"
 axum = "0.8.9"
 axum-server = {version = "0.9", features = ["tls-rustls"]}
+argon2 = "0.6"
 base64 = "0.23.1"
+hmac = "0.13"
 bitflags = "2.13.1"
 block2 = "0.6.2"
 blake3 = "1.8.6"
@@ -87,6 +89,7 @@ bzip2 = "0.6"
 calamine = {version = "0.38.0", features = ["chrono", "picture"]}
 caseless = "0.2.2"
 chrono = {version = "0.4.45", features = ["serde"]}
+chacha20poly1305 = "0.11"
 clap = {version = "4.6.4", features = ["derive", "env"]}
 crc32fast = "1.5.0"
 criterion = {version = "0.8.2", features = ["html_reports"]}
@@ -150,6 +153,7 @@ quick-xml = "0.42.0"
 proj4rs = "0.3.0"
 crs-definitions = "0.6.0"
 csv = "1.4.0"
+oo7 = { version = "0.7", default-features = false, features = ["tokio", "native_crypto"] }
 rand = "0.10"
 rars = "0.12.4"
 rayon = "1.11.0"
@@ -181,6 +185,7 @@ sevenz-rust2 = {version = "0.25.0", default-features = false, features = [
   "util",
 ]}
 sha2 = "0.11.0"
+subtle = "2.6"
 suppaftp = {version = "12.2.1", default-features = false, features = ["tokio-rustls-ring"]}
 tar = "0.4"
 tauri = "2"

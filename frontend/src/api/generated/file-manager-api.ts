@@ -65,6 +65,7 @@ import type {
   DeleteSemanticVocabularyRequestDto,
   DeleteWorkspaceParams,
   DetectedLlmServerDto,
+  DeviceRecord,
   DiagnosticErrorDto,
   DiagnosticsDto,
   DiffFilesRequestDto,
@@ -181,6 +182,8 @@ import type {
   LoadEditableFileResponseDto,
   McpSecretDto,
   McpServerStatusDto,
+  MediaTokenRequest,
+  MediaTokenResponse,
   MergeFaceClustersRequestDto,
   MoveSemanticDataRequestDto,
   MusicDuplicatePageDto,
@@ -204,6 +207,8 @@ import type {
   OperationPageDto,
   OrganizerRequest,
   OrganizerResponse,
+  PairRequest,
+  PairResponse,
   ParseGeoTextRequestDto,
   ParseKnowledgeQueryRequestDto,
   PhotoBriefsRequestDto,
@@ -1176,6 +1181,171 @@ export const previewAttributeChange = async (previewAttributeChangeRequestDto: P
     method: 'POST',
     headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
     body: JSON.stringify(previewAttributeChangeRequestDto)
+  }
+);}
+
+
+
+export type listPairedDevicesResponse200 = {
+  data: DeviceRecord[]
+  status: 200
+}
+
+export type listPairedDevicesResponseSuccess = (listPairedDevicesResponse200) & {
+  headers: Headers;
+};
+;
+
+export type listPairedDevicesResponse = (listPairedDevicesResponseSuccess)
+
+export const getListPairedDevicesUrl = () => {
+
+
+
+
+  return `/api/v1/auth/devices`
+}
+
+/**
+ * @summary Lists the paired devices, revoked ones included.
+ */
+export const listPairedDevices = async ( options?: Parameters<typeof fetchMutator>[1]): Promise<listPairedDevicesResponse> => {
+
+  return fetchMutator<listPairedDevicesResponse>(getListPairedDevicesUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+export type revokePairedDeviceResponse204 = {
+  data: void
+  status: 204
+}
+
+export type revokePairedDeviceResponse404 = {
+  data: void
+  status: 404
+}
+
+export type revokePairedDeviceResponseSuccess = (revokePairedDeviceResponse204) & {
+  headers: Headers;
+};
+export type revokePairedDeviceResponseError = (revokePairedDeviceResponse404) & {
+  headers: Headers;
+};
+
+export type revokePairedDeviceResponse = (revokePairedDeviceResponseSuccess | revokePairedDeviceResponseError)
+
+export const getRevokePairedDeviceUrl = (id: string,) => {
+
+
+
+
+  return `/api/v1/auth/devices/${id}`
+}
+
+/**
+ * @summary Revokes a paired device; its token stops working at once.
+ */
+export const revokePairedDevice = async (id: string, options?: Parameters<typeof fetchMutator>[1]): Promise<revokePairedDeviceResponse> => {
+
+  return fetchMutator<revokePairedDeviceResponse>(getRevokePairedDeviceUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+export type issueMediaTokenResponse200 = {
+  data: MediaTokenResponse
+  status: 200
+}
+
+export type issueMediaTokenResponse400 = {
+  data: void
+  status: 400
+}
+
+export type issueMediaTokenResponseSuccess = (issueMediaTokenResponse200) & {
+  headers: Headers;
+};
+export type issueMediaTokenResponseError = (issueMediaTokenResponse400) & {
+  headers: Headers;
+};
+
+export type issueMediaTokenResponse = (issueMediaTokenResponseSuccess | issueMediaTokenResponseError)
+
+export const getIssueMediaTokenUrl = () => {
+
+
+
+
+  return `/api/v1/auth/media-token`
+}
+
+/**
+ * @summary Mints a short-lived token for media URLs under a path.
+ */
+export const issueMediaToken = async (mediaTokenRequest: MediaTokenRequest, options?: Parameters<typeof fetchMutator>[1]): Promise<issueMediaTokenResponse> => {
+
+  return fetchMutator<issueMediaTokenResponse>(getIssueMediaTokenUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(mediaTokenRequest)
+  }
+);}
+
+
+
+export type pairDeviceResponse200 = {
+  data: PairResponse
+  status: 200
+}
+
+export type pairDeviceResponse401 = {
+  data: void
+  status: 401
+}
+
+export type pairDeviceResponseSuccess = (pairDeviceResponse200) & {
+  headers: Headers;
+};
+export type pairDeviceResponseError = (pairDeviceResponse401) & {
+  headers: Headers;
+};
+
+export type pairDeviceResponse = (pairDeviceResponseSuccess | pairDeviceResponseError)
+
+export const getPairDeviceUrl = () => {
+
+
+
+
+  return `/api/v1/auth/pair`
+}
+
+/**
+ * @summary Exchanges the one-time pairing code for a device token (once).
+ */
+export const pairDevice = async (pairRequest: PairRequest, options?: Parameters<typeof fetchMutator>[1]): Promise<pairDeviceResponse> => {
+
+  return fetchMutator<pairDeviceResponse>(getPairDeviceUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: getHeaders({ 'Content-Type': 'application/json' }, options?.headers),
+    body: JSON.stringify(pairRequest)
   }
 );}
 

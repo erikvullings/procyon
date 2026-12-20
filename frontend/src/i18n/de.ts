@@ -1055,10 +1055,10 @@ export const de = {
   sessionGate: {
     heading: 'Bei fm-server anmelden',
     message:
-      'Dieser Server erfordert ein Sitzungstoken. Fügen Sie das Token ein, das fm-server beim Start in der Konsole ausgegeben hat — es wird ausschließlich in diesem Browser-Tab gespeichert.',
+      'Dieser Server erfordert eine Kopplung. Geben Sie den einmaligen Code ein, den fm-server beim Start in der Konsole ausgegeben hat — dieser Browser behält danach ein eigenes Gerätetoken für die Sitzung dieses Tabs.',
     rejectedError:
-      'Der Server hat dieses Token abgelehnt. Möglicherweise wurde er neu gestartet; fügen Sie das aktuelle Token ein.',
-    accessToken: 'Zugriffstoken',
+      'Der Server hat diesen Code abgelehnt. Er gilt einmal und zehn Minuten; starten Sie fm-server für einen neuen Code neu oder koppeln Sie erneut.',
+    accessToken: 'Kopplungscode',
     continue: 'Weiter',
   },
   keybindingsHelp: {

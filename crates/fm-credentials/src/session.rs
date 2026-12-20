@@ -29,6 +29,10 @@ impl SessionCredentialStore {
 
 #[async_trait]
 impl CredentialStore for SessionCredentialStore {
+    fn storage_kind(&self) -> crate::CredentialStorageKind {
+        self.inner.storage_kind()
+    }
+
     async fn store(
         &self,
         request: StoreCredentialRequest,

@@ -693,6 +693,115 @@
         }
       }
     },
+    "/api/v1/auth/devices": {
+      "get": {
+        "summary": "Lists the paired devices, revoked ones included.",
+        "operationId": "listPairedDevices",
+        "responses": {
+          "200": {
+            "description": "Paired devices",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DeviceRecord"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/auth/devices/{id}": {
+      "delete": {
+        "summary": "Revokes a paired device; its token stops working at once.",
+        "operationId": "revokePairedDevice",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Device identifier",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Device revoked"
+          },
+          "404": {
+            "description": "No such device"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/media-token": {
+      "post": {
+        "summary": "Mints a short-lived token for media URLs under a path.",
+        "operationId": "issueMediaToken",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MediaTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Media token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MediaTokenResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The path is not a media path"
+          }
+        }
+      }
+    },
+    "/api/v1/auth/pair": {
+      "post": {
+        "summary": "Exchanges the one-time pairing code for a device token (once).",
+        "operationId": "pairDevice",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PairRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Device paired",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The code is wrong, used or expired"
+          }
+        }
+      }
+    },
     "/api/v1/chat/file-approvals": {
       "post": {
         "summary": "Gives the person's answer to a file change a chat reply waits for (task 0371). The reply goes\non once it arrives; `404` when nothing waits for it any more (the reply ended or was stopped).",
@@ -16536,6 +16645,46 @@
           }
         }
       },
+      "DeviceRecord": {
+        "type": "object",
+        "description": "One paired device.",
+        "required": [
+          "id",
+          "name",
+          "issuedUnix",
+          "revoked"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Stable device identifier, also the token's id."
+          },
+          "issuedUnix": {
+            "type": "integer",
+            "format": "int64",
+            "description": "When the device was paired, in seconds since the Unix epoch.",
+            "minimum": 0
+          },
+          "lastSeenUnix": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "When the device was last seen, in seconds since the Unix epoch.",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "description": "Name the person gave when pairing."
+          },
+          "revoked": {
+            "type": "boolean",
+            "description": "Whether the device was revoked."
+          }
+        }
+      },
       "DiagnosticErrorDto": {
         "type": "object",
         "description": "A single error entry from the recent errors buffer.",
@@ -25117,6 +25266,39 @@
           }
         }
       },
+      "MediaTokenRequest": {
+        "type": "object",
+        "description": "Asks for a short-lived token for media URLs under one path.",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "type": "string",
+            "description": "URL path prefix the token is bound to, such as `/api/v1/media`."
+          }
+        }
+      },
+      "MediaTokenResponse": {
+        "type": "object",
+        "description": "A media token and how long it lives.",
+        "required": [
+          "token",
+          "expiresInSeconds"
+        ],
+        "properties": {
+          "expiresInSeconds": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Seconds until it expires.",
+            "minimum": 0
+          },
+          "token": {
+            "type": "string",
+            "description": "The token, for `?token=` on URLs under the requested path."
+          }
+        }
+      },
       "MergeFaceClustersRequestDto": {
         "type": "object",
         "description": "Merges clusters into one (`POST /api/v1/faces/clusters/merge`).",
@@ -27114,6 +27296,42 @@
               "null"
             ],
             "description": "The owning user name, when known."
+          }
+        }
+      },
+      "PairRequest": {
+        "type": "object",
+        "description": "Exchanges the pairing code for a device token.",
+        "required": [
+          "code",
+          "deviceName"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "The one-time code printed when the server started."
+          },
+          "deviceName": {
+            "type": "string",
+            "description": "A name for this browser, shown in the device list."
+          }
+        }
+      },
+      "PairResponse": {
+        "type": "object",
+        "description": "A newly issued device token, shown once.",
+        "required": [
+          "token",
+          "device"
+        ],
+        "properties": {
+          "device": {
+            "$ref": "#/components/schemas/DeviceRecord",
+            "description": "The device record the token belongs to."
+          },
+          "token": {
+            "type": "string",
+            "description": "The long-lived bearer token for this device."
           }
         }
       },

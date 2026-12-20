@@ -1036,9 +1036,10 @@ export const en = {
   sessionGate: {
     heading: 'Sign in to fm-server',
     message:
-      'This server requires a session token. Paste the token fm-server printed to its console at startup — it is not stored anywhere except this browser tab.',
-    rejectedError: 'The server rejected that token. It may have restarted; paste the current one.',
-    accessToken: 'Access token',
+      "This server requires pairing. Enter the one-time code fm-server printed to its console at startup — this browser then keeps its own device token for the tab's session.",
+    rejectedError:
+      'The server rejected that code. It works once and for ten minutes; restart fm-server for a new one, or pair again.',
+    accessToken: 'Pairing code',
     continue: 'Continue',
   },
   keybindingsHelp: {

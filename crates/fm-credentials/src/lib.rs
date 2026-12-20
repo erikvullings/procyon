@@ -15,16 +15,24 @@
 //! a form that reveals its content (spec §19 "no secret logging").
 
 pub mod codec;
+mod encrypted_file;
 mod error;
 mod ids;
 mod memory;
 mod secret;
+#[cfg(target_os = "linux")]
+mod secret_service;
 mod session;
 mod store;
 
+pub use encrypted_file::{EncryptedFileCredentialStore, KeySource};
 pub use error::CredentialError;
 pub use ids::{CredentialRef, CredentialRefParseError};
 pub use memory::InMemoryCredentialStore;
 pub use secret::SecretMaterial;
+#[cfg(target_os = "linux")]
+pub use secret_service::{SecretServiceCredentialStore, SecretServiceOrSession};
 pub use session::SessionCredentialStore;
-pub use store::{CredentialStore, ResolvedCredential, StoreCredentialRequest};
+pub use store::{
+    CredentialStorageKind, CredentialStore, ResolvedCredential, StoreCredentialRequest,
+};

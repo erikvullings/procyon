@@ -2,8 +2,8 @@ import type { Location } from '../../models/location';
 
 /**
  * Builds the `GET /api/v1/media` URL for a seekable media element (task 0260). Media elements
- * cannot send an `Authorization` header, so the session token travels as `?token=` — the same
- * convention the SSE stream uses.
+ * cannot send an `Authorization` header, so a short-lived media token (task 0521) travels as
+ * `?token=`; never the device token.
  */
 export function buildMediaUrl(
   baseUrl: string,

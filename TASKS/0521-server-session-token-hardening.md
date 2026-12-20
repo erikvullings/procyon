@@ -1,6 +1,6 @@
 # 0521 fm-server session tokens: HMAC, constant-time check, no tokens in logs
 
-Status: open
+Status: done
 Priority: high
 Subsystem: backend, server, security
 Depends on: 0064
@@ -79,3 +79,14 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
 - 2026-12-20 claude: drafted from the server security review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: implemented in one change (backend, regenerated client, gate). v2 tokens
+  (`v2.<kind>.<id>.<exp>.<scope>.<mac>`), constant-time verify, `?token=` only for device tokens on
+  SSE and media tokens on `/api/v1/media` and `/api/v1/map/tiles`, URI redaction in the trace span
+  (test captures logs), pairing code + `POST /auth/pair`, device list/revoke endpoints, secret and
+  device list persisted owner-only in the settings dir, `Host` allow-list (421, `publicHosts`),
+  `nosniff` + `no-store`. Frontend: the gate now takes the pairing code; media and map URLs use
+  cached media tokens. Known limits: (1) the pairing code is printed only at startup, so a later
+  new device needs a restart (or `issue_token`-style tooling); (2) a media token lives 10 minutes,
+  so a `<video>` that keeps seeking, or map tiles, after that fail with 401 until the page asks
+  for a new URL; (3) no settings UI for listing or revoking devices yet (API only); (4) the
+  `public_hosts` check also gates `/health`. Needs human security review before release.

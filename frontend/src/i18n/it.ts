@@ -1048,10 +1048,10 @@ export const it = {
   sessionGate: {
     heading: 'Accedi a fm-server',
     message:
-      "Questo server richiede un token di sessione. Incolla il token che fm-server ha stampato nella sua console all'avvio — non viene memorizzato da nessun'altra parte se non in questa scheda del browser.",
+      "Questo server richiede l'abbinamento. Inserisci il codice monouso che fm-server ha stampato nella sua console all'avvio — questo browser conserva poi un proprio token di dispositivo per la sessione di questa scheda.",
     rejectedError:
-      'Il server ha rifiutato quel token. Potrebbe essere stato riavviato — incolla il token attuale.',
-    accessToken: 'Token di accesso',
+      'Il server ha rifiutato quel codice. Vale una sola volta per dieci minuti; riavvia fm-server per ottenerne uno nuovo, oppure abbina di nuovo.',
+    accessToken: 'Codice di abbinamento',
     continue: 'Continua',
   },
   keybindingsHelp: {

@@ -1,6 +1,6 @@
 # 0522 Persistent, protected credentials on Linux and in fm-server
 
-Status: open
+Status: in-progress
 Priority: high
 Subsystem: backend, desktop, server, security
 Depends on: 0103
@@ -58,3 +58,15 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
 - 2026-12-20 claude: drafted from the credentials review. Pairs with 0496 (Linux platform adapter).
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: partly implemented. Done: `CredentialStore::storage_kind()` (Keychain,
+  Credential Manager, Secret Service, encrypted file, session); `EncryptedFileCredentialStore`
+  (XChaCha20-Poly1305 per record with the reference as AAD, Argon2id or 32-byte key file, sealed
+  check record so a wrong key fails on open, atomic 0600 writes; round-trip, wrong key, swapped
+  record, mode tests); `SecretServiceCredentialStore` + `SecretServiceOrSession` (oo7, Linux only;
+  compile-checked for `x86_64-unknown-linux-gnu`, NOT run against a D-Bus session); desktop Linux
+  uses it and falls back to memory with a stderr warning; fm-server uses the encrypted file when
+  `FM_CREDENTIALS_KEY_FILE` or `FM_CREDENTIALS_PASSPHRASE` is set (any OS), `--credentials memory`
+  forces memory, otherwise native on macOS/Windows and memory (with warning) elsewhere. Not done:
+  OS-keyring tier for the file key; connections UI showing the storage kind (needs a DTO field,
+  OpenAPI regeneration and mock/tauri clients); offering to save in-memory credentials once a
+  persistent store appears; Linux CI test with a session D-Bus. Needs human security review.

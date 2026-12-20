@@ -92,6 +92,10 @@ fn resolve_migrating(account: &str, reference: CredentialRef) -> Result<Vec<u8>,
 
 #[async_trait]
 impl CredentialStore for MacosCredentialStore {
+    fn storage_kind(&self) -> fm_credentials::CredentialStorageKind {
+        fm_credentials::CredentialStorageKind::Keychain
+    }
+
     async fn store(
         &self,
         request: StoreCredentialRequest,

@@ -631,6 +631,7 @@ import type { ActionDescriptorDto } from '../generated/models/actionDescriptorDt
 import type { HydrationOutcomeDto } from '../generated/models/hydrationOutcomeDto';
 import type { InvokeActionRequestDtoParameters } from '../generated/models/invokeActionRequestDtoParameters';
 import type { PluginIconThemeDto } from '../generated/models/pluginIconThemeDto';
+import { mediaTokenFor } from '../media-token';
 import { getSessionToken } from '../session-token';
 import { BrowserWindowHost, unsupportedTerminalClient } from './browser-window-host';
 import type { FileManagerClient, NativeFileDrop } from './file-manager-client';
@@ -2056,16 +2057,16 @@ export class HttpFileManagerClient implements FileManagerClient {
     );
   }
 
-  mapTileUrlTemplate(): Promise<string> {
+  async mapTileUrlTemplate(): Promise<string> {
     // Built by hand: `URL` would percent-encode the {z}/{x}/{y} placeholders.
-    const token = getSessionToken();
+    const token = await mediaTokenFor('/api/v1/map/tiles');
     const query =
       token !== undefined && token.length > 0 ? `?token=${encodeURIComponent(token)}` : '';
-    return Promise.resolve(`${resolveBaseUrl()}/api/v1/map/tiles/{z}/{x}/{y}${query}`);
+    return `${resolveBaseUrl()}/api/v1/map/tiles/{z}/{x}/{y}${query}`;
   }
 
-  mediaUrl(location: FileLocation, _signal?: AbortSignal): Promise<string> {
-    return Promise.resolve(buildMediaUrl(resolveBaseUrl(), location, getSessionToken()));
+  async mediaUrl(location: FileLocation, _signal?: AbortSignal): Promise<string> {
+    return buildMediaUrl(resolveBaseUrl(), location, await mediaTokenFor('/api/v1/media'));
   }
 
   async openDocxPreview(

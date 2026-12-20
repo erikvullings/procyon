@@ -1049,9 +1049,10 @@ export const pt = {
   sessionGate: {
     heading: 'Iniciar sessão no fm-server',
     message:
-      'Este servidor requer um token de sessão. Cole o token que o fm-server imprimiu na sua consola ao iniciar — não é armazenado em nenhum outro lugar além deste separador do navegador.',
-    rejectedError: 'O servidor rejeitou esse token. Pode ter sido reiniciado — cole o token atual.',
-    accessToken: 'Token de acesso',
+      'Este servidor requer emparelhamento. Introduza o código de utilização única que o fm-server imprimiu na sua consola ao iniciar — este navegador guarda depois o seu próprio token de dispositivo para a sessão deste separador.',
+    rejectedError:
+      'O servidor rejeitou esse código. Funciona uma vez durante dez minutos; reinicie o fm-server para obter um novo ou emparelhe novamente.',
+    accessToken: 'Código de emparelhamento',
     continue: 'Continuar',
   },
   keybindingsHelp: {

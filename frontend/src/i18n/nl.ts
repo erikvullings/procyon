@@ -1047,10 +1047,10 @@ export const nl = {
   sessionGate: {
     heading: 'Aanmelden bij fm-server',
     message:
-      'Deze server vereist een sessietoken. Plak het token dat fm-server bij het opstarten in de console toonde — het wordt nergens anders dan in dit browsertabblad opgeslagen.',
+      'Deze server vereist koppeling. Voer de eenmalige code in die fm-server bij het opstarten in de console toonde — deze browser bewaart daarna een eigen apparaattoken voor de sessie van dit tabblad.',
     rejectedError:
-      'De server heeft dat token geweigerd. Mogelijk is de server herstart; plak het huidige token.',
-    accessToken: 'Toegangstoken',
+      'De server heeft die code geweigerd. Hij werkt één keer en tien minuten; herstart fm-server voor een nieuwe code, of koppel opnieuw.',
+    accessToken: 'Koppelcode',
     continue: 'Doorgaan',
   },
   keybindingsHelp: {

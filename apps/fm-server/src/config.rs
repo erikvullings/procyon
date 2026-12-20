@@ -35,6 +35,21 @@ impl SessionSecret {
         Self(bytes)
     }
 
+    /// Loads the secret stored at `path`, or creates it there (owner-only permissions) so device
+    /// tokens survive a restart (task 0521). An unreadable or wrong-sized file is replaced.
+    pub fn load_or_create(path: &Path) -> Self {
+        if let Ok(bytes) = std::fs::read(path)
+            && let Ok(bytes) = <[u8; 32]>::try_from(bytes.as_slice())
+        {
+            return Self(bytes);
+        }
+        let secret = Self::random();
+        if let Err(error) = crate::auth::write_private(path, &secret.0) {
+            tracing::warn!(%error, "the session secret could not be saved; tokens end at restart");
+        }
+        secret
+    }
+
     /// Returns the secret as a byte slice for use in authentication operations.
     pub fn as_bytes(&self) -> &[u8] {
         &self.0
@@ -53,6 +68,16 @@ pub struct ServerConfig {
     /// cross-origin requests are allowed; a wildcard is never accepted (spec
     /// §22).
     pub cors_allowed_origins: Vec<String>,
+    /// Host names (without port) the server answers to besides the loopback names and its own
+    /// bind address; any other `Host` header gets 421 (task 0521). Set the public name when
+    /// serving through a reverse proxy.
+    pub public_hosts: Vec<String>,
+    /// Days a newly issued device token stays valid (task 0521).
+    pub device_token_days: u64,
+    /// Where the paired-device list is kept; `None` keeps it in memory (task 0521).
+    pub device_store_path: Option<PathBuf>,
+    /// Where saved credentials are kept (task 0522).
+    pub credential_storage: crate::credentials::CredentialStorage,
     /// Maximum accepted request body size, in bytes.
     pub max_body_bytes: usize,
     /// Maximum mutating (`POST`/`PUT`/`PATCH`/`DELETE`) requests accepted per
@@ -192,6 +217,10 @@ impl Default for ServerConfig {
             bind_address: IpAddr::from([127, 0, 0, 1]),
             port: 8787,
             cors_allowed_origins: Vec::new(),
+            public_hosts: Vec::new(),
+            credential_storage: crate::credentials::CredentialStorage::Auto,
+            device_token_days: crate::auth::DEFAULT_DEVICE_TOKEN_DAYS,
+            device_store_path: None,
             max_body_bytes: 10 * 1024 * 1024,
             max_mutations_per_second: 20,
             roots: Vec::new(),
@@ -239,6 +268,11 @@ pub struct ServerFileConfig {
     /// See [`ServerConfig::cors_allowed_origins`].
     #[serde(default)]
     pub cors_origins: Option<Vec<String>>,
+    /// See [`ServerConfig::public_hosts`].
+    #[serde(default)]
+    pub public_hosts: Option<Vec<String>>,
+    /// See [`ServerConfig::device_token_days`].
+    pub device_token_days: Option<u64>,
     /// See [`ServerConfig::roots`].
     #[serde(default)]
     pub roots: Option<Vec<PathBuf>>,

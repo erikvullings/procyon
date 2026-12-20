@@ -22,20 +22,24 @@ token, enforced by the `require_session` Axum middleware
 (`fm-server/src/lib.rs`). This includes the SSE stream at `GET
 /api/v1/events`.
 
-#### Token Lifecycle
+#### Token Lifecycle (task 0521)
 
-- **Generation**: On server startup, a random 32-byte session secret is generated using cryptographically random UUIDs.
-- **Issuance**: `fm-server` prints one token to stdout at startup (unless dev mode is active), the way tools like Jupyter print an access URL. An operator copies it into the browser client.
-- **Verification**: Each request validates the token's HMAC-SHA256 signature against the server's secret, from either an `Authorization: Bearer <token>` header or a `?token=` query parameter — the latter exists because browser `EventSource` connections can't set custom headers, so the SSE stream is opened as `GET /api/v1/events?token=<token>`.
-- **Lifetime**: Tokens are valid for the entire server session; no expiration or refresh tokens.
+- **Secret**: a random 32-byte secret kept in `server-session.key` in the settings directory (owner-only), so paired devices survive a restart. Delete the file to revoke every token at once.
+- **Pairing**: at startup `fm-server` prints a six-digit one-time code (valid ten minutes, burned after five wrong guesses). The browser exchanges it with `POST /api/v1/auth/pair { code, deviceName }` for a **device token** and sends that as `Authorization: Bearer`. Paired devices are listed at `GET /api/v1/auth/devices` and revoked with `DELETE /api/v1/auth/devices/{id}`; the list lives in `paired-devices.json` (owner-only).
+- **Verification**: HMAC-SHA256, compared in constant time (`Mac::verify_slice`), then expiry and revocation. Device tokens last `deviceTokenDays` (default 30).
+- **Query tokens**: `?token=` is accepted only for a device token on `GET /api/v1/events` (an `EventSource` cannot set headers) and for a **media token** on `/api/v1/media` and `/api/v1/map/tiles`. A media token is minted by `POST /api/v1/auth/media-token { path }`, bound to that path prefix and valid ten minutes. Everywhere else the bearer header is required.
+- **Logs**: the request URI is logged with `token=REDACTED`.
+- **Host check**: requests whose `Host` is not loopback, the bind address or an entry of `publicHosts` get `421`, which defeats DNS rebinding. Set `publicHosts` (or `--public-host`) when serving through a reverse proxy.
+- **Headers**: `X-Content-Type-Options: nosniff` on every response, `Cache-Control: no-store` on JSON.
 
 #### Token Format
 
 ```
-<SHA256(secret || nonce)>-<nonce>
+v2.<kind>.<id>.<expires_unix>.<scope_b64>.<mac_b64>
+mac = HMAC-SHA256(secret, "v2.<kind>.<id>.<expires_unix>.<scope_b64>")
 ```
 
-where `||` denotes concatenation and `nonce` is a unique UUID per token.
+`kind` is `d` (device; `id` is the device UUID, empty scope) or `m` (media; `scope` is the path prefix). The pre-0521 format `<hash>-<nonce>` is rejected.
 
 #### Development Mode
 
@@ -47,10 +51,10 @@ In development mode (opt-in via `--dev-mode-auth-disabled`), authentication is d
 
 #### Production Recommendations
 
-1. Copy the token `fm-server` prints at startup, or generate one out-of-band via a secure setup process.
+1. Pair each browser with the code `fm-server` prints at startup, and revoke devices you no longer trust.
 2. Transmit tokens over HTTPS only (the built-in `--tls-cert`/`--tls-key` termination or a reverse proxy).
 3. Store tokens in secure browser storage (e.g., `sessionStorage`, never `localStorage`).
-4. Restart the server to rotate the secret (requires client re-authentication); there is no separate rotation endpoint.
+4. Delete `server-session.key` and restart to rotate the secret (every device must pair again).
 
 ### 2. Loopback-Only Binding (Task 0064)
 
