@@ -785,3 +785,40 @@ General architecture:
 - [ ] 0488 One command table for HTTP routes and Tauri commands *(backend, desktop, medium)*
 - [ ] 0489 Typed protobuf messages and streamed responses for theme IPC *(semantic, medium)*
 - [ ] 0490 Load only the active locale *(frontend, low)*
+
+## 2026-12 Review: file-manager core (operations, archives, media, remote)
+
+From the 2026-12-20 review of copy/move/delete, archives, thumbnails, viewers and remote providers.
+Numbers 0491–0510.
+
+Copy, move, delete:
+
+- [ ] 0491 A move that falls back to copy-then-delete never deletes what it did not copy *(operations, high — skipped, mismatched or failed children are removed with the source tree today; prove with a test first)*
+- [ ] 0492 Local copies: progress, pause and cancel inside a file *(operations, platform, high — `tokio::fs::copy` path reports nothing and cannot be cancelled; drop `cp -c`)*
+- [ ] 0493 Overlap reading and writing in streamed transfers *(operations, remote, high)*
+- [ ] 0494 Keep modification times and metadata when copying between providers *(operations, remote, medium)*
+- [ ] 0495 Cheaper copy verification and server-side hashes *(operations, remote, medium — needs 0493)*
+- [ ] 0496 Linux platform adapter: trash, open, reveal, volumes, thumbnails *(desktop, platform, high — Linux has no trash today)*
+- [ ] 0510 More conflict choices: older, size, rename existing, resume *(operations, frontend, low)*
+
+Archives:
+
+- [ ] 0497 More archive formats, and single-file bzip2/xz *(archives, medium — `x.txt.bz2` is misread as tar; zstd, ISO, CAB, deb/rpm, dmg)*
+- [ ] 0498 Archive creation: encryption, split volumes, formats, progress, any location *(archives, frontend, medium)*
+- [ ] 0499 Browse remote archives without downloading them *(archives, remote, medium — needs 0493)*
+
+Thumbnails and viewers:
+
+- [ ] 0500 Thumbnail cache keyed by identity, with partial reads *(media, high — every hit reads the whole file; nothing above 25 MB gets a thumbnail)*
+- [ ] 0501 Thumbnails for HEIC, RAW, more video, rendered PDF and Office *(media, platform, medium — needs 0500)*
+- [ ] 0502 Viewer renditions for images the web view cannot show *(media, frontend, medium — needs 0501)*
+- [ ] 0503 Text viewer and editor: encodings beyond UTF-8 *(viewers, medium)*
+
+Remote:
+
+- [ ] 0504 SFTP throughput: pipelined requests and parallel channels *(remote, high — needs 0493)*
+- [ ] 0505 SSH: keyboard-interactive, jump hosts, ~/.ssh/config, certificates *(remote, frontend, medium)*
+- [ ] 0506 Server-side operations over SSH *(remote, operations, medium — needs 0504)*
+- [ ] 0507 OneDrive: server-side copy, shared files, other drives, links, versions *(remote, frontend, medium)*
+- [ ] 0508 FTP and WebDAV: exact listings, implicit FTPS, large uploads *(remote, medium — needs 0494)*
+- [ ] 0509 Google Drive and Dropbox providers *(remote, frontend, low — needs 0507)*
