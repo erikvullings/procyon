@@ -29,7 +29,7 @@ use fm_transport_dto::{
 use fm_vfs::ProviderRegistry;
 use tokio_util::sync::CancellationToken;
 
-use fm_agent::newest_bytes;
+use fm_agent::text::newest_bytes;
 
 use crate::agent::agent_host::{
     AgentSession, AgentTooling, AgentTurnHost, ApprovalBroker, ApprovalOwner,
@@ -699,7 +699,7 @@ impl CompactableConversation for SessionCompaction<'_> {
         self.sessions.messages(self.id)
     }
 
-    async fn store(&mut self, compaction: &fm_agent::Compaction) -> Option<usize> {
+    async fn store(&mut self, compaction: &fm_agent::compact::Compaction) -> Option<usize> {
         let messages = self.history();
         self.sessions.replace_prefix(
             self.id,
@@ -710,7 +710,9 @@ impl CompactableConversation for SessionCompaction<'_> {
         if let Some(records) = self.records {
             records::record_session(records, self.sessions, self.id, &compaction.summary).await;
         }
-        Some(fm_agent::visible_messages(&messages[..compaction.covered]))
+        Some(fm_agent::compact::visible_messages(
+            &messages[..compaction.covered],
+        ))
     }
 }
 
@@ -738,7 +740,7 @@ async fn compact_session(
         CompactionReport {
             progress: &mut || {
                 on_event(TerminalAssistEventDto::Progress {
-                    text: fm_agent::COMPACTION_PROGRESS.to_owned(),
+                    text: fm_agent::compact::COMPACTION_PROGRESS.to_owned(),
                 });
             },
             step: &mut |text| step_text = Some(text.to_owned()),
@@ -1827,7 +1829,11 @@ mod tests {
             .map(|index| {
                 let path = format!("part-{index}");
                 std::fs::create_dir(dir.path().join(&path)).unwrap();
-                fm_agent::tool_call_line(None, "list_dir", &serde_json::json!({ "path": path }))
+                fm_agent::protocol::tool_call_line(
+                    None,
+                    "list_dir",
+                    &serde_json::json!({ "path": path }),
+                )
             })
             .collect();
         let script: Vec<_> = calls.iter().map(String::as_str).chain(["done"]).collect();

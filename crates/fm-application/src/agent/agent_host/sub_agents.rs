@@ -52,7 +52,7 @@ impl<G: ChatGenerator> SubAgents for SessionSubAgents<'_, G> {
     fn turn_options(&self) -> TurnOptions {
         TurnOptions {
             profile: self.profile,
-            filter_result: Some(redact_secrets),
+            filter_result: Some(fm_agent::ResultFilter::new(redact_secrets)),
             ..TurnOptions::default()
         }
     }

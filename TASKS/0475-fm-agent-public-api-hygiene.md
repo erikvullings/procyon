@@ -1,6 +1,6 @@
 # 0475 fm-agent public API hygiene
 
-Status: open
+Status: partial (root slimmed, `filter_result` closure; option structs and `non_exhaustive` open)
 Priority: low
 Subsystem: backend, agent
 Depends on: none
@@ -54,3 +54,19 @@ redaction rules).
 - 2026-12-19 claude: drafted from the fm-agent review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-21 claude: 163 items left the crate root for public modules (`lessons`,
+  `command_effects`, `compact`, `trajectory`, `cassette`, `checkpoint`, `instructions`, `custom`,
+  `patch`, `edit`, `store`, `output`, `protocol`, `paths`, `schema_check`, `text`); 43 caller files
+  across the workspace were rewritten by script (grouped `use` blocks split per module) and the
+  workspace builds, clippy is clean and the fm-agent, fm-llm, fm-mcp, fm-cli, fm-knowledge and
+  fm-application agent tests pass. The root keeps tool, registry, turn, message, policy, packs,
+  skills, source, usage, web, plan, notes, hooks, exec, file_changes, footprint and signal.
+  `TurnOptions::filter_result` is now `Option<ResultFilter>`, a newtype over
+  `Arc<dyn Fn(&str) -> String + Send + Sync>` (the newtype keeps `TurnOptions: Debug`); hosts write
+  `ResultFilter::new(redact_secrets)`. Crate docs name the three entry points and the modules;
+  `cargo doc -p fm-agent --no-deps` passes with `-D warnings` (four stale intra-doc links fixed).
+  Not done: `CompactionOptions`/`LessonOptions`/`ExecLimits` (the tuning constants are public in
+  their modules, not at the root; turning them into option structs changes how hosts configure
+  compaction and lessons and wants its own review) and `#[non_exhaustive]` (it forces wildcard arms
+  into every host `match` on `TurnEnd`, `TurnEvent`, `CallOutcome` and others; do it per type with
+  the hosts, not in bulk). `command_effects` stays in the crate (out of scope here).

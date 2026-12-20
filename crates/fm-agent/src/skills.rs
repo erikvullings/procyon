@@ -302,8 +302,8 @@ impl SkillCatalogue {
         }
     }
 
-    /// The catalogue for the system prompt: at most [`MAX_PROMPT_SKILLS`] skills within
-    /// [`MAX_CATALOGUE_BYTES`], notes first, then the rest in precedence order. It does not depend
+    /// The catalogue for the system prompt: at most 40 skills within
+    /// 6 KiB, notes first, then the rest in precedence order. It does not depend
     /// on the request, so the system prompt stays the same from request to request and a model
     /// server can reuse the prompt it has already read (task 0465). The skills a request matches
     /// are named by [`ranked_hint`](Self::ranked_hint) instead.

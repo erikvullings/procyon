@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use fm_agent::{
+use fm_agent::command_effects::{
     CommandAssessment, CommandEffects, CommandSite, DangerKind, ScriptEffects, ScriptLanguage,
 };
 use fm_transport_dto::{

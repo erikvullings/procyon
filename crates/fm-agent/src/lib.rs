@@ -2,6 +2,19 @@
 //! natively and for those that need the text protocol, and skills (`SKILL.md` folders, plus notes
 //! as virtual skills) loaded on demand.
 //!
+//! # Three entry points
+//!
+//! 1. **A registry**: [`ToolRegistry`], built from [`ToolPack`]s under a [`PackPolicy`] (or by
+//!    registering your own [`TypedTool`]s).
+//! 2. **A host**: implement [`TurnHost`] (your model call and your conversation store).
+//! 3. **A turn**: [`run_turn`] with a [`ToolContext`] (what the tools may use) and [`TurnOptions`]
+//!    (bounds, the permission [`Policy`], hooks).
+//!
+//! The root holds this core. Larger self-contained parts live in their own public modules:
+//! [`lessons`], [`command_effects`], [`compact`], [`trajectory`], [`cassette`], [`checkpoint`],
+//! [`instructions`], [`custom`], [`patch`], [`edit`], [`store`], [`output`], [`protocol`],
+//! [`paths`], [`schema_check`] and [`text`]; tuning constants stay beside the code they tune.
+//!
 //! # Adding a tool
 //!
 //! One [`TypedTool`] implementation and one [`ToolRegistry::register`] line. The argument schema is
@@ -67,79 +80,54 @@
 //! the built-in tools that interrupt need `I: From<CommandRequest>` or `I: From<NoteProposal>`.
 
 mod ask;
-mod cassette;
+pub mod cassette;
 mod change;
-mod checkpoint;
-mod command_effects;
-mod compact;
-mod custom;
-mod edit;
+pub mod checkpoint;
+pub mod command_effects;
+pub mod compact;
+pub mod custom;
+pub mod edit;
 mod exec;
 mod file_changes;
 mod footprint;
 mod frontmatter;
 mod hooks;
-mod instructions;
-mod lessons;
+pub mod instructions;
+pub mod lessons;
 mod message;
 mod notes;
 mod outcome;
-mod output;
+pub mod output;
 mod packs;
-mod patch;
-mod paths;
+pub mod patch;
+pub mod paths;
 mod plan;
 mod policy;
-mod protocol;
+pub mod protocol;
 mod redact;
 mod registry;
 mod reply;
 #[cfg(feature = "run-code")]
 mod run_code;
-mod schema_check;
+pub mod schema_check;
 mod signal;
 mod skill_tools;
 mod skills;
 mod source;
-mod store;
+pub mod store;
 mod stream;
 mod subagent;
 mod summarize;
-mod text;
+pub mod text;
 mod tool;
 mod tools;
-mod trajectory;
+pub mod trajectory;
 mod turn;
 mod usage;
 mod web;
 
 pub use self::ask::{MAX_QUESTION_OPTIONS, Question};
-pub use self::cassette::{
-    CASSETTE_VERSION, Cassette, CassetteError, Exchange, Recorder, ReplayError, ReplayHost,
-    RequestKey,
-};
 pub use self::change::{FileChange, fingerprint};
-pub use self::checkpoint::{
-    Checkpoint, CheckpointLog, FileSnapshot, MAX_CHECKPOINT_BYTES, MAX_CHECKPOINT_TURNS,
-    RewindConflict, RewindFiles, RewindReport, rewind,
-};
-pub use self::command_effects::{
-    CommandAssessment, CommandEffects, CommandSite, DangerKind, RuleRefusal, ScriptEffects,
-    ScriptLanguage, ScriptText, assess, danger_of, effects_of, harmless_in_sandbox, is_one_command,
-    is_open_ended, rule_refusal, script_files,
-};
-pub use self::compact::{
-    COMPACT_AT_PERCENT, COMPACTED_INTRO, COMPACTION_FAILED, COMPACTION_PROGRESS, Compaction,
-    CompactionOutcome, KEEP_AFTER_COMPACTING_PERCENT, TURN_COMPACT_SYSTEM, TurnShrink, compact,
-    compact_history, compact_when, compaction_cut, compaction_due, needs_compaction, shrink_turn,
-    summarised_step, summarize_conversation, visible_messages,
-};
-pub use self::custom::{CustomEntry, CustomKind, MAX_CUSTOM_BYTES, discover_custom};
-pub use self::edit::{
-    EditError, EditFile, EditMatch, EditRequest, EditsError, MAX_EDIT_TEXT_BYTES,
-    MAX_EDITED_FILE_BYTES, MAX_EDITS_PER_CALL, MultiEdit, apply_edit, apply_edits, match_edit,
-    try_edits,
-};
 pub use self::exec::{
     CommandRunner, DEFAULT_EXEC_TIMEOUT_SECS, Exec, ExecRequest, MAX_COMMAND_CHARS,
     MAX_EXEC_TIMEOUT_SECS, ProcessOutput, ProcessStop, SandboxProfile, register_exec,
@@ -149,47 +137,25 @@ pub use self::file_changes::{
 };
 pub use self::footprint::{Footprint, Scope, normalize_footprint_path};
 pub use self::hooks::{AfterTool, BeforeTool, Hook, HookCall, HookError, OnPrompt, TurnEndInfo};
-pub use self::instructions::{
-    INSTRUCTION_FILE_NAMES, InstructionFile, InstructionSource, MAX_INSTRUCTION_BYTES,
-    instruction_candidates, instructions_section, read_instructions,
-};
-pub use self::lessons::{
-    CONTENT_FIELDS, Candidate, DEFAULT_MAX_ACTIVE, DEFAULT_MAX_LESSONS, DEFAULT_MAX_TOKENS,
-    DEFAULT_MIN_USES, DUPLICATE_THRESHOLD, Injection, InjectionBudget, Lesson, LessonDraft,
-    LessonError, LessonSource, LessonStatus, MAX_ARGUMENT_CHARS, MAX_DO_CHARS, MAX_ERROR_CHARS,
-    MAX_PERSON_CHARS, MAX_SLUG_CHARS, MAX_WHEN_CHARS, Recovery, RecoveryInput, RecoveryOutcome,
-    ReflectionPrompt, ReflectionRequest, RetirementPolicy, ToolBaseline, detect_recoveries,
-    enforce_cap, filter_arguments, find_duplicate, keyword_overlap, lesson_draft_schema, merge,
-    record_outcome, retire_if_worse, select_lessons, similarity, slug, turn_succeeded,
-};
 pub use self::message::{
     ImagePart, MAX_IMAGE_BYTES, MAX_RESULT_IMAGES, Message, NOT_RUN_RESULT, OMITTED_NOTE,
     ToolCallRecord, fit_messages, not_run_limit_result, render_text,
 };
 pub use self::notes::{NoteKind, NoteProposal, NoteToolCall, NotesAccess};
 pub use self::outcome::{CallOutcome, CallReport, CallTally};
-pub use self::output::{DEFAULT_OUTPUT_TOOL, OutputHandle, OutputNameTaken, extract_json_object};
 pub use self::packs::{
     AskPersonPack, CompletePack, DisclosedSourcesPack, ExecPack, FileChangesPack, FilesPack,
     NotesPack, PackPolicy, PlanPack, RunCodePack, RunCommandPack, SkillsPack, SourcesPack,
     SubAgentsPack, ToolPack, WebPack,
 };
-pub use self::patch::{
-    ApplyPatch, FilePatch, Hunk, MAX_PATCH_BYTES, MAX_PATCH_FILES, PatchError, parse_patch,
-};
-pub use self::paths::{is_credential_folder, is_secret_name};
 pub use self::plan::{PlanBoard, TodoItem, TodoStatus};
 pub use self::policy::{
     CallFacts, Permission, PermissionGate, PermissionMode, PermissionRequest, PermissionRule,
     Policy, ToolClass, Verdict, conflicts_with_rules, generalize_call, glob_matches, rule_key,
 };
-pub use self::protocol::{
-    native_tool_call_line, repair_tool_arguments, split_native_text, tool_call_line,
-};
 pub use self::redact::redact_secrets;
 pub use self::registry::{ParsedCall, ToolCalling, ToolRegistry, ToolSpec, compose_system_prompt};
 pub use self::reply::{FinishReason, ModelReply, NativeCall, Reasoning, RetryNotice};
-pub use self::schema_check::UNSUPPORTED_KEYWORDS;
 pub use self::signal::{Repair, TurnSignal, UNKNOWN_TOOL};
 pub use self::skills::{
     NoteSkill, Skill, SkillCatalogue, SkillFileError, SkillIndex, SkillLocation, SkillRoots,
@@ -200,27 +166,17 @@ pub use self::source::{
     SourceError, SourceGate, SourceRegistry, SourceRegistryError, SourceTool, ToolSource,
     UNTRUSTED_RESULTS_NOTE,
 };
-pub use self::store::{
-    LOCAL_STORE_ID, LocalStore, SkillStore, StoreEntry, StoreEntryKind, StoreHandle, StoreMetadata,
-    file_name, join_path, relative_to,
-};
 pub use self::subagent::SubAgents;
 pub use self::summarize::{MAX_SUMMARY_PARTS, SideModel, SideModelError, WholeText};
-pub use self::text::{newest_bytes, truncate_to_bytes};
 pub use self::tool::{
     AgentTool, ArgumentError, DocumentError, Extensions, FileTools, MissingCapability,
     SkillDocuments, ToolContext, ToolEffect, ToolOutcome, ToolOutput, Typed, TypedTool, schema_for,
 };
 pub use self::tools::CommandRequest;
-pub use self::trajectory::{
-    ATIF_VERSION, AgentInfo, Atif, AtifAgent, AtifFinalMetrics, AtifMetrics, AtifObservation,
-    AtifResult, AtifStep, AtifToolCall, TimedEvent, Trajectory, TrajectoryEnd, TrajectoryError,
-    TrajectoryEvent, TrajectoryRecorder, TrajectoryTotals,
-};
 pub use self::turn::{
     CUT_OFF_NOTE, CompactReason, Compacted, ContinueNudge, ModelProfile, NoSink, REPLY_ENDED_NOTE,
-    ReplySink, StructuredEnd, TurnEnd, TurnEvent, TurnHost, TurnOptions, announces_more_work,
-    run_structured_turn, run_turn,
+    ReplySink, ResultFilter, StructuredEnd, TurnEnd, TurnEvent, TurnHost, TurnOptions,
+    announces_more_work, run_structured_turn, run_turn,
 };
 pub use self::usage::{
     TokenUsage, UsageReport, UsageTally, estimate_tokens, needs_compaction_by_tokens,

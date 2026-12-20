@@ -53,7 +53,7 @@ where
         let side_calls = ModelSideCalls::new(&*generator, CancellationToken::new()).await;
         let summary = tokio::time::timeout(
             CLOSE_SUMMARY_TIMEOUT,
-            fm_agent::summarize_conversation(&info.messages, &side_calls, &|_| {}),
+            fm_agent::compact::summarize_conversation(&info.messages, &side_calls, &|_| {}),
         )
         .await;
         match summary {

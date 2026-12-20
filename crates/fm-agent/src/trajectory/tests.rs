@@ -3,9 +3,8 @@ use std::time::Duration;
 use serde_json::json;
 
 use super::*;
-use crate::{
-    CallOutcome, CallReport, EditMatch, TokenUsage, ToolCallRecord, TurnEvent, UsageReport,
-};
+use crate::edit::EditMatch;
+use crate::{CallOutcome, CallReport, TokenUsage, ToolCallRecord, TurnEvent, UsageReport};
 
 fn agent() -> AgentInfo {
     AgentInfo {

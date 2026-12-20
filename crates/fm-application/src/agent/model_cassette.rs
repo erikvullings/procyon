@@ -1,6 +1,6 @@
 //! Recording and replaying a whole agent session at the model-call seam (task 0414).
 //!
-//! The turn-level [`fm_agent::Recorder`] only sees the main turn's `generate`. A real session also
+//! The turn-level [`fm_agent::cassette::Recorder`] only sees the main turn's `generate`. A real session also
 //! reaches the model through [`ChatGenerator`] for `summarize_file`, sub-agents and compaction, so
 //! these two adapters sit at that seam instead. Each exchange is keyed by the role and the request
 //! that was actually sent (system prompt, tool list, messages); a replay hands back the recorded
@@ -12,7 +12,8 @@ use std::path::Path;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use fm_agent::{Cassette, CassetteError, Exchange, Message, ModelReply, RequestKey, TokenUsage};
+use fm_agent::cassette::{Cassette, CassetteError, Exchange, RequestKey};
+use fm_agent::{Message, ModelReply, TokenUsage};
 use fm_llm::LlmChatGeneration;
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;

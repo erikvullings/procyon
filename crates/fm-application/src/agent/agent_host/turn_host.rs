@@ -189,11 +189,11 @@ impl<G: ChatGenerator, S: ConversationStore> TurnHost for AgentTurnHost<'_, G, S
         let raw = self.store.raw();
         let budget = self.store.budget();
         let due = matches!(reason, CompactReason::Window { .. });
-        if !due && !fm_agent::needs_compaction(&raw, budget) {
+        if !due && !fm_agent::compact::needs_compaction(&raw, budget) {
             return Ok(None);
         }
         let model = super::ModelSideCalls::new(self.generator, self.cancellation.clone()).await;
-        let shrink = match fm_agent::shrink_turn(&raw, budget, due, &model).await {
+        let shrink = match fm_agent::compact::shrink_turn(&raw, budget, due, &model).await {
             Ok(Some(shrink)) => shrink,
             Ok(None) => return Ok(None),
             Err(error) => {

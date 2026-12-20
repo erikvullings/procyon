@@ -2,7 +2,8 @@
 //! headless decide, summarise and report the same way; only where the summary is stored differs.
 
 use async_trait::async_trait;
-use fm_agent::{Compaction, CompactionOutcome, Message, SideModel};
+use fm_agent::compact::{Compaction, CompactionOutcome};
+use fm_agent::{Message, SideModel};
 
 /// A conversation that can be summarised and have the summary stored.
 #[async_trait]
@@ -34,18 +35,20 @@ pub(crate) async fn compact_if_needed(
     report: CompactionReport<'_>,
 ) {
     let history = conversation.history();
-    let step = match fm_agent::compact_history(&history, budget, due, model, report.progress).await
-    {
-        CompactionOutcome::Compacted(compaction) => {
-            let Some(summarised) = conversation.store(&compaction).await else {
-                return;
-            };
-            fm_agent::summarised_step(summarised)
-        }
-        CompactionOutcome::NotNeeded => return,
-        CompactionOutcome::Failed if (report.cancelled)() => return,
-        CompactionOutcome::Failed => fm_agent::COMPACTION_FAILED.to_owned(),
-    };
+    let step =
+        match fm_agent::compact::compact_history(&history, budget, due, model, report.progress)
+            .await
+        {
+            CompactionOutcome::Compacted(compaction) => {
+                let Some(summarised) = conversation.store(&compaction).await else {
+                    return;
+                };
+                fm_agent::compact::summarised_step(summarised)
+            }
+            CompactionOutcome::NotNeeded => return,
+            CompactionOutcome::Failed if (report.cancelled)() => return,
+            CompactionOutcome::Failed => fm_agent::compact::COMPACTION_FAILED.to_owned(),
+        };
     (report.step)(&step);
 }
 
@@ -137,13 +140,13 @@ mod tests {
         let (progress, steps, stored) = run(long_history(), Model(Ok("the gist")), false).await;
         assert_eq!(progress, 1);
         assert_eq!(stored, ["the gist"]);
-        assert_eq!(steps, [fm_agent::summarised_step(2)]);
+        assert_eq!(steps, [fm_agent::compact::summarised_step(2)]);
     }
 
     #[tokio::test]
     async fn a_failed_summary_is_a_step_unless_the_person_stopped() {
         let (_, steps, stored) = run(long_history(), Model(Err(())), false).await;
-        assert_eq!(steps, [fm_agent::COMPACTION_FAILED]);
+        assert_eq!(steps, [fm_agent::compact::COMPACTION_FAILED]);
         assert!(stored.is_empty());
         let (_, steps, _) = run(long_history(), Model(Err(())), true).await;
         assert!(steps.is_empty());

@@ -7,9 +7,8 @@
 //! same. An edit is not an operation-engine job: like `write_file` it is one bounded write of a
 //! text file the person approved, and the diff they saw is its record.
 
-use fm_agent::{
-    CallOutcome, EditMatch, EditRequest, FileChange, MAX_EDITED_FILE_BYTES, fingerprint, try_edits,
-};
+use fm_agent::edit::{EditMatch, EditRequest, MAX_EDITED_FILE_BYTES, try_edits};
+use fm_agent::{CallOutcome, FileChange, fingerprint};
 use fm_domain::{EntryId, Location};
 use fm_vfs::{EntryRef, ProviderRegistry, WriteOptions};
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
@@ -51,8 +50,8 @@ impl PrepareError {
     }
 }
 
-impl From<fm_agent::EditsError> for PrepareError {
-    fn from(error: fm_agent::EditsError) -> Self {
+impl From<fm_agent::edit::EditsError> for PrepareError {
+    fn from(error: fm_agent::edit::EditsError) -> Self {
         Self {
             outcome: error.outcome(),
             message: error.to_string(),

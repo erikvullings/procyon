@@ -368,6 +368,30 @@ impl ModelProfile {
     }
 }
 
+/// A function applied to every tool result before the model sees it. It may capture state (a
+/// session's redaction rules), which a plain `fn` pointer cannot.
+#[derive(Clone)]
+pub struct ResultFilter(std::sync::Arc<dyn Fn(&str) -> String + Send + Sync>);
+
+impl ResultFilter {
+    /// A filter running `filter`.
+    pub fn new(filter: impl Fn(&str) -> String + Send + Sync + 'static) -> Self {
+        Self(std::sync::Arc::new(filter))
+    }
+
+    /// `text` as the model should see it.
+    #[must_use]
+    pub fn apply(&self, text: &str) -> String {
+        (self.0)(text)
+    }
+}
+
+impl std::fmt::Debug for ResultFilter {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("ResultFilter(..)")
+    }
+}
+
 /// The bounds and messages of a turn.
 #[derive(Debug, Clone)]
 pub struct TurnOptions {
@@ -384,7 +408,7 @@ pub struct TurnOptions {
     /// leaves the bound to the tools and the host.
     pub max_result_bytes: Option<usize>,
     /// Applied to every tool result before the model sees it (for example secret redaction).
-    pub filter_result: Option<fn(&str) -> String>,
+    pub filter_result: Option<ResultFilter>,
     /// Asks a model that only announced more work to go on; `None` takes such a reply as the answer.
     pub nudge: Option<ContinueNudge>,
     /// The result of the calls of a reply that did not run because an earlier call stopped the
@@ -403,7 +427,7 @@ pub struct TurnOptions {
     /// The person's prompt, which `on_prompt` hooks see when the turn starts.
     pub prompt: Option<String>,
     /// The model's window in tokens. With it the loop asks the host to make room once the last
-    /// call took more than [`COMPACT_AT_PERCENT`](crate::COMPACT_AT_PERCENT) of it (task 0467);
+    /// call took more than [`COMPACT_AT_PERCENT`](crate::compact::COMPACT_AT_PERCENT) of it (task 0467);
     /// without it the host is asked before every call and judges by the size in bytes.
     pub context_window: Option<u64>,
     /// The mode the rest of the turn runs in once the person approves a plan in plan mode (task
@@ -831,7 +855,7 @@ where
         if this_round > 0 && this_round >= compact_from {
             let reason = match options.context_window {
                 Some(window) if last_input > 0 => (last_input.saturating_mul(100)
-                    > window.saturating_mul(crate::COMPACT_AT_PERCENT as u64))
+                    > window.saturating_mul(crate::compact::COMPACT_AT_PERCENT as u64))
                 .then_some(CompactReason::Window { input: last_input }),
                 _ => Some(CompactReason::Size),
             };
@@ -1657,8 +1681,8 @@ fn result_for_model(options: &TurnOptions, text: &str) -> String {
         )),
         _ => Cow::Borrowed(text),
     };
-    match options.filter_result {
-        Some(filter) => filter(&bounded),
+    match &options.filter_result {
+        Some(filter) => filter.apply(&bounded),
         None => bounded.into_owned(),
     }
 }

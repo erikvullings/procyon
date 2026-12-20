@@ -168,7 +168,7 @@ pub fn render_text(messages: &[Message]) -> String {
                 if !reply.lines().any(is_call_line) {
                     for call in calls {
                         text.push('\n');
-                        text.push_str(&crate::tool_call_line(
+                        text.push_str(&crate::protocol::tool_call_line(
                             Some(&call.id),
                             &call.name,
                             &call.arguments,

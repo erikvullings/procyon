@@ -207,7 +207,7 @@ async fn a_document_inside_a_skill_folder_is_read_as_text() {
     std::fs::write(skill.join("notes.txt"), "plain").unwrap();
     let documents = super::SkillFolderDocuments::new(&registry());
 
-    let local = fm_agent::StoreHandle::local();
+    let local = fm_agent::store::StoreHandle::local();
     let path = |name: &str| skill.join(name).to_string_lossy().into_owned();
     let text = documents
         .read(&local, &path("guide.epub"), 0)

@@ -76,7 +76,7 @@ pub(crate) trait ChatGenerator: Send + Sync {
             .generate_for_role_counted(role, generation, cancellation, on_delta)
             .await?;
         let reply = if native {
-            let (text, calls) = fm_agent::split_native_text(&text);
+            let (text, calls) = fm_agent::protocol::split_native_text(&text);
             ModelReply {
                 text,
                 calls,

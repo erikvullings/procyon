@@ -30,12 +30,16 @@ mod write;
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
+use fm_agent::custom::{CustomEntry, CustomKind, discover_custom};
+use fm_agent::instructions::{
+    InstructionSource, MAX_INSTRUCTION_BYTES, instruction_candidates, instructions_section,
+    read_instructions,
+};
+use fm_agent::store::StoreHandle;
 use fm_agent::{
-    CustomEntry, CustomKind, FileTools, InstructionSource, MAX_INSTRUCTION_BYTES, Message,
-    NoteProposal, NoteToolCall, NotesAccess, SideModel, SideModelError, SkillCatalogue, SkillIndex,
-    SkillLocation, SkillRoots, StoreHandle, ToolCalling, ToolOutcome, ToolOutput, WholeText,
-    discover_custom, instruction_candidates, instructions_section, read_instructions,
-    redact_secrets, render_text,
+    FileTools, Message, NoteProposal, NoteToolCall, NotesAccess, SideModel, SideModelError,
+    SkillCatalogue, SkillIndex, SkillLocation, SkillRoots, ToolCalling, ToolOutcome, ToolOutput,
+    WholeText, redact_secrets, render_text,
 };
 use fm_transport_dto::{ChatFailureDto, NoteDraftDto, NoteProposalDto};
 use fm_vfs::ProviderRegistry;

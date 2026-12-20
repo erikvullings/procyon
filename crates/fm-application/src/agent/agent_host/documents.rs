@@ -132,12 +132,12 @@ impl SkillFolderDocuments {
 impl fm_agent::SkillDocuments for SkillFolderDocuments {
     async fn read(
         &self,
-        store: &fm_agent::StoreHandle,
+        store: &fm_agent::store::StoreHandle,
         path: &str,
         offset: usize,
     ) -> Option<Result<String, fm_agent::DocumentError>> {
         // Documents of skills on another machine are read as plain text (task 0342).
-        if store.id() != fm_agent::LOCAL_STORE_ID {
+        if store.id() != fm_agent::store::LOCAL_STORE_ID {
             return None;
         }
         let path = std::path::Path::new(path);

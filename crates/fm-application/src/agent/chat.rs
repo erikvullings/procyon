@@ -561,7 +561,7 @@ fn validate_message(
 }
 
 /// Summarises the oldest messages before the model is asked when the conversation takes more
-/// than [`fm_agent::COMPACT_AT_PERCENT`] of [`MAX_PROMPT_BYTES`] (task 0359), and stores the
+/// than [`fm_agent::compact::COMPACT_AT_PERCENT`] of [`MAX_PROMPT_BYTES`] (task 0359), and stores the
 /// summary in the conversation so a later reply does not summarise again. Returns the conversation
 /// as it is to be sent. A failed summary is reported as a step; the oldest messages then drop out
 /// in [`build_prompts`], as before.
@@ -628,7 +628,7 @@ impl CompactableConversation for SavedChat<'_> {
         history_messages(&self.conversation).0
     }
 
-    async fn store(&mut self, compaction: &fm_agent::Compaction) -> Option<usize> {
+    async fn store(&mut self, compaction: &fm_agent::compact::Compaction) -> Option<usize> {
         // The cut is at one of the person's messages; it maps to that saved message.
         let covered = *self.origins.get(compaction.covered)?;
         let stored = ChatCompaction {
@@ -670,7 +670,7 @@ async fn compact_if_needed(
         None => false,
     };
     // Settle the common case before the side model is set up.
-    if !fm_agent::compaction_due(&messages, MAX_PROMPT_BYTES, due) {
+    if !fm_agent::compact::compaction_due(&messages, MAX_PROMPT_BYTES, due) {
         return conversation;
     }
     let side_calls = ModelSideCalls::new(generator, cancellation.clone()).await;
@@ -689,7 +689,7 @@ async fn compact_if_needed(
         CompactionReport {
             progress: &mut || {
                 on_event(ChatReplyEventDto::Progress {
-                    text: fm_agent::COMPACTION_PROGRESS.to_owned(),
+                    text: fm_agent::compact::COMPACTION_PROGRESS.to_owned(),
                 });
             },
             step: &mut |text| step_text = Some(text.to_owned()),
@@ -733,7 +733,7 @@ fn covered(conversation: &ChatConversation) -> usize {
 }
 
 fn summary_message(compaction: &ChatCompaction) -> Message {
-    fm_agent::Compaction {
+    fm_agent::compact::Compaction {
         summary: compaction.summary.clone(),
         covered: compaction.covered,
     }
@@ -1771,12 +1771,12 @@ mod tests {
         ));
         // A lesson the person activated earlier is given to the model as a hint.
         lessons
-            .store(fm_agent::Lesson {
+            .store(fm_agent::lessons::Lesson {
                 when: "a path is typed from memory".into(),
                 do_: "check the path before reading".into(),
                 tool: Some("read_file".into()),
-                status: fm_agent::LessonStatus::Active,
-                source: fm_agent::LessonSource::Person,
+                status: fm_agent::lessons::LessonStatus::Active,
+                source: fm_agent::lessons::LessonSource::Person,
                 created: "2026-12-01".into(),
                 uses: 0,
                 successes: 0,
@@ -1822,16 +1822,19 @@ mod tests {
         let stored = lessons.list().await.unwrap();
         let learned = stored
             .iter()
-            .find(|item| item.lesson.source == fm_agent::LessonSource::Recovery)
+            .find(|item| item.lesson.source == fm_agent::lessons::LessonSource::Recovery)
             .expect("a recovery lesson");
-        assert_eq!(learned.lesson.status, fm_agent::LessonStatus::Proposed);
+        assert_eq!(
+            learned.lesson.status,
+            fm_agent::lessons::LessonStatus::Proposed
+        );
         let hinted = format!("{:?}", generator.seen.lock().unwrap());
         assert!(hinted.contains("Hints from past sessions"), "{hinted}");
         assert!(hinted.contains("check the path before reading"), "{hinted}");
         // The turn was scored: the hinted lesson was used once, and the turn had a failure.
         let hint = stored
             .iter()
-            .find(|item| item.lesson.source == fm_agent::LessonSource::Person)
+            .find(|item| item.lesson.source == fm_agent::lessons::LessonSource::Person)
             .unwrap();
         assert_eq!((hint.lesson.uses, hint.lesson.successes), (1, 0));
     }

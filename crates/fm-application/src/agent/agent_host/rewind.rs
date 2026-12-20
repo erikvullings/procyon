@@ -2,7 +2,7 @@
 //! applied to its working folder through the VFS, so a local and an SSH folder behave alike.
 
 use async_trait::async_trait;
-use fm_agent::{RewindFiles, RewindReport, rewind};
+use fm_agent::checkpoint::{RewindFiles, RewindReport, rewind};
 use fm_domain::EntryId;
 use fm_vfs::{EntryRef, ProviderRegistry, RemoveOptions, WriteOptions};
 use tokio::io::AsyncWriteExt as _;

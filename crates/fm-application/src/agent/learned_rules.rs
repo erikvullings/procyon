@@ -16,9 +16,9 @@ use std::fs::OpenOptions;
 use std::path::PathBuf;
 use std::sync::{Mutex, PoisonError};
 
+use fm_agent::command_effects::CommandSite;
 use fm_agent::{
-    CommandSite, Permission, PermissionRule, RuleProposal, conflicts_with_rules, generalize_call,
-    rule_key,
+    Permission, PermissionRule, RuleProposal, conflicts_with_rules, generalize_call, rule_key,
 };
 use fs2::FileExt;
 use serde::{Deserialize, Serialize};

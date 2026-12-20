@@ -11,10 +11,11 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use fm_agent::checkpoint::CheckpointLog;
 use fm_agent::{
-    CheckpointLog, CommandRunner, CompletePack, DisclosedSourcesPack, Disclosure, ExecPack,
-    FileChanges, FileChangesPack, FilesPack, ModelProfile, NoteProposal, NotesAccess, NotesPack,
-    PackPolicy, PlanBoard, PlanPack, Policy, RunCodePack, SkillIndex, SkillsPack, SourceRegistry,
+    CommandRunner, CompletePack, DisclosedSourcesPack, Disclosure, ExecPack, FileChanges,
+    FileChangesPack, FilesPack, ModelProfile, NoteProposal, NotesAccess, NotesPack, PackPolicy,
+    PlanBoard, PlanPack, Policy, RunCodePack, SkillIndex, SkillsPack, SourceRegistry,
     SubAgentsPack, ToolCalling, ToolContext, ToolPack, ToolRegistry, ToolSpec, TurnEnd, TurnEvent,
     TurnHost, TurnOptions, WebAccess, WebPack, compose_system_prompt, redact_secrets, run_turn,
 };
@@ -469,7 +470,7 @@ impl<'t, I: From<NoteProposal> + Send + 'static> AgentSession<'t, I> {
         hooks.extend(turn_lessons.as_ref().map(|turn| turn.hook()));
         let options = TurnOptions {
             profile: self.profile,
-            filter_result: Some(redact_secrets),
+            filter_result: Some(fm_agent::ResultFilter::new(redact_secrets)),
             policy: Some(scope.policy),
             hooks,
             prompt: Some(scope.question.to_owned()),

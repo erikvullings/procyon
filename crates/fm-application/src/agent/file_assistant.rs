@@ -292,7 +292,7 @@ fn unwrap_single_fence(text: &str) -> String {
     text.to_owned()
 }
 
-pub(crate) use fm_agent::truncate_to_bytes;
+pub(crate) use fm_agent::text::truncate_to_bytes;
 
 #[cfg(test)]
 mod tests {

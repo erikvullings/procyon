@@ -102,7 +102,7 @@ pub(crate) fn anthropic_generation_body(
                     "user",
                     vec![json!({"type": "text", "text": text})],
                 );
-                if text.starts_with(fm_agent::COMPACTED_INTRO) {
+                if text.starts_with(fm_agent::compact::COMPACTED_INTRO) {
                     summary_at = Some(messages.len() - 1);
                 }
             }

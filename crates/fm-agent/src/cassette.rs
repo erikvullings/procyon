@@ -64,7 +64,7 @@ impl Exchange {
     /// `TOOL` lines of the text; `native` says they are to be read back as calls.
     pub fn model_reply(&self, version: u32, native: bool) -> ModelReply {
         if version < 3 && native {
-            let (text, calls) = crate::split_native_text(&self.reply);
+            let (text, calls) = crate::protocol::split_native_text(&self.reply);
             return ModelReply {
                 text,
                 calls,

@@ -174,7 +174,7 @@ impl crate::FileChanges for Files {
                 format!("{path} cannot be read."),
             );
         };
-        match crate::try_edits(content, &edits) {
+        match crate::edit::try_edits(content, &edits) {
             Ok((after, _)) => {
                 *content = after;
                 self.asked.lock().unwrap().push(format!("edit {path}"));

@@ -150,9 +150,10 @@ fn edits_apply_in_order_and_all_or_none() {
         replace_all: false,
     };
     let (text, _) =
-        crate::apply_edits("one two", &[edit("one", "1"), edit("1 two", "1 2")]).unwrap();
+        crate::edit::apply_edits("one two", &[edit("one", "1"), edit("1 two", "1 2")]).unwrap();
     assert_eq!(text, "1 2");
-    let error = crate::apply_edits("one two", &[edit("one", "1"), edit("three", "3")]).unwrap_err();
+    let error =
+        crate::edit::apply_edits("one two", &[edit("one", "1"), edit("three", "3")]).unwrap_err();
     assert!(
         error.starts_with("edit 2 of 2: the text to replace was not found"),
         "{error}"

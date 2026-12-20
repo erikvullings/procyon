@@ -37,7 +37,7 @@ struct ScriptedModel {
     /// The conversation as each model call saw it (task 0465).
     seen: Vec<Vec<Message>>,
     /// When set, the host reports the size of its conversation as the call's input tokens and
-    /// makes room with [`crate::shrink_turn`] within this many bytes (task 0467).
+    /// makes room with [`crate::compact::shrink_turn`] within this many bytes (task 0467).
     room: Option<usize>,
     /// When set, the reply is streamed a line at a time with this pause after each (task 0468).
     line_delay: Option<Duration>,
@@ -53,7 +53,7 @@ struct ScriptedModel {
     generated: usize,
     /// A recording being replayed: the system prompt and the exchanges the sent conversation must
     /// match, and the first difference found (task 0366).
-    recording: Option<(crate::Cassette, String)>,
+    recording: Option<(crate::cassette::Cassette, String)>,
     mismatch: Option<String>,
     /// What the provider reports for each call, in order.
     usage: VecDeque<crate::TokenUsage>,
@@ -89,7 +89,11 @@ impl ScriptedModel {
 
     /// Replays a recording: its replies in order, failing (with the difference in `mismatch`) when
     /// the conversation sent differs from the recorded one.
-    fn from_cassette(cassette: crate::Cassette, prompt: &str, initial: Vec<Message>) -> Self {
+    fn from_cassette(
+        cassette: crate::cassette::Cassette,
+        prompt: &str,
+        initial: Vec<Message>,
+    ) -> Self {
         let native = cassette.native_tools == Some(true);
         let replies: Vec<ModelReply> = cassette
             .exchanges
@@ -171,7 +175,7 @@ impl TurnHost for ScriptedModel {
             return Ok(None);
         };
         let before = crate::render_text(&self.messages).len() as u64 / 4;
-        let Some(shrink) = crate::shrink_turn(&self.messages, room, false, &TurnSummary)
+        let Some(shrink) = crate::compact::shrink_turn(&self.messages, room, false, &TurnSummary)
             .await
             .map_err(|_| Failure)?
         else {
@@ -382,9 +386,9 @@ async fn turn(host: &mut ScriptedModel) -> Run {
 }
 
 /// A recording of a turn that calls `shout` once, made through the real loop.
-async fn shout_recording(prompt: &str, question: &str) -> crate::Cassette {
+async fn shout_recording(prompt: &str, question: &str) -> crate::cassette::Cassette {
     let start = vec![Message::User(question.to_owned())];
-    let mut recorder = crate::Recorder::new(
+    let mut recorder = crate::cassette::Recorder::new(
         ScriptedModel::new(&[r#"TOOL {"tool":"shout","word":"hi"}"#, "Done."]),
         prompt,
         start,
@@ -473,7 +477,7 @@ async fn a_tool_result_goes_back_to_the_model_until_it_answers() {
 
 #[tokio::test]
 async fn a_native_call_written_back_as_a_line_runs_the_same_tool() {
-    let line = crate::tool_call_line(None, "shout", &serde_json::json!({"word": "hey"}));
+    let line = crate::protocol::tool_call_line(None, "shout", &serde_json::json!({"word": "hey"}));
     let mut host = ScriptedModel::new(&[line.as_str(), "Done."]);
     let run = turn(&mut host).await;
     assert_eq!(run.end, Ok(TurnEnd::Answer("Done.".into())));
@@ -552,8 +556,8 @@ async fn an_interrupt_ends_the_turn_and_says_later_calls_did_not_run() {
 #[tokio::test]
 async fn native_call_ids_are_recorded_with_the_reply_and_its_results() {
     let lines = [
-        crate::tool_call_line(Some("c-1"), "shout", &serde_json::json!({"word": "a"})),
-        crate::tool_call_line(Some("c-2"), "shout", &serde_json::json!({"word": "b"})),
+        crate::protocol::tool_call_line(Some("c-1"), "shout", &serde_json::json!({"word": "a"})),
+        crate::protocol::tool_call_line(Some("c-2"), "shout", &serde_json::json!({"word": "b"})),
     ]
     .join("\n");
     let mut host = ScriptedModel::new(&[lines.as_str(), "Done."]);
@@ -580,7 +584,9 @@ async fn native_call_ids_are_recorded_with_the_reply_and_its_results() {
 async fn the_result_filter_sees_every_tool_result() {
     let mut host = ScriptedModel::new(&[r#"TOOL {"tool":"shout","word":"secret"}"#, "ok"]);
     let options = TurnOptions {
-        filter_result: Some(|text| text.replace("SECRET", "[redacted]")),
+        filter_result: Some(ResultFilter::new(|text| {
+            text.replace("SECRET", "[redacted]")
+        })),
         ..TurnOptions::default()
     };
     turn_with(&mut host, &harness(), &options).await;
@@ -682,7 +688,13 @@ async fn bad_arguments_are_an_error_for_the_model_not_the_end() {
 async fn a_turn_stops_after_the_step_limit() {
     let options = TurnOptions::default();
     let calls: Vec<_> = (0..options.max_steps)
-        .map(|i| crate::tool_call_line(None, "shout", &serde_json::json!({"word": i.to_string()})))
+        .map(|i| {
+            crate::protocol::tool_call_line(
+                None,
+                "shout",
+                &serde_json::json!({"word": i.to_string()}),
+            )
+        })
         .collect();
     let mut host = ScriptedModel::new(&calls.iter().map(String::as_str).collect::<Vec<_>>());
     let run = turn_with(&mut host, &harness(), &options).await;
@@ -939,11 +951,11 @@ async fn model_profile_can_limit_parallel_calls_and_tool_result_size() {
 
 /// A host that keeps the edit it was asked for and answers as if it wrote it.
 #[derive(Default)]
-struct KeptEdits(std::sync::Mutex<Vec<crate::EditRequest>>);
+struct KeptEdits(std::sync::Mutex<Vec<crate::edit::EditRequest>>);
 
 #[async_trait]
 impl crate::FileChanges for KeptEdits {
-    async fn edit(&self, ctx: &ToolContext<'_>, request: crate::EditRequest) -> ToolOutput {
+    async fn edit(&self, ctx: &ToolContext<'_>, request: crate::edit::EditRequest) -> ToolOutput {
         ctx.announce(crate::FileApproval {
             id: request.path.clone(),
             kind: crate::ApprovalKind::Edit,
@@ -972,7 +984,7 @@ async fn scripted_edit_with_indentation_difference_preserves_the_file_indent() {
         "Done.",
     ]);
     let mut registry = crate::ToolRegistry::<Approval>::new();
-    registry.register(Typed(crate::EditFile));
+    registry.register(Typed(crate::edit::EditFile));
     let skills = SkillCatalogue::default();
     let edits = KeptEdits::default();
     let ctx = ToolContext {
@@ -990,8 +1002,8 @@ async fn scripted_edit_with_indentation_difference_preserves_the_file_indent() {
     assert_eq!(end, Ok(TurnEnd::Answer("Done.".into())));
     let request = edits.0.lock().unwrap().remove(0);
     assert_eq!(
-        crate::match_edit("  one\n  two\n", &request),
-        Ok(("  three\n".to_owned(), crate::EditMatch::Indentation))
+        crate::edit::match_edit("  one\n  two\n", &request),
+        Ok(("  three\n".to_owned(), crate::edit::EditMatch::Indentation))
     );
 }
 
@@ -1004,7 +1016,7 @@ async fn several_edits_in_one_reply_cost_one_model_round_trip() {
         "All done.",
     ]);
     let mut registry = crate::ToolRegistry::<Approval>::new();
-    registry.register(Typed(crate::EditFile));
+    registry.register(Typed(crate::edit::EditFile));
     let skills = SkillCatalogue::default();
     let edits = KeptEdits::default();
     let ctx = ToolContext {
@@ -1308,7 +1320,7 @@ async fn a_final_answer_call_ends_the_turn_with_the_typed_value() {
 
 #[tokio::test]
 async fn a_native_call_with_an_id_ends_the_turn_too() {
-    let line = crate::tool_call_line(
+    let line = crate::protocol::tool_call_line(
         Some("call_9"),
         "final_answer",
         &serde_json::json!({"query": "invoices", "limit": 3}),
@@ -1441,7 +1453,7 @@ struct ApprovedEdits(std::sync::Mutex<Vec<(String, bool)>>);
 
 #[async_trait]
 impl crate::FileChanges for ApprovedEdits {
-    async fn edit(&self, ctx: &ToolContext<'_>, request: crate::EditRequest) -> ToolOutput {
+    async fn edit(&self, ctx: &ToolContext<'_>, request: crate::edit::EditRequest) -> ToolOutput {
         self.0.lock().unwrap().push((request.path, ctx.approved));
         ToolOutput::new("Edited", "Edited.")
     }
@@ -1498,7 +1510,7 @@ const EDIT_A: &str = r#"TOOL {"tool":"edit_file","path":"a.md","old_text":"x","n
 async fn edit_with(policy: crate::Policy) -> (ScriptedModel, Vec<(String, bool)>) {
     let mut model = ScriptedModel::new(&[EDIT_A, "Done."]);
     let mut registry = crate::ToolRegistry::<Approval>::new();
-    registry.register(Typed(crate::EditFile));
+    registry.register(Typed(crate::edit::EditFile));
     let skills = SkillCatalogue::default();
     let edits = ApprovedEdits::default();
     let ctx = ToolContext {
@@ -1551,7 +1563,7 @@ async fn accept_edits_runs_edits_approved_unless_a_rule_asks() {
 async fn no_policy_leaves_every_decision_to_the_tools() {
     let mut model = ScriptedModel::new(&[EDIT_A, "Done."]);
     let mut registry = crate::ToolRegistry::<Approval>::new();
-    registry.register(Typed(crate::EditFile));
+    registry.register(Typed(crate::edit::EditFile));
     let skills = SkillCatalogue::default();
     let edits = ApprovedEdits::default();
     let ctx = ToolContext {
@@ -1798,7 +1810,7 @@ async fn plan_then_edit(
     let mut model = ScriptedModel::new(&[EDIT_A, EXIT_PLAN, EDIT_A, "Done."]);
     let mut registry = crate::ToolRegistry::<Approval>::new();
     registry
-        .register(Typed(crate::EditFile))
+        .register(Typed(crate::edit::EditFile))
         .register(Typed(crate::plan::ExitPlanMode));
     let skills = SkillCatalogue::default();
     let edits = ApprovedEdits::default();
@@ -2129,7 +2141,9 @@ async fn a_long_turn_makes_room_once_and_then_only_grows() {
     // The task and the newest exchanges stay; what came between is one summary.
     let after = &host.seen[host.compacted_at[0]];
     assert_eq!(after[0], Message::User("Shout a lot.".into()));
-    assert!(matches!(&after[1], Message::Note(note) if note.starts_with(crate::COMPACTED_INTRO)));
+    assert!(
+        matches!(&after[1], Message::Note(note) if note.starts_with(crate::compact::COMPACTED_INTRO))
+    );
 }
 
 #[tokio::test]

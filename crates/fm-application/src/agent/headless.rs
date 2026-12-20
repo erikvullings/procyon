@@ -12,10 +12,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use fm_agent::{
-    AgentInfo, CassetteError, NoteProposal, TokenUsage, Trajectory, TrajectoryEnd,
-    TrajectoryRecorder, TurnEnd, TurnEvent, UsageTally,
-};
+use fm_agent::cassette::CassetteError;
+use fm_agent::trajectory::{AgentInfo, Trajectory, TrajectoryEnd, TrajectoryRecorder};
+use fm_agent::{NoteProposal, TokenUsage, TurnEnd, TurnEvent, UsageTally};
 pub use fm_agent::{PermissionMode, Policy};
 use fm_transport_dto::{ChatFailureDto, FileApprovalDecisionDto};
 use fm_vfs::ProviderRegistry;

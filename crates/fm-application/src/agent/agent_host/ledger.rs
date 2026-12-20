@@ -13,7 +13,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use fm_agent::{Checkpoint, CheckpointLog, PlanBoard};
+use fm_agent::PlanBoard;
+use fm_agent::checkpoint::{Checkpoint, CheckpointLog};
 
 /// Most entries kept per kind; the oldest requested go first, since a conversation that no one
 /// asks in any more needs none.

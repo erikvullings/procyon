@@ -7,9 +7,10 @@
 
 use std::sync::Arc;
 
+use fm_agent::text::truncate_to_bytes;
 use fm_agent::{
     Message, NotesAccess, Reasoning, SkillIndex, ToolCallRecord, ToolCalling, ToolSpec,
-    fit_messages, truncate_to_bytes,
+    fit_messages,
 };
 use fm_transport_dto::{ChatFailureDto, ChatReplyEventDto, NoteProposalDto};
 use fm_vfs::ProviderRegistry;

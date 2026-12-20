@@ -244,7 +244,7 @@ pub struct TurnShrink {
 }
 
 /// Makes room inside a turn (task 0467). The person's last message and the newest
-/// [`KEEP_EXCHANGES`] replies with their results stay as they are. Of the older exchanges, large
+/// The newest two replies with their results stay as they are. Of the older exchanges, large
 /// results are first cut down to a line saying what was read; if that is not enough (`due` says
 /// the provider's own count found the window crowded), the older exchanges become one summary
 /// note. `None` when nothing could be saved.

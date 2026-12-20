@@ -19,10 +19,8 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use fm_agent::{
-    CommandRunner, CommandSite, ExecRequest, SandboxProfile, ToolContext, ToolOutput,
-    harmless_in_sandbox,
-};
+use fm_agent::command_effects::{CommandSite, harmless_in_sandbox};
+use fm_agent::{CommandRunner, ExecRequest, SandboxProfile, ToolContext, ToolOutput};
 use tokio_util::sync::CancellationToken;
 
 /// Output kept from the start of what a command printed, in bytes.

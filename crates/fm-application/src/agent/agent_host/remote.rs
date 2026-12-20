@@ -15,7 +15,8 @@ use super::sandbox::FileCall;
 use super::sandbox::{
     MAX_LISTED, MAX_READ_BYTES, ToolError, ToolOutput, file_output, text_from_bytes,
 };
-use fm_agent::{is_credential_folder, is_secret_name, redact_secrets};
+use fm_agent::paths::{is_credential_folder, is_secret_name};
+use fm_agent::redact_secrets;
 
 /// A working folder on a provider other than the local disk.
 #[derive(Clone)]

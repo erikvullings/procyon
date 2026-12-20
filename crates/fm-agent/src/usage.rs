@@ -125,7 +125,7 @@ fn grouped(value: u64) -> String {
 }
 
 /// Whether a prompt of `prompt_tokens` takes more than [`COMPACT_AT_PERCENT`] of `window`
-/// tokens: the same threshold as [`needs_compaction`](crate::needs_compaction), on the
+/// tokens: the same threshold as [`needs_compaction`](crate::compact::needs_compaction), on the
 /// provider's own count.
 #[must_use]
 pub fn needs_compaction_by_tokens(prompt_tokens: u64, window: u64) -> bool {

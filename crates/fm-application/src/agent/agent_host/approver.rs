@@ -2,7 +2,8 @@
 //! 0371 and 0370). File changes and source tool calls share the lock, because the terminal shows a
 //! single card and a second one would replace the first.
 
-use fm_agent::{CommandSite, FileApproval, ToolContext, assess};
+use fm_agent::command_effects::{CommandSite, assess};
+use fm_agent::{FileApproval, ToolContext};
 use fm_transport_dto::FileApprovalDecisionDto;
 
 use super::approvals::{ApprovalBroker, ApprovalOwner};

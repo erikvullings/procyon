@@ -6,12 +6,14 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use async_trait::async_trait;
+use fm_agent::cassette::{Cassette, CassetteError, Recorder};
+use fm_agent::edit::{EditFile, EditRequest, match_edit};
+use fm_agent::protocol::{repair_tool_arguments, tool_call_line};
 use fm_agent::{
-    CallOutcome, Cassette, CassetteError, EditFile, EditRequest, FileChanges, FileTools, Message,
-    ModelProfile, ModelReply, NoteProposal, Reasoning, Recorder, ReplySink, SkillCatalogue,
-    ToolCallRecord, ToolCalling, ToolContext, ToolOutput, TurnEnd, TurnEvent, TurnHost,
-    TurnOptions, Typed, compose_system_prompt, match_edit, read_only_registry,
-    repair_tool_arguments, run_turn, tool_call_line,
+    CallOutcome, FileChanges, FileTools, Message, ModelProfile, ModelReply, NoteProposal,
+    Reasoning, ReplySink, SkillCatalogue, ToolCallRecord, ToolCalling, ToolContext, ToolOutput,
+    TurnEnd, TurnEvent, TurnHost, TurnOptions, Typed, compose_system_prompt, read_only_registry,
+    run_turn,
 };
 use serde_json::{Value, json};
 

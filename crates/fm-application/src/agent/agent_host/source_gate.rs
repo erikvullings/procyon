@@ -5,9 +5,10 @@
 //! not write.
 
 use async_trait::async_trait;
+use fm_agent::text::truncate_to_bytes;
 use fm_agent::{
     ApprovalKind, FileApproval, PermissionGate, PermissionRequest, SourceCall, SourceGate,
-    ToolContext, redact_secrets, truncate_to_bytes,
+    ToolContext, redact_secrets,
 };
 use fm_transport_dto::FileApprovalDecisionDto;
 use serde_json::Value;

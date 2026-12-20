@@ -48,7 +48,7 @@ impl StepLog {
     fn keep(&mut self, text: &str) {
         let kept = self
             .limit
-            .map_or(text, |limit| fm_agent::truncate_to_bytes(text, limit));
+            .map_or(text, |limit| fm_agent::text::truncate_to_bytes(text, limit));
         self.steps.push(kept.to_owned());
     }
 

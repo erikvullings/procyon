@@ -9,7 +9,7 @@ use thiserror::Error;
 use tokio::io::AsyncWriteExt as _;
 use tokio_util::sync::CancellationToken;
 
-use fm_agent::{is_credential_folder, is_secret_name};
+use fm_agent::paths::{is_credential_folder, is_secret_name};
 
 use super::is_document;
 use fm_agent::redact_secrets;

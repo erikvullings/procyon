@@ -11,8 +11,8 @@ use thiserror::Error;
 
 use super::path_from_location;
 use super::remote::RemoteSandbox;
+use fm_agent::paths::{is_credential_folder, is_secret_name};
 use fm_agent::redact_secrets;
-use fm_agent::{is_credential_folder, is_secret_name};
 
 /// Most bytes of one file returned.
 pub(crate) const MAX_READ_BYTES: usize = 32 * 1024;

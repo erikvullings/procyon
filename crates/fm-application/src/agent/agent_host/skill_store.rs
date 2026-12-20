@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use async_trait::async_trait;
-use fm_agent::{SkillStore, StoreEntry, StoreEntryKind, StoreMetadata};
+use fm_agent::store::{SkillStore, StoreEntry, StoreEntryKind, StoreMetadata};
 use fm_domain::{EntryId, EntryKind, EntrySummary, Location};
 use fm_vfs::{EntryRef, FileSystemProvider, ListOptions, ProviderRegistry};
 use tokio::io::AsyncReadExt as _;
@@ -167,7 +167,8 @@ impl SkillStore for ProviderStore {
 
 #[cfg(test)]
 mod tests {
-    use fm_agent::{SkillIndex, SkillRoots, StoreHandle};
+    use fm_agent::store::StoreHandle;
+    use fm_agent::{SkillIndex, SkillRoots};
     use fm_vfs_local::LocalFileSystemProvider;
 
     use super::*;

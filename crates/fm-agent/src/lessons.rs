@@ -36,7 +36,7 @@ use crate::usage::estimate_tokens;
 
 /// Lessons injected into one turn, at most.
 pub const DEFAULT_MAX_LESSONS: usize = 5;
-/// Estimated tokens the injected note may take, at most (see [`estimate_tokens`](crate::estimate_tokens): one per four bytes).
+/// Estimated tokens the injected note may take, at most (see [`estimate_tokens`]: one per four bytes).
 pub const DEFAULT_MAX_TOKENS: usize = 400;
 /// Scored turns a lesson needs before it can be retired for doing worse than the baseline.
 pub const DEFAULT_MIN_USES: u32 = 10;

@@ -105,7 +105,7 @@ pub trait LlmProbeTransport: Send + Sync {
                 // A transport that only has text (a test fake) wrote the calls it was offered as
                 // `TOOL` lines; they are the calls.
                 let (text, calls) = if native {
-                    fm_agent::split_native_text(&text)
+                    fm_agent::protocol::split_native_text(&text)
                 } else {
                     (text, Vec::new())
                 };

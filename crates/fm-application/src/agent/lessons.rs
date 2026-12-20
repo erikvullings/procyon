@@ -27,7 +27,7 @@
 //!
 //! [`LessonsHook`] is an `OnPrompt` hook: it ranks the active lessons by tool overlap with the
 //! session's registry and by relevance to the prompt, and hands the best few to the model as a note
-//! framed as hints. Relevance is the keyword overlap of [`fm_agent::select_lessons`]; the notes
+//! framed as hints. Relevance is the keyword overlap of [`fm_agent::lessons::select_lessons`]; the notes
 //! semantic search is deliberately not asked, because scoring a handful of one-line lessons is not
 //! worth starting a semantic worker for a chat turn.
 //!
@@ -44,13 +44,16 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
+use fm_agent::lessons::{
+    Candidate, DEFAULT_MAX_ACTIVE, InjectionBudget, Lesson, LessonDraft, LessonSource,
+    LessonStatus, Recovery, RecoveryInput, RecoveryOutcome, ReflectionRequest, RetirementPolicy,
+    ToolBaseline, detect_recoveries, enforce_cap, find_duplicate, lesson_draft_schema, merge,
+    record_outcome, retire_if_worse, select_lessons, slug,
+};
+use fm_agent::output::extract_json_object;
 use fm_agent::{
-    CallOutcome, CallReport, Candidate, DEFAULT_MAX_ACTIVE, Hook, HookError, InjectionBudget,
-    Lesson, LessonDraft, LessonSource, LessonStatus, OnPrompt, Recovery, RecoveryInput,
-    RecoveryOutcome, ReflectionRequest, RetirementPolicy, SideModel, SideModelError, ToolBaseline,
-    TurnSignal, detect_recoveries, enforce_cap, extract_json_object, find_duplicate,
-    lesson_draft_schema, merge, record_outcome, redact_secrets, retire_if_worse, select_lessons,
-    slug,
+    CallOutcome, CallReport, Hook, HookError, OnPrompt, SideModel, SideModelError, TurnSignal,
+    redact_secrets,
 };
 use fm_domain::{EntryId, Location};
 use fm_settings::Settings;

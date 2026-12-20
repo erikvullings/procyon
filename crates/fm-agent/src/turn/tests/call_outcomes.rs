@@ -1,7 +1,8 @@
 //! Every finished call is reported with a typed outcome (task 0412).
 
 use super::*;
-use crate::{CallOutcome, CallReport, EditMatch};
+use crate::edit::EditMatch;
+use crate::{CallOutcome, CallReport};
 
 fn reports(run: &Run) -> Vec<&CallReport> {
     run.events
@@ -84,7 +85,7 @@ async fn an_interrupting_call_and_the_calls_after_it_are_reported() {
 #[tokio::test]
 async fn a_policy_refusal_is_denied() {
     let mut registry = crate::ToolRegistry::<Approval>::new();
-    registry.register(Typed(crate::EditFile));
+    registry.register(Typed(crate::edit::EditFile));
     let skills = SkillCatalogue::default();
     let edits = ApprovedEdits::default();
     let ctx = ToolContext {
@@ -152,7 +153,7 @@ struct IndentedEdits;
 
 #[async_trait]
 impl crate::FileChanges for IndentedEdits {
-    async fn edit(&self, _: &ToolContext<'_>, _: crate::EditRequest) -> ToolOutput {
+    async fn edit(&self, _: &ToolContext<'_>, _: crate::edit::EditRequest) -> ToolOutput {
         ToolOutput::new("Edited", "Edited.").with_edit_tier(EditMatch::Indentation)
     }
 
@@ -164,7 +165,7 @@ impl crate::FileChanges for IndentedEdits {
 #[tokio::test]
 async fn the_tier_an_edit_matched_at_reaches_the_host() {
     let mut registry = crate::ToolRegistry::<Approval>::new();
-    registry.register(Typed(crate::EditFile));
+    registry.register(Typed(crate::edit::EditFile));
     let skills = SkillCatalogue::default();
     let ctx = ToolContext {
         changes: Some(&IndentedEdits),

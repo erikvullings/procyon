@@ -5,9 +5,10 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use super::*;
+use crate::protocol::tool_call_line;
 use crate::{
     ModelReply, Reasoning, ReplySink, SkillCatalogue, ToolContext, ToolEffect, ToolOutcome,
-    ToolRegistry, TurnEnd, TurnOptions, Typed, TypedTool, run_turn, tool_call_line,
+    ToolRegistry, TurnEnd, TurnOptions, Typed, TypedTool, run_turn,
 };
 
 /// The live model of a recording: replies from a script, keeps no conversation of its own.

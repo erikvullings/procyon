@@ -6,7 +6,8 @@
 //! The assessment is the backend's decision about what may run without asking: the terminal only
 //! renders it. A script this module could not read counts as unknown, never as read-only.
 
-use fm_agent::{CommandRequest, ScriptText, SideModel, assess, script_files};
+use fm_agent::command_effects::{ScriptText, assess, script_files};
+use fm_agent::{CommandRequest, SideModel};
 use fm_transport_dto::{TerminalCommandDetailsDto, TerminalScriptDto};
 use fm_vfs::ProviderRegistry;
 

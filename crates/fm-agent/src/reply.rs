@@ -80,7 +80,7 @@ impl ModelReply {
             if !text.is_empty() && !text.ends_with('\n') {
                 text.push('\n');
             }
-            text.push_str(&crate::native_tool_call_line(
+            text.push_str(&crate::protocol::native_tool_call_line(
                 Some(&call.id),
                 &call.name,
                 &call.arguments,

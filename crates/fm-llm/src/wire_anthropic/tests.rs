@@ -206,7 +206,10 @@ fn thinking_from_another_protocol_is_not_replayed_and_the_summary_is_cached() {
         provider_payload: Some(json!({"field": "reasoning_content"})),
     };
     let followups = vec![
-        Message::Note(format!("{} we did things", fm_agent::COMPACTED_INTRO)),
+        Message::Note(format!(
+            "{} we did things",
+            fm_agent::compact::COMPACTED_INTRO
+        )),
         Message::Assistant {
             text: "ok".into(),
             calls: vec![],

@@ -1,5 +1,5 @@
 //! Project instructions: the `AGENTS.md` and `CLAUDE.md` files an agent is expected to follow,
-//! read through a [`SkillStore`] (so a project on another machine works too) and added to the
+//! read through a [`SkillStore`](crate::store::SkillStore) (so a project on another machine works too) and added to the
 //! system prompt as one bounded section, most general first.
 
 use std::collections::HashSet;

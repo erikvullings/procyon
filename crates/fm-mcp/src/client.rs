@@ -688,7 +688,8 @@ fn tool_def(tool: &Value) -> Option<ToolDef> {
         .unwrap_or_else(|| json!({"type": "object", "properties": {}}));
     Some(ToolDef {
         name,
-        description: fm_agent::truncate_to_bytes(description, MAX_DESCRIPTION_BYTES).to_owned(),
+        description: fm_agent::text::truncate_to_bytes(description, MAX_DESCRIPTION_BYTES)
+            .to_owned(),
         schema,
         read_only: tool
             .pointer("/annotations/readOnlyHint")

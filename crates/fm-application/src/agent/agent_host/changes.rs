@@ -5,9 +5,10 @@
 //! [`ApprovalBroker`].
 
 use async_trait::async_trait;
+use fm_agent::edit::EditRequest;
 use fm_agent::{
-    ApprovalKind, CallOutcome, EditRequest, FileApproval, FileChange, FileChanges, ToolContext,
-    ToolOutput, redact_secrets,
+    ApprovalKind, CallOutcome, FileApproval, FileChange, FileChanges, ToolContext, ToolOutput,
+    redact_secrets,
 };
 use fm_transport_dto::{FileApprovalDecisionDto, FileApprovalDto, FileApprovalKindDto};
 use fm_vfs::ProviderRegistry;
