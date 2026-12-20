@@ -240,9 +240,11 @@ pub(crate) async fn finish_upload(
     };
     let directory = LocationDto::from(finished.directory.clone());
     if let Err(error) = require_within_roots(&directory, &state.accessible_roots, request_id) {
+        state.uploads.reopen(id).await;
         return error.into_response();
     }
     let Ok(staged) = Location::from_native_path(&finished.staged_file) else {
+        state.uploads.reopen(id).await;
         return problem(UploadError::Io("staging path".into()));
     };
     let policy = body
@@ -287,7 +289,10 @@ pub(crate) async fn finish_upload(
             AuditEvent::new(AuditOperation::Upload, audit_path, session_id.0).log();
             (StatusCode::CREATED, Json(operation)).into_response()
         }
-        Err(error) => ApiError::new(error, request_id).into_response(),
+        Err(error) => {
+            state.uploads.reopen(id).await;
+            ApiError::new(error, request_id).into_response()
+        }
     }
 }
 

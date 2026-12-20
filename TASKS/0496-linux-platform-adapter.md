@@ -87,3 +87,7 @@ One PR per capability, trash first.
     zbus (shelling to `gdbus`/`xdg-open` instead), UDisks2 removable flag and eject, xattrs,
     icon-theme icons, empty-trash/list-trash API, trash on a volume with no writable top dir
     (errors instead of copying to the home trash), manual GNOME/KDE checklist.
+- 2026-12-20 claude: review notes, open: `restore` is check-then-rename (race could replace a
+  file created in between); `volume_top` uses `st_dev` so bind mounts/btrfs subvolumes can pick the
+  wrong top directory; non-UTF-8 names cannot be trashed; the clipboard was not moved into the new
+  crate (it stays in `fm-desktop`, which composes the two).

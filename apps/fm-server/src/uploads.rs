@@ -208,6 +208,14 @@ impl UploadStaging {
         })
     }
 
+    /// Reopens a finished upload whose delivery could not start, so the client can retry
+    /// `finish` instead of losing a fully transferred file.
+    pub(crate) async fn reopen(&self, id: Uuid) {
+        if let Ok(session) = self.session(id).await {
+            session.lock().await.finished = false;
+        }
+    }
+
     /// Forgets the upload and deletes its staged bytes.
     pub(crate) async fn abort(&self, id: Uuid) -> Result<(), UploadError> {
         let session = self
@@ -243,10 +251,8 @@ mod tests {
     use super::*;
 
     fn target() -> Location {
-        Location::new(
-            fm_domain::ProviderId::new("local"),
-            "file:///target".to_owned(),
-        )
+        // Built from a native path so the URI is valid on every platform.
+        Location::from_native_path(&std::env::temp_dir().join("target")).expect("temp path")
     }
 
     fn staging() -> (tempfile::TempDir, UploadStaging) {

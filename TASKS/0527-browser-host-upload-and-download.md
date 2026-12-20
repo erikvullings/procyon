@@ -90,3 +90,14 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
   connection (browser shows a failed download) rather than producing a short archive.
 - **Needs human review before release**: path/roots handling in `routes/uploads.rs` and
   `download_zip.rs`; the staging dir is inside the settings directory.
+- 2026-12-20 claude: code-review follow-ups fixed: a failed `finish` (roots re-check or engine
+  start) reopens the upload so it can be retried; same-named ZIP selections get ` (2)` suffixes;
+  ZIP read errors use Display, not Debug. **Open, for the reviewer:**
+  - `validate_location` accepts any non-local provider, so SFTP/FTP/WebDAV locations bypass the
+    roots check on upload/download/ZIP (matches existing routes; confirm intended).
+  - Roots are checked lexically; a selected root that is a symlink pointing outside is not
+    resolved. ZIP children are not re-checked against roots.
+  - Abandoned uploads are never expired (only wiped at startup); 64 open uploads can be filled by
+    abandoned ones. Uploads are not bound to the creating session (UUIDv4 only).
+  - ZIP assembly lives in the route module; should move into an `fm-application` service.
+  - Two servers sharing a settings directory wipe each other's staging at startup.

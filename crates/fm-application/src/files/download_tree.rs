@@ -33,6 +33,7 @@ pub async fn collect_download_entries(
     cancellation: &CancellationToken,
 ) -> Result<Vec<DownloadEntry>, ApplicationError> {
     let mut entries = Vec::new();
+    let mut used_roots = std::collections::HashSet::new();
     for root in roots {
         let provider = providers.resolve(root)?;
         let summary = provider
@@ -44,7 +45,7 @@ pub async fn collect_download_entries(
                 cancellation.clone(),
             )
             .await?;
-        let name = safe_name(&summary.name);
+        let name = unique_name(&mut used_roots, safe_name(&summary.name));
         match summary.kind {
             EntryKind::File => push(
                 &mut entries,
@@ -125,9 +126,34 @@ fn safe_name(name: &str) -> String {
     }
 }
 
+/// `name`, or `name (2)`, `name (3)`… when two selected items share a name, so one never
+/// shadows the other inside the archive.
+fn unique_name(used: &mut std::collections::HashSet<String>, name: String) -> String {
+    let mut candidate = name.clone();
+    let mut number = 1;
+    while !used.insert(candidate.clone()) {
+        number += 1;
+        candidate = match name.rfind('.').filter(|&dot| dot > 0) {
+            Some(dot) => format!("{} ({number}){}", &name[..dot], &name[dot..]),
+            None => format!("{name} ({number})"),
+        };
+    }
+    candidate
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn same_named_selections_do_not_shadow_each_other() {
+        let mut used = std::collections::HashSet::new();
+        let names: Vec<_> = ["a.txt", "a.txt", "a.txt", "dir", "dir"]
+            .into_iter()
+            .map(|n| unique_name(&mut used, n.to_owned()))
+            .collect();
+        assert_eq!(names, ["a.txt", "a (2).txt", "a (3).txt", "dir", "dir (2)"]);
+    }
 
     #[test]
     fn names_cannot_climb_out_of_the_archive() {

@@ -166,7 +166,7 @@ reqwest = {version = "0.13.4", default-features = false, features = [
   "rustls",
   "stream",
 ]}
-rustix = {version = "1.1.4", features = ["process"]}
+rustix = {version = "1.1.4", features = ["fs", "process"]}
 rusqlite = {version = "0.43.0", features = ["bundled", "hooks", "limits"]}
 russh = "0.65.1"
 # russh-sftp 3.x fails SFTP sessions against the russh 0.65 server ("sender dropped"); stay on 2.x.

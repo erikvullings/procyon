@@ -179,7 +179,7 @@ async fn write_archive(
                 max_response_bytes: None,
             })
             .await
-            .map_err(|error| zip_error(&format!("{error:?}")))?;
+            .map_err(|error| zip_error(&error))?;
         let MediaOutcome::Content(mut content) = outcome else {
             continue; // an empty file has no content stream
         };
