@@ -146,6 +146,18 @@ jobs:
             cargo nextest run -p fm-credentials --test secret_service
           '
 
+  standalone-agent:
+    name: Agent harness crates on their own
+    needs: changes
+    if: needs.changes.outputs.reuse != 'true' && (github.event_name == 'push' || needs.changes.outputs.rust == 'true')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      # fm-agent, fm-llm and fm-mcp in an empty workspace with only crates.io dependencies (task 0542).
+      - name: Build, test and document the harness crates alone
+        run: node scripts/check-standalone-agent.mjs
+
   frontend:
     name: Frontend
     needs: changes

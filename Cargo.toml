@@ -16,6 +16,7 @@ members = ["crates/*", "apps/*", "apps/fm-desktop/src-tauri"]
 [workspace.package]
 edition = "2024"
 license = "MIT"
+repository = "https://github.com/erikvullings/procyon"
 rust-version = "1.97"
 version = "0.8.0-17"
 

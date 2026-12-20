@@ -1,6 +1,6 @@
 # 0506 Server-side operations over SSH
 
-Status: open
+Status: in-progress
 Priority: medium
 Subsystem: backend, remote, operations
 Depends on: 0504
@@ -63,3 +63,14 @@ A smaller model may draft the code, but a stronger model (or a person) reviews t
 - 2026-12-20 claude: drafted from the remote-operations review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-21 claude: **command templates and quoting done; nothing runs yet.** Status in-progress.
+  - `fm-vfs-sftp::remote_exec`: `shell_quote` (POSIX single quotes), `RemoteCommand` (Uname, Copy,
+    Sha256, TarExtract, Unzip, FindName, GrepFiles, Du: fixed templates, `--` before every path, a
+    relative `find` root anchored with `./`), `ToolFlavour::from_uname`, `parse_sha256`.
+  - Tests include a real `sh` reading hostile names back byte for byte (spaces, quotes, a leading
+    dash, newline, `; touch pwned #`, `$(...)`, backticks, globs) and a check that no command in a
+    name runs. **Needs the human sign-off the task asks for before it is used.**
+  - **Not done:** `allow_server_commands` in the SSH configuration, DTO and editor; running a
+    command on an exec channel with timeout and cancellation (`fm-ssh` has no exec-and-collect, and
+    its fixture only records the exec request); `copy-data`; same-server copy, server checksums
+    (0495 `native_hash`), archives, `find`/`grep` search, `du`; fixture tests with a missing command.

@@ -1,6 +1,6 @@
 # 0542 Release the agent harness as standalone crates
 
-Status: open
+Status: partial (everything that needs no outside decision; names, reference CLI, publishing open)
 Priority: low
 Subsystem: agent, llm, mcp, docs, release
 Depends on: 0463, 0464, 0465, 0466, 0467, 0468, 0470, 0473, 0474, 0475, 0476
@@ -69,3 +69,22 @@ Do not start until the dependencies listed above are `done`.
   tasks, mostly the reference host and documentation.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-21 claude: done without outside decisions: crate metadata (`repository`, `readme`,
+  `keywords`, `categories`; `repository` joined `[workspace.package]`), per-crate `README.md` and
+  `CHANGELOG.md` (0.x policy, MSRV = workspace `rust-version`), three examples that run
+  (`fm-agent`: `custom_tool`, `replay_cassette`; `fm-llm`: `local_model`, which fails cleanly
+  against a closed port, not run against a live model), `docs/agent-harness/` (overview, protocols,
+  safety, writing a host), and `scripts/check-standalone-agent.mjs` plus a `standalone-agent` CI job:
+  it copies the three crates into an empty workspace with only crates.io dependencies and runs
+  `cargo test` and `cargo doc -D warnings` (passes locally, offline, 33 s warm). Also fixed two
+  stale checks on the way: ADR 0013 lacked its Alternatives and Revisit sections and the ADR test
+  did not list it.
+  Open, and why: (1) names and crates.io reservation: a branding decision and an outward action, so
+  the maintainer's; the crates keep `fm-*`. (2) `version =` pins on the path dependencies, which
+  `cargo publish` needs: not added, because the release process bumps only
+  `[workspace.package].version` and a stale pin would break the build; the release script must set
+  both. (3) the reference CLI crate `procyon-agent`: `agent_host` and `headless.rs` sit inside
+  `fm-application` with Procyon's providers, approvals and settings; extracting a host without them
+  is its own task. (4) `cargo publish --dry-run` (needs 2). (5) benchmark results in the docs
+  (needs 0474's measured runs). (6) "Procyon consumes the published crates": it already uses the
+  same path crates.

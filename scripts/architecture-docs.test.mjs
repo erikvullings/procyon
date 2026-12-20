@@ -50,6 +50,7 @@ const ADR_TITLES = [
   'native platform adapters',
   'archive library selection',
   'structured knowledge search',
+  'how a tool reaches a capability',
 ];
 
 function decisionFiles() {
