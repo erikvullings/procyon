@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use super::conflicts::{conflict_error, copy_name, effective_resolution};
 use super::copy::CopyExecutor;
-use super::copy_compare::{CopyComparison, compare_copy};
+use super::copy_compare::{CopyComparison, DigestCheck, check_copy_digest, compare_copy};
 use super::errors::{copy_stream_error, execution_entry_error};
 use super::transfer_plan::TransferStrategy;
 
@@ -601,6 +601,9 @@ impl CopyExecutor {
         } else {
             None
         };
+        // The BLAKE3 digest and length of the bytes streamed from the source, when this copy
+        // streamed all of them: verification then reads only the copy (task 0495).
+        let mut source_digest: Option<(blake3::Hash, u64)> = None;
         if let Some(staged) = &staged {
             progress.report_bytes(staged.size);
         } else if !cloned {
@@ -674,6 +677,7 @@ impl CopyExecutor {
                     (reader, writer)
                 }
             };
+            let mut hasher = (verify && resumed.is_none()).then(blake3::Hasher::new);
             let transferred = super::stream_pipeline::pump(
                 &mut reader,
                 &mut writer,
@@ -681,6 +685,7 @@ impl CopyExecutor {
                 pause,
                 cancellation,
                 progress,
+                hasher.as_mut(),
             )
             .await;
             // A successful transfer drains and closes the writer before
@@ -696,6 +701,9 @@ impl CopyExecutor {
             let shutdown = writer.shutdown().await;
             drop(writer);
             shutdown.map_err(copy_stream_error)?;
+            if let (Some(hasher), Ok(bytes)) = (hasher, transferred) {
+                source_digest = Some((hasher.finalize(), bytes));
+            }
         }
         pause.checkpoint().await;
         if cancellation.is_cancelled() {
@@ -709,17 +717,39 @@ impl CopyExecutor {
                 id: EntryId::new(),
                 location: temporary.clone(),
             };
-            match compare_copy(
-                self.source_provider.as_ref(),
-                &item.entry,
-                self.destination_provider.as_ref(),
-                &copy,
-                None,
-                pause,
-                cancellation,
-            )
-            .await?
-            {
+            // With the digest of the streamed source, only the copy is read back; a mismatch
+            // (rare) falls back to the full comparison, which also finds where they differ.
+            let by_digest = match &source_digest {
+                Some((digest, bytes)) => {
+                    check_copy_digest(
+                        self.destination_provider.as_ref(),
+                        &copy,
+                        digest,
+                        *bytes,
+                        pause,
+                        cancellation,
+                    )
+                    .await?
+                }
+                None => DigestCheck::Differs,
+            };
+            let comparison = match by_digest {
+                DigestCheck::Matches => CopyComparison::Identical,
+                DigestCheck::Unreadable => CopyComparison::Unreadable,
+                DigestCheck::Differs => {
+                    compare_copy(
+                        self.source_provider.as_ref(),
+                        &item.entry,
+                        self.destination_provider.as_ref(),
+                        &copy,
+                        None,
+                        pause,
+                        cancellation,
+                    )
+                    .await?
+                }
+            };
+            match comparison {
                 // Counted once the copy is published, so a retry after a failed publish does
                 // not count the same file twice.
                 CopyComparison::Identical => {

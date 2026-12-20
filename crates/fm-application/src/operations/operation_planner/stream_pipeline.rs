@@ -37,8 +37,9 @@ fn cancelled() -> ExecutionError {
     VfsError::Cancelled.into()
 }
 
-/// Copies everything `reader` yields into `writer`; the caller shuts the writer down after an
-/// `Ok`, and drops it after an `Err`.
+/// Copies everything `reader` yields into `writer` and returns how many bytes that was; the
+/// caller shuts the writer down after an `Ok`, and drops it after an `Err`. With a `digest`, every
+/// byte read is hashed on the way, so a later verification never re-reads the source.
 pub(super) async fn pump<R, W>(
     reader: &mut R,
     writer: &mut W,
@@ -46,7 +47,8 @@ pub(super) async fn pump<R, W>(
     pause: &PauseToken,
     cancellation: &CancellationToken,
     progress: &dyn OperationProgressReporter,
-) -> Result<(), ExecutionError>
+    mut digest: Option<&mut blake3::Hasher>,
+) -> Result<u64, ExecutionError>
 where
     R: AsyncRead + Unpin,
     W: AsyncWrite + Unpin,
@@ -65,6 +67,7 @@ where
 
     // `move`: the sender must drop when the reader finishes, or the writer waits forever.
     let read_side = async move {
+        let mut total = 0_u64;
         loop {
             pause.checkpoint().await;
             if cancellation.is_cancelled() {
@@ -85,21 +88,25 @@ where
                 filled += read;
             }
             if filled == 0 {
-                return Ok(());
+                return Ok(total);
             }
+            total += filled as u64;
             buffer.truncate(filled);
+            if let Some(hasher) = digest.as_deref_mut() {
+                hasher.update(&buffer);
+            }
             let last = filled < chunk;
             tokio::select! {
                 () = cancellation.cancelled() => return Err(cancelled()),
                 sent = sender.send(buffer) => {
                     // The writer is gone: its error is the one that matters.
                     if sent.is_err() {
-                        return Ok(());
+                        return Ok(total);
                     }
                 }
             }
             if last {
-                return Ok(());
+                return Ok(total);
             }
         }
     };
@@ -117,7 +124,7 @@ where
         Ok(())
     };
 
-    tokio::try_join!(read_side, write_side).map(|((), ())| ())
+    tokio::try_join!(read_side, write_side).map(|(total, ())| total)
 }
 
 #[cfg(test)]
@@ -217,7 +224,7 @@ mod tests {
         tuning: StreamTuning,
         delay: Duration,
         cancellation: &CancellationToken,
-    ) -> (Result<(), ExecutionError>, u64, Duration) {
+    ) -> (Result<u64, ExecutionError>, u64, Duration) {
         let written = Arc::new(AtomicU64::new(0));
         let mut reader = SlowReader::new(total, block, delay);
         let mut writer = SlowWriter {
@@ -236,6 +243,7 @@ mod tests {
             &|bytes: u64| {
                 reported.fetch_add(bytes, Ordering::Relaxed);
             },
+            None,
         )
         .await;
         let elapsed = started.elapsed();
@@ -331,6 +339,7 @@ mod tests {
             &pause(),
             &CancellationToken::new(),
             &|_: u64| {},
+            None,
         )
         .await
         .expect_err("fails");
@@ -344,5 +353,30 @@ mod tests {
         assert_eq!(combined.in_flight, 4);
         let capped = StreamTuning::new(64 * 1024 * 1024, 3).combine(StreamTuning::SFTP);
         assert_eq!(capped.chunk_bytes, StreamTuning::MAX_CHUNK_BYTES);
+    }
+
+    #[tokio::test]
+    async fn the_digest_covers_every_byte_that_was_read() {
+        let total = 700 * 1024 + 3;
+        let mut reader = SlowReader::new(total, 64 * 1024, Duration::ZERO);
+        let mut writer = SlowWriter {
+            written: Arc::new(AtomicU64::new(0)),
+            delay: Duration::ZERO,
+            timer: None,
+        };
+        let mut hasher = blake3::Hasher::new();
+        pump(
+            &mut reader,
+            &mut writer,
+            StreamTuning::new(100 * 1024, 3),
+            &pause(),
+            &CancellationToken::new(),
+            &|_: u64| {},
+            Some(&mut hasher),
+        )
+        .await
+        .expect("copied");
+        // `SlowReader` yields 7s.
+        assert_eq!(hasher.finalize(), blake3::hash(&vec![7_u8; total]));
     }
 }

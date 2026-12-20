@@ -1,10 +1,25 @@
 //! Verified copies and byte comparison (task 0302).
 
-use super::providers::{ChangingSourceProvider, LaterReads};
+use super::providers::{ChangingSourceProvider, LaterReads, ReadBack, ReadBackDestinationProvider};
 use super::*;
 
 async fn verified_copy(
     source_provider: Arc<dyn FileSystemProvider>,
+    content: &[u8],
+    reporter: &JournalingReporter,
+) -> (Result<ExecutionOutcome, ExecutionError>, std::path::PathBuf) {
+    verified_copy_to(
+        source_provider,
+        Arc::new(fm_vfs_local::LocalFileSystemProvider::new()),
+        content,
+        reporter,
+    )
+    .await
+}
+
+async fn verified_copy_to(
+    source_provider: Arc<dyn FileSystemProvider>,
+    destination_provider: Arc<dyn FileSystemProvider>,
     content: &[u8],
     reporter: &JournalingReporter,
 ) -> (Result<ExecutionOutcome, ExecutionError>, std::path::PathBuf) {
@@ -17,7 +32,7 @@ async fn verified_copy(
     let destination = Location::from_native_path(&destination_path).expect("destination location");
     let executor = copy_only_executor(
         source_provider,
-        Arc::new(fm_vfs_local::LocalFileSystemProvider::new()),
+        destination_provider,
         source_location,
         destination.clone(),
         false,
@@ -70,16 +85,41 @@ async fn verified_copy_publishes_an_identical_copy_and_counts_it() {
     assert_eq!(leftover_partials(&destination), 0);
 }
 
-/// Task 0302: a copy that differs from its source fails the item, is never published, keeps
-/// its evidence in the entry error and leaves no private partial behind.
+/// Task 0495: the source is hashed while it streams, so verifying never reads it a second
+/// time. This source serves a different last byte from its second read on: a verification that
+/// re-read it would report a mismatch.
 #[tokio::test]
-async fn verified_copy_that_differs_is_not_published_and_reports_evidence() {
+async fn verification_reads_the_source_only_once() {
     let reporter = JournalingReporter::default();
     let source = Arc::new(ChangingSourceProvider {
         opens: std::sync::atomic::AtomicUsize::new(0),
         later_reads: LaterReads::FlippedLastByte,
     });
-    let (result, destination) = verified_copy(source, b"abcdefghij", &reporter).await;
+    let (result, _) = verified_copy(source.clone(), b"abcdefghij", &reporter).await;
+    result.expect("copy succeeds");
+    assert_eq!(
+        *reporter.verifications.lock().unwrap(),
+        vec![fm_operations::VerificationOutcome::Verified]
+    );
+    assert_eq!(source.opens.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+/// Task 0302: a copy that differs from its source fails the item, is never published, keeps
+/// its evidence in the entry error and leaves no private partial behind.
+#[tokio::test]
+async fn verified_copy_that_differs_is_not_published_and_reports_evidence() {
+    let reporter = JournalingReporter::default();
+    // The destination stores the bytes wrongly: what it reads back differs from what was sent.
+    let (result, destination) = verified_copy_to(
+        Arc::new(fm_vfs_local::LocalFileSystemProvider::new()),
+        Arc::new(ReadBackDestinationProvider {
+            inner: fm_vfs_local::LocalFileSystemProvider::new(),
+            mode: ReadBack::FlippedLastByte,
+        }),
+        b"abcdefghij",
+        &reporter,
+    )
+    .await;
     let error = result.expect_err("a mismatch fails the item");
     let ExecutionError::Warning { error } = error else {
         panic!("a mismatch is an entry-scoped warning, got {error:?}");
@@ -107,11 +147,16 @@ async fn verified_copy_that_differs_is_not_published_and_reports_evidence() {
 #[tokio::test]
 async fn verified_copy_of_an_unreadable_source_is_published_but_not_verified() {
     let reporter = JournalingReporter::default();
-    let source = Arc::new(ChangingSourceProvider {
-        opens: std::sync::atomic::AtomicUsize::new(0),
-        later_reads: LaterReads::Unsupported,
-    });
-    let (result, destination) = verified_copy(source, b"payload", &reporter).await;
+    let (result, destination) = verified_copy_to(
+        Arc::new(fm_vfs_local::LocalFileSystemProvider::new()),
+        Arc::new(ReadBackDestinationProvider {
+            inner: fm_vfs_local::LocalFileSystemProvider::new(),
+            mode: ReadBack::Unsupported,
+        }),
+        b"payload",
+        &reporter,
+    )
+    .await;
     result.expect("copy succeeds");
     assert_eq!(
         *reporter.verifications.lock().unwrap(),

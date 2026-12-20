@@ -1,6 +1,6 @@
 # 0495 Cheaper copy verification and server-side hashes
 
-Status: open
+Status: in-progress
 Priority: medium
 Subsystem: backend, operations, remote
 Depends on: 0493
@@ -53,3 +53,19 @@ today transfer the file to hash it (provider docs).
 - 2026-12-20 claude: drafted from the copy/move/delete review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: **first part done: verification no longer re-reads the source.** In-progress.
+  - `stream_pipeline::pump` hashes every byte it reads with BLAKE3 (when asked) and returns the
+    byte count. For a verified copy that streamed the whole file, `copy_item` keeps `(digest,
+    bytes)` and `check_copy_digest` reads only the copy back and compares. A mismatch falls back to
+    the old `compare_copy` (source read again) so the report still says where they differ; an
+    unreadable copy is still "not verified". Resumed copies (a prefix is skipped) and server-side
+    copies have no digest and use the old comparison. Reads of the data drop from three to two.
+  - Tests: the source is opened once (a source that changes from its second read on still
+    verifies); a destination that reads back a flipped byte is caught with the exact offset; an
+    unreadable destination is "not verified"; the digest covers every streamed byte. The two old
+    tests that flipped the source on re-read now flip the destination's read-back instead, since
+    the source is no longer re-read.
+  - **Not done:** native provider hashes (`native_hash` on the trait; S3, OneDrive, Nextcloud) and
+    the hashers they need; cache-bypassing read-back (`F_NOCACHE`, `fadvise`, `NO_BUFFERING`; the
+    workspace forbids `unsafe`, so macOS needs a safe wrapper crate); `sha256sum` over SSH (0506);
+    the per-file report of how a file was verified (DTO and UI change).

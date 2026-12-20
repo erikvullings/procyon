@@ -440,7 +440,6 @@ pub(super) struct ChangingSourceProvider {
 #[derive(Clone, Copy)]
 pub(super) enum LaterReads {
     FlippedLastByte,
-    Unsupported,
 }
 
 #[async_trait]
@@ -559,11 +558,6 @@ impl FileSystemProvider for ChangingSourceProvider {
                     if let Some(last) = bytes.last_mut() {
                         *last ^= 0xFF;
                     }
-                }
-                LaterReads::Unsupported => {
-                    return Err(fm_vfs::VfsError::UnsupportedCapability {
-                        capability: ProviderCapabilities::READ,
-                    });
                 }
             }
         }
@@ -820,6 +814,161 @@ impl FileSystemProvider for OpenWriteOnlyDestinationProvider {
             id: EntryId::new(),
             location: destination.clone(),
         })
+    }
+
+    async fn watch(
+        &self,
+        _location: &Location,
+        _cancellation: CancellationToken,
+    ) -> Result<fm_vfs::ProviderChangeStream, fm_vfs::VfsError> {
+        unreachable!("this test never watches the destination")
+    }
+}
+
+/// What a [`ReadBackDestinationProvider`] does when its copy is read back.
+#[derive(Clone, Copy)]
+pub(super) enum ReadBack {
+    /// Serves the bytes with the last one flipped, as a disk that stored them wrongly would.
+    FlippedLastByte,
+    /// Refuses to be read.
+    Unsupported,
+}
+
+/// A local destination whose read-back misbehaves, so verification of the copy (task 0495) can
+/// be made to fail or to be impossible. Everything else is the real local provider.
+pub(super) struct ReadBackDestinationProvider {
+    pub(super) inner: fm_vfs_local::LocalFileSystemProvider,
+    pub(super) mode: ReadBack,
+}
+
+#[async_trait]
+impl FileSystemProvider for ReadBackDestinationProvider {
+    fn id(&self) -> ProviderId {
+        self.inner.id()
+    }
+
+    fn capabilities(&self) -> ProviderCapabilities {
+        self.inner.capabilities()
+    }
+
+    async fn list(
+        &self,
+        location: &Location,
+        options: ListOptions,
+        cancellation: CancellationToken,
+    ) -> Result<fm_vfs::DirectoryPage, fm_vfs::VfsError> {
+        self.inner.list(location, options, cancellation).await
+    }
+
+    async fn metadata(
+        &self,
+        entry: &EntryRef,
+        cancellation: CancellationToken,
+    ) -> Result<fm_domain::EntryMetadata, fm_vfs::VfsError> {
+        self.inner.metadata(entry, cancellation).await
+    }
+
+    async fn inspect(
+        &self,
+        entry: &EntryRef,
+        cancellation: CancellationToken,
+    ) -> Result<fm_domain::EntrySummary, fm_vfs::VfsError> {
+        self.inner.inspect(entry, cancellation).await
+    }
+
+    async fn create_directory(
+        &self,
+        location: &Location,
+        name: &str,
+        cancellation: CancellationToken,
+    ) -> Result<EntryRef, fm_vfs::VfsError> {
+        self.inner
+            .create_directory(location, name, cancellation)
+            .await
+    }
+
+    async fn rename(
+        &self,
+        source: &EntryRef,
+        destination: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<EntryRef, fm_vfs::VfsError> {
+        self.inner.rename(source, destination, cancellation).await
+    }
+
+    async fn remove(
+        &self,
+        entry: &EntryRef,
+        options: RemoveOptions,
+        cancellation: CancellationToken,
+    ) -> Result<(), fm_vfs::VfsError> {
+        self.inner.remove(entry, options, cancellation).await
+    }
+
+    async fn open_read(
+        &self,
+        entry: &EntryRef,
+        cancellation: CancellationToken,
+    ) -> Result<fm_vfs::ProviderReadStream, fm_vfs::VfsError> {
+        match self.mode {
+            ReadBack::Unsupported => Err(fm_vfs::VfsError::UnsupportedCapability {
+                capability: ProviderCapabilities::READ,
+            }),
+            ReadBack::FlippedLastByte => {
+                let path = entry.location.to_native_path().expect("native path");
+                let _ = cancellation;
+                let mut bytes =
+                    tokio::fs::read(&path)
+                        .await
+                        .map_err(|error| fm_vfs::VfsError::Io {
+                            message: error.to_string(),
+                        })?;
+                if let Some(last) = bytes.last_mut() {
+                    *last ^= 0xFF;
+                }
+                Ok(Box::pin(std::io::Cursor::new(bytes)))
+            }
+        }
+    }
+
+    async fn open_write(
+        &self,
+        destination: &Location,
+        options: WriteOptions,
+        cancellation: CancellationToken,
+    ) -> Result<fm_vfs::ProviderWriteStream, fm_vfs::VfsError> {
+        self.inner
+            .open_write(destination, options, cancellation)
+            .await
+    }
+
+    async fn commit_copy(
+        &self,
+        source: &EntryRef,
+        temporary: &Location,
+        destination: &Location,
+        options: fm_vfs::CopyCommitOptions,
+        cancellation: CancellationToken,
+    ) -> Result<EntryRef, fm_vfs::VfsError> {
+        self.inner
+            .commit_copy(source, temporary, destination, options, cancellation)
+            .await
+    }
+
+    async fn discard_copy(
+        &self,
+        temporary: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<(), fm_vfs::VfsError> {
+        self.inner.discard_copy(temporary, cancellation).await
+    }
+
+    async fn available_space(
+        &self,
+        location: &Location,
+        cancellation: CancellationToken,
+    ) -> Result<Option<u64>, fm_vfs::VfsError> {
+        self.inner.available_space(location, cancellation).await
     }
 
     async fn watch(

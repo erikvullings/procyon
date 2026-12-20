@@ -43,6 +43,62 @@ pub(super) async fn read_full<R: tokio::io::AsyncRead + Unpin>(
     Ok(filled)
 }
 
+/// What reading a copy back and hashing it found, against the digest of the bytes that were
+/// streamed (task 0495).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum DigestCheck {
+    /// The copy hashes to what was read from the source.
+    Matches,
+    /// It does not (or has another length).
+    Differs,
+    /// The copy cannot be read back, so nothing could be checked.
+    Unreadable,
+}
+
+/// Reads only the copy back and compares its BLAKE3 digest and length with those of the bytes
+/// that were streamed from the source, so verification never reads the source a second time
+/// (task 0495). Constant memory, cancellable, honours pause.
+pub(super) async fn check_copy_digest(
+    copy_provider: &dyn FileSystemProvider,
+    copy: &EntryRef,
+    expected: &blake3::Hash,
+    expected_bytes: u64,
+    pause: &PauseToken,
+    cancellation: &CancellationToken,
+) -> Result<DigestCheck, ExecutionError> {
+    let mut reader = match copy_provider.open_read(copy, cancellation.clone()).await {
+        Ok(reader) => reader,
+        Err(
+            fm_vfs::VfsError::UnsupportedCapability { .. }
+            | fm_vfs::VfsError::PermissionDenied { .. }
+            | fm_vfs::VfsError::NotFound { .. },
+        ) => return Ok(DigestCheck::Unreadable),
+        Err(error) => return Err(error.into()),
+    };
+    let mut hasher = blake3::Hasher::new();
+    let mut chunk = vec![0_u8; 1024 * 1024];
+    let mut total = 0_u64;
+    loop {
+        pause.checkpoint().await;
+        let read = tokio::select! {
+            () = cancellation.cancelled() => return Err(fm_vfs::VfsError::Cancelled.into()),
+            read = read_full(&mut reader, &mut chunk) => read?,
+        };
+        if read == 0 {
+            break;
+        }
+        hasher.update(&chunk[..read]);
+        total += read as u64;
+    }
+    Ok(
+        if total == expected_bytes && hasher.finalize() == *expected {
+            DigestCheck::Matches
+        } else {
+            DigestCheck::Differs
+        },
+    )
+}
+
 /// Streams both sides in bounded chunks and reports the first difference. Constant memory,
 /// cancellable between chunks, and it honours pause like the copy itself.
 pub(super) async fn compare_copy(
