@@ -55,6 +55,10 @@ connection can run commands, and OpenSSH ≥ 9.0 has the `copy-data` SFTP extens
 - Fixture server tests for each command and for fallback when the command is missing.
 - `cargo nextest run -p fm-vfs-sftp`; `pnpm api:check`; `pnpm run lint`
 
+## Model guidance
+Recommended: **stronger model + human review**. Reason: builds shell commands from file names; quoting mistakes are command injection.
+A smaller model may draft the code, but a stronger model (or a person) reviews the diff before merge, and a person signs off in Agent Notes before release.
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the remote-operations review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can

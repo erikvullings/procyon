@@ -61,6 +61,10 @@ One PR per platform: macOS, then Linux, then Windows.
 ## Out of scope
 - Windows AppContainer. Sandboxing the semantic worker or plugins.
 
+## Model guidance
+Recommended: **stronger model + human review**. Reason: OS sandbox profiles are security boundaries; a too-wide rule silently removes protection.
+A smaller model may draft the code, but a stronger model (or a person) reviews the diff before merge, and a person signs off in Agent Notes before release.
+
 ## Agent Notes
 - 2026-12-19 claude: drafted from the fm-agent review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can

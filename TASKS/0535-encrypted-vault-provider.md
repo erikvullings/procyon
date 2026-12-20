@@ -62,6 +62,10 @@ new provider stacked on top of an existing location, the way archives are.
 - `cargo nextest run -p fm-vfs-vault`; `pnpm api:check`; `pnpm run lint`
 - A security review note in Agent Notes before the first release (who reviewed, what was checked).
 
+## Model guidance
+Recommended: **stronger model + human review**. Reason: implements Cryptomator crypto; must match the spec byte for byte and needs a recorded security review.
+A smaller model may draft the code, but a stronger model (or a person) reviews the diff before merge, and a person signs off in Agent Notes before release.
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the feature suggestions.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can

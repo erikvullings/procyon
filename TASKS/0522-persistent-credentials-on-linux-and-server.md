@@ -50,6 +50,10 @@ persist.
 - Encrypted store: round trip, wrong key fails, file mode is 0600.
 - `cargo nextest run -p fm-credentials`, `-p fm-server`, `-p fm-desktop`; `pnpm run lint`
 
+## Model guidance
+Recommended: **stronger model + human review**. Reason: credential storage and encryption at rest; key handling mistakes expose every saved password.
+A smaller model may draft the code, but a stronger model (or a person) reviews the diff before merge, and a person signs off in Agent Notes before release.
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the credentials review. Pairs with 0496 (Linux platform adapter).
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can

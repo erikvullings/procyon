@@ -50,6 +50,10 @@ fitting (`fit_messages` vs `messages_within`) and compaction (`chat.rs::compact_
 ## Out of scope
 - Behaviour changes of any kind. This is a pure refactor.
 
+## Model guidance
+Recommended: **stronger model**. Reason: refactor across four hosts with no behaviour change allowed; easy to break event ordering or persistence silently.
+A smaller model may draft the code, but a stronger model (or a person) reviews the diff before merge.
+
 ## Agent Notes
 - 2026-12-19 claude: drafted from the fm-agent review. Do this before or together with 0463.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can

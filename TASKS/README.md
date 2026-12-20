@@ -762,6 +762,29 @@ These tasks have four extra sections for step-by-step work:
 If a step's first check contradicts the task's Context (for example, a bug turns out not to exist),
 stop, write what you found in Agent Notes, and don't change code for that step.
 
+## Model guidance for 0463–0542
+
+Most of these tasks are written so a smaller model can implement them step by step. The tasks below
+are not: they are security-critical, can lose data, or need protocol-level precision. A smaller
+model may draft them, but a stronger model (or a person) reviews the diff before merge; where the
+table says "human review", a person also signs off in the task's Agent Notes before release. Each of
+these tasks repeats this in its own **Model guidance** section.
+
+| Task | Recommended | Reason |
+|---|---|---|
+| 0463 | stronger model | changes the `TurnHost` contract for every host and the cassette format; subtle ordering bugs between native calls, results and reasoning replay. |
+| 0473 | stronger model | refactor across four hosts with no behaviour change allowed; easy to break event ordering or persistence silently. |
+| 0476 | stronger model + human review | OS sandbox profiles are security boundaries; a too-wide rule silently removes protection. |
+| 0491 | stronger model + human review | data-loss path: per-item source removal, journaling and crash recovery must agree exactly. |
+| 0504 | stronger model | SFTP request pipelining at protocol level; ordering, back-pressure and error handling are subtle. |
+| 0506 | stronger model + human review | builds shell commands from file names; quoting mistakes are command injection. |
+| 0521 | stronger model + human review | authentication: token format, constant-time checks, pairing and revocation are security-critical. |
+| 0522 | stronger model + human review | credential storage and encryption at rest; key handling mistakes expose every saved password. |
+| 0524 | stronger model | rename graph ordering, cycle breaking and rollback must be correct on every filesystem. |
+| 0527 | stronger model + human review | new upload/download endpoints on a network-facing server; path handling and limits are security-critical. |
+| 0535 | stronger model + human review | implements Cryptomator crypto; must match the spec byte for byte and needs a recorded security review. |
+| 0539 | stronger model + human review | opens a listener on the local network; token scoping and path restriction are security-critical. |
+
 ## 2026-12 Review: agent harness, JSONL/SKOS analysis, architecture
 
 From the 2026-12-19 review; the harness comparison with MiniMax Code and gptme is in

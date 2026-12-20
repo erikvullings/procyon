@@ -71,6 +71,10 @@ One PR each: HMAC + constant time, log redaction + query scope, expiry/pairing/r
 - `cargo nextest run -p fm-server`; `pnpm api:export && pnpm api:generate && pnpm api:check`;
   `pnpm --dir frontend exec vitest run src/api`; `pnpm run lint`
 
+## Model guidance
+Recommended: **stronger model + human review**. Reason: authentication: token format, constant-time checks, pairing and revocation are security-critical.
+A smaller model may draft the code, but a stronger model (or a person) reviews the diff before merge, and a person signs off in Agent Notes before release.
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the server security review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
