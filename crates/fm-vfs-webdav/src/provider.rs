@@ -447,6 +447,7 @@ impl FileSystemProvider for WebDavFileSystemProvider {
             resumable_download: false,
             random_read,
             random_write: false,
+            tuning: fm_vfs::StreamTuning::HTTP_LIKE,
         })
     }
 

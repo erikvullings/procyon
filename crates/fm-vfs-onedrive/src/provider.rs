@@ -191,6 +191,7 @@ impl FileSystemProvider for OneDriveFileSystemProvider {
             resumable_download: true,
             random_read: true,
             random_write: false,
+            tuning: fm_vfs::StreamTuning::ONEDRIVE,
         })
     }
 

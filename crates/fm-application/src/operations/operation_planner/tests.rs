@@ -90,6 +90,7 @@ fn native(endpoint: &str) -> TransferCapabilities {
         resumable_download: false,
         random_read: true,
         random_write: false,
+        tuning: fm_vfs::StreamTuning::DEFAULT,
     }
 }
 
@@ -132,6 +133,7 @@ fn copy_only_executor(
             move_strategy: MoveStrategy::CopyThenDelete,
             same_endpoint: false,
             destination_resumable_upload,
+            tuning: fm_vfs::StreamTuning::DEFAULT,
         },
     }
 }

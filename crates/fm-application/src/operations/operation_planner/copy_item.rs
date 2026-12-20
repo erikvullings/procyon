@@ -638,32 +638,15 @@ impl CopyExecutor {
                     (reader, writer)
                 }
             };
-            let mut buffer = vec![0_u8; 128 * 1024];
-            let transferred = loop {
-                pause.checkpoint().await;
-                if cancellation.is_cancelled() {
-                    break Err(ExecutionError::from(fm_vfs::VfsError::Cancelled));
-                }
-                let read = tokio::select! {
-                    () = cancellation.cancelled() => break Err(fm_vfs::VfsError::Cancelled.into()),
-                    result = reader.read(&mut buffer) => match result {
-                        Ok(read) => read,
-                        Err(error) => break Err(copy_stream_error(error)),
-                    },
-                };
-                if read == 0 {
-                    break Ok(());
-                }
-                tokio::select! {
-                    () = cancellation.cancelled() => break Err(fm_vfs::VfsError::Cancelled.into()),
-                    result = writer.write_all(&buffer[..read]) => {
-                        if let Err(error) = result {
-                            break Err(copy_stream_error(error));
-                        }
-                    }
-                }
-                progress.report_bytes(read as u64);
-            };
+            let transferred = super::stream_pipeline::pump(
+                &mut reader,
+                &mut writer,
+                self.transfer.tuning,
+                pause,
+                cancellation,
+                progress,
+            )
+            .await;
             // A successful transfer drains and closes the writer before
             // publication. On cancellation or another transfer error, drop
             // it instead: graceful shutdown waits for buffered remote writes

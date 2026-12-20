@@ -49,6 +49,7 @@ async fn cancelling_after_the_private_partial_exists_discards_it_and_reports_can
             move_strategy: MoveStrategy::CopyThenDelete,
             same_endpoint: false,
             destination_resumable_upload: false,
+            tuning: fm_vfs::StreamTuning::DEFAULT,
         },
     });
 

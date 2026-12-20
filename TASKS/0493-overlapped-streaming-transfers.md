@@ -1,6 +1,6 @@
 # 0493 Overlap reading and writing in streamed transfers
 
-Status: open
+Status: in-progress
 Priority: high
 Subsystem: backend, operations, remote
 Depends on: none
@@ -53,3 +53,23 @@ trip, that is about 4 MB/s regardless of bandwidth. The buffer size is fixed for
   requests (0504); this task overlaps the two sides, 0504 fills the SFTP side.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-20 claude: **mostly done, benchmark missing.**
+  - `StreamTuning { chunk_bytes, in_flight }` on `TransferCapabilities` (`fm-vfs`), with defaults
+    SFTP 256 KiB x 8, FTP and WebDAV 1 MiB x 4, S3 8 MiB x 4, OneDrive 10 MiB x 2 (32 x 320 KiB),
+    anything else 1 MiB x 4 (local uses that default; the 4 MiB x 2 from the task is not set,
+    the bigger side wins in `combine` anyway). A transfer uses the bigger chunk and the smaller
+    depth of its two sides, chunk capped at 16 MiB (`TransferPlan.tuning`).
+  - `stream_pipeline::pump` replaces the 128 KiB read-then-write loop for fresh and resumed
+    streams: a reader fills a bounded queue, a writer drains it; pause waits between chunks, cancel
+    ends both sides, progress after each write, the caller still drops the writer on error.
+    Bug found by the tests: the sender must move into the reader future or the writer never sees
+    the end of the stream.
+  - Memory: `chunk * (in_flight + 2)` per transfer, reserved from one process-wide 256 MiB budget
+    (semaphore, FIFO, cancellable), so 0443's parallel copies cannot exceed it. A single transfer
+    larger than the budget is clamped to it.
+  - Tests: bytes and progress match; with 20 ms per read and per write, 8 chunks finish in under
+    260 ms (sequential needs about 320 ms); a cancel stops both sides within 500 ms; a failing
+    writer ends the copy with its error; tuning combination. Whole workspace crates around it pass.
+  - **Not done:** the adaptive depth ("adaptive to the measured rate"), the `tc netem` benchmark
+    at 0/30/100 ms against an SFTP fixture and the 3x claim at 30 ms (no measurement exists, so
+    the target is unverified), and the manual Linux CI job. SFTP's own request pipelining is 0504.

@@ -78,6 +78,7 @@ impl FileSystemProvider for AppendableProvider {
             resumable_download: false,
             random_read: false,
             random_write: !self.cannot_append,
+            tuning: fm_vfs::StreamTuning::DEFAULT,
         })
     }
 

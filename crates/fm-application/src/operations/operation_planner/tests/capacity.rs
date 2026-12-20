@@ -43,6 +43,7 @@ async fn copy_plan_rejects_a_destination_without_enough_available_space() {
             move_strategy: MoveStrategy::CopyThenDelete,
             same_endpoint: false,
             destination_resumable_upload: false,
+            tuning: fm_vfs::StreamTuning::DEFAULT,
         },
     };
     let operation = Operation::new(

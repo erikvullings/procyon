@@ -51,6 +51,7 @@ async fn copy_file_routes_the_already_known_source_size_through_open_write_sized
             move_strategy: MoveStrategy::CopyThenDelete,
             same_endpoint: false,
             destination_resumable_upload: true,
+            tuning: fm_vfs::StreamTuning::DEFAULT,
         },
     };
 
@@ -148,6 +149,7 @@ async fn copy_file_uses_the_fresh_execution_time_size_not_a_stale_plan_time_size
             move_strategy: MoveStrategy::CopyThenDelete,
             same_endpoint: false,
             destination_resumable_upload: true,
+            tuning: fm_vfs::StreamTuning::DEFAULT,
         },
     };
 

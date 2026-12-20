@@ -377,6 +377,7 @@ impl FileSystemProvider for S3FileSystemProvider {
             resumable_download: false,
             random_read: true,
             random_write: true,
+            tuning: fm_vfs::StreamTuning::S3,
         })
     }
 

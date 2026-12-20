@@ -32,7 +32,7 @@ pub use location_validation::validate_connection_location;
 pub use preview::{DEFAULT_PREVIEW_MAX_BYTES, MAX_PREVIEW_EDGE, PreviewRequest, ProviderPreview};
 pub use provider::FileSystemProvider;
 pub use registry::ProviderRegistry;
-pub use transfer::{TransferCapabilities, TransferEndpoint};
+pub use transfer::{StreamTuning, TransferCapabilities, TransferEndpoint};
 pub use types::{
     ChangeBatch, ChangedItem, CopyCommitOptions, DirectoryPage, EntryRef, EntryRevision,
     ItemDescriptionSupport, ListOptions, PhotoFacet, ProviderChange, ProviderChangeStream,

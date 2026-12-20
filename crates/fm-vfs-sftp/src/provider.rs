@@ -323,6 +323,7 @@ impl FileSystemProvider for SftpFileSystemProvider {
             resumable_download: false,
             random_read: true,
             random_write: true,
+            tuning: fm_vfs::StreamTuning::SFTP,
         })
     }
 

@@ -225,6 +225,7 @@ impl FileSystemProvider for FtpFileSystemProvider {
             random_read: false,
             // `APPE` continues a proven partial (task 0317); reads restart from the start.
             random_write: true,
+            tuning: fm_vfs::StreamTuning::HTTP_LIKE,
         })
     }
     /// FTP/FTPS has no native change-notification mechanism (task 0106

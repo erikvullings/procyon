@@ -45,6 +45,63 @@ impl fmt::Display for TransferEndpoint {
     }
 }
 
+/// How a provider likes its bytes delivered or fetched when streaming (task 0493).
+///
+/// A streamed copy reads on one side while writing on the other through a bounded queue, so the
+/// two round trips overlap. The chunk is how much one read or write moves; the depth is how many
+/// chunks may be in flight. Memory per transfer is about `chunk_bytes * (in_flight + 1)`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct StreamTuning {
+    /// Preferred bytes per read or write.
+    pub chunk_bytes: u32,
+    /// Chunks the provider can usefully have in flight.
+    pub in_flight: u8,
+}
+
+impl StreamTuning {
+    /// The largest chunk a transfer uses, whatever the providers ask for.
+    pub const MAX_CHUNK_BYTES: u32 = 16 * 1024 * 1024;
+
+    /// A tuning for providers that did not say: 1 MiB, four in flight.
+    pub const DEFAULT: Self = Self::new(1024 * 1024, 4);
+    /// SFTP: small packets, many requests in flight.
+    pub const SFTP: Self = Self::new(256 * 1024, 8);
+    /// FTP and WebDAV: one request at a time per file, so larger chunks and a few of them.
+    pub const HTTP_LIKE: Self = Self::new(1024 * 1024, 4);
+    /// S3 multipart parts.
+    pub const S3: Self = Self::new(8 * 1024 * 1024, 4);
+    /// Microsoft Graph upload sessions need a multiple of 320 KiB (10 MiB is 32 of them).
+    pub const ONEDRIVE: Self = Self::new(10 * 1024 * 1024, 2);
+
+    /// A tuning of `chunk_bytes` with `in_flight` chunks (at least one of each).
+    #[must_use]
+    pub const fn new(chunk_bytes: u32, in_flight: u8) -> Self {
+        Self {
+            chunk_bytes: if chunk_bytes == 0 { 1 } else { chunk_bytes },
+            in_flight: if in_flight == 0 { 1 } else { in_flight },
+        }
+    }
+
+    /// What a transfer between two sides uses: the bigger chunk (a latency-bound side wants it,
+    /// the other can take it) and the smaller depth (the slower side sets the pipeline), with
+    /// the chunk capped at [`Self::MAX_CHUNK_BYTES`].
+    #[must_use]
+    pub fn combine(self, other: Self) -> Self {
+        Self::new(
+            self.chunk_bytes
+                .max(other.chunk_bytes)
+                .min(Self::MAX_CHUNK_BYTES),
+            self.in_flight.min(other.in_flight),
+        )
+    }
+}
+
+impl Default for StreamTuning {
+    fn default() -> Self {
+        Self::DEFAULT
+    }
+}
+
 /// What one provider location supports when it takes part in a transfer.
 ///
 /// Every flag is a promise the provider has actually implemented, never an
@@ -72,6 +129,8 @@ pub struct TransferCapabilities {
     /// Writes can be placed at an arbitrary offset rather than only appended
     /// to a freshly truncated destination.
     pub random_write: bool,
+    /// Chunk size and depth this location prefers when streaming (task 0493).
+    pub tuning: StreamTuning,
 }
 
 impl TransferCapabilities {
@@ -96,6 +155,7 @@ impl TransferCapabilities {
             resumable_download: false,
             random_read: capabilities.contains(ProviderCapabilities::RANDOM_ACCESS),
             random_write: false,
+            tuning: StreamTuning::DEFAULT,
         }
     }
 

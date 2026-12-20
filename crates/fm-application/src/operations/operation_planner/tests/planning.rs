@@ -13,6 +13,7 @@ fn remote(endpoint: &str) -> TransferCapabilities {
         resumable_download: false,
         random_read: false,
         random_write: false,
+        tuning: fm_vfs::StreamTuning::DEFAULT,
     }
 }
 

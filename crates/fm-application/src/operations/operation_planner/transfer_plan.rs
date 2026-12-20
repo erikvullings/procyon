@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use fm_domain::Location;
-use fm_vfs::{FileSystemProvider, TransferCapabilities};
+use fm_vfs::{FileSystemProvider, StreamTuning, TransferCapabilities};
 
 use crate::error::ApplicationError;
 
@@ -57,6 +57,8 @@ pub(crate) struct TransferPlan {
     /// S3, WebDAV) must never pay for, or be able to fail because of, an
     /// extra size lookup it never asked for.
     pub(crate) destination_resumable_upload: bool,
+    /// Chunk size and depth of the pipelined stream copy, from both sides (task 0493).
+    pub(crate) tuning: StreamTuning,
 }
 
 impl TransferPlan {
@@ -87,6 +89,7 @@ impl TransferPlan {
             move_strategy,
             same_endpoint,
             destination_resumable_upload: destination.resumable_upload,
+            tuning: source.tuning.combine(destination.tuning),
         }
     }
 
