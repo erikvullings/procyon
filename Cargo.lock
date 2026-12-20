@@ -2990,6 +2990,7 @@ dependencies = [
  "flate2",
  "fm-domain",
  "fm-vfs",
+ "fm-vfs-local",
  "fs2",
  "rars",
  "sevenz-rust2",

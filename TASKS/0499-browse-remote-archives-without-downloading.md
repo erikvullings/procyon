@@ -1,6 +1,6 @@
 # 0499 Browse remote archives without downloading them
 
-Status: open
+Status: in-progress
 Priority: medium
 Subsystem: backend, archives, remote
 Depends on: 0493
@@ -46,3 +46,19 @@ provider here supports `read_range`.
 - 2026-12-20 claude: drafted from the archive review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can
   implement this task step by step.
+- 2026-12-21 claude: **first slice done: ranged ZIP browsing; wiring and other formats open.** Status in-progress.
+  - New `fm-archive/src/range_reader.rs`: `RangeReader` (blocking `Read + Seek` over a provider's
+    `read_range`; 256 KiB blocks, 64-block LRU, cancellation, `RangeReadStats` counting requests
+    and bytes; refuses providers without `RANDOM_ACCESS`), `list_remote_zip` and
+    `read_remote_zip_entry`. `list_zip` was split so the same code lists a local file, a window
+    or a range reader. A cancelled reader fails with a plain error (not `Interrupted`, which
+    `read_exact` retries forever; that hung a test).
+  - Tests (`tests/remote_zip.rs`, local provider as the ranged source): listing a 64 MiB stored ZIP
+    reads under 1 MiB; reading one 16-byte entry reads under 2 MiB; a cancelled reader stops.
+  - **Not done:** the archive provider is still path-based, so `resolve` is unchanged and nothing
+    calls these functions yet (the remote-archive download lives outside `fm-archive`; hooking
+    the `archive://` location of a remote file to `RangeReader` is the next step); 7z and ISO over
+    ranges; streaming a compressed entry range (this reads the entry into memory with a limit);
+    the "downloading x of y" progress with cancel for tar.gz/solid 7z/RAR; the block cache shared
+    with nested archives; tests against the S3 and SFTP fixtures (the counting is done with the
+    local provider); a 1 GiB fixture (64 MiB used to keep the test fast).

@@ -4,7 +4,11 @@
 //! permissively licensed libraries; this crate owns provider semantics and safety policy only.
 
 mod operation_tar;
+mod range_reader;
 pub use operation_tar::{OperationTarReader, StagedLocalCopy};
+pub use range_reader::{
+    RangeReadStats, RangeReader, RemoteZipEntry, list_remote_zip, read_remote_zip_entry,
+};
 
 use std::{
     collections::{BTreeMap, HashMap},
@@ -1945,6 +1949,15 @@ fn list_zip(
     requested: &str,
 ) -> Result<Vec<RawEntry>, VfsError> {
     let mut archive = open_zip_archive(archive_path, window)?;
+    list_zip_entries(&mut archive, requested)
+}
+
+/// The children of `requested` in a ZIP read from any seekable source (a local file, a window,
+/// or a remote range reader).
+fn list_zip_entries<R: Read + Seek>(
+    archive: &mut zip::ZipArchive<R>,
+    requested: &str,
+) -> Result<Vec<RawEntry>, VfsError> {
     let prefix = if requested.is_empty() {
         String::new()
     } else {

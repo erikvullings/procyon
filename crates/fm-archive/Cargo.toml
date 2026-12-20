@@ -20,7 +20,7 @@ sevenz-rust2.workspace = true
 tar.workspace = true
 tempfile.workspace = true
 thiserror.workspace = true
-tokio = { workspace = true, features = ["fs", "io-util", "sync"] }
+tokio = { workspace = true, features = ["fs", "io-util", "rt", "sync"] }
 tokio-util.workspace = true
 uuid.workspace = true
 zip.workspace = true
@@ -29,3 +29,7 @@ xz2.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+fm-vfs-local.workspace = true
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
