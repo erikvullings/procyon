@@ -179,6 +179,7 @@ pub(super) fn preset_draft(preset: LlmPreset, name: &str, base_url: &str) -> Llm
             LlmApiCapability::ModelDiscovery,
         ]),
         redact_filenames: preset == LlmPreset::AzureOpenAi || preset == LlmPreset::OpenAiCompatible,
+        protocol: fm_llm::WireProtocol::default(),
     }
 }
 
@@ -187,6 +188,11 @@ pub(super) fn profile_from_draft(
     draft: LlmProfileDraft,
     credential_ref: Option<CredentialRef>,
 ) -> LlmProfile {
+    // An address that names its protocol (api.anthropic.com) decides; otherwise the person's
+    // choice stands.
+    let protocol = fm_llm::WireProtocol::detect(&draft.base_url)
+        .filter(|_| draft.protocol == fm_llm::WireProtocol::OpenAiChat)
+        .unwrap_or(draft.protocol);
     LlmProfile {
         id,
         name: draft.name,
@@ -200,6 +206,7 @@ pub(super) fn profile_from_draft(
         capabilities: draft.capabilities,
         consented_host: None,
         redact_filenames: draft.redact_filenames,
+        protocol,
         reasoning_switch: None,
         tool_calling: None,
     }
@@ -522,11 +529,16 @@ impl LlmProfileService {
         match resolved.secret {
             SecretMaterial::Password { password } => {
                 let key = password.to_string();
-                Ok(Some(if profile.preset == LlmPreset::AzureOpenAi {
-                    key
-                } else {
-                    format!("Bearer {key}")
-                }))
+                Ok(Some(
+                    if profile.preset == LlmPreset::AzureOpenAi
+                        || profile.protocol == fm_llm::WireProtocol::AnthropicMessages
+                    {
+                        // `api-key` and `x-api-key` carry the bare key.
+                        key
+                    } else {
+                        format!("Bearer {key}")
+                    },
+                ))
             }
             _ => Err(LlmProfileError::Credential),
         }

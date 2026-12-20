@@ -5,6 +5,7 @@
 import type { LlmAdvancedSettingsDto } from './llmAdvancedSettingsDto.ts';
 import type { LlmApiCapabilityDto } from './llmApiCapabilityDto.ts';
 import type { LlmPresetDto } from './llmPresetDto.ts';
+import type { LlmWireProtocolDto } from './llmWireProtocolDto.ts';
 
 /**
  * Safe preset defaults returned to profile editors.
@@ -20,5 +21,7 @@ export interface LlmProfilePresetDto {
   model: string;
   name: string;
   preset: LlmPresetDto;
+  /** The endpoint's wire protocol; profiles saved before it existed read as OpenAI chat. */
+  protocol?: LlmWireProtocolDto;
   redactFilenames: boolean;
 }

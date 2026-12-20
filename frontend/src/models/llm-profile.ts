@@ -17,6 +17,7 @@ export type {
   LlmRolesDto as LlmRoles,
   LlmTestErrorCategoryDto as LlmTestErrorCategory,
   LlmTlsPolicyDto as LlmTlsPolicy,
+  LlmWireProtocolDto as LlmWireProtocol,
   OrphanLlmCredentialDispositionDto as OrphanLlmCredentialDisposition,
   SaveLlmProfileRequestDto as SaveLlmProfileRequest,
   SaveLlmRoleRequestDto as SaveLlmRoleRequest,

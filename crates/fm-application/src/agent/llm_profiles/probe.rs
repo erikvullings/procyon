@@ -434,6 +434,7 @@ impl LlmProfileService {
             reasoning_effort: None,
             ollama_think: OllamaThink::Off,
             template_switch: None,
+            protocol: profile.protocol,
         })
     }
 

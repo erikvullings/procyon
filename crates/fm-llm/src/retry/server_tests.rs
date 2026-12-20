@@ -99,6 +99,7 @@ fn request(url: &str) -> LlmProbeRequest {
         reasoning_effort: None,
         ollama_think: OllamaThink::Off,
         template_switch: None,
+        protocol: crate::WireProtocol::default(),
     }
 }
 

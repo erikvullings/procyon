@@ -506,6 +506,23 @@ impl LlmProbeTransport for ReqwestLlmProbeTransport {
             }
             return Ok(outcome);
         }
+        if request.protocol == crate::WireProtocol::AnthropicMessages {
+            let body = crate::wire_anthropic::anthropic_generation_body(request, generation);
+            let mut retries = Retries::new();
+            loop {
+                let mut shown = false;
+                let attempt = self
+                    .anthropic_attempt(request, &body, cancellation, &mut |fragment: &str| {
+                        shown = true;
+                        on_delta(fragment);
+                    })
+                    .await;
+                match attempt {
+                    Ok(outcome) => return Ok(outcome),
+                    Err(failure) => retries.after(failure, shown, cancellation).await?,
+                }
+            }
+        }
         let body = openai_generation_body(request, generation, request.reasoning_switch);
         let mut retries = Retries::new();
         loop {
@@ -525,6 +542,48 @@ impl LlmProbeTransport for ReqwestLlmProbeTransport {
 }
 
 impl ReqwestLlmProbeTransport {
+    /// One request of a streamed Anthropic Messages generation (task 0466).
+    async fn anthropic_attempt(
+        &self,
+        request: &LlmProbeRequest,
+        body: &serde_json::Value,
+        cancellation: &CancellationToken,
+        on_delta: &mut (dyn for<'a> FnMut(&'a str) + Send),
+    ) -> Result<ChatOutcome, Failure> {
+        let response = send_generation(
+            self.generation_request(reqwest::Method::POST, request, &request.url)
+                .header(
+                    "anthropic-version",
+                    crate::wire_anthropic::ANTHROPIC_VERSION,
+                )
+                .json(body),
+            request,
+            cancellation,
+        )
+        .await?;
+        let status = response.status().as_u16();
+        if request.asks_thinking() && matches!(status, 400 | 422) {
+            return Ok(ChatOutcome::Rejected);
+        }
+        let response = refused_generation(response).await?;
+        let bytes = match read_stream(response, cancellation, request.timeout, on_delta).await {
+            Ok(bytes) => bytes,
+            Err((error, started)) => return Err(stream_failure(error, started)),
+        };
+        let reply = crate::wire_anthropic::parse_anthropic_stream(&bytes)?;
+        let usage = reply.usage;
+        let reasoning_seen = reply.reasoning_seen;
+        let reply = keep_reply(reply);
+        Ok(ChatOutcome::Generated {
+            text: reply.text,
+            calls: reply.calls,
+            reasoning: reply.reasoning,
+            finish: reply.finish,
+            reasoning_seen,
+            usage,
+        })
+    }
+
     /// One request of a streamed OpenAI-compatible generation.
     async fn openai_attempt(
         &self,
@@ -696,6 +755,10 @@ impl StreamedContent<'_> {
     }
 
     fn report(&mut self, line: &str) {
+        if let Some(fragment) = crate::wire_anthropic::anthropic_fragment(line) {
+            (self.on_delta)(&fragment);
+            return;
+        }
         let Some(data) = line.trim().strip_prefix("data:") else {
             return;
         };

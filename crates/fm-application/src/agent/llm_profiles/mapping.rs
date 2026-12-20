@@ -128,6 +128,7 @@ pub(crate) fn draft_from_dto(request: SaveLlmProfileRequestDto) -> LlmProfileDra
             .map(capability_from_dto)
             .collect(),
         redact_filenames: request.redact_filenames,
+        protocol: protocol_from_dto(request.protocol),
     }
 }
 
@@ -151,6 +152,7 @@ pub(crate) fn profile_to_dto(profile: LlmProfile) -> Result<LlmProfileDto, LlmPr
         locality: locality_to_dto(locality),
         consented_host: profile.consented_host,
         redact_filenames: profile.redact_filenames,
+        protocol: protocol_to_dto(profile.protocol),
         tool_calling: profile
             .tool_calling
             .map(|probe| fm_transport_dto::ToolCallingProbeDto {
@@ -175,6 +177,7 @@ pub(crate) fn preset_to_profile_dto(draft: LlmProfileDraft) -> LlmProfilePresetD
             .map(capability_to_dto)
             .collect(),
         redact_filenames: draft.redact_filenames,
+        protocol: protocol_to_dto(draft.protocol),
     }
 }
 
@@ -193,6 +196,7 @@ pub(crate) fn profile_to_export_dto(profile: LlmProfile) -> LlmProfileExportDto 
             .map(capability_to_dto)
             .collect(),
         redact_filenames: profile.redact_filenames,
+        protocol: protocol_to_dto(profile.protocol),
     }
 }
 
@@ -324,5 +328,33 @@ pub(super) fn test_category_to_dto(value: LlmTestErrorCategory) -> LlmTestErrorC
         LlmTestErrorCategory::MalformedResponse => LlmTestErrorCategoryDto::MalformedResponse,
         LlmTestErrorCategory::Cancelled => LlmTestErrorCategoryDto::Cancelled,
         LlmTestErrorCategory::Transport => LlmTestErrorCategoryDto::Transport,
+    }
+}
+
+pub(crate) fn protocol_to_dto(
+    protocol: fm_llm::WireProtocol,
+) -> fm_transport_dto::LlmWireProtocolDto {
+    use fm_llm::WireProtocol as P;
+    use fm_transport_dto::LlmWireProtocolDto as D;
+    match protocol {
+        P::OpenAiChat => D::OpenAiChat,
+        P::Ollama => D::Ollama,
+        P::AnthropicMessages => D::AnthropicMessages,
+        P::OpenAiResponses => D::OpenAiResponses,
+        P::Gemini => D::Gemini,
+    }
+}
+
+pub(crate) fn protocol_from_dto(
+    protocol: fm_transport_dto::LlmWireProtocolDto,
+) -> fm_llm::WireProtocol {
+    use fm_llm::WireProtocol as P;
+    use fm_transport_dto::LlmWireProtocolDto as D;
+    match protocol {
+        D::OpenAiChat => P::OpenAiChat,
+        D::Ollama => P::Ollama,
+        D::AnthropicMessages => P::AnthropicMessages,
+        D::OpenAiResponses => P::OpenAiResponses,
+        D::Gemini => P::Gemini,
     }
 }

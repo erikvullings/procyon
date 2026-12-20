@@ -143,6 +143,9 @@ pub(super) fn chat_completions_url(
             percent_encoding::utf8_percent_encode(api_version, percent_encoding::NON_ALPHANUMERIC)
         ));
     }
+    if profile.protocol == fm_llm::WireProtocol::AnthropicMessages {
+        return Ok(anthropic_messages_url(endpoint));
+    }
     Ok(openai_chat_url(endpoint))
 }
 
@@ -155,9 +158,21 @@ pub(super) fn openai_chat_url(endpoint: &NormalizedEndpoint) -> String {
     format!("{base}/v1/chat/completions")
 }
 
+/// The Messages URL of an Anthropic endpoint (task 0466).
+pub(super) fn anthropic_messages_url(endpoint: &NormalizedEndpoint) -> String {
+    let base = endpoint.base_url.trim_end_matches('/');
+    if base.ends_with("/messages") {
+        base.to_owned()
+    } else {
+        format!("{}/v1/messages", base.strip_suffix("/v1").unwrap_or(base))
+    }
+}
+
 /// The header a profile's key travels in.
 pub(super) fn api_key_header(profile: &LlmProfile) -> &'static str {
-    if profile.preset == LlmPreset::AzureOpenAi {
+    if profile.protocol == fm_llm::WireProtocol::AnthropicMessages {
+        "x-api-key"
+    } else if profile.preset == LlmPreset::AzureOpenAi {
         "api-key"
     } else {
         "authorization"

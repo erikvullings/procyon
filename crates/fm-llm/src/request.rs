@@ -38,6 +38,9 @@ pub struct LlmProbeRequest {
     pub ollama_think: OllamaThink,
     /// A chat-template switch and its value (`chat_template_kwargs`), for a known model.
     pub template_switch: Option<(&'static str, bool)>,
+    /// The wire protocol of `url` (task 0466). Ollama endpoints are told apart by
+    /// `ollama_generation_url`, as before.
+    pub protocol: crate::WireProtocol,
 }
 
 impl LlmProbeRequest {
@@ -76,6 +79,7 @@ impl std::fmt::Debug for LlmProbeRequest {
             .field("reasoning_effort", &self.reasoning_effort)
             .field("ollama_think", &self.ollama_think)
             .field("template_switch", &self.template_switch)
+            .field("protocol", &self.protocol)
             .finish()
     }
 }

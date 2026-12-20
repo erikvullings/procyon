@@ -24,6 +24,7 @@ fn local_servers_are_asked_to_skip_thinking_only_when_enabled() {
         reasoning_effort: None,
         ollama_think: OllamaThink::Off,
         template_switch: None,
+        protocol: crate::WireProtocol::default(),
     };
     let generation = LlmChatGeneration {
         followups: Vec::new(),
@@ -174,6 +175,7 @@ fn probe_request_for_tests() -> LlmProbeRequest {
         reasoning_effort: None,
         ollama_think: OllamaThink::Off,
         template_switch: None,
+        protocol: crate::WireProtocol::default(),
     }
 }
 
@@ -363,6 +365,7 @@ fn ollama_capabilities_and_generation_preserve_bounded_images() {
         reasoning_effort: None,
         ollama_think: OllamaThink::Off,
         template_switch: None,
+        protocol: crate::WireProtocol::default(),
     };
     let body = ollama_generation_body(
         &request,
@@ -402,6 +405,7 @@ fn an_unset_temperature_is_left_to_the_model_default() {
         reasoning_effort: None,
         ollama_think: OllamaThink::Off,
         template_switch: None,
+        protocol: crate::WireProtocol::default(),
     };
     let generation = |temperature| LlmChatGeneration {
         followups: Vec::new(),
@@ -573,6 +577,7 @@ fn the_request_bodies_carry_the_thinking_attempt() {
         reasoning_effort: None,
         ollama_think: OllamaThink::Off,
         template_switch: None,
+        protocol: crate::WireProtocol::default(),
     };
     let plain = openai_generation_body(&request, &tiny_generation(), ReasoningSwitch::Plain);
     assert!(plain.get("reasoning_effort").is_none());
@@ -651,6 +656,7 @@ async fn live_omlx_templates() {
         reasoning_effort: None,
         ollama_think: OllamaThink::Off,
         template_switch: None,
+        protocol: crate::WireProtocol::default(),
     };
     let cancel = CancellationToken::new();
     let models = transport
@@ -721,6 +727,7 @@ fn malformed_streams_are_rejected_and_valid_streams_need_termination() {
         reasoning_effort: None,
         ollama_think: OllamaThink::Off,
         template_switch: None,
+        protocol: crate::WireProtocol::default(),
     };
     let body = ollama_generation_body(
         &request,
@@ -774,6 +781,7 @@ fn ollama_takes_tools_in_place_of_the_json_constraint_and_returns_a_call() {
         reasoning_effort: None,
         ollama_think: OllamaThink::Off,
         template_switch: None,
+        protocol: crate::WireProtocol::default(),
     };
     let tool = ToolSpec {
         name: "read_file".into(),
@@ -856,6 +864,7 @@ fn a_template_switch_reaches_the_body_next_to_the_effort() {
         reasoning_effort: None,
         ollama_think: OllamaThink::Off,
         template_switch: None,
+        protocol: crate::WireProtocol::default(),
     }
     .with_thinking(ThinkingAttempt {
         effort: Some("xhigh"),

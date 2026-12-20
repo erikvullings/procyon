@@ -69,6 +69,7 @@ impl EndpointGenerator {
                 reasoning_effort: None,
                 ollama_think: OllamaThink::Off,
                 template_switch: None,
+                protocol: fm_llm::WireProtocol::default(),
             },
             native_tools: settings.native_tools,
             context_window: settings.context_window,

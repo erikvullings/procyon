@@ -7,6 +7,19 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+/// The wire protocol of a profile's endpoint (task 0466).
+#[allow(missing_docs)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum LlmWireProtocolDto {
+    #[default]
+    OpenAiChat,
+    Ollama,
+    AnthropicMessages,
+    OpenAiResponses,
+    Gemini,
+}
+
 #[allow(missing_docs)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -92,6 +105,9 @@ pub struct LlmProfileDto {
     pub locality: LlmEndpointLocalityDto,
     pub consented_host: Option<String>,
     pub redact_filenames: bool,
+    /// The endpoint's wire protocol; profiles saved before it existed read as OpenAI chat.
+    #[serde(default)]
+    pub protocol: LlmWireProtocolDto,
     /// What the background probe found about native tool calls; absent until it has answered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_calling: Option<ToolCallingProbeDto>,
@@ -121,6 +137,9 @@ pub struct LlmProfilePresetDto {
     pub advanced: LlmAdvancedSettingsDto,
     pub capabilities: BTreeSet<LlmApiCapabilityDto>,
     pub redact_filenames: bool,
+    /// The endpoint's wire protocol; profiles saved before it existed read as OpenAI chat.
+    #[serde(default)]
+    pub protocol: LlmWireProtocolDto,
 }
 
 /// Write-only secret input. Its debug representation never includes the key.
@@ -156,6 +175,9 @@ pub struct SaveLlmProfileRequestDto {
     pub advanced: LlmAdvancedSettingsDto,
     pub capabilities: BTreeSet<LlmApiCapabilityDto>,
     pub redact_filenames: bool,
+    /// The endpoint's wire protocol; profiles saved before it existed read as OpenAI chat.
+    #[serde(default)]
+    pub protocol: LlmWireProtocolDto,
 }
 
 /// Explicit treatment of a profile's credential during deletion.
@@ -358,6 +380,9 @@ pub struct LlmProfileExportDto {
     pub advanced: LlmAdvancedSettingsDto,
     pub capabilities: BTreeSet<LlmApiCapabilityDto>,
     pub redact_filenames: bool,
+    /// The endpoint's wire protocol; profiles saved before it existed read as OpenAI chat.
+    #[serde(default)]
+    pub protocol: LlmWireProtocolDto,
 }
 
 #[cfg(test)]
@@ -395,6 +420,7 @@ mod tests {
             locality: LlmEndpointLocalityDto::Loopback,
             consented_host: None,
             redact_filenames: false,
+            protocol: LlmWireProtocolDto::default(),
             tool_calling: None,
         })
         .unwrap();

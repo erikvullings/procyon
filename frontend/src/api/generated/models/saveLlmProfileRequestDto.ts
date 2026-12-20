@@ -6,6 +6,7 @@ import type { LlmAdvancedSettingsDto } from './llmAdvancedSettingsDto.ts';
 import type { LlmApiCapabilityDto } from './llmApiCapabilityDto.ts';
 import type { LlmCredentialInputDto } from './llmCredentialInputDto.ts';
 import type { LlmPresetDto } from './llmPresetDto.ts';
+import type { LlmWireProtocolDto } from './llmWireProtocolDto.ts';
 
 /**
  * Create/update payload. An omitted credential preserves the saved
@@ -23,5 +24,7 @@ export interface SaveLlmProfileRequestDto {
   model: string;
   name: string;
   preset: LlmPresetDto;
+  /** The endpoint's wire protocol; profiles saved before it existed read as OpenAI chat. */
+  protocol?: LlmWireProtocolDto;
   redactFilenames: boolean;
 }

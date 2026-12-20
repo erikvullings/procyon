@@ -151,6 +151,9 @@ pub struct LlmProfile {
     /// Historical field name; stores the exact normalized endpoint in schema 4.
     pub consented_host: Option<String>,
     pub redact_filenames: bool,
+    /// The wire protocol of the endpoint (task 0466); profiles saved before it read as OpenAI chat.
+    #[serde(default)]
+    pub protocol: fm_llm::WireProtocol,
     /// The thinking-off variant this server and model accepted last time (learned, not user-set).
     #[serde(default)]
     pub reasoning_switch: Option<ReasoningSwitch>,
@@ -202,6 +205,7 @@ pub struct LlmProfileDraft {
     pub advanced: LlmAdvancedSettings,
     pub capabilities: BTreeSet<LlmApiCapability>,
     pub redact_filenames: bool,
+    pub protocol: fm_llm::WireProtocol,
 }
 
 /// Explicit credential handling when deleting a profile.

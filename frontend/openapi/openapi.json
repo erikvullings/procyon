@@ -24974,6 +24974,10 @@
           "preset": {
             "$ref": "#/components/schemas/LlmPresetDto"
           },
+          "protocol": {
+            "$ref": "#/components/schemas/LlmWireProtocolDto",
+            "description": "The endpoint's wire protocol; profiles saved before it existed read as OpenAI chat."
+          },
           "redactFilenames": {
             "type": "boolean"
           },
@@ -25037,6 +25041,10 @@
           "preset": {
             "$ref": "#/components/schemas/LlmPresetDto"
           },
+          "protocol": {
+            "$ref": "#/components/schemas/LlmWireProtocolDto",
+            "description": "The endpoint's wire protocol; profiles saved before it existed read as OpenAI chat."
+          },
           "redactFilenames": {
             "type": "boolean"
           }
@@ -25088,6 +25096,10 @@
           },
           "preset": {
             "$ref": "#/components/schemas/LlmPresetDto"
+          },
+          "protocol": {
+            "$ref": "#/components/schemas/LlmWireProtocolDto",
+            "description": "The endpoint's wire protocol; profiles saved before it existed read as OpenAI chat."
           },
           "redactFilenames": {
             "type": "boolean"
@@ -25250,6 +25262,17 @@
         "enum": [
           "requireValidCertificate",
           "requireHttps"
+        ]
+      },
+      "LlmWireProtocolDto": {
+        "type": "string",
+        "description": "The wire protocol of a profile's endpoint (task 0466).",
+        "enum": [
+          "open_ai_chat",
+          "ollama",
+          "anthropic_messages",
+          "open_ai_responses",
+          "gemini"
         ]
       },
       "LoadEditableFileRequestDto": {
@@ -32353,6 +32376,10 @@
           },
           "preset": {
             "$ref": "#/components/schemas/LlmPresetDto"
+          },
+          "protocol": {
+            "$ref": "#/components/schemas/LlmWireProtocolDto",
+            "description": "The endpoint's wire protocol; profiles saved before it existed read as OpenAI chat."
           },
           "redactFilenames": {
             "type": "boolean"

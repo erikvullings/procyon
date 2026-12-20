@@ -95,6 +95,7 @@ impl TransportLlm {
             reasoning_effort: None,
             ollama_think: OllamaThink::Off,
             template_switch: None,
+            protocol: fm_llm::WireProtocol::default(),
         }
     }
 }

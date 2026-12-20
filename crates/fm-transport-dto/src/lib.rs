@@ -254,8 +254,9 @@ pub use llm_profile::{
     LlmDiscoveryChoiceDto, LlmDiscoveryStatusDto, LlmEndpointLocalityDto, LlmModelLimitsDto,
     LlmPresetDto, LlmProfileDto, LlmProfileExportDto, LlmProfilePresetDto, LlmProfileTestResultDto,
     LlmRoleAssignmentDto, LlmRoleDto, LlmRolesDto, LlmTestErrorCategoryDto, LlmTlsPolicyDto,
-    OrphanLlmCredentialDispositionDto, SaveLlmProfileRequestDto, SaveLlmRoleRequestDto,
-    ThinkingEffortDto, ThinkingOriginDto, ThinkingSupportDto, ToolCallingProbeDto,
+    LlmWireProtocolDto, OrphanLlmCredentialDispositionDto, SaveLlmProfileRequestDto,
+    SaveLlmRoleRequestDto, ThinkingEffortDto, ThinkingOriginDto, ThinkingSupportDto,
+    ToolCallingProbeDto,
 };
 pub use location::LocationDto;
 pub use mcp::{McpSecretDto, McpServerStateDto, McpServerStatusDto, StoreMcpSecretRequestDto};

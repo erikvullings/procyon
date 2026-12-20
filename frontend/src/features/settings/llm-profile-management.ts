@@ -9,6 +9,7 @@ import type {
   LlmModelLimits,
   LlmProfile,
   LlmProfilePreset,
+  LlmWireProtocol,
   OrphanLlmCredentialDisposition,
   SaveLlmProfileRequest,
 } from '../../models';
@@ -68,8 +69,17 @@ function requestFromPreset(preset: LlmProfilePreset): SaveLlmProfileRequest {
     advanced: structuredClone(preset.advanced),
     capabilities: [...preset.capabilities],
     redactFilenames: preset.redactFilenames,
+    protocol: preset.protocol ?? 'open_ai_chat',
   };
 }
+
+/** The wire protocols a profile may speak (task 0466), in the order the dropdown lists them. */
+const WIRE_PROTOCOLS: readonly LlmWireProtocol[] = [
+  'open_ai_chat',
+  'anthropic_messages',
+  'open_ai_responses',
+  'gemini',
+];
 
 function requestFromProfile(profile: LlmProfile): SaveLlmProfileRequest {
   return {
@@ -83,6 +93,7 @@ function requestFromProfile(profile: LlmProfile): SaveLlmProfileRequest {
     advanced: structuredClone(profile.advanced),
     capabilities: [...profile.capabilities],
     redactFilenames: profile.redactFilenames,
+    protocol: profile.protocol ?? 'open_ai_chat',
   };
 }
 
@@ -912,6 +923,19 @@ export const LlmProfileManagement: FactoryComponent<LlmProfileManagementAttrs> =
                   }),
               }),
               m('p', t('llmProfiles', 'imagesApiHint')),
+              request.preset === 'ollama'
+                ? undefined
+                : m(Select<LlmWireProtocol>, {
+                    label: t('llmProfiles', 'wireProtocol'),
+                    options: WIRE_PROTOCOLS.map((id) => ({
+                      id,
+                      label: t('llmProfiles', `wireProtocol_${id}`),
+                    })),
+                    checkedId: request.protocol ?? 'open_ai_chat',
+                    onchange: ([value]) =>
+                      value !== undefined && updateRequest({ protocol: value }),
+                  }),
+              m('p', t('llmProfiles', 'wireProtocolHint')),
               m(Switch, {
                 label: t('llmProfiles', 'redactFilenames'),
                 checked: request.redactFilenames,

@@ -397,6 +397,7 @@ export * from './llmRoleAssignmentDto.ts';
 export * from './llmRolesDto.ts';
 export * from './llmTestErrorCategoryDto.ts';
 export * from './llmTlsPolicyDto.ts';
+export * from './llmWireProtocolDto.ts';
 export * from './loadEditableFileRequestDto.ts';
 export * from './loadEditableFileResponseDto.ts';
 export * from './loadingStateDto.ts';
