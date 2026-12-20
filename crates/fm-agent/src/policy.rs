@@ -250,7 +250,7 @@ pub trait PermissionGate: Send + Sync {
 }
 
 /// File tools whose approvals generalise to a folder.
-const FILE_TOOLS: &[&str] = &["edit_file", "multi_edit", "write_file"];
+const FILE_TOOLS: &[&str] = &["edit_file", "multi_edit", "apply_patch", "write_file"];
 
 /// The `allow` rule that would have covered an approved call, generalised so that the next
 /// similar call needs no question (task 0409), or `None` when no safe generalisation exists:

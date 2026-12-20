@@ -93,15 +93,16 @@ pub trait FileChanges: Send + Sync {
     }
 }
 
-/// Adds `edit_file`, `multi_edit` and `write_file` to a registry. The model is told about them only when
+/// Adds `edit_file`, `multi_edit`, `apply_patch` and `write_file` to a registry. The model is told about them only when
 /// `allowed` (the person allows file changes); otherwise they stay registered but hidden, so a call
 /// to one is answered "changing files is turned off" instead of being reported as unknown.
 pub fn register_file_changes<I: Send + 'static>(registry: &mut ToolRegistry<I>, allowed: bool) {
     registry
         .register(Typed(WriteFile))
         .register(Typed(EditFile))
-        .register(Typed(MultiEdit));
-    for name in ["write_file", "edit_file", "multi_edit"] {
+        .register(Typed(MultiEdit))
+        .register(Typed(crate::patch::ApplyPatch));
+    for name in ["write_file", "edit_file", "multi_edit", "apply_patch"] {
         registry.set_hidden(name, !allowed);
     }
 }

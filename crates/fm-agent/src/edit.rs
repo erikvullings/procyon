@@ -387,7 +387,7 @@ impl<I: Send + 'static> TypedTool<I> for EditFile {
 }
 
 /// Refuses an empty path and one whose name looks like it holds secrets.
-fn check_edited_path(path: &str) -> Result<(), String> {
+pub(crate) fn check_edited_path(path: &str) -> Result<(), String> {
     if path.is_empty() {
         return Err("path must not be empty.".to_owned());
     }

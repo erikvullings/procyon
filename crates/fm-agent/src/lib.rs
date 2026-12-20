@@ -85,6 +85,7 @@ mod notes;
 mod outcome;
 mod output;
 mod packs;
+mod patch;
 mod paths;
 mod plan;
 mod policy;
@@ -168,6 +169,9 @@ pub use self::packs::{
     CompletePack, DisclosedSourcesPack, ExecPack, FileChangesPack, FilesPack, NotesPack,
     PackPolicy, PlanPack, RunCommandPack, SkillsPack, SourcesPack, SubAgentsPack, ToolPack,
     WebPack,
+};
+pub use self::patch::{
+    ApplyPatch, FilePatch, Hunk, MAX_PATCH_BYTES, MAX_PATCH_FILES, PatchError, parse_patch,
 };
 pub use self::paths::{is_credential_folder, is_secret_name};
 pub use self::plan::{PlanBoard, TodoItem, TodoStatus};
