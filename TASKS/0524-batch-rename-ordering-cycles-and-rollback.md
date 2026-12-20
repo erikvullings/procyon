@@ -56,6 +56,10 @@ partway:
 - `cargo nextest run -p fm-application rename`; `pnpm --dir frontend exec vitest run
   src/features/operations`; `pnpm api:check`; `pnpm run lint`
 
+## Model guidance
+Recommended: **stronger model**. Reason: rename graph ordering, cycle breaking and rollback must be correct on every filesystem.
+A smaller model may draft the code, but a stronger model (or a person) reviews the diff before merge.
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the multi-rename review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can

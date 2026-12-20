@@ -57,6 +57,10 @@ between the computer the browser runs on and the server:
 - `cargo nextest run -p fm-server`; `pnpm api:export && pnpm api:generate && pnpm api:check`;
   `pnpm --dir frontend exec vitest run src/features/drag-drop src/api`; `pnpm run lint`
 
+## Model guidance
+Recommended: **stronger model + human review**. Reason: new upload/download endpoints on a network-facing server; path handling and limits are security-critical.
+A smaller model may draft the code, but a stronger model (or a person) reviews the diff before merge, and a person signs off in Agent Notes before release.
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the drag-and-drop review.
 - 2026-12-20 claude: added Start here, Steps, Verify and scope notes so a smaller model can

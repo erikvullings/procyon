@@ -78,6 +78,10 @@ Two smaller problems on the same path:
 ## Out of scope
 - Same-volume moves (rename path) — unchanged.
 
+## Model guidance
+Recommended: **stronger model + human review**. Reason: data-loss path: per-item source removal, journaling and crash recovery must agree exactly.
+A smaller model may draft the code, but a stronger model (or a person) reviews the diff before merge, and a person signs off in Agent Notes before release.
+
 ## Agent Notes
 - 2026-12-20 claude: found while reviewing copy/move/delete. Reported from reading the code; the
   first acceptance item proves or disproves it before any change.

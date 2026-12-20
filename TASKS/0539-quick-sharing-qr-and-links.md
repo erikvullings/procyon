@@ -65,6 +65,10 @@ sheet.
 - `cargo nextest run -p fm-application share`, `-p fm-server`; `pnpm api:check`;
   `pnpm --dir frontend exec vitest run src/features/actions`; `pnpm run lint`
 
+## Model guidance
+Recommended: **stronger model + human review**. Reason: opens a listener on the local network; token scoping and path restriction are security-critical.
+A smaller model may draft the code, but a stronger model (or a person) reviews the diff before merge, and a person signs off in Agent Notes before release.
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the feature suggestions. Reuses 0453's discovery and transfer
   pieces where they fit; this task adds the browser-only receiver and links.

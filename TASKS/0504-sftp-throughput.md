@@ -48,6 +48,10 @@ queue behind each other, and listing a big directory blocks transfers.
 - `cargo nextest run -p fm-vfs-sftp`, `-p fm-ssh`; `pnpm run lint`
 - The evaluation doc has before/after numbers.
 
+## Model guidance
+Recommended: **stronger model**. Reason: SFTP request pipelining at protocol level; ordering, back-pressure and error handling are subtle.
+A smaller model may draft the code, but a stronger model (or a person) reviews the diff before merge.
+
 ## Agent Notes
 - 2026-12-20 claude: drafted from the SFTP review. If `russh-sftp` 2.x cannot pipeline (the workspace
   pins 2.x because 3.x breaks against russh 0.65), implement the read/write requests on its raw

@@ -88,6 +88,10 @@ Do 0473 first if it is not done; otherwise every host below changes separately.
 ## Out of scope
 - New wire protocols (0466). Early dispatch while streaming (0468). Changing the text protocol.
 
+## Model guidance
+Recommended: **stronger model**. Reason: changes the `TurnHost` contract for every host and the cassette format; subtle ordering bugs between native calls, results and reasoning replay.
+A smaller model may draft the code, but a stronger model (or a person) reviews the diff before merge.
+
 ## Agent Notes
 - 2026-12-19 claude: drafted from the fm-agent review
   (`docs/evaluations/fm-agent-harness-comparison-2026-12-19.md`).
